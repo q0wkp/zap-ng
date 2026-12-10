@@ -1,7 +1,14 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::borrow::Cow;
 
-use warp_core::ui::{appearance::Appearance, theme::color::internal_colors};
-use warpui::{keymap::Keystroke, prelude::*};
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
+use warpui_core::keymap::Keystroke;
+use warpui_core::prelude::*;
 
 use crate::{Component, keyboard_shortcut};
 
@@ -39,7 +46,7 @@ impl Component for Tooltip {
         &self,
         appearance: &Appearance,
         params: Self::Params<'a>,
-    ) -> Box<dyn warpui::Element> {
+    ) -> Box<dyn warpui_core::Element> {
         let font_family = appearance.ui_font_family();
         let font_size = appearance.ui_font_size() + UI_FONT_SIZE_ADJUSTMENT;
 

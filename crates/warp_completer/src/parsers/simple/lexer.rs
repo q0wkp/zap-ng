@@ -1,4 +1,10 @@
-use super::{token::Token, EscapeChar};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use super::EscapeChar;
+use super::token::Token;
 use crate::meta::{Span, Spanned, SpannedItem};
 
 /// Iterator for converting a string into a series of Tokens
@@ -214,5 +220,5 @@ impl<'a> Iterator for Lexer<'a> {
 }
 
 #[cfg(test)]
-#[path = "lexer_test.rs"]
+#[path = "lexer_tests.rs"]
 mod tests;

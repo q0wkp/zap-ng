@@ -1,6 +1,12 @@
-use warpui::color::ColorU;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use self::contrast::{high_enough_contrast, pick_constrasting_color, MinimumAllowedContrast};
+use warpui_core::color::ColorU;
+
+use self::contrast::{MinimumAllowedContrast, high_enough_contrast, pick_constrasting_color};
 
 pub mod blend;
 pub mod contrast;

@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Unified dialog for git operations (commit / push / create PR).
 //!
 //! `GitDialog` is a single view with multiple modes — each mode owns its own
@@ -9,42 +15,31 @@
 //! + confirm async, extend `GitDialogMode`, add the per-mode action and
 //! outcome variant, and wire up dispatch.
 
-use std::path::PathBuf;
-
 use pathfinder_geometry::vector::vec2f;
-use warp_core::features::FeatureFlag;
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_util::local_or_remote_path::LocalOrRemotePath;
+use warpui::elements::{
+    Align, Border, ChildAnchor, ChildView, ClippedScrollStateHandle, ClippedScrollable,
+    ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Element, Flex, Hoverable,
+    Icon as IconElement, MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning,
+    ParentAnchor, ParentElement, ParentOffsetBounds, Radius, ScrollbarWidth, Stack, Text,
+};
+use warpui::keymap::{self, FixedBinding};
+use warpui::platform::Cursor;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::{
-    elements::{
-        Align, Border, ChildAnchor, ChildView, ClippedScrollStateHandle, ClippedScrollable,
-        ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Element, Flex, Hoverable,
-        Icon as IconElement, MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning,
-        ParentAnchor, ParentElement, ParentOffsetBounds, Radius, ScrollbarWidth, Stack, Text,
-    },
-    keymap::{self, FixedBinding},
-    platform::Cursor,
-    ui_components::components::{Coords, UiComponent, UiComponentStyles},
-    AppContext, Entity, FocusContext, SingletonEntity, TypedActionView, View, ViewContext,
-    ViewHandle,
+    AppContext, Entity, FocusContext, ModelHandle, SingletonEntity, TypedActionView, View,
+    ViewContext, ViewHandle,
 };
 
-#[cfg(feature = "local_tty")]
-use crate::terminal::local_shell::LocalShellState;
-use crate::{
-    code::editor::{add_color, remove_color},
-    settings::AISettings,
-    ui_components::{
-        dialog::{dialog_styles, Dialog},
-        icons::Icon,
-    },
-    util::git::{Commit, FileChangeEntry},
-    view_components::{
-        action_button::{ActionButton, ButtonSize, NakedTheme, SecondaryTheme},
-        DismissibleToast,
-    },
-    workspace::ToastStack,
-    workspaces::user_workspaces::UserWorkspaces,
-};
+use crate::code::editor::{add_color, remove_color};
+use crate::code_review::diff_state::{DiffStateModel, DiffStateModelEvent, GitOpResult};
+use crate::ui_components::dialog::{Dialog, dialog_styles};
+use crate::util::git::{Commit, FileChangeEntry};
+use crate::view_components::DismissibleToast;
+use crate::view_components::action_button::{ActionButton, ButtonSize, NakedTheme, SecondaryTheme};
+use crate::workspace::ToastStack;
 
 pub(crate) mod commit;
 pub(crate) mod pr;
@@ -70,25 +65,6 @@ pub fn init(ctx: &mut AppContext) {
         GitDialogAction::Cancel,
         warpui::id!("GitDialog"),
     )]);
-}
-
-/// Future that resolves to the user's interactive-shell `PATH` (or `None`
-/// if capture failed). Result is cached in `LocalShellState`.
-#[cfg(feature = "local_tty")]
-pub(super) fn interactive_path_future(
-    ctx: &mut ViewContext<GitDialog>,
-) -> futures::future::BoxFuture<'static, Option<String>> {
-    LocalShellState::handle(ctx).update(ctx, |shell_state, ctx| {
-        shell_state.get_interactive_path_env_var(ctx)
-    })
-}
-
-#[cfg(not(feature = "local_tty"))]
-pub(super) fn interactive_path_future(
-    _ctx: &mut ViewContext<GitDialog>,
-) -> futures::future::BoxFuture<'static, Option<String>> {
-    use futures::FutureExt;
-    futures::future::ready(None).boxed()
 }
 
 /// Top-level action dispatched to `GitDialog`.
@@ -128,67 +104,59 @@ fn show_toast(msg: impl Into<String>, ctx: &mut ViewContext<GitDialog>) {
     });
 }
 
-/// Whether the git-operations AI autogen flow should send an AI request.
-///
-/// Folds the parent feature flag, the user's dedicated per-feature AI toggle
-/// (which itself requires active AI / auth / remote-session org policy to
-/// allow AI), and an enterprise check with the same Zap-plan exception and
-/// dogfood override as `share_block_modal.rs::should_send_title_gen_request`.
-///
-/// When this returns `false`, call sites skip AI entirely: commit.rs opens
-/// with the manual-type placeholder and pr.rs goes straight to
-/// `gh pr create --fill`.
-fn should_send_git_ops_ai_request(app: &AppContext) -> bool {
-    FeatureFlag::GitOperationsInCodeReview.is_enabled()
-        && AISettings::as_ref(app).is_git_operations_autogen_enabled(app)
-        && UserWorkspaces::as_ref(app).ai_allowed_for_current_team()
-}
-
 /// Maps a raw git error string to a user-friendly toast message. Known
 /// failure modes get dedicated copy; anything else falls back to a generic
 /// message (the raw error is always logged separately at the call site).
-fn user_facing_git_error(raw: &str) -> &'static str {
+fn user_facing_git_error(raw: &str) -> String {
     let lower = raw.to_lowercase();
-    if lower.contains("nothing to commit") {
-        "No changes to commit."
+    if lower.contains("no changes added to commit") {
+        // Distinct from a clean tree: changes exist but nothing is staged
+        // (e.g. "include unstaged" off with an empty index).
+        crate::t!("code-review-git-error-no-staged-changes")
+    } else if lower.contains("nothing to commit") {
+        crate::t!("code-review-git-error-no-changes")
     } else if lower.contains("please tell me who you are")
         || lower.contains("author identity unknown")
     {
-        "Git identity not configured. Set user.name and user.email."
+        crate::t!("code-review-git-error-identity")
     } else if lower.contains("updates were rejected")
         || lower.contains("non-fast-forward")
         || lower.contains("fetch first")
     {
-        "Remote has new changes \u{2014} pull before pushing."
+        crate::t!("code-review-git-error-rejected")
     } else if lower.contains("does not appear to be a git repository")
         || lower.contains("no configured push destination")
         || lower.contains("no such remote")
     {
-        "No remote configured for this branch."
+        crate::t!("code-review-git-error-no-remote")
     } else if lower.contains("authentication failed")
         || lower.contains("permission denied (publickey)")
     {
-        "Authentication failed. Check your Git credentials."
+        crate::t!("code-review-git-error-auth")
     } else if lower.contains("could not resolve host")
         || lower.contains("network is unreachable")
         || lower.contains("connection timed out")
     {
-        "Network error. Check your connection."
+        crate::t!("code-review-git-error-network")
     } else if lower.contains("repository not found") {
-        "Remote repository not found."
+        crate::t!("code-review-git-error-repo-not-found")
     } else if lower.contains("failed to execute gh command") {
         // `run_gh_command` wraps spawn failures with this prefix, which is
         // the reliable "gh binary missing" signal.
-        "GitHub CLI (gh) not installed. See https://cli.github.com/."
+        crate::t!("code-review-git-error-gh-missing")
     } else if lower.contains("not logged in")
         || lower.contains("authentication required")
         || lower.contains("gh auth login")
     {
         // Phrases mirror `context_chips::current_prompt::is_gh_auth_error`,
         // which has been vetted against real `gh` failure output.
-        "GitHub CLI not authenticated. Run `gh auth login`."
+        crate::t!("code-review-git-error-gh-auth")
+    } else if lower.contains("another git operation is in progress") {
+        // Daemon-side guard for a repo mid-merge/rebase/cherry-pick or with a
+        // held index lock (see `git_operation_in_progress`).
+        crate::t!("code-review-git-error-in-progress")
     } else {
-        "Git operation failed."
+        crate::t!("code-review-git-error-generic")
     }
 }
 
@@ -209,7 +177,7 @@ fn render_branch_section(
     let sub_color = theme.sub_text_color(theme.surface_1()).into_solid();
 
     let label = Text::new(
-        "Branch",
+        crate::t!("code-review-git-dialog-branch-label"),
         appearance.ui_font_family(),
         appearance.ui_font_size(),
     )
@@ -294,10 +262,7 @@ fn render_file_changes_box(
     let total_deletions: usize = file_changes.iter().map(|f| f.deletions).sum();
 
     let files_text = Text::new(
-        format!(
-            "{total_files} {}",
-            if total_files == 1 { "file" } else { "files" }
-        ),
+        crate::t!("code-review-git-dialog-file-count", count = total_files),
         appearance.ui_font_family(),
         appearance.ui_font_size(),
     )
@@ -480,7 +445,8 @@ pub enum GitDialogMode {
 }
 
 pub struct GitDialog {
-    repo_path: PathBuf,
+    repo_location: LocalOrRemotePath,
+    diff_state_model: ModelHandle<DiffStateModel>,
     branch_name: String,
     mode: GitDialogMode,
     loading: bool,
@@ -491,7 +457,8 @@ pub struct GitDialog {
 
 impl GitDialog {
     pub fn new_for_commit(
-        repo_path: PathBuf,
+        repo_location: LocalOrRemotePath,
+        diff_state_model: ModelHandle<DiffStateModel>,
         branch_name: String,
         allow_create_pr: bool,
         has_upstream: bool,
@@ -503,9 +470,16 @@ impl GitDialog {
         // will actually run on click.
         let (confirm_button, cancel_button, close_button) =
             Self::build_dialog_buttons(crate::t!("common-confirm"), None, ctx);
-        let state = commit::new_state(&repo_path, allow_create_pr, has_upstream, ctx);
-        let this = Self {
-            repo_path,
+        ctx.subscribe_to_model(&diff_state_model, Self::handle_diff_state_event);
+        let state = commit::new_state(
+            repo_location.to_local_path(),
+            allow_create_pr,
+            has_upstream,
+            ctx,
+        );
+        let mut this = Self {
+            repo_location,
+            diff_state_model,
             branch_name,
             mode: GitDialogMode::Commit(state),
             loading: false,
@@ -513,12 +487,16 @@ impl GitDialog {
             cancel_button,
             close_button,
         };
+        // Remote repos source the Changes box from synced metadata (the local
+        // path loads it from the working tree in `commit::new_state`).
+        commit::refresh_remote_file_changes(&mut this, ctx);
         this.refresh_confirm_enabled(ctx);
         this
     }
 
     pub fn new_for_push(
-        repo_path: PathBuf,
+        repo_location: LocalOrRemotePath,
+        diff_state_model: ModelHandle<DiffStateModel>,
         branch_name: String,
         publish: bool,
         commits: Vec<Commit>,
@@ -529,9 +507,11 @@ impl GitDialog {
             Some(push::confirm_icon(publish)),
             ctx,
         );
+        ctx.subscribe_to_model(&diff_state_model, Self::handle_diff_state_event);
         let state = push::new_state(publish, commits);
         Self {
-            repo_path,
+            repo_location,
+            diff_state_model,
             branch_name,
             mode: GitDialogMode::Push(state),
             loading: false,
@@ -542,23 +522,35 @@ impl GitDialog {
     }
 
     pub fn new_for_pr(
-        repo_path: PathBuf,
+        repo_location: LocalOrRemotePath,
+        diff_state_model: ModelHandle<DiffStateModel>,
         branch_name: String,
         base_branch_name: Option<String>,
         ctx: &mut ViewContext<Self>,
     ) -> Self {
-        let (confirm_button, cancel_button, close_button) =
-            Self::build_dialog_buttons(pr::confirm_label_for(), Some(pr::confirm_icon_for()), ctx);
-        let state = pr::new_state(&repo_path, base_branch_name, ctx);
-        Self {
-            repo_path,
+        let (confirm_button, cancel_button, close_button) = Self::build_dialog_buttons(
+            pr::confirm_label_for().to_string(),
+            Some(pr::confirm_icon_for()),
+            ctx,
+        );
+        ctx.subscribe_to_model(&diff_state_model, Self::handle_diff_state_event);
+        let state = pr::new_state(base_branch_name);
+        let mut this = Self {
+            repo_location,
+            diff_state_model,
             branch_name,
             mode: GitDialogMode::CreatePr(state),
             loading: false,
             confirm_button,
             cancel_button,
             close_button,
-        }
+        };
+        // Fetch the committed branch diff on open (committed-only, so the
+        // Changes box previews exactly what the PR will contain). Both backends
+        // deliver the result via `BranchCommittedFilesReceived`, applied in
+        // `handle_diff_state_event`.
+        pr::fetch_committed_file_changes(&mut this, ctx);
+        this
     }
 
     fn build_dialog_buttons(
@@ -595,8 +587,70 @@ impl GitDialog {
         (confirm_button, cancel_button, close_button)
     }
 
-    fn repo_path(&self) -> &PathBuf {
-        &self.repo_path
+    fn repo_location(&self) -> &LocalOrRemotePath {
+        &self.repo_location
+    }
+
+    fn diff_state_model(&self) -> &ModelHandle<DiffStateModel> {
+        &self.diff_state_model
+    }
+
+    // ── Model event handling ─────────────────────────────────────────
+
+    fn handle_diff_state_event(
+        &mut self,
+        _model: ModelHandle<DiffStateModel>,
+        event: &DiffStateModelEvent,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        // Commit mode (remote) sources its Changes box from synced metadata, so
+        // refresh it whenever metadata lands. Arrives independently of any
+        // in-flight op, so it's handled outside the `loading` gate below.
+        if let DiffStateModelEvent::MetadataRefreshed(_) = event {
+            commit::refresh_remote_file_changes(self, ctx);
+            return;
+        }
+        // The create-PR dialog fetches its committed file list on open
+        // (committed-only, so it matches what the PR will contain); the result
+        // arrives here and populates the Changes box.
+        if let DiffStateModelEvent::BranchCommittedFilesReceived(files) = event {
+            pr::apply_committed_file_changes(self, files.clone(), ctx);
+            return;
+        }
+        let DiffStateModelEvent::GitOpCompleted(result) = event else {
+            return;
+        };
+        // Only act when we're in a loading state (i.e. we initiated the op).
+        if !self.loading {
+            return;
+        }
+        match result {
+            GitOpResult::CommitChainCompleted(result) => {
+                let intent = match &self.mode {
+                    GitDialogMode::Commit(state) => state.intent,
+                    _ => return,
+                };
+                // Unified completion path (toast + telemetry + close) for both
+                // backends; the model already applied the delta / PR info to
+                // metadata before emitting this event.
+                commit::finish_commit_chain(self, intent, result.clone(), ctx);
+            }
+            GitOpResult::PushCompleted(result) => {
+                let publish = match &self.mode {
+                    GitDialogMode::Push(state) => state.publish,
+                    _ => return,
+                };
+                push::finish_push(
+                    self,
+                    publish,
+                    result.clone().map_err(|e| anyhow::anyhow!(e)),
+                    ctx,
+                );
+            }
+            GitOpResult::PrCreated(result) => {
+                pr::finish_create_pr(self, result.clone().map_err(|e| anyhow::anyhow!(e)), ctx);
+            }
+        }
     }
 
     fn branch_name(&self) -> &str {
@@ -617,7 +671,7 @@ impl GitDialog {
 
     /// Disables cancel/confirm/close and swaps the confirm label while the
     /// async op is running.
-    fn set_loading(&mut self, loading_label: &'static str, ctx: &mut ViewContext<Self>) {
+    fn set_loading(&mut self, loading_label: String, ctx: &mut ViewContext<Self>) {
         self.loading = true;
         self.confirm_button.update(ctx, |b, ctx| {
             b.set_label(loading_label, ctx);
@@ -653,17 +707,17 @@ impl GitDialog {
         });
     }
 
-    fn title(&self) -> &'static str {
+    fn title(&self) -> String {
         match &self.mode {
-            GitDialogMode::Commit(_) => "Commit your changes",
+            GitDialogMode::Commit(_) => crate::t!("code-review-git-dialog-commit-title"),
             GitDialogMode::Push(state) => {
                 if state.publish {
-                    "Publish branch"
+                    crate::t!("code-review-git-dialog-publish-title")
                 } else {
-                    "Push changes"
+                    crate::t!("code-review-git-dialog-push-title")
                 }
             }
-            GitDialogMode::CreatePr(_) => "Create pull request",
+            GitDialogMode::CreatePr(_) => crate::t!("code-review-git-dialog-create-pr-title"),
         }
     }
 
@@ -724,7 +778,7 @@ impl GitDialog {
         .finish();
 
         let dialog = Dialog::new(
-            self.title().to_string(),
+            self.title(),
             None,
             UiComponentStyles {
                 width: Some(460.),

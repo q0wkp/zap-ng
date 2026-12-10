@@ -1,26 +1,28 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: added the zmx and alias preview modules, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
+
 pub use block_list_element::GridType;
 use model::alt_screen::AltScreen;
 use model::blocks::BlockList;
-use model::index::Side;
 pub use model::terminal_model::TerminalModel;
 use ordered_float::Float;
-use pathfinder_geometry::vector::vec2f;
-use serde::{Deserialize, Serialize};
-use std::cmp::max;
 mod package_installers;
-pub(crate) use history::UpArrowHistoryConfig;
-pub use view::Event;
-pub use view::TerminalView;
-pub use warp_terminal::shell::{self, ShellLaunchData};
+pub use history::{
+    History, HistoryEntry, HistoryEvent, LinkedWorkflowData, ShellHost, UpArrowHistoryConfig,
+};
+pub use view::{Event, TerminalView};
+use warp_terminal::SizeInfo;
 use warpui::geometry::vector::Vector2F;
-use warpui::units::{IntoPixels, Lines, Pixels};
-use warpui::AppContext;
-use warpui::WindowId;
-pub use {history::History, history::HistoryEntry, history::HistoryEvent, history::ShellHost};
+use warpui::units::Lines;
+use warpui::{AppContext, SingletonEntity, WindowId};
 mod block_list_settings;
 
 mod alias;
-mod alt_screen;
+pub(crate) mod alias_preview;
+pub(crate) mod alt_screen;
 pub mod alt_screen_reporting;
 mod audible_bell;
 pub use audible_bell::AudibleBell;
@@ -34,9 +36,9 @@ mod blockgrid_renderer;
 mod bootstrap;
 pub mod color;
 mod command_corrections_denylist;
+pub mod conversation_restoration;
 pub mod dynamic_enum_suggestions;
 pub mod event;
-pub mod event_listener;
 pub mod find;
 pub mod general_settings;
 pub mod grid_renderer;
@@ -68,7 +70,7 @@ pub mod safe_mode_settings;
 mod secret_regex_updater;
 pub mod session_settings;
 pub mod settings;
-// Zap:删除 share_block_modal(云端 block 永久链分享)
+// ZapNG:删除 share_block_modal(云端 block 永久链分享)
 pub mod shared_session;
 mod shell_launch_state;
 pub mod universal_developer_input;
@@ -86,28 +88,19 @@ pub mod cli_agent;
 pub use cli_agent::CLIAgent;
 pub(crate) mod cli_agent_sessions;
 
+pub use block_list_settings::*;
 pub use mock_terminal_manager::MockTerminalManager;
 use model_events::{ModelEvent, ModelEventDispatcher};
-// Zap:删除 ShareBlockModal pub use
-pub use terminal_manager::TerminalManager;
-
-pub use block_list_settings::*;
 pub use secret_regex_updater::CustomSecretRegexUpdater;
+pub use shell_launch_state::ShellLaunchState;
+// ZapNG:删除 ShareBlockModal pub use
+pub use terminal_manager::TerminalManager;
 pub use view::{
     CANCEL_COMMAND_KEYBINDING, TOGGLE_AUTOEXECUTE_MODE_KEYBINDING,
     TOGGLE_HIDE_CLI_RESPONSES_KEYBINDING, TOGGLE_QUEUE_NEXT_PROMPT_KEYBINDING,
 };
 
-pub use shell_launch_state::ShellLaunchState;
-
-/// Minimum number of visible lines.
-const MIN_ROWS: usize = 1;
-
-/// Minimum number of columns.
-///
-/// A minimum of 2 is necessary to hold fullwidth unicode characters.
-const MIN_COLUMNS: usize = 2;
-
+use crate::settings::SelectionSettings;
 /// The broadcast channel capacity for PTY reads.
 /// This constant was picked arbitrarily. We really shouldn't
 /// fall more than this many reads behind the PTY itself anyways.
@@ -119,8 +112,12 @@ const MIN_COLUMNS: usize = 2;
 pub const PTY_READS_BROADCAST_CHANNEL_SIZE: usize = 1024;
 
 pub fn init(app: &mut AppContext) {
-    // Zap:删除 share_block_modal::init
+    // ZapNG:删除 share_block_modal::init
     view::init(app);
+}
+
+pub fn should_right_click_paste(shift: bool, ctx: &AppContext) -> bool {
+    !shift && SelectionSettings::as_ref(ctx).right_click_pastes()
 }
 
 /// Treat rounding errors for heights within this amount as equal.
@@ -278,186 +275,6 @@ impl SizeUpdate {
             SizeUpdateReason::SharerSizeChanged { .. }
         )
     }
-}
-
-/// Terminal size info.
-///
-/// Note that this implements Serialize/Deserialize for ref tests.
-#[derive(Debug, Copy, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SizeInfo {
-    /// The width of the TerminalView pane.
-    ///
-    /// This is basically the `x` of the the incoming max size constraint on the TerminalView. This
-    /// is represented as a raw float rather than a Vector2F to satisfy the
-    /// `Serialize`/`Deserialize` trait requirements.
-    pane_width_px: f32,
-
-    /// The height of the TerminalView pane.
-    ///
-    /// This is basically the `y` of the the incoming max size constraint on the TerminalView. This
-    /// is represented as a raw float rather than a Vector2F to satisfy the
-    /// `Serialize`/`Deserialize` trait requirements.
-    pane_height_px: f32,
-
-    /// This height in rows that the pty and grid model thinks the terminal is.
-    ///
-    /// Note that *rows* is always determined as a function of pane size, not
-    /// the content element size, which is somewhat counterintuitive.  The reason
-    /// is that the content element size changes frequenetly as the input size
-    /// changes or the input dissapears for long running commands, but many
-    /// programs do not handle size changes while they are running very well.  To
-    /// get around this we make them think that rows always comes from the pane size.
-    rows: usize,
-
-    /// This is width in columns that the pty and grid model thinks the terminal is.
-    columns: usize,
-
-    /// Width of an individual cell.
-    cell_width_px: Pixels,
-
-    /// Height of an individual cell.
-    cell_height_px: Pixels,
-
-    /// Horizontal window padding.
-    padding_x_px: Pixels,
-
-    /// Vertical window padding.
-    padding_y_px: Pixels,
-}
-
-/// Helper struct containing the cell size and window padding info.
-pub struct CellSizeAndWindowPadding {
-    /// Width of an individual cell.
-    pub cell_width_px: Pixels,
-
-    /// Height of an individual cell.
-    pub cell_height_px: Pixels,
-
-    /// Horizontal window padding.
-    pub padding_x_px: Pixels,
-
-    /// Vertical window padding.
-    pub padding_y_px: Pixels,
-}
-
-impl SizeInfo {
-    pub fn new(
-        pane_size_px: Vector2F,
-        cell_width_px: Pixels,
-        cell_height_px: Pixels,
-        padding_x_px: Pixels,
-        padding_y_px: Pixels,
-    ) -> SizeInfo {
-        let rows = (pane_size_px.y() - 2. * padding_y_px.as_f32()) / cell_height_px.as_f32();
-        let columns = (pane_size_px.x() - 2. * padding_x_px.as_f32()) / cell_width_px.as_f32();
-
-        SizeInfo {
-            pane_width_px: pane_size_px.x(),
-            pane_height_px: pane_size_px.y(),
-            columns: max(columns as usize, MIN_COLUMNS),
-            rows: max(rows as usize, MIN_ROWS),
-            cell_width_px,
-            cell_height_px,
-            padding_x_px: padding_x_px.floor(),
-            padding_y_px: padding_y_px.floor(),
-        }
-    }
-
-    /// Create SizeInfo for a [`TerminalModel`] instance that doesn't have font metrics,
-    /// which comes from either a headless Zap instance or tests.
-    pub fn new_without_font_metrics(rows: usize, cols: usize) -> Self {
-        let width = cols as f32;
-        let height = rows as f32;
-        SizeInfo::new(
-            vec2f(width, height),
-            1.0.into_pixels(), /* cell_width */
-            1.0.into_pixels(), /* cell_height */
-            Pixels::zero(),    /* padding_x */
-            Pixels::zero(),    /* padding_y */
-        )
-    }
-
-    pub fn with_rows_and_columns(mut self, rows: usize, cols: usize) -> SizeInfo {
-        self.columns = cols;
-        self.rows = rows;
-        self
-    }
-
-    /// Returns the side of the cell where the mouse is located.
-    pub fn get_mouse_side(&self, position: Vector2F) -> Side {
-        let x = position.x() as usize;
-
-        let cell_x = x.saturating_sub(self.padding_x_px().as_f32() as usize)
-            % self.cell_width_px().as_f32() as usize;
-        let half_cell_width = (self.cell_width_px().as_f32() / 2.0) as usize;
-
-        let additional_padding = (self.pane_width_px().as_f32()
-            - self.padding_x_px().as_f32() * 2.)
-            % self.cell_width_px().as_f32();
-        let end_of_grid =
-            self.pane_width_px() - self.padding_x_px() - additional_padding.into_pixels();
-
-        if cell_x > half_cell_width
-            // Edge case when mouse leaves the window.
-            || x as f32 >= end_of_grid.as_f32()
-        {
-            Side::Right
-        } else {
-            Side::Left
-        }
-    }
-
-    #[inline]
-    pub fn pane_size_px(&self) -> Vector2F {
-        vec2f(self.pane_width_px, self.pane_height_px)
-    }
-
-    #[inline]
-    pub fn pane_width_px(&self) -> Pixels {
-        self.pane_width_px.into_pixels()
-    }
-
-    #[inline]
-    pub fn pane_height_px(&self) -> Pixels {
-        self.pane_height_px.into_pixels()
-    }
-
-    #[inline]
-    pub fn rows(&self) -> usize {
-        self.rows
-    }
-
-    #[inline]
-    pub fn columns(&self) -> usize {
-        self.columns
-    }
-
-    #[inline]
-    pub fn cell_width_px(&self) -> Pixels {
-        self.cell_width_px
-    }
-
-    #[inline]
-    pub fn cell_height_px(&self) -> Pixels {
-        self.cell_height_px
-    }
-
-    #[inline]
-    pub fn padding_x_px(&self) -> Pixels {
-        self.padding_x_px
-    }
-
-    #[inline]
-    pub fn padding_y_px(&self) -> Pixels {
-        self.padding_y_px
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(dead_code)]
-pub enum ClipboardType {
-    Clipboard,
-    Selection,
 }
 
 /// The padding around each block, represented in fractional lines.

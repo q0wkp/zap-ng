@@ -1,5 +1,12 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::fmt::Display;
 
+use warp_errors::{ReportErrorLogMode, report_error};
 use warp_multi_agent_api as api;
 
 /// A citation listed in an AI response.
@@ -14,10 +21,10 @@ impl Display for AIAgentCitation {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             AIAgentCitation::WarpDriveObject { uid } => {
-                write!(f, "Zap Drive Object: {uid}")
+                write!(f, "ZapNG Drive Object: {uid}")
             }
             AIAgentCitation::WarpDocumentation { path } => {
-                write!(f, "Zap Documentation: {path}")
+                write!(f, "ZapNG Documentation: {path}")
             }
             AIAgentCitation::WebPage { url } => {
                 write!(f, "Web Page: {url}")
@@ -51,7 +58,17 @@ impl TryFrom<api::Citation> for AIAgentCitation {
             api::DocumentType::WebPage => Ok(AIAgentCitation::WebPage {
                 url: citation.document_id,
             }),
-            api::DocumentType::Unknown => Err(UnknownCitationTypeError),
+            api::DocumentType::Unknown => {
+                report_error!(
+                    "Citation has an unrecognized document type; dropping it",
+                    extra: {
+                        "document_type" => %citation.document_type,
+                        "document_id_len" => %citation.document_id.len(),
+                    },
+                    ReportErrorLogMode::OncePerRun
+                );
+                Err(UnknownCitationTypeError)
+            }
         }
     }
 }

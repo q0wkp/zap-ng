@@ -1,20 +1,26 @@
-use crate::appearance::Appearance;
-use crate::terminal::general_settings::{GeneralSettings, GeneralSettingsChangedEvent};
-use crate::ui_components::dialog::{dialog_styles, Dialog};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use settings::Setting as _;
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::Fill;
-use warpui::elements::{Align, Container, Empty, Flex, ParentElement};
+use warpui::elements::{Align, Container, Empty, Flex, MouseStateHandle, ParentElement};
+use warpui::fonts::Weight;
 use warpui::keymap::FixedBinding;
 use warpui::modals::{AlertDialogWithCallbacks, AppModalCallback};
-use warpui::ui_components::components::{Coords, UiComponent};
+use warpui::platform::Cursor;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::ui_components::text::Span;
 use warpui::{
-    elements::MouseStateHandle,
-    fonts::Weight,
-    platform::Cursor,
-    ui_components::{button::ButtonVariant, components::UiComponentStyles, text::Span},
-    Element, Entity, TypedActionView, View,
+    AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
 };
-use warpui::{AppContext, ModelHandle, SingletonEntity, ViewContext};
+
+use crate::terminal::general_settings::{GeneralSettings, GeneralSettingsChangedEvent};
+use crate::ui_components::dialog::{Dialog, dialog_styles};
 
 pub(super) fn init(app: &mut AppContext) {
     use warpui::keymap::macros::*;
@@ -25,7 +31,7 @@ pub(super) fn init(app: &mut AppContext) {
     ]);
 }
 
-/// Used to show a Zap-native modal dialog above a [`super::Workspace`]. The first button is [`ButtonVariant::Accent`].
+/// Used to show a Warp-native modal dialog above a [`super::Workspace`]. The first button is [`ButtonVariant::Accent`].
 pub struct NativeModal {
     alert_dialog: Option<AlertDialogWithCallbacks<AppModalCallback>>,
     dont_show_again: bool,
@@ -83,6 +89,8 @@ impl NativeModal {
         for _ in 0..alert_dialog.button_data.len() {
             self.modal_button_mouse_states.push(Default::default());
         }
+        // The box starts unticked for every dialog: ticked, it turns that dialog off for good.
+        self.dont_show_again = false;
         self.alert_dialog = Some(alert_dialog);
     }
 
@@ -137,16 +145,21 @@ impl View for NativeModal {
         let dont_show_again_checkbox = appearance
             .ui_builder()
             .checkbox(self.dont_show_again_mouse_state.clone(), Some(14.))
-            .with_label(Span::new("Don't show again.", Default::default()))
+            .with_label(Span::new(
+                crate::t!("common-dont-show-again-with-period"),
+                Default::default(),
+            ))
             .check(self.dont_show_again)
             .build()
             .with_cursor(Cursor::PointingHand)
             .on_click(|ctx, _, _| ctx.dispatch_typed_action(NativeModalAction::ToggleDontShowAgain))
             .finish();
 
-        let mut dialog_column_contents = vec![Container::new(dont_show_again_checkbox)
-            .with_padding_bottom(20.)
-            .finish()];
+        let mut dialog_column_contents = vec![
+            Container::new(dont_show_again_checkbox)
+                .with_padding_bottom(20.)
+                .finish(),
+        ];
 
         for (i, modal_button) in alert_dialog.button_data.iter().enumerate() {
             let button = Align::new(

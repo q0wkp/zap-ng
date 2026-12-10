@@ -1,6 +1,13 @@
-use getset::Getters;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::path::PathBuf;
-use tempfile::{tempdir, TempDir};
+
+use getset::Getters;
+use tempfile::{TempDir, tempdir};
 
 /// A virtual filesystem for testing purposes.
 #[derive(Getters)]
@@ -21,7 +28,7 @@ pub struct Dirs {
 impl Dirs {
     #[allow(dead_code)]
     pub fn git_repository_fixture(&self) -> PathBuf {
-        Zap::fixtures().join("git_repository")
+        ZapNG::fixtures().join("git_repository")
     }
 }
 
@@ -156,9 +163,9 @@ impl VirtualFS {
     }
 }
 
-pub struct Zap;
+pub struct ZapNG;
 
-impl Zap {
+impl ZapNG {
     #[allow(dead_code)]
     pub fn executable() -> PathBuf {
         let mut path = {

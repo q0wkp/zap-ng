@@ -1,9 +1,14 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Implementations of the [`SecureStorage`] service for the macOS platform.
 
 use anyhow::anyhow;
-use security_framework::os::macos::{
-    keychain::SecKeychain, keychain_item::SecKeychainItem, passwords::SecKeychainItemPassword,
-};
+use security_framework::os::macos::keychain::SecKeychain;
+use security_framework::os::macos::keychain_item::SecKeychainItem;
+use security_framework::os::macos::passwords::SecKeychainItemPassword;
 
 use super::Error;
 
@@ -41,7 +46,29 @@ impl super::SecureStorage for SecureStorage {
         item.delete();
         Ok(())
     }
+
+    fn remove_all_values(&self) -> Result<(), Error> {
+        // The keychain is not asked for the keys of a service; `security` removes one item of
+        // the service at a time and fails once none is left.
+        for _ in 0..MAX_ITEMS_TO_REMOVE {
+            let removed = command::blocking::Command::new("/usr/bin/security")
+                .args(["delete-generic-password", "-s", &self.service_name])
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+                .map_err(|error| Error::Unknown(anyhow::anyhow!(error)))?;
+            if !removed.success() {
+                break;
+            }
+        }
+        Ok(())
+    }
 }
+
+/// How many items [`SecureStorage::remove_all_values`] removes at most, so that it ends even
+/// if `security` reported success without removing anything.
+const MAX_ITEMS_TO_REMOVE: usize = 1000;
 
 impl SecureStorage {
     fn get_password_item(

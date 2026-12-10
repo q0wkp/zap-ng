@@ -1,32 +1,33 @@
-use std::{collections::HashSet, ops::Range};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::{
-    appearance::Appearance,
-    cloud_object::Space,
-    search::{
-        notebook_embedding::notebooks::EmbeddedNotebooksDataSource,
-        notebook_embedding::workflows::EmbeddedWorkflowsDataSource,
-        result_renderer::{QueryResultRenderer, QueryResultRendererStyles},
-        search_bar::{SearchBar, SearchBarEvent, SearchBarState, SearchResultOrdering},
-    },
-};
+use std::collections::HashSet;
+use std::ops::Range;
+
 use itertools::Itertools;
 use lazy_static::lazy_static;
+use warp_core::ui::appearance::Appearance;
+use warp_search_core::result_renderer::{QueryResultRenderer, QueryResultRendererStyles};
+use warpui::elements::{
+    Align, ConstrainedBox, Container, CornerRadius, Dismiss, Empty, Fill, Flex, ParentElement,
+    Radius, SavePosition, ScrollStateHandle, Scrollable, ScrollableElement, Shrinkable,
+    UniformList, UniformListState,
+};
+use warpui::presenter::ChildView;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
 use warpui::{
-    elements::{
-        Align, ConstrainedBox, Container, CornerRadius, Dismiss, Empty, Fill, Flex, ParentElement,
-        Radius, SavePosition, ScrollStateHandle, Scrollable, ScrollableElement, Shrinkable,
-        UniformList, UniformListState,
-    },
-    presenter::ChildView,
-    ui_components::components::{UiComponent, UiComponentStyles},
     AppContext, Element, Entity, FocusContext, ModelHandle, SingletonEntity, TypedActionView, View,
     ViewContext, ViewHandle, WeakViewHandle,
 };
 
 use super::searcher::{EmbeddingSearchItemAction, EmbeddingSearchMixer};
-
-const DEFAULT_PLACEHOLDER_TEXT: &str = "Search for a reference";
+use crate::cloud_object::Space;
+use crate::search::notebook_embedding::notebooks::EmbeddedNotebooksDataSource;
+use crate::search::notebook_embedding::workflows::EmbeddedWorkflowsDataSource;
+use crate::search::search_bar::{SearchBar, SearchBarEvent, SearchBarState, SearchResultOrdering};
 
 lazy_static! {
     static ref QUERY_RESULT_RENDERER_STYLES: QueryResultRendererStyles =
@@ -86,7 +87,7 @@ impl EmbeddingSearchMenu {
             SearchBar::new(
                 mixer.clone(),
                 search_bar_state.clone(),
-                DEFAULT_PLACEHOLDER_TEXT,
+                crate::t!("search-notebook-embedding-placeholder"),
                 |result_index, result| {
                     QueryResultRenderer::new(
                         result,
@@ -377,9 +378,9 @@ impl View for EmbeddingSearchMenu {
 
 pub mod styles {
     use pathfinder_color::ColorU;
+    use warp_core::ui::appearance::Appearance;
+    use warp_core::ui::theme::Fill;
     use warpui::elements::{Border, DropShadow, ScrollbarWidth};
-
-    use crate::{appearance::Appearance, themes::theme::Fill};
 
     pub const CORNER_RADIUS: f32 = 6.;
     pub const VIEW_WIDTH: f32 = 450.;

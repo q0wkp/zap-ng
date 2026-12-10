@@ -1,21 +1,26 @@
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG; connected through the system's ssh, started for an SSH profile, in place of an SSH library.
+
 //! SFTP 操作封装层
 //!
-//! 将 zap_sftp 协议层 API 封装为 UI 层可直接使用的高级操作。
+//! 将 zap_ng_sftp 协议层 API 封装为 UI 层可直接使用的高级操作。
 //! author: logic
 //! date: 2026-05-26
 
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, ChildStdout, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use warp_ssh_manager::SshRepository;
-use warp_ssh_manager::secrets::SshSecretStore;
-use warp_ssh_manager::types::{AuthType, ResolvedSshAuth, SshServerInfo};
-use zap_sftp::Sftp;
-use zap_sftp::session::{AuthMethod, SftpSession};
-use zap_sftp::types::OpenOptions;
+use command::blocking::Command;
+use instant::Instant;
+use zap_ng_sftp::SubsystemSftp as Sftp;
+use zap_ng_sftp::types::OpenOptions;
 
 use super::types::{FileEntry, FileEntryType};
 
@@ -52,7 +57,7 @@ impl SftpOpsError {
     /// 按当前 UI locale 渲染错误文案。toast / 连接状态等用户可见位置一律用这个,
     /// 不要用 `to_string()`(那是英文 log 形式)。
     ///
-    /// 内层 `msg` 由底层 `zap_sftp` 协议层拼出,仍是英文;此处本地化的是错误类别前缀。
+    /// 内层 `msg` 由底层 `zap_ng_sftp` 协议层拼出,仍是英文;此处本地化的是错误类别前缀。
     pub fn localized(&self) -> String {
         match self {
             SftpOpsError::Connection(msg) => {
@@ -72,8 +77,8 @@ impl SftpOpsError {
     }
 }
 
-impl From<zap_sftp::SftpError> for SftpOpsError {
-    fn from(e: zap_sftp::SftpError) -> Self {
+impl From<zap_ng_sftp::SftpError> for SftpOpsError {
+    fn from(e: zap_ng_sftp::SftpError) -> Self {
         SftpOpsError::Operation(e.to_string())
     }
 }
@@ -87,29 +92,188 @@ impl From<std::io::Error> for SftpOpsError {
 /// 进度回调类型
 pub type ProgressCallback = Box<dyn Fn(u64, u64) + Send>;
 
-/// 连接超时时间
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-
-/// 使用服务器配置建立 SFTP 连接
-pub fn connect_from_server(
-    server: &SshServerInfo,
-    secret_store: &dyn SshSecretStore,
-) -> Result<SftpSession, SftpOpsError> {
-    let resolved_auth = resolve_sftp_auth(server)?;
-    let auth = build_auth_method(server, &resolved_auth, secret_store)?;
-    SftpSession::connect(
-        &server.host,
-        server.port,
-        &resolved_auth.username,
-        auth,
-        Some(CONNECT_TIMEOUT),
-    )
-    .map_err(|e| SftpOpsError::Connection(e.to_string()))
+/// What starts the ssh process that carries an SFTP session: the arguments of `ssh`, ending in
+/// the request for the SFTP subsystem, and the variables to set for it, by which ssh puts its
+/// questions to ZapNG's dialogs.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SftpLaunch {
+    pub args: Vec<String>,
+    pub env: Vec<(String, String)>,
 }
 
-fn resolve_sftp_auth(server: &SshServerInfo) -> Result<ResolvedSshAuth, SftpOpsError> {
-    warp_ssh_manager::with_conn(|conn| Ok(SshRepository::resolve_server_auth(conn, server)?))
-        .map_err(|e| SftpOpsError::NoCredentials(format!("Failed to resolve credentials: {e}")))
+/// How long ssh is given to end by itself once its session is no longer used.
+const LEAVES_WITHIN: Duration = Duration::from_secs(2);
+
+/// How long ssh's error output is waited for once ssh has ended.
+const ERRORS_WITHIN: Duration = Duration::from_millis(500);
+
+/// The ssh process that carries an SFTP session. ssh connects, checks the host key and logs in
+/// as it does for a terminal session, asking through ZapNG's dialogs; the file transfer is
+/// spoken over its input and output. Dropping it ends the process.
+pub struct SshProcess {
+    child: Arc<Mutex<Child>>,
+    streams: Mutex<Option<(ChildStdout, ChildStdin)>>,
+    /// What ssh has written to its error output so far.
+    errors: Arc<Mutex<Vec<u8>>>,
+    /// Set once the error output has been read to its end.
+    errors_read: Arc<AtomicBool>,
+}
+
+impl SshProcess {
+    /// Starts ssh. Returns as soon as the process runs: connecting and logging in go on
+    /// until [`Self::open_sftp`] returns.
+    pub fn spawn(launch: &SftpLaunch) -> Result<Arc<Self>, SftpOpsError> {
+        let mut child = Command::new("ssh")
+            .args(&launch.args)
+            .envs(launch.env.iter().map(|(name, value)| (name, value)))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|error| {
+                SftpOpsError::Connection(format!("ssh could not be started: {error}"))
+            })?;
+        let streams = child.stdout.take().zip(child.stdin.take());
+        let errors = Arc::new(Mutex::new(Vec::new()));
+        let errors_read = Arc::new(AtomicBool::new(false));
+        if let Some(mut stderr) = child.stderr.take() {
+            let errors = errors.clone();
+            let errors_read = errors_read.clone();
+            let reader = std::thread::Builder::new()
+                .name("sftp-ssh-errors".into())
+                .spawn(move || {
+                    let mut chunk = [0u8; 1024];
+                    // Read to the end: ssh may go through the user's ControlMaster, which
+                    // prints "bad ext data" into the user's terminal for what it can no
+                    // longer hand over.
+                    loop {
+                        match stderr.read(&mut chunk) {
+                            Ok(0) => break,
+                            Ok(count) => {
+                                if let Ok(mut errors) = errors.lock() {
+                                    errors.extend_from_slice(&chunk[..count]);
+                                }
+                            }
+                            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+                            Err(_) => break,
+                        }
+                    }
+                    errors_read.store(true, Ordering::SeqCst);
+                });
+            if let Err(error) = reader {
+                log::warn!("sftp: ssh's errors are not read: {error}");
+            }
+        }
+        Ok(Arc::new(Self {
+            child: Arc::new(Mutex::new(child)),
+            streams: Mutex::new(streams),
+            errors,
+            errors_read,
+        }))
+    }
+
+    /// Waits until ssh has logged in and the server's SFTP subsystem answers, which takes as
+    /// long as the user takes to answer ssh's questions. When ssh gives up instead, the
+    /// error is what ssh said.
+    pub fn open_sftp(&self) -> Result<Sftp, SftpOpsError> {
+        let streams = self
+            .streams
+            .lock()
+            .ok()
+            .and_then(|mut streams| streams.take());
+        let Some((output, input)) = streams else {
+            return Err(SftpOpsError::Connection(
+                "ssh's input and output are not available".into(),
+            ));
+        };
+        match Sftp::start(output, input) {
+            Ok(sftp) => Ok(sftp),
+            Err(error) => {
+                // ssh has ended, or what answers is not an SFTP server: either way this
+                // process is of no use any more.
+                self.end();
+                let deadline = Instant::now() + ERRORS_WITHIN;
+                while !self.errors_read.load(Ordering::SeqCst) && Instant::now() < deadline {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                let said = self
+                    .errors
+                    .lock()
+                    .map(|errors| String::from_utf8_lossy(&errors).into_owned())
+                    .unwrap_or_default();
+                Err(SftpOpsError::Connection(ssh_failure_message(
+                    &said,
+                    &error.to_string(),
+                )))
+            }
+        }
+    }
+
+    /// Ends the process at once, and with it the session and whatever waits on it: the
+    /// questions ssh is still asking are withdrawn.
+    pub fn end(&self) {
+        if let Ok(mut child) = self.child.lock() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+
+    /// Lets a session that is no longer used end by itself, which ssh does once its input
+    /// is closed, and ends the process only if it has not within [`LEAVES_WITHIN`]. Where
+    /// the profile's sessions share this process's connection, ssh then keeps the connection
+    /// for them in the background, which ending the process at once would cut.
+    pub fn release(&self) {
+        // The input still held here is closed; the one the SFTP client holds closes with it.
+        if let Ok(mut streams) = self.streams.lock() {
+            streams.take();
+        }
+        let child = self.child.clone();
+        let waiter = std::thread::Builder::new()
+            .name("sftp-ssh-exit".into())
+            .spawn(move || {
+                let deadline = Instant::now() + LEAVES_WITHIN;
+                loop {
+                    let Ok(mut child) = child.lock() else { return };
+                    match child.try_wait() {
+                        Ok(None) if Instant::now() < deadline => {}
+                        Ok(None) | Err(_) => {
+                            let _ = child.kill();
+                            let _ = child.wait();
+                            return;
+                        }
+                        Ok(Some(_)) => return,
+                    }
+                    drop(child);
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+            });
+        if waiter.is_err() {
+            self.end();
+        }
+    }
+}
+
+impl Drop for SshProcess {
+    fn drop(&mut self) {
+        self.release();
+    }
+}
+
+/// What to tell the user when ssh ended before the file transfer began: the last lines ssh
+/// wrote, which name the reason (the lines before them are its warnings and banners), or
+/// `fallback` when it wrote nothing.
+pub(crate) fn ssh_failure_message(ssh_said: &str, fallback: &str) -> String {
+    const LINES_KEPT: usize = 3;
+    let lines: Vec<&str> = ssh_said
+        .lines()
+        .map(str::trim)
+        // The frame of ssh's host key warning says nothing.
+        .filter(|line| !line.is_empty() && !line.chars().all(|c| c == '@'))
+        .collect();
+    if lines.is_empty() {
+        return fallback.to_string();
+    }
+    lines[lines.len().saturating_sub(LINES_KEPT)..].join("\n")
 }
 
 /// 列出远程目录内容，转换为 UI 层 FileEntry
@@ -119,10 +283,10 @@ pub fn list_dir(sftp: &Sftp, path: &Path) -> Result<Vec<FileEntry>, SftpOpsError
         .into_iter()
         .map(|entry| {
             let file_type = match entry.metadata.file_type {
-                zap_sftp::types::FileType::Dir => FileEntryType::Directory,
-                zap_sftp::types::FileType::File => FileEntryType::File,
-                zap_sftp::types::FileType::Symlink => FileEntryType::Symlink,
-                zap_sftp::types::FileType::Other => FileEntryType::Other,
+                zap_ng_sftp::types::FileType::Dir => FileEntryType::Directory,
+                zap_ng_sftp::types::FileType::File => FileEntryType::File,
+                zap_ng_sftp::types::FileType::Symlink => FileEntryType::Symlink,
+                zap_ng_sftp::types::FileType::Other => FileEntryType::Other,
             };
             let modified = entry.metadata.modified.map(|t| {
                 let datetime: chrono::DateTime<chrono::Local> = t.into();
@@ -157,12 +321,12 @@ pub fn delete_dir_recursive(sftp: &Sftp, path: &Path) -> Result<(), SftpOpsError
     let entries = sftp.read_dir(path)?;
     for entry in entries {
         match entry.metadata.file_type {
-            zap_sftp::types::FileType::Dir => {
+            zap_ng_sftp::types::FileType::Dir => {
                 delete_dir_recursive(sftp, &entry.path)?;
             }
-            zap_sftp::types::FileType::File
-            | zap_sftp::types::FileType::Symlink
-            | zap_sftp::types::FileType::Other => {
+            zap_ng_sftp::types::FileType::File
+            | zap_ng_sftp::types::FileType::Symlink
+            | zap_ng_sftp::types::FileType::Other => {
                 sftp.remove_file(&entry.path)?;
             }
         }
@@ -179,7 +343,7 @@ pub fn create_dir(sftp: &Sftp, path: &Path) -> Result<(), SftpOpsError> {
 
 /// 重命名远程文件或目录
 pub fn rename(sftp: &Sftp, old_path: &Path, new_path: &Path) -> Result<(), SftpOpsError> {
-    let opts = zap_sftp::types::RenameOptions {
+    let opts = zap_ng_sftp::types::RenameOptions {
         overwrite: false,
         atomic: false,
         native: false,
@@ -239,7 +403,7 @@ pub fn upload_file_streaming(
             let rename_result = sftp.rename(
                 &temp_remote_path,
                 remote_path,
-                zap_sftp::types::RenameOptions {
+                zap_ng_sftp::types::RenameOptions {
                     overwrite: true,
                     atomic: false,
                     native: false,
@@ -256,7 +420,7 @@ pub fn upload_file_streaming(
                         .rename(
                             remote_path,
                             &backup_path,
-                            zap_sftp::types::RenameOptions {
+                            zap_ng_sftp::types::RenameOptions {
                                 overwrite: false,
                                 atomic: false,
                                 native: false,
@@ -267,7 +431,7 @@ pub fn upload_file_streaming(
                     match sftp.rename(
                         &temp_remote_path,
                         remote_path,
-                        zap_sftp::types::RenameOptions {
+                        zap_ng_sftp::types::RenameOptions {
                             overwrite: false,
                             atomic: false,
                             native: false,
@@ -285,7 +449,7 @@ pub fn upload_file_streaming(
                                 let _ = sftp.rename(
                                     &backup_path,
                                     remote_path,
-                                    zap_sftp::types::RenameOptions {
+                                    zap_ng_sftp::types::RenameOptions {
                                         overwrite: false,
                                         atomic: false,
                                         native: false,
@@ -301,8 +465,10 @@ pub fn upload_file_streaming(
             if let Err(e) = rename_result {
                 // rename 失败时保留远程临时文件，避免数据丢失
                 let temp_display = temp_remote_path.display();
-                return Err(SftpOpsError::Operation(format!(
-                    "Failed to rename the remote temporary file: {e}. Temporary file: {temp_display}"
+                return Err(SftpOpsError::Operation(crate::t!(
+                    "sftp-error-rename-remote-temp",
+                    error = e.to_string(),
+                    path = temp_display.to_string()
                 )));
             }
         }
@@ -374,8 +540,10 @@ pub fn download_file_streaming(
             if let Err(e) = fs::rename(&temp_local_path, local_path) {
                 // rename 失败时保留本地临时文件，避免数据丢失
                 let temp_display = temp_local_path.display();
-                return Err(SftpOpsError::LocalIo(format!(
-                    "Rename failed: {e}. The downloaded temporary file was kept at: {temp_display}"
+                return Err(SftpOpsError::LocalIo(crate::t!(
+                    "sftp-error-rename-local-temp",
+                    error = e.to_string(),
+                    path = temp_display.to_string()
                 )));
             }
         }
@@ -463,7 +631,7 @@ pub fn download_dir_recursive(
         let local_path = local_dir.join(&entry.name);
 
         match entry.metadata.file_type {
-            zap_sftp::types::FileType::Dir => {
+            zap_ng_sftp::types::FileType::Dir => {
                 download_dir_recursive(
                     sftp,
                     &safe_remote_path,
@@ -472,9 +640,9 @@ pub fn download_dir_recursive(
                     cancel_flag,
                 )?;
             }
-            zap_sftp::types::FileType::File
-            | zap_sftp::types::FileType::Symlink
-            | zap_sftp::types::FileType::Other => {
+            zap_ng_sftp::types::FileType::File
+            | zap_ng_sftp::types::FileType::Symlink
+            | zap_ng_sftp::types::FileType::Other => {
                 download_file_streaming(
                     sftp,
                     &safe_remote_path,
@@ -487,54 +655,6 @@ pub fn download_dir_recursive(
     }
 
     Ok(())
-}
-
-/// 根据服务器配置构建认证方式
-fn build_auth_method(
-    server: &SshServerInfo,
-    resolved_auth: &ResolvedSshAuth,
-    secret_store: &dyn SshSecretStore,
-) -> Result<AuthMethod, SftpOpsError> {
-    match resolved_auth.auth_type {
-        AuthType::Password | AuthType::OneKey => {
-            let password = secret_store
-                .get(&resolved_auth.secret_lookup_id, resolved_auth.secret_kind)
-                .map_err(|e| SftpOpsError::NoCredentials(format!("Failed to read password: {e}")))?
-                .ok_or_else(|| {
-                    SftpOpsError::NoCredentials(format!("No password is stored for server {}", server.host))
-                })?;
-            Ok(AuthMethod::Password {
-                password: password.to_string(),
-            })
-        }
-        AuthType::Key => {
-            let key_path = resolved_auth.key_path.as_ref().ok_or_else(|| {
-                SftpOpsError::NoCredentials("Key authentication was selected but no key path was specified".to_string())
-            })?;
-            let expanded = shellexpand_path(key_path);
-            let passphrase = secret_store
-                .get(&resolved_auth.secret_lookup_id, resolved_auth.secret_kind)
-                .ok()
-                .flatten()
-                .map(|p| p.to_string());
-            Ok(AuthMethod::PublicKey {
-                key_path: PathBuf::from(expanded),
-                passphrase,
-            })
-        }
-    }
-}
-
-/// 展开路径中的 ~ 为用户主目录
-fn shellexpand_path(path: &str) -> String {
-    if path.starts_with("~/") {
-        if let Some(home) = dirs::home_dir() {
-            let home_path = home.display();
-            let suffix = &path[2..];
-            return format!("{home_path}/{suffix}");
-        }
-    }
-    path.to_string()
 }
 
 /// 将读/写/执行布尔值转换为 rwx 权限字符串
@@ -550,251 +670,10 @@ pub(crate) fn bool_to_rwx(read: bool, write: bool, exec: bool) -> String {
 ///
 /// 远程服务器（Linux）只接受正斜杠路径分隔符，
 /// 在 Windows 上 PathBuf::join 会产生反斜杠，必须转换。
-pub(crate) fn normalize_remote_path(path: &PathBuf) -> PathBuf {
+pub(crate) fn normalize_remote_path(path: &Path) -> PathBuf {
     PathBuf::from(path.to_string_lossy().replace('\\', "/"))
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// 测试 SftpOpsError::Connection Display 输出
-    #[test]
-    fn test_sftp_ops_error_display_connection() {
-        assert_eq!(
-            SftpOpsError::Connection("refused".into()).to_string(),
-            "Connection error: refused"
-        );
-    }
-
-    /// 测试 SftpOpsError::Operation Display 输出
-    #[test]
-    fn test_sftp_ops_error_display_operation() {
-        assert_eq!(
-            SftpOpsError::Operation("not found".into()).to_string(),
-            "Operation error: not found"
-        );
-    }
-
-    /// 测试 SftpOpsError::LocalIo Display 输出
-    #[test]
-    fn test_sftp_ops_error_display_local_io() {
-        assert_eq!(
-            SftpOpsError::LocalIo("disk full".into()).to_string(),
-            "Local IO error: disk full"
-        );
-    }
-
-    /// 测试 SftpOpsError::NoCredentials Display 输出
-    #[test]
-    fn test_sftp_ops_error_display_no_credentials() {
-        assert_eq!(
-            SftpOpsError::NoCredentials("no key".into()).to_string(),
-            "Credentials not found: no key"
-        );
-    }
-
-    /// 测试 SftpOpsError::Cancelled Display 输出
-    #[test]
-    fn test_sftp_ops_error_display_cancelled() {
-        assert_eq!(SftpOpsError::Cancelled.to_string(), "Transfer cancelled");
-    }
-
-    /// 测试从 std::io::Error 转换为 SftpOpsError
-    #[test]
-    fn test_sftp_ops_error_from_io_error() {
-        let io_err = std::io::Error::new(std::io::ErrorKind::NotFound, "file not found");
-        let ops_err: SftpOpsError = io_err.into();
-        assert!(matches!(ops_err, SftpOpsError::LocalIo(_)));
-    }
-
-    /// 测试从 zap_sftp::SftpError 转换为 SftpOpsError
-    #[test]
-    fn test_sftp_ops_error_from_sftp_error() {
-        let sftp_err = zap_sftp::SftpError::General("test error".into());
-        let ops_err: SftpOpsError = sftp_err.into();
-        assert!(matches!(ops_err, SftpOpsError::Operation(_)));
-    }
-
-    /// 测试 shellexpand_path 展开 ~/ 路径
-    #[test]
-    fn test_shellexpand_path_home() {
-        let home = dirs::home_dir().unwrap_or_default();
-        let result = shellexpand_path("~/test");
-        if !home.as_os_str().is_empty() {
-            assert!(!result.starts_with('~'));
-            assert!(result.contains("test"));
-        }
-    }
-
-    /// 测试 shellexpand_path 不变绝对路径
-    #[test]
-    fn test_shellexpand_path_absolute() {
-        let result = shellexpand_path("/absolute/path");
-        assert_eq!(result, "/absolute/path");
-    }
-
-    /// 测试 shellexpand_path 不变相对路径
-    #[test]
-    fn test_shellexpand_path_relative() {
-        let result = shellexpand_path("relative/path");
-        assert_eq!(result, "relative/path");
-    }
-
-    /// 测试 shellexpand_path 仅 ~ 不展开
-    #[test]
-    fn test_shellexpand_path_tilde_only() {
-        let result = shellexpand_path("~");
-        assert_eq!(result, "~");
-    }
-
-    /// 测试 shellexpand_path 空路径
-    #[test]
-    fn test_shellexpand_path_empty() {
-        let result = shellexpand_path("");
-        assert_eq!(result, "");
-    }
-
-    // ==================== bool_to_rwx 测试 ====================
-
-    /// 测试全部权限 rwx
-    #[test]
-    fn test_bool_to_rwx_all_true() {
-        assert_eq!(bool_to_rwx(true, true, true), "rwx");
-    }
-
-    /// 测试全部无权限
-    #[test]
-    fn test_bool_to_rwx_all_false() {
-        assert_eq!(bool_to_rwx(false, false, false), "---");
-    }
-
-    /// 测试仅读权限
-    #[test]
-    fn test_bool_to_rwx_read_only() {
-        assert_eq!(bool_to_rwx(true, false, false), "r--");
-    }
-
-    /// 测试仅写权限
-    #[test]
-    fn test_bool_to_rwx_write_only() {
-        assert_eq!(bool_to_rwx(false, true, false), "-w-");
-    }
-
-    /// 测试仅执行权限
-    #[test]
-    fn test_bool_to_rwx_exec_only() {
-        assert_eq!(bool_to_rwx(false, false, true), "--x");
-    }
-
-    /// 测试读写权限
-    #[test]
-    fn test_bool_to_rwx_read_write() {
-        assert_eq!(bool_to_rwx(true, true, false), "rw-");
-    }
-
-    /// 测试读执行权限
-    #[test]
-    fn test_bool_to_rwx_read_exec() {
-        assert_eq!(bool_to_rwx(true, false, true), "r-x");
-    }
-
-    /// 测试写执行权限
-    #[test]
-    fn test_bool_to_rwx_write_exec() {
-        assert_eq!(bool_to_rwx(false, true, true), "-wx");
-    }
-
-    /// 测试返回值长度始终为 3
-    #[test]
-    fn test_bool_to_rwx_length() {
-        for r in [true, false] {
-            for w in [true, false] {
-                for x in [true, false] {
-                    assert_eq!(bool_to_rwx(r, w, x).len(), 3);
-                }
-            }
-        }
-    }
-
-    /// 测试每个位置字符只可能是目标字符
-    #[test]
-    fn test_bool_to_rwx_valid_chars() {
-        for r in [true, false] {
-            for w in [true, false] {
-                for x in [true, false] {
-                    let s = bool_to_rwx(r, w, x);
-                    let chars: Vec<char> = s.chars().collect();
-                    assert!((chars[0] == 'r') || (chars[0] == '-'));
-                    assert!((chars[1] == 'w') || (chars[1] == '-'));
-                    assert!((chars[2] == 'x') || (chars[2] == '-'));
-                }
-            }
-        }
-    }
-
-    // ==================== SftpOpsError 边界场景测试 ====================
-
-    /// 测试 SftpOpsError::Connection 空消息
-    #[test]
-    fn test_sftp_ops_error_connection_empty() {
-        assert_eq!(
-            SftpOpsError::Connection(String::new()).to_string(),
-            "Connection error: "
-        );
-    }
-
-    /// 测试 SftpOpsError::Operation 空消息
-    #[test]
-    fn test_sftp_ops_error_operation_empty() {
-        assert_eq!(
-            SftpOpsError::Operation(String::new()).to_string(),
-            "Operation error: "
-        );
-    }
-
-    /// 测试 SftpOpsError::LocalIo 空消息
-    #[test]
-    fn test_sftp_ops_error_local_io_empty() {
-        assert_eq!(
-            SftpOpsError::LocalIo(String::new()).to_string(),
-            "Local IO error: "
-        );
-    }
-
-    /// 测试 SftpOpsError::NoCredentials 空消息
-    #[test]
-    fn test_sftp_ops_error_no_credentials_empty() {
-        assert_eq!(
-            SftpOpsError::NoCredentials(String::new()).to_string(),
-            "Credentials not found: "
-        );
-    }
-
-    /// 测试 SftpOpsError::Cancelled 始终为固定文本
-    #[test]
-    fn test_sftp_ops_error_cancelled_consistent() {
-        let s1 = SftpOpsError::Cancelled.to_string();
-        let s2 = SftpOpsError::Cancelled.to_string();
-        assert_eq!(s1, s2);
-        assert_eq!(s1, "Transfer cancelled");
-    }
-
-    /// 测试 shellexpand_path 多级 ~/ 展开
-    #[test]
-    fn test_shellexpand_path_home_nested() {
-        let result = shellexpand_path("~/a/b/c");
-        assert!(!result.starts_with('~'));
-        assert!(result.contains("a/b/c"));
-    }
-
-    /// 测试 shellexpand_path 仅 ~ 后跟 / 无附加路径
-    #[test]
-    fn test_shellexpand_path_home_root() {
-        let result = shellexpand_path("~/");
-        let home = dirs::home_dir().unwrap_or_default();
-        if !home.as_os_str().is_empty() {
-            assert!(!result.starts_with('~'));
-        }
-    }
-}
+#[path = "sftp_ops_tests.rs"]
+mod tests;

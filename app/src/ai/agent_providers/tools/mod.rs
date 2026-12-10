@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: added notes for edits that matched only loosely and recognition of tool calls with invalid arguments.
+
 //! BYOP 模式下 OpenAI tool calling 的双向翻译注册表。
 //!
 //! 每个 warp 内置 tool(`api::message::tool_call::Tool` 的 variant)对应一个
@@ -38,7 +43,7 @@ pub mod webfetch;
 pub mod websearch;
 
 use anyhow::Result;
-use serde_json::Value;
+use serde_json::{Value, json};
 use warp_multi_agent_api as api;
 
 use crate::ai::agent::AIAgentActionResult;
@@ -61,6 +66,45 @@ pub struct OpenAiTool {
     /// 把 ToolCallResult 中对应该 tool 的 `Result` variant 转成给上游模型可读的 JSON。
     /// 没有匹配的 variant 时返回 `None`(让调用方 fallback 到 generic 序列化)。
     pub result_to_json: fn(&api::message::tool_call_result::Result) -> Option<Value>,
+}
+
+/// Serializes process-tree liveness evidence attached to a long-running
+/// command snapshot, so BYOP models see the same signal Warp's server does.
+pub(crate) fn long_running_activity_to_json(
+    activity: Option<&api::LongRunningShellCommandActivity>,
+) -> Value {
+    use api::long_running_shell_command_activity::process_activity::State;
+
+    let Some(activity) = activity else {
+        return Value::Null;
+    };
+    let since_last_activity_ms = activity.since_last_activity.as_ref().and_then(|duration| {
+        u64::try_from(duration.seconds)
+            .ok()
+            .and_then(|seconds| seconds.checked_mul(1000))
+            .map(|ms| ms + u64::from(duration.nanos.unsigned_abs()) / 1_000_000)
+    });
+    let process = activity.process.as_ref().map(|process| {
+        let state = match State::try_from(process.state) {
+            Ok(State::Unknown) => "unknown",
+            Ok(State::Running) => "running",
+            Ok(State::Sleeping) => "sleeping",
+            Ok(State::DiskWait) => "disk_wait",
+            Ok(State::Stopped) => "stopped",
+            Ok(State::Zombie) => "zombie",
+            Ok(State::Unspecified) | Err(_) => "unspecified",
+        };
+        json!({
+            "state": state,
+            "cpu_time_delta_ms": process.cpu_time_delta_ms,
+            "live_process_count": process.live_process_count,
+            "io_write_bytes_delta": process.io_write_bytes_delta,
+        })
+    });
+    json!({
+        "since_last_activity_ms": since_last_activity_ms,
+        "process": process,
+    })
 }
 
 impl OpenAiTool {

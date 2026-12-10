@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: pointed the learn-more link at ZapNG's docs; renamed the Warp and Zap names to ZapNG.
+
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fmt::Display;
@@ -6,47 +12,38 @@ use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
 use regex::Regex;
 use settings::{Setting, ToggleableSetting};
 use strum::IntoEnumIterator;
-use warp_core::features::FeatureFlag;
-use warpui::elements::{FormattedTextElement, HighlightedHyperlink};
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
+use warp_errors::report_if_error;
+use warp_features::FeatureFlag;
+use warpui::elements::{
+    Container, Flex, FormattedTextElement, HighlightedHyperlink, MouseStateHandle, ParentElement,
+};
 use warpui::keymap::ContextPredicate;
+use warpui::presenter::ChildView;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::ui_components::switch::SwitchStateHandle;
 use warpui::{
-    elements::{Container, Flex, MouseStateHandle, ParentElement},
-    presenter::ChildView,
-    ui_components::{
-        components::{Coords, UiComponent, UiComponentStyles},
-        switch::SwitchStateHandle,
-    },
     Action, AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View,
     ViewContext, ViewHandle,
 };
 
+use super::settings_page::{
+    Category, CategoryHeader, HEADER_PADDING, LocalOnlyIconState, MatchData, PageType,
+    SettingsPageEvent, SettingsPageMeta, SettingsPageViewHandle, SettingsWidget, ToggleState,
+    add_setting, render_alternating_color_list, render_body_item, render_dropdown_item,
+    render_page_title,
+};
+use super::{SettingsAction, SettingsSection, ToggleSettingActionPair, flags};
+use crate::server::telemetry::TelemetryEvent;
+use crate::settings::{ReuseExistingSshControlMaster, SshExtensionChoice, SshSettings};
 use crate::terminal::warpify::settings::{
     EnableSshWarpification, SshExtensionInstallMode, SshExtensionInstallModeSetting,
-    UseSshTmuxWrapper, WarpifySettingsChangedEvent,
-};
-use crate::ui_components::blended_colors;
-use crate::{
-    appearance::Appearance,
-    report_if_error, send_telemetry_from_ctx,
-    server::telemetry::TelemetryEvent,
-    terminal::warpify::settings::WarpifySettings,
-    view_components::{SubmittableTextInput, SubmittableTextInputEvent},
-};
-
-use super::settings_page::{
-    render_body_item, render_dropdown_item, render_page_title, AdditionalInfo, Category,
-    LocalOnlyIconState, MatchData, PageType, SettingsPageEvent, SettingsWidget, ToggleState,
-    HEADER_PADDING,
-};
-use super::SettingsSection;
-use super::{
-    flags,
-    settings_page::{
-        add_setting, render_alternating_color_list, SettingsPageMeta, SettingsPageViewHandle,
-    },
-    SettingsAction, ToggleSettingActionPair,
+    WarpifySettings, WarpifySettingsChangedEvent,
 };
 use crate::view_components::dropdown::{Dropdown, DropdownItem};
+use crate::view_components::{SubmittableTextInput, SubmittableTextInputEvent};
 
 pub fn init_actions_from_parent_view<T: Action + Clone>(
     app: &mut AppContext,
@@ -55,15 +52,17 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
 ) {
     // Add all of the toggle settings from the Warpify Page that you want to show up on the Command Palette here.
     let mut toggle_binding_pairs = vec![];
-
-    if FeatureFlag::SSHTmuxWrapper.is_enabled() {
+    if WarpifySettings::as_ref(app)
+        .enable_ssh_warpification
+        .is_supported_on_current_platform()
+    {
         toggle_binding_pairs.push(ToggleSettingActionPair::new(
-            &crate::t!("settings-warpify-ssh-tmux-toggle-binding-label"),
+            &crate::t!("toggle-suffix-ssh-warpification"),
             builder(SettingsAction::WarpifyPageToggle(
-                WarpifyPageAction::ToggleTmuxWarpification,
+                WarpifyPageAction::ToggleSshWarpification,
             )),
             context,
-            flags::SSH_TMUX_WRAPPER_CONTEXT_FLAG,
+            flags::SSH_WARPIFICATION_CONTEXT_FLAG,
         ));
     }
 
@@ -88,9 +87,6 @@ pub struct WarpifyPageView {
     /// This needs to mirror the length of SubshellSettings::denylisted_remove_button_states.
     remove_denylisted_command_button_states: Vec<MouseStateHandle>,
     add_denylisted_commands_editor: ViewHandle<SubmittableTextInput>,
-
-    remove_denylisted_ssh_button_states: Vec<MouseStateHandle>,
-    add_denylisted_ssh_editor: ViewHandle<SubmittableTextInput>,
 
     ssh_extension_install_mode_dropdown: ViewHandle<Dropdown<WarpifyPageAction>>,
 }
@@ -136,17 +132,6 @@ impl WarpifyPageView {
             Self::handle_denylisted_command_editor_event,
         );
 
-        let add_denylisted_ssh_editor = ctx.add_typed_action_view(|ctx| {
-            let mut input = SubmittableTextInput::new(ctx);
-            input.set_placeholder_text(crate::t!("settings-warpify-host-placeholder"), ctx);
-            input
-        });
-
-        ctx.subscribe_to_view(
-            &add_denylisted_ssh_editor,
-            Self::handle_denylisted_ssh_editor_event,
-        );
-
         let ssh_extension_install_mode_dropdown =
             Self::create_ssh_extension_install_mode_dropdown(ctx);
 
@@ -156,8 +141,6 @@ impl WarpifyPageView {
             add_added_commands_editor,
             remove_denylisted_command_button_states: Default::default(),
             add_denylisted_commands_editor,
-            remove_denylisted_ssh_button_states: Default::default(),
-            add_denylisted_ssh_editor,
             ssh_extension_install_mode_dropdown,
         };
 
@@ -168,30 +151,31 @@ impl WarpifyPageView {
     fn build_page(ctx: &mut ViewContext<Self>) -> PageType<Self> {
         let mut categories = vec![
             Category::new("", vec![Box::new(TitleWidget::default())]),
-            Category::new(
-                Box::leak(crate::t!("settings-warpify-section-subshells").into_boxed_str()),
+            Category::with_header(
+                CategoryHeader::new(Box::leak(
+                    crate::t!("settings-warpify-section-subshells").into_boxed_str(),
+                ))
+                .with_subtitle(Box::leak(
+                    crate::t!("settings-warpify-section-subshells-subtitle").into_boxed_str(),
+                )),
                 vec![Box::new(SubshellsWidget::default())],
-            )
-            .with_subtitle(Box::leak(
-                crate::t!("settings-warpify-section-subshells-subtitle").into_boxed_str(),
-            )),
+            ),
         ];
 
         let warpify_settings = WarpifySettings::as_ref(ctx);
-        if FeatureFlag::SSHTmuxWrapper.is_enabled()
-            && warpify_settings
-                .enable_ssh_warpification
-                .is_supported_on_current_platform()
+        if warpify_settings
+            .enable_ssh_warpification
+            .is_supported_on_current_platform()
         {
-            categories.push(
-                Category::new(
-                    Box::leak(crate::t!("settings-warpify-section-ssh").into_boxed_str()),
-                    vec![Box::new(SSHWidget::default())],
-                )
+            categories.push(Category::with_header(
+                CategoryHeader::new(Box::leak(
+                    crate::t!("settings-warpify-section-ssh").into_boxed_str(),
+                ))
                 .with_subtitle(Box::leak(
                     crate::t!("settings-warpify-section-ssh-subtitle").into_boxed_str(),
                 )),
-            );
+                vec![Box::new(SSHWidget::default())],
+            ));
         }
         PageType::new_categorized(categories, None)
     }
@@ -211,11 +195,6 @@ impl WarpifyPageView {
             .collect();
         self.remove_added_command_button_states = warpify_settings
             .added_subshell_commands
-            .iter()
-            .map(|_| Default::default())
-            .collect();
-        self.remove_denylisted_ssh_button_states = warpify_settings
-            .ssh_hosts_denylist
             .iter()
             .map(|_| Default::default())
             .collect();
@@ -274,24 +253,6 @@ impl WarpifyPageView {
         }
     }
 
-    fn handle_denylisted_ssh_editor_event(
-        &mut self,
-        _handle: ViewHandle<SubmittableTextInput>,
-        event: &SubmittableTextInputEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            SubmittableTextInputEvent::Submit(new_command) => {
-                WarpifySettings::handle(ctx).update(ctx, |warpify_settings, ctx| {
-                    warpify_settings.denylist_ssh_host(new_command, ctx);
-                });
-
-                send_telemetry_from_ctx!(TelemetryEvent::AddDenylistedSshTmuxWrapperHost, ctx);
-            }
-            SubmittableTextInputEvent::Escape => ctx.emit(SettingsPageEvent::FocusModal),
-        }
-    }
-
     fn remove_denylisted_command(&self, index: usize, ctx: &mut ViewContext<Self>) {
         send_telemetry_from_ctx!(TelemetryEvent::RemoveDenylistedSubshellCommand, ctx);
         WarpifySettings::handle(ctx).update(ctx, |warpify, ctx| {
@@ -303,13 +264,6 @@ impl WarpifyPageView {
         send_telemetry_from_ctx!(TelemetryEvent::RemoveAddedSubshellCommand, ctx);
         WarpifySettings::handle(ctx).update(ctx, |warpify, ctx| {
             warpify.remove_added_subshell_command(index, ctx)
-        });
-    }
-
-    fn remove_denylisted_ssh_host(&self, index: usize, ctx: &mut ViewContext<Self>) {
-        send_telemetry_from_ctx!(TelemetryEvent::RemoveDenylistedSshTmuxWrapperHost, ctx);
-        WarpifySettings::handle(ctx).update(ctx, |warpify, ctx| {
-            warpify.remove_denylisted_ssh_host(index, ctx)
         });
     }
 }
@@ -425,13 +379,16 @@ impl View for WarpifyPageView {
 pub enum WarpifyPageAction {
     RemoveAddedCommand(usize),
     RemoveDenylistedCommand(usize),
-    RemoveDenylistedSshHost(usize),
-    /// If disabled, auto-Warpification and the SSH Warpification prompt will be disabled.
-    ToggleTmuxWarpification,
     ToggleSshWarpification,
+    /// Toggles whether the legacy SSH wrapper attaches to an existing
+    /// ControlMaster for the destination host instead of creating its own.
+    ToggleReuseSshControlMaster,
     /// Set the SSH extension installation mode (always ask / always install / always skip).
     SetSshExtensionInstallMode(SshExtensionInstallMode),
     OpenUrl(String),
+    /// Forget what was remembered about the SSH extension for this host, so that the host is
+    /// asked about again.
+    ForgetSshExtensionChoice(String),
 }
 
 impl TypedActionView for WarpifyPageView {
@@ -442,11 +399,19 @@ impl TypedActionView for WarpifyPageView {
         match action {
             RemoveDenylistedCommand(index) => self.remove_denylisted_command(*index, ctx),
             RemoveAddedCommand(index) => self.remove_added_command(*index, ctx),
+            ForgetSshExtensionChoice(host) => {
+                SshSettings::handle(ctx).update(ctx, |settings, ctx| {
+                    settings.remember_extension_choice(host, None, ctx);
+                });
+                ctx.notify();
+            }
             ToggleSshWarpification => {
                 WarpifySettings::handle(ctx).update(ctx, |ssh_settings, ctx| {
-                    report_if_error!(ssh_settings
-                        .enable_ssh_warpification
-                        .toggle_and_save_value(ctx));
+                    report_if_error!(
+                        ssh_settings
+                            .enable_ssh_warpification
+                            .toggle_and_save_value(ctx)
+                    );
                     send_telemetry_from_ctx!(
                         TelemetryEvent::ToggleSshWarpification {
                             enabled: *ssh_settings.enable_ssh_warpification.value(),
@@ -466,12 +431,20 @@ impl TypedActionView for WarpifyPageView {
                         }
                     });
             }
-            ToggleTmuxWarpification => {
-                WarpifySettings::handle(ctx).update(ctx, |ssh_settings, ctx| {
-                    report_if_error!(ssh_settings.use_ssh_tmux_wrapper.toggle_and_save_value(ctx));
+            ToggleReuseSshControlMaster => {
+                SshSettings::handle(ctx).update(ctx, |ssh_settings, ctx| {
+                    report_if_error!(
+                        ssh_settings
+                            .reuse_existing_control_master
+                            .toggle_and_save_value(ctx)
+                    );
                     send_telemetry_from_ctx!(
-                        TelemetryEvent::ToggleSshTmuxWrapper {
-                            enabled: *ssh_settings.use_ssh_tmux_wrapper.value(),
+                        TelemetryEvent::FeaturesPageAction {
+                            action: "ToggleSshReuseControlMaster".to_string(),
+                            value: ssh_settings
+                                .reuse_existing_control_master
+                                .value()
+                                .to_string(),
                         },
                         ctx
                     );
@@ -479,9 +452,11 @@ impl TypedActionView for WarpifyPageView {
             }
             SetSshExtensionInstallMode(mode) => {
                 WarpifySettings::handle(ctx).update(ctx, |warpify_settings, ctx| {
-                    report_if_error!(warpify_settings
-                        .ssh_extension_install_mode
-                        .set_value(*mode, ctx));
+                    report_if_error!(
+                        warpify_settings
+                            .ssh_extension_install_mode
+                            .set_value(*mode, ctx)
+                    );
                     send_telemetry_from_ctx!(
                         TelemetryEvent::SetSshExtensionInstallMode {
                             mode: mode.telemetry_name(),
@@ -489,9 +464,6 @@ impl TypedActionView for WarpifyPageView {
                         ctx
                     );
                 });
-            }
-            WarpifyPageAction::RemoveDenylistedSshHost(index) => {
-                self.remove_denylisted_ssh_host(*index, ctx);
             }
             OpenUrl(url) => {
                 ctx.open_url(url.as_str());
@@ -510,6 +482,8 @@ impl SettingsPageMeta for WarpifyPageView {
     }
 
     fn update_filter(&mut self, query: &str, ctx: &mut ViewContext<Self>) -> MatchData {
+        self.page
+            .index_shown_text(self, &Self::section().to_string(), query, ctx);
         self.page.update_filter(query, ctx)
     }
 
@@ -539,7 +513,7 @@ impl TitleWidget {
             FormattedTextFragment::plain_text(crate::t!("settings-warpify-description-prefix")),
             FormattedTextFragment::hyperlink(
                 crate::t!("settings-warpify-learn-more"),
-                "",
+                crate::util::links::DocsLink::WARPIFY.url(),
             ),
         ];
 
@@ -548,7 +522,7 @@ impl TitleWidget {
             appearance.ui_font_body(),
             appearance.ui_font_family(),
             appearance.ui_font_family(),
-            blended_colors::text_sub(appearance.theme(), appearance.theme().surface_1()),
+            internal_colors::text_sub(appearance.theme(), appearance.theme().surface_1()),
             self.learn_more_highlight_index.clone(),
         )
         .with_heading_to_font_size_multipliers(appearance.heading_font_size_multipliers().clone())
@@ -651,10 +625,11 @@ impl SettingsWidget for SubshellsWidget {
 
 #[derive(Default)]
 struct SSHWidget {
-    tmux_warpification_switch_state: SwitchStateHandle,
     enable_ssh_warpification_switch_state: SwitchStateHandle,
-    additional_info_mouse_state: MouseStateHandle,
+    reuse_control_master_switch_state: SwitchStateHandle,
     local_only_icon_tooltip_states: RefCell<HashMap<String, MouseStateHandle>>,
+    /// The remove buttons of the hosts whose SSH extension choice is remembered.
+    remembered_host_mouse_states: RefCell<Vec<MouseStateHandle>>,
 }
 
 impl SettingsWidget for SSHWidget {
@@ -672,16 +647,13 @@ impl SettingsWidget for SSHWidget {
     ) -> Box<dyn Element> {
         let mut column = Flex::column();
         let ui_builder = appearance.ui_builder();
-        let description_text_color = appearance
+        let _description_text_color = appearance
             .theme()
             .sub_text_color(appearance.theme().surface_2());
 
         let enable_ssh_warpification = *WarpifySettings::as_ref(app)
             .enable_ssh_warpification
             .value();
-
-        let should_prompt_ssh_tmux_wrapper =
-            *WarpifySettings::as_ref(app).use_ssh_tmux_wrapper.value();
 
         add_setting(
             &mut column,
@@ -744,51 +716,48 @@ impl SettingsWidget for SSHWidget {
             );
         }
 
+        let reuse_existing_control_master = *SshSettings::as_ref(app)
+            .reuse_existing_control_master
+            .value();
         add_setting(
             &mut column,
-            &WarpifySettings::as_ref(app).use_ssh_tmux_wrapper,
+            &SshSettings::as_ref(app).reuse_existing_control_master,
             move || {
                 let mut column = Flex::column();
-
                 column.add_child(render_body_item::<WarpifyPageAction>(
-                    crate::t!("settings-warpify-use-tmux"),
-                    Some(AdditionalInfo {
-                        mouse_state: self.additional_info_mouse_state.clone(),
-                        on_click_action: Some(WarpifyPageAction::OpenUrl(
-                            "".into(),
-                        )),
-                        secondary_text: None,
-                        tooltip_override_text: None,
-                    }),
+                    crate::t!("settings-warpify-reuse-control-master"),
+                    None,
                     LocalOnlyIconState::for_setting(
-                        UseSshTmuxWrapper::storage_key(),
-                        UseSshTmuxWrapper::sync_to_cloud(),
+                        ReuseExistingSshControlMaster::storage_key(),
+                        ReuseExistingSshControlMaster::sync_to_cloud(),
                         &mut self.local_only_icon_tooltip_states.borrow_mut(),
                         app,
                     ),
                     enable_ssh_warpification.into(),
                     appearance,
                     ui_builder
-                        .switch(self.tmux_warpification_switch_state.clone())
-                        .check(should_prompt_ssh_tmux_wrapper)
+                        .switch(self.reuse_control_master_switch_state.clone())
+                        .check(reuse_existing_control_master)
                         .with_disabled(!enable_ssh_warpification)
                         .build()
                         .on_click(move |ctx, _, _| {
                             if !enable_ssh_warpification {
                                 return;
                             }
-
-                            ctx.dispatch_typed_action(WarpifyPageAction::ToggleTmuxWarpification);
+                            ctx.dispatch_typed_action(
+                                WarpifyPageAction::ToggleReuseSshControlMaster,
+                            );
                         })
                         .finish(),
                     None,
                 ));
-
                 column.add_child(
                     ui_builder
-                        .paragraph(crate::t!("settings-warpify-tmux-description"))
+                        .paragraph(crate::t!(
+                            "settings-warpify-reuse-control-master-description"
+                        ))
                         .with_style(UiComponentStyles {
-                            font_color: Some(description_text_color.into_solid()),
+                            font_color: Some(_description_text_color.into_solid()),
                             margin: Some(
                                 Coords::default()
                                     .top(styles::DESCRIPTION_NEGATIVE_MARGIN_OFFSET)
@@ -799,32 +768,59 @@ impl SettingsWidget for SSHWidget {
                         .build()
                         .finish(),
                 );
-
-                if enable_ssh_warpification && should_prompt_ssh_tmux_wrapper {
-                    let warpify_settings = WarpifySettings::as_ref(app);
-                    column.add_child(
-                        view.build_input_list(
-                            crate::t!("settings-warpify-denylisted-hosts"),
-                            &warpify_settings.ssh_hosts_denylist,
-                            &view.remove_denylisted_ssh_button_states,
-                            WarpifyPageAction::RemoveDenylistedSshHost,
-                            &view.add_denylisted_ssh_editor,
-                            appearance,
-                        )
-                        .finish(),
-                    );
-                } else {
-                    // Add margin to hint the user should scroll to see more.
-                    column.add_child(
-                        Container::new(Flex::column().finish())
-                            .with_margin_bottom(styles::MINIMUM_SCROLL_OFFSET_AFTER_SSH)
-                            .finish(),
-                    );
-                }
-
                 column.finish()
             },
         );
+
+        // What was remembered, host by host, in the block that asks about a missing
+        // extension. Removing a host has it asked about again.
+        let mut remembered: Vec<(String, String)> = SshSettings::as_ref(app)
+            .extension_by_host
+            .value()
+            .iter()
+            .map(|(host, choice)| (host.clone(), choice.clone()))
+            .collect();
+        if !remembered.is_empty() {
+            remembered.sort();
+            let lines: Vec<String> = remembered
+                .iter()
+                .map(|(host, choice)| {
+                    let choice = match SshExtensionChoice::parse(choice) {
+                        Some(SshExtensionChoice::Zapify) => {
+                            crate::t!("settings-warpify-remembered-zapify")
+                        }
+                        Some(SshExtensionChoice::Warpify) => {
+                            crate::t!("settings-warpify-remembered-warpify")
+                        }
+                        Some(SshExtensionChoice::None) => {
+                            crate::t!("settings-warpify-remembered-none")
+                        }
+                        None => choice.clone(),
+                    };
+                    format!("{host}: {choice}")
+                })
+                .collect();
+            let mut mouse_states = self.remembered_host_mouse_states.borrow_mut();
+            if mouse_states.len() < lines.len() {
+                mouse_states.resize_with(lines.len(), Default::default);
+            }
+            column.add_child(render_body_item::<WarpifyPageAction>(
+                crate::t!("settings-warpify-remembered-hosts"),
+                None,
+                LocalOnlyIconState::Hidden,
+                ToggleState::Enabled,
+                appearance,
+                Flex::row().finish(),
+                Some(crate::t!("settings-warpify-remembered-hosts-description")),
+            ));
+            render_alternating_color_list(
+                &mut column,
+                &lines,
+                &mouse_states,
+                |index| WarpifyPageAction::ForgetSshExtensionChoice(remembered[index].0.clone()),
+                appearance,
+            );
+        }
 
         column.finish()
     }
@@ -837,10 +833,4 @@ mod styles {
 
     /// The space after a description.
     pub const DESCRIPTION_LINE_MARGIN_BOTTOM: f32 = 18.;
-
-    /// Because we hide the SSH settings if the SSH wrapper is disabled, we need to add a margin
-    /// to the bottom to make it clear that toggling this item will reveal more settings,
-    /// even at smaller window sizes. We picked an offset that cuts off the first item
-    /// to imply the user should scroll to see more.
-    pub const MINIMUM_SCROLL_OFFSET_AFTER_SSH: f32 = 40.;
 }

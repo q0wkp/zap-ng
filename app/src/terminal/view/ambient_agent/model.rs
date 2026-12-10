@@ -1,25 +1,30 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::time::Duration;
 
+use ai::llm_id::LLMId;
+use ai_types::{AIConversationId, AmbientAgentTaskId};
 use instant::Instant;
 use warp_cli::agent::Harness;
-use warp_core::features::FeatureFlag;
+use warp_features::FeatureFlag;
 use warpui::r#async::{SpawnedFutureHandle, Timer};
 use warpui::{Entity, EntityId, ModelContext, SingletonEntity};
 
-use crate::ai::agent::conversation::AIConversationId;
+use super::AmbientAgentProgressUIState;
 use crate::ai::agent_conversations_model::AgentConversationsModel;
-use crate::ai::ambient_agents::spawn::{spawn_task, AmbientAgentEvent};
-use crate::ai::ambient_agents::task::HarnessConfig;
+use crate::ai::ambient_agents::spawn::{AmbientAgentEvent, spawn_task};
 use crate::ai::ambient_agents::{
-    AgentConfigSnapshot, AmbientAgentTaskId, AmbientAgentTaskState, AttachmentInput,
-    SpawnAgentRequest, OUT_OF_CREDITS_TASK_FAILURE_MESSAGE, SERVER_OVERLOADED_TASK_FAILURE_MESSAGE,
+    AgentConfigSnapshot, AmbientAgentTaskState, AttachmentInput, HarnessConfig, SpawnAgentRequest,
+    out_of_credits_task_failure_message, server_overloaded_task_failure_message,
 };
 use crate::ai::api_error::AIApiError;
-use crate::ai::blocklist::BlocklistAIHistoryModel;
-use crate::ai::blocklist::BlocklistAIPermissions;
-use crate::ai::llms::{LLMId, LLMPreferences};
-
-use super::AmbientAgentProgressUIState;
+use crate::ai::blocklist::{BlocklistAIHistoryModel, BlocklistAIPermissions};
+use crate::ai::llms::LLMPreferences;
+use crate::terminal::CLIAgent;
 
 /// Tracks progress timestamps for each step during ambient agent spawning.
 #[derive(Debug, Clone)]
@@ -157,6 +162,14 @@ impl AmbientAgentViewModel {
     /// required feature flags are enabled.
     pub(super) fn is_third_party_harness(&self) -> bool {
         FeatureFlag::AgentHarness.is_enabled() && self.harness != Harness::Oz
+    }
+
+    /// Returns the [`CLIAgent`] corresponding to the currently selected harness when it is a
+    /// third-party harness (e.g. Claude, Gemini). Returns `None` for [`Harness::Oz`].
+    /// Used to drive the correct tab icon for a cloud run as soon as a non-oz harness is
+    /// selected, even before the CLI session is registered with [`CLIAgentSessionsModel`].
+    pub fn selected_third_party_cli_agent(&self) -> Option<CLIAgent> {
+        CLIAgent::from_harness(self.harness)
     }
 
     /// Whether the harness CLI has started running. Only meaningful for non-oz runs.
@@ -378,16 +391,16 @@ impl AmbientAgentViewModel {
         ctx: &mut ModelContext<Self>,
     ) {
         // Apply pane settings from the request.
-        if let Some(config) = request.config.as_ref() {
-            if let Some(model_id) = config.model_id.as_deref() {
-                LLMPreferences::handle(ctx).update(ctx, |prefs, ctx| {
-                    prefs.update_preferred_agent_mode_llm(
-                        &LLMId::from(model_id),
-                        self.terminal_view_id,
-                        ctx,
-                    )
-                });
-            }
+        if let Some(config) = request.config.as_ref()
+            && let Some(model_id) = config.model_id.as_deref()
+        {
+            LLMPreferences::handle(ctx).update(ctx, |prefs, ctx| {
+                prefs.update_preferred_agent_mode_llm(
+                    &LLMId::from(model_id),
+                    self.terminal_view_id,
+                    ctx,
+                )
+            });
         }
 
         self.spawn_internal(request, ctx);
@@ -485,7 +498,7 @@ impl AmbientAgentViewModel {
                                     | AmbientAgentTaskState::Unknown => {
                                         let error = status_message
                                             .map(|msg| msg.message)
-                                            .unwrap_or_else(|| "Agent failed".to_string());
+                                            .unwrap_or_else(|| crate::t!("ambient-agent-failed"));
                                         me.handle_spawn_error(error, ctx);
                                     }
                                 }
@@ -521,21 +534,21 @@ impl AmbientAgentViewModel {
 
                         // Check if this is a ClientError with an auth_url
                         use crate::ai::api_error::ClientError;
-                        if let Some(client_error) = err.downcast_ref::<ClientError>() {
-                            if let Some(auth_url) = &client_error.auth_url {
-                                me.handle_needs_github_auth(
-                                    auth_url.clone(),
-                                    client_error.error.clone(),
-                                    ctx,
-                                );
-                                return;
-                            }
+                        if let Some(client_error) = err.downcast_ref::<ClientError>()
+                            && let Some(auth_url) = &client_error.auth_url
+                        {
+                            me.handle_needs_github_auth(
+                                auth_url.clone(),
+                                client_error.error.clone(),
+                                ctx,
+                            );
+                            return;
                         }
                         if let Some(ai_api_error) = err.downcast_ref::<AIApiError>() {
                             match ai_api_error {
                                 AIApiError::QuotaLimit => {
                                     me.handle_spawn_error(
-                                        OUT_OF_CREDITS_TASK_FAILURE_MESSAGE.to_string(),
+                                        out_of_credits_task_failure_message(),
                                         ctx,
                                     );
                                     ctx.emit(AmbientAgentViewModelEvent::ShowAICreditModal);
@@ -543,7 +556,7 @@ impl AmbientAgentViewModel {
                                 }
                                 AIApiError::ServerOverloaded => {
                                     me.handle_spawn_error(
-                                        SERVER_OVERLOADED_TASK_FAILURE_MESSAGE.to_string(),
+                                        server_overloaded_task_failure_message(),
                                         ctx,
                                     );
                                     return;

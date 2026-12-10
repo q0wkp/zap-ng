@@ -1,14 +1,22 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: made Linux updates run the package manager for package installs, use versioned release file names fetch from this fork's releases and check the release's signature of the AppImage; renamed the Warp and Zap names to ZapNG.
+
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use anyhow::{bail, Context as _, Result};
+use anyhow::{Context as _, Result, bail};
 use channel_versions::VersionInfo;
 use instant::Duration;
 use warp_core::channel::{Channel, ChannelState};
 
 use super::command_update::{self, PkgsRelease, PkgsTarget};
-use super::release_assets_directory_url;
-use super::{github, DownloadProgress, DownloadReady, ProgressCallback, ReadyForRelaunch};
+use super::{
+    DownloadProgress, DownloadReady, ProgressCallback, ReadyForRelaunch, github,
+    release_assets_directory_url,
+};
 
 lazy_static::lazy_static! {
     /// Stores the path to the current executable.
@@ -32,7 +40,7 @@ pub(super) async fn download_update_and_cleanup(
                 .await
         }
         UpdateMethod::PackageManager(package_manager) => {
-            log::info!("Detected that Zap was installed using {package_manager:?}");
+            log::info!("Detected that ZapNG was installed using {package_manager:?}");
             let manual_upgrade = || DownloadReady::ManualUpgrade {
                 hint: package_manager.upgrade_hint(),
             };
@@ -69,9 +77,38 @@ pub(super) fn apply_update() -> Result<ReadyForRelaunch> {
         UpdateMethod::Unknown => bail!("Cannot apply update for unknown update method!"),
         UpdateMethod::AppImage(_) => Ok(ReadyForRelaunch::Yes),
         UpdateMethod::PackageManager(package_manager) => bail!(
-            "Zap does not support package-manager autoupdate for {package_manager}; install the new release manually"
+            "ZapNG does not support package-manager autoupdate for {package_manager}; install the new release manually"
         ),
     }
+}
+
+/// Puts the AppImage at `package`, one the user picked, in place of the running AppImage, as a
+/// downloaded update's is. Only an AppImage can be replaced so: a package manager's install is
+/// updated by that package manager.
+pub(super) async fn install_local_appimage(package: &Path) -> Result<()> {
+    // The path of the running executable, read before it is replaced (see CURRENT_EXE).
+    let _ = CURRENT_EXE.as_ref();
+    let UpdateMethod::AppImage(appimage_path) = UpdateMethod::detect() else {
+        bail!(
+            "only ZapNG run as an AppImage can be updated from a file; this one is updated by \
+             its package manager"
+        );
+    };
+    let dir = appimage_path
+        .parent()
+        .with_context(|| format!("the AppImage {} has no folder", appimage_path.display()))?;
+    let mut staged = tempfile::NamedTempFile::new_in(dir)?;
+    std::io::copy(&mut std::fs::File::open(package)?, staged.as_file_mut())?;
+    staged
+        .as_file_mut()
+        .set_permissions(appimage_path.metadata()?.permissions())?;
+    staged.persist(&appimage_path)?;
+    log::info!(
+        "Replaced the AppImage {} with {}",
+        appimage_path.display(),
+        package.display()
+    );
+    Ok(())
 }
 
 pub(super) fn relaunch() -> Result<()> {
@@ -100,7 +137,7 @@ mod appimage {
         let channel = ChannelState::channel();
         // The AppImage of the release being installed, as the release workflow names it.
         let asset = github::appimage_name(&version_info.version);
-        // openWarp:从 GitHub Release 缓存里取真实下载 URL,绕开空的 releases_base_url。
+        // ZapNG:从 GitHub Release 缓存里取真实下载 URL,绕开空的 releases_base_url。
         // 官方 channel 仍然走 release_assets_directory_url。
         let url = if matches!(channel, warp_core::channel::Channel::Oss) {
             if let Some(release) = crate::autoupdate::github::cached_release() {
@@ -108,17 +145,17 @@ mod appimage {
                     found.browser_download_url.clone()
                 } else {
                     log::warn!(
-                        "openWarp: cached release tag {} 没有名为 {asset} 的资产,回退到 tag URL",
+                        "ZapNG: cached release tag {} 没有名为 {asset} 的资产,回退到 tag URL",
                         release.tag_name
                     );
                     format!(
-                        "https://github.com/q0wkp/zap/releases/download/v{}/{asset}",
+                        "https://github.com/q0wkp/zap-ng/releases/download/v{}/{asset}",
                         version_info.version
                     )
                 }
             } else {
                 format!(
-                    "https://github.com/q0wkp/zap/releases/download/v{}/{asset}",
+                    "https://github.com/q0wkp/zap-ng/releases/download/v{}/{asset}",
                     version_info.version
                 )
             }
@@ -170,27 +207,17 @@ mod appimage {
             if downloaded - last_reported >= REPORT_BYTES_THRESHOLD
                 || last_reported_at.elapsed() >= REPORT_TIME_THRESHOLD
             {
-                on_progress(DownloadProgress {
-                    downloaded,
-                    total,
-                });
+                on_progress(DownloadProgress { downloaded, total });
                 last_reported = downloaded;
                 last_reported_at = Instant::now();
             }
         }
-        on_progress(DownloadProgress {
-            downloaded,
-            total,
-        });
+        on_progress(DownloadProgress { downloaded, total });
 
-        // openWarp:在覆盖原 AppImage 之前先对临时文件做 SHA-256 校验,
-        // 防御 CDN 中间人 / 网络损坏。其他 channel 跳过(有自家流程)。
+        // The AppImage replaces the running one only with the release's signature: the
+        // temporary file goes with NamedTempFile when this returns an error.
         if matches!(channel, warp_core::channel::Channel::Oss) {
-            let temp_path = new_appimage.path().to_path_buf();
-            if let Err(e) = crate::autoupdate::verify_oss_asset_sha256(&temp_path, &asset) {
-                // 临时文件会随 NamedTempFile drop 自动清理,这里只需返回错误。
-                return Err(e);
-            }
+            crate::autoupdate::verify_signed_download(client, &url, new_appimage.path()).await?;
         }
 
         log::info!(
@@ -206,7 +233,7 @@ mod appimage {
             .as_file_mut()
             .set_permissions(appimage_path.metadata()?.permissions())?;
 
-        // Move new AppImage over the one that launched the current Zap instance.
+        // Move new AppImage over the one that launched the current Warp instance.
         let new_appimage_path = new_appimage.into_temp_path();
         let mv_status = command::r#async::Command::new("mv")
             .arg(new_appimage_path.as_os_str())
@@ -277,14 +304,14 @@ mod package_manager {
     }
 }
 
-/// Returns which method should be used to update Zap.
+/// Returns which method should be used to update Warp.
 #[derive(Debug)]
 pub(crate) enum UpdateMethod {
-    /// We don't know how to update Zap.
+    /// We don't know how to update Warp.
     Unknown,
-    /// Zap is running as an AppImage and should be updated in-place.
+    /// Warp is running as an AppImage and should be updated in-place.
     AppImage(PathBuf),
-    /// Zap can be updated using the given package manager.
+    /// Warp can be updated using the given package manager.
     PackageManager(PackageManager),
 }
 
@@ -304,7 +331,7 @@ impl UpdateMethod {
 }
 
 /// Package managers that we understand and can assist with auto-update for. A pacman package is
-/// `PacmanQ0wkp` when q0wkp/pkgs' repository `[q0wkp]` has it, which Zap upgrades alone with
+/// `PacmanQ0wkp` when q0wkp/pkgs' repository `[q0wkp]` has it, which ZapNG upgrades alone with
 /// `pacman -U`; `PacmanRepo` when another sync repository has it, upgraded with `pacman -Syu`; and
 /// `PacmanAur` when no sync repository has it, as for the AUR or a package built by hand, upgraded
 /// with an AUR helper.
@@ -322,7 +349,7 @@ pub enum PackageManager {
     Zypper {
         package_name: String,
     },
-    /// The deb was installed by Pacstall (from q0wkp/pkgs, as `zap-deb`), which upgrades it.
+    /// The deb was installed by Pacstall (from q0wkp/pkgs, as `zap-ng-deb`), which upgrades it.
     Pacstall {
         /// The Pacstall package, whose pacscript `gives` the dpkg package `package_name`.
         pacstall_name: String,
@@ -344,8 +371,8 @@ pub enum PackageManager {
 
 impl PackageManager {
     /// 当前 channel 下要在系统包管理器里查询的候选包名,按可能性从高到低排序。
-    /// OSS 在 deb/rpm/arch bundle 脚本里包名都是 `zap`(见 script/linux/bundle_*),
-    /// 但 AUR 上常见命名是 `zap-bin` / `zap-git`,所以多试几个。
+    /// OSS 在 deb/rpm/arch bundle 脚本里包名都是 `zap-ng`(见 script/linux/bundle_*),
+    /// 但 AUR 上常见命名是 `zap-ng-bin` / `zap-ng-git`,所以多试几个。
     fn candidate_names(channel: Channel) -> &'static [&'static str] {
         match channel {
             Channel::Stable => &["warp-terminal"],
@@ -353,9 +380,9 @@ impl PackageManager {
             Channel::Dev => &["warp-terminal-dev"],
             Channel::Integration => &["warp-terminal-integration"],
             Channel::Local => &["warp-terminal-local"],
-            // OSS:bundle_deb/rpm/arch 全部用 `zap` 作 package name,但 AUR
-            // 维护者可能选 `zap-bin` / `zap-git`,所以也试一下。
-            Channel::Oss => &["zap", "zap-bin", "zap-git"],
+            // OSS:bundle_deb/rpm/arch 全部用 `zap-ng` 作 package name,但 AUR
+            // 维护者可能选 `zap-ng-bin` / `zap-ng-git`,所以也试一下。
+            Channel::Oss => &["zap-ng", "zap-ng-bin", "zap-ng-git"],
         }
     }
 
@@ -428,9 +455,7 @@ impl PackageManager {
             .output();
         let output = match output {
             Ok(o) => o,
-            Err(err) => {
-                return Err(err).context("Failed to run package manager detection script")
-            }
+            Err(err) => return Err(err).context("Failed to run package manager detection script"),
         };
 
         // exit 1 = 这个候选名没被任何 PM 识别;不是错,继续下一个候选。
@@ -459,7 +484,7 @@ impl PackageManager {
         Ok(Some(pm))
     }
 
-    /// The target that q0wkp/pkgs publishes Zap's releases to for this package manager, when Zap
+    /// The target that q0wkp/pkgs publishes ZapNG's releases to for this package manager, when ZapNG
     /// can run the package manager to upgrade itself.
     pub(super) fn pkgs_target(&self) -> Option<PkgsTarget> {
         match self {
@@ -474,13 +499,13 @@ impl PackageManager {
         }
     }
 
-    /// The command that upgrades Zap alone to the release that q0wkp/pkgs has `published`, which
-    /// Zap runs for the user in a terminal tab. The others need a package downloaded by hand, a
+    /// The command that upgrades ZapNG alone to the release that q0wkp/pkgs has `published`, which
+    /// ZapNG runs for the user in a terminal tab. The others need a package downloaded by hand, a
     /// full upgrade or an AUR helper, see [`Self::upgrade_hint`].
     pub(super) fn upgrade_command(&self, published: &PkgsRelease) -> Option<String> {
         match self {
             // The package file of the release, which pacman checks against its signature next to
-            // it, with the keys trusted for [q0wkp]. Unlike `pacman -Sy zap`, a partial upgrade
+            // it, with the keys trusted for [q0wkp]. Unlike `pacman -Sy zap-ng`, a partial upgrade
             // that Arch doesn't support, it leaves the sync databases alone; the package's
             // `glibc>=` dependency keeps it off a system too old to run it.
             Self::PacmanQ0wkp { .. } => published
@@ -503,7 +528,7 @@ impl PackageManager {
         }
     }
 
-    /// What the user runs to upgrade Zap, shown when Zap can't run it itself.
+    /// What the user runs to upgrade ZapNG, shown when ZapNG can't run it itself.
     pub(crate) fn upgrade_hint(&self) -> String {
         match self {
             Self::PacmanQ0wkp { .. } | Self::PacmanRepo { .. } => "sudo pacman -Syu".to_owned(),
@@ -525,7 +550,7 @@ impl PackageManager {
     /// 把"用户应该跑的升级命令"写到日志里,方便从日志查问题。
     fn log_upgrade_hint(&self) {
         let hint = self.upgrade_hint();
-        log::info!("openWarp upgrade hint ({self}): {hint}");
+        log::info!("ZapNG upgrade hint ({self}): {hint}");
     }
 }
 
@@ -546,8 +571,8 @@ fn pacstall_package_for(package_name: &str, metadata_dir: &Path) -> Option<Strin
         })
 }
 
-/// Reads a Pacstall metadata file, whose lines are shell assignments such as `_name="zap-deb"` and
-/// `_gives="zap"`, and returns the Pacstall package's name and the dpkg package it installed. Like
+/// Reads a Pacstall metadata file, whose lines are shell assignments such as `_name="zap-ng-deb"` and
+/// `_gives="zap-ng"`, and returns the Pacstall package's name and the dpkg package it installed. Like
 /// Pacstall itself, takes the dpkg package to be `${_gives:-$_name}`; `file_name`, which Pacstall
 /// names after the package, stands in for a missing `_name`.
 fn parse_pacstall_metadata(contents: &str, file_name: String) -> (String, String) {
@@ -579,5 +604,5 @@ impl std::fmt::Display for PackageManager {
 }
 
 #[cfg(test)]
-#[path = "linux_test.rs"]
+#[path = "linux_tests.rs"]
 mod tests;

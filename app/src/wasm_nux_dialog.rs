@@ -1,23 +1,28 @@
-use crate::appearance::Appearance;
-use crate::report_if_error;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use settings::Setting as _;
+use warp_core::ui::appearance::Appearance;
+use warp_errors::report_if_error;
+use warpui::elements::{
+    Align, CrossAxisAlignment, Flex, MainAxisSize, MouseStateHandle, ParentElement as _,
+};
+use warpui::fonts::Weight;
+use warpui::platform::Cursor;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
+
+use crate::report_error;
 use crate::settings::app_installation_detection::{
     UserAppInstallDetectionSettings, UserAppInstallStatus,
 };
 use crate::settings::{NativePreferenceSettings, UserNativePreference};
-use crate::ui_components::dialog::{dialog_styles, Dialog};
+use crate::ui_components::dialog::{Dialog, dialog_styles};
 use crate::uri::web_intent_parser::{self, WebIntent};
-use settings::Setting as _;
-use warpui::elements::{Align, CrossAxisAlignment, Flex};
-use warpui::ui_components::{
-    button::ButtonVariant,
-    components::{Coords, UiComponent, UiComponentStyles},
-};
-use warpui::{
-    elements::{MainAxisSize, MouseStateHandle, ParentElement as _},
-    fonts::Weight,
-    platform::Cursor,
-    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext,
-};
 
 const CLOSE_BUTTON_DIAMETER: f32 = 20.;
 const DIALOG_WIDTH: f32 = 350.;
@@ -33,9 +38,9 @@ pub enum WasmNUXDialogAction {
     SetWebAndClose,
     /// Closes the dialog and open on the desktop
     OpenNativeAndClose,
-    /// Open the Zap download page
+    /// Open the Warp download page
     OpenDownloadDesktopAppLink,
-    /// Open a link to learn more about Zap
+    /// Open a link to learn more about Warp
     LearnMore,
 }
 
@@ -44,7 +49,7 @@ pub enum WasmNUXDialogEvent {
 }
 
 /// A dialog that prompts the user to:
-/// * Download Zap if they haven't already
+/// * Download Warp if they haven't already
 /// * Explicitly choose between native and web.
 pub struct WasmNUXDialog {
     close_mouse_state: MouseStateHandle,
@@ -77,7 +82,7 @@ impl WasmNUXDialog {
     /// * The user hasn't dismissed the dialog
     ///
     /// If the user dismisses the dialog without choosing a preference, we'll continue to use the default autodetection
-    /// behavior: if Zap is installed, redirect to it; otherwise stay on the web.
+    /// behavior: if Warp is installed, redirect to it; otherwise stay on the web.
     pub fn should_display(app: &AppContext) -> bool {
         // Don't show on mobile devices - they can't use the desktop app
         if warpui::platform::wasm::is_mobile_device() {
@@ -127,8 +132,8 @@ impl View for WasmNUXDialog {
         let appearance = Appearance::handle(app).as_ref(app);
 
         // There are two general cases with the dialog:
-        // 1. The user doesn't have Zap installed - treat them as a potential new user and encourage downloading Zap.
-        // 2. The user has Zap installed, but clicked through to the web - ask if they want to always default to web.
+        // 1. The user doesn't have Warp installed - treat them as a potential new user and encourage downloading Warp.
+        // 2. The user has Warp installed, but clicked through to the web - ask if they want to always default to web.
         // As a sub-state of case 1, if the user clicks the download button, we provide an intent into the app.
 
         let close_button = appearance
@@ -259,24 +264,22 @@ impl TypedActionView for WasmNUXDialog {
                         .user_native_redirect_preference
                         .set_value(UserNativePreference::Web, ctx)
                 }) {
-                    log::error!("Failed to set the open preference to web. {e}");
+                    report_error!(e.context("Failed to set the open preference to web"));
                 };
                 ctx.emit(WasmNUXDialogEvent::Close);
             }
             WasmNUXDialogAction::OpenNativeAndClose => {
-                // We intentionally do not set the native preference here, in case the user hasn't actually installed Zap.
-                // If they have, on subsequent loads, we'll detect that Zap is installed and redirect to the desktop.
+                // We intentionally do not set the native preference here, in case the user hasn't actually installed Warp.
+                // If they have, on subsequent loads, we'll detect that Warp is installed and redirect to the desktop.
                 ctx.emit(WasmNUXDialogEvent::Close);
 
                 if let Some(url) = web_intent_parser::parse_web_intent_from_current_url() {
                     // Signals to the react app to open the native app.
-                    crate::platform::wasm::emit_event(
-                        crate::platform::wasm::WarpEvent::OpenOnNative {
-                            url: String::from(url.as_str()),
-                        },
-                    );
+                    crate::platform::wasm::emit_event(WarpEvent::OpenOnNative {
+                        url: String::from(url.as_str()),
+                    });
                 } else {
-                    log::error!("Failed to open in app. Could not determine current url");
+                    report_error!("Failed to open in app. Could not determine current url");
                 }
             }
             WasmNUXDialogAction::OpenDownloadDesktopAppLink => {

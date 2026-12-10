@@ -1,36 +1,38 @@
-use super::two_line_button::{render_two_line_button, TwoLineButtonSpec};
-use super::OnboardingSlide;
-use crate::localization::localized;
-use crate::model::{OnboardingStateEvent, OnboardingStateModel};
-use crate::slides::{bottom_nav, layout, slide_content};
-use crate::visuals::agent_visual;
-use ui_components::{button, Component as _, Options as _};
-use warp_core::features::FeatureFlag;
-use warp_core::ui::{
-    appearance::Appearance,
-    theme::{color::internal_colors, Fill},
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use ai::llm_id::LLMId;
+use pathfinder_color::ColorU;
+use ui_components::{Component as _, Options as _, button};
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::Fill;
+use warp_core::ui::theme::color::internal_colors;
+use warpui_core::elements::{
+    AnchorPair, Border, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox, Container,
+    CornerRadius, CrossAxisAlignment, Dismiss, Empty, Flex, FormattedTextElement, Hoverable,
+    Icon as WarpUiIcon, MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning,
+    OffsetType, ParentElement, ParentOffsetBounds, PositioningAxis, Radius, SavePosition,
+    ScrollTarget, ScrollToPositionMode, ScrollbarWidth, Stack, Text, XAxisAnchor, YAxisAnchor,
 };
-use warpui::{
-    elements::{
-        AnchorPair, Border, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox, Container,
-        CornerRadius, CrossAxisAlignment, Dismiss, Empty, Flex, FormattedTextElement, Hoverable,
-        Icon as WarpUiIcon, MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning,
-        OffsetType, ParentElement, ParentOffsetBounds, PositioningAxis, Radius, SavePosition,
-        ScrollTarget, ScrollToPositionMode, ScrollbarWidth, Stack, Text, XAxisAnchor, YAxisAnchor,
-    },
-    fonts::Properties,
-    fonts::Weight,
-    keymap::Keystroke,
-    platform::Cursor,
-    scene::DropShadow,
-    text_layout::TextAlignment,
-    ui_components::components::{UiComponent as _, UiComponentStyles},
+use warpui_core::fonts::{Properties, Weight};
+use warpui_core::keymap::Keystroke;
+use warpui_core::platform::Cursor;
+use warpui_core::scene::DropShadow;
+use warpui_core::text_layout::TextAlignment;
+use warpui_core::ui_components::components::{UiComponent as _, UiComponentStyles};
+use warpui_core::{
     AppContext, Element, Entity, SingletonEntity as _, TypedActionView, View, ViewContext,
 };
 
-use ai::LLMId;
-use pathfinder_color::ColorU;
-use warp_core::ui::icons::Icon;
+use super::OnboardingSlide;
+use super::two_line_button::{TwoLineButtonSpec, render_two_line_button};
+use crate::localization::localized;
+use crate::model::{OnboardingStateEvent, OnboardingStateModel};
+use crate::slides::{bottom_nav, layout, slide_content};
 
 /// Information about a model displayed on the onboarding slide.
 #[derive(Clone, Debug)]
@@ -103,7 +105,7 @@ pub enum AgentSlideAction {
 }
 
 pub struct AgentSlide {
-    onboarding_state: warpui::ModelHandle<OnboardingStateModel>,
+    onboarding_state: warpui_core::ModelHandle<OnboardingStateModel>,
 
     /// Mouse state handles for each model row.
     model_mouse_states: Vec<MouseStateHandle>,
@@ -141,7 +143,7 @@ fn sorted_models(models: &[OnboardingModelInfo]) -> Vec<OnboardingModelInfo> {
 
 impl AgentSlide {
     pub(crate) fn new(
-        onboarding_state: warpui::ModelHandle<OnboardingStateModel>,
+        onboarding_state: warpui_core::ModelHandle<OnboardingStateModel>,
         ctx: &mut ViewContext<Self>,
     ) -> Self {
         let model_count = onboarding_state.as_ref(ctx).models().len();
@@ -235,7 +237,7 @@ impl AgentSlide {
             .ui_builder()
             .paragraph(localized(
                 "onboarding-agent-title",
-                "Customize your Zap Agent",
+                "Customize your ZapNG Agent",
             ))
             .with_style(UiComponentStyles {
                 font_size: Some(36.),
@@ -309,14 +311,12 @@ impl AgentSlide {
             .with_cross_axis_alignment(CrossAxisAlignment::Start)
             .with_child(upper_sections);
 
-        if FeatureFlag::ZapNewSettingsModes.is_enabled() {
-            let disable_oz_section = self.render_disable_oz_section(appearance, settings);
-            col = col.with_child(
-                Container::new(disable_oz_section)
-                    .with_margin_top(24.)
-                    .finish(),
-            );
-        }
+        let disable_oz_section = self.render_disable_oz_section(appearance, settings);
+        col = col.with_child(
+            Container::new(disable_oz_section)
+                .with_margin_top(24.)
+                .finish(),
+        );
 
         Container::new(col.finish()).with_margin_top(40.).finish()
     }
@@ -860,7 +860,7 @@ impl AgentSlide {
             .finish();
 
         let label = Text::new(
-            localized("onboarding-agent-disable-warp-agent", "Disable Zap Agent"),
+            localized("onboarding-agent-disable-warp-agent", "Disable ZapNG Agent"),
             appearance.ui_font_family(),
             14.0,
         )
@@ -911,12 +911,7 @@ impl AgentSlide {
         );
 
         let step_index = 2;
-        let step_count = if warp_core::features::FeatureFlag::ZapNewSettingsModes.is_enabled()
-        {
-            5
-        } else {
-            4
-        };
+        let step_count = 5;
         bottom_nav::onboarding_bottom_nav(
             appearance,
             step_index,
@@ -926,33 +921,18 @@ impl AgentSlide {
         )
     }
 
-    fn render_visual(&self, appearance: &Appearance, app: &AppContext) -> Box<dyn Element> {
-        let theme = appearance.theme();
-
-        if FeatureFlag::ZapNewSettingsModes.is_enabled() {
-            let use_vertical = self
-                .onboarding_state
-                .as_ref(app)
-                .ui_customization()
-                .use_vertical_tabs;
-            let path = if use_vertical {
-                "async/png/onboarding/agent_intention/customize_vertical_tabs.png"
-            } else {
-                "async/png/onboarding/agent_intention/customize_horizontal_tabs.png"
-            };
-            layout::onboarding_right_panel_with_bg(path, layout::FOREGROUND_LAYOUT_WIDE)
+    fn render_visual(&self, app: &AppContext) -> Box<dyn Element> {
+        let use_vertical = self
+            .onboarding_state
+            .as_ref(app)
+            .ui_customization()
+            .use_vertical_tabs;
+        let path = if use_vertical {
+            "async/png/onboarding/agent_intention/customize_vertical_tabs.png"
         } else {
-            let panel_background = internal_colors::neutral_2(theme);
-            let neutral = internal_colors::neutral_4(theme);
-
-            let blue = theme.ansi_fg_blue();
-            let green = theme.ansi_fg_green();
-            let yellow = theme.ansi_fg_yellow();
-
-            Container::new(agent_visual(panel_background, neutral, blue, green, yellow))
-                .with_background_color(internal_colors::neutral_1(theme))
-                .finish()
-        }
+            "async/png/onboarding/agent_intention/customize_horizontal_tabs.png"
+        };
+        layout::onboarding_right_panel_with_bg(path, layout::FOREGROUND_LAYOUT_WIDE)
     }
 }
 
@@ -975,7 +955,7 @@ impl View for AgentSlide {
         // base two-column layout.
         layout::static_left(
             || self.render_content(appearance, settings, workspace_enforces_autonomy, app),
-            || self.render_visual(appearance, app),
+            || self.render_visual(app),
         )
     }
 }

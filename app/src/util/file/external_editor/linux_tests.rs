@@ -1,11 +1,18 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::path::PathBuf;
+
 use warp_util::path::LineAndColumnArg;
 
 use super::{DesktopExecError, EditorMetadata};
-use std::path::PathBuf;
 
 #[cfg(test)]
 fn with_files(tag: &str, contents: &str, cb: impl FnOnce(PathBuf, PathBuf) -> anyhow::Result<()>) {
-    use crate::test_util::{Stub, VirtualFS};
+    use virtual_fs::{Stub, VirtualFS};
 
     VirtualFS::test(tag, |dirs, mut sandbox| {
         sandbox.with_files(vec![
@@ -173,7 +180,7 @@ fn test_remaining_substitutions() {
     Version=1.0
     Type=Application
     Exec=echo %c && echo %i && echo %k && echo %%
-    Name=Zap Test Application
+    Name=ZapNG Test Application
     Icon=/foo/bar/icon.png
     "#;
     with_files("test_remaining_substitutions", data, |desktop, content| {
@@ -184,13 +191,13 @@ fn test_remaining_substitutions() {
         assert!(result.is_ok());
 
         // 基于 argv 构造命令时，每个 token 都是独立参数。
-        // %c → "Zap Test Application"（单个参数，保留空格）
+        // %c → "ZapNG Test Application"（单个参数，保留空格）
         // %i → "--icon" 和 "/foo/bar/icon.png"（两个独立参数）
         // %k → desktop 文件路径
         // %% → "%"
         let cmd = result.unwrap();
         let args: Vec<_> = cmd.get_args().collect();
-        assert_eq!(args[0], "Zap Test Application");
+        assert_eq!(args[0], "ZapNG Test Application");
         assert_eq!(args[1], "&&");
         assert_eq!(args[2], "echo");
         assert_eq!(args[3], "--icon");

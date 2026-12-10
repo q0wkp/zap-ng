@@ -1,13 +1,17 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use warpui::color::ColorU;
+use warpui::elements::{
+    Container, CrossAxisAlignment, DragBarSide, Flex, MainAxisAlignment, MainAxisSize,
+    ParentElement, Rect, Resizable, ResizableStateHandle, Shrinkable, Stack, Text,
+    resizable_state_handle,
+};
 use warpui::fonts::FamilyId;
-use warpui::SingletonEntity as _;
 use warpui::{
-    color::ColorU,
-    elements::{
-        resizable_state_handle, Container, CrossAxisAlignment, DragBarSide, Flex,
-        MainAxisAlignment, MainAxisSize, ParentElement, Rect, Resizable, ResizableStateHandle,
-        Shrinkable, Stack, Text,
-    },
-    AppContext, Element, Entity, TypedActionView, View, ViewContext,
+    AppContext, Element, Entity, SingletonEntity as _, TypedActionView, View, ViewContext,
 };
 
 pub struct RootView {

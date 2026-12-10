@@ -1,15 +1,21 @@
-use std::collections::HashMap;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::hash::{Hash, Hasher};
+
+use cloud_object_models::{TemplatableMCPServer, TemplateVariable};
 use handlebars::{get_arguments, render_template};
 use lazy_static::lazy_static;
 use serde::{Deserialize, Serialize};
-use std::hash::{Hash, Hasher};
+use siphasher::sip::SipHasher;
 use uuid::Uuid;
 use warp_managed_secrets::ManagedSecretValue;
 
-use crate::ai::mcp::{TemplatableMCPServer, TemplateVariable};
-use siphasher::sip::SipHasher;
-use std::collections::BTreeMap;
+use crate::report_error;
 
 lazy_static! {
     static ref HASHER: SipHasher = SipHasher::new_with_keys(0, 0);
@@ -63,7 +69,10 @@ impl TemplatableMCPServerInstallation {
         let variable_values_json = match serde_json::to_string(&variable_values) {
             Ok(json) => json,
             Err(err) => {
-                log::error!("Failed to serialize variable values for hashing: {err}");
+                report_error!(
+                    anyhow::Error::new(err)
+                        .context("Failed to serialize variable values for hashing")
+                );
                 return None;
             }
         };
@@ -98,7 +107,7 @@ impl TemplatableMCPServerInstallation {
         &self.variable_values
     }
 
-    /// Apply Zap-managed secrets to the installation's variable values.
+    /// Apply Warp-managed secrets to the installation's variable values.
     ///
     /// Precedence for each template variable:
     /// 1. Explicit reference: if the current value contains `{{secret_name}}`
@@ -110,7 +119,10 @@ impl TemplatableMCPServerInstallation {
     ///
     /// Variables with no matching explicit refs and no matching secret are left
     /// unchanged.
-    pub fn apply_secrets(&mut self, secrets: &HashMap<String, ManagedSecretValue>) {
+    ///
+    /// Returns the sorted, deduplicated referenced secret names that are not
+    /// available as injectable raw values.
+    pub fn apply_secrets(&mut self, secrets: &HashMap<String, ManagedSecretValue>) -> Vec<String> {
         let secret_strings: HashMap<String, String> = secrets
             .iter()
             .filter_map(|(k, v)| {
@@ -121,15 +133,23 @@ impl TemplatableMCPServerInstallation {
             })
             .collect();
 
+        let mut unresolved_secret_names = BTreeSet::new();
+
         // Access templatable_mcp_server directly instead of using template_variables() to allow mutating
         // variable_values while borrowing the template.
         for variable in self.templatable_mcp_server.template.variables.iter() {
-            let has_explicit_refs = self
+            let explicit_refs = self
                 .variable_values
                 .get(&variable.key)
-                .is_some_and(|v| !get_arguments(&v.value).is_empty());
+                .map(|value| get_arguments(&value.value))
+                .unwrap_or_default();
 
-            if has_explicit_refs {
+            if !explicit_refs.is_empty() {
+                for name in explicit_refs {
+                    if !secret_strings.contains_key(&name) {
+                        unresolved_secret_names.insert(name);
+                    }
+                }
                 let rendered =
                     render_template(&self.variable_values[&variable.key].value, &secret_strings);
                 self.variable_values.insert(
@@ -153,6 +173,8 @@ impl TemplatableMCPServerInstallation {
                 );
             }
         }
+
+        unresolved_secret_names.into_iter().collect()
     }
 
     pub fn gallery_uuid(&self) -> Option<Uuid> {

@@ -1,10 +1,18 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::mpsc::SyncSender;
-use std::{collections::HashMap, path::PathBuf};
 
 use chrono::Utc;
+use persistence::model::Project;
 use warpui::{Entity, ModelContext, SingletonEntity};
 
-use crate::persistence::{model::Project, ModelEvent};
+use crate::persistence::ModelEvent;
+use crate::report_error;
 
 #[derive(Debug)]
 pub enum ProjectEvent {
@@ -80,7 +88,9 @@ impl ProjectManagementModel {
         if let Some(sender) = &self.model_event_sender {
             let event = ModelEvent::UpsertProject { project };
             if let Err(err) = sender.send(event) {
-                log::error!("Failed to save project to database: {err}");
+                report_error!(
+                    anyhow::Error::new(err).context("Failed to save project to database")
+                );
             }
         }
     }

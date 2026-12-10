@@ -1,11 +1,19 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! SearchItem implementation for rewind menu items.
 //! Renders two lines: query text and code changes summary.
 
 use fuzzy_match::FuzzyMatchResult;
 use ordered_float::OrderedFloat;
+use warp_core::ui::Icon;
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::color::coloru_with_opacity;
 use warp_core::ui::theme::Fill;
-use warp_core::ui::Icon;
+use warp_search_core::item::SearchItem;
+use warp_search_core::result_renderer::ItemHighlightState;
 use warpui::elements::{
     ConstrainedBox, Container, CrossAxisAlignment, Flex, Highlight, ParentElement, Text,
 };
@@ -15,12 +23,10 @@ use warpui::text_layout::ClipConfig;
 use warpui::{AppContext, Element, SingletonEntity};
 
 use crate::ai::agent::AIAgentExchangeId;
-use crate::appearance::Appearance;
 use crate::code::editor::{add_color, remove_color};
-use crate::search::{ItemHighlightState, SearchItem};
 use crate::terminal::input::inline_menu::styles::{
-    font_size, icon_color, item_background, menu_background_color, primary_text_color, ICON_MARGIN,
-    ITEM_CORNER_RADIUS, ITEM_HORIZONTAL_PADDING,
+    ICON_MARGIN, ITEM_CORNER_RADIUS, ITEM_HORIZONTAL_PADDING, font_size, icon_color,
+    item_background, menu_background_color, primary_text_color,
 };
 use crate::terminal::input::rewind::data_source::{FileChangesInfo, SelectRewindPoint};
 
@@ -43,7 +49,7 @@ impl RewindSearchItem {
     pub fn new_current() -> Self {
         Self {
             exchange_id: None,
-            query_text: "Current".to_string(),
+            query_text: crate::t!("terminal-rewind-current"),
             file_changes: FileChangesInfo::default(),
             query_match_result: None,
             score: OrderedFloat(0.0),
@@ -125,13 +131,13 @@ impl SearchItem for RewindSearchItem {
         .with_color(primary_text_color(theme, background.into()).into())
         .with_clip(ClipConfig::ellipsis());
 
-        if let Some(match_result) = &self.query_match_result {
-            if !match_result.matched_indices.is_empty() {
-                query_text = query_text.with_single_highlight(
-                    Highlight::new().with_properties(Properties::default().weight(Weight::Bold)),
-                    match_result.matched_indices.clone(),
-                );
-            }
+        if let Some(match_result) = &self.query_match_result
+            && !match_result.matched_indices.is_empty()
+        {
+            query_text = query_text.with_single_highlight(
+                Highlight::new().with_properties(Properties::default().weight(Weight::Bold)),
+                match_result.matched_indices.clone(),
+            );
         }
 
         // Line 2: Code changes summary
@@ -141,7 +147,7 @@ impl SearchItem for RewindSearchItem {
         let changes_element: Box<dyn Element> = if self.is_current {
             // "Current" item shows "No code to be restored"
             Text::new_inline(
-                "No code to be restored".to_string(),
+                crate::t!("terminal-rewind-no-code-to-restore"),
                 appearance.ui_font_family(),
                 secondary_font_size,
             )
@@ -174,7 +180,7 @@ impl SearchItem for RewindSearchItem {
             row.finish()
         } else {
             Text::new_inline(
-                "No code to be restored".to_string(),
+                crate::t!("terminal-rewind-no-code-to-restore"),
                 appearance.ui_font_family(),
                 secondary_font_size,
             )
@@ -218,14 +224,19 @@ impl SearchItem for RewindSearchItem {
 
     fn accessibility_label(&self) -> String {
         if self.is_current {
-            "Current state (no rewind)".to_string()
+            crate::t!("terminal-rewind-a11y-current")
         } else if self.has_code_changes() {
-            format!(
-                "Rewind to: {} (+{} -{})",
-                self.query_text, self.file_changes.lines_added, self.file_changes.lines_removed
+            crate::t!(
+                "terminal-rewind-a11y-with-changes",
+                query = self.query_text.clone(),
+                added = self.file_changes.lines_added,
+                removed = self.file_changes.lines_removed
             )
         } else {
-            format!("Rewind to: {} (no code changes)", self.query_text)
+            crate::t!(
+                "terminal-rewind-a11y-no-changes",
+                query = self.query_text.clone()
+            )
         }
     }
 }

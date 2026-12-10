@@ -1,10 +1,16 @@
-//! Node.js and npm runtime management for Zap.
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
+
+//! Node.js and npm runtime management for Warp.
 //!
 //! This module provides functionality to install and manage Node.js/npm,
 //! supporting multiple platforms (macOS, Linux) and architectures
 //! (x64, arm64).
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 
 cfg_if::cfg_if! {
@@ -147,7 +153,7 @@ pub fn npm_binary_path() -> Result<PathBuf> {
 /// This function will:
 /// 1. Check if a valid Node.js installation already exists
 /// 2. Download the appropriate Node.js distribution for the current platform
-/// 3. Extract it to the Zap data directory
+/// 3. Extract it to the Warp data directory
 ///
 /// # Returns
 /// Returns the path to the Node.js installation directory on success.
@@ -302,7 +308,7 @@ pub async fn extract_gz(data: &[u8], dest_path: &Path) -> Result<()> {
 /// Finds a working Node.js binary, preferring our custom installation over system node.
 ///
 /// This function checks:
-/// 1. First, our custom Node.js installation in the Zap data directory
+/// 1. First, our custom Node.js installation in the Warp data directory
 /// 2. Falls back to system Node.js if custom isn't available
 ///
 /// # Arguments
@@ -315,30 +321,30 @@ pub async fn extract_gz(data: &[u8], dest_path: &Path) -> Result<()> {
 #[cfg(feature = "local_fs")]
 pub async fn find_working_node_binary(path_env_var: Option<&str>) -> Option<PathBuf> {
     // First, try our custom node installation
-    if let Ok(custom_node) = node_binary_path() {
-        if custom_node.is_file() {
-            let mut cmd = Command::new(&custom_node);
-            cmd.arg("--version");
-            if let Ok(output) = cmd.output().await {
-                if output.status.success() {
-                    log::info!(
-                        "Using custom node installation at {}",
-                        custom_node.display()
-                    );
-                    return Some(custom_node);
-                }
-            }
+    if let Ok(custom_node) = node_binary_path()
+        && custom_node.is_file()
+    {
+        let mut cmd = Command::new(&custom_node);
+        cmd.arg("--version");
+        if let Ok(output) = cmd.output().await
+            && output.status.success()
+        {
+            log::info!(
+                "Using custom node installation at {}",
+                custom_node.display()
+            );
+            return Some(custom_node);
         }
     }
 
     // Fall back to system node if available
-    if let Some(path_env_var) = path_env_var {
-        if detect_system_node(path_env_var).await.is_ok() {
-            // System node is available and meets version requirements.
-            // Use "node" and let the PATH resolve it.
-            log::info!("Using system node");
-            return Some(PathBuf::from("node"));
-        }
+    if let Some(path_env_var) = path_env_var
+        && detect_system_node(path_env_var).await.is_ok()
+    {
+        // System node is available and meets version requirements.
+        // Use "node" and let the PATH resolve it.
+        log::info!("Using system node");
+        return Some(PathBuf::from("node"));
     }
 
     log::info!("No working node binary found");

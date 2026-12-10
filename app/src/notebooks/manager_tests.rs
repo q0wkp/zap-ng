@@ -1,35 +1,37 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::sync::mpsc;
 
+use cloud_objects::cloud_object::Owner;
 use warp_core::ui::appearance::Appearance;
-use warpui::{
-    platform::WindowStyle, AddSingletonModel, App, EntityId, ModelHandle, ViewContext, ViewHandle,
-};
-
-use crate::{
-    ai::blocklist::BlocklistAIHistoryModel,
-    auth::{AuthManager, AuthStateProvider},
-    cloud_object::update_manager::UpdateManager,
-    cloud_object::{
-        model::{
-            actions::ObjectActions, persistence::ObjectStoreModel, view::ObjectStoreViewModel,
-        },
-        Owner,
-    },
-    network::NetworkStatus,
-    notebooks::{editor::keys::NotebookKeybindings, notebook::NotebookView},
-    pane_group::NotebookPane,
-    persistence::ModelEvent,
-    search::files::model::FileSearchModel,
-    settings::PrivacySettings,
-    settings_view::keybindings::KeybindingChangedNotifier,
-    terminal::keys::TerminalKeybindings,
-    test_util::settings::initialize_settings_for_tests,
-    workspace::ActiveSession,
-    workspaces::{user_profiles::UserProfiles, user_workspaces::UserWorkspaces},
-    GlobalResourceHandles, GlobalResourceHandlesProvider,
-};
+use warpui::platform::WindowStyle;
+use warpui::{AddSingletonModel, App, EntityId, ModelHandle, ViewContext, ViewHandle};
 
 use super::NotebookManager;
+use crate::ai::blocklist::BlocklistAIHistoryModel;
+use crate::auth::{AuthManager, AuthStateProvider};
+use crate::cloud_object::model::actions::ObjectActions;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::cloud_object::model::view::CloudViewModel;
+use crate::network::NetworkStatus;
+use crate::notebooks::editor::keys::NotebookKeybindings;
+use crate::notebooks::notebook::NotebookView;
+use crate::pane_group::NotebookPane;
+use crate::persistence::ModelEvent;
+use crate::search::files::model::FileSearchModel;
+use crate::server::cloud_objects::update_manager::UpdateManager;
+use crate::settings::PrivacySettings;
+use crate::settings_view::keybindings::KeybindingChangedNotifier;
+use crate::terminal::keys::TerminalKeybindings;
+use crate::test_util::settings::initialize_settings_for_tests;
+use crate::workspace::ActiveSession;
+use crate::workspaces::user_profiles::UserProfiles;
+use crate::workspaces::user_workspaces::UserWorkspaces;
+use crate::{GlobalResourceHandles, GlobalResourceHandlesProvider};
 
 struct TestState {
     manager: ModelHandle<NotebookManager>,
@@ -71,7 +73,7 @@ fn initialize_app(app: &mut App) -> TestState {
 
     let global_resources = GlobalResourceHandles::mock(app);
     app.add_singleton_model(|_| GlobalResourceHandlesProvider::new(global_resources));
-    app.add_singleton_model(ObjectStoreModel::mock);
+    app.add_singleton_model(CloudModel::mock);
     app.add_singleton_model(|_| NetworkStatus::new());
     app.add_singleton_model(|_| Appearance::mock());
     app.add_singleton_model(PrivacySettings::mock);
@@ -93,10 +95,10 @@ fn initialize_app(app: &mut App) -> TestState {
     app.add_singleton_model(voice_input::VoiceInput::new);
 
     let (sender, receiver) = mpsc::sync_channel(10);
-    app.add_singleton_model(|ctx| UpdateManager::new(Some(sender), ctx));
-    // Zap(Wave 4):SyncQueue 整删,原 `sync_queue.start_dequeueing(ctx)` 已不适用。
+    app.add_singleton_model(|ctx| UpdateManager::new(Some(sender), None, ctx));
+    // ZapNG(Wave 4):SyncQueue 整删,原 `sync_queue.start_dequeueing(ctx)` 已不适用。
 
-    app.add_singleton_model(ObjectStoreViewModel::mock);
+    app.add_singleton_model(CloudViewModel::mock);
     let manager = app.add_singleton_model(NotebookManager::mock);
     TestState {
         manager,

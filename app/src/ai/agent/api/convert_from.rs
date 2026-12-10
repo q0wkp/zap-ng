@@ -1,32 +1,36 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: showed a tool call whose arguments could not be parsed as a failed call; renamed the Warp and Zap names to ZapNG.
+
 //! Conversions from MAA API types to application types.
 use std::collections::HashMap;
 use std::time::Duration;
+
+use ai::agent::action::{AIAgentActionType, ReadSkillRequest};
+use ai::agent::convert::ToolToAIAgentActionError;
+use ai::agent::{AIAgentCitation, UnknownCitationTypeError};
+use ai::document::{AIDocumentId, AIDocumentVersion};
+use ai::skills::{SkillPathOrigin, skill_reference_from_read_skill_ref};
+use ai_types::TaskId;
+use api::ask_user_question::question::QuestionType;
+use warp_core::channel::ChannelState;
+use warp_multi_agent_api as api;
 
 use crate::ai::agent::api::convert_conversation::{
     convert_input_context, convert_tool_call_result_to_input,
 };
 use crate::ai::agent::comment::CodeReview;
-use crate::ai::agent::task::TaskId;
 use crate::ai::agent::todos::AIAgentTodoList;
+use crate::ai::agent::util::parse_markdown_into_text_and_code_sections;
 use crate::ai::agent::{
-    util::parse_markdown_into_text_and_code_sections, AIAgentAction, AIAgentActionType,
-    AIAgentCitation, AIAgentInput, AIAgentOutputMessage, AIAgentText, AIAgentTodo,
-    ArtifactCreatedData, MessageId, SuggestedAgentModeWorkflow, SuggestedRule, Suggestions,
-    TodoOperation,
-};
-use crate::ai::agent::{
-    CloneRepositoryURL, SubagentCall, SubagentType, SummarizationType, WebFetchStatus,
-    WebSearchStatus,
+    AIAgentAction, AIAgentAttachment, AIAgentInput, AIAgentOutputMessage, AIAgentText, AIAgentTodo,
+    ArtifactCreatedData, CloneRepositoryURL, MessageId, SubagentCall, SubagentType,
+    SuggestedAgentModeWorkflow, SuggestedRule, Suggestions, SummarizationType, TodoOperation,
+    UserQueryMode, WebFetchStatus, WebSearchStatus,
 };
 use crate::ai::artifact_download::sanitized_basename;
-use crate::ai::document::ai_document_model::{AIDocumentId, AIDocumentVersion};
-use ai::agent::convert::ToolToAIAgentActionError;
-use ai::agent::UnknownCitationTypeError;
-use api::ask_user_question::question::QuestionType;
-use warp_core::channel::ChannelState;
-use warp_multi_agent_api as api;
-
-use crate::ai::agent::{AIAgentAttachment, UserQueryMode};
 
 impl TryFrom<api::Attachment> for AIAgentAttachment {
     type Error = anyhow::Error;
@@ -48,6 +52,18 @@ impl TryFrom<api::Attachment> for AIAgentAttachment {
             _ => anyhow::bail!("Unsupported attachment type for conversion"),
         }
     }
+}
+
+fn convert_read_skill(
+    read_skill: api::message::tool_call::ReadSkill,
+    skill_path_origin: &SkillPathOrigin,
+) -> Result<AIAgentActionType, ToolToAIAgentActionError> {
+    let Some(reference) = read_skill.skill_reference else {
+        return Err(ToolToAIAgentActionError::MissingSkillReference);
+    };
+    let skill = skill_reference_from_read_skill_ref(reference, skill_path_origin)
+        .map_err(|_| ToolToAIAgentActionError::MissingSkillReference)?;
+    Ok(AIAgentActionType::ReadSkill(ReadSkillRequest { skill }))
 }
 
 /// Converts proto UserQueryMode to the internal UserQueryMode type
@@ -97,6 +113,7 @@ pub struct ConversionParams<'a> {
     pub task_id: &'a TaskId,
     pub current_todo_list: Option<&'a AIAgentTodoList>,
     pub active_code_review: Option<&'a CodeReview>,
+    pub skill_path_origin: &'a SkillPathOrigin,
 }
 
 /// Trait for converting an [`api::Message`] to an [`AIAgentOutputMessage`].
@@ -121,8 +138,8 @@ impl ConvertAPIMessageToClientOutputMessage for api::Message {
         let citations = self
             .citations
             .iter()
-            .map(|citation| (*citation).clone().try_into())
-            .collect::<Result<Vec<AIAgentCitation>, UnknownCitationTypeError>>()?;
+            .filter_map(|citation| AIAgentCitation::try_from((*citation).clone()).ok())
+            .collect::<Vec<AIAgentCitation>>();
 
         match message {
             api::message::Message::AgentOutput(output) => Ok(MaybeAIAgentOutputMessage::Message(
@@ -492,7 +509,7 @@ impl ConvertAPIMessageToClientOutputMessage for api::Message {
                         .with_citations(citations),
                 ))
             }
-            // A tool call's result is attached to the action that requested it. Zap BYOP: a call
+            // A tool call's result is attached to the action that requested it. ZapNG BYOP: a call
             // whose arguments could not be parsed has no action and only a marker for a result,
             // so it is shown on its own, as a failed call.
             api::message::Message::ToolCallResult(api::message::ToolCallResult {
@@ -518,6 +535,8 @@ impl ConvertAPIMessageToClientOutputMessage for api::Message {
             | api::message::Message::CodeReview(_)
             | api::message::Message::ServerEvent(_)
             | api::message::Message::InvokeSkill(_)
+            | api::message::Message::OrchestrationConfigSnapshot(_)
+            | api::message::Message::RequestMetadata(_)
             | api::message::Message::PassiveSuggestionResult(_) => {
                 Ok(MaybeAIAgentOutputMessage::NoClientRepresentation)
             }
@@ -559,7 +578,7 @@ impl ConvertAPIToolCallToAIAgentAction for api::message::ToolCall {
         params: ConversionParams,
     ) -> Result<MaybeAIAgentAction, ToolToAIAgentActionError> {
         let Some(tool) = self.tool else {
-            // Zap BYOP:`make_tool_call_carrier_message` 在 from_args 解析失败时
+            // ZapNG BYOP:`make_tool_call_carrier_message` 在 from_args 解析失败时
             // 故意 emit `tool: None` 的 ToolCall,仅作为下一轮 build_chat_request 还原
             // 原 fn_name + args_str 给上游模型的载体(server_message_data 携带原始内容),
             // 紧随其后的 synthetic error ToolCallResult 才是要展示给用户看的内容。
@@ -654,10 +673,13 @@ impl ConvertAPIToolCallToAIAgentAction for api::message::ToolCall {
                         } else {
                             Some(cs_meta.query)
                         };
-                        let conversation_id = if cs_meta.conversation_id.is_empty() {
-                            None
-                        } else {
-                            Some(cs_meta.conversation_id)
+                        let conversation_id = match cs_meta.target {
+                            Some(
+                                api::message::tool_call::subagent::conversation_search_metadata::Target::ConversationId(
+                                    id,
+                                ),
+                            ) if !id.is_empty() => Some(id),
+                            _ => None,
                         };
                         SubagentType::ConversationSearch {
                             query,
@@ -678,7 +700,7 @@ impl ConvertAPIToolCallToAIAgentAction for api::message::ToolCall {
                 create_standard_action(insert_review_comments.into())
             }
             api::message::tool_call::Tool::ReadSkill(read_skill) => {
-                create_standard_action(read_skill.try_into()?)
+                create_standard_action(convert_read_skill(read_skill, params.skill_path_origin)?)
             }
             api::message::tool_call::Tool::AskUserQuestion(ask) => {
                 let questions = ask
@@ -782,12 +804,6 @@ pub fn user_inputs_from_messages(messages: &[api::Message]) -> Vec<AIAgentInput>
                         api::message::system_query::Type::AutoCodeDiff(p) => {
                             inputs.push(AIAgentInput::AutoCodeDiffQuery {
                                 query: p.query.clone(),
-                                context: ctx,
-                            });
-                        }
-                        api::message::system_query::Type::FetchReviewComments(fetch) => {
-                            inputs.push(AIAgentInput::FetchReviewComments {
-                                repo_path: fetch.repo_path.clone(),
                                 context: ctx,
                             });
                         }

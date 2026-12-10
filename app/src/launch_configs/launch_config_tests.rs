@@ -1,15 +1,22 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: added tests that a pane branch with no panes is rejected; renamed the Warp and Zap names to ZapNG.
+
 use std::path::PathBuf;
 
-use crate::{
-    app_state::{
-        AppState, BranchSnapshot, LeafContents, LeafSnapshot, NotebookPaneSnapshot, PaneFlex,
-        PaneNodeSnapshot, SplitDirection, TabSnapshot, TerminalPaneSnapshot, WindowSnapshot,
-    },
-    drive::ZapDriveObjectSettings,
-    tab::SelectedTabColor,
-};
+use warp_core::ui::theme::AnsiColorIdentifier;
 
-use super::{CommandTemplate, LaunchConfig, PaneMode, PaneTemplateType};
+use super::{CommandTemplate, LaunchConfig, PaneMode, PaneTemplateType, TabTemplate};
+use crate::app_state::{
+    AppState, BranchSnapshot, LeafContents, LeafSnapshot, NotebookPaneSnapshot, PaneFlex,
+    PaneNodeSnapshot, SplitDirection, TabGroupSnapshot, TabSnapshot, TerminalPaneSnapshot,
+    WindowSnapshot,
+};
+use crate::drive::OpenWarpDriveObjectSettings;
+use crate::tab::SelectedTabColor;
+use crate::workspace::tab_group::TabGroupId;
 
 fn single_tab_snapshot(root: PaneNodeSnapshot) -> AppState {
     AppState {
@@ -21,6 +28,8 @@ fn single_tab_snapshot(root: PaneNodeSnapshot) -> AppState {
                 root,
                 left_panel: None,
                 right_panel: None,
+                group_id: None,
+                pinned: false,
             }],
             active_tab_index: 0,
             bounds: None,
@@ -38,6 +47,7 @@ fn single_tab_snapshot(root: PaneNodeSnapshot) -> AppState {
             cli_subagent_height: None,
             agent_management_filters: None,
             theme_override: None,
+            tab_groups: vec![],
         }],
         active_window_index: Some(0),
         block_lists: Default::default(),
@@ -65,6 +75,7 @@ fn multi_tab_snapshot(active_tab_index: usize, tabs: Vec<TabSnapshot>) -> AppSta
             cli_subagent_height: None,
             agent_management_filters: None,
             theme_override: None,
+            tab_groups: vec![],
         }],
         active_window_index: Some(0),
         block_lists: Default::default(),
@@ -85,9 +96,9 @@ fn test_config_from_snapshot_flattens_single_pane() {
                 PaneNodeSnapshot::Leaf(LeafSnapshot {
                     is_focused: true,
                     custom_vertical_tabs_title: None,
-                    contents: LeafContents::Notebook(NotebookPaneSnapshot::NotebookObject {
+                    contents: LeafContents::Notebook(NotebookPaneSnapshot::CloudNotebook {
                         notebook_id: None,
-                        settings: ZapDriveObjectSettings::default(),
+                        settings: OpenWarpDriveObjectSettings::default(),
                     }),
                 }),
             ),
@@ -107,6 +118,7 @@ fn test_config_from_snapshot_flattens_single_pane() {
                         active_profile_id: None,
                         conversation_ids_to_restore: vec![],
                         active_conversation_id: None,
+                        ssh_profile_launch: None,
                     }),
                 }),
             ),
@@ -147,6 +159,7 @@ fn test_config_from_snapshot_filters_panes() {
                         active_profile_id: None,
                         conversation_ids_to_restore: vec![],
                         active_conversation_id: None,
+                        ssh_profile_launch: None,
                     }),
                 }),
             ),
@@ -155,9 +168,9 @@ fn test_config_from_snapshot_filters_panes() {
                 PaneNodeSnapshot::Leaf(LeafSnapshot {
                     is_focused: false,
                     custom_vertical_tabs_title: None,
-                    contents: LeafContents::Notebook(NotebookPaneSnapshot::NotebookObject {
+                    contents: LeafContents::Notebook(NotebookPaneSnapshot::CloudNotebook {
                         notebook_id: None,
-                        settings: ZapDriveObjectSettings::default(),
+                        settings: OpenWarpDriveObjectSettings::default(),
                     }),
                 }),
             ),
@@ -177,6 +190,7 @@ fn test_config_from_snapshot_filters_panes() {
                         active_profile_id: None,
                         conversation_ids_to_restore: vec![],
                         active_conversation_id: None,
+                        ssh_profile_launch: None,
                     }),
                 }),
             ),
@@ -219,9 +233,9 @@ fn test_config_from_snapshot_filters_tabs() {
             PaneNodeSnapshot::Leaf(LeafSnapshot {
                 is_focused: true,
                 custom_vertical_tabs_title: None,
-                contents: LeafContents::Notebook(NotebookPaneSnapshot::NotebookObject {
+                contents: LeafContents::Notebook(NotebookPaneSnapshot::CloudNotebook {
                     notebook_id: None,
-                    settings: ZapDriveObjectSettings::default(),
+                    settings: OpenWarpDriveObjectSettings::default(),
                 }),
             }),
         )],
@@ -383,12 +397,15 @@ fn test_config_with_active_tab_index() {
                                 active_profile_id: None,
                                 conversation_ids_to_restore: vec![],
                                 active_conversation_id: None,
+                                ssh_profile_launch: None,
                             }),
                         }),
                     )],
                 }),
                 left_panel: None,
-                right_panel: None
+                right_panel: None,
+                group_id: None,
+                pinned: false,
             };
             3
         ],
@@ -414,17 +431,17 @@ fn test_config_with_active_tab_index_and_filtered_tabs() {
                         PaneNodeSnapshot::Leaf(LeafSnapshot {
                             is_focused: true,
                             custom_vertical_tabs_title: None,
-                            contents: LeafContents::Notebook(
-                                NotebookPaneSnapshot::NotebookObject {
-                                    notebook_id: None,
-                                    settings: ZapDriveObjectSettings::default(),
-                                },
-                            ),
+                            contents: LeafContents::Notebook(NotebookPaneSnapshot::CloudNotebook {
+                                notebook_id: None,
+                                settings: OpenWarpDriveObjectSettings::default(),
+                            }),
                         }),
                     )],
                 }),
                 left_panel: None,
                 right_panel: None,
+                group_id: None,
+                pinned: false,
             },
             TabSnapshot {
                 custom_title: None,
@@ -448,12 +465,15 @@ fn test_config_with_active_tab_index_and_filtered_tabs() {
                                 active_profile_id: None,
                                 conversation_ids_to_restore: vec![],
                                 active_conversation_id: None,
+                                ssh_profile_launch: None,
                             }),
                         }),
                     )],
                 }),
                 left_panel: None,
                 right_panel: None,
+                group_id: None,
+                pinned: false,
             },
         ],
     );
@@ -489,12 +509,15 @@ fn test_config_with_active_tab_being_filtered() {
                                 active_profile_id: None,
                                 conversation_ids_to_restore: vec![],
                                 active_conversation_id: None,
+                                ssh_profile_launch: None,
                             }),
                         }),
                     )],
                 }),
                 left_panel: None,
                 right_panel: None,
+                group_id: None,
+                pinned: false,
             },
             TabSnapshot {
                 custom_title: None,
@@ -507,21 +530,282 @@ fn test_config_with_active_tab_being_filtered() {
                         PaneNodeSnapshot::Leaf(LeafSnapshot {
                             is_focused: true,
                             custom_vertical_tabs_title: None,
-                            contents: LeafContents::Notebook(
-                                NotebookPaneSnapshot::NotebookObject {
-                                    notebook_id: None,
-                                    settings: ZapDriveObjectSettings::default(),
-                                },
-                            ),
+                            contents: LeafContents::Notebook(NotebookPaneSnapshot::CloudNotebook {
+                                notebook_id: None,
+                                settings: OpenWarpDriveObjectSettings::default(),
+                            }),
                         }),
                     )],
                 }),
                 left_panel: None,
                 right_panel: None,
+                group_id: None,
+                pinned: false,
             },
         ],
     );
 
     let template = LaunchConfig::from_snapshot("Test".into(), &state);
     assert_eq!(template.windows[0].active_tab_index, None)
+}
+
+#[test]
+fn test_branch_without_panes_is_rejected() {
+    let empty_branch = serde_yaml::from_str::<LaunchConfig>(
+        r#"
+name: Empty Branch
+windows:
+  - tabs:
+      - layout:
+          split_direction: horizontal
+          panes: []
+"#,
+    );
+    assert!(empty_branch.is_err());
+
+    let nested_empty_branch = serde_yaml::from_str::<LaunchConfig>(
+        r#"
+name: Nested Empty Branch
+windows:
+  - tabs:
+      - layout:
+          split_direction: horizontal
+          panes:
+            - cwd: /tmp/left
+            - split_direction: vertical
+              panes: []
+"#,
+    );
+    assert!(nested_empty_branch.is_err());
+
+    let single_pane_branch = serde_yaml::from_str::<LaunchConfig>(
+        r#"
+name: Single Pane Branch
+windows:
+  - tabs:
+      - layout:
+          split_direction: horizontal
+          panes:
+            - cwd: /tmp/only
+"#,
+    );
+    assert!(single_pane_branch.is_ok());
+}
+
+// ---------------------------------------------------------------------------
+// Tab groups (#13898)
+// ---------------------------------------------------------------------------
+
+fn terminal_tab(cwd: &str, group_id: Option<TabGroupId>) -> TabSnapshot {
+    TabSnapshot {
+        custom_title: None,
+        default_directory_color: None,
+        selected_color: SelectedTabColor::default(),
+        root: PaneNodeSnapshot::Leaf(LeafSnapshot {
+            is_focused: true,
+            custom_vertical_tabs_title: None,
+            contents: LeafContents::Terminal(TerminalPaneSnapshot {
+                uuid: vec![],
+                cwd: Some(cwd.into()),
+                is_active: true,
+                is_read_only: false,
+                shell_launch_data: None,
+                ssh_profile_launch: None,
+                input_config: None,
+                llm_model_override: None,
+                active_profile_id: None,
+                conversation_ids_to_restore: vec![],
+                active_conversation_id: None,
+            }),
+        }),
+        left_panel: None,
+        right_panel: None,
+        group_id,
+        pinned: false,
+    }
+}
+
+/// A tab that cannot be saved into a launch config, so it drops out of the
+/// template and shifts every later tab's index.
+fn unsaveable_tab(group_id: Option<TabGroupId>) -> TabSnapshot {
+    TabSnapshot {
+        custom_title: None,
+        default_directory_color: None,
+        selected_color: SelectedTabColor::default(),
+        root: PaneNodeSnapshot::Leaf(LeafSnapshot {
+            is_focused: true,
+            custom_vertical_tabs_title: None,
+            contents: LeafContents::Notebook(NotebookPaneSnapshot::CloudNotebook {
+                notebook_id: None,
+                settings: OpenWarpDriveObjectSettings::default(),
+            }),
+        }),
+        left_panel: None,
+        right_panel: None,
+        group_id,
+        pinned: false,
+    }
+}
+
+fn grouped_snapshot(tabs: Vec<TabSnapshot>, tab_groups: Vec<TabGroupSnapshot>) -> AppState {
+    let mut state = multi_tab_snapshot(0, tabs);
+    state.windows[0].tab_groups = tab_groups;
+    state
+}
+
+fn group(name: &str, id: TabGroupId) -> TabGroupSnapshot {
+    TabGroupSnapshot {
+        id,
+        name: Some(name.to_string()),
+        color: SelectedTabColor::Color(AnsiColorIdentifier::Blue),
+        collapsed: false,
+        pinned: false,
+    }
+}
+
+#[test]
+fn test_config_from_snapshot_preserves_tab_groups() {
+    let group_id = TabGroupId::new();
+    let state = grouped_snapshot(
+        vec![
+            terminal_tab("/a", Some(group_id)),
+            terminal_tab("/b", None),
+            terminal_tab("/c", Some(group_id)),
+        ],
+        vec![group("backend", group_id)],
+    );
+
+    let config = LaunchConfig::from_snapshot("test".to_string(), &state);
+    let window = &config.windows[0];
+
+    assert_eq!(window.tab_groups.len(), 1);
+    assert_eq!(window.tab_groups[0].name.as_deref(), Some("backend"));
+    assert_eq!(window.tab_groups[0].color, Some(AnsiColorIdentifier::Blue));
+
+    // Membership survives, and an ungrouped tab stays ungrouped.
+    assert_eq!(window.tabs[0].group, Some(0));
+    assert_eq!(window.tabs[1].group, None);
+    assert_eq!(window.tabs[2].group, Some(0));
+}
+
+#[test]
+fn test_config_from_snapshot_remaps_groups_around_unsaveable_tabs() {
+    // The first group's only tab cannot be saved, so that group must not
+    // survive -- and the second group's index must shift down with it.
+    // Membership is carried on each tab's `group_id`, never on its position,
+    // which is what makes this hold once the tab list is renumbered.
+    let dropped_group = TabGroupId::new();
+    let kept_group = TabGroupId::new();
+
+    let state = grouped_snapshot(
+        vec![
+            unsaveable_tab(Some(dropped_group)),
+            terminal_tab("/a", None),
+            terminal_tab("/b", Some(kept_group)),
+        ],
+        vec![group("cloud", dropped_group), group("local", kept_group)],
+    );
+
+    let config = LaunchConfig::from_snapshot("test".to_string(), &state);
+    let window = &config.windows[0];
+
+    assert_eq!(window.tabs.len(), 2);
+    assert_eq!(window.tab_groups.len(), 1, "empty group must be dropped");
+    assert_eq!(window.tab_groups[0].name.as_deref(), Some("local"));
+
+    assert_eq!(window.tabs[0].group, None);
+    assert_eq!(
+        window.tabs[1].group,
+        Some(0),
+        "the surviving group moved from index 1 to 0"
+    );
+}
+
+#[test]
+fn test_config_from_snapshot_omits_tab_groups_when_there_are_none() {
+    // Configs saved from ungrouped windows must serialize exactly as before,
+    // so existing launch configs keep round-tripping unchanged.
+    let state = grouped_snapshot(vec![terminal_tab("/a", None)], vec![]);
+
+    let config = LaunchConfig::from_snapshot("test".to_string(), &state);
+
+    assert!(config.windows[0].tab_groups.is_empty());
+    assert_eq!(config.windows[0].tabs[0].group, None);
+
+    let yaml = serde_yaml::to_string(&config).expect("serializes");
+    assert!(!yaml.contains("tab_groups"), "got:\n{yaml}");
+    assert!(!yaml.contains("group:"), "got:\n{yaml}");
+}
+
+fn tab_in_group(group: Option<usize>) -> TabTemplate {
+    TabTemplate {
+        title: None,
+        layout: PaneTemplateType::PaneTemplate {
+            cwd: PathBuf::from("/tmp"),
+            commands: vec![],
+            is_focused: None,
+            pane_mode: PaneMode::Terminal,
+            shell: None,
+        },
+        commands: vec![],
+        color: None,
+        group,
+    }
+}
+
+#[test]
+fn test_resolve_group_memberships_keeps_contiguous_runs_intact() {
+    let tabs = vec![
+        tab_in_group(Some(0)),
+        tab_in_group(Some(0)),
+        tab_in_group(None),
+        tab_in_group(Some(1)),
+    ];
+
+    assert_eq!(
+        super::resolve_group_memberships(&tabs, 2),
+        vec![Some(0), Some(0), None, Some(1)]
+    );
+}
+
+#[test]
+fn test_resolve_group_memberships_ungroups_a_split_run() {
+    // The tab bar renders each contiguous run as its own container, so
+    // honoring the second run would draw two containers with one group id.
+    let tabs = vec![
+        tab_in_group(Some(0)),
+        tab_in_group(None),
+        tab_in_group(Some(0)),
+    ];
+
+    assert_eq!(
+        super::resolve_group_memberships(&tabs, 1),
+        vec![Some(0), None, None],
+        "the group's second run must not reopen it"
+    );
+}
+
+#[test]
+fn test_resolve_group_memberships_ungroups_a_run_split_by_another_group() {
+    let tabs = vec![
+        tab_in_group(Some(0)),
+        tab_in_group(Some(1)),
+        tab_in_group(Some(0)),
+    ];
+
+    assert_eq!(
+        super::resolve_group_memberships(&tabs, 2),
+        vec![Some(0), Some(1), None]
+    );
+}
+
+#[test]
+fn test_resolve_group_memberships_drops_out_of_range_indices() {
+    // Hand-edited YAML pointing past the end of `tab_groups`.
+    let tabs = vec![tab_in_group(Some(7)), tab_in_group(Some(0))];
+
+    assert_eq!(
+        super::resolve_group_memberships(&tabs, 1),
+        vec![None, Some(0)]
+    );
 }

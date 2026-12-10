@@ -1,11 +1,18 @@
-use warpui::{elements::MouseStateHandle, Element};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::{appearance::Appearance, terminal::view::TerminalAction};
+use warp_core::ui::appearance::Appearance;
+use warpui::Element;
+use warpui::elements::MouseStateHandle;
 
 use super::{
-    render_inline_block_list_banner, InlineBannerButtonState, InlineBannerCloseButton,
-    InlineBannerContent, InlineBannerStyle, InlineBannerTextButton, InlineBannerTextButtonVariant,
+    InlineBannerButtonState, InlineBannerCloseButton, InlineBannerContent, InlineBannerStyle,
+    InlineBannerTextButton, InlineBannerTextButtonVariant, render_inline_block_list_banner,
 };
+use crate::terminal::view::TerminalAction;
 
 pub struct VimModeBannerState {
     pub id: usize,
@@ -26,7 +33,7 @@ pub fn render_vim_mode_banner(
     let active_ui_text_color = appearance.theme().active_ui_text_color();
 
     let buttons = vec![InlineBannerTextButton {
-        text: "Enable".to_owned(),
+        text: crate::t!("terminal-enable"),
         text_color: active_ui_text_color.into_solid(),
         button_state: InlineBannerButtonState {
             on_click_event: TerminalAction::VimModeBanner(VimModeBannerAction::Enable),
@@ -46,7 +53,7 @@ pub fn render_vim_mode_banner(
         InlineBannerStyle::LowPriority,
         appearance,
         InlineBannerContent {
-            title: "Enable Zap's Vim keybindings?".to_string(),
+            title: crate::t!("terminal-vim-mode-title"),
             buttons,
             close_button: Some(close_button),
             ..Default::default()

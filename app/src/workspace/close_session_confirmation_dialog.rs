@@ -1,26 +1,29 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use pathfinder_geometry::vector::vec2f;
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::Fill;
+use warpui::elements::{
+    Align, ChildAnchor, Container, MouseStateHandle, OffsetPositioning, ParentAnchor,
+    ParentOffsetBounds, Stack,
+};
+use warpui::fonts::Weight;
+use warpui::platform::Cursor;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::ui_components::text::Span;
 use warpui::{
-    elements::{
-        Align, ChildAnchor, Container, MouseStateHandle, OffsetPositioning, ParentAnchor,
-        ParentOffsetBounds, Stack,
-    },
-    fonts::Weight,
-    platform::Cursor,
-    ui_components::{
-        button::ButtonVariant,
-        components::{Coords, UiComponent, UiComponentStyles},
-        text::Span,
-    },
     AppContext, Element, Entity, EntityId, SingletonEntity, TypedActionView, View, ViewContext,
 };
 
-use crate::{
-    appearance::Appearance,
-    pane_group::PaneId,
-    ui_components::dialog::{dialog_styles, Dialog},
-    workspace::TabMovement,
-};
+use crate::pane_group::PaneId;
+use crate::report_error;
+use crate::ui_components::dialog::{Dialog, dialog_styles};
+use crate::workspace::TabMovement;
 
 #[allow(clippy::enum_variant_names)]
 #[derive(Copy, Clone)]
@@ -134,11 +137,8 @@ impl View for CloseSessionConfirmationDialog {
 
         let dialog = Container::new(
             Dialog::new(
-                "Close session?".into(),
-                Some(
-                    "You are about to close a session that is currently being shared. Closing it will end sharing for everyone."
-                        .into(),
-                ),
+                crate::t!("workspace-close-shared-session-title"),
+                Some(crate::t!("workspace-close-shared-session-body")),
                 UiComponentStyles {
                     width: Some(460.),
                     padding: Some(Coords::uniform(24.)),
@@ -149,7 +149,7 @@ impl View for CloseSessionConfirmationDialog {
             .with_bottom_row_child(cancel_button)
             .with_bottom_row_child(close_session_button)
             .build()
-            .finish()
+            .finish(),
         )
         .with_margin_top(35.)
         .finish();
@@ -202,7 +202,7 @@ impl TypedActionView for CloseSessionConfirmationDialog {
             CloseSessionConfirmationAction::CloseSession { dont_show_again } => {
                 let Some(open_confirmation_source) = self.open_confirmation_source else {
                     // Should not be possible.
-                    log::error!(
+                    report_error!(
                         "Close session button pressed with no open confirmation dialog source"
                     );
                     return;

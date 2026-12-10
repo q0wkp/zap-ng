@@ -1,19 +1,21 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::sync::Arc;
 
-use crate::{
-    ai::blocklist::inline_action::inline_action_icons::icon_size,
-    ui_components::icons::Icon,
-    view_components::action_button::{
-        ActionButton, ActionButtonTheme, AdjoinedSide, ButtonSize, KeystrokeSource,
-    },
-};
 use warp_core::ui::appearance::Appearance;
-use warpui::{
-    elements::{
-        ChildView, ConstrainedBox, Container, CrossAxisAlignment, Flex, MainAxisAlignment,
-        MainAxisSize, ParentElement,
-    },
-    Action, AppContext, Element, TypedActionView, View, ViewContext, ViewHandle,
+use warp_core::ui::icons::Icon;
+use warpui::elements::{
+    ChildView, ConstrainedBox, Container, CrossAxisAlignment, Flex, MainAxisAlignment,
+    MainAxisSize, ParentElement,
+};
+use warpui::{Action, AppContext, Element, TypedActionView, View, ViewContext, ViewHandle};
+
+use crate::ai::blocklist::inline_action::inline_action_icons::icon_size;
+use crate::view_components::action_button::{
+    ActionButton, ActionButtonTheme, AdjoinedSide, ButtonSize, KeystrokeSource,
 };
 const BUTTON_MARGIN: f32 = 8.;
 
@@ -60,10 +62,10 @@ impl CompactibleActionButton {
                     .with_tooltip(label.clone())
                     .on_click(move |ctx| ctx.dispatch_typed_action(action_for_compact.clone()));
 
-            if let Some(ref kb) = keybinding {
-                if let Some(tooltip_sublabel) = kb.displayed(ctx) {
-                    compact_button = compact_button.with_tooltip_sublabel(tooltip_sublabel);
-                }
+            if let Some(ref kb) = keybinding
+                && let Some(tooltip_sublabel) = kb.displayed(ctx)
+            {
+                compact_button = compact_button.with_tooltip_sublabel(tooltip_sublabel);
             }
 
             compact_button

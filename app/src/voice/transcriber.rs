@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -8,7 +14,7 @@ pub enum TranscribeError {
     #[error("Request failed due to lack of Voice quota.")]
     QuotaLimit,
 
-    #[error("Zap is currently overloaded. Please try again later.")]
+    #[error("ZapNG is currently overloaded. Please try again later.")]
     ServerOverloaded,
 
     #[error("Internal error occurred at transport layer.")]
@@ -17,8 +23,8 @@ pub enum TranscribeError {
     #[error("Failed to deserialize JSON.")]
     Deserialization,
 
-    /// Zap 已禁用语音转写(BYOP genai 协议无法承载音频)。
-    #[error("Voice transcription is unavailable in Zap.")]
+    /// ZapNG 已禁用语音转写(BYOP genai 协议无法承载音频)。
+    #[error("Voice transcription is unavailable in ZapNG.")]
     Disabled,
 
     #[error(transparent)]
@@ -55,7 +61,7 @@ impl VoiceTranscriber {
         }
     }
 
-    /// Zap(本地化,Phase 4):创建一个禁用的 transcriber。原语义上 `Some(...)`
+    /// ZapNG(本地化,Phase 4):创建一个禁用的 transcriber。原语义上 `Some(...)`
     /// 代表云端 STT 后端可用,`None` 代表 "transcriber disabled";本地化后云端
     /// `ServerVoiceTranscriber`(调 server_api.transcribe 发 Wispr STT)不可用,改走该构造子。
     pub fn disabled() -> Self {

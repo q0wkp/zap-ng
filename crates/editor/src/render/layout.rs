@@ -1,22 +1,27 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Shared text-layout utilities needed throughout the editor implementation.
 
-#[cfg(test)]
-use markdown_parser::FormattedTextInline;
 use std::ops::Range;
 use std::sync::Arc;
 
-use crate::content::text::{BufferBlockStyle, TextStylesWithMetadata};
-use warpui::fonts::TextLayoutSystem;
 #[cfg(test)]
-use warpui::fonts::{Style, Weight};
-use warpui::text_layout::{
-    ClipConfig, LayoutCache, Line, StyleAndFont, TextAlignment, TextBorder, TextStyle,
+use markdown_parser::FormattedTextInline;
+use warpui_core::AppContext;
+use warpui_core::color::ColorU;
+use warpui_core::fonts::TextLayoutSystem;
+#[cfg(test)]
+use warpui_core::fonts::{Style, Weight};
+use warpui_core::text_layout::{
+    ClipConfig, LayoutCache, Line, StyleAndFont, TextAlignment, TextBorder, TextFrame, TextStyle,
 };
-use warpui::units::{IntoPixels, Pixels};
-use warpui::{AppContext, LayoutContext};
-use warpui::{color::ColorU, text_layout::TextFrame};
+use warpui_core::units::{IntoPixels, Pixels};
 
 use super::model::{BlockSpacing, ParagraphStyles, RenderState, RichTextStyles};
+use crate::content::text::{BufferBlockStyle, TextStylesWithMetadata};
 
 const HYPERLINK_UNDERLINE_COLOR: u32 = 0x7aa6daff;
 
@@ -68,7 +73,6 @@ pub(crate) struct InlineTextLayoutInput {
 
 /// Utility for laying out rich text.
 pub struct TextLayout<'a> {
-    layout_cache: &'a LayoutCache,
     font_cache: TextLayoutSystem<'a>,
     rich_text_styles: &'a RichTextStyles,
     max_width: f32,
@@ -77,13 +81,11 @@ pub struct TextLayout<'a> {
 
 impl<'a> TextLayout<'a> {
     pub fn new(
-        layout_cache: &'a LayoutCache,
         font_cache: TextLayoutSystem<'a>,
         rich_text_styles: &'a RichTextStyles,
         max_width: f32,
     ) -> Self {
         Self {
-            layout_cache,
             font_cache,
             rich_text_styles,
             max_width,
@@ -106,14 +108,9 @@ impl<'a> TextLayout<'a> {
         self.container_scrolls_horizontally
     }
 
-    /// Builds a [`TextLayout`] from the context passed to `Element::layout`.
-    pub fn from_layout_context(
-        ctx: &LayoutContext<'a>,
-        app: &'a AppContext,
-        model: &'a RenderState,
-    ) -> Self {
+    /// Builds a [`TextLayout`] for an editor render state.
+    pub fn for_render_state(app: &'a AppContext, model: &'a RenderState) -> Self {
         Self::new(
-            ctx.text_layout_cache,
             app.font_cache().text_layout_system(),
             model.styles(),
             model.viewport().width().as_f32(),
@@ -162,7 +159,7 @@ impl<'a> TextLayout<'a> {
             clamp_style_runs_for_layout(style_runs)
         });
 
-        self.layout_cache.layout_text(
+        Arc::new(self.font_cache.layout_text_uncached(
             shaped_text,
             paragraph_style.line_style(),
             clamped_style_runs.as_deref().unwrap_or(style_runs),
@@ -170,13 +167,13 @@ impl<'a> TextLayout<'a> {
             f32::MAX,
             alignment,
             None,
-            &self.font_cache,
-        )
+        ))
     }
 
     /// Lays out placeholder text for empty blocks.
     pub fn layout_placeholder(
         &self,
+        layout_cache: &LayoutCache,
         text: &str,
         block_type: &BufferBlockStyle,
         spacing: &BlockSpacing,
@@ -188,7 +185,7 @@ impl<'a> TextLayout<'a> {
         );
         let text = truncate_text_for_layout(text);
         let style_runs = &[(0..text.chars().count(), style_and_font)];
-        self.layout_cache.layout_line(
+        layout_cache.layout_line(
             text,
             paragraph_styles.line_style(),
             style_runs,

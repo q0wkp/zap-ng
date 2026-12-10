@@ -1,26 +1,28 @@
-use pathfinder_color::ColorU;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: added action buttons before the expansion chevron, used for a Stop button on a running command; renamed the Warp and Zap names to ZapNG.
+
 use std::borrow::Cow;
 use std::rc::Rc;
-use warp_core::ui::{appearance::Appearance, theme::color::internal_colors};
-use warpui::{
-    elements::{
-        Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, DispatchEventResult,
-        EventHandler, Expanded, Flex, FormattedTextElement, Hoverable, MainAxisAlignment,
-        MainAxisSize, MouseStateHandle, ParentElement, Radius, Shrinkable, SizeConstraintCondition,
-        SizeConstraintSwitch, Text,
-    },
-    fonts::FamilyId,
-    platform::Cursor,
-    AppContext, Element, EventContext, SingletonEntity,
-};
 
-use crate::{
-    ai::blocklist::inline_action::inline_action_icons::icon_size,
-    ui_components::blended_colors,
-    view_components::compactible_action_button::{
-        render_compact_and_regular_button_rows, render_expansion_icon,
-        RenderCompactibleActionButton,
-    },
+use pathfinder_color::ColorU;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
+use warpui::elements::{
+    Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, DispatchEventResult,
+    EventHandler, Expanded, Flex, FormattedTextElement, Hoverable, MainAxisAlignment, MainAxisSize,
+    MouseStateHandle, ParentElement, Radius, Shrinkable, SizeConstraintCondition,
+    SizeConstraintSwitch, Text,
+};
+use warpui::fonts::FamilyId;
+use warpui::platform::Cursor;
+use warpui::{AppContext, Element, EventContext, SingletonEntity};
+
+use crate::ai::blocklist::inline_action::inline_action_icons::icon_size;
+use crate::view_components::compactible_action_button::{
+    RenderCompactibleActionButton, render_compact_and_regular_button_rows, render_expansion_icon,
 };
 
 /// Same padding constants as the original for consistency
@@ -235,7 +237,7 @@ impl HeaderConfig {
 
         let text_color = self
             .font_color_override
-            .unwrap_or_else(|| blended_colors::text_main(appearance.theme(), header_background));
+            .unwrap_or_else(|| internal_colors::text_main(appearance.theme(), header_background));
 
         let mut title_element = Text::new_inline(
             self.title.clone(),
@@ -247,23 +249,25 @@ impl HeaderConfig {
         .with_color(text_color)
         .finish();
 
-        if self.use_markdown {
-            if let Ok(formatted_text) = markdown_parser::parse_markdown(&self.title) {
-                let mut element = FormattedTextElement::new(
-                    formatted_text,
-                    appearance.monospace_font_size(),
-                    self.font_family,
-                    appearance.monospace_font_family(),
-                    text_color,
-                    Default::default(),
-                )
-                .with_heading_to_font_size_multipliers(appearance.heading_font_size_multipliers().clone())
-                .set_selectable(self.is_text_selectable);
-                if !self.soft_wrap_title {
-                    element = element.with_no_text_wrapping();
-                }
-                title_element = element.finish();
+        if self.use_markdown
+            && let Ok(formatted_text) = markdown_parser::parse_markdown(&self.title)
+        {
+            let mut element = FormattedTextElement::new(
+                formatted_text,
+                appearance.monospace_font_size(),
+                self.font_family,
+                appearance.monospace_font_family(),
+                text_color,
+                Default::default(),
+            )
+            .with_heading_to_font_size_multipliers(
+                appearance.heading_font_size_multipliers().clone(),
+            )
+            .set_selectable(self.is_text_selectable);
+            if !self.soft_wrap_title {
+                element = element.with_no_text_wrapping();
             }
+            title_element = element.finish();
         }
 
         left_content_container.add_child(
@@ -344,15 +348,18 @@ impl HeaderConfig {
             };
 
             // Wrap in EventHandler to allow right-click event propagation
-            if let Some(right_click_callback) = expansion_config.on_right_click.clone() {
-                return EventHandler::new(element)
-                    .on_right_mouse_down(move |ctx, _, _| {
-                        right_click_callback(ctx);
-                        DispatchEventResult::PropagateToParent
-                    })
-                    .finish();
-            } else {
-                return element;
+            match expansion_config.on_right_click.clone() {
+                Some(right_click_callback) => {
+                    return EventHandler::new(element)
+                        .on_right_mouse_down(move |ctx, _, _, _| {
+                            right_click_callback(ctx);
+                            DispatchEventResult::PropagateToParent
+                        })
+                        .finish();
+                }
+                _ => {
+                    return element;
+                }
             }
         } else if let Some(InteractionMode::RightClickable(right_click_config)) =
             &self.interaction_mode
@@ -362,7 +369,7 @@ impl HeaderConfig {
 
             let hoverable = Hoverable::new(header_mouse_state, |_| container).finish();
             return EventHandler::new(hoverable)
-                .on_right_mouse_down(move |ctx, _, _| {
+                .on_right_mouse_down(move |ctx, _, _, _| {
                     right_click_callback(ctx);
                     DispatchEventResult::PropagateToParent
                 })
@@ -373,93 +380,102 @@ impl HeaderConfig {
     }
 
     pub fn render(self, app: &AppContext) -> Box<dyn Element> {
-        if let Some(interaction_mode) = self.interaction_mode.clone() {
-            let appearance: &Appearance = Appearance::as_ref(app);
-            match interaction_mode {
-                InteractionMode::ActionButtons {
-                    action_buttons,
-                    size_switch_threshold,
-                } => {
-                    // Convert boxed trait objects into trait object references expected by the renderer
-                    let button_refs: Vec<&dyn RenderCompactibleActionButton> =
-                        action_buttons.iter().map(|b| b.as_ref()).collect();
+        match self.interaction_mode.clone() {
+            Some(interaction_mode) => {
+                let appearance: &Appearance = Appearance::as_ref(app);
+                match interaction_mode {
+                    InteractionMode::ActionButtons {
+                        action_buttons,
+                        size_switch_threshold,
+                    } => {
+                        // Convert boxed trait objects into trait object references expected by the renderer
+                        let button_refs: Vec<&dyn RenderCompactibleActionButton> =
+                            action_buttons.iter().map(|b| b.as_ref()).collect();
 
-                    let (regular_row, compact_row) =
-                        render_compact_and_regular_button_rows(button_refs, None, appearance, app);
-
-                    let regular_header = self.clone().render_header(app, Some(regular_row));
-                    let compact_header = self.render_header(app, Some(compact_row));
-
-                    let size_switch_threshold =
-                        size_switch_threshold * appearance.monospace_ui_scalar();
-                    SizeConstraintSwitch::new(
-                        regular_header,
-                        vec![(
-                            SizeConstraintCondition::WidthLessThan(size_switch_threshold),
-                            compact_header,
-                        )],
-                    )
-                    .finish()
-                }
-                InteractionMode::ManuallyExpandable(expansion_config) => {
-                    let expanded_icon = || {
-                        ConstrainedBox::new(render_expansion_icon(
-                            expansion_config.is_expanded,
-                            expansion_config.expands_upwards,
+                        let (regular_row, compact_row) = render_compact_and_regular_button_rows(
+                            button_refs,
+                            None,
                             appearance,
                             app,
-                        ))
-                        .with_height(icon_size(app))
-                        .with_width(icon_size(app))
+                        );
+
+                        let regular_header = self.clone().render_header(app, Some(regular_row));
+                        let compact_header = self.render_header(app, Some(compact_row));
+
+                        let size_switch_threshold =
+                            size_switch_threshold * appearance.monospace_ui_scalar();
+                        SizeConstraintSwitch::new(
+                            regular_header,
+                            vec![(
+                                SizeConstraintCondition::WidthLessThan(size_switch_threshold),
+                                compact_header,
+                            )],
+                        )
                         .finish()
-                    };
-
-                    if expansion_config.action_buttons.is_empty() {
-                        return self.render_header(app, Some(expanded_icon()));
                     }
-
-                    let button_refs: Vec<&dyn RenderCompactibleActionButton> = expansion_config
-                        .action_buttons
-                        .iter()
-                        .map(|b| b.as_ref())
-                        .collect();
-                    let (regular_row, compact_row) =
-                        render_compact_and_regular_button_rows(button_refs, None, appearance, app);
-                    let with_expanded_icon = |buttons: Box<dyn Element>| {
-                        Flex::row()
-                            .with_main_axis_size(MainAxisSize::Min)
-                            .with_cross_axis_alignment(CrossAxisAlignment::Center)
-                            .with_child(buttons)
-                            .with_child(
-                                Container::new(expanded_icon())
-                                    .with_margin_left(ICON_MARGIN)
-                                    .finish(),
-                            )
+                    InteractionMode::ManuallyExpandable(expansion_config) => {
+                        let expanded_icon = || {
+                            ConstrainedBox::new(render_expansion_icon(
+                                expansion_config.is_expanded,
+                                expansion_config.expands_upwards,
+                                appearance,
+                                app,
+                            ))
+                            .with_height(icon_size(app))
+                            .with_width(icon_size(app))
                             .finish()
-                    };
+                        };
 
-                    let regular_header = self
-                        .clone()
-                        .render_header(app, Some(with_expanded_icon(regular_row)));
-                    let compact_header =
-                        self.render_header(app, Some(with_expanded_icon(compact_row)));
+                        if expansion_config.action_buttons.is_empty() {
+                            return self.render_header(app, Some(expanded_icon()));
+                        }
 
-                    let size_switch_threshold = expansion_config
-                        .action_buttons_size_switch_threshold
-                        * appearance.monospace_ui_scalar();
-                    SizeConstraintSwitch::new(
-                        regular_header,
-                        vec![(
-                            SizeConstraintCondition::WidthLessThan(size_switch_threshold),
-                            compact_header,
-                        )],
-                    )
-                    .finish()
+                        let button_refs: Vec<&dyn RenderCompactibleActionButton> = expansion_config
+                            .action_buttons
+                            .iter()
+                            .map(|b| b.as_ref())
+                            .collect();
+                        let (regular_row, compact_row) = render_compact_and_regular_button_rows(
+                            button_refs,
+                            None,
+                            appearance,
+                            app,
+                        );
+                        let with_expanded_icon = |buttons: Box<dyn Element>| {
+                            Flex::row()
+                                .with_main_axis_size(MainAxisSize::Min)
+                                .with_cross_axis_alignment(CrossAxisAlignment::Center)
+                                .with_child(buttons)
+                                .with_child(
+                                    Container::new(expanded_icon())
+                                        .with_margin_left(ICON_MARGIN)
+                                        .finish(),
+                                )
+                                .finish()
+                        };
+
+                        let regular_header = self
+                            .clone()
+                            .render_header(app, Some(with_expanded_icon(regular_row)));
+                        let compact_header =
+                            self.render_header(app, Some(with_expanded_icon(compact_row)));
+
+                        let size_switch_threshold = expansion_config
+                            .action_buttons_size_switch_threshold
+                            * appearance.monospace_ui_scalar();
+                        SizeConstraintSwitch::new(
+                            regular_header,
+                            vec![(
+                                SizeConstraintCondition::WidthLessThan(size_switch_threshold),
+                                compact_header,
+                            )],
+                        )
+                        .finish()
+                    }
+                    InteractionMode::RightClickable(_) => self.render_header(app, None),
                 }
-                InteractionMode::RightClickable(_) => self.render_header(app, None),
             }
-        } else {
-            self.render_header(app, None)
+            _ => self.render_header(app, None),
         }
     }
 }

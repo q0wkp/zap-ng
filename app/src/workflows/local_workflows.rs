@@ -1,20 +1,25 @@
-use std::{
-    collections::{HashMap, HashSet},
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use cloud_object_models::Workflow;
 use warp_util::path::ShellFamily;
 use warp_workflows::workflows as global_workflows;
 #[cfg(not(target_family = "wasm"))]
 use warpui::platform::OperatingSystem;
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 
+use super::WorkflowSource;
+use crate::terminal::model::session::Session;
+use crate::user_config::WarpConfig;
 #[cfg(feature = "local_fs")]
 use crate::user_config::load_workflows;
-use crate::{terminal::model::session::Session, user_config::WarpConfig};
-
-use super::{workflow::Workflow, WorkflowSource};
 
 pub fn workflows_dir(base_dir: impl AsRef<Path>) -> PathBuf {
     base_dir.as_ref().join("workflows")
@@ -26,7 +31,7 @@ pub enum UseCache {
     No,
 }
 
-/// Singleton model that loads and caches local (non-ZapDrive) workflows.
+/// Singleton model that loads and caches local (non-WarpDrive) workflows.
 pub struct LocalWorkflows {
     app_workflows: Vec<Workflow>,
 
@@ -44,12 +49,12 @@ impl LocalWorkflows {
         }
     }
 
-    /// Returns an iterator over hardcoded "application" workflows included in the Zap binary.
+    /// Returns an iterator over hardcoded "application" workflows included in the Warp binary.
     pub fn app_workflows(&self) -> impl Iterator<Item = &Workflow> {
         self.app_workflows.iter()
     }
 
-    /// Returns an iterator over the static set of workflows for 3rd party tools loaded from Zap's
+    /// Returns an iterator over the static set of workflows for 3rd party tools loaded from Warp's
     /// workflows GitHub repo.
     pub fn global_workflows(
         &self,
@@ -97,7 +102,7 @@ impl LocalWorkflows {
         &mut self,
         working_directory: &Path,
         use_cache: UseCache,
-    ) -> impl Iterator<Item = &Workflow> {
+    ) -> impl Iterator<Item = &Workflow> + use<'_> {
         let has_cached_copy = self.project_workflows.contains_key(working_directory);
         if !has_cached_copy || use_cache == UseCache::No {
             let repo_workflows = load_project_workflows(working_directory);
@@ -224,7 +229,7 @@ pub fn prompt_chip_logging_workflow(shell_family: ShellFamily) -> Option<Workflo
         ),
         arguments: vec![],
         source_url: None,
-        author: Some("Zap".into()),
+        author: Some("ZapNG".into()),
         author_url: None,
         shells: vec![],
         environment_variables: None,
@@ -232,5 +237,5 @@ pub fn prompt_chip_logging_workflow(shell_family: ShellFamily) -> Option<Workflo
 }
 
 #[cfg(test)]
-#[path = "local_workflows_test.rs"]
+#[path = "local_workflows_tests.rs"]
 mod tests;

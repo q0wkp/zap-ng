@@ -1,7 +1,12 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashSet;
 
-use rand::seq::SliceRandom;
 use rand::Rng;
+use rand::seq::SliceRandom;
 
 /// Desert/southwest-themed words used to generate memorable worktree branch names.
 /// Deduplicated across six categories.
@@ -247,7 +252,7 @@ pub fn generate_unique_name(existing: &HashSet<&str>, rng: &mut impl Rng) -> Str
     }
     // Practically unreachable — 198^5 ≈ 2.9 × 10^11 possibilities.
     // Fall back to a numeric suffix as a safety net.
-    let n: u32 = rng.gen();
+    let n: u32 = rng.r#gen();
     format!("worktree-{n}")
 }
 

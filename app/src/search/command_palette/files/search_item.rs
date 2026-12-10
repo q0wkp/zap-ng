@@ -1,20 +1,25 @@
-use fuzzy_match::FuzzyMatchResult;
-use ordered_float::OrderedFloat;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::fmt::Debug;
 use std::path::PathBuf;
-use warp_util::path::LineAndColumnArg;
 
-use crate::appearance::Appearance;
-use crate::search::command_palette::mixer::CommandPaletteItemAction;
-use crate::search::command_palette::styles;
-use crate::search::item::{IconLocation, SearchItem};
-use crate::search::result_renderer::ItemHighlightState;
+use fuzzy_match::FuzzyMatchResult;
+use ordered_float::OrderedFloat;
+use warp_core::ui::appearance::Appearance;
+use warp_search_core::item::{IconLocation, SearchItem};
+use warp_search_core::result_renderer::ItemHighlightState;
+use warp_util::path::LineAndColumnArg;
 use warpui::elements::{Align, ConstrainedBox, Container, Flex, Icon, ParentElement, Text};
 use warpui::fonts::{Properties, Weight};
 use warpui::{AppContext, Element, SingletonEntity};
 
+use crate::search::command_palette::mixer::CommandPaletteItemAction;
+use crate::search::command_palette::styles;
 use crate::search::files::icon::icon_from_file_path;
-use crate::ui_components::render_file_search_row::{render_file_search_row, FileSearchRowOptions};
+use crate::ui_components::render_file_search_row::{FileSearchRowOptions, render_file_search_row};
 
 #[derive(Debug)]
 pub struct FileSearchItem {
@@ -65,6 +70,7 @@ impl SearchItem for FileSearchItem {
             FileSearchRowOptions {
                 match_result: Some(&self.match_result),
                 highlight_state,
+                max_combined_length: None,
                 ..Default::default()
             },
             app,
@@ -96,17 +102,20 @@ impl SearchItem for FileSearchItem {
 
     fn accessibility_label(&self) -> String {
         if self.is_directory {
-            format!("Directory: {}", self.path.display())
+            crate::t!(
+                "search-a11y-directory",
+                name = self.path.display().to_string()
+            )
         } else {
-            format!("File: {}", self.path.display())
+            crate::t!("search-a11y-file", name = self.path.display().to_string())
         }
     }
 
     fn accessibility_help_message(&self) -> Option<String> {
         Some(if self.is_directory {
-            "Press Enter to navigate to this directory".to_string()
+            crate::t!("search-a11y-press-enter-to-open-directory")
         } else {
-            "Press Enter to open this file".to_string()
+            crate::t!("search-a11y-press-enter-to-open-file")
         })
     }
 
@@ -160,7 +169,10 @@ impl SearchItem for CreateFileSearchItem {
         let text_color = highlight_state.sub_text_fill(appearance).into_solid();
 
         let label = Text::new_inline(
-            format!("Create {}…", &self.file_name),
+            crate::t!(
+                "search-files-create-file-named",
+                name = self.file_name.clone()
+            ),
             appearance.ui_font_family(),
             appearance.monospace_font_size(),
         )
@@ -194,13 +206,13 @@ impl SearchItem for CreateFileSearchItem {
     }
 
     fn accessibility_label(&self) -> String {
-        format!("Create file: {}", self.file_name)
+        crate::t!("search-a11y-create-file", name = self.file_name.clone())
     }
 
     fn accessibility_help_message(&self) -> Option<String> {
-        Some(format!(
-            "Press Enter to create {} in the current directory",
-            self.file_name
+        Some(crate::t!(
+            "search-a11y-press-enter-to-create-file",
+            name = self.file_name.clone()
         ))
     }
 

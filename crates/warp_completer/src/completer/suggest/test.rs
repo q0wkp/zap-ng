@@ -1,8 +1,17 @@
-use std::collections::HashMap;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
+
+use std::collections::{HashMap, HashSet};
 use std::iter::FromIterator;
 
 use typed_path::TypedPathBuf;
 
+use super::{
+    CompleterOptions, CompletionsFallbackStrategy, SuggestionResults, SuggestionType, suggestions,
+};
 use crate::completer::context::CompletionContext;
 use crate::completer::engine::EngineDirEntry;
 use crate::completer::matchers::MatchStrategy;
@@ -10,21 +19,12 @@ use crate::completer::testing::{
     FakeCompletionContext, MockGeneratorContext, MockPathCompletionContext,
 };
 use crate::meta::Span;
-use crate::signatures::testing::{
-    cd_signature, create_test_command_registry, fuzzy_signature, git_signature, java_signature,
-    ls_signature, npm_signature, signature_with_empty_positional, test_signature,
-};
 use crate::signatures::CommandRegistry;
-
-use super::CompleterOptions;
-use super::{suggestions, CompletionsFallbackStrategy, SuggestionResults, SuggestionType};
-
-cfg_if::cfg_if! {
-    if #[cfg(not(feature = "v2"))] {
-        use std::collections::HashSet;
-        use crate::signatures::testing::{add_content_signature, enum_then_path_option_signature};
-    }
-}
+use crate::signatures::testing::{
+    add_content_signature, cd_signature, create_test_command_registry,
+    enum_then_path_option_signature, fuzzy_signature, git_signature, java_signature, ls_signature,
+    npm_signature, signature_with_empty_positional, test_signature,
+};
 
 #[cfg(unix)]
 mod unix_constants {
@@ -43,7 +43,7 @@ fn suggestions_for_test<T: CompletionContext>(
     options: CompleterOptions,
     ctx: &T,
 ) -> Option<SuggestionResults> {
-    warpui::r#async::block_on(suggestions(line, pos, None, options, ctx))
+    warpui_core::r#async::block_on(suggestions(line, pos, None, options, ctx))
 }
 
 /// Runs the completer at the end of the given line and returns the associated
@@ -437,14 +437,8 @@ pub fn test_cd_from_home_dir() {
 pub fn test_completions_ordering_within_group() {
     let mut ctx = FakeCompletionContext::new(CommandRegistry::default());
 
-    // TODO(completions-v2): Re-enable when embedded signatures are implemented. In the long-term we
-    // should create a test signature for `chmod` instead of using real command signatures.
-    cfg_if::cfg_if! {
-        if #[cfg(not(feature = "v2"))] {
-            let chmod_res = complete_at_end_of_line("chmod ", &ctx);
-            assert_eq!(chmod_res, vec!["664", "744", "777", "a+rx", "u+x"],);
-        }
-    }
+    let chmod_res = complete_at_end_of_line("chmod ", &ctx);
+    assert_eq!(chmod_res, vec!["664", "744", "777", "a+rx", "u+x"],);
 
     let path_ctx = MockPathCompletionContext::new(TypedPathBuf::from(TEST_WORK_DIR))
         .with_entries_in_pwd([
@@ -648,7 +642,6 @@ pub fn test_positional_args() {
     );
 }
 
-#[cfg(not(feature = "v2"))]
 #[test]
 pub fn test_command_alias() {
     let registry = create_test_command_registry([test_signature()]);
@@ -740,7 +733,6 @@ fn test_replacement_span() {
 
 /// Verifies that we show completions for top level commands if we are completing on a command that
 /// has an argument where `is_command` is true.
-#[cfg(not(feature = "v2"))]
 #[test]
 pub fn test_completion_results_shows_top_level_commands_for_is_command_argument() {
     let registry = CommandRegistry::default();
@@ -767,7 +759,6 @@ pub fn test_completion_results_shows_top_level_commands_for_is_command_argument(
 
 /// Verifies that we only surface a commands's static list of arguments (instead of all top level commands)
 /// if a command's argument is marked as `is_command: true` but also has a list of static `ArgumentTypes`.
-#[cfg(not(feature = "v2"))]
 #[test]
 pub fn test_completion_results_shows_arguments_for_is_command_argument() {
     let registry = CommandRegistry::default();
@@ -793,7 +784,6 @@ pub fn test_completion_results_shows_arguments_for_is_command_argument() {
 /// Verifies that we show subcommand / argument completions for an argument that is actually a top
 /// level command.
 /// e.g. `sudo git ` should surface completions for _git_.
-#[cfg(not(feature = "v2"))]
 #[test]
 pub fn test_completion_results_for_is_command_argument() {
     // Create the normal command registry with our custom `git` signature.
@@ -880,7 +870,6 @@ pub fn test_variadic_args_for_option() {
     );
 }
 
-#[cfg(not(feature = "v2"))]
 #[test]
 pub fn test_equal_sign_flag_does_not_bleed_variadic_suggestions() {
     let registry = create_test_command_registry([test_signature()]);
@@ -899,11 +888,12 @@ pub fn test_equal_sign_flag_does_not_bleed_variadic_suggestions() {
     eq_results.sort();
     assert_eq!(
         eq_results,
-        vec!["eight", "five", "four", "nine", "one", "seven", "six", "three", "two"]
+        vec![
+            "eight", "five", "four", "nine", "one", "seven", "six", "three", "two"
+        ]
     );
 }
 
-#[cfg(not(feature = "v2"))]
 #[test]
 pub fn test_equal_sign_flag_completions() {
     let registry = create_test_command_registry([test_signature()]);
@@ -930,7 +920,6 @@ pub fn test_equal_sign_flag_completions() {
     );
 }
 
-#[cfg(not(feature = "v2"))]
 #[test]
 pub fn test_equal_sign_flag_mixed_with_other_styles() {
     let registry = create_test_command_registry([test_signature()]);
@@ -983,7 +972,6 @@ pub fn test_multiple_required_args_for_option() {
     );
 }
 
-#[cfg(not(feature = "v2"))]
 #[test]
 pub fn test_option_first_arg_resolves_by_position() {
     let registry = create_test_command_registry([test_signature()]);
@@ -995,7 +983,6 @@ pub fn test_option_first_arg_resolves_by_position() {
     );
 }
 
-#[cfg(not(feature = "v2"))]
 #[test]
 pub fn test_option_equals_form_resolves_first_arg() {
     let registry = create_test_command_registry([test_signature()]);
@@ -1007,7 +994,6 @@ pub fn test_option_equals_form_resolves_first_arg() {
     );
 }
 
-#[cfg(not(feature = "v2"))]
 #[test]
 pub fn test_repeated_option_resolves_args_per_instance() {
     let registry = create_test_command_registry([test_signature()]);
@@ -1029,7 +1015,6 @@ pub fn test_repeated_option_resolves_args_per_instance() {
     );
 }
 
-#[cfg(not(feature = "v2"))]
 #[test]
 pub fn test_option_first_value_offers_enum_not_path() {
     let pwd = TypedPathBuf::from(TEST_WORK_DIR);
@@ -1285,7 +1270,6 @@ pub fn test_ls() {
     );
 }
 
-#[cfg(not(feature = "v2"))]
 #[test]
 pub fn test_mv() {
     let pwd = TypedPathBuf::from(TEST_WORK_DIR);
@@ -1334,7 +1318,6 @@ pub fn test_mv() {
     );
 }
 
-#[cfg(not(feature = "v2"))]
 #[test]
 pub fn test_env_var_completion() {
     let pwd = TypedPathBuf::from(TEST_WORK_DIR);
@@ -1356,7 +1339,7 @@ pub fn test_env_var_completion() {
         )
         .with_entries(
             pwd.join("target/debug"),
-            [EngineDirEntry::test_file("warpui")],
+            [EngineDirEntry::test_file("warpui_core")],
         );
 
     let env_vars = HashSet::from_iter([("HOME".into()), ("BAR".into()), ("BAZZ".into())]);
@@ -1410,7 +1393,6 @@ pub fn test_env_var_completion() {
     );
 }
 
-#[cfg(not(feature = "v2"))]
 #[test]
 pub fn test_alias_completion() {
     let registry = CommandRegistry::default();
@@ -1435,7 +1417,7 @@ pub fn test_alias_completion() {
         )
         .with_entries(
             pwd.join("target/debug"),
-            [EngineDirEntry::test_file("warpui")],
+            [EngineDirEntry::test_file("warpui_core")],
         );
 
     let aliases = HashMap::from_iter([
@@ -1529,7 +1511,7 @@ pub fn test_path_fallback() {
         )
         .with_entries(
             pwd.join("target/debug"),
-            [EngineDirEntry::test_file("warpui")],
+            [EngineDirEntry::test_file("warpui_core")],
         );
 
     let ctx = FakeCompletionContext::new(registry).with_path_completion_context(path_ctx);
@@ -1607,7 +1589,6 @@ pub fn test_autocd() {
     assert!(complete_at_end_of_line("ce", &ctx).is_empty());
 }
 
-#[cfg(not(feature = "v2"))]
 #[test]
 pub fn test_completions() {
     let pwd = TypedPathBuf::from(TEST_WORK_DIR);
@@ -1629,7 +1610,7 @@ pub fn test_completions() {
         )
         .with_entries(
             pwd.join("target/debug"),
-            [EngineDirEntry::test_file("warpui")],
+            [EngineDirEntry::test_file("warpui_core")],
         );
 
     let registry = create_test_command_registry([git_signature(), cd_signature()]);
@@ -1753,7 +1734,6 @@ fn completes_many_args_under_option() {
     );
 }
 
-#[cfg(not(feature = "v2"))]
 #[test]
 fn test_hidden_suggestion_only_appears_on_exact_match() {
     let registry = create_test_command_registry([cd_signature()]);
@@ -2284,7 +2264,6 @@ pub fn test_autocd_completions_with_tilde() {
     assert_eq!(complete_at_end_of_line("~/src/", &ctx), vec!["app/"]);
 }
 
-#[cfg(not(feature = "v2"))]
 #[test]
 fn test_option_name_with_missing_required_value() {
     let registry = create_test_command_registry([git_signature()]);
@@ -2303,7 +2282,6 @@ fn test_option_name_with_missing_required_value() {
 }
 
 /// TODO(CORE-2795)
-#[cfg(not(feature = "v2"))]
 #[test]
 fn test_powershell_parser_directives_for_flags() {
     let registry = create_test_command_registry([add_content_signature()]);
@@ -2381,7 +2359,6 @@ fn test_powershell_parser_directives_for_flags() {
 }
 
 /// TODO(CORE-2795)
-#[cfg(not(feature = "v2"))]
 #[test]
 fn test_powershell_parser_directives_for_case_insensitivity() {
     let registry = create_test_command_registry([add_content_signature()]);

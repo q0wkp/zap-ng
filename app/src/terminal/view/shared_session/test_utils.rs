@@ -1,16 +1,24 @@
-use std::{collections::HashMap, sync::Arc};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::terminal::shared_session::protocol::SessionSourceType;
-use crate::terminal::shared_session::protocol::{ParticipantId, ParticipantList, SessionId};
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use warpui::platform::WindowStyle;
 use warpui::{App, ViewHandle};
 
-use crate::auth::UserUid;
+use crate::GlobalResourceHandles;
+use crate::auth::user_uid::UserUid;
 use crate::editor::ReplicaId;
 use crate::pane_group::{NewTerminalOptions, PaneGroup, PanesLayout};
 use crate::terminal::TerminalView;
+use crate::terminal::shared_session::protocol::{
+    ParticipantId, ParticipantList, SessionId, SessionSourceType,
+};
 use crate::test_util::terminal::initialize_app_for_terminal_view;
-use crate::GlobalResourceHandles;
 
 /// Creates a terminal view that is created via the terminal manager
 /// for shared session viewers. That is, it has all of the relevant models
@@ -44,7 +52,7 @@ pub fn terminal_view_for_viewer(app: &mut App) -> ViewHandle<TerminalView> {
             .to_owned()
     });
 
-    let user_uid = UserUid::new("mock_user_uid");
+    let user_uid = UserUid::new("mock_firebase_uid");
     terminal.update(app, |view, ctx| {
         view.on_session_share_joined(
             ParticipantId::new(),

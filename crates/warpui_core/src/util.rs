@@ -1,4 +1,10 @@
-use std::{fs, io, path::PathBuf};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::path::PathBuf;
+use std::{fs, io};
 
 use anyhow::Result;
 
@@ -65,5 +71,5 @@ pub fn parse_i32(input: &[u8]) -> Option<i32> {
 }
 
 #[cfg(test)]
-#[path = "util_test.rs"]
+#[path = "util_tests.rs"]
 mod tests;

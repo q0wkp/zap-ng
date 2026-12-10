@@ -1,3 +1,11 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+// The code in this file is adapted from the alacritty_terminal crate under the
+// Apache license; see: LICENSES/Alacritty-Apache-2.0.txt.
+
 use std::boxed::Box;
 
 use bitflags::bitflags;
@@ -114,6 +122,8 @@ struct CellExtra {
     /// base character and zerowidth characters).
     cell_with_zero_width: Option<String>,
     end_of_prompt: Option<EndOfPromptMarker>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    hyperlink_id: Option<super::HyperlinkId>,
 }
 
 /// Content and attributes of a single cell in the terminal grid.
@@ -272,7 +282,7 @@ impl Cell {
         if content.len() == base_char_len {
             extra.cell_with_zero_width = None;
         }
-        // NOTE: Zap's `CellExtra` has no `hyperlink_id` field (the upstream OSC 8
+        // NOTE: ZapNG's `CellExtra` has no `hyperlink_id` field (the upstream OSC 8
         // hyperlink support is not present here), so the emptiness check only
         // covers the fields that exist in this fork.
         let extra_is_empty = extra.cell_with_zero_width.is_none() && extra.end_of_prompt.is_none();
@@ -303,16 +313,35 @@ impl Cell {
         });
     }
 
-    /// Free all dynamically allocated cell storage. Preserves EndOfPromptMarker if present.
+    /// Returns this cell's OSC 8 hyperlink id, if any. Resolve through the
+    /// owning grid's `HyperlinkRegistry` to recover the URI.
+    #[inline]
+    pub fn hyperlink_id(&self) -> Option<super::HyperlinkId> {
+        self.extra.as_ref()?.hyperlink_id
+    }
+
+    #[inline]
+    pub fn set_hyperlink_id(&mut self, id: Option<super::HyperlinkId>) {
+        if id.is_some() {
+            self.extra.get_or_insert_with(Default::default).hyperlink_id = id;
+        } else if let Some(extra) = self.extra.as_deref_mut() {
+            extra.hyperlink_id = None;
+        }
+    }
+
+    /// Free all dynamically allocated cell storage. Preserves EndOfPromptMarker
+    /// if present. NOTE: this does NOT preserve `hyperlink_id` — that field is
+    /// content-bound and is cleared whenever the cell's content is reset
+    /// (erase/clear/reset_state).
     #[inline]
     pub fn drop_extra(&mut self) {
-        if let Some(extra) = self.extra.take() {
-            if let Some(end_of_prompt_marker) = extra.end_of_prompt {
-                // If we had a end of prompt marker, we preserve it (re-insert into extras).
-                self.mark_end_of_prompt(end_of_prompt_marker.has_extra_trailing_newline);
-            }
-            // If `end_of_prompt` is None, `extra` is dropped here and not put back.
+        if let Some(extra) = self.extra.take()
+            && let Some(end_of_prompt_marker) = extra.end_of_prompt
+        {
+            // If we had a end of prompt marker, we preserve it (re-insert into extras).
+            self.mark_end_of_prompt(end_of_prompt_marker.has_extra_trailing_newline);
         }
+        // If `end_of_prompt` is None, `extra` is dropped here and not put back.
     }
 }
 
@@ -414,5 +443,5 @@ impl From<char> for Cell {
 }
 
 #[cfg(test)]
-#[path = "cell_test.rs"]
+#[path = "cell_tests.rs"]
 mod tests;

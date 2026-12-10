@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -24,7 +29,7 @@ pub mod macros {
         ($val:literal) => {
             $crate::keymap::ContextPredicate::Identifier($val)
         };
-        ($val:expr) => {
+        ($val:expr_2021) => {
             $crate::keymap::ContextPredicate::Identifier($val)
         };
     }
@@ -120,5 +125,5 @@ impl ContextPredicate {
 }
 
 #[cfg(test)]
-#[path = "context_test.rs"]
+#[path = "context_tests.rs"]
 mod tests;

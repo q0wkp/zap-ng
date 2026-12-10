@@ -1,17 +1,21 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Inline plan menu for selecting among multiple AI document plans.
 mod data_source;
 mod search_item;
 mod view;
 
+use ai::document::{AIDocumentId, AIDocumentVersion};
 pub use view::{InlinePlanMenuEvent, InlinePlanMenuView};
-
-use ai::document::AIDocumentId;
 use warpui::keymap::Keystroke;
 
-use crate::ai::document::ai_document_model::AIDocumentVersion;
 use crate::terminal::input::inline_menu::{
-    default_navigation_message_items, InlineMenuAction, InlineMenuMessageArgs, InlineMenuRowAction,
-    InlineMenuType,
+    InlineMenuAction, InlineMenuMessageArgs, InlineMenuRowAction, InlineMenuType,
+    default_navigation_message_items,
 };
 use crate::terminal::input::message_bar::{Message, MessageItem};
 

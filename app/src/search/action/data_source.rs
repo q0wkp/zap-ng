@@ -1,17 +1,22 @@
-use fuzzy_match::{match_indices_case_insensitive, FuzzyMatchResult};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
 use std::sync::Arc;
+
+use fuzzy_match::{FuzzyMatchResult, match_indices_case_insensitive};
+use warp_search_core::data_source::{DataSourceSearchError, Query, QueryResult};
+use warp_search_core::mixer::{DataSourceRunErrorWrapper, SyncDataSource};
+use warpui::keymap::{BindingId, DescriptionContext};
 use warpui::{AppContext, Entity, ModelContext, ModelHandle};
 
 use crate::search::action::search_item::MatchedBinding;
-use crate::search::command_palette::mixer::CommandPaletteItemAction;
-use crate::search::data_source::{DataSourceSearchError, Query, QueryResult};
-use crate::search::mixer::{DataSourceRunErrorWrapper, SyncDataSource};
-
-use crate::util::bindings::CommandBinding;
-
 use crate::search::binding_source::BindingSource;
-use warpui::keymap::{BindingId, DescriptionContext};
+use crate::search::command_palette::mixer::CommandPaletteItemAction;
+use crate::util::bindings::CommandBinding;
 
 /// Data source for [`CommandBinding`]s. Produces a list of in-app actions a user can currently
 /// perform.
@@ -22,11 +27,11 @@ pub struct CommandBindingDataSource {
 impl CommandBindingDataSource {
     #[cfg(not(target_family = "wasm"))]
     pub fn new(binding_source: ModelHandle<BindingSource>, ctx: &mut ModelContext<Self>) -> Self {
-        // Zap:命令面板 actions 始终走字符级 fuzzy(SkimMatcherV2),
+        // ZapNG:命令面板 actions 始终走字符级 fuzzy(SkimMatcherV2),
         // Tantivy 默认 tokenizer 不切 CJK,会把整段中文描述当成单 token 做前缀匹配,
         // 导致 zh-CN 下搜"主题"无法命中"打开主题选择器"。
         // 同时 fuzzy 还能让英文 keyword 经子序列匹配命中 binding.name(见下方 search 实现)。
-        let _ = warp_core::features::FeatureFlag::UseTantivySearch.is_enabled();
+        let _ = warp_features::FeatureFlag::UseTantivySearch.is_enabled();
         Self::new_fuzzy(binding_source, ctx)
     }
 
@@ -105,9 +110,7 @@ impl SyncDataSource for CommandBindingDataSource {
         self.searcher
             .search(&query.text.trim().to_lowercase())
             .map_err(|err| {
-                let search_error = DataSourceSearchError {
-                    message: err.to_string(),
-                };
+                let search_error = DataSourceSearchError::new(err.to_string());
                 Box::new(search_error) as DataSourceRunErrorWrapper
             })
     }
@@ -156,7 +159,7 @@ impl ActionSearcher for FuzzyActionSearcher {
                 // both the search term and the description to ensure that we are matching the two
                 // with the same casing.
                 //
-                // Zap:把 binding.name(action 标识符,如 `workspace:show_theme_chooser`)
+                // ZapNG:把 binding.name(action 标识符,如 `workspace:show_theme_chooser`)
                 // 一并拼进可搜索串,`:` `_` 替换为空格,便于子序列匹配。
                 // 这样 zh-CN 下用户输入 "theme" 也能命中"打开主题选择器"。
                 let mut searchable = binding
@@ -205,20 +208,20 @@ impl ActionSearcher for FuzzyActionSearcher {
 
 #[cfg(not(target_family = "wasm"))]
 mod full_text_searcher {
-    use crate::define_search_schema;
-    use crate::search::action::{
-        data_source::{is_excluded_binding, ActionSearcher, SearcherAction},
-        search_item::MatchedBinding,
-    };
-    use crate::search::data_source::QueryResult;
-    use crate::search::searcher::{
-        SimpleFullTextSearcher, DEFAULT_MEMORY_BUDGET, SCORE_CONVERSION_FACTOR,
-    };
-    use crate::util::bindings::CommandBinding;
-    use fuzzy_match::FuzzyMatchResult;
     use std::collections::HashMap;
     use std::sync::Arc;
+
+    use fuzzy_match::FuzzyMatchResult;
+    use warp_search_core::data_source::QueryResult;
+    use warp_search_core::define_search_schema;
+    use warp_search_core::searcher::{
+        DEFAULT_MEMORY_BUDGET, SCORE_CONVERSION_FACTOR, SimpleFullTextSearcher,
+    };
     use warpui::keymap::{BindingId, DescriptionContext};
+
+    use crate::search::action::data_source::{ActionSearcher, SearcherAction, is_excluded_binding};
+    use crate::search::action::search_item::MatchedBinding;
+    use crate::util::bindings::CommandBinding;
 
     define_search_schema!(
         schema_name: ACTION_SEARCH_SCHEMA,
@@ -282,7 +285,7 @@ mod full_text_searcher {
 
         fn build_index(&mut self) {
             if self.rebuild_search_index().is_err() {
-                log::error!("Failed to create search index writer for actions");
+                crate::report_error!("Failed to create search index writer for actions");
                 self.clear_search_index();
             }
         }

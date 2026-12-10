@@ -1,0 +1,263 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use chrono::Utc;
+use cloud_object_models::{
+    CloudNotebook, CloudNotebookModel, CloudWorkflow, CloudWorkflowModel, NotebookId, Workflow,
+    WorkflowId,
+};
+use cloud_objects::cloud_object::{CloudObjectMetadata, CloudObjectPermissions, Owner, Revision};
+use cloud_objects::ids::SyncId;
+use settings::manager::SettingsManager;
+use warp_search_core::data_source::Query;
+use warpui::{App, SingletonEntity};
+
+use super::*;
+use crate::auth::AuthStateProvider;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::cloud_object::model::view::CloudViewModel;
+use crate::network::NetworkStatus;
+use crate::notebooks::manager::NotebookManager;
+use crate::server::cloud_objects::update_manager::UpdateManager;
+use crate::settings::AISettings;
+use crate::system::SystemStats;
+use crate::workspaces::user_profiles::UserProfiles;
+use crate::workspaces::user_workspaces::UserWorkspaces;
+
+fn mock_metadata() -> CloudObjectMetadata {
+    let mut metadata = CloudObjectMetadata::mock();
+    metadata.revision = Some(Revision::now());
+    metadata
+}
+
+fn mock_permissions(owner: Owner) -> CloudObjectPermissions {
+    CloudObjectPermissions {
+        owner,
+        guests: Vec::new(),
+        permissions_last_updated_ts: Some(Utc::now().into()),
+        anyone_with_link: None,
+    }
+}
+
+fn mock_workflow(id: WorkflowId, owner: Owner) -> CloudWorkflow {
+    let sync_id = SyncId::ServerId(id.into());
+    CloudWorkflow::new(
+        sync_id,
+        CloudWorkflowModel::new(Workflow::new(format!("foo{id}"), format!("bar{id}"))),
+        mock_metadata(),
+        mock_permissions(owner),
+    )
+}
+
+fn mock_notebook(id: NotebookId, owner: Owner) -> CloudNotebook {
+    let sync_id = SyncId::ServerId(id.into());
+    CloudNotebook::new(
+        sync_id,
+        CloudNotebookModel {
+            title: format!("foo{id}"),
+            data: format!("bar{id}"),
+            ai_document_id: None,
+            conversation_id: None,
+        },
+        mock_metadata(),
+        mock_permissions(owner),
+    )
+}
+
+fn initialize_app(app: &mut App) {
+    // Add the necessary singleton models to the App
+    app.add_singleton_model(|_| NetworkStatus::new());
+    app.add_singleton_model(|_| SystemStats::new());
+    app.add_singleton_model(|ctx| UserWorkspaces::mock(vec![], ctx));
+    app.add_singleton_model(CloudModel::mock);
+    app.add_singleton_model(|ctx| UpdateManager::new(None, None, ctx));
+    app.add_singleton_model(|_| UserProfiles::new(Vec::new()));
+    app.add_singleton_model(CloudViewModel::new);
+    app.add_singleton_model(NotebookManager::mock);
+    app.add_singleton_model(|_| SettingsManager::default());
+    app.add_singleton_model(|_| AuthStateProvider::new_for_test());
+    app.update(crate::settings::init_and_register_user_preferences);
+    app.update(AISettings::register_and_subscribe_to_events);
+}
+
+#[test]
+fn test_drive_data_source_correctly_filters_drive_filter() {
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        // Initialize CloudModel
+        CloudModel::handle(&app).update(&mut app, |model, _| {
+            let notebook = mock_notebook(1.into(), Owner::mock_current_user());
+            model.add_object(notebook.id, notebook);
+            let workflow = mock_workflow(2.into(), Owner::mock_current_user());
+            model.add_object(workflow.id, workflow);
+        });
+
+        let mixer = app.add_model(|_| CommandPaletteMixer::new());
+        let data_source_handle = app.add_model(warp_drive::DataSource::new);
+        mixer.update(&mut app, |mixer, ctx| {
+            // Add the drive data source with the relevant filters
+            mixer.add_sync_source(
+                data_source_handle,
+                [
+                    QueryFilter::Drive,
+                    QueryFilter::Notebooks,
+                    QueryFilter::Workflows,
+                ],
+            );
+
+            // Run the query with the drive filter
+            mixer.run_query(
+                Query {
+                    filters: HashSet::from([QueryFilter::Drive]),
+                    text: "foo".into(),
+                },
+                ctx,
+            );
+        });
+
+        app.read(|app| {
+            let results = mixer.as_ref(app).results();
+
+            // Expect both of the results to be included
+            assert_eq!(results.len(), 2);
+        });
+    })
+}
+
+#[test]
+fn test_drive_data_source_correctly_filters_no_filter() {
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        // Initialize CloudModel
+        CloudModel::handle(&app).update(&mut app, |model, _| {
+            let notebook = mock_notebook(1.into(), Owner::mock_current_user());
+            model.add_object(notebook.id, notebook);
+            let workflow = mock_workflow(2.into(), Owner::mock_current_user());
+            model.add_object(workflow.id, workflow);
+        });
+        let mixer = app.add_model(|_| CommandPaletteMixer::new());
+        let data_source_handle = app.add_model(warp_drive::DataSource::new);
+        mixer.update(&mut app, |mixer, ctx| {
+            // Add the drive data source with the relevant filters
+            mixer.add_sync_source(
+                data_source_handle,
+                [
+                    QueryFilter::Drive,
+                    QueryFilter::Notebooks,
+                    QueryFilter::Workflows,
+                ],
+            );
+
+            // Run the query with no filter
+            mixer.run_query(
+                Query {
+                    filters: HashSet::new(),
+                    text: "foo".into(),
+                },
+                ctx,
+            );
+        });
+
+        app.read(|app| {
+            let results = mixer.as_ref(app).results();
+
+            // Expect both of the results to be included
+            assert_eq!(results.len(), 2);
+        });
+    })
+}
+
+#[test]
+fn test_drive_data_source_correctly_filters_workflow_filter() {
+    crate::i18n::init(Some("en"));
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        // Initialize CloudModel
+        CloudModel::handle(&app).update(&mut app, |model, _| {
+            let notebook = mock_notebook(1.into(), Owner::mock_current_user());
+            model.add_object(notebook.id, notebook);
+            let workflow = mock_workflow(2.into(), Owner::mock_current_user());
+            model.add_object(workflow.id, workflow);
+        });
+        let mixer = app.add_model(|_| CommandPaletteMixer::new());
+        let data_source_handle = app.add_model(warp_drive::DataSource::new);
+        mixer.update(&mut app, |mixer, ctx| {
+            // Add the drive data source with the relevant filters
+            mixer.add_sync_source(
+                data_source_handle,
+                [
+                    QueryFilter::Drive,
+                    QueryFilter::Notebooks,
+                    QueryFilter::Workflows,
+                ],
+            );
+
+            // Run the query with no filter
+            mixer.run_query(
+                Query {
+                    filters: HashSet::from([QueryFilter::Workflows]),
+                    text: "foo".into(),
+                },
+                ctx,
+            );
+        });
+
+        app.read(|app| {
+            let results = mixer.as_ref(app).results();
+
+            // Expect only the workflow result to be included
+            assert_eq!(results.len(), 1);
+
+            assert!(results[0].accessibility_label().starts_with("Workflow:"));
+        });
+    })
+}
+
+#[test]
+fn test_drive_data_source_correctly_filters_notebook_filter() {
+    crate::i18n::init(Some("en"));
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        // Initialize CloudModel
+        CloudModel::handle(&app).update(&mut app, |model, _| {
+            let notebook = mock_notebook(1.into(), Owner::mock_current_user());
+            model.add_object(notebook.id, notebook);
+            let workflow = mock_workflow(2.into(), Owner::mock_current_user());
+            model.add_object(workflow.id, workflow);
+        });
+        let mixer = app.add_model(|_| CommandPaletteMixer::new());
+        let data_source_handle = app.add_model(warp_drive::DataSource::new);
+        mixer.update(&mut app, |mixer, ctx| {
+            // Add the drive data source with the relevant filters
+            mixer.add_sync_source(
+                data_source_handle,
+                [
+                    QueryFilter::Drive,
+                    QueryFilter::Notebooks,
+                    QueryFilter::Workflows,
+                ],
+            );
+
+            // Run the query with no filter
+            mixer.run_query(
+                Query {
+                    filters: HashSet::from([QueryFilter::Notebooks]),
+                    text: "foo".into(),
+                },
+                ctx,
+            );
+        });
+
+        app.read(|app| {
+            let results = mixer.as_ref(app).results();
+
+            // Expect only the workflow result to be included
+            assert_eq!(results.len(), 1);
+
+            assert!(results[0].accessibility_label().starts_with("Notebook:"));
+        });
+    })
+}

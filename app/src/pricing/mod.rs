@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use warpui::{Entity, ModelContext, SingletonEntity};
 
 #[derive(Debug, Clone)]
@@ -42,7 +48,7 @@ pub enum StripeSubscriptionPlan {
 
 /// 服务端价格信息的全局模型。
 ///
-/// Zap 中它是本地 no-op stub:OSS channel 没有云端服务推送价格数据,
+/// ZapNG 中它是本地 no-op stub:OSS channel 没有云端服务推送价格数据,
 /// 所以进程生命周期内 `pricing_info` 通常保持 `None`,所有 getter 都返回 `None`。
 /// 模型暂时保留给少量请求用量和计费兼容调用点,后续云端清理完成后可整段删除。
 #[derive(Debug)]

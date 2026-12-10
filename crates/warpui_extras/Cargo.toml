@@ -1,20 +1,31 @@
+# SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+# SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+# SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+# SPDX-License-Identifier: AGPL-3.0-only
+# Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only dependencies; renamed the Warp and Zap names to ZapNG.
+
 [package]
 authors = ["Warp Team <dev@warp.dev>"]
-edition = "2021"
-name = "warpui_extras"
+edition = "2024"
+name = "zap_ng_ui_extras"
 version = "0.0.0"
 publish.workspace = true
 license.workspace = true
 
+[lib]
+# The code names this crate as Warp does; the package keeps the project's name.
+name = "warpui_extras"
+
 [features]
 default = ["secure_storage", "user_preferences", "user_preferences-file"]
-secure_storage = ["dep:security-framework", "dep:secret-service", "dep:ouroboros"]
+secure_storage = ["dep:command", "dep:security-framework", "dep:secret-service", "dep:ouroboros"]
 test-util = []
-user_preferences = ["dep:cocoa", "dep:objc", "dep:gloo-storage"]
+user_preferences = ["dep:objc2", "dep:objc2-foundation", "dep:gloo-storage"]
 user_preferences-file = ["user_preferences", "dep:serde", "dep:serde_json"]
 user_preferences-toml = ["user_preferences", "dep:serde", "dep:serde_json", "dep:toml_edit"]
 
 [dependencies]
+zap_ng_errors.workspace = true
 anyhow.workspace = true
 log.workspace = true
 async-channel.workspace = true
@@ -23,16 +34,21 @@ serde_json = { workspace = true, optional = true }
 sha2.workspace = true
 toml_edit = { workspace = true, optional = true }
 thiserror.workspace = true
-warpui.workspace = true
+zap_ng_ui_core.workspace = true
 
 [dev-dependencies]
 # Enable the `test-util` feature for our own package when running tests.
-warpui_extras = { path = ".", features = ["test-util"] }
+zap_ng_ui_extras = { path = ".", features = ["test-util"] }
 tempfile.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
-cocoa = { workspace = true, optional = true }
-objc = { workspace = true, optional = true }
+command = { workspace = true, optional = true }
+objc2 = { workspace = true, optional = true }
+objc2-foundation = { workspace = true, optional = true, features = [
+    "NSBundle",
+    "NSString",
+    "NSUserDefaults",
+] }
 security-framework = { version = "2.0.0", optional = true }
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]

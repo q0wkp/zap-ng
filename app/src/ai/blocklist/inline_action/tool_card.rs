@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! 统一的工具卡片渲染 helper,对齐 opencode TUI 的 `InlineTool` / `BlockTool`。
 //!
 //! ## 设计哲学
@@ -196,8 +201,8 @@ fn build_title_text(
     header_background: Fill,
     app: &AppContext,
 ) -> Box<dyn Element> {
-    use warpui::elements::shimmering_text::{ShimmerConfig, ShimmeringTextElement};
     use warpui::elements::Text;
+    use warpui::elements::shimmering_text::{ShimmerConfig, ShimmeringTextElement};
 
     let appearance = Appearance::as_ref(app);
     let theme = appearance.theme();

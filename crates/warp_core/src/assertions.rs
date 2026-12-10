@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 /// Asserts that a condition is true, logging an error if it is not.
 ///
 /// This macro is similar to the standard `debug_assert!` macro, but it logs
@@ -6,22 +11,22 @@
 /// used in codepaths where the error log could be produced with high volume.
 #[macro_export]
 macro_rules! safe_assert {
-    ($cond:expr $(,)?) => {{
+    ($cond:expr_2021 $(,)?) => {{
         debug_assert!($cond);
         match &$cond {
             (cond) => {
                 if !(*cond) {
-                    log::error!("Assertion `{}` failed", stringify!($cond));
+                    $crate::__warp_errors::report_error!($crate::__anyhow::anyhow!("Assertion `{}` failed", stringify!($cond)));
                 }
             }
         }
     }};
-    ($cond:expr, $($arg:tt)+) => {{
+    ($cond:expr_2021, $($arg:tt)+) => {{
         debug_assert!($cond, $($arg)+);
         match &$cond {
             (cond) => {
                 if !(*cond) {
-                    log::error!("Assertion `{}` failed: {}", stringify!($cond), format_args!($($arg)+));
+                    $crate::__warp_errors::report_error!($crate::__anyhow::anyhow!("Assertion `{}` failed: {}", stringify!($cond), format_args!($($arg)+)));
                 }
             }
         }
@@ -37,22 +42,22 @@ pub use safe_assert;
 /// used in codepaths where the error log could be produced with high volume.
 #[macro_export]
 macro_rules! safe_assert_eq {
-    ($left:expr, $right:expr $(,)?) => {{
+    ($left:expr_2021, $right:expr_2021 $(,)?) => {{
         debug_assert_eq!($left, $right);
         match (&$left, &$right) {
             (left_val, right_val) => {
                 if !(*left_val == *right_val) {
-                    log::error!("Assertion `{} == {}` failed: expected {left_val}, found {right_val}.", stringify!($left), stringify!($right));
+                    $crate::__warp_errors::report_error!($crate::__anyhow::anyhow!("Assertion `{} == {}` failed: expected {left_val}, found {right_val}.", stringify!($left), stringify!($right)));
                 }
             }
         }
     }};
-    ($left:expr, $right:expr, $($arg:tt)+) => {{
+    ($left:expr_2021, $right:expr_2021, $($arg:tt)+) => {{
         debug_assert_eq!($left, $right, $($arg)+);
         match (&$left, &$right) {
             (left_val, right_val) => {
                 if !(*left_val == *right_val) {
-                    log::error!("Assertion `{} == {}` failed: expected {left_val}, found {right_val}. {}", stringify!($left), stringify!($right), format_args!($($arg)+));
+                    $crate::__warp_errors::report_error!($crate::__anyhow::anyhow!("Assertion `{} == {}` failed: expected {left_val}, found {right_val}. {}", stringify!($left), stringify!($right), format_args!($($arg)+)));
                 }
             }
         }

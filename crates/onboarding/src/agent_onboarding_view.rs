@@ -1,31 +1,36 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use ai::llm_id::LLMId;
+use pathfinder_geometry::vector::vec2f;
+use ui_components::{Component as _, Options as _, button};
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::WarpTheme;
+use warpui_core::assets::asset_cache::AssetSource;
+use warpui_core::elements::{
+    CacheOption, ChildAnchor, Container, Empty, Image, OffsetPositioning, ParentAnchor,
+    ParentElement, ParentOffsetBounds, Rect, Shrinkable, Stack,
+};
+use warpui_core::image_cache::ImageType;
+use warpui_core::keymap::macros::*;
+use warpui_core::keymap::{FixedBinding, Keystroke};
+use warpui_core::presenter::ChildView;
+use warpui_core::{
+    AppContext, Element, Entity, ModelHandle, SingletonEntity as _, TypedActionView, View,
+    ViewContext, ViewHandle,
+};
+
 use crate::localization::localized;
 use crate::model::{OnboardingStateEvent, OnboardingStateModel, OnboardingStep, SelectedSettings};
 use crate::slides::{
     AgentSlide, CustomizeUISlide, IntentionSlide, IntroSlide, OnboardingModelInfo, OnboardingSlide,
-    ProjectSlide, ThemePickerSlide, ThemePickerSlideEvent, ThirdPartySlide,
+    ThemePickerSlide, ThemePickerSlideEvent, ThirdPartySlide,
 };
 use crate::telemetry::OnboardingEvent;
-use ai::LLMId;
-use warp_core::features::FeatureFlag;
-use warp_core::send_telemetry_from_ctx;
-use warpui::assets::asset_cache::AssetSource;
-use warpui::image_cache::ImageType;
-
-use pathfinder_geometry::vector::vec2f;
-use ui_components::{button, Component as _, Options as _};
-use warp_core::ui::{appearance::Appearance, theme::WarpTheme};
-use warpui::elements::Rect;
-use warpui::{
-    elements::{
-        CacheOption, ChildAnchor, Container, Empty, Image, OffsetPositioning, ParentAnchor,
-        ParentElement, ParentOffsetBounds, Shrinkable, Stack,
-    },
-    keymap::Keystroke,
-    keymap::{macros::*, FixedBinding},
-    presenter::ChildView,
-    AppContext, Element, Entity, ModelHandle, SingletonEntity as _, TypedActionView, View,
-    ViewContext, ViewHandle,
-};
 
 #[derive(Clone, Debug)]
 pub enum AgentOnboardingEvent {
@@ -43,7 +48,6 @@ pub struct AgentOnboardingView {
     customize_slide: ViewHandle<CustomizeUISlide>,
     agent_slide: ViewHandle<AgentSlide>,
     third_party_slide: ViewHandle<ThirdPartySlide>,
-    project_slide: ViewHandle<ProjectSlide>,
     skippable: bool,
     close_button: button::Button,
 }
@@ -86,16 +90,10 @@ impl AgentOnboardingView {
         models: Vec<OnboardingModelInfo>,
         default_model_id: LLMId,
         workspace_enforces_autonomy: bool,
-        agent_modality_enabled: bool,
         ctx: &mut ViewContext<Self>,
     ) -> Self {
         let onboarding_state = ctx.add_model(|_| {
-            OnboardingStateModel::new(
-                models,
-                default_model_id,
-                workspace_enforces_autonomy,
-                agent_modality_enabled,
-            )
+            OnboardingStateModel::new(models, default_model_id, workspace_enforces_autonomy)
         });
         ctx.subscribe_to_model(&onboarding_state, |me, _model, event, ctx| {
             // Re-render when slide selection changes.
@@ -145,11 +143,6 @@ impl AgentOnboardingView {
             ctx.add_typed_action_view(move |ctx| ThirdPartySlide::new(onboarding_state, ctx))
         };
 
-        let project_slide = {
-            let onboarding_state = onboarding_state.clone();
-            ctx.add_typed_action_view(move |_| ProjectSlide::new(onboarding_state))
-        };
-
         Self {
             onboarding_state,
             intro_slide,
@@ -158,7 +151,6 @@ impl AgentOnboardingView {
             customize_slide,
             agent_slide,
             third_party_slide,
-            project_slide,
             skippable,
             close_button: button::Button::default(),
         }
@@ -201,9 +193,7 @@ impl AgentOnboardingView {
         ctx.focus_self();
 
         // Preload customize-slide images so they're ready when the user reaches that slide.
-        if FeatureFlag::ZapNewSettingsModes.is_enabled() {
-            Self::preload_onboarding_images(ctx);
-        }
+        Self::preload_onboarding_images(ctx);
 
         send_telemetry_from_ctx!(OnboardingEvent::OnboardingStarted, ctx);
         send_telemetry_from_ctx!(
@@ -217,7 +207,7 @@ impl AgentOnboardingView {
     /// Eagerly loads all onboarding slide images into the asset cache
     /// so they display instantly when the user navigates between slides.
     fn preload_onboarding_images(ctx: &mut ViewContext<Self>) {
-        let asset_cache = warpui::assets::asset_cache::AssetCache::as_ref(ctx);
+        let asset_cache = warpui_core::assets::asset_cache::AssetCache::as_ref(ctx);
         // Preload the shared background image used on all right panels.
         asset_cache.load_asset::<ImageType>(AssetSource::Bundled {
             path: crate::slides::layout::ONBOARDING_BG_PATH,
@@ -276,31 +266,34 @@ impl View for AgentOnboardingView {
 
         let mut stack = Stack::new();
 
-        if let Some(img) = theme.background_image() {
-            // Render the image behind everything.
-            stack.add_child(
-                Shrinkable::new(
-                    1.,
-                    Image::new(img.source(), CacheOption::Original)
-                        .cover()
-                        .finish(),
-                )
-                .finish(),
-            );
+        match theme.background_image() {
+            Some(img) => {
+                // Render the image behind everything.
+                stack.add_child(
+                    Shrinkable::new(
+                        1.,
+                        Image::new(img.source(), CacheOption::Original)
+                            .cover()
+                            .finish(),
+                    )
+                    .finish(),
+                );
 
-            // Overlay the theme background so the image shows through at img.opacity.
-            let overlay_opacity = (100u8).saturating_sub(img.opacity);
-            stack.add_child(
-                Rect::new()
-                    .with_background(theme.background().with_opacity(overlay_opacity))
-                    .finish(),
-            );
-        } else {
-            stack.add_child(
-                Container::new(Empty::new().finish())
-                    .with_background(theme.background())
-                    .finish(),
-            );
+                // Overlay the theme background so the image shows through at img.opacity.
+                let overlay_opacity = (100u8).saturating_sub(img.opacity);
+                stack.add_child(
+                    Rect::new()
+                        .with_background(theme.background().with_opacity(overlay_opacity))
+                        .finish(),
+                );
+            }
+            _ => {
+                stack.add_child(
+                    Container::new(Empty::new().finish())
+                        .with_background(theme.background())
+                        .finish(),
+                );
+            }
         }
 
         let selected_slide = self.onboarding_state.as_ref(app).step();
@@ -311,7 +304,6 @@ impl View for AgentOnboardingView {
             OnboardingStep::Customize => ChildView::new(&self.customize_slide).finish(),
             OnboardingStep::Agent => ChildView::new(&self.agent_slide).finish(),
             OnboardingStep::ThirdParty => ChildView::new(&self.third_party_slide).finish(),
-            OnboardingStep::Project => ChildView::new(&self.project_slide).finish(),
         };
 
         stack.add_child(slide);
@@ -378,9 +370,6 @@ impl TypedActionView for AgentOnboardingView {
                 dispatch_onboarding_action_to_slide(slide, *action, ctx)
             }),
             OnboardingStep::ThirdParty => self.third_party_slide.update(ctx, |slide, ctx| {
-                dispatch_onboarding_action_to_slide(slide, *action, ctx)
-            }),
-            OnboardingStep::Project => self.project_slide.update(ctx, |slide, ctx| {
                 dispatch_onboarding_action_to_slide(slide, *action, ctx)
             }),
         }

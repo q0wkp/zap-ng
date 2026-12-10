@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows base config directory and resources directory; renamed the Warp and Zap names to ZapNG.
+
 //! Helper functions for retrieving base paths for storing config/data files.
 //!
 //! This file should not be directly exposed to or used in integration tests;
@@ -18,18 +24,16 @@ use std::path::{Path, PathBuf};
 
 use cfg_if::cfg_if;
 
-use crate::{
-    channel::{Channel, ChannelState},
-    AppId,
-};
+use crate::AppId;
+use crate::channel::{Channel, ChannelState};
 
-/// The name of the directory in which to put non-global Zap-specific files.
+/// The name of the directory in which to put non-global Warp-specific files.
 ///
 /// This should be used, for example, as the base directory under which
 /// repository workflows would be stored (in "./.warp/workflows").
 pub const WARP_CONFIG_DIR: &str = ".warp";
 
-/// The name of the folder that stores Zap execution logs and network logs.
+/// The name of the folder that stores Warp execution logs and network logs.
 pub const WARP_LOGS_DIR: &str = "logs";
 
 fn base_warp_config_dir_name() -> String {
@@ -37,13 +41,13 @@ fn base_warp_config_dir_name() -> String {
         // Preview shares the same directory as Stable for backward
         // compatibility — existing users already have config in `.warp`.
         Channel::Stable | Channel::Preview => WARP_CONFIG_DIR.to_owned(),
-        Channel::Oss => ".zap".to_owned(),
+        Channel::Oss => ".zap-ng".to_owned(),
         Channel::Dev => format!("{WARP_CONFIG_DIR}-dev"),
         Channel::Integration => format!("{WARP_CONFIG_DIR}-integration"),
         Channel::Local => format!("{WARP_CONFIG_DIR}-local"),
     }
 }
-/// Returns the home-relative Zap config directory name for the current channel and data profile.
+/// Returns the home-relative Warp config directory name for the current channel and data profile.
 ///
 /// This preserves the historical `.warp*` directory shape while still isolating dev, local,
 /// integration, oss, and optional development profiles.
@@ -57,10 +61,10 @@ pub fn warp_home_config_dir_name() -> String {
     }
 }
 
-/// Returns the home-relative Zap config directory for the current channel and data profile.
+/// Returns the home-relative Warp config directory for the current channel and data profile.
 ///
 /// Unlike [`data_dir`] and [`config_local_dir`] on non-macOS platforms, this intentionally keeps
-/// Zap-authored, user-facing config under a `.warp*` directory in the home directory instead of
+/// Warp-authored, user-facing config under a `.warp*` directory in the home directory instead of
 /// using the platform XDG/AppData project directories.
 pub fn warp_home_config_dir() -> Option<PathBuf> {
     dirs::home_dir().map(|home_dir| home_dir.join(warp_home_config_dir_name()))
@@ -74,22 +78,40 @@ pub fn warp_home_mcp_config_file_path() -> Option<PathBuf> {
     warp_home_config_dir().map(|warp_config_dir| warp_config_dir.join(".mcp.json"))
 }
 
-/// Returns the macOS config directory name for the current channel.
+/// Returns the macOS config directory name for the current channel and data
+/// profile.
 ///
 /// Stable uses `.warp`, while other channels include a channel suffix
 /// (e.g., `.warp-dev`, `.warp-local`).
+///
+/// Development data profiles append a further `-{profile}` suffix. Without it,
+/// every profile of a channel would share this directory — and with it the
+/// public settings in `settings.toml` — defeating the isolation that profiles
+/// already provide for UserDefaults, Application Support, and the keychain.
 ///
 /// These suffixes are persisted on disk as directory names and must not be
 /// changed once established, or existing user data will be orphaned.
 #[cfg(target_os = "macos")]
 fn macos_config_dir_name() -> String {
-    match ChannelState::channel() {
+    macos_config_dir_name_for(
+        ChannelState::channel(),
+        ChannelState::data_profile().as_deref(),
+    )
+}
+
+#[cfg(target_os = "macos")]
+fn macos_config_dir_name_for(channel: Channel, data_profile: Option<&str>) -> String {
+    let base_dir_name = match channel {
         Channel::Stable => WARP_CONFIG_DIR.to_owned(),
         Channel::Preview => format!("{WARP_CONFIG_DIR}-preview"),
-        Channel::Oss => ".zap".to_owned(),
+        Channel::Oss => ".zap-ng".to_owned(),
         Channel::Dev => format!("{WARP_CONFIG_DIR}-dev"),
         Channel::Integration => format!("{WARP_CONFIG_DIR}-integration"),
         Channel::Local => format!("{WARP_CONFIG_DIR}-local"),
+    };
+    match data_profile {
+        Some(profile) => format!("{base_dir_name}-{profile}"),
+        None => base_dir_name,
     }
 }
 
@@ -125,12 +147,44 @@ pub fn config_local_dir() -> PathBuf {
     }
 }
 
+/// Returns the macOS config directory name for the TUI front-end (`warp-tui`)
+/// for the current channel.
+///
+/// This mirrors [`macos_config_dir_name`] but under a `.warp_cli*` directory so
+/// the TUI keeps its settings separate from the GUI's `.warp*` directory. Like
+/// the GUI names, these are persisted on disk as directory names and must not be
+/// changed once established.
+#[cfg(target_os = "macos")]
+fn macos_tui_config_dir_name() -> String {
+    macos_config_dir_name().replacen(WARP_CONFIG_DIR, ".warp_cli", 1)
+}
+
+/// Returns the path to the directory where non-portable configuration files for
+/// the TUI front-end (`warp-tui`) should be stored.
+///
+/// This is intentionally distinct from [`config_local_dir`] so the GUI and the
+/// TUI never share (and clobber) a settings file. On macOS it is a sibling
+/// `.warp_cli*` directory (mirroring the GUI's `.warp*`); on other platforms —
+/// whose config dirs are already app-id based — it nests under a `cli`
+/// subdirectory of the standard config dir.
+pub fn tui_config_local_dir() -> PathBuf {
+    cfg_if! {
+        if #[cfg(target_os = "macos")] {
+            dirs::home_dir()
+                .unwrap_or_default()
+                .join(macos_tui_config_dir_name())
+        } else {
+            config_local_dir().join("cli")
+        }
+    }
+}
+
 /// Returns the path to the directory where non-portable application state data
 /// should be stored.
 ///
 /// This is the appropriate home for files like our sqlite database, which
 /// contains durable but non-critical and non-portable data like what windows
-/// the user had open and cached state of known Zap Drive objects.
+/// the user had open and cached state of known Warp Drive objects.
 pub fn state_dir() -> PathBuf {
     let Some(project_dirs) = project_dirs() else {
         return PathBuf::new();
@@ -156,7 +210,7 @@ pub fn secure_state_dir() -> Option<PathBuf> {
 
     #[cfg(target_os = "macos")]
     if let Some(app_group_root) = app_group_container_path() {
-        // The macOS project_path is the bundle ID (i.e. `dev.warp.Zap-Stable`).
+        // The macOS project_path is the bundle ID (i.e. `dev.warp.Warp-Stable`).
         let project_dirs = project_dirs()?;
         return Some(
             app_group_root
@@ -198,10 +252,10 @@ pub fn cache_dir() -> PathBuf {
 /// home-dir-relative manner, if appropriate.
 pub fn home_relative_path(path: &Path) -> String {
     #[cfg(unix)]
-    if let Some(base_dirs) = directories::BaseDirs::new() {
-        if let Ok(relative_path) = path.strip_prefix(base_dirs.home_dir()) {
-            return format!("~/{}", relative_path.display());
-        }
+    if let Some(base_dirs) = directories::BaseDirs::new()
+        && let Ok(relative_path) = path.strip_prefix(base_dirs.home_dir())
+    {
+        return format!("~/{}", relative_path.display());
     };
 
     path.display().to_string()
@@ -229,10 +283,10 @@ fn project_dirs_for_app_id(
     cfg_if::cfg_if! {
         if #[cfg(any(target_os = "linux", target_os = "freebsd"))] {
             // Adjust the base application name so that we end up with
-            // a directory like "zap" matching our Linux package name.
+            // a directory like "zap-ng" matching our Linux package name.
             let base_app_name = match app_id.application_name() {
-                "Zap" => "zap".to_owned(),
-                other if other.starts_with("Zap") => other.replace("Zap", "zap-"),
+                "zapng" => "zap-ng".to_owned(),
+                other if other.starts_with("zapng") => other.replace("zapng", "zap-ng"),
                 _ => app_id.application_name().to_owned(),
             };
         } else {
@@ -269,12 +323,12 @@ pub fn app_group_container_path() -> Option<PathBuf> {
         // We have to double-check that the path points to a directory we can actually use. In addition to
         // macOS returning a path that may not exist, processes may list the container directory without
         // having permissions to read to or write from it.
-        if let Some(url) = fm.containerURLForSecurityApplicationGroupIdentifier(&group_id) {
-            if let Some(ns_path) = url.path() {
-                let path = PathBuf::from(ns_path.to_string());
-                if tempfile::tempfile_in(&path).is_ok() {
-                    return Some(path);
-                }
+        if let Some(url) = fm.containerURLForSecurityApplicationGroupIdentifier(&group_id)
+            && let Some(ns_path) = url.path()
+        {
+            let path = PathBuf::from(ns_path.to_string());
+            if tempfile::tempfile_in(&path).is_ok() {
+                return Some(path);
             }
         }
 
@@ -283,13 +337,17 @@ pub fn app_group_container_path() -> Option<PathBuf> {
     LazyLock::force(&CONTAINER_PATH).clone()
 }
 
-/// Returns the path to resources included in the Zap distribution.
+/// Returns the path to resources included in the Warp distribution.
 ///
-/// Unlike [`warpui::AssetProvider`] assets, which are generally embedded in the binary, these are
-/// stored on the filesystem alongside the rest of Zap.
+/// Unlike [`warpui_core::AssetProvider`] assets, which are generally embedded in the binary, these are
+/// stored on the filesystem alongside the rest of Warp.
 ///
 /// ## macOS
-/// The resources directory is `$APP_DIR/Contents/Resources` (e.g. `/Applications/Zap.app/Contents/Resources`).
+/// For the `.app` bundle, the resources directory is `$APP_DIR/Contents/Resources`
+/// (e.g. `/Applications/Warp.app/Contents/Resources`). For the standalone CLI build
+/// (compiled with the `standalone` feature) the binary is not inside a `.app` bundle,
+/// and its resources live in a sibling `resources` directory next to the binary
+/// (e.g. `$INSTALL_DIR/resources`), matching the Linux/Windows layout.
 ///
 /// ## Linux
 /// The resources directory is `$INSTALL_DIR/resources`, where `$INSTALL_DIR` depends on the
@@ -297,12 +355,20 @@ pub fn app_group_container_path() -> Option<PathBuf> {
 pub fn bundled_resources_dir() -> Option<PathBuf> {
     cfg_if::cfg_if! {
         if #[cfg(target_os = "macos")] {
-            crate::macos::get_bundle_path().ok()
-                .map(|bundle_path| {
-                    PathBuf::from(bundle_path)
-                        .join("Contents")
-                        .join("Resources")
-                })
+            if cfg!(feature = "standalone") {
+                // Standalone CLI build: the binary is not inside a `.app` bundle, so
+                // its resources live in a sibling `resources` directory next to the
+                // binary (matching the Linux/Windows layout).
+                std::env::current_exe()
+                    .ok()
+                    .and_then(|executable| std::fs::canonicalize(executable).ok())
+                    .and_then(|executable| executable.parent().map(|parent| parent.join("resources")))
+            } else {
+                // Regular `.app` bundle: resources live in `Contents/Resources`.
+                crate::macos::get_bundle_path()
+                    .ok()
+                    .map(|bundle_path| PathBuf::from(bundle_path).join("Contents").join("Resources"))
+            }
         } else if #[cfg(any(target_os = "linux", target_os = "freebsd"))] {
             std::env::current_exe()
                 .ok()

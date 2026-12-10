@@ -1,40 +1,42 @@
-use std::{collections::HashMap, path::Path, sync::Arc};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use ai::document::AIDocumentId;
+use ai_types::AIConversationId;
 use chrono::Local;
+use cloud_object_models::CloudAIFactModel;
+use cloud_objects::cloud_object::{
+    GenericCloudObject, GenericStringObjectFormat, JsonObjectType, ObjectType,
+};
+use cloud_objects::ids::GenericStringObjectId;
 use lazy_static::lazy_static;
 use regex::Regex;
-use warp_core::features::FeatureFlag;
+use warp_features::FeatureFlag;
+use warp_terminal::model::BlockId;
 use warpui::{AppContext, SingletonEntity};
 
-use crate::{
-    ai::{
-        agent::{
-            conversation::AIConversationId, AIAgentAttachment, AIAgentContext,
-            DocumentContentAttachmentSource, DriveObjectPayload,
-        },
-        block_context::BlockContext,
-        blocklist::BlocklistAIContextModel,
-        document::ai_document_model::{AIDocumentId, AIDocumentModel},
-        facts::AIFactObjectModel,
-        skills::list_skills,
-    },
-    cloud_object::{
-        model::{
-            generic_string_model::{GenericStringObjectId, StoredStringObject},
-            persistence::ObjectStoreModel,
-        },
-        GenericStoredObject, GenericStringObjectFormat, JsonObjectType, ObjectType,
-    },
-    terminal::{
-        model::{block::BlockId, session::active_session::ActiveSession},
-        TerminalView,
-    },
+use crate::ai::agent::{
+    AIAgentAttachment, AIAgentContext, DocumentContentAttachmentSource, DriveObjectPayload,
 };
+use crate::ai::block_context::BlockContext;
+use crate::ai::blocklist::BlocklistAIContextModel;
+use crate::ai::document::ai_document_model::AIDocumentModel;
+use crate::ai::skills::list_skills;
+use crate::cloud_object::model::generic_string_model::CloudStringObject;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::terminal::TerminalView;
+use crate::terminal::model::session::active_session::ActiveSession;
 lazy_static! {
     // Regex to match <block:[block_id]> patterns
     pub static ref BLOCK_CONTEXT_ATTACHMENT_REGEX: Regex = Regex::new(r"<block:([^>]+)>")
         .expect("Block context attachment regex should be parsed");
-    // Regex to match zap drive objects inserted via at-context. Ex: <notebook:[workflow_id]>
+    // Regex to match warp drive objects inserted via at-context. Ex: <notebook:[workflow_id]>
     pub static ref DRIVE_OBJECT_ATTACHMENT_REGEX: Regex = Regex::new(r"<(workflow|notebook|plan|rule):([^>]+)>")
         .expect("Drive object attachment regex should be parsed");
     // Regex to match <change:filename:line_start-line_end> patterns
@@ -55,7 +57,12 @@ pub(super) fn input_context_for_request(
     additional_context: Vec<AIAgentContext>,
     app: &AppContext,
 ) -> Arc<[AIAgentContext]> {
-    let mut context = context_model.pending_context(app, is_user_query);
+    let current_working_directory_location = active_session.current_working_directory_location(app);
+    let mut context = context_model.pending_context(
+        app,
+        is_user_query,
+        current_working_directory_location.as_ref(),
+    );
 
     context.push(AIAgentContext::CurrentTime {
         current_time: Local::now(),
@@ -70,7 +77,9 @@ pub(super) fn input_context_for_request(
         // skills 必须每轮全量送达,不再做差量。空列表时也不 push,保持
         // context 紧凑(模板侧 `{% if skills %}` 守卫即可正常省略 section)。
         let skills = list_skills(
-            active_session.current_working_directory().map(Path::new),
+            active_session
+                .current_working_directory_location(app)
+                .as_ref(),
             app,
         );
         if !skills.is_empty() {
@@ -153,44 +162,19 @@ pub(super) fn parse_context_attachments(
     }
 
     referenced_attachments.extend(context_model.referenced_at_context_attachments(query));
-
-    // Add pending file attachments as FilePathReference.
-    // Duplicate basenames get a (1), (2), ... suffix to avoid collisions,
-    // matching the legacy attachment-key pattern.
-    for file in context_model.pending_files().iter() {
-        let attachment = AIAgentAttachment::FilePathReference {
-            file_id: uuid::Uuid::new_v4().to_string(),
-            file_name: file.file_name.clone(),
-            file_path: file.file_path.to_string_lossy().to_string(),
-        };
-        let mut key = file.file_name.clone();
-        if referenced_attachments.contains_key(&key) {
-            let mut suffix = 1;
-            loop {
-                key = format!("{} ({suffix})", file.file_name);
-                if !referenced_attachments.contains_key(&key) {
-                    break;
-                }
-                suffix += 1;
-            }
-        }
-        referenced_attachments.insert(key, attachment);
-    }
-
     // Add pending AI document as attachment if present
-    if let Some(document_id) = context_model.pending_document_id() {
-        if let Some(content) = AIDocumentModel::as_ref(ctx).get_document_content(&document_id, ctx)
-        {
-            let document_id_str = document_id.to_string();
-            let attachment = AIAgentAttachment::DocumentContent {
-                document_id: document_id_str.clone(),
-                content,
-                source: DocumentContentAttachmentSource::PlanEdited,
-                line_range: None,
-            };
-            // Use the document ID as the reference key
-            referenced_attachments.insert(document_id_str, attachment);
-        }
+    if let Some(document_id) = context_model.pending_document_id()
+        && let Some(content) = AIDocumentModel::as_ref(ctx).get_document_content(&document_id, ctx)
+    {
+        let document_id_str = document_id.to_string();
+        let attachment = AIAgentAttachment::DocumentContent {
+            document_id: document_id_str.clone(),
+            content,
+            source: DocumentContentAttachmentSource::PlanEdited,
+            line_range: None,
+        };
+        // Use the document ID as the reference key
+        referenced_attachments.insert(document_id_str, attachment);
     }
 
     referenced_attachments
@@ -264,7 +248,7 @@ pub(crate) fn plan_attachment_for_reference(
     let content = AIDocumentModel::as_ref(ctx)
         .get_document_content(&ai_doc_id, ctx)
         .or_else(|| {
-            ObjectStoreModel::as_ref(ctx)
+            CloudModel::as_ref(ctx)
                 .get_all_active_notebooks()
                 .find(|nb| nb.model().ai_document_id.as_ref() == Some(&ai_doc_id))
                 .map(|nb| nb.model().data.clone())
@@ -283,7 +267,7 @@ pub(crate) fn plan_attachment_for_reference(
     None
 }
 
-/// 从 ObjectStoreModel 中按 UID 和类型取对象 payload。
+/// 从 CloudModel 中按 UID 和类型取对象 payload。
 /// 找不到对象时返回 None。
 fn get_object_attachment_payload(
     uid: &str,
@@ -291,33 +275,29 @@ fn get_object_attachment_payload(
     ctx: &AppContext,
 ) -> Option<DriveObjectPayload> {
     match object_type {
-        ObjectType::Workflow => {
-            ObjectStoreModel::as_ref(ctx)
-                .get_workflow_by_uid(uid)
-                .map(|workflow| {
-                    let workflow_data = &workflow.model().data;
-                    DriveObjectPayload::Workflow {
-                        name: workflow_data.name().to_string(),
-                        description: workflow_data.description().cloned().unwrap_or_default(),
-                        command: workflow_data.content().to_string(),
-                    }
-                })
-        }
-        ObjectType::Notebook => {
-            ObjectStoreModel::as_ref(ctx)
-                .get_notebook_by_uid(uid)
-                .map(|notebook| DriveObjectPayload::Notebook {
-                    title: notebook.model().title.clone(),
-                    content: notebook.model().data.clone(),
-                })
-        }
+        ObjectType::Workflow => CloudModel::as_ref(ctx)
+            .get_workflow_by_uid(uid)
+            .map(|workflow| {
+                let workflow_data = &workflow.model().data;
+                DriveObjectPayload::Workflow {
+                    name: workflow_data.name().to_string(),
+                    description: workflow_data.description().cloned().unwrap_or_default(),
+                    command: workflow_data.content().to_string(),
+                }
+            }),
+        ObjectType::Notebook => CloudModel::as_ref(ctx)
+            .get_notebook_by_uid(uid)
+            .map(|notebook| DriveObjectPayload::Notebook {
+                title: notebook.model().title.clone(),
+                content: notebook.model().data.clone(),
+            }),
         ObjectType::GenericStringObject(_) => {
             // For generic string objects, we only support AI facts (rules) for now
-            ObjectStoreModel::as_ref(ctx)
+            CloudModel::as_ref(ctx)
                 .get_by_uid(&uid.to_string())
                 .and_then(|object| {
-                    if let Some(ai_fact) = object.as_any().downcast_ref::<GenericStoredObject<GenericStringObjectId, AIFactObjectModel>>() {
-                        let string_object = ai_fact as &dyn StoredStringObject;
+                    if let Some(ai_fact) = object.as_any().downcast_ref::<GenericCloudObject<GenericStringObjectId, CloudAIFactModel>>() {
+                        let string_object = ai_fact as &dyn CloudStringObject;
                         let object_type =
                             generic_string_object_format_name(string_object.generic_string_object_format());
                         Some(DriveObjectPayload::GenericStringObject {

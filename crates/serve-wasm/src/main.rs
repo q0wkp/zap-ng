@@ -1,20 +1,26 @@
-use axum::body::Body;
-use axum::http::Response;
-use axum::{extract::Request, Router};
-use std::path::Path;
-use std::{net::SocketAddr, path::PathBuf};
-use tower_http::{
-    services::{ServeDir, ServeFile},
-    trace::TraceLayer,
-};
-use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use clap::Parser;
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
-use tower::ServiceBuilder;
-use tracing::Span;
 
-/// A small webserver to serve the Zap wasm bundle and assets for local development.
+use axum::Router;
+use axum::body::Body;
+use axum::extract::Request;
+use axum::http::Response;
+use clap::Parser;
+use tower::ServiceBuilder;
+use tower_http::services::{ServeDir, ServeFile};
+use tower_http::trace::TraceLayer;
+use tracing::Span;
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::util::SubscriberInitExt;
+
+/// A small webserver to serve the Warp wasm bundle and assets for local development.
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]
 struct Args {
@@ -38,7 +44,7 @@ async fn main() {
 
     let args = Args::parse();
 
-    println!("Serving Zap on http://localhost:{}", args.port);
+    println!("Serving ZapNG on http://localhost:{}", args.port);
     serve(make_router(&args.directory), args.port).await
 }
 

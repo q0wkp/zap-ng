@@ -1,28 +1,35 @@
-use super::OnboardingSlide;
-use crate::localization::localized;
-use crate::model::OnboardingStateModel;
-use crate::slides::{bottom_nav, layout, slide_content};
-use crate::visuals::{intention_terminal_visual, intention_visual};
-use crate::OnboardingIntention;
-use ui_components::{button, Component as _, Options as _};
-use warp_core::features::FeatureFlag;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use ui_components::{Component as _, Options as _, button};
+use warp_core::ui::Icon;
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::Fill;
-use warp_core::ui::{appearance::Appearance, theme::color::internal_colors, Icon};
-use warpui::prelude::Align;
-use warpui::{
-    elements::{
-        Border, ClippedScrollStateHandle, ConstrainedBox, Container, CornerRadius,
-        CrossAxisAlignment, Flex, FormattedTextElement, Hoverable, MainAxisAlignment, MainAxisSize,
-        MouseStateHandle, ParentElement, Radius,
-    },
-    fonts::Weight,
-    keymap::Keystroke,
-    platform::Cursor,
-    text_layout::TextAlignment,
-    ui_components::components::{UiComponent as _, UiComponentStyles},
+use warp_core::ui::theme::color::internal_colors;
+use warpui_core::elements::{
+    Border, ClippedScrollStateHandle, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
+    Flex, FormattedTextElement, Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle,
+    ParentElement, Radius,
+};
+use warpui_core::fonts::Weight;
+use warpui_core::keymap::Keystroke;
+use warpui_core::platform::Cursor;
+use warpui_core::prelude::Align;
+use warpui_core::text_layout::TextAlignment;
+use warpui_core::ui_components::components::{UiComponent as _, UiComponentStyles};
+use warpui_core::{
     AppContext, Element, Entity, ModelHandle, SingletonEntity as _, TypedActionView, View,
     ViewContext,
 };
+
+use super::OnboardingSlide;
+use crate::OnboardingIntention;
+use crate::localization::localized;
+use crate::model::OnboardingStateModel;
+use crate::slides::{bottom_nav, layout, slide_content};
 
 #[derive(Debug, Clone)]
 pub enum IntentionSlideAction {
@@ -81,7 +88,7 @@ impl IntentionSlide {
 
         let title = appearance
             .ui_builder()
-            .paragraph(localized("onboarding-intention-title", "Welcome to Zap"))
+            .paragraph(localized("onboarding-intention-title", "Welcome to ZapNG"))
             .with_style(UiComponentStyles {
                 font_size: Some(36.),
                 font_weight: Some(Weight::Medium),
@@ -202,7 +209,7 @@ impl IntentionSlide {
                 .ui_builder()
                 .paragraph(localized(
                     "onboarding-intention-agent-title",
-                    "Build faster with AI agents",
+                    "Build faster with agents",
                 ))
                 .with_style(UiComponentStyles {
                     font_size: Some(16.),
@@ -243,7 +250,7 @@ impl IntentionSlide {
         let description = FormattedTextElement::from_str(
             localized(
                 "onboarding-intention-agent-description",
-                "An agent-first experience with best in class terminal support. Get terminal and agent driven development AI features like:",
+                "Get AI features to accelerate terminal and agent-driven workflows:",
             ),
             appearance.ui_font_family(),
             14.,
@@ -256,22 +263,25 @@ impl IntentionSlide {
 
         let checklist = {
             let items = [
-                localized("onboarding-ai-feature-warp-agents", "Zap agents"),
                 localized(
-                    "onboarding-ai-feature-oz-cloud-agents-platform",
-                    "Oz local agents platform",
+                    "onboarding-ai-feature-frontier-models",
+                    "Use frontier and open-weight models with ZapNG Agent",
                 ),
                 localized(
-                    "onboarding-ai-feature-next-command-predictions",
-                    "Next command predictions",
+                    "onboarding-ai-feature-fix-terminal-errors",
+                    "Automatically diagnose and fix terminal errors",
                 ),
                 localized(
-                    "onboarding-ai-feature-prompt-suggestions",
-                    "Prompt suggestions",
+                    "onboarding-ai-feature-agentic-control",
+                    "Agentic control of long-running commands and TUIs",
+                ),
+                localized(
+                    "onboarding-ai-feature-code-diffs",
+                    "Review code diffs and send comments directly to agents",
                 ),
                 localized(
                     "onboarding-ai-feature-remote-control-agents",
-                    "Remote control with Claude Code, Codex, and other agents",
+                    "Remote control for Claude Code, Codex, and other agents",
                 ),
                 localized("onboarding-ai-feature-agents-over-ssh", "Agents over SSH"),
             ];
@@ -431,17 +441,11 @@ impl IntentionSlide {
             },
         );
 
-        let new_settings_modes = FeatureFlag::ZapNewSettingsModes.is_enabled();
-        let next_text = if !new_settings_modes && selected_index == 1 {
-            localized("common-get-warping", "Get Zapping")
-        } else {
-            localized("common-next", "Next")
-        };
         let enter = Keystroke::parse("enter").unwrap_or_default();
         let next_button = self.next_button.render(
             appearance,
             button::Params {
-                content: button::Content::Label(next_text.into()),
+                content: button::Content::Label("Next".into()),
                 theme: &button::themes::Primary,
                 options: button::Options {
                     keystroke: Some(enter),
@@ -454,15 +458,7 @@ impl IntentionSlide {
         );
 
         let is_terminal = selected_index == 1;
-        let (step_index, step_count) = if new_settings_modes {
-            if is_terminal {
-                (0, 4)
-            } else {
-                (0, 5)
-            }
-        } else {
-            (1, 4)
-        };
+        let (step_index, step_count) = if is_terminal { (0, 4) } else { (0, 5) };
         bottom_nav::onboarding_bottom_nav(
             appearance,
             step_index,
@@ -478,40 +474,13 @@ impl IntentionSlide {
         "async/png/onboarding/welcome_terminal.png",
     ];
 
-    fn render_visual(&self, appearance: &Appearance, selected_index: usize) -> Box<dyn Element> {
-        let theme = appearance.theme();
-
-        if FeatureFlag::ZapNewSettingsModes.is_enabled() {
-            let path = if selected_index == 1 {
-                Self::VISUAL_IMAGE_PATHS[1]
-            } else {
-                Self::VISUAL_IMAGE_PATHS[0]
-            };
-            layout::onboarding_right_panel_with_bg(path, layout::FOREGROUND_LAYOUT_DEFAULT)
+    fn render_visual(&self, selected_index: usize) -> Box<dyn Element> {
+        let path = if selected_index == 1 {
+            Self::VISUAL_IMAGE_PATHS[1]
         } else {
-            let panel_background = internal_colors::neutral_2(theme);
-            let neutral = internal_colors::neutral_4(theme);
-            let neutral_highlight = internal_colors::neutral_6(theme);
-            let accent = internal_colors::accent(theme);
-
-            let visual = if selected_index == 1 {
-                intention_terminal_visual(
-                    panel_background,
-                    neutral,
-                    neutral_highlight,
-                    accent.into_solid(),
-                )
-            } else {
-                let blue = theme.ansi_fg_blue();
-                let green = theme.ansi_fg_green();
-                let yellow = theme.ansi_fg_yellow();
-                intention_visual(panel_background, neutral, blue, green, yellow)
-            };
-
-            Container::new(visual)
-                .with_background_color(internal_colors::neutral_1(theme))
-                .finish()
-        }
+            Self::VISUAL_IMAGE_PATHS[0]
+        };
+        layout::onboarding_right_panel_with_bg(path, layout::FOREGROUND_LAYOUT_DEFAULT)
     }
 }
 
@@ -537,7 +506,7 @@ impl View for IntentionSlide {
         // Background is rendered by the parent onboarding view (including background images).
         layout::static_left(
             || self.render_content(appearance, selected_index),
-            || self.render_visual(appearance, selected_index),
+            || self.render_visual(selected_index),
         )
     }
 }
@@ -554,19 +523,8 @@ impl IntentionSlide {
 
     fn next(&mut self, ctx: &mut ViewContext<Self>) {
         self.onboarding_state.update(ctx, |model, ctx| {
-            if FeatureFlag::ZapNewSettingsModes.is_enabled() {
-                // Always advance to Customize slide; both intentions continue the flow.
-                model.next(ctx);
-            } else {
-                match model.intention() {
-                    OnboardingIntention::Terminal => {
-                        model.complete(ctx);
-                    }
-                    OnboardingIntention::AgentDrivenDevelopment => {
-                        model.next(ctx);
-                    }
-                }
-            }
+            // Both intentions advance to the Customize slide.
+            model.next(ctx);
         });
     }
 }

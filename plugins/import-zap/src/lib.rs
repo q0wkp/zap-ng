@@ -1,0 +1,127 @@
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+
+//! Imports a Zap install into ZapNG: its directories are copied to ZapNG's, the settings ZapNG
+//! keeps in `zap-ng.toml` are moved there, the values Zap wrote under names of its own get the
+//! names ZapNG reads, and the secrets saved in the keychain are copied to
+//! ZapNG's entry.
+//!
+//! Nothing of the Zap install is changed. Files ZapNG already has are replaced, so the import
+//! is meant for a ZapNG that has not been used yet.
+
+mod import;
+
+pub use import::{
+    detect, import_files, import_settings, rename_values, settings_modified, split_settings,
+    Report, DIRECTORIES,
+};
+
+#[cfg(target_arch = "wasm32")]
+mod guest {
+    use std::path::Path;
+
+    use serde::Deserialize;
+
+    wit_bindgen::generate!({
+        path: "../../crates/zap_ng_plugin/wit",
+        world: "plugin",
+    });
+
+    use zap_ng::plugin::host;
+
+    /// The keychain service Zap stored its secrets under.
+    const ZAP_KEYCHAIN_SERVICE: &str = "dev.zap.Zap";
+    /// The secrets Zap stored there.
+    const SECRET_KEYS: &[&str] = &[
+        "AgentProviderSecrets",
+        "AiApiKeys",
+        "CloudSyncTokens",
+        "ProxyPassword",
+    ];
+
+    /// What the application sends with the `import` hook.
+    #[derive(Deserialize)]
+    struct ImportRequest {
+        /// The settings kept in `zap-ng.toml`: the path each had in Zap's `settings.toml`, and
+        /// its path in `zap-ng.toml`.
+        settings_routes: Vec<(String, String)>,
+        /// The settings whose value Zap wrote under a name of its own: the setting's path in
+        /// `settings.toml`, the value Zap wrote and the value ZapNG reads.
+        #[serde(default)]
+        settings_values: Vec<(String, String, String)>,
+        /// The secrets the user chose not to import.
+        #[serde(default)]
+        skip_secrets: Vec<String>,
+        /// Whether only the settings files are imported: no other file, and no secret.
+        #[serde(default)]
+        only_settings: bool,
+    }
+
+    struct ImportZap;
+
+    impl Guest for ImportZap {
+        fn handle(hook: String, payload: String) -> Result<String, String> {
+            let home = Path::new("/home");
+            match hook.as_str() {
+                "detect" => {
+                    let found = crate::detect(home);
+                    serde_json::to_string(&found).map_err(|error| error.to_string())
+                }
+                // Empty when Zap has no settings file.
+                "settings-modified" => Ok(crate::settings_modified(home)
+                    .map(|seconds| seconds.to_string())
+                    .unwrap_or_default()),
+                "import" => {
+                    let request: ImportRequest =
+                        serde_json::from_str(&payload).map_err(|error| error.to_string())?;
+                    let mut report = if request.only_settings {
+                        crate::import_settings(
+                            home,
+                            &request.settings_routes,
+                            &request.settings_values,
+                        )
+                    } else {
+                        crate::import_files(
+                            home,
+                            &request.settings_routes,
+                            &request.settings_values,
+                        )
+                    };
+                    for key in SECRET_KEYS {
+                        if request.only_settings
+                            || request.skip_secrets.iter().any(|skipped| skipped == key)
+                        {
+                            continue;
+                        }
+                        match host::read_secret(ZAP_KEYCHAIN_SERVICE, key) {
+                            Ok(Some(value)) => match host::write_secret(key, &value) {
+                                Ok(()) => report.secrets += 1,
+                                Err(error) => report.errors.push(format!("secret {key}: {error}")),
+                            },
+                            Ok(None) => {}
+                            Err(error) => report.errors.push(format!("secret {key}: {error}")),
+                        }
+                    }
+                    host::log(
+                        host::LogLevel::Info,
+                        &format!(
+                            "imported {} files, {} settings moved to zap-ng.toml, {} values renamed, {} secrets, {} errors",
+                            report.files,
+                            report.settings_moved,
+                            report.settings_renamed,
+                            report.secrets,
+                            report.errors.len()
+                        ),
+                    );
+                    for error in &report.errors {
+                        host::log(host::LogLevel::Warn, error);
+                    }
+                    serde_json::to_string(&report).map_err(|error| error.to_string())
+                }
+                other => Err(format!("unknown hook {other}")),
+            }
+        }
+    }
+
+    export!(ImportZap);
+}

@@ -1,16 +1,22 @@
-use std::{borrow::Cow, sync::Arc};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use warp_core::ui::{Icon, appearance::Appearance, theme::color::internal_colors};
-use warpui::{
-    AppContext, EventContext,
-    elements::{
-        Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Dismiss, Element,
-        Flex, ParentElement, Radius, Shrinkable,
-    },
-    fonts::{Properties, Weight},
-    keymap::Keystroke,
-    prelude::{MainAxisAlignment, MainAxisSize, Text},
+use std::borrow::Cow;
+use std::sync::Arc;
+
+use warp_core::ui::Icon;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
+use warpui_core::elements::{
+    Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Dismiss, Element, Flex,
+    ParentElement, Radius, Shrinkable,
 };
+use warpui_core::fonts::{Properties, Weight};
+use warpui_core::keymap::Keystroke;
+use warpui_core::prelude::{MainAxisAlignment, MainAxisSize, Text};
+use warpui_core::{AppContext, EventContext};
 
 use crate::{Component, Options as _, Renderable, button};
 

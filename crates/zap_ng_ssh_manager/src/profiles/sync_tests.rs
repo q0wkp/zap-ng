@@ -1,0 +1,163 @@
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+
+use super::*;
+use crate::profiles::document::{Profile, SharedCredential};
+use crate::secrets::test_support::InMemorySecretStore;
+
+fn document() -> ProfilesDocument {
+    let mut document = ProfilesDocument::default();
+    let mut profile = Profile {
+        id: "p".into(),
+        name: "web".into(),
+        ..Default::default()
+    };
+    profile.settings.host = Some("web.lan".into());
+    profile.settings.private_keys = Some(vec!["/keys/id".into()]);
+    document.profiles.push(profile);
+    document.credentials.push(SharedCredential {
+        id: "c".into(),
+        label: "ops".into(),
+        ..Default::default()
+    });
+    document
+}
+
+fn machine(directory: &tempfile::TempDir, name: &str) -> ProfilesSyncProvider<InMemorySecretStore> {
+    ProfilesSyncProvider::new(directory.path().join(name), InMemorySecretStore::default())
+}
+
+fn secret(
+    provider: &ProfilesSyncProvider<InMemorySecretStore>,
+    owner: &str,
+    kind: SecretKind,
+) -> Option<String> {
+    provider
+        .store
+        .get(owner, kind)
+        .unwrap()
+        .map(|secret| secret.to_string())
+}
+
+#[test]
+fn the_profiles_and_their_secrets_reach_another_machine() {
+    let directory = tempfile::tempdir().unwrap();
+    let here = machine(&directory, "here.toml");
+    save_profiles(&here.path, &document()).unwrap();
+    here.store.set("p", SecretKind::Password, "pw").unwrap();
+    here.store
+        .set("p", SecretKind::RootPassword, "root")
+        .unwrap();
+    here.store
+        .set("c", SecretKind::OneKeyPassword, "shared")
+        .unwrap();
+    let (key, kind) = passphrase_slot("/keys/id");
+    here.store.set(&key, kind, "key-words").unwrap();
+
+    let data = here.collect_data("token").unwrap();
+    assert!(!data.to_string().contains("\"pw\""));
+    assert!(!data.to_string().contains("key-words"));
+
+    let there = machine(&directory, "there.toml");
+    there.apply_data("token", &data).unwrap();
+    assert_eq!(load_profiles(&there.path).unwrap(), document());
+    assert_eq!(
+        secret(&there, "p", SecretKind::Password).as_deref(),
+        Some("pw")
+    );
+    assert_eq!(
+        secret(&there, "p", SecretKind::RootPassword).as_deref(),
+        Some("root")
+    );
+    assert_eq!(
+        secret(&there, "c", SecretKind::OneKeyPassword).as_deref(),
+        Some("shared")
+    );
+    assert_eq!(secret(&there, &key, kind).as_deref(), Some("key-words"));
+}
+
+#[test]
+fn a_wrong_token_changes_nothing() {
+    let directory = tempfile::tempdir().unwrap();
+    let here = machine(&directory, "here.toml");
+    save_profiles(&here.path, &document()).unwrap();
+    here.store.set("p", SecretKind::Password, "pw").unwrap();
+    let data = here.collect_data("token").unwrap();
+
+    let there = machine(&directory, "there.toml");
+    there.store.set("p", SecretKind::Password, "kept").unwrap();
+    assert!(there.apply_data("other", &data).is_err());
+    assert!(!there.path.exists());
+    assert_eq!(
+        secret(&there, "p", SecretKind::Password).as_deref(),
+        Some("kept")
+    );
+}
+
+#[test]
+fn a_secret_removed_on_one_machine_is_removed_on_the_other() {
+    let directory = tempfile::tempdir().unwrap();
+    let here = machine(&directory, "here.toml");
+    save_profiles(&here.path, &document()).unwrap();
+    let data = here.collect_data("token").unwrap();
+
+    let there = machine(&directory, "there.toml");
+    let mut old = document();
+    old.profiles.push(Profile {
+        id: "gone".into(),
+        name: "old".into(),
+        ..Default::default()
+    });
+    save_profiles(&there.path, &old).unwrap();
+    there.store.set("p", SecretKind::Password, "stale").unwrap();
+    there
+        .store
+        .set("gone", SecretKind::Password, "stale")
+        .unwrap();
+    there.apply_data("token", &data).unwrap();
+    assert_eq!(there.store.count(), 0);
+    assert_eq!(load_profiles(&there.path).unwrap(), document());
+}
+
+#[test]
+fn the_slots_cover_profiles_credentials_and_keys() {
+    let mut document = document();
+    document.defaults.private_keys = Some(vec!["/keys/default".into(), "/keys/id".into()]);
+    let slots = secret_slots(&document);
+    assert!(slots.contains(&("p".to_string(), SecretKind::Password)));
+    assert!(slots.contains(&("c".to_string(), SecretKind::OneKeyPassword)));
+    assert!(slots.contains(&passphrase_slot("/keys/default")));
+    assert_eq!(
+        slots
+            .iter()
+            .filter(|slot| **slot == passphrase_slot("/keys/id"))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn deleting_a_profiles_secrets_leaves_those_it_shares_with_others() {
+    let store = InMemorySecretStore::default();
+    for kind in [
+        SecretKind::Password,
+        SecretKind::RootPassword,
+        SecretKind::Passphrase,
+    ] {
+        store.set("p", kind, "secret").unwrap();
+    }
+    store.set("other", SecretKind::Password, "kept").unwrap();
+    store.set("c", SecretKind::OneKeyPassword, "kept").unwrap();
+    let (key, kind) = passphrase_slot("/keys/id");
+    store.set(&key, kind, "kept").unwrap();
+
+    delete_profile_secrets(&store, "p").unwrap();
+    assert_eq!(store.count(), 3);
+    for kind in [
+        SecretKind::Password,
+        SecretKind::RootPassword,
+        SecretKind::Passphrase,
+    ] {
+        assert!(store.get("p", kind).unwrap().is_none());
+    }
+}

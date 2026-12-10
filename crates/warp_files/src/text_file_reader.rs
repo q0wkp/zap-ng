@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::ops::Range;
 use std::time::SystemTime;
 
@@ -134,7 +140,12 @@ impl TextFileAccumulator {
         let line_range = if self.whole_file && !self.truncated {
             None
         } else if self.truncated {
-            Some(range.start..self.last_line)
+            // `last_line` is the last line that was successfully buffered, or 0
+            // when the first in-range line already exceeded the byte budget (so
+            // nothing was buffered). Clamp to `range.start` so a truncated
+            // segment with no buffered lines yields an empty `start..start`
+            // range instead of a reversed `start..0`.
+            Some(range.start..self.last_line.max(range.start))
         } else {
             Some(range)
         };

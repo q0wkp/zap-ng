@@ -1,32 +1,34 @@
-use crate::ai::agent_providers::custom_prompts;
-use crate::ai::execution_profiles::prompt_overrides::PromptSlot;
-use crate::ai::execution_profiles::{AIExecutionProfile, ActionPermission};
-use crate::editor::EditorView;
-use crate::settings::AISettings;
-use crate::ui_components::icons::Icon;
-use crate::view_components::FilterableDropdown;
-use crate::view_components::{Dropdown, SubmittableTextInput};
-use crate::Appearance;
-use crate::TemplatableMCPServerManager;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: added the labels and controls for choosing each prompt slot's built-in or custom template in a profile; renamed the Warp and Zap names to ZapNG.
+
+use cloud_object_models::{AIExecutionProfile, ActionPermission};
 use pathfinder_geometry::vector::vec2f;
 use uuid::Uuid;
-use warp_core::features::FeatureFlag;
-use warpui::elements::Hoverable;
-use warpui::elements::MouseStateHandle;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_features::FeatureFlag;
 use warpui::elements::{
-    ChildAnchor, ChildView, ConstrainedBox, Container, CrossAxisAlignment, Flex, MainAxisAlignment,
-    MainAxisSize, OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Shrinkable,
-    Stack, Text,
+    ChildAnchor, ChildView, ConstrainedBox, Container, CrossAxisAlignment, Flex, Hoverable,
+    MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor,
+    ParentElement, ParentOffsetBounds, Shrinkable, Stack, Text,
 };
 use warpui::fonts::{Properties, Weight};
 use warpui::ui_components::components::UiComponent;
-use warpui::AppContext;
-use warpui::{Element, SingletonEntity, ViewHandle};
+use warpui::{AppContext, Element, SingletonEntity, ViewHandle};
 
-use super::ExecutionProfileEditorView;
-use super::ExecutionProfileEditorViewAction;
-
-use crate::settings_view::{render_input_list, render_separator, InputListItem};
+use super::{ExecutionProfileEditorView, ExecutionProfileEditorViewAction};
+use crate::TemplatableMCPServerManager;
+use crate::ai::agent_providers::custom_prompts;
+use crate::ai::execution_profiles::prompt_overrides::PromptSlot;
+use crate::editor::EditorView;
+use crate::settings::AISettings;
+use crate::settings_view::{InputListItem, render_input_list, render_separator};
+use crate::view_components::{
+    Dropdown, DropdownItemAction, FilterableDropdown, SubmittableTextInput,
+};
 
 pub fn workspace_override_tooltip_message() -> String {
     crate::t!("settings-exec-profile-editor-workspace-override-tooltip")
@@ -101,7 +103,7 @@ pub fn render_section_label(label: &str, appearance: &Appearance) -> Box<dyn Ele
     .finish()
 }
 
-fn render_filterable_dropdown_row<T: Clone + 'static + std::fmt::Debug + Send + Sync>(
+fn render_filterable_dropdown_row<T: DropdownItemAction>(
     appearance: &Appearance,
     label: &str,
     desc: &str,
@@ -173,7 +175,7 @@ fn render_info_section(
     Container::new(description).with_margin_bottom(12.).finish()
 }
 
-fn render_permission_row<T: Clone + 'static + std::fmt::Debug + Send + Sync>(
+fn render_permission_row<T: DropdownItemAction>(
     appearance: &Appearance,
     icon: Icon,
     label: &str,

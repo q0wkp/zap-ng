@@ -1,23 +1,23 @@
-use pathfinder_color::ColorU;
-use warpui::{
-    elements::{
-        ConstrainedBox, Container, Element, Empty, Flex, MouseStateHandle, ParentElement,
-        Shrinkable,
-    },
-    ui_components::components::{UiComponent, UiComponentStyles},
-    AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::util::color::{ContrastingColor, MinimumAllowedContrast};
-use crate::{
-    appearance::Appearance,
-    resource_center::{ContentItem, ContentSectionData},
+use pathfinder_color::ColorU;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::color::ContrastingColor;
+use warp_core::ui::color::contrast::MinimumAllowedContrast;
+use warpui::elements::{
+    ConstrainedBox, Container, Element, Empty, Flex, MouseStateHandle, ParentElement, Shrinkable,
 };
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext};
 
 use super::{
-    SectionAction, SectionView, CHEVRON_ICON_SIZE, DESCRIPTION_FONT_SIZE, ICON_PADDING,
-    ITEM_PADDING_BOTTOM, SECTION_SPACING,
+    CHEVRON_ICON_SIZE, DESCRIPTION_FONT_SIZE, ICON_PADDING, ITEM_PADDING_BOTTOM, SECTION_SPACING,
+    SectionAction, SectionView,
 };
+use crate::resource_center::{ContentItem, ContentSectionData};
 
 #[derive(Default)]
 struct ContentMouseStateHandles {

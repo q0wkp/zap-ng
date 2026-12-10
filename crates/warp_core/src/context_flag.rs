@@ -1,12 +1,17 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! ContextFlag flags are for behaviors that need to be conditionally enabled or disabled based
 //! on where the app is being run and are a permanent part of the app.
 
-use std::{
-    str::FromStr,
-    sync::atomic::{AtomicBool, Ordering},
-};
+use std::str::FromStr;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use enum_iterator::{cardinality, Sequence};
+use enum_iterator::{Sequence, cardinality};
+use warp_errors::report_error;
 
 use crate::channel::ChannelState;
 
@@ -48,8 +53,9 @@ impl ContextFlag {
     /// Sets a ContextFlag flag. FOR DEBUG USE ONLY.
     pub fn set(&self, value: bool) {
         if !ChannelState::enable_debug_features() {
-            log::error!(
-                "Tried to set value of `ContextFlag` flag `{self:?}` in non-dogfood context."
+            report_error!(
+                "Tried to set value of ContextFlag in non-dogfood context",
+                extra: { "flag" => ?self }
             );
         }
 

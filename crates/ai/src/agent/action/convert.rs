@@ -1,24 +1,27 @@
-use std::{path::PathBuf, time::Duration};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::path::PathBuf;
+use std::time::Duration;
 
 use uuid::Uuid;
-use warp_core::features::FeatureFlag;
+use warp_features::FeatureFlag;
 use warp_multi_agent_api as api;
 
-use crate::{
-    agent::{
-        action::{
-            AIAgentActionType, AIAgentPtyWriteMode, CommentSide, FileEdit, InsertReviewComment,
-            InsertedCommentLine, InsertedCommentLocation, ReadFilesRequest, ReadSkillRequest,
-            ShellCommandDelay, SuggestPromptRequest,
-        },
-        action_result::{AnyFileContent, FileContext},
-        convert::ToolToAIAgentActionError,
-        FileLocations,
-    },
-    diff_validation::{ParsedDiff, V4AHunk},
-    document::AIDocumentId,
-    skills::SkillReference,
+use crate::agent::FileLocations;
+use crate::agent::action::{
+    AIAgentActionType, AIAgentPtyWriteMode, CommentSide, CreateDocumentsRequest, DocumentDiff,
+    DocumentToCreate, EditDocumentsRequest, FileEdit, InsertReviewComment, InsertedCommentLine,
+    InsertedCommentLocation, ReadDocumentsRequest, ReadFilesRequest, ShellCommandDelay,
+    SuggestPromptRequest,
 };
+use crate::agent::action_result::{AnyFileContent, FileContext};
+use crate::agent::convert::ToolToAIAgentActionError;
+use crate::diff_validation::{ParsedDiff, V4AHunk, V4ALineData};
+use crate::document::{AIDocumentId, DEFAULT_PLANNING_DOCUMENT_TITLE};
 
 impl From<api::message::tool_call::RunShellCommand> for AIAgentActionType {
     fn from(value: api::message::tool_call::RunShellCommand) -> Self {
@@ -100,6 +103,12 @@ impl From<api::message::tool_call::ApplyFileDiffs> for AIAgentActionType {
                         old: hunk.old,
                         new: hunk.new,
                         post_context: hunk.post_context,
+                        line_data: hunk.line_data.map(|data| V4ALineData {
+                            pre_context: data.pre_context,
+                            old: data.old,
+                            new: data.new,
+                            post_context: data.post_context,
+                        }),
                     })
                     .collect(),
             })
@@ -116,6 +125,7 @@ impl From<api::message::tool_call::ApplyFileDiffs> for AIAgentActionType {
             .map(|new_file| FileEdit::Create {
                 file: new_file.file_path.none_if_default(),
                 content: new_file.content.none_if_default(),
+                allow_overwrite: new_file.allow_overwrite,
             });
 
         AIAgentActionType::RequestFileEdits {
@@ -302,7 +312,6 @@ impl From<warp_multi_agent_api::AnyFileContent> for FileContext {
 
 impl From<api::message::tool_call::ReadDocuments> for AIAgentActionType {
     fn from(value: api::message::tool_call::ReadDocuments) -> Self {
-        use crate::agent::action::ReadDocumentsRequest;
         AIAgentActionType::ReadDocuments(ReadDocumentsRequest {
             document_ids: value
                 .documents
@@ -315,7 +324,6 @@ impl From<api::message::tool_call::ReadDocuments> for AIAgentActionType {
 
 impl From<api::message::tool_call::EditDocuments> for AIAgentActionType {
     fn from(value: api::message::tool_call::EditDocuments) -> Self {
-        use crate::agent::action::{DocumentDiff, EditDocumentsRequest};
         AIAgentActionType::EditDocuments(EditDocumentsRequest {
             diffs: value
                 .diffs
@@ -336,7 +344,6 @@ impl From<api::message::tool_call::EditDocuments> for AIAgentActionType {
 
 impl From<api::message::tool_call::CreateDocuments> for AIAgentActionType {
     fn from(value: api::message::tool_call::CreateDocuments) -> Self {
-        use crate::agent::action::{CreateDocumentsRequest, DocumentToCreate};
         AIAgentActionType::CreateDocuments(CreateDocumentsRequest {
             documents: value
                 .new_documents
@@ -344,9 +351,7 @@ impl From<api::message::tool_call::CreateDocuments> for AIAgentActionType {
                 .map(|doc| DocumentToCreate {
                     content: doc.content,
                     title: if doc.title.is_empty() {
-                        // DO NOT SUBMIT
-                        // crate::ai::ai_document_view::DEFAULT_PLANNING_DOCUMENT_TITLE.to_string()
-                        "".to_string()
+                        DEFAULT_PLANNING_DOCUMENT_TITLE.to_owned()
                     } else {
                         doc.title
                     },
@@ -380,31 +385,6 @@ impl From<api::message::tool_call::TransferShellCommandControlToUser> for AIAgen
     fn from(value: api::message::tool_call::TransferShellCommandControlToUser) -> Self {
         AIAgentActionType::TransferShellCommandControlToUser {
             reason: value.reason,
-        }
-    }
-}
-
-impl TryFrom<api::message::tool_call::ReadSkill> for AIAgentActionType {
-    type Error = ToolToAIAgentActionError;
-
-    fn try_from(value: api::message::tool_call::ReadSkill) -> Result<Self, Self::Error> {
-        match value.skill_reference {
-            Some(reference) => Ok(AIAgentActionType::ReadSkill(ReadSkillRequest {
-                skill: SkillReference::from(reference),
-            })),
-            None => Err(ToolToAIAgentActionError::MissingSkillReference),
-        }
-    }
-}
-
-impl From<api::message::tool_call::read_skill::SkillReference> for SkillReference {
-    fn from(value: api::message::tool_call::read_skill::SkillReference) -> Self {
-        use warp_multi_agent_api::message::tool_call::read_skill::SkillReference as ApiSkillReference;
-        match value {
-            ApiSkillReference::SkillPath(skill_path) => {
-                SkillReference::Path(PathBuf::from(skill_path))
-            }
-            ApiSkillReference::BundledSkillId(id) => SkillReference::BundledSkillId(id),
         }
     }
 }

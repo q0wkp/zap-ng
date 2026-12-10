@@ -1,0 +1,1614 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+//! A reusable side panel component for displaying conversation metadata.
+
+use std::collections::HashMap;
+use std::str::FromStr;
+use std::sync::Arc;
+
+use ai_types::{AIConversationId, AmbientAgentTaskId};
+use chrono::{DateTime, Duration, Local};
+use cloud_object_models::NotebookId;
+use instant::Instant;
+use parking_lot::RwLock;
+use pathfinder_color::ColorU;
+use warp_cli::agent::Harness;
+use warp_cli::skill::SkillSpec;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::color::coloru_with_opacity;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::color::internal_colors;
+use warp_features::FeatureFlag;
+use warpui::clipboard::ClipboardContent;
+use warpui::elements::new_scrollable::{NewScrollable, SingleAxisConfig};
+use warpui::elements::{
+    Border, ChildView, ClippedScrollStateHandle, ConstrainedBox, Container, CornerRadius,
+    CrossAxisAlignment, DragBarSide, Empty, Expanded, Flex, MainAxisAlignment, MainAxisSize,
+    MouseStateHandle, ParentElement, Radius, Resizable, ResizableStateHandle, SelectableArea,
+    SelectionHandle, Shrinkable, Text, Wrap, resizable_state_handle,
+};
+use warpui::fonts::{Properties, Weight};
+use warpui::keymap::FixedBinding;
+use warpui::platform::Cursor;
+use warpui::ui_components::components::UiComponent;
+use warpui::{
+    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
+};
+
+use self::action_buttons::{
+    ActionButtonsConfig, AgentDetailsButtonEvent, ConversationActionButtonsRow,
+};
+use crate::ai::agent::api::ServerConversationToken;
+use crate::ai::agent::conversation::{AIConversation, ConversationStatus};
+use crate::ai::agent_conversations_model::AgentRunDisplayStatus;
+use crate::ai::ambient_agents::task::AmbientAgentTask;
+use crate::ai::artifacts::{Artifact, ArtifactButtonsRow, ArtifactButtonsRowEvent};
+use crate::ai::blocklist::BlocklistAIHistoryModel;
+use crate::ai::harness_display;
+#[cfg(not(target_family = "wasm"))]
+use crate::settings::ai::{AISettings, AISettingsChangedEvent};
+use crate::ui_components::avatar::{Avatar, AvatarContent};
+use crate::ui_components::buttons::icon_button;
+use crate::util::bindings::CustomAction;
+use crate::util::time_format::{format_approx_duration_from_now, human_readable_precise_duration};
+use crate::view_components::DismissibleToast;
+#[cfg(not(target_family = "wasm"))]
+use crate::view_components::action_button::PrimaryTheme;
+use crate::view_components::action_button::{ActionButton, ButtonSize};
+use crate::view_components::copyable_text_field::{
+    COPY_FEEDBACK_DURATION, CopyableTextFieldConfig, render_copyable_text_field,
+};
+use crate::workspace::{ForkedConversationDestination, ToastStack, WorkspaceAction};
+use crate::workspaces::user_workspaces::UserWorkspaces;
+
+mod action_buttons;
+
+const FIELD_SPACING: f32 = 16.0;
+const HEADER_SPACING: f32 = 12.0;
+const STATUS_ICON_SIZE: f32 = 12.0;
+const LABEL_VALUE_GAP: f32 = 4.0;
+const SECTION_HEADER_GAP: f32 = 8.0;
+
+/// Panel rendering mode.
+#[derive(Debug, Clone, PartialEq)]
+enum PanelMode {
+    Conversation {
+        /// Working directory where the conversation took place.
+        directory: Option<String>,
+        /// Unique identifier for the conversation (server token).
+        server_conversation_id: Option<String>,
+        /// Internal conversation ID (for action buttons).
+        ai_conversation_id: Option<AIConversationId>,
+        /// Status of the conversation.
+        status: Option<ConversationStatus>,
+    },
+    Task {
+        /// Unique identifier for the task.
+        task_id: Option<AmbientAgentTaskId>,
+        /// Working directory from the linked conversation, if available.
+        directory: Option<String>,
+        /// User-visible status derived from task and conversation state.
+        display_status: Option<AgentRunDisplayStatus>,
+        /// Error message, if we have one.
+        error_message: Option<String>,
+        /// Server conversation ID (for copy link).
+        conversation_id: Option<String>,
+    },
+}
+
+impl Default for PanelMode {
+    fn default() -> Self {
+        PanelMode::Conversation {
+            directory: None,
+            server_conversation_id: None,
+            ai_conversation_id: None,
+            status: None,
+        }
+    }
+}
+
+/// Groups mouse state handles for the panel.
+#[derive(Default)]
+struct PanelMouseStates {
+    close_button: MouseStateHandle,
+    copy_directory: MouseStateHandle,
+    copy_conversation_id: MouseStateHandle,
+    copy_run_id: MouseStateHandle,
+    copy_error: MouseStateHandle,
+    inference_info_tooltip: MouseStateHandle,
+    compute_info_tooltip: MouseStateHandle,
+    skill_source_link: MouseStateHandle,
+}
+
+/// Tracks which copy button action was last triggered (for checkmark feedback).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum CopyButtonKind {
+    Directory,
+    ConversationId,
+    RunId,
+    Error,
+}
+
+/// Information about the creator of a conversation.
+#[derive(Debug, Clone)]
+struct CreatorInfo {
+    /// Display name of the creator (or fallback identifier).
+    pub display_name: String,
+    /// Optional photo URL for the avatar.
+    pub photo_url: Option<String>,
+}
+
+impl CreatorInfo {
+    /// Create a new CreatorInfo with a display name and optional photo URL.
+    pub fn new(display_name: String, photo_url: Option<String>) -> Self {
+        Self {
+            display_name,
+            photo_url,
+        }
+    }
+}
+
+/// Credit usage information for a conversation or task.
+#[derive(Debug, Clone)]
+enum CreditsInfo {
+    LocalConversation(f32),
+    AmbientConversation { inference: f32, compute: f32 },
+}
+
+/// Data model for the conversation details panel.
+/// Any field that is left as None will not be rendered.
+#[derive(Debug, Clone, Default)]
+pub struct ConversationDetailsData {
+    mode: PanelMode,
+    title: String,
+    /// Information about the creator.
+    creator: Option<CreatorInfo>,
+    /// When the conversation was created.
+    created_at: Option<DateTime<Local>>,
+    credits: Option<CreditsInfo>,
+    /// Total duration of the conversation.
+    run_time: Option<Duration>,
+    /// Artifacts created during the conversation (plans, PRs, branches).
+    artifacts: Vec<Artifact>,
+    /// Action to dispatch when "Open" button is clicked.
+    open_action: Option<WorkspaceAction>,
+    /// Source prompt that initiated this conversation/task.
+    source_prompt: Option<String>,
+    /// Copy link URL (session link if sandbox running, otherwise conversation link).
+    copy_link_url: Option<String>,
+    /// Parsed skill spec referenced by the task configuration.
+    skill_spec: Option<SkillSpec>,
+    /// Execution harness for this conversation/task.
+    harness: Option<Harness>,
+}
+
+impl ConversationDetailsData {
+    fn directory_for_task(task: &AmbientAgentTask, app: &AppContext) -> Option<String> {
+        let history_model = BlocklistAIHistoryModel::as_ref(app);
+        let conversation_id = history_model
+            .conversation_id_for_agent_id(&task.task_id.to_string())
+            .or_else(|| {
+                task.conversation_id.as_ref().and_then(|conversation_id| {
+                    history_model.find_conversation_id_by_server_token(
+                        &ServerConversationToken::new(conversation_id.clone()),
+                    )
+                })
+            })?;
+
+        history_model
+            .conversation(&conversation_id)
+            .and_then(|conversation| conversation.initial_working_directory())
+            .or_else(|| {
+                history_model
+                    .get_conversation_metadata(&conversation_id)
+                    .and_then(|metadata| metadata.initial_working_directory.clone())
+            })
+    }
+    /// Build details data from an in-memory `AIConversation`. Used both by the WASM
+    /// transcript/shared-session details panel and by the native pane-level details panel
+    /// when the active conversation is a local (non-cloud) Warp Agent run.
+    /// Build details data from an in-memory `AIConversation`. Used both by the WASM
+    /// transcript/shared-session details panel and by the native pane-level details panel
+    /// when the active conversation is a local (non-cloud) Warp Agent run.
+    pub fn from_conversation(conversation: &AIConversation, _app: &AppContext) -> Self {
+        let first_exchange = conversation.first_exchange();
+        let last_exchange = conversation.latest_exchange();
+        let mut run_time = None;
+        let mut created_at = None;
+        if let (Some(first), Some(last)) = (first_exchange, last_exchange) {
+            if let Some(finish_time) = last.finish_time {
+                let duration = finish_time.signed_duration_since(first.start_time);
+                if duration.num_seconds() >= 0 {
+                    run_time = Some(duration);
+                }
+            }
+            created_at = Some(first.start_time);
+        }
+
+        let directory = first_exchange.and_then(|exchange| exchange.working_directory.clone());
+        let conversation_id = conversation
+            .server_conversation_token()
+            .map(|token| token.as_str().to_string());
+        let copy_link_url = conversation_id
+            .as_ref()
+            .map(|id| ServerConversationToken::new(id.clone()).conversation_link());
+
+        Self {
+            mode: PanelMode::Conversation {
+                directory,
+                server_conversation_id: conversation_id,
+                ai_conversation_id: None,
+                status: Some(conversation.status().clone()),
+            },
+            title: conversation
+                .title()
+                .unwrap_or_else(|| crate::t!("ai-conversation-details-default-title")),
+            creator: None,
+            created_at,
+            credits: Some(CreditsInfo::LocalConversation(conversation.credits_spent())),
+            run_time,
+            artifacts: conversation.artifacts().to_vec(),
+            open_action: None,
+            source_prompt: conversation.initial_query(),
+            copy_link_url,
+            skill_spec: None,
+            harness: None,
+        }
+    }
+
+    pub fn from_task(
+        task: &AmbientAgentTask,
+        open_action: Option<WorkspaceAction>,
+        copy_link_url: Option<String>,
+        app: &AppContext,
+    ) -> Self {
+        let error_message = if task.state.is_failure_like() {
+            task.status_message.as_ref().map(|m| m.message.clone())
+        } else {
+            None
+        };
+
+        let credits = task.request_usage.as_ref().and_then(|u| {
+            Some(CreditsInfo::AmbientConversation {
+                inference: u.inference_cost? as f32,
+                compute: u.compute_cost? as f32,
+            })
+        });
+
+        let skill_spec = task
+            .agent_config_snapshot
+            .as_ref()
+            .and_then(|config| config.skill_spec.as_ref())
+            .and_then(|spec_str| SkillSpec::from_str(spec_str).ok());
+
+        let harness = task.agent_config_snapshot.as_ref().and_then(|config| {
+            config
+                .harness
+                .as_ref()
+                .map(|h| h.harness_type)
+                .or(Some(Harness::Oz))
+        });
+
+        ConversationDetailsData {
+            mode: PanelMode::Task {
+                task_id: Some(task.task_id),
+                directory: Self::directory_for_task(task, app),
+                display_status: Some(AgentRunDisplayStatus::from_task(task, app)),
+                error_message,
+                conversation_id: task.conversation_id.clone(),
+            },
+            title: task.title.clone(),
+            created_at: Some(task.created_at.with_timezone(&Local)),
+            artifacts: task.artifacts.clone(),
+            credits,
+            run_time: task.run_time(),
+            open_action,
+            creator: task
+                .creator_display_name()
+                .map(|name| CreatorInfo::new(name, None)),
+            source_prompt: Some(task.prompt.clone()),
+            copy_link_url,
+            skill_spec,
+            harness,
+        }
+    }
+
+    /// Minimal details data for when we only know the task id (e.g. shared sessions)
+    /// but have not loaded the full `AmbientAgentTask` yet.
+    pub fn from_task_id(task_id: AmbientAgentTaskId) -> Self {
+        ConversationDetailsData {
+            mode: PanelMode::Task {
+                task_id: Some(task_id),
+                directory: None,
+                display_status: None,
+                error_message: None,
+                conversation_id: None,
+            },
+            title: crate::t!("ai-conversation-details-cloud-agent-run"),
+            creator: None,
+            created_at: None,
+            credits: None,
+            run_time: None,
+            artifacts: vec![],
+            open_action: None,
+            source_prompt: None,
+            copy_link_url: None,
+            skill_spec: None,
+            harness: None,
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    /// Used to populate the details panel from the management view, where we don't always have access
+    /// to the full `AIConversation`.
+    pub fn from_conversation_metadata(
+        ai_conversation_id: AIConversationId,
+        title: String,
+        creator_name: Option<String>,
+        created_at: DateTime<Local>,
+        directory: Option<String>,
+        credits_used: Option<f32>,
+        conversation_id: Option<String>,
+        artifacts: Vec<Artifact>,
+        open_action: Option<WorkspaceAction>,
+        status: Option<ConversationStatus>,
+        initial_query: Option<String>,
+        copy_link_url: Option<String>,
+        harness: Option<Harness>,
+    ) -> Self {
+        ConversationDetailsData {
+            mode: PanelMode::Conversation {
+                directory,
+                server_conversation_id: conversation_id,
+                ai_conversation_id: Some(ai_conversation_id),
+                status,
+            },
+            title,
+            creator: creator_name.map(|name| CreatorInfo::new(name, None)),
+            created_at: Some(created_at),
+            credits: credits_used.map(CreditsInfo::LocalConversation),
+            run_time: None,
+            open_action,
+            artifacts,
+            source_prompt: initial_query,
+            copy_link_url,
+            skill_spec: None,
+            harness,
+        }
+    }
+}
+
+/// Events emitted by the ConversationDetailsPanel.
+#[derive(Debug, Clone)]
+pub enum ConversationDetailsPanelEvent {
+    Close,
+    OpenPlanNotebook { notebook_uid: NotebookId },
+}
+
+/// Actions for the ConversationDetailsPanel.
+#[derive(Debug, Clone)]
+pub enum ConversationDetailsPanelAction {
+    Close,
+    CopyDirectory,
+    CopyConversationId,
+    CopyRunId,
+    CopyError,
+    Focus,
+    CopySelectedText,
+    #[cfg(not(target_family = "wasm"))]
+    ContinueLocally,
+}
+
+pub fn init(app: &mut AppContext) {
+    use warpui::keymap::macros::*;
+
+    app.register_fixed_bindings([FixedBinding::custom(
+        CustomAction::Copy,
+        ConversationDetailsPanelAction::CopySelectedText,
+        crate::t!("keybinding-desc-conversation-details-copy"),
+        id!(ConversationDetailsPanel::ui_name()) & !id!("IMEOpen"),
+    )]);
+}
+
+/// A reusable panel for displaying conversation details and metadata.
+pub struct ConversationDetailsPanel {
+    data: ConversationDetailsData,
+    mouse_states: PanelMouseStates,
+    artifact_buttons_row: ViewHandle<ArtifactButtonsRow>,
+    resizable_state_handle: ResizableStateHandle,
+    scroll_state: ClippedScrollStateHandle,
+    action_buttons: ViewHandle<ConversationActionButtonsRow>,
+    /// Whether to show the "Open conversation" button (we don't want to show a navigate to
+    /// conversation button in the transcript view, but do in the management details view).
+    show_open_button: bool,
+    #[cfg(not(target_family = "wasm"))]
+    continue_locally_button: ViewHandle<ActionButton>,
+    /// Tracks when each copy button was last clicked (for checkmark feedback).
+    copy_feedback_times: HashMap<CopyButtonKind, Instant>,
+    /// Selection state for cmd+C copy.
+    selection_handle: SelectionHandle,
+    selected_text: Arc<RwLock<Option<String>>>,
+}
+
+impl ConversationDetailsPanel {
+    /// Create a new panel.
+    /// - `show_open_button`: whether to show the "Open" button (management view: true, transcript: false)
+    /// - `initial_width`: starting width of the panel in pixels
+    pub fn new(show_open_button: bool, initial_width: f32, ctx: &mut ViewContext<Self>) -> Self {
+        let artifact_buttons_row =
+            ctx.add_typed_action_view(|ctx| ArtifactButtonsRow::new(&[], ctx));
+        ctx.subscribe_to_view(&artifact_buttons_row, |this, _, event, ctx| {
+            this.handle_artifact_buttons_event(event, ctx)
+        });
+
+        let action_buttons = ctx.add_typed_action_view(ConversationActionButtonsRow::new);
+        ctx.subscribe_to_view(&action_buttons, Self::handle_action_buttons_event);
+
+        #[cfg(not(target_family = "wasm"))]
+        let continue_locally_button = ctx.add_typed_action_view(|_| {
+            ActionButton::new(crate::t!("terminal-continue-locally"), PrimaryTheme)
+                .with_tooltip(crate::t!("terminal-fork-conversation-locally-tooltip"))
+                .with_size(ButtonSize::Small)
+                .on_click(|ctx| {
+                    ctx.dispatch_typed_action(ConversationDetailsPanelAction::ContinueLocally);
+                })
+        });
+        #[cfg(not(target_family = "wasm"))]
+        ctx.subscribe_to_model(&AISettings::handle(ctx), |_, _, event, ctx| {
+            if matches!(event, AISettingsChangedEvent::IsAnyAIEnabled { .. }) {
+                ctx.notify();
+            }
+        });
+
+        Self {
+            data: ConversationDetailsData::default(),
+            mouse_states: PanelMouseStates::default(),
+            artifact_buttons_row,
+            action_buttons,
+            show_open_button,
+            #[cfg(not(target_family = "wasm"))]
+            continue_locally_button,
+            resizable_state_handle: resizable_state_handle(initial_width),
+            scroll_state: ClippedScrollStateHandle::default(),
+            copy_feedback_times: HashMap::new(),
+            selection_handle: SelectionHandle::default(),
+            selected_text: Default::default(),
+        }
+    }
+
+    pub fn set_conversation_details(
+        &mut self,
+        data: ConversationDetailsData,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        self.set_artifacts(&data, ctx);
+        self.set_action_buttons(&data, ctx);
+        self.data = data;
+        ctx.notify();
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    fn continue_locally_conversation_id(&self, app: &AppContext) -> Option<AIConversationId> {
+        if !AISettings::as_ref(app).is_any_ai_enabled(app) {
+            return None;
+        }
+
+        match &self.data.mode {
+            PanelMode::Conversation {
+                ai_conversation_id,
+                status,
+                ..
+            } => {
+                let status = status.as_ref()?;
+                if status.is_in_progress() {
+                    return None;
+                }
+                Some(*ai_conversation_id.as_ref()?)
+            }
+            PanelMode::Task {
+                display_status,
+                conversation_id,
+                ..
+            } => {
+                let status = display_status.as_ref()?;
+                if status.is_working() {
+                    return None;
+                }
+                // Hide for non-Oz harnesses (e.g. Claude, Gemini): they can't be
+                // forked into a local Warp conversation.
+                if matches!(self.data.harness, Some(h) if h != Harness::Oz) {
+                    return None;
+                }
+
+                let server_token = ServerConversationToken::new(conversation_id.as_ref()?.clone());
+                BlocklistAIHistoryModel::as_ref(app)
+                    .find_conversation_id_by_server_token(&server_token)
+            }
+        }
+    }
+
+    fn set_artifacts(&mut self, data: &ConversationDetailsData, ctx: &mut ViewContext<Self>) {
+        self.artifact_buttons_row.update(ctx, |view, ctx| {
+            view.update_artifacts(&data.artifacts, ctx);
+        });
+    }
+
+    fn handle_artifact_buttons_event(
+        &mut self,
+        event: &ArtifactButtonsRowEvent,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        match event {
+            ArtifactButtonsRowEvent::OpenPlan { document_uid } => {
+                let document_version =
+                    crate::ai::document::ai_document_model::AIDocumentModel::as_ref(ctx)
+                        .get_current_document(document_uid)
+                        .map(|doc| doc.version)
+                        .unwrap_or_default();
+                ctx.dispatch_typed_action(&WorkspaceAction::OpenAIDocumentPane {
+                    document_id: *document_uid,
+                    document_version,
+                });
+            }
+            ArtifactButtonsRowEvent::CopyBranch { branch } => {
+                ctx.clipboard()
+                    .write(ClipboardContent::plain_text(branch.clone()));
+
+                let window_id = ctx.window_id();
+                ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
+                    let toast = DismissibleToast::default(crate::t!("ai-copied-branch-name-toast"));
+                    toast_stack.add_ephemeral_toast(toast, window_id, ctx);
+                });
+            }
+            ArtifactButtonsRowEvent::OpenPullRequest { url } => {
+                ctx.open_url(url);
+            }
+        }
+    }
+
+    fn action_buttons_config_from_data(
+        &self,
+        data: &ConversationDetailsData,
+    ) -> Option<ActionButtonsConfig> {
+        let open_action = self
+            .show_open_button
+            .then(|| data.open_action.clone())
+            .flatten();
+        match &data.mode {
+            PanelMode::Task {
+                task_id,
+                display_status,
+                ..
+            } => {
+                let task_id = *task_id.as_ref()?;
+                let display_status = display_status.as_ref()?;
+                Some(ActionButtonsConfig::for_task(
+                    task_id,
+                    display_status,
+                    open_action,
+                    data.copy_link_url.clone(),
+                ))
+            }
+            PanelMode::Conversation {
+                ai_conversation_id, ..
+            } => {
+                let conversation_id = *ai_conversation_id.as_ref()?;
+                Some(ActionButtonsConfig::for_conversation(
+                    conversation_id,
+                    open_action,
+                    data.copy_link_url.clone(),
+                ))
+            }
+        }
+    }
+
+    fn set_action_buttons(&mut self, data: &ConversationDetailsData, ctx: &mut ViewContext<Self>) {
+        let config = self
+            .action_buttons_config_from_data(data)
+            .unwrap_or_default();
+        self.action_buttons
+            .update(ctx, |row, ctx| row.set_config(config, ctx));
+    }
+
+    fn handle_action_buttons_event(
+        &mut self,
+        _: ViewHandle<ConversationActionButtonsRow>,
+        event: &AgentDetailsButtonEvent,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        match event {
+            AgentDetailsButtonEvent::Open => {
+                if let Some(action) = &self.data.open_action {
+                    ctx.dispatch_typed_action(action);
+                }
+            }
+            AgentDetailsButtonEvent::ForkConversation { conversation_id } => {
+                ctx.dispatch_typed_action(&WorkspaceAction::ForkAIConversation {
+                    conversation_id: *conversation_id,
+                    fork_from_exchange: None,
+                    summarize_after_fork: false,
+                    summarization_prompt: None,
+                    initial_prompt: None,
+                    initial_attachments: vec![],
+                    destination: ForkedConversationDestination::NewTab,
+                });
+            }
+            AgentDetailsButtonEvent::CopyLink { link } => {
+                ctx.clipboard()
+                    .write(ClipboardContent::plain_text(link.clone()));
+            }
+        }
+    }
+
+    fn render_creator_section(&self, appearance: &Appearance) -> Option<Box<dyn Element>> {
+        let creator = self.data.creator.as_ref()?;
+        let created_at = self.data.created_at?;
+        let theme = appearance.theme();
+
+        let ui_font_size = appearance.ui_font_size();
+        let small_font_size = ui_font_size - 2.;
+
+        let avatar_content = creator
+            .photo_url
+            .as_ref()
+            .map(|url| AvatarContent::Image {
+                url: url.clone(),
+                display_name: creator.display_name.clone(),
+            })
+            .unwrap_or_else(|| AvatarContent::DisplayName(creator.display_name.clone()));
+        let avatar = Avatar::new(
+            avatar_content,
+            warpui::ui_components::components::UiComponentStyles {
+                width: Some(20.),
+                height: Some(20.),
+                border_radius: Some(warpui::elements::CornerRadius::with_all(
+                    warpui::elements::Radius::Percentage(50.),
+                )),
+                background: Some(internal_colors::accent(theme).into()),
+                font_color: Some(ColorU::black()),
+                font_family_id: Some(appearance.ui_font_family()),
+                font_weight: Some(warpui::fonts::Weight::Bold),
+                font_size: Some(small_font_size),
+                ..Default::default()
+            },
+        )
+        .build()
+        .finish();
+
+        let created_text = Text::new(
+            crate::t!(
+                "ai-conversation-details-created-by",
+                creator = creator.display_name.clone(),
+                time = format_approx_duration_from_now(created_at)
+            ),
+            appearance.ui_font_family(),
+            ui_font_size,
+        )
+        .with_color(internal_colors::text_sub(theme, theme.surface_1()))
+        .with_selectable(true)
+        .finish();
+
+        Some(
+            Flex::row()
+                .with_cross_axis_alignment(CrossAxisAlignment::Center)
+                .with_child(
+                    Container::new(avatar)
+                        .with_margin_right(LABEL_VALUE_GAP)
+                        .finish(),
+                )
+                .with_child(Expanded::new(1., created_text).finish())
+                .finish(),
+        )
+    }
+
+    fn render_error_field(
+        &self,
+        appearance: &Appearance,
+        app: &AppContext,
+    ) -> Option<Box<dyn Element>> {
+        let error_message = match &self.data.mode {
+            PanelMode::Task { error_message, .. } => error_message.as_ref()?,
+            _ => return None,
+        };
+        let theme = appearance.theme();
+        let ui_font_size = appearance.ui_font_size();
+
+        let label_text = Text::new(
+            crate::t!("common-error"),
+            appearance.ui_font_family(),
+            ui_font_size,
+        )
+        .with_color(internal_colors::text_sub(theme, theme.surface_1()))
+        .finish();
+
+        let value_field = render_copyable_text_field(
+            CopyableTextFieldConfig::new(error_message.clone())
+                .with_font_size(ui_font_size)
+                .with_text_color(theme.ansi_fg_red())
+                .with_wrap_text(true)
+                .with_icon_size(16.)
+                .with_mouse_state(self.mouse_state_for_copy_button(CopyButtonKind::Error))
+                .with_last_copied_at(self.copy_feedback_times.get(&CopyButtonKind::Error)),
+            |ctx| {
+                ctx.dispatch_typed_action(ConversationDetailsPanelAction::CopyError);
+            },
+            app,
+        );
+
+        Some(
+            Flex::column()
+                .with_cross_axis_alignment(CrossAxisAlignment::Start)
+                .with_child(
+                    Container::new(label_text)
+                        .with_margin_bottom(LABEL_VALUE_GAP)
+                        .finish(),
+                )
+                .with_child(value_field)
+                .finish(),
+        )
+    }
+
+    fn render_status_section(&self, appearance: &Appearance) -> Option<Box<dyn Element>> {
+        let theme = appearance.theme();
+        let ui_font_size = appearance.ui_font_size();
+
+        // Section header
+        let header = Text::new(
+            crate::t!("ai-conversation-details-status"),
+            appearance.ui_font_family(),
+            ui_font_size,
+        )
+        .with_color(internal_colors::text_sub(theme, theme.surface_1()))
+        .with_style(Properties::default().weight(Weight::Semibold))
+        .finish();
+
+        let (icon, color, display_text): (Icon, _, String) = match &self.data.mode {
+            PanelMode::Task { display_status, .. } => {
+                let status = display_status.as_ref()?;
+                let (icon, color) = status.status_icon_and_color(theme);
+                (icon, color, status.to_string())
+            }
+            PanelMode::Conversation { status, .. } => {
+                let status = status.as_ref()?;
+                let (icon, color) = status.status_icon_and_color(theme);
+                (icon, color, status.to_string())
+            }
+        };
+
+        let status_icon = ConstrainedBox::new(icon.to_warpui_icon(color.into()).finish())
+            .with_width(STATUS_ICON_SIZE)
+            .with_height(STATUS_ICON_SIZE)
+            .finish();
+
+        let status_text = Text::new(display_text, appearance.ui_font_family(), ui_font_size)
+            .with_color(color)
+            .with_selectable(true)
+            .finish();
+
+        let status_badge = Container::new(
+            Flex::row()
+                .with_cross_axis_alignment(CrossAxisAlignment::Center)
+                .with_child(Container::new(status_icon).with_margin_right(4.).finish())
+                .with_child(status_text)
+                .finish(),
+        )
+        .with_uniform_padding(4.)
+        .with_background(coloru_with_opacity(color, 10))
+        .with_corner_radius(CornerRadius::with_all(Radius::Pixels(4.)))
+        .finish();
+
+        Some(
+            Flex::column()
+                .with_cross_axis_alignment(CrossAxisAlignment::Start)
+                .with_child(
+                    Container::new(header)
+                        .with_margin_bottom(SECTION_HEADER_GAP)
+                        .finish(),
+                )
+                .with_child(status_badge)
+                .finish(),
+        )
+    }
+
+    fn render_harness_section(&self, appearance: &Appearance) -> Option<Box<dyn Element>> {
+        if !FeatureFlag::AgentHarness.is_enabled() {
+            return None;
+        }
+        let harness = self.data.harness?;
+        let theme = appearance.theme();
+        let ui_font_size = appearance.ui_font_size();
+
+        let label_text = Text::new(
+            crate::t!("ai-conversation-details-harness"),
+            appearance.ui_font_family(),
+            ui_font_size,
+        )
+        .with_color(internal_colors::text_sub(theme, theme.surface_1()))
+        .finish();
+
+        let icon_tint = harness_display::brand_color(harness)
+            .map(Into::into)
+            .unwrap_or_else(|| theme.foreground());
+
+        let icon = ConstrainedBox::new(
+            harness_display::icon_for(harness)
+                .to_warpui_icon(icon_tint)
+                .finish(),
+        )
+        .with_width(16.)
+        .with_height(16.)
+        .finish();
+
+        let name = Text::new(
+            harness_display::display_name(harness).to_string(),
+            appearance.ui_font_family(),
+            ui_font_size,
+        )
+        .with_color(theme.foreground().into())
+        .with_selectable(true)
+        .finish();
+
+        let value_row = Flex::row()
+            .with_cross_axis_alignment(CrossAxisAlignment::Center)
+            .with_child(Container::new(icon).with_margin_right(4.).finish())
+            .with_child(name)
+            .finish();
+
+        Some(
+            Flex::column()
+                .with_cross_axis_alignment(CrossAxisAlignment::Start)
+                .with_child(
+                    Container::new(label_text)
+                        .with_margin_bottom(LABEL_VALUE_GAP)
+                        .finish(),
+                )
+                .with_child(value_row)
+                .finish(),
+        )
+    }
+
+    /// Renders the primary skill that this conversation ran.
+    fn render_skill_section(&self, appearance: &Appearance) -> Option<Box<dyn Element>> {
+        let skill_spec = self.data.skill_spec.as_ref()?;
+        let skill_name = skill_spec.skill_name();
+        let theme = appearance.theme();
+        let ui_font_size = appearance.ui_font_size();
+        let sub_color = internal_colors::text_sub(theme, theme.surface_1());
+
+        let icon = ConstrainedBox::new(Icon::Warp.to_warpui_icon(theme.foreground()).finish())
+            .with_width(20.)
+            .with_height(20.)
+            .finish();
+
+        let skill_name_text = Text::new(
+            format!("/{skill_name}"),
+            appearance.ui_font_family(),
+            ui_font_size,
+        )
+        .with_color(sub_color)
+        .with_selectable(true)
+        .finish();
+
+        let separator = || {
+            Container::new(
+                Text::new("•".to_string(), appearance.ui_font_family(), ui_font_size)
+                    .with_color(sub_color)
+                    .finish(),
+            )
+            .with_margin_left(4.)
+            .with_margin_right(4.)
+            .finish()
+        };
+
+        let mut row = Flex::row()
+            .with_cross_axis_alignment(CrossAxisAlignment::Center)
+            .with_child(Container::new(icon).with_margin_right(4.).finish())
+            .with_child(Shrinkable::new(1., skill_name_text).finish());
+
+        // Add GitHub source link if we have enough info to construct it.
+        if let (Some(org), Some(repo)) = (&skill_spec.org, &skill_spec.repo)
+            && skill_spec.is_full_path()
+        {
+            let github_url = format!(
+                "https://github.com/{}/{}/blob/-/{}",
+                org, repo, skill_spec.skill_identifier
+            );
+            let source_link = appearance
+                .ui_builder()
+                .link(
+                    crate::t!("ai-conversation-details-open-in-github"),
+                    Some(github_url),
+                    None,
+                    self.mouse_states.skill_source_link.clone(),
+                )
+                .build()
+                .finish();
+            row.add_child(separator());
+            row.add_child(Shrinkable::new(1., source_link).finish());
+        }
+
+        Some(row.finish())
+    }
+
+    fn render_source_section(&self, appearance: &Appearance) -> Option<Box<dyn Element>> {
+        let source_prompt = self.data.source_prompt.as_ref()?;
+        let trimmed = source_prompt.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        Some(self.render_simple_field(
+            &crate::t!("ai-conversation-details-initial-query"),
+            trimmed,
+            appearance,
+        ))
+    }
+
+    fn render_artifacts_section(&self, appearance: &Appearance) -> Option<Box<dyn Element>> {
+        if self.data.artifacts.is_empty() {
+            return None;
+        }
+        let theme = appearance.theme();
+        let ui_font_size = appearance.ui_font_size();
+
+        let label_text = Text::new(
+            crate::t!("ai-conversation-details-artifacts"),
+            appearance.ui_font_family(),
+            ui_font_size,
+        )
+        .with_color(internal_colors::text_sub(theme, theme.surface_1()))
+        .finish();
+
+        Some(
+            Flex::column()
+                .with_cross_axis_alignment(CrossAxisAlignment::Start)
+                .with_child(
+                    Container::new(label_text)
+                        .with_margin_bottom(SECTION_HEADER_GAP)
+                        .finish(),
+                )
+                .with_child(ChildView::new(&self.artifact_buttons_row).finish())
+                .finish(),
+        )
+    }
+
+    // Render a simple field with a button to copy the field's contents.
+    fn render_field_with_copy(
+        &self,
+        label: &str,
+        value: &str,
+        action: ConversationDetailsPanelAction,
+        copy_button_kind: CopyButtonKind,
+        appearance: &Appearance,
+        app: &AppContext,
+    ) -> Box<dyn Element> {
+        let theme = appearance.theme();
+        let ui_font_size = appearance.ui_font_size();
+
+        let label_text = Text::new(label.to_string(), appearance.ui_font_family(), ui_font_size)
+            .with_color(internal_colors::text_sub(theme, theme.surface_1()))
+            .finish();
+
+        let value_field = render_copyable_text_field(
+            CopyableTextFieldConfig::new(value.to_string())
+                .with_font_size(ui_font_size)
+                .with_text_color(theme.foreground().into())
+                .with_icon_size(16.)
+                .with_mouse_state(self.mouse_state_for_copy_button(copy_button_kind))
+                .with_last_copied_at(self.copy_feedback_times.get(&copy_button_kind)),
+            move |ctx| {
+                ctx.dispatch_typed_action(action.clone());
+            },
+            app,
+        );
+
+        Flex::column()
+            .with_cross_axis_alignment(CrossAxisAlignment::Start)
+            .with_child(
+                Container::new(label_text)
+                    .with_margin_bottom(LABEL_VALUE_GAP)
+                    .finish(),
+            )
+            .with_child(value_field)
+            .finish()
+    }
+
+    fn render_simple_field(
+        &self,
+        label: &str,
+        value: &str,
+        appearance: &Appearance,
+    ) -> Box<dyn Element> {
+        let theme = appearance.theme();
+        let ui_font_size = appearance.ui_font_size();
+
+        let label_text = Text::new(label.to_string(), appearance.ui_font_family(), ui_font_size)
+            .with_color(internal_colors::text_sub(theme, theme.surface_1()))
+            .finish();
+
+        let value_text = Text::new(value.to_string(), appearance.ui_font_family(), ui_font_size)
+            .with_color(theme.foreground().into())
+            .with_selectable(true)
+            .finish();
+
+        Flex::column()
+            .with_cross_axis_alignment(CrossAxisAlignment::Start)
+            .with_child(
+                Container::new(label_text)
+                    .with_margin_bottom(LABEL_VALUE_GAP)
+                    .finish(),
+            )
+            .with_child(value_text)
+            .finish()
+    }
+
+    /// Renders the credits section with a breakdown of inference and compute costs.
+    fn render_credits_with_split(
+        &self,
+        inference: f32,
+        compute: f32,
+        appearance: &Appearance,
+    ) -> Box<dyn Element> {
+        let theme = appearance.theme();
+
+        let label_text = Text::new(
+            crate::t!("ai-conversation-details-credits-used"),
+            appearance.ui_font_family(),
+            appearance.ui_font_size(),
+        )
+        .with_color(internal_colors::text_sub(theme, theme.surface_1()))
+        .finish();
+
+        let mut column = Flex::column().with_cross_axis_alignment(CrossAxisAlignment::Start);
+        column.add_child(
+            Container::new(label_text)
+                .with_margin_bottom(LABEL_VALUE_GAP)
+                .finish(),
+        );
+
+        let inference_row = self.render_cost_sub_row(
+            &crate::t!("ai-conversation-details-inference"),
+            inference,
+            &crate::t!("ai-conversation-details-inference-tooltip"),
+            self.mouse_states.inference_info_tooltip.clone(),
+            appearance,
+        );
+        column.add_child(
+            Container::new(inference_row)
+                .with_margin_bottom(LABEL_VALUE_GAP)
+                .finish(),
+        );
+
+        let compute_row = self.render_cost_sub_row(
+            &crate::t!("ai-conversation-details-compute"),
+            compute,
+            &crate::t!("ai-conversation-details-compute-tooltip"),
+            self.mouse_states.compute_info_tooltip.clone(),
+            appearance,
+        );
+        column.add_child(compute_row);
+
+        column.finish()
+    }
+
+    fn render_cost_sub_row(
+        &self,
+        label: &str,
+        value: f32,
+        tooltip: &str,
+        tooltip_mouse_state: MouseStateHandle,
+        appearance: &Appearance,
+    ) -> Box<dyn Element> {
+        let theme = appearance.theme();
+
+        let label_text = Text::new(
+            crate::t!(
+                "ai-conversation-details-cost-label",
+                label = label.to_string()
+            ),
+            appearance.ui_font_family(),
+            appearance.ui_font_size(),
+        )
+        .with_color(internal_colors::text_sub(theme, theme.surface_1()))
+        .finish();
+
+        let value_text = Text::new(
+            format!("{value:.1}"),
+            appearance.ui_font_family(),
+            appearance.ui_font_size(),
+        )
+        .with_color(theme.foreground().into())
+        .with_selectable(true)
+        .finish();
+
+        let info_icon = appearance
+            .ui_builder()
+            .info_button_with_tooltip(
+                appearance.ui_font_size() * 0.85,
+                tooltip,
+                tooltip_mouse_state,
+            )
+            .finish();
+
+        Flex::row()
+            .with_cross_axis_alignment(CrossAxisAlignment::Center)
+            .with_child(label_text)
+            .with_child(value_text)
+            .with_child(Container::new(info_icon).with_margin_left(4.).finish())
+            .finish()
+    }
+
+    /// Returns the mouse state handle for the given copy button kind.
+    fn mouse_state_for_copy_button(&self, kind: CopyButtonKind) -> MouseStateHandle {
+        match kind {
+            CopyButtonKind::Directory => self.mouse_states.copy_directory.clone(),
+            CopyButtonKind::ConversationId => self.mouse_states.copy_conversation_id.clone(),
+            CopyButtonKind::RunId => self.mouse_states.copy_run_id.clone(),
+            CopyButtonKind::Error => self.mouse_states.copy_error.clone(),
+        }
+    }
+
+    /// Records a copy action and schedules re-render to clear checkmark.
+    fn record_copy(&mut self, kind: CopyButtonKind, ctx: &mut ViewContext<Self>) {
+        self.copy_feedback_times.insert(kind, Instant::now());
+        let duration = COPY_FEEDBACK_DURATION;
+        ctx.spawn(
+            async move {
+                warpui::r#async::Timer::after(duration).await;
+            },
+            |me, _, ctx| {
+                ctx.notify();
+                me.copy_feedback_times
+                    .retain(|_, time| time.elapsed() < COPY_FEEDBACK_DURATION);
+            },
+        );
+        ctx.notify();
+    }
+}
+
+impl View for ConversationDetailsPanel {
+    fn ui_name() -> &'static str {
+        "ConversationDetailsPanel"
+    }
+
+    fn render(&self, app: &AppContext) -> Box<dyn Element> {
+        let appearance = Appearance::handle(app).as_ref(app);
+        let theme = appearance.theme();
+
+        let mut content = Flex::column()
+            .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
+            .with_main_axis_size(MainAxisSize::Min);
+
+        // Header row with optional action buttons and close button
+        let close_button = icon_button(
+            appearance,
+            Icon::X,
+            false,
+            self.mouse_states.close_button.clone(),
+        )
+        .build()
+        .on_click(|ctx, _, _| {
+            ctx.dispatch_typed_action(ConversationDetailsPanelAction::Close);
+        })
+        .with_cursor(Cursor::PointingHand)
+        .finish();
+
+        let mut header_row = Flex::row()
+            .with_main_axis_size(MainAxisSize::Max)
+            .with_main_axis_alignment(MainAxisAlignment::End)
+            .with_cross_axis_alignment(CrossAxisAlignment::Center);
+        // Add continue locally button (left-aligned) and action icon buttons (right-aligned).
+        let has_action_buttons = !self.action_buttons.as_ref(app).is_empty();
+
+        #[cfg(not(target_family = "wasm"))]
+        let has_continue_locally = self.continue_locally_conversation_id(app).is_some();
+        #[cfg(target_family = "wasm")]
+        let has_continue_locally = false;
+        #[cfg(not(target_family = "wasm"))]
+        if has_continue_locally {
+            let buttons_wrap = Wrap::row()
+                .with_spacing(8.)
+                .with_run_spacing(8.)
+                .with_child(ChildView::new(&self.continue_locally_button).finish())
+                .finish();
+
+            header_row.add_child(
+                Expanded::new(
+                    1.,
+                    Container::new(buttons_wrap).with_margin_right(8.).finish(),
+                )
+                .finish(),
+            );
+        }
+
+        if has_action_buttons {
+            header_row.add_child(ChildView::new(&self.action_buttons).finish());
+            // Vertical divider between action buttons and close button
+            header_row.add_child(
+                Container::new(
+                    ConstrainedBox::new(
+                        Container::new(Empty::new().finish())
+                            .with_border(Border::left(1.).with_border_fill(theme.outline()))
+                            .finish(),
+                    )
+                    .with_height(16.)
+                    .finish(),
+                )
+                .with_margin_left(8.)
+                .with_margin_right(4.)
+                .finish(),
+            );
+        }
+
+        header_row.add_child(close_button);
+        content.add_child(
+            Container::new(header_row.finish())
+                .with_margin_bottom(HEADER_SPACING)
+                .finish(),
+        );
+
+        // Title
+        let ui_font_size = appearance.ui_font_size();
+        let title_font_size = ui_font_size + 2.;
+        let skill_section = self.render_skill_section(appearance);
+        let title_margin = if skill_section.is_some() {
+            LABEL_VALUE_GAP
+        } else {
+            HEADER_SPACING
+        };
+        let title = Text::new(
+            self.data.title.clone(),
+            appearance.ui_font_family(),
+            title_font_size,
+        )
+        .with_color(theme.foreground().into())
+        .with_style(Properties::default().weight(Weight::Semibold))
+        .finish();
+        content.add_child(
+            Container::new(title)
+                .with_margin_bottom(title_margin)
+                .finish(),
+        );
+
+        // Skill section
+        if let Some(skill_section) = skill_section {
+            content.add_child(
+                Container::new(skill_section)
+                    .with_margin_bottom(HEADER_SPACING)
+                    .finish(),
+            );
+        }
+
+        // Creator section
+        if let Some(creator_section) = self.render_creator_section(appearance) {
+            content.add_child(
+                Container::new(creator_section)
+                    .with_margin_bottom(FIELD_SPACING)
+                    .finish(),
+            );
+        }
+
+        // Divider
+        content.add_child(
+            Container::new(
+                Container::new(Empty::new().finish())
+                    .with_border(
+                        Border::top(1.).with_border_fill(internal_colors::neutral_2(theme)),
+                    )
+                    .finish(),
+            )
+            .with_margin_bottom(FIELD_SPACING)
+            .finish(),
+        );
+
+        // Status section
+        if let Some(status_section) = self.render_status_section(appearance) {
+            content.add_child(
+                Container::new(status_section)
+                    .with_margin_bottom(FIELD_SPACING)
+                    .finish(),
+            );
+        }
+
+        if let Some(harness_section) = self.render_harness_section(appearance) {
+            content.add_child(
+                Container::new(harness_section)
+                    .with_margin_bottom(FIELD_SPACING)
+                    .finish(),
+            );
+        }
+
+        if let Some(artifacts_section) = self.render_artifacts_section(appearance) {
+            content.add_child(
+                Container::new(artifacts_section)
+                    .with_margin_bottom(FIELD_SPACING)
+                    .finish(),
+            );
+        }
+
+        // Mode-specific fields
+        match &self.data.mode {
+            PanelMode::Conversation {
+                directory,
+                server_conversation_id: conversation_id,
+                ai_conversation_id: _,
+                status: _,
+            } => {
+                if let Some(directory) = directory {
+                    content.add_child(
+                        Container::new(self.render_field_with_copy(
+                            &crate::t!("ai-conversation-details-directory"),
+                            directory,
+                            ConversationDetailsPanelAction::CopyDirectory,
+                            CopyButtonKind::Directory,
+                            appearance,
+                            app,
+                        ))
+                        .with_margin_bottom(FIELD_SPACING)
+                        .finish(),
+                    );
+                }
+
+                if let Some(id) = conversation_id {
+                    content.add_child(
+                        Container::new(self.render_field_with_copy(
+                            &crate::t!("ai-conversation-details-conversation-id"),
+                            id,
+                            ConversationDetailsPanelAction::CopyConversationId,
+                            CopyButtonKind::ConversationId,
+                            appearance,
+                            app,
+                        ))
+                        .with_margin_bottom(FIELD_SPACING)
+                        .finish(),
+                    );
+                }
+            }
+            PanelMode::Task {
+                directory, task_id, ..
+            } => {
+                if let Some(directory) = directory {
+                    content.add_child(
+                        Container::new(self.render_field_with_copy(
+                            &crate::t!("ai-conversation-details-directory"),
+                            directory,
+                            ConversationDetailsPanelAction::CopyDirectory,
+                            CopyButtonKind::Directory,
+                            appearance,
+                            app,
+                        ))
+                        .with_margin_bottom(FIELD_SPACING)
+                        .finish(),
+                    );
+                }
+                if let Some(task_id) = task_id {
+                    content.add_child(
+                        Container::new(self.render_field_with_copy(
+                            &crate::t!("ai-conversation-details-run-id"),
+                            &task_id.to_string(),
+                            ConversationDetailsPanelAction::CopyRunId,
+                            CopyButtonKind::RunId,
+                            appearance,
+                            app,
+                        ))
+                        .with_margin_bottom(FIELD_SPACING)
+                        .finish(),
+                    );
+                }
+            }
+        }
+
+        if !UserWorkspaces::as_ref(app).is_byo_api_key_enabled() {
+            match &self.data.credits {
+                Some(CreditsInfo::AmbientConversation { inference, compute }) => {
+                    content.add_child(
+                        Container::new(
+                            self.render_credits_with_split(*inference, *compute, appearance),
+                        )
+                        .with_margin_bottom(FIELD_SPACING)
+                        .finish(),
+                    );
+                }
+                Some(CreditsInfo::LocalConversation(credits)) => {
+                    let formatted = format!("{credits:.1}");
+                    content.add_child(
+                        Container::new(self.render_simple_field(
+                            &crate::t!("ai-conversation-details-credits-used"),
+                            &formatted,
+                            appearance,
+                        ))
+                        .with_margin_bottom(FIELD_SPACING)
+                        .finish(),
+                    );
+                }
+                None => {}
+            }
+        }
+
+        if let Some(duration) = self.data.run_time {
+            let formatted = human_readable_precise_duration(duration);
+            content.add_child(
+                Container::new(self.render_simple_field(
+                    &crate::t!("ai-conversation-details-run-time"),
+                    &formatted,
+                    appearance,
+                ))
+                .with_margin_bottom(FIELD_SPACING)
+                .finish(),
+            );
+        }
+
+        if let Some(created_at) = self.data.created_at {
+            let date_format = crate::t!("ai-conversation-details-created-on-format");
+            let formatted = created_at.format(&date_format).to_string();
+            content.add_child(
+                Container::new(self.render_simple_field(
+                    &crate::t!("ai-conversation-details-created-on"),
+                    &formatted,
+                    appearance,
+                ))
+                .with_margin_bottom(FIELD_SPACING)
+                .finish(),
+            );
+        }
+
+        // Task-only fields
+        if let PanelMode::Task { .. } = &self.data.mode
+            && let Some(error_field) = self.render_error_field(appearance, app)
+        {
+            content.add_child(
+                Container::new(error_field)
+                    .with_margin_bottom(FIELD_SPACING)
+                    .finish(),
+            );
+        }
+
+        if let Some(source_section) = self.render_source_section(appearance) {
+            content.add_child(
+                Container::new(source_section)
+                    .with_margin_bottom(FIELD_SPACING)
+                    .finish(),
+            );
+        }
+
+        let scrollable_content = NewScrollable::vertical(
+            SingleAxisConfig::Clipped {
+                handle: self.scroll_state.clone(),
+                child: Container::new(content.finish())
+                    .with_uniform_padding(12.)
+                    .finish(),
+            },
+            theme.nonactive_ui_detail().into(),
+            theme.active_ui_detail().into(),
+            warpui::elements::Fill::None,
+        )
+        .finish();
+
+        let selected_text = self.selected_text.clone();
+        let scrollable_content = SelectableArea::new(
+            self.selection_handle.clone(),
+            move |selection_args, _, _| {
+                *selected_text.write() = selection_args.selection.filter(|s| !s.is_empty());
+            },
+            scrollable_content,
+        )
+        .on_selection_updated(|ctx, _| {
+            ctx.dispatch_typed_action(ConversationDetailsPanelAction::Focus);
+        })
+        .finish();
+
+        let panel_content = Flex::column()
+            .with_child(
+                Expanded::new(
+                    1.,
+                    Container::new(scrollable_content)
+                        .with_border(
+                            Border::left(1.).with_border_fill(internal_colors::neutral_2(theme)),
+                        )
+                        .finish(),
+                )
+                .finish(),
+            )
+            .finish();
+
+        // On mobile, add background and skip Resizable
+        #[cfg(target_family = "wasm")]
+        if warpui::platform::wasm::is_mobile_device() {
+            return Container::new(panel_content)
+                .with_background(theme.surface_1())
+                .finish();
+        }
+
+        Resizable::new(self.resizable_state_handle.clone(), panel_content)
+            .with_dragbar_side(DragBarSide::Left)
+            .with_bounds_callback(Box::new(|_| (200.0, 800.0)))
+            .on_resize(|ctx, _| ctx.notify())
+            .finish()
+    }
+}
+
+impl Entity for ConversationDetailsPanel {
+    type Event = ConversationDetailsPanelEvent;
+}
+
+impl TypedActionView for ConversationDetailsPanel {
+    type Action = ConversationDetailsPanelAction;
+
+    fn handle_action(&mut self, action: &Self::Action, ctx: &mut ViewContext<Self>) {
+        match action {
+            ConversationDetailsPanelAction::Close => {
+                ctx.emit(ConversationDetailsPanelEvent::Close);
+            }
+            ConversationDetailsPanelAction::CopyDirectory => match &self.data.mode {
+                PanelMode::Conversation {
+                    directory: Some(directory),
+                    ..
+                }
+                | PanelMode::Task {
+                    directory: Some(directory),
+                    ..
+                } => {
+                    ctx.clipboard()
+                        .write(ClipboardContent::plain_text(directory.clone()));
+                    self.record_copy(CopyButtonKind::Directory, ctx);
+                }
+                _ => {}
+            },
+            ConversationDetailsPanelAction::CopyConversationId => {
+                if let PanelMode::Conversation {
+                    server_conversation_id: Some(id),
+                    ..
+                } = &self.data.mode
+                {
+                    ctx.clipboard()
+                        .write(ClipboardContent::plain_text(id.clone()));
+                    self.record_copy(CopyButtonKind::ConversationId, ctx);
+                }
+            }
+            ConversationDetailsPanelAction::CopyRunId => {
+                if let PanelMode::Task {
+                    task_id: Some(task_id),
+                    ..
+                } = &self.data.mode
+                {
+                    ctx.clipboard()
+                        .write(ClipboardContent::plain_text(task_id.to_string()));
+                    self.record_copy(CopyButtonKind::RunId, ctx);
+                }
+            }
+            ConversationDetailsPanelAction::CopyError => {
+                if let PanelMode::Task {
+                    error_message: Some(error),
+                    ..
+                } = &self.data.mode
+                {
+                    ctx.clipboard()
+                        .write(ClipboardContent::plain_text(error.clone()));
+                    self.record_copy(CopyButtonKind::Error, ctx);
+                }
+            }
+            ConversationDetailsPanelAction::Focus => {
+                ctx.focus_self();
+            }
+            ConversationDetailsPanelAction::CopySelectedText => {
+                if let Some(text) = self.selected_text.read().clone().filter(|t| !t.is_empty()) {
+                    ctx.clipboard().write(ClipboardContent::plain_text(text));
+                }
+            }
+            #[cfg(not(target_family = "wasm"))]
+            ConversationDetailsPanelAction::ContinueLocally => {
+                if let Some(conversation_id) = self.continue_locally_conversation_id(ctx) {
+                    ctx.dispatch_typed_action(&WorkspaceAction::ContinueConversationLocally {
+                        conversation_id,
+                    });
+                }
+            }
+        }
+    }
+}
+#[cfg(test)]
+#[path = "conversation_details_panel_tests.rs"]
+mod tests;

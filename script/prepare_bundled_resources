@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+# SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+# SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+# SPDX-License-Identifier: AGPL-3.0-only
+# Modified by Tianyu (Sky) Lu in 2026: added the bundled plugins build and the models.dev catalog license to the bundled resources, and dropped Windows handling; renamed the Warp and Zap names to ZapNG.
+
 #
 # Prepares bundled resources for distribution.
 #
@@ -41,6 +47,13 @@
 #   SKIP_SETTINGS_SCHEMA: Set to "1" to skip generating the JSON settings
 #                         schema. By default the schema is always generated
 #                         so that production bundles never accidentally omit it.
+#   SETTINGS_SCHEMA_EXECUTABLE: Path to a runnable compiled ZapNG executable.
+#                               The script invokes its dump-settings-schema
+#                               subcommand to generate the schema. Takes
+#                               precedence over the cargo-run fallback.
+#   SETTINGS_SCHEMA_SOURCE: Path to an existing settings schema to copy.
+#                           Use this when the compiled executable cannot run
+#                           on the current host.
 
 set -e
 
@@ -73,6 +86,7 @@ if [ -d "$RESOURCES_SRC/bundled" ]; then
   echo "Copying bundled resources to $DEST_DIR/bundled"
   rm -rf "$DEST_DIR/bundled"
   cp -R "$RESOURCES_SRC/bundled" "$DEST_DIR/bundled"
+  "$SCRIPT_DIR/build_plugins" "$DEST_DIR/bundled/plugins"
 else
   echo "Warning: No bundled directory found at $RESOURCES_SRC/bundled" >&2
 fi
@@ -105,6 +119,13 @@ fi
 # When adding a new third-party component to the bundle, add its license file
 # to the repo alongside the component and add an entry here.
 ADDITIONAL_LICENSES=(
+    "Warp|AGPL-3.0-only|LICENSES/Warp-AGPL-3.0-only.txt"
+    "Warp UI framework|MIT|LICENSES/Warp-MIT.txt"
+    "Reachability|BSD-2-Clause|LICENSES/Reachability-BSD-2-Clause.txt"
+    "tree-sitter-ruby|MIT|LICENSES/tree-sitter-ruby-MIT.txt"
+    "Windows Terminal|MIT|LICENSES/WindowsTerminal-MIT.txt"
+    "Alacritty (alacritty_terminal)|Apache-2.0|LICENSES/Alacritty-Apache-2.0.txt"
+    "skill-creator Skill|Apache-2.0|resources/bundled/skills/create-skill/LICENSE.txt"
     "Hack Font|MIT|app/assets/bundled/fonts/hack/LICENSE.md"
     "Roboto Font|SIL Open Font License|app/assets/bundled/fonts/roboto/LICENSE.txt"
     "bash-preexec|MIT|app/assets/bundled/bootstrap/bash-preexec-LICENSE.md"
@@ -143,29 +164,50 @@ fi
 # Generate settings JSON schema unless explicitly skipped.
 if [ "${SKIP_SETTINGS_SCHEMA:-}" != "1" ]; then
   SCHEMA_OUTPUT="$DEST_DIR/settings_schema.json"
-  echo "Generating settings schema at $SCHEMA_OUTPUT"
+  if [ -n "${SETTINGS_SCHEMA_EXECUTABLE:-}" ] && [ -n "${SETTINGS_SCHEMA_SOURCE:-}" ]; then
+    echo "Error: SETTINGS_SCHEMA_EXECUTABLE and SETTINGS_SCHEMA_SOURCE are mutually exclusive." >&2
+    exit 1
+  elif [ -n "${SETTINGS_SCHEMA_EXECUTABLE:-}" ]; then
+    if [ ! -x "$SETTINGS_SCHEMA_EXECUTABLE" ]; then
+      echo "Error: Settings schema executable is not runnable: $SETTINGS_SCHEMA_EXECUTABLE" >&2
+      exit 1
+    fi
+    echo "Generating settings schema at $SCHEMA_OUTPUT"
+    "$SETTINGS_SCHEMA_EXECUTABLE" dump-settings-schema "$SCHEMA_OUTPUT"
+  elif [ -n "${SETTINGS_SCHEMA_SOURCE:-}" ]; then
+    if [ ! -f "$SETTINGS_SCHEMA_SOURCE" ]; then
+      echo "Error: Settings schema source does not exist: $SETTINGS_SCHEMA_SOURCE" >&2
+      exit 1
+    fi
+    echo "Copying settings schema to $SCHEMA_OUTPUT"
+    cp "$SETTINGS_SCHEMA_SOURCE" "$SCHEMA_OUTPUT"
+  else
+    echo "Generating settings schema at $SCHEMA_OUTPUT"
 
-  # Pass the same package, profile, features, and target as the main build
-  # so that cargo can reuse compilation artifacts (rather than recompiling
-  # any dependencies whose enabled features differ).  Also ensures that
-  # feature-gated settings are included in the generated schema.
-  SCHEMA_CMD=(cargo run --manifest-path "$REPO_ROOT/Cargo.toml" -p warp)
-  if [ -n "$CARGO_PROFILE" ]; then
-    SCHEMA_CMD+=(--profile "$CARGO_PROFILE")
-  fi
-  if [ -n "$CARGO_FEATURES" ]; then
-    SCHEMA_CMD+=(--features "$CARGO_FEATURES")
-  fi
-  if [ -n "$CARGO_TARGET" ]; then
-    SCHEMA_CMD+=(--target "$CARGO_TARGET")
-  fi
-  SCHEMA_CMD+=(--bin generate_settings_schema --)
-  if [ -n "$CHANNEL" ]; then
-    SCHEMA_CMD+=(--channel "$CHANNEL")
-  fi
-  SCHEMA_CMD+=("$SCHEMA_OUTPUT")
+    # Pass the same package, profile, features, and target as the main build
+    # so that cargo can reuse compilation artifacts (rather than recompiling
+    # any dependencies whose enabled features differ). Also ensures that
+    # feature-gated settings are included in the generated schema.
+    SCHEMA_CMD=(cargo run --manifest-path "$REPO_ROOT/Cargo.toml" -p zap-ng)
+    if [ -n "$CARGO_PROFILE" ]; then
+      SCHEMA_CMD+=(--profile "$CARGO_PROFILE")
+    fi
+    if [ -n "$CARGO_FEATURES" ]; then
+      SCHEMA_CMD+=(--features "$CARGO_FEATURES")
+    fi
+    if [ -n "$CARGO_TARGET" ]; then
+      SCHEMA_CMD+=(--target "$CARGO_TARGET")
+    fi
+    SCHEMA_CMD+=(--bin zap-ng -- dump-settings-schema)
+    SCHEMA_CMD+=("$SCHEMA_OUTPUT")
 
-  "${SCHEMA_CMD[@]}"
+    "${SCHEMA_CMD[@]}"
+  fi
+
+  if [ ! -s "$SCHEMA_OUTPUT" ]; then
+    echo "Error: Settings schema was not written to $SCHEMA_OUTPUT" >&2
+    exit 1
+  fi
 fi
 
 echo "Successfully prepared bundled resources in $DEST_DIR"

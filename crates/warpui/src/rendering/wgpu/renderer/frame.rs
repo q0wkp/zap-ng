@@ -1,12 +1,16 @@
-use crate::rendering::wgpu::renderer::{glyph, image, rect, WGPUContext};
-
-use crate::rendering::wgpu::Resources;
-use crate::scene::Layer;
-use crate::Scene;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_geometry::rect::RectF;
 use pathfinder_geometry::vector::Vector2F;
 use wgpu::{CommandEncoder, RenderPass, SurfaceTexture};
+
+use crate::Scene;
+use crate::rendering::wgpu::Resources;
+use crate::rendering::wgpu::renderer::{WGPUContext, glyph, image, rect};
+use crate::scene::Layer;
 
 #[derive(Default)]
 struct PerFrameState {

@@ -1,18 +1,18 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::any::Any;
 
 use pathfinder_color::ColorU;
-use pathfinder_geometry::{
-    rect::RectF,
-    vector::{vec2f, Vector2F},
+use pathfinder_geometry::rect::RectF;
+use pathfinder_geometry::vector::{Vector2F, vec2f};
+use warpui::elements::{
+    AcceptedByDropTarget, Align, ConstrainedBox, Container, DragAxis, Draggable, DraggableState,
+    DropTarget, DropTargetData, ParentElement, Rect, Stack,
 };
-use warpui::elements::{AcceptedByDropTarget, DropTarget, DropTargetData};
-use warpui::{
-    elements::{
-        Align, ConstrainedBox, Container, DragAxis, Draggable, DraggableState, ParentElement, Rect,
-        Stack,
-    },
-    AppContext, Element, Entity, TypedActionView, View,
-};
+use warpui::{AppContext, Element, Entity, TypedActionView, View};
 
 #[derive(Default)]
 pub struct RootView {

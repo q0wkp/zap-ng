@@ -1,28 +1,34 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::color::ContrastingColor;
+use warp_core::ui::color::contrast::MinimumAllowedContrast;
+use warp_core::ui::theme::color::internal_colors;
+use warp_features::FeatureFlag;
+use warpui::elements::{
+    Border, Clipped, ConstrainedBox, Container, DispatchEventResult, DropTarget, Element,
+    EventHandler, Flex, Hoverable, ParentElement, SavePosition, Stack,
+};
+use warpui::presenter::ChildView;
+use warpui::{AppContext, SingletonEntity as _, ViewContext};
+
+use super::common::{
+    add_input_suggestions_overlays, wrap_input_with_terminal_padding_and_focus_handler,
+};
 use super::{
-    common::{add_input_suggestions_overlays, wrap_input_with_terminal_padding_and_focus_handler},
-    Input, InputAction, InputDropTargetData, CLI_AGENT_RICH_INPUT_EDITOR_BOTTOM_PADDING,
-    CLI_AGENT_RICH_INPUT_EDITOR_MAX_HEIGHT, CLI_AGENT_RICH_INPUT_EDITOR_TOP_PADDING,
+    CLI_AGENT_RICH_INPUT_EDITOR_BOTTOM_PADDING, CLI_AGENT_RICH_INPUT_EDITOR_MAX_HEIGHT,
+    CLI_AGENT_RICH_INPUT_EDITOR_TOP_PADDING, Input, InputAction, InputDropTargetData,
     TERMINAL_VIEW_PADDING_LEFT,
 };
-use crate::{
-    appearance::Appearance,
-    context_chips::spacing,
-    editor::TextColors,
-    features::FeatureFlag,
-    terminal::{cli_agent_sessions::CLIAgentSessionsModel, view::TerminalAction},
-};
-use warp_core::ui::{
-    color::{contrast::MinimumAllowedContrast, ContrastingColor},
-    theme::color::internal_colors,
-};
-use warpui::{
-    elements::{
-        Border, Clipped, ConstrainedBox, Container, DispatchEventResult, DropTarget, Element,
-        EventHandler, Flex, Hoverable, ParentElement, SavePosition, Stack,
-    },
-    presenter::ChildView,
-    AppContext, SingletonEntity as _, ViewContext,
-};
+use crate::context_chips::spacing;
+use crate::editor::{EnterAction, EnterSettings, TextColors};
+use crate::terminal::cli_agent_sessions::CLIAgentSessionsModel;
+use crate::terminal::should_right_click_paste;
+use crate::terminal::view::TerminalAction;
 
 impl Input {
     /// Renders the CLI rich input (editor + CLI agent footer).
@@ -45,7 +51,11 @@ impl Input {
         let input_editor_save_position_id = self.editor_save_position_id();
         let editor_element = SavePosition::new(
             EventHandler::new(input_box)
-                .on_right_mouse_down(move |ctx, _, position| {
+                .on_right_mouse_down(move |ctx, app, position, modifiers| {
+                    if should_right_click_paste(modifiers.shift, app) {
+                        ctx.dispatch_typed_action(TerminalAction::Paste);
+                        return DispatchEventResult::StopPropagation;
+                    }
                     let input_rect = ctx
                         .element_position_by_id(input_editor_save_position_id.clone())
                         .expect("input editor position id should be saved");
@@ -64,14 +74,14 @@ impl Input {
 
         // Render attachment chips (e.g. pasted screenshots) above the editor,
         // matching the pattern used by the agent view input in agent.rs.
-        if FeatureFlag::ImageAsContext.is_enabled() {
-            if let Some(images) = self.render_attachment_chips(appearance) {
-                column.add_child(
-                    Container::new(images)
-                        .with_margin_top(spacing::UDI_CHIP_MARGIN)
-                        .finish(),
-                );
-            }
+        if FeatureFlag::ImageAsContext.is_enabled()
+            && let Some(images) = self.render_attachment_chips(appearance)
+        {
+            column.add_child(
+                Container::new(images)
+                    .with_margin_top(spacing::UDI_CHIP_MARGIN)
+                    .finish(),
+            );
         }
 
         column.add_child(editor_element);
@@ -103,10 +113,10 @@ impl Input {
         // the rich input background to the alt screen so it blends in.
         {
             let terminal_model = self.model.lock();
-            if terminal_model.is_alt_screen_active() {
-                if let Some(bg_color) = terminal_model.alt_screen().inferred_bg_color() {
-                    input_container = input_container.with_background(bg_color);
-                }
+            if terminal_model.is_alt_screen_active()
+                && let Some(bg_color) = terminal_model.alt_screen().inferred_bg_color()
+            {
+                input_container = input_container.with_background(bg_color);
             }
         }
 
@@ -148,7 +158,7 @@ impl Input {
 
     /// Keep the rich input editor's text colors legible when it's rendered on
     /// top of an alt-screen CLI agent's inferred background (e.g. OpenCode),
-    /// which does not respect the Zap theme. When no alt-screen-backed CLI
+    /// which does not respect the Warp theme. When no alt-screen-backed CLI
     /// agent rich input is active, restores the theme default text colors.
     ///
     /// This mirrors the contrast-adjustment pattern used for the use-agent
@@ -191,6 +201,43 @@ impl Input {
 
         self.editor.update(ctx, |editor, ctx| {
             editor.set_text_colors(text_colors, ctx);
+        });
+    }
+
+    /// Configures the editor's enter-key behaviour for the CLI agent rich input.
+    ///
+    /// When rich input is **open**, `enter` is always `Emit` so `input_enter`
+    /// runs first and handles inline-menu acceptance before any newline or
+    /// submit logic.  `ctrl_enter` is `Emit` only when the toggle is ON
+    /// (submit on Ctrl+Enter); when the toggle is OFF it is
+    /// `InsertNewLineIfMultiLine` to restore baseline newline insertion.
+    ///
+    /// When rich input is **closed**, `EnterSettings::default()` is restored.
+    pub(super) fn update_cli_agent_enter_settings(&mut self, ctx: &mut ViewContext<Self>) {
+        let rich_input_open =
+            CLIAgentSessionsModel::as_ref(ctx).is_input_open(self.terminal_view_id);
+
+        let settings = if rich_input_open {
+            let submit_on_ctrl_enter =
+                *crate::settings::AISettings::as_ref(ctx).submit_on_ctrl_enter;
+            EnterSettings {
+                // Always Emit so input_enter handles menus before submit/newline.
+                enter: EnterAction::Emit,
+                // Toggle ON  → Emit (submit path in input_ctrl_enter).
+                // Toggle OFF → InsertNewLineIfMultiLine (baseline newline).
+                ctrl_enter: if submit_on_ctrl_enter {
+                    EnterAction::Emit
+                } else {
+                    EnterAction::InsertNewLineIfMultiLine
+                },
+                ..Default::default()
+            }
+        } else {
+            EnterSettings::default()
+        };
+
+        self.editor.update(ctx, |editor, _ctx| {
+            editor.set_enter_settings(settings);
         });
     }
 }

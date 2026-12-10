@@ -1,8 +1,15 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::borrow::Cow;
 
 use warpui::{App, AssetProvider, View, ViewHandle, WindowId};
 
 pub mod agent_mode;
+pub mod ai_document;
 pub mod assertions;
 pub mod block;
 pub mod block_filtering;
@@ -14,6 +21,7 @@ pub mod command_search;
 pub mod context_chips;
 pub mod find;
 pub mod goto_line;
+pub mod harness;
 pub mod input;
 pub mod keybindings;
 pub mod launch_configs;
@@ -23,11 +31,12 @@ pub mod pane_group;
 pub mod persistence;
 #[cfg(target_os = "macos")]
 pub mod preview_config_migration;
+pub mod remote_server;
 pub mod rules;
 pub mod secret_redaction;
 pub mod settings;
 pub mod sftp;
-pub mod ssh_manager;
+pub mod ssh_profiles;
 pub mod step;
 pub mod subshell;
 pub mod tab;
@@ -39,6 +48,7 @@ pub mod warp_drive;
 pub mod window;
 pub mod workflow;
 pub mod workspace;
+pub mod zh_cn_tour;
 
 pub fn view_of_type<T: View>(app: &App, window_id: WindowId, tab_index: usize) -> ViewHandle<T> {
     app.views_of_type(window_id)

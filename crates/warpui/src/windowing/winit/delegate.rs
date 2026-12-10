@@ -1,53 +1,50 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only code paths; ignored an empty URL in open_url_in_system; renamed the Warp and Zap names to ZapNG.
+
 #![allow(unused)]
 
 #[cfg(not(target_family = "wasm"))]
 mod global_hotkey;
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::mem::ManuallyDrop;
-use std::{
-    cell::RefCell,
-    collections::HashMap,
-    path::{Path, PathBuf},
-    sync::{Arc, OnceLock},
-    thread::{self, panicking},
-};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
+use std::thread::{self, panicking};
 
 use anyhow::Result;
 use geometry::rect::RectF;
 use itertools::Itertools;
 use parking_lot::Mutex;
 use serde::de::IntoDeserializer;
+use warp_errors::report_error;
 use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
-
-use crate::platform::MicrophoneAccessState;
-use crate::platform::{
-    file_picker::{
-        FilePickerCallback, FilePickerError, SaveFilePickerCallback, SaveFilePickerConfiguration,
-    },
-    Cursor, RequestNotificationPermissionsCallback, SendNotificationErrorCallback,
-};
-use crate::windowing::winit::app::CustomEvent::UpdateUIApp;
-use crate::windowing::WindowManager;
-use crate::Effect::Event;
-use crate::{
-    accessibility,
-    clipboard::{self, ClipboardContent, InMemoryClipboard},
-    geometry, keymap,
-    modals::{AlertDialog, ModalId},
-    notification, platform,
-    platform::file_picker::{FilePickerConfiguration, FileType},
-    windowing::{self, WindowCallbacks},
-    AppContext, ApplicationBundleInfo, Clipboard, DisplayId, DisplayIdx, WindowId,
-};
-use crate::{
-    notification::{NotificationSendError, RequestPermissionsOutcome},
-    platform::TerminationMode,
-};
-
-use super::{notifications, CustomEvent};
 
 #[cfg(not(target_family = "wasm"))]
 use self::global_hotkey::GlobalHotKeyHandler;
+use super::{CustomEvent, notifications};
+use crate::Effect::Event;
+use crate::clipboard::{self, ClipboardContent, InMemoryClipboard};
+use crate::modals::{AlertDialog, ModalId};
+use crate::notification::{NotificationSendError, RequestPermissionsOutcome};
+use crate::platform::file_picker::{
+    FilePickerCallback, FilePickerConfiguration, FilePickerError, FileType, SaveFilePickerCallback,
+    SaveFilePickerConfiguration,
+};
+use crate::platform::{
+    Cursor, MicrophoneAccessState, RequestNotificationPermissionsCallback,
+    SendNotificationErrorCallback, TerminationMode,
+};
+use crate::windowing::winit::app::CustomEvent::UpdateUIApp;
+use crate::windowing::{self, WindowCallbacks, WindowManager};
+use crate::{
+    AppContext, ApplicationBundleInfo, Clipboard, DisplayId, DisplayIdx, WindowId, accessibility,
+    geometry, keymap, notification, platform,
+};
 
 // No-op on WASM since the browser cannot provide this functionality.
 #[cfg(target_family = "wasm")]
@@ -63,12 +60,24 @@ impl GlobalHotKeyHandler {
 /// to determine if a given thread is the main thread or not.
 static MAIN_THREAD_ID: OnceLock<thread::ThreadId> = OnceLock::new();
 
-/// Open a URL using the platform's default handler.
+/// Open a URL using the platform's default handler. An empty URL is not passed on.
 pub fn open_url_in_system(url: &str) {
+    if url.trim().is_empty() {
+        log::warn!("Not opening an empty URL");
+        return;
+    }
+
     #[cfg(target_family = "wasm")]
     if let Some(window) = web_sys::window() {
-        // Try to open the URL in a new tab.
-        let _ = window.open_with_url_and_target(url, "_blank");
+        if let Some(safe_url) = crate::browser::safe_browser_open_url(url) {
+            let _ = window.open_with_url_and_target_and_features(
+                &safe_url,
+                "_blank",
+                "noopener,noreferrer",
+            );
+        } else {
+            log::warn!("Skipping browser URL open for invalid or unsafe URL");
+        }
     }
 
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -185,7 +194,8 @@ impl AppDelegate {
                 let global_hotkey_handler = match GlobalHotKeyHandler::new(event_loop_proxy.clone()) {
                     Ok(handler) => Some(handler),
                     Err(err) => {
-                        log::error!("Error creating global hotkey handler: {err:?}");
+                        report_error!(anyhow::Error::new(err)
+                            .context("Error creating global hotkey handler"));
                         None
                     }
                 };
@@ -211,7 +221,7 @@ impl AppDelegate {
                 match super::linux::LinuxClipboard::new() {
                     Ok(clipboard) => self.clipboard = Box::new(clipboard),
                     Err(err) => {
-                        log::error!("Error creating Linux clipboard: {err:?}");
+                        report_error!(anyhow::Error::new(err).context("Error creating Linux clipboard"));
                     }
                 }
             }
@@ -280,7 +290,11 @@ impl platform::Delegate for AppDelegate {
                     if let Some(path) = path.to_str() {
                         // Try to open the path via a file:// URL.
                         let url = format!("file://{path}");
-                        let _ = window.open_with_url(&url);
+                        let _ = window.open_with_url_and_target_and_features(
+                            &url,
+                            "_blank",
+                            "noopener,noreferrer",
+                        );
                     }
                 }
             }
@@ -406,7 +420,9 @@ impl platform::Delegate for AppDelegate {
                     }
 
                     let file_result = file_dialog.show_save_single_file().unwrap_or_else(|err| {
-                        log::error!("unable to show save file dialog: {err:?}");
+                        report_error!(
+                            anyhow::Error::new(err).context("unable to show save file dialog")
+                        );
                         None
                     });
 

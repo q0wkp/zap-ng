@@ -1,18 +1,22 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use cloud_objects::cloud_object::{GenericStringObjectFormat, JsonObjectType};
+use cloud_objects::drive::CloudObjectTypeAndId;
+use cloud_objects::ids::SyncId;
 use itertools::Itertools as _;
+use warpui::elements::ChildView;
 use warpui::{
-    elements::ChildView, Element as _, Entity, SingletonEntity as _, TypedActionView, View,
-    ViewAsRef, ViewContext, ViewHandle,
+    Element as _, Entity, SingletonEntity as _, TypedActionView, View, ViewAsRef, ViewContext,
+    ViewHandle,
 };
 
-use crate::{
-    cloud_object::{
-        model::persistence::{ObjectStoreEvent, ObjectStoreModel},
-        GenericStringObjectFormat, JsonObjectType, StoredObject as _,
-    },
-    drive::ObjectTypeAndId,
-    server::ids::SyncId,
-    view_components::{DropdownItem, FilterableDropdown, FilterableDropdownOrientation},
-};
+use crate::cloud_object::CloudObject as _;
+use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
+use crate::view_components::{DropdownItem, FilterableDropdown, FilterableDropdownOrientation};
 
 /// A reusable [`View`] for choosing environment variable collections.
 pub struct EnvVarSelector {
@@ -34,8 +38,8 @@ const DEFAULT_DROPDOWN_WIDTH: f32 = super::argument_editor::ALIAS_ARGUMENT_EDITO
 
 impl EnvVarSelector {
     pub fn new(ctx: &mut ViewContext<Self>) -> Self {
-        ctx.subscribe_to_model(&ObjectStoreModel::handle(ctx), |me, _, event, ctx| {
-            me.handle_object_store_event(event, ctx);
+        ctx.subscribe_to_model(&CloudModel::handle(ctx), |me, _, event, ctx| {
+            me.handle_cloud_model_event(event, ctx);
         });
 
         let dropdown = ctx.add_typed_action_view(|ctx| {
@@ -81,14 +85,14 @@ impl EnvVarSelector {
     }
 
     fn refresh_dropdown_items(&mut self, ctx: &mut ViewContext<Self>) {
-        let mut env_vars = ObjectStoreModel::as_ref(ctx)
+        let mut env_vars = CloudModel::as_ref(ctx)
             .get_all_active_env_var_collections()
             .map(|collection| (collection.display_name(), collection.sync_id()))
             .collect_vec();
         env_vars.sort_unstable_by(|a, b| a.0.cmp(&b.0));
 
         let remove_item = std::iter::once(DropdownItem::new(
-            "None",
+            crate::t!("common-none"),
             EnvVarSelectorAction::Select(None),
         ));
 
@@ -101,15 +105,15 @@ impl EnvVarSelector {
         ctx.emit(EnvVarSelectorEvent::Refreshed);
     }
 
-    fn handle_object_store_event(&mut self, event: &ObjectStoreEvent, ctx: &mut ViewContext<Self>) {
+    fn handle_cloud_model_event(&mut self, event: &CloudModelEvent, ctx: &mut ViewContext<Self>) {
         match event {
-            ObjectStoreEvent::ObjectUpdated { type_and_id, .. }
-            | ObjectStoreEvent::ObjectCreated { type_and_id }
-            | ObjectStoreEvent::ObjectUntrashed { type_and_id, .. }
-            | ObjectStoreEvent::ObjectTrashed { type_and_id, .. } => {
+            CloudModelEvent::ObjectUpdated { type_and_id, .. }
+            | CloudModelEvent::ObjectCreated { type_and_id }
+            | CloudModelEvent::ObjectUntrashed { type_and_id, .. }
+            | CloudModelEvent::ObjectTrashed { type_and_id, .. } => {
                 if matches!(
                     type_and_id,
-                    ObjectTypeAndId::GenericStringObject {
+                    CloudObjectTypeAndId::GenericStringObject {
                         object_type: GenericStringObjectFormat::Json(
                             JsonObjectType::EnvVarCollection
                         ),

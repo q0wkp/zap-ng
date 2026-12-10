@@ -1,14 +1,20 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only conditions from the debug dump; renamed the Warp and Zap names to ZapNG.
+
 //! This module contains the code path for the [`warp_cli::Command::DumpDebugInfo`] subcommand.
 //!
 //! This is intended to never be used by a vast majority of users. This is only intended for users
-//! who are unable to run Zap and want to provide us, the dev team, with useful debugging
+//! who are unable to run Warp and want to provide us, the dev team, with useful debugging
 //! information.
 use command::blocking::Command;
 use warp_core::channel::ChannelState;
 use warpui::windowing;
 
 pub(crate) fn run() -> anyhow::Result<()> {
-    println!("Zap version: {:?}", ChannelState::app_version());
+    println!("ZapNG version: {:?}", ChannelState::app_version());
 
     {
         let uname = collect_output_or_suggest_install("uname -a");
@@ -37,11 +43,11 @@ pub(crate) fn run() -> anyhow::Result<()> {
             {
                 use winit::raw_window_handle::HasDisplayHandle as _;
 
-                if let Ok(display_handle) = event_loop.display_handle() {
-                    if let Ok(system) = windowing::System::try_from(display_handle.as_raw()) {
-                        println!("Windowing system: {system:?}");
-                        windowing_system = Some(system);
-                    }
+                if let Ok(display_handle) = event_loop.display_handle()
+                    && let Ok(system) = windowing::System::try_from(display_handle.as_raw())
+                {
+                    println!("Windowing system: {system:?}");
+                    windowing_system = Some(system);
                 }
 
                 if let Some(name) = windowing::winit::get_os_window_manager_name() {
@@ -55,11 +61,12 @@ pub(crate) fn run() -> anyhow::Result<()> {
     {
         use std::ops::Deref as _;
 
-        use crate::settings::{
-            init_private_user_preferences, PreferLowPowerGPU, PreferredGraphicsBackend,
-        };
         use settings::Setting as _;
         use warpui::rendering::GPUPowerPreference;
+
+        use crate::settings::{
+            PreferLowPowerGPU, PreferredGraphicsBackend, init_private_user_preferences,
+        };
 
         let user_preferences = init_private_user_preferences();
 

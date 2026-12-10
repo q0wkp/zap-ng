@@ -1,7 +1,12 @@
-use settings::{RespectUserSyncSetting, SupportedPlatforms, SyncToCloud};
-use warp_core::define_settings_group;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use ::settings::macros::define_settings_group;
 use serde::{Deserialize, Serialize};
+use settings::{RespectUserSyncSetting, SupportedPlatforms, SyncToCloud};
 
 #[derive(
     Debug,
@@ -29,7 +34,7 @@ pub enum SLPBlockState {
 }
 
 // This isn't a user-visible setting, but rather a record of a
-// Zap action that should be persisted the same way we would a setting.
+// Warp action that should be persisted the same way we would a setting.
 //
 // When a user has been shown the same line prompt onboarding block,
 // we want to remember that they have already been shown it.
@@ -42,6 +47,7 @@ define_settings_group!(SameLinePromptBlockSettings, settings: [
         default: SLPBlockState::NotShown,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
         private: true,
     },
 ]);

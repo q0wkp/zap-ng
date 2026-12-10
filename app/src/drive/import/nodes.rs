@@ -1,36 +1,37 @@
-use crate::{
-    drive::{cloud_object_styling::warp_drive_icon_color, DriveObjectType},
-    notebooks::post_process_notebook,
-    workflows::{
-        export_workflow::export_deserialize, workflow::Workflow, workflow_enum::WorkflowEnum,
-    },
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::collections::HashMap;
+use std::ffi::OsStr;
+use std::ops::{Add, AddAssign, SubAssign};
+use std::path::{Path, PathBuf};
+
 use anyhow::Result;
 use async_recursion::async_recursion;
+use cloud_object_models::{Workflow, WorkflowEnum};
+use cloud_objects::ids::ClientId;
 use futures_lite::StreamExt;
 use pathfinder_color::ColorU;
-use std::{
-    collections::HashMap,
-    ffi::OsStr,
-    ops::{Add, AddAssign, SubAssign},
-    path::{Path, PathBuf},
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::Fill;
+use warp_util::file_type::is_markdown_file;
+use warpui::Element;
+use warpui::elements::{
+    Align, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, Hoverable,
+    MouseStateHandle, ParentElement, Radius, Shrinkable,
 };
-use warpui::{
-    elements::{
-        Align, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, Hoverable,
-        MouseStateHandle, ParentElement, Radius, Shrinkable,
-    },
-    platform::Cursor,
-    ui_components::components::{UiComponent, UiComponentStyles},
-    Element,
-};
+use warpui::platform::Cursor;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
 
-use crate::{
-    appearance::Appearance, notebooks::file::is_markdown_file, server::ids::ClientId,
-    themes::theme::Fill, ui_components::icons::Icon,
-};
-
-use super::modal_body::{ImportModalBodyAction, BASE_INDENT, IMPORT_FONT_SIZE, INDENT_MARGIN};
+use super::modal_body::{BASE_INDENT, IMPORT_FONT_SIZE, INDENT_MARGIN, ImportModalBodyAction};
+use crate::drive::DriveObjectType;
+use crate::drive::cloud_object_styling::warp_drive_icon_color;
+use crate::report_error;
+use crate::workflows::export_workflow::export_deserialize;
 
 #[cfg(test)]
 #[path = "node_tests.rs"]
@@ -725,7 +726,7 @@ impl FileUploadState {
         match self.folder_id_to_node.get(&folder_id) {
             Some(folder_node) => Some(folder_node.cloud_id()),
             None => {
-                log::error!("Provided folder id should exist");
+                report_error!("Provided folder id should exist");
                 None
             }
         }
@@ -886,7 +887,10 @@ impl FileUploadState {
 
         file_node_to_update.status = match result {
             UploadResult::Success(id) => UploadStatus::Loaded(id),
-            UploadResult::Error(e) => UploadStatus::Error(format!("Failed to parse file: {e}")),
+            UploadResult::Error(e) => UploadStatus::Error(crate::t!(
+                "drive-import-parse-failed",
+                error = e.to_string()
+            )),
         };
 
         let parent_id = file_node_to_update.parent_id;
@@ -897,9 +901,7 @@ impl FileUploadState {
 
 pub(super) async fn parse_file(path: PathBuf, file_type: FileType) -> Result<FileContent> {
     match file_type {
-        FileType::Notebook => Ok(FileContent::Notebook(post_process_notebook(
-            &async_fs::read_to_string(path).await?,
-        ))),
+        FileType::Notebook => Ok(FileContent::Notebook(async_fs::read_to_string(path).await?)),
         FileType::Workflow => {
             let file = async_fs::read(path).await?;
             let mut workflow_enums: HashMap<ClientId, WorkflowEnum> = HashMap::new();

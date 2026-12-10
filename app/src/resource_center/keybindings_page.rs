@@ -1,49 +1,44 @@
-use enum_iterator::{all, Sequence};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use enum_iterator::{Sequence, all};
 use itertools::{Either, Itertools};
-use warpui::elements::CornerRadius;
+use warp_core::ui::appearance::Appearance;
+use warpui::elements::{
+    Align, Border, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox, Container,
+    CornerRadius, CrossAxisAlignment, Element, Fill, Flex, MainAxisSize, MouseStateHandle,
+    ParentElement, Radius, Shrinkable,
+};
+use warpui::keymap::{DescriptionContext, Keystroke};
 use warpui::presenter::ChildView;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::units::Pixels;
-use warpui::FocusContext;
 use warpui::{
-    elements::{
-        Align, Border, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox, Container,
-        CrossAxisAlignment, Element, Fill, Flex, MainAxisSize, MouseStateHandle, ParentElement,
-        Radius, Shrinkable,
-    },
-    keymap::{DescriptionContext, Keystroke},
-    ui_components::components::{Coords, UiComponent, UiComponentStyles},
-    AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
+    AppContext, Entity, FocusContext, ModelHandle, SingletonEntity, TypedActionView, View,
+    ViewContext, ViewHandle,
 };
 
-use crate::settings_view;
+use super::section_views::{
+    DESCRIPTION_FONT_SIZE, ITEM_PADDING_BOTTOM, SCROLLBAR_OFFSET, SCROLLBAR_WIDTH,
+    SECTION_HEADER_FONT_SIZE, SECTION_SPACING,
+};
+use super::utils::{
+    BLOCKS_KEYBINDINGS, FUNDAMENTALS_KEYBINDINGS, INPUT_EDITOR_KEYBINDINGS, TERMINAL_KEYBINDINGS,
+    get_additional_keybindings,
+};
+use crate::command_palette::PRIORITIZED_KEYBINDINGS;
+use crate::editor::{
+    EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions,
+    TextOptions,
+};
+use crate::search_bar::SearchBar;
+use crate::settings_view::keybindings::{KeybindingChangedEvent, KeybindingChangedNotifier};
+use crate::util::bindings::{CommandBinding, filter_bindings_including_keystroke};
+use crate::workspace::WorkspaceAction;
 use crate::workspace::tab_settings::TabSettings;
-use crate::{
-    appearance::Appearance,
-    command_palette::PRIORITIZED_KEYBINDINGS,
-    search_bar::SearchBar,
-    settings_view::keybindings::{KeybindingChangedEvent, KeybindingChangedNotifier},
-    util::bindings::filter_bindings_including_keystroke,
-    workspace::WorkspaceAction,
-};
-use warpui::ModelHandle;
-
-use crate::{
-    editor::{
-        EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions,
-        TextOptions,
-    },
-    util::bindings::CommandBinding,
-};
-
-use super::{
-    section_views::{
-        DESCRIPTION_FONT_SIZE, ITEM_PADDING_BOTTOM, SCROLLBAR_OFFSET, SCROLLBAR_WIDTH,
-        SECTION_HEADER_FONT_SIZE, SECTION_SPACING,
-    },
-    utils::{get_additional_keybindings, FUNDAMENTALS_KEYBINDINGS},
-};
-
-use super::utils::{BLOCKS_KEYBINDINGS, INPUT_EDITOR_KEYBINDINGS, TERMINAL_KEYBINDINGS};
 
 const KEYBINDINGS_PAGE_SHORTCUT: &str = "workspace:toggle_keybindings_page";
 const LINK_WIDTH: f32 = 30.;
@@ -99,7 +94,7 @@ impl KeybindingsView {
 
         search_editor.update(ctx, |editor, ctx| {
             editor.clear_buffer_and_reset_undo_stack(ctx);
-            editor.set_placeholder_text(settings_view::keybindings::SEARCH_PLACEHOLDER, ctx);
+            editor.set_placeholder_text(crate::t!("settings-keybindings-search-placeholder"), ctx);
         });
 
         let search_bar = {
@@ -238,7 +233,7 @@ impl KeybindingsView {
     fn get_bindings_by_section(
         &self,
         section: KeybindingSection,
-    ) -> impl Iterator<Item = CommandBinding> {
+    ) -> impl Iterator<Item = CommandBinding> + use<> {
         let bindings = self
             .binding_results
             .as_ref()
@@ -355,7 +350,11 @@ impl KeybindingsView {
                         .build()
                         .finish(),
                 )
-                .with_child(self.render_text("To toggle this panel".into(), None, appearance))
+                .with_child(self.render_text(
+                    crate::t!("resource-center-keybindings-toggle-panel"),
+                    None,
+                    appearance,
+                ))
                 .with_cross_axis_alignment(CrossAxisAlignment::Center)
                 .finish();
 
@@ -370,7 +369,7 @@ impl KeybindingsView {
             appearance
                 .ui_builder()
                 .link(
-                    "here.".into(),
+                    crate::t!("resource-center-keybindings-settings-link"),
                     None,
                     Some(Box::new(|ctx| {
                         ctx.dispatch_typed_action(WorkspaceAction::ConfigureKeybindingSettings {
@@ -393,7 +392,7 @@ impl KeybindingsView {
         Container::new(
             column
                 .with_child(self.render_text(
-                    "Go to settings > keyboard shortcuts to configure custom keybindings".into(),
+                    crate::t!("resource-center-keybindings-configure-hint"),
                     None,
                     appearance,
                 ))

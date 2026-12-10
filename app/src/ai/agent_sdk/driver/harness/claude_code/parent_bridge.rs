@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Bridges durable lead-agent messages into Claude Code's hook-driven
 //! next-turn context.
 //!
@@ -6,14 +12,14 @@
 //! - `staged/` holds newly observed message IDs from the event stream.
 //! - `surfaced/` holds the fully hydrated records currently exposed to Claude.
 //! - `pending-hook-output.json` plus `pending-hook-output.ack` coordinates the
-//!   handoff between Zap's driver and the Claude hook process.
+//!   handoff between Warp's driver and the Claude hook process.
 use std::fmt::Write as _;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use async_trait::async_trait;
 use futures::StreamExt as _;
 use parking_lot::Mutex;
@@ -21,13 +27,13 @@ use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
 use tokio::sync::Mutex as AsyncMutex;
 use uuid::Uuid;
-use warpui::r#async::SpawnedFutureHandle;
 use warpui::ModelSpawner;
+use warpui::r#async::SpawnedFutureHandle;
 
 use crate::ai::agent_events::{
-    run_agent_event_driver, AgentEventConsumer, AgentEventConsumerControlFlow,
-    AgentEventDriverConfig, AgentEventSource, AgentEventSourceItem, AgentEventStreamClient,
-    AgentRunEvent, MessageHydrator,
+    AgentEventConsumer, AgentEventConsumerControlFlow, AgentEventDriverConfig, AgentEventSource,
+    AgentEventSourceItem, AgentEventStreamClient, AgentRunEvent, MessageHydrator,
+    run_agent_event_driver,
 };
 use crate::ai::agent_sdk::driver::{AgentDriver, OZ_MESSAGE_LISTENER_STATE_ROOT_ENV};
 
@@ -38,7 +44,7 @@ const PARENT_BRIDGE_HOOK_OUTPUT_FILE_NAME: &str = "pending-hook-output.json";
 const PARENT_BRIDGE_HOOK_OUTPUT_ACK_FILE_NAME: &str = "pending-hook-output.ack";
 const PARENT_BRIDGE_MAX_CONTEXT_CHARS_ENV: &str = "OZ_PARENT_MAX_CONTEXT_CHARS";
 const PARENT_BRIDGE_DEFAULT_MAX_CONTEXT_CHARS: usize = 6000;
-pub(super) const MESSAGE_BRIDGE_CONTEXT_PREAMBLE: &str = "Lead-agent updates arrived from Oz. Treat the latest lead-agent instructions below as authoritative.\n";
+pub(super) const MESSAGE_BRIDGE_CONTEXT_PREAMBLE: &str = "Lead-agent updates arrived from the ZapNG Agent. Treat the latest lead-agent instructions below as authoritative.\n";
 const PARENT_BRIDGE_REMAINING_MESSAGES_NOTE: &str =
     "\n\nMore lead-agent messages are still staged and will be surfaced on a later turn.";
 
@@ -285,10 +291,10 @@ pub(super) fn parent_bridge_root() -> Result<PathBuf> {
         OZ_MESSAGE_LISTENER_STATE_ROOT_ENV,
         LEGACY_MESSAGE_LISTENER_STATE_ROOT_ENV,
     ] {
-        if let Ok(dir) = std::env::var(env_name) {
-            if !dir.is_empty() {
-                return Ok(PathBuf::from(dir));
-            }
+        if let Ok(dir) = std::env::var(env_name)
+            && !dir.is_empty()
+        {
+            return Ok(PathBuf::from(dir));
         }
     }
     dirs::home_dir()

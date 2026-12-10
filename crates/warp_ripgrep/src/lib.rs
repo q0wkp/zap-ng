@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Thin wrapper around ripgrep for searching files.
 
 pub mod search;
@@ -7,11 +13,13 @@ mod types;
 /// On Unix, monitor the parent PID and exit this process if it changes.
 ///
 /// This is used by the ripgrep worker process to ensure we don't keep
-/// searching if the main Zap process has exited.
+/// searching if the main Warp process has exited.
 #[cfg(unix)]
 pub fn monitor_parent_and_exit_on_change(parent_pid: Option<u32>) {
+    use std::thread;
+    use std::time::Duration;
+
     use nix::unistd::Pid;
-    use std::{thread, time::Duration};
 
     let expected_parent = match parent_pid {
         Some(pid) => Pid::from_raw(pid as i32),

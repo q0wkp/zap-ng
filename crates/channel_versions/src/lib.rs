@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: parsed release tags with a -mod.X.Y suffix and kept ordering them against the plain tags that replaced them; renamed the Warp and Zap names to ZapNG.
+
 pub mod overrides;
 
 use std::collections::HashMap;
@@ -7,10 +13,9 @@ use anyhow::{Context, Result};
 use chrono::{DateTime, FixedOffset, NaiveDateTime};
 use lazy_static::lazy_static;
 use memo_map::MemoMap;
+use overrides::*;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-
-use overrides::*;
 
 #[derive(Serialize, Deserialize, Debug)]
 pub struct ChannelVersions {
@@ -34,7 +39,7 @@ impl std::fmt::Display for ChannelVersions {
 lazy_static! {
     static ref VERSION_RE: Regex = Regex::new(r"v(\d+)\.(.+)\.(.+)_(\d+)").unwrap();
 
-    // openWarp(OSS)发布 tag 形如 `v2026.05.26.2`(4 段:年.月.日.序号),没有
+    // ZapNG(OSS)发布 tag 形如 `v2026.05.26.2`(4 段:年.月.日.序号),没有
     // 官方版本里 `_NN` 后缀和 channel 名。主正则匹配不到时再尝试这条 fallback,
     // 让 is_current_version_ahead_of_latest_version / is_incoming_version_past_current
     // 能正确比较大小,从而识别回滚或本地构建超前 release 的场景。
@@ -94,8 +99,7 @@ fn parse_oss(value: &str) -> Option<ParsedVersion> {
     let year: i32 = captures.get(1)?.as_str().parse().ok()?;
     let month: u32 = captures.get(2)?.as_str().parse().ok()?;
     let day: u32 = captures.get(3)?.as_str().parse().ok()?;
-    let date = chrono::NaiveDate::from_ymd_opt(year, month, day)?
-        .and_hms_opt(0, 0, 0)?;
+    let date = chrono::NaiveDate::from_ymd_opt(year, month, day)?.and_hms_opt(0, 0, 0)?;
     let patch: usize = captures
         .get(4)
         .and_then(|m| m.as_str().parse::<usize>().ok())

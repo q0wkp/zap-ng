@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Agent SDK entry points for invoking Agent-related functionality from the app.
 //! For now this provides a simple runner that echoes the received command.
 
@@ -6,44 +12,38 @@ use std::future::Future;
 use std::path::Path;
 use std::pin::Pin;
 
-use crate::ai::agent_sdk::driver::harness::{harness_kind, HarnessKind};
-use crate::ai::agent_sdk::driver::{AgentDriverOptions, AgentRunPrompt, Task};
-use crate::ai::agent_sdk::mcp_config::build_mcp_servers_from_specs;
-#[cfg(not(target_family = "wasm"))]
-use crate::ai::aws_credentials::refresh_aws_credentials;
-use crate::ai::llms::LLMId;
-use crate::auth::OwnerType;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::workflows::workflow::Workflow;
 use ai::api_keys::{ApiKeyManager, AwsCredentialsRefreshStrategy};
+use ai::llm_id::LLMId;
 use anyhow::Context;
-use warp_cli::{
-    agent::{AgentCommand, AgentProfileCommand, OutputFormat},
-    mcp::MCPCommand,
-    model::ModelCommand,
-    CliCommand, GlobalOptions,
+use cloud_object_models::Workflow;
+pub use driver::AgentDriver;
+use driver::AgentDriverError;
+pub(crate) use driver::harness::{
+    ClaudeHarness, ThirdPartyHarness, task_env_vars, validate_cli_installed,
 };
-use warp_core::features::FeatureFlag;
+use warp_cli::agent::{
+    AgentCommand, AgentProfileCommand, Harness, OutputFormat, Prompt, RunAgentArgs,
+};
+use warp_cli::mcp::MCPCommand;
+use warp_cli::model::ModelCommand;
+use warp_cli::{CliCommand, GlobalOptions};
+use warp_features::FeatureFlag;
 #[cfg(not(target_family = "wasm"))]
 use warp_logging::log_file_path;
-use warpui::ModelSpawner;
-use warpui::{platform::TerminationMode, AppContext, SingletonEntity};
+use warpui::platform::TerminationMode;
+use warpui::{AppContext, ModelSpawner, SingletonEntity};
 
-use crate::{
-    ai::ambient_agents::task::HarnessConfig, ai::ambient_agents::AgentConfigSnapshot,
-    auth::AuthStateProvider,
-};
-use driver::AgentDriverError;
-
+use crate::ai::agent_sdk::driver::harness::{HarnessKind, harness_kind};
+use crate::ai::agent_sdk::driver::{AgentDriverOptions, AgentRunPrompt, Task};
+use crate::ai::agent_sdk::mcp_config::build_mcp_servers_from_specs;
+use crate::ai::ambient_agents::{AgentConfigSnapshot, HarnessConfig};
+#[cfg(not(target_family = "wasm"))]
+use crate::ai::aws_credentials::refresh_aws_credentials;
 use crate::ai::skills::{
-    clone_repo_for_skill, resolve_skill_spec, ResolveSkillError, ResolvedSkill,
+    ResolveSkillError, ResolvedSkill, clone_repo_for_skill, resolve_skill_spec,
 };
-
-pub(crate) use driver::harness::{
-    task_env_vars, validate_cli_installed, ClaudeHarness, ThirdPartyHarness,
-};
-pub use driver::AgentDriver;
-use warp_cli::agent::{Harness, Prompt, RunAgentArgs};
+use crate::auth::{AuthStateProvider, OwnerType};
+use crate::cloud_object::model::persistence::CloudModel;
 
 mod admin;
 mod common;
@@ -73,7 +73,7 @@ fn maybe_warn_team_api_key(ctx: &AppContext) {
     );
 }
 
-/// Run a Zap CLI command.
+/// Run a Warp CLI command.
 pub fn run(
     ctx: &mut AppContext,
     command: CliCommand,
@@ -154,6 +154,11 @@ fn run_agent(
                     "The opencode harness is only supported for local child agent launches."
                 ));
             }
+            if args.harness_transport.is_some() && !FeatureFlag::AcpHarness.is_enabled() {
+                return Err(anyhow::anyhow!(
+                    "unexpected argument '--harness-transport' found"
+                ));
+            }
 
             // Start the agent driver runner, which will handle the rest of the setup steps
             // (managing both sync and async steps) as well as triggering the driver.
@@ -177,9 +182,7 @@ fn run_agent(
             Ok(())
         }
         AgentCommand::Profile(sub) => profiles::run(ctx, global_options, sub),
-        AgentCommand::List(_) => Err(anyhow::anyhow!(
-            "Agent skill listing is disabled in Zap"
-        )),
+        AgentCommand::List(_) => Err(anyhow::anyhow!("Agent skill listing is disabled in ZapNG")),
     }
 }
 
@@ -207,15 +210,28 @@ fn build_merged_config_and_task(
         None => (None, None),
     };
 
+    // When a non-Oz harness is active, --model targets the harness rather than the Oz model.
+    let harness_model_id = if args.harness != Harness::Oz {
+        args.model.model.clone()
+    } else {
+        None
+    };
     let harness_override = (args.harness != Harness::Oz).then_some(HarnessConfig {
         harness_type: args.harness,
+        model_id: harness_model_id,
     });
+
+    let oz_model = if args.harness == Harness::Oz {
+        args.model.model.clone().or(file_merged.model_id)
+    } else {
+        None
+    };
 
     let mut merged_config = AgentConfigSnapshot {
         // CLI name > skill name > file name
         name: args.name.clone().or(skill_name).or(file_merged.name),
         environment_id: None,
-        model_id: args.model.model.clone().or(file_merged.model_id),
+        model_id: oz_model,
         // Skill base_prompt takes precedence over file base_prompt
         base_prompt: runtime_base_prompt.clone().or(file_merged.base_prompt),
         mcp_servers: config_file::merge_mcp_servers(file_merged.mcp_servers, cli_mcp_servers),
@@ -238,6 +254,7 @@ fn build_merged_config_and_task(
     let model_override: Option<LLMId> = merged_config
         .model_id
         .as_deref()
+        .filter(|_| args.harness == Harness::Oz)
         .map(|model_id| common::validate_agent_mode_base_model_id(model_id, ctx))
         .transpose()?;
 
@@ -264,7 +281,7 @@ fn build_merged_config_and_task(
         model: model_override,
         profile: args.profile.clone(),
         mcp_specs: runtime_mcp_specs,
-        harness: harness_kind(args.harness)?,
+        harness: harness_kind(args.harness, args.harness_transport.unwrap_or_default())?,
     };
 
     Ok((merged_config, task))
@@ -275,8 +292,7 @@ fn resolve_prompt(prompt: &Prompt, ctx: &AppContext) -> Result<String, AgentDriv
     match prompt {
         Prompt::PlainText(prompt_str) => Ok(prompt_str.to_string()),
         Prompt::SavedPrompt(workflow_id) => {
-            let Some(workflow) = ObjectStoreModel::as_ref(ctx).get_workflow_by_uid(workflow_id)
-            else {
+            let Some(workflow) = CloudModel::as_ref(ctx).get_workflow_by_uid(workflow_id) else {
                 return Err(AgentDriverError::AIWorkflowNotFound(workflow_id.to_owned()));
             };
 
@@ -308,7 +324,7 @@ impl AgentDriverRunner {
         // Ensure we've synced team state before starting the driver.
         Self::refresh_team_metadata(&foreground).await?;
 
-        // Wait for Zap Drive to sync before building the task config, since
+        // Wait for Warp Drive to sync before building the task config, since
         // prompt resolution (SavedPrompt -> workflow lookup) depends on it.
         if foreground
             .spawn(|_, ctx| common::refresh_warp_drive(ctx))
@@ -323,7 +339,7 @@ impl AgentDriverRunner {
             // Pull relevant variables out of args before moving it into the closure.
             let bedrock_inference_role = args.bedrock_inference_role.clone();
 
-            let (driver_options, task) =
+            let (mut driver_options, mut task) =
                 Self::build_driver_options_and_task(&foreground, args).await?;
 
             let bedrock_task_id = driver_options.task_id.map(|id| id.to_string());
@@ -363,6 +379,21 @@ impl AgentDriverRunner {
                 }
                 HarnessKind::Oz | HarnessKind::ThirdParty(_) => {}
             }
+
+            // A run requested over ACP whose machine has no ACP adapter is driven over a PTY
+            // instead. This runs before anything reads the transport: the harness environment,
+            // the terminal launch and the resume path.
+            let transport_fallback = driver::harness::apply_transport_fallback(
+                &mut task.harness,
+                &mut driver_options.harness_transport,
+            )?;
+            if let Some(reason) = transport_fallback {
+                log::info!(
+                    "No ACP adapter for the {} harness ({reason}); driving it over a PTY",
+                    task.harness.harness()
+                );
+            }
+            driver_options.harness_transport_fallback = transport_fallback;
 
             // Validate that the third-party harness is installed and authed.
             if let HarnessKind::ThirdParty(harness) = &task.harness {
@@ -473,11 +504,15 @@ impl AgentDriverRunner {
         let prompt_clone = prompt.clone();
         let (task, mut driver_options) = foreground
             .spawn(move |_, ctx| -> anyhow::Result<_> {
-                let task =
-                    build_merged_config_and_task(&args, &resolved_skill, &prompt_clone, ctx)?.1;
+                let (merged_config, task) =
+                    build_merged_config_and_task(&args, &resolved_skill, &prompt_clone, ctx)?;
 
                 let should_share = false;
 
+                let third_party_harness_model_id = merged_config
+                    .harness
+                    .as_ref()
+                    .and_then(|h| h.model_id.clone());
                 let driver_options = driver::AgentDriverOptions {
                     working_dir: working_dir.clone(),
                     task_id: None,
@@ -486,6 +521,15 @@ impl AgentDriverRunner {
                     idle_on_complete: args.idle_on_complete.map(|d| d.into()),
                     secrets: Default::default(),
                     selected_harness: args.harness,
+                    harness_transport: args.harness_transport.unwrap_or_default(),
+                    harness_transport_fallback: None,
+                    resume_conversation_id: None,
+                    handover_context: None,
+                    resume_requested: false,
+                    third_party_harness_model_id,
+                    strict_mcp_startup: args.strict_mcp_startup,
+                    mcp_startup_timeout: args.mcp_startup_timeout.map(|duration| duration.into()),
+                    hooks: Default::default(),
                 };
 
                 Ok((task, driver_options))
@@ -500,7 +544,7 @@ impl AgentDriverRunner {
 
     /// Creates local driver task state for a new agent run.
     ///
-    /// Zap 本地运行不会创建远端 ambient-agent task 记录。
+    /// ZapNG 本地运行不会创建远端 ambient-agent task 记录。
     /// driver 保持 `task_id` 为 `None`,下游会自然跳过远端任务分支。
     async fn initialize_new_task(
         driver_options: &mut AgentDriverOptions,
@@ -579,15 +623,15 @@ fn launch_command(
     let auth_state = AuthStateProvider::handle(ctx).as_ref(ctx).get();
     if !auth_state.is_logged_in() {
         return Err(anyhow::anyhow!(
-            "No local user is available. Restart Zap and try again."
+            "No local user is available. Restart ZapNG and try again."
         ));
     }
 
     dispatch_command(ctx, command, global_options)
 }
 
-/// Check if we're running within Zap (for example, if this is an invocation of the Zap CLI
-/// within a Zap terminal session).
+/// Check if we're running within Warp (for example, if this is an invocation of the Warp CLI
+/// within a Warp terminal session).
 pub fn is_running_in_warp() -> bool {
     std::env::var("TERM_PROGRAM")
         .map(|v| v == "WarpTerminal")
@@ -606,7 +650,7 @@ fn report_fatal_error(err: anyhow::Error, ctx: &mut AppContext) {
         if let Ok(path) = log_file_path() {
             let _ = write!(
                 message,
-                "\n\nFor more information, check Zap logs at {}",
+                "\n\nFor more information, check ZapNG logs at {}",
                 path.display()
             );
         }

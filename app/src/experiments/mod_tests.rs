@@ -149,7 +149,8 @@ fn test_create_experiment_layer_mappings() {
     let layers = vec![&*TEST_LAYER];
     create_experiment_layer_mappings(&layers);
 
-    assert_eq!(EXPERIMENT_LAYER_MAPPINGS.len(), 2);
+    // The map is shared by the whole process, so other tests may have added their own layers.
+    assert!(EXPERIMENT_LAYER_MAPPINGS.len() >= 2);
     assert_eq!(
         EXPERIMENT_LAYER_MAPPINGS
             .get(TestExperiment::name())

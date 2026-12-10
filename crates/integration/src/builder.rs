@@ -1,14 +1,21 @@
-use crate::util::{set_zsh_histfile_location, write_rc_files_for_test, ShellRcType};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::time::Duration;
-use warpui::integration::{self, PersistedDataMap, TestStep};
-use warpui::integration::{TestDriver, TestSetupUtils};
-use warpui::{App, WindowId};
-use warpui_extras::user_preferences::file_backed::FileBackedUserPreferences;
+
+use warpui_core::integration::{self, PersistedDataMap, TestDriver, TestSetupUtils, TestStep};
+use warpui_core::{App, WindowId};
 use warpui_extras::user_preferences::UserPreferences;
+use warpui_extras::user_preferences::file_backed::FileBackedUserPreferences;
+
+use crate::util::{ShellRcType, set_zsh_histfile_location, write_rc_files_for_test};
 
 // We have logic in our build script to pass the path of the cargo target
 // tmp directory to our app. This needs to be done as a build script because

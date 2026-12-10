@@ -1,115 +1,109 @@
-use crate::ai::agent::api::ServerConversationToken;
-use crate::ai::blocklist::SerializedBlockListItem;
-use crate::appearance::Appearance;
-use crate::auth::AuthOverrideWarningModalVariant;
-use crate::auth::AuthState;
-use crate::auth::AuthStateProvider;
-use crate::auth::NeedsSsoLinkView;
-use crate::auth::{AuthManager, AuthManagerEvent};
-use crate::autoupdate::{AutoupdateState, AutoupdateStateEvent};
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::cloud_object::{GenericStringObjectFormat, JsonObjectType, ObjectType};
-use crate::drive::export::ExportManager;
-use crate::drive::items::WarpDriveItemId;
-use crate::drive::{ObjectTypeAndId, ZapDriveObjectArgs, ZapDriveObjectSettings};
-use crate::experiments::{BlockOnboarding, Experiment};
-use crate::interval_timer::IntervalTimer;
-use crate::launch_configs::launch_config;
-use crate::linear::LinearIssueWork;
-use crate::notebooks::manager::NotebookSource;
-use crate::settings::apply_onboarding_settings;
-use crate::settings::AISettings;
-use onboarding::{
-    AgentOnboardingEvent, AgentOnboardingView, OnboardingIntention, SelectedSettings,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: dropped the Windows-only code; renamed the Warp and Zap names to ZapNG.
 
-use crate::auth::UserAuthenticationError;
-use crate::persistence::ModelEvent;
-use crate::report_if_error;
-use crate::server::ids::SyncId;
-use crate::server::telemetry::LaunchConfigUiLocation;
-use crate::settings::QuakeModeSettings;
-use crate::settings::ThemeSettings;
-use crate::settings_view::flags;
-use crate::settings_view::mcp_servers_page::MCPServersSettingsPage;
-use crate::settings_view::SettingsSection;
-use crate::terminal::available_shells::AvailableShell;
-use crate::terminal::general_settings::GeneralSettings;
-use crate::terminal::keys_settings::KeysSettings;
-use crate::terminal::shell::ShellType;
-use crate::terminal::view::cell_size_and_padding;
-use crate::themes::onboarding_theme_picker_themes;
-use crate::themes::theme::{AnsiColorIdentifier, Blend, Fill, ThemeKind, WarpThemeConfig};
-use crate::uri::OpenMCPSettingsArgs;
-use crate::util::bindings::{self, is_binding_pty_compliant};
-use crate::util::traffic_lights::{traffic_light_data, TrafficLightData, TrafficLightMouseStates};
-use crate::view_components::DismissibleToast;
-use crate::window_settings::WindowSettings;
-use crate::workspace::hoa_onboarding::mark_hoa_onboarding_completed;
-use crate::workspace::WorkspaceAction;
-use crate::workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent};
-use crate::{
-    app_state::{AppState, PaneUuid, WindowSnapshot},
-    autoupdate::{RequestType, UpdateReady},
-    changelog_model::ChangelogRequestType,
-    pane_group::{NewTerminalOptions, PanesLayout},
-    send_telemetry_from_ctx,
-    server::telemetry::TelemetryEvent,
-    server_time::ServerTime,
-    UpdateQuakeModeEventArg,
-};
-use crate::{
-    auth::{AuthOverrideWarningModal, AuthOverrideWarningModalEvent},
-    auth::{AuthView, AuthViewVariant},
-    workspace::{view::OnboardingTutorial, PaneViewLocator, Workspace, WorkspaceRegistry},
-};
-use crate::{features::FeatureFlag, ChannelState};
-use crate::{send_telemetry_from_app_ctx, GlobalResourceHandles, GlobalResourceHandlesProvider};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::mpsc::SyncSender;
+
 use anyhow::Result;
 use cfg_if::cfg_if;
+use cloud_objects::cloud_object::{GenericStringObjectFormat, JsonObjectType, ObjectType};
+use cloud_objects::drive::CloudObjectTypeAndId;
+use cloud_objects::ids::SyncId;
 use lazy_static::lazy_static;
+use onboarding::{AgentOnboardingEvent, AgentOnboardingView, OnboardingIntention};
 use parking_lot::Mutex;
 use pathfinder_geometry::rect::RectF;
-use pathfinder_geometry::vector::{vec2f, Vector2F};
+use pathfinder_geometry::vector::{Vector2F, vec2f};
 use serde::{Deserialize, Serialize};
 use settings::Setting as _;
-use std::path::Path;
-use std::sync::mpsc::SyncSender;
-use std::sync::Arc;
-use std::{collections::HashMap, path::PathBuf};
+use warp_core::channel::ChannelState;
 use warp_core::context_flag::ContextFlag;
+use warp_core::interval_timer::IntervalTimer;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::color::blend::Blend;
+use warp_core::ui::theme::{AnsiColorIdentifier, Fill};
 use warp_core::user_preferences::GetUserPreferences as _;
-use warpui::keymap::{EditableBinding, FixedBinding};
-use warpui::windowing::WindowManager;
-
-use crate::ai::llms::{LLMPreferences, LLMPreferencesEvent};
-use crate::ai::onboarding::build_onboarding_models;
-
+use warp_core::{send_telemetry_from_app_ctx, send_telemetry_from_ctx};
+use warp_errors::report_if_error;
+use warp_features::FeatureFlag;
+use warp_terminal::shell::ShellType;
 use warpui::elements::{
     Border, ChildAnchor, OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Stack,
 };
+use warpui::keymap::{EditableBinding, FixedBinding};
+use warpui::platform::{WindowBounds, WindowStyle};
+use warpui::presenter::ChildView;
 use warpui::rendering::OnGPUDeviceSelected;
-use warpui::{id, AddWindowOptions, DisplayId, SingletonEntity};
+use warpui::windowing::WindowManager;
 use warpui::{
-    platform::{WindowBounds, WindowStyle},
-    presenter::ChildView,
-    AppContext, Element, Entity, TypedActionView, View, ViewContext, ViewHandle, WindowId,
+    AddWindowOptions, AppContext, DisplayId, Element, Entity, EntityId, FocusContext,
+    NextNewWindowsHasThisWindowsBoundsUponClose, SingletonEntity, TypedActionView, View,
+    ViewContext, ViewHandle, WindowId, id,
 };
-use warpui::{FocusContext, NextNewWindowsHasThisWindowsBoundsUponClose};
 
+use crate::ai::agent::api::ServerConversationToken;
+use crate::ai::blocklist::SerializedBlockListItem;
+use crate::ai::llms::{LLMPreferences, LLMPreferencesEvent};
+use crate::ai::onboarding::build_onboarding_models;
+use crate::app_state::{AppState, PaneUuid, WindowSnapshot};
+use crate::auth::{
+    AuthManager, AuthManagerEvent, AuthOverrideWarningModal, AuthOverrideWarningModalEvent,
+    AuthOverrideWarningModalVariant, AuthState, AuthStateProvider, AuthView, AuthViewVariant,
+    NeedsSsoLinkView, UserAuthenticationError,
+};
 #[cfg(target_family = "wasm")]
 use crate::auth::{WebHandoffEvent, WebHandoffView};
+use crate::autoupdate::{AutoupdateState, AutoupdateStateEvent, RequestType, UpdateReady};
+use crate::changelog_model::ChangelogRequestType;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::drive::export::ExportManager;
+use crate::drive::items::WarpDriveItemId;
+use crate::drive::{OpenWarpDriveObjectArgs, OpenWarpDriveObjectSettings};
+use crate::experiments::{BlockOnboarding, Experiment};
+use crate::launch_configs::launch_config;
+use crate::linear::LinearIssueWork;
+use crate::notebooks::manager::NotebookSource;
+use crate::pane_group::{NewTerminalOptions, PanesLayout};
+use crate::persistence::ModelEvent;
+use crate::server::telemetry::{LaunchConfigUiLocation, TelemetryEvent};
+use crate::server_time::ServerTime;
+use crate::settings::{AISettings, QuakeModeSettings, ThemeSettings, apply_onboarding_settings};
+use crate::settings_view::mcp_servers_page::MCPServersSettingsPage;
+use crate::settings_view::{SettingsSection, flags};
+use crate::terminal::available_shells::AvailableShell;
+use crate::terminal::general_settings::GeneralSettings;
+use crate::terminal::keys_settings::KeysSettings;
+use crate::terminal::view::cell_size_and_padding;
+use crate::themes::onboarding_theme_picker_themes;
+use crate::themes::theme::{ThemeKind, WarpThemeConfig};
+use crate::uri::{OpenMCPSettingsArgs, OpenSettingsArgs};
+use crate::util::bindings::{self, is_binding_pty_compliant};
+use crate::util::traffic_lights::{TrafficLightData, TrafficLightMouseStates, traffic_light_data};
+use crate::view_components::DismissibleToast;
+use crate::window_settings::WindowSettings;
+use crate::workspace::hoa_onboarding::mark_hoa_onboarding_completed;
+use crate::workspace::view::OnboardingTutorial;
+use crate::workspace::{PaneViewLocator, Workspace, WorkspaceAction, WorkspaceRegistry};
+use crate::workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent};
+use crate::{
+    GlobalResourceHandles, GlobalResourceHandlesProvider, UpdateQuakeModeEventArg, report_error,
+};
 
 /// 返回当前 channel 的产品名,作为窗口标题初始值与 quake/transferred 窗口标题。
 ///
-/// 取 `ChannelState::app_id().application_name()` 是为了让 OSS 构建显示 `Zap`、
-/// 而 Stable/Preview/Dev 等上游 channel 仍显示各自的 `Zap` / `WarpPreview` / `WarpDev`,
+/// 取 `ChannelState::product_name()` 是为了让 OSS 构建显示 `ZapNG`、
+/// 而 Stable/Preview/Dev 等上游 channel 仍显示各自的 `ZapNG` / `WarpPreview` / `WarpDev`,
 /// 避免在 fork 中跨多处硬编码字符串。
 ///
 /// 注意:窗口创建后,`Workspace::update_window_title()` 会在每次 tab 切换/重命名时
 /// 用 tab 标题覆盖此值,所以此函数仅决定窗口刚打开、还未挂上 tab 时的初始标题。
 fn window_title() -> String {
-    ChannelState::app_id().application_name().to_owned()
+    ChannelState::product_name()
 }
 
 lazy_static! {
@@ -273,6 +267,10 @@ pub fn init(app: &mut AppContext) {
         "root_view:handle_pane_navigation_event",
         RootView::focus_pane,
     );
+    app.add_action(
+        "root_view:activate_tab_by_pane_group_id",
+        RootView::activate_tab_by_pane_group_id,
+    );
     app.add_action("root_view:close_window", RootView::close_window);
     app.add_action("root_view:minimize_window", RootView::minimize_window);
     app.add_action(
@@ -306,6 +304,15 @@ pub fn init(app: &mut AppContext) {
     app.add_action(
         "root_view:open_settings_page_in_existing_window",
         RootView::open_settings_page_in_existing_window,
+    );
+
+    app.add_global_action(
+        "root_view:open_settings_in_new_window",
+        open_settings_in_new_window,
+    );
+    app.add_action(
+        "root_view:open_settings_in_existing_window",
+        RootView::open_settings_in_existing_window,
     );
 
     app.add_global_action(
@@ -343,19 +350,19 @@ pub fn init(app: &mut AppContext) {
 
     app.register_fixed_bindings([
         FixedBinding::empty(
-            "Hide All Windows",
+            crate::t!("keybinding-desc-root-view-hide-all-windows"),
             RootViewAction::ShowOrHideNonQuakeModeWindows,
             id!("RootView") & id!(flags::ACTIVATION_HOTKEY_FLAG),
         ),
         FixedBinding::empty(
-            "Show Dedicated Hotkey Window",
+            crate::t!("keybinding-desc-root-view-show-hotkey-window"),
             RootViewAction::ToggleQuakeModeWindow,
             id!("RootView")
                 & id!(flags::QUAKE_MODE_ENABLED_CONTEXT_FLAG)
                 & !id!(flags::QUAKE_WINDOW_OPEN_FLAG),
         ),
         FixedBinding::empty(
-            "Hide Dedicated Hotkey Window",
+            crate::t!("keybinding-desc-root-view-hide-hotkey-window"),
             RootViewAction::ToggleQuakeModeWindow,
             id!("RootView")
                 & id!(flags::QUAKE_MODE_ENABLED_CONTEXT_FLAG)
@@ -484,12 +491,15 @@ fn open_launch_config(arg: &OpenLaunchConfigArg, ctx: &mut AppContext) {
 }
 
 fn send_feedback(_: &(), ctx: &mut AppContext) {
-    if let Some(workspace) = active_workspace(ctx) {
-        workspace.update(ctx, |workspace, ctx| {
-            workspace.handle_action(&WorkspaceAction::SendFeedback, ctx);
-        });
-    } else {
-        ctx.open_url(&crate::util::links::feedback_form_url());
+    match active_workspace(ctx) {
+        Some(workspace) => {
+            workspace.update(ctx, |workspace, ctx| {
+                workspace.handle_action(&WorkspaceAction::SendFeedback, ctx);
+            });
+        }
+        _ => {
+            ctx.open_url(&crate::util::links::feedback_form_url());
+        }
     }
 }
 
@@ -554,12 +564,15 @@ pub fn create_transferred_window(
     let pane_group_id = transferred_tab.pane_group.id();
     ctx.transfer_view_tree_to_window(pane_group_id, source_window_id, new_window_id);
 
-    if let Some(new_workspace) = WorkspaceRegistry::as_ref(ctx).get(new_window_id, ctx) {
-        new_workspace.update(ctx, |workspace, ctx| {
-            workspace.adopt_transferred_pane_group(transferred_tab.pane_group.clone(), ctx);
-        });
-    } else {
-        log::warn!("Failed to find workspace in newly created window {new_window_id:?}");
+    match WorkspaceRegistry::as_ref(ctx).get(new_window_id, ctx) {
+        Some(new_workspace) => {
+            new_workspace.update(ctx, |workspace, ctx| {
+                workspace.adopt_transferred_pane_group(transferred_tab.pane_group.clone(), ctx);
+            });
+        }
+        _ => {
+            log::warn!("Failed to find workspace in newly created window {new_window_id:?}");
+        }
     }
     new_window_id
 }
@@ -731,7 +744,7 @@ fn path_if_directory(path: &Path) -> Option<&Path> {
 /// Opens a new window with the workspace configured according to `source`. Returns the
 /// newly-opened window ID and a handle to the root view in that window.
 ///
-/// This is the canonical way to open a new Zap window - all other entrypoints should delegate to
+/// This is the canonical way to open a new Warp window - all other entrypoints should delegate to
 /// it if possible.
 pub(crate) fn open_new_with_workspace_source(
     source: NewWorkspaceSource,
@@ -791,6 +804,34 @@ fn open_settings_page_in_new_window(section: &SettingsSection, ctx: &mut AppCont
     });
 }
 
+/// Maps a `warp://settings` deeplink to the workspace action that opens it.
+fn workspace_action_for_open_settings(args: &OpenSettingsArgs) -> WorkspaceAction {
+    match args {
+        OpenSettingsArgs::Default => WorkspaceAction::ShowSettings,
+        OpenSettingsArgs::Search { query } => WorkspaceAction::ShowSettingsPageWithSearch {
+            search_query: query.clone(),
+            section: None,
+        },
+        OpenSettingsArgs::Widget { page, widget_id } => WorkspaceAction::ScrollToSettingsWidget {
+            page: *page,
+            widget_id,
+        },
+    }
+}
+
+fn open_settings_in_new_window(args: &OpenSettingsArgs, ctx: &mut AppContext) {
+    let action = workspace_action_for_open_settings(args);
+    let root_handle = open_new_window_get_handles(None, ctx).1;
+    root_handle.update(ctx, |root_view, ctx| {
+        if let AuthOnboardingState::Terminal(workspace_view_handle) =
+            &root_view.auth_onboarding_state
+        {
+            let window_id = ctx.window_id();
+            ctx.dispatch_typed_action_for_view(window_id, workspace_view_handle.id(), &action);
+        }
+    });
+}
+
 /// MCP servers need to wait for initial load to complete, so we have this action in addition
 /// to the general-purpose [`open_settings_page_in_new_window`].
 fn open_mcp_settings_in_new_window(args: &OpenMCPSettingsArgs, ctx: &mut AppContext) {
@@ -800,7 +841,7 @@ fn open_mcp_settings_in_new_window(args: &OpenMCPSettingsArgs, ctx: &mut AppCont
         if let AuthOnboardingState::Terminal(workspace_view_handle) =
             &root_view.auth_onboarding_state
         {
-            let initial_load_complete = ObjectStoreModel::as_ref(ctx).initial_load_complete();
+            let initial_load_complete = CloudModel::as_ref(ctx).initial_load_complete();
             workspace_view_handle.update(ctx, |_, ctx| {
                 let _ = ctx.spawn(initial_load_complete, move |workspace, _, ctx| {
                     workspace.open_mcp_servers_page(
@@ -821,7 +862,7 @@ fn open_codex_in_new_window(_: &(), ctx: &mut AppContext) {
         if let AuthOnboardingState::Terminal(workspace_view_handle) =
             &root_view.auth_onboarding_state
         {
-            let initial_load_complete = ObjectStoreModel::as_ref(ctx).initial_load_complete();
+            let initial_load_complete = CloudModel::as_ref(ctx).initial_load_complete();
             workspace_view_handle.update(ctx, |_, ctx| {
                 let _ = ctx.spawn(initial_load_complete, move |workspace, _, ctx| {
                     workspace.open_codex_modal(ctx)
@@ -846,7 +887,7 @@ fn open_linear_issue_work_in_new_window(args: &LinearIssueWork, ctx: &mut AppCon
     });
 }
 
-fn open_warp_drive_object(arg: &ZapDriveObjectArgs, ctx: &mut AppContext) {
+fn open_warp_drive_object(arg: &OpenWarpDriveObjectArgs, ctx: &mut AppContext) {
     match arg.object_type {
         ObjectType::Notebook => open_new_workspace_with_notebook_open(
             SyncId::ServerId(arg.server_id),
@@ -872,7 +913,7 @@ fn display_object_missing_error_in_window(window_id: WindowId, ctx: &mut AppCont
 
 fn open_new_workspace_with_notebook_open(
     notebook_id: SyncId,
-    settings: ZapDriveObjectSettings,
+    settings: OpenWarpDriveObjectSettings,
     ctx: &mut AppContext,
 ) {
     open_new_with_workspace_source(
@@ -886,7 +927,7 @@ fn open_new_workspace_with_notebook_open(
 
 fn open_new_workspace_with_workflow_open(
     workflow_id: SyncId,
-    settings: ZapDriveObjectSettings,
+    settings: OpenWarpDriveObjectSettings,
     ctx: &mut AppContext,
 ) {
     open_new_with_workspace_source(
@@ -1232,11 +1273,11 @@ fn toggle_quake_mode_window(global_resource_handles: &GlobalResourceHandles, ctx
     };
 }
 
-/// This action will show or hide all of Zap's windows except the quake window
+/// This action will show or hide all of Warp's windows except the quake window
 ///
-/// - If Zap is active and has any windows, hide those windows.
-/// - If Zap is hidden, show all windows.
-/// - If Zap is active but has 0 normal windows, create a new window with a new session.
+/// - If Warp is active and has any windows, hide those windows.
+/// - If Warp is hidden, show all windows.
+/// - If Warp is active but has 0 normal windows, create a new window with a new session.
 fn show_or_hide_non_quake_mode_windows(_: &(), ctx: &mut AppContext) {
     let quake_window_id = get_quake_mode_state(ctx).map(|state| state.window_id);
     let non_quake_mode_window_ids = ctx
@@ -1247,7 +1288,7 @@ fn show_or_hide_non_quake_mode_windows(_: &(), ctx: &mut AppContext) {
         open_new(&(), ctx);
     }
     let windowing_model = ctx.windows();
-    // Now there is at least one window. If a Zap window is active, hide the app.
+    // Now there is at least one window. If a Warp window is active, hide the app.
     // Otherwise, show activate the app to show it in front.
     let active_window_id = windowing_model.active_window();
     match active_window_id {
@@ -1292,11 +1333,11 @@ pub enum NewWorkspaceSource {
     },
     NotebookById {
         id: SyncId,
-        settings: ZapDriveObjectSettings,
+        settings: OpenWarpDriveObjectSettings,
     },
     WorkflowById {
         id: SyncId,
-        settings: ZapDriveObjectSettings,
+        settings: OpenWarpDriveObjectSettings,
     },
     AgentSession {
         options: Box<NewTerminalOptions>,
@@ -1429,7 +1470,7 @@ impl RootView {
             me.handle_auth_manager_event(event, ctx);
         });
 
-        // Zap(本地化,Phase 5):`PreferencesSyncer` 已物理删除。
+        // ZapNG(本地化,Phase 5):`CloudPreferencesSyncer` 已物理删除。
         // 原 `InitialLoadCompleted` 事件用于在云端 preferences 同步完成后调用
         // `apply_onboarding_settings`,本地化场景下 onboarding 设置直接本地应用。
 
@@ -1460,13 +1501,9 @@ impl RootView {
                 if #[cfg(target_family = "wasm")] {
                     AuthOnboardingState::WebImport(AuthOnboardingTarget::Workspace(workspace_args.into()))
                 } else {
-                    // When ZapNewSettingsModes is enabled, show onboarding before login for
-                    // users who haven't completed it yet (tracked via a local UserPreferences key).
-                    let has_completed_local_onboarding = FeatureFlag::ZapNewSettingsModes.is_enabled()
-                        && has_completed_local_onboarding(ctx);
-                    let should_show_pre_login_onboarding = FeatureFlag::ZapNewSettingsModes.is_enabled()
-                        && FeatureFlag::AgentOnboarding.is_enabled()
-                        && !has_completed_local_onboarding;
+                    // Onboarding runs before login for users who have not completed it locally.
+                    let should_show_pre_login_onboarding = FeatureFlag::AgentOnboarding.is_enabled()
+                        && !has_completed_local_onboarding(ctx);
                     if FeatureFlag::ForceLogin.is_enabled() {
                         // ForceLogin is true for Preview
                         AuthOnboardingState::Auth(workspace_args.into())
@@ -1573,7 +1610,21 @@ impl RootView {
             ctx.focus(onboarding_view);
         }
 
+        // For users who bypass onboarding (already logged in, or onboarding flags not active),
+        // start autoupdate polling immediately. For new users in onboarding, this is a no-op;
+        // polling will be started once onboarding completes.
+        root_view.start_autoupdate_polling(ctx);
+
         root_view
+    }
+
+    /// Starts the autoupdate polling loop, but only if we are already in the `Terminal` state
+    /// (i.e. onboarding has completed or was not shown). Safe to call unconditionally — it is
+    /// a no-op when still in a pre-terminal state.
+    fn start_autoupdate_polling(&self, ctx: &mut ViewContext<Self>) {
+        if matches!(self.auth_onboarding_state, AuthOnboardingState::Terminal(_)) {
+            AutoupdateState::handle(ctx).update(ctx, |state, ctx| state.start_polling(ctx));
+        }
     }
 
     /// Used for integration tests.
@@ -1589,10 +1640,7 @@ impl RootView {
         result: &Result<UpdateReady>,
         ctx: &mut ViewContext<Self>,
     ) {
-        if let Ok(UpdateReady::Yes {
-            ref new_version, ..
-        }) = result
-        {
+        if let Ok(UpdateReady::Yes { new_version, .. }) = result {
             log::info!("Update ready for channel version {new_version:?}");
             if new_version.update_by.is_some() {
                 log::info!("Update ready, there is an update-by time, checking local time.");
@@ -1620,7 +1668,10 @@ impl RootView {
                 })
             }
         } else {
-            log::error!("Error fetching server time {:?}", server_time.err());
+            report_error!(anyhow::anyhow!(
+                "Error fetching server time {:?}",
+                server_time.err()
+            ));
         }
     }
 
@@ -1677,7 +1728,7 @@ impl RootView {
         let themes = onboarding_theme_picker_themes();
         let onboarding_view = ctx.add_typed_action_view(move |ctx| {
             let llm_preferences = LLMPreferences::as_ref(ctx);
-            let (models, default_model_id) = build_onboarding_models(llm_preferences);
+            let (models, default_model_id) = build_onboarding_models(llm_preferences, ctx);
 
             let workspace_enforces_autonomy = UserWorkspaces::as_ref(ctx)
                 .ai_autonomy_settings()
@@ -1689,7 +1740,6 @@ impl RootView {
                 models,
                 default_model_id,
                 workspace_enforces_autonomy,
-                FeatureFlag::AgentView.is_enabled(),
                 ctx,
             )
         });
@@ -1700,7 +1750,7 @@ impl RootView {
             move |_, llm_preferences, event, ctx| match event {
                 LLMPreferencesEvent::UpdatedAvailableLLMs => {
                     let (models, default_model_id) =
-                        build_onboarding_models(llm_preferences.as_ref(ctx));
+                        build_onboarding_models(llm_preferences.as_ref(ctx), ctx);
                     onboarding_view_clone.update(ctx, |onboarding_view, ctx| {
                         onboarding_view.set_onboarding_models(models, default_model_id, ctx);
                     })
@@ -1817,16 +1867,6 @@ impl RootView {
                     mark_hoa_onboarding_completed(ctx);
                 }
 
-                // Terminal-intent users should not see the conversation list
-                // auto-opened for discoverability.
-                if matches!(selected_settings, SelectedSettings::Terminal { .. }) {
-                    AISettings::handle(ctx).update(ctx, |settings, ctx| {
-                        report_if_error!(settings
-                            .has_auto_opened_conversation_list
-                            .set_value(true, ctx));
-                    });
-                }
-
                 let is_logged_in = AuthStateProvider::as_ref(ctx).get().is_logged_in();
 
                 apply_onboarding_settings(selected_settings, ctx);
@@ -1842,6 +1882,7 @@ impl RootView {
                 self.auth_onboarding_state = AuthOnboardingState::Terminal(workspace);
                 ctx.emit(RootViewEvent::AuthOnboardingStateChanged);
                 self.start_pending_tutorial(ctx);
+                self.start_autoupdate_polling(ctx);
                 ctx.notify();
             }
             AgentOnboardingEvent::OnboardingSkipped => {
@@ -1863,6 +1904,7 @@ impl RootView {
                 let workspace = target.to_workspace(ctx);
                 self.auth_onboarding_state = AuthOnboardingState::Terminal(workspace);
                 ctx.emit(RootViewEvent::AuthOnboardingStateChanged);
+                self.start_autoupdate_polling(ctx);
                 ctx.notify();
             }
         }
@@ -1883,10 +1925,10 @@ impl RootView {
 
         let mut quake_mode_state = QUAKE_STATE.lock();
         // If the window we are focusing is the Quake Mode window, then update the QuakeModeState.
-        if let Some(mode) = quake_mode_state.as_mut() {
-            if mode.window_id == window_id {
-                mode.window_state = WindowState::Open;
-            }
+        if let Some(mode) = quake_mode_state.as_mut()
+            && mode.window_id == window_id
+        {
+            mode.window_state = WindowState::Open;
         }
 
         ctx.windows().show_window_and_focus_app(window_id);
@@ -1895,6 +1937,20 @@ impl RootView {
         if let AuthOnboardingState::Terminal(workspace) = &self.auth_onboarding_state {
             workspace.update(ctx, |view, ctx| {
                 view.focus_pane(*pane_view_locator, ctx);
+            });
+        }
+        true
+    }
+
+    fn activate_tab_by_pane_group_id(
+        &mut self,
+        pane_group_id: &EntityId,
+        ctx: &mut ViewContext<Self>,
+    ) -> bool {
+        ctx.windows().show_window_and_focus_app(ctx.window_id());
+        if let AuthOnboardingState::Terminal(workspace) = &self.auth_onboarding_state {
+            workspace.update(ctx, |view, ctx| {
+                view.activate_tab_by_pane_group_id(*pane_group_id, ctx);
             });
         }
         true
@@ -1936,11 +1992,11 @@ impl RootView {
 
     pub fn open_warp_drive_object_in_existing_window(
         &mut self,
-        arg: &ZapDriveObjectArgs,
+        arg: &OpenWarpDriveObjectArgs,
         ctx: &mut ViewContext<Self>,
     ) -> bool {
         if let AuthOnboardingState::Terminal(handle) = &self.auth_onboarding_state {
-            let object_store_model = ObjectStoreModel::as_ref(ctx);
+            let cloud_model = CloudModel::as_ref(ctx);
 
             match arg.object_type {
                 ObjectType::Notebook => {
@@ -1973,16 +2029,13 @@ impl RootView {
                 ObjectType::GenericStringObject(GenericStringObjectFormat::Json(
                     JsonObjectType::EnvVarCollection,
                 )) => {
-                    if object_store_model
-                        .get_by_uid(&arg.server_id.uid())
-                        .is_none()
-                    {
+                    if cloud_model.get_by_uid(&arg.server_id.uid()).is_none() {
                         display_object_missing_error_in_window(ctx.window_id(), ctx);
                         return false;
                     }
 
                     let item_id =
-                        WarpDriveItemId::Object(ObjectTypeAndId::from_generic_string_object(
+                        WarpDriveItemId::Object(CloudObjectTypeAndId::from_generic_string_object(
                             GenericStringObjectFormat::Json(JsonObjectType::EnvVarCollection),
                             SyncId::ServerId(arg.server_id),
                         ));
@@ -1996,15 +2049,12 @@ impl RootView {
                     });
                 }
                 ObjectType::Folder => {
-                    if object_store_model
-                        .get_by_uid(&arg.server_id.uid())
-                        .is_none()
-                    {
+                    if cloud_model.get_by_uid(&arg.server_id.uid()).is_none() {
                         display_object_missing_error_in_window(ctx.window_id(), ctx);
                         return false;
                     }
 
-                    let item_id = WarpDriveItemId::Object(ObjectTypeAndId::Folder(
+                    let item_id = WarpDriveItemId::Object(CloudObjectTypeAndId::Folder(
                         SyncId::ServerId(arg.server_id),
                     ));
                     handle.update(ctx, |workspace, ctx| {
@@ -2027,7 +2077,7 @@ impl RootView {
             ctx.windows().show_window_and_focus_app(window_id);
             ctx.notify();
         } else {
-            log::warn!("Auth not complete before trying to open zap drive object");
+            log::warn!("Auth not complete before trying to open zapng drive object");
         }
         true
     }
@@ -2106,7 +2156,26 @@ impl RootView {
             );
             ctx.windows().show_window_and_focus_app(window_id);
         } else {
-            log::error!("Auth not complete before trying to open settings page {section:?}");
+            report_error!(
+                "Auth not complete before trying to open settings page",
+                extra: { "section" => ?section }
+            );
+        }
+        true
+    }
+
+    pub fn open_settings_in_existing_window(
+        &mut self,
+        args: &OpenSettingsArgs,
+        ctx: &mut ViewContext<Self>,
+    ) -> bool {
+        let window_id = ctx.window_id();
+        if let AuthOnboardingState::Terminal(handle) = &self.auth_onboarding_state {
+            let action = workspace_action_for_open_settings(args);
+            ctx.dispatch_typed_action_for_view(window_id, handle.id(), &action);
+            ctx.windows().show_window_and_focus_app(window_id);
+        } else {
+            log::error!("Auth not complete before trying to open settings");
         }
         true
     }
@@ -2120,7 +2189,7 @@ impl RootView {
     ) -> bool {
         if let AuthOnboardingState::Terminal(handle) = &self.auth_onboarding_state {
             let autoinstall = args.autoinstall.clone();
-            let initial_load_complete = ObjectStoreModel::as_ref(ctx).initial_load_complete();
+            let initial_load_complete = CloudModel::as_ref(ctx).initial_load_complete();
             handle.update(ctx, |_, ctx| {
                 let _ = ctx.spawn(initial_load_complete, move |workspace, _, ctx| {
                     workspace.open_mcp_servers_page(
@@ -2133,7 +2202,7 @@ impl RootView {
             let window_id = ctx.window_id();
             ctx.windows().show_window_and_focus_app(window_id);
         } else {
-            log::error!("Auth not complete before trying to open MCP settings page");
+            report_error!("Auth not complete before trying to open MCP settings page");
         }
         true
     }
@@ -2147,7 +2216,7 @@ impl RootView {
             });
             ctx.windows().show_window_and_focus_app(window_id);
         } else {
-            log::error!("Auth not complete before trying to open Codex modal");
+            report_error!("Auth not complete before trying to open Codex modal");
         }
         true
     }
@@ -2166,7 +2235,7 @@ impl RootView {
             });
             ctx.windows().show_window_and_focus_app(window_id);
         } else {
-            log::error!("Auth not complete before trying to open Linear issue work");
+            report_error!("Auth not complete before trying to open Linear issue work");
         }
         true
     }
@@ -2215,7 +2284,7 @@ impl RootView {
                 } else if let AuthOnboardingState::NeedsSsoLink { .. } = &self.auth_onboarding_state
                 {
                     // We should be able to access their SSO state; if not, default to true,
-                    // since we should err on the side of them _not_ being able to use Zap.
+                    // since we should err on the side of them _not_ being able to use Warp.
                     if auth_state.needs_sso_link() == Some(false) {
                         self.auth_onboarding_state.complete_sso_link(ctx);
                     }
@@ -2232,6 +2301,7 @@ impl RootView {
                         .complete_auth_and_create_workspace(ctx);
                 }
 
+                self.start_autoupdate_polling(ctx);
                 self.focus(ctx);
             }
             AuthManagerEvent::AuthFailed(err) => match err {
@@ -2251,13 +2321,13 @@ impl RootView {
                             // application, which ought to be valid.
                             self.web_handoff(ctx);
                         } else {
-                            // Zap 已移除 log_out UI 入口,native 不再强制登出。
-                            log::warn!("User account disabled; ignoring (Zap 已移除 log_out)");
+                            // ZapNG 已移除 log_out UI 入口,native 不再强制登出。
+                            log::warn!("User account disabled; ignoring (ZapNG 已移除 log_out)");
                         }
                     }
                 }
-                UserAuthenticationError::Unexpected(err) => {
-                    log::error!("Encountered unexpected error when trying to fetch user: {err:#}");
+                UserAuthenticationError::Unexpected(_) => {
+                    report_error!(err);
                 }
                 UserAuthenticationError::InvalidStateParameter => {}
                 UserAuthenticationError::MissingStateParameter => {}
@@ -2270,6 +2340,7 @@ impl RootView {
                         .complete_auth_and_create_workspace(ctx);
                     self.start_pending_tutorial(ctx);
                 }
+                self.start_autoupdate_polling(ctx);
                 self.focus(ctx);
             }
             _ => {}
@@ -2283,7 +2354,7 @@ impl RootView {
     ) {
         match event {
             AuthOverrideWarningModalEvent::Close => {
-                // Zap 已移除 log_out 入口,关闭时不再触发登出。
+                // ZapNG 已移除 log_out 入口,关闭时不再触发登出。
             }
             AuthOverrideWarningModalEvent::BulkExport => {
                 self.export_all_warp_drive_objects(ctx);
@@ -2293,8 +2364,8 @@ impl RootView {
 
     fn export_all_warp_drive_objects(&mut self, ctx: &mut ViewContext<Self>) {
         let window_id = ctx.window_id();
-        let object_store_model = ObjectStoreModel::as_ref(ctx);
-        let exportable_objects = object_store_model.get_all_exportable_object_ids();
+        let cloud_model = CloudModel::as_ref(ctx);
+        let exportable_objects = cloud_model.get_all_exportable_object_ids();
         ExportManager::handle(ctx).update(ctx, move |export_manager, ctx| {
             export_manager.export(window_id, &exportable_objects, ctx);
         });
@@ -2328,7 +2399,7 @@ impl RootView {
                     };
                     ctx.emit(RootViewEvent::AuthOnboardingStateChanged);
                 } else {
-                    log::error!("Received web handoff event in unexpected state");
+                    report_error!("Received web handoff event in unexpected state");
                 }
                 self.focus(ctx);
             }
@@ -2370,41 +2441,39 @@ impl RootView {
         key_code: &warpui::platform::keyboard::KeyCode,
         ctx: &mut ViewContext<Self>,
     ) -> bool {
-        use crate::settings::AISettings;
         use voice_input::{VoiceInput, VoiceInputState, VoiceInputToggledFrom};
         use warpui::event::KeyState;
+
+        use crate::settings::AISettings;
 
         // Check that the released key matches the configured voice input toggle key.
         let ai_settings = AISettings::as_ref(ctx);
         if let Some(configured_key_code) = ai_settings.voice_input_toggle_key.value().to_key_code()
+            && configured_key_code == *key_code
         {
-            if configured_key_code == *key_code {
-                let voice_input = VoiceInput::handle(ctx);
-                // Check if we're actively listening and it was started from a key press.
-                if let VoiceInputState::Listening { enabled_from, .. } =
-                    voice_input.as_ref(ctx).state()
-                {
-                    if matches!(
-                        enabled_from,
-                        VoiceInputToggledFrom::Key {
-                            state: KeyState::Pressed
-                        }
-                    ) {
-                        log::debug!("Voice input key release detected: {key_code:?}");
-                        // Stop listening and proceed to transcription (don't abort).
-                        voice_input.update(ctx, |voice_input, ctx| {
-                            if let Err(e) = voice_input.stop_listening(ctx) {
-                                log::error!("Failed to stop voice input on key release: {e:?}");
-                            }
-                        });
+            let voice_input = VoiceInput::handle(ctx);
+            // Check if we're actively listening and it was started from a key press.
+            if let VoiceInputState::Listening { enabled_from, .. } = voice_input.as_ref(ctx).state()
+                && matches!(
+                    enabled_from,
+                    VoiceInputToggledFrom::Key {
+                        state: KeyState::Pressed
                     }
-                }
+                )
+            {
+                log::debug!("Voice input key release detected: {key_code:?}");
+                // Stop listening and proceed to transcription (don't abort).
+                voice_input.update(ctx, |voice_input, ctx| {
+                    if let Err(e) = voice_input.stop_listening(ctx) {
+                        report_error!(e.context("Failed to stop voice input on key release"));
+                    }
+                });
             }
         }
         true
     }
 
-    /// Zap(本地化,Phase 5):原 `handle_preferences_syncer_event` 在云端
+    /// ZapNG(本地化,Phase 5):原 `handle_cloud_preferences_syncer_event` 在云端
     /// preferences 同步初始加载完成后应用 onboarding settings,随同步器物理删除。
     /// onboarding settings 现在在 onboarding 完成时直接应用,不需要延迟到 cloud sync 后。
     /// If onboarding stored a pending tutorial (because login was required first),
@@ -2418,16 +2487,12 @@ impl RootView {
             return;
         };
 
-        if FeatureFlag::ZapNewSettingsModes.is_enabled()
-            && FeatureFlag::TabConfigs.is_enabled()
-        {
+        if FeatureFlag::TabConfigs.is_enabled() {
             let intention = tutorial.intention();
-            // Terminal-intent users skip the session config modal.
             if matches!(intention, OnboardingIntention::AgentDrivenDevelopment) {
                 workspace.update(ctx, |view, ctx| {
-                    view.set_pending_onboarding_intention(intention);
                     view.open_vertical_tabs_panel_if_enabled(ctx);
-                    view.show_session_config_modal(ctx);
+                    view.start_agent_onboarding_tutorial(tutorial, ctx);
                 });
             } else {
                 workspace.update(ctx, |view, ctx| {
@@ -2617,8 +2682,8 @@ impl AuthOnboardingState {
 
         // If we didn't transition to Onboarding, set the Terminal state.
         match self {
-            AuthOnboardingState::Auth(ref args)
-            | AuthOnboardingState::ConfirmIncomingAuth(ref args) => {
+            &mut AuthOnboardingState::Auth(ref args)
+            | &mut AuthOnboardingState::ConfirmIncomingAuth(ref args) => {
                 let workspace = args.clone().create_workspace(ctx);
                 *self = AuthOnboardingState::Terminal(workspace);
             }
@@ -2699,7 +2764,7 @@ impl AuthOnboardingState {
             AuthOnboardingState::WebImport(_) => {
                 // This case _shouldn't_ be possible - if SSO were required, it should be handled
                 // in the host app.
-                log::error!("SSO link required after web user import");
+                report_error!("SSO link required after web user import");
             }
             AuthOnboardingState::NeedsSsoLink { .. } => (),
             AuthOnboardingState::Onboarding { .. } => {

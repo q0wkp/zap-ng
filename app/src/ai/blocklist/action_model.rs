@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! The `BlocklistAIActionModel` is responsible for managing state related to `AIAgentAction`s
 //! received in AI responses.
 //!
@@ -15,58 +21,50 @@
 mod execute;
 mod preprocess;
 
-use crate::ai::agent::conversation::ConversationStatus;
-use crate::ai::agent::{
-    AIAgentActionResultType, AIAgentActionType, AIAgentExchange, CancellationReason,
-    CreateDocumentsResult, EditDocumentsResult, RequestCommandOutputResult,
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use ai::agent::action::{AIAgentActionType, AIAgentActionTypeDiscriminants};
+use ai::agent::action_result::{
+    AIAgentActionResultType, CreateDocumentsResult, EditDocumentsResult, RequestCommandOutputResult,
 };
-use crate::ai::{
-    agent::AIAgentInput,
-    blocklist::action_model::execute::suggest_new_conversation::SuggestNewConversationExecutor,
-};
+use ai::document::DEFAULT_PLANNING_DOCUMENT_TITLE;
+use ai_types::{AIAgentActionId, AIConversationId};
 use chrono::Local;
-pub(crate) use execute::apply_edits;
-pub(crate) use execute::coerce_integer_args;
-pub(crate) use execute::FileReadResult;
-pub(crate) use execute::MalformedFinalLineProxyEvent;
 pub use execute::{
-    read_local_file_context, EditAcceptAndContinueClickedEvent, EditAcceptClickedEvent,
-    EditResolvedEvent, EditStats, NewConversationDecision, PromptSuggestionExecutor,
-    PromptSuggestionExecutorEvent, ReadFileContextResult, RequestFileEditsExecutor,
-    RequestFileEditsFormatKind, RequestFileEditsTelemetryEvent, ShellCommandExecutor,
-    ShellCommandExecutorEvent,
+    EditAcceptAndContinueClickedEvent, EditAcceptClickedEvent, EditResolvedEvent, EditStats,
+    NewConversationDecision, PromptSuggestionExecutor, PromptSuggestionExecutorEvent,
+    ReadFileContextResult, RequestFileEditsExecutor, RequestFileEditsFormatKind,
+    RequestFileEditsTelemetryEvent, ShellCommandExecutor, ShellCommandExecutorEvent,
+    read_local_file_context,
 };
-
-use futures::future::{join_all, BoxFuture};
-use preprocess::{PendingPreprocessedActions, PreprocessId};
-
-use std::{
-    collections::{HashMap, HashSet, VecDeque},
-    path::PathBuf,
-    sync::Arc,
+pub(crate) use execute::{
+    FileReadResult, MalformedFinalLineProxyEvent, apply_edits, coerce_integer_args,
 };
-
-use crate::ai::agent::conversation::AIConversationId;
+use futures::future::{BoxFuture, join_all};
 use itertools::Itertools;
 use parking_lot::FairMutex;
+use preprocess::{PendingPreprocessedActions, PreprocessId};
 use warpui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 
-use crate::{
-    ai::agent::{AIAgentAction, AIAgentActionId, AIAgentActionResult},
-    terminal::{
-        model::session::active_session::ActiveSession, model_events::ModelEventDispatcher,
-        TerminalModel,
-    },
-};
-
+use self::execute::ask_user_question::AskUserQuestionExecutor;
 use self::execute::{
-    ask_user_question::AskUserQuestionExecutor, BlocklistAIActionExecutor,
-    BlocklistAIActionExecutorEvent, NotExecutedReason, RunningActionPhase, TryExecuteResult,
+    BlocklistAIActionExecutor, BlocklistAIActionExecutorEvent, NotExecutedReason,
+    RunningActionPhase, TryExecuteResult,
 };
-
 use super::BlocklistAIHistoryModel;
-use crate::ai::ai_document_view::DEFAULT_PLANNING_DOCUMENT_TITLE;
+use crate::ai::agent::conversation::ConversationStatus;
+use crate::ai::agent::{
+    AIAgentAction, AIAgentActionResult, AIAgentExchange, AIAgentInput, CancellationOutcome,
+    CancellationReason,
+};
+use crate::ai::blocklist::action_model::execute::suggest_new_conversation::SuggestNewConversationExecutor;
+use crate::ai::blocklist::hooks::{pre_tool, tool_result};
 use crate::ai::document::ai_document_model::AIDocumentModel;
+use crate::terminal::TerminalModel;
+use crate::terminal::model::session::active_session::ActiveSession;
+use crate::terminal::model_events::ModelEventDispatcher;
 
 /// The status of an action from an AI output.
 #[derive(Clone, Debug)]
@@ -247,7 +245,7 @@ pub struct BlocklistAIActionModel {
     is_view_only: bool,
 
     /// The ID of the ambient agent task which owns this action model, if any.
-    ambient_agent_task_id: Option<crate::ai::ambient_agents::AmbientAgentTaskId>,
+    ambient_agent_task_id: Option<ai_types::AmbientAgentTaskId>,
 }
 
 impl BlocklistAIActionModel {
@@ -267,7 +265,7 @@ impl BlocklistAIActionModel {
                 ctx,
             )
         });
-        ctx.subscribe_to_model(&executor, move |me, event, ctx| match event {
+        ctx.subscribe_to_model(&executor, move |me, _, event, ctx| match event {
             BlocklistAIActionExecutorEvent::ExecutingAction { action_id } => {
                 ctx.emit(BlocklistAIActionEvent::ExecutingAction(action_id.clone()));
             }
@@ -277,6 +275,13 @@ impl BlocklistAIActionModel {
                 cancellation_reason,
             } => {
                 me.handle_action_result(*conversation_id, result.clone(), *cancellation_reason, ctx)
+            }
+            BlocklistAIActionExecutorEvent::HookVerdictResolved {
+                action_id,
+                conversation_id,
+                is_user_initiated,
+            } => {
+                me.resume_action_after_hooks(action_id, *conversation_id, *is_user_initiated, ctx);
             }
             BlocklistAIActionExecutorEvent::OpenCodeReview(id) => {
                 ctx.emit(BlocklistAIActionEvent::ToggleCodeReview(id.clone()))
@@ -391,7 +396,7 @@ impl BlocklistAIActionModel {
 
     pub fn set_ambient_agent_task_id(
         &mut self,
-        id: Option<crate::ai::ambient_agents::AmbientAgentTaskId>,
+        id: Option<ai_types::AmbientAgentTaskId>,
         ctx: &mut ModelContext<Self>,
     ) {
         self.ambient_agent_task_id = id;
@@ -439,6 +444,11 @@ impl BlocklistAIActionModel {
         }
     }
 
+    /// Clears action results restored from a previous conversation transcript.
+    pub fn clear_restored_action_results(&mut self) {
+        self.past_action_results.clear();
+    }
+
     fn try_to_execute_available_actions(
         &mut self,
         conversation_id: AIConversationId,
@@ -454,15 +464,15 @@ impl BlocklistAIActionModel {
                 return;
             };
 
-            if let Some(current_phase) = self.action_execution_phase(conversation_id) {
-                if !self.can_start_action_in_current_phase(
+            if let Some(current_phase) = self.action_execution_phase(conversation_id)
+                && !self.can_start_action_in_current_phase(
                     &front_action,
                     conversation_id,
                     current_phase,
                     ctx,
-                ) {
-                    return;
-                }
+                )
+            {
+                return;
             }
 
             let Some(result) =
@@ -483,12 +493,11 @@ impl BlocklistAIActionModel {
     }
 
     fn sort_finished_results(&mut self, conversation_id: AIConversationId) {
-        if let Some(action_order) = self.action_order.get(&conversation_id) {
-            if let Some(finished_results) = self.finished_action_results.get_mut(&conversation_id) {
-                finished_results.sort_by_key(|result| {
-                    action_order.get(&result.id).copied().unwrap_or(usize::MAX)
-                });
-            }
+        if let Some(action_order) = self.action_order.get(&conversation_id)
+            && let Some(finished_results) = self.finished_action_results.get_mut(&conversation_id)
+        {
+            finished_results
+                .sort_by_key(|result| action_order.get(&result.id).copied().unwrap_or(usize::MAX));
         }
     }
 
@@ -504,7 +513,7 @@ impl BlocklistAIActionModel {
     pub fn get_pending_actions_for_conversation(
         &self,
         conversation_id: &AIConversationId,
-    ) -> impl Iterator<Item = &AIAgentAction> {
+    ) -> impl Iterator<Item = &AIAgentAction> + use<'_> {
         self.pending_actions
             .get(conversation_id)
             .into_iter()
@@ -588,7 +597,7 @@ impl BlocklistAIActionModel {
     ) -> bool {
         // 在 action model 里 `AIAgentActionId` 即 tool_call_id,这里只是把入参显式重命名,
         // 让调用点(controller 的 byop preflight)读起来更直观。
-        let action_id = crate::ai::agent::AIAgentActionId::from(tool_call_id.to_owned());
+        let action_id = ai_types::AIAgentActionId::from(tool_call_id.to_owned());
         let has_pending = self
             .pending_actions
             .get(&conversation_id)
@@ -753,21 +762,49 @@ impl BlocklistAIActionModel {
         conversation_id: AIConversationId,
         ctx: &mut ModelContext<Self>,
     ) {
-        if reason.needs_confirmation() {
-            ctx.emit(BlocklistAIActionEvent::ActionBlockedOnUserConfirmation(
-                action.id.clone(),
-            ));
-            BlocklistAIHistoryModel::handle(ctx).update(ctx, |history_model, ctx| {
-                let blocked_action_user_friendly_str = action.action.user_friendly_name();
-                history_model.update_conversation_status(
-                    self.terminal_view_id,
-                    conversation_id,
-                    ConversationStatus::Blocked {
-                        blocked_action: format!("{blocked_action_user_friendly_str:?}"),
-                    },
-                    ctx,
-                );
-            });
+        match reason {
+            NotExecutedReason::NeedsConfirmation => {
+                ctx.emit(BlocklistAIActionEvent::ActionBlockedOnUserConfirmation(
+                    action.id.clone(),
+                ));
+                BlocklistAIHistoryModel::handle(ctx).update(ctx, |history_model, ctx| {
+                    let blocked_action_user_friendly_str = action.localized_display_name();
+                    history_model.update_conversation_status(
+                        self.terminal_view_id,
+                        conversation_id,
+                        ConversationStatus::Blocked {
+                            blocked_action: blocked_action_user_friendly_str,
+                        },
+                        ctx,
+                    );
+                });
+            }
+            NotExecutedReason::NotReady
+            | NotExecutedReason::WaitingOnSharer
+            | NotExecutedReason::WaitingOnHooks => {}
+        }
+    }
+
+    /// Tries a queued action again now that its pre-tool hook verdict is known. An action that
+    /// was cancelled in the meantime is no longer queued and nothing happens.
+    fn resume_action_after_hooks(
+        &mut self,
+        action_id: &AIAgentActionId,
+        conversation_id: AIConversationId,
+        is_user_initiated: bool,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let is_queued = self
+            .pending_actions
+            .get(&conversation_id)
+            .is_some_and(|queue| queue.iter().any(|action| &action.id == action_id));
+        if !is_queued {
+            return;
+        }
+        if is_user_initiated {
+            self.execute_action(action_id, conversation_id, ctx);
+        } else {
+            self.try_to_execute_available_actions(conversation_id, ctx);
         }
     }
 
@@ -892,7 +929,7 @@ impl BlocklistAIActionModel {
     /// (内部走 `is_user_initiated=true` 路径,绕过 `NeedsConfirmation` 检查),
     /// 而不是默认的 `try_to_execute_available_actions`(`is_user_initiated=false`)。
     ///
-    /// 用途:Zap BYOP 路径下 LRC tag-in 场景 — 用户主动 SetInputModeAgent 把
+    /// 用途:ZapNG BYOP 路径下 LRC tag-in 场景 — 用户主动 SetInputModeAgent 把
     /// 控制权交给 agent,但 alt-screen 全屏下看不到 RequestedCommand 的 Accept 按钮,
     /// controller 检测到 LRC 状态后用本方法绕开手动确认死锁。
     pub(super) fn queue_actions_with_options(
@@ -988,7 +1025,7 @@ impl BlocklistAIActionModel {
             }
         }
         if auto_accept && !auto_accept_ids.is_empty() {
-            // Zap:LRC tag-in 自动授权路径。Bypass 默认的
+            // ZapNG:LRC tag-in 自动授权路径。Bypass 默认的
             // try_to_execute_available_actions(is_user_initiated=false),
             // 直接对每个刚 push 的 action 调用 execute_action(等价用户 Accept)。
             log::info!(
@@ -1014,10 +1051,10 @@ impl BlocklistAIActionModel {
         ctx: &mut ModelContext<Self>,
     ) {
         let action_id = action_result.id.clone();
-        if let Some(queue) = self.pending_actions.get_mut(&conversation_id) {
-            if let Some(idx) = queue.iter().position(|a| a.id == action_id) {
-                queue.remove(idx);
-            }
+        if let Some(queue) = self.pending_actions.get_mut(&conversation_id)
+            && let Some(idx) = queue.iter().position(|a| a.id == action_id)
+        {
+            queue.remove(idx);
         }
 
         // For shared session viewers, take in any document action results
@@ -1056,12 +1093,22 @@ impl BlocklistAIActionModel {
             if let Some((idx, _)) = pending_actions_for_conversation
                 .iter()
                 .find_position(|action| action.id == *action_id)
+                && let Some(action) = pending_actions_for_conversation.remove(idx)
             {
-                if let Some(action) = pending_actions_for_conversation.remove(idx) {
-                    self.cancel_pending_action(conversation_id, action, Some(reason), ctx);
-                }
+                self.cancel_pending_action(conversation_id, action, Some(reason), ctx);
             }
         }
+    }
+
+    /// Returns true if the given shell command action is still running (snapshot not yet fired).
+    pub fn is_shell_command_action_pending(
+        &self,
+        action_id: &AIAgentActionId,
+        conversation_id: AIConversationId,
+    ) -> bool {
+        self.running_actions
+            .get(&conversation_id)
+            .is_some_and(|r| r.contains(action_id))
     }
 
     pub(super) fn cancel_all_pending_actions(
@@ -1074,10 +1121,19 @@ impl BlocklistAIActionModel {
             executor.cancel_all_running_async_actions_for_conversation(conversation_id, reason, ctx)
         });
 
+        pre_tool::cancel_all_for_conversation(conversation_id, ctx);
+
         let Some(actions_to_cancel) = self.pending_actions.get_mut(&conversation_id) else {
             return;
         };
         for action in actions_to_cancel.drain(..).collect_vec() {
+            log::info!(
+                "Canceling pending action of type {:?} conversation_id={conversation_id:?} action_id={:?}, reason={:?}, backtrace=\n{}",
+                AIAgentActionTypeDiscriminants::from(&action.action),
+                action.id,
+                reason,
+                std::backtrace::Backtrace::force_capture()
+            );
             self.cancel_pending_action(conversation_id, action, reason, ctx);
         }
     }
@@ -1117,10 +1173,22 @@ impl BlocklistAIActionModel {
         reason: Option<CancellationReason>,
         ctx: &mut ModelContext<Self>,
     ) {
+        let cancelled_result = pending_action.action.cancelled_result();
+        let active_session = self.executor.as_ref(ctx).active_session().clone();
+        // A pending action never started, so there is no run to time.
+        tool_result::observe_terminal_result(
+            &pending_action,
+            &cancelled_result,
+            reason,
+            None,
+            conversation_id,
+            &active_session,
+            ctx,
+        );
         let result = Arc::new(AIAgentActionResult {
             id: pending_action.id,
             task_id: pending_action.task_id,
-            result: pending_action.action.cancelled_result(),
+            result: cancelled_result,
         });
         self.handle_action_result(conversation_id, result, reason, ctx);
     }
@@ -1208,25 +1276,24 @@ impl BlocklistAIActionModel {
         ctx: &mut ModelContext<Self>,
     ) {
         // Search through all pending conversations to find the action and conversation ID
-        let mut found_conversation_id = None;
+        let mut found = None;
         for (conversation_id, pending_actions_for_conversation) in self.pending_actions.iter_mut() {
             if let Some(action) = pending_actions_for_conversation
                 .iter_mut()
                 .find(|action| action.id == *action_id)
-            {
-                if let AIAgentActionType::RequestCommandOutput {
+                && let AIAgentActionType::RequestCommandOutput {
                     command: original_command,
                     ..
                 } = &mut action.action
-                {
-                    *original_command = command;
-                    found_conversation_id = Some(*conversation_id);
-                    break;
-                }
+            {
+                let command_changed = *original_command != command;
+                *original_command = command;
+                found = Some((*conversation_id, command_changed));
+                break;
             }
         }
 
-        let Some(conversation_id) = found_conversation_id else {
+        let Some((conversation_id, command_changed)) = found else {
             log::error!(
                 "[byop-diag] handle_requested_command_accepted: action_id={action_id:?} NOT FOUND \
                  in pending_actions. pending_conversations=[{}] (action 没正确入 pending_actions,\
@@ -1237,7 +1304,7 @@ impl BlocklistAIActionModel {
                     .collect::<Vec<_>>()
                     .join(",")
             );
-            debug_assert!(false, "Expected action to be requested command.");
+            log::warn!("Ignoring acceptance for non-pending requested command: {action_id:?}");
             return;
         };
 
@@ -1245,6 +1312,10 @@ impl BlocklistAIActionModel {
             "[byop-diag] handle_requested_command_accepted: action_id={action_id:?} found in \
              conversation_id={conversation_id:?}, calling execute_action"
         );
+        // A hook verdict for the old command text no longer applies to the new text.
+        if command_changed {
+            pre_tool::invalidate(conversation_id, action_id, ctx);
+        }
         self.execute_action(action_id, conversation_id, ctx);
     }
 
@@ -1268,6 +1339,14 @@ impl BlocklistAIActionModel {
         }
 
         let action_id = action_result.id.clone();
+
+        // Every terminal outcome (success, failure, cancellation — from any
+        // path) funnels through here, so this is the one place executor-held
+        // per-action state is released.
+        self.executor.update(ctx, |executor, ctx| {
+            executor.discard_action_state(&action_id, ctx);
+        });
+        pre_tool::invalidate(conversation_id, &action_id, ctx);
 
         // If a command action entered long-running mode (returned a snapshot), cancel all other
         // pending RequestCommandOutput actions. Only one command can be active at a time, and the
@@ -1313,8 +1392,17 @@ impl BlocklistAIActionModel {
             .get(&conversation_id)
             .is_none_or(|actions| actions.is_empty())
         {
-            if !cancellation_reason.is_some_and(|r| r.is_follow_up_for_same_conversation()) {
+            // Only a `Cancelled` outcome stamps a status here. The other outcomes are
+            // owned elsewhere: `KeepInProgress` / `Succeeded` and `FinalizedExternally`
+            // are finalized by the controller or a dedicated path, and a normal
+            // completion (no cancellation reason) is resolved by the controller's
+            // follow-up handling. Stamping here for any of those would clobber the real
+            // status and message.
+            if cancellation_reason
+                .is_some_and(|r| matches!(r.conversation_outcome(), CancellationOutcome::Cancelled))
+            {
                 BlocklistAIHistoryModel::handle(ctx).update(ctx, |history_model, ctx| {
+                    // Treat action result as authoritative for determining status.
                     let status = if self
                         .finished_action_results
                         .get(&conversation_id)

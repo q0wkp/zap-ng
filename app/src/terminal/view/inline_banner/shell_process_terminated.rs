@@ -1,9 +1,15 @@
-use warpui::{elements::Text, Element};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::appearance::Appearance;
+use warp_core::ui::appearance::Appearance;
+use warpui::Element;
+use warpui::elements::Text;
 
 use super::{
-    render_inline_block_list_banner, InlineBannerContent, InlineBannerIcon, InlineBannerStyle,
+    InlineBannerContent, InlineBannerIcon, InlineBannerStyle, render_inline_block_list_banner,
 };
 
 pub fn render_shell_process_terminated_banner(
@@ -15,14 +21,14 @@ pub fn render_shell_process_terminated_banner(
             InlineBannerStyle::CallToAction,
             appearance,
             InlineBannerContent {
-                title: "Shell process exited prematurely!".to_string(),
+                title: crate::t!("terminal-shell-process-exited-prematurely"),
                 header_icon: Some(InlineBannerIcon {
                     asset_path: "bundled/svg/warning.svg",
                     aspect_ratio: 1.,
                     color_override: Some(appearance.theme().foreground().into_solid()),
                 }),
                 content: Some(vec![Text::new(
-                    "The output from Zap's initialization script is visible above to assist with debugging.",
+                    crate::t!("terminal-shell-init-output-visible"),
                     appearance.ui_font_family(),
                     appearance.ui_font_size(),
                 )]),
@@ -34,7 +40,7 @@ pub fn render_shell_process_terminated_banner(
             InlineBannerStyle::LowPriority,
             appearance,
             InlineBannerContent {
-                title: "Shell process exited".to_string(),
+                title: crate::t!("terminal-shell-process-exited"),
                 header_icon: Some(InlineBannerIcon {
                     asset_path: "bundled/svg/info.svg",
                     aspect_ratio: 1.,

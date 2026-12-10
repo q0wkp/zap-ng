@@ -1,18 +1,25 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Interoperability traits for interaction between the generic rendering/content layers and parent
 //! editor layers.
 
-use std::{any::Any, cell::Ref, ops::Range};
+use std::any::Any;
+use std::cell::Ref;
+use std::ops::Range;
 
 use num_traits::SaturatingSub;
 use pathfinder_color::ColorU;
 use rangemap::{RangeMap, RangeSet};
-use warpui::{
-    Action, AppContext, Element, TypedActionView, View, elements::Border,
-    text_layout::PaintStyleOverride,
-};
-
-use crate::{content::version::BufferVersion, render::element::RichTextAction};
 use string_offset::CharOffset;
+use warpui_core::elements::Border;
+use warpui_core::text_layout::PaintStyleOverride;
+use warpui_core::{Action, AppContext, Element, TypedActionView, View};
+
+use crate::content::version::BufferVersion;
+use crate::render::element::RichTextAction;
 
 /// Interface between a `RichTextElement` and its containing editor view.
 pub trait EditorView

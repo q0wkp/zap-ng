@@ -1,33 +1,31 @@
-use std::{
-    collections::{HashMap, HashSet},
-    iter,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::terminal::shared_session::protocol::{
-    InputReplicaId, ParticipantInfo, ParticipantList, ParticipantPresenceUpdate, PresenceUpdate,
-    Role, RoleRequestId, Selection,
-};
+use std::collections::{HashMap, HashSet};
+use std::iter;
+
+use asset_cache::AssetCacheExt as _;
 use futures::future::BoxFuture;
 use futures_util::future::join_all;
 use itertools::{Either, Itertools};
 use pathfinder_color::ColorU;
 use rand::Rng;
+use warp_core::ui::color::coloru_with_opacity;
+use warp_terminal::model::{BlockId, BlockIndex};
+use warpui::assets::asset_cache::{AssetCache, AssetState};
+use warpui::r#async::SpawnedFutureHandle;
+use warpui::image_cache::ImageType;
+use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 
-use asset_cache::AssetCacheExt as _;
-use warpui::{
-    assets::asset_cache::{AssetCache, AssetState},
-    image_cache::ImageType,
-    r#async::SpawnedFutureHandle,
-    AppContext, Entity, ModelContext, SingletonEntity,
-};
-
-use crate::terminal::shared_session::protocol::ParticipantId;
-
-use crate::{
-    auth::UserUid,
-    editor::{CursorColors, PeerSelectionData},
-    terminal::model::{block::BlockId, blocks::BlockList, terminal_model::BlockIndex},
-    util::color::coloru_with_opacity,
+use crate::auth::user_uid::UserUid;
+use crate::editor::{CursorColors, PeerSelectionData};
+use crate::terminal::model::blocks::BlockList;
+use crate::terminal::shared_session::protocol::{
+    InputReplicaId, ParticipantId, ParticipantInfo, ParticipantList, ParticipantPresenceUpdate,
+    PresenceUpdate, Role, RoleRequestId, Selection,
 };
 
 /// Selections have 25% opacity.
@@ -365,10 +363,10 @@ impl PresenceManager {
     pub fn get_participant(&self, id: &ParticipantId) -> Option<&Participant> {
         if let Some(viewer) = self.present_viewers.get(id) {
             return Some(viewer);
-        } else if let Some(sharer) = self.sharer.as_ref() {
-            if self.sharer_id == *id {
-                return Some(sharer);
-            }
+        } else if let Some(sharer) = self.sharer.as_ref()
+            && self.sharer_id == *id
+        {
+            return Some(sharer);
         }
         None
     }
@@ -551,7 +549,9 @@ impl PresenceManager {
 
         let Some(participant) = participant else {
             if self.id != update.participant_id {
-                log::warn!("Received shared session participant presence update for participant that doesn't exist");
+                log::warn!(
+                    "Received shared session participant presence update for participant that doesn't exist"
+                );
             }
             return;
         };
@@ -572,7 +572,9 @@ impl PresenceManager {
             self.role = Some(role);
         } else {
             let Some(participant) = self.present_viewers.get_mut(participant_id) else {
-                log::warn!("Received shared session participant role update for participant that doesn't exist");
+                log::warn!(
+                    "Received shared session participant role update for participant that doesn't exist"
+                );
                 return;
             };
             participant.role = Some(role);
@@ -600,10 +602,10 @@ impl PresenceManager {
         }
 
         // Ensure viewer doesn't already have requested role
-        if let Some(old_role) = self.viewer_role(&participant_id) {
-            if role == old_role {
-                return;
-            }
+        if let Some(old_role) = self.viewer_role(&participant_id)
+            && role == old_role
+        {
+            return;
         }
 
         self.role_requests
@@ -653,11 +655,8 @@ impl PresenceManager {
     /// Refreshes the block ID to participants selected cache to be consistent with the current participant data stored.
     fn refresh_block_id_to_participants_selected(&mut self) {
         self.block_id_to_participants_selected.clear();
-        let participants = if self.sharer.is_some() {
-            Either::Left(
-                iter::once(self.sharer.as_ref().expect("sharer should exist"))
-                    .chain(self.present_viewers.values()),
-            )
+        let participants = if let Some(sharer) = self.sharer.as_ref() {
+            Either::Left(iter::once(sharer).chain(self.present_viewers.values()))
         } else {
             Either::Right(self.present_viewers.values())
         };
@@ -734,7 +733,7 @@ impl PresenceManager {
     }
 
     /// Returns a viewer's legacy user uid, if the viewer is known to us.
-    pub fn viewer_user_uid(&self, viewer_id: &ParticipantId) -> Option<UserUid> {
+    pub fn viewer_firebase_uid(&self, viewer_id: &ParticipantId) -> Option<UserUid> {
         if *viewer_id == self.id {
             return Some(self.user_uid);
         }
@@ -781,5 +780,5 @@ impl Entity for PresenceManager {
 }
 
 #[cfg(test)]
-#[path = "presence_manager_test.rs"]
+#[path = "presence_manager_tests.rs"]
 mod tests;

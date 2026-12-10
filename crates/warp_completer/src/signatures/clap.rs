@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use clap::{Arg, Command as ClapCommand};
 use warp_command_signatures::{
     Argument, IsArgumentOptional, Opt, ParserDirectives, Priority, Signature,
@@ -54,11 +59,7 @@ fn convert_options(cmd: &ClapCommand) -> Option<Vec<Opt>> {
         .map(convert_arg_to_opt)
         .collect();
 
-    if opts.is_empty() {
-        None
-    } else {
-        Some(opts)
-    }
+    if opts.is_empty() { None } else { Some(opts) }
 }
 
 /// Convert clap subcommands to Signature subcommands by recursively converting each subcommand.

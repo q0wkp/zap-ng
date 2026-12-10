@@ -1,9 +1,14 @@
-use crate::ChannelState;
-use warpui::fonts::ExternalFontFamily;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use std::sync::Arc;
 
 use lazy_static::lazy_static;
+use warp_core::channel::ChannelState;
+use warpui::fonts::ExternalFontFamily;
 
 fn url_for_font(family_name: &str, font_file: &str) -> String {
     format!(
@@ -135,6 +140,7 @@ pub fn fallback_font_fn(ch: char) -> Option<ExternalFontFamily> {
 fn fallback_font_fn_raw(ch: char) -> Option<ExternalFontFamily> {
     match ch {
         '\u{007F}'..='\u{007F}'
+        | '\u{21E7}'..='\u{21E7}'
         | '\u{21EA}'..='\u{21EA}'
         | '\u{2316}'..='\u{2316}'
         | '\u{2318}'..='\u{2318}'
@@ -303,7 +309,8 @@ fn fallback_font_fn_raw(ch: char) -> Option<ExternalFontFamily> {
         | '\u{2153}'..='\u{215A}'
         | '\u{215F}'..='\u{215F}'
         | '\u{2190}'..='\u{21DD}'
-        | '\u{21E0}'..='\u{21E9}'
+        | '\u{21E0}'..='\u{21E6}'
+        | '\u{21E8}'..='\u{21E9}'
         | '\u{21EB}'..='\u{2201}'
         | '\u{2203}'..='\u{2205}'
         | '\u{2207}'..='\u{220E}'

@@ -1,0 +1,83 @@
+id = "import-zap"
+version = "0.1.0"
+api = "0.1"
+wasm = "import_zap.wasm"
+hooks = ["detect", "import", "settings-modified"]
+
+[capabilities]
+# Where Zap kept its files, on Linux and on macOS.
+read = [
+    ".zap",
+    ".config/zap",
+    ".local/share/zap",
+    ".local/state/zap",
+    "Library/Application Support/dev.zap.Zap",
+]
+# Where ZapNG keeps the same.
+write = [
+    ".zap-ng",
+    ".config/zap-ng",
+    ".local/share/zap-ng",
+    ".local/state/zap-ng",
+    "Library/Application Support/dev.q0wkp.zapng",
+]
+secrets = true
+
+[name]
+en = "Import from Zap"
+zh-CN = "从 Zap 导入"
+ja = "Zap からインポート"
+ru = "Импорт из Zap"
+
+[description]
+en = "Copies the settings, files, data and saved secrets of a Zap install into ZapNG."
+zh-CN = "把 Zap 的设置、文件、数据和已保存的密钥复制到 ZapNG。"
+ja = "Zap の設定、ファイル、データ、保存済みのシークレットを ZapNG にコピーします。"
+ru = "Копирует настройки, файлы, данные и сохранённые секреты установленного Zap в ZapNG."
+
+[[actions]]
+hook = "import"
+
+[actions.title]
+en = "Import…"
+zh-CN = "导入…"
+ja = "インポート…"
+ru = "Импортировать…"
+
+[actions.description]
+en = "Looks for a Zap install and asks before anything is copied. ZapNG restarts to import."
+zh-CN = "查找 Zap 的安装，复制之前会先询问。导入时 ZapNG 会重新启动。"
+ja = "Zap のインストールを探し、コピーの前に確認します。インポートのために ZapNG は再起動します。"
+ru = "Ищет установленный Zap и спрашивает, прежде чем что-либо копировать. Для импорта ZapNG перезапустится."
+
+[[settings]]
+key = "ask_to_import"
+default = true
+
+[settings.title]
+en = "Ask at startup whether to import Zap"
+zh-CN = "启动时询问是否导入 Zap"
+ja = "起動時に Zap をインポートするか確認する"
+ru = "Спрашивать при запуске, импортировать ли Zap"
+
+[settings.description]
+en = "While a Zap install is found on this computer and was not imported yet."
+zh-CN = "在这台电脑上发现 Zap 的安装且尚未导入时询问。"
+ja = "このコンピューターに Zap のインストールが見つかり、まだインポートしていない場合に確認します。"
+ru = "Пока на этом компьютере найдена установка Zap, которая ещё не импортирована."
+
+[[settings]]
+key = "ask_to_update"
+default = true
+
+[settings.title]
+en = "Ask at startup whether to import Zap's settings again"
+zh-CN = "启动时询问是否再次导入 Zap 的设置"
+ja = "起動時に Zap の設定を再インポートするか確認する"
+ru = "Спрашивать при запуске, импортировать ли настройки Zap заново"
+
+[settings.description]
+en = "After an import, once Zap's settings file was changed later than the import."
+zh-CN = "导入之后，当 Zap 的设置文件在导入后又有改动时询问。"
+ja = "インポート後に Zap の設定ファイルが変更された場合に確認します。"
+ru = "После импорта, когда файл настроек Zap был изменён позже импорта."

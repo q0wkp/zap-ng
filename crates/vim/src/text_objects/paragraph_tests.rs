@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: added tests for paragraph objects at the buffer's leading blank lines.
+
 use super::*;
 
 #[test]
@@ -163,6 +168,31 @@ fn vim_inner_paragraph_blank_lines() {
     for offset in 5..=7 {
         let range = vim_inner_paragraph(text, offset).unwrap();
         assert_eq!(range, 6.into()..7.into());
+    }
+}
+
+#[test]
+fn vim_inner_paragraph_leading_blank_lines() {
+    // The blank lines at the start of the buffer start at offset 0: no line precedes them.
+    assert_eq!(vim_inner_paragraph("\nfoo\n", 0), Some(0.into()..0.into()));
+    assert_eq!(vim_inner_paragraph("\n", 0), Some(0.into()..0.into()));
+
+    let text = "\n\n\nfoo\n";
+    for offset in 0..=2 {
+        let range = vim_inner_paragraph(text, offset).unwrap();
+        assert_eq!(range, 0.into()..2.into());
+    }
+}
+
+#[test]
+fn vim_a_paragraph_leading_blank_lines() {
+    let text = "\nfoo\n";
+    assert_eq!(vim_a_paragraph(text, 0), Some(0.into()..text.len().into()));
+
+    let text = "\n\nfoo\n\nbar";
+    for offset in 0..=1 {
+        let range = vim_a_paragraph(text, offset).unwrap();
+        assert_eq!(range, 0.into()..5.into());
     }
 }
 

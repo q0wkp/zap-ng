@@ -1,21 +1,23 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
 
 use lazy_static::lazy_static;
-use warp_core::features::FeatureFlag;
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::color::internal_colors;
-use warpui::elements::Wrap;
-use warpui::{
-    elements::{
-        Container, CornerRadius, Flex, Hoverable, MouseStateHandle, ParentElement, Radius, Text,
-    },
-    platform::Cursor,
-    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext,
+use warp_features::FeatureFlag;
+use warp_search_core::data_source::QueryFilter;
+use warpui::elements::{
+    Container, CornerRadius, Flex, Hoverable, MouseStateHandle, ParentElement, Radius, Text, Wrap,
 };
+use warpui::platform::Cursor;
+use warpui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
 
-use crate::appearance::Appearance;
 use crate::drive::settings::{WarpDriveSettings, WarpDriveSettingsChangedEvent};
 use crate::search::FilterChipRenderer;
-use crate::search::QueryFilter;
 use crate::settings::{AISettings, AISettingsChangedEvent};
 
 lazy_static! {
@@ -28,10 +30,6 @@ lazy_static! {
         (
             "# find \"foo\" in files",
             QueryFilter::NaturalLanguage
-        ),
-        (
-            "notebooks: deploy production server",
-            QueryFilter::Notebooks
         ),
     ]);
 }
@@ -196,7 +194,7 @@ impl View for CommandSearchZeroStateView {
 
         let command_search_text = Container::new(
             Text::new_inline(
-                "Command Search",
+                crate::t!("search-command-search-title"),
                 appearance.ui_font_family(),
                 styles::header_text_font_size(appearance),
             )
@@ -218,7 +216,7 @@ impl View for CommandSearchZeroStateView {
             .with_child(
                 Container::new(
                     Text::new_inline(
-                        "I'm looking for...",
+                        crate::t!("search-command-search-looking-for"),
                         appearance.ui_font_family(),
                         styles::subheader_text_font_size(appearance),
                     )
@@ -237,7 +235,7 @@ impl View for CommandSearchZeroStateView {
             .with_child(
                 Container::new(
                     Text::new_inline(
-                        "Example queries",
+                        crate::t!("search-command-search-example-queries"),
                         appearance.ui_font_family(),
                         styles::subheader_text_font_size(appearance),
                     )
@@ -287,8 +285,6 @@ impl TypedActionView for CommandSearchZeroStateView {
     }
 }
 
-/// Returns list of valid query filters that may be applied. This does not include notebooks if the
-/// notebooks feature flag is disabled.
 fn valid_query_filters(app: &AppContext) -> Vec<QueryFilter> {
     let mut filters = vec![QueryFilter::History];
 
@@ -300,8 +296,7 @@ fn valid_query_filters(app: &AppContext) -> Vec<QueryFilter> {
     }
 
     if WarpDriveSettings::is_warp_drive_enabled(app) {
-        filters.extend([QueryFilter::Workflows, QueryFilter::Notebooks]);
-
+        filters.push(QueryFilter::Workflows);
         filters.push(QueryFilter::EnvironmentVariables);
     }
 
@@ -309,7 +304,8 @@ fn valid_query_filters(app: &AppContext) -> Vec<QueryFilter> {
 }
 
 mod styles {
-    use crate::appearance::Appearance;
+
+    use warp_core::ui::appearance::Appearance;
 
     pub const FILTER_CHIP_MARGIN: f32 = 8.;
     pub const FILTER_CHIPS_MARGIN_BOTTOM: f32 = 16.;

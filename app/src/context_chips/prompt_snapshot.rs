@@ -1,12 +1,17 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use itertools::Itertools;
 use serde::{Deserialize, Serialize};
 use warpui::{AppContext, SingletonEntity};
 
-use crate::context_chips::ContextChipKind;
-
 use super::current_prompt::CurrentPrompt;
 use super::prompt::Prompt;
-use super::{chips_to_string, ChipResult, ChipValue};
+use super::{ChipResult, ChipValue, chips_to_string};
+use crate::context_chips::ContextChipKind;
 use crate::settings::WarpPromptSeparator;
 
 /// Struct that holds a point in time snapshot of a prompt (chips are no longer interactive)
@@ -15,7 +20,7 @@ pub struct PromptSnapshot {
     chips: Vec<ChipResult>,
 
     same_line_prompt_enabled: bool,
-    /// The separator to use as a trailing character at the end of Zap prompt, if any.
+    /// The separator to use as a trailing character at the end of Warp prompt, if any.
     separator: WarpPromptSeparator,
 }
 

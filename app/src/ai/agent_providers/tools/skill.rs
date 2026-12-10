@@ -1,4 +1,9 @@
-//! `read_skill`:读取 Zap 的 Skill markdown 模板。
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+//! `read_skill`:读取 ZapNG 的 Skill markdown 模板。
 //!
 //! Skill 是用户/项目预定义的可复用工作流(`SKILL.md` 文件 + 可选元数据)。
 //! 模型读 skill 后能按用户期望的步骤推进任务。warp 自家维护一个 `SkillManager`
@@ -21,7 +26,7 @@
 
 use anyhow::Result;
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use warp_multi_agent_api as api;
 
 use super::OpenAiTool;

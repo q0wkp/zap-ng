@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows platform backend and its documentation.
+
 #[cfg_attr(macos, path = "mac/mod.rs")]
 #[cfg_attr(linux, path = "linux/mod.rs")]
 #[cfg(not(noop))]
@@ -6,15 +11,14 @@ mod noop;
 #[cfg(any(macos, linux))]
 mod screenshot_utils;
 
+use std::borrow::Cow;
+
+use async_trait::async_trait;
 // Clippy doesn't like us pulling in a file as two different modules,
 // so we add this alias instead of using another cfg_attr on the imp
 // module definition.
 #[cfg(noop)]
 use noop as imp;
-
-use std::borrow::Cow;
-
-use async_trait::async_trait;
 pub use pathfinder_geometry::vector::Vector2I;
 use serde::{Deserialize, Serialize};
 use serde_with::{DurationSecondsWithFrac, serde_as};
@@ -73,8 +77,10 @@ pub enum Action {
     Wait(#[serde_as(as = "DurationSecondsWithFrac<f64>")] std::time::Duration),
     MouseDown {
         button: MouseButton,
-        #[serde(with = "Vector2IDef")]
-        at: Vector2I,
+        /// Where to press. `None` presses at the pointer's current position (e.g. after a
+        /// preceding `MouseMove`).
+        #[serde(default, with = "option_vector2i")]
+        at: Option<Vector2I>,
     },
     MouseUp {
         button: MouseButton,
@@ -250,3 +256,31 @@ impl From<Vector2IDef> for Vector2I {
         Vector2I::new(def.x, def.y)
     }
 }
+
+/// Serde helper for `Option<Vector2I>` fields, since `#[serde(with = "Vector2IDef")]` only
+/// applies to a bare `Vector2I`.
+mod option_vector2i {
+    use pathfinder_geometry::vector::Vector2I;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    use super::Vector2IDef;
+
+    #[derive(Serialize, Deserialize)]
+    struct Wrapper(#[serde(with = "Vector2IDef")] Vector2I);
+
+    pub fn serialize<S: Serializer>(
+        value: &Option<Vector2I>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        value.map(Wrapper).serialize(serializer)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Option<Vector2I>, D::Error> {
+        Ok(Option::<Wrapper>::deserialize(deserializer)?.map(|wrapper| wrapper.0))
+    }
+}
+
+#[cfg(test)]
+mod action_serde_tests;

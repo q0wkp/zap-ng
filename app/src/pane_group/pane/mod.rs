@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: added the request inspector pane type and its pane IDs; renamed the Warp and Zap names to ZapNG.
+
 //! The pane module contains the interfaces that must be implemented and followed by any concrete pane type.
 //!
 //! Each kind of pane involves both a [`BackingView`] implementation and a [`PaneContent`] implementation.
@@ -14,7 +20,7 @@ pub(super) mod code_diff_pane;
 pub(super) mod code_diff_pane_model;
 pub(super) mod code_pane;
 pub(super) mod env_var_collection_pane;
-// Zap Wave 7-3:`environment_management_pane` 随 ambient-agent UI 子系统物理删。
+// ZapNG Wave 7-3:`environment_management_pane` 随 ambient-agent UI 子系统物理删。
 pub(super) mod execution_profile_editor_pane;
 pub(super) mod file_pane;
 pub(super) mod get_started_pane;
@@ -26,58 +32,50 @@ pub(super) mod notebook_pane;
 pub(crate) mod request_inspector_pane;
 pub(super) mod settings_pane;
 pub(crate) mod sftp_pane;
-pub(crate) mod ssh_server_pane;
 pub(super) mod terminal_pane;
 pub mod view;
-pub(super) mod welcome_pane;
-pub(crate) mod welcome_view;
 pub mod workflow_pane;
 
-use std::{any::Any, fmt::Display};
+use std::any::Any;
+use std::fmt::Display;
 
-use crate::ai::agent_providers::request_inspector::view::RequestInspectorView;
-use crate::pane_group::focus_state::PaneFocusHandle;
-use crate::pane_group::pane::get_started_view::GetStartedView;
-use crate::ssh_manager::server_view::SshServerView;
-use crate::sftp_manager::browser::SftpBrowserView;
-use crate::view_components::action_button::ActionButton;
-use crate::{
-    ai::execution_profiles::editor::ExecutionProfileEditorView,
-    ai::{
-        ai_document_view::AIDocumentView, blocklist::inline_action::code_diff_view::CodeDiffView,
-        facts::AIFactView,
-    },
-    code::view::CodeView,
-    env_vars::view::env_var_collection::EnvVarCollectionView,
-    menu::MenuItem,
-    notebooks::{file::FileNotebookView, image::ImageViewerView, notebook::NotebookView},
-    settings::PaneSettings,
-    settings_view::SettingsView,
-    terminal::{available_shells::AvailableShell, TerminalView},
-    workflows::workflow_view::WorkflowView,
-};
 use serde::{Deserialize, Serialize};
 use url::Url;
-use warp_core::HostId;
+use warp_util::host_id::HostId;
+#[cfg(feature = "local_fs")]
+use warp_util::local_or_remote_path::LocalOrRemotePath;
+use warpui::elements::{DispatchEventResult, EventHandler, MouseInBehavior};
+use warpui::presenter::ChildView;
 use warpui::{
-    elements::{DispatchEventResult, EventHandler, MouseInBehavior},
-    presenter::ChildView,
     Action, AppContext, Element, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity,
     View, ViewContext, ViewHandle, WeakModelHandle,
 };
 
-pub use self::view::PaneHeaderAction;
-pub use self::view::PaneHeaderCustomAction;
-pub use self::view::PaneView;
-pub use self::view::PaneViewEvent;
-
-use welcome_view::WelcomeView;
-
+pub use self::view::{PaneHeaderAction, PaneHeaderCustomAction, PaneView, PaneViewEvent};
 use super::{ActivationReason, LeafContents, PaneGroup, PaneGroupAction};
+use crate::ai::agent_providers::request_inspector::view::RequestInspectorView;
+use crate::ai::ai_document_view::AIDocumentView;
+use crate::ai::blocklist::inline_action::code_diff_view::CodeDiffView;
+use crate::ai::execution_profiles::editor::ExecutionProfileEditorView;
+use crate::ai::facts::view::AIFactView;
+use crate::code::view::CodeView;
+use crate::env_vars::view::env_var_collection::EnvVarCollectionView;
+use crate::menu::MenuItem;
+use crate::notebooks::file::FileNotebookView;
+use crate::notebooks::image::ImageViewerView;
+use crate::notebooks::notebook::NotebookView;
+use crate::pane_group::focus_state::PaneFocusHandle;
+use crate::pane_group::pane::get_started_view::GetStartedView;
+use crate::settings::PaneSettings;
+use crate::settings_view::SettingsView;
+use crate::sftp_manager::browser::SftpBrowserView;
+use crate::terminal::TerminalView;
+use crate::terminal::available_shells::AvailableShell;
+use crate::view_components::action_button::ActionButton;
+use crate::workflows::workflow_view::WorkflowView;
 
 pub(super) fn init(app: &mut AppContext) {
     self::view::init(app);
-    welcome_view::init(app);
     get_started_view::init(app);
 }
 
@@ -146,7 +144,7 @@ pub(crate) enum IPaneType {
     Code,
     CodeDiff,
     EnvVarCollection,
-    // Zap Wave 7-3:`EnvironmentManagement` IPaneType 随 ambient-agent UI 子系统
+    // ZapNG Wave 7-3:`EnvironmentManagement` IPaneType 随 ambient-agent UI 子系统
     // 物理删。
     Workflow,
     Settings,
@@ -154,10 +152,8 @@ pub(crate) enum IPaneType {
     AIDocument,
     ExecutionProfileEditor,
     GetStarted,
-    SshServer,
     Sftp,
     RequestInspector,
-    Welcome,
     DeferredPlaceholder,
     /// A pane type only for tests.
     #[cfg(test)]
@@ -174,17 +170,15 @@ impl Display for IPaneType {
             IPaneType::Code => write!(f, "Code"),
             IPaneType::CodeDiff => write!(f, "Code Diff"),
             IPaneType::EnvVarCollection => write!(f, "Environment Variable Collection"),
-            // Zap Wave 7-3:`EnvironmentManagement` Display arm 随 variant 物理删。
+            // ZapNG Wave 7-3:`EnvironmentManagement` Display arm 随 variant 物理删。
             IPaneType::Workflow => write!(f, "Workflow"),
             IPaneType::Settings => write!(f, "Settings"),
             IPaneType::AIFact => write!(f, "AI Fact"),
             IPaneType::AIDocument => write!(f, "AI Document"),
             IPaneType::ExecutionProfileEditor => write!(f, "Execution Profile Editor"),
             IPaneType::GetStarted => write!(f, "GetStarted"),
-            IPaneType::SshServer => write!(f, "SSH Server"),
             IPaneType::Sftp => write!(f, "SFTP"),
             IPaneType::RequestInspector => write!(f, "Request Inspector"),
-            IPaneType::Welcome => write!(f, "Welcome"),
             IPaneType::DeferredPlaceholder => write!(f, "Placeholder"),
             #[cfg(test)]
             IPaneType::Dummy => write!(f, "Dummy"),
@@ -234,7 +228,7 @@ impl PaneId {
         Self::new_from_ctx(IPaneType::EnvVarCollection, ctx)
     }
 
-    // Zap Wave 7-3:`from_environment_management_pane_ctx` 随 ambient-agent UI 子系统
+    // ZapNG Wave 7-3:`from_environment_management_pane_ctx` 随 ambient-agent UI 子系统
     // 物理删。
 
     /// Creates a [`PaneId`] from a [`ViewContext<PaneView<WorkflowView>>`]
@@ -274,16 +268,8 @@ impl PaneId {
         Self::new_from_ctx(IPaneType::ExecutionProfileEditor, ctx)
     }
 
-    pub fn from_welcome_pane_ctx(ctx: &ViewContext<PaneView<WelcomeView>>) -> Self {
-        Self::new_from_ctx(IPaneType::Welcome, ctx)
-    }
-
     pub fn from_get_started_pane_ctx(ctx: &ViewContext<PaneView<GetStartedView>>) -> Self {
         Self::new_from_ctx(IPaneType::GetStarted, ctx)
-    }
-
-    pub fn from_ssh_server_pane_ctx(ctx: &ViewContext<PaneView<SshServerView>>) -> Self {
-        Self::new_from_ctx(IPaneType::SshServer, ctx)
     }
 
     /// Creates a [`PaneId`] from a [`ViewContext<PaneView<SftpBrowserView>>`]
@@ -340,7 +326,7 @@ impl PaneId {
         Self::new(IPaneType::EnvVarCollection, env_var_collection_view)
     }
 
-    // Zap Wave 7-3:`from_environment_management_pane_view` 随 ambient-agent UI 子系统
+    // ZapNG Wave 7-3:`from_environment_management_pane_view` 随 ambient-agent UI 子系统
     // 物理删。
 
     /// Creates a [`PaneId`] from a [`PaneView<WorkflowView>`] entity ID.
@@ -385,16 +371,8 @@ impl PaneId {
         Self::new(IPaneType::GetStarted, get_started_pane_view)
     }
 
-    pub fn from_ssh_server_pane_view(
-        ssh_server_pane_view: &ViewHandle<PaneView<SshServerView>>,
-    ) -> Self {
-        Self::new(IPaneType::SshServer, ssh_server_pane_view)
-    }
-
     /// Creates a [`PaneId`] from a [`PaneView<SftpBrowserView>`] entity ID.
-    pub fn from_sftp_pane_view(
-        sftp_pane_view: &ViewHandle<PaneView<SftpBrowserView>>,
-    ) -> Self {
+    pub fn from_sftp_pane_view(sftp_pane_view: &ViewHandle<PaneView<SftpBrowserView>>) -> Self {
         Self::new(IPaneType::Sftp, sftp_pane_view)
     }
 
@@ -402,10 +380,6 @@ impl PaneId {
         request_inspector_pane_view: &ViewHandle<PaneView<RequestInspectorView>>,
     ) -> Self {
         Self::new(IPaneType::RequestInspector, request_inspector_pane_view)
-    }
-
-    pub fn from_welcome_pane_view(welcome_pane_view: &ViewHandle<PaneView<WelcomeView>>) -> Self {
-        Self::new(IPaneType::Welcome, welcome_pane_view)
     }
 
     #[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
@@ -463,12 +437,12 @@ impl PaneId {
     }
 
     pub fn is_environment_management_pane(&self) -> bool {
-        // Zap Wave 7-3:ambient-agent UI 子系统物理删,任意 pane 都不是
+        // ZapNG Wave 7-3:ambient-agent UI 子系统物理删,任意 pane 都不是
         // environment management pane。调用者为渐进式清理保留、返回 false。
         false
     }
 
-    /// Returns true if this pane contains a Zap Drive object (notebook, workflow, etc.).
+    /// Returns true if this pane contains a Warp Drive object (notebook, workflow, etc.).
     pub fn is_warp_drive_object_pane(&self) -> bool {
         matches!(
             self.0.pane_type,
@@ -503,7 +477,7 @@ impl PaneId {
             IPaneType::EnvVarCollection => {
                 ChildView::<PaneView<EnvVarCollectionView>>::with_id(self.0.pane_view_id).finish()
             }
-            // Zap Wave 7-3:`EnvironmentManagement` render arm 随 variant 物理删。
+            // ZapNG Wave 7-3:`EnvironmentManagement` render arm 随 variant 物理删。
             IPaneType::Workflow => {
                 ChildView::<PaneView<WorkflowView>>::with_id(self.0.pane_view_id).finish()
             }
@@ -523,17 +497,11 @@ impl PaneId {
             IPaneType::GetStarted => {
                 ChildView::<PaneView<GetStartedView>>::with_id(self.0.pane_view_id).finish()
             }
-            IPaneType::SshServer => {
-                ChildView::<PaneView<SshServerView>>::with_id(self.0.pane_view_id).finish()
-            }
             IPaneType::Sftp => {
                 ChildView::<PaneView<SftpBrowserView>>::with_id(self.0.pane_view_id).finish()
             }
             IPaneType::RequestInspector => {
                 ChildView::<PaneView<RequestInspectorView>>::with_id(self.0.pane_view_id).finish()
-            }
-            IPaneType::Welcome => {
-                ChildView::<PaneView<WelcomeView>>::with_id(self.0.pane_view_id).finish()
             }
             IPaneType::DeferredPlaceholder => warpui::elements::Empty::new().finish(),
             #[cfg(test)]
@@ -863,7 +831,7 @@ impl PaneConfiguration {
         ctx.emit(PaneConfigurationEvent::HeaderContentChanged);
     }
 
-    // Zap Phase 2a: `set_shareable_object` / `toggle_sharing_dialog` removed
+    // ZapNG Phase 2a: `set_shareable_object` / `toggle_sharing_dialog` removed
     // along with the pane-header sharing UI.
 
     /// Notifies that the header content has changed and the pane header should re-render.
@@ -1138,12 +1106,20 @@ pub enum PaneEvent {
     ClearHoveredTabIndex,
     #[cfg(feature = "local_fs")]
     ReplaceWithCodePane {
-        path: std::path::PathBuf,
+        path: LocalOrRemotePath,
         source: Option<crate::code::editor_management::CodeSource>,
+        /// Vertical scroll fraction (`0..=1`) captured from the outgoing pane, to restore on the
+        /// new pane. `None` scrolls to the top. Wrapped in `OrderedFloat` so `PaneEvent` can
+        /// still derive `Eq`.
+        scroll_fraction: Option<ordered_float::OrderedFloat<f32>>,
     },
     #[cfg(feature = "local_fs")]
     ReplaceWithFilePane {
-        path: std::path::PathBuf,
+        path: LocalOrRemotePath,
         source: Option<crate::code::editor_management::CodeSource>,
+        /// Vertical scroll fraction (`0..=1`) captured from the outgoing pane, to restore on the
+        /// new pane. `None` scrolls to the top. Wrapped in `OrderedFloat` so `PaneEvent` can
+        /// still derive `Eq`.
+        scroll_fraction: Option<ordered_float::OrderedFloat<f32>>,
     },
 }

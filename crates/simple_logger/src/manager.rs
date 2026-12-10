@@ -1,11 +1,18 @@
-use crate::{LogFileWriter, SimpleLogger};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: made a logger wait for the previous logger on the same path to finish before reusing it, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
+
 use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
+
 use thiserror::Error;
-use warpui::r#async::executor::Background;
-use warpui::{Entity, SingletonEntity};
+use warpui_core::r#async::executor::Background;
+use warpui_core::{Entity, SingletonEntity};
+
+use crate::{LogFileWriter, SimpleLogger, WriterFinished};
 
 #[derive(Error, Debug)]
 pub enum LogManagerError {
@@ -55,9 +62,19 @@ fn log_directory_path(namespace: &str) -> PathBuf {
 ///
 /// Supporting both cases lets callers opt into eager, explicit shutdown without
 /// tying path reuse strictly to the last clone being dropped.
+///
+/// A stale logger may still be writing its queued lines when its path is
+/// reclaimed, so the logger that takes the path over waits for it to finish
+/// before opening the file.
 pub struct LogManager {
     namespaces: HashSet<String>,
-    loggers: HashMap<PathBuf, Weak<LogFileWriter>>,
+    loggers: HashMap<PathBuf, RegisteredLogger>,
+}
+
+/// The most recent logger registered for a path.
+struct RegisteredLogger {
+    writer: Weak<LogFileWriter>,
+    finished: WriterFinished,
 }
 
 impl Default for LogManager {
@@ -86,10 +103,10 @@ impl LogManager {
 
         if purge_on_startup {
             let dir = log_directory_path(name);
-            if let Err(e) = std::fs::remove_dir_all(&dir) {
-                if e.kind() != ErrorKind::NotFound {
-                    log::warn!("Failed to purge log directory {}: {e}", dir.display());
-                }
+            if let Err(e) = std::fs::remove_dir_all(&dir)
+                && e.kind() != ErrorKind::NotFound
+            {
+                log::warn!("Failed to purge log directory {}: {e}", dir.display());
             }
         }
 
@@ -107,35 +124,68 @@ impl LogManager {
         relative_path: impl AsRef<Path>,
         executor: Arc<Background>,
     ) -> Result<SimpleLogger, LogManagerError> {
+        self.register_with_rotation(namespace, relative_path, executor, None)
+    }
+
+    /// Registers a logger with optional size-based rotation.
+    ///
+    /// Identical to [`register`](Self::register) when `rotation` is `None`. When
+    /// `Some(config)`, the resulting logger rotates the active log file once
+    /// it accumulates `config.max_file_size_bytes` of writes, keeping up to
+    /// `config.max_rotation` rotated copies on disk and discarding older ones.
+    ///
+    /// This is the entry point used by callers that produce high-volume logs
+    /// over long-lived sessions — primarily MCP server stderr/stdout capture,
+    /// where a single chatty server could otherwise grow its log file
+    /// unboundedly across a multi-day session (warpdotdev/warp#7723).
+    pub fn register_with_rotation(
+        &mut self,
+        namespace: &str,
+        relative_path: impl AsRef<Path>,
+        executor: Arc<Background>,
+        rotation: Option<crate::RotationConfig>,
+    ) -> Result<SimpleLogger, LogManagerError> {
         if !self.namespaces.contains(namespace) {
             return Err(LogManagerError::UnknownNamespace {
                 namespace: namespace.to_string(),
             });
         }
         let path = resolve_log_path(namespace, relative_path);
-        self.register_resolved_path(path, executor)
+        self.register_resolved_path(path, executor, rotation)
     }
 
     fn register_resolved_path(
         &mut self,
         path: PathBuf,
         executor: Arc<Background>,
+        rotation: Option<crate::RotationConfig>,
     ) -> Result<SimpleLogger, LogManagerError> {
-        if let Some(existing) = self.loggers.get(&path) {
-            if let Some(writer) = existing.upgrade() {
-                // A live `Arc` alone is not enough to keep the path reserved.
-                // Callers may explicitly close a logger to mark the stream as
-                // finished before every clone has been dropped.
-                if !writer.is_closed() {
-                    return Err(LogManagerError::LoggerAlreadyActive { path });
-                }
+        if let Some(existing) = self.loggers.get(&path)
+            && let Some(writer) = existing.writer.upgrade()
+        {
+            // A live `Arc` alone is not enough to keep the path reserved.
+            // Callers may explicitly close a logger to mark the stream as
+            // finished before every clone has been dropped.
+            if !writer.is_closed() {
+                return Err(LogManagerError::LoggerAlreadyActive { path });
             }
         }
 
         // In the absence of an active logger at this path, initialize and return a new logger,
-        // which truncates any existing log file on creation.
-        let logger = SimpleLogger::new(path.clone(), executor);
-        self.loggers.insert(path, logger.downgrade());
+        // which truncates any existing log file on creation, once the logger it replaces has
+        // written out what it still had queued.
+        let predecessor = self
+            .loggers
+            .remove(&path)
+            .map(|registered| registered.finished);
+        let (logger, finished) = SimpleLogger::new(path.clone(), executor, predecessor, rotation);
+        self.loggers.insert(
+            path,
+            RegisteredLogger {
+                writer: logger.downgrade(),
+                finished,
+            },
+        );
         Ok(logger)
     }
 }

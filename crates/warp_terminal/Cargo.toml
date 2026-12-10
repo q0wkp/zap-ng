@@ -1,41 +1,115 @@
+# SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+# SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+# SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+# SPDX-License-Identifier: AGPL-3.0-only
+# Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 [package]
 authors = ["Warp Team <dev@warp.dev>"]
-edition = "2021"
-name = "warp_terminal"
+edition = "2024"
+name = "zap_ng_terminal"
 publish.workspace = true
 license.workspace = true
 
+[lib]
+# The code names this crate as Warp does; the package keeps the project's name.
+name = "warp_terminal"
+
 [dependencies]
 anyhow.workspace = true
+async-broadcast.workspace = true
+async-channel.workspace = true
+base64.workspace = true
+bimap = "0.6.2"
+bincode.workspace = true
 bitflags.workspace = true
 bitflags-serde-legacy.workspace = true
+bounded-vec-deque.workspace = true
+byte-unit = "5.1.4"
 cfg-if.workspace = true
 channel_versions.workspace = true
+command.workspace = true
 command-corrections.workspace = true
 enum-iterator.workspace = true
+flate2 = "1.0.17"
+futures.workspace = true
+futures-lite.workspace = true
 get-size.workspace = true
+hex.workspace = true
+image.workspace = true
+instant.workspace = true
 itertools.workspace = true
 lazy_static.workspace = true
+libc.workspace = true
 log.workspace = true
+memo-map.workspace = true
+ordered-float.workspace = true
+parking_lot.workspace = true
 pathfinder_color.workspace = true
+pathfinder_geometry.workspace = true
+rand.workspace = true
+rangemap.workspace = true
 regex.workspace = true
+regex-automata.workspace = true
+regex_dfas.workspace = true
+secret_redaction.workspace = true
 serde.workspace = true
+serde_json.workspace = true
+shellexpand.workspace = true
+smallvec.workspace = true
 smol_str.workspace = true
 string-offset.workspace = true
 static_assertions.workspace = true
 thiserror.workspace = true
 typed-path.workspace = true
+unicode-general-category.workspace = true
 unicode-width.workspace = true
+urlocator.workspace = true
 uuid.workspace = true
+vec1.workspace = true
 version-compare.workspace = true
 vte.workspace = true
-warp_completer.workspace = true
-warp_core.workspace = true
-warp_util.workspace = true
-warpui.workspace = true
+zap_ng_assets.workspace = true
+zap_ng_cli.workspace = true
+zap_ng_completer.workspace = true
+zap_ng_core.workspace = true
+zap_ng_errors.workspace = true
+zap_ng_features.workspace = true
+zap_ng_isolation_platform.workspace = true
+zap_ng_ui_core.workspace = true
+zap_ng_util.workspace = true
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+async-io.workspace = true
+gethostname = "1.1.0"
+mio = { version = "1.1.1", features = ["os-poll", "os-ext"] }
+
+[target.'cfg(unix)'.dependencies]
+cvt = "0.1.1"
+nix = { workspace = true, features = [
+    "fs",
+    "hostname",
+    "resource",
+    "signal",
+    "socket",
+    "term",
+    "uio",
+    "user",
+    "mman",
+] }
+signal-hook = "0.3.17"
+signal-hook-mio = { version = "0.2.4", features = ["support-v1_0"] }
 
 [dev-dependencies]
+tempfile.workspace = true
 unicode-segmentation = "1.11.0"
+zap_ng_core = { workspace = true, features = ["test-util"] }
 
 [features]
-test-util = []
+crash_reporting = ["zap_ng_errors/crash_reporting"]
+integration_tests = ["zap_ng_core/integration_tests", "zap_ng_ui_core/integration_tests"]
+local_fs = ["zap_ng_core/local_fs"]
+local_tty = []
+remote_tty = []
+test-util = ["zap_ng_core/test-util", "zap_ng_ui_core/test-util"]
+tui = ["zap_ng_ui_core/tui"]

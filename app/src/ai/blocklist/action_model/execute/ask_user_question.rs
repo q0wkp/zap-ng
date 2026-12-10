@@ -1,10 +1,18 @@
-use crate::ai::agent::{AIAgentActionResultType, AIAgentActionType};
-use crate::ai::blocklist::BlocklistAIPermissions;
-use ai::agent::action_result::{AskUserQuestionAnswerItem, AskUserQuestionResult};
-use futures::{future::BoxFuture, FutureExt};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use ai::agent::action::AIAgentActionType;
+use ai::agent::action_result::{
+    AIAgentActionResultType, AskUserQuestionAnswerItem, AskUserQuestionResult,
+};
+use futures::FutureExt;
+use futures::future::BoxFuture;
 use warpui::{Entity, EntityId, ModelContext, SingletonEntity};
 
 use super::{ActionExecution, AnyActionExecution, ExecuteActionInput, PreprocessActionInput};
+use crate::ai::blocklist::BlocklistAIPermissions;
 
 pub enum AskUserQuestionDecision {
     Completed(Vec<AskUserQuestionAnswerItem>),
@@ -43,7 +51,7 @@ impl AskUserQuestionExecutor {
         &mut self,
         input: ExecuteActionInput,
         ctx: &mut ModelContext<Self>,
-    ) -> impl Into<AnyActionExecution> {
+    ) -> impl Into<AnyActionExecution> + use<> {
         let questions = match &input.action.action {
             AIAgentActionType::AskUserQuestion { questions } => questions,
             _ => {

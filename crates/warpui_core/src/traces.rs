@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::sync::{Arc, Mutex};
 
 use bounded_vec_deque::BoundedVecDeque;
@@ -33,7 +38,7 @@ struct TraceEvent {
 
 #[macro_export]
 macro_rules! start_trace {
-    ($name:expr) => {
+    ($name:expr_2021) => {
         #[cfg(feature = "traces")]
         $crate::traces::start_trace($name)
     };
@@ -41,7 +46,7 @@ macro_rules! start_trace {
 
 #[macro_export]
 macro_rules! record_trace_event {
-    ($name:expr) => {
+    ($name:expr_2021) => {
         #[cfg(feature = "traces")]
         $crate::traces::record_event($name)
     };
@@ -49,7 +54,7 @@ macro_rules! record_trace_event {
 
 #[macro_export]
 macro_rules! end_trace_after_next {
-    ($name:expr) => {
+    ($name:expr_2021) => {
         #[cfg(feature = "traces")]
         $crate::traces::end_trace_after_next($name)
     };

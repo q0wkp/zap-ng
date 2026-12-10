@@ -1,6 +1,13 @@
-use std::sync::mpsc;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+#[cfg(test)]
+use std::sync::Arc;
 #[cfg(not(test))]
 use std::sync::OnceLock;
+use std::sync::mpsc;
 #[cfg(not(target_family = "wasm"))]
 use std::{
     fs::{self, File, OpenOptions},
@@ -12,13 +19,11 @@ use chrono::{Local, SecondsFormat};
 #[cfg(test)]
 use parking_lot::Mutex;
 use warp_completer::completer::{CommandExitStatus, CommandOutput};
-
-#[cfg(test)]
-use std::sync::Arc;
-
-use crate::terminal::shell::ShellType;
+use warp_terminal::shell::ShellType;
 
 use super::ContextChipKind;
+#[cfg(not(target_family = "wasm"))]
+use crate::report_error;
 
 const EMPTY_VALUE: &str = "<empty>";
 const MISSING_VALUE: &str = "<none>";
@@ -163,9 +168,9 @@ fn spawn_log_writer(log_path: PathBuf) -> io::Result<mpsc::Sender<String>> {
 fn write_log_entries(mut file: File, rx: mpsc::Receiver<String>, log_path: PathBuf) {
     while let Ok(entry) = rx.recv() {
         if let Err(err) = file.write_all(entry.as_bytes()).and_then(|_| file.flush()) {
-            log::error!(
-                "Failed to write prompt chip log entry to {}: {err:#}",
-                log_path.display()
+            report_error!(
+                anyhow::Error::new(err).context("Failed to write prompt chip log entry"),
+                extra: { "log_path" => %log_path.display() }
             );
             return;
         }

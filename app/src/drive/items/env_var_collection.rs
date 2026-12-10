@@ -1,33 +1,35 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use cloud_object_client::ObjectActionType;
+use cloud_object_models::{CloudEnvVarCollection, EnvVarValue};
+use cloud_objects::cloud_object::CloudObjectMetadata;
+use cloud_objects::drive::CloudObjectTypeAndId;
 use itertools::Itertools;
 use warp_core::context_flag::ContextFlag;
-use warpui::{
-    elements::{Clipped, Container, Flex, MouseStateHandle, ParentElement},
-    fonts::Weight,
-    ui_components::components::{UiComponent, UiComponentStyles},
-    AppContext, Element, SingletonEntity,
-};
-
-use crate::{
-    appearance::Appearance,
-    cloud_object::{
-        model::actions::{ObjectActionType, ObjectActions},
-        StoredObjectMetadata,
-    },
-    drive::{index::DriveIndexAction, DriveObjectType, ObjectTypeAndId},
-    env_vars::{EnvVarCollectionObject, EnvVarValue},
-    themes::theme::Fill,
-};
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::Fill;
+use warpui::elements::{Clipped, Container, Flex, MouseStateHandle, ParentElement};
+use warpui::fonts::Weight;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element, SingletonEntity};
 
 use super::{WarpDriveItem, WarpDriveItemId};
+use crate::cloud_object::model::actions::ObjectActions;
+use crate::drive::DriveObjectType;
+use crate::drive::index::DriveIndexAction;
 
 #[derive(Clone)]
 pub struct WarpDriveEnvVarCollection {
-    id: ObjectTypeAndId,
-    env_var_collection: EnvVarCollectionObject,
+    id: CloudObjectTypeAndId,
+    env_var_collection: CloudEnvVarCollection,
 }
 
 impl WarpDriveEnvVarCollection {
-    pub fn new(id: ObjectTypeAndId, env_var_collection: EnvVarCollectionObject) -> Self {
+    pub fn new(id: CloudObjectTypeAndId, env_var_collection: CloudEnvVarCollection) -> Self {
         Self {
             id,
             env_var_collection,
@@ -40,7 +42,7 @@ impl WarpDriveItem for WarpDriveEnvVarCollection {
         self.env_var_collection.model().string_model.title.clone()
     }
 
-    fn metadata(&self) -> Option<&StoredObjectMetadata> {
+    fn metadata(&self) -> Option<&CloudObjectMetadata> {
         Some(&self.env_var_collection.metadata)
     }
 
@@ -67,7 +69,7 @@ impl WarpDriveItem for WarpDriveEnvVarCollection {
         let title_to_render = if let Some(title) = title_text {
             title
         } else {
-            "Untitled".to_string()
+            crate::t!("common-untitled")
         };
         let title = appearance
             .ui_builder()

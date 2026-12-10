@@ -1,14 +1,18 @@
-use std::{
-    any::{type_name, TypeId},
-    fmt::{self, Debug},
-    hash::{Hash, Hasher},
-    marker::PhantomData,
-    sync::{Arc, Weak},
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::any::{TypeId, type_name};
+use std::fmt::{self, Debug};
+use std::hash::{Hash, Hasher};
+use std::marker::PhantomData;
+use std::sync::{Arc, Weak};
 
 use parking_lot::Mutex;
 
-use crate::{core::RefCounts, AppContext, Entity, EntityId, EntityLocation, Handle, ModelContext};
+use crate::core::RefCounts;
+use crate::{AppContext, Entity, EntityId, EntityLocation, Handle, ModelContext};
 
 /// A strong reference to a particular [`Entity`] instance within the application.
 ///
@@ -148,10 +152,10 @@ impl AnyModelHandle {
     }
 
     pub fn downcast<T: Entity>(self) -> Option<ModelHandle<T>> {
-        if self.is::<T>() {
-            if let Some(ref_counts) = self.ref_counts.upgrade() {
-                return Some(ModelHandle::new(self.model_id, &ref_counts));
-            }
+        if self.is::<T>()
+            && let Some(ref_counts) = self.ref_counts.upgrade()
+        {
+            return Some(ModelHandle::new(self.model_id, &ref_counts));
         }
         None
     }
@@ -219,7 +223,9 @@ impl<T: Entity> WeakModelHandle<T> {
     }
 
     pub fn upgrade(&self, app: &AppContext) -> Option<ModelHandle<T>> {
-        if app.models.contains_key(&self.model_id) {
+        if app.models.contains_key(&self.model_id)
+            && !app.ref_counts.lock().is_model_dropped(self.model_id)
+        {
             Some(ModelHandle::new(self.model_id, &app.ref_counts))
         } else {
             None

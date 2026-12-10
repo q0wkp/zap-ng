@@ -1,49 +1,48 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::collections::HashMap;
+use std::collections::hash_map::{Entry, OccupiedEntry};
 #[cfg(feature = "local_fs")]
 use std::io::ErrorKind;
-use std::{
-    collections::{
-        hash_map::{Entry, OccupiedEntry},
-        HashMap,
-    },
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 #[cfg(feature = "local_fs")]
 use aho_corasick::{AhoCorasick, MatchKind};
 #[cfg(feature = "local_fs")]
-use anyhow::{anyhow, Context};
+use anyhow::{Context, anyhow};
+use cloud_objects::drive::CloudObjectTypeAndId;
 #[cfg(feature = "local_fs")]
 use futures::AsyncWriteExt;
+use warp_core::safe_warn;
 use warp_util::path::ShellFamily;
-use warpui::{
-    platform::{file_picker::FilePickerError, FilePickerConfiguration, OperatingSystem},
-    r#async::SpawnedFutureHandle,
-    AppContext, Entity, ModelContext, SingletonEntity, WindowId,
-};
+use warpui::r#async::SpawnedFutureHandle;
+use warpui::platform::file_picker::FilePickerError;
+use warpui::platform::{FilePickerConfiguration, OperatingSystem};
+use warpui::{AppContext, Entity, ModelContext, SingletonEntity, WindowId};
 
+use crate::cloud_object::Space;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::view_components::DismissibleToast;
+use crate::workspace::{ToastStack, active_terminal_in_window};
 #[cfg(feature = "local_fs")]
 use crate::{
-    cloud_object::update_manager::get_duplicate_object_name, notebooks::export_notebook,
+    notebooks::export_notebook, server::cloud_objects::update_manager::get_duplicate_object_name,
     view_components::ToastLink, workflows::export_workflow::export_serialize,
     workspace::WorkspaceAction,
 };
-use crate::{
-    cloud_object::{model::persistence::ObjectStoreModel, Space},
-    safe_warn,
-    view_components::DismissibleToast,
-    workspace::{active_terminal_in_window, ToastStack},
-};
 
-use super::ObjectTypeAndId;
-
-/// Singleton model for exporting from Zap Drive.
+/// Singleton model for exporting from Warp Drive.
 pub struct ExportManager {
     exports: HashMap<ExportId, Export>,
 }
 
 /// Identifier for an export.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct ExportId(ObjectTypeAndId, Space);
+pub struct ExportId(CloudObjectTypeAndId, Space);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExportEvent {
@@ -59,7 +58,7 @@ pub enum ExportEvent {
     Completed { id: ExportId, path: PathBuf },
 }
 
-/// A single Zap Drive export.
+/// A single Warp Drive export.
 struct Export {
     /// The ID of the window that started this export, for showing toasts.
     window_id: WindowId,
@@ -97,7 +96,7 @@ impl ExportManager {
     pub fn export(
         &mut self,
         window_id: WindowId,
-        objects: &[ObjectTypeAndId],
+        objects: &[CloudObjectTypeAndId],
         ctx: &mut ModelContext<Self>,
     ) {
         let shell_family =
@@ -106,7 +105,7 @@ impl ExportManager {
         let is_bulk = objects.len() > 1;
         let mut ids = Vec::new();
         for object in objects {
-            match ObjectStoreModel::as_ref(ctx).get_by_uid(&object.uid()) {
+            match CloudModel::as_ref(ctx).get_by_uid(&object.uid()) {
                 None => log::warn!("Tried to export unknown object {object:?}"),
                 Some(obj) if !obj.can_export() => {
                     log::warn!("Tried to export un-exportable object {object:?}")
@@ -210,7 +209,7 @@ impl ExportManager {
     fn handle_object_export(
         &mut self,
         id: ExportId,
-        object: ObjectTypeAndId,
+        object: CloudObjectTypeAndId,
         path: anyhow::Result<PathBuf>,
         ctx: &mut ModelContext<Self>,
     ) {
@@ -237,9 +236,9 @@ impl ExportManager {
         if is_bulk && self.exports.is_empty() {
             ToastStack::handle(ctx).update(ctx, move |toast_stack, ctx| {
                 let link_label = if cfg!(target_os = "macos") {
-                    "Open in Finder"
+                    crate::t!("drive-export-open-in-finder")
                 } else {
-                    "Open in folder"
+                    crate::t!("drive-export-open-in-folder")
                 };
 
                 let mut toast_link = ToastLink::new(link_label.to_string());
@@ -265,14 +264,14 @@ impl ExportManager {
         id: ExportId,
         is_bulk: bool,
         parent_path: &Path,
-        object: ObjectTypeAndId,
+        object: CloudObjectTypeAndId,
         shell_family: ShellFamily,
         ctx: &mut ModelContext<Self>,
     ) -> anyhow::Result<SpawnedFutureHandle> {
-        let object_store_model = ObjectStoreModel::as_ref(ctx);
+        let cloud_model = CloudModel::as_ref(ctx);
         let (name, extension, data) = match object {
-            ObjectTypeAndId::Workflow(workflow_id) => {
-                let workflow = object_store_model
+            CloudObjectTypeAndId::Workflow(workflow_id) => {
+                let workflow = cloud_model
                     .get_workflow(&workflow_id)
                     .ok_or_else(|| anyhow!("no workflow for {workflow_id}"))?;
 
@@ -282,8 +281,8 @@ impl ExportManager {
 
                 (workflow.model().data.name().to_owned(), "yaml", data)
             }
-            ObjectTypeAndId::Notebook(notebook_id) => {
-                let notebook = object_store_model
+            CloudObjectTypeAndId::Notebook(notebook_id) => {
+                let notebook = cloud_model
                     .get_notebook(&notebook_id)
                     .ok_or_else(|| anyhow!("no notebook for {notebook_id}"))?;
                 let internal_data = &notebook.model().data;
@@ -294,8 +293,8 @@ impl ExportManager {
                     .into_bytes();
                 (notebook.model().title.clone(), "md", data)
             }
-            ObjectTypeAndId::GenericStringObject { object_type, id } => {
-                if let Some(env_var_collection) = object_store_model.get_env_var_collection(&id) {
+            CloudObjectTypeAndId::GenericStringObject { object_type, id } => {
+                if let Some(env_var_collection) = cloud_model.get_env_var_collection(&id) {
                     let env_var_collection_model = env_var_collection.model();
 
                     let exported_variables = env_var_collection_model
@@ -346,7 +345,7 @@ impl ExportManager {
         _id: ExportId,
         _is_bulk: bool,
         _parent_path: &Path,
-        _object: ObjectTypeAndId,
+        _object: CloudObjectTypeAndId,
         _shell_family: ShellFamily,
         _ctx: &mut ModelContext<Self>,
     ) -> anyhow::Result<SpawnedFutureHandle> {
@@ -376,8 +375,8 @@ impl ExportManager {
         let window_id = export.remove().window_id;
         ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
             let message = match id.display_name(ctx) {
-                Some(name) => format!("Failed to export {name}"),
-                None => "Export failed".to_string(),
+                Some(name) => crate::t!("drive-export-failed-named", name = name),
+                None => crate::t!("drive-export-failed"),
             };
             toast_stack.add_persistent_toast(DismissibleToast::error(message), window_id, ctx);
         });
@@ -397,14 +396,14 @@ impl ExportManager {
         if !export.get().is_bulk {
             ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
                 let message = match export.key().display_name(ctx) {
-                    Some(name) => format!("Exported {name}"),
-                    None => "Exported object".to_string(),
+                    Some(name) => crate::t!("drive-export-succeeded-named", name = name),
+                    None => crate::t!("drive-export-succeeded"),
                 };
 
                 let link_label = if cfg!(target_os = "macos") {
-                    "Open in Finder"
+                    crate::t!("drive-export-open-in-finder")
                 } else {
-                    "Open in folder"
+                    crate::t!("drive-export-open-in-folder")
                 };
 
                 toast_stack.add_ephemeral_toast(
@@ -449,7 +448,7 @@ impl Drop for Export {
 impl ExportId {
     /// Display name for the root object being exported.
     pub fn display_name(self, ctx: &AppContext) -> Option<String> {
-        ObjectStoreModel::as_ref(ctx)
+        CloudModel::as_ref(ctx)
             .get_by_uid(&self.0.uid())
             .map(|object| {
                 let mut name = object.display_name();

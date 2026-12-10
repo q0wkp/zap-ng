@@ -1,14 +1,20 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows operating-system category; renamed the Warp and Zap names to ZapNG.
+
 //! Module containing operating system information such as the name, category, and version.
 
-use serde::Serialize;
-use serde_with::SerializeDisplay;
 use std::fmt::{Display, Formatter};
 use std::sync::OnceLock;
 
+use serde::Serialize;
+use serde_with::SerializeDisplay;
 #[cfg(target_family = "wasm")]
-use warpui::platform::wasm;
+use warpui_core::platform::OperatingSystem;
 #[cfg(target_family = "wasm")]
-use warpui::platform::OperatingSystem;
+use warpui_core::platform::wasm;
 
 static OS_INFO: OnceLock<Result<OperatingSystemInfo, OperatingSystemInfoError>> = OnceLock::new();
 

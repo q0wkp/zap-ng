@@ -1,16 +1,21 @@
-use std::{
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use async_broadcast::InactiveReceiver;
-use warpui::{r#async::SpawnedFutureHandle, Entity, ModelContext, SingletonEntity, WindowId};
+use warpui::r#async::SpawnedFutureHandle;
+use warpui::{Entity, ModelContext, SingletonEntity, WindowId};
 
-use crate::{
-    settings::{DebugSettings, DebugSettingsChangedEvent},
-    view_components::{DismissibleToast, ToastLink},
-    workspace::{ToastStack, WorkspaceAction},
-};
+#[cfg(feature = "local_fs")]
+use crate::report_error;
+use crate::settings::{DebugSettings, DebugSettingsChangedEvent};
+use crate::view_components::{DismissibleToast, ToastLink};
+use crate::workspace::{ToastStack, WorkspaceAction};
 
 /// Subdirectory under the application state directory for PTY recordings.
 #[cfg(feature = "local_fs")]
@@ -47,7 +52,7 @@ impl PtyRecorder {
         window_id: WindowId,
         ctx: &mut ModelContext<Self>,
     ) -> Self {
-        ctx.subscribe_to_model(&DebugSettings::handle(ctx), |me, event, ctx| {
+        ctx.subscribe_to_model(&DebugSettings::handle(ctx), |me, _, event, ctx| {
             if let DebugSettingsChangedEvent::RecordingModeEnabled { .. } = event {
                 me.update_recording_state(ctx);
             }
@@ -90,7 +95,7 @@ impl PtyRecorder {
     }
 
     /// Returns a clone of the inactive PTY-reads broadcast receiver,
-    /// for non-recording listeners(SSH manager 的 SecretInjector 用)。
+    /// for non-recording listeners (an SSH profile's session reads the output through it)。
     /// Wasm / no-local_fs 版本永远是 `None`。
     pub fn inactive_pty_reads_rx(&self) -> Option<InactiveReceiver<Arc<Vec<u8>>>> {
         self.pty_reads_rx.clone()
@@ -142,7 +147,9 @@ impl PtyRecorder {
 
         let recordings_dir = self.path.parent()?;
         if let Err(e) = fs::create_dir_all(recordings_dir) {
-            log::error!("Failed to create PTY recordings directory: {e}");
+            report_error!(
+                anyhow::Error::new(e).context("Failed to create PTY recordings directory")
+            );
             return None;
         }
 

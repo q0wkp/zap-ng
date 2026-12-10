@@ -1,12 +1,16 @@
-use crate::appearance::Appearance;
-use crate::search::mixer::SearchMixer;
-use crate::search::search_bar::{
-    CreateQueryResultRendererFn, SearchBar, SearchBarEvent, SearchBarState, SearchResultOrdering,
-};
-use crate::search::QueryFilter;
-use itertools::Itertools;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::marker::PhantomData;
 use std::ops::Range;
+
+use itertools::Itertools;
+use warp_core::ui::appearance::Appearance;
+use warp_search_core::data_source::QueryFilter;
+use warp_search_core::mixer::SearchMixer;
 use warpui::elements::{
     ConstrainedBox, Container, Empty, Flex, ParentElement, SavePosition, ScrollStateHandle,
     Scrollable, ScrollableElement, ScrollbarWidth, Text, UniformList, UniformListState,
@@ -18,6 +22,9 @@ use warpui::{
 };
 
 use super::styles::{ESTIMATED_RESULT_HEIGHT, MAX_DISPLAYED_RESULT_COUNT};
+use crate::search::search_bar::{
+    CreateQueryResultRendererFn, SearchBar, SearchBarEvent, SearchBarState, SearchResultOrdering,
+};
 
 const HEADER_HORIZONTAL_PADDING: f32 = 16.;
 const HEADER_VERTICAL_PADDING: f32 = 4.;
@@ -267,7 +274,7 @@ impl<T: Action + Clone> SearchResultsMenuView<T> {
         ctx: &mut ViewContext<Self>,
     ) {
         self.search_bar.update(ctx, |view, ctx| {
-            view.set_visible_query_filter(
+            view.set_query_filter(
                 filter.map(|filter| (filter, filter.filter_atom().primary_text)),
                 ctx,
             )
@@ -282,7 +289,7 @@ impl<T: Action + Clone> SearchResultsMenuView<T> {
         let selected_index = state.selected_index();
         let query_result_renderers = state.query_result_renderers();
 
-        let active_filter = state.active_visible_query_filter();
+        let active_filter = state.active_query_filter();
         let appearance = Appearance::as_ref(app);
 
         let mut column = Flex::column();

@@ -1,6 +1,6 @@
-use crate::terminal::shell::ShellType;
+use warp_terminal::shell::{ShellName, ShellType};
 
-use super::{available_shells::AvailableShell, shell::ShellName};
+use super::available_shells::AvailableShell;
 
 /// The current state of launching a shell.
 #[derive(Clone, Debug)]

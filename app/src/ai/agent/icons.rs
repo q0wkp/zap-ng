@@ -1,18 +1,24 @@
-use warp_core::ui::{appearance::Appearance, theme::AnsiColorIdentifier};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::ui_components::{blended_colors, icons::Icon};
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::AnsiColorIdentifier;
+use warp_core::ui::theme::color::internal_colors;
 
 pub fn todo_list_icon(appearance: &Appearance) -> warpui::elements::Icon {
     warpui::elements::Icon::new(
         Icon::BulletedListBlock.into(),
-        blended_colors::neutral_7(appearance.theme()),
+        internal_colors::neutral_7(appearance.theme()),
     )
 }
 
 pub fn pending_icon(appearance: &Appearance) -> warpui::elements::Icon {
     warpui::elements::Icon::new(
         Icon::Queued.into(),
-        blended_colors::neutral_5(appearance.theme()),
+        internal_colors::neutral_5(appearance.theme()),
     )
 }
 
@@ -48,7 +54,7 @@ pub fn failed_icon(appearance: &Appearance) -> warpui::elements::Icon {
 pub fn gray_stop_icon(appearance: &Appearance) -> warpui::elements::Icon {
     warpui::elements::Icon::new(
         Icon::StopFilled.into(),
-        blended_colors::neutral_5(appearance.theme()),
+        internal_colors::neutral_5(appearance.theme()),
     )
 }
 
@@ -56,7 +62,7 @@ pub fn gray_stop_icon(appearance: &Appearance) -> warpui::elements::Icon {
 pub fn gray_clock_icon(appearance: &Appearance) -> warpui::elements::Icon {
     warpui::elements::Icon::new(
         Icon::ClockSnooze.into(),
-        blended_colors::neutral_5(appearance.theme()),
+        internal_colors::neutral_5(appearance.theme()),
     )
 }
 
@@ -64,7 +70,7 @@ pub fn gray_clock_icon(appearance: &Appearance) -> warpui::elements::Icon {
 pub fn gray_circle_icon(appearance: &Appearance) -> warpui::elements::Icon {
     warpui::elements::Icon::new(
         Icon::Circle.into(),
-        blended_colors::neutral_5(appearance.theme()),
+        internal_colors::neutral_5(appearance.theme()),
     )
 }
 

@@ -1,17 +1,25 @@
-use crate::ai::execution_profiles::{
-    ActionPermission, ComputerUsePermission, WriteToPtyPermission,
-};
-use crate::ai::llms::LLMModelHost;
-use crate::{
-    auth::UserUid, pricing::StripeSubscriptionPlan, server::ids::ServerId,
-    settings::AgentModeCommandExecutionPredicate,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::cmp::Ordering;
+use std::path::PathBuf;
+
 use chrono::Utc;
+use cloud_object_models::{
+    ActionPermission, AgentModeCommandExecutionPredicate, ComputerUsePermission,
+    WriteToPtyPermission,
+};
+use cloud_objects::ids::ServerId;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use std::{cmp::Ordering, path::PathBuf};
 
 use super::team::{MembershipRole, Team};
+use crate::ai::llms::LLMModelHost;
+use crate::auth::user_uid::UserUid;
+use crate::pricing::StripeSubscriptionPlan;
 
 #[derive(Clone, Copy, Hash, Debug, PartialEq, Eq)]
 pub struct WorkspaceUid(ServerId);
@@ -552,9 +560,9 @@ impl BillingMetadata {
             || self.delinquency_status == DelinquencyStatus::Unpaid
     }
 
-    // Whether the enterprise customer is our Stable Zap Enterprise team (internal team of Warpers).
+    // Whether the enterprise customer is our Stable Warp Enterprise team (internal team of Warpers).
     pub fn is_warp_plan(&self) -> bool {
-        self.tier.name == "Zap Plan"
+        self.tier.name == "ZapNG Plan"
     }
 
     pub fn has_active_subscription(&self) -> bool {

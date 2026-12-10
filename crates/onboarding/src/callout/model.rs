@@ -1,7 +1,16 @@
-use crate::telemetry::OnboardingEvent;
-use crate::OnboardingIntention;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use warp_core::send_telemetry_from_ctx;
-use warpui::{Entity, ModelContext};
+use warp_errors::report_error;
+use warpui_core::{Entity, ModelContext};
+
+use crate::OnboardingIntention;
+use crate::localization::localized;
+use crate::telemetry::OnboardingEvent;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FinalState {
@@ -64,14 +73,10 @@ pub(super) enum UniversalInputCalloutState {
 pub(super) enum AgentModalityCalloutState {
     #[default]
     Off,
-    /// Step 1: "Meet your terminal input" / "Meet your updated terminal input"
-    MeetTerminalInput,
-    /// Step 2: "Natural language support" with checkbox
-    NaturalLanguageSupport,
-    /// Step 3: "Introducing Zap's new agent experience" (Agent intention only)
-    IntroducingAgentExperience,
-    /// Step 4: "Updated agent input" (Agent intention only)
-    UpdatedAgentInput,
+    /// Step 1: terminal input with natural language support.
+    TerminalMode,
+    /// Step 2: "Agent Mode" (Agent intention only).
+    AgentMode,
     /// Terminal state
     Complete(FinalState),
 }
@@ -187,13 +192,9 @@ impl OnboardingCalloutModel {
     ) {
         let (next_state, emit_enter_agent_modality) = match state {
             AgentModalityCalloutState::Off => {
-                (Some(AgentModalityCalloutState::MeetTerminalInput), false)
+                (Some(AgentModalityCalloutState::TerminalMode), false)
             }
-            AgentModalityCalloutState::MeetTerminalInput => (
-                Some(AgentModalityCalloutState::NaturalLanguageSupport),
-                false,
-            ),
-            AgentModalityCalloutState::NaturalLanguageSupport => {
+            AgentModalityCalloutState::TerminalMode => {
                 // For Terminal intention, finish here
                 // For Agent intention, continue to IntroducingAgentExperience
                 match self.intention {
@@ -203,17 +204,11 @@ impl OnboardingCalloutModel {
                     ),
                     OnboardingIntention::AgentDrivenDevelopment => {
                         // Signal to enter agent modality when showing the agent experience slide
-                        (
-                            Some(AgentModalityCalloutState::IntroducingAgentExperience),
-                            true,
-                        )
+                        (Some(AgentModalityCalloutState::AgentMode), true)
                     }
                 }
             }
-            AgentModalityCalloutState::IntroducingAgentExperience => {
-                (Some(AgentModalityCalloutState::UpdatedAgentInput), false)
-            }
-            AgentModalityCalloutState::UpdatedAgentInput => {
+            AgentModalityCalloutState::AgentMode => {
                 // For Agent with project: Initialize
                 // For Agent without project: Finish
                 let final_state = if self.has_project {
@@ -246,7 +241,9 @@ impl OnboardingCalloutModel {
                     ctx,
                 );
             }
-            OnboardingCalloutState::AgentModality(AgentModalityCalloutState::UpdatedAgentInput) => {
+            OnboardingCalloutState::AgentModality(AgentModalityCalloutState::AgentMode)
+                if self.has_project =>
+            {
                 // Skip initialization
                 self.set_state(
                     OnboardingCalloutState::AgentModality(AgentModalityCalloutState::Complete(
@@ -255,9 +252,9 @@ impl OnboardingCalloutModel {
                     ctx,
                 );
             }
-            _ => log::error!(
-                "Skip action called in an unskippable state: {:?}",
-                self.state
+            _ => report_error!(
+                "Skip action called in an unskippable state",
+                extra: { "state" => ?self.state }
             ),
         }
     }
@@ -272,9 +269,7 @@ impl OnboardingCalloutModel {
                     ctx,
                 );
             }
-            OnboardingCalloutState::AgentModality(
-                AgentModalityCalloutState::NaturalLanguageSupport,
-            ) => {
+            OnboardingCalloutState::AgentModality(AgentModalityCalloutState::TerminalMode) => {
                 // Terminal intention finishes here
                 self.set_state(
                     OnboardingCalloutState::AgentModality(AgentModalityCalloutState::Complete(
@@ -283,7 +278,9 @@ impl OnboardingCalloutModel {
                     ctx,
                 );
             }
-            OnboardingCalloutState::AgentModality(AgentModalityCalloutState::UpdatedAgentInput) => {
+            OnboardingCalloutState::AgentModality(AgentModalityCalloutState::AgentMode)
+                if !self.has_project =>
+            {
                 // Agent without project finishes here
                 self.set_state(
                     OnboardingCalloutState::AgentModality(AgentModalityCalloutState::Complete(
@@ -292,14 +289,17 @@ impl OnboardingCalloutModel {
                     ctx,
                 );
             }
-            _ => log::error!("Finish action called in an invalid state: {:?}", self.state),
+            _ => report_error!(
+                "Finish action called in an invalid state",
+                extra: { "state" => ?self.state }
+            ),
         }
     }
 
-    /// Handle "Back to terminal" action (ESC in UpdatedAgentInput without project)
+    /// Handle "Back to terminal" action (ESC in IntroducingAgentExperience).
     pub fn back_to_terminal(&mut self, ctx: &mut ModelContext<Self>) {
         match &self.state {
-            OnboardingCalloutState::AgentModality(AgentModalityCalloutState::UpdatedAgentInput) => {
+            OnboardingCalloutState::AgentModality(AgentModalityCalloutState::AgentMode) => {
                 self.set_state(
                     OnboardingCalloutState::AgentModality(AgentModalityCalloutState::Complete(
                         FinalState::BackToTerminal,
@@ -307,9 +307,9 @@ impl OnboardingCalloutModel {
                     ctx,
                 );
             }
-            _ => log::error!(
-                "BackToTerminal action called in an invalid state: {:?}",
-                self.state
+            _ => report_error!(
+                "BackToTerminal action called in an invalid state",
+                extra: { "state" => ?self.state }
             ),
         }
     }
@@ -342,17 +342,11 @@ impl OnboardingCalloutModel {
             OnboardingCalloutState::UniversalInput(UniversalInputCalloutState::TalkToAgent) => {
                 Some("talk_to_agent")
             }
-            OnboardingCalloutState::AgentModality(AgentModalityCalloutState::MeetTerminalInput) => {
-                Some("meet_terminal_input")
+            OnboardingCalloutState::AgentModality(AgentModalityCalloutState::TerminalMode) => {
+                Some("natural_language_support")
             }
-            OnboardingCalloutState::AgentModality(
-                AgentModalityCalloutState::NaturalLanguageSupport,
-            ) => Some("natural_language_support"),
-            OnboardingCalloutState::AgentModality(
-                AgentModalityCalloutState::IntroducingAgentExperience,
-            ) => Some("introducing_agent_experience"),
-            OnboardingCalloutState::AgentModality(AgentModalityCalloutState::UpdatedAgentInput) => {
-                Some("updated_agent_input")
+            OnboardingCalloutState::AgentModality(AgentModalityCalloutState::AgentMode) => {
+                Some("introducing_agent_experience")
             }
             _ => None,
         };
@@ -423,10 +417,10 @@ impl OnboardingCalloutModel {
             }
             UniversalInputCalloutState::TalkToAgent
             | UniversalInputCalloutState::Complete(FinalState::Submit) => {
-                OnboardingQuery::AgentPrompt(
-                    "What tests exist in this repo, how are they structured, and what do they cover?"
-                        .to_string(),
-                )
+                OnboardingQuery::AgentPrompt(localized(
+                    "onboarding-callout-query-tests",
+                    "What tests exist in this repo, how are they structured, and what do they cover?",
+                ))
             }
             UniversalInputCalloutState::Complete(_) => OnboardingQuery::None,
         }
@@ -435,20 +429,18 @@ impl OnboardingCalloutModel {
     fn prompt_for_agent_modality(&self, state: AgentModalityCalloutState) -> OnboardingQuery {
         match state {
             AgentModalityCalloutState::Off => OnboardingQuery::None,
-            AgentModalityCalloutState::MeetTerminalInput => {
-                OnboardingQuery::TerminalCommand("Run a command...".to_string())
-            }
-            AgentModalityCalloutState::NaturalLanguageSupport => {
-                OnboardingQuery::AgentPrompt("help me terraform my Gcloud setup".to_string())
-            }
-            AgentModalityCalloutState::IntroducingAgentExperience => {
-                OnboardingQuery::AgentPrompt("Tell the agent what to build...".to_string())
-            }
-            AgentModalityCalloutState::UpdatedAgentInput => {
+            AgentModalityCalloutState::TerminalMode => OnboardingQuery::TerminalCommand(localized(
+                "onboarding-callout-query-run-command",
+                "Run a command...",
+            )),
+            AgentModalityCalloutState::AgentMode => {
                 if self.has_project {
                     OnboardingQuery::AgentPrompt("/init".to_string())
                 } else {
-                    OnboardingQuery::AgentPrompt("Tell the agent what to build...".to_string())
+                    OnboardingQuery::AgentPrompt(localized(
+                        "onboarding-callout-query-build",
+                        "Tell the agent what to build...",
+                    ))
                 }
             }
             // All completion states should return None so the input gets cleared
@@ -470,11 +462,9 @@ impl OnboardingCalloutModel {
                 );
             }
             OnboardingCalloutState::AgentModality(_) => {
-                log::info!("Transitioning to AgentModality::MeetTerminalInput");
+                log::info!("Transitioning to AgentModality::NaturalLanguageSupport");
                 self.set_state(
-                    OnboardingCalloutState::AgentModality(
-                        AgentModalityCalloutState::MeetTerminalInput,
-                    ),
+                    OnboardingCalloutState::AgentModality(AgentModalityCalloutState::TerminalMode),
                     ctx,
                 );
             }

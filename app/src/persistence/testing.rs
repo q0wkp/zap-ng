@@ -1,8 +1,9 @@
 //! Module with integration test-only util methods setting up sqlite.
 
+use ::persistence::schema;
 use diesel::{ExpressionMethods, QueryDsl, RunQueryDsl};
 
-use super::{schema, sqlite::init_db};
+use super::sqlite::init_db;
 
 /// Updates the 'user' and 'host' columns for stored blocks to the given values.
 ///

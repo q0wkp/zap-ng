@@ -1,50 +1,57 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
 use std::ops::Range;
 
-use warp_core::{features::FeatureFlag, settings::Setting};
+use ::settings::Setting;
+use cloud_object_client::ObjectActionType;
+use cloud_object_models::Argument;
+use cloud_objects::ids::SyncId;
+use string_offset::CharOffset;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::color::coloru_with_opacity;
+use warp_core::ui::icons;
+use warp_features::FeatureFlag;
+use warpui::color::ColorU;
+use warpui::elements::{
+    self, Align, Border, Clipped, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox,
+    Container, CornerRadius, CrossAxisAlignment, DropShadow, Flex, Highlight, Icon,
+    MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, Rect, Shrinkable,
+    Stack, Text,
+};
+use warpui::fonts::{Properties, Weight};
+use warpui::geometry::vector::Vector2F;
+use warpui::keymap::Keystroke;
+use warpui::presenter::ChildView;
+use warpui::text_layout::{ClipConfig, TextStyle};
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
 use warpui::{
-    elements::{
-        self, Align, Border, Clipped, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox,
-        Container, CornerRadius, CrossAxisAlignment, DropShadow, Flex, Highlight, Icon,
-        MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, Rect, Shrinkable,
-        Stack, Text,
-    },
-    fonts::{Properties, Weight},
-    geometry::vector::Vector2F,
-    presenter::ChildView,
-    text_layout::ClipConfig,
-    ui_components::button::ButtonVariant,
     AppContext, Element, Entity, EventContext, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
 
-use string_offset::CharOffset;
-
-use crate::util::color::coloru_with_opacity;
+use super::command_parser::{
+    WorkflowArgumentIndex, WorkflowDisplayData, compute_workflow_display_data,
+};
+use super::workflow_view::env_var_selector::{EnvVarSelector, EnvVarSelectorEvent};
+use super::{AIWorkflowOrigin, CloudWorkflow};
+use crate::ai::blocklist::ai_brand_color;
+use crate::cloud_object::CloudObjectMetadataExt;
+use crate::cloud_object::model::actions::ObjectActions;
+use crate::report_error;
+use crate::settings::InputModeSettings;
+use crate::terminal::block_list_viewport::InputMode;
+use crate::terminal::input::InputAction;
+use crate::terminal::view::TerminalAction;
+use crate::ui_components::buttons::icon_button;
+use crate::view_components::FilterableDropdownOrientation;
 use crate::workflows::WorkflowType;
-use crate::{
-    ai::blocklist::ai_brand_color, server::ids::SyncId, settings::InputModeSettings,
-    terminal::block_list_viewport::InputMode, ui_components::icons,
-    view_components::FilterableDropdownOrientation, workspace::WorkspaceAction,
-};
-use crate::{
-    appearance::Appearance,
-    cloud_object::{model::actions::ObjectActions, StoredObjectMetadataExt},
-};
-use crate::{cloud_object::model::actions::ObjectActionType, terminal::view::TerminalAction};
-use crate::{terminal::input::InputAction, ui_components::buttons::icon_button};
-
-use warpui::color::ColorU;
-use warpui::keymap::Keystroke;
-use warpui::text_layout::TextStyle;
-use warpui::ui_components::components::{UiComponent, UiComponentStyles};
-
-use super::{
-    command_parser::{compute_workflow_display_data, WorkflowArgumentIndex, WorkflowDisplayData},
-    workflow::Argument,
-    workflow_view::env_var_selector::{EnvVarSelector, EnvVarSelectorEvent},
-    AIWorkflowOrigin, WorkflowObject,
-};
+use crate::workspace::WorkspaceAction;
 
 const INFO_BOX_PADDING: f32 = 20.;
 const ARGUMENT_PADDING: f32 = 10.;
@@ -92,10 +99,9 @@ impl SelectedWorkflowState {
         if *index < *self.num_arguments {
             self.currently_selected_argument = index;
         } else {
-            log::error!(
-                "Tried to set the argument index to {:?} but the len is {:?}",
-                *index,
-                *self.num_arguments
+            report_error!(
+                "Tried to set the argument index beyond the number of arguments",
+                extra: { "index" => ?*index, "len" => ?*self.num_arguments }
             );
         }
     }
@@ -246,21 +252,21 @@ impl WorkflowsMoreInfoView {
 
     fn render_edit_button(
         &self,
-        workflow: &WorkflowObject,
+        workflow: &CloudWorkflow,
         appearance: &Appearance,
     ) -> Box<dyn Element> {
         let label = if workflow.model().data.is_agent_mode_workflow() {
-            "Edit prompt"
+            crate::t!("workflow-info-edit-prompt")
         } else {
-            "Edit workflow"
+            crate::t!("workflow-info-edit-workflow")
         };
         let workflow = workflow.clone();
         render_hoverable_card_button(
             icons::Icon::Rename,
-            Some(label.to_owned()),
+            Some(label),
             self.button_mouse_states.edit_cloud_workflow.clone(),
             move |ctx: &mut warpui::EventContext<'_>, _, _| {
-                ctx.dispatch_typed_action(TerminalAction::OpenWorkflowModalWithWorkflowObject(
+                ctx.dispatch_typed_action(TerminalAction::OpenWorkflowModalWithCloudWorkflow(
                     workflow.id,
                 ))
             },
@@ -436,7 +442,7 @@ impl WorkflowsMoreInfoView {
             .with_child(
                 Container::new(
                     Text::new_inline(
-                        "Command edited.",
+                        crate::t!("workflow-info-command-edited"),
                         appearance.ui_font_family(),
                         appearance.monospace_font_size(),
                     )
@@ -458,7 +464,7 @@ impl WorkflowsMoreInfoView {
                         ButtonVariant::Text,
                         self.button_mouse_states.reset_command.clone(),
                     )
-                    .with_centered_text_label(String::from("Reset"))
+                    .with_centered_text_label(crate::t!("common-reset"))
                     .with_style(UiComponentStyles {
                         font_family_id: Some(appearance.ui_font_family()),
                         font_size: Some(appearance.monospace_font_size()),
@@ -501,7 +507,7 @@ impl WorkflowsMoreInfoView {
                     1.,
                     Container::new(
                         Text::new_inline(
-                            "to cycle parameters",
+                            crate::t!("workflow-info-cycle-parameters"),
                             appearance.ui_font_family(),
                             appearance.monospace_font_size(),
                         )
@@ -535,7 +541,7 @@ impl WorkflowsMoreInfoView {
         let workflow = self.workflow.as_workflow().to_owned();
         render_hoverable_card_button(
             icons::Icon::Workflow,
-            Some("Save as workflow".to_string()),
+            Some(crate::t!("workflow-info-save-as-workflow")),
             self.button_mouse_states.save_as_workflow.clone(),
             move |ctx, _, _| {
                 ctx.dispatch_typed_action(TerminalAction::OpenWorkflowModalForAIWorkflow(
@@ -656,14 +662,14 @@ impl WorkflowsMoreInfoView {
             appearance,
         )];
 
-        if let Some(workflow_source) = workflow.source_url() {
-            if !workflow_source.is_empty() {
-                title_line.push(WorkflowsMoreInfoView::render_workflow_source(
-                    self,
-                    workflow_source.to_string(),
-                    appearance,
-                ));
-            }
+        if let Some(workflow_source) = workflow.source_url()
+            && !workflow_source.is_empty()
+        {
+            title_line.push(WorkflowsMoreInfoView::render_workflow_source(
+                self,
+                workflow_source.to_string(),
+                appearance,
+            ));
         }
 
         let collapse_button = self.render_collapse_button(appearance);
@@ -770,12 +776,11 @@ impl WorkflowsMoreInfoView {
 
         let mut children = vec![workflow_container];
 
-        if self.workflow.should_show_env_var_selection() {
-            if let Some(environment_variables_selection) =
+        if self.workflow.should_show_env_var_selection()
+            && let Some(environment_variables_selection) =
                 self.render_environment_variables_selection(appearance, app)
-            {
-                children.push(Clipped::new(environment_variables_selection).finish());
-            }
+        {
+            children.push(Clipped::new(environment_variables_selection).finish());
         }
 
         if !self.show_shift_tab_treatment {
@@ -1006,7 +1011,7 @@ impl WorkflowsMoreInfoView {
             appearance
                 .ui_builder()
                 .link(
-                    "View Context".into(),
+                    crate::t!("workflow-info-view-context"),
                     Some(workflow_source),
                     None,
                     self.button_mouse_states.view_context.clone(),

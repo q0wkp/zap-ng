@@ -1,18 +1,19 @@
-use warp_core::ui::appearance::Appearance;
-use warpui::{
-    elements::ParentElement,
-    prelude::{Container, Empty, Flex, Text},
-    AppContext, Element, Entity, ModelHandle, SingletonEntity, View, ViewContext,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::{
-    ai::blocklist::block::view_impl::{
-        query::render_query, WithContentItemSpacing, CONTENT_VERTICAL_PADDING,
-    },
-    auth::AuthStateProvider,
-    terminal::view::ambient_agent::{AmbientAgentViewModel, AmbientAgentViewModelEvent},
-    workspace::view::DEFAULT_USER_DISPLAY_NAME,
-};
+use warp_core::ui::appearance::Appearance;
+use warpui::elements::ParentElement;
+use warpui::prelude::{Container, Empty, Flex, Text};
+use warpui::{AppContext, Element, Entity, ModelHandle, SingletonEntity, View, ViewContext};
+
+use crate::ai::blocklist::block::view_impl::query::render_query;
+use crate::ai::blocklist::block::view_impl::{CONTENT_VERTICAL_PADDING, WithContentItemSpacing};
+use crate::auth::AuthStateProvider;
+use crate::terminal::view::ambient_agent::{AmbientAgentViewModel, AmbientAgentViewModelEvent};
+use crate::workspace::view::DEFAULT_USER_DISPLAY_NAME;
 
 /// Renders the submitted prompt immediately while the environment is still being set up, so ambient-agent setup feels like local agent mode even before the first exchange is available in history.
 pub struct AmbientAgentInitialUserQuery {
@@ -74,6 +75,8 @@ fn render_user_query(
             &user_display_name,
             profile_image_url.as_ref(),
             None,
+            None,
+            Default::default(),
             &Default::default(),
             &Default::default(),
             0,
@@ -83,6 +86,7 @@ fn render_user_query(
             &[],
             &[],
             None,
+            false,
             app,
         )
         .with_content_item_spacing()
@@ -92,7 +96,7 @@ fn render_user_query(
     if ambient_agent_model.error_message().is_some() {
         column.add_child(
             Text::new(
-                "Failed",
+                crate::t!("ambient-agent-query-failed"),
                 appearance.ui_font_family(),
                 appearance.monospace_font_size(),
             )

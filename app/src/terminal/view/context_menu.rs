@@ -1,0 +1,400 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: marked the zmx chip's menu closed when another menu opens.
+
+use ai_types::AIConversationId;
+use warpui::{SingletonEntity, UpdateView};
+
+use super::{
+    AIAgentExchangeId, AgentModeRewindEntrypoint, AppContext, BlocklistAIHistoryModel,
+    CONTEXT_MENU_WIDTH, ChannelState, ClipboardContent, ContextMenuAction, ContextMenuState,
+    ContextMenuType, EntityId, FeatureFlag, ForkAIConversationParams, ForkFromExchange,
+    ForkedConversationDestination, MenuItem, MenuItemFields, ONEKEY_CONTEXT_MENU_WIDTH,
+    RichContentLink, TerminalAction, TerminalModel, TerminalView, Tip, TipHint, Vector2F,
+    ViewContext, fork_label_for_query, mark_feature_used_and_write_to_user_defaults,
+};
+
+impl TerminalView {
+    pub(super) fn ai_block_copying_menu_items(
+        &self,
+        ai_block_view_id: EntityId,
+        ai_conversation_id: AIConversationId,
+        hovered_link: Option<RichContentLink>,
+        model: &TerminalModel,
+        ctx: &mut ViewContext<Self>,
+    ) -> Vec<MenuItem<TerminalAction>> {
+        let mut items = vec![
+            MenuItemFields::new(crate::t!("menu-ai-block-copy"))
+                .with_on_select_action(TerminalAction::ContextMenu(
+                    ContextMenuAction::CopyAIBlock { ai_block_view_id },
+                ))
+                .into_item(),
+            MenuItemFields::new(crate::t!("menu-ai-block-copy-prompt"))
+                .with_on_select_action(TerminalAction::ContextMenu(
+                    ContextMenuAction::CopyAIBlockQuery { ai_block_view_id },
+                ))
+                .into_item(),
+            MenuItemFields::new(crate::t!("menu-ai-block-copy-output-as-markdown"))
+                .with_on_select_action(TerminalAction::ContextMenu(
+                    ContextMenuAction::CopyAIBlockOutput { ai_block_view_id },
+                ))
+                .into_item(),
+        ];
+
+        if let Some(link) = hovered_link {
+            match link {
+                RichContentLink::Url(url) => {
+                    items.push(
+                        MenuItemFields::new(crate::t!("menu-ai-block-copy-url"))
+                            .with_on_select_action(TerminalAction::ContextMenu(
+                                ContextMenuAction::CopyUrl { url_content: url },
+                            ))
+                            .into_item(),
+                    );
+                }
+                #[cfg(feature = "local_fs")]
+                RichContentLink::FilePath { absolute_path, .. } => {
+                    items.push(
+                        MenuItemFields::new(crate::t!("menu-ai-block-copy-path"))
+                            .with_on_select_action(TerminalAction::ContextMenu(
+                                ContextMenuAction::CopyUrl {
+                                    url_content: absolute_path.to_string_lossy().into_owned(),
+                                },
+                            ))
+                            .into_item(),
+                    );
+                }
+            }
+        }
+
+        let num_requested_commands = self
+            .rich_content_views
+            .iter()
+            .find_map(|rich_content| {
+                let ai_metadata = rich_content.ai_block_metadata()?;
+                if ai_metadata.ai_block_handle.id() == ai_block_view_id {
+                    return Some(ai_metadata.ai_block_handle.as_ref(ctx));
+                }
+                None
+            })
+            .map_or_else(|| 0, |ai_block| ai_block.num_requested_commands());
+
+        if num_requested_commands > 0 {
+            items.push(
+                MenuItemFields::new(crate::t!("menu-ai-block-copy-command"))
+                    .with_on_select_action(TerminalAction::ContextMenu(
+                        ContextMenuAction::CopyAgentCommand { ai_block_view_id },
+                    ))
+                    .into_item(),
+            );
+        }
+
+        let action_ids: Vec<_> = self
+            .rich_content_views
+            .iter()
+            .find_map(|rich_content| {
+                let ai_metadata = rich_content.ai_block_metadata()?;
+                if ai_metadata.ai_block_handle.id() == ai_block_view_id {
+                    return Some(ai_metadata.ai_block_handle.as_ref(ctx));
+                }
+                None
+            })
+            .map(|ai_block| {
+                ai_block
+                    .requested_commands_iter()
+                    .map(|(action_id, _)| action_id)
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        let has_git_branch = action_ids.iter().any(|action_id| {
+            model
+                .block_list()
+                .block_for_ai_action_id(action_id)
+                .is_some_and(|block| block.git_branch().is_some())
+        });
+        if has_git_branch {
+            items.push(
+                MenuItemFields::new(crate::t!("menu-ai-block-copy-git-branch"))
+                    .with_on_select_action(TerminalAction::ContextMenu(
+                        ContextMenuAction::CopyAgentGitBranch { ai_block_view_id },
+                    ))
+                    .into_item(),
+            );
+        }
+        let has_query_timestamp = self.rich_content_views.iter().any(|rich_content| {
+            rich_content
+                .ai_block_metadata()
+                .filter(|metadata| metadata.ai_block_handle.id() == ai_block_view_id)
+                .is_some_and(|metadata| {
+                    metadata
+                        .ai_block_handle
+                        .as_ref(ctx)
+                        .query_sent_at(ctx)
+                        .is_some()
+                })
+        });
+        if has_query_timestamp {
+            items.push(
+                MenuItemFields::new(crate::t!("menu-ai-block-copy-timestamp"))
+                    .with_on_select_action(TerminalAction::ContextMenu(
+                        ContextMenuAction::CopyAIBlockTimestamp { ai_block_view_id },
+                    ))
+                    .into_item(),
+            );
+        }
+        items.push(MenuItem::Separator);
+        items.push(
+            MenuItemFields::new(crate::t!("menu-ai-block-save-as-prompt"))
+                .with_on_select_action(TerminalAction::ContextMenu(
+                    ContextMenuAction::SavePromptAsAgentModeWorkflow { ai_block_view_id },
+                ))
+                .into_item(),
+        );
+        items.push(MenuItem::Separator);
+
+        // Remote conversation sharing was removed in ZapNG; share-conversation menu item omitted.
+        let _ = ai_conversation_id;
+
+        items.push(
+            MenuItemFields::new(crate::t!("menu-ai-block-copy-conversation-text"))
+                .with_on_select_action(TerminalAction::ContextMenu(
+                    ContextMenuAction::CopyAIBlockConversation { ai_block_view_id },
+                ))
+                .into_item(),
+        );
+
+        items
+    }
+    fn conversation_text(
+        &self,
+        conversation_id: AIConversationId,
+        ctx: &AppContext,
+    ) -> Option<String> {
+        let Some(conversation) =
+            BlocklistAIHistoryModel::as_ref(ctx).conversation(&conversation_id)
+        else {
+            log::warn!("No conversation found for conversation ID {conversation_id}");
+            return None;
+        };
+
+        let mut result = Vec::new();
+        for exchange in conversation.root_task_exchanges() {
+            let formatted_exchange =
+                exchange.format_for_copy(Some(self.ai_action_model.as_ref(ctx)));
+            if !formatted_exchange.is_empty() {
+                result.push(formatted_exchange);
+            }
+        }
+
+        if result.is_empty() {
+            log::warn!("No copyable conversation text found for conversation ID {conversation_id}");
+            return None;
+        }
+
+        Some(result.join("\n\n"))
+    }
+
+    pub(super) fn copy_conversation_text(
+        &self,
+        conversation_id: AIConversationId,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        if let Some(conversation_text) = self.conversation_text(conversation_id, ctx) {
+            ctx.clipboard()
+                .write(ClipboardContent::plain_text(conversation_text));
+        }
+    }
+
+    pub(super) fn fork_ai_conversation(
+        &self,
+        conversation_id: AIConversationId,
+        fork_from_exchange: Option<ForkFromExchange>,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        ctx.dispatch_global_action(
+            "workspace:fork_ai_conversation",
+            ForkAIConversationParams {
+                conversation_id,
+                fork_from_exchange,
+                summarize_after_fork: false,
+                summarization_prompt: None,
+                initial_prompt: None,
+                destination: ForkedConversationDestination::SplitPane,
+            },
+        );
+    }
+
+    fn conversation_menu_items(
+        &self,
+        conversation_id: AIConversationId,
+        _ctx: &mut ViewContext<Self>,
+    ) -> Vec<MenuItem<TerminalAction>> {
+        vec![
+            MenuItemFields::new(crate::t!("menu-ai-block-copy-conversation-text"))
+                .with_on_select_action(TerminalAction::ContextMenu(
+                    ContextMenuAction::CopyConversationText { conversation_id },
+                ))
+                .into_item(),
+            MenuItemFields::new(crate::t!("ai-block-fork-conversation"))
+                .with_on_select_action(TerminalAction::ContextMenu(
+                    ContextMenuAction::ForkAIConversation { conversation_id },
+                ))
+                .into_item(),
+        ]
+    }
+
+    pub(super) fn open_agent_view_entry_context_menu(
+        &mut self,
+        conversation_id: AIConversationId,
+        agent_view_entry_block_id: EntityId,
+        position: Vector2F,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        self.show_context_menu(
+            ContextMenuState {
+                menu_type: ContextMenuType::AgentViewEntryConversation {
+                    agent_view_entry_block_id,
+                    position,
+                },
+            },
+            self.conversation_menu_items(conversation_id, ctx),
+            ctx,
+        );
+    }
+
+    pub(super) fn open_ai_block_overflow_context_menu(
+        &mut self,
+        ai_block_view_id: EntityId,
+        ai_exchange_id: AIAgentExchangeId,
+        ai_conversation_id: AIConversationId,
+        is_restored: bool,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        let mut menu_items = {
+            let model = self.model.lock();
+            self.ai_block_copying_menu_items(
+                ai_block_view_id,
+                ai_conversation_id,
+                None,
+                &model,
+                ctx,
+            )
+        };
+
+        if !cfg!(target_family = "wasm") {
+            let fork_label = fork_label_for_query(
+                &self
+                    .rich_content_views
+                    .iter()
+                    .find_map(|rc| {
+                        let meta = rc.ai_block_metadata()?;
+                        (meta.ai_block_handle.id() == ai_block_view_id).then(|| {
+                            meta.ai_block_handle
+                                .as_ref(ctx)
+                                .get_preceding_user_query(ctx)
+                        })
+                    })
+                    .unwrap_or_default(),
+            );
+            menu_items.push(
+                MenuItemFields::new(fork_label)
+                    .with_on_select_action(TerminalAction::ContextMenu(
+                        ContextMenuAction::ForkAIConversationFromBlock {
+                            ai_block_view_id,
+                            exchange_id: ai_exchange_id,
+                            conversation_id: ai_conversation_id,
+                        },
+                    ))
+                    .into_item(),
+            );
+
+            if ChannelState::channel().is_dogfood() {
+                menu_items.push(
+                    MenuItemFields::new(crate::t!("menu-ai-block-fork-from-here"))
+                        .with_on_select_action(TerminalAction::ContextMenu(
+                            ContextMenuAction::ForkAIConversationFromExactExchange {
+                                ai_block_view_id,
+                                exchange_id: ai_exchange_id,
+                                conversation_id: ai_conversation_id,
+                            },
+                        ))
+                        .into_item(),
+                );
+            }
+        }
+
+        // We can't revert restored blocks since we don't restore the full diff
+        if FeatureFlag::RevertToCheckpoints.is_enabled() && !is_restored {
+            menu_items.push(
+                MenuItemFields::new(crate::t!("menu-ai-block-rewind-to-before-here"))
+                    .with_on_select_action(TerminalAction::RewindAIConversation {
+                        ai_block_view_id,
+                        exchange_id: ai_exchange_id,
+                        conversation_id: ai_conversation_id,
+                        entrypoint: AgentModeRewindEntrypoint::ContextMenu,
+                    })
+                    .into_item(),
+            );
+        }
+
+        self.show_context_menu(
+            ContextMenuState {
+                menu_type: ContextMenuType::AIBlockOverflowMenu { ai_block_view_id },
+            },
+            menu_items,
+            ctx,
+        );
+    }
+    pub(super) fn show_context_menu(
+        &mut self,
+        menu_state: ContextMenuState,
+        items: Vec<MenuItem<TerminalAction>>,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        self.zmx_menu_open = false;
+        ctx.update_view(&self.context_menu, |context_menu, view_ctx| {
+            context_menu.set_origin(menu_state.menu_type.origin());
+            let width = match menu_state.menu_type {
+                ContextMenuType::OneKeyPrompt | ContextMenuType::SuRootPasswordConfirm => {
+                    ONEKEY_CONTEXT_MENU_WIDTH
+                }
+                ContextMenuType::BlockList { .. }
+                | ContextMenuType::AltScreen { .. }
+                | ContextMenuType::Prompt { .. }
+                | ContextMenuType::Input { .. }
+                | ContextMenuType::AIBlockAttachedContext { .. }
+                | ContextMenuType::AIBlockOverflowMenu { .. }
+                | ContextMenuType::AgentViewEntryConversation { .. } => CONTEXT_MENU_WIDTH,
+            };
+            context_menu.set_width(width);
+            // This will also reset the selection.
+            context_menu.set_items(items, view_ctx);
+        });
+
+        self.context_menu_state = Some(menu_state);
+        ctx.focus(&self.context_menu);
+        ctx.notify();
+
+        // The zmx sessions the menu offers are those listed at the last attach or switch. Ask
+        // again now, so that a session created since then shows up in this very menu.
+        // `try_lock`, since a caller may still hold the model; the list then stays as it is.
+        let attached_to_zmx = self
+            .model
+            .try_lock()
+            .is_some_and(|model| model.zmx_session().is_some());
+        if attached_to_zmx {
+            self.refresh_zmx_sessions(ctx);
+        }
+
+        self.tips_completed.update(ctx, |tips, ctx| {
+            mark_feature_used_and_write_to_user_defaults(
+                Tip::Hint(TipHint::BlockAction),
+                tips,
+                ctx,
+            );
+            ctx.notify();
+        });
+    }
+}

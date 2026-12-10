@@ -1,28 +1,38 @@
-use super::*;
-use crate::auth::AuthStateProvider;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::code::editor::view::{CodeEditorRenderOptions, CodeEditorView};
-use crate::code::local_code_editor::LocalCodeEditorView;
-use crate::code_review::code_review_view::CodeReviewView;
-use crate::code_review::diff_state::DiffStateModel;
-use crate::code_review::GlobalCodeReviewModel;
-use crate::pane_group::WorkingDirectoriesModel;
-use crate::settings_view::keybindings::KeybindingChangedNotifier;
-use crate::test_util::settings::initialize_settings_for_tests;
-use crate::vim_registers::VimRegisters;
-use crate::workspace::sync_inputs::SyncedInputState;
-use crate::workspace::ActiveSession;
-use crate::workspaces::user_workspaces::UserWorkspaces;
-use crate::NotebookKeybindings;
-use repo_metadata::repositories::DetectedRepositories;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::path::PathBuf;
+
+use repo_metadata::repositories::DetectedRepositories;
 use string_offset::CharOffset;
 use warp_core::ui::appearance::Appearance;
 use warp_editor::content::buffer::InitialBufferState;
 use warp_editor::render::element::VerticalExpansionBehavior;
+use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warpui::elements::Empty;
 use warpui::platform::WindowStyle;
 use warpui::{App, Element as _, ModelHandle, ViewHandle};
+
+use super::*;
+use crate::NotebookKeybindings;
+use crate::ai::request_usage_model::AIRequestUsageModel;
+use crate::auth::AuthStateProvider;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::code::editor::view::{CodeEditorRenderOptions, CodeEditorView};
+use crate::code::local_code_editor::LocalCodeEditorView;
+use crate::code_review::GlobalCodeReviewModel;
+use crate::code_review::code_review_view::CodeReviewView;
+use crate::code_review::diff_state::DiffStateModel;
+use crate::pane_group::WorkingDirectoriesModel;
+use crate::settings_view::keybindings::KeybindingChangedNotifier;
+use crate::test_util::settings::initialize_settings_for_tests;
+use crate::vim_registers::VimRegisters;
+use crate::workspace::ActiveSession;
+use crate::workspace::sync_inputs::SyncedInputState;
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 #[derive(Default)]
 struct TestView;
@@ -152,9 +162,13 @@ fn initialize_test_app(app: &mut App) {
     app.add_singleton_model(|ctx| UserWorkspaces::mock(vec![], ctx));
 
     // Add mocks required by rich text editor (used in the CommentEditor)
-    app.add_singleton_model(ObjectStoreModel::mock);
+    app.add_singleton_model(CloudModel::mock);
     app.add_singleton_model(|_| ActiveSession::default());
     app.add_singleton_model(NotebookKeybindings::new);
+
+    // CodeReviewView reads AI usage/availability when comments are populated
+    // (e.g. to compute the comment tray's "Send to Agent" button state).
+    app.add_singleton_model(AIRequestUsageModel::new_for_test);
 }
 
 fn create_find_model_with_query(
@@ -165,18 +179,18 @@ fn create_find_model_with_query(
 ) -> ModelHandle<CodeReviewFindModel> {
     let (window_id, _) = app.add_window(WindowStyle::NotStealFocus, |_| TestView);
 
-    let diff_state_model =
-        app.add_model(|ctx| DiffStateModel::new(Some("/tmp/test".to_string()), ctx));
+    let diff_state_model = app.add_model(DiffStateModel::new_for_test);
     let repo_path = PathBuf::from("/tmp/test");
     let working_directories_model = app.add_model(|_| WorkingDirectoriesModel::new());
+    let repo_key = LocalOrRemotePath::Local(repo_path);
     let code_review_comment_batch =
         working_directories_model.update(app, |working_directories, ctx| {
-            working_directories.get_or_create_code_review_comments(repo_path.as_path(), ctx)
+            working_directories.get_or_create_code_review_comments(&repo_key, ctx)
         });
 
     let code_review_view = app.add_view(window_id, |ctx| {
         CodeReviewView::new(
-            Some(repo_path),
+            Some(repo_key),
             diff_state_model,
             code_review_comment_batch,
             None,

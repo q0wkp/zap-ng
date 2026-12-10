@@ -1,9 +1,12 @@
-use crate::{
-    color::ColorU,
-    elements::{Element, Fill},
-    fonts::{FamilyId, Properties, Weight},
-    scene::CornerRadius,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use crate::color::ColorU;
+use crate::elements::{Element, Fill};
+use crate::fonts::{FamilyId, Properties, Weight};
+use crate::scene::CornerRadius;
 
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub enum BorderStyle {
@@ -167,5 +170,5 @@ pub trait UiComponent {
 }
 
 #[cfg(test)]
-#[path = "components_test.rs"]
+#[path = "components_tests.rs"]
 mod tests;

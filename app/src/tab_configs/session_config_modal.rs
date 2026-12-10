@@ -1,6 +1,14 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::path::PathBuf;
 
 use pathfinder_geometry::vector::vec2f;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
 use warpui::elements::{
     ChildAnchor, ChildView, ConstrainedBox, Container, CrossAxisAlignment, Flex,
     FormattedTextElement, MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement,
@@ -8,22 +16,18 @@ use warpui::elements::{
 };
 use warpui::fonts::Weight;
 use warpui::keymap::macros::id;
-use warpui::keymap::FixedBinding;
-use warpui::keymap::Keystroke;
+use warpui::keymap::{FixedBinding, Keystroke};
 use warpui::platform::file_picker::FilePickerConfiguration;
-use warpui::FocusContext;
 use warpui::{
-    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
+    AppContext, Element, Entity, FocusContext, SingletonEntity, TypedActionView, View, ViewContext,
+    ViewHandle,
 };
 
-use crate::appearance::Appearance;
-use crate::ui_components::blended_colors;
+use super::session_config::{SessionConfigSelection, SessionType, is_git_repo};
+use super::session_config_rendering;
 use crate::view_components::action_button::{
     ActionButton, ButtonSize, KeystrokeSource, NakedTheme, PrimaryTheme,
 };
-
-use super::session_config::{is_git_repo, SessionConfigSelection, SessionType};
-use super::session_config_rendering;
 
 pub fn init(app: &mut warpui::AppContext) {
     app.register_fixed_bindings([FixedBinding::new(
@@ -78,7 +82,7 @@ impl SessionConfigModal {
 
         let close_button = ctx.add_view(|ctx| {
             ActionButton::new("", NakedTheme)
-                .with_icon(crate::ui_components::icons::Icon::X)
+                .with_icon(warp_core::ui::icons::Icon::X)
                 .with_size(ButtonSize::Small)
                 .with_keybinding(
                     KeystrokeSource::Fixed(Keystroke::parse("escape").unwrap_or_default()),
@@ -166,26 +170,22 @@ impl SessionConfigModal {
         let theme = appearance.theme();
 
         let title = FormattedTextElement::from_str(
-            "Create your first tab config",
+            crate::t!("workspace-hoa-tab-config-title"),
             appearance.ui_font_family(),
             24.,
         )
-        .with_color(blended_colors::text_main(theme, theme.background()))
+        .with_color(internal_colors::text_main(theme, theme.background()))
         .with_weight(Weight::Semibold)
         .finish();
 
         let subtitle_text = if self.show_session_type_row {
-            "Set up a reusable starting point for your tabs. \
-             Pick a repo, choose a session type, and optionally attach a worktree. \
-             Use it whenever you want to open a new tab with this setup."
+            crate::t!("tab-configs-first-config-subtitle-with-session-type")
         } else {
-            "Set up a reusable starting point for your tabs. \
-             Pick a repo, optionally attach a worktree, and \
-             use it whenever you want to open a new tab with this setup."
+            crate::t!("tab-configs-first-config-subtitle")
         };
         let subtitle =
             FormattedTextElement::from_str(subtitle_text, appearance.ui_font_family(), 14.)
-                .with_color(blended_colors::text_sub(theme, theme.background()))
+                .with_color(internal_colors::text_sub(theme, theme.background()))
                 .finish();
 
         Flex::column()

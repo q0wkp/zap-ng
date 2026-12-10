@@ -1,18 +1,25 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::path::PathBuf;
-pub use virtual_fs::{Dirs, Stub, VirtualFS};
+
+use virtual_fs::Dirs;
 
 pub trait WarpDirs {
     #[allow(dead_code)]
     fn git_repository_fixture(&self) -> PathBuf {
-        Zap::fixtures().join("git_repository")
+        ZapNG::fixtures().join("git_repository")
     }
 }
 
 impl WarpDirs for Dirs {}
 
-pub struct Zap;
+pub struct ZapNG;
 
-impl Zap {
+impl ZapNG {
     #[allow(dead_code)]
     pub fn executable() -> PathBuf {
         let mut path = {

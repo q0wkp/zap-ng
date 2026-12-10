@@ -1,29 +1,32 @@
-use anyhow::Context;
-use std::sync::Arc;
-use url::Url;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::sync::Arc;
+
+use anyhow::Context;
+use cloud_objects::drive::CloudObjectTypeAndId;
+use cloud_objects::ids::SyncId;
+use url::Url;
 use warpui::{AppContext, ModelHandle, SingletonEntity, ViewContext, ViewHandle};
 
-use crate::{
-    app_state::{LeafContents, NotebookPaneSnapshot},
-    cloud_object::Space,
-    drive::{items::WarpDriveItemId, ObjectTypeAndId, ZapDriveObjectSettings},
-    notebooks::{
-        link::{LinkEvent, NotebookLinks},
-        manager::{NotebookManager, NotebookSource},
-        notebook::{NotebookEvent, NotebookView},
-    },
-    server::ids::SyncId,
-    workflows::{WorkflowSelectionSource, WorkflowSource, WorkflowType},
-    workspaces::user_workspaces::UserWorkspaces,
-};
-
+use super::super::{DefaultSessionModeBehavior, Direction};
+use super::view::PaneView;
 use super::{
-    super::{DefaultSessionModeBehavior, Direction},
-    view::PaneView,
     DetachType, PaneConfiguration, PaneContent, PaneGroup, PaneId, ShareableLink,
     ShareableLinkError,
 };
+use crate::app_state::{LeafContents, NotebookPaneSnapshot};
+use crate::cloud_object::Space;
+use crate::drive::OpenWarpDriveObjectSettings;
+use crate::drive::items::WarpDriveItemId;
+use crate::notebooks::link::{LinkEvent, NotebookLinks};
+use crate::notebooks::manager::{NotebookManager, NotebookSource};
+use crate::notebooks::notebook::{NotebookEvent, NotebookView};
+use crate::workflows::{WorkflowSelectionSource, WorkflowSource, WorkflowType};
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 pub struct NotebookPane {
     view: ViewHandle<PaneView<NotebookView>>,
@@ -47,7 +50,7 @@ impl NotebookPane {
     /// Restore a notebook pane given its cloud notebook ID.
     pub fn restore(
         notebook_id: Option<SyncId>,
-        settings: &ZapDriveObjectSettings,
+        settings: &OpenWarpDriveObjectSettings,
         ctx: &mut ViewContext<PaneGroup>,
     ) -> anyhow::Result<Self> {
         let window_id = ctx.window_id();
@@ -79,9 +82,9 @@ impl PaneContent for NotebookPane {
 
     fn snapshot(&self, app: &AppContext) -> LeafContents {
         let notebook_id = self.notebook_view(app).as_ref(app).notebook_id(app);
-        LeafContents::Notebook(NotebookPaneSnapshot::NotebookObject {
+        LeafContents::Notebook(NotebookPaneSnapshot::CloudNotebook {
             notebook_id,
-            settings: ZapDriveObjectSettings::default(),
+            settings: OpenWarpDriveObjectSettings::default(),
         })
     }
 
@@ -179,13 +182,13 @@ pub(super) fn subscribe_to_link_model(
         LinkEvent::OpenFileNotebook { path, session } => {
             // Opening local files is delegated to the parent workspace.
             ctx.emit(crate::pane_group::Event::OpenFileInWarp {
-                path: path.clone(),
+                path: warp_util::local_or_remote_path::LocalOrRemotePath::Local(path.clone()),
                 session: session.clone(),
             })
         }
-        LinkEvent::ZapDriveLink {
+        LinkEvent::OpenWarpDriveLink {
             open_warp_drive_args,
-        } => ctx.emit(crate::pane_group::Event::ZapDriveLink {
+        } => ctx.emit(crate::pane_group::Event::OpenWarpDriveLink {
             open_warp_drive_args: open_warp_drive_args.clone(),
         }),
         LinkEvent::StartLocalSession { path } => {
@@ -194,8 +197,8 @@ pub(super) fn subscribe_to_link_model(
                 Some(pane_id),
                 None, /* chosen_shell */
                 Some(path.clone()),
-                None,
                 Default::default(), /* env_vars */
+                None,
                 DefaultSessionModeBehavior::Apply,
                 ctx,
             );
@@ -206,7 +209,7 @@ pub(super) fn subscribe_to_link_model(
             target,
             line_col,
         } => {
-            // Emit event to workspace to handle opening in Zap
+            // Emit event to workspace to handle opening in Warp
             ctx.emit(crate::pane_group::Event::OpenFileWithTarget {
                 path: path.clone(),
                 target: target.clone(),
@@ -267,7 +270,7 @@ fn view_in_warp_drive(id: WarpDriveItemId, ctx: &mut ViewContext<PaneGroup>) {
 }
 
 fn move_to_space(
-    object_type_and_id: ObjectTypeAndId,
+    object_type_and_id: CloudObjectTypeAndId,
     space: Space,
     ctx: &mut ViewContext<PaneGroup>,
 ) {

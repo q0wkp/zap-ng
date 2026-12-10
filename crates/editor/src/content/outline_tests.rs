@@ -1,13 +1,16 @@
-use itertools::Itertools;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::content::{
-    buffer::Buffer,
-    outline::BlockOutline,
-    selection_model::BufferSelectionModel,
-    text::{BlockType, BufferBlockStyle, IndentBehavior, TextStyles},
-};
+use itertools::Itertools;
 use string_offset::CharOffset;
-use warpui::App;
+use warpui_core::App;
+
+use crate::content::buffer::Buffer;
+use crate::content::outline::BlockOutline;
+use crate::content::selection_model::BufferSelectionModel;
+use crate::content::text::{BlockType, BufferBlockStyle, IndentBehavior, TextStyles};
 
 #[test]
 fn test_no_blocks() {

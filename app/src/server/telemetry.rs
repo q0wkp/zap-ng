@@ -1,95 +1,116 @@
-// Zap:telemetry 发送层与 context provider 已删除。
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: dropped the Windows-only telemetry events and the WSL, MSYS2 and antivirus fields; renamed the Warp and Zap names to ZapNG.
+
+// ZapNG:telemetry 发送层与 context provider 已删除。
 // 这里仅保留 `TelemetryEvent` 枚举及其辅助类型,作为大量 UI/模型调用点的类型壳。
 
-use std::collections::HashSet;
 use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use ai_types::{AIAgentActionId, AIConversationId, AmbientAgentTaskId, EntrypointType};
+use cloud_object_models::{
+    AskUserQuestionPermission, NotebookId, SuggestedLoggingId, TemplateVariable,
+};
+use cloud_objects::cloud_object::{GenericStringObjectFormat, ObjectType};
+use cloud_objects::drive::CloudObjectTypeAndId;
+use cloud_objects::ids::{GenericStringObjectId, ObjectUid, ServerId};
+use input_classifier::InputType;
+use serde::{Deserialize, Serialize, Serializer};
+use serde_json::{Value, json};
 use warp_completer::completer::MatchType;
+use warp_core::SessionId;
 use warp_core::command::ExitCode;
+use warp_core::interval_timer::TimingDataPoint;
+use warp_search_core::data_source::QueryFilter;
+pub use warp_terminal::ImageProtocol;
+use warp_terminal::model::BlockId;
+use warp_terminal::shell::ShellType;
 use warpui::keymap::Keystroke;
 use warpui::notification::{NotificationSendError, RequestPermissionsOutcome};
 use warpui::rendering::ThinStrokes;
 
 use crate::ai::agent::api::ServerConversationToken;
-use crate::ai::agent::conversation::AIConversationId;
-use crate::ai::agent::AIAgentActionId;
-use crate::ai::agent::AIAgentExchangeId;
-use crate::ai::agent::AIAgentInput as FullAIAgentInput;
-use crate::ai::agent::AIIdentifiers;
-use crate::ai::agent::EntrypointType;
-use crate::ai::agent::PassiveSuggestionTrigger;
-use crate::ai::agent::ServerOutputId;
-use crate::ai::agent::SuggestedLoggingId;
-use crate::ai::ambient_agents::AmbientAgentTaskId;
-use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
+use crate::ai::agent::{
+    AIAgentExchangeId, AIAgentInput as FullAIAgentInput, AIIdentifiers, PassiveSuggestionTrigger,
+    ServerOutputId,
+};
 use crate::ai::blocklist::CommandExecutionPermissionAllowedReason;
-use crate::ai::blocklist::InputType;
-use crate::ai::mcp::TemplateVariable;
-use crate::ai::predict::generate_ai_input_suggestions::GenerateAIInputSuggestionsRequest;
-use crate::ai::predict::generate_ai_input_suggestions::GenerateAIInputSuggestionsResponseV2;
+use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
+use crate::ai::blocklist::queued_query::QueuedQueryOrigin;
+use crate::ai::predict::generate_ai_input_suggestions::{
+    GenerateAIInputSuggestionsRequest, GenerateAIInputSuggestionsResponseV2,
+};
 use crate::ai::predict::next_command_model::HistoryBasedAutosuggestionState;
 use crate::auth::LoginGatedFeature;
-use crate::cloud_object::{
-    model::generic_string_model::GenericStringObjectId, GenericStringObjectFormat, ObjectType,
-    Space,
-};
+use crate::cloud_object::Space;
 #[cfg(feature = "local_fs")]
 use crate::code::editor_management::CodeSource;
 use crate::drive::DriveSortOrder;
-use crate::drive::ObjectTypeAndId;
 use crate::launch_configs::save_modal::SaveState;
-use crate::notebooks::telemetry::NotebookTelemetryAction;
-use crate::notebooks::NotebookId;
 use crate::notebooks::NotebookLocation;
+use crate::notebooks::telemetry::NotebookTelemetryAction;
+use crate::notifications::NotificationSourceAgent;
 use crate::palette::PaletteMode;
 use crate::pane_group::PaneDragDropLocation;
 use crate::prompt::editor_modal::OpenSource as PromptEditorOpenSource;
 use crate::search::command_search::searcher::CommandSearchItemAction;
-use crate::search::QueryFilter;
-use crate::server::ids::ObjectUid;
-use crate::server::ids::ServerId;
-use crate::settings::import::config::ParsedTerminalSetting;
-use crate::settings::import::config::SettingType;
-use crate::settings::import::model::TerminalType;
 use crate::settings::AgentModeCodingPermissionsType;
+use crate::settings::import::config::ParsedTerminalSetting;
+use crate::settings::import::model::TerminalType;
 use crate::tab::TabTelemetryAction;
+use crate::terminal::CLIAgent;
 use crate::terminal::block_list_viewport::InputMode;
-use crate::terminal::cli_agent_sessions::CLIAgentInputEntrypoint;
-use crate::terminal::cli_agent_sessions::CLIAgentRichInputCloseReason;
+use crate::terminal::cli_agent_sessions::{CLIAgentInputEntrypoint, CLIAgentRichInputCloseReason};
 use crate::terminal::input::TelemetryInputSuggestionsMode;
-use crate::terminal::model::ansi::WarpificationUnavailableReason;
-use crate::terminal::model::block::BlockId;
-use crate::terminal::model::session::SessionId;
 use crate::terminal::model::terminal_model::BlockSelectionCardinality;
-use crate::terminal::model::terminal_model::TmuxInstallationState;
 use crate::terminal::settings::AltScreenPaddingMode;
-use crate::terminal::shell::ShellType;
-use crate::terminal::ssh::ssh_detection::SshInteractiveSessionDetected;
-use crate::terminal::view::block_onboarding::onboarding_agentic_suggestions_block::OnboardingChipType;
-use crate::terminal::view::inline_banner::ZeroStatePromptSuggestionTriggeredFrom;
-use crate::terminal::view::inline_banner::ZeroStatePromptSuggestionType;
-use crate::terminal::view::BlockEntity;
-use crate::terminal::view::BlockSelectionDetails;
-use crate::terminal::view::ContextMenuInfo;
-use crate::terminal::view::GridHighlightedLink;
-use crate::terminal::view::PromptPart;
+/// The different possible outcomes of detecting an interactive SSH session.
+/// Also the payload for the [`TelemetryEvent::SshInteractiveSessionDetected`] event.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub enum SshInteractiveSessionDetected {
+    #[serde(rename = "feature_disabled")]
+    FeatureDisabled,
+    #[serde(rename = "host_denylisted")]
+    HostDenylisted,
+    #[serde(rename = "warpify_prompt")]
+    ShouldPromptWarpification {
+        #[serde(skip)]
+        command: String,
+        #[serde(skip)]
+        host: Option<String>,
+    },
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TmuxInstallationState {
+    InstalledByWarpRootInThisSession,
+    InstalledByWarpInThisSession,
+    InstalledByWarpInPriorSession,
+    InstalledByUser,
+    #[default]
+    NotInstalled,
+}
+
+use cloud_object_models::WorkflowId;
+
+use crate::terminal::view::inline_banner::{
+    ZeroStatePromptSuggestionTriggeredFrom, ZeroStatePromptSuggestionType,
+};
 use crate::terminal::view::{
-    NotificationsDiscoveryBannerAction, NotificationsErrorBannerAction, NotificationsTrigger,
+    BlockEntity, BlockSelectionDetails, NotificationsDiscoveryBannerAction,
+    NotificationsErrorBannerAction, NotificationsTrigger, PromptPart,
 };
 use crate::tips::WelcomeTipFeature;
 #[cfg(feature = "local_fs")]
 use crate::util::file::external_editor::settings::EditorLayout;
 #[cfg(feature = "local_fs")]
 use crate::util::openable_file_type::FileTarget;
-use crate::workflows::WorkflowId;
-use crate::workflows::WorkflowSelectionSource;
-use crate::workflows::WorkflowSource;
-use crate::workspace::tab_settings::TabCloseButtonPosition;
-use crate::workspace::tab_settings::WorkspaceDecorationVisibility;
+use crate::workflows::{WorkflowSelectionSource, WorkflowSource};
 use crate::workspace::TabMovement;
-use warp_core::interval_timer::TimingDataPoint;
+use crate::workspace::tab_settings::{TabCloseButtonPosition, WorkspaceDecorationVisibility};
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct BootstrappingInfo {
@@ -135,15 +156,7 @@ pub struct AppStartupInfo {
     pub timing_data: Vec<TimingDataPoint>,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
-pub struct BlockLatencyInfo {
-    pub command: &'static str,
-    pub shell: &'static str,
-    pub is_ssh: bool,
-    pub execution_ms: u64,
-}
-
-// Compatibility metadata for local Zap Drive object event shells.
+// Compatibility metadata for local ZapNG Drive object event shells.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum TelemetryObjectType {
     Workflow,
@@ -152,13 +165,13 @@ pub enum TelemetryObjectType {
     GenericStringObject(GenericStringObjectFormat),
 }
 
-impl From<&ObjectTypeAndId> for TelemetryObjectType {
-    fn from(object_type_and_id: &ObjectTypeAndId) -> Self {
+impl From<&CloudObjectTypeAndId> for TelemetryObjectType {
+    fn from(object_type_and_id: &CloudObjectTypeAndId) -> Self {
         match object_type_and_id {
-            ObjectTypeAndId::Notebook(_) => Self::Notebook,
-            ObjectTypeAndId::Workflow(_) => Self::Workflow,
-            ObjectTypeAndId::Folder(_) => Self::Folder,
-            ObjectTypeAndId::GenericStringObject { object_type, .. } => {
+            CloudObjectTypeAndId::Notebook(_) => Self::Notebook,
+            CloudObjectTypeAndId::Workflow(_) => Self::Workflow,
+            CloudObjectTypeAndId::Folder(_) => Self::Folder,
+            CloudObjectTypeAndId::GenericStringObject { object_type, .. } => {
                 Self::GenericStringObject(*object_type)
             }
         }
@@ -186,13 +199,13 @@ impl From<Space> for TelemetrySpace {
     }
 }
 
-/// Common metadata retained for local Zap Drive event call sites that act on a specific object.
+/// Common metadata retained for local ZapNG Drive event call sites that act on a specific object.
 /// Events that only apply to a single object type may use specific metadata like [`WorkflowTelemetryMetadata`],
 /// [`NotebookTelemetryMetadata`], or [`EnvVarTelemetryMetadata`] instead.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ObjectTelemetryMetadata {
     pub object_type: TelemetryObjectType,
-    /// Legacy server UID slot. Zap keeps it optional while object-event call sites are being
+    /// Legacy server UID slot. ZapNG keeps it optional while object-event call sites are being
     /// localized.
     pub object_uid: Option<ServerId>,
     /// The space through which the user has access to the object.
@@ -348,11 +361,13 @@ impl From<rmcp::RmcpError> for MCPServerTelemetryError {
                 // The enum is marked as non-exhaustive, so we need a catch-all.
                 _ => Self::InternalError(err.to_string()),
             },
+            // The enum is marked as non-exhaustive, so we need a catch-all.
+            _ => Self::InternalError(err.to_string()),
         }
     }
 }
 
-// Zap Phase 2a: `OpenedSharingDialogEvent` + `SharingDialogSource` and
+// ZapNG Phase 2a: `OpenedSharingDialogEvent` + `SharingDialogSource` and
 // the corresponding `OpenedSharingDialog` `TelemetryEvent` variant removed
 // along with the sharing dialog UI.
 
@@ -378,13 +393,6 @@ pub enum FindOption {
     Regex,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
-pub enum LinkOpenMethod {
-    CmdClick,
-    ToolTip,
-    MiddleClick,
-}
-
 /// The possible ways to trigger command x-ray
 #[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub enum CommandXRayTrigger {
@@ -397,14 +405,13 @@ pub enum PaletteSource {
     PrefixChange,
     Keybinding,
     CtrlTab { shift_pressed_initially: bool },
-    ZapDrive,
+    WarpDrive,
     QuitModal,
     LogOutModal,
     IntegrationTest,
     ConversationManager,
     ContextChip,
     PaneHeader,
-    RecentsViewAll,
     AgentTip,
     TitleBarSearchBar,
 }
@@ -418,6 +425,8 @@ pub enum FileTreeSource {
     ForceOpened,
     /// Opened from the CLI agent view footer (e.g., Claude Code).
     CLIAgentView,
+    /// Opened from the File explorer chip in Warp's own agent input toolbelt.
+    AgentToolbelt,
 }
 
 #[cfg(feature = "local_fs")]
@@ -429,26 +438,6 @@ pub enum CodePanelsFileOpenEntrypoint {
     GlobalSearch,
 }
 
-/// The CLI agent being used (for telemetry purposes).
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-pub enum CLIAgentType {
-    Claude,
-    Gemini,
-    Codex,
-    Amp,
-    Droid,
-    OpenCode,
-    Copilot,
-    Pi,
-    Auggie,
-    Cursor,
-    Goose,
-    DeepSeek,
-    Antigravity,
-    Omp,
-    Unknown,
-}
-
 /// The kind of plugin chip shown or dismissed (for telemetry purposes).
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -458,24 +447,29 @@ pub enum PluginChipTelemetryKind {
 }
 
 /// Identifies the agent variant that triggered a notification (for telemetry purposes).
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum NotificationAgentVariant {
-    /// Zap's built-in agent (Oz).
+    /// ZapNG's built-in agent (Oz).
     Oz,
     /// A CLI agent (e.g., Claude Code, Gemini CLI, etc.).
-    CLIAgent(CLIAgentType),
+    CLIAgent(#[serde(serialize_with = "serialize_cli_agent_telemetry_name")] CLIAgent),
 }
 
 impl From<crate::notifications::NotificationSourceAgent> for NotificationAgentVariant {
     fn from(agent: crate::notifications::NotificationSourceAgent) -> Self {
         match agent {
-            crate::notifications::NotificationSourceAgent::Oz => Self::Oz,
-            crate::notifications::NotificationSourceAgent::CLI(cli_agent) => {
-                Self::CLIAgent(cli_agent.into())
-            }
+            NotificationSourceAgent::Oz { .. } => Self::Oz,
+            NotificationSourceAgent::CLI { agent, .. } => Self::CLIAgent(agent),
         }
     }
+}
+
+fn serialize_cli_agent_telemetry_name<S: Serializer>(
+    agent: &CLIAgent,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(agent.telemetry_name())
 }
 
 /// The action taken on a plugin chip (for telemetry purposes).
@@ -500,30 +494,10 @@ pub enum WarpDriveSource {
 }
 
 #[derive(Clone, Serialize, Deserialize)]
-pub enum CommandCorrectionAcceptedType {
-    /// TODO: We don't use the Autosuggestion variant yet. We need to wire through
-    /// when an autosuggestion is accepted to be able to check this.
-    Autosuggestion,
-    Banner,
-    Keybinding,
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-pub enum CommandCorrectionEvent {
-    Proposed {
-        rule: &'static str,
-    },
-    Accepted {
-        via: CommandCorrectionAcceptedType,
-        rule: &'static str,
-    },
-}
-
-#[derive(Clone, Serialize, Deserialize)]
 pub enum CommandSearchResultType {
     History,
     Workflow,
-    ZapAI,
+    OpenWarpAI,
     TranslateUsingWarpAI,
     Notebook,
     EnvVarCollection,
@@ -538,9 +512,8 @@ impl From<&CommandSearchItemAction> for CommandSearchResultType {
         match action {
             AcceptHistory(_) | ExecuteHistory(_) => Self::History,
             AcceptWorkflow(_) => Self::Workflow,
-            AcceptNotebook(_) => Self::Notebook,
             AcceptEnvVarCollection(_) => Self::EnvVarCollection,
-            ZapAI => Self::ZapAI,
+            WarpAI => Self::OpenWarpAI,
             TranslateUsingWarpAI => Self::TranslateUsingWarpAI,
             AcceptAIQuery(_) | RunAIQuery(_) => Self::AIQuery,
         }
@@ -663,7 +636,7 @@ pub enum KnowledgePaneEntrypoint {
     Settings,
 
     #[serde(rename = "warp_drive")]
-    ZapDrive,
+    WarpDrive,
 
     #[serde(rename = "ai_blocklist")]
     AIBlocklist,
@@ -682,7 +655,7 @@ pub enum MCPServerCollectionPaneEntrypoint {
     Settings,
 
     #[serde(rename = "warp_drive")]
-    ZapDrive,
+    WarpDrive,
 
     #[serde(rename = "slash_command")]
     SlashCommand,
@@ -930,12 +903,6 @@ pub enum AgentModeCitation {
     },
 }
 
-#[derive(Clone, Copy, Debug, Serialize)]
-pub enum ImageProtocol {
-    Kitty,
-    ITerm,
-}
-
 #[derive(Clone, Copy, Debug, Serialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum InputUXChangeOrigin {
@@ -955,7 +922,6 @@ pub enum AIAgentInput {
     CreateNewProject { query: String },
     CloneRepository { url: String },
     CodeReview,
-    FetchReviewComments,
     SummarizeConversation,
     InvokeSkill { skill_name: String },
     StartFromAmbientRunPrompt,
@@ -984,7 +950,6 @@ impl From<FullAIAgentInput> for AIAgentInput {
                 url: clone_repo_url.into_url(),
             },
             FullAIAgentInput::CodeReview { .. } => Self::CodeReview,
-            FullAIAgentInput::FetchReviewComments { .. } => Self::FetchReviewComments,
             FullAIAgentInput::SummarizeConversation { .. } => Self::SummarizeConversation,
             FullAIAgentInput::InvokeSkill { skill, .. } => Self::InvokeSkill {
                 skill_name: skill.name.clone(),
@@ -1044,6 +1009,7 @@ pub enum TelemetryAgentViewEntryOrigin {
     ChildAgent,
     LinearDeepLink,
     ThirdPartyAmbientAgent,
+    JumpToLatestAgentMessage,
 }
 
 impl From<AgentViewEntryOrigin> for TelemetryAgentViewEntryOrigin {
@@ -1069,7 +1035,7 @@ impl From<AgentViewEntryOrigin> for TelemetryAgentViewEntryOrigin {
             AgentViewEntryOrigin::AcceptedPassiveCodeDiff => Self::AcceptedPassiveCodeDiff,
             AgentViewEntryOrigin::InlineCodeReview => Self::InlineCodeReview,
             AgentViewEntryOrigin::AmbientAgent => Self::AmbientAgent,
-            AgentViewEntryOrigin::ExternalAmbientAgent => Self::ThirdPartyAmbientAgent,
+            AgentViewEntryOrigin::ThirdPartyCloudAgent => Self::ThirdPartyAmbientAgent,
             AgentViewEntryOrigin::Cli => Self::Cli,
             AgentViewEntryOrigin::ImageAdded => Self::ImageAdded,
             AgentViewEntryOrigin::SlashCommand { .. } => Self::SlashCommand,
@@ -1085,13 +1051,14 @@ impl From<AgentViewEntryOrigin> for TelemetryAgentViewEntryOrigin {
             AgentViewEntryOrigin::OnboardingCallout => Self::OnboardingCallout,
             AgentViewEntryOrigin::ConversationListView => Self::ConversationListView,
             AgentViewEntryOrigin::Onboarding => Self::Onboarding,
-            AgentViewEntryOrigin::Keybinding => Self::Keybinding,
+            AgentViewEntryOrigin::Keybinding(_) => Self::Keybinding,
             AgentViewEntryOrigin::SlashInit => Self::SlashInit,
             AgentViewEntryOrigin::ProjectEntry => Self::ProjectEntry,
             AgentViewEntryOrigin::ClearBuffer => Self::ClearBuffer,
             AgentViewEntryOrigin::DefaultSessionMode => Self::DefaultSessionMode,
             AgentViewEntryOrigin::ChildAgent => Self::ChildAgent,
             AgentViewEntryOrigin::LinearDeepLink => Self::LinearDeepLink,
+            AgentViewEntryOrigin::JumpToLatestAgentMessage => Self::JumpToLatestAgentMessage,
         }
     }
 }
@@ -1107,6 +1074,44 @@ pub enum SlashMenuSource {
 pub enum LoginEventSource {
     OnboardingSlide,
     AuthModal,
+}
+
+/// Origin of a queued prompt, mirrored for telemetry so we don't pull serde derives onto the
+/// canonical `QueuedQueryOrigin` enum (which doesn't otherwise need them).
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TelemetryQueuedQueryOrigin {
+    LocalSteering,
+    QueueSlashCommand,
+    AutoQueueToggle,
+    LrcAutoQueue,
+    PendingLrcAutoQueue,
+    CompactAndSlashCommand,
+    ForkAndCompactSlashCommand,
+    HookFollowUp,
+}
+
+impl From<QueuedQueryOrigin> for TelemetryQueuedQueryOrigin {
+    fn from(origin: QueuedQueryOrigin) -> Self {
+        match origin {
+            QueuedQueryOrigin::LocalSteering => Self::LocalSteering,
+            QueuedQueryOrigin::QueueSlashCommand => Self::QueueSlashCommand,
+            QueuedQueryOrigin::AutoQueueToggle => Self::AutoQueueToggle,
+            QueuedQueryOrigin::LrcAutoQueue => Self::LrcAutoQueue,
+            QueuedQueryOrigin::PendingLrcAutoQueue => Self::PendingLrcAutoQueue,
+            QueuedQueryOrigin::CompactAndSlashCommand => Self::CompactAndSlashCommand,
+            QueuedQueryOrigin::ForkAndCompactSlashCommand => Self::ForkAndCompactSlashCommand,
+            QueuedQueryOrigin::HookFollowUp => Self::HookFollowUp,
+        }
+    }
+}
+
+/// How a queued prompt row was sent immediately.
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum QueuedPromptSendNowTrigger {
+    SendNowButton,
+    EnterOnEmptyInput,
 }
 
 /// Details about which type of slash command was accepted
@@ -1129,10 +1134,6 @@ pub enum CLISubagentControlState {
 
 #[derive(Clone)]
 pub enum TelemetryEvent {
-    AutosuggestionInserted {
-        insertion_length: usize,
-        buffer_length: usize,
-    },
     BlockCompleted {
         block_finished_to_precmd_delay_ms: u64,
         honor_ps1_enabled: bool,
@@ -1169,18 +1170,11 @@ pub enum TelemetryEvent {
     },
     /// A new block of background output was started and added to the block list.
     BackgroundBlockStarted,
-    /// User-perceptible latency (i.e. from hitting enter to first frame after command finishes) for
-    /// a number of commands that perform minimal work we use as a baseline.
-    BaselineCommandLatency(BlockLatencyInfo),
     SessionCreation,
     Login,
-    OpenSuggestionsMenu(TelemetryInputSuggestionsMode),
     ConfirmSuggestion {
         mode: TelemetryInputSuggestionsMode,
         match_type: MatchType,
-    },
-    OpenContextMenu {
-        context_menu_info: ContextMenuInfo,
     },
     /// Copy command, output or both for some number of blocks.
     ContextMenuCopy(BlockEntity, BlockSelectionCardinality),
@@ -1192,7 +1186,6 @@ pub enum TelemetryEvent {
         enabled: bool,
     },
     ContextMenuInsertSelectedText,
-    ContextMenuCopySelectedText,
     /// The user opened the prompt editor modal.
     OpenPromptEditor {
         entrypoint: PromptEditorOpenSource,
@@ -1219,7 +1212,6 @@ pub enum TelemetryEvent {
     /// This event is named with 'Tab' to maintain backwards compatibility; the completion
     /// suggestions menu may be triggered with a keybinding other than tab.
     TabSingleResultAutocompletion,
-    EditorUnhandledModifierKey(String),
     OpenThemeChooser,
     ThemeSelection {
         theme: String,
@@ -1246,7 +1238,7 @@ pub enum TelemetryEvent {
     DatabaseReadError(String),
     DatabaseWriteError(String),
     AppStartup(AppStartupInfo),
-    /// The native app was opened while logged out. Since Zap requires login,
+    /// The native app was opened while logged out. Since ZapNG requires login,
     /// this usually means a new user.
     LoggedOutStartup,
     /// We attempted to bootstrap an SSH session via the SSH wrapper.  The
@@ -1355,7 +1347,6 @@ pub enum TelemetryEvent {
     TabOperations {
         action: TabTelemetryAction,
     },
-    EditedInputBeforePrecmd,
     TriedToExecuteBeforePrecmd,
     ThinStrokesSettingChanged {
         new_value: ThinStrokes,
@@ -1370,10 +1361,6 @@ pub enum TelemetryEvent {
     },
     ToggleShowBlockDividers {
         enabled: bool,
-    },
-    OpenLink {
-        link: GridHighlightedLink,
-        open_with: LinkOpenMethod,
     },
     OpenChangelogLink {
         url: String,
@@ -1394,9 +1381,6 @@ pub enum TelemetryEvent {
     DeletedWorkflow,
     DeletedNotebook,
     ToggleApprovalsModal,
-    CommandCorrection {
-        event: CommandCorrectionEvent,
-    },
     SetLineHeight {
         new_value: f32,
     },
@@ -1417,13 +1401,6 @@ pub enum TelemetryEvent {
         query_filter: Option<QueryFilter>,
         buffer_length: usize,
         was_immediately_executed: bool,
-    },
-    CommandSearchFilterChanged {
-        new_filter: Option<QueryFilter>,
-    },
-    CommandSearchAsyncQueryCompleted {
-        filters: HashSet<QueryFilter>,
-        error_payload: Option<Value>,
     },
     GlobalSearchOpened,
     GlobalSearchQueryStarted,
@@ -1476,11 +1453,11 @@ pub enum TelemetryEvent {
     InitialWorkingDirectoryConfigurationChanged {
         advanced_mode_enabled: bool,
     },
-    /// Opened legacy Zap AI.
+    /// Opened legacy ZapNG AI.
     OpenedWarpAI {
         source: OpenedWarpAISource,
     },
-    /// Issued legacy Zap AI request.
+    /// Issued legacy ZapNG AI request.
     WarpAIRequestIssued {
         result: WarpAIRequestResult,
     },
@@ -1564,9 +1541,9 @@ pub enum TelemetryEvent {
     /// An ssh interactive session was detected.
     SshInteractiveSessionDetected(SshInteractiveSessionDetected),
     SshTmuxWarpifyBannerDisplayed,
-    /// A SSH Warpify Block was accepted
+    /// A SSH ZapNGify Block was accepted
     SshTmuxWarpifyBlockAccepted,
-    /// A SSH Warpify Block was dismissed
+    /// A SSH ZapNGify Block was dismissed
     SshTmuxWarpifyBlockDismissed,
     WarpifyFooterShown {
         is_ssh: bool,
@@ -1575,15 +1552,10 @@ pub enum TelemetryEvent {
     WarpifyFooterAcceptedWarpify {
         is_ssh: bool,
     },
-    /// How long until the warpify process succeeded
+    /// How long until the zapngify process succeeded
     SshTmuxWarpificationSuccess {
         tmux_installation: Option<TmuxInstallationState>,
         duration_ms: u64,
-    },
-    /// An SSH Error block was displayed to the user.
-    SshTmuxWarpificationErrorBlock {
-        error: WarpificationUnavailableReason,
-        tmux_installation: Option<TmuxInstallationState>,
     },
     /// A SSH Install Tmux Block was displayed.
     SshInstallTmuxBlockDisplayed,
@@ -1612,7 +1584,7 @@ pub enum TelemetryEvent {
         source: WarpDriveSource,
         is_code_mode_v2: bool,
     },
-    // Toggled the legacy Zap AI side panel.
+    // Toggled the legacy ZapNG AI side panel.
     ToggleWarpAI {
         opened: bool,
     },
@@ -1696,7 +1668,7 @@ pub enum TelemetryEvent {
         source: FileTreeSource,
         is_code_mode_v2: bool,
         /// The CLI agent type if opened from a CLI agent footer (e.g., Claude Code).
-        cli_agent: Option<CLIAgentType>,
+        cli_agent: Option<CLIAgent>,
     },
     /// User attached a file or directory as context from the file tree
     FileTreeItemAttachedAsContext {
@@ -1811,7 +1783,7 @@ pub enum TelemetryEvent {
     /// language auto-detection false-positive.
     AgentModePotentialAutoDetectionFalsePositive(AgentModeAutoDetectionFalsePositivePayload),
 
-    /// This is a telemetry event used to help track performance of Agent Predict in Zap,
+    /// This is a telemetry event used to help track performance of Agent Predict in ZapNG,
     /// by keeping track of the context given and the predictions generated.
     AgentModePrediction {
         was_suggestion_accepted: bool,
@@ -1821,7 +1793,7 @@ pub enum TelemetryEvent {
         does_actual_command_match_history_prediction: bool,
         history_prediction_likelihood: f64,
         total_history_count: usize,
-        // Zap leaves these optional; no telemetry sender consumes them.
+        // ZapNG leaves these optional; no telemetry sender consumes them.
         actual_next_command_run: Option<String>,
         history_based_autosuggestion_state: Option<HistoryBasedAutosuggestionState>,
         generate_ai_input_suggestions_request: Option<GenerateAIInputSuggestionsRequest>,
@@ -1835,7 +1807,7 @@ pub enum TelemetryEvent {
         block_id: Option<String>,
         view: PromptSuggestionViewType,
         /// Legacy request token from the `/passive-suggestion` request that generated this
-        /// suggestion. Zap keeps it optional for local diagnostics only.
+        /// suggestion. ZapNG keeps it optional for local diagnostics only.
         server_request_token: Option<String>,
     },
 
@@ -1848,7 +1820,7 @@ pub enum TelemetryEvent {
         code_exchange_id: Option<AIAgentExchangeId>,
         block_id: Option<String>,
         request_duration_ms: u64,
-        /// Legacy request token from the `/passive-suggestion` request. Zap keeps it optional
+        /// Legacy request token from the `/passive-suggestion` request. ZapNG keeps it optional
         /// for local diagnostics only.
         server_request_token: Option<String>,
     },
@@ -1871,7 +1843,7 @@ pub enum TelemetryEvent {
         id: String,
         block_id: String,
         static_prompt_suggestion_name: String,
-        // Zap leaves these optional; no telemetry sender consumes them.
+        // ZapNG leaves these optional; no telemetry sender consumes them.
         query: Option<String>,
         block_command: Option<String>,
         request_duration_ms: u64,
@@ -1990,6 +1962,15 @@ pub enum TelemetryEvent {
         /// vary by OS).  See `memory_footprint::memory_breakdown()`.
         memory_breakdown: serde_json::Value,
     },
+    /// Emitted when the OS memory footprint crossed `MEMORY_USAGE_WARNING_THRESHOLD_BYTES` but had
+    /// already dropped back under it by the time we re-checked on the next poll tick, so the spike
+    /// looks transient rather than sustained.
+    TransientMemorySpike {
+        /// The OS footprint, not RSS.
+        triggering_footprint_bytes: u64,
+        /// The OS footprint, not RSS, at confirmation time.
+        confirmation_footprint_bytes: u64,
+    },
     EnvVarCollectionInvoked(EnvVarTelemetryMetadata),
     EnvVarWorkflowParameterization(EnvVarTelemetryMetadata),
 
@@ -2002,12 +1983,6 @@ pub enum TelemetryEvent {
     SettingsImportConfigFocused(TerminalType),
     /// The user clicked the "Reset to defaults" button in the settings import onboarding block.
     SettingsImportResetButtonClicked,
-    /// Completed parsing a terminal for its settings to import.
-    SettingsImportConfigParsed {
-        timing_data: Vec<TimingDataPoint>,
-        terminal_type: TerminalType,
-        settings_shown_to_user: Option<Vec<SettingType>>,
-    },
     /// When parsing iTerm for settings it contained multiple hotkey bindings.
     ITermMultipleHotkeys,
     UserMenuUpgradeClicked,
@@ -2064,6 +2039,10 @@ pub enum TelemetryEvent {
         src: AutonomySettingToggleSource,
         new: AgentModeCodingPermissionsType,
     },
+    ChangedAgentModeAskUserQuestionPermission {
+        src: AutonomySettingToggleSource,
+        new: AskUserQuestionPermission,
+    },
     RepoOutlineConstructionSuccess {
         total_parse_seconds: usize,
         file_count: usize,
@@ -2073,9 +2052,6 @@ pub enum TelemetryEvent {
     },
     AutoexecutedAgentModeRequestedCommand {
         reason: CommandExecutionPermissionAllowedReason,
-    },
-    AgenticOnboardingBlockSelected {
-        block_type: OnboardingChipType,
     },
     KnowledgePaneOpened {
         entrypoint: KnowledgePaneEntrypoint,
@@ -2191,14 +2167,6 @@ pub enum TelemetryEvent {
     InputUXModeChanged {
         is_udi_enabled: bool,
         origin: InputUXChangeOrigin,
-    },
-    /// User interacted with context chips (git branch, working directory, etc.)
-    ContextChipInteracted {
-        chip_type: String,
-        /// "opened"
-        action: String,
-        /// Whether or not Universal Developer Input mode is enabled
-        is_udi_enabled: bool,
     },
     /// User used voice input functionality
     VoiceInputUsed {
@@ -2350,7 +2318,7 @@ pub enum TelemetryEvent {
         block_id: BlockId,
         user_took_over: bool,
     },
-    /// Detected that Zap is running in an isolated sandbox.
+    /// Detected that ZapNG is running in an isolated sandbox.
     DetectedIsolationPlatform {
         platform: warp_isolation_platform::IsolationPlatformType,
     },
@@ -2370,71 +2338,71 @@ pub enum TelemetryEvent {
     /// Emitted when the user uses voice input from the CLI agent footer.
     CLIAgentToolbarVoiceInputUsed {
         /// The CLI agent being used.
-        cli_agent: CLIAgentType,
+        cli_agent: CLIAgent,
     },
     /// Emitted when the user attaches an image from the CLI agent footer.
     CLIAgentToolbarImageAttached {
         /// The CLI agent being used.
-        cli_agent: CLIAgentType,
+        cli_agent: CLIAgent,
     },
     /// Emitted when the CLI agent footer is shown.
     CLIAgentToolbarShown {
         /// The CLI agent being shown.
-        cli_agent: CLIAgentType,
+        cli_agent: CLIAgent,
     },
     /// Emitted when the user opens the CLI agent rich input editor.
     CLIAgentRichInputOpened {
         /// The CLI agent being used.
-        cli_agent: CLIAgentType,
+        cli_agent: CLIAgent,
         /// How the editor was opened (Ctrl-G or footer button).
         entrypoint: CLIAgentInputEntrypoint,
     },
     /// Emitted when the CLI agent rich input editor is closed.
     CLIAgentRichInputClosed {
         /// The CLI agent being used.
-        cli_agent: CLIAgentType,
+        cli_agent: CLIAgent,
         /// Why the editor was closed.
         reason: CLIAgentRichInputCloseReason,
     },
     /// Emitted when the user submits a prompt via the CLI agent rich input editor.
     CLIAgentRichInputSubmitted {
         /// The CLI agent being used.
-        cli_agent: CLIAgentType,
+        cli_agent: CLIAgent,
         /// Length of the submitted prompt in characters.
         prompt_length: usize,
     },
     /// Emitted when the user clicks a plugin chip (install, update, or instructions).
     CLIAgentPluginChipClicked {
         /// The CLI agent being used.
-        cli_agent: CLIAgentType,
+        cli_agent: CLIAgent,
         /// The specific action taken.
         action: PluginChipTelemetryAction,
     },
     /// Emitted when the user dismisses the plugin chip.
     CLIAgentPluginChipDismissed {
         /// The CLI agent being used.
-        cli_agent: CLIAgentType,
+        cli_agent: CLIAgent,
         /// Whether this was the install or update chip.
         chip_kind: PluginChipTelemetryKind,
     },
     /// Emitted when auto plugin install or update succeeds.
     CLIAgentPluginOperationSucceeded {
         /// The CLI agent being used.
-        cli_agent: CLIAgentType,
+        cli_agent: CLIAgent,
         /// Whether this was an install or update operation.
         operation: PluginChipTelemetryKind,
     },
     /// Emitted when auto plugin install or update fails.
     CLIAgentPluginOperationFailed {
         /// The CLI agent being used.
-        cli_agent: CLIAgentType,
+        cli_agent: CLIAgent,
         /// Whether this was an install or update operation.
         operation: PluginChipTelemetryKind,
     },
     /// Emitted when a CLI agent plugin is first recognized (SessionStart event received).
     CLIAgentPluginDetected {
         /// The CLI agent whose plugin was detected.
-        cli_agent: CLIAgentType,
+        cli_agent: CLIAgent,
     },
     /// Emitted when an agent notification is shown (toast or mailbox notification).
     AgentNotificationShown {
@@ -2508,16 +2476,22 @@ pub enum TelemetryEvent {
     /// `error` is `None` on success, `Some(reason)` on failure.
     RemoteServerInstallation {
         error: Option<String>,
+        install_source: Option<remote_server::transport::InstallSource>,
         remote_os: Option<String>,
         remote_arch: Option<String>,
     },
     /// Emitted when the remote server connection + initialization completes.
     /// `error` is `None` on success, `Some(reason)` on failure.
     RemoteServerInitialization {
-        phase: remote_server::manager::RemoteServerInitPhase,
+        phase: ::remote_server::manager::RemoteServerInitPhase,
         error: Option<String>,
         remote_os: Option<String>,
         remote_arch: Option<String>,
+        /// Exit code of the SSH subprocess, if available.
+        /// Helps distinguish proxy crashes from transport failures.
+        exit_code: Option<i32>,
+        /// Whether the SSH subprocess was killed by a signal.
+        signal_killed: Option<bool>,
     },
     /// Emitted when an established remote server connection drops.
     RemoteServerDisconnection {
@@ -2526,8 +2500,8 @@ pub enum TelemetryEvent {
     },
     /// Emitted when a client request to the remote server fails.
     RemoteServerClientRequestError {
-        operation: remote_server::manager::RemoteServerOperation,
-        error_type: remote_server::manager::RemoteServerErrorKind,
+        operation: ::remote_server::manager::RemoteServerOperation,
+        error_type: ::remote_server::manager::RemoteServerErrorKind,
         remote_os: Option<String>,
         remote_arch: Option<String>,
     },
@@ -2554,12 +2528,26 @@ pub enum TelemetryEvent {
     RemoteServerHostUnsupported {
         remote_os: Option<String>,
         remote_arch: Option<String>,
+        /// Typed unsupported reason. Converted into stable telemetry
+        /// fields in `payload()`.
+        unsupported_reason: ::remote_server::setup::UnsupportedReason,
         /// Detected libc on the remote host, e.g. `"glibc 2.28"`,
         /// `"musl"`, `"unknown"`.
         detected_libc: String,
-        /// Required minimum glibc reported by the script. Empty when
-        /// the unsupported classification was not glibc-related.
-        required_glibc: String,
+    },
+    /// Emitted when a reconnection attempt succeeds after a spontaneous disconnect.
+    RemoteServerReconnection {
+        attempt: u32,
+        remote_os: Option<String>,
+        remote_arch: Option<String>,
+    },
+    /// Emitted when all reconnection attempts are exhausted.
+    RemoteServerReconnectExhausted {
+        attempts: u32,
+        remote_os: Option<String>,
+        remote_arch: Option<String>,
+        exit_code: Option<i32>,
+        signal_killed: Option<bool>,
     },
 }
 
@@ -2575,12 +2563,6 @@ impl TelemetryEvent {
             TelemetryEvent::AISuggestedAgentModeWorkflowAdded { logging_id } => Some(json!({
                 "logging_id": logging_id,
             })),
-            TelemetryEvent::AutosuggestionInserted {
-                insertion_length,
-                buffer_length,
-            } => {
-                Some(json!({"insertion_length": insertion_length, "buffer_length": buffer_length}))
-            }
             TelemetryEvent::AgentModeContinueConversationButtonClicked { conversation_id } => {
                 Some(json!({"conversation_id": conversation_id}))
             }
@@ -2650,9 +2632,6 @@ impl TelemetryEvent {
             TelemetryEvent::SSHBootstrapAttempt(remote_shell) => {
                 Some(json!({ "shell": remote_shell.as_str() }))
             }
-            TelemetryEvent::OpenContextMenu { context_menu_info } => Some(
-                json!({ "type": context_menu_info.type_for_telemetry(), "open_method": context_menu_info.open_method_for_telemetry() }),
-            ),
             TelemetryEvent::ContextMenuCopy(entity, cardinality) => {
                 Some(json!({ "entity": entity.as_str(), "cardinality": cardinality }))
             }
@@ -2667,12 +2646,8 @@ impl TelemetryEvent {
                 Some(json!({ "enabled": enabled }))
             }
             TelemetryEvent::BlockSelection(details) => Some(json!(details)),
-            TelemetryEvent::OpenSuggestionsMenu(mode) => Some(json!(mode)),
             TelemetryEvent::ConfirmSuggestion { mode, match_type } => {
                 Some(json!({ "mode": mode, "match_type": match_type }))
-            }
-            TelemetryEvent::EditorUnhandledModifierKey(normalized_keystroke) => {
-                Some(json!(normalized_keystroke.as_str()))
             }
             TelemetryEvent::ThemeSelection { theme, entrypoint } => {
                 Some(json!({ "theme": theme, "entrypoint": entrypoint }))
@@ -2686,9 +2661,11 @@ impl TelemetryEvent {
                 source,
                 is_code_mode_v2,
                 cli_agent,
-            } => Some(
-                json!({"source": source, "is_code_mode_v2": is_code_mode_v2, "cli_agent": cli_agent}),
-            ),
+            } => Some(json!({
+                "source": source,
+                "is_code_mode_v2": is_code_mode_v2,
+                "cli_agent": cli_agent.map(|agent| agent.telemetry_name()),
+            })),
             TelemetryEvent::FileTreeItemAttachedAsContext { is_directory } => {
                 Some(json!({"is_directory": is_directory}))
             }
@@ -2697,7 +2674,6 @@ impl TelemetryEvent {
             TelemetryEvent::DatabaseReadError(error) => Some(json!(error)),
             TelemetryEvent::DatabaseWriteError(error) => Some(json!(error)),
             TelemetryEvent::AppStartup(info) => Some(json!(info)),
-            TelemetryEvent::BaselineCommandLatency(info) => Some(json!(info)),
             TelemetryEvent::KeybindingChanged { action, keystroke } => {
                 Some(json!({ "action": action, "keystroke": keystroke.normalized() }))
             }
@@ -2772,14 +2748,10 @@ impl TelemetryEvent {
             TelemetryEvent::BookmarkBlockToggled { enable_bookmark } => {
                 Some(json!({ "enable_bookmark": enable_bookmark }))
             }
-            TelemetryEvent::OpenLink { link, open_with } => {
-                Some(json!({"link_type": link, "open_with": open_with}))
-            }
             TelemetryEvent::OpenChangelogLink { url } => Some(json!({ "url": url })),
             TelemetryEvent::CommandXRayTriggered { trigger } => Some(json!({ "trigger": trigger })),
             TelemetryEvent::SaveLaunchConfig { state } => Some(json!({ "state": state })),
             TelemetryEvent::SaveAsWorkflowModal { source } => Some(json!({ "source": source })),
-            TelemetryEvent::CommandCorrection { event } => Some(json!({ "event": event })),
             TelemetryEvent::SetLineHeight { new_value } => Some(json!({ "new_value": new_value })),
             TelemetryEvent::CommandSearchOpened { has_initial_query } => {
                 Some(json!({ "has_initial_query": has_initial_query }))
@@ -2801,13 +2773,6 @@ impl TelemetryEvent {
                 "buffer_length": buffer_length,
                 "was_immediately_executed": was_immediately_executed
             })),
-            TelemetryEvent::CommandSearchFilterChanged { new_filter } => {
-                Some(json!({ "new_filter": new_filter }))
-            }
-            TelemetryEvent::CommandSearchAsyncQueryCompleted {
-                filters,
-                error_payload,
-            } => Some(json!({ "filter": filters, "error": error_payload })),
             TelemetryEvent::AICommandSearchOpened { entrypoint } => {
                 Some(json!({ "entrypoint": entrypoint }))
             }
@@ -2913,9 +2878,7 @@ impl TelemetryEvent {
                         ("warp_markdown_viewer", Some(*layout), None)
                     }
                     FileTarget::CodeEditor(layout) => ("warp_code_editor", Some(*layout), None),
-                    FileTarget::ImageViewer(layout) => {
-                        ("warp_image_viewer", Some(*layout), None)
-                    }
+                    FileTarget::ImageViewer(layout) => ("warp_image_viewer", Some(*layout), None),
                     FileTarget::EnvEditor => ("env_editor", None, None),
                     FileTarget::SystemDefault => ("system_default", None, None),
                     FileTarget::SystemGeneric => ("system_generic", None, None),
@@ -3059,13 +3022,6 @@ impl TelemetryEvent {
                 tmux_installation,
             } => Some(json!({
                 "duration_ms": duration_ms,
-                "tmux_installation": *tmux_installation,
-            })),
-            TelemetryEvent::SshTmuxWarpificationErrorBlock {
-                error,
-                tmux_installation,
-            } => Some(json!({
-                "error": error,
                 "tmux_installation": *tmux_installation,
             })),
             TelemetryEvent::WebObjectOpenedOnDesktop { object_metadata } => Some(json!({
@@ -3329,6 +3285,13 @@ impl TelemetryEvent {
                 "total_application_usage_bytes": total_application_usage_bytes,
                 "memory_breakdown": memory_breakdown,
             })),
+            TelemetryEvent::TransientMemorySpike {
+                triggering_footprint_bytes,
+                confirmation_footprint_bytes,
+            } => Some(json!({
+                "triggering_footprint_bytes": triggering_footprint_bytes,
+                "confirmation_footprint_bytes": confirmation_footprint_bytes,
+            })),
             TelemetryEvent::EnvVarCollectionInvoked(metadata) => Some(json!(metadata)),
             TelemetryEvent::EnvVarWorkflowParameterization(metadata) => Some(json!(metadata)),
             TelemetryEvent::CompletedSettingsImport {
@@ -3336,13 +3299,6 @@ impl TelemetryEvent {
                 imported_settings,
             } => Some(
                 json!({ "terminal_type": terminal_type, "imported_settings": imported_settings}),
-            ),
-            TelemetryEvent::SettingsImportConfigParsed {
-                timing_data,
-                terminal_type,
-                settings_shown_to_user,
-            } => Some(
-                json!({"timing_data": timing_data,  "terminal_type": terminal_type, "settings_shown_to_user": settings_shown_to_user}),
             ),
             TelemetryEvent::SettingsImportConfigFocused(terminal_type_and_profile) => {
                 Some(json!({"terminal_and_type_profile": terminal_type_and_profile}))
@@ -3433,6 +3389,10 @@ impl TelemetryEvent {
                 "source": src,
                 "new": new,
             })),
+            TelemetryEvent::ChangedAgentModeAskUserQuestionPermission { src, new } => Some(json!({
+                "source": src,
+                "new": new,
+            })),
             TelemetryEvent::RepoOutlineConstructionSuccess {
                 total_parse_seconds,
                 file_count,
@@ -3445,9 +3405,6 @@ impl TelemetryEvent {
             })),
             TelemetryEvent::AutoexecutedAgentModeRequestedCommand { reason } => Some(json!({
                 "reason": reason,
-            })),
-            TelemetryEvent::AgenticOnboardingBlockSelected { block_type } => Some(json!({
-                "block_type": block_type,
             })),
             TelemetryEvent::AttachedImagesToAgentModeQuery {
                 num_images,
@@ -3541,15 +3498,6 @@ impl TelemetryEvent {
                 "is_udi_enabled": is_udi_enabled,
                 "origin": origin,
             })),
-            TelemetryEvent::ContextChipInteracted {
-                chip_type,
-                action,
-                is_udi_enabled,
-            } => Some(json!({
-                "chip_type": chip_type,
-                "action": action,
-                "is_udi_enabled": is_udi_enabled,
-            })),
             TelemetryEvent::VoiceInputUsed {
                 action,
                 session_duration_ms,
@@ -3586,7 +3534,6 @@ impl TelemetryEvent {
             | TelemetryEvent::SessionCreation
             | TelemetryEvent::Login
             | TelemetryEvent::ContextMenuInsertSelectedText
-            | TelemetryEvent::ContextMenuCopySelectedText
             | TelemetryEvent::JumpToPreviousCommand
             | TelemetryEvent::TabSingleResultAutocompletion
             | TelemetryEvent::OpenThemeChooser
@@ -3608,7 +3555,6 @@ impl TelemetryEvent {
             | TelemetryEvent::OpenNewSessionFromFilePath
             | TelemetryEvent::SelectNavigationPaletteItem
             | TelemetryEvent::DragAndDropTab
-            | TelemetryEvent::EditedInputBeforePrecmd
             | TelemetryEvent::TriedToExecuteBeforePrecmd
             | TelemetryEvent::JumpToBookmark
             | TelemetryEvent::JumpToBottomofBlockButtonClicked
@@ -3702,10 +3648,12 @@ impl TelemetryEvent {
             })),
             TelemetryEvent::RemoteServerInstallation {
                 error,
+                install_source,
                 remote_os,
                 remote_arch,
             } => Some(json!({
                 "error": error,
+                "install_source": install_source,
                 "remote_os": remote_os,
                 "remote_arch": remote_arch,
             })),
@@ -3714,11 +3662,15 @@ impl TelemetryEvent {
                 error,
                 remote_os,
                 remote_arch,
+                exit_code,
+                signal_killed,
             } => Some(json!({
                 "phase": phase,
                 "error": error,
                 "remote_os": remote_os,
                 "remote_arch": remote_arch,
+                "exit_code": exit_code,
+                "signal_killed": signal_killed,
             })),
             TelemetryEvent::RemoteServerDisconnection {
                 remote_os,
@@ -3761,13 +3713,55 @@ impl TelemetryEvent {
             TelemetryEvent::RemoteServerHostUnsupported {
                 remote_os,
                 remote_arch,
+                unsupported_reason,
                 detected_libc,
-                required_glibc,
+            } => {
+                let unsupported_os = match unsupported_reason {
+                    ::remote_server::setup::UnsupportedReason::UnsupportedOs { os } => {
+                        Some(os.clone())
+                    }
+                    ::remote_server::setup::UnsupportedReason::GlibcTooOld { .. }
+                    | ::remote_server::setup::UnsupportedReason::NonGlibc { .. }
+                    | ::remote_server::setup::UnsupportedReason::UnsupportedArch { .. } => None,
+                };
+                let unsupported_arch = match unsupported_reason {
+                    ::remote_server::setup::UnsupportedReason::UnsupportedArch { arch } => {
+                        Some(arch.clone())
+                    }
+                    ::remote_server::setup::UnsupportedReason::GlibcTooOld { .. }
+                    | ::remote_server::setup::UnsupportedReason::NonGlibc { .. }
+                    | ::remote_server::setup::UnsupportedReason::UnsupportedOs { .. } => None,
+                };
+                Some(json!({
+                    "remote_os": remote_os,
+                    "remote_arch": remote_arch,
+                    "reason": unsupported_reason.as_telemetry_reason(),
+                    "detected_libc": detected_libc,
+                    "unsupported_os": unsupported_os,
+                    "unsupported_arch": unsupported_arch,
+                }))
+            }
+            TelemetryEvent::RemoteServerReconnection {
+                attempt,
+                remote_os,
+                remote_arch,
             } => Some(json!({
+                "attempt": attempt,
                 "remote_os": remote_os,
                 "remote_arch": remote_arch,
-                "detected_libc": detected_libc,
-                "required_glibc": required_glibc,
+            })),
+            TelemetryEvent::RemoteServerReconnectExhausted {
+                attempts,
+                remote_os,
+                remote_arch,
+                exit_code,
+                signal_killed,
+            } => Some(json!({
+                "attempts": attempts,
+                "remote_os": remote_os,
+                "remote_arch": remote_arch,
+                "exit_code": exit_code,
+                "signal_killed": signal_killed,
             })),
             TelemetryEvent::ConversationListItemOpened { is_ambient_agent } => Some(json!({
                 "is_ambient_agent": is_ambient_agent,
@@ -3947,59 +3941,59 @@ impl TelemetryEvent {
                 "server_output_id": server_output_id,
             })),
             TelemetryEvent::CLIAgentToolbarVoiceInputUsed { cli_agent } => Some(json!({
-                "agent_name": cli_agent,
+                "agent_name": cli_agent.telemetry_name(),
             })),
             TelemetryEvent::CLIAgentToolbarImageAttached { cli_agent } => Some(json!({
-                "agent_name": cli_agent,
+                "agent_name": cli_agent.telemetry_name(),
             })),
             TelemetryEvent::CLIAgentToolbarShown { cli_agent } => Some(json!({
-                "agent_name": cli_agent,
+                "agent_name": cli_agent.telemetry_name(),
             })),
             TelemetryEvent::CLIAgentRichInputOpened {
                 cli_agent,
                 entrypoint,
             } => Some(json!({
-                "agent_name": cli_agent,
+                "agent_name": cli_agent.telemetry_name(),
                 "entrypoint": entrypoint,
             })),
             TelemetryEvent::CLIAgentRichInputClosed { cli_agent, reason } => Some(json!({
-                "agent_name": cli_agent,
+                "agent_name": cli_agent.telemetry_name(),
                 "reason": reason,
             })),
             TelemetryEvent::CLIAgentRichInputSubmitted {
                 cli_agent,
                 prompt_length,
             } => Some(json!({
-                "agent_name": cli_agent,
+                "agent_name": cli_agent.telemetry_name(),
                 "prompt_length": prompt_length,
             })),
             TelemetryEvent::CLIAgentPluginChipClicked { cli_agent, action } => Some(json!({
-                "agent_name": cli_agent,
+                "agent_name": cli_agent.telemetry_name(),
                 "action": action,
             })),
             TelemetryEvent::CLIAgentPluginChipDismissed {
                 cli_agent,
                 chip_kind,
             } => Some(json!({
-                "agent_name": cli_agent,
+                "agent_name": cli_agent.telemetry_name(),
                 "chip_kind": chip_kind,
             })),
             TelemetryEvent::CLIAgentPluginOperationSucceeded {
                 cli_agent,
                 operation,
             } => Some(json!({
-                "agent_name": cli_agent,
+                "agent_name": cli_agent.telemetry_name(),
                 "operation": operation,
             })),
             TelemetryEvent::CLIAgentPluginOperationFailed {
                 cli_agent,
                 operation,
             } => Some(json!({
-                "agent_name": cli_agent,
+                "agent_name": cli_agent.telemetry_name(),
                 "operation": operation,
             })),
             TelemetryEvent::CLIAgentPluginDetected { cli_agent } => Some(json!({
-                "agent_name": cli_agent,
+                "agent_name": cli_agent.telemetry_name(),
             })),
             TelemetryEvent::AgentNotificationShown { agent_variant } => Some(json!({
                 "agent_variant": agent_variant,
@@ -4094,25 +4088,20 @@ impl TelemetryEvent {
             TelemetryEvent::ShowedSuggestedAgentModeWorkflowModal { .. }
             | TelemetryEvent::ShowedSuggestedAgentModeWorkflowChip { .. }
             | TelemetryEvent::AISuggestedAgentModeWorkflowAdded { .. }
-            | TelemetryEvent::AutosuggestionInserted { .. }
             | TelemetryEvent::BlockCompleted { .. }
             | TelemetryEvent::BlockCompletedOnDogfoodOnly { .. }
             | TelemetryEvent::BackgroundBlockStarted
-            | TelemetryEvent::BaselineCommandLatency(_)
             | TelemetryEvent::SessionCreation
             | TelemetryEvent::Login
             | TelemetryEvent::AgentModeContinueConversationButtonClicked { .. }
             | TelemetryEvent::AgentModeRewindDialogOpened { .. }
             | TelemetryEvent::AgentModeRewindExecuted { .. }
-            | TelemetryEvent::OpenSuggestionsMenu(_)
             | TelemetryEvent::ConfirmSuggestion { .. }
-            | TelemetryEvent::OpenContextMenu { .. }
             | TelemetryEvent::ContextMenuCopy(_, _)
             | TelemetryEvent::ContextMenuFindWithinBlocks(_)
             | TelemetryEvent::ContextMenuCopyPrompt { .. }
             | TelemetryEvent::ContextMenuToggleGitPromptDirtyIndicator { .. }
             | TelemetryEvent::ContextMenuInsertSelectedText
-            | TelemetryEvent::ContextMenuCopySelectedText
             | TelemetryEvent::OpenPromptEditor { .. }
             | TelemetryEvent::PromptEdited { .. }
             | TelemetryEvent::ReinputCommands(_)
@@ -4122,7 +4111,6 @@ impl TelemetryEvent {
             | TelemetryEvent::SessionAbandonedBeforeBootstrap { .. }
             | TelemetryEvent::BootstrappingSucceeded(_)
             | TelemetryEvent::TabSingleResultAutocompletion
-            | TelemetryEvent::EditorUnhandledModifierKey(_)
             | TelemetryEvent::OpenThemeChooser
             | TelemetryEvent::ThemeSelection { .. }
             | TelemetryEvent::AppIconSelection { .. }
@@ -4181,7 +4169,6 @@ impl TelemetryEvent {
             | TelemetryEvent::MoveTab { .. }
             | TelemetryEvent::DragAndDropTab
             | TelemetryEvent::TabOperations { .. }
-            | TelemetryEvent::EditedInputBeforePrecmd
             | TelemetryEvent::TriedToExecuteBeforePrecmd
             | TelemetryEvent::ThinStrokesSettingChanged { .. }
             | TelemetryEvent::BookmarkBlockToggled { .. }
@@ -4189,7 +4176,6 @@ impl TelemetryEvent {
             | TelemetryEvent::JumpToBottomofBlockButtonClicked
             | TelemetryEvent::ToggleJumpToBottomofBlockButton { .. }
             | TelemetryEvent::ToggleShowBlockDividers { .. }
-            | TelemetryEvent::OpenLink { .. }
             | TelemetryEvent::OpenChangelogLink { .. }
             | TelemetryEvent::ShowInFileExplorer
             | TelemetryEvent::CommandXRayTriggered { .. }
@@ -4200,7 +4186,6 @@ impl TelemetryEvent {
             | TelemetryEvent::DeletedWorkflow
             | TelemetryEvent::DeletedNotebook
             | TelemetryEvent::ToggleApprovalsModal
-            | TelemetryEvent::CommandCorrection { .. }
             | TelemetryEvent::SetLineHeight { .. }
             | TelemetryEvent::ResourceCenterOpened
             | TelemetryEvent::ResourceCenterTipsCompleted
@@ -4211,8 +4196,6 @@ impl TelemetryEvent {
             | TelemetryEvent::CommandSearchOpened { .. }
             | TelemetryEvent::CommandSearchExited { .. }
             | TelemetryEvent::CommandSearchResultAccepted { .. }
-            | TelemetryEvent::CommandSearchFilterChanged { .. }
-            | TelemetryEvent::CommandSearchAsyncQueryCompleted { .. }
             | TelemetryEvent::AICommandSearchOpened { .. }
             | TelemetryEvent::OpenNotebook(_)
             | TelemetryEvent::EditNotebook { .. }
@@ -4274,7 +4257,6 @@ impl TelemetryEvent {
             | TelemetryEvent::AgentToolbarDismissed
             | TelemetryEvent::WarpifyFooterAcceptedWarpify { .. }
             | TelemetryEvent::SshTmuxWarpificationSuccess { .. }
-            | TelemetryEvent::SshTmuxWarpificationErrorBlock { .. }
             | TelemetryEvent::SshInstallTmuxBlockDisplayed
             | TelemetryEvent::SshInstallTmuxBlockAccepted
             | TelemetryEvent::SshInstallTmuxBlockDismissed
@@ -4345,12 +4327,12 @@ impl TelemetryEvent {
             | TelemetryEvent::ResourceUsageStats { .. }
             | TelemetryEvent::MemoryUsageStats { .. }
             | TelemetryEvent::MemoryUsageHigh { .. }
+            | TelemetryEvent::TransientMemorySpike { .. }
             | TelemetryEvent::EnvVarCollectionInvoked(_)
             | TelemetryEvent::EnvVarWorkflowParameterization(_)
             | TelemetryEvent::CompletedSettingsImport { .. }
             | TelemetryEvent::SettingsImportConfigFocused(_)
             | TelemetryEvent::SettingsImportResetButtonClicked
-            | TelemetryEvent::SettingsImportConfigParsed { .. }
             | TelemetryEvent::ITermMultipleHotkeys
             | TelemetryEvent::ToggleWorkspaceDecorationVisibility { .. }
             | TelemetryEvent::UpdateAltScreenPaddingMode { .. }
@@ -4364,10 +4346,10 @@ impl TelemetryEvent {
             | TelemetryEvent::WorkflowAliasArgumentEdited { .. }
             | TelemetryEvent::ToggledAgentModeAutoexecuteReadonlyCommandsSetting { .. }
             | TelemetryEvent::ChangedAgentModeCodingPermissions { .. }
+            | TelemetryEvent::ChangedAgentModeAskUserQuestionPermission { .. }
             | TelemetryEvent::RepoOutlineConstructionSuccess { .. }
             | TelemetryEvent::RepoOutlineConstructionFailed { .. }
             | TelemetryEvent::AutoexecutedAgentModeRequestedCommand { .. }
-            | TelemetryEvent::AgenticOnboardingBlockSelected { .. }
             | TelemetryEvent::KnowledgePaneOpened { .. }
             | TelemetryEvent::MCPServerCollectionPaneOpened { .. }
             | TelemetryEvent::MCPServerAdded { .. }
@@ -4399,7 +4381,6 @@ impl TelemetryEvent {
             | TelemetryEvent::FileGlobToolFailed { .. }
             | TelemetryEvent::ShellTerminatedPrematurely { .. }
             | TelemetryEvent::InputUXModeChanged { .. }
-            | TelemetryEvent::ContextChipInteracted { .. }
             | TelemetryEvent::VoiceInputUsed { .. }
             | TelemetryEvent::AtMenuInteracted { .. }
             | TelemetryEvent::UserMenuUpgradeClicked
@@ -4471,7 +4452,9 @@ impl TelemetryEvent {
             | TelemetryEvent::RemoteServerClientRequestError { .. }
             | TelemetryEvent::RemoteServerMessageDecodingError { .. }
             | TelemetryEvent::RemoteServerSetupDuration { .. }
-            | TelemetryEvent::RemoteServerHostUnsupported { .. } => false,
+            | TelemetryEvent::RemoteServerHostUnsupported { .. }
+            | TelemetryEvent::RemoteServerReconnection { .. }
+            | TelemetryEvent::RemoteServerReconnectExhausted { .. } => false,
             #[cfg(feature = "local_fs")]
             TelemetryEvent::CodePaneOpened { .. }
             | TelemetryEvent::CodePanelsFileOpened { .. }

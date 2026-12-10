@@ -1,11 +1,17 @@
-use futures::{future::BoxFuture, FutureExt};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use ai::agent::action::AIAgentActionType;
+use ai::agent::action_result::{AIAgentActionResultType, SuggestNewConversationResult};
+use futures::FutureExt;
+use futures::future::BoxFuture;
 use warpui::{Entity, ModelContext};
 
-use crate::ai::agent::{
-    AIAgentAction, AIAgentActionResultType, AIAgentActionType, SuggestNewConversationResult,
-};
-
 use super::{ActionExecution, AnyActionExecution, ExecuteActionInput, PreprocessActionInput};
+use crate::ai::agent::AIAgentAction;
 
 /// Whether the client accepted or rejected the new conversation. We make this a separate type from
 /// `SuggestNewConversationResult` for more ergonomic threading of the message_id through
@@ -41,7 +47,7 @@ impl SuggestNewConversationExecutor {
         &mut self,
         input: ExecuteActionInput,
         _ctx: &mut ModelContext<Self>,
-    ) -> impl Into<AnyActionExecution> {
+    ) -> impl Into<AnyActionExecution> + use<> {
         let AIAgentAction {
             action: AIAgentActionType::SuggestNewConversation { message_id },
             ..
@@ -52,7 +58,7 @@ impl SuggestNewConversationExecutor {
 
         let message_id = message_id.clone();
         let receiver = self.suggest_new_conversation_result_rx.clone().1;
-        // Zap:没有"开新对话?"确认弹窗 view 组件,调用 fast-fail Reject 防止
+        // ZapNG:没有"开新对话?"确认弹窗 view 组件,调用 fast-fail Reject 防止
         // BYOP loop 永挂等 receiver。模型看到 Rejected 即可,不影响主流程。
         // 同步往 channel 发一次 Reject,后面 receiver.recv() 立即拿到。
         let _ = self

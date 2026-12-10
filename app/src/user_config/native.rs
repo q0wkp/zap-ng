@@ -1,30 +1,33 @@
-use std::fs;
-use std::io;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: also reloaded user config when the separate ZapNG settings file changes; renamed the Warp and Zap names to ZapNG.
+
 use std::io::Write;
 use std::path::Path;
+use std::{fs, io};
 
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
+use cloud_object_models::Workflow;
 use itertools::Itertools;
 use repo_metadata::RepositoryUpdate;
-use warpui::{ModelContext, SingletonEntity};
-
-use crate::features::FeatureFlag;
-use crate::launch_configs::launch_config::LaunchConfig;
-use crate::tab_configs::{TabConfig, TabConfigError};
-use crate::themes::theme::WarpThemeConfig;
-use crate::warp_managed_paths_watcher::{
-    repository_update_touches_path, repository_update_touches_prefix, WarpManagedPathsWatcher,
-    WarpManagedPathsWatcherEvent,
-};
-use crate::workflows::workflow::Workflow;
+use warp_features::FeatureFlag;
+use warpui::{ModelContext, ModelHandle, SingletonEntity};
 
 use super::util::{
     for_each_dir_entry, has_name, is_config_file, parse_multi_launch_config_dir_entry,
     parse_multi_workflow_dir_entry, parse_single_theme_dir_entry, parse_tab_config_dir_entry,
 };
 use super::{
-    launch_configs_dir, tab_configs_dir, themes_dir, workflows_dir, WarpConfigUpdateEvent,
-    LAUNCH_CONFIG_COMMENT,
+    LAUNCH_CONFIG_COMMENT, WarpConfigUpdateEvent, launch_configs_dir, tab_configs_dir, themes_dir,
+    workflows_dir,
+};
+use crate::launch_configs::launch_config::LaunchConfig;
+use crate::tab_configs::{TabConfig, TabConfigError};
+use crate::themes::theme::WarpThemeConfig;
+use crate::warp_managed_paths_watcher::{
+    WarpManagedPathsWatcher, WarpManagedPathsWatcherEvent, repository_update_touches_path,
+    repository_update_touches_prefix,
 };
 
 impl super::WarpConfig {
@@ -75,6 +78,7 @@ impl super::WarpConfig {
 
     fn handle_warp_managed_paths_event(
         &mut self,
+        _: ModelHandle<WarpManagedPathsWatcher>,
         event: &WarpManagedPathsWatcherEvent,
         ctx: &mut ModelContext<Self>,
     ) {
@@ -129,7 +133,11 @@ impl super::WarpConfig {
         }
 
         if FeatureFlag::SettingsFile.is_enabled()
-            && update_touches_path(update, &crate::settings::user_preferences_toml_file_path())
+            && (update_touches_path(update, &crate::settings::user_preferences_toml_file_path())
+                || update_touches_path(
+                    update,
+                    &crate::settings::zap_ng_file::zap_ng_settings_file_path(),
+                ))
         {
             ctx.emit(WarpConfigUpdateEvent::Settings);
         }

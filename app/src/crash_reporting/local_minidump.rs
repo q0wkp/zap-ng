@@ -1,19 +1,20 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows exception reporting from the minidump capture; renamed the Warp and Zap names to ZapNG.
+
 //! Native crash reporting adapter that uses the [`minidumper`] crate to write local dumps.
 //! This captures application crashes due to Unix signals like SIGSEGV (segfault) without
 //! uploading them to a remote crash service.
 
-use std::{
-    collections::HashMap,
-    fs::File,
-    io,
-    path::{Path, PathBuf},
-    process,
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        Arc,
-    },
-    time::Duration,
-};
+use std::collections::HashMap;
+use std::fs::File;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+use std::{io, process};
 
 use anyhow::Context as _;
 use command::blocking::Command;
@@ -123,7 +124,7 @@ pub fn run_server(socket_path: &Path) -> anyhow::Result<()> {
             std::fs::create_dir_all(&dump_dir)?;
 
             let dump_path =
-                dump_dir.join(format!("zap-minidump-{}.dmp", Uuid::new_v4().simple()));
+                dump_dir.join(format!("zap-ng-minidump-{}.dmp", Uuid::new_v4().simple()));
             let file = File::create(&dump_path)?;
             *self.pending_dump_path.lock() = Some(dump_path.clone());
             Ok((file, dump_path))
@@ -133,7 +134,7 @@ pub fn run_server(socket_path: &Path) -> anyhow::Result<()> {
             &self,
             result: Result<minidumper::MinidumpBinary, minidumper::Error>,
         ) -> minidumper::LoopAction {
-            if let Err(ref err) = &result {
+            if let Err(err) = &result {
                 log::warn!("Unable to create minidump file: {err:#}");
             }
 
@@ -200,7 +201,7 @@ fn send_crash_report(
         .map(|path| path.display().to_string())
         .unwrap_or_else(|| "<no dump path>".to_string());
     log::error!(
-        "openWarp: local minidump captured (message: {message}, dump bytes: {dump_size}, path: {dump_path}, tags: {tags:?})"
+        "ZapNG: local minidump captured (message: {message}, dump bytes: {dump_size}, path: {dump_path}, tags: {tags:?})"
     );
 }
 
@@ -249,7 +250,7 @@ impl MinidumpGuard {
         })
         .context("Failed to attach crash signal handler")?;
 
-        // Ensure that the crash server process can ptrace Zap.
+        // Ensure that the crash server process can ptrace ZapNG.
         #[cfg(target_os = "linux")]
         crash_handler.set_ptracer(Some(child.id()));
 
@@ -323,13 +324,15 @@ fn wait_for_server(socket_path: &Path) -> anyhow::Result<minidumper::Client> {
 fn spawn_keepalive_thread(client: Arc<minidumper::Client>) {
     let _ = std::thread::Builder::new()
         .name("minidump-keepalive".to_string())
-        .spawn(move || loop {
-            // Assume that if a ping fails, the server was shut down - the only purpose of this thread
-            // is to prevent an idle timeout.
-            if client.ping().is_err() {
-                return;
+        .spawn(move || {
+            loop {
+                // Assume that if a ping fails, the server was shut down - the only purpose of this thread
+                // is to prevent an idle timeout.
+                if client.ping().is_err() {
+                    return;
+                }
+                std::thread::sleep(PING_INTERVAL);
             }
-            std::thread::sleep(PING_INTERVAL);
         });
 }
 

@@ -1,27 +1,25 @@
-use crate::appearance::Appearance;
-use crate::ui_components::icons::Icon;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use pathfinder_geometry::vector::vec2f;
-use warpui::{
-    elements::{Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle},
-    ui_components::{
-        button::{ButtonVariant, TextAndIcon, TextAndIconAlignment},
-        components::{Coords, UiComponent, UiComponentStyles},
-    },
-};
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warpui::elements::{Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle};
+use warpui::ui_components::button::{ButtonVariant, TextAndIcon, TextAndIconAlignment};
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 
-use super::{
-    settings_page::{MatchData, NAV_ITEM_LEFT_MARGIN},
-    SettingsSection,
-};
-
-/// The font size for subpage items inside an umbrella.
+use super::SettingsSection;
+use super::settings_page::{MatchData, NAV_ITEM_LEFT_MARGIN};
 
 /// Left margin for subpage items inside an umbrella (top-level margin + indent).
 const SUBPAGE_LEFT_MARGIN: f32 = NAV_ITEM_LEFT_MARGIN + 12.;
 
 /// A collapsible group of settings subpages in the sidebar.
 pub struct SettingsUmbrella {
-    pub label: &'static str,
+    pub label: String,
     pub subpages: Vec<SettingsSection>,
     pub expanded: bool,
     /// Saved expanded state from before search began, restored when search is cleared.
@@ -31,7 +29,7 @@ pub struct SettingsUmbrella {
 }
 
 impl SettingsUmbrella {
-    pub fn new(label: &'static str, subpages: Vec<SettingsSection>) -> Self {
+    pub fn new(label: String, subpages: Vec<SettingsSection>) -> Self {
         let subpage_count = subpages.len();
         Self {
             label,
@@ -78,7 +76,7 @@ impl SettingsUmbrella {
             .button(ButtonVariant::Text, self.button_state_handle.clone())
             .with_text_and_icon_label(TextAndIcon::new(
                 TextAndIconAlignment::TextFirst,
-                self.label.to_string(),
+                self.label.clone(),
                 chevron_icon.to_warpui_icon(text_color),
                 MainAxisSize::Max,
                 MainAxisAlignment::SpaceBetween,

@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! BYOP `webfetch` 与 `websearch` 工具的本地执行逻辑。
 //!
 //! 这两个 BYOP 工具不走 protobuf executor(`warp_multi_agent_api` 没有对应 variant),
@@ -7,7 +12,7 @@
 //! ## 与 opencode 对齐
 //!
 //! - `webfetch` 镜像 `packages/opencode/src/tool/webfetch.ts`:
-//!   * UA 默认 Chrome,403 + `cf-mitigated: challenge` → 切回 `Zap` UA 重试一次
+//!   * UA 默认 Chrome,403 + `cf-mitigated: challenge` → 切回 `ZapNG` UA 重试一次
 //!   * `Accept` 头按 format 参数 q 优先级协商
 //!   * Content-Length 预检 + 实读字节双检,5 MB 上限
 //!   * timeout 默认 30s,上限 120s
@@ -17,17 +22,19 @@
 //!   * 25s timeout
 //!   * SSE 响应 → `result.content[0].text`
 
-use anyhow::{bail, Context, Result};
-use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
-use reqwest::header::{ACCEPT, ACCEPT_LANGUAGE, CONTENT_LENGTH, CONTENT_TYPE, USER_AGENT};
-use reqwest::redirect::Policy;
-use reqwest::StatusCode;
-use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc;
 use std::time::Duration;
+
+use anyhow::{Context, Result, bail};
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
+use reqwest::StatusCode;
+use reqwest::header::{ACCEPT, ACCEPT_LANGUAGE, CONTENT_LENGTH, CONTENT_TYPE, USER_AGENT};
+use reqwest::redirect::Policy;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 use super::exa;
 
@@ -42,7 +49,7 @@ pub const SEARCH_TIMEOUT_SECS: u64 = 25;
 
 pub const CHROME_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
      (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
-pub const FALLBACK_UA: &str = "Zap";
+pub const FALLBACK_UA: &str = "ZapNG";
 
 // ---------------------------------------------------------------------------
 // webfetch
@@ -157,10 +164,10 @@ fn validate_url_not_internal(url_str: &str) -> Result<()> {
     let host = parsed.host_str().context("URL has no host")?;
 
     // 如果 host 已经是 IP 字面量，直接检查。
-    if let Ok(ip) = host.parse::<IpAddr>() {
-        if is_blocked_ip(ip) {
-            bail!("URL targets a blocked IP address range");
-        }
+    if let Ok(ip) = host.parse::<IpAddr>()
+        && is_blocked_ip(ip)
+    {
+        bail!("URL targets a blocked IP address range");
     }
 
     // 额外解析 hostname，尽早发现指向内部 IP 的 DNS 结果。这里使用端口 0，
@@ -314,14 +321,10 @@ async fn response_to_fetch_output(
         .headers()
         .get(CONTENT_LENGTH)
         .and_then(|v| v.to_str().ok())
+        && let Ok(len) = len_str.parse::<usize>()
+        && len > MAX_RESPONSE_SIZE
     {
-        if let Ok(len) = len_str.parse::<usize>() {
-            if len > MAX_RESPONSE_SIZE {
-                bail!(
-                    "Response too large (Content-Length {len} > {MAX_RESPONSE_SIZE} bytes limit)"
-                );
-            }
-        }
+        bail!("Response too large (Content-Length {len} > {MAX_RESPONSE_SIZE} bytes limit)");
     }
 
     let bytes = resp.bytes().await.context("read response body")?;

@@ -1,47 +1,46 @@
-use anyhow::{Context, Result};
-use html5ever::serialize;
-use html5ever::{
-    QualName,
-    serialize::{Serialize, Serializer, TraversalScope},
-};
-use itertools::Itertools;
-use markdown_parser::{
-    CodeBlockText, FormattedIndentTextInline, FormattedTableAlignment, FormattedTaskList,
-    FormattedText, FormattedTextFragment, FormattedTextHeader, FormattedTextInline,
-    FormattedTextLine, OrderedFormattedIndentTextInline,
-};
-use markup5ever::ns;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::VecDeque;
 use std::fmt::Write;
-use std::iter;
-use std::{io, ops::Range};
-use warpui::text::point::Point;
-use warpui::{AppContext, ModelContext, ModelHandle};
+use std::ops::Range;
+use std::{io, iter};
 
+use anyhow::{Context, Result};
+use html5ever::serialize::{Serialize, Serializer, TraversalScope};
+use html5ever::{QualName, serialize};
+use itertools::Itertools;
+use markdown_parser::markdown_parser::TABLE_BLOCK_MARKDOWN_LANG;
+use markdown_parser::{
+    CodeBlockText, FormattedIndentTextInline, FormattedTable, FormattedTableAlignment,
+    FormattedTaskList, FormattedText, FormattedTextFragment, FormattedTextHeader,
+    FormattedTextInline, FormattedTextLine, OrderedFormattedIndentTextInline,
+};
+use markup5ever::ns;
 use string_offset::CharOffset;
-use warpui::elements::{ListIndentLevel, ListNumbering};
+use warpui_core::elements::{ListIndentLevel, ListNumbering};
+use warpui_core::text::point::Point;
+use warpui_core::{AppContext, ModelContext, ModelHandle};
 
+use super::buffer::{
+    ActionWithSelectionDelta, Buffer, EditOrigin, EditResult, StyledBufferBlock,
+    StyledBufferBlocks, StyledBufferRun,
+};
+use super::core::{CoreEditorAction, CoreEditorActionType};
+use super::text::{
+    BlockHeaderSize, BlockType, BufferBlockItem, BufferBlockStyle, TextStylesWithMetadata,
+};
 use crate::content::anchor::AnchorSide;
 use crate::content::selection_model::BufferSelectionModel;
 use crate::content::version::BufferVersion;
 
-use super::buffer::{
-    ActionWithSelectionDelta, EditOrigin, EditResult, StyledBufferBlocks, StyledBufferRun,
-};
-use super::core::{CoreEditorAction, CoreEditorActionType};
-use super::text::{
-    BlockHeaderSize, BlockType, BufferBlockItem, BufferBlockStyle, FormattedTable,
-    TABLE_BLOCK_MARKDOWN_LANG,
-};
-use super::{
-    buffer::{Buffer, StyledBufferBlock},
-    text::TextStylesWithMetadata,
-};
-
 /// A Markdown format to serialize a [`Buffer`] into.
 #[derive(Clone, Copy)]
 pub enum MarkdownStyle<'a> {
-    /// The internal Markdown format used in Zap Drive. References are normalized, so the Markdown
+    /// The internal Markdown format used in Warp Drive. References are normalized, so the Markdown
     /// only refers to other objects by their IDs, with no other data.
     Internal,
     /// A Markdown format suitable for external use. If an [`AppContext`] is set, it may be used to
@@ -559,8 +558,9 @@ impl TextStylesWithMetadata {
     }
 }
 
-use crate::content::buffer::{BufferEvent, ShouldAutoscroll, ToBufferCharOffset};
 use markdown_parser::FormattedTextDelta;
+
+use crate::content::buffer::{BufferEvent, ShouldAutoscroll, ToBufferCharOffset};
 
 impl Buffer {
     pub(super) fn replace_with_formatted_text(

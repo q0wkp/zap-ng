@@ -1,46 +1,54 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: kept settings Warp does not have in a separate config file, registered the alias preview setting, and removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
+
+use std::path::Path;
+
 use settings::{Setting as _, SettingsManager};
-use warp_core::features::FeatureFlag;
-use warpui::{rendering::GPUPowerPreference, AppContext, SingletonEntity};
+use warp_core::semantic_selection::SemanticSelection;
+use warp_errors::report_if_error;
+use warp_features::FeatureFlag;
+use warpui::rendering::GPUPowerPreference;
+use warpui::{AppContext, SingletonEntity};
 use warpui_extras::user_preferences;
 
-use crate::{
-    appearance,
-    banner::BannerState,
-    drive::settings::WarpDriveSettings,
-    report_if_error,
-    resource_center::TipsCompleted,
-    search::command_search::settings::CommandSearchSettings,
-    terminal::{
-        alt_screen_reporting::AltScreenReporting,
-        general_settings::GeneralSettings,
-        keys_settings::KeysSettings,
-        ligature_settings::LigatureSettings,
-        safe_mode_settings::SafeModeSettings,
-        session_settings::{SessionSettings, SessionSettingsChangedEvent},
-        settings::TerminalSettings,
-        shared_session::settings::SharedSessionSettings,
-        warpify::settings::WarpifySettings,
-        BlockListSettings,
-    },
-    undo_close::UndoCloseSettings,
-    window_settings::WindowSettings,
-    workflows::aliases::WorkflowAliases,
-    workspace::tab_settings::TabSettings,
-};
-
-use warp_core::semantic_selection::SemanticSelection;
-
+use super::app_icon::AppIconSettings;
+use super::app_installation_detection::UserAppInstallDetectionSettings;
+use super::cloud_preferences::CloudPreferencesSettings;
+use super::cloud_sync::CloudSyncSettings;
+use super::initializer::SettingsInitializer;
+use super::language::LanguageSettings;
+use super::native_preference::NativePreferenceSettings;
+use super::network::NetworkSettings;
 use super::{
-    app_icon::AppIconSettings, app_installation_detection::UserAppInstallDetectionSettings,
-    cloud_preferences::PreferencesSettings, cloud_sync::CloudSyncSettings,
-    initializer::SettingsInitializer,
-    language::LanguageSettings, native_preference::NativePreferenceSettings,
-    network::NetworkSettings, AISettings, AccessibilitySettings, AliasExpansionSettings,
+    AISettings, AccessibilitySettings, AliasExpansionSettings, AliasPreviewSettings,
     AppEditorSettings, AutoupdateSettings, BlockVisibilitySettings, CodeSettings, DebugSettings,
     EmacsBindingsSettings, FontSettings, FontSettingsChangedEvent, GPUSettings, InputBoxType,
-    InputModeSettings, InputSettings, PaneSettings, SameLinePromptBlockSettings, ScrollSettings,
-    SelectionSettings, SshSettings, ThemeSettings, VimBannerSettings, WarpDrivePrivacySettings,
+    InputModeSettings, InputSettings, LocalControlSettings, PaneSettings,
+    SameLinePromptBlockSettings, ScrollSettings, SelectionSettings, SshSettings, ThemeSettings,
+    VimBannerSettings, WarpDrivePrivacySettings,
 };
+use crate::appearance;
+use crate::banner::BannerState;
+use crate::drive::settings::WarpDriveSettings;
+use crate::resource_center::TipsCompleted;
+use crate::search::command_search::settings::CommandSearchSettings;
+use crate::terminal::BlockListSettings;
+use crate::terminal::alt_screen_reporting::AltScreenReporting;
+use crate::terminal::general_settings::GeneralSettings;
+use crate::terminal::keys_settings::KeysSettings;
+use crate::terminal::ligature_settings::LigatureSettings;
+use crate::terminal::safe_mode_settings::SafeModeSettings;
+use crate::terminal::session_settings::{SessionSettings, SessionSettingsChangedEvent};
+use crate::terminal::settings::TerminalSettings;
+use crate::terminal::shared_session::settings::SharedSessionSettings;
+use crate::terminal::warpify::settings::WarpifySettings;
+use crate::undo_close::UndoCloseSettings;
+use crate::window_settings::WindowSettings;
+use crate::workflows::aliases::WorkflowAliases;
+use crate::workspace::tab_settings::TabSettings;
 
 pub struct UserDefaultsOnStartup {
     pub should_restore_session: bool,
@@ -68,12 +76,13 @@ pub fn register_all_settings(ctx: &mut AppContext) {
     PaneSettings::register(ctx);
     CommandSearchSettings::register(ctx);
     AliasExpansionSettings::register(ctx);
+    AliasPreviewSettings::register(ctx);
     CodeSettings::register(ctx);
     LigatureSettings::register(ctx);
     GPUSettings::register(ctx);
     GeneralSettings::register(ctx);
     AISettings::register_and_subscribe_to_events(ctx);
-    // Zap Wave 7-3:`AmbientAgentSettings` 随 ambient-agent UI 子系统物理删。
+    // ZapNG Wave 7-3:`AmbientAgentSettings` 随 ambient-agent UI 子系统物理删。
     ScrollSettings::register(ctx);
     SelectionSettings::register(ctx);
     InputModeSettings::register(ctx);
@@ -82,7 +91,7 @@ pub fn register_all_settings(ctx: &mut AppContext) {
     NativePreferenceSettings::register(ctx);
     NetworkSettings::register(ctx);
     AutoupdateSettings::register(ctx);
-    PreferencesSettings::register(ctx);
+    CloudPreferencesSettings::register(ctx);
     WarpDrivePrivacySettings::register(ctx);
     UserAppInstallDetectionSettings::register(ctx);
     AppIconSettings::register(ctx);
@@ -101,6 +110,9 @@ pub fn register_all_settings(ctx: &mut AppContext) {
     EmacsBindingsSettings::register(ctx);
     SameLinePromptBlockSettings::register(ctx);
     SemanticSelection::register(ctx);
+    if FeatureFlag::WarpControlCli.is_enabled() {
+        LocalControlSettings::register(ctx);
+    }
 
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     super::LinuxAppConfiguration::register(ctx);
@@ -160,6 +172,23 @@ pub fn init(
     } else {
         None
     };
+
+    // Always log a settings-load failure. The GUI additionally surfaces this
+    // via a banner/footer, but headless surfaces (e.g. the TUI) have no such
+    // UI, so the log is the baseline signal. Final user-facing UX is TBD.
+    if let Some(err) = &settings_file_error {
+        match err {
+            super::SettingsFileError::FileParseFailed(detail) => {
+                log::error!("Settings file could not be parsed: {detail}");
+            }
+            super::SettingsFileError::InvalidSettings(keys) => {
+                log::warn!(
+                    "Settings file has invalid values (using defaults for): {}",
+                    keys.join(", ")
+                );
+            }
+        }
+    }
 
     let user_defaults_on_startup = UserDefaultsOnStartup {
         should_restore_session,
@@ -327,7 +356,7 @@ fn init_platform_native_preferences() -> user_preferences::Model {
             match user_preferences::file_backed::FileBackedUserPreferences::new(super::user_preferences_file_path()) {
                 Ok(prefs) => Box::new(prefs) as user_preferences::Model,
                 Err(err) => {
-                    crate::report_error!(anyhow::anyhow!(err));
+                    warp_errors::report_error!(anyhow::anyhow!(err));
                     Box::<user_preferences::in_memory::InMemoryPreferences>::default()
                 }
             }
@@ -368,10 +397,12 @@ pub fn init_public_user_preferences() -> (user_preferences::Model, Option<user_p
         } else if #[cfg(target_family = "wasm")] {
             (Box::<user_preferences::local_storage::LocalStoragePreferences>::default(), None)
         } else {
-            if warp_core::features::FeatureFlag::SettingsFile.is_enabled() {
+            if warp_features::FeatureFlag::SettingsFile.is_enabled() {
                 let (prefs, parse_error) =
-                    user_preferences::toml_backed::TomlBackedUserPreferences::new(
+                    user_preferences::split_toml::SplitTomlUserPreferences::new(
                         super::user_preferences_toml_file_path(),
+                        super::zap_ng_file::zap_ng_settings_file_path(),
+                        super::zap_ng_file::ZAP_NG_SETTINGS,
                     );
                 if let Some(err) = &parse_error {
                     log::warn!("Settings file has syntax errors and could not be parsed: {err}");
@@ -393,11 +424,21 @@ pub fn init_public_user_preferences() -> (user_preferences::Model, Option<user_p
 /// 3. The migration-complete marker is absent from the native store
 ///    (handles the case where a user deletes `settings.toml` to reset).
 fn needs_settings_file_migration(ctx: &AppContext) -> bool {
+    // Migration only applies to the GUI surface, which is the one with legacy
+    // native-store settings to move into its TOML file. Other surfaces (e.g.
+    // the TUI) have nothing to migrate and must never run migration or touch
+    // the shared migration-complete marker.
+    if !settings::settings_mode().should_migrate_native_settings() {
+        return false;
+    }
+    needs_settings_file_migration_for_path(ctx, &super::user_preferences_toml_file_path())
+}
+
+fn needs_settings_file_migration_for_path(ctx: &AppContext, settings_file_path: &Path) -> bool {
     if !FeatureFlag::SettingsFile.is_enabled() {
         return false;
     }
-
-    if super::user_preferences_toml_file_path().exists() {
+    if settings_file_path.exists() {
         return false;
     }
 
@@ -464,16 +505,19 @@ fn migrate_native_settings_to_settings_file(ctx: &mut AppContext) {
         ))));
     }
 
-    log::info!("Settings file migration complete — migrated {migrated_count} settings, {failed_count} failed");
+    log::info!(
+        "Settings file migration complete — migrated {migrated_count} settings, {failed_count} failed"
+    );
 
     // Record the migration so it won't re-run if the user deletes the TOML
     // file. This marker is written unconditionally — for new users the native
     // store is empty so the migration is a no-op, but the marker still gets
     // written to indicate that migration was attempted.
-    report_if_error!(ctx
-        .private_user_preferences()
-        .write_value(SETTINGS_FILE_MIGRATION_COMPLETE_KEY, "true".to_owned())
-        .map_err(|err| anyhow::anyhow!(err)));
+    report_if_error!(
+        ctx.private_user_preferences()
+            .write_value(SETTINGS_FILE_MIGRATION_COMPLETE_KEY, "true".to_owned())
+            .map_err(|err| anyhow::anyhow!(err))
+    );
 }
 
 #[cfg(test)]

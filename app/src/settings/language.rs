@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! 用户界面语言设置(persisted via settings.toml,启动时应用到 i18n loader)。
 //!
 //! 当前支持英文、简体中文、日语与俄语。新增语言只需:
@@ -6,11 +11,12 @@
 //!   3. `Display` + `to_locale_str` 加 case
 //!
 //! 切换在重启后完全生效(已渲染 UI 文本不会自动重排,需要 view 重建)。
-//! 设置页 dropdown 应附"重启 Zap 后完全生效"提示。
+//! 设置页 dropdown 应附"重启 ZapNG 后完全生效"提示。
 
+use ::settings::macros::define_settings_group;
+use ::settings::{SupportedPlatforms, SyncToCloud};
 use enum_iterator::Sequence;
 use serde::{Deserialize, Serialize};
-use warp_core::settings::{macros::define_settings_group, SupportedPlatforms, SyncToCloud};
 
 #[derive(
     Default,
@@ -27,7 +33,7 @@ use warp_core::settings::{macros::define_settings_group, SupportedPlatforms, Syn
     settings_value::SettingsValue,
 )]
 #[schemars(
-    description = "The language used in Zap's user interface.",
+    description = "The language used in ZapNG's user interface.",
     rename_all = "snake_case"
 )]
 pub enum Language {
@@ -77,9 +83,10 @@ define_settings_group!(LanguageSettings, settings: [
         default: Language::System,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Never,
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         storage_key: "Language",
         toml_path: "appearance.language",
-        description: "The language used in Zap's user interface. Falls back to English when the chosen language is not fully translated.",
+        description: "The language used in ZapNG's user interface. Falls back to English when the chosen language is not fully translated.",
     },
 ]);

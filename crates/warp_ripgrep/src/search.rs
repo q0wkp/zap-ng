@@ -1,13 +1,17 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::ops::Not;
 use std::path::PathBuf;
 
 use anyhow::anyhow;
+use grep::printer::JSONBuilder;
 use grep::regex::RegexMatcherBuilder;
-use grep::{
-    printer::JSONBuilder,
-    searcher::{BinaryDetection, SearcherBuilder},
-};
+use grep::searcher::{BinaryDetection, SearcherBuilder};
 use ignore::{WalkBuilder, WalkState};
-use std::ops::Not;
 use string_offset::ByteOffset;
 
 /// Maximum line length (in bytes) the ripgrep searcher will tolerate.
@@ -38,7 +42,7 @@ pub struct Match {
 /// Entry point for the ripgrep subprocess.
 ///
 /// Runs a ripgrep search in-process and writes JSON results to stdout.
-/// The main Zap process spawns this via the `ripgrep-search` CLI
+/// The main Warp process spawns this via the `ripgrep-search` CLI
 /// subcommand and reads the JSON output.
 pub fn run_search_subprocess(
     patterns: &[String],
@@ -141,9 +145,9 @@ mod process_impl {
     use std::path::PathBuf;
     use std::process::Stdio;
 
+    use futures::StreamExt as _;
     use futures::io::{AsyncBufReadExt as _, BufReader};
     use futures::stream::Stream;
-    use futures::StreamExt as _;
 
     use super::{Match, Submatch};
     use crate::types::RipgrepMessage;
@@ -174,7 +178,7 @@ mod process_impl {
         paths: &[PathBuf],
         ignore_case: bool,
         multiline: bool,
-    ) -> anyhow::Result<impl Stream<Item = Match>> {
+    ) -> anyhow::Result<impl Stream<Item = Match> + use<>> {
         let child = spawn_search_process(patterns, paths, ignore_case, multiline)?;
         Ok(match_stream_from_child(child))
     }

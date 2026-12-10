@@ -1,35 +1,83 @@
-use std::{
-    collections::HashMap,
-    ffi::OsString,
-    future::Future,
-    path::PathBuf,
-    pin::Pin,
-    task::{Context, Poll},
-    time::Duration,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: followed the removal of the command execution options after dropping Windows support; renamed the Warp and Zap names to ZapNG.
 
+use std::collections::HashMap;
+use std::ffi::OsString;
+use std::future::Future;
+use std::path::PathBuf;
+use std::pin::Pin;
+use std::task::{Context, Poll};
+use std::time::Duration;
+
+use ai_types::AmbientAgentTaskId;
 use futures::channel::oneshot;
+use instant::Instant;
+use regex_dfas::RegexDFAs;
+use secret_redaction::redact_secrets;
+use uuid::Uuid;
 use warp_completer::completer::CommandOutput;
 use warp_core::command::ExitCode;
+use warp_terminal::model::BlockId;
+use warp_terminal::model::grid::{Dimensions, RespectDisplayedOutput};
+use warp_terminal::model::index::Point;
+use warp_terminal::model::secrets::RespectObfuscatedSecrets;
+use warp_terminal::shell::ShellType;
 use warp_util::path::ShellFamily;
-use warpui::{r#async::FutureExt, AppContext, Entity, ModelContext, ModelHandle, ViewHandle};
-
-use crate::{
-    ai::ambient_agents::AmbientAgentTaskId,
-    pane_group::NewTerminalOptions,
-    root_view::{open_new_with_workspace_source, NewWorkspaceSource},
-    terminal::{
-        model::block::{BlockId, SerializedBlock},
-        shared_session::IsSharedSessionCreator,
-        shell::ShellType,
-        TerminalView,
-    },
-    util::sync::Condition,
-};
-
-use crate::ai::attachment_utils::attachments_download_dir;
+use warpui::r#async::FutureExt;
+use warpui::{AppContext, Entity, ModelContext, ModelHandle, ViewHandle};
 
 use super::AgentDriverError;
+use crate::ai::attachment_utils::attachments_download_dir;
+use crate::pane_group::NewTerminalOptions;
+use crate::root_view::{NewWorkspaceSource, open_new_with_workspace_source};
+use crate::terminal::TerminalView;
+use crate::terminal::model::block::{BlockState, SerializedBlock};
+use crate::terminal::shared_session::IsSharedSessionCreator;
+
+/// Describes why a terminal session bootstrap failed.
+#[derive(Debug)]
+pub(crate) enum BootstrapError {
+    /// The PTY or shell process failed before the bootstrap script completed.
+    /// When `reason` is `Some`, the message is
+    /// "Shell spawn failed: {reason}. Check the ZapNG logs for details."
+    /// When `reason` is `None`, it is
+    /// "Shell spawn failed. Check the ZapNG logs for details."
+    PtySpawnFailed { reason: Option<String> },
+    /// The bootstrap script did not complete within the expected time.
+    TimedOut,
+    /// An unexpected internal error in the bootstrap channel
+    /// (e.g. the sender was dropped without sending).
+    InternalError,
+}
+
+impl std::fmt::Display for BootstrapError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            BootstrapError::PtySpawnFailed { reason: Some(r) } => {
+                write!(
+                    f,
+                    "Shell spawn failed: {r}. Check the ZapNG logs for details."
+                )
+            }
+            BootstrapError::PtySpawnFailed { reason: None } => {
+                write!(f, "Shell spawn failed. Check the ZapNG logs for details.")
+            }
+            BootstrapError::TimedOut => write!(
+                f,
+                "Terminal session did not start within the expected time. \
+                 Check the ZapNG logs for details."
+            ),
+            BootstrapError::InternalError => {
+                write!(f, "An unexpected internal error occurred during bootstrap.")
+            }
+        }
+    }
+}
+
+impl std::error::Error for BootstrapError {}
 
 const TERMINAL_SESSION_BOOTSTRAP_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -47,6 +95,20 @@ pub(crate) enum TerminalDriverEvent {
     SlowBootstrap,
 }
 
+struct WaitingCommand {
+    exit_tx: oneshot::Sender<Result<ExitCode, AgentDriverError>>,
+    started_block_id: Option<BlockId>,
+}
+
+/// A command submitted to the session whose block has not started yet.
+struct PendingCommandStart {
+    command: String,
+    /// Whether the started block hosts an agent-view conversation's external harness. Such a
+    /// block is marked when it starts so the conversation's input keeps the keyboard.
+    hosts_conversation: bool,
+    start_tx: oneshot::Sender<Result<BlockId, AgentDriverError>>,
+}
+
 /// Manages the terminal session lifecycle for the agent driver.
 ///
 /// Responsibilities:
@@ -55,13 +117,36 @@ pub(crate) enum TerminalDriverEvent {
 /// - Detecting block completion
 pub(crate) struct TerminalDriver {
     terminal_view: ViewHandle<TerminalView>,
-    session_bootstrapped: Condition,
-    waiting_command: Option<oneshot::Sender<ExitCode>>,
+    /// Sender half of the bootstrap result channel. Exactly one of
+    /// `SessionBootstrapped`, `PtySpawnFailed`, or `Exited` (pre-bootstrap)
+    /// will send the outcome; all others no-op after the first send.
+    bootstrap_tx: Option<oneshot::Sender<Result<(), BootstrapError>>>,
+    /// Receiver half consumed by `wait_for_session_bootstrapped`.
+    bootstrap_rx: Option<oneshot::Receiver<Result<(), BootstrapError>>>,
+    /// Resolves the in-flight command's exit status. Sent `Ok` when the
+    /// command's block completes, or
+    /// `Err(AgentDriverError::SetupCommandExitedShell)` if the shell process
+    /// exits while the command is still running.
+    waiting_command: Option<WaitingCommand>,
 
     /// State for the pending command we're expecting to start executing.
-    /// The `String` is the expected command text, and the sender is used
-    /// to send the block ID to the waiting caller.
-    pending_command_start: Option<(String, oneshot::Sender<BlockId>)>,
+    pending_command_start: Option<PendingCommandStart>,
+
+    /// True once the shell process backing this session has exited
+    /// post-bootstrap. No further commands can execute, so
+    /// [`Self::execute_command`] fails fast with
+    /// [`AgentDriverError::SetupCommandExitedShell`].
+    shell_exited: bool,
+
+    /// The most recently submitted command (secret-redacted), used to
+    /// attribute a shell exit to the command that caused it. When the shell
+    /// dies mid-command, the exit path force-finishes the command's block
+    /// (with exit code 0) before `Event::Exited` is delivered, so at exit
+    /// time this — not any still-pending command — names the culprit.
+    ///
+    /// Stored redacted because it flows into error reports (server task
+    /// status, Sentry) via [`AgentDriverError::SetupCommandExitedShell`].
+    last_command: Option<String>,
 }
 
 impl Entity for TerminalDriver {
@@ -133,8 +218,6 @@ impl TerminalDriver {
         working_dir: PathBuf,
         ctx: &mut ModelContext<Self>,
     ) -> Self {
-        let session_bootstrapped = Condition::new();
-
         // 立即把 task_id 和附件下载目录写入 AI controller,供本地任务元数据和附件使用。
         if let Some(tid) = task_id {
             let attachments_dir = attachments_download_dir(&working_dir);
@@ -146,13 +229,14 @@ impl TerminalDriver {
             });
         }
 
-        ctx.subscribe_to_view(&terminal_view, move |me, event, ctx| {
+        ctx.subscribe_to_view(&terminal_view, move |me, _, event, ctx| {
             me.handle_terminal_view_event(event, ctx);
         });
 
-        // If the session already bootstrapped before we subscribed, set the
-        // condition immediately so callers of `wait_for_session_bootstrapped`
-        // don't block forever.
+        let (bootstrap_tx_inner, bootstrap_rx) = oneshot::channel::<Result<(), BootstrapError>>();
+
+        // If bootstrap already completed before we subscribed, resolve the
+        // channel immediately so `wait_for_session_bootstrapped` doesn't block.
         let already_bootstrapped = terminal_view.read(ctx, |terminal, _| {
             terminal
                 .model
@@ -160,15 +244,21 @@ impl TerminalDriver {
                 .block_list()
                 .is_bootstrapping_precmd_done()
         });
-        if already_bootstrapped {
-            session_bootstrapped.set();
-        }
+        let bootstrap_tx = if already_bootstrapped {
+            let _ = bootstrap_tx_inner.send(Ok(()));
+            None
+        } else {
+            Some(bootstrap_tx_inner)
+        };
 
         Self {
             terminal_view,
-            session_bootstrapped,
+            bootstrap_tx,
+            bootstrap_rx: Some(bootstrap_rx),
             waiting_command: None,
             pending_command_start: None,
+            shell_exited: false,
+            last_command: None,
         }
     }
 
@@ -196,6 +286,104 @@ impl TerminalDriver {
         });
     }
 
+    /// Sends a raw Enter (`\r`) to the CLI agent's PTY, bypassing the normal
+    /// rich-input submission pipeline (which no-ops on empty text). Used to
+    /// retry a bare Enter during harness exit escalation — e.g. in case a
+    /// prior exit write was silently dropped, or to dismiss a confirmation
+    /// prompt.
+    pub(super) fn send_bare_enter_to_cli(&self, ctx: &mut ModelContext<Self>) {
+        self.terminal_view.update(ctx, |terminal, ctx| {
+            terminal.submit_bare_enter_to_cli_agent_pty(ctx);
+        });
+    }
+
+    /// Sends a raw Ctrl-C (`\x03`) to the PTY, interrupting the foreground process group. Unlike
+    /// [`Self::send_bare_enter_to_cli`] this does not require a CLI agent session, so it also
+    /// reaches harnesses that run as plain commands in the session.
+    pub(super) fn send_interrupt_to_pty(&self, ctx: &mut ModelContext<Self>) {
+        self.terminal_view.update(ctx, |terminal, ctx| {
+            terminal.write_to_pty(b"\x03".to_vec(), ctx);
+        });
+    }
+
+    /// SIGKILLs the process group currently in the PTY's foreground, which is the command this
+    /// driver started when it is still running. Best effort: returns whether a signal was sent.
+    ///
+    /// `block_id` is the harness command the exit ladder is evicting. It is not signalled unless
+    /// that exact block is still the running one: by the time the last rung fires the old command
+    /// may have just left, and the next agent's command may already own the pane.
+    ///
+    /// Used as the last rung of the harness-exit ladder for an agent that neither leaves when its
+    /// ACP connection closes nor on the interrupt. The process group is read from the PTY rather
+    /// than guessed, and is never the shell's own group: killing that would end the user's
+    /// session. When no command block is running, the shell owns the foreground and nothing is
+    /// killed.
+    pub(super) fn force_kill_foreground_process_group(
+        &self,
+        block_id: &BlockId,
+        ctx: &mut ModelContext<Self>,
+    ) -> bool {
+        #[cfg(unix)]
+        {
+            let shell = {
+                let terminal = self.terminal_view.as_ref(ctx);
+                let model = terminal.model.lock();
+                model.shell_process_info().copied()
+            };
+            let Some(shell) = shell else {
+                return false;
+            };
+            let Some(fd) = shell.pty_leader_fd else {
+                return false;
+            };
+            let command_is_running = {
+                let terminal = self.terminal_view.as_ref(ctx);
+                let model = terminal.model.lock();
+                let block = model.block_list().active_block();
+                block.id() == block_id
+                    && (block.is_executing() || block.is_active_and_long_running())
+            };
+            let Some(foreground) = foreground_process_group(fd) else {
+                return false;
+            };
+            // The shell's own group, not just its pid: a shell that did not become a group leader
+            // shares its parent's group, and signalling that could take the app down with it.
+            // SAFETY: `getpgid` only reads scheduling metadata for `pid`; a pid that has exited
+            // returns -1, which is handled below.
+            let shell_group = unsafe { libc::getpgid(shell.pid as libc::pid_t) };
+            let shell_group = if shell_group > 0 {
+                shell_group as u32
+            } else {
+                shell.pid
+            };
+            let Some(process_group) =
+                process_group_to_force_kill(foreground, shell_group, command_is_running)
+            else {
+                return false;
+            };
+            // SAFETY: a negative pid names the process group, so this signals exactly the
+            // command in the foreground, not an unrelated process.
+            let result = unsafe { libc::kill(-(process_group as i32), libc::SIGKILL) };
+            if result == 0 {
+                log::info!(
+                    "Sent SIGKILL to the session's foreground process group {process_group}"
+                );
+                true
+            } else {
+                log::warn!(
+                    "Failed to kill the session's foreground process group {process_group}: {}",
+                    std::io::Error::last_os_error()
+                );
+                false
+            }
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = ctx;
+            false
+        }
+    }
+
     /// Return a snapshot of the block with the given ID.
     pub fn block_snapshot(&self, block_id: &BlockId, ctx: &AppContext) -> Option<SerializedBlock> {
         let terminal = self.terminal_view.as_ref(ctx);
@@ -206,16 +394,132 @@ impl TerminalDriver {
             .map(SerializedBlock::from)
     }
 
+    /// Full visible plaintext of `block_id`'s active grid (no ANSI escape
+    /// sequences; secrets obfuscated). Used by the harness output monitor
+    /// to detect whether the block has stalled — two byte-identical
+    /// snapshots taken N seconds apart imply the harness has produced no
+    /// new output and no spinner activity.
+    ///
+    /// When the block is in [`BlockState::BeforeExecution`] (preexec has not
+    /// fired yet), terminal output — including shell continuation prompts such
+    /// as `dquote>` from unbalanced quotes — is routed to the command/header
+    /// grid rather than the output grid. We read from there in that state so
+    /// stall detection can observe a stuck continuation prompt.
+    ///
+    /// We intentionally pass `None` for `max_rows` so we compare the entire
+    /// visible output; capping the row count could falsely report "stalled"
+    /// when content scrolled below the cap actually changed.
+    pub fn block_output_plaintext(&self, block_id: &BlockId, ctx: &AppContext) -> Option<String> {
+        let terminal = self.terminal_view.as_ref(ctx);
+        let model = terminal.model.lock();
+        let block = model.block_list().block_with_id(block_id)?;
+        let grid = if block.state() == BlockState::BeforeExecution {
+            block.prompt_and_command_grid()
+        } else {
+            block.output_grid()
+        };
+        Some(grid.contents_to_string(
+            false, // include_escape_sequences
+            None,  // max_rows: full visible output
+        ))
+    }
+
+    pub fn find_first_match_in_block_output(
+        &self,
+        block_id: &BlockId,
+        dfas: &RegexDFAs,
+        ctx: &AppContext,
+    ) -> Option<BlockOutputMatch> {
+        let terminal = self.terminal_view.as_ref(ctx);
+        let model = terminal.model.lock();
+        let block = model.block_list().block_with_id(block_id)?;
+        let grid = block.output_grid();
+        let m = grid.find(dfas).next()?;
+        let handler = grid.grid_handler();
+        let matched_text = handler.bounds_to_string(
+            *m.start(),
+            *m.end(),
+            false, // include_esc_sequences
+            RespectObfuscatedSecrets::Yes,
+            false, // force_secrets_obfuscated
+            RespectDisplayedOutput::Yes,
+        );
+        let cols = handler.columns();
+        let row_start = Point::new(m.start().row, 0);
+        let row_end = Point::new(m.end().row, cols.saturating_sub(1));
+        let excerpt = handler.bounds_to_string(
+            row_start,
+            row_end,
+            false,
+            RespectObfuscatedSecrets::Yes,
+            false,
+            RespectDisplayedOutput::Yes,
+        );
+        Some(BlockOutputMatch {
+            matched_text: matched_text.trim().to_owned(),
+            excerpt: excerpt.trim().to_owned(),
+        })
+    }
+
+    /// The error reported for commands affected by a shell exit, attributing
+    /// the most recently submitted command as the cause.
+    fn shell_exited_error(&self) -> AgentDriverError {
+        AgentDriverError::SetupCommandExitedShell {
+            command: self
+                .last_command
+                .clone()
+                .unwrap_or_else(|| "<unknown>".to_string()),
+        }
+    }
+
     /// Execute a command in the terminal and return a future that resolves to a
     /// [`CommandHandle`] once the command starts executing.
     pub fn execute_command(
         &mut self,
         command: &str,
         ctx: &mut ModelContext<Self>,
-    ) -> Result<impl Future<Output = Result<CommandHandle, AgentDriverError>>, AgentDriverError>
-    {
-        let (exit_tx, exit_rx) = oneshot::channel::<ExitCode>();
-        let (start_tx, start_rx) = oneshot::channel::<BlockId>();
+    ) -> Result<
+        impl Future<Output = Result<CommandHandle, AgentDriverError>> + use<>,
+        AgentDriverError,
+    > {
+        self.execute_command_with_role(command, false, ctx)
+    }
+
+    /// Execute the command that hosts an agent-view conversation's external harness.
+    ///
+    /// The command still runs in the session's shell, but its block is marked as the
+    /// conversation's host rather than as a user command, so the conversation's input stays
+    /// visible and keeps the keyboard while the harness runs.
+    pub(crate) fn execute_agent_view_host_command(
+        &mut self,
+        command: &str,
+        ctx: &mut ModelContext<Self>,
+    ) -> Result<
+        impl Future<Output = Result<CommandHandle, AgentDriverError>> + use<>,
+        AgentDriverError,
+    > {
+        self.execute_command_with_role(command, true, ctx)
+    }
+
+    pub(crate) fn execute_command_with_role(
+        &mut self,
+        command: &str,
+        hosts_conversation: bool,
+        ctx: &mut ModelContext<Self>,
+    ) -> Result<
+        impl Future<Output = Result<CommandHandle, AgentDriverError>> + use<>,
+        AgentDriverError,
+    > {
+        // The shell process has exited, so no further commands can run in
+        // this session. Fail fast with the shell-exit error so callers
+        // (e.g. environment setup) report the failure instead of waiting
+        // forever on a command that can never start.
+        if self.shell_exited {
+            return Err(self.shell_exited_error());
+        }
+
+        let (exit_tx, exit_rx) = oneshot::channel::<Result<ExitCode, AgentDriverError>>();
+        let (start_tx, start_rx) = oneshot::channel::<Result<BlockId, AgentDriverError>>();
 
         // We should not be able to execute a command while we are still waiting on another one.
         // This is enforced by the caller by waiting on rx before continuing.
@@ -224,20 +528,65 @@ impl TerminalDriver {
         }
 
         let command_string = command.to_string();
+        let command_id = Uuid::new_v4();
+        let submitted_at = Instant::now();
+        log::info!("Terminal command lifecycle: event=submitted command_id={command_id}");
+        // Store a secret-redacted copy for shell-exit attribution: the text
+        // flows into error reports (server task status, Sentry) if the shell
+        // dies, so never retain the raw command here.
+        let mut redacted_command = command_string.clone();
+        redact_secrets(&mut redacted_command);
+        self.last_command = Some(redacted_command);
         self.terminal_view.update(ctx, |terminal, ctx| {
-            self.waiting_command = Some(exit_tx);
-            self.pending_command_start = Some((command_string, start_tx));
-            terminal.execute_command_or_set_pending(command, ctx);
+            self.waiting_command = Some(WaitingCommand {
+                exit_tx,
+                started_block_id: None,
+            });
+            self.pending_command_start = Some(PendingCommandStart {
+                command: command_string,
+                hosts_conversation,
+                start_tx,
+            });
+            if hosts_conversation {
+                terminal.execute_host_command_or_set_pending(command, ctx);
+            } else {
+                terminal.execute_agent_view_command_or_set_pending(command, ctx);
+            }
         });
 
         Ok(async move {
             let block_id = start_rx
                 .await
-                .map_err(|_| AgentDriverError::InvalidRuntimeState)?;
+                .map_err(|_| AgentDriverError::InvalidRuntimeState)??;
+            log::info!(
+                "Terminal command lifecycle: event=started command_id={command_id} block_id={block_id:?} elapsed_ms={}",
+                submitted_at.elapsed().as_millis()
+            );
             Ok(CommandHandle {
                 exit_status_rx: exit_rx,
                 block_id,
+                command_id,
+                submitted_at,
             })
+        })
+    }
+
+    /// Runs a session notice command and waits for its block to finish, so the command slot is
+    /// free for the run's next command. Best effort: a command that does not finish within
+    /// `timeout` is logged and left to the terminal.
+    pub(crate) fn execute_notice(
+        &mut self,
+        command: &str,
+        timeout: Duration,
+        ctx: &mut ModelContext<Self>,
+    ) -> Result<impl Future<Output = Result<(), AgentDriverError>> + use<>, AgentDriverError> {
+        let start_future = self.execute_command(command, ctx)?;
+        Ok(async move {
+            let command_handle = start_future.await?;
+            if command_handle.with_timeout(timeout).await.is_err() {
+                log::warn!("A session notice did not finish in time");
+            }
+            Ok(())
         })
     }
 
@@ -252,7 +601,7 @@ impl TerminalDriver {
         &self,
         command: String,
         ctx: &ModelContext<Self>,
-    ) -> impl Future<Output = Result<CommandOutput, AgentDriverError>> {
+    ) -> impl Future<Output = Result<CommandOutput, AgentDriverError>> + use<> {
         let session = self.terminal_view.read(ctx, |terminal, app| {
             terminal
                 .active_block_session_id()
@@ -297,8 +646,10 @@ impl TerminalDriver {
         &mut self,
         target: &str,
         ctx: &mut ModelContext<Self>,
-    ) -> Result<impl Future<Output = Result<CommandHandle, AgentDriverError>>, AgentDriverError>
-    {
+    ) -> Result<
+        impl Future<Output = Result<CommandHandle, AgentDriverError>> + use<>,
+        AgentDriverError,
+    > {
         let cd_command = self.build_cd_command(target, ctx);
         self.execute_command(&cd_command, ctx)
     }
@@ -315,7 +666,7 @@ impl TerminalDriver {
         &self,
         target: &str,
         ctx: &ModelContext<Self>,
-    ) -> impl Future<Output = Result<CommandOutput, AgentDriverError>> {
+    ) -> impl Future<Output = Result<CommandOutput, AgentDriverError>> + use<> {
         let cd_command = self.build_cd_command(target, ctx);
         self.execute_silent_command(cd_command, ctx)
     }
@@ -331,23 +682,42 @@ impl TerminalDriver {
 
     /// Returns a future that resolves when the session has bootstrapped.
     ///
-    /// This only waits for the `SessionBootstrapped` terminal view event.
+    /// The bootstrap result channel carries `Ok(())` on success or
+    /// `Err(BootstrapError)` on failure. If the channel times out, the error
+    /// is `BootstrapError::TimedOut`.
     pub fn wait_for_session_bootstrapped(
-        &self,
-    ) -> impl Future<Output = Result<(), AgentDriverError>> {
-        let session_bootstrapped = self.session_bootstrapped.clone();
+        &mut self,
+    ) -> impl Future<Output = Result<(), BootstrapError>> + use<> {
+        let bootstrap_rx = self.bootstrap_rx.take();
 
         async move {
-            session_bootstrapped
-                .wait()
-                .with_timeout(TERMINAL_SESSION_BOOTSTRAP_TIMEOUT)
-                .await
-                .map_err(|_| {
-                    log::error!("Timed out waiting for session bootstrap");
-                    AgentDriverError::BootstrapFailed
-                })
+            if let Some(rx) = bootstrap_rx {
+                // Map channel cancellation (sender dropped without sending)
+                // to InternalError — this shouldn't happen in practice.
+                let inner = async move { rx.await.unwrap_or(Err(BootstrapError::InternalError)) };
+                match inner.with_timeout(TERMINAL_SESSION_BOOTSTRAP_TIMEOUT).await {
+                    Ok(result) => result,
+                    Err(_timeout) => Err(BootstrapError::TimedOut),
+                }
+            } else {
+                // bootstrap_rx already consumed — shouldn't happen in normal flow.
+                Err(BootstrapError::InternalError)
+            }
         }
     }
+}
+
+/// The first DFA match returned by
+/// [`TerminalDriver::find_first_match_in_block_output`].
+///
+/// `matched_text` is the exact substring from the grid (no ANSI escapes),
+/// used by the harness output monitor to map the hit back to the originating
+/// pattern. `excerpt` is the full row(s) containing the match, also as
+/// plaintext, suitable for surfacing in user-visible error messages.
+#[derive(Debug, Clone)]
+pub(crate) struct BlockOutputMatch {
+    pub matched_text: String,
+    pub excerpt: String,
 }
 
 /// A handle to a running terminal command.
@@ -356,8 +726,10 @@ impl TerminalDriver {
 /// Also carries the [`BlockId`] so callers can retrieve the block snapshot
 /// after completion.
 pub(crate) struct CommandHandle {
-    exit_status_rx: oneshot::Receiver<ExitCode>,
+    exit_status_rx: oneshot::Receiver<Result<ExitCode, AgentDriverError>>,
     block_id: BlockId,
+    command_id: Uuid,
+    submitted_at: Instant,
 }
 
 impl CommandHandle {
@@ -371,9 +743,23 @@ impl Future for CommandHandle {
     type Output = Result<ExitCode, AgentDriverError>;
 
     fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        Pin::new(&mut self.exit_status_rx)
+        let result = Pin::new(&mut self.exit_status_rx)
             .poll(cx)
-            .map(|result| result.map_err(|_| AgentDriverError::InvalidRuntimeState))
+            .map(|result| match result {
+                Ok(exit_status) => exit_status,
+                Err(_) => Err(AgentDriverError::InvalidRuntimeState),
+            });
+        if let Poll::Ready(status) = &result {
+            log::info!(
+                "Terminal command lifecycle: event=finished command_id={} block_id={:?} elapsed_ms={} exit_code={:?} exit_status_received={}",
+                self.command_id,
+                self.block_id,
+                self.submitted_at.elapsed().as_millis(),
+                status.as_ref().ok().map(|code| code.value()),
+                status.is_ok()
+            );
+        }
+        result
     }
 }
 
@@ -386,42 +772,137 @@ impl TerminalDriver {
     ) {
         match event {
             crate::terminal::view::Event::SessionBootstrapped => {
-                self.session_bootstrapped.set();
+                if let Some(tx) = self.bootstrap_tx.take() {
+                    let _ = tx.send(Ok(()));
+                }
+            }
+            crate::terminal::view::Event::PtySpawnFailed { reason } => {
+                // Signal the bootstrap waiter immediately so it doesn't wait
+                // for the full 60 s timeout when a spawn failure has already
+                // been confirmed.
+                if let Some(tx) = self.bootstrap_tx.take() {
+                    let _ = tx.send(Err(BootstrapError::PtySpawnFailed {
+                        reason: Some(reason.clone()),
+                    }));
+                }
+            }
+            crate::terminal::view::Event::Exited => {
+                log::warn!(
+                    "Terminal command lifecycle: event=shell_exited pending_start={} waiting_exit={}",
+                    self.pending_command_start.is_some(),
+                    self.waiting_command.is_some()
+                );
+                // The shell process exited before bootstrap completed —
+                // cancel the wait immediately rather than sitting out the
+                // full 60 s timeout. No specific reason is known at this
+                // point; the logs will have details.
+                if let Some(tx) = self.bootstrap_tx.take() {
+                    let _ = tx.send(Err(BootstrapError::PtySpawnFailed { reason: None }));
+                }
+
+                // The shell is gone: no further command can start or finish.
+                // Fail any in-flight command (e.g. an environment setup
+                // command) with the shell-exit error so the run reports the
+                // failure instead of hanging until the sandbox is killed.
+                self.shell_exited = true;
+                if let Some(pending) = self.pending_command_start.take() {
+                    let _ = pending.start_tx.send(Err(self.shell_exited_error()));
+                }
+                if let Some(command) = self.waiting_command.take() {
+                    let _ = command.exit_tx.send(Err(self.shell_exited_error()));
+                }
             }
             crate::terminal::view::Event::SlowBootstrap => {
                 ctx.emit(TerminalDriverEvent::SlowBootstrap);
             }
             crate::terminal::view::Event::ExecuteCommand(event) => {
-                if let Some((_expected_command, sender)) = self
+                if let Some(pending) = self
                     .pending_command_start
-                    .take_if(|(cmd, _)| *cmd == event.command)
+                    .take_if(|pending| pending.command == event.command)
                 {
                     let block_id = self.terminal_view.read(ctx, |terminal, _| {
                         terminal.model.lock().block_list().active_block_id().clone()
                     });
-                    let _ = sender.send(block_id);
+                    if let Some(command) = self.waiting_command.as_mut() {
+                        command.started_block_id = Some(block_id.clone());
+                    }
+                    self.terminal_view.update(ctx, |terminal, ctx| {
+                        terminal.mark_agent_view_command_started(ctx);
+                        if pending.hosts_conversation {
+                            terminal.hand_keyboard_to_conversation_input(ctx);
+                        }
+                    });
+                    let _ = pending.start_tx.send(Ok(block_id));
                 }
             }
             crate::terminal::view::Event::BlockCompleted { block, .. } => {
-                if let Some(sender) = self.waiting_command.take_if(|_| {
-                    let bootstrapping_done = self.terminal_view.read(ctx, |terminal, _| {
-                        terminal
-                            .model
-                            .lock()
-                            .block_list()
-                            .is_bootstrapping_precmd_done()
-                    });
-                    // This was originally checking `bootstrapping_done && block.did_execute`.
-                    // Oddly, we've seen cases where we missed the preexec hook, so
-                    // `block.did_execute` is false even though the command actually did run.
-                    // To hedge against this while we're still figuring out the root cause,
-                    // we instead simply make sure it was not a background block.
-                    bootstrapping_done && !block.is_background
-                }) {
-                    let _ = sender.send(block.exit_code);
+                // Missing preexec hooks leave did_execute false even for commands that ran.
+                if let Some(command) = self
+                    .waiting_command
+                    .take_if(|command| command.started_block_id.as_ref() == Some(&block.id))
+                {
+                    let _ = command.exit_tx.send(Ok(block.exit_code));
+                } else if let Some(command) = self.waiting_command.as_ref() {
+                    log::info!(
+                        "Ignoring terminal block completion while waiting for command: completed_block_id={:?} started_block_id={:?}",
+                        block.id,
+                        command.started_block_id
+                    );
                 }
             }
             _ => (),
         }
     }
 }
+
+/// The process group in the PTY's foreground.
+///
+/// The master end answers this on the platforms this code runs on; where it does not, the slave
+/// end of the same PTY is asked instead. Any failure is "unknown" rather than a guess.
+#[cfg(unix)]
+fn foreground_process_group(fd: std::os::fd::RawFd) -> Option<libc::pid_t> {
+    // SAFETY: `tcgetpgrp` only reads terminal state for `fd`. The descriptor belongs to the live
+    // pty (the model clears it when the shell exits); a stale one makes the call fail, which is
+    // treated as "unknown".
+    let foreground = unsafe { libc::tcgetpgrp(fd) };
+    if foreground > 0 {
+        return Some(foreground);
+    }
+    // `ptsname` returns a pointer to a static buffer owned by libc; the value is copied into a
+    // path immediately and only used for this one call.
+    let name = unsafe { libc::ptsname(fd) };
+    if name.is_null() {
+        return None;
+    }
+    // SAFETY: `name` is a valid NUL-terminated string owned by libc until the next libc call that
+    // reuses its buffer. `open` only reads it.
+    let slave = unsafe { libc::open(name, libc::O_RDWR | libc::O_NOCTTY | libc::O_CLOEXEC) };
+    if slave < 0 {
+        return None;
+    }
+    let foreground = unsafe { libc::tcgetpgrp(slave) };
+    unsafe { libc::close(slave) };
+    (foreground > 0).then_some(foreground)
+}
+
+/// The process group [`TerminalDriver::force_kill_foreground_process_group`] may signal.
+///
+/// `foreground` is the PTY's foreground process group (`tcgetpgrp`) and `shell_group` the
+/// process group the shell itself runs in. A group is killed only while a command block is
+/// running and only when it is not the shell's, so the user's session cannot be the target.
+#[cfg(unix)]
+fn process_group_to_force_kill(
+    foreground: libc::pid_t,
+    shell_group: u32,
+    command_is_running: bool,
+) -> Option<u32> {
+    if !command_is_running || foreground <= 1 {
+        return None;
+    }
+    let process_group = foreground as u32;
+    (process_group != shell_group).then_some(process_group)
+}
+
+#[cfg(test)]
+#[path = "terminal_tests.rs"]
+mod tests;

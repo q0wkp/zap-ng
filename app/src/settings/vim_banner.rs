@@ -1,6 +1,12 @@
-use crate::banner::BannerState;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use ::settings::macros::define_settings_group;
 use settings::{RespectUserSyncSetting, SupportedPlatforms, SyncToCloud};
-use warp_core::define_settings_group;
+
+use crate::banner::BannerState;
 
 // This isn't exactly a setting, but rather a record of a
 // user action that should be persisted the same way we would a setting.
@@ -15,6 +21,7 @@ define_settings_group!(VimBannerSettings, settings: [
         default: BannerState::NotDismissed,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
         private: true,
     },
 ]);

@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: made the preferences file be replaced atomically; renamed the Warp and Zap names to ZapNG.
+
 //! Implementation of the [`UserPreferences`] trait using a TOML file for
 //! persistence, with support for hierarchical sections and snake_case keys.
 
@@ -6,9 +11,9 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
-use toml_edit::{value, Array, DocumentMut, InlineTable, Item, Table, Value};
+use toml_edit::{Array, DocumentMut, InlineTable, Item, Table, Value, value};
 
-use super::Error;
+use super::{Error, write_file_atomically};
 
 /// Indentation used per nesting level when pretty-printing multi-line arrays
 /// and inline tables.
@@ -195,14 +200,8 @@ impl TomlBackedUserPreferences {
         if self.write_inhibited.get() {
             return Ok(());
         }
-        let parent_dir = self
-            .file_path
-            .parent()
-            .expect("absolute path to file should have parent");
-        std::fs::create_dir_all(parent_dir)?;
-
         let data = self.document.borrow().to_string();
-        std::fs::write(&self.file_path, data)?;
+        write_file_atomically(&self.file_path, data.as_bytes())?;
         Ok(())
     }
 

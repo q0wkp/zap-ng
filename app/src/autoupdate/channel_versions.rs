@@ -1,11 +1,17 @@
-use std::{env, fs::read_to_string};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::env;
+use std::fs::read_to_string;
 
 use anyhow::{Context as _, Result};
 use channel_versions::{ChannelChangelogs, ChannelVersion, ChannelVersions, VersionInfo};
+use warp_core::channel::ChannelState;
 
-use crate::channel::ChannelState;
-
-// 只从本地状态加载通道版本。Zap 不再向 Zap 或 GCP 请求 release-channel 元数据。
+// 只从本地状态加载通道版本。ZapNG 不再向 ZapNG 或 GCP 请求 release-channel 元数据。
 pub async fn fetch_channel_versions(
     nonce: &str,
     client: &http_client::Client,

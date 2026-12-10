@@ -1,4 +1,13 @@
-use super::{attach_command, list_sessions_command, parse_session_names, switch_session_command};
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+
+use warp_terminal::shell::ShellType;
+
+use super::{
+    Age, SessionInfo, age, attach_command, detach_session_command, is_valid_session_name,
+    kill_session_command, list_details_command, list_sessions_command, parse_session_list,
+    parse_session_names, runs_attach, short_path, switch_client_command, warpifiable_shell,
+};
 
 #[test]
 fn finds_the_program_given_to_attach() {
@@ -54,17 +63,20 @@ fn session_names_are_read_one_a_line() {
 }
 
 #[test]
-fn switch_command_passes_the_names_as_quoted_arguments() {
-    let command = switch_session_command("dev", "it's mine");
-    // The names never enter the script: it reads them as $1 and $2.
-    assert!(command.contains("ZMX_SESSION=\"$1\" ZMX_SESSION_PREFIX= zmx attach \"$2\""));
-    assert!(command.ends_with("' sh dev 'it'\\''s mine'"), "{command}");
+fn switch_command_passes_its_arguments_quoted() {
+    let command = switch_client_command("dev", "3", "it's mine");
+    // The names never enter the script: it reads them as $1, $2 and $3.
+    assert!(
+        command
+            .contains("ZMX_SESSION=\"$1\" ZMX_CLIENT=\"$2\" ZMX_SESSION_PREFIX= zmx attach \"$3\"")
+    );
+    assert!(command.ends_with("' sh dev 3 'it'\\''s mine'"), "{command}");
 }
 
 /// The switch command, run by a real `sh` against a fake `zmx` that records how it was called.
 #[cfg(unix)]
 #[test]
-fn switch_command_runs_zmx_attach_inside_the_current_session() {
+fn switch_command_names_the_client_inside_the_current_session() {
     use std::os::unix::fs::PermissionsExt as _;
 
     let dir = tempfile::tempdir().unwrap();
@@ -73,7 +85,7 @@ fn switch_command_runs_zmx_attach_inside_the_current_session() {
     std::fs::write(
         &fake,
         format!(
-            "#!/bin/sh\nprintf '%s|%s|%s|%s\\n' \"$ZMX_SESSION\" \"${{ZMX_SESSION_PREFIX-unset}}\" \"$1\" \"$2\" > '{}'\n",
+            "#!/bin/sh\n[ \"$1\" = help ] && {{ echo '  ZMX_CLIENT  Client id'; exit 0; }}\nprintf '%s|%s|%s|%s|%s\\n' \"$ZMX_SESSION\" \"$ZMX_CLIENT\" \"${{ZMX_SESSION_PREFIX-unset}}\" \"$1\" \"$2\" > '{}'\n",
             record.display()
         ),
     )
@@ -81,19 +93,184 @@ fn switch_command_runs_zmx_attach_inside_the_current_session() {
     std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
 
     // `-l` would read the user's own profile; the test only needs the script.
-    let command = switch_session_command("dev", "my build").replacen("sh -lc", "sh -c", 1);
-    let status = std::process::Command::new("sh")
+    let command = switch_client_command("dev", "3", "my build").replacen("sh -lc", "sh -c", 1);
+    let status = command::blocking::Command::new("sh")
         .arg("-c")
         .arg(command)
         .env("PATH", format!("{}:/usr/bin:/bin", dir.path().display()))
         .env("HOME", dir.path())
         .env("ZMX_SESSION_PREFIX", "pfx-")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::inherit())
+        .stderr(std::process::Stdio::inherit())
         .status()
         .unwrap();
 
     assert!(status.success());
     assert_eq!(
         std::fs::read_to_string(&record).unwrap(),
-        "dev||attach|my build\n"
+        "dev|3||attach|my build\n"
     );
+}
+
+#[test]
+fn an_attach_is_found_in_any_command_of_a_line() {
+    assert!(runs_attach("zmx attach dev"));
+    assert!(runs_attach("zmx a dev"));
+    assert!(runs_attach(
+        " cd -- /srv; ZMX_SESSION_PREFIX= zmx attach 'me-dev'"
+    ));
+    assert!(runs_attach("true && ~/.local/bin/zmx attach dev"));
+    assert!(!runs_attach("zmx list"));
+    assert!(!runs_attach("echo zmx attach"));
+    assert!(!runs_attach("ls"));
+}
+
+#[test]
+fn reads_the_details_of_each_session() {
+    let output = "name=dev\tpid=123\tclients=2\tcreated=1796095974\t\
+                  cwd=file://Momoka-PC/home/me/my%20project\tcmd=vim notes\tfg=vim\tenv=prd\n\
+                  name=idle\tpid=7\tclients=0\tcreated=0\n";
+    assert_eq!(
+        parse_session_list(output),
+        vec![
+            SessionInfo {
+                name: "dev".into(),
+                pid: Some(123),
+                clients: Some(2),
+                created: Some(1796095974),
+                cwd: Some("/home/me/my project".into()),
+                command: Some("vim notes".into()),
+                foreground: Some("vim".into()),
+                error: None,
+            },
+            SessionInfo {
+                name: "idle".into(),
+                pid: Some(7),
+                clients: Some(0),
+                created: Some(0),
+                ..Default::default()
+            },
+        ]
+    );
+}
+
+#[test]
+fn reads_sessions_marked_as_current_and_ones_zmx_could_not_reach() {
+    let output = "\u{2192} name=here\tpid=1\tclients=1\tcreated=5\r\n  \
+                  name=gone\terr=ConnectionRefused\tstatus=cleaning up\n";
+    let sessions = parse_session_list(output);
+    assert_eq!(sessions.len(), 2);
+    assert_eq!(sessions[0].name, "here");
+    assert_eq!(sessions[0].clients, Some(1));
+    assert_eq!(sessions[1].name, "gone");
+    assert_eq!(sessions[1].error.as_deref(), Some("ConnectionRefused"));
+    assert_eq!(sessions[1].clients, None);
+}
+
+#[test]
+fn skips_what_is_not_a_session() {
+    assert!(parse_session_list("no sessions found in /run/user/1000/zmx\n\n").is_empty());
+    assert!(parse_session_list("").is_empty());
+}
+
+#[test]
+fn a_working_directory_without_a_host_is_still_a_path() {
+    let sessions = parse_session_list("name=a\tcwd=file:///srv/app\nname=b\tcwd=/opt\n");
+    assert_eq!(sessions[0].cwd.as_deref(), Some("/srv/app"));
+    assert_eq!(sessions[1].cwd.as_deref(), Some("/opt"));
+}
+
+#[test]
+fn the_commands_name_sessions_in_full_and_report_a_missing_zmx() {
+    for command in [
+        list_details_command(),
+        kill_session_command("a b"),
+        detach_session_command("a b"),
+    ] {
+        assert!(command.starts_with("sh -lc '"), "{command}");
+        assert!(command.contains("ZMX_SESSION_PREFIX= zmx "), "{command}");
+        assert!(command.contains("|| exit 127"), "{command}");
+    }
+    assert!(kill_session_command("a b").ends_with(" sh 'a b'"));
+    assert!(detach_session_command("x").contains("ZMX_SESSION=\"$1\""));
+    assert!(list_details_command().contains("unset ZMX_SESSION;"));
+}
+
+#[test]
+fn ages_are_given_in_the_largest_unit() {
+    assert_eq!(age(1000, 1030), Age::JustNow);
+    assert_eq!(age(1000, 1000 + 5 * 60 + 2), Age::Minutes(5));
+    assert_eq!(age(0, 3 * 3600 + 59), Age::Hours(3));
+    assert_eq!(age(0, 2 * 86_400 + 1), Age::Days(2));
+    assert_eq!(age(2000, 1000), Age::JustNow);
+}
+
+#[test]
+fn paths_in_the_home_directory_start_with_a_tilde() {
+    assert_eq!(short_path("/home/me/src", Some("/home/me")), "~/src");
+    assert_eq!(short_path("/home/me", Some("/home/me/")), "~");
+    assert_eq!(short_path("/home/meow", Some("/home/me")), "/home/meow");
+    assert_eq!(short_path("/srv", None), "/srv");
+    assert_eq!(short_path("/srv", Some("/")), "/srv");
+}
+
+#[test]
+fn session_names_must_make_a_file_name() {
+    assert!(is_valid_session_name("dev-2"));
+    assert!(is_valid_session_name("my work"));
+    assert!(!is_valid_session_name(""));
+    assert!(!is_valid_session_name("a/b"));
+    assert!(!is_valid_session_name(".."));
+}
+
+#[test]
+fn bash_zsh_and_fish_in_the_foreground_are_warpified() {
+    assert_eq!(warpifiable_shell("bash"), Some(ShellType::Bash));
+    assert_eq!(warpifiable_shell("-zsh"), Some(ShellType::Zsh));
+    assert_eq!(warpifiable_shell("/bin/zsh"), Some(ShellType::Zsh));
+    assert_eq!(warpifiable_shell("fish"), Some(ShellType::Fish));
+}
+
+#[test]
+fn other_foreground_programs_are_not_warpified() {
+    for program in ["pwsh", "vim", "claude", "bashtop", ""] {
+        assert_eq!(warpifiable_shell(program), None, "{program}");
+    }
+}
+
+/// A zmx whose help does not list `ZMX_CLIENT` is not asked to switch: it would move the leader.
+#[cfg(unix)]
+#[test]
+fn switch_command_fails_on_a_zmx_that_does_not_know_the_client() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let dir = tempfile::tempdir().unwrap();
+    let fake = dir.path().join("zmx");
+    let record = dir.path().join("record");
+    std::fs::write(
+        &fake,
+        format!(
+            "#!/bin/sh\n[ \"$1\" = help ] && {{ echo '  ZMX_SESSION  Session name'; exit 0; }}\necho \"$1\" > '{}'\n",
+            record.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    // `-l` would read the user's own profile; the test only needs the script.
+    let command = switch_client_command("dev", "3", "other").replacen("sh -lc", "sh -c", 1);
+    let status = command::blocking::Command::new("sh")
+        .arg("-c")
+        .arg(command)
+        .env("PATH", format!("{}:/usr/bin:/bin", dir.path().display()))
+        .env("HOME", dir.path())
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::inherit())
+        .stderr(std::process::Stdio::inherit())
+        .status()
+        .unwrap();
+
+    assert!(!status.success());
+    assert!(!record.exists(), "zmx was asked to attach");
 }

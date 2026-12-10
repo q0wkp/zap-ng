@@ -1,38 +1,43 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::sync::Arc;
 
+use ::settings::ToggleableSetting;
+use ai_types::AIAgentActionId;
 use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
-use rand::{distributions::Alphanumeric, thread_rng, Rng as _};
-use warp_core::{settings::ToggleableSetting, ui::appearance::Appearance};
+use rand::distributions::Alphanumeric;
+use rand::{Rng as _, thread_rng};
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::color::internal_colors;
+use warpui::elements::{
+    Align, ConstrainedBox, Container, CrossAxisAlignment, Expanded, Flex, FormattedTextElement,
+    HighlightedHyperlink, MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement,
+    SavePosition, Shrinkable, SizeConstraintCondition, SizeConstraintSwitch, Text,
+};
+use warpui::platform::Cursor;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::{
-    elements::{
-        Align, ConstrainedBox, Container, CrossAxisAlignment, Expanded, Flex, FormattedTextElement,
-        HighlightedHyperlink, MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement,
-        SavePosition, Shrinkable, SizeConstraintCondition, SizeConstraintSwitch, Text,
-    },
-    platform::Cursor,
-    ui_components::components::{Coords, UiComponent, UiComponentStyles},
     AppContext, Element, Entity, FocusContext, SingletonEntity, TypedActionView, View, ViewContext,
 };
 
-use crate::{
-    ai::{
-        agent::{AIAgentActionId, AIIdentifiers},
-        predict::prompt_suggestions::{
-            ACCEPT_PROMPT_SUGGESTION_KEYBINDING, REJECT_PROMPT_SUGGESTION_KEYSTROKE,
-        },
-    },
-    send_telemetry_from_ctx,
-    server::telemetry::ToggleCodeSuggestionsSettingSource,
-    settings::AISettings,
-    ui_components::{blended_colors, icons::Icon},
-    view_components::{
-        action_button::{ButtonSize, KeystrokeSource, NakedTheme, PrimaryTheme},
-        compactible_action_button::{
-            render_compact_and_regular_button_rows, CompactibleActionButton,
-            MEDIUM_SIZE_SWITCH_THRESHOLD,
-        },
-    },
-    TelemetryEvent,
+use crate::TelemetryEvent;
+use crate::ai::agent::AIIdentifiers;
+use crate::ai::predict::prompt_suggestions::{
+    ACCEPT_PROMPT_SUGGESTION_KEYBINDING, REJECT_PROMPT_SUGGESTION_KEYSTROKE,
+};
+use crate::server::telemetry::ToggleCodeSuggestionsSettingSource;
+use crate::settings::AISettings;
+use crate::view_components::action_button::{
+    ButtonSize, KeystrokeSource, NakedTheme, PrimaryTheme,
+};
+use crate::view_components::compactible_action_button::{
+    CompactibleActionButton, MEDIUM_SIZE_SWITCH_THRESHOLD, render_compact_and_regular_button_rows,
 };
 
 const ACCEPT_LABEL: &str = "Generate tests";
@@ -339,7 +344,7 @@ impl SuggestedUnitTestsView {
             self.ai_settings_link_highlight_index.clone(),
         )
         .with_heading_to_font_size_multipliers(appearance.heading_font_size_multipliers().clone())
-        .with_hyperlink_font_color(blended_colors::accent_fg_strong(theme).into())
+        .with_hyperlink_font_color(internal_colors::accent_fg_strong(theme).into())
         .register_default_click_handlers(|_, ctx, _| {
             ctx.dispatch_typed_action(SuggestedUnitTestsAction::OpenSettings);
         })

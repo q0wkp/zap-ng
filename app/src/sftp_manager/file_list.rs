@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! 文件列表渲染组件
 //!
 //! 提供文件列表表头和文件行的渲染功能。
@@ -7,17 +12,17 @@
 use std::collections::HashSet;
 
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::color::internal_colors;
+use warpui::Element;
 use warpui::elements::{
-    ConstrainedBox, Container, CrossAxisAlignment, Fill, Flex, Hoverable,
-    MouseStateHandle, ParentElement, SavePosition, Shrinkable, Text,
+    ConstrainedBox, Container, CrossAxisAlignment, Fill, Flex, Hoverable, MouseStateHandle,
+    ParentElement, SavePosition, Shrinkable, Text,
 };
 use warpui::platform::Cursor;
-use warpui::Element;
 
 use crate::sftp_manager::browser::SftpBrowserAction;
-use crate::sftp_manager::types::{format_size, FileEntry, FileEntryType};
-use crate::ui_components::icons::Icon;
+use crate::sftp_manager::types::{FileEntry, FileEntryType, format_size};
 
 /// 文件大小列宽度
 const FILE_SIZE_WIDTH: f32 = 80.0;
@@ -46,7 +51,10 @@ pub fn render_file_row(
     } else {
         theme.background().into_solid()
     };
-    let icon_color = if matches!(entry.file_type, FileEntryType::Directory | FileEntryType::Symlink) {
+    let icon_color = if matches!(
+        entry.file_type,
+        FileEntryType::Directory | FileEntryType::Symlink
+    ) {
         theme.accent().into_solid()
     } else {
         theme.sub_text_color(theme.background()).into_solid()
@@ -65,7 +73,9 @@ pub fn render_file_row(
     Hoverable::new(mouse_handle, move |_| {
         // 图标
         let icon_el = ConstrainedBox::new(
-            file_icon(&file_type).to_warpui_icon(icon_color.into()).finish(),
+            file_icon(&file_type)
+                .to_warpui_icon(icon_color.into())
+                .finish(),
         )
         .with_width(16.0)
         .with_height(16.0)
@@ -208,8 +218,7 @@ pub fn render_file_rows(
     mouse_handles: &[MouseStateHandle],
     appearance: &Appearance,
 ) -> Box<dyn Element> {
-    let mut col = Flex::column()
-        .with_cross_axis_alignment(CrossAxisAlignment::Stretch);
+    let mut col = Flex::column().with_cross_axis_alignment(CrossAxisAlignment::Stretch);
 
     for &index in filtered_indices {
         let entry = &entries[index];

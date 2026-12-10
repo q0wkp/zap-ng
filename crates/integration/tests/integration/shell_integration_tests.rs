@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Tests that need to run against every supported shell.
 //!
 //! Add a test to this module if any of the following are true:
@@ -49,6 +54,8 @@ integration_tests! {
     test_warp_honors_user_title_bash,
     // Tests zsh-specific behavior.
     test_warp_honors_user_title_zsh,
+    // Tests OSC 7 updates the block's working directory on bash and zsh.
+    test_osc7_updates_current_working_directory,
     // Tests shell-specific "autocd" behavior.
     test_completions_with_autocd,
     // Tests bootstrap reports completable executables.
@@ -59,6 +66,14 @@ integration_tests! {
     test_builtin_completions,
     // Tests bootstrap reports completable keywords.
     test_keyword_completions,
+    // Native shell completions, driven against the user's real shell.
+    test_native_shell_completions_menu,
+    test_zsh_native_completions_without_compinit_use_filepaths,
+    test_command_runs_cleanly_after_native_shell_completion,
+    test_native_shell_completions_used_when_no_bundled_spec,
+    test_native_shell_completions_skipped_when_a_bundled_spec_answers,
+    test_native_shell_completions_reach_a_spec_command_native_only,
+    test_native_shell_completions_powershell_member_access,
     // Tests bash-specific behavior.
     test_histcontrol_env_var,
     // Tests initial working directory behavior.
@@ -81,15 +96,21 @@ integration_tests! {
     test_zsh_cursor_mode_vi_bindings_do_not_corrupt_commands,
 
     // Tests of ssh wrapper logic from bootstrap script.
-    test_legacy_ssh_into_bash,
-    test_legacy_ssh_into_zsh,
-    test_tmux_ssh_into_bash,
-    test_tmux_ssh_into_zsh,
+    test_ssh_wrapper_into_bash,
+    test_ssh_wrapper_into_zsh,
     // TODO(vorporeal): Reenable fish once we actually support it as a remote
     // shell.
     // test_ssh_into_fish,
     test_ssh_into_sh,
     test_ssh_into_ash,
+
+    // Tests of remote server behavior.
+    test_remote_server_connect_bash,
+    test_remote_server_connect_zsh,
+    test_remote_server_navigate_to_repo,
+    test_remote_server_completions,
+    test_remote_server_file_operations,
+    test_remote_server_lazy_load_directory,
 
     // Tests of custom prompt behavior.
     test_copy_prompt_from_block_honor_ps1_enabled,

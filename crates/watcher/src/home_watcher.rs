@@ -1,7 +1,13 @@
-use notify_debouncer_full::notify::{RecursiveMode, WatchFilter};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::path::PathBuf;
 use std::time::Duration;
-use warpui::{Entity, ModelContext, ModelHandle, SingletonEntity};
+
+use notify_debouncer_full::notify::{RecursiveMode, WatchFilter};
+use warpui_core::{Entity, ModelContext, ModelHandle, SingletonEntity};
 
 use crate::{BulkFilesystemWatcher, BulkFilesystemWatcherEvent};
 
@@ -46,6 +52,7 @@ impl HomeDirectoryWatcher {
     /// Forwards filesystem events to home directory watcher subscribers.
     fn handle_fs_event(
         &mut self,
+        _: ModelHandle<BulkFilesystemWatcher>,
         event: &BulkFilesystemWatcherEvent,
         ctx: &mut ModelContext<Self>,
     ) {

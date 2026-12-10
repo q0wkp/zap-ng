@@ -1,16 +1,19 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use anyhow::{Result, ensure};
 use itertools::Itertools as _;
-use ort::{
-    execution_providers::CPUExecutionProvider, session::Session, tensor::ArrayExtensions as _,
-    value::Value,
-};
+use ort::execution_providers::CPUExecutionProvider;
+use ort::session::Session;
+use ort::tensor::ArrayExtensions as _;
+use ort::value::Value;
 use parking_lot::Mutex;
 use tokenizers::Tokenizer;
 use warp_completer::ParsedTokensSnapshot;
 
-use super::ClassificationResult;
-
-use super::Model;
+use super::{ClassificationResult, Model};
 
 pub struct InferenceRunner {
     session: Mutex<Session>,

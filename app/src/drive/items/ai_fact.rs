@@ -1,28 +1,31 @@
-use warpui::{
-    elements::{Container, Flex, MouseStateHandle, ParentElement},
-    fonts::Weight,
-    ui_components::components::{UiComponent, UiComponentStyles},
-    AppContext, Element,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::{
-    ai::facts::{AIFact, AIFactObject, AIMemory},
-    appearance::Appearance,
-    cloud_object::StoredObjectMetadata,
-    drive::{index::DriveIndexAction, DriveObjectType, ObjectTypeAndId},
-    themes::theme::Fill,
-};
+use cloud_object_models::{AIFact, AIMemory, CloudAIFact};
+use cloud_objects::cloud_object::CloudObjectMetadata;
+use cloud_objects::drive::CloudObjectTypeAndId;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::Fill;
+use warpui::elements::{Container, Flex, MouseStateHandle, ParentElement};
+use warpui::fonts::Weight;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element};
 
 use super::{WarpDriveItem, WarpDriveItemId};
+use crate::drive::DriveObjectType;
+use crate::drive::index::DriveIndexAction;
 
 #[derive(Clone)]
 pub struct WarpDriveAIFact {
-    id: ObjectTypeAndId,
-    ai_fact: AIFactObject,
+    id: CloudObjectTypeAndId,
+    ai_fact: CloudAIFact,
 }
 
 impl WarpDriveAIFact {
-    pub fn new(id: ObjectTypeAndId, ai_fact: AIFactObject) -> Self {
+    pub fn new(id: CloudObjectTypeAndId, ai_fact: CloudAIFact) -> Self {
         Self { id, ai_fact }
     }
 }
@@ -43,7 +46,7 @@ impl WarpDriveItem for WarpDriveAIFact {
             }
         }
     }
-    fn metadata(&self) -> Option<&StoredObjectMetadata> {
+    fn metadata(&self) -> Option<&CloudObjectMetadata> {
         Some(&self.ai_fact.metadata)
     }
 

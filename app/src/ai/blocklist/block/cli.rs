@@ -1,122 +1,112 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: passed the new length cap of the rendered answer, and dropped the Windows Ctrl-C handling; opened ZapNG's issue form from a failed response; renamed the Warp and Zap names to ZapNG.
+
+use std::cell::RefCell;
+use std::cmp::Ordering;
+use std::path::Path;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Duration;
+
+use ai::agent::action::{AIAgentActionType, AIAgentPtyWriteMode};
+use ai_types::{AIConversationId, TaskId};
+use lazy_static::lazy_static;
+use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
 use parking_lot::{FairMutex, RwLock};
 use pathfinder_color::ColorU;
+use pathfinder_geometry::vector::vec2f;
 use settings::Setting as _;
-use std::time::Duration;
-use std::{cell::RefCell, cmp::Ordering, rc::Rc, sync::Arc};
-use warp_core::features::FeatureFlag;
-use warp_core::report_error;
+use warp_core::semantic_selection::SemanticSelection;
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::color::internal_colors;
+use warp_editor::content::buffer::InitialBufferState;
+use warp_editor::render::element::VerticalExpansionBehavior;
+use warp_errors::report_error;
+use warp_features::FeatureFlag;
+use warp_terminal::model::BlockId;
+use warp_terminal::shell::ShellLaunchData;
+use warpui::r#async::{SpawnedFutureHandle, Timer};
+use warpui::clipboard::ClipboardContent;
 use warpui::elements::new_scrollable::SingleAxisConfig;
 use warpui::elements::{
-    resizable_state_handle, ClippedScrollStateHandle, ConstrainedBox, DispatchEventResult,
-    DragBarSide, Empty, EventHandler, Fill, FormattedTextElement, Highlight, HighlightedHyperlink,
-    Hoverable, MainAxisAlignment, MainAxisSize, NewScrollable, Resizable, ResizableStateHandle,
-    SavePosition, ScrollTarget, ScrollToPositionMode, SelectableArea, SizeConstraintCondition,
-    SizeConstraintSwitch,
+    Border, ChildAnchor, ChildView, ClippedScrollStateHandle, ConstrainedBox, Container,
+    CornerRadius, CrossAxisAlignment, DispatchEventResult, DragBarSide, DropShadow, Empty,
+    EventHandler, Expanded, Fill, Flex, FormattedTextElement, Highlight, HighlightedHyperlink,
+    Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle, NewScrollable, OffsetPositioning,
+    ParentElement, PositionedElementAnchor, PositionedElementOffsetBounds, Radius, Resizable,
+    ResizableStateHandle, SavePosition, ScrollTarget, ScrollToPositionMode, SelectableArea,
+    SelectionHandle, Shrinkable, SizeConstraintCondition, SizeConstraintSwitch, Stack, Text,
+    resizable_state_handle,
 };
-use warpui::fonts::Weight;
+use warpui::fonts::{Properties, Style, Weight};
+use warpui::keymap::{EditableBinding, Keystroke};
 use warpui::platform::{Cursor, OperatingSystem};
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::units::IntoPixels;
-
-use lazy_static::lazy_static;
-use pathfinder_geometry::vector::vec2f;
-
-use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
-use warp_core::semantic_selection::SemanticSelection;
-use warp_core::ui::appearance::Appearance;
-use warp_editor::{
-    content::buffer::InitialBufferState, render::element::VerticalExpansionBehavior,
-};
-use warpui::r#async::Timer;
 use warpui::{
-    clipboard::ClipboardContent,
-    elements::{
-        Border, ChildAnchor, ChildView, Container, CornerRadius, CrossAxisAlignment, DropShadow,
-        Expanded, Flex, MouseStateHandle, OffsetPositioning, ParentElement,
-        PositionedElementAnchor, PositionedElementOffsetBounds, Radius, SelectionHandle,
-        Shrinkable, Stack, Text,
-    },
-    fonts::{Properties, Style},
-    keymap::{EditableBinding, Keystroke},
-    r#async::SpawnedFutureHandle,
     AppContext, Element, Entity, EntityId, ModelHandle, SingletonEntity, TypedActionView, View,
     ViewContext, ViewHandle,
 };
 
-use crate::ai::agent::{AIAgentPtyWriteMode, CancellationReason};
-use crate::ai::blocklist::block::view_impl::common::{
-    render_query_text, UserQueryProps, BLOCKED_ACTION_MESSAGE_FOR_GREP_OR_FILE_GLOB,
-    BLOCKED_ACTION_MESSAGE_FOR_READING_FILES,
-    BLOCKED_ACTION_MESSAGE_FOR_WRITE_TO_LONG_RUNNING_SHELL_COMMAND,
-    LOAD_OUTPUT_MESSAGE_FOR_FILE_GLOB, LOAD_OUTPUT_MESSAGE_FOR_GREP,
-    LOAD_OUTPUT_MESSAGE_FOR_READING_FILES, LOAD_OUTPUT_MESSAGE_FOR_WEB_SEARCH,
+use super::cli_controller::{CLISubagentController, CLISubagentEvent, UserTakeOverReason};
+use super::model::{AIBlockModel, AIBlockModelHelper, AIBlockModelImpl, AIBlockOutputStatus};
+use super::view_impl::common::{
+    DebugFooterProps, FailedOutputProps, TextSectionsProps, render_debug_footer,
+    render_failed_output, render_informational_footer, render_text_sections,
 };
+use super::view_impl::output::are_all_text_sections_empty;
+use super::{EmbeddedCodeEditorView, SecretRedactionState, TableSectionHandles};
+use crate::ai::agent::icons::yellow_stop_icon;
+use crate::ai::agent::{
+    AIAgentExchangeId, AIAgentInput, AIAgentOutput, AIAgentOutputMessageType, AIAgentText,
+    AIAgentTextSection, CancellationReason, ProgrammingLanguage, WebSearchStatus,
+};
+use crate::ai::blocklist::block::TextLocation;
+use crate::ai::blocklist::block::view_impl::common::{
+    UserQueryProps, blocked_action_message_for_grep_or_file_glob,
+    blocked_action_message_for_reading_files,
+    blocked_action_message_for_write_to_long_running_shell_command,
+    load_output_message_for_file_glob, load_output_message_for_grep,
+    load_output_message_for_reading_files, load_output_message_for_web_search, render_query_text,
+};
+use crate::ai::blocklist::code_block::CodeSnippetButtonHandles;
+use crate::ai::blocklist::inline_action::inline_action_icons::icon_size;
 use crate::ai::blocklist::permissions::is_agent_mode_autonomy_allowed;
-use crate::ai::control_code_parser::{parse_control_codes_from_bytes, ParsedControlCodeOutput};
-use crate::code::editor::view::{CodeEditorEvent, CodeEditorRenderOptions};
-use crate::menu::MenuItemFields;
-use crate::send_telemetry_from_ctx;
+use crate::ai::blocklist::{
+    BlocklistAIActionModel, BlocklistAIHistoryEvent, BlocklistAIPermissions,
+};
+use crate::ai::control_code_parser::{ParsedControlCodeOutput, parse_control_codes_from_bytes};
+use crate::ai::execution_profiles::profiles::{
+    AIExecutionProfilesModel, AIExecutionProfilesModelEvent,
+};
+use crate::code::editor::view::{CodeEditorEvent, CodeEditorRenderOptions, CodeEditorView};
+use crate::code::editor_management::CodeSource;
+use crate::editor::InteractionState;
+use crate::menu::{Event as MenuEvent, Menu, MenuItemFields, MenuVariant};
 use crate::server::telemetry::TelemetryEvent;
 use crate::settings::{AISettings, SelectionSettings};
+use crate::settings_view::SettingsSection;
+use crate::terminal::TerminalModel;
 use crate::terminal::input::SET_INPUT_MODE_TERMINAL_ACTION_NAME;
-use crate::terminal::model::block::{AgentInteractionMetadata, BlockId};
+use crate::terminal::model::block::AgentInteractionMetadata;
 use crate::terminal::resizable_data::{ModalType, ResizableData};
-use crate::terminal::{ShellLaunchData, TerminalModel};
+use crate::terminal::safe_mode_settings::get_secret_obfuscation_mode;
+use crate::util::link_detection::{DetectedLinksState, detect_links};
 use crate::view_components::DismissibleToast;
+use crate::view_components::action_button::{
+    ButtonSize, KeystrokeSource, NakedTheme, PrimaryTheme,
+};
+use crate::view_components::compactible_action_button::{
+    CompactibleActionButton, RenderCompactibleActionButton, render_compact_and_regular_button_rows,
+};
+use crate::view_components::compactible_split_action_button::CompactibleSplitActionButton;
 use crate::workspace::WorkspaceAction;
-use crate::ToastStack;
-use crate::{
-    ai::{
-        agent::{
-            conversation::AIConversationId, task::TaskId, AIAgentActionType, AIAgentExchangeId,
-            AIAgentOutput, AIAgentOutputMessageType, AIAgentText, AIAgentTextSection,
-            ProgrammingLanguage, WebSearchStatus,
-        },
-        blocklist::{
-            code_block::CodeSnippetButtonHandles, BlocklistAIActionModel, BlocklistAIHistoryEvent,
-            BlocklistAIPermissions,
-        },
-        execution_profiles::profiles::{AIExecutionProfilesModel, AIExecutionProfilesModelEvent},
-    },
-    code::{editor::view::CodeEditorView, editor_management::CodeSource},
-    editor::InteractionState,
-    menu::{Event as MenuEvent, Menu, MenuVariant},
-    settings_view::SettingsSection,
-    terminal::safe_mode_settings::get_secret_obfuscation_mode,
-    ui_components::{blended_colors, icons::Icon},
-    view_components::{
-        action_button::{ButtonSize, KeystrokeSource, NakedTheme, PrimaryTheme},
-        compactible_action_button::{
-            render_compact_and_regular_button_rows, CompactibleActionButton,
-            RenderCompactibleActionButton,
-        },
-        compactible_split_action_button::CompactibleSplitActionButton,
-    },
-    BlocklistAIHistoryModel,
-};
-
-use crate::ai::agent::AIAgentInput;
-use crate::ai::blocklist::block::TextLocation;
-use crate::util::link_detection::{detect_links, DetectedLinksState};
-
-use crate::ai::agent::icons::yellow_stop_icon;
-use crate::ai::blocklist::inline_action::inline_action_icons::icon_size;
-
-use super::cli_controller::{CLISubagentController, CLISubagentEvent, UserTakeOverReason};
-use super::model::AIBlockModelHelper;
-use super::TableSectionHandles;
-use super::{
-    model::{AIBlockModel, AIBlockModelImpl, AIBlockOutputStatus},
-    view_impl::{
-        common::{
-            render_debug_footer, render_failed_output, render_informational_footer,
-            render_text_sections, DebugFooterProps, FailedOutputProps, TextSectionsProps,
-        },
-        output::are_all_text_sections_empty,
-    },
-    EmbeddedCodeEditorView, SecretRedactionState,
-};
+use crate::{BlocklistAIHistoryModel, ToastStack};
 const MENU_WIDTH: f32 = 200.0;
 const MAX_HEIGHT: f32 = 320.0;
 // CLI agent 浮窗的最小宽度，避免内容被拖到不可读；外层布局也复用该值保持约束一致。
@@ -239,10 +229,9 @@ fn cli_subagent_rendered_output_text_section_count(output: &AIAgentOutput) -> us
         .filter_map(|output_message| {
             if let AIAgentOutputMessageType::Text(AIAgentText { sections }) =
                 &output_message.message
+                && !are_all_text_sections_empty(sections)
             {
-                if !are_all_text_sections_empty(sections) {
-                    return Some(sections.len());
-                }
+                return Some(sections.len());
             }
 
             None
@@ -260,15 +249,15 @@ fn cli_subagent_run_redaction_on_rendered_output(
     let mut scanned_section_count = 0;
 
     for output_message in output.messages.iter() {
-        if let AIAgentOutputMessageType::Text(AIAgentText { sections }) = &output_message.message {
-            if !are_all_text_sections_empty(sections) {
-                scanned_section_count += secret_redaction_state
-                    .run_redaction_on_text_sections_with_starting_section_index(
-                        sections,
-                        starting_section_index + scanned_section_count,
-                        should_obfuscate,
-                    );
-            }
+        if let AIAgentOutputMessageType::Text(AIAgentText { sections }) = &output_message.message
+            && !are_all_text_sections_empty(sections)
+        {
+            scanned_section_count += secret_redaction_state
+                .run_redaction_on_text_sections_with_starting_section_index(
+                    sections,
+                    starting_section_index + scanned_section_count,
+                    should_obfuscate,
+                );
         }
     }
 
@@ -300,10 +289,13 @@ lazy_static! {
 const HAS_PENDING_CLI_ACTION_CONTEXT_KEY: &str = "HasPendingCLIAgentAction";
 const HAS_PENDING_NON_TRANSFER_CONTROL_ACTION_CONTEXT_KEY: &str =
     "HasPendingNonTransferControlCLIAgentAction";
-const BLOCKED_ACTION_MESSAGE_FOR_TRANSFER_CONTROL: &str = "Agent is asking you to take control.";
+fn blocked_action_message_for_transfer_control() -> String {
+    crate::t!("ai-block-blocked-transfer-control")
+}
 
 pub fn init(app: &mut AppContext) {
-    use warpui::keymap::{macros::*, FixedBinding};
+    use warpui::keymap::FixedBinding;
+    use warpui::keymap::macros::*;
 
     app.register_fixed_bindings([
         FixedBinding::new(
@@ -542,7 +534,7 @@ impl CLISubagentView {
         ctx: &mut ViewContext<Self>,
     ) -> Self {
         let allow_button = CompactibleSplitActionButton::new(
-            "Allow".to_string(),
+            crate::t!("ai-block-allow"),
             Some(KeystrokeSource::Fixed(ACCEPT_KEYSTROKE.clone())),
             ButtonSize::Small,
             CLISubagentAction::ExecuteBlockedAction,
@@ -554,7 +546,7 @@ impl CLISubagentView {
         );
 
         let reject_button = CompactibleActionButton::new(
-            "Refine".to_string(),
+            crate::t!("ai-block-refine"),
             Some(KeystrokeSource::Fixed(REJECT_KEYSTROKE.clone())),
             ButtonSize::Small,
             CLISubagentAction::RejectBlockedAction {
@@ -566,7 +558,7 @@ impl CLISubagentView {
         );
 
         let take_over_button = CompactibleActionButton::new(
-            "Take over".to_string(),
+            crate::t!("ai-block-take-over"),
             Some(KeystrokeSource::Binding(
                 SET_INPUT_MODE_TERMINAL_ACTION_NAME,
             )),
@@ -579,7 +571,7 @@ impl CLISubagentView {
             ctx,
         );
         let transfer_control_button = CompactibleActionButton::new(
-            "Take control".to_string(),
+            crate::t!("ai-block-take-control"),
             Some(KeystrokeSource::Binding(
                 SET_INPUT_MODE_TERMINAL_ACTION_NAME,
             )),
@@ -741,7 +733,7 @@ impl CLISubagentView {
                         })
                     })
                     .or_else(|| {
-                        // Zap BYOP fallback:agent 自起 LRC 时
+                        // ZapNG BYOP fallback:agent 自起 LRC 时
                         // `cli_controller::FinishedAction` 通过
                         // `create_silent_cli_subagent_task_for_conversation` 真实创建
                         // subtask 但暂未给它 append exchange(没新 query 触发
@@ -796,13 +788,11 @@ impl CLISubagentView {
                 mode == CLISubagentViewMode::RestoredReadOnly,
                 false,
                 ctx,
+            ) && cli_subagent_append_history_exchange_id(
+                &mut history_exchange_ids,
+                history_exchange_id,
             ) {
-                if cli_subagent_append_history_exchange_id(
-                    &mut history_exchange_ids,
-                    history_exchange_id,
-                ) {
-                    history_models.push(Rc::new(history_model));
-                }
+                history_models.push(Rc::new(history_model));
             }
         }
 
@@ -1200,9 +1190,8 @@ impl CLISubagentView {
                             .and_then(|language| language.to_extension())
                         {
                             // Since this is a code snippet, construct a fake path name for looking up the language.
-                            let fake_path_string = format!("snippet.{extension}");
-                            let fake_path = std::path::Path::new(&fake_path_string);
-                            view.set_language_with_path(fake_path, ctx);
+                            let fake_path = format!("/snippet.{extension}");
+                            view.set_language_with_local_path(Path::new(&fake_path), ctx);
                         }
                     }
                     let starting_line_number = source.as_ref().and_then(|s| {
@@ -1635,7 +1624,7 @@ impl View for CLISubagentView {
                         AIAgentOutputMessageType::Text(AIAgentText { sections })
                             if !are_all_text_sections_empty(sections) =>
                         {
-                            let text_color = blended_colors::text_main(theme, theme.surface_1());
+                            let text_color = internal_colors::text_main(theme, theme.surface_1());
                             output_items.add_child(render_text_sections(
                                 TextSectionsProps {
                                     model: model.as_ref(),
@@ -1693,24 +1682,24 @@ impl View for CLISubagentView {
                                 && blocked_action.is_none()
                                 && !is_cancelled
                                 && !should_hide_responses
-                            {
-                                if let Some(rendered_action) =
+                                && let Some(rendered_action) =
                                     render_action(action.action.clone(), app)
-                                {
-                                    conversation_items.add_child(
-                                        render_framed_container(FramedContainerProps {
-                                            child: rendered_action,
-                                            background_color: internal_colors::neutral_2(
-                                                appearance.theme(),
-                                            ),
-                                            border: Some(Border::all(1.).with_border_fill(
+                            {
+                                conversation_items.add_child(
+                                    render_framed_container(FramedContainerProps {
+                                        child: rendered_action,
+                                        background_color: internal_colors::neutral_2(
+                                            appearance.theme(),
+                                        ),
+                                        border: Some(
+                                            Border::all(1.).with_border_fill(
                                                 internal_colors::neutral_3(theme),
-                                            )),
-                                        })
-                                        .with_margin_bottom(8.)
-                                        .finish(),
-                                    );
-                                }
+                                            ),
+                                        ),
+                                    })
+                                    .with_margin_bottom(8.)
+                                    .finish(),
+                                );
                             }
                         }
                         AIAgentOutputMessageType::WebSearch(WebSearchStatus::Searching {
@@ -1742,57 +1731,67 @@ impl View for CLISubagentView {
             let mut output_border =
                 Border::all(1.).with_border_fill(internal_colors::neutral_3(theme));
             if let AIBlockOutputStatus::Failed { error, .. } = &status {
-                output_border = Border::all(1.).with_border_color(theme.ui_error_color());
-                output_items.add_child(render_failed_output(
-                    FailedOutputProps {
-                        error,
-                        is_ai_input_enabled: false,
-                        invalid_api_key_button_handle: &self
-                            .state_handles
-                            .invalid_api_key_button_handle,
-                        aws_bedrock_credentials_error_view: None,
-                        icon_right_margin: AVATAR_RIGHT_MARGIN,
-                    },
-                    app,
-                ));
-
-                if is_latest_model && !model.is_restored() && !error.is_invalid_api_key() {
-                    output_items.add_child(
-                    Container::new(render_informational_footer(
+                // While an automatic resume is still in flight, keep the failed exchange
+                // quiet: don't switch to the error border, and skip the banner, the "won't
+                // count towards usage" notice, and the debug footer. The full failure UI is
+                // surfaced only once recovery has actually failed. Dogfood builds (Local/Dev)
+                // opt out so developers still see every transport failure aggressively.
+                if !error.should_suppress_during_recovery() {
+                    output_border = Border::all(1.).with_border_color(theme.ui_error_color());
+                    output_items.add_child(render_failed_output(
+                        FailedOutputProps {
+                            error,
+                            is_ai_input_enabled: false,
+                            invalid_api_key_button_handle: &self
+                                .state_handles
+                                .invalid_api_key_button_handle,
+                            aws_bedrock_credentials_error_view: None,
+                            icon_right_margin: AVATAR_RIGHT_MARGIN,
+                        },
                         app,
-                        "This response won't count towards your usage. \"Take over\" to continue."
-                            .to_string(),
-                    ))
-                    .with_margin_top(8.)
-                    .with_margin_left(icon_size(app) + AVATAR_RIGHT_MARGIN)
-                    .finish(),
-                );
+                    ));
 
-                    output_items.add_child(
-                        Container::new(render_debug_footer(
-                            DebugFooterProps {
-                                conversation: model.conversation(app),
-                                model: model.as_ref(),
-                                debug_copy_button_handle: self
-                                    .state_handles
-                                    .debug_copy_button_handle
-                                    .clone(),
-                                submit_issue_button_handle: self
-                                    .state_handles
-                                    .submit_issue_button_handle
-                                    .clone(),
-                                should_render_feedback_below: true,
-                            },
-                            |debug_id, ctx| {
-                                ctx.dispatch_typed_action(CLISubagentAction::CopyDebugId(debug_id))
-                            },
-                            |ctx| ctx.dispatch_typed_action(CLISubagentAction::OpenFeedbackDocs),
-                            app,
-                        ))
-                        .with_margin_top(8.)
-                        .with_margin_left(icon_size(app) + AVATAR_RIGHT_MARGIN)
-                        .finish(),
-                    );
+                    if is_latest_model && !model.is_restored() && !error.is_invalid_api_key() {
+                        output_items.add_child(
+                            Container::new(render_informational_footer(
+                                app,
+                                crate::t!("ai-block-response-not-counted-take-over"),
+                            ))
+                            .with_margin_top(8.)
+                            .with_margin_left(icon_size(app) + AVATAR_RIGHT_MARGIN)
+                            .finish(),
+                        );
+
+                        output_items.add_child(
+                            Container::new(render_debug_footer(
+                                DebugFooterProps {
+                                    conversation: model.conversation(app),
+                                    model: model.as_ref(),
+                                    debug_copy_button_handle: self
+                                        .state_handles
+                                        .debug_copy_button_handle
+                                        .clone(),
+                                    submit_issue_button_handle: self
+                                        .state_handles
+                                        .submit_issue_button_handle
+                                        .clone(),
+                                    should_render_feedback_below: true,
+                                },
+                                |debug_id, ctx| {
+                                    ctx.dispatch_typed_action(CLISubagentAction::CopyDebugId(
+                                        debug_id,
+                                    ))
+                                },
+                                |ctx| {
+                                    ctx.dispatch_typed_action(CLISubagentAction::OpenFeedbackDocs)
+                                },
+                                app,
+                            ))
+                            .with_margin_top(8.)
+                            .with_margin_left(icon_size(app) + AVATAR_RIGHT_MARGIN)
+                            .finish(),
+                        );
+                    }
                 }
             }
 
@@ -1854,16 +1853,15 @@ impl View for CLISubagentView {
                 rendered_output_index += 1;
             }
 
-            if !is_restored_read_only {
-                if let Some(rendered_action) =
+            if !is_restored_read_only
+                && let Some(rendered_action) =
                     blocked_action.and_then(|action| match action.action {
                         AIAgentActionType::WriteToLongRunningShellCommand {
                             input, mode, ..
                         } => Some(render_blocked_action(
                             BlockedActionProps {
                                 header:
-                                    BLOCKED_ACTION_MESSAGE_FOR_WRITE_TO_LONG_RUNNING_SHELL_COMMAND
-                                        .to_string(),
+                                    blocked_action_message_for_write_to_long_running_shell_command(),
                                 description: Some(render_write_to_pty_input(
                                     WriteToPtyInputProps {
                                         input: input.clone(),
@@ -1896,7 +1894,7 @@ impl View for CLISubagentView {
                         AIAgentActionType::TransferShellCommandControlToUser { ref reason } => {
                             Some(render_blocked_action(
                                 BlockedActionProps {
-                                    header: BLOCKED_ACTION_MESSAGE_FOR_TRANSFER_CONTROL.to_string(),
+                                    header: blocked_action_message_for_transfer_control(),
                                     description: Some(render_transfer_control_reason(reason, app)),
                                     is_allow_menu_open: false,
                                     allow_menu: None,
@@ -1999,7 +1997,6 @@ impl View for CLISubagentView {
                             .finish(),
                     );
                 }
-            }
         }
 
         let bottom_position_id =
@@ -2218,7 +2215,7 @@ impl TypedActionView for CLISubagentView {
                     .write(ClipboardContent::plain_text(debug_id.clone()));
             }
             CLISubagentAction::OpenFeedbackDocs => {
-                ctx.open_url("");
+                ctx.open_url(&crate::util::links::feedback_form_url());
             }
             CLISubagentAction::ConversationScrollWheel { vertical_delta } => {
                 let did_change = cli_subagent_update_conversation_scroll_pin_after_wheel(
@@ -2245,9 +2242,9 @@ fn should_show_read_files_speedbump(app: &AppContext) -> bool {
 
 fn get_action_loading_text(action: AIAgentActionType) -> Option<String> {
     match action {
-        AIAgentActionType::ReadFiles(_) => Some(LOAD_OUTPUT_MESSAGE_FOR_READING_FILES.to_string()),
-        AIAgentActionType::Grep { .. } => Some(LOAD_OUTPUT_MESSAGE_FOR_GREP.to_string()),
-        AIAgentActionType::FileGlobV2 { .. } => Some(LOAD_OUTPUT_MESSAGE_FOR_FILE_GLOB.to_string()),
+        AIAgentActionType::ReadFiles(_) => Some(load_output_message_for_reading_files()),
+        AIAgentActionType::Grep { .. } => Some(load_output_message_for_grep()),
+        AIAgentActionType::FileGlobV2 { .. } => Some(load_output_message_for_file_glob()),
         _ => None,
     }
 }
@@ -2286,7 +2283,7 @@ fn render_action(action: AIAgentActionType, app: &AppContext) -> Option<Box<dyn 
             appearance.monospace_font_family(),
             appearance.monospace_font_size(),
         )
-        .with_color(blended_colors::text_main(theme, theme.surface_1()))
+        .with_color(internal_colors::text_main(theme, theme.surface_1()))
         .finish(),
     )
     .finish();
@@ -2305,9 +2302,9 @@ fn render_web_search(query: Option<String>, app: &AppContext) -> Box<dyn Element
     let theme = appearance.theme();
 
     let text = if let Some(q) = query {
-        format!("Searching the web for \"{q}\"")
+        crate::t!("ai-block-searching-web-for", query = q)
     } else {
-        LOAD_OUTPUT_MESSAGE_FOR_WEB_SEARCH.to_string()
+        load_output_message_for_web_search()
     };
 
     let icon = Container::new(
@@ -2329,7 +2326,7 @@ fn render_web_search(query: Option<String>, app: &AppContext) -> Box<dyn Element
             appearance.monospace_font_family(),
             appearance.monospace_font_size(),
         )
-        .with_color(blended_colors::text_main(theme, theme.surface_1()))
+        .with_color(internal_colors::text_main(theme, theme.surface_1()))
         .finish(),
     )
     .finish();
@@ -2370,7 +2367,7 @@ fn render_dismissable_container(
                 ui_builder
                     .close_button(16., dismiss_mouse_state.clone())
                     .with_style(UiComponentStyles {
-                        font_color: Some(blended_colors::text_main(theme, theme.surface_1())),
+                        font_color: Some(internal_colors::text_main(theme, theme.surface_1())),
                         background: Some(internal_colors::accent_bg(theme).into()),
                         border_radius: Some(CornerRadius::with_all(Radius::Percentage(50.))),
                         border_width: Some(1.),
@@ -2526,7 +2523,7 @@ fn render_permissions_speedbump(
         props.ai_settings_link.clone(),
     )
     .with_heading_to_font_size_multipliers(appearance.heading_font_size_multipliers().clone())
-    .with_hyperlink_font_color(blended_colors::accent_fg_strong(theme).into())
+    .with_hyperlink_font_color(internal_colors::accent_fg_strong(theme).into())
     .register_default_click_handlers(|_, ctx, _| {
         ctx.dispatch_typed_action(WorkspaceAction::ShowSettingsPage(
             SettingsSection::WarpAgent,
@@ -2567,7 +2564,7 @@ fn render_transfer_control_reason(reason: &str, app: &AppContext) -> Box<dyn Ele
         appearance.ai_font_family(),
         appearance.monospace_font_size(),
     )
-    .with_color(blended_colors::text_main(
+    .with_color(internal_colors::text_main(
         appearance.theme(),
         appearance.theme().surface_1(),
     ))
@@ -2583,13 +2580,11 @@ fn render_transfer_control_reason(reason: &str, app: &AppContext) -> Box<dyn Ele
 fn get_blocked_action_header(action: AIAgentActionType) -> Option<String> {
     match action {
         AIAgentActionType::WriteToLongRunningShellCommand { .. } => {
-            Some(BLOCKED_ACTION_MESSAGE_FOR_WRITE_TO_LONG_RUNNING_SHELL_COMMAND.to_string())
+            Some(blocked_action_message_for_write_to_long_running_shell_command())
         }
-        AIAgentActionType::ReadFiles(..) => {
-            Some(BLOCKED_ACTION_MESSAGE_FOR_READING_FILES.to_string())
-        }
+        AIAgentActionType::ReadFiles(..) => Some(blocked_action_message_for_reading_files()),
         AIAgentActionType::Grep { .. } | AIAgentActionType::FileGlobV2 { .. } => {
-            Some(BLOCKED_ACTION_MESSAGE_FOR_GREP_OR_FILE_GLOB.to_string())
+            Some(blocked_action_message_for_grep_or_file_glob())
         }
         _ => None,
     }
@@ -2659,32 +2654,43 @@ fn render_search_action_input(
             ref path,
         } => {
             let display_path = if path == "." {
-                "the current directory"
+                crate::t!("ai-block-current-directory")
             } else {
-                path.as_str()
+                path.clone()
             };
 
             if queries.len() == 1 {
-                format!("Grep for `{}` in {}", queries[0], display_path)
+                crate::t!(
+                    "ai-block-grep-for-in",
+                    query = queries[0].clone(),
+                    path = display_path
+                )
             } else {
                 let patterns_list = queries
                     .iter()
                     .map(|q| format!(" - `{q}`"))
                     .collect::<Vec<_>>()
                     .join("\n");
-                format!("Grep for the following patterns in {display_path}:\n{patterns_list}")
+                crate::t!(
+                    "ai-block-grep-patterns-in",
+                    path = display_path,
+                    patterns = patterns_list
+                )
             }
         }
         AIAgentActionType::FileGlobV2 {
             ref patterns,
             ref search_dir,
         } => {
-            let display_path = search_dir.as_deref().unwrap_or("the current directory");
+            let display_path = search_dir
+                .clone()
+                .unwrap_or_else(|| crate::t!("ai-block-current-directory"));
 
             if patterns.len() == 1 {
-                format!(
-                    "Search for files that match `{}` in {}",
-                    patterns[0], display_path
+                crate::t!(
+                    "ai-block-search-files-matching-in",
+                    pattern = patterns[0].clone(),
+                    path = display_path
                 )
             } else {
                 let patterns_list = patterns
@@ -2692,8 +2698,10 @@ fn render_search_action_input(
                     .map(|p| format!(" - `{p}`"))
                     .collect::<Vec<_>>()
                     .join("\n");
-                format!(
-                    "Find files that match the following patterns in {display_path}:\n{patterns_list}"
+                crate::t!(
+                    "ai-block-find-files-patterns-in",
+                    path = display_path,
+                    patterns = patterns_list
                 )
             }
         }
@@ -2705,7 +2713,7 @@ fn render_search_action_input(
         appearance.monospace_font_family(),
         appearance.monospace_font_size(),
     )
-    .with_color(blended_colors::text_main(theme, theme.surface_1()))
+    .with_color(internal_colors::text_main(theme, theme.surface_1()))
     .finish();
 
     Some(
@@ -2782,19 +2790,19 @@ fn render_blocked_action(props: BlockedActionProps<'_>, app: &AppContext) -> Box
             .finish(),
     );
 
-    if props.is_allow_menu_open {
-        if let Some(allow_menu) = props.allow_menu {
-            stack.add_positioned_child(
-                ChildView::new(allow_menu).finish(),
-                OffsetPositioning::offset_from_save_position_element(
-                    ALLOW_ACTION_POSITION_ID.to_string(),
-                    vec2f(0., 8.),
-                    PositionedElementOffsetBounds::WindowByPosition,
-                    PositionedElementAnchor::BottomRight,
-                    ChildAnchor::TopRight,
-                ),
-            );
-        }
+    if props.is_allow_menu_open
+        && let Some(allow_menu) = props.allow_menu
+    {
+        stack.add_positioned_child(
+            ChildView::new(allow_menu).finish(),
+            OffsetPositioning::offset_from_save_position_element(
+                ALLOW_ACTION_POSITION_ID.to_string(),
+                vec2f(0., 8.),
+                PositionedElementOffsetBounds::WindowByPosition,
+                PositionedElementAnchor::BottomRight,
+                ChildAnchor::TopRight,
+            ),
+        );
     }
 
     Expanded::new(
@@ -2808,314 +2816,5 @@ fn render_blocked_action(props: BlockedActionProps<'_>, app: &AppContext) -> Box
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::ai::agent::{AIAgentOutputMessage, AgentOutputText, MessageId};
-    use warpui::{elements::SelectionBound, text::SelectionType};
-
-    fn cli_subagent_test_text_output(
-        message_id: &str,
-        sections: Vec<AIAgentTextSection>,
-    ) -> AIAgentOutput {
-        AIAgentOutput {
-            messages: vec![AIAgentOutputMessage::text(
-                MessageId::new(message_id.to_string()),
-                AIAgentText { sections },
-            )],
-            ..Default::default()
-        }
-    }
-
-    fn cli_subagent_test_reasoning_message(message_id: &str) -> AIAgentOutputMessage {
-        AIAgentOutputMessage::reasoning(
-            MessageId::new(message_id.to_string()),
-            AIAgentText {
-                sections: vec![AIAgentTextSection::PlainText {
-                    text: AgentOutputText::from("hidden reasoning".to_string()),
-                }],
-            },
-            None,
-        )
-    }
-
-    fn cli_subagent_test_plain_text_section(text: &str) -> AIAgentTextSection {
-        AIAgentTextSection::PlainText {
-            text: AgentOutputText::from(text.to_string()),
-        }
-    }
-
-    #[test]
-    fn restored_cli_subagent_view_renders_for_matching_metadata() {
-        let conversation_id = AIConversationId::new();
-        let task_id = TaskId::new("task-1".to_string());
-        let metadata = AgentInteractionMetadata::new(
-            None,
-            conversation_id,
-            Some(task_id.clone()),
-            None,
-            false,
-            false,
-        );
-
-        assert!(cli_subagent_should_render_for_metadata(
-            CLISubagentViewMode::RestoredReadOnly,
-            Some(&metadata),
-            conversation_id,
-            &task_id,
-            false,
-            false,
-        ));
-    }
-
-    #[test]
-    fn restored_cli_subagent_view_requires_matching_metadata() {
-        let conversation_id = AIConversationId::new();
-        let other_conversation_id = AIConversationId::new();
-        let task_id = TaskId::new("task-1".to_string());
-        let other_task_id = TaskId::new("task-2".to_string());
-        let metadata = AgentInteractionMetadata::new(
-            None,
-            conversation_id,
-            Some(task_id.clone()),
-            None,
-            false,
-            false,
-        );
-
-        assert!(!cli_subagent_should_render_for_metadata(
-            CLISubagentViewMode::RestoredReadOnly,
-            None,
-            conversation_id,
-            &task_id,
-            true,
-            false,
-        ));
-        assert!(!cli_subagent_should_render_for_metadata(
-            CLISubagentViewMode::RestoredReadOnly,
-            Some(&metadata),
-            other_conversation_id,
-            &task_id,
-            true,
-            false,
-        ));
-        assert!(!cli_subagent_should_render_for_metadata(
-            CLISubagentViewMode::RestoredReadOnly,
-            Some(&metadata),
-            conversation_id,
-            &other_task_id,
-            true,
-            false,
-        ));
-    }
-
-    #[test]
-    fn cli_subagent_resize_width_bounds_allow_nearly_full_window() {
-        assert_eq!(cli_subagent_width_bounds(1000.0), (360.0, 984.0));
-    }
-
-    #[test]
-    fn cli_subagent_resize_width_bounds_do_not_drop_below_panel_minimum() {
-        assert_eq!(cli_subagent_width_bounds(320.0), (360.0, 360.0));
-    }
-
-    #[test]
-    fn cli_subagent_resize_height_bounds_allow_nearly_full_window() {
-        assert_eq!(cli_subagent_height_bounds(700.0), (40.0, 684.0));
-    }
-
-    #[test]
-    fn cli_subagent_resize_height_bounds_do_not_drop_below_panel_minimum() {
-        assert_eq!(cli_subagent_height_bounds(50.0), (40.0, 40.0));
-    }
-
-    #[test]
-    fn cli_subagent_selection_handles_clear_other_items_only() {
-        let handles = SelectionHandleList::default();
-        let first_handle = selection_handle_for_index(&handles, 0);
-        let second_handle = selection_handle_for_index(&handles, 1);
-
-        first_handle.start_selection_outside(SelectionBound::TopLeft, SelectionType::Simple);
-        second_handle.start_selection_outside(SelectionBound::TopLeft, SelectionType::Simple);
-
-        clear_selection_handles_except(&handles, 1);
-
-        assert!(!first_handle.is_selecting());
-        assert!(second_handle.is_selecting());
-    }
-
-    #[test]
-    fn cli_subagent_active_selection_clears_peer_groups() {
-        let query_handles = SelectionHandleList::default();
-        let output_handles = SelectionHandleList::default();
-        let action_handles = SelectionHandleList::default();
-        let query_handle = selection_handle_for_index(&query_handles, 0);
-        let output_handle = selection_handle_for_index(&output_handles, 0);
-        let action_handle = selection_handle_for_index(&action_handles, 0);
-
-        query_handle.start_selection_outside(SelectionBound::TopLeft, SelectionType::Simple);
-        output_handle.start_selection_outside(SelectionBound::TopLeft, SelectionType::Simple);
-        action_handle.start_selection_outside(SelectionBound::TopLeft, SelectionType::Simple);
-
-        clear_selection_handles_for_active_area(
-            &query_handles,
-            &output_handles,
-            &action_handles,
-            SelectionHandleGroup::Output,
-            0,
-        );
-
-        assert!(!query_handle.is_selecting());
-        assert!(output_handle.is_selecting());
-        assert!(!action_handle.is_selecting());
-    }
-
-    #[test]
-    fn cli_subagent_history_exchange_ids_append_new_rounds_in_order() {
-        let first_exchange_id = crate::ai::agent::AIAgentExchangeId::new();
-        let second_exchange_id = crate::ai::agent::AIAgentExchangeId::new();
-        let mut exchange_ids = Vec::new();
-
-        assert!(cli_subagent_append_history_exchange_id(
-            &mut exchange_ids,
-            first_exchange_id
-        ));
-        assert!(cli_subagent_append_history_exchange_id(
-            &mut exchange_ids,
-            second_exchange_id
-        ));
-
-        assert_eq!(exchange_ids, vec![first_exchange_id, second_exchange_id]);
-    }
-
-    #[test]
-    fn cli_subagent_history_exchange_ids_ignore_duplicate_exchange() {
-        let exchange_id = crate::ai::agent::AIAgentExchangeId::new();
-        let mut exchange_ids = Vec::new();
-
-        assert!(cli_subagent_append_history_exchange_id(
-            &mut exchange_ids,
-            exchange_id
-        ));
-        assert!(!cli_subagent_append_history_exchange_id(
-            &mut exchange_ids,
-            exchange_id
-        ));
-
-        assert_eq!(exchange_ids, vec![exchange_id]);
-    }
-
-    #[test]
-    fn cli_subagent_output_redaction_section_count_matches_rendered_text_messages() {
-        let mut output = cli_subagent_test_text_output(
-            "message-1",
-            vec![
-                cli_subagent_test_plain_text_section("first"),
-                cli_subagent_test_plain_text_section("second"),
-            ],
-        );
-        output
-            .messages
-            .push(cli_subagent_test_reasoning_message("reasoning-message"));
-
-        assert_eq!(cli_subagent_rendered_output_text_section_count(&output), 2);
-    }
-
-    #[test]
-    fn cli_subagent_output_redaction_section_indices_accumulate_across_history() {
-        let history_output = cli_subagent_test_text_output(
-            "history-message",
-            vec![
-                cli_subagent_test_plain_text_section("history 1"),
-                cli_subagent_test_plain_text_section("history 2"),
-            ],
-        );
-        let latest_output = cli_subagent_test_text_output(
-            "latest-message",
-            vec![cli_subagent_test_plain_text_section("latest")],
-        );
-        let history_start_index = 0;
-        let latest_start_index =
-            history_start_index + cli_subagent_rendered_output_text_section_count(&history_output);
-        let final_section_index =
-            latest_start_index + cli_subagent_rendered_output_text_section_count(&latest_output);
-
-        assert_eq!(latest_start_index, 2);
-        assert_eq!(final_section_index, 3);
-    }
-
-    #[test]
-    fn cli_subagent_conversation_scroll_unpins_after_manual_scroll() {
-        let mut is_pinned = true;
-
-        cli_subagent_mark_conversation_scroll_manually_moved(&mut is_pinned);
-
-        assert!(!is_pinned);
-    }
-
-    #[test]
-    fn cli_subagent_conversation_scroll_pins_after_new_exchange() {
-        let mut is_pinned = false;
-
-        cli_subagent_mark_conversation_scroll_should_follow_latest(&mut is_pinned);
-
-        assert!(is_pinned);
-    }
-
-    #[test]
-    fn cli_subagent_response_visibility_restores_saved_scroll_offset() {
-        let mut saved_scroll_offset = None;
-
-        let restored_scroll_offset =
-            cli_subagent_response_visibility_scroll_offset(120.0, true, &mut saved_scroll_offset);
-
-        assert_eq!(saved_scroll_offset, Some(120.0));
-        assert_eq!(restored_scroll_offset, None);
-
-        let restored_scroll_offset =
-            cli_subagent_response_visibility_scroll_offset(0.0, false, &mut saved_scroll_offset);
-
-        assert_eq!(saved_scroll_offset, None);
-        assert_eq!(restored_scroll_offset, Some(120.0));
-    }
-
-    #[test]
-    fn cli_subagent_conversation_scroll_wheel_stops_parent_propagation() {
-        assert!(matches!(
-            cli_subagent_conversation_scroll_wheel_dispatch_result(),
-            DispatchEventResult::StopPropagation
-        ));
-    }
-
-    #[test]
-    fn cli_subagent_user_input_hidden_when_responses_are_hidden() {
-        assert!(!cli_subagent_should_render_user_input(true, false));
-    }
-
-    #[test]
-    fn cli_subagent_user_input_visible_when_responses_are_shown() {
-        assert!(cli_subagent_should_render_user_input(false, false));
-    }
-
-    #[test]
-    fn cli_subagent_user_input_hidden_after_manual_dismiss() {
-        assert!(!cli_subagent_should_render_user_input(false, true));
-    }
-
-    #[test]
-    fn cli_subagent_conversation_scroll_keeps_pinned_when_confirming_bottom() {
-        let mut is_pinned = true;
-
-        cli_subagent_update_conversation_scroll_pin_after_wheel(&mut is_pinned, -1.);
-
-        assert!(is_pinned);
-    }
-
-    #[test]
-    fn cli_subagent_conversation_scroll_unpins_when_scrolling_up_from_bottom() {
-        let mut is_pinned = true;
-
-        cli_subagent_update_conversation_scroll_pin_after_wheel(&mut is_pinned, 1.);
-
-        assert!(!is_pinned);
-    }
-}
+#[path = "cli_tests.rs"]
+mod tests;

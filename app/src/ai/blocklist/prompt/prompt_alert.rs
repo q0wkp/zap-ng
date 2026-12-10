@@ -1,32 +1,30 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use ai::api_keys::ApiKeyManager;
 use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
 use warp_core::ui::appearance::Appearance;
-use warpui::{
-    elements::{
-        ConstrainedBox, Container, CrossAxisAlignment, Flex, FormattedTextElement,
-        HighlightedHyperlink, HyperlinkLens, MainAxisAlignment, MainAxisSize, ParentElement,
-    },
-    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext,
+use warp_core::ui::icons::Icon;
+use warpui::elements::{
+    ConstrainedBox, Container, CrossAxisAlignment, Flex, FormattedTextElement,
+    HighlightedHyperlink, HyperlinkLens, MainAxisAlignment, MainAxisSize, ParentElement,
 };
+use warpui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
 
-use crate::{
-    ai::{blocklist::error_color, AIRequestUsageModel},
-    auth::AuthStateProvider,
-    network::NetworkStatus,
-    settings_view::SettingsSection,
-    ui_components::icons::Icon,
-    workspace::WorkspaceAction,
-    workspaces::user_workspaces::UserWorkspaces,
-};
-use ai::api_keys::ApiKeyManager;
+use crate::ai::AIRequestUsageModel;
+use crate::ai::blocklist::error_color;
+use crate::auth::AuthStateProvider;
+use crate::network::NetworkStatus;
+use crate::settings_view::SettingsSection;
+use crate::workspace::WorkspaceAction;
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 const ANONYMOUS_USER_REQUEST_LIMIT_SOFT_GATE_PERCENTAGE: f32 = 0.5;
 
-const NO_CONNECTION_PRIMARY_TEXT: &str = "No internet connection";
 const ANONYMOUS_USER_REQUEST_LIMIT_SOFT_GATE_PRIMARY_TEXT: &str = "";
-const ANONYMOUS_USER_REQUEST_LIMIT_HARD_GATE_PRIMARY_TEXT: &str = "At Limit -";
-const OUT_OF_REQUESTS_PRIMARY_TEXT: &str = "Out of credits";
-
-const ANONYMOUS_USER_REQUEST_LIMIT_ACTION_TEXT: &str = "Configure local AI provider";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PromptAlertAction {}
@@ -90,14 +88,14 @@ impl PromptAlertView {
             return PromptAlertState::NoAlert;
         }
 
-        // Zap: BYOP/本地 provider 自行处理连接状态,包括 Ollama 这类 localhost
+        // ZapNG: BYOP/本地 provider 自行处理连接状态,包括 Ollama 这类 localhost
         // provider。全局离线状态只阻止内置云端用量。
         if !NetworkStatus::as_ref(app).is_online() {
             return PromptAlertState::NoConnection;
         }
 
         let request_usage_model = AIRequestUsageModel::as_ref(app);
-        // Zap(Phase 3c A1):`has_requests_remaining` 本地化后恒为 true,
+        // ZapNG(Phase 3c A1):`has_requests_remaining` 本地化后恒为 true,
         // 原有的 if/else 二分只有 SoftGate 分支可达达,直接则使用 true 分支。
         let auth_state = AuthStateProvider::as_ref(app).get();
 
@@ -146,9 +144,9 @@ impl PromptAlertView {
         text_fragments.push(FormattedTextFragment::plain_text("  "));
         match state {
             PromptAlertState::NoConnection => {
-                text_fragments.push(FormattedTextFragment::plain_text(
-                    NO_CONNECTION_PRIMARY_TEXT,
-                ));
+                text_fragments.push(FormattedTextFragment::plain_text(crate::t!(
+                    "ai-prompt-alert-no-connection"
+                )));
             }
             PromptAlertState::AnonymousUserRequestLimitSoftGate => {
                 text_fragments.push(FormattedTextFragment::plain_text(
@@ -156,14 +154,14 @@ impl PromptAlertView {
                 ));
             }
             PromptAlertState::AnonymousUserRequestLimitHardGate => {
-                text_fragments.push(FormattedTextFragment::plain_text(
-                    ANONYMOUS_USER_REQUEST_LIMIT_HARD_GATE_PRIMARY_TEXT,
-                ));
+                text_fragments.push(FormattedTextFragment::plain_text(crate::t!(
+                    "ai-prompt-alert-at-limit"
+                )));
             }
             PromptAlertState::RequestLimitReached => {
-                text_fragments.push(FormattedTextFragment::plain_text(
-                    OUT_OF_REQUESTS_PRIMARY_TEXT,
-                ));
+                text_fragments.push(FormattedTextFragment::plain_text(crate::t!(
+                    "ai-prompt-alert-out-of-credits"
+                )));
             }
             PromptAlertState::NoAlert => {}
         }
@@ -181,7 +179,7 @@ impl PromptAlertView {
             | PromptAlertState::AnonymousUserRequestLimitHardGate => {
                 text_fragments.push(FormattedTextFragment::plain_text("  "));
                 text_fragments.push(FormattedTextFragment::hyperlink_action(
-                    ANONYMOUS_USER_REQUEST_LIMIT_ACTION_TEXT,
+                    crate::t!("ai-prompt-alert-configure-local-provider"),
                     WorkspaceAction::ShowSettingsPageWithSearch {
                         search_query: "api".to_string(),
                         section: Some(SettingsSection::WarpAgent),
@@ -192,7 +190,7 @@ impl PromptAlertView {
                 text_fragments.push(FormattedTextFragment::plain_text("  "));
                 if UserWorkspaces::as_ref(app).is_byo_api_key_enabled() {
                     text_fragments.push(FormattedTextFragment::hyperlink_action(
-                        "use your own API keys",
+                        crate::t!("ai-prompt-alert-use-own-api-keys"),
                         WorkspaceAction::ShowSettingsPageWithSearch {
                             search_query: "api".to_string(),
                             section: Some(SettingsSection::WarpAgent),

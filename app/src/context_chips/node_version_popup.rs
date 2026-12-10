@@ -1,25 +1,28 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the nvm-windows detection and version listing; renamed the Warp and Zap names to ZapNG.
+
 use pathfinder_color::ColorU;
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons;
 use warp_core::ui::theme::Fill;
+use warp_core::ui::theme::color::internal_colors;
 use warpui::elements::{
-    ChildView, ClippedScrollStateHandle, ClippedScrollable, Dismiss, ParentElement, ScrollbarWidth,
+    ChildView, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox, Container,
+    CornerRadius, CrossAxisAlignment, Dismiss, DropShadow, Flex, MainAxisAlignment, MainAxisSize,
+    ParentElement, Radius, ScrollbarWidth, Text,
 };
-use warpui::fonts::FamilyId;
+use warpui::fonts::{FamilyId, Properties};
+use warpui::keymap::FixedBinding;
 use warpui::{
-    elements::{
-        ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, DropShadow, Flex,
-        MainAxisAlignment, MainAxisSize, Radius, Text,
-    },
-    fonts::Properties,
-    keymap::FixedBinding,
     AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
 
 use crate::menu::{self, Event as MenuEvent, Menu, MenuItemFields};
 use crate::terminal::model_events::{ModelEvent, ModelEventDispatcher};
-use crate::ui_components::blended_colors;
-use crate::ui_components::icons;
 use crate::view_components::action_button::{ActionButton, SecondaryTheme};
 
 const MENU_WIDTH: f32 = 300.0;
@@ -139,8 +142,8 @@ impl NodeVersionPopupView {
     fn styles(&self, appearance: &Appearance) -> Styles {
         let theme = appearance.theme();
         let background = theme.surface_2();
-        let main_text_color = blended_colors::text_main(theme, background);
-        let secondary_text_color = blended_colors::text_sub(theme, background);
+        let main_text_color = internal_colors::text_main(theme, background);
+        let secondary_text_color = internal_colors::text_sub(theme, background);
         let tertiary_text_color = theme.hint_text_color(background).into_solid();
         let detail_font_size = appearance.ui_font_size();
         let ui_font_family = appearance.ui_font_family();
@@ -181,7 +184,7 @@ impl NodeVersionPopupView {
 
         col.add_child(
             Text::new(
-                "Install nvm to enable version switching",
+                crate::t!("node-popup-install-nvm-title"),
                 styles.ui_font_family,
                 styles.detail_font_size + 2.,
             )
@@ -193,7 +196,7 @@ impl NodeVersionPopupView {
         col.add_child(
             Container::new(
                 Text::new(
-                    "This menu helps you switch between Node.js versions — but it requires nvm to be installed.",
+                    crate::t!("node-popup-install-nvm-body"),
                     styles.ui_font_family,
                     styles.detail_font_size,
                 )
@@ -242,7 +245,7 @@ impl NodeVersionPopupView {
         // Heading
         col.add_child(
             Text::new(
-                "No node versions installed",
+                crate::t!("node-popup-none-title"),
                 styles.ui_font_family,
                 styles.detail_font_size + 2.,
             )
@@ -255,7 +258,7 @@ impl NodeVersionPopupView {
         col.add_child(
             Container::new(
                 Text::new(
-                    "Try installing versions with nvm",
+                    crate::t!("node-popup-none-body"),
                     styles.ui_font_family,
                     styles.detail_font_size,
                 )
@@ -532,11 +535,11 @@ fn list_nvm_versions() -> Vec<String> {
         for base in candidates {
             if let Ok(read_dir) = std::fs::read_dir(&base) {
                 for entry in read_dir.flatten() {
-                    if let Ok(ft) = entry.file_type() {
-                        if ft.is_dir() {
-                            let name = entry.file_name().to_string_lossy().to_string();
-                            out.push(name);
-                        }
+                    if let Ok(ft) = entry.file_type()
+                        && ft.is_dir()
+                    {
+                        let name = entry.file_name().to_string_lossy().to_string();
+                        out.push(name);
                     }
                 }
             }

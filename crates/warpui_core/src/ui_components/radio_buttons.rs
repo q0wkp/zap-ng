@@ -1,23 +1,25 @@
-use std::{borrow::Cow, rc::Rc};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::{elements::FormattedTextElement, platform::Cursor, AppContext, EventContext};
+use std::borrow::Cow;
+use std::rc::Rc;
 
+use lazy_static::lazy_static;
 use parking_lot::Mutex;
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::Vector2F;
 
-use crate::{
-    elements::{
-        ChildAnchor, ConstrainedBox, Container, CrossAxisAlignment, Flex, Hoverable,
-        MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Rect,
-        Stack,
-    },
-    scene::{Border, CornerRadius, Radius},
-    Element,
-};
-
 use super::components::{Coords, UiComponent, UiComponentStyles};
-use lazy_static::lazy_static;
+use crate::elements::{
+    ChildAnchor, ConstrainedBox, Container, CrossAxisAlignment, Flex, FormattedTextElement,
+    Hoverable, MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement,
+    ParentOffsetBounds, Rect, Stack,
+};
+use crate::platform::Cursor;
+use crate::scene::{Border, CornerRadius, Radius};
+use crate::{AppContext, Element, EventContext};
 
 const LABEL_LEFT_MARGIN: f32 = 8.;
 const BORDER_WIDTH: f32 = 1.5;

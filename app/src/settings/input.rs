@@ -1,12 +1,19 @@
-use serde::{Deserialize, Serialize};
-/// TODO: move alias_expansion setting into this group.
-use settings::{define_settings_group, RespectUserSyncSetting, SupportedPlatforms, SyncToCloud};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: added a setting for the line count above which a multi-line command asks for confirmation; renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
+
+use serde::{Deserialize, Serialize};
+use settings::Setting as _;
+/// TODO: move alias_expansion setting into this group.
+use settings::{RespectUserSyncSetting, SupportedPlatforms, SyncToCloud, define_settings_group};
 use warpui::{AppContext, SingletonEntity};
 
 use crate::terminal::input::inline_menu::InlineMenuType;
 use crate::terminal::session_settings::SessionSettings;
-use settings::Setting as _;
 
 pub const MAX_TIMES_TO_SHOW_AUTOSUGGESTION_HINT: i8 = 2;
 
@@ -39,6 +46,7 @@ define_settings_group!(InputSettings,
             default: true,
             supported_platforms: SupportedPlatforms::ALL,
             sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+            surface: settings::SettingSurfaces::GUI,
             private: false,
             toml_path: "terminal.input.show_hint_text",
             description: "Whether hint text is shown in the terminal input.",
@@ -48,6 +56,7 @@ define_settings_group!(InputSettings,
             default: false,
             supported_platforms: SupportedPlatforms::ALL,
             sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+            surface: settings::SettingSurfaces::GUI,
             private: false,
             toml_path: "terminal.input.classic_completions_mode",
             description: "Whether classic completions mode is enabled.",
@@ -57,15 +66,37 @@ define_settings_group!(InputSettings,
             default: false,
             supported_platforms: SupportedPlatforms::ALL,
             sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+            surface: settings::SettingSurfaces::GUI,
             private: false,
             toml_path: "terminal.input.completions_open_while_typing",
             description: "Whether the completions menu opens automatically while typing.",
+        },
+        warp_completions_enabled: WarpCompletionsEnabled {
+            type: bool,
+            default: true,
+            supported_platforms: SupportedPlatforms::ALL,
+            sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+            surface: settings::SettingSurfaces::GUI,
+            private: false,
+            toml_path: "terminal.input.warp_completions_enabled",
+            description: "Whether Warp's built-in completions are shown for shell commands.",
+        },
+        native_shell_completions_enabled: NativeShellCompletionsEnabled {
+            type: bool,
+            default: true,
+            supported_platforms: SupportedPlatforms::ALL,
+            sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+            surface: settings::SettingSurfaces::GUI,
+            private: false,
+            toml_path: "terminal.input.native_shell_completions_enabled",
+            description: "Whether your shell's own completions are used for shell commands.",
         },
         error_underlining: ErrorUnderliningEnabled {
             type: bool,
             default: true,
             supported_platforms: SupportedPlatforms::DESKTOP,
             sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+            surface: settings::SettingSurfaces::GUI,
             private: false,
             toml_path: "terminal.input.error_underlining_enabled",
             description: "Whether command errors are underlined in the input.",
@@ -75,6 +106,7 @@ define_settings_group!(InputSettings,
             default: true,
             supported_platforms: SupportedPlatforms::DESKTOP,
             sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+            surface: settings::SettingSurfaces::GUI,
             private: false,
             toml_path: "terminal.input.syntax_highlighting",
             description: "Whether syntax highlighting is enabled in the terminal input.",
@@ -84,6 +116,7 @@ define_settings_group!(InputSettings,
             default: true,
             supported_platforms: SupportedPlatforms::ALL,
             sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+            surface: settings::SettingSurfaces::GUI,
             private: false,
             toml_path: "terminal.input.command_corrections",
             description: "Whether command corrections are suggested for mistyped commands.",
@@ -93,6 +126,7 @@ define_settings_group!(InputSettings,
             default: true,
             supported_platforms: SupportedPlatforms::ALL,
             sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+            surface: settings::SettingSurfaces::GUI,
             private: true,
             storage_key: "WorkflowsBoxOpen",
         },
@@ -101,6 +135,7 @@ define_settings_group!(InputSettings,
             default: 0,
             supported_platforms: SupportedPlatforms::ALL,
             sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+            surface: settings::SettingSurfaces::GUI,
             private: true,
         },
         input_box_type: InputBoxTypeSetting {
@@ -108,6 +143,7 @@ define_settings_group!(InputSettings,
             default: InputBoxType::Classic,
             supported_platforms: SupportedPlatforms::ALL,
             sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+            surface: settings::SettingSurfaces::GUI,
             private: false,
             toml_path: "terminal.input.input_box_type_setting",
             description: "The terminal input style.",
@@ -117,6 +153,7 @@ define_settings_group!(InputSettings,
             default: true,
             supported_platforms: SupportedPlatforms::ALL,
             sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+            surface: settings::SettingSurfaces::GUI,
             private: false,
             toml_path: "terminal.input.at_context_menu_in_terminal_mode",
             description: "Whether the @ context menu is available in terminal mode.",
@@ -126,15 +163,27 @@ define_settings_group!(InputSettings,
             default: true,
             supported_platforms: SupportedPlatforms::ALL,
             sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+            surface: settings::SettingSurfaces::GUI,
             private: false,
             toml_path: "terminal.input.enable_slash_commands_in_terminal",
             description: "Whether slash commands are available in the terminal input.",
+        },
+        enable_ai_command_search_hash_trigger: EnableAiCommandSearchHashTrigger {
+            type: bool,
+            default: true,
+            supported_platforms: SupportedPlatforms::ALL,
+            sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+            surface: settings::SettingSurfaces::GUI,
+            private: false,
+            toml_path: "terminal.input.enable_ai_command_search_hash_trigger",
+            description: "Whether typing '#' at the start of terminal input opens AI Command Search.",
         },
         completions_menu_width: CompletionsMenuWidth {
             type: f32,
             default: 330.,
             supported_platforms: SupportedPlatforms::ALL,
             sync_to_cloud: SyncToCloud::Never,
+            surface: settings::SettingSurfaces::GUI,
             private: true,
         },
         completions_menu_height: CompletionsMenuHeight {
@@ -142,6 +191,7 @@ define_settings_group!(InputSettings,
             default: 185.,
             supported_platforms: SupportedPlatforms::ALL,
             sync_to_cloud: SyncToCloud::Never,
+            surface: settings::SettingSurfaces::GUI,
             private: true,
         },
         show_agent_tips: ShowAgentTips {
@@ -149,6 +199,7 @@ define_settings_group!(InputSettings,
             default: true,
             supported_platforms: SupportedPlatforms::ALL,
             sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+            surface: settings::SettingSurfaces::GUI,
             private: false,
             toml_path: "agents.warp_agent.input.show_agent_tips",
             description: "Whether agent tips are displayed in the input.",
@@ -156,12 +207,13 @@ define_settings_group!(InputSettings,
         // 控制 Agent 视图零状态(zero-state)中的快捷键提示是否展示:
         // 1) zero_state_block 中 "ctrl+shift+enter 开始新对话 / /model 切换模型 / esc 返回终端" 三行;
         // 2) Agent message bar 底部 "? 查看帮助 / / 查看命令 / 打开对话 / 进入代码评审" 四项。
-        // 关闭后,用户可在「设置 → Zap 智能体 → AI 输入」中重新开启。
+        // 关闭后,用户可在「设置 → ZapNG 智能体 → AI 输入」中重新开启。
         show_agent_zero_state_hints: ShowAgentZeroStateHints {
             type: bool,
             default: true,
             supported_platforms: SupportedPlatforms::ALL,
             sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+            surface: settings::SettingSurfaces::GUI,
             private: false,
             toml_path: "agents.warp_agent.input.show_zero_state_hints",
             description: "Whether Agent zero-state shortcut hints and message bar hints are shown.",
@@ -173,6 +225,7 @@ define_settings_group!(InputSettings,
             default: true,
             supported_platforms: SupportedPlatforms::ALL,
             sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+            surface: settings::SettingSurfaces::GUI,
             private: false,
             toml_path: "terminal.input.show_terminal_input_message_bar",
             description: "Whether the terminal input message bar is shown.",
@@ -184,6 +237,7 @@ define_settings_group!(InputSettings,
             default: 50,
             supported_platforms: SupportedPlatforms::ALL,
             sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+            surface: settings::SettingSurfaces::GUI,
             private: false,
             toml_path: "terminal.input.multiline_command_confirmation_threshold",
             description: "Asks for confirmation before running a command with more lines than this in a shell that runs each line as a separate command. 0 turns the confirmation off.",
@@ -194,6 +248,7 @@ define_settings_group!(InputSettings,
             default: HashMap::default(),
             supported_platforms: SupportedPlatforms::ALL,
             sync_to_cloud: SyncToCloud::Never,
+            surface: settings::SettingSurfaces::GUI,
             private: true,
         },
     ]
@@ -224,7 +279,7 @@ impl InputSettings {
         };
 
         // PS1 input is only valid when honor_ps1 is active. If the user has PS1 selected
-        // but the shell has not signalled PS1 support, fall back to Zap input.
+        // but the shell has not signalled PS1 support, fall back to Warp input.
         let is_ps1_enabled = *SessionSettings::as_ref(app).honor_ps1
             && computed_input_type_value == InputBoxType::Classic;
         if is_ps1_enabled {

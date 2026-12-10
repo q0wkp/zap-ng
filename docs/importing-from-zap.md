@@ -1,0 +1,9 @@
+# Importing from Zap
+
+<p align="right">
+    <strong>English</strong> | <a href="./importing-from-zap.zh-CN.md">中文</a>
+</p>
+
+When it starts, ZapNG looks for a Zap install and, when it finds one, asks whether to import it: you can import, be asked again on the next start, or turn the question off. The Import button of the plugin Import from Zap, in Settings > Plugins, asks the same at any time. After an import, ZapNG asks at startup whether to import Zap's settings again once Zap's `settings.toml` was modified after the import: accepting replaces ZapNG's `settings.toml` with Zap's and copies nothing else. That question can be skipped for the change at hand. The plugin has a switch for each of the two questions in Settings > Plugins, and ticking Don't show again in a question turns its switch off. The import copies Zap's settings, files, history and data to ZapNG's directories, moves the settings that belong in `zap-ng.toml` there, gives the values Zap wrote under names of its own the names ZapNG reads, sets the tab the left panel showed to the name ZapNG reads, and copies the secrets saved in the system keychain, those of the SSH manager's servers included. Where Zap had its sync set up, the question also asks what becomes of the gist Zap synced to, since ZapNG names its gist otherwise and does not find it as it is: a copy is made for ZapNG, or the gist is renamed to be ZapNG's (Zap then cannot find it), or the sync is not imported. Zap's own files are not changed or removed: once the import is done, ZapNG shows the shell command that removes Zap's directories, for you to run yourself.
+
+The import replaces what ZapNG already has, so it is meant for a ZapNG that has not been used yet. Once the question is accepted, ZapNG restarts and imports before it opens its files. On macOS, the settings Zap kept in the system preferences are not imported.

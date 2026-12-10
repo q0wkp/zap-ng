@@ -1,29 +1,26 @@
-use itertools::Itertools as _;
-use std::fs::OpenOptions;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: dropped the Windows PowerShell profile paths; renamed the Warp and Zap names to ZapNG.
+
+use std::fs::{OpenOptions, create_dir_all, write};
 use std::io::Write;
-use std::path::PathBuf;
-use std::{
-    fs::{create_dir_all, write},
-    path::Path,
-};
+use std::path::{Path, PathBuf};
+
+use itertools::Itertools as _;
 use strum::IntoEnumIterator;
 use strum_macros::EnumIter;
-
 use version_compare::Version;
+use warp::integration_testing::terminal::util::{
+    ExpectedOutput, current_shell_starter_and_version, default_histfile_directory,
+};
+use warp::integration_testing::view_getters;
+use warp_terminal::shell;
+use warp_terminal::shell::ShellType;
+use warpui_core::{App, WindowId};
 
 use crate::builder::cargo_target_tmpdir;
-use warp::{
-    integration_testing::{
-        terminal::util::{
-            current_shell_starter_and_version, default_histfile_directory, ExpectedOutput,
-        },
-        view_getters,
-    },
-    terminal::shell::ShellType,
-};
-use warpui::{App, WindowId};
-
-use warp::terminal::shell;
 
 pub fn get_input_buffer(
     app: &App,
@@ -131,7 +128,7 @@ pub fn write_rc_files_for_test<P, C>(
     }
 }
 
-/// Writes the same `rc_contents` for all possible shell types supported by Zap.
+/// Writes the same `rc_contents` for all possible shell types supported by Warp.
 pub fn write_all_rc_files_for_test<P, C>(dir: P, rc_contents: C)
 where
     P: AsRef<Path>,

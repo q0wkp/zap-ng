@@ -1,13 +1,19 @@
-use warpui::{elements::MouseStateHandle, Element};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::{
-    appearance::Appearance,
-    cloud_object::{Space, StoredObjectMetadata},
-    drive::{index::DriveIndexAction, DriveObjectType},
-    themes::theme::Fill,
-};
+use cloud_objects::cloud_object::CloudObjectMetadata;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::Fill;
+use warpui::Element;
+use warpui::elements::MouseStateHandle;
 
 use super::{WarpDriveItem, WarpDriveItemId};
+use crate::cloud_object::Space;
+use crate::drive::DriveObjectType;
+use crate::drive::index::DriveIndexAction;
 
 #[derive(Clone)]
 pub struct WarpDriveSpace {
@@ -26,7 +32,7 @@ impl WarpDriveItem for WarpDriveSpace {
         None
     }
 
-    fn metadata(&self) -> Option<&StoredObjectMetadata> {
+    fn metadata(&self) -> Option<&CloudObjectMetadata> {
         None
     }
 

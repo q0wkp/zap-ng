@@ -1,17 +1,20 @@
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! The pane holding the BYOP request inspector. Not persisted: the calls it shows are those it
 //! captured while open.
 
 use warpui::{AppContext, ModelHandle, View, ViewContext, ViewHandle};
 
+use super::view::PaneView;
+use super::{
+    DetachType, PaneConfiguration, PaneContent, PaneGroup, PaneId, ShareableLink,
+    ShareableLinkError,
+};
 use crate::ai::agent_providers::request_inspector::view::{
     RequestInspectorEvent, RequestInspectorView,
 };
 use crate::app_state::LeafContents;
-
-use super::{
-    view::PaneView, DetachType, PaneConfiguration, PaneContent, PaneGroup, PaneId, ShareableLink,
-    ShareableLinkError,
-};
 
 pub struct RequestInspectorPane {
     view: ViewHandle<PaneView<RequestInspectorView>>,

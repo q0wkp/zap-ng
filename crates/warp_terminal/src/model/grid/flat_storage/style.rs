@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Types relating to styling.
 //!
 //! The split between foreground color and other styling is a performance
@@ -10,9 +15,9 @@
 
 use get_size::GetSize;
 
-use crate::model::{ansi, grid::cell};
-
 use super::attribute_map::AttributeMap;
+use crate::model::ansi;
+use crate::model::grid::cell;
 
 /// A map that holds foreground color information.
 pub type FgColorMap = AttributeMap<ansi::Color>;

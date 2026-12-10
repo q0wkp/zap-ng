@@ -1,33 +1,40 @@
-use std::{path::PathBuf, sync::Arc};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use async_trait::async_trait;
 use pathfinder_color::ColorU;
 use serde::Serialize;
 use strum_macros::EnumIter;
-use warp_core::ui::{
-    color::hex_color::HexColorError as UiHexColorError,
-    theme::{AnsiColors, WarpTheme},
-};
-
-use async_trait::async_trait;
 use thiserror::Error;
-use warpui::{fonts::FontInfo, keymap::Keystroke, DisplayIdx};
+use warp_core::interval_timer::IntervalTimer;
+use warp_core::ui::color::hex_color::HexColorError as UiHexColorError;
+use warp_core::ui::theme::{AnsiColors, WarpTheme};
+use warpui::DisplayIdx;
+use warpui::fonts::FontInfo;
+use warpui::keymap::Keystroke;
 
-use crate::{
-    interval_timer::IntervalTimer,
-    root_view::QuakeModePinPosition,
-    settings::ExtraMetaKeys,
-    terminal::session_settings::{StartupShell, WorkingDirectoryConfig},
-    themes::theme_creator::pick_accent_color_from_options,
-};
+use super::alacritty_parser::AlacrittyConfig;
+#[cfg(target_os = "macos")]
+use super::iterm_parser::ITermProfile;
+use super::model::TerminalType;
+use crate::root_view::QuakeModePinPosition;
+use crate::settings::ExtraMetaKeys;
+use crate::terminal::session_settings::{StartupShell, WorkingDirectoryConfig};
+use crate::themes::theme_creator::pick_accent_color_from_options;
 #[cfg(feature = "local_fs")]
 use crate::{themes::theme_creator_body::ThemeCreatorBody, user_config};
 
-use super::{alacritty_parser::AlacrittyConfig, model::TerminalType};
-
-#[cfg(target_os = "macos")]
-use super::iterm_parser::ITermProfile;
-
 #[derive(Debug)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "Keep the existing by-value variant types."
+)]
 pub enum ThemeType {
     LightAndDark { light: WarpTheme, dark: WarpTheme },
     Single(WarpTheme),
@@ -43,7 +50,7 @@ pub enum ThemeError {
 
 #[derive(Clone, Error, Debug)]
 pub enum HotkeyError {
-    #[error("A hotkey window opens in a way Zap does not support")]
+    #[error("A hotkey window opens in a way ZapNG does not support")]
     UnsupportedWindowType,
     #[error("There are multiple hotkeys configured")]
     MultipleHotkeys,
@@ -213,10 +220,9 @@ impl Config {
                         |_| dark.clone(),
                     );
 
-                    if let (Some(light), Some(dark)) = (light_written, dark_written) {
-                        Some(ThemeType::LightAndDark { light, dark })
-                    } else {
-                        None
+                    match (light_written, dark_written) {
+                        (Some(light), Some(dark)) => Some(ThemeType::LightAndDark { light, dark }),
+                        _ => None,
                     }
                 }
                 ThemeType::Single(normal) => {
@@ -395,7 +401,7 @@ pub trait ParseableConfig: PartialEq + Sized + Send {
     /// Reads the file at the given path into the struct implementing ParseableConfig.
     async fn from_file(path: PathBuf) -> Result<Vec<Self>, ConfigError>;
 
-    /// Creates a Zap-readable `Config`. Sets corresponding errors if values have
+    /// Creates a Warp-readable `Config`. Sets corresponding errors if values have
     /// not been configured from the default.
     fn parse(self, fonts: &[FontInfo]) -> Config;
 

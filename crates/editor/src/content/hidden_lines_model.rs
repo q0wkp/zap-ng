@@ -1,16 +1,21 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
 use std::ops::Range;
 
 use rangemap::RangeSet;
 use string_offset::CharOffset;
-use warpui::{AppContext, Entity, ModelContext, ModelHandle};
-
-use crate::content::edit::EditDelta;
-use crate::content::selection_model::BufferSelectionModel;
-use crate::content::version::BufferVersion;
-use crate::content::{buffer::Buffer, text::LineCount};
+use warpui_core::{AppContext, Entity, ModelContext, ModelHandle};
 
 use super::anchor::{Anchor, AnchorSide};
+use crate::content::buffer::Buffer;
+use crate::content::edit::EditDelta;
+use crate::content::selection_model::BufferSelectionModel;
+use crate::content::text::LineCount;
+use crate::content::version::BufferVersion;
 
 /// A model that tracks hidden line ranges independently of the buffer content.
 /// This allows multiple editors to have different hidden line states for the same buffer.

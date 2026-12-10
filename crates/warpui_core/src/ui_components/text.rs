@@ -1,12 +1,17 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::borrow::Cow;
 
-use crate::elements::{Highlight, HighlightedRange, DEFAULT_UI_LINE_HEIGHT_RATIO};
-use crate::{
-    elements::{Container, Element, Text},
-    fonts::Properties,
-    ui_components::components::{UiComponent, UiComponentStyles},
-};
 use itertools::Itertools;
+
+use crate::elements::{
+    Container, DEFAULT_UI_LINE_HEIGHT_RATIO, Element, Highlight, HighlightedRange, Text,
+};
+use crate::fonts::Properties;
+use crate::ui_components::components::{UiComponent, UiComponentStyles};
 
 #[derive(Debug, Clone, Default)]
 pub struct WrappableText {

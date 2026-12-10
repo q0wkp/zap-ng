@@ -1,35 +1,38 @@
-use crate::appearance::Appearance;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use pathfinder_color::ColorU;
+use serde::Serialize;
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::Fill;
+use warp_core::ui::theme::color::internal_colors;
+use warpui::accessibility::{AccessibilityContent, WarpA11yRole};
+use warpui::elements::{
+    Align, Border, ChildAnchor, Clipped, ConstrainedBox, Container, CornerRadius,
+    CrossAxisAlignment, DropShadow, Element, Flex, Hoverable, MouseStateHandle, OffsetPositioning,
+    ParentAnchor, ParentElement as _, ParentOffsetBounds, Radius, SavePosition, Shrinkable, Stack,
+    Text,
+};
+use warpui::geometry::vector::vec2f;
+use warpui::keymap::EditableBinding;
+use warpui::presenter::ChildView;
+use warpui::ui_components::components::UiComponent;
+use warpui::{
+    AppContext, Entity, FocusContext, ModelHandle, SingletonEntity, TypedActionView, View,
+    ViewContext, ViewHandle,
+};
+
 use crate::editor::{
     EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions,
     TextOptions,
 };
-use crate::send_telemetry_from_ctx;
 use crate::server::telemetry::{FindOption, TelemetryEvent};
 use crate::settings::InputModeSettings;
-use crate::ui_components::{blended_colors, icons::Icon};
-use serde::Serialize;
-
-use crate::themes::theme::Fill;
-use pathfinder_color::ColorU;
-use warpui::elements::{ChildAnchor, OffsetPositioning, Radius, SavePosition, Shrinkable};
-use warpui::keymap::EditableBinding;
-use warpui::ui_components::components::UiComponent;
-pub use warpui::{
-    accessibility::{AccessibilityContent, WarpA11yRole},
-    elements::{ParentElement as _, Stack},
-    geometry::vector::vec2f,
-    AppContext,
-};
-use warpui::{
-    elements::{
-        Align, Border, Clipped, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
-        DropShadow, Element, Flex, Hoverable, MouseStateHandle, ParentAnchor, ParentOffsetBounds,
-        Text,
-    },
-    Entity, SingletonEntity, TypedActionView, View,
-};
-use warpui::{presenter::ChildView, ViewContext, ViewHandle};
-use warpui::{FocusContext, ModelHandle};
 
 pub const FIND_BAR_WIDTH: f32 = 500.;
 const ICON_PADDING: f32 = 4.;
@@ -40,15 +43,9 @@ const FIND_EDITOR_PADDING: f32 = 6.;
 pub const FIND_EDITOR_BORDER_RADIUS: f32 = 6.;
 pub(crate) const FIND_EDITOR_BORDER_WIDTH: f32 = 1.;
 
-
 pub const REGEX_TOGGLE_LABEL: &str = ". *";
-pub const REGEX_TOGGLE_TOOLTIP: &str = "Regex toggle";
 
 pub const CASE_SENSITIVE_LABEL: &str = "Aa";
-pub const CASE_SENSITIVE_TOOLTIP: &str = "Case sensitive search";
-
-pub const FIND_WITHIN_BLOCK_TOOLTIP: &str = "Find in selected block";
-pub const FIND_PLACEHOLDER_TEXT: &str = "Find";
 
 // Moving FindEvent, FindModel implementations away from terminal/.
 pub enum FindEvent {
@@ -68,6 +65,12 @@ pub trait FindModel {
             FindDirection::Up => FindDirection::Down,
             FindDirection::Down => FindDirection::Up,
         }
+    }
+
+    /// Returns true if a find operation is currently in progress (scanning).
+    /// Default implementation returns false for synchronous find implementations.
+    fn is_scanning(&self) -> bool {
+        false
     }
 }
 
@@ -164,7 +167,7 @@ impl<T: FindModel + Entity<Event = FindEvent> + 'static> Find<T> {
                 },
                 ctx,
             );
-            editor.set_placeholder_text(FIND_PLACEHOLDER_TEXT, ctx);
+            editor.set_placeholder_text(crate::t!("find-placeholder"), ctx);
             editor
         });
 
@@ -251,17 +254,18 @@ impl<T: FindModel + Entity<Event = FindEvent> + 'static> Find<T> {
     /// as `focus_next_match` may have multiple entrypoints (that are not Action).
     pub fn emit_result_a11y_content(&mut self, ctx: &mut ViewContext<Self>) {
         let content = if let Some(match_index) = self.model.as_ref(ctx).focused_match_index() {
+            let index: usize = match_index + 1;
+            let count: usize = self.model.as_ref(ctx).match_count();
             AccessibilityContent::new(
-                format!(
-                    "Result {} of {}.",
-                    match_index + 1,
-                    self.model.as_ref(ctx).match_count()
-                ),
-                "Use enter and shift-enter to navigate between matches. Escape to quit.",
+                crate::t!("find-a11y-result-position", index = index, count = count),
+                crate::t!("find-a11y-result-help"),
                 WarpA11yRole::UserAction,
             )
         } else {
-            AccessibilityContent::new_without_help("No results.", WarpA11yRole::UserAction)
+            AccessibilityContent::new_without_help(
+                crate::t!("find-a11y-no-results"),
+                WarpA11yRole::UserAction,
+            )
         };
         ctx.emit_a11y_content(content);
     }
@@ -317,19 +321,45 @@ impl<T: FindModel + Entity<Event = FindEvent> + 'static> Find<T> {
     }
 
     fn render_match_index(&self, appearance: &Appearance, app: &AppContext) -> Box<dyn Element> {
-        // If there is some match index, we add 1 to it since the UI is 1-indexed
-        // (i.e. first match starts at index 1 out of the total number of matches).
-        let index = match self.model.as_ref(app).focused_match_index() {
-            None => 0,
-            Some(idx) => idx + 1,
-        };
-        let label = format!("{}/{}", index, self.model.as_ref(app).match_count());
-        Text::new_inline(label, appearance.ui_font_family(), appearance.ui_font_body())
-            .with_color(blended_colors::text_sub(
+        let model = self.model.as_ref(app);
+
+        // Show scanning indicator if async find is in progress.
+        if model.is_scanning() {
+            let match_count = model.match_count();
+            let label = if match_count > 0 {
+                format!("{}+ ...", match_count)
+            } else {
+                crate::t!("find-scanning")
+            };
+            return Text::new_inline(
+                label,
+                appearance.ui_font_family(),
+                appearance.ui_font_body(),
+            )
+            .with_color(internal_colors::text_sub(
                 appearance.theme(),
                 appearance.theme().surface_1(),
             ))
-            .finish()
+            .finish();
+        }
+
+        // If there is some match index, we add 1 to it since the UI is 1-indexed
+        // (i.e. first match starts at index 1 out of the total number of matches).
+        let index = match model.focused_match_index() {
+            None => 0,
+            Some(idx) => idx + 1,
+        };
+        let label = format!("{}/{}", index, model.match_count());
+        Text::new_inline(
+            label,
+            appearance.ui_font_family(),
+            appearance.ui_font_body(),
+        )
+        .with_color(internal_colors::text_sub(
+            appearance.theme(),
+            appearance.theme().surface_1(),
+        ))
+        .finish()
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -498,8 +528,8 @@ impl<T: FindModel + Entity<Event = FindEvent> + 'static> View for Find<T> {
 
     fn accessibility_contents(&self, _: &AppContext) -> Option<AccessibilityContent> {
         Some(AccessibilityContent::new(
-            "Type searched phrase.",
-            "Press escape to quit, use enter and shift-enter to navigate between matches",
+            crate::t!("find-a11y-type-phrase"),
+            crate::t!("find-a11y-type-phrase-help"),
             WarpA11yRole::TextareaRole,
         ))
     }
@@ -530,7 +560,7 @@ impl<T: FindModel + Entity<Event = FindEvent> + 'static> View for Find<T> {
             self.button_mouse_states.toggle_regex_search.clone(),
             FindAction::ToggleRegexSearch,
             editor_height,
-            Some(REGEX_TOGGLE_TOOLTIP),
+            Some(&crate::t!("find-regex-toggle-tooltip")),
             ICON_PADDING,
         );
         let case_sensitive_icon = Container::new(
@@ -542,7 +572,7 @@ impl<T: FindModel + Entity<Event = FindEvent> + 'static> View for Find<T> {
                     self.button_mouse_states.toggle_case_sensitivity.clone(),
                     FindAction::ToggleCaseSensitivity,
                     editor_height,
-                    Some(CASE_SENSITIVE_TOOLTIP),
+                    Some(&crate::t!("find-case-sensitive-tooltip")),
                     ICON_PADDING,
                 ),
                 "case_sensitive_button",
@@ -559,7 +589,7 @@ impl<T: FindModel + Entity<Event = FindEvent> + 'static> View for Find<T> {
                     self.button_mouse_states.toggle_find_in_block.clone(),
                     FindAction::ToggleFindInBlock,
                     editor_height,
-                    Some(FIND_WITHIN_BLOCK_TOOLTIP),
+                    Some(&crate::t!("find-within-block-tooltip")),
                     0.,
                 ),
                 "find_in_block_button",

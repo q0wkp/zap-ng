@@ -1,23 +1,26 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 /// Common functionality used across different AI Assistant components.
-use markdown_parser::{parse_markdown, CodeBlockText, FormattedText, FormattedTextLine};
+use markdown_parser::{CodeBlockText, FormattedText, FormattedTextLine, parse_markdown};
 use pathfinder_color::ColorU;
-use warpui::{
-    elements::{
-        ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, HighlightedHyperlink,
-        Icon, MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, Text,
-    },
-    platform::Cursor,
-    ui_components::{
-        button::ButtonVariant,
-        components::{Coords, UiComponent, UiComponentStyles},
-    },
-    AppContext, Element, ModelHandle,
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
+use warpui::elements::{
+    ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, HighlightedHyperlink, Icon,
+    MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, Text,
 };
+use warpui::platform::Cursor;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element, ModelHandle};
 
-use crate::{appearance::Appearance, ui_components::blended_colors};
-
-use super::{panel::AIAssistantAction, requests::Requests, transcript::CodeBlockMouseStateHandles};
-
+use super::panel::AIAssistantAction;
+use super::requests::Requests;
+use super::transcript::CodeBlockMouseStateHandles;
 
 const SQUARE_ALERT_SVG_PATH: &str = "bundled/svg/alert-square.svg";
 const TRIANGLE_ALERT_SVG_PATH: &str = "bundled/svg/alert-triangle.svg";
@@ -314,7 +317,7 @@ pub fn render_request_limit_info(
     appearance: &Appearance,
 ) -> Box<dyn Element> {
     let text_color: ColorU =
-        blended_colors::text_sub(appearance.theme(), appearance.theme().background());
+        internal_colors::text_sub(appearance.theme(), appearance.theme().background());
 
     let num_requests_used = request_model.as_ref(app).num_requests_used();
     let num_requests_remaining = request_model.as_ref(app).num_remaining_reqs();
@@ -328,7 +331,11 @@ pub fn render_request_limit_info(
         .with_cross_axis_alignment(CrossAxisAlignment::Center)
         .with_child(
             Text::new_inline(
-                format!("Credits used: {num_requests_used} / {request_limit}.",),
+                crate::t!(
+                    "ai-assistant-credits-used",
+                    used = num_requests_used,
+                    limit = request_limit
+                ),
                 appearance.ui_font_family(),
                 appearance.ui_font_footnote(),
             )
@@ -369,7 +376,7 @@ pub fn render_request_limit_info(
         row.add_child(
             Container::new(
                 Text::new_inline(
-                    format!("{next_refresh_time} until refresh."),
+                    crate::t!("ai-assistant-until-refresh", time = next_refresh_time),
                     appearance.ui_font_family(),
                     appearance.ui_font_footnote(),
                 )

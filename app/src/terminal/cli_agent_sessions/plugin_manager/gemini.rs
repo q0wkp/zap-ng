@@ -1,18 +1,23 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
-use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
+use std::{fs, io};
 
 use async_trait::async_trait;
 use serde_json::Value;
+use warp_terminal::shell::ShellType;
 
 use super::{
-    compare_versions, run_cli_command_logged, CliAgentPluginManager, PluginInstallError,
-    PluginInstructionStep, PluginInstructions,
+    CliAgentPluginManager, PluginInstallError, PluginInstructionStep, PluginInstructions,
+    compare_versions, run_cli_command_logged,
 };
 use crate::terminal::model::session::LocalCommandExecutor;
-use crate::terminal::shell::ShellType;
 
 const EXTENSION_REPO: &str = "https://github.com/warpdotdev/gemini-cli-warp";
 const EXTENSION_NAME: &str = "gemini-warp";
@@ -99,7 +104,7 @@ impl CliAgentPluginManager for GeminiPluginManager {
         if still_outdated {
             log.push_str("Post-update version check: plugin is still outdated\n");
             return Err(PluginInstallError {
-                message: "Plugin update did not take effect".to_owned(),
+                message: crate::t!("terminal-plugin-update-no-effect"),
                 log,
             });
         }
@@ -107,11 +112,15 @@ impl CliAgentPluginManager for GeminiPluginManager {
     }
 
     fn install_success_message(&self) -> &'static str {
-        "Zap plugin installed. Please restart Gemini CLI to activate."
+        static MESSAGE: std::sync::LazyLock<&'static str> =
+            std::sync::LazyLock::new(|| crate::t_static!("terminal-plugin-gemini-installed"));
+        *MESSAGE
     }
 
     fn update_success_message(&self) -> &'static str {
-        "Zap plugin updated. Please restart Gemini CLI to activate."
+        static MESSAGE: std::sync::LazyLock<&'static str> =
+            std::sync::LazyLock::new(|| crate::t_static!("terminal-plugin-gemini-updated"));
+        *MESSAGE
     }
 
     fn install_instructions(&self) -> &'static PluginInstructions {
@@ -128,8 +137,7 @@ static INSTALL_INSTRUCTIONS: LazyLock<PluginInstructions> = LazyLock::new(|| Plu
     subtitle: crate::t_static!("cli-agent-plugin-gemini-run-command-restart"),
     steps: vec![PluginInstructionStep {
         description: crate::t_static!("cli-agent-plugin-install-warp-extension-step"),
-        command:
-            "gemini extensions install https://github.com/warpdotdev/gemini-cli-warp --consent",
+        command: "gemini extensions install https://github.com/warpdotdev/gemini-cli-warp --consent",
         executable: true,
         link: None,
     }],
@@ -160,7 +168,7 @@ fn check_installed(extensions_dir: &Path) -> bool {
     serde_json::from_str::<Value>(&contents).is_ok()
 }
 
-/// Reads the installed version string for the Zap extension, if present.
+/// Reads the installed version string for the Warp extension, if present.
 fn installed_version(extensions_dir: &Path) -> Option<String> {
     let manifest_path = extensions_dir
         .join(EXTENSION_NAME)

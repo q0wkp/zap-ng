@@ -1,22 +1,19 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use float_cmp::assert_approx_eq;
+use warp_terminal::event_listener::ChannelEventListener;
+use warp_terminal::model::ansi::{self, Handler as _, PreexecValue};
 use warpui::App;
 
-use crate::{
-    ai::blocklist::agent_view::AgentViewState,
-    terminal::{
-        event_listener::ChannelEventListener,
-        model::{
-            ansi::{self, Handler as _, PreexecValue},
-            blocks::{
-                insert_block,
-                tests::{command_finished_and_precmd, input_string, new_bootstrapped_block_list},
-            },
-            test_utils,
-        },
-    },
-};
-
 use super::*;
+use crate::terminal::model::blocks::insert_block;
+use crate::terminal::model::blocks::tests::{
+    command_finished_and_precmd, input_string, new_bootstrapped_block_list,
+};
+use crate::terminal::model::test_utils;
 
 #[test]
 pub fn test_selection_range_cleared_when_block_finishes() {
@@ -696,9 +693,11 @@ fn test_selection_is_removed_if_contained_within_active_truncated_block() {
         blocks.linefeed();
     }
 
-    assert!(blocks
-        .renderable_selection(&semantic_selection, false)
-        .is_none());
+    assert!(
+        blocks
+            .renderable_selection(&semantic_selection, false)
+            .is_none()
+    );
 }
 
 #[test]
@@ -820,7 +819,8 @@ fn test_smart_selection_in_multiple_blocks() {
 
             let first_command_grid_offset = first_block.command_grid_offset();
             let first_output_grid_offset = first_block.output_grid_offset();
-            let first_block_height = first_block.height(&AgentViewState::Inactive);
+            let first_block_height =
+                first_block.height(&crate::terminal::model::block::TranscriptScope::Terminal);
             let second_command_grid_offset =
                 first_block_height + second_block.command_grid_offset();
             let second_output_grid_offset = first_block_height + second_block.output_grid_offset();
@@ -995,14 +995,21 @@ pub fn test_selection_to_string() {
             assert_eq!(second_block.prompt_and_command_number_of_rows(), 3);
             assert_eq!(second_block.output_grid().len(), 3);
 
-            assert_lines_approx_eq!(first_block.height(&AgentViewState::Inactive), 8.5);
-            assert_lines_approx_eq!(second_block.height(&AgentViewState::Inactive), 8.5);
+            assert_lines_approx_eq!(
+                first_block.height(&crate::terminal::model::block::TranscriptScope::Terminal),
+                8.5
+            );
+            assert_lines_approx_eq!(
+                second_block.height(&crate::terminal::model::block::TranscriptScope::Terminal),
+                8.5
+            );
             let semantic_selection = SemanticSelection::mock(false, "");
 
             // Save some positions for later use.
             let first_command_grid_offset = first_block.command_grid_offset();
             let first_output_grid_offset = first_block.output_grid_offset();
-            let first_block_height = first_block.height(&AgentViewState::Inactive);
+            let first_block_height =
+                first_block.height(&crate::terminal::model::block::TranscriptScope::Terminal);
             let second_command_grid_offset =
                 first_block_height + second_block.command_grid_offset();
             let second_output_grid_offset = first_block_height + second_block.output_grid_offset();
@@ -1510,7 +1517,8 @@ pub fn test_rect_selection_multi_block() {
 
             // Save some positions for later use.
             let first_command_grid_offset = first_block.command_grid_offset();
-            let first_block_height = first_block.height(&AgentViewState::Inactive);
+            let first_block_height =
+                first_block.height(&crate::terminal::model::block::TranscriptScope::Terminal);
             let second_output_grid_offset = first_block_height + second_block.output_grid_offset();
 
             // Start a selection at the start of the line in the first command grid.

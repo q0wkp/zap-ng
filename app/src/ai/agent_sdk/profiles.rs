@@ -1,13 +1,20 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use cloud_objects::ids::SyncId;
 use comfy_table::Cell;
 use serde::Serialize;
-use warp_cli::{agent::AgentProfileCommand, GlobalOptions};
+use warp_cli::GlobalOptions;
+use warp_cli::agent::AgentProfileCommand;
 use warpui::{AppContext, ModelContext, SingletonEntity};
 
 use crate::ai::agent_sdk::output::{self, TableFormat};
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::cloud_object::model::generic_string_model::StringModel;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::server::ids::SyncId;
+use crate::cloud_object::model::persistence::CloudModel;
 
 /// Handle Agent Profile-related CLI commands.
 pub fn run(
@@ -30,7 +37,7 @@ struct ProfilesCommandRunner;
 impl ProfilesCommandRunner {
     fn list(&self, global_options: GlobalOptions, ctx: &mut ModelContext<Self>) {
         // Ensure locally persisted profiles have completed their initial load.
-        let initial_sync = ObjectStoreModel::as_ref(ctx).initial_load_complete();
+        let initial_sync = CloudModel::as_ref(ctx).initial_load_complete();
 
         ctx.spawn(initial_sync, move |_, _, ctx| {
             let profiles_model = AIExecutionProfilesModel::as_ref(ctx);
@@ -39,7 +46,7 @@ impl ProfilesCommandRunner {
 
             let profiles: Vec<_> = profile_ids
                 .iter()
-                .flat_map(|id| profiles_model.get_profile_by_id(*id, ctx))
+                .flat_map(|id| profiles_model.get_profile_by_id(id, ctx))
                 .map(|profile| {
                     let name = profile.data().display_name().to_string();
                     let id = match profile.sync_id() {

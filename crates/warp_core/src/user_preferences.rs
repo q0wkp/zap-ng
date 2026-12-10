@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: dropped the Windows-only code; renamed the Warp and Zap names to ZapNG.
+
 //! Extension trait for accessing the private user preferences backend.
 //!
 //! Public settings are accessed exclusively through the settings macros
@@ -7,10 +12,10 @@
 use std::ops::Deref;
 
 use settings::PrivatePreferences;
-use warpui::SingletonEntity;
+use warpui_core::SingletonEntity;
 use warpui_extras::user_preferences::UserPreferences;
 
-/// An extension trait on [`warpui::AppContext`] for accessing private user
+/// An extension trait on [`warpui_core::AppContext`] for accessing private user
 /// preferences.
 ///
 /// Private settings are always stored in the platform-native store (e.g.
@@ -24,7 +29,7 @@ pub trait GetUserPreferences {
     fn private_user_preferences(&self) -> &dyn UserPreferences;
 }
 
-impl GetUserPreferences for warpui::AppContext {
+impl GetUserPreferences for warpui_core::AppContext {
     fn private_user_preferences(&self) -> &dyn UserPreferences {
         <PrivatePreferences as SingletonEntity>::as_ref(self).deref()
     }

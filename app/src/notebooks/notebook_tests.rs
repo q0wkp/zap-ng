@@ -1,59 +1,59 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::sync::Arc;
 
 use chrono::{Duration, Utc};
+use cloud_object_models::{CloudNotebook, CloudNotebookModel, UserProfileWithUID, Workflow};
+use cloud_objects::cloud_object::{CloudObjectMetadata, CloudObjectPermissions, Owner};
+use cloud_objects::ids::{ClientId, ServerId, SyncId};
 use futures_util::future::BoxFuture;
 use warp_core::ui::appearance::Appearance;
 use warp_editor::editor::EditorView;
+use warpui::platform::WindowStyle;
+use warpui::presenter::ChildView;
 use warpui::{
-    platform::WindowStyle, presenter::ChildView, r#async::Timer, AddSingletonModel, App,
-    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewHandle, WindowId,
+    AddSingletonModel, App, AppContext, Element, Entity, SingletonEntity, TypedActionView, View,
+    ViewHandle, WindowId,
 };
 
-use crate::{
-    auth::{AuthManager, AuthStateProvider, UserUid, TEST_USER_EMAIL, TEST_USER_UID},
-    cloud_object::{
-        model::{
-            actions::ObjectActions,
-            persistence::ObjectStoreModel,
-            view::{Editor, EditorState, ObjectStoreViewModel},
-        },
-        update_manager::UpdateManager,
-        Owner, StoredObjectMetadata, StoredObjectPermissions,
-    },
-    drive::ZapDriveObjectSettings,
-    editor::{DisplayPoint, EditorAction, SelectAction},
-    network::NetworkStatus,
-    notebooks::{
-        active_notebook_data::Mode,
-        editor::{
-            keys::NotebookKeybindings, notebook_command::NotebookCommand, view::EditorViewAction,
-        },
-        notebook::FocusedComponent,
-        NotebookLocation, NotebookObject, NotebookObjectModel,
-    },
-    pane_group::PaneEvent,
-    search::files::model::FileSearchModel,
-    server::ids::{ClientId, ServerId, SyncId},
-    settings_view::keybindings::KeybindingChangedNotifier,
-    terminal::keys::TerminalKeybindings,
-    test_util::settings::initialize_settings_for_tests,
-    workflows::{workflow::Workflow, WorkflowSource, WorkflowType},
-    workspace::ActiveSession,
-    workspaces::{
-        user_profiles::{UserProfileWithUID, UserProfiles},
-        user_workspaces::UserWorkspaces,
-    },
-    GlobalResourceHandles, GlobalResourceHandlesProvider, PrivacySettings,
-};
-
-use super::{NotebookEvent, NotebookView, SAVE_PERIOD};
+use super::{NotebookEvent, NotebookView};
+use crate::auth::user_uid::UserUid;
+use crate::auth::{AuthManager, AuthStateProvider, TEST_USER_EMAIL, TEST_USER_UID};
+use crate::cloud_object::model::actions::ObjectActions;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::cloud_object::model::view::{CloudViewModel, Editor, EditorState};
+use crate::drive::OpenWarpDriveObjectSettings;
+use crate::editor::{DisplayPoint, EditorAction, SelectAction};
+use crate::network::NetworkStatus;
+use crate::notebooks::NotebookLocation;
+use crate::notebooks::active_notebook_data::Mode;
+use crate::notebooks::editor::keys::NotebookKeybindings;
+use crate::notebooks::editor::notebook_command::NotebookCommand;
+use crate::notebooks::editor::view::EditorViewAction;
+use crate::notebooks::notebook::FocusedComponent;
+use crate::pane_group::PaneEvent;
+use crate::search::files::model::FileSearchModel;
+use crate::server::cloud_objects::update_manager::UpdateManager;
+use crate::settings_view::keybindings::KeybindingChangedNotifier;
+use crate::terminal::keys::TerminalKeybindings;
+use crate::test_util::assert_eventually;
+use crate::test_util::settings::initialize_settings_for_tests;
+use crate::workflows::{WorkflowSource, WorkflowType};
+use crate::workspace::ActiveSession;
+use crate::workspaces::user_profiles::UserProfiles;
+use crate::workspaces::user_workspaces::UserWorkspaces;
+use crate::{GlobalResourceHandles, GlobalResourceHandlesProvider, PrivacySettings};
 
 fn initialize_app(app: &mut App) {
     initialize_settings_for_tests(app);
 
     let global_resources = GlobalResourceHandles::mock(app);
     app.add_singleton_model(|_| GlobalResourceHandlesProvider::new(global_resources));
-    app.add_singleton_model(ObjectStoreModel::mock);
+    app.add_singleton_model(CloudModel::mock);
     app.add_singleton_model(|_| NetworkStatus::new());
     app.add_singleton_model(|_| Appearance::mock());
     app.add_singleton_model(|_| KeybindingChangedNotifier::new());
@@ -66,7 +66,7 @@ fn initialize_app(app: &mut App) {
     app.add_singleton_model(PrivacySettings::mock);
     app.add_singleton_model(UserWorkspaces::default_mock);
     app.add_singleton_model(UpdateManager::mock);
-    app.add_singleton_model(ObjectStoreViewModel::mock);
+    app.add_singleton_model(CloudViewModel::mock);
     app.add_singleton_model(|_| UserProfiles::new(vec![]));
     app.add_singleton_model(|_| ActiveSession::default());
     app.add_singleton_model(|_| ObjectActions::new(Vec::new()));
@@ -121,66 +121,61 @@ fn create_notebook(app: &mut App) -> (WindowId, ViewHandle<NotebookView>, ViewHa
 fn open_notebook(
     app: &mut App,
     handle: &ViewHandle<NotebookView>,
-    notebook: NotebookObject,
+    notebook: CloudNotebook,
 ) -> BoxFuture<'static, ()> {
     let load_future = handle.update(app, |view, ctx| {
-        view.load(notebook, &ZapDriveObjectSettings::default(), ctx)
+        view.load(notebook, &OpenWarpDriveObjectSettings::default(), ctx)
     });
     app.update(|ctx| ctx.await_spawned_future(load_future.future_id()))
 }
 
-fn cloud_notebook(title: impl Into<String>, data: impl Into<String>) -> NotebookObject {
+fn cloud_notebook(title: impl Into<String>, data: impl Into<String>) -> CloudNotebook {
     local_notebook_with_id(SyncId::ClientId(ClientId::new()), title, data)
 }
 
 fn local_notebook_with_id(
-    id: crate::server::ids::SyncId,
+    id: cloud_objects::ids::SyncId,
     title: impl Into<String>,
     data: impl Into<String>,
-) -> NotebookObject {
-    NotebookObject::new(
+) -> CloudNotebook {
+    CloudNotebook::new(
         id,
-        NotebookObjectModel {
+        CloudNotebookModel {
             title: title.into(),
             data: data.into(),
             ai_document_id: None,
             conversation_id: None,
         },
-        StoredObjectMetadata::mock(),
-        StoredObjectPermissions::mock_personal(),
+        CloudObjectMetadata::mock(),
+        CloudObjectPermissions::mock_personal(),
     )
 }
 
-fn mock_stored_notebook(title: impl Into<String>, data: impl Into<String>) -> NotebookObject {
+fn mock_stored_notebook(title: impl Into<String>, data: impl Into<String>) -> CloudNotebook {
     local_notebook_with_id(ServerId::from(123).into(), title, data)
 }
 
-/// Seed changed objects directly into [`ObjectStoreModel`] so tests can simulate local restore.
-async fn initial_load(app: &mut App, updated_notebooks: impl Into<Vec<NotebookObject>>) {
-    ObjectStoreModel::handle(app).update(app, |model, _| {
+/// Seed changed objects directly into [`CloudModel`] so tests can simulate local restore.
+async fn initial_load(app: &mut App, updated_notebooks: impl Into<Vec<CloudNotebook>>) {
+    CloudModel::handle(app).update(app, |model, _| {
         for notebook in updated_notebooks.into() {
             model.add_object(notebook.id, notebook);
         }
     });
     let load_complete = app.read(|ctx| {
-        crate::cloud_object::model::persistence::ObjectStoreModel::as_ref(ctx)
-            .initial_load_complete()
+        crate::cloud_object::model::persistence::CloudModel::as_ref(ctx).initial_load_complete()
     });
     load_complete.await
 }
 
 /// Wait for all edits to be saved.
 async fn ensure_saved(app: &mut App, notebook_view: &ViewHandle<NotebookView>) {
-    loop {
-        let has_edits = notebook_view.read(app, |notebook, _| {
+    assert_eventually!(
+        4000 => !notebook_view.read(app, |notebook, _| {
             notebook.content_is_dirty || notebook.title_is_dirty
-        });
-        if has_edits {
-            Timer::after(SAVE_PERIOD).await;
-        } else {
-            break;
-        }
-    }
+        }),
+        "timed out after ~20s waiting for notebook edits to save"
+    );
 
     // Ensure that any updates from the debounced save were processed.
     app.update(|_| ());
@@ -189,6 +184,7 @@ async fn ensure_saved(app: &mut App, notebook_view: &ViewHandle<NotebookView>) {
 /// Test that command-block execution events are correctly translated into workflows.
 #[test]
 fn test_command_block_dispatches_event() {
+    crate::i18n::init(Some("en"));
     App::test((), |mut app| async move {
         initialize_app(&mut app);
         initial_load(&mut app, []).await;
@@ -207,6 +203,19 @@ echo hello
             ),
         )
         .await;
+
+        notebook
+            .read(&app, |notebook, ctx| {
+                notebook
+                    .input
+                    .as_ref(ctx)
+                    .model()
+                    .as_ref(ctx)
+                    .render_state()
+                    .as_ref(ctx)
+                    .layout_complete()
+            })
+            .await;
 
         // First, make sure the editor is focused.
         notebook.update(&mut app, |notebook, ctx| {
@@ -359,7 +368,7 @@ fn test_eager_baton_grab_same_current_editor() {
         cloud_notebook.metadata.current_editor_uid = Some(TEST_USER_UID.to_string().clone());
 
         // Add the notebook to object store
-        ObjectStoreModel::handle(&app).update(&mut app, |model, _| {
+        CloudModel::handle(&app).update(&mut app, |model, _| {
             model.add_object(cloud_notebook.id, cloud_notebook.clone())
         });
 
@@ -405,7 +414,7 @@ fn test_not_eager_baton_grab_different_editor() {
         cloud_notebook.metadata.current_editor_uid = Some(uid.clone());
         UserProfiles::handle(&app).update(&mut app, |user_profiles, _| {
             user_profiles.insert_profiles(&vec![UserProfileWithUID {
-                local_user_uid: UserUid::new(&uid),
+                firebase_uid: UserUid::new(&uid),
                 display_name: Some(email.clone()),
                 email: email.clone(),
                 photo_url: "".to_string(),
@@ -413,7 +422,7 @@ fn test_not_eager_baton_grab_different_editor() {
         });
 
         // Add the notebook to object store
-        ObjectStoreModel::handle(&app).update(&mut app, |model, _| {
+        CloudModel::handle(&app).update(&mut app, |model, _| {
             model.add_object(cloud_notebook.id, cloud_notebook.clone())
         });
 
@@ -442,7 +451,7 @@ fn test_not_eager_baton_grab_different_editor() {
 }
 
 /// Test to make sure we do not eagerly enter edit mode when another editor took the baton
-/// while Zap was closed.
+/// while Warp was closed.
 #[test]
 fn test_baton_grab_editor_changed_offline() {
     App::test((), |mut app| async move {
@@ -458,8 +467,8 @@ fn test_baton_grab_editor_changed_offline() {
         let cloud_notebook = updated_notebook.clone();
 
         // Add the notebook to the object store, with no editor.
-        ObjectStoreModel::handle(&app).update(&mut app, |object_store_model, _| {
-            object_store_model.add_object(cloud_notebook.id, cloud_notebook.clone());
+        CloudModel::handle(&app).update(&mut app, |cloud_model, _| {
+            cloud_model.add_object(cloud_notebook.id, cloud_notebook.clone());
         });
 
         // Open the notebook, before initial load has finished.
@@ -471,7 +480,7 @@ fn test_baton_grab_editor_changed_offline() {
         updated_notebook.metadata.current_editor_uid = Some(other_uid.to_string());
         UserProfiles::handle(&app).update(&mut app, |user_profiles, _| {
             user_profiles.insert_profiles(&vec![UserProfileWithUID {
-                local_user_uid: UserUid::new(other_uid),
+                firebase_uid: UserUid::new(other_uid),
                 display_name: Some(other_email.to_string()),
                 email: other_email.to_string(),
                 photo_url: "".to_string(),
@@ -514,8 +523,8 @@ fn test_baton_grab_editor_left_offline() {
         let cloud_notebook = updated_notebook.clone();
 
         // Add the notebook to the object store, with the saved editor.
-        ObjectStoreModel::handle(&app).update(&mut app, |object_store_model, _| {
-            object_store_model.add_object(cloud_notebook.id, cloud_notebook.clone());
+        CloudModel::handle(&app).update(&mut app, |cloud_model, _| {
+            cloud_model.add_object(cloud_notebook.id, cloud_notebook.clone());
         });
 
         // Open the notebook, before initial load has finished.
@@ -553,13 +562,13 @@ fn test_close_unmodified() {
         initialize_app(&mut app);
         initial_load(&mut app, vec![]).await;
 
-        // Zap(Wave 4):SyncQueue 整删,原 stop_dequeueing + assert queue 长度不适用。
+        // ZapNG(Wave 4):SyncQueue 整删,原 stop_dequeueing + assert queue 长度不适用。
 
         let cloud_notebook = mock_stored_notebook("Test", "Some text");
         let notebook_id = cloud_notebook.id;
 
-        ObjectStoreModel::handle(&app).update(&mut app, |object_store_model, _| {
-            object_store_model.add_object(cloud_notebook.id, cloud_notebook.clone());
+        CloudModel::handle(&app).update(&mut app, |cloud_model, _| {
+            cloud_model.add_object(cloud_notebook.id, cloud_notebook.clone());
         });
 
         let (_, notebook_view, _) = create_notebook(&mut app);
@@ -570,18 +579,19 @@ fn test_close_unmodified() {
         notebook_view.update(&mut app, |notebook, ctx| notebook.on_detach(ctx));
 
         app.read(|ctx| {
-            let object = ObjectStoreModel::as_ref(ctx)
+            let object = CloudModel::as_ref(ctx)
                 .get_by_uid(&notebook_id.uid())
                 .expect("Notebook should exist");
             assert!(!object.metadata().has_pending_content_changes());
 
-            // Zap(Wave 4):SyncQueue 整删,原 `sync_queue.is_empty()` 断言不适用。
+            // ZapNG(Wave 4):SyncQueue 整删,原 `sync_queue.is_empty()` 断言不适用。
         })
     });
 }
 
 #[test]
 fn test_untitled_notebook() {
+    crate::i18n::init(Some("en"));
     App::test((), |mut app| async move {
         initialize_app(&mut app);
         let (_, notebook, _) = create_notebook(&mut app);

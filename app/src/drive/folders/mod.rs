@@ -1,41 +1,36 @@
-use super::items::folder::WarpDriveFolder;
-use super::items::WarpDriveItem;
-use super::ObjectTypeAndId;
-use crate::{
-    appearance::Appearance,
-    cloud_object::{GenericStoredObject, ObjectType, SerializedModel, Space, StoredObjectModel},
-    persistence::ModelEvent,
-    server::ids::SyncId,
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::sync::Arc;
+
+use anyhow::Result;
+use async_trait::async_trait;
+use cloud_object_models::{CloudFolder, CloudFolderModel};
+use cloud_objects::cloud_object::{
+    CloudObjectEventEntrypoint, CreateCloudObjectResult, CreateObjectRequest, GenericServerObject,
+    ObjectType, Revision, SerializedModel, UpdateCloudObjectResult,
 };
+use cloud_objects::drive::CloudObjectTypeAndId;
+use cloud_objects::ids::{FolderId, ServerId, SyncId};
+use warp_core::ui::appearance::Appearance;
 
-pub use crate::server::ids::FolderId;
+use super::items::WarpDriveItem;
+// Re-exported from warp_server_client.
+use super::items::folder::WarpDriveFolder;
+use crate::cloud_object::{CloudModelType, Space};
+use crate::persistence::ModelEvent;
+use crate::server::cloud_objects::update_manager::InitiatedBy;
+use crate::server::sync_queue::QueueItem;
 
-/// The model for a `FolderObject`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct FolderObjectModel {
-    pub name: String,
-    // TODO: since this is local only state, we should consider only surfacing it as part of the
-    // ObjectStoreViewModel. Right now, every object-backed folder uses FolderObjectModel, which means
-    // it hardcodes a value of `false` for this property since it can't know what the local state is.
-    pub is_open: bool,
-    pub is_warp_pack: bool,
-}
+/// `CloudFolder` is an object-store backed folder.
 
-impl FolderObjectModel {
-    pub fn new(name: &str, is_warp_pack: bool) -> Self {
-        Self {
-            name: name.to_owned(),
-            is_open: false,
-            is_warp_pack,
-        }
-    }
-}
-
-/// `FolderObject` is an object-store backed folder.
-pub type FolderObject = GenericStoredObject<FolderId, FolderObjectModel>;
-
-impl StoredObjectModel for FolderObjectModel {
-    type StoredObjectType = FolderObject;
+#[cfg_attr(not(target_family = "wasm"), async_trait)]
+#[cfg_attr(target_family = "wasm", async_trait(?Send))]
+impl CloudModelType for CloudFolderModel {
+    type CloudObjectType = CloudFolder;
     type IdType = FolderId;
 
     fn model_type_name(&self) -> &'static str {
@@ -46,22 +41,54 @@ impl StoredObjectModel for FolderObjectModel {
         ObjectType::Folder
     }
 
-    fn object_type_and_id(&self, id: SyncId) -> ObjectTypeAndId {
-        ObjectTypeAndId::Folder(id)
+    fn object_type_and_id(&self, id: SyncId) -> CloudObjectTypeAndId {
+        CloudObjectTypeAndId::Folder(id)
     }
 
     fn display_name(&self) -> String {
         self.name.clone()
     }
 
-    fn upsert_event(&self, folder: &FolderObject) -> ModelEvent {
+    fn upsert_event(&self, folder: &CloudFolder) -> ModelEvent {
         ModelEvent::UpsertFolder {
             folder: folder.clone(),
         }
     }
 
-    fn bulk_upsert_event(objects: &[FolderObject]) -> ModelEvent {
+    fn bulk_upsert_event(objects: &[CloudFolder]) -> ModelEvent {
         ModelEvent::UpsertFolders(objects.to_vec())
+    }
+
+    fn create_object_queue_item(
+        &self,
+        folder: &CloudFolder,
+        entrypoint: CloudObjectEventEntrypoint,
+        initiated_by: InitiatedBy,
+    ) -> Option<QueueItem> {
+        if let SyncId::ClientId(client_id) = folder.id {
+            return Some(QueueItem::CreateObject {
+                object_type: self.object_type(),
+                serialized_model: Some(Arc::new(folder.model().name.clone().into())),
+                title: None,
+                owner: folder.permissions.owner,
+                id: client_id,
+                initial_folder_id: folder.metadata.folder_id,
+                entrypoint,
+                initiated_by,
+            });
+        }
+        None
+    }
+
+    fn update_object_queue_item(
+        &self,
+        _revision_ts: Option<Revision>,
+        folder: &CloudFolder,
+    ) -> QueueItem {
+        QueueItem::UpdateFolder {
+            id: folder.id,
+            model: folder.model().clone().into(),
+        }
     }
 
     fn should_update_after_server_conflict(&self) -> bool {
@@ -70,6 +97,24 @@ impl StoredObjectModel for FolderObjectModel {
 
     fn serialized(&self) -> SerializedModel {
         SerializedModel::new(self.name.to_owned())
+    }
+
+    async fn send_create_request(
+        object_client: Arc<dyn cloud_object_client::ObjectClient>,
+        request: CreateObjectRequest,
+    ) -> Result<CreateCloudObjectResult> {
+        object_client.create_folder(request).await
+    }
+
+    async fn send_update_request(
+        &self,
+        object_client: Arc<dyn cloud_object_client::ObjectClient>,
+        server_id: ServerId,
+        _revision: Option<Revision>,
+    ) -> Result<UpdateCloudObjectResult<GenericServerObject<FolderId, Self>>> {
+        object_client
+            .update_folder(server_id.into(), self.name.clone().into())
+            .await
     }
 
     fn can_move_to_space(&self, current_space: Space, new_space: Space) -> bool {
@@ -89,7 +134,7 @@ impl StoredObjectModel for FolderObjectModel {
         &self,
         id: SyncId,
         _appearance: &Appearance,
-        folder: &FolderObject,
+        folder: &CloudFolder,
     ) -> Option<Box<dyn WarpDriveItem>> {
         Some(Box::new(WarpDriveFolder::new(
             self.object_type_and_id(id),

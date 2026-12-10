@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG; the live backend speaks SFTP over an ssh process.
+
 //! SFTP 后端操作抽象层
 //!
 //! 定义 SftpBackend trait，将 UI 层与协议层解耦。
@@ -8,8 +13,8 @@
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use dunce;
 
@@ -62,19 +67,19 @@ pub trait SftpBackend: Send + Sync {
 // LiveSftpBackend — 委托给真实 SFTP 连接
 // ============================================================
 
-/// 真实 SFTP 后端，包装 zap_sftp::Sftp
+/// 真实 SFTP 后端，包装 zap_ng_sftp::SubsystemSftp
 pub struct LiveSftpBackend {
-    sftp: zap_sftp::Sftp,
+    sftp: zap_ng_sftp::SubsystemSftp,
 }
 
 impl LiveSftpBackend {
     /// 从 Sftp 实例创建后端
-    pub fn new(sftp: zap_sftp::Sftp) -> Self {
+    pub fn new(sftp: zap_ng_sftp::SubsystemSftp) -> Self {
         Self { sftp }
     }
 
     /// 获取内部 Sftp 引用（用于 connect_to_server 中 realpath 调用）
-    pub fn inner(&self) -> &zap_sftp::Sftp {
+    pub fn inner(&self) -> &zap_ng_sftp::SubsystemSftp {
         &self.sftp
     }
 }
@@ -101,16 +106,18 @@ impl SftpBackend for LiveSftpBackend {
     }
 
     fn realpath(&self, path: &Path) -> Result<PathBuf, SftpOpsError> {
-        self.sftp.realpath(path).map_err(|e| SftpOpsError::Operation(e.to_string()))
+        self.sftp
+            .realpath(path)
+            .map_err(|e| SftpOpsError::Operation(e.to_string()))
     }
 
     fn stat(&self, path: &Path) -> Result<FileEntry, SftpOpsError> {
         let metadata = self.sftp.stat(path)?;
         let file_type = match metadata.file_type {
-            zap_sftp::types::FileType::Dir => FileEntryType::Directory,
-            zap_sftp::types::FileType::File => FileEntryType::File,
-            zap_sftp::types::FileType::Symlink => FileEntryType::Symlink,
-            zap_sftp::types::FileType::Other => FileEntryType::Other,
+            zap_ng_sftp::types::FileType::Dir => FileEntryType::Directory,
+            zap_ng_sftp::types::FileType::File => FileEntryType::File,
+            zap_ng_sftp::types::FileType::Symlink => FileEntryType::Symlink,
+            zap_ng_sftp::types::FileType::Other => FileEntryType::Other,
         };
         let modified = metadata.modified.map(|t| {
             let datetime: chrono::DateTime<chrono::Local> = t.into();
@@ -159,7 +166,6 @@ impl SftpBackend for LiveSftpBackend {
         sftp_ops::download_file_streaming(&self.sftp, remote_path, local_path, progress_cb, flag)
     }
 }
-
 
 // ============================================================
 // InMemorySftpBackend — 基于本地文件系统的测试实现
@@ -237,9 +243,8 @@ impl SftpBackend for InMemorySftpBackend {
     fn list_dir(&self, path: &Path) -> Result<Vec<FileEntry>, SftpOpsError> {
         let local = self.to_local(path);
         let p = path.display();
-        let entries = fs::read_dir(&local).map_err(|e| {
-            SftpOpsError::Operation(format!("Failed to list directory {p}: {e}"))
-        })?;
+        let entries = fs::read_dir(&local)
+            .map_err(|e| SftpOpsError::Operation(format!("Failed to list directory {p}: {e}")))?;
 
         let mut result = Vec::new();
         for entry in entries {
@@ -251,9 +256,8 @@ impl SftpBackend for InMemorySftpBackend {
             if name == "." || name == ".." {
                 continue;
             }
-            let meta = fs::symlink_metadata(entry.path()).map_err(|e| {
-                SftpOpsError::Operation(format!("Failed to read metadata: {e}"))
-            })?;
+            let meta = fs::symlink_metadata(entry.path())
+                .map_err(|e| SftpOpsError::Operation(format!("Failed to read metadata: {e}")))?;
             result.push(self.metadata_to_entry(name, &entry.path(), &meta));
         }
 
@@ -263,9 +267,8 @@ impl SftpBackend for InMemorySftpBackend {
     fn delete_file(&self, path: &Path) -> Result<(), SftpOpsError> {
         let local = self.to_local(path);
         let p = path.display();
-        fs::remove_file(&local).map_err(|e| {
-            SftpOpsError::Operation(format!("Failed to delete file {p}: {e}"))
-        })
+        fs::remove_file(&local)
+            .map_err(|e| SftpOpsError::Operation(format!("Failed to delete file {p}: {e}")))
     }
 
     fn delete_dir_recursive(&self, path: &Path) -> Result<(), SftpOpsError> {
@@ -279,9 +282,8 @@ impl SftpBackend for InMemorySftpBackend {
     fn create_dir(&self, path: &Path) -> Result<(), SftpOpsError> {
         let local = self.to_local(path);
         let p = path.display();
-        fs::create_dir(&local).map_err(|e| {
-            SftpOpsError::Operation(format!("Failed to create directory {p}: {e}"))
-        })
+        fs::create_dir(&local)
+            .map_err(|e| SftpOpsError::Operation(format!("Failed to create directory {p}: {e}")))
     }
 
     fn rename(&self, old_path: &Path, new_path: &Path) -> Result<(), SftpOpsError> {
@@ -299,9 +301,8 @@ impl SftpBackend for InMemorySftpBackend {
     fn realpath(&self, path: &Path) -> Result<PathBuf, SftpOpsError> {
         let local = self.to_local(path);
         let p = path.display();
-        let canonical = dunce::canonicalize(&local).map_err(|e| {
-            SftpOpsError::Operation(format!("Failed to resolve path {p}: {e}"))
-        })?;
+        let canonical = dunce::canonicalize(&local)
+            .map_err(|e| SftpOpsError::Operation(format!("Failed to resolve path {p}: {e}")))?;
         Ok(self.to_remote(&canonical))
     }
 
@@ -328,13 +329,11 @@ impl SftpBackend for InMemorySftpBackend {
         let dest = self.to_local(remote_path);
         // 确保父目录存在
         if let Some(parent) = dest.parent() {
-            fs::create_dir_all(parent).map_err(|e| {
-                SftpOpsError::LocalIo(format!("Failed to create directory: {e}"))
-            })?;
+            fs::create_dir_all(parent)
+                .map_err(|e| SftpOpsError::LocalIo(format!("Failed to create directory: {e}")))?;
         }
-        fs::copy(local_path, &dest).map_err(|e| {
-            SftpOpsError::LocalIo(format!("Failed to upload file: {e}"))
-        })?;
+        fs::copy(local_path, &dest)
+            .map_err(|e| SftpOpsError::LocalIo(format!("Failed to upload file: {e}")))?;
         Ok(())
     }
 
@@ -348,34 +347,31 @@ impl SftpBackend for InMemorySftpBackend {
         let src = self.to_local(remote_path);
         // 确保本地父目录存在
         if let Some(parent) = local_path.parent() {
-            fs::create_dir_all(parent).map_err(|e| {
-                SftpOpsError::LocalIo(format!("Failed to create directory: {e}"))
-            })?;
+            fs::create_dir_all(parent)
+                .map_err(|e| SftpOpsError::LocalIo(format!("Failed to create directory: {e}")))?;
         }
-        let mut src_file = fs::File::open(&src).map_err(|e| {
-            SftpOpsError::LocalIo(format!("Failed to open remote file: {e}"))
-        })?;
-        let mut dest_file = fs::File::create(local_path).map_err(|e| {
-            SftpOpsError::LocalIo(format!("Failed to create local file: {e}"))
-        })?;
+        let mut src_file = fs::File::open(&src)
+            .map_err(|e| SftpOpsError::LocalIo(format!("Failed to open remote file: {e}")))?;
+        let mut dest_file = fs::File::create(local_path)
+            .map_err(|e| SftpOpsError::LocalIo(format!("Failed to create local file: {e}")))?;
 
         // 分块复制以模拟流式传输
         const CHUNK_SIZE: usize = 32 * 1024;
         let mut buf = vec![0u8; CHUNK_SIZE];
         loop {
-            let n = src_file.read(&mut buf).map_err(|e| {
-                SftpOpsError::LocalIo(format!("Read failed: {e}"))
-            })?;
+            let n = src_file
+                .read(&mut buf)
+                .map_err(|e| SftpOpsError::LocalIo(format!("Read failed: {e}")))?;
             if n == 0 {
                 break;
             }
-            dest_file.write_all(&buf[..n]).map_err(|e| {
-                SftpOpsError::LocalIo(format!("Write failed: {e}"))
-            })?;
+            dest_file
+                .write_all(&buf[..n])
+                .map_err(|e| SftpOpsError::LocalIo(format!("Write failed: {e}")))?;
         }
-        dest_file.flush().map_err(|e| {
-            SftpOpsError::LocalIo(format!("Flush failed: {e}"))
-        })?;
+        dest_file
+            .flush()
+            .map_err(|e| SftpOpsError::LocalIo(format!("Flush failed: {e}")))?;
         Ok(())
     }
 }

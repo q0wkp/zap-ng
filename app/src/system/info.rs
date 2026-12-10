@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
+
 use std::collections::VecDeque;
 
 use byte_unit::Byte;
@@ -8,15 +14,16 @@ use ordered_float::OrderedFloat;
 use serde::Serialize;
 use sysinfo::ProcessesToUpdate;
 use warp_core::channel::ChannelState;
+use warp_core::send_telemetry_from_app_ctx;
 use warpui::{App, AppContext, Entity, ModelContext, SingletonEntity};
 
-use crate::{
-    send_telemetry_from_app_ctx, send_telemetry_sync_from_ctx, server::telemetry,
-    system::memory_footprint, terminal::TerminalView, TelemetryEvent,
-};
+use crate::server::telemetry;
+use crate::system::memory_footprint;
+use crate::terminal::TerminalView;
+use crate::{TelemetryEvent, send_telemetry_sync_from_ctx};
 
-/// The threshold at which we emit a memory usage warning.
-const MEMORY_USAGE_WARNING_THRESHOLD: Option<Byte> = byte_unit::Byte::GIGABYTE.multiply(10);
+/// The threshold at which we emit a memory usage warning, in bytes.
+const MEMORY_USAGE_WARNING_THRESHOLD_BYTES: u64 = Byte::GIGABYTE.as_u64() * 10;
 
 /// The refresh interval for system information, in seconds.
 const REFRESH_INTERVAL_S: usize = 5;
@@ -45,6 +52,10 @@ pub struct SystemInfo {
     system: sysinfo::System,
     /// Whether or not we've already emitted an event due to high memory usage.
     has_emitted_memory_warning_event: bool,
+    /// Set to the memory footprint that crossed `MEMORY_USAGE_WARNING_THRESHOLD_BYTES` on the
+    /// previous poll tick, while we wait for the next tick to confirm the spike is sustained rather
+    /// than a transient blip.  `None` when there is no pending confirmation.
+    pending_excessive_memory_footprint_bytes: Option<u64>,
     /// A circular buffer storing resource usage data.
     stats: StatsBuffer,
     /// A helper structure for reporting resource usage via telemetry events.
@@ -63,6 +74,7 @@ impl SystemInfo {
         let mut me = Self {
             system: sysinfo::System::new(),
             has_emitted_memory_warning_event: false,
+            pending_excessive_memory_footprint_bytes: None,
             stats: Default::default(),
             resource_usage_reporter: Default::default(),
             long_os_version: sysinfo::System::long_os_version(),
@@ -165,6 +177,14 @@ impl SystemInfo {
     ///
     /// The threshold check uses `memory_footprint` (which includes swapped
     /// and compressed pages) so we actually detect high memory situations.
+    /// The Rudderstack telemetry event still reports `rss` so existing
+    /// dashboards are unaffected.
+    ///
+    /// A crossing of the threshold is only reported once it's confirmed still excessive on the next
+    /// poll tick, rather than on the tick that first observed it, so a short-lived spike that's
+    /// freed moments later is skipped instead of producing a worthless Sentry event and heap
+    /// profile.  A skip does not consume `has_emitted_memory_warning_event`, so an early transient
+    /// spike doesn't silence the process for the rest of its lifetime.
     fn check_for_excessive_memory_usage(
         &mut self,
         rss: Byte,
@@ -177,9 +197,29 @@ impl SystemInfo {
 
         // Use footprint (not RSS) for the threshold so we catch memory
         // that has been swapped out or compressed by the OS.
-        if memory_footprint
-            < MEMORY_USAGE_WARNING_THRESHOLD.expect("Threshold should not overflow u64")
-        {
+        let footprint_bytes = memory_footprint.as_u64();
+        let is_excessive = footprint_bytes >= MEMORY_USAGE_WARNING_THRESHOLD_BYTES;
+
+        let Some(triggering_footprint_bytes) = self.pending_excessive_memory_footprint_bytes else {
+            self.pending_excessive_memory_footprint_bytes = is_excessive.then_some(footprint_bytes);
+            return;
+        };
+        self.pending_excessive_memory_footprint_bytes = None;
+
+        if !is_excessive {
+            log::info!(
+                "Memory footprint returned to {footprint_bytes} bytes, back under the \
+                 excessive-usage threshold, before confirming a spike that had crossed it at \
+                 {triggering_footprint_bytes} bytes; skipping the excessive-memory-usage report \
+                 for what looks like a transient spike."
+            );
+            send_telemetry_sync_from_ctx!(
+                TelemetryEvent::TransientMemorySpike {
+                    triggering_footprint_bytes,
+                    confirmation_footprint_bytes: footprint_bytes,
+                },
+                ctx
+            );
             return;
         }
 
@@ -312,7 +352,7 @@ impl ResourceUsageReporter {
         samples: impl Iterator<Item = &'a Sample>,
         ctx: &mut AppContext,
     ) {
-        let cpu_usage_stats = Self::compute_cpu_usage_stats(samples);
+        let _cpu_usage_stats = Self::compute_cpu_usage_stats(samples);
         let memory_usage_stats = Self::compute_memory_usage_stats(total_application_usage, ctx);
 
         // We send two different events at the moment, as one contains general
@@ -321,13 +361,6 @@ impl ResourceUsageReporter {
         //
         // TODO(vorporeal): Clean up the memory usage one, either eliminating it
         // or merging it into the general resource usage telemetry event.
-        send_telemetry_from_app_ctx!(
-            TelemetryEvent::ResourceUsageStats {
-                cpu: cpu_usage_stats.into(),
-                mem: memory_usage_stats.into(),
-            },
-            ctx
-        );
 
         // Only send detailed memory usage reports in dogfood, for the time being.
         if ChannelState::channel().is_dogfood() {

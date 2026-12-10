@@ -1,7 +1,15 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::borrow::Cow;
 
-use warp_core::ui::{appearance::Appearance, icons::Icon};
-use warpui::{keymap::Keystroke, platform::OperatingSystem, prelude::*};
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warpui_core::keymap::Keystroke;
+use warpui_core::platform::OperatingSystem;
+use warpui_core::prelude::*;
 
 use crate::Component;
 

@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows platform module; renamed the Warp and Zap names to ZapNG.
+
 pub mod app;
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub mod linux;
@@ -22,9 +28,8 @@ pub mod current {
     }
 }
 
-pub use warpui_core::platform::*;
-
 pub use app::AppBuilder;
+pub use warpui_core::platform::*;
 
 /// Returns whether the current device is a mobile device with touch input.
 ///

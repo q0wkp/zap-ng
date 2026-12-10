@@ -1,30 +1,34 @@
-use std::{
-    collections::HashMap,
-    fs,
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use cloud_object_models::{
+    CloudNotebook, CloudNotebookModel, CloudWorkflow, CloudWorkflowModel, NotebookId, Workflow,
+    WorkflowId,
+};
+use cloud_objects::cloud_object::{
+    CloudObjectMetadata, CloudObjectPermissions, ObjectIdType, ObjectType,
+};
+use cloud_objects::drive::CloudObjectTypeAndId;
+use cloud_objects::ids::SyncId;
 use futures::channel::oneshot;
 use parking_lot::Mutex;
 use tempfile::TempDir;
 use warp_util::path::ShellFamily;
 use warpui::{AddSingletonModel, App, SingletonEntity, WindowId};
 
-use crate::{
-    cloud_object::{
-        model::persistence::ObjectStoreModel, ObjectIdType, ObjectType, Space,
-        StoredObjectMetadata, StoredObjectPermissions,
-    },
-    drive::ObjectTypeAndId,
-    notebooks::{NotebookId, NotebookObject, NotebookObjectModel},
-    server::ids::SyncId,
-    workflows::{workflow::Workflow, WorkflowId, WorkflowObject, WorkflowObjectModel},
-    workspace::ToastStack,
-    workspaces::user_workspaces::UserWorkspaces,
-};
-
-use super::{safe_filename, ExportEvent, ExportId, ExportManager};
+use super::{ExportEvent, ExportId, ExportManager, safe_filename};
+use crate::cloud_object::Space;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::workspace::ToastStack;
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 struct ExportTest {
     target_dir: TempDir,
@@ -63,7 +67,7 @@ impl ExportTest {
     /// Starts exporting an object into the temporary directory.
     fn start_export(
         &self,
-        export_ids: ObjectTypeAndId,
+        export_ids: CloudObjectTypeAndId,
         app: &mut App,
     ) -> (ExportId, oneshot::Receiver<ExportEvent>) {
         let id = ExportId(export_ids, Space::Personal);
@@ -75,12 +79,13 @@ impl ExportTest {
             export_manager.export(window_id, &[export_ids], ctx);
             export_manager.handle_files_picked(
                 vec![id],
-                Ok(vec![self
-                    .target_dir
-                    .path()
-                    .to_str()
-                    .expect("Path must be UTF-8")
-                    .to_owned()]),
+                Ok(vec![
+                    self.target_dir
+                        .path()
+                        .to_str()
+                        .expect("Path must be UTF-8")
+                        .to_owned(),
+                ]),
                 ShellFamily::Posix,
                 ctx,
             );
@@ -102,7 +107,9 @@ impl ExportTest {
 }
 
 fn initialize_app(app: &mut App) {
-    app.add_singleton_model(ObjectStoreModel::mock);
+    // An untitled object's file name comes from the message files.
+    crate::i18n::init(Some("en"));
+    app.add_singleton_model(CloudModel::mock);
     app.add_singleton_model(ExportManager::new);
     app.add_singleton_model(UserWorkspaces::default_mock);
     app.add_singleton_model(|_| ToastStack);
@@ -110,14 +117,14 @@ fn initialize_app(app: &mut App) {
 
 /// Add a mocked workflow.
 fn add_workflow(id: SyncId, workflow: Workflow, app: &mut App) {
-    ObjectStoreModel::handle(app).update(app, |object_store_model, _ctx| {
-        object_store_model.add_object(
+    CloudModel::handle(app).update(app, |cloud_model, _ctx| {
+        cloud_model.add_object(
             id,
-            WorkflowObject::new(
+            CloudWorkflow::new(
                 id,
-                WorkflowObjectModel::new(workflow),
-                StoredObjectMetadata::mock(),
-                StoredObjectPermissions::mock_personal(),
+                CloudWorkflowModel::new(workflow),
+                CloudObjectMetadata::mock(),
+                CloudObjectPermissions::mock_personal(),
             ),
         );
     });
@@ -125,19 +132,19 @@ fn add_workflow(id: SyncId, workflow: Workflow, app: &mut App) {
 
 /// Add a mocked notebook.
 fn add_notebook(id: SyncId, title: impl Into<String>, data: impl Into<String>, app: &mut App) {
-    ObjectStoreModel::handle(app).update(app, |object_store_model, _ctx| {
-        object_store_model.add_object(
+    CloudModel::handle(app).update(app, |cloud_model, _ctx| {
+        cloud_model.add_object(
             id,
-            NotebookObject::new(
+            CloudNotebook::new(
                 id,
-                NotebookObjectModel {
+                CloudNotebookModel {
                     title: title.into(),
                     data: data.into(),
                     ai_document_id: None,
                     conversation_id: None,
                 },
-                StoredObjectMetadata::mock(),
-                StoredObjectPermissions::mock_personal(),
+                CloudObjectMetadata::mock(),
+                CloudObjectPermissions::mock_personal(),
             ),
         );
     });
@@ -154,7 +161,7 @@ fn test_export_workflow_success() {
 
         let exporter = ExportTest::new(&mut app);
         let (id, export) = exporter.start_export(
-            ObjectTypeAndId::from_id_and_type(workflow_id, ObjectType::Workflow),
+            CloudObjectTypeAndId::from_id_and_type(workflow_id, ObjectType::Workflow),
             &mut app,
         );
         let expected_path = exporter.path("Test workflow.yaml", None, &app);
@@ -206,7 +213,7 @@ fn test_export_workflow_duplicate() {
         .expect("failed to write existing workflow");
 
         let (id, export) = exporter.start_export(
-            ObjectTypeAndId::from_id_and_type(workflow_id, ObjectType::Workflow),
+            CloudObjectTypeAndId::from_id_and_type(workflow_id, ObjectType::Workflow),
             &mut app,
         );
         let expected_path = exporter.path("Test workflow (1).yaml", None, &app);
@@ -259,7 +266,7 @@ fn test_export_workflow_failure() {
         fs::remove_dir_all(exporter.target_dir.path()).expect("Could not remove test directory");
 
         let (id, export) = exporter.start_export(
-            ObjectTypeAndId::from_id_and_type(workflow_id, ObjectType::Workflow),
+            CloudObjectTypeAndId::from_id_and_type(workflow_id, ObjectType::Workflow),
             &mut app,
         );
 
@@ -301,7 +308,7 @@ print("hello")
 
         let exporter = ExportTest::new(&mut app);
         let (id, export) = exporter.start_export(
-            ObjectTypeAndId::from_id_and_type(notebook_id, ObjectType::Notebook),
+            CloudObjectTypeAndId::from_id_and_type(notebook_id, ObjectType::Notebook),
             &mut app,
         );
         let expected_path = exporter.path("Test notebook.md", None, &app);
@@ -356,7 +363,7 @@ fn test_export_untitled_notebook() {
 
         let exporter = ExportTest::new(&mut app);
         let (id, export) = exporter.start_export(
-            ObjectTypeAndId::from_id_and_type(notebook_id, ObjectType::Notebook),
+            CloudObjectTypeAndId::from_id_and_type(notebook_id, ObjectType::Notebook),
             &mut app,
         );
         let expected_path = exporter.path("Untitled.md", None, &app);
@@ -387,7 +394,7 @@ fn test_export_with_special_characters() {
 
         let exporter = ExportTest::new(&mut app);
         let (id, export) = exporter.start_export(
-            ObjectTypeAndId::from_id_and_type(workflow_id, ObjectType::Workflow),
+            CloudObjectTypeAndId::from_id_and_type(workflow_id, ObjectType::Workflow),
             &mut app,
         );
         let expected_path = exporter.path("Prefix_ Some_workflow.yaml", None, &app);
@@ -445,9 +452,9 @@ fn test_export_multiple_objects() {
 
         // Prepare export IDs for all three objects
         let export_ids = vec![
-            ObjectTypeAndId::from_id_and_type(workflow_id1, ObjectType::Workflow),
-            ObjectTypeAndId::from_id_and_type(workflow_id2, ObjectType::Workflow),
-            ObjectTypeAndId::from_id_and_type(notebook_id, ObjectType::Notebook),
+            CloudObjectTypeAndId::from_id_and_type(workflow_id1, ObjectType::Workflow),
+            CloudObjectTypeAndId::from_id_and_type(workflow_id2, ObjectType::Workflow),
+            CloudObjectTypeAndId::from_id_and_type(notebook_id, ObjectType::Notebook),
         ];
 
         // Create channels for all exports
@@ -471,12 +478,14 @@ fn test_export_multiple_objects() {
                 .collect::<Vec<_>>();
             export_manager.handle_files_picked(
                 all_export_ids,
-                Ok(vec![exporter
-                    .target_dir
-                    .path()
-                    .to_str()
-                    .expect("Path must be UTF-8")
-                    .to_owned()]),
+                Ok(vec![
+                    exporter
+                        .target_dir
+                        .path()
+                        .to_str()
+                        .expect("Path must be UTF-8")
+                        .to_owned(),
+                ]),
                 ShellFamily::Posix,
                 ctx,
             );

@@ -1,21 +1,29 @@
-// Zap(本地化,Phase 2d-1):本文件原先承担 "offline banner / 同步状态谓词" 的角色,
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+// ZapNG(本地化,Phase 2d-1):本文件原先承担 "offline banner / 同步状态谓词" 的角色,
 // 在云端腿(SyncQueue / NetworkStatus 在线门控)被完全下线后这些代码全部失去意义,
 // 整体移除并精简 imports。Pane 容器视图本身保留,负责在 Rules / RuleEditor 两页之间切换。
-use crate::pane_group::focus_state::PaneFocusHandle;
-use crate::pane_group::{pane::view, BackingView, PaneConfiguration, PaneEvent};
-use crate::server::ids::SyncId;
 use std::path::PathBuf;
+
+use cloud_objects::ids::SyncId;
 use warp_core::ui::appearance::Appearance;
+use warp_util::local_or_remote_path::LocalOrRemotePath;
+use warpui::elements::{
+    Align, ChildView, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox, Container, Flex,
+    MainAxisSize, ParentElement, ScrollbarWidth,
+};
 use warpui::{
-    elements::{
-        Align, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox, Container, Flex,
-        MainAxisSize, ParentElement, ScrollbarWidth,
-    },
-    AppContext, Element, Entity, FocusContext, ModelHandle, TypedActionView, View, ViewContext,
+    AppContext, Element, Entity, FocusContext, ModelHandle, SingletonEntity, TypedActionView, View,
+    ViewContext, ViewHandle,
 };
 
-use warpui::elements::ChildView;
-use warpui::{SingletonEntity, ViewHandle};
+use crate::pane_group::focus_state::PaneFocusHandle;
+use crate::pane_group::pane::view;
+use crate::pane_group::{BackingView, PaneConfiguration, PaneEvent};
 
 pub mod rule;
 pub mod rule_editor;
@@ -45,7 +53,7 @@ impl std::fmt::Display for AIFactPage {
 pub enum AIFactViewEvent {
     Pane(PaneEvent),
     OpenSettings,
-    OpenFile(PathBuf),
+    OpenFile(LocalOrRemotePath),
     InitializeProject(PathBuf),
 }
 
@@ -66,7 +74,7 @@ pub struct AIFactView {
 
 impl AIFactView {
     pub fn new(ctx: &mut ViewContext<Self>) -> Self {
-        let pane_configuration = ctx.add_model(|_ctx| PaneConfiguration::new(HEADER_TEXT));
+        let pane_configuration = ctx.add_model(|_ctx| PaneConfiguration::new(header_text()));
 
         let rule_view = ctx.add_typed_action_view(RuleView::new);
         ctx.subscribe_to_view(&rule_view, |me, _, event, ctx| {
@@ -151,7 +159,7 @@ impl AIFactView {
                         name.clone(),
                         content.clone(),
                         *sync_id,
-                        revision_ts.clone(),
+                        *revision_ts,
                         ctx,
                     );
                 });
@@ -269,7 +277,7 @@ impl BackingView for AIFactView {
         _ctx: &view::HeaderRenderContext<'_>,
         _app: &AppContext,
     ) -> view::HeaderContent {
-        view::HeaderContent::simple(HEADER_TEXT)
+        view::HeaderContent::simple(header_text())
     }
 
     fn set_focus_handle(&mut self, focus_handle: PaneFocusHandle, _ctx: &mut ViewContext<Self>) {
@@ -277,6 +285,6 @@ impl BackingView for AIFactView {
     }
 }
 
-// Zap(本地化,Phase 2d-1):原 `is_online` / `is_delete_allowed` / `is_edit_allowed`
+// ZapNG(本地化,Phase 2d-1):原 `is_online` / `is_delete_allowed` / `is_edit_allowed`
 // / `is_syncing` 谓词依赖云端 SyncQueue 与网络在线状态。本地化后规则一律可编辑、
 // 可删除、永不在 "同步中" 状态,谓词直接消除,调用点亦同步删除。

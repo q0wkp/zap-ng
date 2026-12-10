@@ -1,17 +1,20 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use cloud_objects::cloud_object::{GenericStringObjectFormat, JsonObjectType, ObjectType};
 use warpui::{SingletonEntity, ViewContext};
 
-use crate::{
-    auth::{AuthManager, AuthStateProvider},
-    cloud_object::{
-        model::persistence::ObjectStoreModel, GenericStringObjectFormat, JsonObjectType,
-        ObjectType, Space,
-    },
-};
+use crate::auth::{AuthManager, AuthStateProvider};
+use crate::cloud_object::Space;
+use crate::cloud_object::model::persistence::CloudModel;
 
 pub fn has_feature_gated_anonymous_user_reached_notebook_limit<V: warpui::View>(
     ctx: &mut ViewContext<V>,
 ) -> bool {
-    let count = ObjectStoreModel::handle(ctx).read(ctx, |model, ctx| {
+    let count = CloudModel::handle(ctx).read(ctx, |model, ctx| {
         model
             .active_non_welcome_notebooks_in_space(Space::Personal, ctx)
             .count()
@@ -34,7 +37,7 @@ pub fn has_feature_gated_anonymous_user_reached_notebook_limit<V: warpui::View>(
 pub fn has_feature_gated_anonymous_user_reached_workflow_limit<V: warpui::View>(
     ctx: &mut ViewContext<V>,
 ) -> bool {
-    let count = ObjectStoreModel::handle(ctx).read(ctx, |model, ctx| {
+    let count = CloudModel::handle(ctx).read(ctx, |model, ctx| {
         model
             .active_non_welcome_workflows_in_space(Space::Personal, ctx)
             .count()
@@ -57,7 +60,7 @@ pub fn has_feature_gated_anonymous_user_reached_workflow_limit<V: warpui::View>(
 pub fn has_feature_gated_anonymous_user_reached_env_var_limit<V: warpui::View>(
     ctx: &mut ViewContext<V>,
 ) -> bool {
-    let count = ObjectStoreModel::handle(ctx).read(ctx, |model, ctx| {
+    let count = CloudModel::handle(ctx).read(ctx, |model, ctx| {
         model
             .active_non_welcome_env_var_collections_in_space(Space::Personal, ctx)
             .count()

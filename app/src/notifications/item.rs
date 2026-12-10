@@ -1,9 +1,15 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use ai_types::AIConversationId;
 use enum_iterator::Sequence;
 use instant::Instant;
 use uuid::Uuid;
 use warpui::EntityId;
 
-use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::artifacts::Artifact;
 use crate::terminal::CLIAgent;
 
@@ -33,22 +39,31 @@ pub enum NotificationFilter {
 }
 
 impl NotificationFilter {
-    pub(crate) fn label(&self) -> &'static str {
+    pub(crate) fn label(&self) -> String {
         match self {
-            NotificationFilter::All => "All tabs",
-            NotificationFilter::Unread => "Unread",
-            NotificationFilter::Errors => "Errors",
+            NotificationFilter::All => crate::t!("notifications-filter-all-tabs"),
+            NotificationFilter::Unread => crate::t!("notifications-filter-unread"),
+            NotificationFilter::Errors => crate::t!("notifications-filter-errors"),
         }
     }
 }
 
-/// 通知发出方。`Oz` 是 Zap 自家本地 BYOP agent;`CLI(...)` 是第三方 CLI agent
+/// 通知发出方。`Oz` 是 ZapNG 自家本地 BYOP agent;`CLI(...)` 是第三方 CLI agent
 /// (Claude Code / Codex / DeepSeek 等)。
 #[derive(Debug, Clone, Copy)]
 #[allow(clippy::upper_case_acronyms)]
 pub enum NotificationSourceAgent {
-    Oz,
-    CLI(CLIAgent),
+    Oz { is_ambient: bool },
+    CLI { agent: CLIAgent, is_ambient: bool },
+}
+
+impl NotificationSourceAgent {
+    pub fn is_ambient(&self) -> bool {
+        match self {
+            NotificationSourceAgent::Oz { is_ambient }
+            | NotificationSourceAgent::CLI { is_ambient, .. } => *is_ambient,
+        }
+    }
 }
 
 /// 标识这条通知所属的对话或会话。

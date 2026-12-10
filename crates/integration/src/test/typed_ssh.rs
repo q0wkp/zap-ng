@@ -1,0 +1,102 @@
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+
+//! An `ssh` typed into the terminal's local shell gets the session toolbar a profile's
+//! session has: the test types one to an sshd it runs on this computer, as the user running
+//! it and with keys of its own, opens the toolbar's zmx list, forwards a port over the
+//! toolbar's own connection, exits the remote shell and takes a picture at each step.
+//!
+//! It needs a real display and an sshd at `/usr/sbin/sshd` that the user may run, and is
+//! run by hand:
+//!
+//! ```sh
+//! WARPUI_USE_REAL_DISPLAY_IN_INTEGRATION_TESTS=1 \
+//! WARP_INTEGRATION_TEST_ARTIFACTS_DIR=<DIRECTORY> \
+//!   cargo run -p integration --bin integration -- test_typed_ssh_toolbar
+//! ```
+
+use std::collections::HashMap;
+use std::time::Duration;
+
+use warp::integration_testing::ssh_profiles::{
+    can_start_local_sshd, kill_test_zmx_session, start_in_english, start_local_sshd,
+    stop_local_sshd, test_zmx, typed_ssh_steps, typed_zmx_switch_steps, typed_zmx_tab_steps,
+    wait_for_workspace,
+};
+
+use crate::Builder;
+
+pub fn test_typed_ssh_toolbar() -> Builder {
+    start_in_english();
+    if can_start_local_sshd() {
+        let directory =
+            std::env::temp_dir().join(format!("zap-ng-typed-ssh-{}", std::process::id()));
+        start_local_sshd(&directory);
+    }
+    Builder::new()
+        .with_real_display()
+        // The test's ssh logs in to this computer's own account: Warpify, which would offer
+        // to install or replace ZapNG's SSH extension there, stays off.
+        .with_user_defaults(HashMap::from([(
+            "EnableSshWarpification".to_owned(),
+            "false".to_owned(),
+        )]))
+        .set_should_run_test(can_start_local_sshd)
+        .with_timeout(Duration::from_secs(5 * 60))
+        .with_cleanup(|_| stop_local_sshd())
+        .with_step(wait_for_workspace())
+        .with_steps(typed_ssh_steps("en"))
+}
+
+/// Tab completions in the shell of a zmx session that ZapNG warpified, reached by an `ssh`
+/// typed to the test's sshd. Runs where a `zmx` is on the test's PATH.
+pub fn test_typed_ssh_zmx_tab_completions() -> Builder {
+    start_in_english();
+    let can_run = || can_start_local_sshd() && test_zmx().is_some();
+    if can_run() {
+        let directory =
+            std::env::temp_dir().join(format!("zap-ng-typed-zmx-{}", std::process::id()));
+        start_local_sshd(&directory);
+    }
+    Builder::new()
+        .with_real_display()
+        .with_user_defaults(HashMap::from([(
+            "EnableSshWarpification".to_owned(),
+            "false".to_owned(),
+        )]))
+        .set_should_run_test(can_run)
+        .with_timeout(Duration::from_secs(3 * 60))
+        .with_cleanup(|_| {
+            kill_test_zmx_session();
+            stop_local_sshd();
+        })
+        .with_step(wait_for_workspace())
+        .with_steps(typed_zmx_tab_steps("en"))
+}
+
+/// Switching a terminal to another zmx session from its zmx menu, while a second client that
+/// leads the session is attached to it, reached by an `ssh` typed to the test's sshd. Runs
+/// where a `zmx` and `python3` are on the test's PATH.
+pub fn test_typed_ssh_zmx_switch() -> Builder {
+    start_in_english();
+    let can_run = || can_start_local_sshd() && test_zmx().is_some();
+    if can_run() {
+        let directory =
+            std::env::temp_dir().join(format!("zap-ng-typed-zmx-switch-{}", std::process::id()));
+        start_local_sshd(&directory);
+    }
+    Builder::new()
+        .with_real_display()
+        .with_user_defaults(HashMap::from([(
+            "EnableSshWarpification".to_owned(),
+            "false".to_owned(),
+        )]))
+        .set_should_run_test(can_run)
+        .with_timeout(Duration::from_secs(3 * 60))
+        .with_cleanup(|_| {
+            kill_test_zmx_session();
+            stop_local_sshd();
+        })
+        .with_step(wait_for_workspace())
+        .with_steps(typed_zmx_switch_steps("en"))
+}

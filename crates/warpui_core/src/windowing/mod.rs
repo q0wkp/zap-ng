@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed Windows from the platform conditions of the app-menu code; renamed the Warp and Zap names to ZapNG.
+
 pub mod state;
 
 mod system;
@@ -8,10 +14,9 @@ use pathfinder_geometry::rect::RectF;
 pub use state::{State, StateEvent, WindowManager};
 pub use system::{CreateWindowingSystemError, System};
 
-use crate::{
-    actions::StandardAction, platform::WindowContext, AppContext, AppContextRefMut, CursorInfo,
-    Event, Scene,
-};
+use crate::actions::StandardAction;
+use crate::platform::WindowContext;
+use crate::{AppContext, AppContextRefMut, CursorInfo, Event, Scene};
 
 /// Result of dispatching an event through the UI framework.
 #[derive(Debug, Clone, Copy, Default)]

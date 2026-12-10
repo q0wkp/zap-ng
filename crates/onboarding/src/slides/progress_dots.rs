@@ -1,9 +1,13 @@
-use warp_core::ui::{appearance::Appearance, theme::color::internal_colors};
-use warpui::{
-    elements::{
-        ConstrainedBox, Container, CornerRadius, Empty, Flex, MainAxisSize, ParentElement, Radius,
-    },
-    Element,
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
+use warpui_core::Element;
+use warpui_core::elements::{
+    ConstrainedBox, Container, CornerRadius, Empty, Flex, MainAxisSize, ParentElement, Radius,
 };
 
 /// Render `n` dots with 4px radius and 8px spacing. `k` is the 0-based active dot index.

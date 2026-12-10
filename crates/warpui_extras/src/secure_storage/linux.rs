@@ -1,14 +1,24 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Implementation of the [`SecureStorage`] service for the Linux platform.
 
-use std::{cell::OnceCell, collections::HashMap, path::PathBuf};
+use std::cell::OnceCell;
+use std::collections::HashMap;
+use std::fs::OpenOptions;
+use std::io::Write as _;
+use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
+use std::path::PathBuf;
 
-use anyhow::{anyhow, Context};
+use anyhow::{Context, anyhow};
 use rand::RngCore;
 use ring::aead;
-use secret_service::{
-    blocking::{Item, SecretService},
-    EncryptionType,
-};
+use secret_service::EncryptionType;
+use secret_service::blocking::{Item, SecretService};
+use warp_errors::report_error;
 
 use super::Error;
 
@@ -67,11 +77,15 @@ impl SecureStorage {
     /// return the error on an initialization failure.
     fn collection(&self) -> Result<&secret_service::blocking::Collection<'_>, Error> {
         self.collection
-            .get_or_init(|| match Collection::open_default_collection() {
-                Ok(collection) => Some(collection),
-                Err(err) => {
-                    log::error!("Failed to acquire default Secret Service collection: {err:#}");
-                    None
+            .get_or_init(|| {
+                match Collection::open_default_collection()
+                    .context("Failed to acquire default Secret Service collection")
+                {
+                    Ok(collection) => Some(collection),
+                    Err(err) => {
+                        report_error!(err);
+                        None
+                    }
                 }
             })
             .as_ref()
@@ -98,12 +112,12 @@ impl SecureStorage {
                 // We can use whatever super duper foolproof secure key we want here.
                 // Here we are specifically choosing a value that will look inconspicuous
                 // in case someone chooses to scan our binary for strings.
-                let mut key_bytes = Vec::from("zap-local-secure-storage-fallback-key");
+                let mut key_bytes = Vec::from("zap-ng-local-secure-storage-fallback-key");
                 key_bytes.resize(aead::AES_256_GCM.key_len(), 0);
                 match aead::UnboundKey::new(&aead::AES_256_GCM, key_bytes.as_slice()) {
                     Ok(key) => Some(aead::LessSafeKey::new(key)),
                     Err(_) => {
-                        log::error!("Failed to initialize fallback encryption key");
+                        report_error!("Failed to initialize fallback encryption key");
                         None
                     }
                 }
@@ -227,8 +241,41 @@ impl SecureStorage {
         let fallback_file = self.fallback_file(key)?;
 
         let encrypted = self.fallback_encrypt(value)?;
-
         std::fs::write(fallback_file, encrypted).map_err(|err| Error::Unknown(err.into()))
+    }
+
+    fn write_owner_only_fallback_value(&self, key: &str, value: &str) -> Result<(), Error> {
+        let fallback_file = self.fallback_file(key)?;
+
+        let encrypted = self.fallback_encrypt(value)?;
+        let Some(fallback_dir) = fallback_file.parent() else {
+            return Err(Error::Unknown(anyhow!(
+                "Invalid fallback secure-storage directory"
+            )));
+        };
+        std::fs::create_dir_all(fallback_dir).map_err(|err| Error::Unknown(err.into()))?;
+        let mut dir_permissions = std::fs::metadata(fallback_dir)
+            .map_err(|err| Error::Unknown(err.into()))?
+            .permissions();
+        dir_permissions.set_mode(0o700);
+        std::fs::set_permissions(fallback_dir, dir_permissions)
+            .map_err(|err| Error::Unknown(err.into()))?;
+        let mut file = OpenOptions::new()
+            .create(true)
+            .truncate(true)
+            .write(true)
+            .mode(0o600)
+            .open(&fallback_file)
+            .map_err(|err| Error::Unknown(err.into()))?;
+        file.write_all(&encrypted)
+            .map_err(|err| Error::Unknown(err.into()))?;
+        let mut file_permissions = file
+            .metadata()
+            .map_err(|err| Error::Unknown(err.into()))?
+            .permissions();
+        file_permissions.set_mode(0o600);
+        file.set_permissions(file_permissions)
+            .map_err(|err| Error::Unknown(err.into()))
     }
 
     fn read_fallback_value(&self, key: &str) -> Result<String, Error> {
@@ -260,6 +307,17 @@ impl super::SecureStorage for SecureStorage {
             Err(_) => self.write_fallback_value(key, value),
         }
     }
+    fn write_value_with_owner_only_fallback(&self, key: &str, value: &str) -> Result<(), Error> {
+        let secret_result = self.write_secret_value(key, value);
+
+        match secret_result {
+            Ok(_) => {
+                let _ = self.delete_fallback_value(key);
+                Ok(())
+            }
+            Err(_) => self.write_owner_only_fallback_value(key, value),
+        }
+    }
 
     fn read_value(&self, key: &str) -> Result<String, Error> {
         let secret_result = self.with_item(key, |item| {
@@ -288,6 +346,18 @@ impl super::SecureStorage for SecureStorage {
             (Err(secret_err), Err(_)) => Err(secret_err),
             _ => Ok(()),
         }
+    }
+
+    fn remove_all_values(&self) -> Result<(), Error> {
+        // The values kept in files, where there is no secret service, are in a directory the
+        // caller owns and removes itself.
+        let collection = self.collection()?;
+        let items =
+            collection.search_items(HashMap::from([("service", self.service_name.as_str())]))?;
+        for item in &items {
+            item.delete()?;
+        }
+        Ok(())
     }
 }
 
@@ -341,5 +411,5 @@ impl Collection {
 }
 
 #[cfg(test)]
-#[path = "linux_test.rs"]
+#[path = "linux_tests.rs"]
 mod tests;

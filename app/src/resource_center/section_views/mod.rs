@@ -1,23 +1,27 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 pub mod feature_section;
 pub use feature_section::FeatureSectionView;
 pub mod content_section;
 pub use content_section::ContentSectionView;
-use warp_core::features::FeatureFlag;
+use warp_features::FeatureFlag;
 pub mod changelog_section;
-use crate::{
-    appearance::Appearance,
-    resource_center::{section_views::feature_section::FeatureSection, TipAction},
-};
 pub use changelog_section::ChangelogSectionView;
-use warpui::{
-    elements::{
-        Align, Border, ConstrainedBox, Container, CrossAxisAlignment, Element, Flex, Hoverable,
-        Icon, MouseStateHandle, ParentElement, ScrollbarWidth, Shrinkable,
-    },
-    platform::Cursor,
-    ui_components::components::{UiComponent, UiComponentStyles},
-    AppContext, ViewContext, ViewHandle,
+use warp_core::ui::appearance::Appearance;
+use warpui::elements::{
+    Align, Border, ConstrainedBox, Container, CrossAxisAlignment, Element, Flex, Hoverable, Icon,
+    MouseStateHandle, ParentElement, ScrollbarWidth, Shrinkable,
 };
+use warpui::platform::Cursor;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{AppContext, ViewContext, ViewHandle};
+
+use crate::resource_center::TipAction;
+use crate::resource_center::section_views::feature_section::FeatureSection;
 
 pub const HEADER_FONT_SIZE: f32 = 16.;
 pub const SECTION_HEADER_FONT_SIZE: f32 = 16.;

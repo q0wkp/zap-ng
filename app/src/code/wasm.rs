@@ -1,18 +1,24 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::path::{Path, PathBuf};
 
+use ai::diff_validation::DiffDelta;
+use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warp_util::path::LineAndColumnArg;
+use warpui::elements::{DraggableState, Empty, MouseStateHandle};
 use warpui::{
-    elements::{DraggableState, Empty, MouseStateHandle},
     AppContext, Element, Entity, ModelHandle, TypedActionView, View, ViewContext, ViewHandle,
 };
 
-use super::{editor_management::CodeSource, local_code_editor::LocalCodeEditorView};
-use crate::pane_group::{
-    focus_state::PaneFocusHandle,
-    pane::view::{HeaderContent, HeaderRenderContext},
-    BackingView, CodePane, PaneConfiguration, PaneEvent,
-};
-use ai::diff_validation::DiffDelta;
+use super::editor_management::CodeSource;
+use super::local_code_editor::LocalCodeEditorView;
+use crate::pane_group::focus_state::PaneFocusHandle;
+use crate::pane_group::pane::view::{HeaderContent, HeaderRenderContext};
+use crate::pane_group::{BackingView, CodePane, PaneConfiguration, PaneEvent};
 
 // Keybinding constants - exported so AI document view can reuse
 pub const SAVE_FILE_BINDING_NAME: &str = "code_view:save";
@@ -128,11 +134,11 @@ impl CodeView {
 
     pub fn open_or_focus_existing(
         &mut self,
-        path: Option<PathBuf>,
+        location: Option<LocalOrRemotePath>,
         line_col: Option<LineAndColumnArg>,
         ctx: &mut ViewContext<Self>,
     ) {
-        if let Some(path) = path {
+        if let Some(path) = location.and_then(|loc| PathBuf::try_from(loc).ok()) {
             self.open_local(None, path, line_col, ctx);
         }
     }
@@ -160,7 +166,13 @@ impl CodeView {
         false
     }
 
-    pub fn active_tab_has_unsaved_changes(&self, _ctx: &AppContext) -> bool {
+    /// Stub: the WASM code view has no tabs, so there is nothing to auto-save
+    /// and no unsaveable changes remain.
+    pub fn auto_save_all_unsaved_tabs(&mut self, _ctx: &mut ViewContext<Self>) -> bool {
+        false
+    }
+
+    pub fn active_tab_shows_unsaved_indicator(&self, _ctx: &AppContext) -> bool {
         false
     }
 

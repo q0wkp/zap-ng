@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Integration tests for the private/public settings split.
 //!
 //! These tests verify that public settings are persisted to the TOML file
@@ -6,17 +11,14 @@
 use std::collections::HashMap;
 
 use settings::Setting as _;
-use warp::{
-    features::FeatureFlag,
-    integration_testing::{
-        step::new_step_with_default_assertions,
-        terminal::wait_until_bootstrapped_single_pane_for_tab,
-    },
-    settings::{CodeSettings, DebugSettings, FontSettings},
-};
-use warpui::{async_assert, async_assert_eq, integration::TestStep, SingletonEntity};
+use warp::integration_testing::step::new_step_with_default_assertions;
+use warp::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
+use warp::settings::{CodeSettings, DebugSettings, FontSettings};
+use warp_features::FeatureFlag;
+use warpui_core::integration::TestStep;
+use warpui_core::{SingletonEntity, async_assert, async_assert_eq};
 
-use super::{new_builder, Builder};
+use super::{Builder, new_builder};
 
 /// Helper: read the TOML settings file from disk and return its contents.
 /// Returns an empty string if the file does not exist.

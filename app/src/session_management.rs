@@ -1,17 +1,20 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashSet;
 
 use chrono::NaiveDateTime;
-
+use warp_core::ui::theme::AnsiColorIdentifier;
+use warp_terminal::model::blockgrid::BlockGrid;
 use warpui::{AppContext, Entity, EntityId, WindowId};
 
 use crate::context_chips::prompt_snapshot::PromptSnapshot;
-use crate::pane_group::PaneGroup;
-use crate::terminal::model::blockgrid::BlockGrid;
+use crate::pane_group::{PaneGroup, PaneId};
 use crate::terminal::shared_session::SharedSessionStatus;
-use crate::{
-    pane_group::PaneId,
-    workspace::{PaneViewLocator, Workspace},
-};
+use crate::workspace::{PaneViewLocator, Workspace};
 
 /// Contains session metadata, including a prompt and running command (if there is one).
 #[derive(Clone)]
@@ -233,4 +236,17 @@ pub fn num_shared_sessions(ctx: &AppContext) -> usize {
         }
     }
     num_shared_sessions
+}
+
+/// Metadata for a single tab, used by the Ctrl+Tab MRU switcher.
+#[derive(Clone)]
+pub struct TabNavigationData {
+    pub pane_group_id: EntityId,
+    pub title: String,
+    pub subtitle: Option<String>,
+    pub window_id: WindowId,
+    /// 1-based left-to-right tab index for display disambiguation.
+    pub tab_index: usize,
+    /// The tab's color, if one has been set by the user.
+    pub color: Option<AnsiColorIdentifier>,
 }

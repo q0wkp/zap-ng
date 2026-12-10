@@ -1,21 +1,26 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 mod items;
+use std::collections::HashMap;
+
 pub use items::Items;
 use warp_core::context_flag::ContextFlag;
-use warp_core::features::FeatureFlag;
-
-use crate::appearance::Appearance;
-use crate::search::command_palette::FilterChipRenderer;
-
-use crate::drive::settings::WarpDriveSettings;
-use crate::search::QueryFilter;
-use crate::settings::AISettings;
-use crate::workspace::Workspace;
-use std::collections::HashMap;
+use warp_core::ui::appearance::Appearance;
+use warp_features::FeatureFlag;
+use warp_search_core::data_source::QueryFilter;
 use warpui::elements::{Container, Flex, MouseStateHandle, ParentElement, Shrinkable, Wrap};
 use warpui::{
     AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
     WindowId,
 };
+
+use crate::drive::settings::WarpDriveSettings;
+use crate::search::command_palette::FilterChipRenderer;
+use crate::settings::AISettings;
+use crate::workspace::Workspace;
 
 /// A zero-state view for the command palette.
 pub struct ZeroState {
@@ -80,7 +85,7 @@ impl ZeroState {
     fn valid_query_filters(
         app: &AppContext,
         window_id: WindowId,
-    ) -> impl Iterator<Item = QueryFilter> {
+    ) -> impl Iterator<Item = QueryFilter> + use<> {
         let show_warp_drive = WarpDriveSettings::is_warp_drive_enabled(app);
 
         let mut valid_filters = vec![];

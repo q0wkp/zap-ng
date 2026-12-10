@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: redacted secrets in requests sent to the provider and recorded one-shot calls in the request inspector; renamed the Warp and Zap names to ZapNG.
+
 //! BYOP one-shot 非流式补全适配层。
 //!
 //! 用于"主动式 AI"子链路(prompt suggestions / NLD predict / relevant files /
@@ -81,12 +86,11 @@ pub(super) fn build_oneshot_request(
     if opts.response_format_json {
         chat_opts = chat_opts.with_response_format(genai::chat::ChatResponseFormat::JsonMode);
     }
-    if opts.allow_reasoning {
-        if let Some(effort) = cfg.reasoning_effort.to_genai() {
-            if super::reasoning::model_supports_reasoning(cfg.api_type, &cfg.model_id) {
-                chat_opts = chat_opts.with_reasoning_effort(effort);
-            }
-        }
+    if opts.allow_reasoning
+        && let Some(effort) = cfg.reasoning_effort.to_genai()
+        && super::reasoning::model_supports_reasoning(cfg.api_type, &cfg.model_id)
+    {
+        chat_opts = chat_opts.with_reasoning_effort(effort);
     }
 
     let max_chars = opts.max_chars.unwrap_or(DEFAULT_MAX_CHARS);
@@ -125,7 +129,7 @@ pub async fn byop_oneshot_completion(
     let resp = client
         .exec_chat(&cfg.model_id, chat_req, Some(&chat_opts))
         .await
-        .with_context(|| format!("byop oneshot exec_chat failed (model={})", cfg.model_id));
+        .with_context(|| crate::t!("ai-oneshot-request-failed", model = cfg.model_id.as_str()));
     let resp = match resp {
         Ok(resp) => resp,
         Err(err) => {
@@ -182,12 +186,8 @@ pub async fn byop_oneshot_streaming_completion(
     let mut resp = match client
         .exec_chat_stream(&cfg.model_id, chat_req, Some(&chat_opts))
         .await
-        .with_context(|| {
-            format!(
-                "byop oneshot exec_chat_stream failed (model={})",
-                cfg.model_id
-            )
-        }) {
+        .with_context(|| crate::t!("ai-oneshot-stream-failed", model = cfg.model_id.as_str()))
+    {
         Ok(resp) => resp.stream,
         Err(err) => {
             if let Some(capture) = capture {
@@ -200,9 +200,9 @@ pub async fn byop_oneshot_streaming_completion(
     let mut text = String::new();
     while let Some(event) = resp.next().await {
         let event = match event.with_context(|| {
-            format!(
-                "byop oneshot exec_chat_stream event failed (model={})",
-                cfg.model_id
+            crate::t!(
+                "ai-oneshot-stream-event-failed",
+                model = cfg.model_id.as_str()
             )
         }) {
             Ok(event) => event,

@@ -1,12 +1,17 @@
-use pathfinder_geometry::vector::{vec2f, Vector2F};
-use std::{cell::RefCell, rc::Rc};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use pathfinder_geometry::vector::{Vector2F, vec2f};
 use warp_core::ui::appearance::Appearance;
+use warpui::elements::new_scrollable::SingleAxisConfig;
+use warpui::elements::{ChildView, Clipped, ClippedScrollStateHandle, ConstrainedBox, Fill};
+use warpui::platform::WindowStyle;
 use warpui::{
-    elements::{
-        new_scrollable::SingleAxisConfig, ChildView, Clipped, ClippedScrollStateHandle,
-        ConstrainedBox, Fill,
-    },
-    platform::WindowStyle,
     App, Entity, Event, Presenter, TypedActionView, View, ViewContext, ViewHandle, WindowId,
     WindowInvalidation,
 };

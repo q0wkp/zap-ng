@@ -1,28 +1,34 @@
-﻿use crate::auth::AuthStateProvider;
-use crate::remote_server::auth_context::server_api_auth_context;
-use instant::Instant;
-use remote_server::auth::RemoteServerAuthContext;
-use settings::Setting;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::path::PathBuf;
 use std::sync::Arc;
-use warp_core::SessionId;
-use warpui::{Entity, ModelContext, ModelHandle, SingletonEntity, WeakModelHandle};
 
-use crate::terminal::warpify::settings::SshExtensionInstallMode;
-
-use crate::remote_server::manager::{RemoteServerManager, RemoteServerManagerEvent};
-use crate::remote_server::ssh_transport::SshTransport;
-// Zap Wave 3-1:`ServerApiProvider` 不再被本文件使用 — `auth_client`
-// 调用点随 AuthClient 一同物理删。
-use crate::terminal::model::session::{IsLegacySSHSession, SessionInfo};
-use crate::terminal::model_events::{ModelEvent, ModelEventDispatcher};
-use crate::terminal::warpify::settings::WarpifySettings;
-use crate::{send_telemetry_from_ctx, TelemetryEvent};
-use remote_server::setup::{
+use ::remote_server::manager::{RemoteServerManager, RemoteServerManagerEvent};
+use ::remote_server::setup::{
     PreinstallCheckResult, PreinstallStatus, RemoteLibc, RemotePlatform, UnsupportedReason,
 };
+use instant::Instant;
+use remote_server::auth::RemoteServerAuthContext;
+use remote_server::transport::Error;
+use settings::Setting;
+use warp_core::{SessionId, send_telemetry_from_ctx};
+use warpui::{Entity, ModelContext, ModelHandle, SingletonEntity, WeakModelHandle};
 
 use super::pty_controller::{EventLoopSender, PtyController};
+use crate::TelemetryEvent;
+use crate::auth::AuthStateProvider;
+use crate::remote_server::auth_context::server_api_auth_context;
+use crate::remote_server::ssh_transport::{ServerChoice, SshTransport};
+use crate::settings::{PrivacySettings, SshExtensionChoice, SshSettings, ssh_extension_host_key};
+// ZapNG Wave 3-1:`ServerApiProvider` 不再被本文件使用 — `auth_client`
+// 调用点随 AuthClient 一同物理删。
+use crate::terminal::model::session::{IsSSHWrapperSession, SessionInfo};
+use crate::terminal::model_events::{ModelEvent, ModelEventDispatcher};
+use crate::terminal::warpify::settings::{SshExtensionInstallMode, WarpifySettings};
 
 /// Per-SSH-init state machine. Encoding the state as an enum makes invalid
 /// transitions unrepresentable and ensures the `SessionInfo` stash cannot be
@@ -72,7 +78,6 @@ enum SshInitState {
 pub struct RemoteServerController<T: EventLoopSender> {
     pty_controller: WeakModelHandle<PtyController<T>>,
     model_event_dispatcher: ModelHandle<ModelEventDispatcher>,
-    auth_context: Arc<RemoteServerAuthContext>,
     state: SshInitState,
     /// Whether the binary was installed during this setup flow.
     did_install: bool,
@@ -81,6 +86,8 @@ pub struct RemoteServerController<T: EventLoopSender> {
     /// Outcome of the preinstall check from the binary check phase,
     /// used for telemetry on the supported path.
     preinstall_check: Option<PreinstallCheckResult>,
+    /// Which server the current SSH connection's transports settled on.
+    server_choice: ServerChoice,
 }
 
 impl<T: EventLoopSender> Entity for RemoteServerController<T> {
@@ -93,10 +100,7 @@ impl<T: EventLoopSender> RemoteServerController<T> {
         model_event_dispatcher: ModelHandle<ModelEventDispatcher>,
         ctx: &mut ModelContext<Self>,
     ) -> Self {
-        let auth_context = Arc::new(server_api_auth_context(
-            AuthStateProvider::as_ref(ctx).get().clone(),
-        ));
-        ctx.subscribe_to_model(&model_event_dispatcher, |me, event, ctx| {
+        ctx.subscribe_to_model(&model_event_dispatcher, |me, _, event, ctx| {
             if let ModelEvent::SshInitShell {
                 pending_session_info,
             } = event
@@ -106,7 +110,7 @@ impl<T: EventLoopSender> RemoteServerController<T> {
         });
 
         let mgr = RemoteServerManager::handle(ctx);
-        ctx.subscribe_to_model(&mgr, |me, event, ctx| match event {
+        ctx.subscribe_to_model(&mgr, |me, _, event, ctx| match event {
             RemoteServerManagerEvent::BinaryCheckComplete {
                 session_id,
                 result,
@@ -124,7 +128,11 @@ impl<T: EventLoopSender> RemoteServerController<T> {
                     ctx,
                 );
             }
-            RemoteServerManagerEvent::BinaryInstallComplete { session_id, result } => {
+            RemoteServerManagerEvent::BinaryInstallComplete {
+                session_id,
+                result,
+                install_source: _,
+            } => {
                 me.on_binary_install_complete(*session_id, result.clone(), ctx);
             }
             RemoteServerManagerEvent::SessionConnected { session_id, .. } => {
@@ -139,46 +147,77 @@ impl<T: EventLoopSender> RemoteServerController<T> {
             | RemoteServerManagerEvent::SessionDeregistered { .. }
             | RemoteServerManagerEvent::HostConnected { .. }
             | RemoteServerManagerEvent::HostDisconnected { .. }
+            | RemoteServerManagerEvent::RemoteAgentContextSnapshot { .. }
             | RemoteServerManagerEvent::NavigatedToDirectory { .. }
             | RemoteServerManagerEvent::RepoMetadataSnapshot { .. }
             | RemoteServerManagerEvent::RepoMetadataUpdated { .. }
             | RemoteServerManagerEvent::RepoMetadataDirectoryLoaded { .. }
             | RemoteServerManagerEvent::BufferUpdated { .. }
+            | RemoteServerManagerEvent::CodebaseIndexStatusesSnapshot { .. }
+            | RemoteServerManagerEvent::CodebaseIndexStatusUpdated { .. }
             | RemoteServerManagerEvent::SetupStateChanged { .. }
             | RemoteServerManagerEvent::ClientRequestFailed { .. }
-            | RemoteServerManagerEvent::ServerMessageDecodingError { .. } => {}
+            | RemoteServerManagerEvent::ServerMessageDecodingError { .. }
+            | RemoteServerManagerEvent::BufferConflictDetected { .. }
+            | RemoteServerManagerEvent::DiffStateSnapshotReceived { .. }
+            | RemoteServerManagerEvent::DiffStateMetadataUpdateReceived { .. }
+            | RemoteServerManagerEvent::DiffStateFileDeltaReceived { .. }
+            | RemoteServerManagerEvent::GetBranchesResponse { .. }
+            | RemoteServerManagerEvent::CommitChainResponse { .. }
+            | RemoteServerManagerEvent::GitPushResponse { .. }
+            | RemoteServerManagerEvent::CreatePrResponse { .. }
+            | RemoteServerManagerEvent::GetCommittedBranchFilesResponse { .. }
+            | RemoteServerManagerEvent::GitStatusPushReceived { .. }
+            | RemoteServerManagerEvent::GitHubPrInfoPushReceived { .. }
+            | RemoteServerManagerEvent::GitHubRepositoryInfoPushReceived { .. } => {}
         });
 
         Self {
             pty_controller,
             model_event_dispatcher,
-            auth_context,
             state: SshInitState::Idle,
             did_install: false,
             remote_platform: None,
             preinstall_check: None,
+            server_choice: Default::default(),
         }
     }
 
     /// Extracts the `SessionInfo` from the stash and writes the bootstrap
     /// script to the PTY via `PtyController::initialize_shell`.
     fn flush_stashed_bootstrap(&mut self, session_info: SessionInfo, ctx: &mut ModelContext<Self>) {
-        if let Some(pty) = self.pty_controller.upgrade(ctx) {
-            pty.update(ctx, |pty, ctx| {
-                pty.initialize_shell(&session_info, ctx);
-            });
-        } else {
-            log::warn!("PtyController dropped before bootstrap could be flushed");
+        match self.pty_controller.upgrade(ctx) {
+            Some(pty) => {
+                pty.update(ctx, |pty, ctx| {
+                    pty.initialize_shell(&session_info, ctx);
+                });
+            }
+            _ => {
+                log::warn!("Remote server PtyController dropped before bootstrap could be flushed");
+            }
         }
     }
 
     /// Idle -> AwaitingCheck
     fn on_ssh_init_shell_requested(&mut self, info: SessionInfo, ctx: &mut ModelContext<Self>) {
-        let IsLegacySSHSession::Yes { socket_path } = &info.is_legacy_ssh_session else {
+        let IsSSHWrapperSession::Yes {
+            socket_path,
+            external_control_master,
+        } = &info.is_ssh_wrapper_session
+        else {
             return;
         };
         let session_id = info.session_id;
+        let label = if info.user.is_empty() {
+            info.hostname.clone()
+        } else {
+            format!("{}@{}", info.user, info.hostname)
+        };
+        RemoteServerManager::handle(ctx).update(ctx, |mgr, _| {
+            mgr.set_session_label(session_id, label);
+        });
         let socket_path = socket_path.clone();
+        let warp_owns_control_master = !external_control_master;
         debug_assert!(matches!(self.state, SshInitState::Idle));
         match std::mem::replace(&mut self.state, SshInitState::Idle) {
             SshInitState::Idle => {}
@@ -201,7 +240,13 @@ impl<T: EventLoopSender> RemoteServerController<T> {
                 self.flush_stashed_bootstrap(old_info, ctx);
             }
         }
-        let transport = SshTransport::new(socket_path, self.auth_context.clone());
+        // A new SSH connection: nothing is settled yet.
+        self.server_choice = Default::default();
+        let transport = self.new_transport(
+            socket_path,
+            self.build_auth_context(ctx),
+            warp_owns_control_master,
+        );
         self.did_install = false;
         self.remote_platform = None;
         self.preinstall_check = None;
@@ -218,7 +263,7 @@ impl<T: EventLoopSender> RemoteServerController<T> {
     fn on_binary_check_complete(
         &mut self,
         session_id: SessionId,
-        result: Result<bool, String>,
+        result: Result<bool, Arc<Error>>,
         preinstall_check: Option<PreinstallCheckResult>,
         has_old_binary: bool,
         ctx: &mut ModelContext<Self>,
@@ -241,40 +286,91 @@ impl<T: EventLoopSender> RemoteServerController<T> {
         else {
             unreachable!("just matched AwaitingCheck above");
         };
-
-        // Preinstall gate. Runs **before** any user-visible install
-        // affordance: if the script positively classified the host as
-        // unsupported, skip the install/prompt entirely and fall back to
-        // the legacy ControlMaster-backed SSH flow.
-        let unsupported = preinstall_check
-            .as_ref()
-            .and_then(|check| match &check.status {
-                PreinstallStatus::Unsupported { reason } => Some((check, reason.clone())),
-                PreinstallStatus::Supported | PreinstallStatus::Unknown => None,
-            });
-        if let Some((check, reason)) = unsupported {
-            log::info!(
-                "Preinstall check classified {session_id:?} as unsupported \
-                 ({:?}); falling back to legacy SSH",
-                check.status
-            );
-            send_unsupported_telemetry(self.remote_platform.as_ref(), check, ctx);
-            RemoteServerManager::handle(ctx).update(ctx, |mgr, ctx| {
-                mgr.mark_setup_unsupported(session_id, reason, ctx);
-            });
+        if let Some(PreinstallCheckResult {
+            status: PreinstallStatus::Unsupported { reason },
+            libc,
+            ..
+        }) = preinstall_check.as_ref()
+        {
+            send_unsupported_telemetry(self.remote_platform.as_ref(), reason, Some(libc), ctx);
             self.flush_stashed_bootstrap(session_info, ctx);
             return;
         }
 
+        let host = ssh_extension_host_key(&session_info.user, &session_info.hostname);
+        let (host_choice, prefer_official) = {
+            let ssh_settings = SshSettings::as_ref(ctx);
+            (
+                ssh_settings.extension_choice_for_host(&host),
+                *ssh_settings.prefer_official_extension.value(),
+            )
+        };
         match result {
             Ok(true) => {
                 let socket_path = transport.socket_path().clone();
+                let warp_owns_control_master = transport.warp_owns_control_master();
                 self.state = SshInitState::AwaitingConnect {
                     session_id,
                     session_info,
                     setup_start,
                 };
-                self.connect_session_for_current_identity(session_id, socket_path, ctx);
+                self.connect_session_for_current_identity(
+                    session_id,
+                    socket_path,
+                    warp_owns_control_master,
+                    ctx,
+                );
+            }
+            // ZapNG's own extension is missing. What was remembered for this host comes first,
+            // then the preference for Warp's official extension where the host has it.
+            Ok(false)
+                if transport.official_server_available()
+                    && match host_choice {
+                        Some(choice) => choice == SshExtensionChoice::Warpify,
+                        None => prefer_official,
+                    } =>
+            {
+                self.connect_with_official_server(
+                    session_id,
+                    session_info,
+                    transport,
+                    setup_start,
+                    ctx,
+                );
+            }
+            Ok(false) if host_choice == Some(SshExtensionChoice::None) => {
+                self.flush_stashed_bootstrap(session_info, ctx);
+            }
+            // The host has the SSH extension of the original Zap, which ZapNG's is not
+            // installed beside: whether to remove it is always asked, also where ZapNG's
+            // would otherwise be installed or updated without asking. Only a user who never
+            // installs is left alone.
+            Ok(false) if transport.legacy_zap_server_found() => {
+                let never_install = host_choice.is_none()
+                    && !has_old_binary
+                    && *WarpifySettings::as_ref(ctx)
+                        .ssh_extension_install_mode
+                        .value()
+                        == SshExtensionInstallMode::NeverInstall;
+                if never_install {
+                    self.flush_stashed_bootstrap(session_info, ctx);
+                    return;
+                }
+                let official_available = transport.official_server_available();
+                self.state = SshInitState::AwaitingUserChoice {
+                    session_info,
+                    transport,
+                    setup_start,
+                };
+                self.model_event_dispatcher.update(ctx, |d, ctx| {
+                    d.request_remote_server_block(
+                        session_id,
+                        host,
+                        official_available,
+                        /* legacy_zap_installed */ true,
+                        ctx,
+                    );
+                });
             }
             Ok(false) if has_old_binary => {
                 // Auto-update: a prior install exists, so skip the modal
@@ -292,18 +388,32 @@ impl<T: EventLoopSender> RemoteServerController<T> {
                 });
             }
             Ok(false) => {
-                let install_mode = *WarpifySettings::as_ref(ctx)
-                    .ssh_extension_install_mode
-                    .value();
+                let install_mode = match host_choice {
+                    // Remembered for this host. The official extension, were it remembered
+                    // and still there, was settled on above: without it the host is asked
+                    // about again.
+                    Some(SshExtensionChoice::Zapify) => SshExtensionInstallMode::AlwaysInstall,
+                    Some(SshExtensionChoice::Warpify) => SshExtensionInstallMode::AlwaysAsk,
+                    Some(SshExtensionChoice::None) | None => *WarpifySettings::as_ref(ctx)
+                        .ssh_extension_install_mode
+                        .value(),
+                };
                 match install_mode {
                     SshExtensionInstallMode::AlwaysAsk => {
+                        let official_available = transport.official_server_available();
                         self.state = SshInitState::AwaitingUserChoice {
                             session_info,
                             transport,
                             setup_start,
                         };
                         self.model_event_dispatcher.update(ctx, |d, ctx| {
-                            d.request_remote_server_block(session_id, ctx);
+                            d.request_remote_server_block(
+                                session_id,
+                                host,
+                                official_available,
+                                /* legacy_zap_installed */ false,
+                                ctx,
+                            );
                         });
                     }
                     SshExtensionInstallMode::AlwaysInstall => {
@@ -325,7 +435,7 @@ impl<T: EventLoopSender> RemoteServerController<T> {
                 }
             }
             Err(err) => {
-                log::error!("Binary check failed for {session_id:?}: {err}");
+                log::warn!("Remote server binary check failed: session={session_id:?} error={err}");
                 self.flush_stashed_bootstrap(session_info, ctx);
             }
         }
@@ -337,7 +447,9 @@ impl<T: EventLoopSender> RemoteServerController<T> {
         ctx: &mut ModelContext<Self>,
     ) {
         let SshInitState::AwaitingUserChoice { .. } = self.state else {
-            log::warn!("Install clicked but state is not AwaitingUserChoice for {session_id:?}");
+            log::warn!(
+                "Remote server install requested in unexpected state: session={session_id:?}"
+            );
             return;
         };
 
@@ -349,6 +461,12 @@ impl<T: EventLoopSender> RemoteServerController<T> {
         else {
             unreachable!("just matched AwaitingUserChoice above");
         };
+
+        // The block that asked was the one about the original Zap's extension: the user
+        // agreed to its removal with this install.
+        if transport.legacy_zap_server_found() {
+            transport.remove_legacy_zap_server_on_install();
+        }
 
         // Reaching this path implies the user explicitly confirmed a
         // fresh install from the modal. Auto-update flows (with an old
@@ -449,10 +567,7 @@ impl<T: EventLoopSender> RemoteServerController<T> {
         else {
             unreachable!("just matched AwaitingConnect above");
         };
-        log::warn!(
-            "Remote server connection failed for session {session_id:?}; \
-             flushing bootstrap to unblock SSH session"
-        );
+        log::warn!("Remote server connection failed: session={session_id:?}");
         self.flush_stashed_bootstrap(session_info, ctx);
     }
 
@@ -464,7 +579,7 @@ impl<T: EventLoopSender> RemoteServerController<T> {
         let SshInitState::AwaitingUserChoice { session_info, .. } =
             std::mem::replace(&mut self.state, SshInitState::Idle)
         else {
-            log::warn!("Skip clicked but state is not AwaitingUserChoice for {session_id:?}");
+            log::warn!("Remote server skip requested in unexpected state: session={session_id:?}");
             return;
         };
         self.flush_stashed_bootstrap(session_info, ctx);
@@ -473,7 +588,7 @@ impl<T: EventLoopSender> RemoteServerController<T> {
     fn on_binary_install_complete(
         &mut self,
         session_id: SessionId,
-        result: Result<(), String>,
+        result: Result<(), Arc<Error>>,
         ctx: &mut ModelContext<Self>,
     ) {
         let expected = match &self.state {
@@ -497,34 +612,155 @@ impl<T: EventLoopSender> RemoteServerController<T> {
         match result {
             Ok(()) => {
                 let socket_path = transport.socket_path().clone();
+                let warp_owns_control_master = transport.warp_owns_control_master();
                 self.state = SshInitState::AwaitingConnect {
                     session_id,
                     session_info,
                     setup_start,
                 };
-                self.connect_session_for_current_identity(session_id, socket_path, ctx);
+                self.connect_session_for_current_identity(
+                    session_id,
+                    socket_path,
+                    warp_owns_control_master,
+                    ctx,
+                );
             }
             Err(err) => {
-                log::error!("Binary install failed for {session_id:?}: {err}");
+                log::warn!(
+                    "Remote server binary install failed: session={session_id:?} error={err}"
+                );
                 self.flush_stashed_bootstrap(session_info, ctx);
             }
         }
+    }
+
+    /// Builds a fresh [`RemoteServerAuthContext`] that captures the current
+    /// crash-reporting preference from [`PrivacySettings`], so each
+    /// connection attempt uses the latest value without requiring a
+    /// long-lived cache or subscription.
+    fn build_auth_context(&self, ctx: &ModelContext<Self>) -> Arc<RemoteServerAuthContext> {
+        let auth_state = AuthStateProvider::as_ref(ctx).get().clone();
+        let crash_reporting_enabled = PrivacySettings::handle(ctx)
+            .as_ref(ctx)
+            .is_crash_reporting_enabled;
+        Arc::new(server_api_auth_context(auth_state, crash_reporting_enabled))
+    }
+
+    /// A transport for the current SSH connection, which starts the server the connection's
+    /// other transports settled on.
+    fn new_transport(
+        &self,
+        socket_path: PathBuf,
+        auth_context: Arc<RemoteServerAuthContext>,
+        warp_owns_control_master: bool,
+    ) -> SshTransport {
+        SshTransport::new(socket_path, auth_context, warp_owns_control_master)
+            .sharing_server_choice(self.server_choice.clone())
+    }
+
+    /// Serves the session with Warp's official SSH extension, which the host has: the
+    /// transport settles on it and connects.
+    fn connect_with_official_server(
+        &mut self,
+        session_id: SessionId,
+        session_info: SessionInfo,
+        transport: SshTransport,
+        setup_start: Instant,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        if !transport.use_official_server() {
+            self.flush_stashed_bootstrap(session_info, ctx);
+            return;
+        }
+        let socket_path = transport.socket_path().clone();
+        let warp_owns_control_master = transport.warp_owns_control_master();
+        self.state = SshInitState::AwaitingConnect {
+            session_id,
+            session_info,
+            setup_start,
+        };
+        self.connect_session_for_current_identity(
+            session_id,
+            socket_path,
+            warp_owns_control_master,
+            ctx,
+        );
+    }
+
+    /// Called when the user chose, in the block that asks about a missing extension, to use
+    /// Warp's official one.
+    pub fn handle_ssh_remote_server_use_official(
+        &mut self,
+        session_id: SessionId,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let SshInitState::AwaitingUserChoice {
+            session_info,
+            transport,
+            setup_start,
+        } = std::mem::replace(&mut self.state, SshInitState::Idle)
+        else {
+            log::warn!(
+                "Official remote server requested in unexpected state: session={session_id:?}"
+            );
+            return;
+        };
+        self.connect_with_official_server(session_id, session_info, transport, setup_start, ctx);
     }
 
     fn connect_session_for_current_identity(
         &mut self,
         session_id: SessionId,
         socket_path: PathBuf,
+        warp_owns_control_master: bool,
         ctx: &mut ModelContext<Self>,
     ) {
-        let transport = SshTransport::new(socket_path, self.auth_context.clone());
-        let auth_context = self.auth_context.clone();
+        let auth_context = self.build_auth_context(ctx);
+        let transport =
+            self.new_transport(socket_path, auth_context.clone(), warp_owns_control_master);
         RemoteServerManager::handle(ctx).update(ctx, |mgr, ctx| {
             mgr.connect_session(session_id, transport, auth_context, ctx);
         });
     }
 }
 
+fn connection_label_for_session_info(session_info: &SessionInfo) -> String {
+    let ssh_host = session_info
+        .subshell_info
+        .as_ref()
+        .and_then(|info| info.ssh_connection_info.as_ref())
+        .and_then(|ssh| ssh.host.as_deref());
+
+    connection_label_from_session_hosts(&session_info.user, &session_info.hostname, ssh_host)
+}
+
+fn connection_label_from_session_hosts(
+    user: &str,
+    hostname: &str,
+    ssh_host: Option<&str>,
+) -> String {
+    let host = ssh_host
+        .filter(|host| !host.is_empty())
+        .map(connection_label_from_ssh_host)
+        .or_else(|| (!hostname.is_empty()).then(|| hostname.to_string()));
+
+    connection_label_from_user_and_host(user, host.as_deref())
+}
+
+fn connection_label_from_user_and_host(user: &str, host: Option<&str>) -> String {
+    match (user.is_empty(), host.filter(|host| !host.is_empty())) {
+        (false, Some(host)) => format!("{user}@{host}"),
+        (false, None) => user.to_string(),
+        (true, Some(host)) => host.to_string(),
+        (true, None) => crate::t!("util-path-remote-host"),
+    }
+}
+
+fn connection_label_from_ssh_host(host: &str) -> String {
+    host.rsplit_once('@')
+        .map_or(host, |(_user, host)| host)
+        .to_string()
+}
 /// Describes a [`RemoteLibc`] as a short string for telemetry.
 fn describe_libc(libc: &RemoteLibc) -> String {
     match libc {
@@ -536,7 +772,8 @@ fn describe_libc(libc: &RemoteLibc) -> String {
 
 fn send_unsupported_telemetry<T: EventLoopSender>(
     remote_platform: Option<&RemotePlatform>,
-    check: &PreinstallCheckResult,
+    unsupported_reason: &UnsupportedReason,
+    detected_libc: Option<&RemoteLibc>,
     ctx: &mut ModelContext<RemoteServerController<T>>,
 ) {
     let (remote_os, remote_arch) = remote_platform
@@ -547,19 +784,20 @@ fn send_unsupported_telemetry<T: EventLoopSender>(
             )
         })
         .unwrap_or((None, None));
-    let required_glibc = match &check.status {
-        remote_server::setup::PreinstallStatus::Unsupported {
-            reason: UnsupportedReason::GlibcTooOld { required, .. },
-        } => required.to_string(),
-        _ => String::new(),
-    };
+    let detected_libc = detected_libc
+        .map(describe_libc)
+        .unwrap_or_else(|| "unknown".to_string());
     send_telemetry_from_ctx!(
         TelemetryEvent::RemoteServerHostUnsupported {
             remote_os,
             remote_arch,
-            detected_libc: describe_libc(&check.libc),
-            required_glibc,
+            unsupported_reason: unsupported_reason.clone(),
+            detected_libc,
         },
         ctx
     );
 }
+
+#[cfg(test)]
+#[path = "remote_server_controller_tests.rs"]
+mod tests;

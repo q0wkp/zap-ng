@@ -1,4 +1,9 @@
-//! Fluent-based localization layer for Zap Desktop.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG; t! can record its text for the settings search.
+
+//! Fluent-based localization layer for ZapNG Desktop.
 //!
 //! 加载链:
 //!   1. `init()` 在启动时调用一次(idempotent),用 `RustEmbed` 加载 `app/i18n/{locale}/*.ftl`
@@ -10,14 +15,13 @@
 //!   - 当前 locale 没有 → fluent 内部 fallback 到 fallback_language (en)
 //!   - 连英文都没有 → 返回 key 本身字符串(并 log::warn,便于 CI 抓未翻译条目)
 
+use std::sync::OnceLock;
+
 #[cfg(not(target_os = "macos"))]
 use i18n_embed::DesktopLanguageRequester;
-use i18n_embed::{
-    fluent::{fluent_language_loader, FluentLanguageLoader},
-    LanguageLoader,
-};
+use i18n_embed::LanguageLoader;
+use i18n_embed::fluent::{FluentLanguageLoader, fluent_language_loader};
 use rust_embed::RustEmbed;
-use std::sync::OnceLock;
 use unic_langid::LanguageIdentifier;
 
 /// 把 `app/i18n` 目录嵌进二进制。每次构建会重新嵌入(debug-embed feature 已在 workspace 开)。
@@ -33,6 +37,18 @@ static LANGUAGE_LOADER: OnceLock<FluentLanguageLoader> = OnceLock::new();
 /// 永远不会 panic — 加载失败会 fallback 到内置英文 bundle。
 pub fn init(override_locale: Option<&str>) {
     if LANGUAGE_LOADER.get().is_some() {
+        // Tests share one process-wide loader. A test that asks for a specific language must
+        // get it even when another test initialized the loader first.
+        #[cfg(test)]
+        if let Some(locale) = override_locale {
+            let already = locale
+                .parse::<LanguageIdentifier>()
+                .ok()
+                .is_some_and(|wanted| current_languages().first() == Some(&wanted));
+            if !already {
+                set_locale(locale);
+            }
+        }
         return;
     }
 
@@ -59,6 +75,10 @@ pub fn init(override_locale: Option<&str>) {
         log::warn!("[i18n] select() failed: {e} — running with fallback only");
     }
 
+    // None of the bundled languages is written right to left, so the Unicode isolation marks Fluent
+    // puts around every inserted value would only end up in copied text and string comparisons.
+    loader.set_use_isolating(false);
+
     log::info!(
         "[i18n] initialized; current_languages={:?}, fallback={}",
         loader.current_languages(),
@@ -70,7 +90,7 @@ pub fn init(override_locale: Option<&str>) {
     let _ = LANGUAGE_LOADER.set(loader);
 }
 
-/// Forward the resolved UI locale to `warpui::set_ui_locale` so CoreText / fontconfig
+/// Forward the resolved UI locale to `zap_ng_ui::set_ui_locale` so CoreText / fontconfig
 /// glyph fallback biases CJK Han characters toward the user's UI language. Japanese,
 /// Simplified Chinese, and Traditional Chinese share Han code points, so without a locale
 /// hint the fallback font may not match the UI language.
@@ -95,7 +115,8 @@ fn system_requested_languages() -> Vec<LanguageIdentifier> {
 
 #[cfg(target_os = "macos")]
 fn macos_requested_languages() -> Vec<LanguageIdentifier> {
-    use objc::{class, msg_send, runtime::Object, sel, sel_impl};
+    use objc::runtime::Object;
+    use objc::{class, msg_send, sel, sel_impl};
     use warpui::platform::mac::utils::nsstring_as_str;
 
     unsafe {
@@ -175,6 +196,9 @@ pub fn set_locale(locale: &str) {
         log::warn!("[i18n] set_locale({locale:?}) failed: {e}");
         return;
     }
+    // Selecting a language again re-enables Fluent's Unicode isolation marks; the UI compares
+    // and copies plain text, so they must stay off after every switch.
+    loader.set_use_isolating(false);
     log::info!(
         "[i18n] locale switched to {locale:?}; current_languages={:?}",
         loader.current_languages()
@@ -210,7 +234,7 @@ pub fn current_languages() -> Vec<LanguageIdentifier> {
 #[macro_export]
 macro_rules! t {
     ($message_id:literal $(,)?) => {{
-        match $crate::i18n::loader() {
+        let text: String = match $crate::i18n::loader() {
             Some(loader) => ::i18n_embed_fl::fl!(loader, $message_id),
             None => {
                 ::log::warn!(
@@ -219,10 +243,12 @@ macro_rules! t {
                 );
                 String::from($message_id)
             }
-        }
+        };
+        $crate::i18n::note_translated_text(&text);
+        text
     }};
     ($message_id:literal, $($args:tt)*) => {{
-        match $crate::i18n::loader() {
+        let text: String = match $crate::i18n::loader() {
             Some(loader) => ::i18n_embed_fl::fl!(loader, $message_id, $($args)*),
             None => {
                 ::log::warn!(
@@ -231,8 +257,48 @@ macro_rules! t {
                 );
                 String::from($message_id)
             }
-        }
+        };
+        $crate::i18n::note_translated_text(&text);
+        text
     }};
+}
+
+thread_local! {
+    /// Text that `t!` returned while [`capture_translated_text`] runs on this thread.
+    static CAPTURED_TEXT: std::cell::RefCell<Option<String>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `f` and returns, beside its result, every text `t!` produced meanwhile on this thread,
+/// one per line. The settings search renders each setting through this to learn the translated
+/// names and descriptions it shows.
+pub fn capture_translated_text<R>(f: impl FnOnce() -> R) -> (R, String) {
+    let previous = CAPTURED_TEXT.with(|captured| captured.replace(Some(String::new())));
+    let result = f();
+    let text = CAPTURED_TEXT
+        .with(|captured| captured.replace(previous))
+        .unwrap_or_default();
+    (result, text)
+}
+
+/// Called by `t!` with each text it returns; records it while [`capture_translated_text`] runs.
+#[doc(hidden)]
+pub fn note_translated_text(text: &str) {
+    CAPTURED_TEXT.with(|captured| {
+        if let Ok(mut captured) = captured.try_borrow_mut()
+            && let Some(buffer) = captured.as_mut()
+        {
+            buffer.push_str(text);
+            buffer.push('\n');
+        }
+    });
+}
+
+/// Whether the interface is shown in English (also before `init()` has run).
+pub fn ui_language_is_english() -> bool {
+    current_languages()
+        .first()
+        .is_none_or(|language| language.language.as_str() == "en")
 }
 
 /// 与 `t!` 等价,但返回 `&'static str`(每次调用都会通过 `Box::leak` 永久占用一段堆)。
@@ -257,45 +323,5 @@ pub fn t_or(message_id: &str, fallback: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn init_is_idempotent() {
-        init(Some("en"));
-        init(Some("en"));
-        assert!(loader().is_some());
-    }
-
-    #[test]
-    fn fallback_chain_works() {
-        init(Some("zh-CN"));
-        let loader = loader().unwrap();
-        // common-ok 中文已译
-        assert_eq!(loader.get("common-ok"), "确定");
-        // 不存在的 key — fluent 会返回 key 本身或带 marker 的字符串
-        let missing = loader.get("definitely-does-not-exist");
-        assert!(missing.contains("definitely-does-not-exist"));
-    }
-
-    #[test]
-    fn requested_languages_keep_preferred_order() {
-        let languages = ["ja", "zh-CN"]
-            .into_iter()
-            .filter_map(parse_language_identifier)
-            .collect();
-
-        let languages = languages_or_fallback(languages);
-
-        assert_eq!(languages[0].to_string(), "ja");
-        assert_eq!(languages[1].to_string(), "zh-CN");
-    }
-
-    #[test]
-    fn requested_languages_fall_back_to_english_when_empty() {
-        let languages = languages_or_fallback(Vec::new());
-
-        assert_eq!(languages.len(), 1);
-        assert_eq!(languages[0].to_string(), "en");
-    }
-}
+#[path = "i18n_tests.rs"]
+mod tests;

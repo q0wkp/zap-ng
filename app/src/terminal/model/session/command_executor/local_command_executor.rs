@@ -1,29 +1,52 @@
-use super::{CommandExecutor, CommandOutput};
-use crate::safe_warn;
-use crate::terminal::shell::{Shell, ShellType};
-use anyhow::{anyhow, Result};
-use async_trait::async_trait;
-use command::r#async::Command;
-use parking_lot::Mutex;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
+
 use std::any::Any;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
 
+use anyhow::{Result, anyhow};
+use async_trait::async_trait;
+use command::r#async::Command;
+use parking_lot::Mutex;
+use warp_core::safe_warn;
+use warp_terminal::shell::{Shell, ShellType};
+
+use super::{CommandExecutor, CommandOutput};
+
 #[cfg(unix)]
 fn kill_all_processes_in_process_group(pid: u32) -> Result<(), nix::Error> {
-    use nix::sys::signal::{kill, Signal};
+    use nix::sys::signal::{Signal, kill};
     use nix::unistd::Pid;
     // Killing a negative PID kills all processes in this process group
     kill(Pid::from_raw(-(pid as i32)), Signal::SIGKILL)
 }
 #[cfg(unix)]
 fn terminate_process_group(process_group_id: u32) {
-    if let Err(error) = kill_all_processes_in_process_group(process_group_id) {
-        match error {
-            nix::errno::Errno::ESRCH | nix::errno::Errno::EPERM => {}
-            _ => log::warn!("Failed to kill process group {process_group_id}: {error}"),
+    // A pgid of 0 targets the caller's own process group, and 1 negates to
+    // -1, which SIGKILLs every process this user is allowed to signal.
+    // Neither is ever a legitimate target, so refuse them rather than let a
+    // bad pgid reach `kill`.
+    if process_group_id < 2 {
+        log::warn!("Refusing to signal process group {process_group_id}: pid is below 2");
+        return;
+    }
+
+    match kill_all_processes_in_process_group(process_group_id) {
+        Ok(()) => log::info!("Sent SIGKILL to process group {process_group_id}"),
+        Err(error @ nix::errno::Errno::ESRCH) => {
+            log::info!("Process group {process_group_id} had already exited: {error}");
+        }
+        Err(error @ nix::errno::Errno::EPERM) => {
+            log::warn!("Not permitted to kill process group {process_group_id}: {error}");
+        }
+        Err(error) => {
+            log::warn!("Failed to kill process group {process_group_id}: {error}");
         }
     }
 }
@@ -236,7 +259,7 @@ impl LocalCommandExecutor {
 
         // This sets then environment variables, including the PATH var.
         // We need to run the command with the PATH var set because if the
-        // user opened Zap through a parent process that didn't have the PATH var set
+        // user opened Warp through a parent process that didn't have the PATH var set
         // (i.e. outside of a shell, for example opening the app via Finder),
         // the subshell won't inherit the PATH var, but we need the PATH var
         // to reference executables we might run as part of generators.

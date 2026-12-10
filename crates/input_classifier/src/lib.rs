@@ -1,5 +1,8 @@
-#[cfg(feature = "fasttext")]
-mod fasttext;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 mod heuristic_classifier;
 mod input_type;
 #[cfg(feature = "onnx")]
@@ -9,9 +12,6 @@ pub mod test_utils;
 pub mod util;
 
 use async_trait::async_trait;
-
-#[cfg(feature = "fasttext")]
-pub use fasttext::FasttextClassifier;
 pub use heuristic_classifier::HeuristicClassifier;
 pub use input_type::InputType;
 #[cfg(feature = "onnx")]

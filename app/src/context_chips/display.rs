@@ -1,34 +1,44 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use crate::ai::blocklist::agent_view::AgentViewController;
-use crate::ai::blocklist::{BlocklistAIHistoryEvent, BlocklistAIHistoryModel};
-use crate::ai::document::ai_document_model::{AIDocumentId, AIDocumentVersion};
-use crate::context_chips::display_chip::format_git_branch_command;
-use crate::settings::InputSettings;
-use crate::terminal::model_events::ModelEventDispatcher;
-use crate::{
-    ai::blocklist::{BlocklistAIContextModel, BlocklistAIInputEvent, BlocklistAIInputModel},
-    completer::SessionContext,
-    context_chips::display_chip::DisplayChipAction,
-    terminal::input::MenuPositioningProvider,
+use ::remote_server::manager::RemoteServerManager;
+use ai::document::{AIDocumentId, AIDocumentVersion};
+use remote_server::setup::ServerFlavor;
+use settings::Setting as _;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_features::FeatureFlag;
+use warpui::elements::{
+    ChildView, Clipped, Container, CrossAxisAlignment, Element, Flex, Hoverable, MainAxisAlignment,
+    MainAxisSize, MouseStateHandle, ParentElement, Stack, Wrap,
 };
-use std::path::PathBuf;
-use warp_core::features::FeatureFlag;
+use warpui::ui_components::components::UiComponent as _;
 use warpui::{
-    elements::{
-        ChildView, Clipped, Container, CrossAxisAlignment, Element, Flex, MainAxisAlignment,
-        MainAxisSize, ParentElement, Wrap,
-    },
     AppContext, Entity, EntityId, FocusContext, ModelHandle, SingletonEntity, TypedActionView,
     View, ViewContext, ViewHandle,
 };
 
-use super::{
-    display_chip::{DisplayChip, DisplayChipConfig, PromptDisplayChipEvent},
-    git_line_changes_from_chips,
-    prompt_type::PromptType,
-    ChipResult, ContextChipKind,
+use super::display_chip::{DisplayChip, DisplayChipConfig, PromptDisplayChipEvent};
+use super::prompt_type::PromptType;
+use super::{ChipResult, ContextChipKind, git_line_changes_from_chips};
+use crate::ai::blocklist::agent_view::AgentViewController;
+use crate::ai::blocklist::{
+    BlocklistAIContextModel, BlocklistAIHistoryEvent, BlocklistAIHistoryModel,
+    BlocklistAIInputEvent, BlocklistAIInputModel,
 };
+use crate::completer::SessionContext;
+use crate::context_chips::display_chip::{
+    CHIP_MARGIN_RIGHT, DisplayChipAction, PromptChipShellCommand, UdiChipConfig, render_udi_chip,
+    udi_tooltip_positioning,
+};
+use crate::settings::{InputSettings, SshSettings};
+use crate::terminal::input::MenuPositioningProvider;
+use crate::terminal::model_events::ModelEventDispatcher;
 
 /// Enum introduced to abstract over the different row types we use for the prompt display,
 /// between the non-UDI and UDI cases.
@@ -53,8 +63,60 @@ impl RowBuilder {
     }
 }
 
+impl PromptDisplay {
+    /// The chip that says which SSH extension serves the session: Warp's official one, in the
+    /// compatibility mode, always; ZapNG's own, zapify, only where the settings ask for it.
+    /// `None` for a session no extension serves.
+    fn render_ssh_extension_chip(&self, app: &AppContext) -> Option<Box<dyn Element>> {
+        let flavor = RemoteServerManager::as_ref(app)
+            .client_for_session(self.session_context.as_ref()?.session.id())?
+            .server_flavor();
+        let (icon, name, tooltip) = match flavor {
+            ServerFlavor::Warpify => (
+                Icon::WarpOfficialLogo,
+                "warpify",
+                crate::t!("context-chip-ssh-extension-warpify"),
+            ),
+            ServerFlavor::Zapify => {
+                if !*SshSettings::as_ref(app).show_zapify_chip.value() {
+                    return None;
+                }
+                (
+                    Icon::ZapNgLogo,
+                    "zapify",
+                    crate::t!("context-chip-ssh-extension-zapify"),
+                )
+            }
+        };
+        let appearance = Appearance::as_ref(app);
+        let color = appearance.theme().ansi_fg_blue();
+        let hoverable = Hoverable::new(self.ssh_extension_mouse_state.clone(), move |state| {
+            let config = UdiChipConfig::new_with_icon(icon, color, name.to_owned())
+                .with_hovered(state.is_hovered());
+            let mut stack = Stack::new().with_child(render_udi_chip(config, appearance));
+            if state.is_hovered() {
+                let tool_tip = appearance
+                    .ui_builder()
+                    .tool_tip(tooltip.clone())
+                    .build()
+                    .finish();
+                stack.add_positioned_overlay_child(tool_tip, udi_tooltip_positioning());
+            }
+            stack.finish()
+        });
+        // The other chips, each a view of its own, keep the same distance from the next one.
+        Some(
+            Container::new(hoverable.finish())
+                .with_margin_right(CHIP_MARGIN_RIGHT)
+                .finish(),
+        )
+    }
+}
+
 /// A view for displaying the prompt.
 pub struct PromptDisplay {
+    /// The hover state of the chip of the SSH extension.
+    ssh_extension_mouse_state: MouseStateHandle,
     prompt: ModelHandle<PromptType>,
     display_chips: Vec<ViewHandle<DisplayChip>>,
     ai_input_model: ModelHandle<BlocklistAIInputModel>,
@@ -91,7 +153,7 @@ pub enum PromptDisplayEvent {
     OpenConversationHistory,
     OpenCommandPaletteFiles,
     RunAgentQuery(String),
-    TryExecuteCommand(String),
+    TryExecuteCommand(PromptChipShellCommand),
     OpenAIDocument {
         document_id: AIDocumentId,
         document_version: AIDocumentVersion,
@@ -130,8 +192,12 @@ impl PromptDisplay {
         ctx.subscribe_to_model(
             &BlocklistAIHistoryModel::handle(ctx),
             |me, _, event, ctx| {
-                if let BlocklistAIHistoryEvent::UpdatedTodoList { terminal_view_id } = event {
-                    if *terminal_view_id != me.terminal_view_id {
+                if let BlocklistAIHistoryEvent::UpdatedTodoList {
+                    terminal_surface_id,
+                    ..
+                } = event
+                {
+                    if *terminal_surface_id != me.terminal_view_id {
                         return;
                     }
                     ctx.notify();
@@ -146,6 +212,7 @@ impl PromptDisplay {
         Self {
             prompt,
             display_chips: vec![],
+            ssh_extension_mouse_state: Default::default(),
             ai_input_model,
             ai_context_model,
             terminal_view_id,
@@ -174,15 +241,9 @@ impl PromptDisplay {
             || new_chips.iter().enumerate().any(|(i, chip_result)| {
                 let existing_chip = &self.display_chips[i];
                 existing_chip.read(ctx, |chip, _| {
-                    chip.text()
-                        != chip_result
-                            .value
-                            .as_ref()
-                            .map(|v| v.to_string())
-                            .unwrap_or_default()
+                    chip.value() != chip_result.value.as_ref()
                         || chip.chip_kind() != &chip_result.kind
-                        // I'm only comparing the first on-click values for efficiency, but we may need to change this in the future.
-                        || chip.first_on_click_value() != chip_result.on_click_values.first()
+                        || chip.on_click_values() != chip_result.on_click_values.as_slice()
                 })
             })
     }
@@ -294,7 +355,9 @@ impl PromptDisplay {
     pub fn on_pane_focus_changed(&mut self, focused: bool, ctx: &mut ViewContext<Self>) {
         self.pane_is_focused = focused;
         let new_chips = self.collect_chips(ctx);
-        self.reset_chips(&new_chips, ctx);
+        if self.check_if_chip_values_have_changed(&new_chips, ctx) {
+            self.reset_chips(&new_chips, ctx);
+        }
         ctx.notify();
     }
 
@@ -359,7 +422,9 @@ impl PromptDisplay {
     pub fn update_repo_path(&mut self, repo_path: Option<PathBuf>, ctx: &mut ViewContext<Self>) {
         self.current_repo_path = repo_path;
         let new_chips = self.collect_chips(ctx);
-        self.reset_chips(&new_chips, ctx);
+        if self.check_if_chip_values_have_changed(&new_chips, ctx) {
+            self.reset_chips(&new_chips, ctx);
+        }
         ctx.notify();
     }
 }
@@ -375,7 +440,9 @@ impl TypedActionView for PromptDisplay {
         match action {
             PromptDisplayAction::SelectGitBranch { value } => {
                 ctx.emit(PromptDisplayEvent::TryExecuteCommand(
-                    format_git_branch_command(value),
+                    PromptChipShellCommand::GitCheckout {
+                        branch_name: value.clone(),
+                    },
                 ));
             }
         }
@@ -421,6 +488,9 @@ impl View for PromptDisplay {
             )
         };
 
+        // The chip of the SSH extension is no part of the layout the user arranges: it stands
+        // after the login chip, or last where the layout has none.
+        let mut ssh_extension_chip = self.render_ssh_extension_chip(app);
         self.display_chips.iter().for_each(|display_chip| {
             let chip = display_chip.as_ref(app);
             // AgentPlanAndTodoList is only shown in the agent input footer
@@ -429,8 +499,16 @@ impl View for PromptDisplay {
             }
             if chip.should_render(app) {
                 row.add_child(ChildView::new(display_chip).finish());
+                if matches!(chip.chip_kind(), ContextChipKind::Ssh)
+                    && let Some(extension_chip) = ssh_extension_chip.take()
+                {
+                    row.add_child(extension_chip);
+                }
             }
         });
+        if let Some(extension_chip) = ssh_extension_chip {
+            row.add_child(extension_chip);
+        }
 
         // This is a hack to apply horizontal clipping without vertical clipping (for padding).
         Container::new(

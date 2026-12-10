@@ -1,38 +1,25 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: added the action that shows the port forwarding panel and actions for the multi-line command confirmation dialog, the request inspector and the confirmation of a tab close that may have been accidental, and passed the default CLI agent to new sessions; removed the Slack and privacy policy actions; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use warp_util::path::LineAndColumnArg;
-
-use crate::ai::agent::api::ServerConversationToken;
-use crate::ai::agent::conversation::AIConversationId;
-use crate::ai::agent::AIAgentExchangeId;
-use crate::ai::ambient_agents::AmbientAgentTaskId;
-use crate::ai::document::ai_document_model::{AIDocumentId, AIDocumentVersion};
-use crate::auth::LoginGatedFeature;
-use crate::drive::items::WarpDriveItemId;
-use crate::drive::ObjectTypeAndId;
-use crate::palette::PaletteMode;
-use crate::prompt::editor_modal::OpenSource as PromptEditorOpenSource;
-use crate::search;
-use crate::server::ids::SyncId;
-use crate::server::telemetry::{AddTabWithShellSource, AgentModeEntrypoint, PaletteSource};
-use crate::settings_view::{SettingsAction as SettingsTabAction, SettingsSection};
-use crate::tab::{NewSessionMenuItem, SelectedTabColor};
-use crate::tab_configs::TabConfig;
-use crate::terminal::available_shells::AvailableShell;
-use crate::terminal::CLIAgent;
-use crate::terminal::view::inline_banner::ZeroStatePromptSuggestionType;
-use crate::themes::theme::AnsiColorIdentifier;
-use crate::themes::theme_chooser::ThemeChooserMode;
-use crate::workflows::{WorkflowSelectionSource, WorkflowSource, WorkflowType};
-use crate::workspace::PaneViewLocator;
-
+use ai::document::{AIDocumentId, AIDocumentVersion};
+use ai_types::{AIConversationId, AmbientAgentTaskId};
+use cloud_objects::drive::CloudObjectTypeAndId;
+use cloud_objects::ids::SyncId;
 use ui_components::lightbox;
+use warp_core::ui::theme::AnsiColorIdentifier;
+use warp_util::path::LineAndColumnArg;
 use warpui::accessibility::AccessibilityVerbosity;
 use warpui::geometry::rect::RectF;
 use warpui::geometry::vector::Vector2F;
 use warpui::platform::Cursor;
+use warpui::platform::keyboard::KeyCode;
 use warpui::{EntityId, WindowId};
 
 use super::global_actions::{ForkFromExchange, ForkedConversationDestination};
@@ -41,6 +28,24 @@ use super::tab_settings::{
     VerticalTabsTabItemMode, VerticalTabsViewMode,
 };
 use super::view::{OnboardingTutorial, WorkspaceBanner};
+use crate::ai::agent::AIAgentExchangeId;
+use crate::ai::agent::api::ServerConversationToken;
+use crate::ai::blocklist::PendingAttachment;
+use crate::auth::LoginGatedFeature;
+use crate::drive::items::WarpDriveItemId;
+use crate::palette::PaletteMode;
+use crate::prompt::editor_modal::OpenSource as PromptEditorOpenSource;
+use crate::server::telemetry::{AddTabWithShellSource, AgentModeEntrypoint, PaletteSource};
+use crate::settings_view::{SettingsAction as SettingsTabAction, SettingsSection};
+use crate::tab::{NewSessionMenuItem, SelectedTabColor};
+use crate::tab_configs::TabConfig;
+use crate::terminal::CLIAgent;
+use crate::terminal::available_shells::AvailableShell;
+use crate::terminal::view::inline_banner::ZeroStatePromptSuggestionType;
+use crate::themes::theme_chooser::ThemeChooserMode;
+use crate::workflows::{WorkflowSelectionSource, WorkflowSource, WorkflowType};
+use crate::workspace::PaneViewLocator;
+use crate::workspace::tab_group::TabGroupId;
 
 /// This enum determines how the search query is initialized when opening command search.
 #[derive(Clone, Default, Debug)]
@@ -56,7 +61,7 @@ pub enum InitContent {
 /// query itself.
 #[derive(Clone, Default, Debug)]
 pub struct CommandSearchOptions {
-    pub filter: Option<search::QueryFilter>,
+    pub filter: Option<warp_search_core::data_source::QueryFilter>,
     pub init_content: InitContent,
 }
 
@@ -76,6 +81,27 @@ pub enum RestoreConversationLayout {
 pub enum TabContextMenuAnchor {
     Pointer(Vector2F),
     VerticalTabsKebab,
+}
+
+/// Describes how the new-session dropdown menu was opened so the renderer
+/// can pick the right anchor strategy.
+#[derive(Debug, Clone, Copy)]
+pub enum NewSessionMenuAnchor {
+    /// Menu was opened from the `+` add-tab button. When vertical tabs are
+    /// active, the renderer anchors below the button's save position;
+    /// otherwise the contained position is used directly.
+    AddTabButton(Vector2F),
+    /// Menu was opened by right-clicking the vertical tabs panel.
+    /// Always anchored at the contained pointer position.
+    Pointer(Vector2F),
+}
+
+impl NewSessionMenuAnchor {
+    pub fn position(&self) -> Vector2F {
+        match self {
+            Self::AddTabButton(position) | Self::Pointer(position) => *position,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -109,14 +135,18 @@ pub enum WorkspaceAction {
     RenamePane(PaneViewLocator),
     ResetPaneName(PaneViewLocator),
     RenameActiveTab,
+    /// Renames the focused pane in the active tab. Mirrors `RenameActiveTab`
+    /// so the action is reachable from the binding registry / Command Palette.
+    /// The context-menu path keeps using `RenamePane(locator)`.
+    RenameActivePane,
     SetActiveTabName(String),
-    /// Sets the manual color override for the active tab.
-    ///
-    /// - `Color(_)` — apply that color.
-    /// - `Cleared` — explicitly clear (suppresses any directory default).
-    /// - `Unset` — remove the manual override (lets the directory default apply, if any).
+    CycleActiveTabColor,
     SetActiveTabColor(SelectedTabColor),
     ToggleTabRightClickMenu {
+        tab_index: usize,
+        anchor: TabContextMenuAnchor,
+    },
+    ToggleTabSelectionRightClickMenu {
         tab_index: usize,
         anchor: TabContextMenuAnchor,
     },
@@ -129,6 +159,13 @@ pub enum WorkspaceAction {
         width: f32,
     },
     TabHoverWidthEnd,
+    /// The pointer reached (`true`) or left a tab, whose close button then shows.
+    TabHovered(bool),
+    /// The pointer reached (`true`) or left a tab's close button.
+    TabCloseButtonHovered(bool),
+    /// A click on a tab's close button: closes the tab, or asks first when the click came
+    /// right after the pointer reached the button.
+    CloseTabFromButton(usize),
     ToggleTabBarOverflowMenu,
     ToggleWelcomeTips,
     CloseTab(usize),
@@ -137,19 +174,111 @@ pub enum WorkspaceAction {
     CloseNonActiveTabs,
     CloseTabsRight(usize),
     CloseTabsRightActiveTab,
+    /// Close every tab that belongs to the given tab group.
+    CloseTabGroup(TabGroupId),
+    /// Toggle collapsed state for the given tab group.
+    ToggleTabGroupCollapsed(TabGroupId),
+    /// Opens an inline editor over the given group's header for renaming.
+    RenameTabGroup(TabGroupId),
+    CancelActiveRename,
+    /// Creates a new tab group containing the tab at the given index.
+    NewTabGroupFromTab(usize),
+    /// Moves the tab at `tab_index` into `group_id`, appending it to the
+    /// end of the group's contiguous run.
+    MoveTabToGroup {
+        tab_index: usize,
+        group_id: TabGroupId,
+    },
+    /// Removes the tab at the given index from its current group.
+    RemoveTabFromGroup(usize),
+    /// Selects every tab between the active tab and the shift-clicked row (inclusive).
+    ShiftSelectTabRange {
+        locator: PaneViewLocator,
+    },
+    /// Toggles whether the tab at `locator` is part of the active multi-selection.
+    /// Dispatched on cmd-click of a vertical tab row.
+    ToggleTabMultiSelection {
+        locator: PaneViewLocator,
+    },
+    /// Clears the tab multi-selection.
+    ClearTabMultiSelection,
+    /// Creates a new tab group from the current tab multi-selection.
+    NewTabGroupFromSelectedTabs,
+    /// Context-aware "create group" entry point for the keybinding: groups
+    /// the multi-selection when 2+ tabs are selected, otherwise groups the
+    /// active tab.
+    NewTabGroupFromActiveOrSelectedTabs,
+    /// Moves every selected tab into `group_id`.
+    MoveSelectedTabsToGroup {
+        group_id: TabGroupId,
+    },
+    /// Removes every selected tab from its group (requires a single shared group).
+    RemoveSelectedTabsFromGroup,
+    /// Context-aware "remove from group" entry point for the keybinding:
+    /// removes the multi-selection from its shared group when 2+ tabs are
+    /// selected, otherwise removes the active tab.
+    RemoveActiveOrSelectedTabsFromGroup,
+    ToggleTabGroupRightClickMenu {
+        group_id: TabGroupId,
+        anchor: TabContextMenuAnchor,
+    },
+    UngroupTabs(TabGroupId),
+    NewTabInGroup(TabGroupId),
+    MoveTabGroupUp(TabGroupId),
+    MoveTabGroupDown(TabGroupId),
+    CloseTabsOutsideGroup(TabGroupId),
+    CloseTabsAboveGroup(TabGroupId),
+    CloseTabsBelowGroup(TabGroupId),
+    /// Pins the tab at the given index. If the tab is part of a group, it
+    /// is first extracted from the group and then pinned as ungrouped.
+    PinTab(usize),
+    /// Unpins the tab at the given index.
+    UnpinTab(usize),
+    /// Pins the active tab.
+    PinActiveTab,
+    /// Unpins the active tab.
+    UnpinActiveTab,
+    /// Pins the entire tab group: sets the group as pinned
+    /// and moves the group block to the end of the pinned region.
+    PinTabGroup(TabGroupId),
+    /// Unpins the entire tab group: clears the pinned flag on the group
+    /// and moves the group block to the start of the unpinned region.
+    UnpinTabGroup(TabGroupId),
+    /// Pins the active tab's group.
+    PinActiveTabGroup,
+    /// Unpins the active tab's group.
+    UnpinActiveTabGroup,
     AddDefaultTab,
     AddTerminalTab {
         hide_homepage: bool,
     },
-    /// 在当前 tab 中央开新 terminal pane,执行 `ssh user@host`(openWarp 独有)。
-    /// 由 SshServerView 的 Connect 按钮 / SshManagerPanel 右键"连接" 触发。
-    OpenSshTerminal {
-        node_id: String,
-        server: warp_ssh_manager::SshServerInfo,
-    },
-    /// 打开/关闭左侧 panel 的 SSH 管理器视图(openWarp 独有)。
+    /// 打开/关闭左侧 panel 的 SSH 管理器视图(ZapNG 独有)。
     ToggleSshManager,
-    /// 打开/关闭左侧 panel 的 Skill 管理器视图(openWarp 独有)。
+    /// Shows or hides the port forwarding panel of the left panel.
+    TogglePortForwards,
+    /// Opens the SSH profile selector.
+    OpenSshProfileSelector,
+    /// Opens a tab connected to an SSH profile; `note_recent` puts it among the recent ones.
+    LaunchSshProfile {
+        profile: Box<zap_ng_ssh_manager::profiles::Profile>,
+        note_recent: bool,
+    },
+    /// Opens a tab connected to an SSH profile that attaches to the host's zmx session of
+    /// that full name, creating it when there is none.
+    LaunchSshProfileInZmx {
+        profile: Box<zap_ng_ssh_manager::profiles::Profile>,
+        session: String,
+    },
+    /// Opens a tab of this computer's shell attached to the local zmx session of that full
+    /// name, creating it when there is none.
+    OpenLocalZmxSession(String),
+    /// Opens the SFTP file browser of an SSH profile.
+    OpenSshProfileSftp(Box<zap_ng_ssh_manager::profiles::Profile>),
+    /// Opens the SSH profile editor.
+    EditSshProfile(Box<crate::ssh_profiles::SshEditTarget>),
+    /// Opens the settings on the SSH profiles.
+    OpenSshProfilesSettings,
+    /// 打开/关闭左侧 panel 的 Skill 管理器视图(ZapNG 独有)。
     ToggleSkillManager,
     AddTabWithShell {
         shell: AvailableShell,
@@ -163,12 +292,11 @@ pub enum WorkspaceAction {
     /// Add a new tab running a local Docker sandbox via `sbx`.
     AddDockerSandboxTab,
     OpenNewSessionMenu {
-        position: Vector2F,
+        anchor: NewSessionMenuAnchor,
     },
     ToggleTabConfigsMenu,
     ToggleNewSessionMenu {
-        position: Vector2F,
-        is_vertical_tabs: bool,
+        anchor: NewSessionMenuAnchor,
     },
     SelectNewSessionMenuItem(NewSessionMenuItem),
     AutoupdateFailureLink,
@@ -194,6 +322,10 @@ pub enum WorkspaceAction {
     DecreaseZoom,
     ResetZoom,
     ActivateTabByNumber(usize),
+    SetTabShortcutModifierKey {
+        key_code: KeyCode,
+        pressed: bool,
+    },
     OpenPalette {
         mode: PaletteMode,
         source: PaletteSource,
@@ -204,10 +336,8 @@ pub enum WorkspaceAction {
         source: PaletteSource,
     },
     // 去中心化分支:`ShowUpgrade` / `ShowReferralSettingsPage` 已删除。
-    JoinSlack,
     ViewUserDocs,
     ViewLatestChangelog,
-    ViewPrivacyPolicy,
     SendFeedback,
     /// Open the log directory in the system file explorer with the current log file selected.
     #[cfg(not(target_family = "wasm"))]
@@ -231,6 +361,10 @@ pub enum WorkspaceAction {
         color: AnsiColorIdentifier,
         tab_index: usize,
     },
+    ToggleTabGroupColor {
+        color: AnsiColorIdentifier,
+        group_id: TabGroupId,
+    },
     OpenLaunchConfigSaveModal,
     SelectTabConfig(TabConfig),
     DispatchToSettingsTab(SettingsTabAction),
@@ -240,6 +374,8 @@ pub enum WorkspaceAction {
     ClickedAIAssistantIcon,
     ToggleKeybindingsPage,
     ShowCommandSearch(CommandSearchOptions),
+    TriggerExternalCtrlTFileSearch,
+    TriggerExternalAltCDirectorySearch,
     CreatePersonalNotebook,
     ImportToPersonalDrive,
     CreatePersonalWorkflow,
@@ -255,15 +391,24 @@ pub enum WorkspaceAction {
         tab_position: RectF,
     },
     DropTab,
-    /// Toggles the left panel. In Code Mode V1 this toggles Zap Drive.
+    StartGroupDrag(TabGroupId),
+    DragGroup {
+        group_id: TabGroupId,
+        /// The dragged group's painted rect.
+        position: RectF,
+        /// The position of the cursor while dragging a group.
+        cursor_position: Vector2F,
+    },
+    DropGroup,
+    /// Toggles the left panel. In Code Mode V1 this toggles Warp Drive.
     /// In Code Mode V2 this toggles the left panel which contains both the project explorer and
-    /// Zap Drive. This happens as explicit action from the user.
+    /// Warp Drive. This happens as explicit action from the user.
     ToggleLeftPanel,
-    /// Toggles directly to the Zap Drive tab of the left panel in Code Mode V2
+    /// Toggles directly to the Warp Drive tab of the left panel in Code Mode V2
     ToggleWarpDrive,
-    /// Unconditionally opens Zap Drive. This is used in the case of user lifecycle
+    /// Unconditionally opens Warp Drive. This is used in the case of user lifecycle
     /// events like new user onboarding or when the user joins a team.
-    ZapDrive,
+    WarpDrive,
     /// Toggles the right panel. This happens as an explicit action from the user.
     ToggleRightPanel,
     /// Opens the code review panel (right panel) without toggling. If already open,
@@ -271,6 +416,7 @@ pub enum WorkspaceAction {
     OpenCodeReviewPanel(PaneViewLocator),
     /// Toggles the vertical tabs panel. This happens as an explicit action from the user.
     ToggleVerticalTabsPanel,
+    OpenVerticalTabsPanel,
     ToggleVerticalTabsSettingsPopup,
     SetVerticalTabsDisplayGranularity(VerticalTabsDisplayGranularity),
     SetVerticalTabsTabItemMode(VerticalTabsTabItemMode),
@@ -283,6 +429,10 @@ pub enum WorkspaceAction {
     /// Closes the focused panel. This happens as an explicit action from the user.
     ClosePanel,
     CopyTextToClipboard(String),
+    /// Copies a path to the clipboard based on the focused pane: the open file's display path
+    /// if the focused pane is the rendered file viewer (`FilePane`), otherwise the focused
+    /// terminal session's working directory. No-op if neither yields a path.
+    CopyCurrentPath,
     /// An action only registered in dev and local builds, which writes the user's current access
     /// token to the system clipboard to aid debugging and development.
     CopyAccessTokenToClipboard,
@@ -293,8 +443,7 @@ pub enum WorkspaceAction {
     /// An action only registered in dev and local builds, which triggers a
     /// panic immediately when called.
     Panic,
-    /// Stops the heap profiler (if one is running) and writes the profiling
-    /// data to disk.
+    /// Writes a heap profile to disk.
     DumpHeapProfile,
     ShowAIAssistantWarmWelcome,
     ClickedAIAssistantWarmWelcome,
@@ -322,7 +471,7 @@ pub enum WorkspaceAction {
     },
     // 去中心化分支:`Reauth` / `SignupAnonymousUser` / `SignInAnonymousWebUser` 已删除。
     OpenLink(String),
-    /// On WASM, opens a given URL in the desktop Zap app (if installed) or redirects to download page.
+    /// On WASM, opens a given URL in the desktop Warp app (if installed) or redirects to download page.
     #[cfg(target_family = "wasm")]
     OpenLinkOnDesktop(url::Url),
     ReopenClosedSession,
@@ -336,7 +485,7 @@ pub enum WorkspaceAction {
     FocusRightPanel,
     /// An action to view a newly created/edited workflow in WD from the toast
     ViewObjectInWarpDrive(WarpDriveItemId),
-    UndoTrash(ObjectTypeAndId),
+    UndoTrash(CloudObjectTypeAndId),
     /// Open a local path in the file explorer.
     OpenInExplorer {
         path: PathBuf,
@@ -347,7 +496,7 @@ pub enum WorkspaceAction {
     },
     TerminateApp,
     CloseWindow,
-    /// Help the user call the Zap executable with the [`crate::args::DEBUG_DUMP_FLAG`].
+    /// Help the user call the Warp executable with the [`crate::args::DEBUG_DUMP_FLAG`].
     DumpDebugInfo,
     /// Log review comment send eligibility for panes in the active tab.
     LogReviewCommentSendStatusForActiveTab,
@@ -355,6 +504,14 @@ pub enum WorkspaceAction {
     ToggleInBandGenerators,
     ToggleDebugNetworkStatus,
     ToggleShowMemoryStats,
+    /// Start what a plugin offers in the plugin settings: `title` is the action's name there.
+    RunPluginAction {
+        plugin: String,
+        hook: String,
+        title: String,
+    },
+    /// Ask whether to restore the factory settings, and do so on a yes.
+    RestoreFactorySettings,
     RunAISuggestedCommand(String),
     RunCommand(String),
     InsertInInput {
@@ -389,7 +546,7 @@ pub enum WorkspaceAction {
     },
     OpenAIFactCollection,
     OpenMCPServerCollection,
-    // Zap Wave 7-3:`OpenEnvironmentManagementPane` WorkspaceAction 随 ambient-agent UI
+    // ZapNG Wave 7-3:`OpenEnvironmentManagementPane` WorkspaceAction 随 ambient-agent UI
     // 子系统物理删。
     ToggleAIDocumentPane {
         document_id: AIDocumentId,
@@ -457,6 +614,8 @@ pub enum WorkspaceAction {
         summarization_prompt: Option<String>,
         /// Initial prompt to send in the forked conversation (sent after summarization if enabled).
         initial_prompt: Option<String>,
+        /// Attachments (images/files) to send along with the initial prompt in the forked pane.
+        initial_attachments: Vec<PendingAttachment>,
         /// Where to open the forked conversation.
         destination: ForkedConversationDestination,
     },
@@ -474,16 +633,18 @@ pub enum WorkspaceAction {
         /// Optional prompt to send after summarization completes successfully.
         initial_prompt: Option<String>,
     },
-    /// Queue a prompt to be sent after the current conversation finishes.
-    QueuePromptForConversation {
-        prompt: String,
-    },
-    /// Install the Zap CLI command to /usr/local/bin
+    /// Install the Oz CLI command to /usr/local/bin
     #[cfg(target_os = "macos")]
-    InstallCLI,
-    /// Uninstall the Zap CLI command from /usr/local/bin
+    InstallOz,
+    /// Uninstall the Oz CLI command from /usr/local/bin
     #[cfg(target_os = "macos")]
-    UninstallCLI,
+    UninstallOz,
+    /// Install the Warp Control CLI command to /usr/local/bin
+    #[cfg(target_os = "macos")]
+    InstallWarpctrl,
+    /// Uninstall the Warp Control CLI command from /usr/local/bin
+    #[cfg(target_os = "macos")]
+    UninstallWarpctrl,
     UndoRevertInCodeReviewPane {
         window_id: WindowId,
         view_id: EntityId,
@@ -517,19 +678,21 @@ pub enum WorkspaceAction {
     NavigatePrevPaneOrPanel,
     NavigateNextPaneOrPanel,
     ToggleProjectExplorer,
+    OpenProjectExplorer,
     ToggleGlobalSearch,
     ToggleHiddenFiles,
     OpenGlobalSearch,
     ToggleConversationListView,
+    OpenConversationListView,
     /// Reset the AWS Bedrock login banner dismissed state (for debugging).
     #[cfg(debug_assertions)]
     DebugResetAwsBedrockLoginBannerDismissed,
-    /// Open the Zap Launch Modal (for debugging)
+    /// Open the Feature Intro Modal (for debugging)
     #[cfg(debug_assertions)]
-    OpenZapLaunchModal,
-    /// Reset the Zap launch modal dismissed state (for debugging)
+    OpenFeatureIntroModal,
+    /// Reset the feature intro seen state (for debugging)
     #[cfg(debug_assertions)]
-    ResetZapLaunchModalState,
+    ResetFeatureIntroModalState,
     /// Install the opencode-warp plugin from GitHub into the global opencode config.
     #[cfg(debug_assertions)]
     InstallOpenCodeWarpPlugin,
@@ -592,6 +755,8 @@ pub enum WorkspaceAction {
     StartAgentOnboardingTutorial(OnboardingTutorial),
     ShowSessionConfigModal,
     DismissSessionConfigTabConfigChip,
+    /// Dismiss the non-blocking feature-intro popover without requiring it to hold focus.
+    DismissFeatureIntroModal,
     /// Start the HOA onboarding flow (for debugging)
     #[cfg(debug_assertions)]
     ShowHoaOnboardingFlow,
@@ -657,6 +822,7 @@ impl WorkspaceAction {
             ContinueConversationLocally { .. } => true,
             ActivateTab(_)
             | ActivateTabByNumber(_)
+            | SetTabShortcutModifierKey { .. }
             | ActivatePrevTab
             | ActivateNextTab
             | ActivateLastTab
@@ -667,24 +833,62 @@ impl WorkspaceAction {
             | MoveTabLeft(_)
             | MoveTabRight(_)
             | DropTab
+            | DropGroup
             | RenameTab(_)
             | ResetTabName(_)
             | RenamePane(_)
             | ResetPaneName(_)
             | RenameActiveTab
+            | RenameActivePane
             | SetActiveTabName(_)
+            | CycleActiveTabColor
             | SetActiveTabColor(_)
             | CloseTab(_)
+            | CloseTabFromButton(_)
             | CloseActiveTab
             | CloseOtherTabs(_)
             | CloseNonActiveTabs
             | CloseTabsRight(_)
             | CloseTabsRightActiveTab
+            | CloseTabGroup(_)
+            | ToggleTabGroupCollapsed(_)
+            | RenameTabGroup(_)
+            | NewTabGroupFromTab(_)
+            | MoveTabToGroup { .. }
+            | RemoveTabFromGroup(_)
+            | NewTabGroupFromSelectedTabs
+            | NewTabGroupFromActiveOrSelectedTabs
+            | MoveSelectedTabsToGroup { .. }
+            | RemoveSelectedTabsFromGroup
+            | RemoveActiveOrSelectedTabsFromGroup
+            | UngroupTabs(_)
+            | NewTabInGroup(_)
+            | MoveTabGroupUp(_)
+            | MoveTabGroupDown(_)
+            | CloseTabsOutsideGroup(_)
+            | CloseTabsAboveGroup(_)
+            | CloseTabsBelowGroup(_)
+            | PinTab(_)
+            | UnpinTab(_)
+            | PinActiveTab
+            | UnpinActiveTab
+            | PinTabGroup(_)
+            | UnpinTabGroup(_)
+            | PinActiveTabGroup
+            | UnpinActiveTabGroup
             | ToggleTabColor { .. }
+            | ToggleTabGroupColor { .. }
             | AddDefaultTab
             | AddTerminalTab { .. }
-            | OpenSshTerminal { .. }
             | ToggleSshManager
+            | TogglePortForwards
+            | OpenSshProfileSelector
+            | LaunchSshProfile { .. }
+            | LaunchSshProfileInZmx { .. }
+            | OpenLocalZmxSession(_)
+            | OpenSshProfileSftp(_)
+            | EditSshProfile(_)
+            | OpenSshProfilesSettings
             | ToggleSkillManager
             | AddTabWithShell { .. }
             | AddGetStartedTab
@@ -707,7 +911,8 @@ impl WorkspaceAction {
             | SummarizeAIConversation { .. }
             | OpenRepository { .. }
             | SelectTabConfig(_)
-            | ToggleVerticalTabsPanel => true, // actions that actually change a state of the state of user's
+            | ToggleVerticalTabsPanel
+            | OpenVerticalTabsPanel => true, // actions that actually change a state of the state of user's
             // workspace would most likely require a save, so that if the app gets
             // restarted, the user can continue working
             AutoupdateFailureLink
@@ -729,10 +934,8 @@ impl WorkspaceAction {
             | ResetZoom
             | OpenPalette { .. }
             | TogglePalette { mode: _, source: _ }
-            | JoinSlack
             | ViewUserDocs
             | ViewLatestChangelog
-            | ViewPrivacyPolicy
             | SendFeedback
             | ChangeCursor(_)
             | ToggleBlockSnackbar
@@ -740,6 +943,8 @@ impl WorkspaceAction {
             | ToggleSyntaxHighlighting
             | OpenLaunchConfigSaveModal
             | ToggleTabRightClickMenu { .. }
+            | ToggleTabSelectionRightClickMenu { .. }
+            | ToggleTabGroupRightClickMenu { .. }
             | ToggleVerticalTabsPaneContextMenu { .. }
             | OpenNewSessionMenu { .. }
             | ToggleTabConfigsMenu
@@ -756,6 +961,8 @@ impl WorkspaceAction {
             | ToggleAIAssistant
             | ToggleKeybindingsPage
             | ShowCommandSearch(_)
+            | TriggerExternalCtrlTFileSearch
+            | TriggerExternalAltCDirectorySearch
             | ToggleMouseReporting
             | ToggleScrollReporting
             | ToggleFocusReporting
@@ -768,9 +975,11 @@ impl WorkspaceAction {
             | OpenInExplorer { .. }
             | DragTab { .. }
             | StartTabDrag
+            | DragGroup { .. }
+            | StartGroupDrag(_)
             | ToggleLeftPanel
             | ToggleWarpDrive
-            | ZapDrive
+            | WarpDrive
             | ClosePanel
             | ToggleRightPanel
             | OpenCodeReviewPanel(..)
@@ -785,6 +994,7 @@ impl WorkspaceAction {
             | ToggleVerticalTabsShowDetailsOnHover
             | ToggleWelcomeTips
             | CopyTextToClipboard(_)
+            | CopyCurrentPath
             | CopyAccessTokenToClipboard
             | OpenTabConfigRepoPicker { .. }
             | OpenNewWorktreeModal
@@ -817,32 +1027,41 @@ impl WorkspaceAction {
             | ToggleRecordingMode
             | ToggleInBandGenerators
             | ToggleDebugNetworkStatus
+            | RunPluginAction { .. }
+            | RestoreFactorySettings
             | ToggleShowMemoryStats
             | RunAISuggestedCommand { .. }
             | RunCommand { .. }
             | InsertInInput { .. }
             | InsertForkSlashCommand
-            | QueuePromptForConversation { .. }
             | UndoTrash(_)
             | OpenFilePath { .. }
             | ViewObjectInWarpDrive(_)
             | TerminateApp
             | TabHoverWidthStart { .. }
             | TabHoverWidthEnd
+            | TabHovered(_)
+            | TabCloseButtonHovered(_)
             | OpenAIFactCollection
             | OpenMCPServerCollection
             | FocusTerminalViewInWorkspace { .. }
             | FocusPane(..)
+            | ShiftSelectTabRange { .. }
+            | ToggleTabMultiSelection { .. }
+            | ClearTabMultiSelection
+            | CancelActiveRename
             | StartNewConversation { .. }
             | UndoRevertInCodeReviewPane { .. }
             | JumpToLatestToast
             | NavigatePrevPaneOrPanel
             | NavigateNextPaneOrPanel
             | ToggleProjectExplorer
+            | OpenProjectExplorer
             | ToggleGlobalSearch
             | ToggleHiddenFiles
             | OpenGlobalSearch
             | ToggleConversationListView
+            | OpenConversationListView
             | ToggleNotificationMailbox { .. }
             | ToggleAIDocumentPane { .. }
             | HideAIDocumentPanes
@@ -858,6 +1077,7 @@ impl WorkspaceAction {
             | StartAgentOnboardingTutorial(_)
             | ShowSessionConfigModal
             | DismissSessionConfigTabConfigChip
+            | DismissFeatureIntroModal
             | SaveCurrentTabAsNewConfig(_)
             | SyncTrafficLights
             | OpenTabConfigErrorFile { .. }
@@ -872,8 +1092,8 @@ impl WorkspaceAction {
             ToggleConversationTranscriptDetailsPanel => false,
             #[cfg(debug_assertions)]
             DebugResetAwsBedrockLoginBannerDismissed
-            | OpenZapLaunchModal
-            | ResetZapLaunchModalState
+            | OpenFeatureIntroModal
+            | ResetFeatureIntroModalState
             | InstallOpenCodeWarpPlugin
             | UseLocalOpenCodeWarpPlugin => false,
             #[cfg(not(target_family = "wasm"))]
@@ -885,12 +1105,14 @@ impl WorkspaceAction {
             #[cfg(target_os = "macos")]
             SampleProcess => false,
             #[cfg(target_os = "macos")]
-            InstallCLI | UninstallCLI => false,
+            InstallOz | UninstallOz => false,
+            #[cfg(target_os = "macos")]
+            InstallWarpctrl | UninstallWarpctrl => false,
             #[cfg(feature = "local_fs")]
             FileRenamed { .. } => false, // File rename doesn't change workspace state
             #[cfg(feature = "local_fs")]
             FileDeleted { .. } => false, // File deletion doesn't change workspace state
-            // Zap Wave 7-3:`OpenEnvironmentManagementPane` WorkspaceAction 随 ambient-agent UI
+            // ZapNG Wave 7-3:`OpenEnvironmentManagementPane` WorkspaceAction 随 ambient-agent UI
             // 子系统物理删。
             #[cfg(target_os = "linux")]
             DismissWaylandCrashRecoveryBannerAndOpenLink => false,

@@ -1,11 +1,16 @@
-use crate::search::item::SearchItem;
-use crate::search::result_renderer::ItemHighlightState;
-use crate::{appearance::Appearance, search::command_palette::mixer::CommandPaletteItemAction};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use ordered_float::OrderedFloat;
-use warpui::{
-    elements::{Empty, Text},
-    AppContext, Element, SingletonEntity,
-};
+use warp_core::ui::appearance::Appearance;
+use warp_search_core::item::SearchItem;
+use warp_search_core::result_renderer::ItemHighlightState;
+use warpui::elements::{Empty, Text};
+use warpui::{AppContext, Element, SingletonEntity};
+
+use crate::search::command_palette::mixer::CommandPaletteItemAction;
 
 /// A simple separator item that displays a title to visually separate sections in search results.
 #[derive(Debug)]
@@ -66,7 +71,7 @@ impl SearchItem for SeparatorSearchItem {
     }
 
     fn accessibility_label(&self) -> String {
-        format!("Section: {}", self.title)
+        crate::t!("search-a11y-section", name = self.title.to_string())
     }
 
     fn is_static_separator(&self) -> bool {

@@ -1,43 +1,46 @@
-use crate::{
-    auth::AuthStateProvider,
-    changelog_model::ChangelogModel,
-    channel::ChannelState,
-    features::FeatureFlag,
-    resource_center::skip_tips_and_write_to_user_defaults,
-    send_telemetry_from_ctx,
-    server::telemetry::TelemetryEvent,
-    settings::Settings,
-    themes::theme::{Blend, Fill as FillTheme},
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use pathfinder_geometry::vector::vec2f;
+use warp_core::channel::ChannelState;
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::color::blend::Blend;
+use warp_core::ui::theme::Fill as FillTheme;
+use warp_features::FeatureFlag;
+use warpui::elements::{
+    Align, ClippedScrollStateHandle, ClippedScrollable, Container, CornerRadius, Element, Empty,
+    Fill, Flex, Hoverable, Icon, MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement,
+    Radius, Shrinkable,
+};
+use warpui::platform::Cursor;
+use warpui::presenter::ChildView;
+use warpui::ui_components::button::{ButtonVariant, TextAndIcon, TextAndIconAlignment};
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::{
-    elements::{
-        Align, ClippedScrollStateHandle, ClippedScrollable, Container, CornerRadius, Element,
-        Empty, Fill, Flex, Hoverable, Icon, MainAxisAlignment, MainAxisSize, MouseStateHandle,
-        ParentElement, Radius, Shrinkable,
-    },
-    platform::Cursor,
-    presenter::ChildView,
-    ui_components::{
-        button::{ButtonVariant, TextAndIcon, TextAndIconAlignment},
-        components::{Coords, UiComponent, UiComponentStyles},
-    },
     AppContext, Entity, EntityId, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle, WindowId,
 };
 
-use crate::{appearance::Appearance, workspace::WorkspaceAction};
-
+use super::section_views::feature_section::FeatureSectionEvent;
+use super::section_views::{
+    BUTTON_PADDING, DETAIL_FONT_SIZE, FOOTER_ICON_SIZE, SCROLLBAR_OFFSET, SCROLLBAR_WIDTH,
+    SECTION_SPACING, SECTION_SPACING_BOTTOM, SectionViewHandle,
+};
+use super::sections::sections;
 use super::{
-    section_views::{
-        feature_section::FeatureSectionEvent, SectionViewHandle, BUTTON_PADDING, DETAIL_FONT_SIZE,
-        FOOTER_ICON_SIZE, SCROLLBAR_OFFSET, SCROLLBAR_WIDTH, SECTION_SPACING,
-        SECTION_SPACING_BOTTOM,
-    },
-    sections::sections,
     ChangelogSectionView, ContentSectionData, ContentSectionView, FeatureSection,
     FeatureSectionData, FeatureSectionView, Section, TipsCompleted,
 };
+use crate::auth::AuthStateProvider;
+use crate::changelog_model::ChangelogModel;
+use crate::resource_center::skip_tips_and_write_to_user_defaults;
+use crate::server::telemetry::TelemetryEvent;
+use crate::settings::Settings;
+use crate::workspace::WorkspaceAction;
 
 const SEND_SVG_PATH: &str = "bundled/svg/send.svg";
 
@@ -137,7 +140,7 @@ impl ResourceCenterMainView {
                             }
                             None => !is_tips_completed && !is_onboarded,
                         },
-                        // Expand Maximize Zap section once user has completed welcome tips,
+                        // Expand Maximize Warp section once user has completed welcome tips,
                         // and keep open after users have completed/skipped all tips
                         FeatureSection::MaximizeWarp => match ChannelState::app_version() {
                             Some(version) => {
@@ -394,7 +397,7 @@ impl ResourceCenterMainView {
                 .with_text_and_icon_label(
                     TextAndIcon::new(
                         TextAndIconAlignment::IconFirst,
-                        "Invite a friend to Zap",
+                        crate::t!("resource-center-invite-friend"),
                         Icon::new(SEND_SVG_PATH, appearance.theme().accent()),
                         MainAxisSize::Max,
                         MainAxisAlignment::Center,
@@ -433,7 +436,7 @@ impl ResourceCenterMainView {
 
                     appearance
                         .ui_builder()
-                        .wrappable_text("Mark all as read", false)
+                        .wrappable_text(crate::t!("resource-center-mark-all-read"), false)
                         .with_style(style)
                         .build()
                         .finish()

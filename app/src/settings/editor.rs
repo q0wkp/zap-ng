@@ -1,11 +1,15 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::fmt::{Display, Formatter};
 
-use enum_iterator::{all, Sequence};
+use enum_iterator::{Sequence, all};
 use serde::{Deserialize, Serialize};
-use settings::{
-    macros::define_settings_group, RespectUserSyncSetting, Setting as _, SupportedPlatforms,
-    SyncToCloud,
-};
+use settings::macros::define_settings_group;
+use settings::{RespectUserSyncSetting, Setting as _, SupportedPlatforms, SyncToCloud};
 use warpui::ModelContext;
 
 #[derive(
@@ -69,6 +73,17 @@ impl CursorDisplayType {
     }
 }
 
+impl CursorDisplayType {
+    /// Label shown for this cursor shape in the settings view.
+    pub fn label(&self) -> String {
+        match self {
+            CursorDisplayType::Bar => crate::t!("settings-appearance-cursor-bar"),
+            CursorDisplayType::Block => crate::t!("settings-appearance-cursor-block"),
+            CursorDisplayType::Underline => crate::t!("settings-appearance-cursor-underline"),
+        }
+    }
+}
+
 impl Display for CursorDisplayType {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         let value = match &self {
@@ -77,6 +92,38 @@ impl Display for CursorDisplayType {
             CursorDisplayType::Underline => "Underline",
         };
         write!(f, "{value}")
+    }
+}
+
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    Eq,
+    PartialEq,
+    Deserialize,
+    Serialize,
+    Sequence,
+    schemars::JsonSchema,
+    settings_value::SettingsValue,
+)]
+#[schemars(
+    description = "How line numbers are displayed in code editors.",
+    rename_all = "snake_case"
+)]
+pub enum CodeEditorLineNumberMode {
+    #[default]
+    Absolute,
+    Relative,
+}
+
+impl CodeEditorLineNumberMode {
+    pub fn dropdown_item_label(&self) -> String {
+        match self {
+            Self::Absolute => crate::t!("settings-features-line-numbers-absolute"),
+            Self::Relative => crate::t!("settings-features-line-numbers-relative"),
+        }
     }
 }
 
@@ -98,8 +145,8 @@ impl TabBehavior {
     }
 }
 
-/// This enum is used to enforce options in the dropdown for selecting a separator with the Zap prompt.
-/// Note that these separators are added at the END of the Zap prompt (used in the case of same line prompt).
+/// This enum is used to enforce options in the dropdown for selecting a separator with the Warp prompt.
+/// Note that these separators are added at the END of the Warp prompt (used in the case of same line prompt).
 #[derive(
     Clone,
     Copy,
@@ -129,12 +176,12 @@ pub enum WarpPromptSeparator {
 }
 
 impl WarpPromptSeparator {
-    pub fn dropdown_item_label(&self) -> &'static str {
+    pub fn dropdown_item_label(&self) -> String {
         match self {
-            Self::None => "None",
-            Self::PercentSign => "%",
-            Self::DollarSign => "$",
-            Self::ChevronSymbol => ">",
+            Self::None => crate::t!("common-none"),
+            Self::PercentSign => "%".to_owned(),
+            Self::DollarSign => "$".to_owned(),
+            Self::ChevronSymbol => ">".to_owned(),
         }
     }
 
@@ -154,6 +201,7 @@ define_settings_group!(AppEditorSettings, settings: [
         default: CursorBlink::default(),
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         storage_key: "CursorBlink",
         toml_path: "appearance.cursor.cursor_blink",
@@ -164,6 +212,7 @@ define_settings_group!(AppEditorSettings, settings: [
         default: CursorDisplayType::default(),
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         storage_key: "CursorDisplayType",
         toml_path: "appearance.cursor.cursor_display_type",
@@ -174,6 +223,7 @@ define_settings_group!(AppEditorSettings, settings: [
         default: false,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "text_editing.vim_mode_enabled",
         description: "Whether Vim keybindings are enabled.",
@@ -183,6 +233,7 @@ define_settings_group!(AppEditorSettings, settings: [
         default: false,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "text_editing.vim_unnamed_system_clipboard",
         description: "Whether the Vim unnamed register uses the system clipboard.",
@@ -192,15 +243,27 @@ define_settings_group!(AppEditorSettings, settings: [
         default: true,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "text_editing.vim_status_bar",
         description: "Whether the Vim status bar is displayed.",
+    },
+    code_editor_line_number_mode: CodeEditorLineNumberModeSetting {
+        type: CodeEditorLineNumberMode,
+        default: CodeEditorLineNumberMode::default(),
+        supported_platforms: SupportedPlatforms::ALL,
+        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
+        private: false,
+        toml_path: "text_editing.code_editor_line_number_mode",
+        description: "How line numbers are displayed in code editors.",
     },
     autocomplete_symbols: AutocompleteSymbols {
         type: bool,
         default: true,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "text_editing.autocomplete_symbols",
         description: "Whether matching symbols like brackets and quotes are auto-completed.",
@@ -210,6 +273,7 @@ define_settings_group!(AppEditorSettings, settings: [
         default: true,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         storage_key: "Autosuggestions",
         toml_path: "terminal.input.autosuggestions.enabled",
@@ -220,6 +284,7 @@ define_settings_group!(AppEditorSettings, settings: [
         default: true,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "terminal.input.autosuggestions.keybinding_hint",
         description: "Whether autosuggestion keybinding hints are displayed.",
@@ -229,6 +294,7 @@ define_settings_group!(AppEditorSettings, settings: [
         default: false,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "terminal.input.autosuggestions.show_ignore_button",
         description: "Whether the ignore button is shown for autosuggestions.",

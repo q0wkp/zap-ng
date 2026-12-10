@@ -1,7 +1,15 @@
-use crate::platform::mac::rendering::metal::renderer::Renderer;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
 
+use objc2::runtime::ProtocolObject;
+use objc2_metal::{MTLDevice, MTLPixelFormat};
 use warpui_core::rendering;
+
+use crate::platform::mac::rendering::metal::renderer::Renderer;
 
 pub struct RendererManager {
     /// Maps a device's registry ID to its renderer (collection of state related
@@ -16,13 +24,13 @@ impl RendererManager {
         }
     }
 
-    pub fn renderer_for_device(&mut self, device: &metal::Device) -> &mut Renderer {
+    pub fn renderer_for_device(&mut self, device: &ProtocolObject<dyn MTLDevice>) -> &mut Renderer {
         use std::collections::hash_map::Entry::*;
-        match self.renderers.entry(device.registry_id()) {
+        match self.renderers.entry(device.registryID()) {
             Occupied(entry) => entry.into_mut(),
             Vacant(entry) => entry.insert(Renderer::new(
                 device,
-                metal::MTLPixelFormat::BGRA8Unorm,
+                MTLPixelFormat::BGRA8Unorm,
                 rendering::GlyphConfig::default(),
             )),
         }

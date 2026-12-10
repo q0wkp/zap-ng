@@ -1,6 +1,13 @@
-use crate::env_vars::EnvVarCollectionObject;
-use crate::search::mixer::SearchMixer;
-use crate::server::ids::SyncId;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use cloud_object_models::CloudEnvVarCollection;
+use cloud_objects::ids::SyncId;
+use warp_search_core::mixer::SearchMixer;
+
 use crate::terminal::history::LinkedWorkflowData;
 use crate::workflows::{WorkflowSource, WorkflowType};
 
@@ -17,10 +24,10 @@ pub struct AcceptedHistoryItem {
 /// Payload for `AcceptWorkflow`: identifies which workflow was selected.
 ///
 /// Cloud workflows carry only a `SyncId` so the handler can resolve the full
-/// object from `ObjectStoreModel` at accept time (produced by the async
+/// object from `CloudModel` at accept time (produced by the async
 /// `stored_workflows_data_source`). Local/AI-generated workflows are produced
 /// by separate sync data sources and carry owned data since they don't live
-/// in `ObjectStoreModel`.
+/// in `CloudModel`.
 #[derive(Clone, Debug)]
 pub enum AcceptedWorkflow {
     Cloud {
@@ -48,11 +55,8 @@ pub enum CommandSearchItemAction {
     /// The user accepted a workflow search item.
     AcceptWorkflow(AcceptedWorkflow),
 
-    /// The user accepted the notebook search item.
-    AcceptNotebook(SyncId),
-
     /// The user accepted an EVC search item.
-    AcceptEnvVarCollection(Box<EnvVarCollectionObject>),
+    AcceptEnvVarCollection(Box<CloudEnvVarCollection>),
 
     /// The user accepted the AI query search item with this query text.
     AcceptAIQuery(String),
@@ -60,13 +64,13 @@ pub enum CommandSearchItemAction {
     /// The user requested to run the AI query search item with this query text.
     RunAIQuery(String),
 
-    /// The user accepted the search item to open Zap AI.
-    ZapAI,
+    /// The user accepted the search item to open Warp AI.
+    WarpAI,
 
-    /// The user accepted the search item to translate the query to a command using Zap AI.
+    /// The user accepted the search item to translate the query to a command using Warp AI.
     TranslateUsingWarpAI,
 }
 
 #[cfg(test)]
-#[path = "searcher_test.rs"]
+#[path = "searcher_tests.rs"]
 mod tests;

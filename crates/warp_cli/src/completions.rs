@@ -1,11 +1,17 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::io;
 
 use clap_complete::aot::{Shell, generate};
-
-use crate::{Args, binary_name};
 use warp_core::channel::ChannelState;
 
-/// Generate shell completions for the Zap CLI and write them to stdout.
+use crate::{Args, binary_name};
+
+/// Generate shell completions for the Warp CLI and write them to stdout.
 pub fn generate_to_stdout(shell: Option<Shell>) -> anyhow::Result<()> {
     let shell = match shell.or_else(Shell::from_env) {
         Some(s) => s,

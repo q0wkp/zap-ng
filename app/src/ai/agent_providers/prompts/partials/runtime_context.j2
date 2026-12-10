@@ -1,0 +1,14 @@
+<system-reminder>
+The following information describes your current session. It replaces earlier versions of this context.
+
+{% include "partials/env.j2" %}
+{% if available_tools %}
+{% include "partials/tool_aliases.j2" %}
+{% endif %}
+{% if skills %}
+{% include "partials/skills.j2" %}
+{% endif %}
+{% include "partials/user_rules.j2" %}
+{% include "partials/project_rules.j2" %}
+{% include "partials/plan_mode.j2" %}
+</system-reminder>

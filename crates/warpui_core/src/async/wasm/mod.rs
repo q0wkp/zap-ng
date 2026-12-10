@@ -1,18 +1,20 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 pub mod executor;
 
-use std::{
-    pin::Pin,
-    task::{Context, Poll},
-};
+use std::pin::Pin;
+use std::task::{Context, Poll};
 
 use futures::Future;
-pub use futures_lite::future::block_on;
 use futures_lite::FutureExt;
-use gloo::timers::future::TimeoutFuture;
-use instant::Instant;
-
+pub use futures_lite::future::block_on;
 // There is no such thing as a background thread in wasm, so all futures are local.
 pub use futures_util::future::LocalBoxFuture as BoxFuture;
+use gloo::timers::future::TimeoutFuture;
+use instant::Instant;
 
 // Define a trait that is implemented by all types to allow us to not
 // place any restrictions on SpawnableOutput.

@@ -1,13 +1,18 @@
-//! This module defines CellGlyphCache, a struct which manages the caching of glyph values for cells
-//! when rendering Grids within Zap.
-use warpui::elements::DEFAULT_LINE_HEIGHT_RATIO;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+//! This module defines CellGlyphCache, a struct which manages the caching of glyph values for cells
+//! when rendering Grids within Warp.
+use std::collections::HashMap;
+
+use warpui::PaintContext;
+use warpui::elements::DEFAULT_LINE_HEIGHT_RATIO;
 use warpui::fonts::{Cache as FontCache, FamilyId, FontId, GlyphId, Properties};
 use warpui::platform::LineStyle;
-use warpui::text_layout::{StyleAndFont, DEFAULT_TOP_BOTTOM_RATIO};
-use warpui::PaintContext;
-
-use std::collections::HashMap;
+use warpui::text_layout::{DEFAULT_TOP_BOTTOM_RATIO, StyleAndFont};
 
 /// Stores cached glyph values for characters/strings. Note that we normally only need to look up
 /// characters - we only look up strings in the case of zerowidth characters (which act as modifiers

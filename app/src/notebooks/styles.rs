@@ -1,23 +1,24 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Shared styles for notebooks.
 
-use warpui::{
-    elements::{
-        Container, CrossAxisAlignment, Flex, Hoverable, MainAxisAlignment, MouseStateHandle,
-        ParentElement,
-    },
-    fonts,
-    platform::Cursor,
-    ui_components::components::UiComponent as _,
-    units::{IntoPixels, Pixels},
-    Element,
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::Fill;
+use warpui::elements::{
+    Container, CrossAxisAlignment, Flex, Hoverable, MainAxisAlignment, MouseStateHandle,
+    ParentElement,
 };
+use warpui::platform::Cursor;
+use warpui::ui_components::components::UiComponent as _;
+use warpui::units::{IntoPixels, Pixels};
+use warpui::{Element, fonts};
 
-use crate::{
-    appearance::Appearance,
-    settings::{derived_notebook_font_size, FontSettings},
-    themes::theme::Fill,
-    ui_components::{buttons::icon_button, icons::Icon},
-};
+use crate::settings::{FontSettings, derived_notebook_font_size};
+use crate::ui_components::buttons::icon_button;
 
 /// Multiplier of the notebook font size for the title. At the default size, this
 /// is 20px.

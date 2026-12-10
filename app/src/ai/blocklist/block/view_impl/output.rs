@@ -1,137 +1,130 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: capped the rendered length of long agent answers, showed compaction summaries as collapsed markers and invalid tool calls as failed calls, and dropped Windows shell data; renamed the Warp and Zap names to ZapNG.
+
 //! Renders the AI output portion of the AI block.
 //!
 //! This includes text, code snippets, suggested commands, and interactive inline action UX.
+use std::cmp::Ordering;
+use std::collections::HashMap;
+#[allow(unused_imports)]
+use std::path::{Component, Path};
+use std::rc::Rc;
+use std::sync::Arc;
+
+use ai::agent::AIAgentCitation;
+use ai::agent::action::{AIAgentActionType, ReadFilesRequest, SuggestPromptRequest};
+use ai::agent::action_result::{
+    AIAgentActionResultType, ReadFilesFailedFile, ReadFilesResult, RequestCommandOutputResult,
+    SuggestNewConversationResult,
+};
+use ai::agent::document_action_presentation::DocumentActionPresentation;
+use ai::agent::file_locations::group_file_contexts_for_display;
+use ai::paths::shell_native_absolute_path;
+use ai::skills::{ParsedSkill, SkillReference};
+use ai_types::{AIAgentActionId, TaskId};
+use indexmap::IndexMap;
+use itertools::Itertools;
+use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
+use pathfinder_color::ColorU;
+use pathfinder_geometry::vector::vec2f;
+use warp_core::channel::ChannelState;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::color::internal_colors;
+use warp_terminal::shell::ShellLaunchData;
+use warp_util::local_or_remote_path::LocalOrRemotePath;
+use warpui::elements::new_scrollable::SingleAxisConfig;
+use warpui::elements::{
+    Align, Border, ChildAnchor, ChildView, ConstrainedBox, Container, CornerRadius,
+    CrossAxisAlignment, Empty, Expanded, Fill, Flex, FormattedTextElement, Hoverable,
+    MainAxisAlignment, MainAxisSize, NewScrollable, OffsetPositioning, ParentAnchor, ParentElement,
+    ParentOffsetBounds, Radius, Shrinkable, Stack, Text, Wrap,
+};
+use warpui::keymap::Keystroke;
+use warpui::platform::{Cursor, OperatingSystem};
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{
+    Action, AppContext, Element, EntityId, ModelHandle, SingletonEntity, View, ViewHandle,
+};
+
+use super::common::{
+    DebugFooterProps, FailedOutputProps, FindContext, OutputLengthCap,
+    STATUS_FOOTER_VERTICAL_PADDING, STATUS_ICON_SIZE_DELTA, TextSectionsProps,
+    format_elapsed_seconds, render_debug_footer, render_failed_output, render_informational_footer,
+    render_output_status_text, render_scrollable_collapsible_content, render_text_sections,
+};
+use super::imported_comments::render_imported_comments;
+use super::todos::{render_completed_todo_items, render_todos};
+use super::{
+    CONTENT_HORIZONTAL_PADDING, CONTENT_ITEM_VERTICAL_MARGIN, WithContentItemSpacing,
+    add_highlights_to_rich_text, render_autonomy_checkbox_setting_speedbump_footer,
+    render_citation_chips,
+};
 use crate::ai::agent::api::ServerConversationToken;
 use crate::ai::agent::comment::ReviewComment;
-use crate::ai::agent::task::TaskId;
+use crate::ai::agent::icons::{self, gray_stop_icon, yellow_stop_icon};
+use crate::ai::agent::request_metadata::TurnPanelData;
 use crate::ai::agent::{
-    AIAgentInput, CreateDocumentsResult, EditDocumentsResult, ReadFilesResult, SubagentCall,
-    SubagentType, TodoOperation,
+    AIAgentAction, AIAgentActionResult, AIAgentInput, AIAgentOutputMessage,
+    AIAgentOutputMessageType, AIAgentText, AIAgentTextSection, CancellationOutcome, MessageId,
+    SubagentCall, SubagentType, SummarizationType, TodoOperation,
 };
-use crate::util::truncation::truncate_from_end;
-use ai::agent::file_locations::group_file_contexts_for_display;
-
+use crate::ai::blocklist::action_model::AIActionStatus;
+use crate::ai::blocklist::block::model::{AIBlockModel, AIBlockModelHelper, AIBlockOutputStatus};
 use crate::ai::blocklist::block::view_impl::common::{
-    MaybeShimmeringText, BLOCKED_ACTION_MESSAGE_FOR_GREP_OR_FILE_GLOB,
-    BLOCKED_ACTION_MESSAGE_FOR_READING_FILES,
+    MaybeShimmeringText, blocked_action_message_for_grep_or_file_glob,
+    blocked_action_message_for_reading_files,
 };
+use crate::ai::blocklist::block::{
+    AIBlock, AIBlockAction, AIBlockStateHandles, ActionButtons, AutonomySettingSpeedbump,
+    CollapsibleElementState, CollapsibleExpansionState, EmbeddedCodeEditorView, FinishReason,
+    ImportedCommentGroup, RequestedEdit, TextLocation, TodoListElementState,
+};
+use crate::ai::blocklist::history_model::BlocklistAIHistoryModel;
+use crate::ai::blocklist::inline_action::ask_user_question_view::AskUserQuestionView;
 use crate::ai::blocklist::inline_action::aws_bedrock_credentials_error::AwsBedrockCredentialsErrorView;
 use crate::ai::blocklist::inline_action::create_or_edit_document::CreateOrEditDocumentAction;
-use crate::ai::blocklist::secret_redaction::SecretRedactionState;
-use crate::ai::blocklist::view_util::format_credits;
-use crate::ai::skills::SkillOpenOrigin;
-use crate::ai::skills::{
-    icon_override_for_skill_name, render_skill_button, skill_path_from_file_path,
+use crate::ai::blocklist::inline_action::inline_action_header::{
+    HeaderConfig, INLINE_ACTION_HEADER_VERTICAL_PADDING, INLINE_ACTION_HORIZONTAL_PADDING,
+    InteractionMode,
 };
-
+use crate::ai::blocklist::inline_action::inline_action_icons::{self, icon_size};
+use crate::ai::blocklist::inline_action::requested_action::{
+    FormattedTextOrElement, RenderableAction, render_requested_action_body_text,
+    render_requested_action_row, render_requested_action_row_for_text,
+};
+use crate::ai::blocklist::inline_action::requested_command::RequestedCommand;
+use crate::ai::blocklist::inline_action::suggested_unit_tests::SuggestedUnitTestsView;
+use crate::ai::blocklist::inline_action::web_fetch::WebFetchView;
+use crate::ai::blocklist::inline_action::web_search::WebSearchView;
+use crate::ai::blocklist::keyboard_navigable_buttons::KeyboardNavigableButtons;
+use crate::ai::blocklist::secret_redaction::SecretRedactionState;
+use crate::ai::blocklist::usage::request_metadata_turn_view::{
+    RequestMetadataTurnView, turn_panel_tooltip_text_for_data,
+};
+use crate::ai::blocklist::view_util::format_credits;
+use crate::ai::blocklist::{BlocklistAIActionModel, SuggestionChipView};
+use crate::ai::skills::{
+    SkillManager, SkillOpenOrigin, icon_override_for_skill_name, render_skill_button,
+    skill_path_from_location,
+};
+use crate::code::diff_viewer::DisplayMode;
 use crate::code::editor_management::CodeSource;
+use crate::settings::AISettings;
+use crate::terminal::model::session::active_session::ActiveSession;
 use crate::terminal::shared_session::SharedSessionStatus;
+use crate::ui_components::buttons::icon_button;
+use crate::util::link_detection::{DetectedLinksState, add_link_detection_mouse_interactions};
+use crate::util::truncation::truncate_from_end;
+use crate::view_components::action_button::ActionButton;
 use crate::view_components::compactible_action_button::{
     CompactibleActionButton, RenderCompactibleActionButton, SMALL_SIZE_SWITCH_THRESHOLD,
 };
-use crate::AIAgentTodoList;
-
-#[allow(unused_imports)]
-use std::path::{Component, Path, PathBuf};
-
-use ai::agent::action::SuggestPromptRequest;
-use ai::skills::SkillReference;
-use pathfinder_color::ColorU;
-use pathfinder_geometry::vector::vec2f;
-use warp_core::ui::theme::color::internal_colors;
-#[allow(unused_imports)]
-use warp_util::path::{common_path, CleanPathResult};
-use warpui::elements::new_scrollable::SingleAxisConfig;
-use warpui::elements::{
-    ChildAnchor, NewScrollable, OffsetPositioning, ParentAnchor, ParentOffsetBounds, Stack,
-};
-use warpui::EntityId;
-
-use crate::ai::blocklist::block::{
-    CollapsibleElementState, CollapsibleExpansionState, FinishReason, ImportedCommentGroup,
-};
-use indexmap::IndexMap;
-use std::{cmp::Ordering, collections::HashMap, rc::Rc, sync::Arc};
-
-use crate::util::link_detection::{add_link_detection_mouse_interactions, DetectedLinksState};
-use crate::{
-    ai::{
-        agent::{
-            icons::{self, gray_stop_icon, yellow_stop_icon},
-            AIAgentAction, AIAgentActionId, AIAgentActionResult, AIAgentActionResultType,
-            AIAgentActionType, AIAgentCitation, AIAgentOutputMessage, AIAgentOutputMessageType,
-            AIAgentText, AIAgentTextSection, MessageId, ReadFilesRequest,
-            RequestCommandOutputResult, SuggestNewConversationResult, SummarizationType,
-        },
-        blocklist::{
-            action_model::AIActionStatus,
-            block::{
-                model::{AIBlockModel, AIBlockModelHelper, AIBlockOutputStatus},
-                AIBlock, AIBlockAction, AIBlockStateHandles, ActionButtons,
-                AutonomySettingSpeedbump, EmbeddedCodeEditorView, RequestedEdit, TextLocation,
-                TodoListElementState,
-            },
-            history_model::BlocklistAIHistoryModel,
-            inline_action::{
-                ask_user_question_view::AskUserQuestionView,
-                inline_action_header::{
-                    HeaderConfig, InteractionMode, INLINE_ACTION_HEADER_VERTICAL_PADDING,
-                    INLINE_ACTION_HORIZONTAL_PADDING,
-                },
-                inline_action_icons::{self, icon_size},
-                requested_action::{
-                    render_requested_action_body_text, render_requested_action_row_for_text,
-                    RenderableAction,
-                },
-                requested_command::RequestedCommand,
-                suggested_unit_tests::SuggestedUnitTestsView,
-                web_fetch::WebFetchView,
-                web_search::WebSearchView,
-            },
-            keyboard_navigable_buttons::KeyboardNavigableButtons,
-            BlocklistAIActionModel, SuggestionChipView,
-        },
-        paths::shell_native_absolute_path,
-        skills::SkillManager,
-    },
-    appearance::Appearance,
-    code::diff_viewer::DisplayMode,
-    settings::AISettings,
-    terminal::ShellLaunchData,
-    ui_components::{blended_colors, buttons::icon_button, icons::Icon},
-    view_components::action_button::ActionButton,
-    workspaces::user_workspaces::UserWorkspaces,
-    FeatureFlag,
-};
-use itertools::Itertools;
-use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
-use warp_core::channel::ChannelState;
-
-use super::common::{
-    format_elapsed_seconds, render_debug_footer, render_failed_output, render_informational_footer,
-    render_output_status_text, render_scrollable_collapsible_content, render_text_sections,
-    DebugFooterProps, FailedOutputProps, FindContext, OutputLengthCap, TextSectionsProps,
-    STATUS_FOOTER_VERTICAL_PADDING, STATUS_ICON_SIZE_DELTA,
-};
-use super::imported_comments::render_imported_comments;
-use super::todos::render_todos;
-use super::CONTENT_HORIZONTAL_PADDING;
-use super::{
-    add_highlights_to_rich_text, render_autonomy_checkbox_setting_speedbump_footer,
-    render_citation_chips, todos::render_completed_todo_items, WithContentItemSpacing,
-    CONTENT_ITEM_VERTICAL_MARGIN,
-};
-use warpui::{
-    elements::{
-        Align, Border, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
-        Empty, Expanded, Fill, Flex, FormattedTextElement, Hoverable, MainAxisAlignment,
-        MainAxisSize, ParentElement, Radius, Shrinkable, Text, Wrap,
-    },
-    keymap::Keystroke,
-    platform::{Cursor, OperatingSystem},
-    ui_components::components::{Coords, UiComponent, UiComponentStyles},
-    Action, AppContext, Element, ModelHandle, SingletonEntity, View, ViewHandle,
-};
+use crate::workspaces::user_workspaces::UserWorkspaces;
+use crate::{AIAgentTodoList, FeatureFlag, report_error};
 
 /// Data required to render the AI block output component.
 #[derive(Copy, Clone)]
@@ -140,6 +133,7 @@ pub(crate) struct Props<'a> {
     pub(super) state_handles: &'a AIBlockStateHandles,
     pub(super) action_buttons: &'a HashMap<AIAgentActionId, ActionButtons>,
     pub(super) action_model: &'a ModelHandle<BlocklistAIActionModel>,
+    pub(crate) active_session: &'a ModelHandle<ActiveSession>,
     pub(super) editor_views: &'a [EmbeddedCodeEditorView],
     pub(super) current_working_directory: Option<&'a String>,
     pub(super) shell_launch_data: Option<&'a ShellLaunchData>,
@@ -172,6 +166,8 @@ pub(crate) struct Props<'a> {
     pub(super) has_accepted_edits: bool,
     pub(super) finish_reason: Option<&'a FinishReason>,
     pub(super) is_usage_footer_expanded: bool,
+    pub(super) is_turn_panel_expanded: bool,
+    pub(super) turn_panel_view: Option<&'a ViewHandle<RequestMetadataTurnView>>,
     pub(super) shared_session_status: &'a SharedSessionStatus,
     pub(super) terminal_view_id: EntityId,
     pub(super) is_conversation_transcript_viewer: bool,
@@ -222,6 +218,24 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
     let is_conversation_in_progress = conversation_status.is_some_and(|s| s.is_in_progress());
 
     let status = props.model.status(app);
+    let has_expanded_last_requested_command = status.output_to_render().is_some_and(|output| {
+        let output = output.get();
+        output.messages.last().is_some_and(|message| {
+            let AIAgentOutputMessageType::Action(action) = &message.message else {
+                return false;
+            };
+
+            matches!(
+                &action.action,
+                AIAgentActionType::RequestCommandOutput { .. }
+            ) && props
+                .requested_commands
+                .get(&action.id)
+                .is_some_and(|requested_command| {
+                    requested_command.view.as_ref(app).is_header_expanded()
+                })
+        })
+    });
     match status {
         // Ignore errors if the response is not yet complete-- it could be a deserialization
         // error that corrects itself when more output is streamed in.
@@ -240,7 +254,8 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                 // when the entire response is complete to avoid intermediate states.
                 let mut should_render_references_section = is_complete && request_type.is_active();
                 let mut should_render_suggestions = is_complete
-                    && props.model.is_latest_non_passive_exchange_in_root_task(app)
+                    && props.model.is_latest_visible_exchange_in_root_task(app)
+                    && !has_expanded_last_requested_command
                     && !is_conversation_in_progress
                     && !is_output_for_static_prompt_suggestions
                     && request_type.is_active();
@@ -250,8 +265,9 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                     request_type.is_passive_code_diff() && props.has_accepted_edits;
 
                 let mut should_render_footer =
-                    (props.model.is_latest_non_passive_exchange_in_root_task(app)
+                    (props.model.is_latest_visible_exchange_in_root_task(app)
                         || requires_special_footer)
+                        && !has_expanded_last_requested_command
                         && !is_output_for_static_prompt_suggestions
                         && !is_conversation_in_progress
                         && request_type.is_active()
@@ -298,25 +314,23 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                                 &output_message.id,
                                 status.is_streaming(),
                                 app,
+                            ) && let Some(element) = render_collapsible_block(
+                                output_message,
+                                marker.header_text(),
+                                sections,
+                                true,
+                                props,
+                                &mut has_rendered_first_text_section,
+                                &mut text_section_index,
+                                &mut code_section_index,
+                                app,
                             ) {
-                                if let Some(element) = render_collapsible_block(
-                                    output_message,
-                                    marker.header_text(),
-                                    sections,
-                                    true,
-                                    props,
-                                    &mut has_rendered_first_text_section,
-                                    &mut text_section_index,
-                                    &mut code_section_index,
-                                    app,
-                                ) {
-                                    output_items.add_child(element);
-                                    continue;
-                                }
+                                output_items.add_child(element);
+                                continue;
                             }
 
                             let theme = appearance.theme();
-                            let text_color = blended_colors::text_main(theme, theme.surface_1());
+                            let text_color = internal_colors::text_main(theme, theme.surface_1());
 
                             let text_sections = render_text_sections(
                                 TextSectionsProps {
@@ -382,9 +396,12 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                             && props.thinking_display_mode.should_render() =>
                         {
                             let header_text = if let Some(dur) = finished_duration {
-                                format!("Thought for {}", format_elapsed_seconds(*dur))
+                                crate::t!(
+                                    "ai-block-thought-for",
+                                    duration = format_elapsed_seconds(*dur)
+                                )
                             } else {
-                                "Thinking".to_string()
+                                crate::t!("ai-block-thinking")
                             };
                             if let Some(element) = render_collapsible_block(
                                 output_message,
@@ -473,13 +490,14 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
 
                                 // checks if the read file action result is completed and successful.
                                 // if successful, we have FileContext with pre-computed line counts that we use to clamp displayed file ranges to the length of the file
-                                let file_names = match agent_action_results {
+                                let (file_names, result_failed_files) = match agent_action_results {
                                     // if completed and successful, generate a user message with file info + line count
                                     Some(AIAgentActionResult {
                                         result:
                                             AIAgentActionResultType::ReadFiles(
                                                 ReadFilesResult::Success {
                                                     files: file_contexts,
+                                                    failed_files,
                                                 },
                                             ),
                                         ..
@@ -489,7 +507,7 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                                             // action so the user sees the error instead
                                             // of an empty box.
                                             let formatted_text = render_requested_action_body_text(
-                                                "Failed to read files".into(),
+                                                crate::t!("ai-block-failed-to-read-files").into(),
                                                 appearance.ui_font_family(),
                                                 app,
                                             );
@@ -506,29 +524,45 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                                                 .add_child(renderable_action.render(app).finish());
                                             continue;
                                         }
-                                        group_file_contexts_for_display(
-                                            file_contexts,
-                                            props.current_working_directory,
+                                        (
+                                            group_file_contexts_for_display(
+                                                file_contexts,
+                                                props.current_working_directory,
+                                            ),
+                                            failed_files.clone(),
                                         )
                                     }
                                     // if not completed/successful, generate a user message without line count
-                                    _ => files
-                                        .iter()
-                                        .map(|file| {
-                                            file.to_user_message(
-                                                props.current_working_directory,
-                                                None,
-                                            )
-                                        })
-                                        .collect_vec(),
+                                    _ => (
+                                        files
+                                            .iter()
+                                            .map(|file| {
+                                                file.to_user_message(
+                                                    props.current_working_directory,
+                                                    None,
+                                                )
+                                            })
+                                            .collect_vec(),
+                                        vec![],
+                                    ),
                                 };
 
-                                let file_paths: Vec<_> = files.iter().map(|f| &f.name).collect();
-                                let skill = common_path(&file_paths)
-                                    .and_then(|common| skill_path_from_file_path(&common))
-                                    .and_then(|skill_path| {
-                                        SkillManager::as_ref(app).skill_by_path(&skill_path)
-                                    });
+                                let file_locations = files
+                                    .iter()
+                                    .map(|file| {
+                                        let path = shell_native_absolute_path(
+                                            &file.name,
+                                            props.current_working_directory,
+                                        );
+                                        props
+                                            .active_session
+                                            .as_ref(app)
+                                            .location_for_path(&path, app)
+                                    })
+                                    .collect::<Option<Vec<_>>>();
+                                let skill = file_locations.and_then(|file_locations| {
+                                    parsed_skill_for_common_locations(file_locations, app)
+                                });
                                 output_items.add_child(render_read_files(
                                     props,
                                     id,
@@ -536,6 +570,7 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                                     app,
                                     skill,
                                     action_index,
+                                    &result_failed_files,
                                 ));
                             }
                         }
@@ -550,22 +585,23 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                             let is_preprocessing = action_status
                                 .clone()
                                 .is_some_and(|status| status.is_preprocessing());
-                            if !is_preprocessing && !status.is_streaming() {
-                                if let Some(requested_edit) = props.requested_edits.get(id) {
-                                    // Don't render the requested edit if the diffs are empty for passive code diffs.
-                                    if request_type.is_passive_code_diff()
-                                        && requested_edit.view.as_ref(app).is_pending_diffs_empty()
-                                    {
-                                        continue;
-                                    }
-
-                                    output_items.add_child(render_requested_edits_output_message(
-                                        requested_edit,
-                                        action_status,
-                                        request_type.is_passive_code_diff(),
-                                        app,
-                                    ));
+                            if !is_preprocessing
+                                && !status.is_streaming()
+                                && let Some(requested_edit) = props.requested_edits.get(id)
+                            {
+                                // Don't render the requested edit if the diffs are empty for passive code diffs.
+                                if request_type.is_passive_code_diff()
+                                    && requested_edit.view.as_ref(app).is_pending_diffs_empty()
+                                {
+                                    continue;
                                 }
+
+                                output_items.add_child(render_requested_edits_output_message(
+                                    requested_edit,
+                                    action_status,
+                                    request_type.is_passive_code_diff(),
+                                    app,
+                                ));
                             }
                         }
                         AIAgentOutputMessageType::Action(AIAgentAction {
@@ -707,18 +743,17 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                         }
                         AIAgentOutputMessageType::TodoOperation(todo) => match todo {
                             TodoOperation::UpdateTodos { todos } if !todos.is_empty() => {
-                                if let Some(conversation) = props.model.conversation(app) {
-                                    if let Some(state) =
+                                if let Some(conversation) = props.model.conversation(app)
+                                    && let Some(state) =
                                         props.todo_list_states.get(&output_message.id)
-                                    {
-                                        output_items.add_child(render_todos(
-                                            &output_message.id,
-                                            todos,
-                                            conversation,
-                                            state,
-                                            app,
-                                        ));
-                                    }
+                                {
+                                    output_items.add_child(render_todos(
+                                        &output_message.id,
+                                        todos,
+                                        conversation,
+                                        state,
+                                        app,
+                                    ));
                                 }
                             }
                             TodoOperation::MarkAsCompleted { completed_todos } => {
@@ -742,36 +777,24 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                         }) => {
                             if let Some(unit_test_suggestion_view) =
                                 props.unit_test_suggestions.get(id)
+                                && !unit_test_suggestion_view.as_ref(app).is_hidden()
                             {
-                                if !unit_test_suggestion_view.as_ref(app).is_hidden() {
-                                    output_items.add_child(render_unit_test_suggestion(
-                                        unit_test_suggestion_view,
-                                        app,
-                                    ));
-                                }
+                                output_items.add_child(render_unit_test_suggestion(
+                                    unit_test_suggestion_view,
+                                    app,
+                                ));
                             }
                         }
                         AIAgentOutputMessageType::Action(AIAgentAction {
-                            action: AIAgentActionType::CreateDocuments { .. },
+                            action:
+                                action @ (AIAgentActionType::CreateDocuments(_)
+                                | AIAgentActionType::EditDocuments(_)),
                             id,
                             ..
                         }) => {
                             should_render_footer = false;
-                            if let Some(create_document) =
-                                maybe_render_create_document(props, id, app)
-                            {
-                                output_items.add_child(create_document);
-                            }
-                        }
-                        AIAgentOutputMessageType::Action(AIAgentAction {
-                            action: AIAgentActionType::EditDocuments { .. },
-                            id,
-                            ..
-                        }) => {
-                            should_render_footer = false;
-                            if let Some(edit_document) = maybe_render_edit_document(props, id, app)
-                            {
-                                output_items.add_child(edit_document);
+                            if let Some(document) = maybe_render_document(props, id, action, app) {
+                                output_items.add_child(document);
                             }
                         }
                         AIAgentOutputMessageType::Action(AIAgentAction {
@@ -810,7 +833,7 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                             SummarizationType::ConversationSummary
                         ) && !are_all_text_sections_empty(&text.sections) =>
                         {
-                            let header_text = "Conversation summarized".to_string();
+                            let header_text = crate::t!("ai-block-conversation-summarized");
                             if let Some(element) = render_collapsible_block(
                                 output_message,
                                 header_text,
@@ -888,22 +911,22 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                             output_items.add_child(renderable_action.render(app).finish());
                         }
                         AIAgentOutputMessageType::DebugOutput { text } => {
-                            if ChannelState::enable_debug_features() {
-                                if let Some(element) = render_collapsible_debug_output(
+                            if ChannelState::enable_debug_features()
+                                && let Some(element) = render_collapsible_debug_output(
                                     output_message,
                                     text,
                                     props,
                                     app,
-                                ) {
-                                    output_items.add_child(element);
-                                }
+                                )
+                            {
+                                output_items.add_child(element);
                             }
                         }
                         AIAgentOutputMessageType::Subagent(SubagentCall {
                             subagent_type:
                                 SubagentType::ConversationSearch {
-                                    ref query,
-                                    ref conversation_id,
+                                    query,
+                                    conversation_id,
                                 },
                             task_id: subagent_task_id,
                         }) => {
@@ -960,29 +983,46 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                                 });
 
                             let done = is_finished || is_cancelled;
-                            let verb = if done { "Searched" } else { "Searching" };
+                            let state = if done { "done" } else { "running" };
 
-                            let mut fragments: Vec<FormattedTextFragment> =
-                                vec![FormattedTextFragment::plain_text(format!("{verb} "))];
+                            let mut fragments: Vec<FormattedTextFragment> = Vec::new();
                             match &conversation_label {
                                 Some(name) => {
-                                    fragments
-                                        .push(FormattedTextFragment::plain_text("conversation "));
-                                    fragments.push(FormattedTextFragment::weighted(
-                                        name.as_str(),
-                                        Some(markdown_parser::weight::CustomWeight::Bold),
-                                    ));
+                                    // The name is set in bold, so the translated sentence is
+                                    // split around a placeholder put where the name goes.
+                                    const NAME_SLOT: &str = "\u{E000}";
+                                    let line = crate::t!(
+                                        "ai-block-conversation-search-named",
+                                        state = state,
+                                        name = NAME_SLOT
+                                    );
+                                    for (index, part) in line.split(NAME_SLOT).enumerate() {
+                                        if index > 0 {
+                                            fragments.push(FormattedTextFragment::weighted(
+                                                name.as_str(),
+                                                Some(markdown_parser::weight::CustomWeight::Bold),
+                                            ));
+                                        }
+                                        if !part.is_empty() {
+                                            fragments.push(FormattedTextFragment::plain_text(
+                                                part.to_string(),
+                                            ));
+                                        }
+                                    }
                                 }
                                 None => {
-                                    fragments.push(FormattedTextFragment::plain_text(
-                                        "this conversation",
-                                    ));
+                                    fragments.push(FormattedTextFragment::plain_text(crate::t!(
+                                        "ai-block-conversation-search-current",
+                                        state = state
+                                    )));
                                 }
                             };
                             match query {
                                 Some(q) => {
-                                    fragments
-                                        .push(FormattedTextFragment::plain_text(format!(": {q}")));
+                                    fragments.push(FormattedTextFragment::plain_text(crate::t!(
+                                        "ai-block-conversation-search-query",
+                                        query = q.to_string()
+                                    )));
                                 }
                                 None if !done => {
                                     fragments.push(FormattedTextFragment::plain_text("..."));
@@ -990,7 +1030,7 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                                 None => {}
                             };
 
-                            let body_color = blended_colors::text_main(
+                            let body_color = internal_colors::text_main(
                                 appearance.theme(),
                                 appearance.theme().background(),
                             );
@@ -1002,7 +1042,9 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                                 body_color,
                                 Default::default(),
                             )
-                            .with_heading_to_font_size_multipliers(appearance.heading_font_size_multipliers().clone())
+                            .with_heading_to_font_size_multipliers(
+                                appearance.heading_font_size_multipliers().clone(),
+                            )
                             .set_selectable(true);
 
                             let mut action =
@@ -1045,25 +1087,27 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                 }
 
                 // Only render suggested rules and prompts if the response is complete.
-                if should_render_suggestions && FeatureFlag::SuggestedRules.is_enabled() {
-                    if let Some(suggestions) = render_suggested_rules_and_prompts_footer(props, app)
-                    {
-                        output_items.add_child(suggestions);
-                    }
+                if should_render_suggestions
+                    && FeatureFlag::SuggestedRules.is_enabled()
+                    && let Some(suggestions) = render_suggested_rules_and_prompts_footer(props, app)
+                {
+                    output_items.add_child(suggestions);
                 }
 
-                if should_render_references_section {
-                    if let Some(references) =
+                if should_render_references_section
+                    && let Some(references) =
                         render_references_footer(&output.citations, props, app)
-                    {
-                        output_items.add_child(references);
-                    }
+                {
+                    output_items.add_child(references);
                 }
 
                 if let Some(footer) = should_render_footer
                     .then(|| render_response_footer(props, app))
                     .flatten()
                 {
+                    if let Some(turn_panel_view) = props.turn_panel_view {
+                        output_items.add_child(ChildView::new(turn_panel_view).finish());
+                    }
                     output_items.add_child(footer);
                 }
 
@@ -1073,8 +1117,7 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                             output_items.add_child(
                                 render_informational_footer(
                                     app,
-                                    "Sorry you had a bad experience with this interaction. We've refunded you 1 credit. We appreciate your feedback!"
-                                        .to_string(),
+                                    crate::t!("ai-block-refunded-credits", count = 1),
                                 )
                                 .with_agent_output_item_spacing(app)
                                 .finish(),
@@ -1084,8 +1127,9 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                             output_items.add_child(
                                 render_informational_footer(
                                     app,
-                                    format!(
-                                        "Sorry you had a bad experience with this interaction. We've refunded you {request_refunded_count} credits. We appreciate your feedback!"
+                                    crate::t!(
+                                        "ai-block-refunded-credits",
+                                        count = request_refunded_count
                                     ),
                                 )
                                 .with_agent_output_item_spacing(app)
@@ -1098,8 +1142,15 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
         }
     }
 
-    if request_type.is_active() {
-        if let AIBlockOutputStatus::Failed { error, .. } = &status {
+    if request_type.is_active()
+        && let AIBlockOutputStatus::Failed { error, .. } = &status
+    {
+        // While an automatic resume is still in flight, keep the failed exchange
+        // quiet: skip the error banner, the "won't count towards usage" notice, and
+        // the debug footer. The full failure UI is surfaced only once recovery has
+        // actually failed. Dogfood builds (Local/Dev) opt out so developers still see
+        // every transport failure aggressively.
+        if !error.should_suppress_during_recovery() {
             output_items.add_child(
                 render_failed_output(
                     FailedOutputProps {
@@ -1118,17 +1169,15 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                 .finish(),
             );
 
-            if props.model.is_latest_non_passive_exchange_in_root_task(app)
+            if props.model.is_latest_visible_exchange_in_root_task(app)
+                && !has_expanded_last_requested_command
                 && !props.model.is_restored()
                 && !error.is_invalid_api_key()
             {
                 output_items.add_child(
-                    render_informational_footer(
-                        app,
-                        "This response won't count towards your usage.".to_string(),
-                    )
-                    .with_agent_output_item_spacing(app)
-                    .finish(),
+                    render_informational_footer(app, crate::t!("ai-block-response-not-counted"))
+                        .with_agent_output_item_spacing(app)
+                        .finish(),
                 );
 
                 output_items.add_child(
@@ -1178,7 +1227,15 @@ fn should_render_stopped_output(props: Props, app: &AppContext) -> bool {
 
     let status = props.model.status(app);
     let cancellation_reason = status.cancellation_reason().cloned();
-    if cancellation_reason.is_some_and(|reason| reason.is_follow_up_for_same_conversation()) {
+    // Reasons that keep the conversation alive (follow-ups, CLI-subagent takeover)
+    // or finalize it as a success (optimistic command completion, revert) must not
+    // render a stopped banner.
+    if cancellation_reason.is_some_and(|reason| {
+        matches!(
+            reason.conversation_outcome(),
+            CancellationOutcome::KeepInProgress | CancellationOutcome::Succeeded
+        )
+    }) {
         return false;
     }
 
@@ -1234,7 +1291,7 @@ fn renderable_action(
             && !props.model.is_first_action_in_output(id, app))
             || status.as_ref().is_some_and(|s| s.is_queued())
         {
-            requested_action = requested_action.with_font_color(blended_colors::text_disabled(
+            requested_action = requested_action.with_font_color(internal_colors::text_disabled(
                 appearance.theme(),
                 appearance.theme().surface_2(),
             ));
@@ -1390,6 +1447,21 @@ pub fn render_read_files_text<A: Action>(
     formatted_files
 }
 
+/// Returns the display text for a `read_skill` action.
+///
+/// When the skill is found in the manager, formats it as a slash command
+/// (e.g. `/hello-world`). When the skill is unknown, falls back to the
+/// raw reference string (e.g. the path) **without** prepending an extra
+/// `/`, which would otherwise produce paths like `//home/user/…`.
+fn read_skill_display_text(
+    skill: Option<&ParsedSkill>,
+    skill_reference: &SkillReference,
+) -> String {
+    skill
+        .map(|s| format!("/{}", s.name))
+        .unwrap_or_else(|| skill_reference.display_label())
+}
+
 fn render_read_skill(
     props: Props,
     id: &AIAgentActionId,
@@ -1399,12 +1471,8 @@ fn render_read_skill(
     let appearance = Appearance::as_ref(app);
     let skill = SkillManager::as_ref(app).skill_by_reference(skill_reference);
 
-    let display_name = skill
-        .map(|skill| skill.name.clone())
-        .unwrap_or_else(|| skill_reference.to_string());
-
     let formatted_text = render_requested_action_body_text(
-        format!("/{display_name}").into(),
+        read_skill_display_text(skill, skill_reference).into(),
         appearance.monospace_font_family(),
         app,
     );
@@ -1414,33 +1482,116 @@ fn render_read_skill(
         renderable_action.with_icon(action_icon(id, props.action_model, props.model, app).finish());
 
     // Renders the 'open skill' button for known, non-bundled skills.
-    if let Some(skill) = skill {
-        if !skill.is_bundled() {
-            let source = CodeSource::Skill {
-                reference: skill_reference.clone(),
-                path: skill.path.clone(),
-                origin: SkillOpenOrigin::ReadSkill,
-            };
+    if let Some(skill) = skill
+        && !skill.is_bundled()
+        && let Some(button_handle) = props.state_handles.skill_button_handles.get(id).cloned()
+    {
+        let source = CodeSource::Skill {
+            reference: skill_reference.clone(),
+            location: skill.path.clone(),
+            origin: SkillOpenOrigin::ReadSkill,
+        };
 
-            let skill_icon_override = icon_override_for_skill_name(&skill.name);
-            let open_button = render_skill_button(
-                "Open skill",
-                props.state_handles.open_skill_button_handle.clone(),
-                appearance,
-                skill.provider,
-                skill_icon_override,
-                move |ctx| {
-                    ctx.dispatch_typed_action(AIBlockAction::OpenCodeInWarp {
-                        source: source.clone(),
-                    });
-                },
-            );
+        let skill_icon_override = icon_override_for_skill_name(&skill.name);
+        let open_button = render_skill_button(
+            &crate::t!("ai-block-open-skill"),
+            button_handle,
+            appearance,
+            skill.provider,
+            skill_icon_override,
+            move |ctx| {
+                ctx.dispatch_typed_action(AIBlockAction::OpenCodeInWarp {
+                    source: source.clone(),
+                });
+            },
+        );
 
-            renderable_action = renderable_action.with_action_button(open_button);
-        }
+        renderable_action = renderable_action.with_action_button(open_button);
     }
 
     renderable_action.render(app).finish()
+}
+
+/// Renders successful and failed file reads as separate sections in one widget.
+fn render_read_files_partial(
+    props: Props,
+    id: &AIAgentActionId,
+    file_names: impl IntoIterator<Item = impl AsRef<str>>,
+    failed_files: &[ReadFilesFailedFile],
+    app: &AppContext,
+    parsed_skill: Option<&ai::skills::ParsedSkill>,
+    action_index: usize,
+) -> Box<dyn Element> {
+    let appearance = Appearance::as_ref(app);
+    let theme = appearance.theme();
+
+    let skill_button = parsed_skill.and_then(|skill| {
+        props
+            .state_handles
+            .skill_button_handles
+            .get(id)
+            .cloned()
+            .map(|button_handle| {
+                let reference = SkillManager::handle(app)
+                    .as_ref(app)
+                    .reference_for_skill_path(&skill.path);
+                let source = CodeSource::Skill {
+                    reference,
+                    location: skill.path.clone(),
+                    origin: SkillOpenOrigin::ReadFiles,
+                };
+                let skill_icon_override = icon_override_for_skill_name(&skill.name);
+                render_skill_button(
+                    &format!("/{}", skill.name),
+                    button_handle,
+                    appearance,
+                    skill.provider,
+                    skill_icon_override,
+                    move |ctx| {
+                        ctx.dispatch_typed_action(AIBlockAction::OpenCodeInWarp {
+                            source: source.clone(),
+                        });
+                    },
+                )
+            })
+    });
+
+    let success_text =
+        render_read_files_text(props.into(), file_names, app, appearance, action_index);
+    let success_row = render_requested_action_row(
+        FormattedTextOrElement::FormattedText(Box::new(success_text)),
+        Some(inline_action_icons::green_check_icon(appearance).finish()),
+        skill_button,
+        true,
+        false,
+        app,
+    );
+
+    let failed_paths = failed_files
+        .iter()
+        .map(|file| shell_native_absolute_path(&file.path, props.current_working_directory))
+        .join("\n");
+    let failed_row = render_requested_action_row_for_text(
+        failed_paths.into(),
+        appearance.ui_font_family(),
+        Some(inline_action_icons::red_x_icon(appearance).finish()),
+        None,
+        true,
+        false,
+        app,
+    );
+
+    let mut content = Flex::column().with_cross_axis_alignment(CrossAxisAlignment::Stretch);
+    content.add_child(success_row);
+    content.add_child(failed_row);
+
+    Container::new(content.finish())
+        .with_corner_radius(CornerRadius::with_all(Radius::Pixels(8.)))
+        .with_background_color(internal_colors::neutral_2(theme))
+        .with_border(Border::all(1.).with_border_fill(theme.surface_2()))
+        .finish()
+        .with_agent_output_item_spacing(app)
+        .finish()
 }
 
 fn render_read_files(
@@ -1450,9 +1601,25 @@ fn render_read_files(
     app: &AppContext,
     parsed_skill: Option<&ai::skills::ParsedSkill>,
     action_index: usize,
+    failed_files: &[ReadFilesFailedFile],
 ) -> Box<dyn Element> {
     let status = props.action_model.as_ref(app).get_action_status(id);
     let appearance = Appearance::as_ref(app);
+
+    // For partial reads (some files succeeded, some failed) show a two-section
+    // layout once the action is done.
+    if !failed_files.is_empty() && status.as_ref().is_some_and(|s| s.is_done()) {
+        return render_read_files_partial(
+            props,
+            id,
+            file_names,
+            failed_files,
+            app,
+            parsed_skill,
+            action_index,
+        );
+    }
+
     let formatted_files =
         render_read_files_text(props.into(), file_names, app, appearance, action_index);
 
@@ -1467,7 +1634,7 @@ fn render_read_files(
         renderable_action = renderable_action
             .with_header(blocked_action_header(
                 id.clone(),
-                BLOCKED_ACTION_MESSAGE_FOR_READING_FILES,
+                &blocked_action_message_for_reading_files(),
                 buttons.run_button.clone(),
                 buttons.cancel_button.clone(),
                 props.action_model,
@@ -1481,7 +1648,7 @@ fn render_read_files(
             && !props.model.is_first_action_in_output(id, app))
             || status.as_ref().is_some_and(|s| s.is_queued())
         {
-            renderable_action = renderable_action.with_font_color(blended_colors::text_disabled(
+            renderable_action = renderable_action.with_font_color(internal_colors::text_disabled(
                 appearance.theme(),
                 appearance.theme().surface_2(),
             ));
@@ -1499,7 +1666,7 @@ fn render_read_files(
             *shown.lock() = true;
             renderable_action =
                 renderable_action.with_footer(render_autonomy_checkbox_setting_speedbump_footer(
-                    "Always allow file access for coding tasks",
+                    crate::t!("ai-block-always-allow-file-access"),
                     *checked,
                     AIBlockAction::ToggleAutoreadFilesSpeedbumpCheckbox,
                     props
@@ -1517,19 +1684,21 @@ fn render_read_files(
     };
 
     // Renders the 'open skill' button if all files belong to the same skill directory.
-    if let Some(skill) = parsed_skill {
+    if let Some(skill) = parsed_skill
+        && let Some(button_handle) = props.state_handles.skill_button_handles.get(id).cloned()
+    {
         let reference = SkillManager::handle(app)
             .as_ref(app)
             .reference_for_skill_path(&skill.path);
         let source = CodeSource::Skill {
             reference,
-            path: skill.path.clone(),
+            location: skill.path.clone(),
             origin: SkillOpenOrigin::ReadFiles,
         };
         let skill_icon_override = icon_override_for_skill_name(&skill.name);
         let open_button = render_skill_button(
             &format!("/{}", skill.name),
-            props.state_handles.read_from_skill_button_handle.clone(),
+            button_handle,
             appearance,
             skill.provider,
             skill_icon_override,
@@ -1545,46 +1714,26 @@ fn render_read_files(
     renderable_action.render(app).finish()
 }
 
-fn maybe_render_edit_document(
-    props: Props,
-    id: &AIAgentActionId,
+fn parsed_skill_for_common_locations(
+    file_locations: impl IntoIterator<Item = LocalOrRemotePath>,
     app: &AppContext,
-) -> Option<Box<dyn Element>> {
-    let status = props.action_model.as_ref(app).get_action_status(id);
-
-    // Document operations are always auto-executed for now
-    if status.as_ref().is_some_and(|status| status.is_blocked()) {
-        todo!("Implement granular permissions for AI documents.");
-    }
-
-    let agent_action_results = props
-        .action_model
-        .as_ref(app)
-        .get_action_result(id)
-        .map(|action_result| action_result.as_ref());
-
-    let Some(AIAgentActionResult {
-        result:
-            AIAgentActionResultType::EditDocuments(EditDocumentsResult::Success { updated_documents }),
-        ..
-    }) = agent_action_results
-    else {
-        return None;
-    };
-
-    let document = updated_documents.first()?;
-    let action = CreateOrEditDocumentAction::new(
-        document.document_id,
-        document.document_version,
-        props.state_handles.ai_document_handle.clone(),
-        app,
-    )?;
-    Some(action.render(app))
+) -> Option<&ai::skills::ParsedSkill> {
+    let skill_paths = file_locations
+        .into_iter()
+        .map(|location| skill_path_from_location(&location))
+        .collect::<Option<Vec<_>>>()?;
+    let first_skill_path = skill_paths.first()?;
+    skill_paths
+        .iter()
+        .all(|skill_path| skill_path == first_skill_path)
+        .then(|| SkillManager::as_ref(app).skill_by_path(first_skill_path))
+        .flatten()
 }
 
-fn maybe_render_create_document(
+fn maybe_render_document(
     props: Props,
     id: &AIAgentActionId,
+    action: &AIAgentActionType,
     app: &AppContext,
 ) -> Option<Box<dyn Element>> {
     let status = props.action_model.as_ref(app).get_action_status(id);
@@ -1594,27 +1743,16 @@ fn maybe_render_create_document(
         todo!("Implement granular permissions for AI documents.");
     }
 
-    let agent_action_results = props
+    let result = props
         .action_model
         .as_ref(app)
         .get_action_result(id)
-        .map(|action_result| action_result.as_ref());
-
-    let Some(AIAgentActionResult {
-        result:
-            AIAgentActionResultType::CreateDocuments(CreateDocumentsResult::Success {
-                created_documents,
-            }),
-        ..
-    }) = agent_action_results
-    else {
-        return None;
-    };
-
-    let document = created_documents.first()?;
+        .map(|result| &result.result);
+    let presentation = DocumentActionPresentation::resolve(action, result)?;
+    let document = presentation.documents.first()?;
     let action = CreateOrEditDocumentAction::new(
-        document.document_id,
-        document.document_version,
+        document.document_id?,
+        document.document_version?,
         props.state_handles.ai_document_handle.clone(),
         app,
     )?;
@@ -1634,26 +1772,27 @@ fn render_stopped_output(props: Props, app: &AppContext) -> Box<dyn Element> {
             let history = BlocklistAIHistoryModel::as_ref(app);
             let conversation = history.conversation(&conversation_id)?;
 
-            if let Some(todo_list) = conversation.active_todo_list() {
-                if let Some((item, item_index)) = todo_list.in_progress_item().and_then(|item| {
+            if let Some(todo_list) = conversation.active_todo_list()
+                && let Some((item, item_index)) = todo_list.in_progress_item().and_then(|item| {
                     todo_list
                         .get_item_index(&item.id)
                         .map(|index| (item, index))
-                }) {
-                    return Some(format!(
-                        "Stopped task {}/{}: \"{}\"",
-                        item_index + 1,
-                        todo_list.len(),
-                        item.title
-                    ));
-                }
+                })
+            {
+                let index: usize = item_index + 1;
+                return Some(crate::t!(
+                    "ai-block-stopped-task-numbered",
+                    index = index,
+                    total = todo_list.len(),
+                    title = item.title.clone()
+                ));
             }
 
             conversation
                 .initial_query()
-                .map(|task_name| format!("Stopped task: \"{task_name}\""))
+                .map(|task_name| crate::t!("ai-block-stopped-task-named", name = task_name))
         })
-        .unwrap_or_else(|| "Stopped task".to_string());
+        .unwrap_or_else(|| crate::t!("ai-block-stopped-task"));
 
     let stop_icon = Container::new(
         ConstrainedBox::new(gray_stop_icon(appearance).finish())
@@ -1801,8 +1940,9 @@ fn render_requested_edits_output_message(
             .view
             .as_ref(app)
             .title()
-            .unwrap_or("Could not apply changes to file.");
-        RenderableAction::new(title, app)
+            .map(str::to_string)
+            .unwrap_or_else(|| crate::t!("ai-block-could-not-apply-changes"));
+        RenderableAction::new(&title, app)
             .with_icon(inline_action_icons::cancelled_icon(appearance).finish())
             .render(app)
             .finish()
@@ -1810,7 +1950,7 @@ fn render_requested_edits_output_message(
         match requested_edit.view.as_ref(app).display_mode() {
             DisplayMode::FullPane => Align::new(
                 Text::new_inline(
-                    "This suggestion is being edited in another tab.",
+                    crate::t!("ai-block-suggestion-edited-in-another-tab"),
                     appearance.ui_font_family(),
                     appearance.monospace_font_size(),
                 )
@@ -1851,7 +1991,7 @@ fn render_requested_edits_output_message(
                 let mut container = Container::new(ChildView::new(&requested_edit.view).finish())
                     .with_border(Border::all(1.).with_border_fill(theme.surface_2()))
                     .with_horizontal_padding(INLINE_ACTION_HORIZONTAL_PADDING)
-                    .with_background_color(blended_colors::fg_overlay_2(theme).into());
+                    .with_background_color(internal_colors::fg_overlay_2(theme).into());
                 if *is_expanded {
                     container =
                         container.with_padding_bottom(INLINE_ACTION_HEADER_VERTICAL_PADDING);
@@ -1872,7 +2012,7 @@ fn render_unit_test_suggestion(
     Container::new(ChildView::new(suggested_prompt).finish())
         .with_border(Border::all(1.).with_border_fill(theme.surface_2()))
         .with_horizontal_padding(INLINE_ACTION_HORIZONTAL_PADDING)
-        .with_background_color(blended_colors::fg_overlay_2(theme).into())
+        .with_background_color(internal_colors::fg_overlay_2(theme).into())
         .with_vertical_padding(CONTENT_ITEM_VERTICAL_MARGIN)
         .finish()
 }
@@ -1912,19 +2052,19 @@ fn render_suggest_new_conversation(
     let theme = appearance.theme();
     if let AIActionStatus::Finished(result) = status {
         let AIAgentActionResultType::SuggestNewConversation(result) = &result.result else {
-            log::error!(
-                "Unexpected action result type for suggest new conversation action: {:?}",
-                result.result
+            report_error!(
+                "Unexpected action result type for suggest new conversation action",
+                extra: { "result_type" => ?result.result }
             );
             return None;
         };
         let (label, status_icon) = match result {
             SuggestNewConversationResult::Accepted { .. } => (
-                "New conversation started",
+                crate::t!("ai-block-new-conversation-started"),
                 inline_action_icons::green_check_icon(appearance).finish(),
             ),
             SuggestNewConversationResult::Rejected => (
-                "Continuing current conversation",
+                crate::t!("ai-block-continuing-current-conversation"),
                 warpui::elements::Icon::new(
                     Icon::FlipForward.into(),
                     internal_colors::neutral_6(theme),
@@ -1932,7 +2072,7 @@ fn render_suggest_new_conversation(
                 .finish(),
             ),
             SuggestNewConversationResult::Cancelled => (
-                "New conversation suggestion cancelled",
+                crate::t!("ai-block-new-conversation-suggestion-cancelled"),
                 inline_action_icons::cancelled_icon(appearance).finish(),
             ),
         };
@@ -1947,14 +2087,14 @@ fn render_suggest_new_conversation(
                 app,
             )
             .with_agent_output_item_spacing(app)
-            .with_background_color(blended_colors::neutral_2(theme))
+            .with_background_color(internal_colors::neutral_2(theme))
             .with_corner_radius(CornerRadius::with_all(Radius::Pixels(8.)))
             .finish(),
         );
     }
 
     if props.shared_session_status.is_viewer() {
-        let header_element = HeaderConfig::new("Start a new conversation", app)
+        let header_element = HeaderConfig::new(crate::t!("ai-block-start-new-conversation"), app)
             .with_icon(gray_stop_icon(appearance))
             .render(app);
 
@@ -1962,15 +2102,14 @@ fn render_suggest_new_conversation(
             header_element
                 .with_agent_output_item_spacing(app)
                 .with_corner_radius(CornerRadius::with_all(Radius::Pixels(8.)))
-                .with_background_color(blended_colors::neutral_2(theme))
+                .with_background_color(internal_colors::neutral_2(theme))
                 .finish(),
         );
     }
 
     let mut content = Flex::column().with_cross_axis_alignment(CrossAxisAlignment::Stretch);
 
-    let new_conversation_header_text =
-        "It seems like the topic changed. Would you like to make a new conversation?";
+    let new_conversation_header_text = crate::t!("ai-block-topic-changed");
     let new_conversation_header_element = HeaderConfig::new(new_conversation_header_text, app)
         .with_icon(yellow_stop_icon(appearance))
         .with_corner_radius_override(CornerRadius::with_top(Radius::Pixels(8.)))
@@ -1984,7 +2123,7 @@ fn render_suggest_new_conversation(
         content.add_child(keyboard_navigable_buttons_container.finish());
     }
 
-    let border_color = blended_colors::neutral_4(theme);
+    let border_color = internal_colors::neutral_4(theme);
 
     Some(
         content
@@ -2017,9 +2156,9 @@ fn create_formatted_text_for_grep(
         .is_some_and(|status| status.is_queued());
 
     let display_path = if path == "." {
-        "the current directory"
+        crate::t!("ai-block-current-directory")
     } else {
-        path
+        shell_native_absolute_path(path, props.current_working_directory)
     };
 
     let formatted_text = if queries.len() == 1 {
@@ -2098,7 +2237,7 @@ fn create_formatted_text_for_grep(
                 || (props.model.status(app).is_streaming()
                     && !props.model.is_first_action_in_output(id, app))
             {
-                blended_colors::text_disabled(theme, theme.surface_2())
+                internal_colors::text_disabled(theme, theme.surface_2())
             } else {
                 theme.terminal_colors().normal.green.into()
             },
@@ -2127,7 +2266,7 @@ fn create_formatted_text_for_file_glob(
         .is_some_and(|status| status.is_queued());
 
     let path = path
-        .map(ToOwned::to_owned)
+        .map(|path| shell_native_absolute_path(path, props.current_working_directory))
         .unwrap_or_else(|| crate::t!("common-current-directory"));
 
     let formatted_text = if patterns.len() == 1 {
@@ -2203,7 +2342,7 @@ fn create_formatted_text_for_file_glob(
                 || (props.model.status(app).is_streaming()
                     && !props.model.is_first_action_in_output(id, app))
             {
-                blended_colors::text_disabled(theme, theme.surface_2())
+                internal_colors::text_disabled(theme, theme.surface_2())
             } else {
                 theme.terminal_colors().normal.green.into()
             },
@@ -2233,7 +2372,7 @@ fn render_file_retrieval_tool(
         config = config
             .with_header(blocked_action_header(
                 action_id.clone(),
-                BLOCKED_ACTION_MESSAGE_FOR_GREP_OR_FILE_GLOB,
+                &blocked_action_message_for_grep_or_file_glob(),
                 buttons.run_button.clone(),
                 buttons.cancel_button.clone(),
                 props.action_model,
@@ -2247,7 +2386,7 @@ fn render_file_retrieval_tool(
             && !props.model.is_first_action_in_output(action_id, app))
             || status.as_ref().is_some_and(|s| s.is_queued())
         {
-            config = config.with_font_color(blended_colors::text_disabled(
+            config = config.with_font_color(internal_colors::text_disabled(
                 appearance.theme(),
                 appearance.theme().surface_2(),
             ));
@@ -2264,7 +2403,7 @@ fn render_file_retrieval_tool(
         } if show_for_action_id == action_id => {
             *shown.lock() = true;
             config = config.with_footer(render_autonomy_checkbox_setting_speedbump_footer(
-                "Always allow file access for coding tasks",
+                crate::t!("ai-block-always-allow-file-access"),
                 *checked,
                 AIBlockAction::ToggleAutoreadFilesSpeedbumpCheckbox,
                 props
@@ -2294,7 +2433,7 @@ fn render_comment_addressed_header(comment: &ReviewComment, app: &AppContext) ->
         appearance.ui_font_family(),
         appearance.monospace_font_size() - 2.,
     )
-    .with_color(blended_colors::text_sub(
+    .with_color(internal_colors::text_sub(
         appearance.theme(),
         appearance.theme().background(),
     ))
@@ -2304,11 +2443,11 @@ fn render_comment_addressed_header(comment: &ReviewComment, app: &AppContext) ->
         Shrinkable::new(
             1.,
             Text::new_inline(
-                format!("Comment addressed: \"{content}\""),
+                crate::t!("ai-block-comment-addressed", content = content.to_string()),
                 appearance.ui_font_family(),
                 appearance.monospace_font_size(),
             )
-            .with_color(blended_colors::text_main(
+            .with_color(internal_colors::text_main(
                 appearance.theme(),
                 appearance.theme().background(),
             ))
@@ -2350,7 +2489,7 @@ fn render_read_mcp_resource(
         renderable_action = renderable_action
             .with_header(blocked_action_header(
                 action_id.clone(),
-                "OK if I read this MCP resource?",
+                &crate::t!("ai-block-blocked-read-mcp-resource"),
                 buttons.run_button.clone(),
                 buttons.cancel_button.clone(),
                 props.action_model,
@@ -2364,7 +2503,7 @@ fn render_read_mcp_resource(
             && !props.model.is_first_action_in_output(action_id, app))
             || status.as_ref().is_some_and(|s| s.is_queued())
         {
-            renderable_action = renderable_action.with_font_color(blended_colors::text_disabled(
+            renderable_action = renderable_action.with_font_color(internal_colors::text_disabled(
                 appearance.theme(),
                 appearance.theme().surface_2(),
             ));
@@ -2396,7 +2535,7 @@ fn render_references_footer(
     )?;
 
     let title = Text::new_inline(
-        "References",
+        crate::t!("ai-block-references"),
         appearance.ui_font_family(),
         appearance.monospace_font_size(),
     )
@@ -2481,7 +2620,7 @@ fn render_suggested_rules_and_prompts_footer(
     let theme = appearance.theme();
     let title_row_color = theme.sub_text_color(theme.background());
     let title_text = Text::new_inline(
-        "Suggestions:",
+        crate::t!("ai-block-suggestions"),
         appearance.ui_font_family(),
         appearance.monospace_font_size(),
     )
@@ -2544,15 +2683,9 @@ fn render_suggested_rules_and_prompts_footer(
     )
 }
 
-fn render_response_footer(props: Props, app: &AppContext) -> Option<Box<dyn Element>> {
-    if props.model.status(app).is_streaming() {
-        return None;
-    }
-
+/// The shared (idle, hovered/active) styles for the icon buttons in a block's response footer.
+fn footer_icon_button_styles(app: &AppContext) -> (UiComponentStyles, UiComponentStyles) {
     let appearance = Appearance::as_ref(app);
-    let mut flex = Flex::row().with_cross_axis_alignment(CrossAxisAlignment::Center);
-
-    // Show footer for any terminal state (complete, cancelled, or failed)
     let style_override = UiComponentStyles {
         font_color: Some(
             appearance
@@ -2565,9 +2698,30 @@ fn render_response_footer(props: Props, app: &AppContext) -> Option<Box<dyn Elem
         ..Default::default()
     };
     let style_override_with_background = UiComponentStyles {
-        background: Some(blended_colors::neutral_4(appearance.theme()).into()),
+        background: Some(internal_colors::neutral_4(appearance.theme()).into()),
         ..style_override
     };
+    (style_override, style_override_with_background)
+}
+
+/// The Turn panel contents for the user-visible turn this block closes
+fn turn_panel_data_for_block(props: Props, app: &AppContext) -> Option<TurnPanelData> {
+    let exchange_id = props.model.exchange_id(app)?;
+    let conversation = props.model.conversation(app)?;
+    conversation.turn_panel_data(exchange_id)
+}
+
+fn render_response_footer(props: Props, app: &AppContext) -> Option<Box<dyn Element>> {
+    if props.model.status(app).is_streaming() {
+        return None;
+    }
+
+    let appearance = Appearance::as_ref(app);
+    let mut flex = Flex::row().with_cross_axis_alignment(CrossAxisAlignment::Center);
+    let _is_passive_code_diff = props.model.request_type(app).is_passive_code_diff();
+
+    // Show footer for any terminal state (complete, cancelled, or failed)
+    let (style_override, style_override_with_background) = footer_icon_button_styles(app);
 
     if !props.shared_session_status.is_finished_viewer() && !FeatureFlag::AgentView.is_enabled() {
         let ui_builder = appearance.ui_builder().clone();
@@ -2619,7 +2773,22 @@ fn render_response_footer(props: Props, app: &AppContext) -> Option<Box<dyn Elem
         flex.add_child(fork_button);
     }
 
-    flex.add_child(render_usage_button(props, app));
+    let turn_panel_data = turn_panel_data_for_block(props, app);
+    if let Some(data) = turn_panel_data {
+        flex.add_child(
+            Container::new(render_turn_panel_button(
+                props,
+                &data,
+                style_override,
+                style_override_with_background,
+                app,
+            ))
+            .with_margin_left(4.)
+            .finish(),
+        );
+    } else {
+        flex.add_child(render_usage_button(props, app));
+    }
 
     // Review changes button.
     if props.has_accepted_edits && !props.shared_session_status.is_viewer() {
@@ -2649,6 +2818,38 @@ fn render_response_footer(props: Props, app: &AppContext) -> Option<Box<dyn Elem
     }
 
     Some(flex.finish().with_content_item_spacing().finish())
+}
+
+/// Renders the per-turn icon that, on click, opens/closes the docked "Turn" panel backed by the
+/// turn's usage data.
+fn render_turn_panel_button(
+    props: Props,
+    data: &TurnPanelData,
+    style_override: UiComponentStyles,
+    style_override_with_background: UiComponentStyles,
+    app: &AppContext,
+) -> Box<dyn Element> {
+    let appearance = Appearance::as_ref(app);
+    let ui_builder = appearance.ui_builder().clone();
+    let tooltip_text = turn_panel_tooltip_text_for_data(data);
+
+    icon_button(
+        appearance,
+        Icon::TurnUsagePie,
+        // Keep the trigger visibly "active" while the panel is open, not just while
+        // hovered/clicked, so the icon reads as the panel's open/closed toggle.
+        props.is_turn_panel_expanded,
+        props.state_handles.turn_panel_button_handle.clone(),
+    )
+    .with_tooltip(move || ui_builder.tool_tip(tooltip_text.clone()).build().finish())
+    .with_style(style_override)
+    .with_hovered_styles(style_override_with_background)
+    .with_active_styles(style_override_with_background)
+    .build()
+    .on_click(|ctx, _, _| {
+        ctx.dispatch_typed_action(AIBlockAction::ToggleIsTurnPanelExpanded);
+    })
+    .finish()
 }
 
 /// Renders the usage button that, on click, will expand & collapse the usage summary footer.
@@ -2758,7 +2959,7 @@ fn render_usage_button(props: Props, app: &AppContext) -> Box<dyn Element> {
                 let background = if mouse_state.is_clicked() {
                     appearance.theme().background()
                 } else {
-                    blended_colors::neutral_4(appearance.theme()).into()
+                    internal_colors::neutral_4(appearance.theme()).into()
                 };
 
                 content = content
@@ -2972,8 +3173,7 @@ fn render_collapsible_text_block_section(
 ) -> Box<dyn Element> {
     let appearance = Appearance::as_ref(app);
     let theme = appearance.theme();
-    let text_color = blended_colors::text_disabled(theme, theme.surface_2());
-    let selectable = false;
+    let text_color = internal_colors::text_disabled(theme, theme.surface_2());
     let is_streaming = props.model.status(app).is_streaming();
 
     let mut container = Flex::column().with_cross_axis_alignment(CrossAxisAlignment::Stretch);
@@ -3006,7 +3206,7 @@ fn render_collapsible_text_block_section(
             starting_image_section_index: &mut image_section_index,
             sections,
             text_color,
-            selectable,
+            selectable: true,
             find_context: props.find_context,
             current_working_directory: props.current_working_directory,
             shell_launch_data: props.shell_launch_data,
@@ -3071,7 +3271,7 @@ fn render_collapsible_debug_output(
     let state = props.collapsible_block_states.get(&output_message.id)?;
     let appearance = Appearance::as_ref(app);
     let theme = appearance.theme();
-    let text_color = blended_colors::text_disabled(theme, theme.surface_2());
+    let text_color = internal_colors::text_disabled(theme, theme.surface_2());
     let icon_size = icon_size(app);
 
     let is_expanded = matches!(
@@ -3204,7 +3404,9 @@ enum ConversationSearchPhase {
 }
 
 fn conversation_search_phase(task: &crate::ai::agent::task::Task) -> ConversationSearchPhase {
-    use crate::ai::agent::{AIAgentActionType, AIAgentOutputMessageType};
+    use ai::agent::action::AIAgentActionType;
+
+    use crate::ai::agent::AIAgentOutputMessageType;
 
     let mut current_phase = ConversationSearchPhase::ListingMessages;
 

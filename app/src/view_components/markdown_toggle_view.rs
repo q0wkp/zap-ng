@@ -1,5 +1,10 @@
-use crate::appearance::Appearance;
-use crate::notebooks::file::MarkdownDisplayMode;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use warp_core::ui::appearance::Appearance;
 use warpui::elements::{CornerRadius, Fill as UiFill, Radius};
 use warpui::presenter::ChildView;
 use warpui::ui_components::components::UiComponentStyles;
@@ -9,6 +14,8 @@ use warpui::ui_components::segmented_control::{
 use warpui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
+
+use crate::notebooks::file::MarkdownDisplayMode;
 
 #[derive(Debug, Clone)]
 pub enum MarkdownToggleEvent {

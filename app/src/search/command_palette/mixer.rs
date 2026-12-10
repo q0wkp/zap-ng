@@ -1,16 +1,24 @@
-use crate::ai::agent::conversation::AIConversationId;
-use crate::drive::ObjectTypeAndId;
-use crate::launch_configs::launch_config::LaunchConfig;
-use crate::search::command_palette::new_session::{NewSessionOption, NewSessionOptionId};
-use crate::search::mixer::SearchMixer;
-use crate::server::ids::SyncId;
-use crate::util::bindings::CommandBinding;
-use crate::workspace::PaneViewLocator;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::sync::Arc;
+
+use ai_types::AIConversationId;
+use cloud_objects::drive::CloudObjectTypeAndId;
+use cloud_objects::ids::SyncId;
 use strum_macros::IntoStaticStr;
+use warp_search_core::mixer::SearchMixer;
 use warp_util::path::LineAndColumnArg;
 use warpui::keymap::BindingId;
 use warpui::{EntityId, WindowId};
+
+use crate::launch_configs::launch_config::LaunchConfig;
+use crate::search::command_palette::new_session::{NewSessionOption, NewSessionOptionId};
+use crate::util::bindings::CommandBinding;
+use crate::workspace::PaneViewLocator;
 
 pub type CommandPaletteMixer = SearchMixer<CommandPaletteItemAction>;
 
@@ -27,7 +35,7 @@ pub enum CommandPaletteItemAction {
         id: SyncId,
     },
     ViewInWarpDrive {
-        id: ObjectTypeAndId,
+        id: CloudObjectTypeAndId,
     },
     InvokeEnvironmentVariables {
         id: SyncId,
@@ -35,6 +43,11 @@ pub enum CommandPaletteItemAction {
     /// Navigate to the session identified by `pane_view`.
     NavigateToSession {
         pane_view_locator: PaneViewLocator,
+        window_id: WindowId,
+    },
+    /// Navigate to a specific tab identified by its pane_group EntityId.
+    NavigateToTab {
+        pane_group_id: EntityId,
         window_id: WindowId,
     },
     /// Navigate to a specific conversation.
@@ -74,11 +87,9 @@ pub enum CommandPaletteItemAction {
     },
     /// Start a new AI conversation
     NewConversation,
-    /// 打开 SSH 服务器(openWarp 独有)→ 路由到 WorkspaceAction::OpenSshTerminal
-    /// 走 SecretInjector + 新 tab。
-    OpenSshServer {
-        node_id: String,
-        server: warp_ssh_manager::SshServerInfo,
+    /// Opens a tab connected to an SSH profile.
+    OpenSshProfile {
+        profile: Box<zap_ng_ssh_manager::profiles::Profile>,
     },
     /// No-op action (used for non-interactable separator items that don't do anything on click).
     NoOp,
@@ -100,6 +111,9 @@ impl CommandPaletteItemAction {
             } => ItemSummary::Session {
                 pane_view_locator: *pane_view_locator,
             },
+            CommandPaletteItemAction::NavigateToTab { pane_group_id, .. } => ItemSummary::Tab {
+                pane_group_id: *pane_group_id,
+            },
             CommandPaletteItemAction::NavigateToConversation {
                 conversation_id, ..
             } => ItemSummary::Conversation {
@@ -113,10 +127,10 @@ impl CommandPaletteItemAction {
                 ItemSummary::LaunchConfiguration
             }
             CommandPaletteItemAction::ViewInWarpDrive { id } => match id {
-                ObjectTypeAndId::Notebook(_)
-                | ObjectTypeAndId::Folder(_)
-                | ObjectTypeAndId::GenericStringObject { .. } => ItemSummary::StoredObject,
-                ObjectTypeAndId::Workflow(id) => ItemSummary::Workflow { id: *id },
+                CloudObjectTypeAndId::Notebook(_)
+                | CloudObjectTypeAndId::Folder(_)
+                | CloudObjectTypeAndId::GenericStringObject { .. } => ItemSummary::CloudObject,
+                CloudObjectTypeAndId::Workflow(id) => ItemSummary::Workflow { id: *id },
             },
             CommandPaletteItemAction::OpenFile {
                 path,
@@ -142,8 +156,8 @@ impl CommandPaletteItemAction {
                 ItemSummary::Project { path: path.clone() }
             }
             CommandPaletteItemAction::NewConversation => ItemSummary::NewConversation,
-            CommandPaletteItemAction::OpenSshServer { node_id, .. } => ItemSummary::SshServer {
-                node_id: node_id.clone(),
+            CommandPaletteItemAction::OpenSshProfile { profile } => ItemSummary::SshProfile {
+                profile_id: profile.id.clone(),
             },
             CommandPaletteItemAction::NoOp => ItemSummary::NoOp,
         }
@@ -178,6 +192,9 @@ pub enum ItemSummary {
     Session {
         pane_view_locator: PaneViewLocator,
     },
+    Tab {
+        pane_group_id: EntityId,
+    },
     NewSession {
         id: NewSessionOptionId,
     },
@@ -185,7 +202,7 @@ pub enum ItemSummary {
     /// of the zero state
     LaunchConfiguration,
     /// Dummy enum variant for cloud objects that aren't supported yet in command palette
-    StoredObject,
+    CloudObject,
     File {
         path: String,
         project_directory: String,
@@ -203,9 +220,9 @@ pub enum ItemSummary {
     },
     ForkConversation,
     NewConversation,
-    /// SSH 服务器(openWarp 独有)。`node_id` 是 ssh_nodes 表的 UUID。
-    SshServer {
-        node_id: String,
+    /// An SSH profile, by its id.
+    SshProfile {
+        profile_id: String,
     },
     /// No-op action (used for non-interactable separator items that don't do anything on click).
     NoOp,

@@ -1,28 +1,33 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: dropped the Windows-only code; renamed the Warp and Zap names to ZapNG.
+
 //! This module is meant to be a single source of truth for information about the windows' "traffic
 //! light" buttons, the minimize, maximize, and close buttons in the corner of the window, so named
 //! b/c of their resemblance to traffic lights on MacOS. How (whether or not) these are rendered
-//! depends on the platform. The Zap app must use this information to avoid rendering UI elements
+//! depends on the platform. The Warp app must use this information to avoid rendering UI elements
 //! underneath them.
 
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod linux_only {
-    pub(super) use crate::workspace::TOTAL_TAB_BAR_HEIGHT;
+    pub(super) use std::sync::Arc;
+
     pub(super) use pathfinder_color::ColorU;
     pub(super) use pathfinder_geometry::vector::vec2f;
-    pub(super) use std::sync::Arc;
-    pub(super) use warpui::elements::{
+    use warpui::elements::{
         Align, Border, ChildAnchor, ConstrainedBox, Container, CornerRadius, Flex, Hoverable, Icon,
         OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius, Rect, Stack,
     };
+
+    pub(super) use crate::workspace::TOTAL_TAB_BAR_HEIGHT;
 }
 
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 use linux_only::*;
-
-use warpui::elements::Empty;
-
-use crate::themes::theme::WarpTheme;
-use warpui::elements::MouseStateHandle;
+use warp_core::ui::theme::WarpTheme;
+use warpui::elements::{Empty, MouseStateHandle};
 use warpui::platform::FullscreenState;
 use warpui::{AppContext, Element, WindowId};
 
@@ -87,7 +92,7 @@ impl TrafficLightMouseStates {
     }
 }
 
-/// Data the Zap app needs to avoid rendering anything below the traffic lights.
+/// Data the Warp app needs to avoid rendering anything below the traffic lights.
 #[derive(Clone, Debug)]
 pub struct TrafficLightData {
     width: f32,

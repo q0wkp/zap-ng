@@ -1,27 +1,32 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use ai_types::AIConversationId;
 use pathfinder_geometry::vector::vec2f;
-use warp_core::ui::{color::coloru_with_opacity, theme::Fill};
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::color::coloru_with_opacity;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::Fill;
+use warpui::elements::{
+    Align, ChildAnchor, ConstrainedBox, Container, CrossAxisAlignment, Flex, Hoverable,
+    MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Stack,
+    Text,
+};
+use warpui::fonts::Weight;
+use warpui::keymap::{FixedBinding, Keystroke};
+use warpui::platform::Cursor;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::{
-    elements::{
-        Align, ChildAnchor, ConstrainedBox, Container, CrossAxisAlignment, Flex, Hoverable,
-        MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds,
-        Stack, Text,
-    },
-    fonts::Weight,
-    keymap::{FixedBinding, Keystroke},
-    platform::Cursor,
-    ui_components::{
-        button::ButtonVariant,
-        components::{Coords, UiComponent, UiComponentStyles},
-    },
     AppContext, Element, Entity, EntityId, SingletonEntity, TypedActionView, View, ViewContext,
 };
 
-use crate::{
-    ai::agent::{conversation::AIConversationId, AIAgentExchangeId},
-    appearance::Appearance,
-    ui_components::dialog::{dialog_styles, Dialog},
-    ui_components::icons::Icon,
-};
+use crate::ai::agent::AIAgentExchangeId;
+use crate::report_error;
+use crate::ui_components::dialog::{Dialog, dialog_styles};
 
 pub fn init(app: &mut AppContext) {
     use warpui::keymap::macros::*;
@@ -262,7 +267,7 @@ impl TypedActionView for RewindConfirmationDialog {
         match action {
             RewindConfirmationAction::Confirm => {
                 let Some(rewind_source) = self.rewind_source.clone() else {
-                    log::error!("Rewind confirm button pressed with no rewind source");
+                    report_error!("Rewind confirm button pressed with no rewind source");
                     return;
                 };
                 ctx.emit(RewindConfirmationEvent::Confirm { rewind_source });

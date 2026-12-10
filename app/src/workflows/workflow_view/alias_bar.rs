@@ -1,39 +1,42 @@
-use std::{cmp::Ordering, collections::HashMap};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::cmp::Ordering;
+use std::collections::HashMap;
 
 use anyhow::Error;
+use cloud_objects::ids::SyncId;
 use pathfinder_geometry::vector::vec2f;
-use warp_core::{
-    features::FeatureFlag,
-    ui::{
-        appearance::Appearance,
-        theme::{color::internal_colors::neutral_4, Fill},
-    },
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::Fill;
+use warp_core::ui::theme::color::internal_colors::neutral_4;
+use warp_features::FeatureFlag;
+use warpui::elements::{
+    ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Dismiss, Flex, Hoverable,
+    MainAxisAlignment, MainAxisSize, MouseState, MouseStateHandle, ParentElement, Radius,
 };
+use warpui::ui_components::button::{ButtonVariant, TextAndIcon, TextAndIconAlignment};
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::{
-    elements::{
-        ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Dismiss, Flex, Hoverable,
-        MainAxisAlignment, MainAxisSize, MouseState, MouseStateHandle, ParentElement, Radius,
-    },
-    ui_components::{
-        button::{ButtonVariant, TextAndIcon, TextAndIconAlignment},
-        components::{Coords, UiComponent, UiComponentStyles},
-    },
     AppContext, Element, Entity, SingletonEntity as _, TypedActionView, View, ViewContext,
     ViewHandle,
 };
 
-use crate::{
-    cloud_object::{model::persistence::ObjectStoreModel, StoredObject},
-    editor::{
-        EditOrigin, EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys,
-        SingleLineEditorOptions, TextOptions, ValidInputType,
-    },
-    send_telemetry_from_ctx,
-    server::{ids::SyncId, telemetry::TelemetrySpace},
-    ui_components::{buttons::icon_button, icons::Icon},
-    workflows::aliases::{WorkflowAlias, WorkflowAliases},
-    TelemetryEvent,
+use crate::TelemetryEvent;
+use crate::cloud_object::CloudObject;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::editor::{
+    EditOrigin, EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys,
+    SingleLineEditorOptions, TextOptions, ValidInputType,
 };
+use crate::server::telemetry::TelemetrySpace;
+use crate::ui_components::buttons::icon_button;
+use crate::workflows::aliases::{WorkflowAlias, WorkflowAliases};
 
 /// Width of the alias name editor.
 const ALIAS_EDITOR_WIDTH: f32 = 100.;
@@ -131,7 +134,7 @@ impl AliasBar {
 
     /// The current workflow's space for telemetry events.
     fn workflow_space(&self, app: &AppContext) -> Option<TelemetrySpace> {
-        let workflow = ObjectStoreModel::as_ref(app).get_workflow(&self.workflow_id)?;
+        let workflow = CloudModel::as_ref(app).get_workflow(&self.workflow_id)?;
         Some(workflow.space(app).into())
     }
 
@@ -205,26 +208,25 @@ impl AliasBar {
         if let Some(alias) = self
             .selected_alias
             .and_then(|index| self.aliases.get_mut(index))
+            && alias.env_vars != sync_id
         {
-            if alias.env_vars != sync_id {
-                alias.env_vars = sync_id;
-                self.mark_dirty(true, ctx);
+            alias.env_vars = sync_id;
+            self.mark_dirty(true, ctx);
 
-                let env_vars_space: Option<TelemetrySpace> = sync_id
-                    .and_then(|id| ObjectStoreModel::as_ref(ctx).get_env_var_collection(&id))
-                    .map(|env_vars| env_vars.space(ctx))
-                    .map(Into::into);
+            let env_vars_space: Option<TelemetrySpace> = sync_id
+                .and_then(|id| CloudModel::as_ref(ctx).get_env_var_collection(&id))
+                .map(|env_vars| env_vars.space(ctx))
+                .map(Into::into);
 
-                send_telemetry_from_ctx!(
-                    TelemetryEvent::WorkflowAliasEnvVarsAttached {
-                        workflow_id: self.workflow_id.into_server().map(Into::into),
-                        workflow_space: self.workflow_space(ctx),
-                        env_vars_id: sync_id.and_then(|id| id.into_server()).map(Into::into),
-                        env_vars_space,
-                    },
-                    ctx
-                );
-            }
+            send_telemetry_from_ctx!(
+                TelemetryEvent::WorkflowAliasEnvVarsAttached {
+                    workflow_id: self.workflow_id.into_server().map(Into::into),
+                    workflow_space: self.workflow_space(ctx),
+                    env_vars_id: sync_id.and_then(|id| id.into_server()).map(Into::into),
+                    env_vars_space,
+                },
+                ctx
+            );
         }
     }
 
@@ -471,7 +473,7 @@ impl View for AliasBar {
             .with_text_and_icon_label(
                 TextAndIcon::new(
                     TextAndIconAlignment::IconFirst,
-                    "Add alias",
+                    crate::t!("workflow-add-alias"),
                     Icon::Plus.to_warpui_icon(
                         appearance
                             .theme()

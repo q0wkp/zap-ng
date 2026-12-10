@@ -1,15 +1,23 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::time::Duration;
 
+use warp_terminal::shell::ShellType;
+use warpui::r#async::SpawnedFutureHandle;
+use warpui::{Entity, ModelContext, ModelHandle};
+
+use super::{ModelEvent, ModelEventDispatcher};
 use crate::terminal::model::session::Sessions;
 use crate::terminal::model_events::AnsiHandlerEvent;
-use warpui::{r#async::SpawnedFutureHandle, Entity, ModelContext, ModelHandle};
-
-use super::{shell::ShellType, ModelEvent, ModelEventDispatcher};
 
 /// The duration after a precmd/end prompt hook (depending on the shell type) to wait before
 /// assuming the shell's line editor is active again. If we receive a preexec hook in that time,
 /// we assume there are multiple queued typeahead commands and wait to request input.
-/// This prevents Zap sending an escape sequence to an arbitrary running program.
+/// This prevents Warp sending an escape sequence to an arbitrary running program.
 ///
 /// To avoid flickering, this must be less than `BACKGROUND_OUTPUT_RENDER_DELAY_MS`,
 /// which is the delay before a background block is rendered.
@@ -43,7 +51,7 @@ impl LineEditorStatus {
         sessions: ModelHandle<Sessions>,
         ctx: &mut ModelContext<Self>,
     ) -> Self {
-        ctx.subscribe_to_model(&model_event_dispatcher, |me, event, ctx| {
+        ctx.subscribe_to_model(&model_event_dispatcher, |me, _, event, ctx| {
             me.handle_model_event(event, ctx);
         });
         LineEditorStatus {

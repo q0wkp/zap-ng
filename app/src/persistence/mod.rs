@@ -1,32 +1,51 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 #![cfg_attr(not(feature = "local_fs"), allow(dead_code))]
 
 cfg_if::cfg_if! {
     if #[cfg(feature = "local_fs")] {
         pub mod agent;
         mod block_list;
-        mod cloud_objects;
+        pub mod harness_sessions;
+        pub use harness_sessions::{read_harness_session, read_harness_session_for};
         mod sqlite;
         pub mod commands;
     }
 }
 
-pub use persistence::model;
 #[cfg_attr(not(feature = "local_fs"), expect(unused_imports))]
-pub use persistence::schema;
+use crate::report_error;
 
 #[cfg(feature = "integration_tests")]
 pub mod testing;
 
-use instant::Instant;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::mpsc::SyncSender;
 use std::sync::Arc;
+use std::sync::mpsc::SyncSender;
 use std::thread::JoinHandle;
 
 use ai::project_context::model::ProjectRulePath;
+use ai_types::AIConversationId;
 use chrono::{DateTime, Local, Utc};
+use cloud_object_client::ObjectAction;
+use cloud_object_models::{CloudFolder, CloudNotebook, CloudWorkflow, UserProfileWithUID};
+use cloud_objects::cloud_object::{
+    CloudObjectMetadata, ObjectIdType, RevisionAndLastEditor, ServerCreationInfo,
+};
+use cloud_objects::ids::SyncId;
+use instant::Instant;
+use persistence::model::{AgentConversation, AgentConversationData, Project};
+#[cfg(any(feature = "local_fs", feature = "integration_tests"))]
+pub use sqlite::database_file_path;
+#[cfg(any(feature = "local_fs", feature = "integration_tests"))]
+pub use sqlite::establish_ro_connection;
 use uuid::Uuid;
+use warp_core::SessionId;
 use warp_core::command::ExitCode;
 use warp_multi_agent_api as api;
 use warpui::{AppContext, Entity, SingletonEntity};
@@ -35,28 +54,68 @@ use crate::ai::blocklist::PersistedAIInput;
 use crate::ai::mcp::TemplatableMCPServerInstallation;
 use crate::app_state::AppState;
 use crate::auth::PersistedCurrentUserInformation;
-use crate::cloud_object::model::actions::ObjectAction;
-use crate::cloud_object::model::generic_string_model::StoredStringObject;
-
-use crate::cloud_object::{ObjectIdType, StoredObject, StoredObjectMetadata};
-use crate::drive::folders::FolderObject;
-use crate::notebooks::NotebookObject;
+use crate::cloud_object::CloudObject;
+use crate::cloud_object::model::generic_string_model::CloudStringObject;
 use crate::server::experiments::ServerExperiment;
-use crate::server::ids::SyncId;
+use crate::server_time::ServerTimestamp;
 use crate::suggestions::ignored_suggestions_model::SuggestionType;
 use crate::terminal::history::PersistedCommand;
 use crate::terminal::model::block::{SerializedAgentViewVisibility, SerializedBlock};
-use crate::terminal::model::session::SessionId;
-use crate::workflows::WorkflowObject;
-use crate::workspaces::user_profiles::UserProfileWithUID;
 use crate::workspaces::workspace::{Workspace as WorkspaceMetadata, WorkspaceUid};
 
-use self::model::{AgentConversation, AgentConversationData, Project};
+pub enum PersistenceScope {
+    App,
+    RemoteServerDaemon { identity_key: String },
+}
 
-#[cfg(any(feature = "local_fs", feature = "integration_tests"))]
-pub use sqlite::database_file_path;
-#[cfg(any(feature = "local_fs", feature = "integration_tests"))]
-pub use sqlite::establish_ro_connection;
+/// Which subsets of [`PersistedData`] a launch mode actually consumes.
+///
+/// Loading everything unconditionally is expensive (GUI session-restore
+/// payloads dominate startup on large databases), so headless launch modes
+/// opt out of the data they never read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PersistedDataScope {
+    /// The GUI app: everything, including window/tab/block session
+    /// restoration and command history.
+    Full,
+    /// The `warp-tui` front-end: cloud objects and agent/conversation state,
+    /// but no GUI session restoration, command history, user profiles, or
+    /// pending object actions.
+    TuiFrontend,
+    /// The remote server daemon: only codebase index metadata.
+    CodebaseIndicesOnly,
+}
+
+impl PersistedDataScope {
+    /// Window/tab/pane snapshots and restored blocks.
+    fn session_restoration(self) -> bool {
+        matches!(self, PersistedDataScope::Full)
+    }
+
+    /// Command history, user profiles, and pending object actions, which
+    /// only the GUI consumes.
+    fn gui_history(self) -> bool {
+        matches!(self, PersistedDataScope::Full)
+    }
+}
+
+/// A conversation whose `summary` column had to be derived from its task
+/// snapshot at read time (rows written before the column existed, or rows
+/// whose stored summary failed to parse). Sent to the SQLite writer thread
+/// so the derivation happens only once per row.
+#[derive(Debug)]
+pub struct ConversationSummaryBackfill {
+    pub conversation_id: String,
+    /// Serialized [`model::AgentConversationSummary`].
+    pub summary_json: String,
+    /// The `summary` column value observed at read time (`None` or invalid
+    /// JSON). The backfill only applies while the column still holds this
+    /// value, so it never overwrites a newer write.
+    pub previous_summary: Option<String>,
+    /// The row's pre-backfill `last_modified_at`, restored after the
+    /// update trigger bumps it.
+    pub last_modified_at: chrono::NaiveDateTime,
+}
 
 /// Initializes the persistence "subsystem".
 ///
@@ -149,15 +208,17 @@ impl PersistenceWriter {
         if let Some(handle) = self.thread_handle.take() {
             let start = Instant::now();
             let Some(sender) = self.sender() else {
-                log::error!("Model event sender should exist if thread handle is set");
+                report_error!("Model event sender should exist if thread handle is set");
                 return;
             };
             if let Err(err) = sender.send(ModelEvent::Terminate) {
-                log::error!("Could not terminate SQLite writer thread: {err}");
+                report_error!(
+                    anyhow::Error::new(err).context("Could not terminate SQLite writer thread")
+                );
             }
             if handle.join().is_err() {
                 // crash reporting 启用时 panic hook 已写入本地日志,这里补充线程级上下文。
-                log::error!("SQLite writer thread panicked");
+                report_error!("SQLite writer thread panicked");
             }
             log::info!("Shut down SQLite writer in {:?}", start.elapsed());
         }
@@ -183,11 +244,12 @@ impl SingletonEntity for PersistenceWriter {}
 ///
 /// For now, to address the global scoping here, we clear all persisted data on logout.
 pub struct PersistedData {
-    /// Session restoration data
-    pub app_state: AppState,
+    /// Session restoration data. `None` when the launch mode's
+    /// [`PersistedDataScope`] excludes it entirely (the daemon).
+    pub app_state: Option<AppState>,
 
     /// Shareable objects.
-    pub cloud_objects: Vec<Box<dyn StoredObject>>,
+    pub cloud_objects: Vec<Box<dyn CloudObject>>,
     pub workspaces: Vec<WorkspaceMetadata>,
     pub current_workspace_uid: Option<WorkspaceUid>,
     pub command_history: Vec<PersistedCommand>,
@@ -196,12 +258,17 @@ pub struct PersistedData {
     pub object_actions: Vec<ObjectAction>,
     pub experiments: Vec<ServerExperiment>,
     pub ai_queries: Vec<PersistedAIInput>,
+    pub nld_prompts: Vec<(String, DateTime<Local>)>,
     pub multi_agent_conversations: Vec<AgentConversation>,
     pub projects: Vec<Project>,
     pub project_rules: Vec<ProjectRulePath>,
     pub ignored_suggestions: Vec<(String, SuggestionType)>,
     pub mcp_server_installations: HashMap<Uuid, TemplatableMCPServerInstallation>,
     pub mcp_servers_to_restore: Vec<Uuid>,
+    /// Conversation summaries derived at read time for pre-`summary`-column
+    /// rows. Drained by `sqlite::initialize`, which hands them to the writer
+    /// thread for persistence; not intended for other consumers.
+    pub conversation_summary_backfills: Vec<ConversationSummaryBackfill>,
 }
 
 #[derive(Clone, Debug)]
@@ -235,27 +302,47 @@ pub struct FinishedCommandMetadata {
     pub session_id: SessionId,
 }
 
+/// The CLI session a ZapNG conversation is currently backed by.
+///
+/// The CLI's own history already lives on the local disk; only the id (and where the session was
+/// started) has to survive a restart so a follow-up can reopen the same session.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HarnessSessionRecord {
+    /// The conversation shown in ZapNG that the CLI session serves.
+    pub conversation_id: AIConversationId,
+    /// The harness the session belongs to.
+    pub harness: warp_cli::agent::Harness,
+    /// The id the harness CLI or its ACP adapter uses for the session.
+    pub session_id: String,
+    /// The directory the session was started in; a reopened session is only valid there.
+    pub working_directory: PathBuf,
+    /// How many exchanges the conversation had when the session last ran. The exchanges before
+    /// this count are already in the agent's own history, so a resumed run is handed only the
+    /// ones after it.
+    pub last_seen_exchange_count: usize,
+}
+
 #[derive(Debug)]
 pub enum ModelEvent {
     SaveBlock(BlockCompleted),
     DeleteBlocks(Vec<u8>),
     Snapshot(AppState),
-    UpsertWorkflows(Vec<WorkflowObject>),
-    UpsertNotebooks(Vec<NotebookObject>),
-    UpsertFolders(Vec<FolderObject>),
+    UpsertWorkflows(Vec<CloudWorkflow>),
+    UpsertNotebooks(Vec<CloudNotebook>),
+    UpsertFolders(Vec<CloudFolder>),
     IncrementRetryCount(String),
     UpsertGenericStringObject {
-        object: Box<dyn StoredStringObject>,
+        object: Box<dyn CloudStringObject>,
     },
-    UpsertGenericStringObjects(Vec<Box<dyn StoredStringObject>>),
+    UpsertGenericStringObjects(Vec<Box<dyn CloudStringObject>>),
     UpsertNotebook {
-        notebook: NotebookObject,
+        notebook: CloudNotebook,
     },
     UpsertWorkflow {
-        workflow: WorkflowObject,
+        workflow: CloudWorkflow,
     },
     UpsertFolder {
-        folder: FolderObject,
+        folder: CloudFolder,
     },
     DeleteObjects {
         ids: Vec<(SyncId, ObjectIdType)>,
@@ -271,7 +358,19 @@ pub enum ModelEvent {
     },
     UpdateObjectMetadata {
         id: String,
-        metadata: StoredObjectMetadata,
+        metadata: CloudObjectMetadata,
+    },
+    /// Persist that an object created with a client id now has the server's id and creation
+    /// metadata.
+    UpdateObjectAfterServerCreation {
+        client_id: String,
+        server_creation_info: ServerCreationInfo,
+    },
+    /// Clear an object's pending flag and store the revision the server returned.
+    MarkObjectAsSynced {
+        hashed_sqlite_id: String,
+        revision_and_editor: RevisionAndLastEditor,
+        metadata_ts: Option<ServerTimestamp>,
     },
     InsertCommand {
         metadata: StartedCommandMetadata,
@@ -315,8 +414,22 @@ pub enum ModelEvent {
         updated_tasks: Vec<api::Task>,
         conversation_data: AgentConversationData,
     },
+    /// Persists read-time-derived conversation summaries for rows written
+    /// before the `summary` column existed.
+    BackfillConversationSummaries {
+        backfills: Vec<ConversationSummaryBackfill>,
+    },
     DeleteMultiAgentConversations {
         conversation_ids: Vec<String>,
+    },
+    /// Writes the CLI session record a harness conversation is backed by, replacing any older
+    /// record for the same conversation.
+    UpsertHarnessSession {
+        record: HarnessSessionRecord,
+    },
+    /// Drops the CLI session record for a conversation.
+    DeleteHarnessSession {
+        conversation_id: String,
     },
 
     UpsertCurrentUserInformation {

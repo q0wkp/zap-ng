@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! HTTP proxy support for WebSocket connections.
 //!
 //! 优先读取 `http_client::current_proxy_config()` 这个全局单例。如果是
@@ -12,8 +18,9 @@ use std::env;
 use std::sync::{OnceLock, RwLock};
 use std::time::Duration;
 
-use anyhow::{bail, Context};
-use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
+use anyhow::{Context, bail};
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use http_body_util::Empty;
 use hyper::body::Bytes;
 use hyper_util::rt::TokioIo;
@@ -23,7 +30,7 @@ use tokio::time::timeout;
 use url::Url;
 
 /// 代理模式镜像。与 `http_client::ProxyMode` 一一对应,只是为了避免
-/// `websocket -> http_client -> warp_core -> websocket` 的循环依赖,这里本地镜像一份。
+/// `websocket -> http_client -> zap_ng_core -> websocket` 的循环依赖,这里本地镜像一份。
 /// `app` 启动 / 设置变更时同时调用 `http_client::set_global_proxy_config` 和
 /// `websocket::set_global_proxy_config` 保证两路保持一致。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -54,10 +61,13 @@ fn slot() -> &'static RwLock<ProxyConfig> {
 /// 安装全局 WebSocket 代理配置。应在启动与设置变更时同时调用
 /// `http_client::set_global_proxy_config`。
 pub fn set_global_proxy_config(cfg: ProxyConfig) {
-    if let Ok(mut guard) = slot().write() {
-        *guard = cfg;
-    } else {
-        log::error!("写入 WebSocket 代理配置失败:RwLock 已 poison");
+    match slot().write() {
+        Ok(mut guard) => {
+            *guard = cfg;
+        }
+        _ => {
+            log::error!("写入 WebSocket 代理配置失败:RwLock 已 poison");
+        }
     }
 }
 

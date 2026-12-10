@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Memory-behavior repros for APP-4154 batch 1.C (warpui-platform-nsstring).
 //!
 //! Covers two kinds of fix in `menus.rs`:
@@ -75,7 +81,7 @@ fn apply_changes_local_pool_memory_behavior() {
 
         for _ in 0..APPLY_CHANGES_ITERS {
             let changes = MenuItemPropertyChanges {
-                name: Some("Zap Menu Item".to_string()),
+                name: Some("ZapNG Menu Item".to_string()),
                 keystroke: Some(Some(Keystroke {
                     cmd: true,
                     key: "k".to_string(),

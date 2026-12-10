@@ -1,12 +1,15 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 mod hoa_onboarding_flow;
 mod tab_config_step;
 mod welcome_banner;
 
-pub use hoa_onboarding_flow::{init, HoaOnboardingFlow, HoaOnboardingFlowEvent, HoaOnboardingStep};
-
-use warpui::AppContext;
-
+pub use hoa_onboarding_flow::{HoaOnboardingFlow, HoaOnboardingFlowEvent, HoaOnboardingStep, init};
 use warp_core::user_preferences::GetUserPreferences;
+use warpui::AppContext;
 
 const HAS_COMPLETED_HOA_ONBOARDING_KEY: &str = "HasCompletedHOAOnboarding";
 

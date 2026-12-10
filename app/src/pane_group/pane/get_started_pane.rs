@@ -1,14 +1,15 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use warpui::{AppContext, ModelHandle, View, ViewContext, ViewHandle};
 
-use crate::{
-    app_state::LeafContents,
-    pane_group::{
-        pane::{get_started_view::GetStartedView, ShareableLink, ShareableLinkError},
-        BackingView, PaneConfiguration, PaneContent, PaneGroup, PaneView,
-    },
-};
-
 use super::PaneId;
+use crate::app_state::LeafContents;
+use crate::pane_group::pane::get_started_view::GetStartedView;
+use crate::pane_group::pane::{ShareableLink, ShareableLinkError};
+use crate::pane_group::{BackingView, PaneConfiguration, PaneContent, PaneGroup, PaneView};
 
 pub struct GetStartedPane {
     view: ViewHandle<PaneView<GetStartedView>>,

@@ -1,38 +1,34 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Rendering logic for todo list components in AI blocks.
 
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::color::internal_colors;
+use warpui::elements::{
+    Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty, Flex, Highlight,
+    ParentElement, Radius, Shrinkable, Text,
+};
 use warpui::fonts::Properties;
 use warpui::text_layout::TextStyle;
-use warpui::{
-    elements::{
-        Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty, Flex,
-        Highlight, ParentElement, Radius, Shrinkable, Text,
-    },
-    AppContext, Element, SingletonEntity,
-};
-
-use crate::ai::agent::conversation::{AIConversation, TodoStatus};
-use crate::ai::agent::icons::{gray_stop_icon, in_progress_icon, pending_icon, succeeded_icon};
-use crate::ai::agent::todos::AIAgentTodoList;
-use crate::ai::agent::{AIAgentTodo, MessageId};
-use crate::ai::blocklist::inline_action::inline_action_icons::cancelled_icon;
-use crate::{
-    ai::{
-        agent::icons::todo_list_icon,
-        blocklist::{
-            block::{AIBlockAction, TodoListElementState},
-            inline_action::{
-                inline_action_header::{
-                    ExpandedConfig, HeaderConfig, InteractionMode, INLINE_ACTION_HORIZONTAL_PADDING,
-                },
-                inline_action_icons::icon_size,
-            },
-        },
-    },
-    appearance::Appearance,
-    ui_components::{blended_colors, icons::Icon},
-};
+use warpui::{AppContext, Element, SingletonEntity};
 
 use super::WithContentItemSpacing;
+use crate::ai::agent::conversation::{AIConversation, TodoStatus};
+use crate::ai::agent::icons::{
+    gray_stop_icon, in_progress_icon, pending_icon, succeeded_icon, todo_list_icon,
+};
+use crate::ai::agent::todos::AIAgentTodoList;
+use crate::ai::agent::{AIAgentTodo, MessageId};
+use crate::ai::blocklist::block::{AIBlockAction, TodoListElementState};
+use crate::ai::blocklist::inline_action::inline_action_header::{
+    ExpandedConfig, HeaderConfig, INLINE_ACTION_HORIZONTAL_PADDING, InteractionMode,
+};
+use crate::ai::blocklist::inline_action::inline_action_icons::{cancelled_icon, icon_size};
 
 pub(super) fn render_todos(
     id: &MessageId,
@@ -46,7 +42,7 @@ pub(super) fn render_todos(
 
     // Add collapsible header.
     let id = id.clone();
-    let mut header_config = HeaderConfig::new("Tasks", app)
+    let mut header_config = HeaderConfig::new(crate::t!("ai-block-todos-tasks"), app)
         .with_interaction_mode(InteractionMode::ManuallyExpandable(
             ExpandedConfig::new(state.is_expanded, state.header_toggle_mouse_state.clone())
                 .with_toggle_callback(move |ctx| {
@@ -70,7 +66,7 @@ pub(super) fn render_todos(
     let is_list_outdated = has_cancelled_todo
         || todos.len() != conversation.active_todo_list().map_or(0, |list| list.len());
     if is_list_outdated {
-        header_config = header_config.with_badge("Outdated".to_string());
+        header_config = header_config.with_badge(crate::t!("ai-block-todos-outdated"));
     }
 
     let header_element = header_config.render(app);
@@ -104,7 +100,7 @@ pub(super) fn render_todos(
 fn render_todo(todo: &AIAgentTodo, status: TodoStatus, app: &AppContext) -> Box<dyn Element> {
     let appearance = Appearance::as_ref(app);
     let theme = appearance.theme();
-    let text_color = blended_colors::text_main(theme, theme.surface_1());
+    let text_color = internal_colors::text_main(theme, theme.surface_1());
     let icon = match status {
         TodoStatus::Pending => pending_icon(appearance),
         TodoStatus::InProgress => in_progress_icon(appearance),
@@ -134,7 +130,7 @@ fn render_todo(todo: &AIAgentTodo, status: TodoStatus, app: &AppContext) -> Box<
         let strikethrough_highlight = Highlight::new().with_text_style(
             TextStyle::new()
                 .with_show_strikethrough(true)
-                .with_foreground_color(blended_colors::neutral_5(theme)),
+                .with_foreground_color(internal_colors::neutral_5(theme)),
         );
 
         item_text = item_text.with_single_highlight(strikethrough_highlight, highlight_indices);
@@ -164,7 +160,7 @@ pub(super) fn render_completed_todo_items(
 ) -> Option<Box<dyn Element>> {
     let appearance = Appearance::as_ref(app);
     let theme = appearance.theme();
-    let sub_text_color = blended_colors::text_sub(theme, theme.surface_1());
+    let sub_text_color = internal_colors::text_sub(theme, theme.surface_1());
 
     // Create a check mark icon
     let check_icon = Container::new(
@@ -187,33 +183,24 @@ pub(super) fn render_completed_todo_items(
         .with_cross_axis_alignment(CrossAxisAlignment::Center)
         .with_child(check_icon);
 
-    let mut completed_text = "".to_owned();
-    for (i, completed_item) in completed_items.iter().enumerate() {
-        let index_and_len = current_todo_list.and_then(|list| {
-            list.get_item_index(&completed_item.id)
-                .map(|i| (i, list.len()))
-        });
-
-        if i == 0 {
-            if let Some((index, list_len)) = index_and_len {
-                completed_text += format!(
-                    "Completed {} ({}/{})",
-                    completed_item.title,
-                    index + 1,
-                    list_len
-                )
-                .as_str()
-            } else {
-                completed_text += format!("Completed {}", completed_item.title).as_str()
+    let completed_items_text = completed_items
+        .iter()
+        .map(|completed_item| {
+            let index_and_len = current_todo_list.and_then(|list| {
+                list.get_item_index(&completed_item.id)
+                    .map(|i| (i, list.len()))
+            });
+            match index_and_len {
+                Some((index, list_len)) => {
+                    format!("{} ({}/{})", completed_item.title, index + 1, list_len)
+                }
+                None => completed_item.title.clone(),
             }
-        } else if let Some((index, list_len)) = index_and_len {
-            completed_text +=
-                format!(", {} ({}/{})", completed_item.title, index + 1, list_len).as_str()
-        } else {
-            completed_text += format!(", {}", completed_item.title).as_str()
-        }
-    }
-    if completed_text.is_empty() {
+        })
+        .collect::<Vec<_>>()
+        .join(&crate::t!("ai-block-list-separator"));
+    let completed_text = crate::t!("ai-block-todos-completed", items = completed_items_text);
+    if completed_items.is_empty() {
         return None;
     }
     content_row.add_child(

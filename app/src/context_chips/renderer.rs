@@ -1,28 +1,27 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! The renderer for a single context chip.
 
 use pathfinder_color::ColorU;
+use pathfinder_geometry::vector::vec2f;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons;
 use warp_core::ui::theme::Fill;
 use warpui::elements::{
-    ConstrainedBox, DraggableState, Hoverable, MouseStateHandle, OffsetPositioning, ParentElement,
-    ParentOffsetBounds, Stack,
+    ConstrainedBox, Container, CrossAxisAlignment, DraggableState, Flex, Hoverable,
+    MouseStateHandle, OffsetPositioning, ParentElement, ParentOffsetBounds, Stack, Text,
 };
 use warpui::fonts::{Properties, Weight};
 use warpui::platform::Cursor;
 use warpui::ui_components::components::UiComponent;
-use warpui::Action;
-use warpui::{
-    elements::{Container, CrossAxisAlignment, Flex, Text},
-    Element,
-};
-
-use crate::appearance::Appearance;
-use crate::ui_components::icons;
+use warpui::{Action, Element};
 
 use super::context_chip::ContextChip;
 use super::display_chip::{chip_container, udi_font_size};
-use super::spacing;
-use super::{ChipAvailability, ChipValue, ContextChipKind};
-use pathfinder_geometry::vector::vec2f;
+use super::{ChipAvailability, ChipValue, ContextChipKind, spacing};
 
 /// Styling consts.
 const CORNER_RADIUS_PIXELS: f32 = 4.;
@@ -249,5 +248,5 @@ impl Renderer {
 }
 
 #[cfg(test)]
-#[path = "renderer_test.rs"]
+#[path = "renderer_tests.rs"]
 mod tests;

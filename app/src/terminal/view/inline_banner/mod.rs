@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! This module contains logic to render inline banners for various use cases in the Blocklist. An
 //! inline banner is distinct from a typical app banner in that inline banner are rendered within
 //! the Blocklist (between blocks) while app banners are pinned to the top of the window.
@@ -13,10 +19,8 @@ pub(crate) mod prompt_suggestions;
 mod session_state;
 mod shared_sessions;
 mod shell_process_terminated;
-mod ssh;
 mod vim_mode;
 
-pub use self::prompt_suggestions::*;
 pub use agent_mode_setup::*;
 pub use alias_expansion::*;
 pub use aws_bedrock_login::*;
@@ -25,38 +29,29 @@ pub use notifications_discovery::*;
 pub use notifications_error::*;
 pub use open_in_warp::*;
 pub use passive_code_diff::*;
+use pathfinder_color::ColorU;
 pub use session_state::*;
 pub use shared_sessions::*;
 pub use shell_process_terminated::*;
-pub use ssh::*;
 pub use vim_mode::*;
-
-use pathfinder_color::ColorU;
-use warpui::elements::Clipped;
-use warpui::{
-    elements::{
-        Align, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, Icon,
-        MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, SavePosition,
-        Shrinkable, Text,
-    },
-    fonts::{FamilyId, Properties, Weight},
-    ui_components::{
-        button::ButtonVariant,
-        components::{Coords, UiComponent, UiComponentStyles},
-    },
-    Element,
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::color::blend::Blend;
+use warp_core::ui::color::contrast::MinimumAllowedContrast;
+use warp_core::ui::color::{ContrastingColor, Opacity, coloru_with_opacity};
+use warp_core::ui::icons::Icon as UiIcon;
+use warpui::Element;
+use warpui::elements::{
+    Align, Clipped, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, Icon,
+    MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, SavePosition,
+    Shrinkable, Text,
 };
+use warpui::fonts::{FamilyId, Properties, Weight};
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 
+pub use self::prompt_suggestions::*;
+use crate::terminal::view::TerminalAction;
 use crate::ui_components::buttons::icon_button;
-use crate::ui_components::icons::Icon as UiIcon;
-
-use crate::util::color::{MinimumAllowedContrast, Opacity};
-use crate::{
-    appearance::Appearance,
-    terminal::view::TerminalAction,
-    themes::theme::Blend,
-    util::color::{coloru_with_opacity, ContrastingColor},
-};
 
 pub const INLINE_BANNER_BUTTON_PADDING: f32 = 4.0;
 const INLINE_BANNER_MARGIN: f32 = 20.0;
@@ -381,12 +376,12 @@ fn render_inline_block_list_banner(
             theme
                 .accent()
                 .with_opacity(40)
-                .blend(&crate::themes::theme::Fill::Solid(ColorU::new(
+                .blend(&warp_core::ui::theme::Fill::Solid(ColorU::new(
                     0, 0, 0, 153,
                 )))
         }
         InlineBannerStyle::VeryLowPriority => {
-            crate::themes::theme::Fill::Solid(ColorU::new(0, 0, 0, 51))
+            warp_core::ui::theme::Fill::Solid(ColorU::new(0, 0, 0, 51))
         }
     };
     Container::new(Clipped::new(banner.finish()).finish())

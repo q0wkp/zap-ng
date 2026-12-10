@@ -1,41 +1,39 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::sync::Arc;
 
+use cloud_objects::cloud_object::ObjectIdType;
+use cloud_objects::drive::CloudObjectTypeAndId;
+use cloud_objects::ids::SyncId;
 use serde::{Deserialize, Serialize};
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::Fill;
 use warp_editor::content::text::BufferBlockItem;
-use warpui::{
-    elements::{
-        AnchorPair, Border, Container, CornerRadius, MouseStateHandle, OffsetPositioning,
-        OffsetType, PositionedElementOffsetBounds, PositioningAxis, Radius, SavePosition, Stack,
-        XAxisAnchor, YAxisAnchor,
-    },
-    presenter::ChildView,
-    ui_components::{
-        button::ButtonTooltipPosition,
-        components::{UiComponent, UiComponentStyles},
-    },
-    AppContext, Element, SingletonEntity, ViewContext, ViewHandle,
+use warpui::elements::{
+    AnchorPair, Border, Container, CornerRadius, MouseStateHandle, OffsetPositioning, OffsetType,
+    PositionedElementOffsetBounds, PositioningAxis, Radius, SavePosition, Stack, XAxisAnchor,
+    YAxisAnchor,
 };
+use warpui::presenter::ChildView;
+use warpui::ui_components::button::ButtonTooltipPosition;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element, SingletonEntity, ViewContext, ViewHandle};
 
-use crate::{
-    appearance::Appearance,
-    cloud_object::{model::persistence::ObjectStoreModel, ObjectIdType, Space},
-    drive::ObjectTypeAndId,
-    menu::{self, Menu, MenuItemFields},
-    notebooks::telemetry::EmbeddedObjectInfo,
-    search::notebook_embedding::{
-        searcher::EmbeddingSearchItemAction,
-        view::{EmbeddingSearchEvent, EmbeddingSearchMenu},
-    },
-    server::ids::SyncId,
-    themes::theme::Fill,
-    ui_components::{buttons::icon_button, icons::Icon},
-};
-
-use super::{
-    embedded_item::EmbeddedWorkflow,
-    view::{EditorViewAction, EditorViewEvent, RichTextEditorView},
-    BlockType,
-};
+use super::BlockType;
+use super::embedded_item::EmbeddedWorkflow;
+use super::view::{EditorViewAction, EditorViewEvent, RichTextEditorView};
+use crate::cloud_object::Space;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::menu::{self, Menu, MenuItemFields};
+use crate::notebooks::telemetry::EmbeddedObjectInfo;
+use crate::search::notebook_embedding::searcher::EmbeddingSearchItemAction;
+use crate::search::notebook_embedding::view::{EmbeddingSearchEvent, EmbeddingSearchMenu};
+use crate::ui_components::buttons::icon_button;
 
 /// The saved position ID for the block insertion button.
 const BLOCK_INSERT_BUTTON_ID: &str = "notebook_block_insertion_button";
@@ -229,7 +227,7 @@ impl RichTextEditorView {
             }),
             ctx,
         );
-        let team_uid = ObjectStoreModel::as_ref(ctx)
+        let team_uid = CloudModel::as_ref(ctx)
             .get_workflow(id)
             .and_then(|workflow| workflow.permissions.owner.into());
         ctx.emit(EditorViewEvent::InsertedEmbeddedObject(
@@ -242,13 +240,13 @@ impl RichTextEditorView {
 
     /// Insert an embedded notebook inline view at the current insertion menu source.
     fn insert_embedded_notebook(&mut self, id: &SyncId, ctx: &mut ViewContext<Self>) {
-        let (title, link) = ObjectStoreModel::handle(ctx).read(ctx, |model, _| {
+        let (title, link) = CloudModel::handle(ctx).read(ctx, |model, _| {
             let title = model
                 .get_notebook(id)
                 .map(|notebook| notebook.model().title.clone())
-                .unwrap_or_else(|| "Untitled".to_string());
+                .unwrap_or_else(|| crate::t!("common-untitled"));
             let link = model
-                .get_by_uid(&ObjectTypeAndId::Notebook(*id).uid())
+                .get_by_uid(&CloudObjectTypeAndId::Notebook(*id).uid())
                 .and_then(|object| object.object_link());
             (title, link)
         });

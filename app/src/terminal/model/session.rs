@@ -1,49 +1,52 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: added same-host SSH split support and the zmx session a pane is attached to, and removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
+
 pub mod active_session;
 pub mod command_executor;
 
-use async_channel::Sender;
-pub use command_executor::*;
-
-use anyhow::Result;
-use futures::future::{BoxFuture, Shared};
-use futures::FutureExt;
-use instant::Instant;
-use once_cell::sync::OnceCell;
-use smol_str::SmolStr;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::fmt::{Debug, Display, Formatter};
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use typed_path::{TypedPath, TypedPathBuf};
-use warp_util::path::ShellFamily;
 
+#[cfg(feature = "local_tty")]
+use ::remote_server::manager::{RemoteServerManager, RemoteServerManagerEvent};
+use anyhow::Result;
+use async_channel::Sender;
+#[cfg(feature = "local_tty")]
+use command_executor::remote_server_executor::RemoteServerCommandExecutor;
+pub use command_executor::*;
+use futures::FutureExt;
+use futures::future::{BoxFuture, Shared};
+use instant::Instant;
+use once_cell::sync::OnceCell;
+use parking_lot::{Mutex, RwLock};
+use remote_server::setup::RemoteServerSetupState;
+use smol_str::SmolStr;
+use typed_path::{TypedPath, TypedPathBuf};
 use version_compare::Version;
 use warp_completer::completer::{
     CommandExitStatus, CommandOutput, PathSeparators, TopLevelCommandCaseSensitivity,
 };
-use warpui::{platform::OperatingSystem, Entity, ModelContext, SingletonEntity};
-
+use warp_core::SessionId;
 #[cfg(feature = "local_tty")]
-use crate::features::FeatureFlag;
-#[cfg(feature = "local_tty")]
-use crate::remote_server::manager::{RemoteServerManager, RemoteServerManagerEvent};
-use crate::server::telemetry::{BootstrappingInfo, TelemetryEvent};
-use crate::terminal::event::ExecutedExecutorCommandEvent;
-use crate::terminal::ShellHost;
-use crate::terminal::ShellLaunchData;
-#[cfg(feature = "local_tty")]
-use command_executor::remote_server_executor::RemoteServerCommandExecutor;
-use parking_lot::{Mutex, RwLock};
+use warp_features::FeatureFlag;
+use warp_terminal::event::ExecutedExecutorCommandEvent;
+use warp_terminal::model::ansi::{BootstrappedValue, InitShellValue, SSHValue};
+use warp_terminal::shell::{Shell, ShellLaunchData, ShellType, shell_escape_single_quotes};
+use warp_util::path::ShellFamily;
+use warpui::platform::OperatingSystem;
+use warpui::{Entity, ModelContext, SingletonEntity};
 
-use crate::terminal::shell::{Shell, ShellType};
-use crate::terminal::warpify::SubshellSource;
-use crate::terminal::History;
-
-use super::ansi::{BootstrappedValue, InitShellValue, SSHValue};
 use super::terminal_model::{HistoryEntry, SubshellInitializationInfo};
-use crate::terminal::event::RemoteServerSetupState;
+use crate::server::telemetry::{BootstrappingInfo, TelemetryEvent};
+use crate::terminal::warpify::SubshellSource;
+use crate::terminal::{History, ShellHost};
 
 #[derive(thiserror::Error, Debug)]
 pub enum ReadHistoryContentsError {
@@ -52,7 +55,8 @@ pub enum ReadHistoryContentsError {
 }
 
 // SessionId is defined in warp_core and re-exported here for backward compatibility.
-pub use warp_core::SessionId;
+use warp_errors::report_error;
+use warp_terminal::model::session::get_local_hostname;
 
 /// Information about the sessions within a given terminal pane/top-level
 /// shell.
@@ -127,7 +131,7 @@ impl Sessions {
         #[cfg(feature = "local_tty")]
         if FeatureFlag::SshRemoteServer.is_enabled() {
             let mgr = RemoteServerManager::handle(ctx);
-            ctx.subscribe_to_model(&mgr, |sessions, event, ctx| match event {
+            ctx.subscribe_to_model(&mgr, |sessions, _, event, ctx| match event {
                 RemoteServerManagerEvent::SessionConnected {
                     session_id: sid,
                     host_id,
@@ -152,15 +156,30 @@ impl Sessions {
                 | RemoteServerManagerEvent::SessionConnectionFailed { .. }
                 | RemoteServerManagerEvent::HostConnected { .. }
                 | RemoteServerManagerEvent::HostDisconnected { .. }
+                | RemoteServerManagerEvent::RemoteAgentContextSnapshot { .. }
                 | RemoteServerManagerEvent::NavigatedToDirectory { .. }
                 | RemoteServerManagerEvent::RepoMetadataSnapshot { .. }
                 | RemoteServerManagerEvent::RepoMetadataUpdated { .. }
                 | RemoteServerManagerEvent::RepoMetadataDirectoryLoaded { .. }
                 | RemoteServerManagerEvent::BufferUpdated { .. }
+                | RemoteServerManagerEvent::BufferConflictDetected { .. }
+                | RemoteServerManagerEvent::CodebaseIndexStatusesSnapshot { .. }
+                | RemoteServerManagerEvent::CodebaseIndexStatusUpdated { .. }
                 | RemoteServerManagerEvent::BinaryCheckComplete { .. }
                 | RemoteServerManagerEvent::BinaryInstallComplete { .. }
                 | RemoteServerManagerEvent::ClientRequestFailed { .. }
-                | RemoteServerManagerEvent::ServerMessageDecodingError { .. } => {}
+                | RemoteServerManagerEvent::ServerMessageDecodingError { .. }
+                | RemoteServerManagerEvent::DiffStateSnapshotReceived { .. }
+                | RemoteServerManagerEvent::DiffStateMetadataUpdateReceived { .. }
+                | RemoteServerManagerEvent::DiffStateFileDeltaReceived { .. }
+                | RemoteServerManagerEvent::GetBranchesResponse { .. }
+                | RemoteServerManagerEvent::CommitChainResponse { .. }
+                | RemoteServerManagerEvent::GitPushResponse { .. }
+                | RemoteServerManagerEvent::CreatePrResponse { .. }
+                | RemoteServerManagerEvent::GetCommittedBranchFilesResponse { .. }
+                | RemoteServerManagerEvent::GitStatusPushReceived { .. }
+                | RemoteServerManagerEvent::GitHubPrInfoPushReceived { .. }
+                | RemoteServerManagerEvent::GitHubRepositoryInfoPushReceived { .. } => {}
                 RemoteServerManagerEvent::SessionReconnected {
                     session_id: sid,
                     client,
@@ -340,11 +359,9 @@ impl Sessions {
                 session_info.session_type,
                 BootstrapSessionType::WarpifiedRemote
             )
+            && let Some(host_id) = RemoteServerManager::as_ref(ctx).host_id_for_session(session_id)
         {
-            if let Some(host_id) = RemoteServerManager::as_ref(ctx).host_id_for_session(session_id)
-            {
-                session.set_remote_host_id(Some(host_id.clone()));
-            }
+            session.set_remote_host_id(Some(host_id.clone()));
         }
 
         let bootstrap_duration_seconds =
@@ -360,11 +377,11 @@ impl Sessions {
             .map(|info| info.was_triggered_by_rc_file_snippet)
             .unwrap_or(false);
 
-        crate::send_telemetry_from_ctx!(
+        warp_core::send_telemetry_from_ctx!(
             TelemetryEvent::BootstrappingSucceeded(BootstrappingInfo {
                 shell: session.shell().shell_type().name(),
                 shell_version: session.shell().version().clone(),
-                is_ssh: session.is_legacy_ssh_session(),
+                is_ssh: session.is_ssh_wrapper_session(),
                 was_triggered_by_rc_file,
                 is_subshell: session.subshell_info().is_some(),
                 bootstrap_duration_seconds,
@@ -455,12 +472,11 @@ impl Sessions {
         event: ExecutedExecutorCommandEvent,
     ) {
         if let Some(in_band_command_output_tx) = self.in_band_command_output_tx_map.get(&session_id)
+            && let Err(e) = in_band_command_output_tx.try_send(event)
         {
-            if let Err(e) = in_band_command_output_tx.try_send(event) {
-                log::error!(
-                    "Failed to send ExecutedExecutorCommandEvent to InBandCommandExecutor: {e:?}"
-                );
-            }
+            log::warn!(
+                "Failed to send ExecutedExecutorCommandEvent to InBandCommandExecutor: {e:#}"
+            );
         }
     }
 
@@ -516,9 +532,27 @@ impl From<&SessionType> for command_corrections::SessionType {
     }
 }
 
+/// Whether a session was established by Warp's in-band SSH wrapper — the shell function our
+/// bootstrap injects that intercepts `ssh`, sets up a ControlMaster connection, and bootstraps
+/// the remote shell. This applies to all SSH warpification today: the remote-server SSH
+/// extension also runs on top of a wrapper session (reusing the ControlMaster socket for its
+/// proxy and for the `RemoteCommandExecutor` fallback).
+///
+/// `No` covers local sessions, subshells, and remote sessions warpified *without* the wrapper
+/// (e.g. via the auto-warpify RC snippet inside an unwrapped `ssh` session), which carry no
+/// ControlMaster socket.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum IsLegacySSHSession {
-    Yes { socket_path: PathBuf },
+pub enum IsSSHWrapperSession {
+    /// The session was established by the SSH wrapper; `socket_path` is the ControlMaster
+    /// socket for the underlying connection.
+    Yes {
+        socket_path: PathBuf,
+        /// `true` when `socket_path` points at a ControlMaster the user
+        /// already had running (the SSH wrapper attached to it instead of
+        /// creating a Warp-owned one). Warp must not tear down such a
+        /// master on session exit.
+        external_control_master: bool,
+    },
     No,
 }
 
@@ -571,12 +605,12 @@ pub struct SessionInfo {
     pub function_names: HashSet<SmolStr>,
     pub builtins: HashSet<SmolStr>,
     pub keywords: Vec<SmolStr>,
-    pub is_legacy_ssh_session: IsLegacySSHSession,
+    pub is_ssh_wrapper_session: IsSSHWrapperSession,
     pub home_dir: Option<String>,
+    pub cdpath: Option<String>,
     pub editor: Option<String>,
     pub session_type: BootstrapSessionType,
     pub host_info: HostInfo,
-    pub tmux_control_mode: bool,
     /// If this is a subshell or remote session, e.g. ssh, store the parent session ID here.
     pub spawning_session_id: Option<SessionId>,
     /// For a session started by the SSH wrapper, the `ssh` command line that was run in the
@@ -597,18 +631,18 @@ impl SessionInfo {
         init_shell_value: InitShellValue,
         subshell_info: Option<SubshellInitializationInfo>,
         launch_data: Option<ShellLaunchData>,
-        legacy_ssh_session: Option<SSHValue>,
-        is_warpified_ssh_session: bool,
+        ssh_wrapper_session: Option<SSHValue>,
         active_block_session_id: Option<SessionId>,
     ) -> Self {
-        let is_legacy_ssh_session = match legacy_ssh_session {
-            Some(ssh_value) => IsLegacySSHSession::Yes {
+        let is_ssh_wrapper_session = match ssh_wrapper_session {
+            Some(ssh_value) => IsSSHWrapperSession::Yes {
                 socket_path: ssh_value.socket_path,
+                external_control_master: ssh_value.external_control_master,
             },
-            None => IsLegacySSHSession::No,
+            None => IsSSHWrapperSession::No,
         };
 
-        if launch_data.is_none() && is_legacy_ssh_session == IsLegacySSHSession::No {
+        if launch_data.is_none() && is_ssh_wrapper_session == IsSSHWrapperSession::No {
             log::warn!("pending_local_shell_path was None for a local session");
         }
 
@@ -616,8 +650,7 @@ impl SessionInfo {
         // to determine if this is a local or remote session.
         let session_type = Self::determine_session_type(
             &init_shell_value,
-            is_warpified_ssh_session
-                || matches!(&is_legacy_ssh_session, IsLegacySSHSession::Yes { .. }),
+            matches!(&is_ssh_wrapper_session, IsSSHWrapperSession::Yes { .. }),
         );
 
         let spawning_session_id = if matches!(session_type, BootstrapSessionType::WarpifiedRemote)
@@ -636,10 +669,11 @@ impl SessionInfo {
             hostname: init_shell_value.hostname,
             session_type,
             subshell_info,
-            is_legacy_ssh_session,
+            is_ssh_wrapper_session,
             environment_variable_names: Default::default(),
             path: None,
             home_dir: None,
+            cdpath: None,
             editor: None,
             histfile: None,
             aliases: Default::default(),
@@ -648,7 +682,6 @@ impl SessionInfo {
             builtins: Default::default(),
             keywords: Default::default(),
             host_info: Default::default(),
-            tmux_control_mode: false,
             spawning_session_id,
             ssh_wrapper_command: None,
         }
@@ -657,14 +690,14 @@ impl SessionInfo {
     #[cfg(not(feature = "remote_tty"))]
     fn determine_session_type(
         init_shell_value: &InitShellValue,
-        is_warpified_ssh_session: bool,
+        is_ssh_session: bool,
     ) -> BootstrapSessionType {
         match get_local_hostname() {
             Ok(local_hostname) => {
                 // Ensures subshells are treated as local
                 if local_hostname == init_shell_value.hostname &&
                 // Ensures `ssh localhost` is treated as remote
-                !is_warpified_ssh_session
+                !is_ssh_session
                 {
                     BootstrapSessionType::Local
                 } else {
@@ -672,7 +705,7 @@ impl SessionInfo {
                 }
             }
             Err(e) => {
-                crate::report_error!(e);
+                log::warn!("Failed to get local hostname when determining session type: {e:#}");
                 BootstrapSessionType::Local
             }
         }
@@ -681,7 +714,7 @@ impl SessionInfo {
     #[cfg(feature = "remote_tty")]
     fn determine_session_type(
         _init_shell_value: &InitShellValue,
-        _is_warpified_ssh_session: bool,
+        _is_ssh_session: bool,
     ) -> BootstrapSessionType {
         // When the `remote_tty` feature is enabled--the session is always considered remote.
         BootstrapSessionType::WarpifiedRemote
@@ -693,17 +726,16 @@ impl SessionInfo {
     ///
     /// This should be called on the pending `SessionInfo` after the session is bootstrapped and
     /// used to create the canonical `Session` object for the newly bootstrapped session.
-    pub fn merge_from_bootstrapped_value(
-        mut self,
-        bootstrapped_value: BootstrappedValue,
-        tmux_control_mode: bool,
-    ) -> Self {
+    pub fn merge_from_bootstrapped_value(mut self, bootstrapped_value: BootstrappedValue) -> Self {
         // Determine the value from the bootstrap message, falling back to the cached shell type
         // (from the `InitShell` payload) if unable to parse.
         let shell_type = match ShellType::from_name(bootstrapped_value.shell.as_str()) {
             Some(value) => {
                 if value != self.shell.shell_type() {
-                    log::error!("Received ShellType {:?} in BootstrappedValue that conflicts with pending ShellType {:?}", value, self.shell.shell_type());
+                    report_error!(
+                        "Received ShellType in BootstrappedValue that conflicts with pending ShellType",
+                        extra: { "value" => ?value, "pending" => ?self.shell.shell_type() }
+                    );
                 }
                 value
             }
@@ -776,14 +808,14 @@ impl SessionInfo {
             builtins: builtins.unwrap_or_default(),
             keywords: keywords.unwrap_or_default(),
             home_dir,
+            cdpath: bootstrapped_value.cdpath,
             editor: bootstrapped_value.editor,
-            is_legacy_ssh_session: self.is_legacy_ssh_session,
+            is_ssh_wrapper_session: self.is_ssh_wrapper_session,
             subshell_info: self.subshell_info.take(),
             host_info: HostInfo {
                 os_category: bootstrapped_value.os_category,
                 linux_distribution: bootstrapped_value.linux_distribution,
             },
-            tmux_control_mode,
             spawning_session_id: self.spawning_session_id,
             ssh_wrapper_command: self.ssh_wrapper_command,
         }
@@ -803,26 +835,28 @@ impl SessionInfo {
 /// which happens *after* the session is bootstrapped.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BootstrapSessionType {
-    /// The session host is the same host where Zap is running.
+    /// The session host is the same host where Warp is running.
     Local,
 
-    /// The session host is a different host from where Zap is running.
+    /// The session host is a different host from where Warp is running.
     WarpifiedRemote,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SessionType {
-    /// The session host is the same host where Zap is running.
+    /// The session host is the same host where Warp is running.
     Local,
 
-    /// The session host is a different host from where Zap is running.
+    /// The session host is a different host from where Warp is running.
     /// Note that we only know this for sure when we Warpify a block.
     ///
     /// `host_id` is `Some` when the remote server feature flag is enabled and
     /// `RemoteServerManager` has completed the connection handshake. It is
     /// `None` when the feature flag is off or the connection hasn't been
     /// established yet.
-    WarpifiedRemote { host_id: Option<warp_core::HostId> },
+    WarpifiedRemote {
+        host_id: Option<warp_util::host_id::HostId>,
+    },
 }
 
 impl From<BootstrapSessionType> for SessionType {
@@ -898,7 +932,7 @@ impl Session {
 
     /// Updates the `host_id` on a `WarpifiedRemote` session type after the
     /// remote server handshake completes (or clears it on disconnect).
-    pub fn set_remote_host_id(&self, host_id: Option<warp_core::HostId>) {
+    pub fn set_remote_host_id(&self, host_id: Option<warp_util::host_id::HostId>) {
         let mut st = self.session_type.lock();
         if let SessionType::WarpifiedRemote { host_id: ref mut h } = *st {
             *h = host_id;
@@ -926,7 +960,11 @@ impl Session {
 
     pub fn home_dir(&self) -> Option<&str> {
         if cfg!(test) {
-            return warp_util::path::TEST_SESSION_HOME_DIR.as_deref();
+            return self
+                .info
+                .home_dir
+                .as_deref()
+                .or(warp_util::path::TEST_SESSION_HOME_DIR.as_deref());
         }
 
         self.info.home_dir.as_deref()
@@ -936,20 +974,27 @@ impl Session {
         self.info.editor.as_deref()
     }
 
+    pub fn cdpath(&self) -> Option<&str> {
+        self.info.cdpath.as_deref()
+    }
+
     pub fn host_info(&self) -> HostInfo {
         self.info.host_info.clone()
     }
 
-    pub fn is_legacy_ssh_session(&self) -> bool {
+    /// Returns whether this session was established by Warp's in-band SSH wrapper (see
+    /// [`IsSSHWrapperSession`]). Note this stays `false` for remote sessions warpified via
+    /// the auto-warpify RC snippet inside an unwrapped `ssh` session.
+    pub fn is_ssh_wrapper_session(&self) -> bool {
         matches!(
-            self.info.is_legacy_ssh_session,
-            IsLegacySSHSession::Yes { .. }
+            self.info.is_ssh_wrapper_session,
+            IsSSHWrapperSession::Yes { .. }
         )
     }
 
     pub fn is_subshell_or_ssh(&self) -> bool {
         matches!(self.session_type(), SessionType::WarpifiedRemote { .. })
-            || self.is_legacy_ssh_session()
+            || self.is_ssh_wrapper_session()
             || self.subshell_info().is_some()
     }
 
@@ -1151,7 +1196,10 @@ impl Session {
                 let contents = match Self::read_history_contents(history_file.as_path()).await {
                     Ok(contents) => contents,
                     Err(e) => {
-                        log::error!("Failed to read history contents for file: {e:?}");
+                        report_error!(
+                            anyhow::Error::new(e)
+                                .context("Failed to read history contents for file")
+                        );
                         continue;
                     }
                 };
@@ -1205,8 +1253,14 @@ impl Session {
             .as_deref()
             .map(|path| HashMap::from_iter([("PATH".to_string(), path.to_string())]));
 
+        let escaped_history_file =
+            shell_escape_single_quotes(history_file, self.info.shell.shell_type());
         let output_in_bytes = self
-            .execute_command(format!("cat {history_file}").as_str(), None, env_vars)
+            .execute_command(
+                format!("cat '{escaped_history_file}'").as_str(),
+                None,
+                env_vars,
+            )
             .await
             .ok()?;
 
@@ -1221,7 +1275,7 @@ impl Session {
                 )
             }
             CommandExitStatus::Failure => {
-                log::error!("Failed to parse history file from file");
+                log::warn!("Failed to read history file from remote session");
                 None
             }
         }
@@ -1241,6 +1295,13 @@ impl Session {
     #[cfg(feature = "integration_tests")]
     pub fn external_commands(&self) -> Arc<OnceCell<HashSet<SmolStr>>> {
         self.external_commands.clone()
+    }
+
+    /// Returns a reference to the session's command executor for integration
+    /// test assertions (e.g. to verify `RemoteServerCommandExecutor` is wired).
+    #[cfg(any(test, feature = "integration_tests"))]
+    pub fn command_executor(&self) -> Arc<dyn CommandExecutor> {
+        self.command_executor.read().clone()
     }
 
     pub async fn execute_command(
@@ -1296,11 +1357,11 @@ impl Session {
                     );
                     return vec![];
                 };
-                let res = output_string
+
+                output_string
                     .lines()
                     .map(|s| s.trim().to_string())
-                    .collect();
-                res
+                    .collect()
             }
             _ => {
                 log::warn!("failed to get git_branches_for_command_corrections");
@@ -1351,26 +1412,10 @@ impl Display for Session {
     }
 }
 
-/// Returns the hostname for the local machine where Zap is running.
-pub fn get_local_hostname() -> Result<String> {
-    cfg_if::cfg_if! {
-        if #[cfg(not(target_family = "wasm"))] {
-            use gethostname::gethostname;
-
-            gethostname()
-                .into_string()
-                .map_err(|os_string| {
-                    anyhow::anyhow!("Failed to convert local hostname OsString {os_string:?} into String.")
-                })
-        } else {
-            anyhow::bail!("Cannot get machine hostname from wasm")
-        }
-    }
-}
-
 #[cfg(test)]
 pub mod testing {
-    use super::{command_executor::testing::TestCommandExecutor, *};
+    use super::command_executor::testing::TestCommandExecutor;
+    use super::*;
 
     /// Builder methods for constructing `SessionInfo` in tests.
     impl SessionInfo {
@@ -1397,10 +1442,10 @@ pub mod testing {
                 function_names: HashSet::new(),
                 builtins: HashSet::new(),
                 keywords: Vec::new(),
-                is_legacy_ssh_session: IsLegacySSHSession::No,
+                is_ssh_wrapper_session: IsSSHWrapperSession::No,
                 home_dir: None,
+                cdpath: None,
                 host_info: Default::default(),
-                tmux_control_mode: false,
                 spawning_session_id: None,
                 ssh_wrapper_command: None,
             }
@@ -1451,6 +1496,11 @@ pub mod testing {
             self
         }
 
+        pub fn with_cdpath(mut self, cdpath: String) -> Self {
+            self.cdpath = Some(cdpath);
+            self
+        }
+
         pub fn with_id(mut self, id: impl Into<SessionId>) -> Self {
             self.session_id = id.into();
             self
@@ -1460,7 +1510,10 @@ pub mod testing {
             if let BootstrapSessionType::Local = self.session_type {
                 self.session_type = BootstrapSessionType::WarpifiedRemote;
             }
-            self.is_legacy_ssh_session = IsLegacySSHSession::Yes { socket_path };
+            self.is_ssh_wrapper_session = IsSSHWrapperSession::Yes {
+                socket_path,
+                external_control_master: false,
+            };
             self
         }
 
@@ -1499,6 +1552,17 @@ pub mod testing {
                 self.shell.version().clone(),
                 Some(shell_options),
                 self.shell.plugins().clone(),
+                self.shell.shell_path().clone(),
+            );
+            self
+        }
+
+        pub fn with_shell_plugins(mut self, shell_plugins: HashSet<String>) -> Self {
+            self.shell = Shell::new(
+                self.shell.shell_type(),
+                self.shell.version().clone(),
+                self.shell.options().clone(),
+                shell_plugins,
                 self.shell.shell_path().clone(),
             );
             self
@@ -1550,7 +1614,9 @@ pub mod testing {
                 .set(external_commands_with_values(commands))
                 .is_err()
             {
-                log::warn!("Ignored call to set_external_commands, as external commands had already been set!");
+                log::warn!(
+                    "Ignored call to set_external_commands, as external commands had already been set!"
+                );
             };
         }
 
@@ -1579,5 +1645,5 @@ pub mod testing {
 }
 
 #[cfg(test)]
-#[path = "session_test.rs"]
+#[path = "session_tests.rs"]
 mod test;

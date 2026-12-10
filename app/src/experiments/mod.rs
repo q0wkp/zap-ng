@@ -1,4 +1,10 @@
-﻿//! A framework for running A/B tests within Zap.
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+//! A framework for running A/B tests within Warp.
 //!
 //! Before starting, please read the usage guide on Notion. The guide explains
 //! some important constraints that are required for proper use of the framework
@@ -8,25 +14,25 @@
 mod block_onboarding_layer;
 mod login_layer;
 mod rendering;
-pub use block_onboarding_layer::{BlockOnboarding, BLOCK_ONBOARDING_LAYER};
-pub use improved_palette_search_layer::{ImprovedPaletteSearch, IMPROVED_PALETTE_SEARCH_LAYER};
-pub use login_layer::LOGIN_LAYER;
-use warp_core::user_preferences::GetUserPreferences as _;
-
-use crate::auth::AuthStateProvider;
-use crate::channel::{Channel, ChannelState};
-use anyhow::Result;
-use dashmap::DashMap;
-use lazy_static::lazy_static;
+use std::collections::HashMap;
 use std::fmt;
+use std::hash::Hasher;
 use std::marker::Copy;
 use std::ops::Range;
 use std::str::FromStr;
-use std::{collections::HashMap, hash::Hasher};
 
+use anyhow::Result;
+pub use block_onboarding_layer::{BLOCK_ONBOARDING_LAYER, BlockOnboarding};
+use dashmap::DashMap;
+pub use improved_palette_search_layer::{IMPROVED_PALETTE_SEARCH_LAYER, ImprovedPaletteSearch};
+use lazy_static::lazy_static;
+pub use login_layer::LOGIN_LAYER;
+use warp_core::channel::{Channel, ChannelState};
+use warp_core::user_preferences::GetUserPreferences as _;
 use warpui::{AppContext, SingletonEntity};
 
-use crate::send_telemetry_sync_from_app_ctx;
+use crate::auth::AuthStateProvider;
+use crate::{report_error, send_telemetry_sync_from_app_ctx};
 
 /// Number of buckets we are using to partition user traffic. The largest valid
 /// bucket index is NUM_BUCKETS - 1.
@@ -171,7 +177,10 @@ impl Layer {
     /// the experiment group for that range, or None if no satisfying range was found.
     fn get_group_for_bucket(&self, bucket: u16) -> Option<GroupId> {
         if bucket >= NUM_BUCKETS {
-            log::error!("User assigned a bucket greater than the max: {bucket}");
+            report_error!(
+                "User assigned a bucket greater than the max",
+                extra: { "bucket" => %bucket }
+            );
             return None;
         }
         for BucketRange { group, range } in self.bucket_ranges.iter() {
@@ -225,7 +234,10 @@ pub trait Experiment<T: Experiment<T>>: FromStr {
                 if cfg!(debug_assertions) {
                     panic!("{}: {}", NO_LAYER_FOUND_ERR, Self::name());
                 } else {
-                    log::error!("{}: {}", NO_LAYER_FOUND_ERR, Self::name());
+                    report_error!(
+                        anyhow::anyhow!("{NO_LAYER_FOUND_ERR}"),
+                        extra: { "experiment" => %Self::name() }
+                    );
                 }
                 &EMPTY_LAYER
             }
@@ -292,7 +304,10 @@ pub trait Experiment<T: Experiment<T>>: FromStr {
                     if cfg!(debug_assertions) {
                         panic!("{INVALID_GROUP_ASSIGNMENT_ERR}: {e:?}");
                     } else {
-                        log::error!("{INVALID_GROUP_ASSIGNMENT_ERR}: {e:?}");
+                        report_error!(
+                            anyhow::anyhow!("{INVALID_GROUP_ASSIGNMENT_ERR}"),
+                            extra: { "error" => ?e }
+                        );
                     }
                 }
             };
@@ -302,15 +317,18 @@ pub trait Experiment<T: Experiment<T>>: FromStr {
 
         // Check for user override. Only used in local and dev builds or if the
         // this experiment allows overrides.
-        if Self::can_use_user_override(ChannelState::channel()) {
-            if let Some(variant) = USER_OVERRIDES.get(Self::name()) {
-                match T::from_str(&variant) {
-                    Ok(group) => assigned_group = Some(group),
-                    Err(e) => {
-                        log::error!("{INVALID_USER_OVERRIDE_ERR}: {e:?}");
-                    }
-                };
-            }
+        if Self::can_use_user_override(ChannelState::channel())
+            && let Some(variant) = USER_OVERRIDES.get(Self::name())
+        {
+            match T::from_str(&variant) {
+                Ok(group) => assigned_group = Some(group),
+                Err(e) => {
+                    report_error!(
+                        anyhow::anyhow!("{INVALID_USER_OVERRIDE_ERR}"),
+                        extra: { "error" => ?e }
+                    );
+                }
+            };
         }
 
         // If there was no override, derive the assignment from the user's anonymous id.

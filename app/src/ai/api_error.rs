@@ -1,10 +1,17 @@
-use crate::ai::byop_readiness::BlockedByopReadinessError;
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: made a rejected BYOP summary and a BYOP context-window overflow final rather than retried; renamed the Warp and Zap names to ZapNG.
+
 use anyhow::anyhow;
 use serde::{Deserialize, Serialize};
-use warp_core::errors::{AnyhowErrorExt, ErrorExt};
-use warp_core::register_error;
+use warp_errors::{AnyhowErrorExt, ErrorExt, register_error};
 
-const WARP_ERROR_CODE_HEADER: &str = "X-Zap-Error-Code";
+use crate::ai::agent_providers::context_overflow::ByopContextOverflowError;
+use crate::ai::byop_compaction::commit::IncompleteSummaryError;
+use crate::ai::byop_readiness::BlockedByopReadinessError;
+
+const WARP_ERROR_CODE_HEADER: &str = "X-ZapNG-Error-Code";
 const WARP_ERROR_CODE_OUT_OF_CREDITS: &str = "OUT_OF_CREDITS";
 
 #[derive(thiserror::Error, Debug, Serialize, Deserialize)]
@@ -28,7 +35,7 @@ pub enum AIApiError {
     #[error("Request failed due to lack of AI quota.")]
     QuotaLimit,
 
-    #[error("Zap is currently overloaded. Please try again later.")]
+    #[error("ZapNG is currently overloaded. Please try again later.")]
     ServerOverloaded,
 
     #[error("Internal error occurred at transport layer.")]
@@ -45,6 +52,9 @@ pub enum AIApiError {
 
     #[error(transparent)]
     Other(#[from] anyhow::Error),
+
+    #[error("Connection closed before the response finished.")]
+    UnexpectedEof,
 
     #[error("Got error when streaming {stream_type}: {source:#}")]
     Stream {
@@ -162,39 +172,36 @@ impl AIApiError {
             | AIApiError::ServerOverloaded
             | AIApiError::Deserialization(_)
             | AIApiError::NoContextFound
+            | AIApiError::UnexpectedEof
             | AIApiError::Stream { .. } => true,
-            AIApiError::Other(error) => error.downcast_ref::<BlockedByopReadinessError>().is_none(),
+            AIApiError::Other(error) => {
+                error.downcast_ref::<BlockedByopReadinessError>().is_none()
+                    && error.downcast_ref::<IncompleteSummaryError>().is_none()
+                    && error.downcast_ref::<ByopContextOverflowError>().is_none()
+            }
         }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::ai::byop_readiness::{BlockedByopReadinessError, ReadinessCategory};
-
-    #[test]
-    fn byop_blocked_readiness_error_is_not_retryable() {
-        let error = AIApiError::Other(
-            BlockedByopReadinessError::new(ReadinessCategory::MissingResultWithoutRepairSource)
-                .into(),
-        );
-
-        assert!(!error.is_retryable());
-    }
-}
+#[path = "api_error_tests.rs"]
+mod tests;
 
 impl ErrorExt for AIApiError {
     fn is_actionable(&self) -> bool {
         match self {
-            AIApiError::Deserialization(_) => true,
+            AIApiError::Deserialization(error) => match error {
+                DeserializationError::Json(_) => true,
+                DeserializationError::Transport(error) => error.is_actionable(),
+            },
             AIApiError::Transport(error) => error.is_actionable(),
             AIApiError::Other(error) => error.is_actionable(),
             AIApiError::Stream { source, .. } => source.is_actionable(),
             AIApiError::ErrorStatus(_, _) => self.is_retryable(),
-            AIApiError::QuotaLimit | AIApiError::ServerOverloaded | AIApiError::NoContextFound => {
-                false
-            }
+            AIApiError::QuotaLimit
+            | AIApiError::ServerOverloaded
+            | AIApiError::NoContextFound
+            | AIApiError::UnexpectedEof => false,
         }
     }
 }

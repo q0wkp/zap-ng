@@ -1,12 +1,17 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use serde::{Deserialize, Serialize};
-
-use crate::features::FeatureFlag;
-use crate::settings::AISettings;
-use crate::ui_components::icons::Icon;
-use crate::workspace::tab_settings::TabSettings;
-
 use settings::Setting as _;
+use warp_core::ui::icons::Icon;
+use warp_features::FeatureFlag;
 use warpui::{AppContext, SingletonEntity};
+
+use crate::settings::AISettings;
+use crate::workspace::tab_settings::TabSettings;
 
 /// A configurable item in the vertical tabs header toolbar.
 ///
@@ -34,13 +39,13 @@ pub enum HeaderToolbarItemKind {
 }
 
 impl HeaderToolbarItemKind {
-    pub fn display_label(&self) -> &'static str {
+    pub fn display_label(&self) -> String {
         match self {
-            Self::TabsPanel => "Tabs Panel",
-            Self::ToolsPanel => "Tools Panel",
-            Self::AgentManagement => "Agent Management",
-            Self::CodeReview => "Code Review",
-            Self::NotificationsMailbox => "Notifications",
+            Self::TabsPanel => crate::t!("workspace-toolbar-item-tabs-panel"),
+            Self::ToolsPanel => crate::t!("workspace-toolbar-item-tools-panel"),
+            Self::AgentManagement => crate::t!("workspace-toolbar-item-agent-management"),
+            Self::CodeReview => crate::t!("workspace-toolbar-item-code-review"),
+            Self::NotificationsMailbox => crate::t!("workspace-notifications-tooltip"),
         }
     }
 

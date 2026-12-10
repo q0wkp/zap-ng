@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: added a models.dev catalog download toggle, a per-provider model filter with hidden models, and enabling or disabling a provider; renamed the Warp and Zap names to ZapNG.
+
 //! 自定义 Agent Provider 设置面板 widget。
 //!
 //! UI 形态:
@@ -26,28 +31,25 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use settings::Setting;
+use strum::IntoEnumIterator;
+use warp_core::ui::appearance::{Appearance, AppearanceEvent};
 use warpui::elements::{
     ChildView, Container, CornerRadius, CrossAxisAlignment, Expanded, Flex, MainAxisAlignment,
     MouseStateHandle, ParentElement, Radius, Text, Wrap,
 };
-use warpui::ui_components::{
-    button::ButtonVariant,
-    components::{Coords, UiComponent, UiComponentStyles},
-};
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::{AppContext, Element, SingletonEntity, ViewContext, ViewHandle};
-
-use crate::ai::agent_providers::AgentProviderSecrets;
-use crate::appearance::Appearance;
-use crate::editor::{
-    EditorView, Event as EditorEvent, SingleLineEditorOptions, TextColors, TextOptions,
-};
-use crate::settings::{AISettings, AgentProvider, AgentProviderApiType, AgentProviderModel};
-use strum::IntoEnumIterator;
 
 use super::ai_page::{
     AISettingsPageAction, AISettingsPageView, ModelCapabilityKind, RedactedString,
 };
-use super::settings_page::{build_sub_header, SettingsWidget, HEADER_PADDING};
+use super::settings_page::{HEADER_PADDING, SettingsWidget, build_sub_header};
+use crate::ai::agent_providers::AgentProviderSecrets;
+use crate::editor::{
+    EditorView, Event as EditorEvent, SingleLineEditorOptions, TextColors, TextOptions,
+};
+use crate::settings::{AISettings, AgentProvider, AgentProviderApiType, AgentProviderModel};
 
 const CARD_BUTTON_PADDING: f32 = 6.0;
 const FIELD_LABEL_MARGIN_TOP: f32 = 6.0;
@@ -595,6 +597,29 @@ impl AgentProvidersWidget {
             collapse_selection_if_blurred(&editor, event, ctx);
         });
 
+        // Editor text colors are snapshotted at construction via
+        // `text_colors_override`, so refresh them whenever the theme changes.
+        let themed_editors = [
+            name_editor.clone(),
+            base_url_editor.clone(),
+            api_key_editor.clone(),
+        ];
+        ctx.subscribe_to_model(
+            &Appearance::handle(ctx),
+            move |_, _appearance, event, ctx| {
+                if let AppearanceEvent::ThemeChanged = event {
+                    let text_colors =
+                        crate::settings_view::editor_text_colors(Appearance::as_ref(ctx));
+                    for editor in &themed_editors {
+                        let colors = text_colors.clone();
+                        editor.update(ctx, move |editor, ctx| {
+                            editor.set_text_colors(colors, ctx);
+                        });
+                    }
+                }
+            },
+        );
+
         // ---- 模型行 ----
         let model_rows: Vec<ModelRow> = provider
             .models
@@ -891,7 +916,7 @@ impl AgentProvidersWidget {
         // ---- Modalities 区 ----
         let modalities_label = Container::new(
             Text::new(
-                "Modalities".to_string(),
+                crate::t!("settings-agent-providers-modalities"),
                 appearance.ui_font_family(),
                 appearance.ui_font_size(),
             )
@@ -933,7 +958,7 @@ impl AgentProvidersWidget {
             .with_run_spacing(4.)
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
             .with_child(modality_chip(
-                "Image",
+                &crate::t!("settings-agent-providers-modality-image"),
                 model.image,
                 row.image_chip_state.clone(),
                 ModelCapabilityKind::Image,
@@ -945,7 +970,7 @@ impl AgentProvidersWidget {
                 ModelCapabilityKind::Pdf,
             ))
             .with_child(modality_chip(
-                "Audio",
+                &crate::t!("settings-agent-providers-modality-audio"),
                 model.audio,
                 row.audio_chip_state.clone(),
                 ModelCapabilityKind::Audio,
@@ -955,7 +980,7 @@ impl AgentProvidersWidget {
         // ---- Capabilities 区(reasoning / tool_call) ----
         let capabilities_label = Container::new(
             Text::new(
-                "Capabilities".to_string(),
+                crate::t!("settings-agent-providers-capabilities"),
                 appearance.ui_font_family(),
                 appearance.ui_font_size(),
             )
@@ -990,7 +1015,7 @@ impl AgentProvidersWidget {
             .with_run_spacing(4.)
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
             .with_child(bool_chip(
-                "Reasoning",
+                &crate::t!("settings-agent-providers-capability-reasoning"),
                 model.reasoning,
                 row.reasoning_chip_state.clone(),
                 AISettingsPageAction::ToggleAgentProviderModelReasoning {
@@ -999,7 +1024,7 @@ impl AgentProvidersWidget {
                 },
             ))
             .with_child(bool_chip(
-                "Tool Calling",
+                &crate::t!("settings-agent-providers-capability-tool-calling"),
                 model.tool_call,
                 row.tool_call_chip_state.clone(),
                 AISettingsPageAction::ToggleAgentProviderModelToolCall {
@@ -1011,7 +1036,7 @@ impl AgentProvidersWidget {
 
         // ---- Remove 按钮(展开后才出现,避免折叠态误删)----
         let remove_button = Self::render_card_button_preserving_draft(
-            "Remove model",
+            &crate::t!("settings-agent-providers-remove-model"),
             row.remove_button_state.clone(),
             draft_editors,
             AISettingsPageAction::RemoveAgentProviderModel {
@@ -1118,7 +1143,7 @@ impl AgentProvidersWidget {
 
         let headers_label = Container::new(
             Text::new(
-                "Extra Headers".to_string(),
+                crate::t!("settings-agent-providers-extra-headers"),
                 appearance.ui_font_family(),
                 appearance.ui_font_size(),
             )
@@ -1173,7 +1198,7 @@ impl AgentProvidersWidget {
         }
 
         let add_header_button = Self::render_card_button_preserving_draft(
-            "+ Add Header",
+            &crate::t!("settings-agent-providers-add-header"),
             row.add_header_button_state.clone(),
             draft_editors.clone(),
             AISettingsPageAction::AddAgentProviderHeader {

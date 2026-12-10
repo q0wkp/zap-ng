@@ -1,25 +1,31 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::sync::Arc;
 
+use cloud_object_models::CloudWorkflowModel;
+use cloud_objects::ids::SyncId;
 use futures_lite::future::yield_now;
+use warp_search_core::data_source::{Query, QueryFilter, QueryResult};
+use warp_search_core::mixer::DataSourceRunErrorWrapper;
 use warpui::{AppContext, SingletonEntity};
-
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::search::async_snapshot_data_source::AsyncSnapshotDataSource;
-use crate::search::command_search::searcher::CommandSearchItemAction;
-use crate::search::data_source::{Query, QueryResult};
-use crate::search::mixer::{BoxFuture, DataSourceRunErrorWrapper};
-use crate::search::workflows::fuzzy_match::FuzzyMatchWorkflowResult;
-use crate::search::QueryFilter;
-use crate::server::ids::SyncId;
-use crate::settings::AISettings;
-use crate::workflows::{WorkflowObjectModel, WorkflowSource};
-use crate::workspaces::user_workspaces::UserWorkspaces;
+use warpui_core::r#async::BoxFuture;
 
 use super::WorkflowSearchItem;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::search::async_snapshot_data_source::AsyncSnapshotDataSource;
+use crate::search::command_search::searcher::CommandSearchItemAction;
+use crate::search::workflows::fuzzy_match::FuzzyMatchWorkflowResult;
+use crate::settings::AISettings;
+use crate::workflows::WorkflowSource;
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 pub(crate) struct WorkflowMatchCandidate {
     pub id: SyncId,
-    pub model: Arc<WorkflowObjectModel>,
+    pub model: Arc<CloudWorkflowModel>,
     pub source: WorkflowSource,
 }
 
@@ -30,9 +36,9 @@ pub(crate) struct StoredWorkflowsSnapshot {
     filter_to_command_workflows: bool,
 }
 
-/// Creates an async data source for cloud workflows (i.e. those that exist in Zap Drive).
-pub fn stored_workflows_data_source(
-) -> AsyncSnapshotDataSource<StoredWorkflowsSnapshot, CommandSearchItemAction> {
+/// Creates an async data source for cloud workflows (i.e. those that exist in ZapNG Drive).
+pub fn stored_workflows_data_source()
+-> AsyncSnapshotDataSource<StoredWorkflowsSnapshot, CommandSearchItemAction> {
     AsyncSnapshotDataSource::new(
         |query: &Query, app: &AppContext| {
             let is_ai_enabled = AISettings::as_ref(app).is_any_ai_enabled(app);
@@ -40,7 +46,7 @@ pub fn stored_workflows_data_source(
             let filter_to_command_workflows =
                 query.filters.contains(&QueryFilter::Workflows) || !is_ai_enabled;
 
-            let object_store_model = ObjectStoreModel::as_ref(app);
+            let cloud_model = CloudModel::as_ref(app);
             let user_workspaces = UserWorkspaces::as_ref(app);
 
             let candidates: Vec<WorkflowMatchCandidate> = user_workspaces
@@ -48,7 +54,7 @@ pub fn stored_workflows_data_source(
                 .into_iter()
                 .flat_map(|space| {
                     let source: WorkflowSource = space.into();
-                    object_store_model
+                    cloud_model
                         .active_workflows_in_space(space, app)
                         .map(move |workflow| WorkflowMatchCandidate {
                             id: workflow.id,

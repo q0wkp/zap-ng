@@ -1,31 +1,38 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Rich-text notebooks editor.
 
 use std::sync::Arc;
 
+use cloud_object_models::CloudWorkflow;
 use markdown_parser::markdown_parser::CODE_BLOCK_DEFAULT_MARKDOWN_LANG;
 use pathfinder_color::ColorU;
-use warp_core::ui::{builder::CHECK_SVG_PATH, theme::color::internal_colors};
-use warp_editor::{
-    content::text::{
-        BlockHeaderSize, BlockType as ContentBlockType, BufferBlockStyle, CodeBlockType,
-    },
-    render::model::{
-        BrokenLinkStyle, CheckBoxStyle, EmbeddedItem, HorizontalRuleStyle, InlineCodeStyle,
-        ParagraphStyles, RichTextStyles, TableStyle, PARAGRAPH_MIN_HEIGHT,
-    },
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::builder::CHECK_SVG_PATH;
+use warp_core::ui::color::ContrastingColor;
+use warp_core::ui::color::contrast::MinimumAllowedContrast;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::Fill;
+use warp_core::ui::theme::color::internal_colors;
+use warp_editor::content::text::{
+    BlockHeaderSize, BlockType as ContentBlockType, BufferBlockStyle, CodeBlockType,
+};
+use warp_editor::render::model::{
+    BrokenLinkStyle, CheckBoxStyle, EmbeddedItem, HorizontalRuleStyle, InlineCodeStyle,
+    ParagraphStyles, RichTextStyles, TableStyle,
 };
 use warp_util::user_input::UserInput;
-use warpui::{elements::Border, fonts::FamilyId, ui_components::checkbox::HOVER_BACKGROUND_COLOR};
+use warpui::elements::{Border, ListIndentLevel};
+use warpui::fonts::FamilyId;
+use warpui::ui_components::checkbox::HOVER_BACKGROUND_COLOR;
 
-use crate::{
-    appearance::Appearance,
-    notebooks::editor::embedded_item::EmbeddedWorkflow,
-    settings::{derived_notebook_font_size, FontSettings},
-    themes::theme::Fill,
-    ui_components::icons::Icon,
-    util::color::{ContrastingColor, MinimumAllowedContrast},
-    workflows::{WorkflowObject, WorkflowSource, WorkflowType},
-};
+use crate::notebooks::editor::embedded_item::EmbeddedWorkflow;
+use crate::settings::{FontSettings, derived_notebook_font_size};
+use crate::workflows::{WorkflowSource, WorkflowType};
 
 mod block_insertion_menu;
 mod embedded_item;
@@ -40,9 +47,7 @@ mod omnibar;
 pub mod view;
 
 pub use block_insertion_menu::BlockInsertionSource;
-use warpui::elements::ListIndentLevel;
-
-const NOTEBOOK_LINE_HEIGHT_RATIO: f32 = 1.6;
+const NOTEBOOK_LINE_HEIGHT_RATIO: f32 = 1.5;
 const NOTEBOOK_BASELINE_RATIO: f32 = 0.7;
 
 #[derive(Clone, Copy)]
@@ -134,15 +139,22 @@ impl BlockType {
         }
     }
 
-    fn label(self) -> &'static str {
+    fn label(self) -> String {
         match self {
-            BlockType::Text => "Text",
-            BlockType::Header(size) => size.label(),
-            BlockType::RunnableCommand => "Command",
-            BlockType::UnorderedList => "Bulleted list",
-            BlockType::OrderedList => "Numbered list",
-            BlockType::Code => "Code",
-            BlockType::TaskList => "To-do list",
+            BlockType::Text => crate::t!("notebook-block-text"),
+            BlockType::Header(size) => match size {
+                BlockHeaderSize::Header1 => crate::t!("notebook-block-heading-1"),
+                BlockHeaderSize::Header2 => crate::t!("notebook-block-heading-2"),
+                BlockHeaderSize::Header3 => crate::t!("notebook-block-heading-3"),
+                BlockHeaderSize::Header4 => crate::t!("notebook-block-heading-4"),
+                BlockHeaderSize::Header5 => crate::t!("notebook-block-heading-5"),
+                BlockHeaderSize::Header6 => crate::t!("notebook-block-heading-6"),
+            },
+            BlockType::RunnableCommand => crate::t!("notebook-block-command"),
+            BlockType::UnorderedList => crate::t!("notebook-block-bulleted-list"),
+            BlockType::OrderedList => crate::t!("notebook-block-numbered-list"),
+            BlockType::Code => crate::t!("notebook-block-code"),
+            BlockType::TaskList => crate::t!("notebook-block-todo-list"),
         }
     }
 }
@@ -202,26 +214,31 @@ pub(crate) fn markdown_table_style(
 
 /// Build [`RichTextStyles`] based on the current [`Appearance`].
 pub fn rich_text_styles(appearance: &Appearance, font_settings: &FontSettings) -> RichTextStyles {
+    let line_height_ratio = NOTEBOOK_LINE_HEIGHT_RATIO;
+    let baseline_ratio = NOTEBOOK_BASELINE_RATIO;
     let theme = appearance.theme();
     let inline_font_color: ColorU = theme.terminal_colors().normal.red.into();
     let font_size = derived_notebook_font_size(font_settings);
+
+    let base_text = ParagraphStyles {
+        font_size,
+        font_weight: Default::default(),
+        line_height_ratio,
+        font_family: appearance.ui_font_family(),
+        text_color: theme.main_text_color(theme.background()).into_solid(),
+        baseline_ratio,
+        fixed_width_tab_size: None,
+    };
+
     RichTextStyles {
-        base_text: ParagraphStyles {
-            font_size,
-            font_weight: Default::default(),
-            line_height_ratio: NOTEBOOK_LINE_HEIGHT_RATIO,
-            font_family: appearance.ui_font_family(),
-            text_color: theme.main_text_color(theme.background()).into_solid(),
-            baseline_ratio: NOTEBOOK_BASELINE_RATIO,
-            fixed_width_tab_size: None,
-        },
+        base_text,
         code_text: ParagraphStyles {
             font_family: appearance.monospace_font_family(),
             font_size,
             font_weight: Default::default(),
-            line_height_ratio: NOTEBOOK_LINE_HEIGHT_RATIO,
+            line_height_ratio,
             text_color: theme.main_text_color(theme.background()).into_solid(),
-            baseline_ratio: NOTEBOOK_BASELINE_RATIO,
+            baseline_ratio,
             fixed_width_tab_size: Some(4),
         },
         code_background: theme.background().into(),
@@ -229,10 +246,10 @@ pub fn rich_text_styles(appearance: &Appearance, font_settings: &FontSettings) -
         embedding_text: ParagraphStyles {
             font_size,
             font_weight: Default::default(),
-            line_height_ratio: NOTEBOOK_LINE_HEIGHT_RATIO,
+            line_height_ratio,
             font_family: appearance.monospace_font_family(),
             text_color: theme.main_text_color(theme.surface_2()).into_solid(),
-            baseline_ratio: NOTEBOOK_BASELINE_RATIO,
+            baseline_ratio,
             fixed_width_tab_size: Some(4),
         },
         code_border: Border::all(1.).with_border_fill(theme.surface_3()),
@@ -268,8 +285,8 @@ pub fn rich_text_styles(appearance: &Appearance, font_settings: &FontSettings) -
         },
         block_spacings: Default::default(),
         show_placeholder_text_on_empty_block: true,
-        minimum_paragraph_height: Some(PARAGRAPH_MIN_HEIGHT),
-        cursor_width: 1.,
+        minimum_paragraph_height: Some(base_text.line_height()),
+        cursor_width: 3.,
         highlight_urls: true,
         table_style: markdown_table_style(appearance, appearance.ui_font_family(), font_size),
     }
@@ -330,7 +347,7 @@ impl<'a> From<&'a BufferBlockStyle> for BlockType {
 /// Wrapper around the shared [`Workflow`] type with additional context for workflows contained
 /// within a notebook.
 ///
-/// This may be a command block that's part of the notebook text, or an embedded Zap Drive workflow.
+/// This may be a command block that's part of the notebook text, or an embedded Warp Drive workflow.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NotebookWorkflow {
     /// Definition of the workflow itself.
@@ -341,7 +358,7 @@ pub struct NotebookWorkflow {
 }
 
 impl NotebookWorkflow {
-    pub fn from_cloud_workflow(cloud_workflow: Box<WorkflowObject>) -> Self {
+    pub fn from_cloud_workflow(cloud_workflow: Box<CloudWorkflow>) -> Self {
         Self {
             source: Some(cloud_workflow.permissions.owner.into()),
             workflow: UserInput::new(Arc::new(WorkflowType::Cloud(cloud_workflow))),

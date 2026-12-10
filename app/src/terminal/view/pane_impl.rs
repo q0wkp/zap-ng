@@ -1,42 +1,56 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only shell indicator; renamed the Warp and Zap names to ZapNG.
+
 //! This module contains the implementation of `BackingView` for `TerminalView`, as well as
 //! business logic for integrating the terminal view with the pane infra (`crate::pane_group`).
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons;
+use warp_core::ui::theme::color::internal_colors;
+use warp_features::FeatureFlag;
+use warpui::elements::{
+    ConstrainedBox, CrossAxisAlignment, Flex, MainAxisAlignment, MainAxisSize, ParentElement,
+    Shrinkable,
+};
+use warpui::prelude::{ChildView, Container};
+use warpui::text_layout::ClipConfig;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{
+    AppContext, Element, ModelHandle, SingletonEntity, TypedActionView, ViewContext,
+    WeakModelHandle,
+};
+
 use super::shared_session::adapter::Kind as SharedSessionKind;
 use super::{Event, PaneConfiguration, TerminalAction, TerminalViewState, Viewer};
 use crate::ai::agent::conversation::{AIConversation, ConversationStatus};
-use crate::ai::blocklist::agent_view::agent_view_bg_fill;
-use crate::ai::blocklist::BlocklistAIHistoryModel;
-use crate::ai::conversation_status_ui::{render_status_element, STATUS_ELEMENT_PADDING};
-use crate::appearance::Appearance;
-use crate::features::FeatureFlag;
 use crate::menu::{MenuItem, MenuItemFields};
 use crate::pane_group::focus_state::{PaneFocusHandle, PaneGroupFocusEvent, PaneGroupFocusState};
+use crate::pane_group::pane::view::PaneHeaderAction;
 use crate::pane_group::pane::view::header::components::{
-    header_edge_min_width, render_pane_header_buttons, render_pane_header_title_text,
-    render_three_column_header, CenteredHeaderEdgeWidth,
+    CenteredHeaderEdgeWidth, header_edge_min_width, render_pane_header_buttons,
+    render_pane_header_title_text, render_three_column_header,
 };
-use crate::pane_group::pane::PaneStack;
-use crate::pane_group::{pane::view, pane::view::PaneHeaderAction, BackingView, SplitPaneState};
+use crate::pane_group::pane::{PaneStack, view};
+use crate::pane_group::{BackingView, SplitPaneState, TOGGLE_MAXIMIZE_PANE_BINDING_NAME};
 use crate::terminal::cli_agent_sessions::CLIAgentSessionsModel;
 use crate::terminal::model::terminal_model::ConversationTranscriptViewerStatus;
+use crate::terminal::shared_session::SharedSessionActionSource;
 use crate::terminal::shared_session::participant_avatar_view::render_participants_and_role_elements;
 use crate::terminal::shared_session::render_util::shared_session_indicator_color;
-use crate::terminal::shared_session::SharedSessionActionSource;
-use crate::terminal::TerminalManager;
-use crate::terminal::TerminalView;
-use crate::ui_components::blended_colors;
+use crate::terminal::{TerminalManager, TerminalView};
+use crate::ui_components::agent_icon::terminal_view_agent_icon_variant;
 use crate::ui_components::buttons::icon_button_with_color;
-use crate::ui_components::icons;
+use crate::ui_components::icon_with_status::render_icon_with_status;
+use crate::util::bindings::keybinding_name_to_display_string;
 use crate::workspace::tab_settings::TabSettings;
-use warp_core::ui::Icon as WarpIcon;
-use warpui::elements::{
-    ChildAnchor, ConstrainedBox, CrossAxisAlignment, Flex, MainAxisAlignment, MainAxisSize,
-    OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Shrinkable, Stack,
-};
-use warpui::prelude::{vec2f, ChildView, Container, Hoverable};
-use warpui::text_layout::ClipConfig;
-use warpui::ui_components::components::UiComponent;
-use warpui::WeakModelHandle;
-use warpui::{AppContext, Element, ModelHandle, SingletonEntity, TypedActionView, ViewContext};
+
+/// Total size of the agent icon-with-status component rendered in the pane header.
+/// Sub-components (circle, badge, cloud) are derived inside `render_icon_with_status`.
+/// Sized so the component fits comfortably within `PANE_HEADER_HEIGHT` (34px) with a
+/// few pixels of vertical buffer.
+const PANE_HEADER_AGENT_SIZE: f32 = 26.;
 
 impl TerminalView {
     /// Returns a reference to the focus handle if one has been set.
@@ -216,8 +230,20 @@ impl TerminalView {
                     Some(ConversationTranscriptViewerStatus::ViewingAmbientConversation(_))
                 )
         };
+        let theme = appearance.theme();
+        let render_agent_circle = |variant| {
+            render_icon_with_status(
+                variant,
+                PANE_HEADER_AGENT_SIZE,
+                0.,
+                theme,
+                theme.background(),
+            )
+        };
         let pane_indicator = if should_render_ambient_agent_indicator {
-            Some(self.render_ambient_agent_indicator(app))
+            // Shared/viewed ambient session: route through the shared helper so the pane header
+            // renders the same brand-color circle + cloud lobe + status as the vertical tab.
+            terminal_view_agent_icon_variant(self, app).map(render_agent_circle)
         } else if let Some(shared_session) = self.shared_session.as_ref() {
             if let Some(Viewer {
                 sharer: Some(sharer),
@@ -249,17 +275,9 @@ impl TerminalView {
                     .selected_conversation(app)
                     .is_some())
         {
-            self.ai_context_model
-                .as_ref(app)
-                .selected_conversation(app)
-                .map(|conversation| {
-                    self.render_agent_indicator(
-                        conversation.id(),
-                        conversation.status().clone(),
-                        self.is_long_running(),
-                        app,
-                    )
-                })
+            // Conversation-bound terminal: same shared helper — produces an OzAgent variant for
+            // local conversations and a CLIAgent variant for the (rare) CLI-backed terminal.
+            terminal_view_agent_icon_variant(self, app).map(render_agent_circle)
         } else {
             self.render_terminal_mode_indicator(app)
         };
@@ -317,7 +335,19 @@ impl TerminalView {
             None
         };
 
-        let left_of_overflow = self.render_shared_session_header_content(app);
+        let mut left_of_overflow = self.render_shared_session_header_content(app);
+        let mut extra_icon_buttons: u32 = 0;
+
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.can_show_conversation_details_ui(app) {
+            let button = self.render_conversation_details_toggle_button(app);
+            extra_icon_buttons += 1;
+            left_of_overflow = Some(if let Some(existing) = left_of_overflow {
+                Flex::row().with_child(existing).with_child(button).finish()
+            } else {
+                button
+            });
+        }
 
         let mut right_row = Flex::row()
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
@@ -345,7 +375,8 @@ impl TerminalView {
         );
         let icon_button_count = show_close_button as u32
             + header_ctx.has_overflow_items as u32
-            + has_sharing_element as u32;
+            + has_sharing_element as u32
+            + extra_icon_buttons;
 
         let min_width = header_edge_min_width(icon_button_count);
         (right_row.finish(), min_width)
@@ -363,7 +394,7 @@ impl TerminalView {
         let center = self.render_header_title(is_fullscreen_agent_view, header_ctx, app);
         let (right, min_actions_width) = self.render_header_actions(header_ctx, app);
 
-        let header = render_three_column_header(
+        (render_three_column_header(
             left,
             center,
             right,
@@ -373,15 +404,7 @@ impl TerminalView {
             },
             header_ctx.header_left_inset,
             header_ctx.draggable_state.is_dragging(),
-        );
-
-        if is_fullscreen_agent_view {
-            Container::new(header)
-                .with_background(agent_view_bg_fill(app))
-                .finish()
-        } else {
-            header
-        }
+        )) as _
     }
 }
 
@@ -439,7 +462,7 @@ impl BackingView for TerminalView {
                     .into_item(),
             );
         }
-        // Zap:删除 Pane 头部 "Share session" 入口(云端 shared session)
+        // ZapNG:删除 Pane 头部 "Share session" 入口(云端 shared session)
 
         // Split-pane related items.
         if self.split_pane_state(ctx).is_in_split_pane() {
@@ -451,6 +474,10 @@ impl BackingView for TerminalView {
             items.push(
                 MenuItemFields::toggle_pane_action(is_maximized)
                     .with_on_select_action(TerminalAction::ToggleMaximizePane)
+                    .with_key_shortcut_label(keybinding_name_to_display_string(
+                        TOGGLE_MAXIMIZE_PANE_BINDING_NAME,
+                        ctx,
+                    ))
                     .into_item(),
             );
         }
@@ -510,7 +537,7 @@ impl TerminalView {
             icons::Icon::StopFilled,
             false, /* active */
             self.ambient_agent_cancel_mouse_state.clone(),
-            blended_colors::text_sub(theme, theme.background()).into(),
+            internal_colors::text_sub(theme, theme.background()).into(),
         )
         .with_tooltip(move || {
             ui_builder
@@ -527,52 +554,53 @@ impl TerminalView {
         .finish()
     }
 
-    /// Render the agent indicator icon for when a conversation is selected.
-    fn render_agent_indicator(
-        &self,
-        conversation_id: crate::ai::agent::conversation::AIConversationId,
-        status: ConversationStatus,
-        is_long_running: bool,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let Some(conversation) =
-            BlocklistAIHistoryModel::as_ref(app).conversation(&conversation_id)
-        else {
-            return warpui::elements::Empty::new().finish();
-        };
-
+    /// Render the info button for toggling the conversation details panel.
+    /// Only available on non-WASM platforms (WASM uses a per-window button instead).
+    #[cfg(not(target_arch = "wasm32"))]
+    fn render_conversation_details_toggle_button(&self, app: &AppContext) -> Box<dyn Element> {
         let appearance = Appearance::as_ref(app);
         let theme = appearance.theme();
+        let is_open = self.is_conversation_details_panel_open;
+        let ui_builder = appearance.ui_builder().clone();
 
-        // When a long-running command is active, show InProgress
-        // instead of the conversation's actual status.
-        let status = if is_long_running {
-            ConversationStatus::InProgress
+        // Use main text color when panel is open (hover-like appearance), sub color when closed
+        let icon_color = if is_open {
+            internal_colors::text_main(theme, theme.background()).into()
         } else {
-            status
+            internal_colors::text_sub(theme, theme.background()).into()
         };
 
-        if FeatureFlag::AgentView.is_enabled()
-            && conversation.exchange_count() == 0
-            && !is_long_running
-        {
-            ConstrainedBox::new(
-                WarpIcon::Oz
-                    .to_warpui_icon(blended_colors::text_sub(theme, theme.background()).into())
-                    .finish(),
-            )
-            .with_height(appearance.ui_font_size())
-            .with_width(appearance.ui_font_size())
-            .finish()
-        } else if FeatureFlag::NewTabStyling.is_enabled() {
-            let icon_size = appearance.ui_font_size() + 2.0 - STATUS_ELEMENT_PADDING * 2.;
-            render_status_element(&status, icon_size, appearance)
+        let button = icon_button_with_color(
+            appearance,
+            icons::Icon::Info,
+            is_open, // show active background when panel is open
+            self.conversation_details_panel_toggle_mouse_state.clone(),
+            icon_color,
+        );
+
+        // Add explicit background when panel is open
+        let button = if is_open {
+            button.with_style(UiComponentStyles::default().set_background(theme.surface_2().into()))
         } else {
-            ConstrainedBox::new(status.render_icon(appearance).finish())
-                .with_height(appearance.ui_font_size())
-                .with_width(appearance.ui_font_size())
-                .finish()
-        }
+            button
+        };
+
+        button
+            .with_tooltip(move || {
+                let tooltip_text = if is_open {
+                    crate::t!("terminal-hide-details")
+                } else {
+                    crate::t!("terminal-show-details")
+                };
+                ui_builder.tool_tip(tooltip_text).build().finish()
+            })
+            .build()
+            .on_click(|ctx, _, _| {
+                ctx.dispatch_typed_action::<PaneHeaderAction<TerminalAction, TerminalAction>>(
+                    PaneHeaderAction::CustomAction(TerminalAction::ToggleConversationDetailsPanel),
+                );
+            })
+            .finish()
     }
 
     /// Render the indicator for terminal mode (no conversation selected).
@@ -596,51 +624,6 @@ impl TerminalView {
         }
 
         None
-    }
-
-    fn render_ambient_agent_indicator(&self, app: &AppContext) -> Box<dyn Element> {
-        let appearance = Appearance::as_ref(app);
-        let icon_color = appearance
-            .theme()
-            .main_text_color(appearance.theme().background());
-        let font_size = appearance.ui_font_size();
-        let ui_builder = appearance.ui_builder().clone();
-
-        Hoverable::new(
-            self.mouse_states
-                .ambient_agent_indicator_mouse_handle
-                .clone(),
-            move |state| {
-                let mut stack = Stack::new().with_child(
-                    ConstrainedBox::new(
-                        icons::Icon::AmbientAgentMode
-                            .to_warpui_icon(icon_color)
-                            .finish(),
-                    )
-                    .with_height(font_size * 1.5)
-                    .with_width(font_size * 1.5)
-                    .finish(),
-                );
-                if state.is_hovered() {
-                    let tooltip = ui_builder
-                        .tool_tip(crate::t!("terminal-cloud-agent-run"))
-                        .build()
-                        .finish();
-                    stack.add_positioned_overlay_child(
-                        tooltip,
-                        OffsetPositioning::offset_from_parent(
-                            vec2f(0., 3.),
-                            ParentOffsetBounds::WindowByPosition,
-                            ParentAnchor::BottomMiddle,
-                            ChildAnchor::TopMiddle,
-                        ),
-                    );
-                }
-
-                stack.finish()
-            },
-        )
-        .finish()
     }
 
     /// Render shared session header content (participant avatars and role controls).
@@ -745,17 +728,21 @@ impl TerminalView {
     }
 
     /// Returns the conversation status for display purposes, suppressing the status when the
-    /// conversation is empty (no exchanges yet). This avoids showing a misleading "In progress"
-    /// indicator when a new conversation hasn't started streaming, except when a shell command
-    /// is actively long-running — that InProgress is real and should always surface.
+    /// conversation is empty (no exchanges yet) AND nothing else makes the run "busy". This
+    /// avoids showing a misleading "In progress" indicator on a brand-new conversation; real
+    /// InProgress states (long-running shell commands) come through because
+    /// [`Self::selected_conversation_status`] surfaces them as `InProgress`.
     pub fn selected_conversation_status_for_display(
         &self,
         ctx: &AppContext,
     ) -> Option<ConversationStatus> {
-        if self.selected_conversation_is_empty(ctx) && !self.is_long_running() {
-            None
+        let status = self.selected_conversation_status(ctx)?;
+        if matches!(status, ConversationStatus::InProgress)
+            || !self.selected_conversation_is_empty(ctx)
+        {
+            Some(status)
         } else {
-            self.selected_conversation_status(ctx)
+            None
         }
     }
 

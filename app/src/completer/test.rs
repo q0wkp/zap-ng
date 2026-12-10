@@ -1,20 +1,22 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows path conversion helpers and test setup; renamed the Warp and Zap names to ZapNG.
+
 use std::collections::{HashMap, HashSet};
 use std::iter::FromIterator;
 use std::sync::Arc;
 
 use itertools::Itertools;
 use typed_path::TypedPathBuf;
-use warp_completer::completer::PathCompletionContext;
-use warp_completer::completer::{CompletionContext, EngineDirEntry};
+use virtual_fs::{Stub, VirtualFS};
+use warp_completer::completer::{CompletionContext, EngineDirEntry, PathCompletionContext};
 use warp_completer::signatures::CommandRegistry;
 use warpui::App;
 
 use crate::completer::SessionContext;
-use crate::terminal::model::session::Session;
-use crate::terminal::model::session::{
-    command_executor::testing::TestCommandExecutor, SessionInfo,
-};
-use crate::test_util::{Stub, VirtualFS};
+use crate::terminal::model::session::command_executor::testing::TestCommandExecutor;
+use crate::terminal::model::session::{Session, SessionInfo};
 
 fn test_session_context(session: Session, cwd: TypedPathBuf, app: &App) -> SessionContext {
     app.read(|ctx| SessionContext::new(session, CommandRegistry::default().into(), cwd, ctx))
@@ -224,6 +226,46 @@ pub fn test_session_context_lists_directory_entries_remotely() {
     });
 }
 
+/// Regression test for APP-5190: in a remote/Warpified session a symlink pointing at a
+/// directory is classified as a directory (so it completes with a trailing separator and is
+/// offered for `cd`), while a symlink to a file completes as a file.
+#[cfg(unix)]
+#[test]
+pub fn test_session_context_follows_symlinked_directories_remotely() {
+    App::test((), |app| async move {
+        VirtualFS::test(
+            "test_session_context_follows_symlinked_directories_remotely",
+            |dirs, mut sandbox| {
+                sandbox.mkdir("real_dir");
+                sandbox.touch(vec![Stub::EmptyFile("real_file.txt")]);
+                sandbox.ln("real_dir", "link_to_dir");
+                sandbox.ln("real_file.txt", "link_to_file");
+
+                let cwd = TypedPathBuf::from(dirs.tests().to_string_lossy().as_bytes());
+                let ctx = test_session_context(Session::test_remote(), cwd.clone(), &app);
+
+                let mut entries = HashSet::<EngineDirEntry>::from_iter(Arc::unwrap_or_clone(
+                    warpui::r#async::block_on(ctx.list_directory_entries(cwd)),
+                ));
+                // TODO(CORE-2000): The ls script we use to list entries in remote
+                // sessions adds a spurious "." directory when run in the VirtualFS.
+                // As a temporary workaround, we remove this file in the test.
+                entries.remove(&EngineDirEntry::test_dir("."));
+
+                assert_eq!(
+                    entries,
+                    HashSet::from_iter([
+                        EngineDirEntry::test_dir("real_dir"),
+                        EngineDirEntry::test_file("real_file.txt"),
+                        EngineDirEntry::test_dir("link_to_dir"),
+                        EngineDirEntry::test_file("link_to_file"),
+                    ])
+                );
+            },
+        );
+    });
+}
+
 fn perform_special_characters_in_path_test(session: Session, file_names: Vec<&str>) {
     let file_names = file_names
         .iter()
@@ -286,4 +328,69 @@ pub fn test_session_context_lists_directory_entries_remotely_with_special_charac
     let file_names = vec!["a.txt", "b file.txt", "c's.txt", "\"d\".txt", "e\nfile.txt"];
 
     perform_special_characters_in_path_test(Session::test_remote(), file_names);
+}
+
+#[test]
+pub fn test_session_context_refresh_directory_entries_bypasses_cache() {
+    App::test((), |app| async move {
+        VirtualFS::test(
+            "test_session_context_refresh_directory_entries_bypasses_cache",
+            |dirs, mut sandbox| {
+                sandbox.touch(vec![Stub::EmptyFile("first.txt")]);
+
+                let tests_dir = TypedPathBuf::from(dirs.tests().to_string_lossy().as_bytes());
+                let ctx = test_session_context(Session::test(), tests_dir.clone(), &app);
+
+                // Prime the shared cache with the directory's initial contents.
+                let cached = warpui::r#async::block_on(
+                    ctx.path_completion_context()
+                        .expect("Path completion context should exist with active session")
+                        .list_directory_entries(tests_dir.clone()),
+                );
+                assert_eq!(
+                    HashSet::<EngineDirEntry>::from_iter(Arc::unwrap_or_clone(cached)),
+                    HashSet::from_iter([EngineDirEntry::test_file("first.txt")]),
+                );
+
+                // Add a file on disk after the listing has already been cached.
+                sandbox.touch(vec![Stub::EmptyFile("second.txt")]);
+
+                // `list_directory_entries` keeps returning the stale cached listing.
+                let stale = warpui::r#async::block_on(
+                    ctx.path_completion_context()
+                        .expect("Path completion context should exist with active session")
+                        .list_directory_entries(tests_dir.clone()),
+                );
+                assert_eq!(
+                    HashSet::<EngineDirEntry>::from_iter(Arc::unwrap_or_clone(stale)),
+                    HashSet::from_iter([EngineDirEntry::test_file("first.txt")]),
+                );
+
+                // `refresh_directory_entries` re-reads from disk and overwrites the cached entry.
+                let refreshed =
+                    warpui::r#async::block_on(ctx.refresh_directory_entries(tests_dir.clone()));
+                assert_eq!(
+                    HashSet::<EngineDirEntry>::from_iter(Arc::unwrap_or_clone(refreshed)),
+                    HashSet::from_iter([
+                        EngineDirEntry::test_file("first.txt"),
+                        EngineDirEntry::test_file("second.txt"),
+                    ]),
+                );
+
+                // Subsequent cached reads now observe the refreshed listing.
+                let after_refresh = warpui::r#async::block_on(
+                    ctx.path_completion_context()
+                        .expect("Path completion context should exist with active session")
+                        .list_directory_entries(tests_dir),
+                );
+                assert_eq!(
+                    HashSet::<EngineDirEntry>::from_iter(Arc::unwrap_or_clone(after_refresh)),
+                    HashSet::from_iter([
+                        EngineDirEntry::test_file("first.txt"),
+                        EngineDirEntry::test_file("second.txt"),
+                    ]),
+                );
+            },
+        );
+    });
 }

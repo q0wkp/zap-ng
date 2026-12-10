@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: added the UI language name for model replies, and made prompt-suggestion calls use profile prompt overrides and tag their kind for the request inspector; renamed the Warp and Zap names to ZapNG.
+
 //! 主动式 AI(active AI)子链路的 BYOP 适配。
 //!
 //! 涵盖三类:
@@ -12,18 +17,18 @@
 //! 3. UI 回调里直接消费返回的 response,与原 `ServerApi` 路径完全等价
 //!
 //! 没有 BYOP 配置(`active_ai_model` 解码失败)→ `dispatch::*` 返回 `None`,
-//! 调用方静默 no-op(Zap 已剥云,不再 fallback ServerApi)。
+//! 调用方静默 no-op(ZapNG 已剥云,不再 fallback ServerApi)。
 
 use minijinja::context;
 use serde::Serialize;
 use warpui::{AppContext, EntityId, SingletonEntity};
 
 use super::oneshot::{
-    byop_oneshot_completion, resolve_active_ai_oneshot, resolve_next_command_oneshot,
-    OneshotConfig, OneshotOptions,
+    OneshotConfig, OneshotOptions, byop_oneshot_completion, resolve_active_ai_oneshot,
+    resolve_next_command_oneshot,
 };
-use super::request_inspector::CallKind;
 use super::prompt_renderer;
+use super::request_inspector::CallKind;
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::execution_profiles::prompt_overrides::{PromptChoice, PromptSlot};
 use crate::ai::predict::generate_am_query_suggestions::GenerateAMQuerySuggestionsResponse;
@@ -91,7 +96,7 @@ pub struct LastBlockSnippet {
     pub pwd: String,
 }
 
-/// The English name of the language Zap's UI is shown in, for asking a model to reply in it.
+/// The English name of the language ZapNG's UI is shown in, for asking a model to reply in it.
 pub(crate) fn ui_language_name(app: &AppContext) -> &'static str {
     match *LanguageSettings::as_ref(app).language {
         Language::English => "English",
@@ -333,9 +338,9 @@ pub mod relevant_files {
 // ---------------------------------------------------------------------------
 
 pub mod workflow_metadata {
-    use super::*;
-
     pub use parsing::WorkflowMetadataDto;
+
+    use super::*;
 
     pub struct Input {
         pub command: String,

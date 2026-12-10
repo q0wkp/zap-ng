@@ -1,43 +1,46 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: left out the auto-Warpify snippet for the shell ZapNG warpifies inside a zmx session; pointed the learn-more link at ZapNG's docs; renamed the Warp and Zap names to ZapNG.
+
 use std::borrow::Cow;
 use std::sync::Arc;
 
-use crate::ai::agent::ProgrammingLanguage;
-use crate::ai::blocklist::code_block::{render_runnable_code_snippet, CodeSnippetButtonHandles};
-use crate::appearance::Appearance;
-use crate::terminal::model::terminal_model::SubshellInitializationInfo;
-use crate::terminal::shell::{Shell, ShellType};
-use crate::ui_components::blended_colors;
-use crate::ui_components::icons::Icon as UiIcon;
-use crate::workspace::WorkspaceAction;
 use channel_versions::overrides::TargetOS;
 use parking_lot::RwLock;
 use warp_core::semantic_selection::SemanticSelection;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon as UiIcon;
 use warp_core::ui::theme::WarpTheme;
+use warp_core::ui::theme::color::internal_colors;
+use warp_terminal::shell::{Shell, ShellType};
 use warpui::elements::{
-    CrossAxisAlignment, Icon, MainAxisAlignment, MainAxisSize, MouseStateHandle, SelectableArea,
-    SelectionHandle, Text,
+    Border, Container, CrossAxisAlignment, Flex, Icon, MainAxisAlignment, MainAxisSize,
+    MouseStateHandle, ParentElement, SelectableArea, SelectionHandle, Text,
 };
 use warpui::ui_components::components::{UiComponent, UiComponentStyles};
-use warpui::{
-    elements::{Border, Container, Flex, ParentElement},
-    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext,
-};
+use warpui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
 
-use super::render::{HORIZONTAL_TEXT_MARGIN, SSH_DOCS_URL, SUBSHELL_DOCS_URL};
+use super::render::HORIZONTAL_TEXT_MARGIN;
 use super::settings::WarpifySettings;
-use super::{render, subshell_bootstrap_success_block_bytes, WarpificationSource};
+use super::{WarpificationSource, render, subshell_bootstrap_success_block_bytes};
+use crate::ai::agent::ProgrammingLanguage;
+use crate::ai::blocklist::code_block::{CodeSnippetButtonHandles, render_runnable_code_snippet};
+use crate::terminal::model::terminal_model::SubshellInitializationInfo;
+use crate::workspace::WorkspaceAction;
 
 const VERTICAL_TEXT_MARGIN: f32 = 16.;
 
 #[derive(Debug, Clone)]
 pub enum WarpifySuccessBlockEvent {
-    ZapifySettings,
+    WarpifySettings,
 }
 
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub enum WarpifySuccessBlockAction {
     ClearAutoWarpifySnippet,
-    ZapifySettings,
+    WarpifySettings,
     OpenUrl(String),
 }
 
@@ -69,7 +72,6 @@ impl WarpifySuccessBlock {
         spawning_command: String,
         subshell_info: Option<SubshellInitializationInfo>,
         shell: Shell,
-        disable_tmux: bool,
         ctx: &mut ViewContext<Self>,
     ) -> Self {
         ctx.subscribe_to_model(&WarpifySettings::handle(ctx), move |_, _, _, ctx| {
@@ -80,9 +82,10 @@ impl WarpifySuccessBlock {
         // getting the OS to write to the correct RC file.
         let remote_os = TargetOS::Linux;
 
+        // ZapNG warpifies the shell inside a zmx session by itself: no snippet is needed for it.
         let is_auto_warpify_configured = subshell_info
             .as_ref()
-            .map(|info| info.was_triggered_by_rc_file_snippet)
+            .map(|info| info.was_triggered_by_rc_file_snippet || info.warpified_for_zmx)
             .unwrap_or_default();
 
         let auto_warpify_snippet = if is_auto_warpify_configured {
@@ -96,7 +99,6 @@ impl WarpifySuccessBlock {
                         &subshell_info,
                         shell.shell_type(),
                         remote_os,
-                        disable_tmux,
                     );
                     if command.is_empty() {
                         return ("".into(), false);
@@ -113,21 +115,21 @@ impl WarpifySuccessBlock {
                 })
             })
         };
-        let auto_warpify_snippet = auto_warpify_snippet.map(|(output_grid, can_write_to_rc)| {
-            AutoWarpifySnippet {
+        let auto_warpify_snippet =
+            auto_warpify_snippet.map(|(output_grid, can_write_to_rc)| AutoWarpifySnippet {
                 description: (if !output_grid.is_empty() {
-                    "Run the following to automatically Warpify in the future:"
+                    crate::t!("terminal-warpify-run-to-auto")
                 } else {
-                    "In remote subshells, Zap runs commands in the background to power completions, syntax highlighting, and other features."
-                }).into(),
+                    crate::t!("terminal-warpify-remote-subshell-background")
+                })
+                .into(),
                 output_grid: output_grid.into(),
                 selection_handle: Default::default(),
                 selected_text: Default::default(),
                 code_snippet_handles: Default::default(),
                 shell_type: shell.shell_type(),
                 can_write_to_rc,
-            }
-        });
+            });
 
         Self {
             source,
@@ -156,8 +158,8 @@ impl WarpifySuccessBlock {
 
     pub fn render_title_ui(&self, theme: &WarpTheme, appearance: &Appearance) -> Box<dyn Element> {
         let header_contents = render::build_header_row(
-            "Session Warpified",
-            Icon::new(UiIcon::Zap.into(), theme.active_ui_detail()),
+            crate::t!("terminal-warpify-session-warpified"),
+            Icon::new(UiIcon::Warp.into(), theme.active_ui_detail()),
             theme,
             appearance,
         )
@@ -185,9 +187,10 @@ impl WarpifySuccessBlock {
 
     fn render_learn_more_link(&self, appearance: &Appearance) -> Box<dyn Element> {
         let url = match self.source {
-            WarpificationSource::Ssh => SSH_DOCS_URL,
-            WarpificationSource::Subshell => SUBSHELL_DOCS_URL,
-        };
+            WarpificationSource::Ssh => crate::util::links::DocsLink::WARPIFY_SSH,
+            WarpificationSource::Subshell => crate::util::links::DocsLink::WARPIFY_SUBSHELLS,
+        }
+        .url();
 
         let font_family_id = appearance.monospace_font_family();
         let font_size = appearance.monospace_font_size();
@@ -198,9 +201,7 @@ impl WarpifySuccessBlock {
                 None,
                 Some(Box::new({
                     move |ctx| {
-                        ctx.dispatch_typed_action(WarpifySuccessBlockAction::OpenUrl(
-                            url.to_owned(),
-                        ));
+                        ctx.dispatch_typed_action(WarpifySuccessBlockAction::OpenUrl(url.clone()));
                     }
                 })),
                 self.learn_more_link_mouse_states.clone(),
@@ -290,7 +291,7 @@ impl WarpifySuccessBlock {
                         appearance.monospace_font_family(),
                         appearance.monospace_font_size(),
                     )
-                    .with_color(blended_colors::text_main(theme, theme.background()))
+                    .with_color(internal_colors::text_main(theme, theme.background()))
                     .finish(),
                 )
                 .with_horizontal_margin(HORIZONTAL_TEXT_MARGIN)
@@ -346,8 +347,8 @@ impl TypedActionView for WarpifySuccessBlock {
 
     fn handle_action(&mut self, action: &Self::Action, ctx: &mut ViewContext<Self>) {
         match action {
-            WarpifySuccessBlockAction::ZapifySettings => {
-                ctx.emit(WarpifySuccessBlockEvent::ZapifySettings);
+            WarpifySuccessBlockAction::WarpifySettings => {
+                ctx.emit(WarpifySuccessBlockEvent::WarpifySettings);
             }
             WarpifySuccessBlockAction::OpenUrl(url) => {
                 ctx.open_url(url);

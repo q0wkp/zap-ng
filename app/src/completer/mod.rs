@@ -1,5 +1,8 @@
-#[cfg(feature = "completions_v2")]
-mod js;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: followed the simplified command execution API after Windows support was dropped; renamed the Warp and Zap names to ZapNG.
 
 use std::collections::{HashMap, HashSet};
 use std::ops::Deref;
@@ -16,13 +19,13 @@ use warp_completer::completer::{
     GeneratorContext, PathCompletionContext, PathSeparators, TopLevelCommandCaseSensitivity,
 };
 use warp_completer::signatures::CommandRegistry;
-use warp_core::features::FeatureFlag;
+use warp_core::safe_warn;
+use warp_features::FeatureFlag;
+use warp_util::AsciiDebug;
 use warp_util::path::{EscapeChar, ShellFamily};
 use warpui::{AppContext, SingletonEntity};
 
-use crate::safe_warn;
 use crate::terminal::model::session::{Session, SessionType};
-use crate::util::AsciiDebug;
 use crate::workflows::aliases::WorkflowAliases;
 
 lazy_static! {
@@ -43,16 +46,29 @@ pub struct SessionContext {
     command_registry: Arc<CommandRegistry>,
     pub current_working_directory: TypedPathBuf,
 
-    #[cfg(feature = "completions_v2")]
-    js_ctx: Option<js::SessionJsExecutionContext>,
+    /// Directory listings keyed by absolute path. Callers that must reflect a directory's
+    /// current contents should use `refresh_directory_entries` to re-read from disk.
+    cached_directory_entries: Arc<dashmap::DashMap<TypedPathBuf, Arc<Vec<EngineDirEntry>>>>,
 
-    cached_directory_entries: dashmap::DashMap<TypedPathBuf, Arc<Vec<EngineDirEntry>>>,
-
-    /// Snapshot of all Zap workflow aliases.
+    /// Snapshot of all Warp workflow aliases.
     workflow_aliases: HashMap<String, String>,
 }
 
 impl SessionContext {
+    /// Lists `directory` fresh from disk and caches the results.
+    pub(crate) async fn refresh_directory_entries(
+        &self,
+        directory: TypedPathBuf,
+    ) -> Arc<Vec<EngineDirEntry>> {
+        let result = Arc::new(
+            self.list_directory_entries_internal(&directory.to_path())
+                .await,
+        );
+        self.cached_directory_entries
+            .insert(directory, result.clone());
+        result
+    }
+
     async fn list_directory_entries_internal(
         &self,
         directory: &TypedPath<'_>,
@@ -176,6 +192,10 @@ impl PathCompletionContext for SessionContext {
         self.session.home_dir()
     }
 
+    fn cdpath(&self) -> Option<&str> {
+        self.session.cdpath()
+    }
+
     fn pwd(&self) -> TypedPath<'_> {
         self.current_working_directory.to_path()
     }
@@ -193,12 +213,11 @@ impl PathCompletionContext for SessionContext {
         // connected yet, the command executor may be an InBand fallback that
         // sends escape sequences to a raw remote shell. Return empty without
         // caching so we retry after the remote server handshake finishes.
-        if let SessionType::WarpifiedRemote { host_id: None } = self.session.session_type() {
-            if FeatureFlag::SshRemoteServer.is_enabled()
-                && !self.session.is_legacy_ssh_session()
-            {
-                return Arc::new(vec![]);
-            }
+        if let SessionType::WarpifiedRemote { host_id: None } = self.session.session_type()
+            && FeatureFlag::SshRemoteServer.is_enabled()
+            && !self.session.is_ssh_wrapper_session()
+        {
+            return Arc::new(vec![]);
         }
 
         let result = self
@@ -225,7 +244,7 @@ impl GeneratorContext for SessionContext {
     ) -> Result<CommandOutput> {
         let mut env_vars = session_env_vars.unwrap_or_default();
         // We need to run the command with the PATH var set explicitly even if we have session env vars
-        // because if the user opened Zap through a parent process that didn't have the PATH var set
+        // because if the user opened Warp through a parent process that didn't have the PATH var set
         // (i.e. outside of a shell, for example opening the app via Finder),
         // the subshell won't inherit the PATH var, but we need the PATH var
         // to reference executables we might run as part of generators.
@@ -252,6 +271,21 @@ impl GeneratorContext for SessionContext {
 impl CompletionContext for SessionContext {
     fn generator_context(&self) -> Option<&dyn GeneratorContext> {
         Some(self)
+    }
+
+    fn alias_description(&self, command: &str) -> String {
+        crate::t!(
+            "terminal-completion-alias-for",
+            command = command.to_string()
+        )
+    }
+
+    fn shell_function_description(&self) -> String {
+        crate::t!("terminal-completion-shell-function")
+    }
+
+    fn shell_builtin_description(&self) -> String {
+        crate::t!("terminal-completion-shell-builtin")
     }
 
     fn path_completion_context(&self) -> Option<&dyn PathCompletionContext> {
@@ -318,13 +352,6 @@ impl CompletionContext for SessionContext {
         Some(self.session.shell().supports_autocd())
     }
 
-    #[cfg(feature = "completions_v2")]
-    fn js_context(&self) -> Option<&dyn warp_completer::completer::JsExecutionContext> {
-        self.js_ctx
-            .as_ref()
-            .map(|ctx| -> &dyn warp_completer::completer::JsExecutionContext { ctx })
-    }
-
     fn shell_family(&self) -> Option<ShellFamily> {
         Some(self.session.shell_family())
     }
@@ -335,7 +362,7 @@ impl SessionContext {
         session: impl Into<Arc<Session>>,
         command_registry: Arc<CommandRegistry>,
         current_working_directory: TypedPathBuf,
-        #[allow(unused_variables)] ctx: &AppContext,
+        ctx: &AppContext,
     ) -> Self {
         let workflow_aliases = if FeatureFlag::WorkflowAliases.is_enabled() {
             WorkflowAliases::as_ref(ctx).autocomplete_data(ctx)
@@ -343,30 +370,12 @@ impl SessionContext {
             Default::default()
         };
 
-        cfg_if::cfg_if! {
-            if #[cfg(feature = "completions_v2")] {
-                use crate::plugin::{PluginHost, service::CallJsFunctionService};
-
-                let js_function_caller = PluginHost::handle(ctx)
-                    .as_ref(ctx)
-                    .plugin_service_caller::<CallJsFunctionService>();
-                Self {
-                    session: session.into(),
-                    command_registry,
-                    current_working_directory,
-                    js_ctx: js_function_caller.map(js::SessionJsExecutionContext::new),
-                    cached_directory_entries: Default::default(),
-                    workflow_aliases,
-                }
-            } else {
-                Self {
-                    session: session.into(),
-                    command_registry,
-                    current_working_directory,
-                    cached_directory_entries: Default::default(),
-                    workflow_aliases,
-                }
-            }
+        Self {
+            session: session.into(),
+            command_registry,
+            current_working_directory,
+            cached_directory_entries: Arc::new(Default::default()),
+            workflow_aliases,
         }
     }
 }
@@ -465,17 +474,19 @@ fn ls_script_for_dir(directory: &TypedPath) -> Option<String> {
     // Separate the two lists with `\0`
     // Ex: `a\0b\0\c\0\0d.txt\0e.txt\0f.txt\0`
     // Then do the same for anything that is not a directory, and call it a 'File'.
+    //
+    // Follow symlinks when classifying entries, so a symlink to a directory completes as a
+    // directory (like a standard terminal).
     let command = format!(
         r#"
 cd {escaped_dir} && 
-find . -maxdepth 1 -type d -print0 &&
+find -L . -maxdepth 1 -type d -print0 &&
 printf '%b' '\0' &&
-find . -maxdepth 1 -not -type d -print0
+find -L . -maxdepth 1 -not -type d -print0
             "#
     )
-    // Ensure all newlines are escaped, and that the command is a single line.
-    // ls_script_for_dir should not contain newlines, as we need to run it as a
-    // single line for TMUX control mode at this time.
+    // Ensure all newlines are escaped, and that the command is a single line, since some
+    // in-band executors run commands a single line at a time.
     .replace("\n", " ");
 
     Some(command)

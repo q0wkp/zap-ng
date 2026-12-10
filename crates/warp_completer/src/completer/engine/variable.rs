@@ -1,13 +1,16 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashSet;
 
-use crate::completer::{
-    matchers::MatchStrategy,
-    suggest::{MatchedSuggestion, Priority, Suggestion, SuggestionType},
-};
-
-use crate::parsers::ParsedToken;
 use itertools::Itertools;
 use smol_str::SmolStr;
+
+use crate::completer::matchers::MatchStrategy;
+use crate::completer::suggest::{MatchedSuggestion, Priority, Suggestion, SuggestionType};
+use crate::parsers::ParsedToken;
 
 pub fn suggestions(
     matcher: MatchStrategy,

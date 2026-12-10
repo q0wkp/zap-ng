@@ -1,22 +1,25 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 mod helper;
 mod model_impl;
 
+use ai::llm_id::LLMId;
+use ai_types::{AIConversationId, PassiveSuggestionTriggerType};
+use chrono::{DateTime, Local, TimeDelta};
 pub use helper::AIBlockModelHelper;
 pub use model_impl::*;
-use warp_core::features::FeatureFlag;
-
-use crate::terminal::shared_session::ParticipantId;
-
-use crate::ai::{
-    agent::{
-        conversation::AIConversationId, AIAgentExchangeId, AIAgentInput, AIAgentOutput,
-        CancellationReason, PassiveSuggestionTrigger, PassiveSuggestionTriggerType,
-        RenderableAIError, ServerOutputId, Shared,
-    },
-    llms::LLMId,
-};
-use chrono::TimeDelta;
+use warp_features::FeatureFlag;
 use warpui::{AppContext, ViewContext};
+
+use crate::ai::agent::{
+    AIAgentExchangeId, AIAgentInput, AIAgentOutput, CancellationReason, PassiveSuggestionTrigger,
+    RenderableAIError, ServerOutputId, Shared,
+};
+use crate::terminal::shared_session::ParticipantId;
 
 #[derive(Debug, Clone, Copy)]
 pub enum PassiveRequestType {
@@ -185,6 +188,9 @@ pub trait AIBlockModel {
     fn time_since_request_start(&self, _app: &AppContext) -> Option<TimeDelta> {
         None
     }
+    fn query_sent_at(&self, _app: &AppContext) -> Option<DateTime<Local>> {
+        None
+    }
 
     /// Returns the [`LLMId`] for the base model used to generate output in this block.
     fn base_model<'a>(&'a self, app: &'a AppContext) -> Option<&'a LLMId>;
@@ -221,24 +227,22 @@ pub trait AIBlockModel {
 
 #[cfg(any(test, feature = "integration_tests"))]
 pub mod testing {
+    use ai::llm_id::LLMId;
+    use ai_types::AIConversationId;
     use warpui::{AppContext, ViewContext};
 
-    use crate::ai::{
-        agent::{
-            conversation::AIConversationId, AIAgentInput, AIAgentOutput, ServerOutputId, Shared,
-        },
-        blocklist::{
-            model::{AIRequestType, PassiveRequestType, PassiveSuggestionTriggerType},
-            AIBlock,
-        },
-        llms::LLMId,
-    };
-
     use super::{AIBlockModel, AIBlockOutputStatus, OutputStatusUpdateCallback};
+    use crate::ai::agent::{AIAgentInput, AIAgentOutput, ServerOutputId, Shared};
+    use crate::ai::blocklist::AIBlock;
+    use crate::ai::blocklist::model::{
+        AIRequestType, PassiveRequestType, PassiveSuggestionTriggerType,
+    };
 
     pub struct FakeAIBlockModel {
         input: Vec<AIAgentInput>,
-        output: Shared<AIAgentOutput>,
+        /// `None` models a block that is still streaming output, so its status
+        /// stays [`AIBlockOutputStatus::Pending`].
+        output: Option<Shared<AIAgentOutput>>,
         model_id: LLMId,
     }
 
@@ -246,7 +250,17 @@ pub mod testing {
         pub fn new(input: Vec<AIAgentInput>, output: AIAgentOutput) -> Self {
             Self {
                 input,
-                output: Shared::new(output),
+                output: Some(Shared::new(output)),
+                model_id: "fake-llm".to_owned().into(),
+            }
+        }
+
+        /// Builds a fake model whose status stays [`AIBlockOutputStatus::Pending`],
+        /// modeling a block that is still streaming output.
+        pub fn new_streaming(input: Vec<AIAgentInput>) -> Self {
+            Self {
+                input,
+                output: None,
                 model_id: "fake-llm".to_owned().into(),
             }
         }
@@ -256,8 +270,11 @@ pub mod testing {
         type View = AIBlock;
 
         fn status(&self, _app: &AppContext) -> AIBlockOutputStatus {
-            AIBlockOutputStatus::Complete {
-                output: self.output.clone(),
+            match &self.output {
+                Some(output) => AIBlockOutputStatus::Complete {
+                    output: output.clone(),
+                },
+                None => AIBlockOutputStatus::Pending,
             }
         }
 

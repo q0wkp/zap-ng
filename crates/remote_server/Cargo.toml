@@ -1,7 +1,13 @@
+# SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+# SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+# SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+# SPDX-License-Identifier: AGPL-3.0-only
+# Modified by Tianyu (Sky) Lu in 2026: added the dependencies for checking the SHA-256 and signature of the remote server tarball and for temporary files in tests; renamed the Warp and Zap names to ZapNG.
+
 [package]
 name = "remote_server"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 authors = ["Warp Team <dev@warp.dev>"]
 publish.workspace = true
 license.workspace = true
@@ -23,9 +29,10 @@ serde.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
 uuid.workspace = true
-warp_core.workspace = true
-warp_util.workspace = true
-warpui.workspace = true
+zap_ng_core.workspace = true
+zap_ng_errors.workspace = true
+zap_ng_util.workspace = true
+zap_ng_ui_core.workspace = true
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 async-io.workspace = true

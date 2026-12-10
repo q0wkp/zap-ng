@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! X11 implementation of computer use actions using the XTEST extension.
 
 mod keyboard;
@@ -6,7 +11,7 @@ mod screenshot;
 
 use async_trait::async_trait;
 use pathfinder_geometry::vector::Vector2I;
-use warpui::r#async::Timer;
+use warpui_core::r#async::Timer;
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{self, ConnectionExt as _};
 use x11rb::protocol::xtest::ConnectionExt as _;
@@ -84,10 +89,16 @@ impl crate::Actor for Actor {
                     Timer::after(*duration).await;
                 }
                 Action::MouseDown { button, at } => {
-                    mouse.move_to(*at)?;
+                    let at = match at {
+                        Some(at) => {
+                            mouse.move_to(*at)?;
+                            *at
+                        }
+                        None => mouse.current_position()?,
+                    };
                     mouse.focus_window_under_pointer()?;
                     mouse.button_down(button)?;
-                    last_mouse_position = Some(*at);
+                    last_mouse_position = Some(at);
                 }
                 Action::MouseUp { button } => {
                     mouse.button_up(button)?;

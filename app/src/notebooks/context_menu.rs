@@ -1,24 +1,28 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Shared context menu implementation for notebooks.
 
 use pathfinder_geometry::vector::Vector2F;
 use warp_core::context_flag::ContextFlag;
-use warpui::{
-    elements::{ChildAnchor, OffsetPositioning, ParentAnchor, ParentOffsetBounds, Stack},
-    keymap::Trigger,
-    presenter::ChildView,
-    Action, Element, EventContext, TypedActionView, View, ViewContext, ViewHandle,
-};
+use warpui::clipboard::ClipboardContent;
+use warpui::elements::{ChildAnchor, OffsetPositioning, ParentAnchor, ParentOffsetBounds, Stack};
+use warpui::keymap::Trigger;
+use warpui::presenter::ChildView;
+use warpui::{Action, Element, EventContext, TypedActionView, View, ViewContext, ViewHandle};
 
-use crate::{
-    editor::EditorView,
-    menu::{self, Menu, MenuItem, MenuItemFields},
-    pane_group::{focus_state::PaneFocusHandle, PaneEvent, SplitPaneState},
-    util::bindings::{keybinding_name_to_display_string, trigger_to_keystroke, CustomAction},
-};
-
-use super::{
-    editor::{keys::custom_action_to_display, view::RichTextEditorView},
-    telemetry::ActionEntrypoint,
+use super::editor::keys::custom_action_to_display;
+use super::editor::view::RichTextEditorView;
+use super::telemetry::ActionEntrypoint;
+use crate::editor::EditorView;
+use crate::menu::{self, Menu, MenuItem, MenuItemFields};
+use crate::pane_group::focus_state::PaneFocusHandle;
+use crate::pane_group::{PaneEvent, SplitPaneState};
+use crate::util::bindings::{
+    CustomAction, keybinding_name_to_display_string, trigger_to_keystroke,
 };
 
 #[cfg(test)]
@@ -36,6 +40,10 @@ where
     menu: ViewHandle<Menu<V::Action>>,
     /// Focus state of the pane containing this context menu.
     focus_handle: Option<PaneFocusHandle>,
+    /// The display path of the file backing this pane, if any. When set, the menu offers a
+    /// "Copy file path" item. Only file-backed views (e.g. the file viewer) set this; for other
+    /// notebooks it stays `None` and the item is hidden.
+    copy_file_path: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -74,11 +82,18 @@ where
             source: None,
             menu,
             focus_handle: None,
+            copy_file_path: None,
         }
     }
 
     pub(super) fn set_focus_handle(&mut self, focus_handle: PaneFocusHandle) {
         self.focus_handle = Some(focus_handle);
+    }
+
+    /// Set the display path used by the "Copy file path" menu item. Pass `None` to hide the item
+    /// (e.g. for notebooks not backed by a file).
+    pub(super) fn set_copy_file_path(&mut self, path: Option<String>) {
+        self.copy_file_path = path;
     }
 
     /// Renders the context menu, if it's open.
@@ -135,6 +150,18 @@ where
                 .with_on_select_action(V::Action::from(ContextMenuAction::Paste))
                 .with_key_shortcut_label(custom_action_to_display(CustomAction::Paste));
             items.push(item.into_item());
+        }
+
+        // Section 1b: Copy file path (only for file-backed panes).
+        if self.copy_file_path.is_some() {
+            if !items.is_empty() {
+                items.push(MenuItem::Separator);
+            }
+            items.push(
+                MenuItemFields::new(crate::t!("code-copy-file-path"))
+                    .with_on_select_action(V::Action::from(ContextMenuAction::CopyFilePath))
+                    .into_item(),
+            );
         }
 
         // Section 2: Split-pane actions
@@ -248,17 +275,17 @@ where
 
     #[cfg(test)]
     /// List out the context menu items by name.
-    pub fn item_names<'a>(&self, ctx: &'a impl warpui::ViewAsRef) -> Vec<&'a str> {
+    pub fn item_names(&self, ctx: &impl warpui::ViewAsRef) -> Vec<String> {
         self.menu
             .as_ref(ctx)
             .items()
             .iter()
             .map(|item| match item {
-                MenuItem::Item(item) => item.label(),
-                MenuItem::Separator => "----",
+                MenuItem::Item(item) => item.label().to_string(),
+                MenuItem::Separator => "----".to_string(),
                 MenuItem::ItemsRow { .. } => panic!("ItemsRow not supported"),
-                MenuItem::Submenu { fields, .. } => fields.label(),
-                MenuItem::Header { fields, .. } => fields.label(),
+                MenuItem::Submenu { fields, .. } => fields.label().to_string(),
+                MenuItem::Header { fields, .. } => fields.label().to_string(),
             })
             .collect()
     }
@@ -300,6 +327,11 @@ where
                 }
                 None => (),
             },
+            ContextMenuAction::CopyFilePath => {
+                if let Some(path) = self.copy_file_path.clone() {
+                    ctx.clipboard().write(ClipboardContent::plain_text(path));
+                }
+            }
             ContextMenuAction::EmitPaneEvent(event) => ctx.emit(V::Event::from(event.clone())),
         }
     }
@@ -350,5 +382,6 @@ pub enum ContextMenuAction {
     CopySelectedText,
     CutSelectedText,
     Paste,
+    CopyFilePath,
     EmitPaneEvent(PaneEvent),
 }

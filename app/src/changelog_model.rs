@@ -1,19 +1,23 @@
-use std::{collections::HashMap, fmt, sync::Arc};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::collections::HashMap;
+use std::fmt;
+use std::sync::Arc;
 
 use channel_versions::{Changelog, MarkdownSection};
 use itertools::Itertools;
-use markdown_parser::{parse_markdown, FormattedText};
-use warpui::{
-    assets::asset_cache::{AssetCache, AssetSource},
-    image_cache::ImageType,
-    Entity, ModelContext, SingletonEntity,
-};
+use markdown_parser::{FormattedText, parse_markdown};
+use warp_core::channel::{Channel, ChannelState};
+use warp_features::PREVIEW_FLAGS;
+use warpui::assets::asset_cache::{AssetCache, AssetSource};
+use warpui::image_cache::ImageType;
+use warpui::{Entity, ModelContext, SingletonEntity};
 
-use crate::{
-    autoupdate::{self},
-    channel::{Channel, ChannelState},
-    features::PREVIEW_FLAGS,
-};
+use crate::autoupdate::{self};
 
 pub struct ChangelogModel {
     pub changelog: ChangelogState,
@@ -176,12 +180,11 @@ impl ChangelogModel {
     fn parse_changelog_markdown(&mut self) {
         if let ChangelogState::Some(changelog) = &self.changelog {
             for markdown_section in &changelog.markdown_sections {
-                if !markdown_section.markdown.is_empty() {
-                    if let Ok(parsed_markdown) = parse_markdown(markdown_section.markdown.as_str())
-                    {
-                        self.parsed_changelog
-                            .insert(markdown_section.title.clone(), parsed_markdown);
-                    }
+                if !markdown_section.markdown.is_empty()
+                    && let Ok(parsed_markdown) = parse_markdown(markdown_section.markdown.as_str())
+                {
+                    self.parsed_changelog
+                        .insert(markdown_section.title.clone(), parsed_markdown);
                 }
             }
         }

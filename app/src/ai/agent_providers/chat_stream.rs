@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: made the Ollama URL normalizer reusable, added per-profile prompt overrides for titles, a request inspector hook, secret redaction of outbound requests, BYOP auto-compaction against the model's window, a byte budget for the tool results a request sends, and final context-window overflow errors; renamed the Warp and Zap names to ZapNG; kept the encrypted reasoning of OpenAI Responses across requests.
+
 //! BYOP 模式下 chat completion + tool calling 适配层(基于 genai 0.5.3)。
 //!
 //! 把 `RequestParams` 翻译为 genai `ChatRequest`,通过 `Client::exec_chat_stream`
@@ -42,12 +47,8 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use ai::agent::convert::ConvertToAPITypeError;
 use futures::StreamExt;
-use instant::Instant;
-use serde_json::{json, Value};
-use uuid::Uuid;
-use warp_multi_agent_api as api;
-
 use genai::adapter::AdapterKind;
 use genai::chat::{
     Binary, BinarySource, CacheControl, ChatMessage, ChatOptions, ChatRequest, ChatRole,
@@ -56,26 +57,10 @@ use genai::chat::{
 use genai::resolver::{AuthData, Endpoint, ServiceTargetResolver};
 use genai::{Client, ModelIden, ServiceTarget, WebConfig};
 use http_client::current_proxy_config;
-
-use crate::ai::agent::api::{RequestParams, ResponseStream};
-use crate::ai::agent::{AIAgentActionResult, AIAgentInput, RunningCommand, UserQueryMode};
-use crate::ai::api_error::AIApiError;
-use crate::ai::byop_compaction;
-use crate::ai::byop_readiness::{
-    classify_projection, AcceptedRepair, BlockedByopReadinessError, LiveToolCall,
-    LiveToolCallState, ProjectedToolCall, ProjectedToolResult, ProjectionItem, ReadinessCategory,
-    ReadinessContext, ReadinessDiagnosticCoalescer, ReadinessDiagnosticContext,
-    ReadinessDiagnosticLevel, ReadinessReport, ReadinessState, ReadinessTriggerLayer,
-    RedactedToolKind, RepairSource, RepairStateStatus, TerminalResultKind, ToolCallKey,
-    ToolCallRef, ToolResultSource,
-};
-use crate::ai::execution_profiles::prompt_overrides::{PromptChoice, PromptSlot};
-use crate::settings::AgentProviderApiType;
-use ai::agent::convert::ConvertToAPITypeError;
-
-use super::openai_compatible::OpenAiCompatibleError;
-use super::request_inspector::{self, CallKind, CallOrigin};
-use super::tools;
+use instant::Instant;
+use serde_json::{Value, json};
+use uuid::Uuid;
+use warp_multi_agent_api as api;
 
 // ---------------------------------------------------------------------------
 // System prompt
@@ -84,11 +69,27 @@ use super::tools;
 // 按 LLMId 模型族选 system/{anthropic,gpt,beast,gemini,kimi,codex,trinity,default}.j2,
 // 并把 warp 客户端已经收集好的 AIAgentContext(env / git / skills / project_rules / codebase / current_time)
 // 渲染进 system,让 BYOP 路径也能拥有跟 warp 自家路径相当的环境信息。
-
 use super::attachment_caps;
-use super::prompt_renderer;
-use super::user_context;
-use crate::ai::agent::AIAgentContext;
+use super::openai_compatible::OpenAiCompatibleError;
+use super::request_inspector::{self, CallKind, CallOrigin};
+use super::responses_reasoning::{self, ReasoningScope};
+use super::{prompt_renderer, tool_result_budget, tools, user_context};
+use crate::ai::agent::api::{RequestParams, ResponseStream};
+use crate::ai::agent::{
+    AIAgentActionResult, AIAgentContext, AIAgentInput, RunningCommand, UserQueryMode,
+};
+use crate::ai::api_error::AIApiError;
+use crate::ai::byop_compaction;
+use crate::ai::byop_readiness::{
+    AcceptedRepair, BlockedByopReadinessError, LiveToolCall, LiveToolCallState, ProjectedToolCall,
+    ProjectedToolResult, ProjectionItem, ReadinessCategory, ReadinessContext,
+    ReadinessDiagnosticCoalescer, ReadinessDiagnosticContext, ReadinessDiagnosticLevel,
+    ReadinessReport, ReadinessState, ReadinessTriggerLayer, RedactedToolKind, RepairSource,
+    RepairStateStatus, TerminalResultKind, ToolCallKey, ToolCallRef, ToolResultSource,
+    classify_projection,
+};
+use crate::ai::execution_profiles::prompt_overrides::{PromptChoice, PromptSlot};
+use crate::settings::AgentProviderApiType;
 
 /// 从 input 中抽出最近一条 `UserQuery.context`(等价 warp `convert_to.rs::convert_input` 取的那条)。
 fn latest_input_context(input: &[AIAgentInput]) -> &[AIAgentContext] {
@@ -150,7 +151,7 @@ fn render_lrc_request_context(params: &RequestParams) -> Option<String> {
         })
 }
 
-/// Zap:渲染 SSH 会话状态块,append 到 system prompt 末尾。
+/// ZapNG:渲染 SSH 会话状态块,append 到 system prompt 末尾。
 ///
 /// 触发条件:`SessionContext.is_legacy_ssh()` 为 true(用户在本地 PTY 手敲
 /// `ssh xx@xx` 进入远端,远端没装 warp shell hook)。这种会话:
@@ -161,7 +162,7 @@ fn render_lrc_request_context(params: &RequestParams) -> Option<String> {
 /// 不主动告知模型这一点,LLM 会按 system prompt 里的本地 OS 推断"目标在远端,
 /// 我得先 ssh 过去",于是输出 `ssh xx@xx uname -a` 这种二次嵌套命令。
 ///
-/// 注:warpified SSH(`SessionType::WarpifiedRemote`)不在这里处理 — 那条路径
+/// 注:warpified SSH(`SessionType::ZapNGifiedRemote`)不在这里处理 — 那条路径
 /// 远端 shell hook 已重新 bootstrap,host_info / shell 都是远端真值,prompt 本身就对。
 fn render_ssh_session_block(
     session_context: &crate::ai::blocklist::SessionContext,
@@ -275,6 +276,10 @@ struct AssistantBuffer {
     /// thinking-mode adapter 强制回传 reasoning_content(非空占位)。由
     /// `super::reasoning::model_requires_reasoning_echo` 决定。
     force_echo_reasoning: bool,
+    /// Encrypted reasoning items of the OpenAI Responses API that came with this turn, as
+    /// thought signatures; flushed in front of the turn's first assistant message, where the
+    /// response had them (see `responses_reasoning`).
+    reasoning_items: Vec<String>,
 }
 
 impl AssistantBuffer {
@@ -299,6 +304,7 @@ impl AssistantBuffer {
         messages: &mut Vec<ChatMessage>,
     ) -> Option<OutboundAssistantToolGroup> {
         let reasoning = self.reasoning.take();
+        let mut reasoning_items = std::mem::take(&mut self.reasoning_items);
         let has_tool_calls = !self.tool_calls.is_empty();
         // 决定本次 flush 要挂到 assistant message 上的 reasoning 字符串。
         //
@@ -332,6 +338,8 @@ impl AssistantBuffer {
             } else if let Some(r) = echo_reasoning.clone() {
                 msg = msg.with_reasoning_content(Some(r));
             }
+            msg.content
+                .extend_front(reasoning_items.drain(..).map(ContentPart::ThoughtSignature));
             messages.push(msg);
         }
         if has_tool_calls {
@@ -341,6 +349,8 @@ impl AssistantBuffer {
             if let Some(r) = echo_reasoning {
                 msg = msg.with_reasoning_content(Some(r));
             }
+            msg.content
+                .extend_front(reasoning_items.drain(..).map(ContentPart::ThoughtSignature));
             let message_index = messages.len();
             messages.push(msg);
             Some(OutboundAssistantToolGroup {
@@ -365,10 +375,10 @@ fn flush_assistant_buffer(
     messages: &mut Vec<ChatMessage>,
     outbound_tool_groups: &mut Vec<OutboundAssistantToolGroup>,
 ) {
-    if let Some(group) = buf.flush_into_with_group(messages) {
-        if !group.tool_call_keys.is_empty() {
-            outbound_tool_groups.push(group);
-        }
+    if let Some(group) = buf.flush_into_with_group(messages)
+        && !group.tool_call_keys.is_empty()
+    {
+        outbound_tool_groups.push(group);
     }
 }
 
@@ -396,7 +406,7 @@ fn build_user_message_with_binaries(
     let mut error_replacements: Vec<(String, String)> = Vec::new();
     for bin in binaries {
         if !caps.supports_mime(&bin.content_type) {
-            // Zap 对齐 opencode `unsupportedParts`(packages/opencode/src/provider/transform.ts:305-341):
+            // ZapNG 对齐 opencode `unsupportedParts`(packages/opencode/src/provider/transform.ts:305-341):
             // 模型不支持的 mime 不静默 drop,改成插入一条 ERROR 文本 part,让 LLM 自己告诉用户。
             // 文案严格照抄 opencode 的 `ERROR: Cannot read {name} (this model does not support
             // {modality} input). Inform the user.`,modality 由 mime 前缀映射,name 优先用文件名。
@@ -501,12 +511,11 @@ fn collect_linearized_task_messages(tasks: &[api::Task]) -> Vec<&api::Message> {
         out: &mut Vec<&'a api::Message>,
         seen_user_queries: &mut HashSet<(&'a str, &'a str)>,
     ) {
-        if let Some(api::message::Message::UserQuery(u)) = &msg.message {
-            if !msg.request_id.is_empty()
-                && !seen_user_queries.insert((msg.request_id.as_str(), u.query.as_str()))
-            {
-                return;
-            }
+        if let Some(api::message::Message::UserQuery(u)) = &msg.message
+            && !msg.request_id.is_empty()
+            && !seen_user_queries.insert((msg.request_id.as_str(), u.query.as_str()))
+        {
+            return;
         }
         out.push(msg);
     }
@@ -521,15 +530,35 @@ fn collect_linearized_task_messages(tasks: &[api::Task]) -> Vec<&api::Message> {
         if !visited_tasks.insert(task.id.as_str()) {
             return;
         }
+        // 遇到 Subagent ToolCall 不立刻下钻:紧跟其后、回应本 task 更早工具调用的
+        // ToolCallResult 先输出,再进 subtask。BYOP 静默 LRC subtask 的虚拟调用挂在
+        // run_command 调用之后、它的 snapshot 结果写进 root 之前;若先下钻,subtask 的
+        // 后续消息会插在 run_command 调用和结果之间,readiness 会把请求拦下。
+        let mut pending_subtasks: Vec<&'a api::Task> = Vec::new();
+        let mut subagent_call_ids: HashSet<&'a str> = HashSet::new();
         for msg in &task.messages {
-            push_msg(msg, out, seen_user_queries);
-            if let Some(api::message::Message::ToolCall(tc)) = &msg.message {
-                if let Some(api::message::tool_call::Tool::Subagent(sub)) = &tc.tool {
-                    if let Some(subtask) = by_id.get(sub.task_id.as_str()) {
-                        dfs(subtask, by_id, visited_tasks, out, seen_user_queries);
-                    }
+            let answers_earlier_call = matches!(
+                &msg.message,
+                Some(api::message::Message::ToolCallResult(result))
+                    if !subagent_call_ids.contains(result.tool_call_id.as_str())
+            );
+            if !answers_earlier_call {
+                for subtask in pending_subtasks.drain(..) {
+                    dfs(subtask, by_id, visited_tasks, out, seen_user_queries);
                 }
             }
+            push_msg(msg, out, seen_user_queries);
+            if let Some(api::message::Message::ToolCall(tc)) = &msg.message
+                && let Some(api::message::tool_call::Tool::Subagent(sub)) = &tc.tool
+            {
+                subagent_call_ids.insert(tc.tool_call_id.as_str());
+                if let Some(subtask) = by_id.get(sub.task_id.as_str()) {
+                    pending_subtasks.push(*subtask);
+                }
+            }
+        }
+        for subtask in pending_subtasks {
+            dfs(subtask, by_id, visited_tasks, out, seen_user_queries);
         }
     }
 
@@ -745,10 +774,10 @@ fn build_serializer_readiness_projection(
     let mut builder = SerializerProjectionBuilder::new();
 
     for (idx, msg) in all_msgs.iter().enumerate() {
-        if let Some(head_end) = summarize_head_end {
-            if idx >= head_end {
-                continue;
-            }
+        if let Some(head_end) = summarize_head_end
+            && idx >= head_end
+        {
+            continue;
         }
 
         if hidden_msg_ids.contains(&msg.id) {
@@ -805,6 +834,8 @@ fn build_serializer_readiness_projection(
             | api::message::Message::MessagesReceivedFromAgents(_)
             | api::message::Message::ModelUsed(_)
             | api::message::Message::EventsFromAgents(_)
+            | api::message::Message::OrchestrationConfigSnapshot(_)
+            | api::message::Message::RequestMetadata(_)
             | api::message::Message::PassiveSuggestionResult(_) => {}
         }
     }
@@ -839,7 +870,6 @@ fn build_serializer_readiness_projection(
             | AIAgentInput::CreateNewProject { .. }
             | AIAgentInput::CloneRepository { .. }
             | AIAgentInput::CodeReview { .. }
-            | AIAgentInput::FetchReviewComments { .. }
             | AIAgentInput::StartFromAmbientRunPrompt { .. }
             | AIAgentInput::MessagesReceivedFromAgents { .. }
             | AIAgentInput::EventsFromAgents { .. }
@@ -969,6 +999,8 @@ fn build_controller_readiness_projection(
             | api::message::Message::MessagesReceivedFromAgents(_)
             | api::message::Message::ModelUsed(_)
             | api::message::Message::EventsFromAgents(_)
+            | api::message::Message::OrchestrationConfigSnapshot(_)
+            | api::message::Message::RequestMetadata(_)
             | api::message::Message::PassiveSuggestionResult(_) => {}
         }
     }
@@ -1008,7 +1040,6 @@ fn build_controller_readiness_projection(
             | AIAgentInput::CreateNewProject { .. }
             | AIAgentInput::CloneRepository { .. }
             | AIAgentInput::CodeReview { .. }
-            | AIAgentInput::FetchReviewComments { .. }
             | AIAgentInput::StartFromAmbientRunPrompt { .. }
             | AIAgentInput::MessagesReceivedFromAgents { .. }
             | AIAgentInput::EventsFromAgents { .. }
@@ -1178,12 +1209,135 @@ fn build_outbound_chat_request(
     force_echo_reasoning: bool,
     api_type: AgentProviderApiType,
     attachment_caps: attachment_caps::AttachmentCaps,
+    reasoning_scope: Option<&ReasoningScope>,
 ) -> Result<ChatRequest, ConvertToAPITypeError> {
-    let mut chat_req = build_chat_request(params, force_echo_reasoning, api_type, attachment_caps)?;
+    let mut chat_req = build_chat_request(
+        params,
+        force_echo_reasoning,
+        api_type,
+        attachment_caps,
+        reasoning_scope,
+    )?;
     if params.should_redact_secrets {
         super::secret_redaction::redact_chat_request(&mut chat_req);
     }
     Ok(chat_req)
+}
+
+/// Where a summary request cuts the history `all_msgs` (in the order `build_chat_request` sends
+/// it): the messages before the returned index are summarized, the rest is kept as it is. Sized
+/// with the request's own compaction settings and model limit, so that the commit of the summary
+/// ([`summary_source`]) hides exactly what was summarized.
+fn summarization_head_end(params: &RequestParams, all_msgs: &[&api::Message]) -> usize {
+    let state = params.compaction_state.clone().unwrap_or_default();
+    let tool_names =
+        byop_compaction::message_view::build_tool_name_lookup(all_msgs.iter().copied());
+    let views = byop_compaction::message_view::project(all_msgs, &state, &tool_names);
+    let cfg = params.compaction_config.clone().unwrap_or_default();
+    let model_limit = params
+        .compaction_limit
+        .unwrap_or(byop_compaction::overflow::ModelLimit::FALLBACK);
+    let result = byop_compaction::algorithm::select(&views, &cfg, model_limit, |slice| {
+        slice
+            .iter()
+            .map(byop_compaction::algorithm::MessageRef::estimate_size)
+            .sum()
+    });
+    result.head_end.min(all_msgs.len())
+}
+
+/// What a summary request built from `params` summarizes, for the commit of its summary: the
+/// messages before its cut, in the order they were sent, and every message of its history.
+pub(crate) fn summary_source(params: &RequestParams) -> byop_compaction::commit::SummarySource {
+    let all_msgs = collect_linearized_task_messages(&params.tasks);
+    let head_end = summarization_head_end(params, &all_msgs);
+    byop_compaction::commit::SummarySource {
+        head_message_ids: all_msgs[..head_end].iter().map(|m| m.id.clone()).collect(),
+        history_message_ids: params
+            .tasks
+            .iter()
+            .flat_map(|task| task.messages.iter())
+            .map(|m| m.id.clone())
+            .collect(),
+        completed_compactions: params
+            .compaction_state
+            .as_ref()
+            .map_or(0, |state| state.completed().len()),
+    }
+}
+
+/// Whether a summary request built from `params` would summarize anything not already covered
+/// by an earlier summary.
+pub(crate) fn has_summarizable_history(params: &RequestParams) -> bool {
+    let hidden = params
+        .compaction_state
+        .as_ref()
+        .map(|state| state.hidden_message_ids())
+        .unwrap_or_default();
+    summary_source(params)
+        .head_message_ids
+        .iter()
+        .any(|id| !hidden.contains(id))
+}
+
+/// Bytes of request taken for one token when sizing a request before it is sent. Text runs from
+/// about 4 bytes a token (English prose) to under 2 (code, JSON, CJK); 2 errs on the large side,
+/// so that a gateway that reports no usage is compacted before it overflows, not after.
+const ESTIMATE_BYTES_PER_TOKEN: usize = 2;
+/// What an image or other binary attachment is taken to cost, in bytes of estimate.
+const ESTIMATE_BINARY_PART_BYTES: usize = 3_000;
+
+/// A rough token count of `req` as it will be sent: its system prompt, every message's text,
+/// reasoning, tool calls and tool results, and the tool definitions.
+pub(crate) fn estimate_chat_request_tokens(req: &ChatRequest) -> usize {
+    let mut bytes = req.system.as_ref().map_or(0, String::len);
+    for msg in &req.messages {
+        for part in msg.content.parts() {
+            bytes += match part {
+                ContentPart::Text(text) | ContentPart::ReasoningContent(text) => text.len(),
+                ContentPart::ToolCall(call) => {
+                    call.fn_name.len() + call.fn_arguments.to_string().len()
+                }
+                ContentPart::ToolResponse(response) => response.content.len(),
+                ContentPart::Binary(_) => ESTIMATE_BINARY_PART_BYTES,
+                ContentPart::ThoughtSignature(_) | ContentPart::Custom(_) => 0,
+            };
+        }
+    }
+    if let Some(tools) = req.tools.as_ref() {
+        bytes += serde_json::to_string(tools).map_or(0, |json| json.len());
+    }
+    bytes.div_ceil(ESTIMATE_BYTES_PER_TOKEN)
+}
+
+/// A rough token count of the request `generate_byop_output` would send for `params` (see
+/// [`estimate_chat_request_tokens`]), or `None` when it can't be built.
+pub(crate) fn estimate_request_tokens(
+    params: &RequestParams,
+    api_type: AgentProviderApiType,
+    model_id: &str,
+    base_url: &str,
+    attachment_caps: attachment_caps::AttachmentCaps,
+) -> Option<usize> {
+    let force_echo_reasoning = super::reasoning::model_requires_reasoning_echo(api_type, model_id);
+    let shaping_api_type =
+        if effective_adapter_kind_for(api_type, model_id, base_url) == AdapterKind::Anthropic {
+            AgentProviderApiType::Anthropic
+        } else {
+            api_type
+        };
+    let reasoning_scope = (effective_adapter_kind_for(api_type, model_id, base_url)
+        == AdapterKind::OpenAIResp)
+        .then(|| ReasoningScope::new(&normalize_endpoint_url(api_type, base_url), model_id));
+    let chat_req = build_chat_request(
+        params,
+        force_echo_reasoning,
+        shaping_api_type,
+        attachment_caps,
+        reasoning_scope.as_ref(),
+    )
+    .ok()?;
+    Some(estimate_chat_request_tokens(&chat_req))
 }
 
 /// 把 RequestParams 翻译为 genai `ChatRequest`(含 system + messages + tools)。
@@ -1191,11 +1345,15 @@ fn build_outbound_chat_request(
 /// `force_echo_reasoning`:由 `super::reasoning::model_requires_reasoning_echo`
 /// 决定。true 时所有 assistant message 强制挂 reasoning_content(空串占位),
 /// 修复 DeepSeek-v4-flash / Kimi 等收紧校验的 thinking-mode endpoint。
+///
+/// `reasoning_scope`: set when the request goes out through the OpenAI Responses adapter; the
+/// encrypted reasoning items kept in the history for that endpoint and model are sent back.
 fn build_chat_request(
     params: &RequestParams,
     force_echo_reasoning: bool,
     api_type: AgentProviderApiType,
     attachment_caps: attachment_caps::AttachmentCaps,
+    reasoning_scope: Option<&ReasoningScope>,
 ) -> Result<ChatRequest, ConvertToAPITypeError> {
     let agent_ctx = latest_input_context(&params.input);
     let plan_mode = is_plan_mode_turn(&params.input);
@@ -1209,7 +1367,7 @@ fn build_chat_request(
         &params.user_rules,
         params.prompt_overrides.get(PromptSlot::Agent),
     );
-    // Zap:legacy SSH 会话画像补丁。`render_system` 走 AIAgentContext,
+    // ZapNG:legacy SSH 会话画像补丁。`render_system` 走 AIAgentContext,
     // 拿到的 OS/shell 是本地客户端;legacy SSH 下 PTY 实际在远端,
     // 追加一段 SSH 状态块矫正 LLM 推断。
     if let Some(ssh_block) = render_ssh_session_block(&params.session_context) {
@@ -1230,7 +1388,7 @@ fn build_chat_request(
     // 末尾、或 LRC subagent 副本导致重复)。详见该函数文档。
     let all_msgs: Vec<&api::Message> = collect_linearized_task_messages(&params.tasks);
 
-    // Zap BYOP 本地会话压缩:把 conversation.compaction_state 应用到 message 序列。
+    // ZapNG BYOP 本地会话压缩:把 conversation.compaction_state 应用到 message 序列。
     //   1. 过滤已被某次压缩覆盖的 (user, assistant) 对(`hidden_message_ids`)
     //   2. 在被隐去区间的位置插入一对合成的 (user "已压缩,以下为摘要" + assistant 摘要文本) message —
     //      这一步通过 `summary_inserts` 索引在主 loop 里就近 emit
@@ -1238,7 +1396,7 @@ fn build_chat_request(
     //
     // 当前 input 是 `AIAgentInput::SummarizeConversation` 时:进一步用 select 算法把 messages
     // 切到 head(去掉 tail),最后 input loop 末尾会追加 `build_prompt(...)` 作为 user message
-    // (走完整的 SUMMARY_TEMPLATE),让上游 LLM 输出结构化摘要。
+    // (走完整的 dsh compaction instruction),让上游 LLM 输出结构化摘要。
     let is_summarization_request = params
         .input
         .iter()
@@ -1279,13 +1437,12 @@ fn build_chat_request(
             // 通过遍历 all_msgs 并查 marker 实现
             let mut out = std::collections::HashSet::new();
             for msg in &all_msgs {
-                if let Some(api::message::Message::ToolCallResult(_)) = &msg.message {
-                    if s.marker(&msg.id)
+                if let Some(api::message::Message::ToolCallResult(_)) = &msg.message
+                    && s.marker(&msg.id)
                         .and_then(|m| m.tool_output_compacted_at)
                         .is_some()
-                    {
-                        out.insert(msg.id.clone());
-                    }
+                {
+                    out.insert(msg.id.clone());
                 }
             }
             out
@@ -1294,22 +1451,7 @@ fn build_chat_request(
 
     // 摘要请求路径:用 byop_compaction::algorithm::select 切 head;tail 不送上游
     let summarize_head_end: Option<usize> = if is_summarization_request {
-        // 临时投影成 WarpMessageView 算 select
-        let state_for_select = params.compaction_state.clone().unwrap_or_default();
-        let tool_names =
-            byop_compaction::message_view::build_tool_name_lookup(all_msgs.iter().copied());
-        let views =
-            byop_compaction::message_view::project(&all_msgs, &state_for_select, &tool_names);
-        let cfg = byop_compaction::CompactionConfig::default();
-        let model_limit = byop_compaction::overflow::ModelLimit::FALLBACK;
-        let result = byop_compaction::algorithm::select(&views, &cfg, model_limit, |slice| {
-            slice
-                .iter()
-                .map(byop_compaction::algorithm::MessageRef::estimate_size)
-                .sum()
-        });
-        // head_end 是 views 里"head 区间"上界,与 all_msgs 同序
-        Some(result.head_end)
+        Some(summarization_head_end(params, &all_msgs))
     } else {
         None
     };
@@ -1324,12 +1466,12 @@ fn build_chat_request(
     )?;
 
     let mut buf = AssistantBuffer::new(force_echo_reasoning);
-    // Zap:历史里被 skip 掉的 subagent ToolCall 对应的 call_id —— 它们的
+    // ZapNG:历史里被 skip 掉的 subagent ToolCall 对应的 call_id —— 它们的
     // ToolCallResult 也必须 skip,否则会成为孤儿 tool_response,Anthropic 直接 400
     // `unexpected tool_use_id ... no corresponding tool_use block`。
     let mut skipped_subagent_call_ids: std::collections::HashSet<String> =
         std::collections::HashSet::new();
-    // Zap:仅在"同一 task_id 下真的落地过结构化 ToolCall"时才允许剥离 AgentOutput
+    // ZapNG:仅在"同一 task_id 下真的落地过结构化 ToolCall"时才允许剥离 AgentOutput
     // 里的疑似 tool JSON——避免用全历史范围的证据误伤跨轮(不同 task_id)的纯文本回答。
     let tasks_with_tool_call: std::collections::HashSet<&str> = all_msgs
         .iter()
@@ -1337,20 +1479,42 @@ fn build_chat_request(
         .map(|msg| msg.task_id.as_str())
         .collect();
 
-    for (idx, msg) in all_msgs.iter().enumerate() {
-        // 摘要请求:tail 区间不送上游(只送 head + 末尾追加 SUMMARY_TEMPLATE)
-        if let Some(head_end) = summarize_head_end {
-            if idx >= head_end {
-                continue;
+    // ZapNG BYOP prompt-cache 设计:运行期上下文(工作目录、日期、shell、git、skills、rules、
+    // plan mode、可见 tools)不进 system prompt,而是作为 user-role snapshot 追加在历史之后。
+    // 只有事实变化时才记录新 snapshot;未变化时后续请求仍复用完全相同的字节前缀。
+    let mut runtime_context_start: Vec<String> = Vec::new();
+    let mut runtime_context_after: HashMap<String, Vec<String>> = HashMap::new();
+    if let Some(state) = params.compaction_state.as_ref() {
+        for snapshot in state.runtime_context() {
+            match &snapshot.after_message_id {
+                Some(id) => runtime_context_after
+                    .entry(id.clone())
+                    .or_default()
+                    .push(snapshot.text.clone()),
+                None => runtime_context_start.push(snapshot.text.clone()),
             }
+        }
+    }
+    for text in runtime_context_start {
+        messages.push(ChatMessage::user(text));
+    }
+
+    for (idx, msg) in all_msgs.iter().enumerate() {
+        // 摘要请求:tail 区间不送上游(只送 head + 末尾追加 dsh compaction instruction)
+        if let Some(head_end) = summarize_head_end
+            && idx >= head_end
+        {
+            continue;
         }
         if hidden_msg_ids.contains(&msg.id) {
             if let Some(summary_text) = summary_inserts.get(&msg.id) {
                 flush_assistant_buffer(&mut buf, &mut messages, &mut outbound_tool_groups);
+                // dsh frames a checkpoint as one user-role replacement: the preamble, then the
+                // summary inside <compacted-summary> tags. The checkpoint takes the place of
+                // the first shadowed message, so the prefix ends exactly there.
                 messages.push(ChatMessage::user(
-                    "Conversation history was compacted. Below is the structured summary of all prior turns.".to_string(),
+                    byop_compaction::prompt::frame_checkpoint(summary_text),
                 ));
-                messages.push(ChatMessage::assistant(summary_text.clone()));
             }
             continue;
         }
@@ -1360,7 +1524,7 @@ fn build_chat_request(
         match inner {
             api::message::Message::UserQuery(u) => {
                 flush_assistant_buffer(&mut buf, &mut messages, &mut outbound_tool_groups);
-                // Zap:历史轮多模态保活。warp 自家路径靠云端 server 重注入 InputContext,
+                // ZapNG:历史轮多模态保活。warp 自家路径靠云端 server 重注入 InputContext,
                 // BYOP 直连没有那层,所以 `make_user_query_message` 持久化时把所有 binary
                 // (image / pdf / audio)塞进了 `UserQuery.context.images`,这里反向恢复成
                 // UserBinary 走 `build_user_message_with_binaries`,使后续轮模型仍能看到先前
@@ -1424,6 +1588,13 @@ fn build_chat_request(
                         None => buf.reasoning = Some(next),
                     }
                 }
+                // The encrypted reasoning items of a Responses turn ride on a reasoning message
+                // without text, added after the turn's output and before anything that flushes
+                // it, so they belong to the buffer as it stands.
+                if let Some(scope) = reasoning_scope {
+                    buf.reasoning_items
+                        .extend(responses_reasoning::decode(&msg.server_message_data, scope));
+                }
             }
             api::message::Message::AgentOutput(a) => {
                 // Ollama 本地模型常把 tool JSON 当 AgentOutput 文本落地;同一轮后面还有
@@ -1448,7 +1619,7 @@ fn build_chat_request(
                 buf.text = Some(a.text.clone());
             }
             api::message::Message::ToolCall(tc) => {
-                // Zap BYOP:**虚拟 subagent tool_call 不发给上游模型**。
+                // ZapNG BYOP:**虚拟 subagent tool_call 不发给上游模型**。
                 // LRC tag-in 场景下,我们在 chat_stream 流头合成 `Tool::Subagent { metadata: Cli }`
                 // 写入 root.task.messages,只用于触发 conversation 创建 cli subtask + spawn 浮窗,
                 // 它不是模型实际产出的工具调用,模型看到会 confused(多余 tool call + 没法回应)。
@@ -1489,23 +1660,29 @@ fn build_chat_request(
             }
             api::message::Message::ToolCallResult(tcr) => {
                 flush_assistant_buffer(&mut buf, &mut messages, &mut outbound_tool_groups);
-                // Zap:对应 ToolCall 已被 skip(subagent 虚拟 call)→ result 也 skip,
+                // ZapNG:对应 ToolCall 已被 skip(subagent 虚拟 call)→ result 也 skip,
                 // 否则留下孤儿 tool_response 导致上游 400。
                 if skipped_subagent_call_ids.contains(&tcr.tool_call_id) {
                     continue;
                 }
                 // BYOP 持久化的 ToolCallResult 走 server_message_data(content 已是 JSON 字符串);
                 // server 端 emit 走 result oneof 结构化 variant — 兼容两路。
-                let content = if compacted_tool_msg_ids.contains(&msg.id) {
-                    // 压缩投影:被 prune 的 tool output 替换为占位符,不送实际内容上游
-                    r#"{"status":"compacted","note":"tool output was pruned by local compaction"}"#
-                        .to_string()
-                } else if tcr.result.is_some() {
+                let content = if tcr.result.is_some() {
                     tools::serialize_result(tcr)
                 } else if !msg.server_message_data.is_empty() {
                     msg.server_message_data.clone()
                 } else {
                     r#"{"status":"empty"}"#.to_owned()
+                };
+                // Capped on its own, exactly as it went out the first time (the ActionResult
+                // input below), so the cached prefix holds.
+                let content = tool_result_budget::cap(content);
+                // dsh-compaction-tool-result-pruner: a trigger-qualified compaction trimmed this
+                // result to its head, a marker, and its tail. The stored history keeps it whole.
+                let content = if compacted_tool_msg_ids.contains(&msg.id) {
+                    byop_compaction::algorithm::trim_text(&content)
+                } else {
+                    content
                 };
                 messages.push(ChatMessage::from(ToolResponse::new(
                     tcr.tool_call_id.clone(),
@@ -1514,6 +1691,12 @@ fn build_chat_request(
             }
             _ => {
                 // 其他 message 类型(SystemQuery/UpdateTodos/...)BYOP 暂不送上游。
+            }
+        }
+        if let Some(texts) = runtime_context_after.get(msg.id.as_str()) {
+            flush_assistant_buffer(&mut buf, &mut messages, &mut outbound_tool_groups);
+            for text in texts {
+                messages.push(ChatMessage::user(text.clone()));
             }
         }
     }
@@ -1535,7 +1718,7 @@ fn build_chat_request(
                 // 环境型 context(env / git / skills / ...)由 prompt_renderer 渲染进 system,
                 // 与本路径不重叠。
                 //
-                // Zap：LRC tag-in 场景下，`running_command: Some(...)` 含完整 PTY 上下文
+                // ZapNG：LRC tag-in 场景下，`running_command: Some(...)` 含完整 PTY 上下文
                 // （alt-screen grid_contents + command + is_alt_screen_active 标志），用
                 // `render_running_command_context` 渲成 `<attached_running_command>` XML 块。
                 // 模型据此决定调 write_to_long_running_shell_command。
@@ -1610,6 +1793,7 @@ fn build_chat_request(
                 let content = tools::serialize_action_result(result).unwrap_or_else(|| {
                     serde_json::json!({ "result": result.result.to_string() }).to_string()
                 });
+                let content = tool_result_budget::cap(content);
                 messages.push(ChatMessage::from(ToolResponse::new(tool_call_id, content)));
             }
             AIAgentInput::InvokeSkill {
@@ -1646,29 +1830,18 @@ fn build_chat_request(
             }
             AIAgentInput::SummarizeConversation {
                 prompt,
+                // The context reaches the request through `latest_input_context`.
+                context: _,
                 overflow: _,
             } => {
-                // Zap BYOP 本地会话压缩入口 — 1:1 对齐 opencode `compaction.ts processCompaction`。
+                // ZapNG BYOP 本地会话压缩入口 — follows dsh-compaction-basic: the request
+                // replays the conversation's own system prompt, tools and shadowed history,
+                // then appends this instruction as the final user message.
                 //
                 // 此前 messages loop 已根据 `summarize_head_end` 把序列切到 head(去掉 tail);
-                // 这里追加最后一条 user message:`build_prompt(previous_summary, plugin_context)`,
-                // 它包含 SUMMARY_TEMPLATE(9 段 Markdown 模板)+ 增量摘要锚点。
-                //
-                // 模型会 emit 一段结构化 Markdown 摘要文本,controller 接到 stream 完成
-                // 后把它写回 conversation.compaction_state(参见 Phase 6 controller 改动)。
-                let prev_summary = params
-                    .compaction_state
-                    .as_ref()
-                    .and_then(|s| s.previous_summary())
-                    .map(str::to_string);
-                let mut anchor_context: Vec<String> = Vec::new();
-                if let Some(custom) = prompt.as_ref().filter(|p| !p.is_empty()) {
-                    // /compact <自定义指令> 走这里 — 把用户指令拼到 plugin_context 段
-                    anchor_context
-                        .push(format!("Additional instructions from the user:\n{custom}"));
-                }
-                let nextp =
-                    byop_compaction::prompt::build_prompt(prev_summary.as_deref(), &anchor_context);
+                // 这里追加最后一条 user message:dsh 的固定压缩指令。
+                // `/compact <自定义指令>` 只追加在固定指令之后,不改变模板。
+                let nextp = byop_compaction::prompt::build_prompt(prompt.as_deref());
                 messages.push(ChatMessage::user(nextp));
             }
             AIAgentInput::AutoCodeDiffQuery { .. }
@@ -1693,8 +1866,15 @@ fn build_chat_request(
     // 而 warp 的 `AIAgentInput::ResumeConversation`(handoff/auto-resume after error 等)
     // 不附加新 user 消息,会让序列末尾停在历史 assistant 上。
     // 这里统一兜底:末尾若是 assistant,追加一条隐式 user 消息让上游继续。
+    //
+    // Tool output is not cut here: dsh trims an oversized result only once a compaction
+    // trigger qualifies (see `byop_compaction::commit::prune_now`), never before every
+    // request, because a rewrite of earlier history would end the reusable prefix there.
     ensure_ends_with_user(&mut messages);
 
+    // A summary request replays the conversation's own system prompt and tool definitions
+    // byte-for-byte, followed by the shadowed history and the instruction, so the provider's
+    // warm prefix is reused up to the instruction.
     let mut tools_array = build_tools_array(params);
 
     // Anthropic 路径:给 tools 数组**最后一个 tool**打 1h cache_control breakpoint,
@@ -1710,10 +1890,10 @@ fn build_chat_request(
     // 极高,1h 写入 2× base 摊到多次复用,等效近 0 — 同时挡住外部反代在 system
     // 上注入 5m 引发的 1h-after-5m 排序错误(让 tools 1h 这一个 breakpoint 接管
     // 整个 tools+system 静态前缀)。
-    if matches!(api_type, AgentProviderApiType::Anthropic) {
-        if let Some(last_tool) = tools_array.last_mut() {
-            last_tool.cache_control = Some(CacheControl::Ephemeral1h);
-        }
+    if matches!(api_type, AgentProviderApiType::Anthropic)
+        && let Some(last_tool) = tools_array.last_mut()
+    {
+        last_tool.cache_control = Some(CacheControl::Ephemeral1h);
     }
 
     // 出站消息文本透传给 `serde_json` 处理 JSON escape,不再做激进的字符级
@@ -1795,6 +1975,10 @@ fn should_replace_tool_response(existing: &ToolResponse, candidate: &ToolRespons
     is_placeholder_tool_response_content(&existing.content)
         || !is_placeholder_tool_response_content(&candidate.content)
 }
+
+/// How much of a tool call's arguments is logged when they can't be parsed: enough to see their
+/// shape, without writing a whole file edit to the log.
+const FAILED_ARGS_LOG_CHARS: usize = 500;
 
 fn snippet_for_log(s: &str, max_chars: usize) -> String {
     use std::fmt::Write as _;
@@ -2273,17 +2457,15 @@ fn repair_tool_call_pairs_for_accepted_history_gaps(
         for key in &group.tool_call_keys {
             let cid = &key.tool_call_id;
             let mut response = responses_by_call_id.remove(cid);
-            if call_id_counts.get(cid) == Some(&1) {
-                if let Some(late_response) = late_responses_by_unique_call_id.remove(cid) {
-                    response = match response {
+            if call_id_counts.get(cid) == Some(&1)
+                && let Some(late_response) = late_responses_by_unique_call_id.remove(cid)
+            {
+                response = match response {
+                    Some(existing) if !should_replace_tool_response(&existing, &late_response) => {
                         Some(existing)
-                            if !should_replace_tool_response(&existing, &late_response) =>
-                        {
-                            Some(existing)
-                        }
-                        _ => Some(late_response),
-                    };
-                }
+                    }
+                    _ => Some(late_response),
+                };
             }
 
             match response {
@@ -2368,17 +2550,17 @@ fn repair_placeholder_content(source: RepairSource) -> String {
 /// 空 messages 不触发,避免给空对话凭空塞内容。
 fn ensure_ends_with_user(messages: &mut Vec<ChatMessage>) {
     use genai::chat::ChatRole;
-    if let Some(last) = messages.last() {
-        if last.role == ChatRole::Assistant {
-            messages.push(ChatMessage::user("Continue."));
-        }
+    if let Some(last) = messages.last()
+        && last.role == ChatRole::Assistant
+    {
+        messages.push(ChatMessage::user("Continue."));
     }
 }
 
 /// 反向: 把内部 `tool_call::Tool` variant 序列化成 (function name, arguments JSON Value)
 /// 用于多轮历史回放。这里的 (name, args) 必须与 `tools::REGISTRY` 中各 tool 的 `name`
 /// 与 `from_args` 期望的 schema 严格对齐。
-fn serialize_outgoing_tool_call(
+pub(crate) fn serialize_outgoing_tool_call(
     tc: &api::message::ToolCall,
     mcp_ctx: Option<&crate::ai::agent::MCPContext>,
     server_message_data: &str,
@@ -2389,17 +2571,16 @@ fn serialize_outgoing_tool_call(
     // tool oneof = None,原始 `<fn_name>\n<args_str>` 编码在 server_message_data。
     // 必须在主 match 之前优先识别,否则会落到下面 None=>"warp_internal_empty",
     // 上游模型看到一个不存在的工具名会更困惑、也不知道是哪个 call 失败了。
-    if tc.tool.is_none() {
-        if let Some((fn_name, raw_args)) = server_message_data.split_once('\n') {
-            if !fn_name.is_empty() {
-                // When raw_args is invalid JSON (e.g. model emitted \e or \` escape),
-                // fall back to an empty object so the provider receives valid JSON
-                // rather than a JSON string wrapping the invalid content (which causes
-                // "Invalid \escape" 400 on the next turn).
-                let args_value = serde_json::from_str(raw_args).unwrap_or_else(|_| json!({}));
-                return (fn_name.to_owned(), args_value);
-            }
-        }
+    if tc.tool.is_none()
+        && let Some((fn_name, raw_args)) = server_message_data.split_once('\n')
+        && !fn_name.is_empty()
+    {
+        // When raw_args is invalid JSON (e.g. model emitted \e or \` escape),
+        // fall back to an empty object so the provider receives valid JSON
+        // rather than a JSON string wrapping the invalid content (which causes
+        // "Invalid \escape" 400 on the next turn).
+        let args_value = serde_json::from_str(raw_args).unwrap_or_else(|_| json!({}));
+        return (fn_name.to_owned(), args_value);
     }
 
     // 大多数旧实现返回 (String, String);这里改成 (String, Value),把字符串再 parse 一次。
@@ -2663,7 +2844,7 @@ fn is_plan_mode_turn(input: &[AIAgentInput]) -> bool {
 /// 工具不在 tool list 里就调用不到(provider 协议层会直接拒绝 unknown function)。
 ///
 /// **没被 BLOCK 的写类工具**:`create_documents` / `edit_documents`。它们只动
-/// Zap Drive 本地文档存储(AIDocumentModel),不碰文件系统、不跑命令,语义上
+/// ZapNG Drive 本地文档存储(AIDocumentModel),不碰文件系统、不跑命令,语义上
 /// 恰好是 Plan Mode 的产出归档动作 —— 模型把最终 plan 沉淀为 Drive 文档,
 /// 用户后续可在 Drive UI 中查看 / 编辑 / 拖入自建的 PLAN 文件夹复用。
 ///
@@ -2713,11 +2894,24 @@ pub fn available_tool_names(params: &RequestParams) -> Vec<String> {
             names.push(name);
         }
     }
+    // Same fixed order as `build_tools_array`, so the runtime-context snapshot does not change
+    // just because an MCP server listed its tools in another order.
+    names.sort();
     names
 }
 
+/// The changing facts of a request, rendered as the user-role context message dsh appends
+/// after retained history. The controller records it in the conversation's compaction sidecar
+/// when it differs from the latest snapshot.
+pub(crate) fn runtime_context_text(params: &RequestParams) -> String {
+    let context = latest_input_context(&params.input);
+    let plan_mode = is_plan_mode_turn(&params.input);
+    let tools = available_tool_names(params);
+    prompt_renderer::render_runtime_context(context, &tools, plan_mode, &params.user_rules)
+}
+
 fn build_tools_array(params: &RequestParams) -> Vec<GenaiTool> {
-    // Zap A2:LRC tag-in 场景剔除 `run_shell_command`,迫使模型选 PTY 操作类工具。
+    // ZapNG A2:LRC tag-in 场景剔除 `run_shell_command`,迫使模型选 PTY 操作类工具。
     //
     // 在 alt-screen 长命令(nvim/htop)+ 用户 tag-in 状态下,**模型最容易犯的错**是
     // 调 `run_shell_command` 跑 `taskkill nvim` / `Stop-Process nvim`(开新进程),
@@ -2734,16 +2928,15 @@ fn build_tools_array(params: &RequestParams) -> Vec<GenaiTool> {
     let is_lrc = params.lrc_command_id.is_some();
     let web_enabled = params.web_search_enabled;
     let plan_mode = is_plan_mode_turn(&params.input);
-    // Zap BYOP:`suggest_prompt` chip UI 已通过 view 层订阅
+    // ZapNG BYOP:`suggest_prompt` chip UI 已通过 view 层订阅
     // PromptSuggestionExecutorEvent 恢复(见 `terminal/view.rs::
     // handle_suggest_prompt_executor_event`),可以暴露给模型。
     // `suggest_new_conversation` 仍 filter:UX 没有现成弹窗组件,executor 已改为
     // fast-fail Cancelled(见 `action_model/execute/suggest_new_conversation.rs`),
     // filter 是冗余防御以避免无效调用噪声。
-    // 动态占位替换:某些工具描述含 `{{year}}`(如 websearch,对齐 opencode
-    // websearch.ts:30-32 的 description getter),build 时替换成当前年份。
-    // 模型每次看到的描述都带正确年份,不会被训练数据里的旧年份污染。
-    let current_year = chrono::Local::now().format("%Y").to_string();
+    // 工具描述里的年份占位不再替换成当前年份:tool definition 必须在一个会话内、
+    // 跨机器与跨时间保持字节一致,否则 tools 段会在新年第一次请求时整段 cache miss。
+    // 模型需要当前日期时从 appended runtime context 读取。
     let mut out: Vec<GenaiTool> = tools::REGISTRY
         .iter()
         .filter(|t| {
@@ -2757,7 +2950,7 @@ fn build_tools_array(params: &RequestParams) -> Vec<GenaiTool> {
             {
                 return false;
             }
-            // suggest_new_conversation:无 UI 实现,executor 在 Zap 改为
+            // suggest_new_conversation:无 UI 实现,executor 在 ZapNG 改为
             // fast-fail Cancelled。这里 filter 掉避免模型调用产生无意义的
             // tool_call→cancelled 往返(纯 token 浪费)。
             if t.name == "suggest_new_conversation" {
@@ -2773,13 +2966,8 @@ fn build_tools_array(params: &RequestParams) -> Vec<GenaiTool> {
             true
         })
         .map(|t| {
-            let description = if t.description.contains("{{year}}") {
-                t.description.replace("{{year}}", &current_year)
-            } else {
-                t.description.to_owned()
-            };
             GenaiTool::new(t.name)
-                .with_description(description)
+                .with_description(t.description.to_owned())
                 .with_schema((t.parameters)())
         })
         .collect();
@@ -2793,6 +2981,10 @@ fn build_tools_array(params: &RequestParams) -> Vec<GenaiTool> {
             );
         }
     }
+    // A fixed model-facing order: registration order is a plugin-load artifact, and MCP tool
+    // lists arrive in server order. Sorting makes the serialized tools byte-identical for the
+    // same set, so the tools prefix stays reusable across requests and machines.
+    out.sort_by(|a, b| a.name.as_str().cmp(b.name.as_str()));
     if is_lrc {
         log::info!(
             "[byop] LRC tag-in: tools array filtered (removed run_shell_command), \
@@ -2989,15 +3181,15 @@ pub(super) fn build_client(
         },
     );
 
-    // Zap BYOP:SSE 流必须不带 gzip。`Accept-Encoding: gzip` 会让 nginx
+    // ZapNG BYOP:SSE 流必须不带 gzip。`Accept-Encoding: gzip` 会让 nginx
     // 类代理把响应压缩,server 必须 flush 完整 deflate frame 客户端才能解出
     // 明文,流式语义被破坏成 ~K 字节 burst,体感"几百毫秒一卡"。zed/opencode
     // 用 native fetch / std HTTP 不主动协商 gzip on SSE,所以同代理无问题。
     //
     // 这里显式构造 `WebConfig` 即使 genai default 已经 `gzip=false`(fork 修改)。
     //
-    // User-Agent 动态绑定当前应用名(取自 `ChannelState::app_id().application_name()`,
-    // 由入口 bin 注册:`bin/oss.rs` → "Zap";其它 channel 自带各自名称)。
+    // User-Agent 动态绑定当前应用名(取自 `ChannelState::product_name()`,
+    // 由入口 bin 注册:`bin/oss.rs` → "ZapNG";其它 channel 自带各自名称)。
     // 这样上游服务能识别请求来自哪个分支构建,后续若改名也会自动跟随。
     let mut headers = reqwest::header::HeaderMap::new();
     if let Ok(value) = build_user_agent_header() {
@@ -3021,18 +3213,18 @@ pub(super) fn build_client(
             // 或环境变量 HTTP_PROXY / HTTPS_PROXY。
         }
         http_client::ProxyMode::Custom => {
-            if !proxy_cfg.url.is_empty() {
-                if let Err(err) = web_config.set_proxy_settings(
+            if !proxy_cfg.url.is_empty()
+                && let Err(err) = web_config.set_proxy_settings(
                     &proxy_cfg.url,
                     &proxy_cfg.username,
                     &proxy_cfg.password,
                     &proxy_cfg.no_proxy,
-                ) {
-                    log::warn!(
-                        "[byop] proxy URL '{}' 无效,跳过代理配置: {err}",
-                        proxy_cfg.url
-                    );
-                }
+                )
+            {
+                log::warn!(
+                    "[byop] proxy URL '{}' 无效,跳过代理配置: {err}",
+                    proxy_cfg.url
+                );
             }
         }
     }
@@ -3043,16 +3235,14 @@ pub(super) fn build_client(
 }
 
 /// 构造 BYOP 出站请求的 `User-Agent` 头,值形如:
-/// - `Zap/<git-tag>` —— release 构建有 `GIT_RELEASE_TAG` 注入时
-/// - `Zap` —— Dev / 本地构建无版本时
+/// - `ZapNG/<git-tag>` —— release 构建有 `GIT_RELEASE_TAG` 注入时
+/// - `ZapNG` —— Dev / 本地构建无版本时
 ///
-/// 应用名一律从 `ChannelState::app_id().application_name()` 取,确保与入口 bin
-/// 注册的 `AppId` 一致(`bin/oss.rs` 注册 "Zap")。
-fn build_user_agent_header(
-) -> Result<reqwest::header::HeaderValue, reqwest::header::InvalidHeaderValue> {
-    let app_name = warp_core::channel::ChannelState::app_id()
-        .application_name()
-        .to_owned();
+/// 应用名一律从 `ChannelState::product_name()` 取,确保与入口 bin
+/// 注册的 `AppId` 一致(`bin/oss.rs` 注册 "ZapNG")。
+fn build_user_agent_header()
+-> Result<reqwest::header::HeaderValue, reqwest::header::InvalidHeaderValue> {
+    let app_name = warp_core::channel::ChannelState::product_name();
     let ua = match warp_core::channel::ChannelState::app_version() {
         Some(v) if !v.is_empty() => format!("{app_name}/{v}"),
         _ => app_name,
@@ -3112,7 +3302,7 @@ fn dashscope_needs_enable_thinking(
 /// `opencode*` 这五个 provider 会下发。其余 provider(含所有 OpenAI 兼容
 /// 中转 / 本地服务 / 大部分国内云)一律不发。
 ///
-/// Zap 这边没有 `providerID` 这个维度,只有用户自由填写的 `base_url`。
+/// ZapNG 这边没有 `providerID` 这个维度,只有用户自由填写的 `base_url`。
 /// 因此通过 `base_url` 反推:
 /// - `api.openai.com`           → "openai"
 /// - `*.openai.azure.com`       → "azure"
@@ -3168,7 +3358,7 @@ fn build_chat_options(
     //    `openai` / `azure` / `openrouter` / `venice` / `opencode`。其余 provider
     //    (含所有 OpenAI 兼容中转 / 国内云 / 本地服务)一律不发。
     //
-    //    opencode 用 `providerID`(用户 config 选的字符串)做判定;Zap 这边没有
+    //    opencode 用 `providerID`(用户 config 选的字符串)做判定;ZapNG 这边没有
     //    `providerID`,只能用 `base_url` 反推 → 见 `opencode_compatible_cache_provider`。
     //    这是 base_url 唯一的语义用途,不要扩展到决定 cache 之外的行为。
     //
@@ -3179,12 +3369,10 @@ fn build_chat_options(
         api_type,
         AgentProviderApiType::OpenAi | AgentProviderApiType::OpenAiResp
     ) && opencode_compatible_cache_provider(base_url)
+        && let Some(cid) = conversation_id
+        && !cid.is_empty()
     {
-        if let Some(cid) = conversation_id {
-            if !cid.is_empty() {
-                opts = opts.with_prompt_cache_key(cid.to_owned());
-            }
-        }
+        opts = opts.with_prompt_cache_key(cid.to_owned());
     }
 
     // **思考深度档位下发**(对齐 Zed `LanguageModelRequest::thinking_allowed` 各
@@ -3200,7 +3388,7 @@ fn build_chat_options(
     //   (`lib/rust-genai/src/adapter/adapters/anthropic/adapter_impl.rs:121-135`
     //   不读 effort 是否为 `None`)。
     // - **Off + DeepSeek**:服务端 `thinking_mode` 默认开启(deepseek-v4-flash 等),
-    //   需要显式 `extra_body.thinking.type=disabled` 才能关闭。Zap 本地 fork
+    //   需要显式 `extra_body.thinking.type=disabled` 才能关闭。ZapNG 本地 fork
     //   的 genai 已支持 `ChatOptions::extra_body` 顶层合并。
     // - **Off + OpenAI / OpenAiResp**:走 `reasoning_effort: "none"` 路径
     //   (GPT-5 / codex 接受 `none` 档;o-series 由能力表过滤)。
@@ -3270,6 +3458,18 @@ fn build_chat_options(
     }
 
     opts
+}
+
+/// The error a failed BYOP request ends its stream with: a request refused as larger than the
+/// model's window becomes [`super::context_overflow::ByopContextOverflowError`], which is never
+/// retried, whatever status wraps it; anything else keeps the provider's message.
+fn byop_request_error(context: &str, error: &OpenAiCompatibleError) -> AIApiError {
+    let message = error.to_string();
+    if super::context_overflow::is_context_overflow(&message) {
+        AIApiError::Other(super::context_overflow::ByopContextOverflowError::new(&message).into())
+    } else {
+        AIApiError::Other(anyhow::anyhow!("{context}: {message}"))
+    }
 }
 
 fn map_genai_error(err: genai::Error) -> OpenAiCompatibleError {
@@ -3372,7 +3572,7 @@ pub async fn generate_byop_output(
     // 仅对已知把 reasoning 夹在 <think> 标签里的模型(如 MiniMax M3)激活流式提取。
     // 其他模型保持原始 Chunk 输出行为,避免误吞含字面量 <think> 的正常文本。
     let use_think_extraction = super::reasoning::model_uses_think_tags_in_content(&model_id);
-    // Zap:请求 shaping(Anthropic cache_control / system-in-messages 布局)必须跟随
+    // ZapNG:请求 shaping(Anthropic cache_control / system-in-messages 布局)必须跟随
     // 实际出线的 adapter 而非用户配置的 api_type——OpenAi + 官方 Anthropic host + claude
     // 模型会被 effective_adapter_kind_for 路由到 Anthropic adapter,若仍按 OpenAi shaping
     // 则丢掉全部 prompt cache breakpoint,agentic 多轮成本显著上升。对 Ollama 等其余
@@ -3383,11 +3583,18 @@ pub async fn generate_byop_output(
         } else {
             api_type
         };
+    // The Responses API runs with `store: false`: the encrypted reasoning items of each
+    // response are kept in the conversation and sent back to the endpoint and model that gave
+    // them (see `responses_reasoning`).
+    let reasoning_scope = (effective_adapter_kind_for(api_type, &model_id, &base_url)
+        == AdapterKind::OpenAIResp)
+        .then(|| ReasoningScope::new(&normalize_endpoint_url(api_type, &base_url), &model_id));
     let chat_req = build_outbound_chat_request(
         &params,
         force_echo_reasoning,
         shaping_api_type,
         attachment_caps,
+        reasoning_scope.as_ref(),
     )?;
     let conversation_id = params
         .conversation_token
@@ -3406,6 +3613,18 @@ pub async fn generate_byop_output(
             Some(conversation_id.as_str())
         },
     );
+    let is_summarization = params
+        .input
+        .iter()
+        .any(|i| matches!(i, AIAgentInput::SummarizeConversation { .. }));
+    let chat_opts = if is_summarization {
+        let limit = params
+            .compaction_limit
+            .unwrap_or(byop_compaction::overflow::ModelLimit::FALLBACK);
+        chat_opts.with_max_tokens(summary_max_output_tokens(limit))
+    } else {
+        chat_opts
+    };
     let client = build_client(api_type, &base_url, api_key);
     let request_id = Uuid::new_v4().to_string();
     let mcp_context = params.mcp_context.clone();
@@ -3427,7 +3646,7 @@ pub async fn generate_byop_output(
     //
     // emit 时机必须在 CreateTask 之后(任务已升级为 Server 状态),
     // 在模型响应开始之前(UI 顺序:user 显示 → thinking/answer)。
-    // Zap:历史轮多模态保活。除 query 文本外,把当前轮 UserQuery.context 里的所有
+    // ZapNG:历史轮多模态保活。除 query 文本外,把当前轮 UserQuery.context 里的所有
     // multimodal binary(image / pdf / audio / ...)一并打包进 `UserQuery.context.images`
     // 持久化(proto 字段叫 images,语义上是通用 BinaryFile —— `bytes data + mime_type`,
     // 跟 opencode FilePart 等价),使 build_chat_request 下一轮重建 messages 时能从历史
@@ -3464,7 +3683,8 @@ pub async fn generate_byop_output(
     }))
     .unwrap_or_default();
     log::info!("[byop] diag_body_approx_len={}", diag_body_json.len());
-    log::info!("[byop-diag] full_request_json={diag_body_json}");
+    // The whole request (prompts, file contents, tool results) is logged only at debug level.
+    log::debug!("[byop-diag] full_request_json={diag_body_json}");
 
     // 主动扫描原始文本里的"可疑反斜杠序列":serde_json 把源字符串里的字面
     // `\` 序列化为 `\\`,所以 wire body 里出现"两个连续反斜杠 + u/x" 才意味着
@@ -3683,7 +3903,7 @@ pub async fn generate_byop_output(
             //    走 `Task::new_subtask` 路径,自动绑定 SubagentParams。
             yield Ok(create_subtask_event(&subtask_id, &task_id));
 
-            // c) Zap A1:把当前轮的 UserQuery 也复制一份到 subtask,初始化 subtask 的
+            // c) ZapNG A1:把当前轮的 UserQuery 也复制一份到 subtask,初始化 subtask 的
             //    exchange.output.messages。否则 CLISubagentView 渲染时 subtask 的 exchanges
             //    output 为空,浮窗永远只显示 49.6 高度的空对话框,看不到任何内容。
             //    上游云端在 cli subagent 任务上有完整 ClientAction 序列填 exchange.output,
@@ -3734,9 +3954,7 @@ pub async fn generate_byop_output(
                 if let Some(call) = inspector_call.take() {
                     call.fail(&mapped);
                 }
-                yield Err(Arc::new(AIApiError::Other(anyhow::anyhow!(
-                    "BYOP open stream failed: {mapped}"
-                ))));
+                yield Err(Arc::new(byop_request_error(&crate::t!("ai-byop-error-open-stream"), &mapped)));
                 return;
             }
         };
@@ -3794,6 +4012,9 @@ pub async fn generate_byop_output(
         // 依然保持 0。
         let mut captured_cache_read_tokens: i32 = 0;
         let mut captured_cache_create_tokens: i32 = 0;
+        // Thought signatures of the Responses API: the encrypted reasoning items of this turn.
+        let mut captured_reasoning_items: Vec<String> = Vec::new();
+        let mut captured_stop_reason: Option<genai::chat::StopReason> = None;
 
         while let Some(item) = sdk_stream.next().await {
             let event = match item {
@@ -3805,7 +4026,7 @@ pub async fn generate_byop_output(
                     if let Some(call) = inspector_call.take() {
                         call.fail(&err_text);
                     }
-                    log::error!("[byop-diag] full_request_json_on_error={diag_body_json}");
+                    log::debug!("[byop-diag] full_request_json_on_error={diag_body_json}");
                     // 从错误消息里 parse "column N",dump diag_body_json 该位置 ±200 char 上下文 + 字节 hex。
                     if let Some(col) = err_text
                         .split("column ")
@@ -3826,9 +4047,7 @@ pub async fn generate_byop_output(
                             log::error!("[byop] error bytes[{hex_start}..{hex_end}] hex={slice:02x?}");
                         }
                     }
-                    yield Err(Arc::new(AIApiError::Other(anyhow::anyhow!(
-                        "BYOP stream error: {mapped}"
-                    ))));
+                    yield Err(Arc::new(byop_request_error(&crate::t!("ai-byop-error-stream"), &mapped)));
                     return;
                 }
             };
@@ -3918,16 +4137,14 @@ pub async fn generate_byop_output(
                                 }
                             }
                         }
+                    } else if let Some(id) = text_msg_id.clone() {
+                        yield Ok(make_append_event(&current_task_id, &id, AppendKind::Text(c.content)));
                     } else {
-                        if let Some(id) = text_msg_id.clone() {
-                            yield Ok(make_append_event(&current_task_id, &id, AppendKind::Text(c.content)));
-                        } else {
-                            let new_id = Uuid::new_v4().to_string();
-                            let mut msg = make_agent_output_message(&current_task_id, &request_id, c.content);
-                            msg.id = new_id.clone();
-                            text_msg_id = Some(new_id);
-                            yield Ok(make_add_messages_event(&current_task_id, vec![msg]));
-                        }
+                        let new_id = Uuid::new_v4().to_string();
+                        let mut msg = make_agent_output_message(&current_task_id, &request_id, c.content);
+                        msg.id = new_id.clone();
+                        text_msg_id = Some(new_id);
+                        yield Ok(make_add_messages_event(&current_task_id, vec![msg]));
                     }
                 }
                 ChatStreamEvent::Chunk(_) => {}
@@ -3984,8 +4201,8 @@ pub async fn generate_byop_output(
                             let elapsed_ok = last
                                 .map(|t| now.duration_since(t).as_millis() as u64 >= TOOL_ARGS_UPDATE_THROTTLE_MS)
                                 .unwrap_or(true);
-                            if elapsed_ok {
-                                if let Ok(parsed) =
+                            if elapsed_ok
+                                && let Ok(parsed) =
                                     parse_incoming_tool_call(&call, mcp_context.as_ref())
                                 {
                                     let mut updated = make_tool_call_message(
@@ -4003,10 +4220,7 @@ pub async fn generate_byop_output(
                                     ));
                                 }
                                 // reparse 失败(intermediate 状态):静默,等下次 chunk。
-                            }
-                        } else if let Ok(parsed) =
-                            parse_incoming_tool_call(&call, mcp_context.as_ref())
-                        {
+                        } else if let Ok(parsed) = parse_incoming_tool_call(&call, mcp_context.as_ref()) {
                             // 首次 parse 成功 → 立即 emit 占位卡。
                             // 每个 chunk 在未 emit 占位前都会重 parse(即"retry on every
                             // chunk"),所以即便首帧 args 不全,后续任意 chunk 完整时
@@ -4041,6 +4255,9 @@ pub async fn generate_byop_output(
                 }
                 ChatStreamEvent::End(end) => {
                     end_count += 1;
+                    if end.captured_stop_reason.is_some() {
+                        captured_stop_reason = end.captured_stop_reason.clone();
+                    }
                     if let (Some(call), Some(usage)) =
                         (&inspector_call, end.captured_usage.as_ref())
                     {
@@ -4050,10 +4267,17 @@ pub async fn generate_byop_output(
                     // 优先用 captured_content 里的 tool_calls(更完整),
                     // 否则用 streaming 中累积的 tool_bufs。
                     if let Some(content) = end.captured_content.as_ref() {
-                        if let Some(text) = content.first_text() {
-                            if !text.is_empty() {
+                        if let Some(text) = content.first_text()
+                            && !text.is_empty() {
                                 captured_assistant_text = Some(text.to_owned());
                             }
+                        if reasoning_scope.is_some() {
+                            captured_reasoning_items.extend(
+                                content
+                                    .thought_signatures()
+                                    .into_iter()
+                                    .map(str::to_owned),
+                            );
                         }
                         let mut captured_order: Vec<String> = Vec::new();
                         for call in content.tool_calls() {
@@ -4100,7 +4324,7 @@ pub async fn generate_byop_output(
                 _ => {
                     other_count += 1;
                     // ThoughtSignatureChunk 等暂不处理(Gemini 3 thoughts 需要回传给后续轮次,
-                    // 当前 BYOP 不持久化 thought_signatures,接受降级)
+                    // 当前 BYOP 只为 OpenAI Responses 持久化 thought_signatures,见 End 分支)
                 }
             }
         }
@@ -4109,10 +4333,10 @@ pub async fn generate_byop_output(
             call.complete();
         }
 
-        // Zap:content→tool 提取 fallback 只对 Ollama 生效,与 :1412 的历史过滤对称——
+        // ZapNG:content→tool 提取 fallback 只对 Ollama 生效,与 :1412 的历史过滤对称——
         // 云端 provider(OpenAI/Anthropic/...)的正文如果恰好长得像 tool JSON(比如模型在
         // 讲解一段 JSON 示例),不应该被误当成真实 ToolCall 执行。
-        if tool_bufs.is_empty() && api_type == AgentProviderApiType::Ollama {
+        if tool_bufs.is_empty() && api_type == AgentProviderApiType::Ollama && !is_summarization {
             let extract_sources: [&str; 2] = [
                 streamed_assistant_text.as_str(),
                 captured_assistant_text.as_deref().unwrap_or(""),
@@ -4211,6 +4435,39 @@ pub async fn generate_byop_output(
             );
         }
 
+        // A summary is used only when it came out whole: anything else ends the stream with an
+        // error, so the controller leaves the history as it was.
+        if is_summarization {
+            let summary_text = captured_assistant_text
+                .as_deref()
+                .filter(|text| !text.trim().is_empty())
+                .unwrap_or(streamed_assistant_text.as_str());
+            if let Some(reason) =
+                summary_problem(summary_text, total_tools, captured_stop_reason.as_ref())
+            {
+                log::warn!(
+                    "[byop-compaction] summary rejected: {reason} (stop_reason={captured_stop_reason:?})"
+                );
+                yield Err(Arc::new(AIApiError::Other(
+                    byop_compaction::commit::IncompleteSummaryError::new(reason).into(),
+                )));
+                return;
+            }
+        }
+
+        // Keep the turn's encrypted reasoning items on a reasoning message without text (nothing
+        // is shown for it), added after the turn's output and before the tool results below, so
+        // that the next request sends them back with this turn.
+        if let Some(data) = reasoning_scope
+            .as_ref()
+            .filter(|_| !is_summarization)
+            .and_then(|scope| responses_reasoning::encode(scope, &captured_reasoning_items))
+        {
+            let mut carrier = make_reasoning_message(&current_task_id, &request_id, String::new());
+            carrier.server_message_data = data;
+            yield Ok(make_add_messages_event(&current_task_id, vec![carrier]));
+        }
+
         // 流结束:把累积的 tool_calls 一次性发出。
         let mut final_messages: Vec<api::Message> = Vec::new();
         let mut ordered_tool_calls: Vec<ToolCall> = Vec::with_capacity(tool_bufs.len());
@@ -4272,7 +4529,7 @@ pub async fn generate_byop_output(
                 );
             }
 
-            // Zap BYOP todowrite 拦截:不映射到 protobuf executor,合成
+            // ZapNG BYOP todowrite 拦截:不映射到 protobuf executor,合成
             // `Message::UpdateTodos` 直接写 conversation.todo_lists 触发 chip + popup
             // UI(对齐 server-side ClientAction::AddMessagesToTask::UpdateTodos 路径)。
             // 然后追加 carrier ToolCall + ToolCallResult 给模型 unblock。
@@ -4362,7 +4619,7 @@ pub async fn generate_byop_output(
                 continue;
             }
 
-            // Zap BYOP web 工具拦截:webfetch / websearch 不映射到 protobuf
+            // ZapNG BYOP web 工具拦截:webfetch / websearch 不映射到 protobuf
             // executor variant,在这里直接跑本地 HTTP,合成 (carrier ToolCall,
             // ToolCallResult) 一对消息,绕开 parse_incoming_tool_call。
             //
@@ -4469,7 +4726,7 @@ pub async fn generate_byop_output(
             }
 
             match parse_incoming_tool_call(&call, mcp_context.as_ref()) {
-                Ok(warp_tool) => {
+                Ok(zap_ng_tool) => {
                     // 如果 ToolCallChunk 阶段已经 emit 过占位卡(同 call_id),
                     // 改用 update_message 原地刷新为最终 args(覆盖 chunk 中可能后到
                     // 的 args delta)。占位与终帧共用同一 message.id,
@@ -4480,7 +4737,7 @@ pub async fn generate_byop_output(
                             &current_task_id,
                             &request_id,
                             &call.call_id,
-                            warp_tool,
+                            zap_ng_tool,
                         );
                         updated.id = msg_id;
                         yield Ok(make_update_message_event(
@@ -4493,7 +4750,7 @@ pub async fn generate_byop_output(
                             &current_task_id,
                             &request_id,
                             &call.call_id,
-                            warp_tool,
+                            zap_ng_tool,
                         ));
                     }
                 }
@@ -4575,9 +4832,24 @@ pub async fn generate_byop_output(
                 tool_usage_metadata: None,
                 warp_token_usage: std::collections::HashMap::new(),
                 byok_token_usage: std::collections::HashMap::new(),
+                total_input_tokens: 0,
+                #[allow(deprecated)]
+                platform_credits_spent: 0.0,
+                total_charges: None,
+                custom_endpoint_token_usage: std::collections::HashMap::new(),
+                context_window_segments: Vec::new(),
             })
         });
-        yield Ok(make_finished_done(usage_metadata));
+        yield Ok(make_finished_done(
+            usage_metadata,
+            finished_token_usage(
+                &model_id,
+                captured_prompt_tokens,
+                captured_completion_tokens,
+                captured_cache_read_tokens,
+                captured_cache_create_tokens,
+            ),
+        ));
     };
 
     Ok(Box::pin(stream))
@@ -4807,6 +5079,7 @@ fn make_append_event(task_id: &str, message_id: &str, kind: AppendKind) -> api::
         ),
     };
     let message = api::Message {
+        fetched_memories: vec![],
         id: message_id.to_owned(),
         task_id: task_id.to_owned(),
         server_message_data: String::new(),
@@ -4871,7 +5144,7 @@ async fn dispatch_byop_web_tool(tool_name: &str, args_str: &str, redact_secrets:
         match serde_json::from_str::<web_runtime::SearchToolArgs>(args_str) {
             Ok(mut args) => {
                 if redact_secrets {
-                    crate::ai::agent::redaction::redact_secrets(&mut args.query);
+                    ::secret_redaction::redact_secrets(&mut args.query);
                 }
                 let api_key = std::env::var("EXA_API_KEY").ok();
                 match web_runtime::run_websearch(&client, args, api_key.as_deref(), None).await {
@@ -4924,8 +5197,10 @@ fn parse_incoming_tool_call(
                     }
                     Err(e2) => {
                         log::warn!(
-                            "[byop] from_args failed (after coerce): tool={} err={e2:#} original_err={e:#} coerced_args={coerced} args_str={args_str}",
-                            call.fn_name
+                            "[byop] from_args failed (after coerce): tool={} err={e2:#} original_err={e:#} coerced_args={} args_str={}",
+                            call.fn_name,
+                            snippet_for_log(&coerced, FAILED_ARGS_LOG_CHARS),
+                            snippet_for_log(&args_str, FAILED_ARGS_LOG_CHARS)
                         );
                         return Err(e2);
                     }
@@ -4937,8 +5212,9 @@ fn parse_incoming_tool_call(
             //   2. 是否 genai Value→string 转换中 escape 出问题
             //   3. 是否 fn_arguments 整段被字符串化(应该 object 却是 string)
             log::warn!(
-                "[byop] from_args failed: tool={} err={e:#} args_str={args_str}",
-                call.fn_name
+                "[byop] from_args failed: tool={} err={e:#} args_str={}",
+                call.fn_name,
+                snippet_for_log(&args_str, FAILED_ARGS_LOG_CHARS)
             );
             Err(e)
         }
@@ -4947,6 +5223,7 @@ fn parse_incoming_tool_call(
 
 fn make_reasoning_message(task_id: &str, request_id: &str, reasoning: String) -> api::Message {
     api::Message {
+        fetched_memories: vec![],
         id: Uuid::new_v4().to_string(),
         task_id: task_id.to_owned(),
         server_message_data: String::new(),
@@ -4964,6 +5241,7 @@ fn make_reasoning_message(task_id: &str, request_id: &str, reasoning: String) ->
 
 fn make_agent_output_message(task_id: &str, request_id: &str, text: String) -> api::Message {
     api::Message {
+        fetched_memories: vec![],
         id: Uuid::new_v4().to_string(),
         task_id: task_id.to_owned(),
         server_message_data: String::new(),
@@ -4982,7 +5260,7 @@ fn make_user_query_message(
     query: String,
     binaries: &[user_context::UserBinary],
 ) -> api::Message {
-    // Zap:把 multimodal binary(image / pdf / audio 等)写进 `UserQuery.context.images`
+    // ZapNG:把 multimodal binary(image / pdf / audio 等)写进 `UserQuery.context.images`
     // (InputContext 字段,proto Image 实际是 `bytes data + string mime_type` 通用容器,
     // 字段名叫 images 历史原因)。UserBinary.data 是 base64 字符串,proto.data 是 raw bytes,
     // 这里 decode 一次;decode 失败的条目跳过,不阻塞模型流(decode 失败本来就意味着这条
@@ -5009,6 +5287,7 @@ fn make_user_query_message(
         })
     };
     api::Message {
+        fetched_memories: vec![],
         id: Uuid::new_v4().to_string(),
         task_id: task_id.to_owned(),
         server_message_data: String::new(),
@@ -5031,6 +5310,7 @@ fn make_web_search_searching_message(
     query: String,
 ) -> api::Message {
     api::Message {
+        fetched_memories: vec![],
         id: Uuid::new_v4().to_string(),
         task_id: task_id.to_owned(),
         server_message_data: String::new(),
@@ -5087,22 +5367,22 @@ fn extract_search_pages_from_exa_results(s: &str) -> Vec<(String, String)> {
     let bytes = s.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] == b'[' {
-            if let Some(rel_close_text) = s[i + 1..].find("](") {
-                let text_end = i + 1 + rel_close_text;
-                let url_start = text_end + 2;
-                if let Some(rel_close_url) = s[url_start..].find(')') {
-                    let url_end = url_start + rel_close_url;
-                    let title = s[i + 1..text_end].trim().to_owned();
-                    let url = s[url_start..url_end].trim().to_owned();
-                    if (url.starts_with("http://") || url.starts_with("https://"))
-                        && seen.insert(url.clone())
-                    {
-                        pages.push((url, title));
-                    }
-                    i = url_end + 1;
-                    continue;
+        if bytes[i] == b'['
+            && let Some(rel_close_text) = s[i + 1..].find("](")
+        {
+            let text_end = i + 1 + rel_close_text;
+            let url_start = text_end + 2;
+            if let Some(rel_close_url) = s[url_start..].find(')') {
+                let url_end = url_start + rel_close_url;
+                let title = s[i + 1..text_end].trim().to_owned();
+                let url = s[url_start..url_end].trim().to_owned();
+                if (url.starts_with("http://") || url.starts_with("https://"))
+                    && seen.insert(url.clone())
+                {
+                    pages.push((url, title));
                 }
+                i = url_end + 1;
+                continue;
             }
         }
         i += 1;
@@ -5143,6 +5423,7 @@ fn make_web_search_status_from_result(
         })
     };
     api::Message {
+        fetched_memories: vec![],
         id: Uuid::new_v4().to_string(),
         task_id: task_id.to_owned(),
         server_message_data: String::new(),
@@ -5165,6 +5446,7 @@ fn make_web_fetch_fetching_message(
     urls: Vec<String>,
 ) -> api::Message {
     api::Message {
+        fetched_memories: vec![],
         id: Uuid::new_v4().to_string(),
         task_id: task_id.to_owned(),
         server_message_data: String::new(),
@@ -5213,6 +5495,7 @@ fn make_web_fetch_status_from_result(
         })
     };
     api::Message {
+        fetched_memories: vec![],
         id: Uuid::new_v4().to_string(),
         task_id: task_id.to_owned(),
         server_message_data: String::new(),
@@ -5241,6 +5524,7 @@ fn make_tool_call_result_message(
     // `Message::ToolCallResult` 分支需要特判:result=None 时从 server_message_data
     // 读 content(否则走 tools::serialize_result 反序列化结构化 variant)。
     api::Message {
+        fetched_memories: vec![],
         id: Uuid::new_v4().to_string(),
         task_id: task_id.to_owned(),
         server_message_data: content,
@@ -5272,6 +5556,7 @@ fn make_tool_call_carrier_message(
 ) -> api::Message {
     let carrier = format!("{}\n{}", fn_name, args_str);
     api::Message {
+        fetched_memories: vec![],
         id: Uuid::new_v4().to_string(),
         task_id: task_id.to_owned(),
         server_message_data: carrier,
@@ -5292,6 +5577,7 @@ fn make_tool_call_message(
     tool: api::message::tool_call::Tool,
 ) -> api::Message {
     api::Message {
+        fetched_memories: vec![],
         id: Uuid::new_v4().to_string(),
         task_id: task_id.to_owned(),
         server_message_data: String::new(),
@@ -5358,8 +5644,68 @@ fn create_subtask_event(subtask_id: &str, parent_task_id: &str) -> api::Response
     }
 }
 
+/// The longest summary a summary request asks for: 8 000 tokens, a quarter of the window, and no
+/// more than the model may write.
+fn summary_max_output_tokens(limit: byop_compaction::overflow::ModelLimit) -> u32 {
+    const SUMMARY_MAX_OUTPUT_TOKENS: usize = 8_000;
+    let mut tokens = SUMMARY_MAX_OUTPUT_TOKENS.min(limit.context / 4);
+    if limit.max_output > 0 {
+        tokens = tokens.min(limit.max_output);
+    }
+    tokens.max(1) as u32
+}
+
+/// Why a summary stream's output can't serve as the summary, if it can't: it was cut off or
+/// stopped for another reason than finishing, it called a tool, or it is empty. A provider that
+/// reports no stop reason is taken to have finished.
+fn summary_problem(
+    text: &str,
+    tool_calls: usize,
+    stop_reason: Option<&genai::chat::StopReason>,
+) -> Option<&'static str> {
+    use genai::chat::StopReason;
+    match stop_reason {
+        None | Some(StopReason::Completed(_)) | Some(StopReason::StopSequence(_)) => {}
+        Some(StopReason::MaxTokens(_)) => return Some("it was cut off at the output limit"),
+        Some(StopReason::ToolCall(_)) => return Some("the model called a tool"),
+        Some(StopReason::ContentFilter(_)) => return Some("the provider filtered it"),
+        Some(StopReason::Other(_)) => return Some("the model stopped before finishing"),
+    }
+    if tool_calls > 0 {
+        return Some("the model called a tool");
+    }
+    if text.trim().is_empty() {
+        return Some("it is empty");
+    }
+    None
+}
+
+/// The usage the provider reported for this request, for `StreamFinished.token_usage`. Input
+/// tokens already include the cached ones (genai counts them in, as OpenAI does). Empty when the
+/// provider reported none.
+fn finished_token_usage(
+    model_id: &str,
+    prompt_tokens: i32,
+    completion_tokens: i32,
+    cache_read_tokens: i32,
+    cache_write_tokens: i32,
+) -> Vec<api::response_event::stream_finished::TokenUsage> {
+    if prompt_tokens <= 0 && completion_tokens <= 0 {
+        return Vec::new();
+    }
+    vec![api::response_event::stream_finished::TokenUsage {
+        model_id: model_id.to_owned(),
+        total_input: prompt_tokens.max(0) as u32,
+        output: completion_tokens.max(0) as u32,
+        input_cache_read: cache_read_tokens.max(0) as u32,
+        input_cache_write: cache_write_tokens.max(0) as u32,
+        cost_in_cents: 0.0,
+    }]
+}
+
 fn make_finished_done(
     usage_metadata: Option<api::response_event::stream_finished::ConversationUsageMetadata>,
+    token_usage: Vec<api::response_event::stream_finished::TokenUsage>,
 ) -> api::ResponseEvent {
     api::ResponseEvent {
         r#type: Some(api::response_event::Type::Finished(
@@ -5368,9 +5714,11 @@ fn make_finished_done(
                     api::response_event::stream_finished::Done {},
                 )),
                 conversation_usage_metadata: usage_metadata,
-                token_usage: vec![],
+                token_usage,
                 should_refresh_model_config: false,
+                #[allow(deprecated)]
                 request_cost: None,
+                request_charges: None,
             },
         )),
     }
@@ -5378,8 +5726,9 @@ fn make_finished_done(
 
 #[cfg(test)]
 mod assistant_buffer_tests {
-    use super::*;
     use genai::chat::{ChatRole, ToolCall};
+
+    use super::*;
 
     fn reasoning_part(msg: &ChatMessage) -> Option<&str> {
         for p in msg.content.parts() {
@@ -5601,9 +5950,10 @@ mod dashscope_thinking_tests {
 /// - OpenAI / OpenAiResp:`reasoning_effort: "none"`(GPT-5 接受)
 #[cfg(test)]
 mod build_chat_options_off_tests {
+    use genai::chat::ReasoningEffort as GE;
+
     use super::*;
     use crate::settings::ReasoningEffortSetting as R;
-    use genai::chat::ReasoningEffort as GE;
 
     fn opts(api_type: AgentProviderApiType, model: &str, effort: R) -> genai::chat::ChatOptions {
         build_chat_options(
@@ -5734,8 +6084,9 @@ mod build_chat_options_off_tests {
 
 #[cfg(test)]
 mod adapter_routing_tests {
-    use super::*;
     use genai::adapter::AdapterKind;
+
+    use super::*;
 
     const OPENAI_HOST: &str = "https://api.openai.com/v1/";
     const ANTHROPIC_HOST: &str = "https://api.anthropic.com/v1/";
@@ -5886,8 +6237,9 @@ mod ollama_endpoint_tests {
 /// 上游哈希必不一致 → 100% miss。反之输出一致也不能保证命中。
 #[cfg(test)]
 mod cache_boundary_stability_tests {
-    use super::*;
     use genai::chat::{ChatMessage, ChatRole};
+
+    use super::*;
 
     /// 构造一个典型的多轮对话 messages 序列:
     /// system + user_1 + assistant_1 + user_2 + assistant_2 + user_3
@@ -5895,7 +6247,7 @@ mod cache_boundary_stability_tests {
     fn build_three_turn_conversation() -> Vec<ChatMessage> {
         vec![
             ChatMessage::system(
-                "You are a helpful coding assistant for Zap BYOP.\n\
+                "You are a helpful coding assistant for ZapNG BYOP.\n\
                  Guidelines: be concise, prefer code over prose.",
             ),
             ChatMessage::user("What is rust borrow checker?"),
@@ -6207,16 +6559,18 @@ mod cache_boundary_stability_tests {
 
 #[cfg(test)]
 mod serializer_readiness_tests {
+    use std::collections::{HashMap, HashSet};
+    use std::sync::Arc;
+
+    use ai::agent::action_result::{AIAgentActionResultType, RequestCommandOutputResult};
+    use ai_types::{AIAgentActionId, TaskId};
+
     use super::*;
-    use crate::ai::agent::task::TaskId;
-    use crate::ai::agent::{AIAgentActionId, AIAgentActionResultType, RequestCommandOutputResult};
     use crate::ai::byop_compaction::state::{CompactionState, CompletedCompaction};
     use crate::ai::byop_readiness::{
         PendingByopToolResultsError, RepairRecord, RepairState, ToolCallKey, ToolCallRef,
-        BLOCKED_BYOP_REQUEST_MESSAGE,
+        blocked_byop_request_message,
     };
-    use std::collections::{HashMap, HashSet};
-    use std::sync::Arc;
 
     fn kind() -> RedactedToolKind {
         RedactedToolKind::new("shell")
@@ -6254,7 +6608,7 @@ mod serializer_readiness_tests {
     fn assert_blocked_category(projection: Vec<ProjectionItem>, category: &str) {
         let error = validate_serializer_readiness_projection(projection).unwrap_err();
         assert!(
-            error.to_string().contains(BLOCKED_BYOP_REQUEST_MESSAGE),
+            error.to_string().contains(&blocked_byop_request_message()),
             "error should use blocked-request copy for {category}: {error}"
         );
     }
@@ -6341,6 +6695,7 @@ mod serializer_readiness_tests {
             false,
             AgentProviderApiType::OpenAi,
             attachment_caps::AttachmentCaps::default(),
+            None,
         )
     }
 
@@ -6370,7 +6725,7 @@ mod serializer_readiness_tests {
     fn assert_build_request_blocked(params: RequestParams, category: &str) {
         let error = build_openai_request(&params).unwrap_err();
         assert!(
-            error.to_string().contains(BLOCKED_BYOP_REQUEST_MESSAGE),
+            error.to_string().contains(&blocked_byop_request_message()),
             "error should use blocked-request copy for {category}: {error}"
         );
     }
@@ -6419,7 +6774,7 @@ mod serializer_readiness_tests {
         assert!(
             !pending_error
                 .to_string()
-                .contains(BLOCKED_BYOP_REQUEST_MESSAGE),
+                .contains(&blocked_byop_request_message()),
             "pending wait must remain distinct from blocked user-facing errors"
         );
 
@@ -6877,9 +7232,11 @@ mod serializer_readiness_tests {
     #[test]
     fn strict_request_body_checker_rejects_orphans_duplicates_and_early_boundaries() {
         let orphan = vec![ChatMessage::user("hi"), tool_response("a")];
-        assert!(strict_chat_completions_ordering_errors(&orphan)
-            .iter()
-            .any(|error| error.contains("orphan")));
+        assert!(
+            strict_chat_completions_ordering_errors(&orphan)
+                .iter()
+                .any(|error| error.contains("orphan"))
+        );
 
         let duplicate = vec![
             ChatMessage::user("hi"),
@@ -6887,9 +7244,11 @@ mod serializer_readiness_tests {
             tool_response("a"),
             tool_response("a"),
         ];
-        assert!(strict_chat_completions_ordering_errors(&duplicate)
-            .iter()
-            .any(|error| error.contains("duplicate")));
+        assert!(
+            strict_chat_completions_ordering_errors(&duplicate)
+                .iter()
+                .any(|error| error.contains("duplicate"))
+        );
 
         let early_boundary = vec![
             ChatMessage::user("hi"),
@@ -6897,9 +7256,11 @@ mod serializer_readiness_tests {
             ChatMessage::user("too soon"),
             tool_response("a"),
         ];
-        assert!(strict_chat_completions_ordering_errors(&early_boundary)
-            .iter()
-            .any(|error| error.contains("before pending")));
+        assert!(
+            strict_chat_completions_ordering_errors(&early_boundary)
+                .iter()
+                .any(|error| error.contains("before pending"))
+        );
 
         let out_of_order = vec![
             ChatMessage::user("hi"),
@@ -6907,9 +7268,11 @@ mod serializer_readiness_tests {
             tool_response("b"),
             tool_response("a"),
         ];
-        assert!(strict_chat_completions_ordering_errors(&out_of_order)
-            .iter()
-            .any(|error| error.contains("out-of-order")));
+        assert!(
+            strict_chat_completions_ordering_errors(&out_of_order)
+                .iter()
+                .any(|error| error.contains("out-of-order"))
+        );
     }
 
     #[test]
@@ -7003,6 +7366,54 @@ mod serializer_readiness_tests {
             "request body ordering errors: {errors:?}"
         );
         assert_request_has_no_repair_placeholder(&request);
+    }
+
+    #[test]
+    fn build_chat_request_body_keeps_result_before_silent_lrc_subtask() {
+        // The silent LRC subtask's Subagent call is appended to the root after the
+        // run_command call and before its snapshot result reaches the root. The subtask's
+        // later messages must not end up between that call and its result.
+        let mut subtask = task_with_messages(vec![
+            make_user_query_message("subtask-1", "req-2", "is it up?".to_owned(), &[]),
+            make_tool_call_message("subtask-1", "req-2", "call-2", shell_tool()),
+            make_tool_call_result_message(
+                "subtask-1",
+                "req-2",
+                "call-2".to_owned(),
+                r#"{"status":"done"}"#.to_owned(),
+            ),
+        ]);
+        subtask.id = "subtask-1".to_owned();
+        subtask.dependencies = Some(api::task::Dependencies {
+            parent_task_id: "task-1".to_owned(),
+        });
+        let root = task_with_messages(vec![
+            make_user_query_message("task-1", "req-1", "start the server".to_owned(), &[]),
+            make_tool_call_message("task-1", "req-1", "call-1", shell_tool()),
+            make_tool_call_message("task-1", "", "subagent-call-1", subagent_tool()),
+            make_tool_call_result_message(
+                "task-1",
+                "req-1",
+                "call-1".to_owned(),
+                r#"{"status":"snapshot"}"#.to_owned(),
+            ),
+        ]);
+        let params = RequestParams::new_for_test(vec![], vec![root, subtask]);
+
+        let request = build_openai_request(&params)
+            .expect("the silent subtask must not split a call from its result");
+        let errors = strict_chat_completions_ordering_errors(&request.messages);
+        assert!(
+            errors.is_empty(),
+            "request body ordering errors: {errors:?}"
+        );
+        let tool_response_ids: Vec<String> = request
+            .messages
+            .iter()
+            .flat_map(|message| message.content.tool_responses())
+            .map(|response| response.call_id.clone())
+            .collect();
+        assert_eq!(tool_response_ids, vec!["call-1", "call-2"]);
     }
 
     #[test]
@@ -7263,9 +7674,10 @@ mod serializer_readiness_tests {
 /// 缺失结果必须先被 readiness 阻断,不能再走这里补占位。
 #[cfg(test)]
 mod accepted_history_repair_tests {
+    use genai::chat::{ChatMessage, ChatRole, ToolCall};
+
     use super::*;
     use crate::ai::byop_readiness::{RepairRecord, ToolCallKey, ToolCallRef};
-    use genai::chat::{ChatMessage, ChatRole, ToolCall};
 
     fn make_tool_call(call_id: &str) -> ToolCall {
         ToolCall {
@@ -7693,6 +8105,7 @@ mod issue_94_task_linearization_tests {
     /// 构造一条带 `request_id` 的 UserQuery message。
     fn user_query_msg(id: &str, task_id: &str, request_id: &str, query: &str) -> api::Message {
         api::Message {
+            fetched_memories: vec![],
             id: id.to_string(),
             task_id: task_id.to_string(),
             server_message_data: String::new(),
@@ -7862,10 +8275,11 @@ mod issue_94_task_linearization_tests {
 /// in the conversation the secret is; with it off, the request is sent as built.
 #[cfg(test)]
 mod outbound_secret_redaction_tests {
-    use super::*;
-    use crate::ai::agent_providers::secret_redaction::tests::{SecretPattern, SECRET};
-    use crate::test_util::ai_agent_tasks::create_api_task;
     use serial_test::serial;
+
+    use super::*;
+    use crate::ai::agent_providers::secret_redaction::tests::{SECRET, SecretPattern};
+    use crate::test_util::ai_agent_tasks::create_api_task;
 
     /// The secret in the user rules (system prompt), an earlier user query and answer, the
     /// current query and its selected-text context.
@@ -7877,6 +8291,12 @@ mod outbound_secret_redaction_tests {
         let mut params =
             RequestParams::new_for_test(vec![input], vec![create_api_task("task-1", history)]);
         params.user_rules = vec![(None, format!("the deploy key is {SECRET}"))];
+        let mut state = byop_compaction::state::CompactionState::default();
+        state.record_runtime_context(
+            None,
+            format!("<system-reminder>the deploy key is {SECRET}</system-reminder>"),
+        );
+        params.compaction_state = Some(state);
         params
     }
 
@@ -7898,6 +8318,7 @@ mod outbound_secret_redaction_tests {
             false,
             api_type,
             attachment_caps::AttachmentCaps::default(),
+            None,
         )
         .expect("request builds");
         serde_json::to_string(&req).expect("request serializes")
@@ -7931,6 +8352,7 @@ mod outbound_secret_redaction_tests {
         let _pattern = SecretPattern::set();
         let mut params = params_with_secret_everywhere(AIAgentInput::SummarizeConversation {
             prompt: Some(format!("keep {SECRET} in the summary")),
+            context: Arc::from([AIAgentContext::SelectedText(format!("selected {SECRET}"))]),
             overflow: false,
         });
         let unredacted = outbound_wire(&params, AgentProviderApiType::OpenAi);
@@ -7939,5 +8361,932 @@ mod outbound_secret_redaction_tests {
         params.should_redact_secrets = true;
         let redacted = outbound_wire(&params, AgentProviderApiType::OpenAi);
         assert!(!redacted.contains(SECRET), "a secret is sent: {redacted}");
+    }
+}
+
+/// The encrypted reasoning items of an OpenAI Responses turn are kept on a reasoning message
+/// without text and sent back in front of that turn's output, to the endpoint and model that
+/// produced them only.
+#[cfg(test)]
+mod responses_reasoning_replay_tests {
+    use super::*;
+    use crate::test_util::ai_agent_tasks::create_api_task;
+
+    fn reasoning_item() -> String {
+        json!({
+            "id": "rs_1",
+            "type": "reasoning",
+            "summary": [],
+            "encrypted_content": "gAAAA-encrypted",
+        })
+        .to_string()
+    }
+
+    fn scope() -> ReasoningScope {
+        ReasoningScope::new("https://api.openai.com/v1/", "gpt-5")
+    }
+
+    fn thought_signatures(msg: &ChatMessage) -> Vec<&str> {
+        msg.content.thought_signatures()
+    }
+
+    fn tool_call() -> ToolCall {
+        ToolCall {
+            call_id: "c1".to_string(),
+            fn_name: "echo".to_string(),
+            fn_arguments: json!({}),
+            thought_signatures: None,
+        }
+    }
+
+    #[test]
+    fn reasoning_items_lead_the_first_assistant_message_of_their_turn() {
+        let mut buf = AssistantBuffer::new(false);
+        buf.text = Some("calling".to_string());
+        buf.tool_calls = vec![tool_call()];
+        buf.reasoning_items = vec![reasoning_item()];
+        let mut msgs = Vec::new();
+        buf.flush_into(&mut msgs);
+        assert_eq!(msgs.len(), 2);
+        assert!(matches!(
+            msgs[0].content.parts().first(),
+            Some(ContentPart::ThoughtSignature(_))
+        ));
+        assert_eq!(
+            thought_signatures(&msgs[0]),
+            vec![reasoning_item().as_str()]
+        );
+        assert!(thought_signatures(&msgs[1]).is_empty());
+
+        let mut buf = AssistantBuffer::new(false);
+        buf.tool_calls = vec![tool_call()];
+        buf.reasoning_items = vec![reasoning_item()];
+        let mut msgs = Vec::new();
+        buf.flush_into(&mut msgs);
+        assert_eq!(
+            thought_signatures(&msgs[0]),
+            vec![reasoning_item().as_str()]
+        );
+        assert!(buf.reasoning_items.is_empty());
+    }
+
+    fn params_with_kept_reasoning() -> RequestParams {
+        let mut carrier = make_reasoning_message("task-1", "req-0", String::new());
+        carrier.server_message_data =
+            responses_reasoning::encode(&scope(), &[reasoning_item()]).expect("kept");
+        let history = vec![
+            make_user_query_message("task-1", "req-0", "first".to_owned(), &[]),
+            make_agent_output_message("task-1", "req-0", "answer".to_owned()),
+            carrier,
+        ];
+        let input = AIAgentInput::UserQuery {
+            query: "next".to_owned(),
+            context: Arc::from([]),
+            static_query_type: None,
+            referenced_attachments: HashMap::new(),
+            user_query_mode: UserQueryMode::default(),
+            running_command: None,
+            intended_agent: None,
+        };
+        RequestParams::new_for_test(vec![input], vec![create_api_task("task-1", history)])
+    }
+
+    fn assistant_signatures(scope: Option<&ReasoningScope>) -> Vec<String> {
+        let req = build_chat_request(
+            &params_with_kept_reasoning(),
+            false,
+            AgentProviderApiType::OpenAiResp,
+            attachment_caps::AttachmentCaps::default(),
+            scope,
+        )
+        .expect("request builds");
+        req.messages
+            .iter()
+            .filter(|msg| msg.role == ChatRole::Assistant)
+            .flat_map(|msg| msg.content.thought_signatures())
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[test]
+    fn kept_reasoning_items_go_back_with_their_turn() {
+        assert_eq!(assistant_signatures(Some(&scope())), vec![reasoning_item()]);
+    }
+
+    #[test]
+    fn kept_reasoning_items_stay_out_of_other_requests() {
+        assert!(assistant_signatures(None).is_empty());
+        let other_model = ReasoningScope::new("https://api.openai.com/v1/", "gpt-5-mini");
+        assert!(assistant_signatures(Some(&other_model)).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod byop_compaction_request_tests {
+    use genai::chat::StopReason;
+
+    use super::*;
+
+    fn shell_tool() -> api::message::tool_call::Tool {
+        use api::message::tool_call::run_shell_command::WaitUntilCompleteValue;
+
+        api::message::tool_call::Tool::RunShellCommand(api::message::tool_call::RunShellCommand {
+            command: "ls".to_owned(),
+            is_read_only: true,
+            uses_pager: false,
+            is_risky: false,
+            citations: vec![],
+            wait_until_complete_value: Some(WaitUntilCompleteValue::WaitUntilComplete(true)),
+            risk_category: 0,
+        })
+    }
+
+    fn summary_params() -> RequestParams {
+        let task = api::Task {
+            id: "task-1".to_owned(),
+            messages: vec![
+                make_user_query_message("task-1", "req-1", "list the files".to_owned(), &[]),
+                make_tool_call_message("task-1", "req-1", "call-1", shell_tool()),
+                make_tool_call_result_message(
+                    "task-1",
+                    "req-1",
+                    "call-1".to_owned(),
+                    r#"{"status":"completed","output":"a.txt"}"#.to_owned(),
+                ),
+                make_agent_output_message("task-1", "req-1", "There is a.txt.".to_owned()),
+            ],
+            dependencies: None,
+            description: String::new(),
+            summary: String::new(),
+            server_data: String::new(),
+        };
+        let mut params = RequestParams::new_for_test(
+            vec![AIAgentInput::SummarizeConversation {
+                prompt: None,
+                context: Arc::from(Vec::new()),
+                overflow: true,
+            }],
+            vec![task],
+        );
+        params.compaction_config = Some(byop_compaction::CompactionConfig {
+            retain_ratio: 0.0,
+            ..Default::default()
+        });
+        params
+    }
+
+    #[test]
+    fn a_summary_request_replays_the_conversations_tools_and_tool_history() {
+        for api_type in [
+            AgentProviderApiType::OpenAi,
+            AgentProviderApiType::Anthropic,
+        ] {
+            let request = build_chat_request(
+                &summary_params(),
+                false,
+                api_type,
+                attachment_caps::AttachmentCaps::default(),
+                None,
+            )
+            .expect("summary request");
+            assert!(
+                request.tools.is_some(),
+                "{api_type:?}: the conversation's tools were dropped"
+            );
+            assert!(
+                request.messages.iter().any(|m| {
+                    !m.content.tool_calls().is_empty() || !m.content.tool_responses().is_empty()
+                }),
+                "{api_type:?}: the summarized history lost its tool parts"
+            );
+            let text: String = request
+                .messages
+                .iter()
+                .flat_map(|m| m.content.texts())
+                .collect::<Vec<_>>()
+                .join("\n");
+            assert!(text.contains("list the files"), "{text}");
+            assert!(
+                text.ends_with(byop_compaction::prompt::COMPACTION_INSTRUCTION),
+                "the instruction is not the final user message"
+            );
+        }
+    }
+
+    #[test]
+    fn a_normal_request_still_offers_tools() {
+        let mut params = summary_params();
+        params.input = vec![];
+        let request = build_chat_request(
+            &params,
+            false,
+            AgentProviderApiType::OpenAi,
+            attachment_caps::AttachmentCaps::default(),
+            None,
+        )
+        .expect("request");
+        assert!(request.tools.is_some());
+    }
+
+    #[test]
+    fn the_summary_source_names_what_the_request_summarized() {
+        let params = summary_params();
+        let source = summary_source(&params);
+        let ids: Vec<String> = params.tasks[0]
+            .messages
+            .iter()
+            .map(|m| m.id.clone())
+            .collect();
+        assert_eq!(source.head_message_ids, ids);
+        assert_eq!(source.history_message_ids.len(), 4);
+        assert_eq!(source.completed_compactions, 0);
+        assert!(has_summarizable_history(&params));
+    }
+
+    #[test]
+    fn a_summary_is_short_for_a_small_window() {
+        use byop_compaction::overflow::ModelLimit;
+        assert_eq!(summary_max_output_tokens(ModelLimit::FALLBACK), 8_000);
+        let small = ModelLimit::for_model(16_000, 4_096, None).unwrap();
+        assert_eq!(summary_max_output_tokens(small), 4_000);
+        let tight_output = ModelLimit::for_model(200_000, 2_048, None).unwrap();
+        assert_eq!(summary_max_output_tokens(tight_output), 2_048);
+    }
+
+    #[test]
+    fn only_a_finished_text_summary_is_used() {
+        let completed = StopReason::Completed("stop".to_owned());
+        assert_eq!(summary_problem("summary", 0, Some(&completed)), None);
+        assert_eq!(summary_problem("summary", 0, None), None);
+        assert!(
+            summary_problem("summ", 0, Some(&StopReason::MaxTokens("length".to_owned()))).is_some()
+        );
+        assert!(summary_problem("summary", 1, Some(&completed)).is_some());
+        assert!(
+            summary_problem("", 0, Some(&StopReason::ToolCall("tool_use".to_owned()))).is_some()
+        );
+        assert!(summary_problem(" \n", 0, Some(&completed)).is_some());
+    }
+
+    #[test]
+    fn the_finished_event_reports_the_usage() {
+        let usage = finished_token_usage("model-a", 1_200, 300, 1_000, 50);
+        assert_eq!(usage.len(), 1);
+        assert_eq!(usage[0].model_id, "model-a");
+        assert_eq!(usage[0].total_input, 1_200);
+        assert_eq!(usage[0].output, 300);
+        assert_eq!(usage[0].input_cache_read, 1_000);
+        assert_eq!(usage[0].input_cache_write, 50);
+        assert!(finished_token_usage("model-a", 0, 0, 0, 0).is_empty());
+
+        let event = make_finished_done(None, usage);
+        let Some(api::response_event::Type::Finished(finished)) = event.r#type else {
+            panic!("not a finished event");
+        };
+        assert_eq!(finished.token_usage.len(), 1);
+    }
+
+    #[test]
+    fn a_request_is_estimated_at_two_bytes_a_token() {
+        let req = ChatRequest::from_messages(vec![
+            ChatMessage::user("x".repeat(1_000)),
+            ChatMessage::from(ToolResponse::new("call-1".to_owned(), "y".repeat(3_000))),
+        ])
+        .with_system("z".repeat(1_000));
+        assert_eq!(estimate_chat_request_tokens(&req), 2_500);
+    }
+}
+
+#[cfg(test)]
+mod tool_result_budget_request_tests {
+    use super::*;
+
+    fn shell_tool() -> api::message::tool_call::Tool {
+        use api::message::tool_call::run_shell_command::WaitUntilCompleteValue;
+
+        api::message::tool_call::Tool::RunShellCommand(api::message::tool_call::RunShellCommand {
+            command: "docker logs --since 2h app".to_owned(),
+            is_read_only: true,
+            uses_pager: false,
+            is_risky: false,
+            citations: vec![],
+            wait_until_complete_value: Some(WaitUntilCompleteValue::WaitUntilComplete(true)),
+            risk_category: 0,
+        })
+    }
+
+    fn params_with_results(outputs: &[String]) -> RequestParams {
+        let mut messages = vec![make_user_query_message(
+            "task-1",
+            "req-1",
+            "why did it crash?".to_owned(),
+            &[],
+        )];
+        for (i, output) in outputs.iter().enumerate() {
+            let call_id = format!("call-{i}");
+            messages.push(make_tool_call_message(
+                "task-1",
+                "req-1",
+                &call_id,
+                shell_tool(),
+            ));
+            messages.push(make_tool_call_result_message(
+                "task-1",
+                "req-1",
+                call_id,
+                serde_json::json!({
+                    "status": "completed",
+                    "command_id": format!("block-{i}"),
+                    "exit_code": 1,
+                    "output": output,
+                })
+                .to_string(),
+            ));
+        }
+        let task = api::Task {
+            id: "task-1".to_owned(),
+            messages,
+            dependencies: None,
+            description: String::new(),
+            summary: String::new(),
+            server_data: String::new(),
+        };
+        RequestParams::new_for_test(vec![], vec![task])
+    }
+
+    fn results(request: &ChatRequest) -> Vec<(String, String)> {
+        request
+            .messages
+            .iter()
+            .flat_map(|m| m.content.tool_responses())
+            .map(|r| (r.call_id.clone(), r.content.clone()))
+            .collect()
+    }
+
+    fn build(params: &RequestParams) -> ChatRequest {
+        build_chat_request(
+            params,
+            false,
+            AgentProviderApiType::OpenAi,
+            attachment_caps::AttachmentCaps::default(),
+            None,
+        )
+        .expect("request")
+    }
+
+    #[test]
+    fn an_oversized_tool_result_is_capped_the_same_in_every_request() {
+        let huge = "container log line\n".repeat(200_000);
+        let params = params_with_results(std::slice::from_ref(&huge));
+        let first = results(&build(&params));
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0].0, "call-0");
+        assert_eq!(
+            first[0].1,
+            tool_result_budget::cap(params.tasks[0].messages[2].server_message_data.clone())
+        );
+        assert!(tool_result_budget::wire_len(&first[0].1) <= tool_result_budget::MAX_RESULT_BYTES);
+        // Below a compaction trigger the result goes out the same way in the next request.
+        assert_eq!(results(&build(&params)), first);
+    }
+
+    #[test]
+    fn a_triggered_compaction_trims_the_result_to_head_marker_and_tail() {
+        let huge = "container log line\n".repeat(200_000);
+        let mut params = params_with_results(std::slice::from_ref(&huge));
+        let result_message_id = params.tasks[0].messages[2].id.clone();
+        let mut state = byop_compaction::state::CompactionState::default();
+        state.mark_tool_compacted(result_message_id, 1);
+        params.compaction_state = Some(state);
+        let request = build(&params);
+        let results = results(&request);
+        assert_eq!(results.len(), 1);
+        assert_eq!(
+            results[0].1,
+            byop_compaction::algorithm::trim_text(&tool_result_budget::cap(
+                params.tasks[0].messages[2].server_message_data.clone()
+            ))
+        );
+        assert!(results[0].1.contains("middle pruned"));
+        // The stored history is untouched.
+        assert_eq!(
+            params.tasks[0].messages[2].server_message_data,
+            serde_json::json!({
+                "status": "completed",
+                "command_id": "block-0",
+                "exit_code": 1,
+                "output": huge,
+            })
+            .to_string()
+        );
+    }
+}
+
+/// Prefix-stability measurement over a scripted BYOP conversation. The scripted conversation
+/// covers several turns, two tool calls with large results, a working-directory change, a date
+/// change, a steering prompt, a compaction, and the summary request that compaction makes.
+#[cfg(test)]
+mod prefix_stability_tests {
+    use std::collections::HashMap;
+    use std::sync::Arc;
+
+    use chrono::TimeZone;
+
+    use super::*;
+
+    fn shell_tool() -> api::message::tool_call::Tool {
+        use api::message::tool_call::run_shell_command::WaitUntilCompleteValue;
+
+        api::message::tool_call::Tool::RunShellCommand(api::message::tool_call::RunShellCommand {
+            command: "ls".to_owned(),
+            is_read_only: true,
+            uses_pager: false,
+            is_risky: false,
+            citations: vec![],
+            wait_until_complete_value: Some(WaitUntilCompleteValue::WaitUntilComplete(true)),
+            risk_category: 0,
+        })
+    }
+
+    fn context(cwd: &str, day: u32) -> Arc<[AIAgentContext]> {
+        Arc::from(vec![
+            AIAgentContext::Directory {
+                pwd: Some(cwd.to_owned()),
+                home_dir: None,
+                are_file_symbols_indexed: false,
+            },
+            AIAgentContext::CurrentTime {
+                current_time: chrono::Local
+                    .with_ymd_and_hms(2026, 1, day, 12, 0, 0)
+                    .unwrap(),
+            },
+        ])
+    }
+
+    fn user_input(query: &str, cwd: &str, day: u32) -> AIAgentInput {
+        AIAgentInput::UserQuery {
+            query: query.to_owned(),
+            context: context(cwd, day),
+            static_query_type: None,
+            referenced_attachments: HashMap::new(),
+            user_query_mode: UserQueryMode::Normal,
+            running_command: None,
+            intended_agent: None,
+        }
+    }
+
+    fn tool_turn(
+        task_id: &str,
+        request_id: &str,
+        call_id: &str,
+        bytes: usize,
+    ) -> Vec<api::Message> {
+        vec![
+            make_tool_call_message(task_id, request_id, call_id, shell_tool()),
+            make_tool_call_result_message(
+                task_id,
+                request_id,
+                call_id.to_owned(),
+                format!(
+                    "{{\"status\":\"completed\",\"output\":\"{}\"}}",
+                    "x".repeat(bytes)
+                ),
+            ),
+            make_agent_output_message(task_id, request_id, format!("done {call_id}")),
+        ]
+    }
+
+    fn task(task_id: &str, messages: Vec<api::Message>) -> api::Task {
+        api::Task {
+            id: task_id.to_owned(),
+            messages,
+            dependencies: None,
+            description: String::new(),
+            summary: String::new(),
+            server_data: String::new(),
+        }
+    }
+
+    fn config() -> byop_compaction::CompactionConfig {
+        byop_compaction::CompactionConfig {
+            retain_ratio: 0.02,
+            ..Default::default()
+        }
+    }
+
+    fn params(input: Vec<AIAgentInput>, tasks: Vec<api::Task>) -> RequestParams {
+        let mut params = RequestParams::new_for_test(input, tasks);
+        params.compaction_config = Some(config());
+        params.compaction_limit =
+            byop_compaction::overflow::ModelLimit::for_model(200_000, 8_000, None);
+        params
+    }
+
+    fn build(params: &RequestParams) -> ChatRequest {
+        build_chat_request(
+            params,
+            false,
+            AgentProviderApiType::OpenAi,
+            attachment_caps::AttachmentCaps::default(),
+            None,
+        )
+        .expect("request")
+    }
+
+    fn record_context(
+        params: &RequestParams,
+        state: &mut byop_compaction::state::CompactionState,
+        after: Option<String>,
+    ) {
+        let text = runtime_context_text(params);
+        state.record_runtime_context(after, text);
+    }
+
+    fn last_visible_id(
+        messages: &[api::Message],
+        state: &byop_compaction::state::CompactionState,
+    ) -> Option<String> {
+        let hidden = state.hidden_message_ids();
+        messages
+            .iter()
+            .rev()
+            .find(|message| !hidden.contains(&message.id))
+            .map(|message| message.id.clone())
+    }
+
+    fn assert_starts_with(prev: &ChatRequest, next: &ChatRequest, label: &str) {
+        let (prev_bytes, _) = flatten(&segments(prev));
+        let (next_bytes, _) = flatten(&segments(next));
+        assert!(
+            next_bytes.starts_with(&prev_bytes),
+            "{label}: the next request does not start with the previous one"
+        );
+    }
+
+    /// The provider-visible request split into the pieces that must stay prefix-identical: the
+    /// system prompt, the tool definitions, then each message.
+    fn segments(request: &ChatRequest) -> Vec<Vec<u8>> {
+        let mut out = Vec::new();
+        if let Some(system) = &request.system {
+            out.push(system.as_bytes().to_vec());
+        }
+        if let Some(tools) = &request.tools {
+            out.push(serde_json::to_vec(tools).expect("tools"));
+        }
+        for message in &request.messages {
+            out.push(serde_json::to_vec(message).expect("message"));
+        }
+        out
+    }
+
+    fn flatten(segments: &[Vec<u8>]) -> (Vec<u8>, Vec<usize>) {
+        let mut bytes = Vec::new();
+        let mut offsets = Vec::with_capacity(segments.len());
+        for segment in segments {
+            offsets.push(bytes.len());
+            bytes.extend_from_slice(segment);
+        }
+        (bytes, offsets)
+    }
+
+    fn common_prefix_len(a: &[u8], b: &[u8]) -> usize {
+        a.iter().zip(b).take_while(|(x, y)| x == y).count()
+    }
+
+    struct Measured {
+        prev_len: usize,
+        common: usize,
+    }
+
+    fn measure(prev: &ChatRequest, next: &ChatRequest) -> Measured {
+        let (prev_bytes, _) = flatten(&segments(prev));
+        let (next_bytes, _) = flatten(&segments(next));
+        Measured {
+            prev_len: prev_bytes.len(),
+            common: common_prefix_len(&prev_bytes, &next_bytes),
+        }
+    }
+
+    fn report(name: &str, prev: &ChatRequest, next: &ChatRequest) -> Measured {
+        let measured = measure(prev, next);
+        eprintln!(
+            "[prefix] {name}: {}/{} bytes reusable ({:.1}%)",
+            measured.common,
+            measured.prev_len,
+            100.0 * measured.common as f64 / measured.prev_len.max(1) as f64
+        );
+        measured
+    }
+
+    #[test]
+    fn prefix_share_over_the_script() {
+        let mut messages: Vec<api::Message> = Vec::new();
+        let mut state = byop_compaction::state::CompactionState::default();
+
+        let request1 = {
+            let mut p = params(
+                vec![user_input("find the flaky test", "/repo", 1)],
+                vec![task("task-1", messages.clone())],
+            );
+            record_context(&p, &mut state, None);
+            p.compaction_state = Some(state.clone());
+            build(&p)
+        };
+        messages.push(make_user_query_message(
+            "task-1",
+            "req-1",
+            "find the flaky test".to_owned(),
+            &[],
+        ));
+        messages.push(make_agent_output_message(
+            "task-1",
+            "req-1",
+            "Looking.".to_owned(),
+        ));
+        messages.extend(tool_turn("task-1", "req-1", "call-1", 30_000));
+
+        let after_request1 = messages.last().unwrap().id.clone();
+        let request2 = {
+            let mut p = params(
+                vec![user_input("now run the suite", "/repo/tests", 2)],
+                vec![task("task-1", messages.clone())],
+            );
+            record_context(&p, &mut state, Some(after_request1));
+            p.compaction_state = Some(state.clone());
+            build(&p)
+        };
+        messages.push(make_user_query_message(
+            "task-1",
+            "req-2",
+            "now run the suite".to_owned(),
+            &[],
+        ));
+        messages.push(make_agent_output_message(
+            "task-1",
+            "req-2",
+            "Running.".to_owned(),
+        ));
+        messages.extend(tool_turn("task-1", "req-2", "call-2", 30_000));
+
+        // A steering prompt: a user-role message appended while the agent works. It must only
+        // extend the history, never rewrite the earlier prefix.
+        let after_request2 = messages.last().unwrap().id.clone();
+        let request3 = {
+            let mut p = params(
+                vec![user_input("steer: focus on the slow one", "/repo/tests", 3)],
+                vec![task("task-1", messages.clone())],
+            );
+            record_context(&p, &mut state, Some(after_request2));
+            p.compaction_state = Some(state.clone());
+            build(&p)
+        };
+        messages.push(make_user_query_message(
+            "task-1",
+            "req-3",
+            "steer: focus on the slow one".to_owned(),
+            &[],
+        ));
+        messages.push(make_agent_output_message(
+            "task-1",
+            "req-3",
+            "Narrowing.".to_owned(),
+        ));
+
+        let mut summary_params = params(
+            vec![AIAgentInput::SummarizeConversation {
+                prompt: None,
+                context: context("/repo/tests", 4),
+                overflow: false,
+            }],
+            vec![task("task-1", messages.clone())],
+        );
+        summary_params.compaction_state = Some(state.clone());
+        let summary_request = build(&summary_params);
+        let source = summary_source(&summary_params);
+        assert!(!source.head_message_ids.is_empty());
+
+        let summary_message =
+            make_agent_output_message("task-1", "req-summary", "the summary".to_owned());
+        let summary_message_id = summary_message.id.clone();
+        messages.push(summary_message);
+        state.push_completed(byop_compaction::state::CompletedCompaction {
+            user_msg_id: source.head_message_ids[0].clone(),
+            assistant_msg_id: summary_message_id,
+            head_message_ids: source.head_message_ids.clone(),
+            tail_start_id: None,
+            summary_text: Some("the summary".to_owned()),
+            auto: false,
+            overflow: false,
+        });
+        let hidden = state.hidden_message_ids();
+        state.prune_runtime_context(&hidden);
+
+        let after_compaction = last_visible_id(&messages, &state);
+        let request_after_compaction = {
+            let mut p = params(
+                vec![user_input("continue", "/repo/tests", 4)],
+                vec![task("task-1", messages.clone())],
+            );
+            record_context(&p, &mut state, after_compaction);
+            p.compaction_state = Some(state.clone());
+            build(&p)
+        };
+        messages.push(make_user_query_message(
+            "task-1",
+            "req-4",
+            "continue".to_owned(),
+            &[],
+        ));
+        messages.push(make_agent_output_message(
+            "task-1",
+            "req-4",
+            "Continuing.".to_owned(),
+        ));
+
+        let after_request4 = last_visible_id(&messages, &state);
+        let request4 = {
+            let mut p = params(
+                vec![user_input("and the docs", "/repo/tests", 4)],
+                vec![task("task-1", messages.clone())],
+            );
+            record_context(&p, &mut state, after_request4);
+            p.compaction_state = Some(state.clone());
+            build(&p)
+        };
+
+        let normal = [
+            report("1->2", &request1, &request2),
+            report("2->3", &request2, &request3),
+            report("3->compacted", &request3, &request_after_compaction),
+            report("compacted->4", &request_after_compaction, &request4),
+        ];
+        let shared: usize = normal.iter().map(|m| m.common).sum();
+        let total: usize = normal.iter().map(|m| m.prev_len).sum();
+        eprintln!(
+            "[prefix] normal-request share: {shared}/{total} ({:.1}%)",
+            100.0 * shared as f64 / total.max(1) as f64
+        );
+        let summary = report("3->summary", &request3, &summary_request);
+        eprintln!(
+            "[prefix] summary share: {}/{} ({:.1}%)",
+            summary.common,
+            summary.prev_len,
+            100.0 * summary.common as f64 / summary.prev_len.max(1) as f64
+        );
+
+        // The system prompt and tool definitions carry no changing facts: no working directory,
+        // date, shell, git state, install path, or year placeholder.
+        let system = request1.system.as_deref().expect("system prompt");
+        assert!(!system.contains("/repo"), "{system}");
+        assert!(!system.contains("2026-01-01"), "{system}");
+        let tools = serde_json::to_string(request1.tools.as_ref().expect("tools")).unwrap();
+        assert!(!tools.contains("{{year}}"), "{tools}");
+        assert!(!tools.contains("2026"), "{tools}");
+        assert_eq!(request1.system, request3.system);
+        assert_eq!(
+            serde_json::to_string(&request1.tools).unwrap(),
+            serde_json::to_string(&request3.tools).unwrap()
+        );
+
+        // The working-directory and date changes reach the model as appended context
+        // snapshots after the history, not by rewriting the system prompt.
+        let request2_bytes = flatten(&segments(&request2)).0;
+        let request3_bytes = flatten(&segments(&request3)).0;
+        assert!(
+            String::from_utf8_lossy(&request2_bytes).contains("/repo/tests")
+                && String::from_utf8_lossy(&request2_bytes).contains("2026-01-02")
+        );
+        assert!(String::from_utf8_lossy(&request3_bytes).contains("2026-01-03"));
+
+        // Ordinary turns are append-only: every request starts with the previous one.
+        assert_starts_with(&request1, &request2, "1->2");
+        assert_starts_with(&request2, &request3, "2->3");
+        assert_starts_with(&request_after_compaction, &request4, "compacted->4");
+
+        // Right after a compaction, reuse ends exactly at the first shadowed message: the
+        // baseline snapshot and the system prompt and tools are reused, then the checkpoint
+        // replaces the first summarized user message.
+        let previous = segments(&request3);
+        let compacted = segments(&request_after_compaction);
+        let first_difference = previous
+            .iter()
+            .zip(&compacted)
+            .position(|(a, b)| a != b)
+            .expect("the compacted request differs");
+        assert_eq!(
+            first_difference, 3,
+            "system, tools and baseline snapshot are reused"
+        );
+        let (previous_bytes, offsets) = flatten(&previous);
+        let compacted_bytes = flatten(&compacted).0;
+        let expected = offsets[first_difference]
+            + common_prefix_len(&previous[first_difference], &compacted[first_difference]);
+        assert_eq!(
+            common_prefix_len(&previous_bytes, &compacted_bytes),
+            expected
+        );
+        assert!(
+            String::from_utf8_lossy(&previous[first_difference]).contains("find the flaky test"),
+            "the reused prefix must end at the first summarized message"
+        );
+        assert!(
+            String::from_utf8_lossy(&compacted[first_difference])
+                .contains(byop_compaction::prompt::CHECKPOINT_PREAMBLE),
+            "the first summarized message must be replaced by the checkpoint"
+        );
+
+        // The summary request replays the conversation's own system prompt, tools and the
+        // shadowed history byte for byte, then appends the instruction.
+        let summary_segments = segments(&summary_request);
+        assert!(
+            summary_segments.len() > 3 + source.head_message_ids.len(),
+            "the summary request lost the shadowed history"
+        );
+        for (index, segment) in summary_segments[..summary_segments.len() - 1]
+            .iter()
+            .enumerate()
+        {
+            assert_eq!(
+                segment, &previous[index],
+                "summary segment {index} does not replay the conversation"
+            );
+        }
+        assert!(
+            String::from_utf8_lossy(summary_segments.last().unwrap())
+                .contains("You are now acting as a compaction engine")
+        );
+    }
+
+    /// A conversation that runs an external agent for a while and then comes back to ZapNG's own
+    /// agent keeps every earlier request as a prefix of the later ones: the external turns are
+    /// appended to the same history and the prefix through them is reused.
+    #[test]
+    fn a_switch_to_an_external_agent_and_back_keeps_the_prefix() {
+        let mut messages: Vec<api::Message> = Vec::new();
+        let mut state = byop_compaction::state::CompactionState::default();
+
+        let request1 = {
+            let mut p = params(
+                vec![user_input("find the flaky test", "/repo", 1)],
+                vec![task("task-1", messages.clone())],
+            );
+            record_context(&p, &mut state, None);
+            p.compaction_state = Some(state.clone());
+            build(&p)
+        };
+        messages.push(make_user_query_message(
+            "task-1",
+            "req-1",
+            "find the flaky test".to_owned(),
+            &[],
+        ));
+        messages.push(make_agent_output_message(
+            "task-1",
+            "req-1",
+            "Looking.".to_owned(),
+        ));
+        let after_request1 = messages.last().unwrap().id.clone();
+
+        let request2 = {
+            let mut p = params(
+                vec![user_input("ask Claude Code next", "/repo", 1)],
+                vec![task("task-1", messages.clone())],
+            );
+            record_context(&p, &mut state, Some(after_request1));
+            p.compaction_state = Some(state.clone());
+            build(&p)
+        };
+        messages.push(make_user_query_message(
+            "task-1",
+            "req-2",
+            "ask Claude Code next".to_owned(),
+            &[],
+        ));
+        messages.push(make_agent_output_message(
+            "task-1",
+            "req-claude",
+            "Claude Code changed the test.".to_owned(),
+        ));
+        let after_claude = messages.last().unwrap().id.clone();
+
+        // ZapNG's own agent is sent the next turn after the external agent ran. Its request
+        // starts with the earlier requests and includes the external exchange.
+        let request3 = {
+            let mut p = params(
+                vec![user_input("what changed?", "/repo", 1)],
+                vec![task("task-1", messages.clone())],
+            );
+            record_context(&p, &mut state, Some(after_claude));
+            p.compaction_state = Some(state.clone());
+            build(&p)
+        };
+
+        assert_starts_with(&request1, &request2, "oz-1 -> oz-2");
+        assert_starts_with(&request2, &request3, "oz-2 -> oz-after-external");
+        let request3_text = String::from_utf8_lossy(&flatten(&segments(&request3)).0).into_owned();
+        assert!(
+            request3_text.contains("Claude Code changed the test."),
+            "the external turn did not reach ZapNG's request builder"
+        );
     }
 }

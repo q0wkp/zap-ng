@@ -1,39 +1,49 @@
-use itertools::Itertools;
-use std::{collections::HashMap, path::PathBuf, sync::Arc};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: added tests for cutting a long agent answer at the rendered length cap; renamed the Warp and Zap names to ZapNG.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
 
 use ai::skills::{ParsedSkill, SkillProvider, SkillScope};
+use itertools::Itertools;
+use ui_components::lightbox::{LightboxImage, LightboxImageSource};
+use warp_core::ui::icons::Icon;
+use warp_features::FeatureFlag;
+use warp_util::local_or_remote_path::LocalOrRemotePath;
 #[cfg(feature = "local_fs")]
 use warpui::assets::asset_cache::AssetSource;
-use warpui::App;
+use warpui::elements::{Empty, MouseStateHandle};
+use warpui::{App, Element};
 
-#[cfg(feature = "local_fs")]
-use super::{blocklist_image_asset_source, ResolvedBlocklistImageSources};
 use super::{
-    collect_visual_markdown_lightbox_collection, compute_visual_section_width,
-    display_query_without_context_references, find_output_cut, inline_image_source_label,
-    is_supported_blocklist_image_source, lightbox_trigger_for_section, query_context_references,
-    query_prefix_highlight_len, render_scrollable_collapsible_content,
-    should_render_query_and_header, text_sections_with_indices, CollapsibleElementState,
-    CollapsibleExpansionState, OutputCut, QueryContextReference, VisualMarkdownLightboxCollection,
+    CollapsibleElementState, CollapsibleExpansionState, OutputCut, QueryContextReference,
+    VisualMarkdownLightboxCollection, collect_visual_markdown_lightbox_collection,
+    compute_visual_section_width, display_query_without_context_references, find_output_cut,
+    image_tooltip_handles_for_group, inline_image_source_label,
+    is_supported_blocklist_image_source, lightbox_trigger_for_section, load_output_message,
+    load_output_message_for_creating_diff, load_output_message_for_generating_plan,
+    query_context_references, query_prefix_highlight_len, render_scrollable_collapsible_content,
+    should_render_query_and_header, status_message_naming_model, text_sections_with_indices,
+    warping_footer_height,
 };
-use crate::{
-    ai::agent::{
-        AIAgentAttachment, AIAgentInput, AIAgentTextSection, AgentOutputImage,
-        AgentOutputImageLayout, AgentOutputMermaidDiagram, MessageId, UserQueryMode,
-    },
-    features::FeatureFlag,
-    search::slash_command_menu::static_commands::commands,
-    ui_components::icons::Icon,
+#[cfg(feature = "local_fs")]
+use super::{ResolvedBlocklistImageSources, blocklist_image_asset_source};
+use crate::ai::agent::{
+    AIAgentAttachment, AIAgentInput, AIAgentTextSection, AgentOutputImage, AgentOutputImageLayout,
+    AgentOutputMermaidDiagram, MessageId, UserQueryMode,
 };
-use ui_components::lightbox::{LightboxImage, LightboxImageSource};
-use warpui::{elements::Empty, Element};
+use crate::search::slash_command_menu::static_commands::commands;
 
 #[test]
 fn query_prefix_highlight_len_highlights_invoke_skill_inputs() {
     let input = AIAgentInput::InvokeSkill {
         context: Arc::new([]),
         skill: ParsedSkill {
-            path: PathBuf::from("/tmp/.agents/skills/review-pr/SKILL.md"),
+            path: LocalOrRemotePath::Local(PathBuf::from("/tmp/.agents/skills/review-pr/SKILL.md")),
             name: "review-pr".to_string(),
             description: "Review a pull request.".to_string(),
             content: String::new(),
@@ -286,6 +296,17 @@ fn text_sections_with_indices_preserve_image_section_alignment_after_empty_text_
 }
 
 #[test]
+fn image_tooltip_handles_for_group_uses_available_handles_only() {
+    let handles = [MouseStateHandle::default(), MouseStateHandle::default()];
+
+    assert_eq!(image_tooltip_handles_for_group(&handles, 0, 1).len(), 1);
+    assert_eq!(image_tooltip_handles_for_group(&handles, 1, 4).len(), 1);
+    assert_eq!(image_tooltip_handles_for_group(&handles, 2, 1).len(), 0);
+    assert_eq!(image_tooltip_handles_for_group(&handles, 3, 1).len(), 0);
+    assert_eq!(image_tooltip_handles_for_group(&[], 1, 1).len(), 0);
+}
+
+#[test]
 fn render_scrollable_collapsible_content_returns_none_when_collapsed() {
     let state = CollapsibleElementState {
         expansion_state: CollapsibleExpansionState::Collapsed,
@@ -305,6 +326,26 @@ fn render_scrollable_collapsible_content_returns_none_when_collapsed() {
         content.is_none(),
         "Expected no rendered content when collapsible state is collapsed",
     );
+}
+
+#[test]
+fn warping_footer_height_reserves_a_line_for_the_secondary_element() {
+    // Regression: the warping indicator's footer is a fixed-height, clipped
+    // container. When an agent tip (or fallback-model explanation) is present it
+    // renders on a second line, so the footer must be taller than the
+    // single-line case — otherwise the clip (added to keep action chips from
+    // overflowing narrow panes) hides the tip entirely.
+    let font_size = 13.;
+    let without_tip = warping_footer_height(font_size, false);
+    let with_tip = warping_footer_height(font_size, true);
+
+    assert!(
+        with_tip > without_tip,
+        "footer with a secondary element ({with_tip}) should be taller than without ({without_tip})",
+    );
+    // The extra room must cover the secondary line: its font size
+    // (monospace_font_size - 3) plus the 1px top margin on the tip container.
+    assert_eq!(with_tip - without_tip, (font_size - 3.) + 1.);
 }
 
 #[test]
@@ -412,10 +453,12 @@ fn collect_visual_markdown_lightbox_collection_includes_mermaid_sections_in_sour
 
             assert_eq!(collection.section_indices, vec![11, 13]);
             assert_eq!(collection.images.len(), 2);
-            assert!(collection
-                .images
-                .iter()
-                .all(|image| image.description.is_none()));
+            assert!(
+                collection
+                    .images
+                    .iter()
+                    .all(|image| image.description.is_none())
+            );
         });
     });
 }
@@ -491,4 +534,34 @@ fn is_supported_blocklist_image_source_covers_common_local_formats() {
     // Non-image extensions stay rejected.
     assert!(!is_supported_blocklist_image_source("doc.pdf"));
     assert!(!is_supported_blocklist_image_source("notes.md"));
+}
+
+#[test]
+fn names_the_model_before_a_status_message_ellipsis() {
+    crate::i18n::init(Some("en"));
+    assert_eq!(
+        status_message_naming_model(
+            &load_output_message_for_generating_plan(),
+            "Claude Sonnet 4.5"
+        ),
+        "Generating plan with Claude Sonnet 4.5..."
+    );
+    assert_eq!(
+        status_message_naming_model(&load_output_message(), "Claude Sonnet 4.5"),
+        "Warping with Claude Sonnet 4.5..."
+    );
+    assert_eq!(
+        status_message_naming_model(&load_output_message_for_creating_diff(), "GPT-5.2"),
+        "Creating diff with GPT-5.2..."
+    );
+}
+
+/// A message without the row's usual trailing ellipsis still reads correctly.
+#[test]
+fn names_the_model_after_a_status_message_without_an_ellipsis() {
+    crate::i18n::init(Some("en"));
+    assert_eq!(
+        status_message_naming_model("Generating plan", "Claude Sonnet 4.5"),
+        "Generating plan with Claude Sonnet 4.5"
+    );
 }

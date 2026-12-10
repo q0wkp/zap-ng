@@ -1,3 +1,11 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::color::internal_colors;
 use warpui::elements::new_scrollable::{ScrollableAppearance, SingleAxisConfig};
 use warpui::elements::{
@@ -8,22 +16,20 @@ use warpui::elements::{
     ScrollToPositionMode, ScrollbarWidth, Shrinkable,
 };
 use warpui::fonts::Weight;
-use warpui::keymap::macros::id;
 use warpui::keymap::FixedBinding;
+use warpui::keymap::macros::id;
 use warpui::platform::Cursor;
 use warpui::ui_components::components::{UiComponent, UiComponentStyles};
 use warpui::{AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle};
 
 use crate::ai::artifacts::{Artifact, ArtifactButtonsRow, ArtifactButtonsRowEvent};
-use crate::appearance::Appearance;
 use crate::notifications::item::NotificationFilter;
 use crate::notifications::item_rendering::{
-    create_notification_artifact_buttons_view, handle_notification_artifact_buttons_event,
-    render_notification_item_content, NotificationRenderContext,
+    NotificationRenderContext, create_notification_artifact_buttons_view,
+    handle_notification_artifact_buttons_event, render_notification_item_content,
 };
 use crate::notifications::model::{NotificationsEvent, NotificationsModel};
 use crate::notifications::{NotificationId, NotificationItem, NotificationItems};
-use crate::ui_components::icons::Icon;
 use crate::view_components::action_button::{ActionButton, ButtonSize, NakedTheme};
 
 const ITEM_PADDING: f32 = 12.;
@@ -209,10 +215,10 @@ impl NotificationMailboxView {
         // Clamp selection to valid range after list contents change.
         if self.filtered_ids.is_empty() {
             self.selected_index = None;
-        } else if let Some(idx) = self.selected_index {
-            if idx >= self.filtered_ids.len() {
-                self.selected_index = Some(self.filtered_ids.len() - 1);
-            }
+        } else if let Some(idx) = self.selected_index
+            && idx >= self.filtered_ids.len()
+        {
+            self.selected_index = Some(self.filtered_ids.len() - 1);
         }
     }
 
@@ -313,10 +319,10 @@ impl TypedActionView for NotificationMailboxView {
                 self.set_active_filter(next_filter, ctx);
             }
             NotificationMailboxViewAction::ActivateSelected => {
-                if let Some(idx) = self.selected_index {
-                    if let Some(id) = self.filtered_ids.get(idx).copied() {
-                        self.activate_notification(id, ctx);
-                    }
+                if let Some(idx) = self.selected_index
+                    && let Some(id) = self.filtered_ids.get(idx).copied()
+                {
+                    self.activate_notification(id, ctx);
                 }
             }
         }
@@ -405,7 +411,7 @@ impl NotificationMailboxView {
 
         let label = appearance
             .ui_builder()
-            .wrappable_text("Notifications".to_string(), false)
+            .wrappable_text(crate::t!("notifications-title"), false)
             .with_style(UiComponentStyles {
                 font_size: Some(14.),
                 font_color: Some(theme.main_text_color(theme.surface_2()).into()),
@@ -456,7 +462,7 @@ impl NotificationMailboxView {
             let is_active = self.active_filter == filter;
             let count = notifications.filtered_count(filter);
             let label = if count == 0 {
-                filter.label().to_string()
+                filter.label()
             } else {
                 format!("{} ({count})", filter.label())
             };
@@ -542,7 +548,7 @@ impl NotificationMailboxView {
         Container::new(
             appearance
                 .ui_builder()
-                .wrappable_text("No notifications".to_string(), false)
+                .wrappable_text(crate::t!("notifications-empty"), false)
                 .with_style(UiComponentStyles {
                     font_size: Some(14.),
                     font_color: Some(theme.sub_text_color(theme.surface_2()).into()),

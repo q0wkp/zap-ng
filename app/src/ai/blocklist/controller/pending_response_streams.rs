@@ -1,17 +1,18 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
 
+use ai_types::AIConversationId;
 use itertools::Itertools;
 use warpui::{AppContext, ModelContext, ModelHandle, SingletonEntity};
 
-use crate::{
-    ai::agent::{conversation::AIConversationId, CancellationReason},
-    BlocklistAIHistoryModel,
-};
-
-use super::{
-    response_stream::{ResponseStream, ResponseStreamId},
-    BlocklistAIController,
-};
+use super::BlocklistAIController;
+use super::response_stream::{ResponseStream, ResponseStreamId};
+use crate::BlocklistAIHistoryModel;
+use crate::ai::agent::CancellationReason;
 
 pub(super) struct PendingResponseStreams {
     streams: HashMap<ResponseStreamId, ModelHandle<ResponseStream>>,
@@ -36,6 +37,23 @@ impl PendingResponseStreams {
         self.streams
             .keys()
             .any(|stream_id| conversation.is_processing_response_stream(stream_id))
+    }
+
+    /// Returns the IDs of all in-flight streams owned by the given conversation.
+    pub fn stream_ids_for_conversation(
+        &self,
+        conversation_id: AIConversationId,
+        app: &AppContext,
+    ) -> Vec<ResponseStreamId> {
+        let history_model = BlocklistAIHistoryModel::as_ref(app);
+        let Some(conversation) = history_model.conversation(&conversation_id) else {
+            return Vec::new();
+        };
+        self.streams
+            .keys()
+            .filter(|stream_id| conversation.is_processing_response_stream(stream_id))
+            .cloned()
+            .collect()
     }
 
     pub fn register_new_stream(
@@ -99,6 +117,11 @@ impl PendingResponseStreams {
             false
         } else {
             for response_stream in streams_to_cancel.into_iter() {
+                log::info!(
+                    "Canceling active stream for conversation_id={conversation_id:?}, \
+                     reason={reason}, backtrace=\n{}",
+                    std::backtrace::Backtrace::force_capture()
+                );
                 response_stream.update(ctx, |stream, ctx| {
                     stream.cancel(reason, conversation_id, ctx)
                 });

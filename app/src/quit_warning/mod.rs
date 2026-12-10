@@ -1,21 +1,28 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed Windows from the platform condition; renamed the Warp and Zap names to ZapNG.
+
 use itertools::Itertools;
 use settings::ToggleableSetting as _;
-use std::fmt::Write;
+use warp_core::send_telemetry_from_app_ctx;
+use warp_errors::report_if_error;
+use warpui::modals::{AlertDialogWithCallbacks, AppModalCallback, ModalButton};
 use warpui::{
-    modals::{AlertDialogWithCallbacks, AppModalCallback, ModalButton},
-    AppContext, EntityId, SingletonEntity, ViewContext, WeakViewHandle, WindowId,
+    AppContext, EntityId, SingletonEntity, ViewContext, ViewHandle, WeakViewHandle, WindowId,
 };
 
-use crate::{
-    code::editor_management::{CodeEditorStatus, CodeEditorSummary},
-    pane_group::{CodePane, PaneGroup, PaneId, TerminalPane},
-    report_if_error, send_telemetry_from_app_ctx,
-    server::telemetry::CloseTarget,
-    session_management::{RunningSessionSummary, SessionNavigationData},
-    terminal::general_settings::GeneralSettings,
-    workspace::Workspace,
-    TelemetryEvent,
-};
+use crate::TelemetryEvent;
+use crate::code::editor_management::{CodeEditorStatus, CodeEditorSummary};
+use crate::code::view::CodeView;
+use crate::code_review::code_review_view::CodeReviewView;
+use crate::pane_group::{CodePane, PaneGroup, PaneId, TerminalPane};
+use crate::server::telemetry::CloseTarget;
+use crate::session_management::{RunningSessionSummary, SessionNavigationData};
+use crate::settings::CodeSettings;
+use crate::terminal::general_settings::GeneralSettings;
+use crate::workspace::Workspace;
 
 /// Scope of what's being quit/closed.
 #[derive(Clone)]
@@ -81,7 +88,7 @@ impl QuitScope<'_> {
                 .map(|pane| pane.session_navigation_data(*pane_group_id, *window_id, ctx))
                 .into_iter()
                 .collect_vec(),
-            Self::Tabs(ref tabs) => {
+            Self::Tabs(tabs) => {
                 // We can't use SessionNavigationData::all_sessions here, as the caller is likely
                 // updating the tab's Workspace. This temporarily removes it from the app context,
                 // so it's not visible to all_sessions.
@@ -116,7 +123,7 @@ impl QuitScope<'_> {
                 .map(|code_pane| code_pane.editor_status(ctx))
                 .into_iter()
                 .collect(),
-            Self::Tabs(ref tabs) => tabs
+            Self::Tabs(tabs) => tabs
                 .iter()
                 .filter_map(|tab| tab.upgrade(ctx))
                 .flat_map(|pane_group| CodeEditorStatus::editors_in_tab(&pane_group, ctx))
@@ -135,7 +142,7 @@ impl QuitScope<'_> {
             Self::Pane { .. } => {
                 vec![] // There cannot be a code review view in a pane.
             }
-            Self::Tabs(ref tabs) => {
+            Self::Tabs(tabs) => {
                 let window_ids: Vec<_> = tabs
                     .iter()
                     .filter_map(|tab| tab.upgrade(ctx))
@@ -160,6 +167,82 @@ impl QuitScope<'_> {
         }
     }
 
+    /// All code editor views (code panes) in this scope, as handles for saving.
+    fn code_view_handles(&self, ctx: &AppContext) -> Vec<ViewHandle<CodeView>> {
+        match self {
+            Self::Pane {
+                pane_group,
+                pane_id,
+                ..
+            } => pane_group
+                .code_pane_by_id(*pane_id)
+                .map(|code_pane| code_pane.file_view(ctx))
+                .into_iter()
+                .collect(),
+            Self::Tabs(tabs) => tabs
+                .iter()
+                .filter_map(|tab| tab.upgrade(ctx))
+                .flat_map(|pane_group| {
+                    pane_group
+                        .as_ref(ctx)
+                        .code_panes(ctx)
+                        .map(|(_, editor)| editor)
+                        .collect_vec()
+                })
+                .collect(),
+            Self::Window(window_id) => ctx
+                .views_of_type::<CodeView>(*window_id)
+                .into_iter()
+                .flatten()
+                .collect(),
+            Self::App => ctx
+                .window_ids()
+                .flat_map(|window_id| {
+                    ctx.views_of_type::<CodeView>(window_id)
+                        .into_iter()
+                        .flatten()
+                })
+                .collect(),
+            Self::EditorTab { .. } => Vec::new(),
+        }
+    }
+
+    /// All code review views in this scope, as handles for saving.
+    fn code_review_view_handles(&self, ctx: &AppContext) -> Vec<ViewHandle<CodeReviewView>> {
+        match self {
+            Self::Pane { .. } | Self::EditorTab { .. } => Vec::new(),
+            Self::Tabs(tabs) => {
+                let window_ids: Vec<_> = tabs
+                    .iter()
+                    .filter_map(|tab| tab.upgrade(ctx))
+                    .map(|pane_group| pane_group.window_id(ctx))
+                    .unique()
+                    .collect();
+                window_ids
+                    .into_iter()
+                    .flat_map(|window_id| {
+                        ctx.views_of_type::<CodeReviewView>(window_id)
+                            .into_iter()
+                            .flatten()
+                    })
+                    .collect()
+            }
+            Self::Window(window_id) => ctx
+                .views_of_type::<CodeReviewView>(*window_id)
+                .into_iter()
+                .flatten()
+                .collect(),
+            Self::App => ctx
+                .window_ids()
+                .flat_map(|window_id| {
+                    ctx.views_of_type::<CodeReviewView>(window_id)
+                        .into_iter()
+                        .flatten()
+                })
+                .collect(),
+        }
+    }
+
     /// Count of shared sessions in this scope.
     fn shared_sessions(&self, ctx: &AppContext) -> usize {
         match self {
@@ -172,7 +255,7 @@ impl QuitScope<'_> {
                 .filter(|view| view.as_ref(ctx).is_sharing_session())
                 .into_iter()
                 .count(),
-            Self::Tabs(ref tabs) => tabs
+            Self::Tabs(tabs) => tabs
                 .iter()
                 .filter_map(|tab| tab.upgrade(ctx))
                 .map(|tab| tab.as_ref(ctx).number_of_shared_sessions(ctx))
@@ -279,6 +362,34 @@ impl<'a> UnsavedStateSummary<'a> {
                 || self.unsaved_code_changes)
     }
 
+    /// Auto-save-aware variant of [`Self::should_display_warning`].
+    ///
+    /// When the auto-save setting is off, this behaves exactly like
+    /// `should_display_warning` (no side effects). When auto-save is on, it
+    /// flushes all saveable unsaved code editors in scope (silently, so no
+    /// "File saved." toast) and returns whether a warning is still warranted for
+    /// things auto-save can't handle: running processes, shared sessions, or
+    /// unsaved changes with no backing file (e.g. untitled buffers).
+    pub fn save_unsaved_code_and_should_warn(&self, ctx: &mut AppContext) -> bool {
+        if !*CodeSettings::as_ref(ctx).auto_save {
+            return self.should_display_warning(ctx);
+        }
+
+        let mut unsaveable_changes_remain = false;
+        for code_view in self.scope.code_view_handles(ctx) {
+            unsaveable_changes_remain |=
+                code_view.update(ctx, |view, ctx| view.auto_save_all_unsaved_tabs(ctx));
+        }
+        for review_view in self.scope.code_review_view_handles(ctx) {
+            review_view.update(ctx, |view, ctx| view.auto_save_all_unsaved_files(ctx));
+        }
+
+        *GeneralSettings::as_ref(ctx).show_warning_before_quitting
+            && (self.total_long_running_commands > 0
+                || self.shared_sessions > 0
+                || unsaveable_changes_remain)
+    }
+
     pub fn running_sessions(&self) -> RunningSessionSummary<'_> {
         RunningSessionSummary::new(&self.terminal_sessions)
     }
@@ -292,49 +403,51 @@ impl<'a> UnsavedStateSummary<'a> {
     pub fn warning_text(&self) -> String {
         let mut info_text_lines = Vec::<String>::new();
 
-        let scope_suffix = match self.scope {
-            QuitScope::Tabs(ref tabs) if tabs.len() == 1 => " in this tab.",
-            QuitScope::Window(_) => " in this window.",
-            QuitScope::Pane { .. } => " in this pane.",
-            QuitScope::App | QuitScope::Tabs(_) | QuitScope::EditorTab { .. } => ".",
+        let scope = match self.scope {
+            QuitScope::Tabs(ref tabs) if tabs.len() == 1 => "tab",
+            QuitScope::Window(_) => "window",
+            QuitScope::Pane { .. } => "pane",
+            QuitScope::App | QuitScope::Tabs(_) | QuitScope::EditorTab { .. } => "other",
         };
 
         if self.total_long_running_commands > 0 {
-            let mut process_info_text = format!(
-                "You have {} {} running",
-                self.total_long_running_commands,
-                pluralize(self.total_long_running_commands, "process", "processes")
-            );
-            if self.windows_with_long_running_commands > 1 {
-                let _ = write!(
-                    &mut process_info_text,
-                    " in {} windows",
-                    self.windows_with_long_running_commands
-                );
+            let (location, places) = if self.windows_with_long_running_commands > 1 {
+                ("windows", self.windows_with_long_running_commands)
             } else if self.tabs_with_long_running_commands > 1 {
-                let _ = write!(
-                    &mut process_info_text,
-                    " in {} tabs",
-                    self.tabs_with_long_running_commands
-                );
-            }
-            process_info_text.push_str(scope_suffix);
-            info_text_lines.push(process_info_text);
+                ("tabs", self.tabs_with_long_running_commands)
+            } else {
+                ("none", 0)
+            };
+            info_text_lines.push(crate::t!(
+                "quit-warning-running-processes-in-scope",
+                count = self.total_long_running_commands,
+                location = location,
+                places = places,
+                scope = scope
+            ));
         }
 
         if self.shared_sessions > 0 {
-            info_text_lines.push(format!(
-                "You are sharing {} {}{scope_suffix}",
-                self.shared_sessions,
-                pluralize(self.shared_sessions, "session", "sessions")
+            info_text_lines.push(crate::t!(
+                "quit-warning-sharing-sessions-in-scope",
+                count = self.shared_sessions,
+                scope = scope
             ));
         }
 
         if self.unsaved_code_changes {
             if let QuitScope::EditorTab { ref file_name, .. } = self.scope {
-                info_text_lines.push(format!("Do you want to save the changes you made to {}? Your changes will be discarded if you don't save them.", file_name.clone().unwrap_or("this file".to_string())));
+                info_text_lines.push(crate::t!(
+                    "quit-warning-unsaved-editor-tab",
+                    file = file_name.clone().unwrap_or_else(|| crate::t!(
+                        "quit-warning-unsaved-editor-tab-fallback-name"
+                    ))
+                ));
             } else {
-                info_text_lines.push(format!("You have unsaved file changes{scope_suffix}"));
+                info_text_lines.push(crate::t!(
+                    "quit-warning-unsaved-file-changes-in-scope",
+                    scope = scope
+                ));
             }
         }
 
@@ -400,11 +513,13 @@ impl<'a> QuitWarningDialog<'a> {
 
         if let Some(callback) = on_confirm {
             let confirm_title = match state.scope {
-                QuitScope::Window(_) | QuitScope::Tabs(_) | QuitScope::Pane { .. } => "Yes, close",
-                QuitScope::App => "Yes, quit",
-                _ => "",
+                QuitScope::Window(_) | QuitScope::Tabs(_) | QuitScope::Pane { .. } => {
+                    crate::t!("quit-warning-button-confirm-close")
+                }
+                QuitScope::App => crate::t!("quit-warning-button-confirm-quit"),
+                _ => String::new(),
             };
-            buttons.push(ModalButton::for_app(confirm_title.to_string(), callback));
+            buttons.push(ModalButton::for_app(confirm_title, callback));
         }
 
         if let Some(callback) = on_save_changes {
@@ -418,15 +533,15 @@ impl<'a> QuitWarningDialog<'a> {
             ));
         }
 
-        if let Some(callback) = on_show_processes {
-            if state.total_long_running_commands > 0 {
-                buttons.push(ModalButton::for_app(
-                    crate::t!("quit-warning-show-running-processes"),
-                    move |app| {
-                        callback(app);
-                    },
-                ))
-            }
+        if let Some(callback) = on_show_processes
+            && state.total_long_running_commands > 0
+        {
+            buttons.push(ModalButton::for_app(
+                crate::t!("quit-warning-show-running-processes"),
+                move |app| {
+                    callback(app);
+                },
+            ))
         }
 
         if let Some(callback) = on_cancel {
@@ -434,11 +549,13 @@ impl<'a> QuitWarningDialog<'a> {
         }
 
         let title = match &state.scope {
-            QuitScope::Pane { .. } => "Close pane?".to_string(),
-            QuitScope::Tabs(tabs) if tabs.len() == 1 => "Close tab?".to_string(),
-            QuitScope::Tabs(_) => "Close tabs?".to_string(),
-            QuitScope::Window(_) => "Close window?".to_string(),
-            QuitScope::App => "Quit Zap?".to_string(),
+            QuitScope::Pane { .. } => crate::t!("quit-warning-title-pane"),
+            QuitScope::Tabs(tabs) if tabs.len() == 1 => {
+                crate::t!("quit-warning-title-tab-singular")
+            }
+            QuitScope::Tabs(_) => crate::t!("quit-warning-title-tab-plural"),
+            QuitScope::Window(_) => crate::t!("quit-warning-title-window"),
+            QuitScope::App => crate::t!("quit-warning-title-app"),
             QuitScope::EditorTab { .. } => crate::t!("quit-warning-save-changes-title"),
         };
 
@@ -473,7 +590,7 @@ impl<'a> QuitWarningDialog<'a> {
             not(target_family = "wasm"),
             any(target_os = "linux", target_os = "freebsd")
         )) {
-            // Find a window to show the Zap-native modal in. If there is no active window, use
+            // Find a window to show the Warp-native modal in. If there is no active window, use
             // one of the windows with a running process.
             let window_id_to_focus = ctx
                 .windows()
@@ -496,20 +613,14 @@ impl<'a> QuitWarningDialog<'a> {
     }
 }
 
-fn pluralize<'a>(count: usize, singular: &'a str, plural: &'a str) -> &'a str {
-    if count > 1 {
-        plural
-    } else {
-        singular
-    }
-}
-
 /// Callback to disable the quit warning modal.
 fn on_disable_warning_modal(ctx: &mut AppContext) {
     GeneralSettings::handle(ctx).update(ctx, |general_settings, ctx| {
-        report_if_error!(general_settings
-            .show_warning_before_quitting
-            .toggle_and_save_value(ctx));
+        report_if_error!(
+            general_settings
+                .show_warning_before_quitting
+                .toggle_and_save_value(ctx)
+        );
     });
     send_telemetry_from_app_ctx!(TelemetryEvent::QuitModalDisabled, ctx);
 }

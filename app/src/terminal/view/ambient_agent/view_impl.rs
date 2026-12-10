@@ -1,28 +1,36 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! [`TerminalView`]-specific implementation for ambient agent functionality.
 
+use ai_types::AIConversationId;
 use warp_cli::agent::Harness;
-
-use crate::ai::agent::conversation::{AIConversationId, ConversationStatus};
-use crate::ai::AIRequestUsageModel;
-use warpui::prelude::Empty;
-
-use crate::ai::blocklist::{agent_view::AgentViewEntryOrigin, BlocklistAIHistoryModel};
-use crate::terminal::view::ambient_agent::AmbientAgentInitialUserQuery;
-use crate::terminal::view::rich_content::RichContentInsertionPosition;
-use crate::terminal::view::TerminalView;
-use crate::terminal::CLIAgent;
-use crate::workspaces::user_workspaces::UserWorkspaces;
 use warp_core::ui::appearance::Appearance;
 use warpui::elements::Align;
+use warpui::prelude::Empty;
 use warpui::{AppContext, Element, EntityId, SingletonEntity, ViewContext};
 
+use super::AmbientAgentViewModelEvent;
 use super::loading_screen::{
     render_ambient_agent_cancelled_screen, render_ambient_agent_error_screen,
     render_ambient_agent_github_auth_required_screen, render_ambient_agent_loading_screen,
 };
-use super::AmbientAgentViewModelEvent;
-const CHILD_AGENT_GITHUB_AUTH_REQUIRED_BLOCKED_ACTION: &str =
-    "GitHub authentication required before starting the child agent.";
+use crate::ai::AIRequestUsageModel;
+use crate::ai::agent::RenderableAIError;
+use crate::ai::agent::conversation::ConversationStatus;
+#[cfg(not(target_family = "wasm"))]
+use crate::ai::agent_sdk::driver::harness::auth_check_command_for;
+use crate::ai::blocklist::BlocklistAIHistoryModel;
+use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
+use crate::ai::conversation_details_panel::ConversationDetailsData;
+use crate::terminal::CLIAgent;
+use crate::terminal::view::ambient_agent::AmbientAgentInitialUserQuery;
+use crate::terminal::view::rich_content::RichContentInsertionPosition;
+use crate::terminal::view::{Event as TerminalViewEvent, TerminalView};
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 impl TerminalView {
     fn active_ambient_agent_conversation_id(&self, ctx: &AppContext) -> Option<AIConversationId> {
@@ -45,7 +53,7 @@ impl TerminalView {
     fn update_active_ambient_agent_conversation_status(
         &self,
         status: ConversationStatus,
-        error_message: Option<String>,
+        error: Option<RenderableAIError>,
         ctx: &mut ViewContext<Self>,
     ) {
         let Some(conversation_id) = self.active_ambient_agent_conversation_id(ctx) else {
@@ -53,11 +61,11 @@ impl TerminalView {
         };
 
         BlocklistAIHistoryModel::handle(ctx).update(ctx, |history_model, ctx| {
-            history_model.update_conversation_status_with_error_message(
+            history_model.update_conversation_status_with_error(
                 self.id(),
                 conversation_id,
                 status,
-                error_message,
+                error,
                 ctx,
             );
         });
@@ -101,11 +109,13 @@ impl TerminalView {
             AmbientAgentViewModelEvent::EnteredSetupState => {
                 // Re-render to show the setup view.
                 self.update_pane_configuration(ctx);
+                ctx.emit(TerminalViewEvent::TerminalViewStateChanged);
                 ctx.notify();
             }
             AmbientAgentViewModelEvent::EnteredComposingState => {
                 // Update pane configuration to show agent indicator.
                 self.update_pane_configuration(ctx);
+                ctx.emit(TerminalViewEvent::TerminalViewStateChanged);
             }
             AmbientAgentViewModelEvent::DispatchedAgent => {
                 // Pane chrome (e.g. agent indicator, task id) must update on viewer surfaces
@@ -171,12 +181,14 @@ impl TerminalView {
                     });
                 }
                 // Re-render to show loading state.
+                ctx.emit(TerminalViewEvent::TerminalViewStateChanged);
                 ctx.notify();
             }
             AmbientAgentViewModelEvent::SessionReady => {
                 // Auto-open details panel for local ambient-agent once the session is ready.
                 self.maybe_auto_open_ambient_agent_details_panel(ctx);
                 // Re-render to hide the loading screen now that the session is ready.
+                ctx.emit(TerminalViewEvent::TerminalViewStateChanged);
                 ctx.notify();
             }
             AmbientAgentViewModelEvent::ProgressUpdated => {
@@ -192,15 +204,17 @@ impl TerminalView {
                 });
                 // Update pane header to reflect any changes (e.g., task_id being set)
                 self.update_pane_configuration(ctx);
+                ctx.emit(TerminalViewEvent::TerminalViewStateChanged);
                 ctx.notify();
             }
             AmbientAgentViewModelEvent::Failed { error_message } => {
                 self.update_active_ambient_agent_conversation_status(
                     ConversationStatus::Error,
-                    Some(error_message.clone()),
+                    Some(RenderableAIError::other(error_message.clone())),
                     ctx,
                 );
                 // Re-render to show the error state in the footer.
+                ctx.emit(TerminalViewEvent::TerminalViewStateChanged);
                 ctx.notify();
             }
             AmbientAgentViewModelEvent::ShowAICreditModal => {
@@ -210,14 +224,14 @@ impl TerminalView {
                 if self.active_ambient_agent_conversation_is_child(ctx) {
                     self.update_active_ambient_agent_conversation_status(
                         ConversationStatus::Blocked {
-                            blocked_action: CHILD_AGENT_GITHUB_AUTH_REQUIRED_BLOCKED_ACTION
-                                .to_string(),
+                            blocked_action: crate::t!("ambient-agent-child-github-auth-required"),
                         },
                         None,
                         ctx,
                     );
                 }
                 // Re-render to show the GitHub auth required state in the footer.
+                ctx.emit(TerminalViewEvent::TerminalViewStateChanged);
                 ctx.notify();
             }
             AmbientAgentViewModelEvent::Cancelled => {
@@ -227,10 +241,12 @@ impl TerminalView {
                     ctx,
                 );
                 // Re-render to show the cancelled state in the footer.
+                ctx.emit(TerminalViewEvent::TerminalViewStateChanged);
                 ctx.notify();
             }
             AmbientAgentViewModelEvent::HarnessSelected => {
                 self.maybe_enter_agent_view_for_shared_third_party_viewer(ctx);
+                ctx.emit(TerminalViewEvent::TerminalViewStateChanged);
                 ctx.notify();
             }
             AmbientAgentViewModelEvent::HarnessCommandStarted => {
@@ -253,6 +269,7 @@ impl TerminalView {
                 // the claude TUI) starts at our terminal's actual dimensions instead of
                 // whatever the sandbox PTY was sized to during setup.
                 self.force_report_viewer_terminal_size(ctx);
+                ctx.emit(TerminalViewEvent::TerminalViewStateChanged);
                 ctx.notify();
             }
         }
@@ -295,7 +312,7 @@ impl TerminalView {
 
         self.enter_agent_view_for_new_conversation(
             None,
-            AgentViewEntryOrigin::ExternalAmbientAgent,
+            AgentViewEntryOrigin::ThirdPartyCloudAgent,
             ctx,
         );
 
@@ -345,12 +362,29 @@ impl TerminalView {
         let Some(cli_agent) = CLIAgent::detect(&command, None, None, ctx) else {
             return false;
         };
-        match self.ambient_agent_view_model.as_ref(ctx).selected_harness() {
+        let selected_harness = self.ambient_agent_view_model.as_ref(ctx).selected_harness();
+        // The auth-check preflight command (e.g. `claude auth status
+        // --json`, `codex login status`) shares the harness CLI prefix
+        // but is NOT the harness session start. Treat it as a setup
+        // command instead so it stays in the existing setup-commands
+        // group. The driver's harness impls are the single source of
+        // truth for what an auth check command looks like.
+        #[cfg(not(target_family = "wasm"))]
+        {
+            let command_trimmed = command.trim();
+            if let Some(auth_cmd) = auth_check_command_for(selected_harness)
+                && auth_cmd.trim() == command_trimmed
+            {
+                return false;
+            }
+        }
+        match selected_harness {
             Harness::Oz => false,
             Harness::Claude => matches!(cli_agent, CLIAgent::Claude),
             Harness::OpenCode => matches!(cli_agent, CLIAgent::OpenCode),
             Harness::Gemini => matches!(cli_agent, CLIAgent::Gemini),
-            Harness::Unknown => false,
+            Harness::Codex => matches!(cli_agent, CLIAgent::Codex),
+            Harness::Pi | Harness::Unknown => false,
         }
     }
 
@@ -390,15 +424,15 @@ impl TerminalView {
         } else {
             // Show loading screen - determine the message based on progress state
             let message = if progress.harness_started_at.is_some() {
-                "Starting Environment (Step 3/3)"
+                crate::t!("ambient-agent-progress-starting-environment")
             } else if progress.claimed_at.is_some() {
-                "Creating Environment (Step 2/3)"
+                crate::t!("ambient-agent-progress-creating-environment")
             } else {
-                "Connecting to Host (Step 1/3)"
+                crate::t!("ambient-agent-progress-connecting")
             };
 
             render_ambient_agent_loading_screen(
-                message,
+                &message,
                 appearance,
                 &ui_state.loading_shimmer_handle,
                 &ui_state.tip_model,
@@ -410,7 +444,50 @@ impl TerminalView {
         Align::new(screen).finish()
     }
 
-    /// Auto-opens the ambient-agent details panel once. No-op (cloud removed).
+    /// Fetches task data and updates the conversation details panel.
+    ///
+    /// Prefers cloud `AmbientAgentTask` data when this terminal view has an
+    /// associated task ID. Otherwise falls back to populating the panel from
+    /// the active local `AIConversation`, so the same panel can surface
+    /// conversation metadata for non-cloud Warp Agent runs (APP-3595).
+    pub(in crate::terminal::view) fn fetch_and_update_conversation_details_panel(
+        &mut self,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        if let Some(task_id) = self.ambient_agent_task_id_for_details_panel(ctx) {
+            let task = crate::ai::agent_conversations_model::AgentConversationsModel::handle(ctx)
+                .update(ctx, |model, _ctx| {
+                    model.get_or_async_fetch_task_data(&task_id)
+                });
+
+            let data = task
+                .as_ref()
+                .map(|task| ConversationDetailsData::from_task(task, None, None, ctx))
+                .unwrap_or_else(|| ConversationDetailsData::from_task_id(task_id));
+            self.conversation_details_panel.update(ctx, |panel, ctx| {
+                panel.set_conversation_details(data, ctx);
+            });
+            return;
+        }
+
+        // No backing cloud task — populate from the active local conversation, if any.
+        let view_id = self.id();
+        let history_model = BlocklistAIHistoryModel::handle(ctx);
+        let data = history_model
+            .as_ref(ctx)
+            .active_conversation(view_id)
+            .map(|conversation| ConversationDetailsData::from_conversation(conversation, ctx));
+
+        if let Some(data) = data {
+            self.conversation_details_panel.update(ctx, |panel, ctx| {
+                panel.set_conversation_details(data, ctx);
+            });
+        }
+    }
+
+    /// Auto-opens the conversation details panel once for cloud mode runs.
+    /// ZapNG has no cloud mode, so local conversations only open the panel
+    /// when the user clicks the pane-header toggle button.
     pub(in crate::terminal::view) fn maybe_auto_open_ambient_agent_details_panel(
         &mut self,
         _ctx: &mut ViewContext<Self>,

@@ -1,11 +1,17 @@
-#[cfg(target_family = "wasm")]
-use crate::uri::browser_url_handler::parse_current_url;
-use crate::ChannelState;
-use anyhow::{anyhow, Result};
-use url::Url;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use anyhow::{Result, anyhow};
+use url::Url;
+use warp_core::channel::ChannelState;
 #[cfg(target_family = "wasm")]
 use warp_core::context_flag::ContextFlag;
+
+#[cfg(target_family = "wasm")]
+use crate::uri::browser_url_handler::parse_current_url;
 
 #[derive(Debug)]
 /// Represents an intent parsed from a web url
@@ -97,7 +103,7 @@ impl WebIntent {
                     return Err(anyhow!("Attempting to parse invalid url: {}", url));
                 }
                 let action_type = segments[1];
-                const ALLOWED_ACTIONS: &[&str] = &["open-repo", "focus_ambient_agent"];
+                const ALLOWED_ACTIONS: &[&str] = &["open-repo", "focus_cloud_mode"];
                 if !ALLOWED_ACTIONS.contains(&action_type) {
                     return Err(anyhow!("Unknown action type in url: {}", action_type));
                 }
@@ -122,8 +128,8 @@ impl WebIntent {
     }
 }
 
-/// Attempts to rewrite a Zap web URL into a native desktop intent URL (warp://...).
-/// Returns `None` if the URL is not a recognized Zap web intent.
+/// Attempts to rewrite a Warp web URL into a native desktop intent URL (warp://...).
+/// Returns `None` if the URL is not a recognized Warp web intent.
 pub fn maybe_rewrite_web_url_to_intent(url: &Url) -> Option<Url> {
     WebIntent::try_from_url(url)
         .ok()
@@ -137,9 +143,7 @@ pub fn open_url_on_desktop(url: &Url) {
         Ok(WebIntent::ConversationView(intent))
         | Ok(WebIntent::DriveObject(intent))
         | Ok(WebIntent::Action(intent)) => {
-            crate::platform::wasm::emit_event(crate::platform::wasm::WarpEvent::OpenOnNative {
-                url: intent.into(),
-            });
+            crate::platform::wasm::emit_event(WarpEvent::OpenOnNative { url: intent.into() });
         }
         _ => {
             log::warn!("Attempting to open invalid url on desktop app:{url}");

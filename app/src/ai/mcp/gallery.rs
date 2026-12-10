@@ -1,8 +1,12 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
 
-use crate::ai::mcp::templatable::{GalleryData, JsonTemplate, TemplatableMCPServer};
-use crate::server::datetime_ext::DateTimeExt;
-use chrono::DateTime;
+use cloud_object_models::{GalleryData, JsonTemplate, TemplatableMCPServer};
 use uuid::Uuid;
 use warpui::{Entity, ModelContext, SingletonEntity};
 
@@ -80,7 +84,7 @@ impl TryFrom<GalleryMCPServer> for TemplatableMCPServer {
             name: title,
             description: Some(description),
             template: json_template,
-            version: DateTime::now().timestamp(),
+            version: chrono::Local::now().timestamp(),
             gallery_data: Some(GalleryData {
                 gallery_item_id: gallery_uuid,
                 version: gallery_version,
@@ -96,7 +100,7 @@ pub struct MCPGalleryManager {
 
 impl MCPGalleryManager {
     pub fn new(_ctx: &mut ModelContext<Self>) -> Self {
-        // Zap(本地化,Phase 2d-2):原订阅 `UpdateManager` 的 `MCPGalleryUpdated` 事件
+        // ZapNG(本地化,Phase 2d-2):原订阅 `UpdateManager` 的 `MCPGalleryUpdated` 事件
         // 于云端 fetch 后分发 gallery items。本地化后云端对象 fetch/fan-in 已删除，
         // 本 Phase 保持 gallery 为空并解除订阅 ——
         // gallery 在本地永远为空,由 `MCPServersListPageView` 渲染为空画布,本地 MCP 走 `file_based_manager`

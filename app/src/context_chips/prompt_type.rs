@@ -1,19 +1,20 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use warpui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity};
 
-use crate::{
-    menu::{MenuItem, MenuItemFields},
-    settings::WarpPromptSeparator,
-    terminal::{
-        model::session::Sessions,
-        session_settings::{SessionSettings, ToolbarChipSelection},
-        view::{ContextMenuAction, PromptPart, PromptPosition, TerminalAction},
-    },
-};
-
-use super::{
-    current_prompt::CurrentPrompt, prompt_snapshot::PromptSnapshot, ChipResult, ChipValue,
-    ContextChipKind,
-};
+use super::current_prompt::CurrentPrompt;
+use super::prompt_snapshot::PromptSnapshot;
+use super::{ChipResult, ChipValue, ContextChipKind};
+use crate::menu::{MenuItem, MenuItemFields};
+use crate::report_error;
+use crate::settings::WarpPromptSeparator;
+use crate::terminal::model::session::Sessions;
+use crate::terminal::session_settings::{SessionSettings, ToolbarChipSelection};
+use crate::terminal::view::{ContextMenuAction, PromptPart, PromptPosition, TerminalAction};
 
 /// The type of warp prompt being used
 #[derive(Clone)]
@@ -65,17 +66,23 @@ impl PromptType {
                 if chip_result.value.is_some() && chip_result.kind.is_copyable() {
                     if let Some(chip) = chip_result.kind.to_chip() {
                         Some(
-                            MenuItemFields::new(format!("Copy {}", chip.title()))
-                                .with_on_select_action(TerminalAction::ContextMenu(
-                                    ContextMenuAction::CopyPrompt {
-                                        position,
-                                        part: PromptPart::ContextChip(chip_result.kind),
-                                    },
-                                ))
-                                .into_item(),
+                            MenuItemFields::new(crate::t!(
+                                "context-chip-copy",
+                                name = chip.title()
+                            ))
+                            .with_on_select_action(TerminalAction::ContextMenu(
+                                ContextMenuAction::CopyPrompt {
+                                    position,
+                                    part: PromptPart::ContextChip(chip_result.kind),
+                                },
+                            ))
+                            .into_item(),
                         )
                     } else {
-                        log::error!("Missing definition for chip: {:?}", chip_result.kind);
+                        report_error!(
+                            "Missing definition for chip",
+                            extra: { "chip_kind" => ?chip_result.kind }
+                        );
                         None
                     }
                 } else {
@@ -162,7 +169,7 @@ impl PromptType {
             .collect()
     }
 
-    /// Whether same line prompt is enabled for the Zap Prompt.
+    /// Whether same line prompt is enabled for the Warp Prompt.
     pub fn same_line_prompt_enabled(&self, ctx: &AppContext) -> bool {
         match self {
             Self::Dynamic { prompt } => prompt.as_ref(ctx).same_line_prompt_enabled(),
@@ -170,7 +177,7 @@ impl PromptType {
         }
     }
 
-    /// The separator for the Zap prompt.
+    /// The separator for the Warp prompt.
     pub fn separator(&self, ctx: &AppContext) -> WarpPromptSeparator {
         match self {
             Self::Dynamic { prompt } => prompt.as_ref(ctx).separator(),

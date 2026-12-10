@@ -1,9 +1,12 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use warp_util::path::user_friendly_path;
 
 use crate::terminal::model::block::Block;
-use crate::terminal::model::session::Sessions;
-
-use super::model::session::SessionType;
+use crate::terminal::model::session::{SessionType, Sessions};
 
 pub fn home_dir_for_block(block: &Block, sessions: &Sessions) -> Option<String> {
     match block.session_id() {

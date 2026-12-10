@@ -1,17 +1,21 @@
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Explaining a shell command the agent asks to run, so that the user can decide whether to
 //! approve it.
 //!
 //! The explanation is a one-shot request to a BYOP model, separate from the conversation: the
 //! agent never sees the question or the answer, and nothing is approved or run by it.
 
+use ai::llm_id::LLMId;
 use anyhow::anyhow;
 use warpui::{AppContext, SingletonEntity as _};
 
 use super::oneshot::{
-    byop_oneshot_completion, resolve_active_ai_oneshot, OneshotConfig, OneshotOptions,
+    OneshotConfig, OneshotOptions, byop_oneshot_completion, resolve_active_ai_oneshot,
 };
 use super::request_inspector::CallKind;
-use crate::ai::llms::{LLMId, LLMPreferences};
+use crate::ai::llms::LLMPreferences;
 use crate::terminal::safe_mode_settings::get_secret_obfuscation_mode;
 
 /// The most characters of a command that are sent to the model.
@@ -73,7 +77,7 @@ pub async fn explain(
         ..Default::default()
     };
     let reply = byop_oneshot_completion(&cfg, &system, &user, &opts).await?;
-    parse_reply(&reply).ok_or_else(|| anyhow!("the model returned an empty reply"))
+    parse_reply(&reply).ok_or_else(|| anyhow!(crate::t!("ai-explain-command-empty-reply")))
 }
 
 fn user_prompt(command: &str) -> String {

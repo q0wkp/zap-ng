@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Header layout used when the `GitOperationsInCodeReview` feature flag is
 //! enabled. This replaces the legacy header (which lives in the parent module)
 //! with a simplified layout: the diff-mode dropdown on the left, and file-nav /
@@ -5,14 +11,9 @@
 //!
 //! Separated into its own module so the two codepaths are easy to distinguish.
 
-use crate::code_review::code_review_view::{
-    CodeReviewAction, CodeReviewHeaderFields, PrimaryGitActionMode,
-};
-use crate::code_review::diff_selector::DiffSelector;
-use crate::menu::Menu;
-use crate::view_components::action_button::ActionButton;
 use pathfinder_geometry::vector::vec2f;
-use warp_core::features::FeatureFlag;
+use warp_core::ui::appearance::Appearance;
+use warp_features::FeatureFlag;
 use warpui::elements::{
     ChildAnchor, ChildView, Clipped, ConstrainedBox, Container, CrossAxisAlignment, Flex,
     MainAxisAlignment, MainAxisSize, OffsetPositioning, ParentAnchor, ParentElement,
@@ -20,9 +21,13 @@ use warpui::elements::{
 };
 use warpui::{Element, ViewHandle};
 
-use crate::appearance::Appearance;
-
 use super::CodeReviewHeader;
+use crate::code_review::code_review_view::{
+    CodeReviewAction, CodeReviewHeaderFields, PrimaryGitActionMode,
+};
+use crate::code_review::diff_selector::DiffSelector;
+use crate::menu::Menu;
+use crate::view_components::action_button::ActionButton;
 
 impl CodeReviewHeader {
     /// Entry-point for the new header layout (feature-flagged behind

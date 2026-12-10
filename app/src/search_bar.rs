@@ -1,13 +1,17 @@
-use crate::{appearance::Appearance, editor::EditorView};
-use warpui::SingletonEntity;
-use warpui::{
-    elements::{
-        Border, ChildView, Clipped, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
-        DispatchEventResult, EventHandler, Flex, Icon, ParentElement, Radius, Shrinkable,
-    },
-    ui_components::components::{Coords, UiComponentStyles},
-    Element, Entity, TypedActionView, View, ViewContext, ViewHandle,
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use warp_core::ui::appearance::Appearance;
+use warpui::elements::{
+    Border, ChildView, Clipped, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
+    DispatchEventResult, EventHandler, Flex, Icon, ParentElement, Radius, Shrinkable,
 };
+use warpui::ui_components::components::{Coords, UiComponentStyles};
+use warpui::{Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle};
+
+use crate::editor::EditorView;
 
 const SEARCH_ICON_PATH: &str = "bundled/svg/search.svg";
 const ICON_SIZE: f32 = 12.;

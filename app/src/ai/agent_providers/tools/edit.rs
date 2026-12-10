@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: added the notes on loose search-block matches to the JSON result of a successful edit.
+
 //! `apply_file_diffs`:写文件 / 改文件 / 删文件 三合一。
 //!
 //! warp protobuf 中的 `ApplyFileDiffs` 包含 4 个并列 vec:
@@ -9,13 +14,14 @@
 //! 给上游模型提供一个聚合的 `apply_file_diffs(operations)` 工具,通过
 //! `op` 字段区分子类型 — 比让模型一次回 4 个并列数组更直观、错误率低。
 
+use ai::agent::action_result::{AIAgentActionResultType, RequestFileEditsResult};
 use anyhow::Result;
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use warp_multi_agent_api as api;
 
 use super::OpenAiTool;
-use crate::ai::agent::{AIAgentActionResult, AIAgentActionResultType, RequestFileEditsResult};
+use crate::ai::agent::AIAgentActionResult;
 
 #[derive(Debug, Deserialize)]
 struct Args {
@@ -35,7 +41,13 @@ enum Operation {
     },
     /// 创建新文件。
     #[serde(rename = "create")]
-    Create { file_path: String, content: String },
+    Create {
+        file_path: String,
+        content: String,
+        /// Replace the file's contents when it already exists instead of failing.
+        #[serde(default)]
+        allow_overwrite: bool,
+    },
     /// 删除已有文件。
     #[serde(rename = "delete")]
     Delete { file_path: String },
@@ -69,7 +81,11 @@ fn parameters() -> Value {
                             "properties": {
                                 "op": {"type": "string", "enum": ["create"]},
                                 "file_path": {"type": "string"},
-                                "content": {"type": "string"}
+                                "content": {"type": "string"},
+                                "allow_overwrite": {
+                                    "type": "boolean",
+                                    "description": "When true and the file already exists, fully replace its contents instead of failing."
+                                }
                             },
                             "required": ["op", "file_path", "content"]
                         },
@@ -106,8 +122,15 @@ fn from_args(args: &str) -> Result<api::message::tool_call::Tool> {
                 search,
                 replace,
             }),
-            Operation::Create { file_path, content } => new_files
-                .push(api::message::tool_call::apply_file_diffs::NewFile { file_path, content }),
+            Operation::Create {
+                file_path,
+                content,
+                allow_overwrite,
+            } => new_files.push(api::message::tool_call::apply_file_diffs::NewFile {
+                file_path,
+                content,
+                allow_overwrite,
+            }),
             Operation::Delete { file_path } => deleted_files
                 .push(api::message::tool_call::apply_file_diffs::DeleteFile { file_path }),
         }

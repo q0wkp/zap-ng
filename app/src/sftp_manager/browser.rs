@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: kept the breadcrumb's mouse states between renders so hovering no longer re-renders without end; renamed the Warp and Zap names to ZapNG; opened the browser on an SSH profile, connected by the system's ssh.
+
 //! SFTP 浏览器主视图
 //!
 //! 实现 BackingView trait，作为 pane 的核心视图组件。
@@ -7,13 +12,13 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use pathfinder_geometry::vector::Vector2F;
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::icons::Icon;
-use warp_ssh_manager::{KeychainSecretStore, SshRepository};
+use warpui::r#async::SpawnedFutureHandle;
 use warpui::elements::{
     Align, Border, ChildAnchor, ChildView, ClippedScrollStateHandle, ClippedScrollable,
     ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, DispatchEventResult, Element,
@@ -26,25 +31,26 @@ use warpui::{
     AppContext, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
-use warpui::r#async::SpawnedFutureHandle;
+use zap_ng_ssh_manager::profiles::{Launch, Profile, sftp_command};
 
+use super::context_menu::ContextMenuState;
+use super::sftp_backend::{LiveSftpBackend, SftpBackend};
+use super::sftp_ops;
+use super::sftp_ops::{SftpLaunch, SshProcess, normalize_remote_path};
+use super::types::{
+    ConnectionState, Dialog, FileEntry, FileEntryType, TransferDirection, TransferState,
+    TransferTask,
+};
 use crate::editor::{
     EditorView, Event as EditorEvent, SingleLineEditorOptions, TextColors, TextOptions,
 };
 use crate::pane_group::focus_state::PaneFocusHandle;
 use crate::pane_group::pane::view;
 use crate::pane_group::{BackingView, PaneConfiguration, PaneEvent};
+use crate::ssh_profiles::connection::{command_options, login_as};
+use crate::ssh_profiles::{SshAskpass, SshProfiles};
 use crate::view_components::DismissibleToast;
 use crate::workspace::ToastStack;
-
-use super::context_menu::ContextMenuState;
-use super::sftp_backend::{LiveSftpBackend, SftpBackend};
-use super::sftp_ops;
-use super::sftp_ops::normalize_remote_path;
-use super::types::{
-    ConnectionState, Dialog, FileEntry, FileEntryType, TransferDirection, TransferState,
-    TransferTask,
-};
 
 /// 工具栏按钮尺寸
 const TOOLBAR_BTN_SIZE: f32 = 28.0;
@@ -93,10 +99,7 @@ pub enum SftpBrowserAction {
     /// 确认覆盖
     ConfirmOverwrite,
     /// 弹出右键菜单
-    ContextMenu {
-        index: usize,
-        position: Vector2F,
-    },
+    ContextMenu { index: usize, position: Vector2F },
     /// 关闭右键菜单
     CloseContextMenu,
     /// 关闭对话框
@@ -133,10 +136,35 @@ pub enum SftpBrowserAction {
     ConfirmCloseTransferPanel,
 }
 
+/// What an SFTP browser is opened on.
+#[derive(Clone, Debug)]
+pub struct SftpTarget {
+    /// The SSH profile whose host is browsed.
+    pub profile: Profile,
+    /// Who to log in as, when the profile names nobody and the user was asked.
+    pub user: Option<String>,
+}
+
+impl SftpTarget {
+    /// A profile that names no host: a browser opened on it starts no ssh and stays as one
+    /// that could not connect. For tests, which put a backend of their own in place.
+    #[cfg(any(test, feature = "integration_tests"))]
+    pub fn without_host() -> Self {
+        Self {
+            profile: Profile {
+                id: "sftp-test-profile".into(),
+                name: "test".into(),
+                ..Default::default()
+            },
+            user: None,
+        }
+    }
+}
+
 /// SFTP 浏览器视图
 pub struct SftpBrowserView {
-    /// 关联的 SSH 服务器节点 ID
-    node_id: String,
+    /// The profile browsed, and who to log in as.
+    target: SftpTarget,
     /// pane 配置句柄
     pane_configuration: ModelHandle<PaneConfiguration>,
     /// 焦点句柄
@@ -144,8 +172,8 @@ pub struct SftpBrowserView {
     // ---- 连接 ----
     /// 连接状态
     pub(crate) connection: ConnectionState,
-    /// SFTP 会话
-    _session: Option<zap_sftp::SftpSession>,
+    /// The ssh process that carries the session.
+    _session: Option<Arc<SshProcess>>,
     /// SFTP 操作通道
     sftp: Option<Arc<dyn SftpBackend>>,
     // ---- 导航 ----
@@ -230,14 +258,15 @@ pub struct SftpBrowserView {
 
 impl SftpBrowserView {
     /// 创建新的 SFTP 浏览器视图
-    pub fn new(node_id: String, ctx: &mut ViewContext<Self>) -> Self {
-        let pane_configuration = ctx.add_model(|_ctx| PaneConfiguration::new(crate::t!("sftp-pane-title")));
-        let rename_editor = make_editor("Enter new name", ctx);
-        let new_folder_editor = make_editor("Folder name", ctx);
-        let search_editor = make_editor("Search files...", ctx);
+    pub fn new(target: SftpTarget, ctx: &mut ViewContext<Self>) -> Self {
+        let pane_configuration =
+            ctx.add_model(|_ctx| PaneConfiguration::new(crate::t!("sftp-pane-title")));
+        let rename_editor = make_editor(&crate::t!("sftp-placeholder-new-name"), ctx);
+        let new_folder_editor = make_editor(&crate::t!("sftp-placeholder-folder-name"), ctx);
+        let search_editor = make_editor(&crate::t!("sftp-placeholder-search-files"), ctx);
 
         let mut me = Self {
-            node_id,
+            target,
             pane_configuration,
             focus_handle: None,
             connection: ConnectionState::Disconnected,
@@ -381,30 +410,27 @@ impl SftpBrowserView {
             None => return,
         };
         let path = self.current_path.clone();
-        match sftp.list_dir(&path) {
-            Ok(mut entries) => {
-                entries.sort_by(|a, b| match (a.file_type, b.file_type) {
-                    (FileEntryType::Directory, FileEntryType::Directory) => {
-                        a.name.to_lowercase().cmp(&b.name.to_lowercase())
-                    }
-                    (
-                        FileEntryType::Directory,
-                        FileEntryType::File | FileEntryType::Symlink | FileEntryType::Other,
-                    ) => std::cmp::Ordering::Less,
-                    (
-                        FileEntryType::File | FileEntryType::Symlink | FileEntryType::Other,
-                        FileEntryType::Directory,
-                    ) => std::cmp::Ordering::Greater,
-                    (
-                        FileEntryType::File | FileEntryType::Symlink | FileEntryType::Other,
-                        FileEntryType::File | FileEntryType::Symlink | FileEntryType::Other,
-                    ) => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
-                });
-                self.entries = entries;
-                self.selected.clear();
-                self.sync_row_mouse_handles();
-            }
-            Err(_) => {}
+        if let Ok(mut entries) = sftp.list_dir(&path) {
+            entries.sort_by(|a, b| match (a.file_type, b.file_type) {
+                (FileEntryType::Directory, FileEntryType::Directory) => {
+                    a.name.to_lowercase().cmp(&b.name.to_lowercase())
+                }
+                (
+                    FileEntryType::Directory,
+                    FileEntryType::File | FileEntryType::Symlink | FileEntryType::Other,
+                ) => std::cmp::Ordering::Less,
+                (
+                    FileEntryType::File | FileEntryType::Symlink | FileEntryType::Other,
+                    FileEntryType::Directory,
+                ) => std::cmp::Ordering::Greater,
+                (
+                    FileEntryType::File | FileEntryType::Symlink | FileEntryType::Other,
+                    FileEntryType::File | FileEntryType::Symlink | FileEntryType::Other,
+                ) => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
+            });
+            self.entries = entries;
+            self.selected.clear();
+            self.sync_row_mouse_handles();
         }
         let path = self.current_path.display();
         let title = format!("SFTP: {path}");
@@ -459,80 +485,110 @@ impl SftpBrowserView {
         ctx.notify();
     }
 
-    /// 连接到 SSH 服务器并建立 SFTP 通道
+    /// The ssh invocation that opens the SFTP subsystem on `target`, with ssh's questions
+    /// routed to ZapNG's dialogs and answered from the keychain where a secret is saved. An
+    /// error is the reason the profile cannot be connected to, as shown to the user.
+    pub(crate) fn sftp_launch(
+        target: &SftpTarget,
+        ctx: &mut ViewContext<Self>,
+    ) -> Result<SftpLaunch, String> {
+        let (command, launch) = {
+            let profiles = SshProfiles::as_ref(ctx);
+            let document = profiles.document();
+            let resolved = document.resolve(&target.profile);
+            let user = login_as(&resolved, target.user.as_deref());
+            let options = command_options(document, &resolved, user.as_deref());
+            let command = sftp_command(
+                document,
+                profiles.builtins(),
+                &resolved,
+                user.clone(),
+                &options,
+            )
+            .map_err(|error| error.to_string())?;
+            let mut launch = Launch::new(document, &resolved, user.as_deref().unwrap_or_default());
+            launch.ssh_args = command.args.clone();
+            (command, launch)
+        };
+        let mut env =
+            SshAskpass::handle(ctx).update(ctx, |askpass, _| askpass.start_launch(launch));
+        let mut args = command.args;
+        if env.is_empty() {
+            // Without the dialogs nobody can answer: ssh is to fail where it would ask.
+            args.splice(0..0, ["-o".to_string(), "BatchMode=yes".to_string()]);
+        }
+        env.extend(command.env);
+        Ok(SftpLaunch { args, env })
+    }
+
+    /// Starts ssh for the profile and waits, off the main thread, until it has logged in and
+    /// the SFTP subsystem answers.
     fn connect_to_server(&mut self, ctx: &mut ViewContext<Self>) {
-        let node_id = self.node_id.clone();
-        let result = warp_ssh_manager::with_conn(|c| {
-            let server = SshRepository::get_server(c, &node_id)?;
-            Ok(server)
-        });
-
-        match result {
-            Ok(Some(server)) => {
-                // 取消之前的连接尝试
-                if let Some(h) = self.connect_handle.take() {
-                    h.abort();
-                }
-
-                self.connection = ConnectionState::Connecting;
-                self.is_loading = true;
-                ctx.notify();
-
-                let secret_store = KeychainSecretStore;
-                self.connect_handle = self.run_blocking(
-                    ctx,
-                    move || sftp_ops::connect_from_server(&server, &secret_store),
-                    move |me, result, ctx| {
-                        me.is_loading = false;
-                        match result {
-                            Ok(Ok(session)) => {
-                                match session.sftp() {
-                                    Ok(sftp) => {
-                                        let backend = Arc::new(LiveSftpBackend::new(sftp)) as Arc<dyn SftpBackend>;
-                                        // 解析用户 home 目录
-                                        if let Ok(home) = backend.realpath(std::path::Path::new(".")) {
-                                            me.set_current_path(normalize_remote_path(&home));
-                                        } else {
-                                            me.set_current_path(PathBuf::from("/"));
-                                        }
-                                        me.path_history = vec![me.current_path.clone()];
-                                        me.history_index = 0;
-                                        me.connection = ConnectionState::Connected;
-                                        me._session = Some(session);
-                                        me.sftp = Some(backend);
-                                        me.refresh_dir(ctx);
-                                    }
-                                    Err(e) => {
-                                        me.connection =
-                                            ConnectionState::Failed(crate::t!("sftp-error-channel-failed", error = e.to_string()));
-                                        me.show_error_toast(crate::t!("sftp-error-channel-failed", error = e.to_string()), ctx);
-                                    }
-                                }
-                            }
-                            Ok(Err(e)) => {
-                                me.connection = ConnectionState::Failed(e.localized());
-                                me.show_error_toast(e.localized(), ctx);
-                            }
-                            Err(_) => {
-                                // JoinError（被 abort 或 panic）
-                                me.connection = ConnectionState::Failed(crate::t!("sftp-error-connection-cancelled"));
-                            }
-                        }
-                        ctx.notify();
-                    },
-                );
-            }
-            Ok(None) => {
-                self.connection = ConnectionState::Failed(crate::t!("sftp-error-server-config-missing"));
-                self.show_error_toast(crate::t!("sftp-error-server-config-missing"), ctx);
-                ctx.notify();
-            }
-            Err(e) => {
-                self.connection = ConnectionState::Failed(crate::t!("sftp-error-server-config-read", error = e.to_string()));
-                self.show_error_toast(crate::t!("sftp-error-server-config-read", error = e.to_string()), ctx);
-                ctx.notify();
+        // An earlier attempt ends with its process.
+        if let Some(h) = self.connect_handle.take() {
+            h.abort();
+        }
+        let connected = self.sftp.take().is_some();
+        if let Some(process) = self._session.take() {
+            if connected {
+                process.release();
+            } else {
+                process.end();
             }
         }
+
+        let started = Self::sftp_launch(&self.target, ctx)
+            .and_then(|launch| SshProcess::spawn(&launch).map_err(|error| error.localized()));
+        let process = match started {
+            Ok(process) => process,
+            Err(message) => {
+                self.connection = ConnectionState::Failed(message.clone());
+                self.show_error_toast(message, ctx);
+                ctx.notify();
+                return;
+            }
+        };
+
+        self.connection = ConnectionState::Connecting;
+        self.is_loading = true;
+        self._session = Some(process.clone());
+        ctx.notify();
+
+        self.connect_handle = self.run_blocking(
+            ctx,
+            move || process.open_sftp(),
+            move |me, result, ctx| {
+                me.is_loading = false;
+                match result {
+                    Ok(Ok(sftp)) => {
+                        let backend = Arc::new(LiveSftpBackend::new(sftp)) as Arc<dyn SftpBackend>;
+                        // 解析用户 home 目录
+                        if let Ok(home) = backend.realpath(std::path::Path::new(".")) {
+                            me.set_current_path(normalize_remote_path(&home));
+                        } else {
+                            me.set_current_path(PathBuf::from("/"));
+                        }
+                        me.path_history = vec![me.current_path.clone()];
+                        me.history_index = 0;
+                        me.connection = ConnectionState::Connected;
+                        me.sftp = Some(backend);
+                        me.refresh_dir(ctx);
+                    }
+                    Ok(Err(e)) => {
+                        me._session = None;
+                        me.connection = ConnectionState::Failed(e.localized());
+                        me.show_error_toast(e.localized(), ctx);
+                    }
+                    Err(_) => {
+                        // JoinError（被 abort 或 panic）
+                        me._session = None;
+                        me.connection =
+                            ConnectionState::Failed(crate::t!("sftp-error-connection-cancelled"));
+                    }
+                }
+                ctx.notify();
+            },
+        );
     }
 
     /// 执行阻塞操作并回调
@@ -543,7 +599,8 @@ impl SftpBrowserView {
         &mut self,
         ctx: &mut ViewContext<Self>,
         op: impl FnOnce() -> T + Send + 'static,
-        callback: impl FnOnce(&mut Self, Result<T, tokio::task::JoinError>, &mut ViewContext<Self>) + 'static,
+        callback: impl FnOnce(&mut Self, Result<T, tokio::task::JoinError>, &mut ViewContext<Self>)
+        + 'static,
     ) -> Option<SpawnedFutureHandle> {
         #[cfg(any(test, feature = "integration_tests"))]
         {
@@ -606,7 +663,10 @@ impl SftpBrowserView {
                         me.sync_row_mouse_handles();
                     }
                     Ok(Err(e)) => {
-                        me.show_error_toast(crate::t!("sftp-error-list-dir", error = e.localized()), ctx);
+                        me.show_error_toast(
+                            crate::t!("sftp-error-list-dir", error = e.localized()),
+                            ctx,
+                        );
                     }
                     Err(_) => {}
                 }
@@ -644,8 +704,7 @@ impl SftpBrowserView {
     fn show_error_toast(&self, message: String, ctx: &mut ViewContext<Self>) {
         let window_id = ctx.window_id();
         ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-            let toast = DismissibleToast::error(message)
-                .with_object_id("sftp_error".to_string());
+            let toast = DismissibleToast::error(message).with_object_id("sftp_error".to_string());
             toast_stack.add_ephemeral_toast(toast, window_id, ctx);
         });
     }
@@ -667,7 +726,7 @@ impl SftpBrowserView {
     /// 返回上级目录
     fn go_up(&mut self, ctx: &mut ViewContext<Self>) {
         if let Some(parent) = self.current_path.parent() {
-            let parent = normalize_remote_path(&parent.to_path_buf());
+            let parent = normalize_remote_path(parent);
             if parent != self.current_path {
                 self.navigate_to(parent, ctx);
             }
@@ -715,7 +774,10 @@ impl SftpBrowserView {
                     .iter()
                     .filter_map(|&i| {
                         self.entries.get(i).map(|e| {
-                            (e.path.clone(), matches!(e.file_type, FileEntryType::Directory))
+                            (
+                                e.path.clone(),
+                                matches!(e.file_type, FileEntryType::Directory),
+                            )
                         })
                     })
                     .unzip()
@@ -763,18 +825,16 @@ impl SftpBrowserView {
 
         self.run_blocking(
             ctx,
-            move || {
+            move || -> Result<(), sftp_ops::SftpOpsError> {
                 for (path, is_dir) in paths.iter().zip(is_dirs.iter()) {
                     let result = if *is_dir {
                         sftp.delete_dir_recursive(path)
                     } else {
                         sftp.delete_file(path)
                     };
-                    if let Err(e) = result {
-                        // 保留 SftpOpsError 本体(而不是提前 to_string),让 UI 侧能调
-                        // `localized()` 按当前 locale 渲染。
-                        return Err(e);
-                    }
+                    // 保留 SftpOpsError 本体(而不是提前 to_string),让 UI 侧能调
+                    // `localized()` 按当前 locale 渲染。
+                    result?;
                 }
                 Ok(())
             },
@@ -786,7 +846,10 @@ impl SftpBrowserView {
                         me.refresh_dir(ctx);
                     }
                     Ok(Err(e)) => {
-                        me.show_error_toast(crate::t!("sftp-error-delete", error = e.localized()), ctx);
+                        me.show_error_toast(
+                            crate::t!("sftp-error-delete", error = e.localized()),
+                            ctx,
+                        );
                         me.refresh_dir(ctx);
                     }
                     Err(_) => {
@@ -1002,9 +1065,11 @@ impl SftpBrowserView {
     /// 渲染连接状态（非连接时）
     fn render_connection_state(&self, appearance: &Appearance) -> Box<dyn Element> {
         let (msg, icon) = match &self.connection {
-            ConnectionState::Connecting => ("Connecting...".to_string(), Icon::Loading),
+            ConnectionState::Connecting => (crate::t!("sftp-status-connecting"), Icon::Loading),
             ConnectionState::Failed(err) => (err.clone(), Icon::AlertCircle),
-            ConnectionState::Disconnected => ("Disconnected".to_string(), Icon::AlertCircle),
+            ConnectionState::Disconnected => {
+                (crate::t!("sftp-status-disconnected"), Icon::AlertCircle)
+            }
             ConnectionState::Connected => {
                 return Container::new(Flex::row().finish()).finish();
             }
@@ -1023,16 +1088,16 @@ impl SftpBrowserView {
             .iter()
             .enumerate()
             .filter(|(_, entry)| {
-                self.search_filter.as_ref().map_or(true, |filter| {
-                    entry.name.to_lowercase().contains(&filter.to_lowercase())
-                })
+                self.search_filter
+                    .as_ref()
+                    .is_none_or(|filter| entry.name.to_lowercase().contains(&filter.to_lowercase()))
             })
             .map(|(i, _)| i)
             .collect();
 
         if filtered_indices.is_empty() {
             let text_el = Text::new_inline(
-                "This folder is empty".to_string(),
+                crate::t!("sftp-folder-empty"),
                 appearance.ui_font_family(),
                 appearance.ui_font_size(),
             )
@@ -1089,9 +1154,10 @@ impl SftpBrowserView {
         };
 
         // 检查远程目录中是否已存在同名文件
-        let existing = self.entries.iter().find(|e| {
-            e.name == file_name && matches!(e.file_type, FileEntryType::File)
-        });
+        let existing = self
+            .entries
+            .iter()
+            .find(|e| e.name == file_name && matches!(e.file_type, FileEntryType::File));
 
         if existing.is_some() {
             let local_size = std::fs::metadata(local_path).map(|m| m.len()).unwrap_or(0);
@@ -1158,17 +1224,21 @@ impl SftpBrowserView {
             let transferred = Arc::new(AtomicU64::new(0));
             let transferred_clone = transferred.clone();
 
-            let progress_cb: sftp_ops::ProgressCallback =
-                Box::new(move |bytes, _total| {
-                    transferred_clone.store(bytes, Ordering::SeqCst);
-                });
+            let progress_cb: sftp_ops::ProgressCallback = Box::new(move |bytes, _total| {
+                transferred_clone.store(bytes, Ordering::SeqCst);
+            });
 
             let local_path = local_path.to_path_buf();
             let remote_path = remote_path.to_path_buf();
             if let Some(handle) = self.run_blocking(
                 ctx,
                 move || {
-                    sftp.upload_file(&local_path, &remote_path, Some(&progress_cb), Some(&cancel_flag))
+                    sftp.upload_file(
+                        &local_path,
+                        &remote_path,
+                        Some(&progress_cb),
+                        Some(&cancel_flag),
+                    )
                 },
                 move |me, result, ctx| {
                     if let Some(t) = me.transfers.iter_mut().find(|t| t.id == task_id) {
@@ -1202,7 +1272,10 @@ impl SftpBrowserView {
                         }
                         Ok(Err(e)) => {
                             log::error!("sftp: 上传失败: {e}");
-                            me.show_error_toast(crate::t!("sftp-error-upload", error = e.localized()), ctx);
+                            me.show_error_toast(
+                                crate::t!("sftp-error-upload", error = e.localized()),
+                                ctx,
+                            );
                             ctx.notify();
                         }
                         Err(_) => {
@@ -1254,17 +1327,21 @@ impl SftpBrowserView {
             let transferred = Arc::new(AtomicU64::new(0));
             let transferred_clone = transferred.clone();
 
-            let progress_cb: sftp_ops::ProgressCallback =
-                Box::new(move |bytes, _total| {
-                    transferred_clone.store(bytes, Ordering::SeqCst);
-                });
+            let progress_cb: sftp_ops::ProgressCallback = Box::new(move |bytes, _total| {
+                transferred_clone.store(bytes, Ordering::SeqCst);
+            });
 
             let remote_path = remote_path.to_path_buf();
             let local_path = local_path.to_path_buf();
             if let Some(handle) = self.run_blocking(
                 ctx,
                 move || {
-                    sftp.download_file(&remote_path, &local_path, Some(&progress_cb), Some(&cancel_flag))
+                    sftp.download_file(
+                        &remote_path,
+                        &local_path,
+                        Some(&progress_cb),
+                        Some(&cancel_flag),
+                    )
                 },
                 move |me, result, ctx| {
                     if let Some(t) = me.transfers.iter_mut().find(|t| t.id == task_id) {
@@ -1293,7 +1370,10 @@ impl SftpBrowserView {
 
                     if let Ok(Err(e)) = &result {
                         log::error!("sftp: 下载失败: {e}");
-                        me.show_error_toast(crate::t!("sftp-error-download", error = e.localized()), ctx);
+                        me.show_error_toast(
+                            crate::t!("sftp-error-download", error = e.localized()),
+                            ctx,
+                        );
                     }
                     ctx.notify();
                 },
@@ -1341,7 +1421,12 @@ impl SftpBrowserView {
 
     /// 渲染加载中状态
     fn render_loading(&self, appearance: &Appearance) -> Box<dyn Element> {
-        render_centered_status(Icon::Loading, "Loading...", 8.0, appearance)
+        render_centered_status(
+            Icon::Loading,
+            &crate::t!("sftp-status-loading"),
+            8.0,
+            appearance,
+        )
     }
 }
 
@@ -1391,18 +1476,18 @@ fn safe_join_name(parent: &Path, name: &str) -> Option<PathBuf> {
 }
 
 /// 构建重命名后的完整路径
-fn build_rename_path(original_path: &PathBuf, new_name: &str) -> Option<PathBuf> {
+fn build_rename_path(original_path: &Path, new_name: &str) -> Option<PathBuf> {
     let parent = original_path.parent().unwrap_or(Path::new("/"));
     safe_join_name(parent, new_name).map(|p| normalize_remote_path(&p))
 }
 
 /// 构建新建文件夹的完整路径
-fn build_new_folder_path(parent_path: &PathBuf, folder_name: &str) -> Option<PathBuf> {
+fn build_new_folder_path(parent_path: &Path, folder_name: &str) -> Option<PathBuf> {
     safe_join_name(parent_path, folder_name).map(|p| normalize_remote_path(&p))
 }
 
 /// 构建上传后的远程路径
-fn build_upload_remote_path(current_path: &PathBuf, local_file_name: &str) -> Option<PathBuf> {
+fn build_upload_remote_path(current_path: &Path, local_file_name: &str) -> Option<PathBuf> {
     let name = Path::new(local_file_name)
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
@@ -1517,7 +1602,10 @@ impl TypedActionView for SftpBrowserView {
                                         me.refresh_dir(ctx);
                                     }
                                     Ok(Err(e)) => {
-                                        me.show_error_toast(crate::t!("sftp-error-rename", error = e.localized()), ctx);
+                                        me.show_error_toast(
+                                            crate::t!("sftp-error-rename", error = e.localized()),
+                                            ctx,
+                                        );
                                     }
                                     Err(_) => {}
                                 }
@@ -1559,7 +1647,13 @@ impl TypedActionView for SftpBrowserView {
                                         me.refresh_dir(ctx);
                                     }
                                     Ok(Err(e)) => {
-                                        me.show_error_toast(crate::t!("sftp-error-create-folder", error = e.localized()), ctx);
+                                        me.show_error_toast(
+                                            crate::t!(
+                                                "sftp-error-create-folder",
+                                                error = e.localized()
+                                            ),
+                                            ctx,
+                                        );
                                     }
                                     Err(_) => {}
                                 }
@@ -1575,9 +1669,12 @@ impl TypedActionView for SftpBrowserView {
             SftpBrowserAction::ConfirmOverwrite => {
                 // 从对话框中提取路径和传输方向
                 let (source, target, file_size, direction) = match &self.dialog {
-                    Some(Dialog::OverwriteConfirm { source, target, file_size, direction }) => {
-                        (source.clone(), target.clone(), *file_size, *direction)
-                    }
+                    Some(Dialog::OverwriteConfirm {
+                        source,
+                        target,
+                        file_size,
+                        direction,
+                    }) => (source.clone(), target.clone(), *file_size, *direction),
                     Some(Dialog::DeleteConfirm { .. })
                     | Some(Dialog::Rename { .. })
                     | Some(Dialog::CreateFolder { .. })
@@ -1620,7 +1717,10 @@ impl TypedActionView for SftpBrowserView {
                 // 用户取消覆盖确认时，清空剩余的批量上传队列
                 let was_upload_overwrite = matches!(
                     self.dialog,
-                    Some(Dialog::OverwriteConfirm { direction: TransferDirection::Upload, .. })
+                    Some(Dialog::OverwriteConfirm {
+                        direction: TransferDirection::Upload,
+                        ..
+                    })
                 );
                 self.dialog = None;
                 if was_upload_overwrite {
@@ -1681,7 +1781,10 @@ impl TypedActionView for SftpBrowserView {
                                         me.refresh_dir(ctx);
                                     }
                                     Ok(Err(e)) => {
-                                        me.show_error_toast(crate::t!("sftp-error-move", error = e.localized()), ctx);
+                                        me.show_error_toast(
+                                            crate::t!("sftp-error-move", error = e.localized()),
+                                            ctx,
+                                        );
                                     }
                                     Err(_) => {}
                                 }
@@ -1707,9 +1810,10 @@ impl TypedActionView for SftpBrowserView {
                 ctx.notify();
             }
             SftpBrowserAction::ToggleTransferPanel => {
-                let has_active = self.transfers.iter().any(|t| {
-                    matches!(t.state, TransferState::Pending | TransferState::InProgress)
-                });
+                let has_active = self
+                    .transfers
+                    .iter()
+                    .any(|t| matches!(t.state, TransferState::Pending | TransferState::InProgress));
                 if has_active {
                     self.dialog = Some(Dialog::CloseTransferPanelConfirm);
                 } else {
@@ -1916,12 +2020,11 @@ impl View for SftpBrowserView {
         }
 
         // 11. 保存面板位置（用于右键菜单位置计算）
-        let positioned_content =
-            SavePosition::new(main_content, SFTP_PANEL_POSITION_ID).finish();
+        let positioned_content = SavePosition::new(main_content, SFTP_PANEL_POSITION_ID).finish();
 
         // 12. 键盘事件拦截
-        let key_handler = EventHandler::new(positioned_content).on_keydown(
-            move |ctx, _app, keystroke| {
+        let key_handler =
+            EventHandler::new(positioned_content).on_keydown(move |ctx, _app, keystroke| {
                 match keystroke.key.as_str() {
                     "delete" => {
                         ctx.dispatch_typed_action(SftpBrowserAction::DeleteSelected);
@@ -1937,8 +2040,7 @@ impl View for SftpBrowserView {
                     }
                     _ => DispatchEventResult::PropagateToParent,
                 }
-            },
-        );
+            });
 
         // 13. 拖拽事件拦截
         super::drop_target::SftpDropTargetElement::new(key_handler.finish()).finish()
@@ -1972,8 +2074,17 @@ impl BackingView for SftpBrowserView {
         self.pending_uploads.clear();
         self.connect_handle = None;
         self.refresh_handle = None;
-        self._session = None;
-        self.sftp = None;
+        // A session in use is left to end by itself, so that the connection it may share
+        // with the profile's terminal sessions stays; one still connecting is ended at once,
+        // which also withdraws the questions ssh is asking.
+        let connected = self.sftp.take().is_some();
+        if let Some(process) = self._session.take() {
+            if connected {
+                process.release();
+            } else {
+                process.end();
+            }
+        }
         self.connection = ConnectionState::Disconnected;
         ctx.emit(PaneEvent::Close);
     }
@@ -2031,236 +2142,5 @@ fn make_editor(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::path::PathBuf;
-
-    /// The breadcrumb's segments keep their mouse states from one render to the next: a change
-    /// of path only adds or drops the states at the end.
-    #[test]
-    fn test_set_current_path_keeps_a_mouse_state_per_breadcrumb_segment() {
-        warpui::App::test((), |mut app| async move {
-            crate::test_util::settings::initialize_settings_for_tests(&mut app);
-            app.add_singleton_model(|_| Appearance::mock());
-            app.add_singleton_model(|_| {
-                crate::settings_view::keybindings::KeybindingChangedNotifier::mock()
-            });
-            app.add_singleton_model(|_| crate::workspace::ToastStack);
-            let temp_db = std::env::temp_dir().join("warp_sftp_test.sqlite");
-            let _ = warp_ssh_manager::set_database_path(temp_db);
-
-            let (_, view) = app.add_window(warpui::platform::WindowStyle::NotStealFocus, |ctx| {
-                SftpBrowserView::new("test-node".to_string(), ctx)
-            });
-            view.update(&mut app, |view, _| {
-                assert!(view.breadcrumb_segment_states.is_empty());
-
-                view.set_current_path(PathBuf::from("/home/user"));
-                assert_eq!(view.breadcrumb_segment_states.len(), 2);
-                let home = view.breadcrumb_segment_states[0].clone();
-
-                view.set_current_path(PathBuf::from("/home/user/docs"));
-                assert_eq!(view.breadcrumb_segment_states.len(), 3);
-                assert!(Arc::ptr_eq(&home, &view.breadcrumb_segment_states[0]));
-
-                view.set_current_path(PathBuf::from("/"));
-                assert!(view.breadcrumb_segment_states.is_empty());
-            });
-        });
-    }
-
-    // ============================================================
-    // normalize_remote_path 测试
-    // ============================================================
-
-    /// 测试反斜杠替换为正斜杠
-    #[test]
-    fn test_normalize_remote_path_backslash() {
-        let path = PathBuf::from(r"home\user\docs");
-        let result = normalize_remote_path(&path);
-        assert_eq!(result, PathBuf::from("home/user/docs"));
-    }
-
-    /// 测试纯正斜杠路径不变
-    #[test]
-    fn test_normalize_remote_path_forward_slash() {
-        let path = PathBuf::from("/home/user/docs");
-        let result = normalize_remote_path(&path);
-        assert_eq!(result, PathBuf::from("/home/user/docs"));
-    }
-
-    /// 测试根路径
-    #[test]
-    fn test_normalize_remote_path_root() {
-        let path = PathBuf::from("/");
-        let result = normalize_remote_path(&path);
-        assert_eq!(result, PathBuf::from("/"));
-    }
-
-    /// 测试空路径
-    #[test]
-    fn test_normalize_remote_path_empty() {
-        let path = PathBuf::from("");
-        let result = normalize_remote_path(&path);
-        assert_eq!(result, PathBuf::from(""));
-    }
-
-    /// 测试混合斜杠路径
-    #[test]
-    fn test_normalize_remote_path_mixed() {
-        let path = PathBuf::from(r"home/user\docs/file.txt");
-        let result = normalize_remote_path(&path);
-        assert_eq!(result, PathBuf::from("home/user/docs/file.txt"));
-    }
-
-    // ============================================================
-    // build_rename_path 测试
-    // ============================================================
-
-    /// 测试重命名路径构建
-    #[test]
-    fn test_build_rename_path_basic() {
-        let original = PathBuf::from("/home/user/old.txt");
-        let result = build_rename_path(&original, "new.txt");
-        assert_eq!(result, Some(PathBuf::from("/home/user/new.txt")));
-    }
-
-    /// 测试重命名路径无父目录
-    #[test]
-    fn test_build_rename_path_no_parent() {
-        let original = PathBuf::from("old.txt");
-        let result = build_rename_path(&original, "new.txt");
-        assert_eq!(result, Some(PathBuf::from("new.txt")));
-    }
-
-    /// 测试重命名路径含反斜杠规范化
-    #[test]
-    fn test_build_rename_path_normalizes() {
-        let original = PathBuf::from("/home/user/old.txt");
-        let result = build_rename_path(&original, "new.txt").unwrap();
-        assert!(!result.to_string_lossy().contains('\\'));
-    }
-
-    /// 测试重命名路径拒绝路径注入
-    #[test]
-    fn test_build_rename_path_rejects_traversal() {
-        let original = PathBuf::from("/home/user/old.txt");
-        assert_eq!(build_rename_path(&original, "../etc/passwd"), None);
-        assert_eq!(build_rename_path(&original, "/etc/passwd"), None);
-        assert_eq!(build_rename_path(&original, "sub/name"), None);
-        assert_eq!(build_rename_path(&original, ""), None);
-    }
-
-    // ============================================================
-    // build_new_folder_path 测试
-    // ============================================================
-
-    /// 测试新建文件夹路径构建
-    #[test]
-    fn test_build_new_folder_path_basic() {
-        let parent = PathBuf::from("/home/user");
-        let result = build_new_folder_path(&parent, "new_dir");
-        assert_eq!(result, Some(PathBuf::from("/home/user/new_dir")));
-    }
-
-    /// 测试新建文件夹路径含反斜杠规范化
-    #[test]
-    fn test_build_new_folder_path_normalizes() {
-        let parent = PathBuf::from("/home/user");
-        let result = build_new_folder_path(&parent, "test").unwrap();
-        assert!(!result.to_string_lossy().contains('\\'));
-    }
-
-    /// 测试新建文件夹路径拒绝路径注入
-    #[test]
-    fn test_build_new_folder_path_rejects_traversal() {
-        let parent = PathBuf::from("/home/user");
-        assert_eq!(build_new_folder_path(&parent, "../etc"), None);
-        assert_eq!(build_new_folder_path(&parent, "/etc"), None);
-        assert_eq!(build_new_folder_path(&parent, "sub/name"), None);
-        assert_eq!(build_new_folder_path(&parent, ""), None);
-    }
-
-    // ============================================================
-    // build_upload_remote_path 测试
-    // ============================================================
-
-    /// 测试上传远程路径构建
-    #[test]
-    fn test_build_upload_remote_path_basic() {
-        let current = PathBuf::from("/home/user");
-        let result = build_upload_remote_path(&current, "upload.txt");
-        assert_eq!(result, Some(PathBuf::from("/home/user/upload.txt")));
-    }
-
-    /// 测试上传远程路径含反斜杠规范化
-    #[test]
-    fn test_build_upload_remote_path_normalizes() {
-        let current = PathBuf::from("/home/user");
-        let result = build_upload_remote_path(&current, "file.txt");
-        assert!(result.is_some());
-        assert!(!result.unwrap().to_string_lossy().contains('\\'));
-    }
-
-    /// 测试上传远程路径拒绝危险文件名
-    #[test]
-    fn test_build_upload_remote_path_rejects_dangerous() {
-        let current = PathBuf::from("/home/user");
-        // file_name() 从 "../etc/passwd" 中提取 "passwd"，路径安全
-        assert_eq!(
-            build_upload_remote_path(&current, "../etc/passwd"),
-            Some(PathBuf::from("/home/user/passwd"))
-        );
-        assert_eq!(build_upload_remote_path(&current, ""), None);
-        // file_name() 从 "/etc/passwd" 中提取 "passwd"，路径安全
-        assert_eq!(
-            build_upload_remote_path(&current, "/etc/passwd"),
-            Some(PathBuf::from("/home/user/passwd"))
-        );
-    }
-
-    // ============================================================
-    // SftpBrowserAction 枚举测试
-    // ============================================================
-
-    /// 测试 SftpBrowserAction::CancelTransfer 变体
-    #[test]
-    fn test_action_cancel_transfer() {
-        let action = SftpBrowserAction::CancelTransfer(42);
-        assert!(matches!(action, SftpBrowserAction::CancelTransfer(42)));
-    }
-
-    /// 测试 SftpBrowserAction::ConfirmMove 变体
-    #[test]
-    fn test_action_confirm_move() {
-        let action = SftpBrowserAction::ConfirmMove;
-        assert!(matches!(action, SftpBrowserAction::ConfirmMove));
-    }
-
-    /// 测试 SftpBrowserAction::SetSearchFilter 变体
-    #[test]
-    fn test_action_set_search_filter() {
-        let action = SftpBrowserAction::SetSearchFilter("test".into());
-        assert!(matches!(action, SftpBrowserAction::SetSearchFilter(_)));
-    }
-
-    /// 测试 SftpBrowserAction::ClearSearchFilter 变体
-    #[test]
-    fn test_action_clear_search_filter() {
-        let action = SftpBrowserAction::ClearSearchFilter;
-        assert!(matches!(action, SftpBrowserAction::ClearSearchFilter));
-    }
-
-    /// 测试 SftpBrowserAction::DownloadSaveAs 变体
-    #[test]
-    fn test_action_download_save_as() {
-        let action = SftpBrowserAction::DownloadSaveAs {
-            index: 3,
-            local_path: "/tmp/file.txt".into(),
-        };
-        assert!(matches!(
-            action,
-            SftpBrowserAction::DownloadSaveAs { index: 3, .. }
-        ));
-    }
-}
+#[path = "browser_unit_tests.rs"]
+mod tests;

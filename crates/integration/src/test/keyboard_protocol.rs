@@ -1,26 +1,29 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::time::Duration;
 
-use warp::features::FeatureFlag;
-use warp::integration_testing::{
-    step::new_step_with_default_assertions,
-    terminal::{
-        assert_long_running_block_executing_for_single_terminal_in_tab,
-        wait_until_bootstrapped_single_pane_for_tab,
-    },
-    view_getters::single_terminal_view_for_tab,
+use warp::integration_testing::step::new_step_with_default_assertions;
+use warp::integration_testing::terminal::{
+    assert_long_running_block_executing_for_single_terminal_in_tab,
+    wait_until_bootstrapped_single_pane_for_tab,
 };
-use warpui::event::{KeyEventDetails, KeyState};
-use warpui::keymap::Keystroke;
-use warpui::platform::keyboard::KeyCode;
-use warpui::{async_assert, integration::TestStep, Event};
-
-use crate::Builder;
+use warp::integration_testing::view_getters::single_terminal_view_for_tab;
+use warp_features::FeatureFlag;
+use warpui_core::event::{KeyEventDetails, KeyState};
+use warpui_core::integration::TestStep;
+use warpui_core::keymap::Keystroke;
+use warpui_core::platform::keyboard::KeyCode;
+use warpui_core::{Event, async_assert};
 
 use super::new_builder;
+use crate::Builder;
 
 /// Helper: creates a setup closure that writes a Python script asset to the test directory.
 macro_rules! setup_python_script {
-    ($filename:expr, $asset_path:expr) => {
+    ($filename:expr_2021, $asset_path:expr_2021) => {
         |utils| {
             let script_path = utils.test_dir().join($filename);
             let script_content = include_bytes!($asset_path);
@@ -50,7 +53,8 @@ fn wait_for_protocol_enabled() -> TestStep {
 fn assert_output_contains(
     expected: &'static str,
     description: &'static str,
-) -> impl FnMut(&mut warpui::App, warpui::WindowId) -> warpui::integration::AssertionOutcome {
+) -> impl FnMut(&mut warpui_core::App, warpui_core::WindowId) -> warpui_core::integration::AssertionOutcome
+{
     move |app, window_id| {
         let terminal_view = single_terminal_view_for_tab(app, window_id, 0);
         terminal_view.read(app, |view, _ctx| {

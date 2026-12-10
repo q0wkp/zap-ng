@@ -1,5 +1,12 @@
-use crate::appearance::Appearance;
-use pathfinder_geometry::vector::{vec2f, Vector2F};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use pathfinder_geometry::vector::{Vector2F, vec2f};
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warpui::elements::{
     ChildAnchor, ChildView, MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement,
     ParentOffsetBounds, Stack,
@@ -9,7 +16,6 @@ use warpui::ui_components::components::{UiComponent, UiComponentStyles};
 use warpui::{AppContext, Element, EventContext, View, ViewHandle};
 
 use super::buttons::{highlight, icon_button};
-use super::icons::Icon;
 
 #[derive(Clone, Copy)]
 pub enum MenuDirection {
@@ -87,7 +93,7 @@ where
     button_with_menu
 }
 
-/// Variant with surface_1 hover background for Zap Drive items
+/// Variant with surface_1 hover background for Warp Drive items
 #[allow(clippy::too_many_arguments)]
 pub fn icon_button_with_context_menu_drive<F, V: View>(
     icon: Icon,
@@ -123,7 +129,7 @@ where
     button_with_menu
 }
 
-/// Variant with surface_1 hover background for Zap Drive items (highlighted)
+/// Variant with surface_1 hover background for Warp Drive items (highlighted)
 pub fn highlight_icon_button_with_context_menu_drive<F, V: View>(
     icon: Icon,
     on_click_action: F,

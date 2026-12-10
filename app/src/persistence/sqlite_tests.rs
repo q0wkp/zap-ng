@@ -1,35 +1,45 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: added tests for returning the SQLite prewarm result through the join handle; renamed the Warp and Zap names to ZapNG.
+
 #[cfg(target_os = "macos")]
 use std::fs;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use warp_core::features::FeatureFlag;
-
-use crate::{
-    app_state::{
-        AppState, CodePaneSnapShot, CodePaneTabSnapshot, LeafContents, LeafSnapshot,
-        PaneNodeSnapshot, TabSnapshot, TerminalPaneSnapshot, WindowSnapshot,
-    },
-    cloud_object::{Owner, StoredObjectPermissions},
-    code::editor_management::CodeSource,
-    notebooks::{NotebookObject, NotebookObjectModel},
-    persistence::{model::ObjectPermissions, BlockCompleted, ModelEvent},
-    server::ids::ClientId,
-    server_time::ServerTimestamp,
-    tab::SelectedTabColor,
-    terminal::model::block::SerializedBlock,
-    terminal::ShellLaunchData,
-};
+use cloud_object_models::{CloudNotebook, CloudNotebookModel};
+use cloud_object_persistence::to_cloud_object_permissions;
+use cloud_objects::cloud_object::{CloudObjectPermissions, Owner};
+use cloud_objects::ids::ClientId;
+use diesel::connection::SimpleConnection;
+use pathfinder_geometry::rect::RectF;
+use pathfinder_geometry::vector::Vector2F;
+use persistence::model::ObjectPermissions;
+use warp_core::ui::theme::AnsiColorIdentifier;
+use warp_features::FeatureFlag;
+use warp_terminal::shell::ShellLaunchData;
 
 use super::{
-    decode_path, deduplicate_events, encode_path, read_sqlite_data, save_app_state, setup_database,
-    take_prewarm_result, PrewarmState,
+    PrewarmState, decode_path, deduplicate_events, encode_path, read_sqlite_data, save_app_state,
+    setup_database, take_prewarm_result,
 };
+use crate::app_state::{
+    AppState, CodePaneSnapShot, CodePaneTabSnapshot, LeafContents, LeafSnapshot, PaneNodeSnapshot,
+    TabGroupSnapshot, TabSnapshot, TerminalPaneSnapshot, WindowSnapshot,
+};
+use crate::code::editor_management::CodeSource;
+use crate::persistence::{BlockCompleted, ModelEvent, PersistedDataScope};
+use crate::server_time::ServerTimestamp;
+use crate::tab::SelectedTabColor;
+use crate::terminal::model::block::SerializedBlock;
+use crate::workspace::tab_group::TabGroupId;
 
 #[test]
 fn test_deduplicate_snapshots() {
-    let local_notebook = NotebookObject::new_local(
-        NotebookObjectModel {
+    let local_notebook = CloudNotebook::new_local(
+        CloudNotebookModel {
             title: "Hello".to_string(),
             data: "World".to_string(),
             ai_document_id: None,
@@ -128,7 +138,7 @@ fn test_terminal_window_snapshot(vertical_tabs_panel_open: bool) -> WindowSnapsh
                     cwd: Some("/tmp".to_string()),
                     shell_launch_data: Some(ShellLaunchData::Executable {
                         executable_path: PathBuf::from("/bin/zsh"),
-                        shell_type: crate::terminal::shell::ShellType::Zsh,
+                        shell_type: warp_terminal::shell::ShellType::Zsh,
                     }),
                     is_active: true,
                     is_read_only: false,
@@ -137,12 +147,15 @@ fn test_terminal_window_snapshot(vertical_tabs_panel_open: bool) -> WindowSnapsh
                     active_profile_id: None,
                     conversation_ids_to_restore: vec![],
                     active_conversation_id: None,
+                    ssh_profile_launch: None,
                 }),
             }),
             default_directory_color: None,
             selected_color: SelectedTabColor::default(),
             left_panel: None,
             right_panel: None,
+            group_id: None,
+            pinned: false,
         }],
         active_tab_index: 0,
         bounds: None,
@@ -160,6 +173,7 @@ fn test_terminal_window_snapshot(vertical_tabs_panel_open: bool) -> WindowSnapsh
         cli_subagent_height: None,
         agent_management_filters: None,
         theme_override: None,
+        tab_groups: vec![],
     }
 }
 
@@ -181,9 +195,10 @@ fn test_sqlite_round_trips_vertical_tabs_panel_open() {
 
     save_app_state(&mut conn, &app_state).expect("app state should save");
 
-    let restored = read_sqlite_data(&mut conn, None)
+    let restored = read_sqlite_data(&mut conn, None, PersistedDataScope::Full)
         .expect("app state should load")
-        .app_state;
+        .app_state
+        .expect("app state should be present for the full scope");
 
     assert_eq!(restored.active_window_index, Some(1));
     assert_eq!(
@@ -214,7 +229,7 @@ fn test_sqlite_round_trips_custom_vertical_tabs_title() {
                         cwd: Some("/tmp".to_string()),
                         shell_launch_data: Some(ShellLaunchData::Executable {
                             executable_path: PathBuf::from("/bin/zsh"),
-                            shell_type: crate::terminal::shell::ShellType::Zsh,
+                            shell_type: warp_terminal::shell::ShellType::Zsh,
                         }),
                         is_active: true,
                         is_read_only: false,
@@ -223,12 +238,15 @@ fn test_sqlite_round_trips_custom_vertical_tabs_title() {
                         active_profile_id: None,
                         conversation_ids_to_restore: vec![],
                         active_conversation_id: None,
+                        ssh_profile_launch: None,
                     }),
                 }),
                 default_directory_color: None,
                 selected_color: SelectedTabColor::default(),
                 left_panel: None,
                 right_panel: None,
+                group_id: None,
+                pinned: false,
             }],
             active_tab_index: 0,
             bounds: None,
@@ -246,6 +264,7 @@ fn test_sqlite_round_trips_custom_vertical_tabs_title() {
             cli_subagent_height: None,
             agent_management_filters: None,
             theme_override: None,
+            tab_groups: vec![],
         }],
         active_window_index: Some(0),
         block_lists: Default::default(),
@@ -254,9 +273,10 @@ fn test_sqlite_round_trips_custom_vertical_tabs_title() {
 
     save_app_state(&mut conn, &app_state).expect("app state should save");
 
-    let restored = read_sqlite_data(&mut conn, None)
+    let restored = read_sqlite_data(&mut conn, None, PersistedDataScope::Full)
         .expect("app state should load")
-        .app_state;
+        .app_state
+        .expect("app state should be present for the full scope");
 
     let PaneNodeSnapshot::Leaf(LeafSnapshot {
         custom_vertical_tabs_title,
@@ -296,7 +316,9 @@ fn test_sqlite_round_trips_code_pane_with_multiple_tabs() {
                         ],
                         active_tab_index: 1,
                         source: Some(CodeSource::FileTree {
-                            path: PathBuf::from("/tmp/main.rs"),
+                            location: warp_util::local_or_remote_path::LocalOrRemotePath::Local(
+                                PathBuf::from("/tmp/main.rs"),
+                            ),
                         }),
                     }),
                 }),
@@ -304,6 +326,8 @@ fn test_sqlite_round_trips_code_pane_with_multiple_tabs() {
                 selected_color: SelectedTabColor::default(),
                 left_panel: None,
                 right_panel: None,
+                group_id: None,
+                pinned: false,
             }],
             active_tab_index: 0,
             bounds: None,
@@ -321,6 +345,7 @@ fn test_sqlite_round_trips_code_pane_with_multiple_tabs() {
             cli_subagent_height: None,
             agent_management_filters: None,
             theme_override: None,
+            tab_groups: vec![],
         }],
         active_window_index: Some(0),
         block_lists: Default::default(),
@@ -329,9 +354,10 @@ fn test_sqlite_round_trips_code_pane_with_multiple_tabs() {
 
     save_app_state(&mut conn, &app_state).expect("app state should save");
 
-    let restored = read_sqlite_data(&mut conn, None)
+    let restored = read_sqlite_data(&mut conn, None, PersistedDataScope::Full)
         .expect("app state should load")
-        .app_state;
+        .app_state
+        .expect("app state should be present for the full scope");
 
     assert_eq!(restored.windows.len(), 1);
     let restored_tab = &restored.windows[0].tabs[0];
@@ -354,6 +380,304 @@ fn test_sqlite_round_trips_code_pane_with_multiple_tabs() {
     assert_eq!(tabs[1].path, Some(PathBuf::from("/tmp/lib.rs")));
     assert_eq!(tabs[2].path, None);
     assert!(matches!(source, Some(CodeSource::FileTree { .. })));
+}
+
+/// Verifies that a tab group and its membership round-trip through save/restore.
+#[test]
+fn test_sqlite_round_trips_tab_groups() {
+    let tempdir = tempfile::tempdir().expect("tempdir should be created");
+    let database_path = tempdir.path().join("warp.sqlite");
+    let mut conn = setup_database(&database_path).expect("database should initialize");
+
+    let group_id = TabGroupId::new();
+    let tab_in_group = TabSnapshot {
+        custom_title: None,
+        root: PaneNodeSnapshot::Leaf(LeafSnapshot {
+            is_focused: true,
+            custom_vertical_tabs_title: None,
+            contents: LeafContents::Terminal(TerminalPaneSnapshot {
+                uuid: vec![1],
+                cwd: Some("/tmp/grouped".to_string()),
+                shell_launch_data: Some(ShellLaunchData::Executable {
+                    executable_path: PathBuf::from("/bin/zsh"),
+                    shell_type: warp_terminal::shell::ShellType::Zsh,
+                }),
+                is_active: true,
+                is_read_only: false,
+                input_config: None,
+                llm_model_override: None,
+                active_profile_id: None,
+                conversation_ids_to_restore: vec![],
+                active_conversation_id: None,
+                ssh_profile_launch: None,
+            }),
+        }),
+        default_directory_color: None,
+        selected_color: SelectedTabColor::default(),
+        left_panel: None,
+        right_panel: None,
+        group_id: Some(group_id),
+        pinned: false,
+    };
+    let tab_outside_group = TabSnapshot {
+        custom_title: None,
+        root: PaneNodeSnapshot::Leaf(LeafSnapshot {
+            is_focused: false,
+            custom_vertical_tabs_title: None,
+            contents: LeafContents::Terminal(TerminalPaneSnapshot {
+                uuid: vec![2],
+                cwd: Some("/tmp/ungrouped".to_string()),
+                shell_launch_data: Some(ShellLaunchData::Executable {
+                    executable_path: PathBuf::from("/bin/zsh"),
+                    shell_type: warp_terminal::shell::ShellType::Zsh,
+                }),
+                is_active: false,
+                is_read_only: false,
+                input_config: None,
+                llm_model_override: None,
+                active_profile_id: None,
+                conversation_ids_to_restore: vec![],
+                active_conversation_id: None,
+                ssh_profile_launch: None,
+            }),
+        }),
+        default_directory_color: None,
+        selected_color: SelectedTabColor::default(),
+        left_panel: None,
+        right_panel: None,
+        group_id: None,
+        pinned: false,
+    };
+
+    let app_state = AppState {
+        windows: vec![WindowSnapshot {
+            tabs: vec![tab_in_group, tab_outside_group],
+            active_tab_index: 0,
+            bounds: None,
+            fullscreen_state: Default::default(),
+            quake_mode: false,
+            universal_search_width: None,
+            warp_ai_width: None,
+            voltron_width: None,
+            warp_drive_index_width: None,
+            left_panel_open: false,
+            vertical_tabs_panel_open: false,
+            left_panel_width: None,
+            right_panel_width: None,
+            cli_subagent_width: None,
+            cli_subagent_height: None,
+            agent_management_filters: None,
+            theme_override: None,
+            tab_groups: vec![TabGroupSnapshot {
+                id: group_id,
+                name: Some("Backend".to_string()),
+                color: SelectedTabColor::Color(AnsiColorIdentifier::Blue),
+                collapsed: true,
+                pinned: false,
+            }],
+        }],
+        active_window_index: Some(0),
+        block_lists: Default::default(),
+        running_mcp_servers: Default::default(),
+    };
+
+    save_app_state(&mut conn, &app_state).expect("app state should save");
+
+    let restored = read_sqlite_data(&mut conn, None, PersistedDataScope::Full)
+        .expect("app state should load")
+        .app_state
+        .expect("app state should be present for the full scope");
+
+    assert_eq!(restored.windows.len(), 1);
+    let restored_window = &restored.windows[0];
+    assert_eq!(restored_window.tab_groups.len(), 1);
+    let restored_group = &restored_window.tab_groups[0];
+    assert_eq!(restored_group.name.as_deref(), Some("Backend"));
+    assert_eq!(
+        restored_group.color,
+        SelectedTabColor::Color(AnsiColorIdentifier::Blue)
+    );
+    assert!(restored_group.collapsed);
+
+    // The in-memory `TabGroupId` is minted fresh on restore, so we check that
+    // the grouped tab points at the restored group, and the ungrouped tab
+    // remains ungrouped.
+    assert_eq!(restored_window.tabs.len(), 2);
+    assert_eq!(restored_window.tabs[0].group_id, Some(restored_group.id));
+    assert_eq!(restored_window.tabs[1].group_id, None);
+}
+
+/// Verifies that the `pinned` flag on tabs and tab groups round-trips through
+/// save/restore so the user's pinned layout survives an app restart.
+#[test]
+fn test_sqlite_round_trips_pinned_state() {
+    let tempdir = tempfile::tempdir().expect("tempdir should be created");
+    let database_path = tempdir.path().join("warp.sqlite");
+    let mut conn = setup_database(&database_path).expect("database should initialize");
+
+    let pinned_group_id = TabGroupId::new();
+    let unpinned_group_id = TabGroupId::new();
+
+    let pinned_tab = TabSnapshot {
+        custom_title: None,
+        root: PaneNodeSnapshot::Leaf(LeafSnapshot {
+            is_focused: true,
+            custom_vertical_tabs_title: None,
+            contents: LeafContents::Terminal(TerminalPaneSnapshot {
+                uuid: vec![10],
+                cwd: Some("/tmp/pinned".to_string()),
+                shell_launch_data: Some(ShellLaunchData::Executable {
+                    executable_path: PathBuf::from("/bin/zsh"),
+                    shell_type: warp_terminal::shell::ShellType::Zsh,
+                }),
+                is_active: true,
+                is_read_only: false,
+                input_config: None,
+                llm_model_override: None,
+                active_profile_id: None,
+                conversation_ids_to_restore: vec![],
+                active_conversation_id: None,
+                ssh_profile_launch: None,
+            }),
+        }),
+        default_directory_color: None,
+        selected_color: SelectedTabColor::default(),
+        left_panel: None,
+        right_panel: None,
+        group_id: None,
+        pinned: true,
+    };
+    let unpinned_tab = TabSnapshot {
+        custom_title: None,
+        root: PaneNodeSnapshot::Leaf(LeafSnapshot {
+            is_focused: false,
+            custom_vertical_tabs_title: None,
+            contents: LeafContents::Terminal(TerminalPaneSnapshot {
+                uuid: vec![11],
+                cwd: Some("/tmp/unpinned".to_string()),
+                shell_launch_data: Some(ShellLaunchData::Executable {
+                    executable_path: PathBuf::from("/bin/zsh"),
+                    shell_type: warp_terminal::shell::ShellType::Zsh,
+                }),
+                is_active: false,
+                is_read_only: false,
+                input_config: None,
+                llm_model_override: None,
+                active_profile_id: None,
+                conversation_ids_to_restore: vec![],
+                active_conversation_id: None,
+                ssh_profile_launch: None,
+            }),
+        }),
+        default_directory_color: None,
+        selected_color: SelectedTabColor::default(),
+        left_panel: None,
+        right_panel: None,
+        group_id: Some(unpinned_group_id),
+        pinned: false,
+    };
+    let tab_in_pinned_group = TabSnapshot {
+        custom_title: None,
+        root: PaneNodeSnapshot::Leaf(LeafSnapshot {
+            is_focused: false,
+            custom_vertical_tabs_title: None,
+            contents: LeafContents::Terminal(TerminalPaneSnapshot {
+                uuid: vec![12],
+                cwd: Some("/tmp/pinned-group".to_string()),
+                shell_launch_data: Some(ShellLaunchData::Executable {
+                    executable_path: PathBuf::from("/bin/zsh"),
+                    shell_type: warp_terminal::shell::ShellType::Zsh,
+                }),
+                is_active: false,
+                is_read_only: false,
+                input_config: None,
+                llm_model_override: None,
+                active_profile_id: None,
+                conversation_ids_to_restore: vec![],
+                active_conversation_id: None,
+                ssh_profile_launch: None,
+            }),
+        }),
+        default_directory_color: None,
+        selected_color: SelectedTabColor::default(),
+        left_panel: None,
+        right_panel: None,
+        group_id: Some(pinned_group_id),
+        pinned: false,
+    };
+
+    let app_state = AppState {
+        windows: vec![WindowSnapshot {
+            tabs: vec![pinned_tab, tab_in_pinned_group, unpinned_tab],
+            active_tab_index: 0,
+            bounds: None,
+            fullscreen_state: Default::default(),
+            quake_mode: false,
+            universal_search_width: None,
+            warp_ai_width: None,
+            voltron_width: None,
+            warp_drive_index_width: None,
+            left_panel_open: false,
+            vertical_tabs_panel_open: false,
+            left_panel_width: None,
+            right_panel_width: None,
+            agent_management_filters: None,
+            tab_groups: vec![
+                TabGroupSnapshot {
+                    id: pinned_group_id,
+                    name: Some("Pinned".to_string()),
+                    color: SelectedTabColor::default(),
+                    collapsed: false,
+                    pinned: true,
+                },
+                TabGroupSnapshot {
+                    id: unpinned_group_id,
+                    name: Some("Loose".to_string()),
+                    color: SelectedTabColor::default(),
+                    collapsed: false,
+                    pinned: false,
+                },
+            ],
+            cli_subagent_width: None,
+            cli_subagent_height: None,
+            theme_override: None,
+        }],
+        active_window_index: Some(0),
+        block_lists: Default::default(),
+        running_mcp_servers: Default::default(),
+    };
+
+    save_app_state(&mut conn, &app_state).expect("app state should save");
+
+    let restored = read_sqlite_data(&mut conn, None, PersistedDataScope::Full)
+        .expect("app state should load")
+        .app_state
+        .expect("app state should be present for the full scope");
+
+    assert_eq!(restored.windows.len(), 1);
+    let restored_window = &restored.windows[0];
+
+    // Tabs come back in insertion order; pinned flag should match what we saved.
+    assert_eq!(restored_window.tabs.len(), 3);
+    assert!(restored_window.tabs[0].pinned);
+    assert!(!restored_window.tabs[1].pinned);
+    assert!(!restored_window.tabs[2].pinned);
+
+    // Both groups round-trip with their pinned state preserved. Group ids are
+    // minted fresh on restore, so we look them up by name.
+    assert_eq!(restored_window.tab_groups.len(), 2);
+    let restored_pinned_group = restored_window
+        .tab_groups
+        .iter()
+        .find(|group| group.name.as_deref() == Some("Pinned"))
+        .expect("pinned group should restore");
+    let restored_loose_group = restored_window
+        .tab_groups
+        .iter()
+        .find(|group| group.name.as_deref() == Some("Loose"))
+        .expect("unpinned group should restore");
+    assert!(restored_pinned_group.pinned);
+    assert!(!restored_loose_group.pinned);
 }
 
 fn assert_encode_then_decode_preserves_original_path(original_path: PathBuf) {
@@ -394,8 +718,8 @@ fn test_path_encode_decode() {
 
 #[cfg(target_os = "macos")]
 #[test]
-fn test_migrate_zap_app_group_sqlite_copies_newer_legacy_files() {
-    use super::migrate_zap_app_group_sqlite_if_needed;
+fn test_migrate_zap_ng_app_group_sqlite_copies_newer_legacy_files() {
+    use super::migrate_zap_ng_app_group_sqlite_if_needed;
 
     let tempdir = tempfile::tempdir().expect("tempdir should be created");
     let legacy_dir = tempdir.path().join("legacy");
@@ -414,7 +738,7 @@ fn test_migrate_zap_app_group_sqlite_copies_newer_legacy_files() {
     fs::write(legacy_db.with_extension("sqlite-shm"), "legacy-shm")
         .expect("legacy shm should be written");
 
-    migrate_zap_app_group_sqlite_if_needed(&target_db, &legacy_dir)
+    migrate_zap_ng_app_group_sqlite_if_needed(&target_db, &legacy_dir)
         .expect("migration should succeed");
 
     assert_eq!(fs::read_to_string(&target_db).unwrap(), "legacy-db");
@@ -426,15 +750,13 @@ fn test_migrate_zap_app_group_sqlite_copies_newer_legacy_files() {
         fs::read_to_string(target_db.with_extension("sqlite-shm")).unwrap(),
         "legacy-shm"
     );
-    assert!(state_dir
-        .join(".zap-app-group-sqlite-migrated")
-        .exists());
+    assert!(state_dir.join(".zap-ng-app-group-sqlite-migrated").exists());
 }
 
 #[cfg(target_os = "macos")]
 #[test]
-fn test_migrate_zap_app_group_sqlite_copies_when_legacy_wal_is_newer() {
-    use super::migrate_zap_app_group_sqlite_if_needed;
+fn test_migrate_zap_ng_app_group_sqlite_copies_when_legacy_wal_is_newer() {
+    use super::migrate_zap_ng_app_group_sqlite_if_needed;
 
     let tempdir = tempfile::tempdir().expect("tempdir should be created");
     let legacy_dir = tempdir.path().join("legacy");
@@ -451,7 +773,7 @@ fn test_migrate_zap_app_group_sqlite_copies_when_legacy_wal_is_newer() {
     fs::write(legacy_db.with_extension("sqlite-wal"), "legacy-wal")
         .expect("legacy wal should be written");
 
-    migrate_zap_app_group_sqlite_if_needed(&target_db, &legacy_dir)
+    migrate_zap_ng_app_group_sqlite_if_needed(&target_db, &legacy_dir)
         .expect("migration should succeed");
 
     assert_eq!(fs::read_to_string(&target_db).unwrap(), "legacy-db");
@@ -463,8 +785,8 @@ fn test_migrate_zap_app_group_sqlite_copies_when_legacy_wal_is_newer() {
 
 #[cfg(target_os = "macos")]
 #[test]
-fn test_migrate_zap_app_group_sqlite_marker_skips_copy() {
-    use super::migrate_zap_app_group_sqlite_if_needed;
+fn test_migrate_zap_ng_app_group_sqlite_marker_skips_copy() {
+    use super::migrate_zap_ng_app_group_sqlite_if_needed;
 
     let tempdir = tempfile::tempdir().expect("tempdir should be created");
     let legacy_dir = tempdir.path().join("legacy");
@@ -476,12 +798,12 @@ fn test_migrate_zap_app_group_sqlite_marker_skips_copy() {
     fs::write(legacy_dir.join("warp.sqlite"), "legacy-db").expect("legacy db should be written");
     fs::write(&target_db, "target-db").expect("target db should be written");
     fs::write(
-        state_dir.join(".zap-app-group-sqlite-migrated"),
+        state_dir.join(".zap-ng-app-group-sqlite-migrated"),
         "migrated\n",
     )
     .expect("marker should be written");
 
-    migrate_zap_app_group_sqlite_if_needed(&target_db, &legacy_dir)
+    migrate_zap_ng_app_group_sqlite_if_needed(&target_db, &legacy_dir)
         .expect("migration should succeed");
 
     assert_eq!(fs::read_to_string(&target_db).unwrap(), "target-db");
@@ -510,12 +832,12 @@ fn test_deserialize_corrupted_guests() {
     };
 
     // The overall permissions should successfully convert, minus the object guests.
-    let cloud_permissions = super::to_cloud_object_permissions(&db_permissions, None);
+    let cloud_permissions = to_cloud_object_permissions(&db_permissions, None);
     assert_eq!(
         cloud_permissions,
-        Some(StoredObjectPermissions {
+        Some(CloudObjectPermissions {
             owner: Owner::Team {
-                team_uid: crate::server::ids::ServerId::from_string_lossy("team_uid12345678912345"),
+                team_uid: cloud_objects::ids::ServerId::from_string_lossy("team_uid12345678912345"),
             },
             permissions_last_updated_ts: Some(permissions_ts),
             anyone_with_link: None,
@@ -562,4 +884,89 @@ fn prewarm_falls_back_without_a_worker_result() {
     let handle = std::thread::spawn(|| -> anyhow::Result<i32> { panic!("prewarm failed") });
     let panicked = Mutex::new(PrewarmState::Pending(handle));
     assert!(take_prewarm_result(&panicked).is_none());
+}
+
+// Regression: GH#10083. The macOS green-tile button could leave a 1px-wide
+// window bound in `AppContext::window_bounds`, which previously round-tripped
+// through SQLite and restored as an unusable 1px sliver. Bounds below the
+// platform minimum window size must be dropped on save.
+#[test]
+fn test_sqlite_drops_too_small_bounds_on_save() {
+    use diesel::prelude::*;
+    use persistence::schema::windows;
+
+    let tempdir = tempfile::tempdir().expect("tempdir should be created");
+    let database_path = tempdir.path().join("warp.sqlite");
+    let mut conn = setup_database(&database_path).expect("database should initialize");
+
+    let mut snapshot = test_terminal_window_snapshot(false);
+    snapshot.bounds = Some(RectF::new(
+        Vector2F::new(0.0, -1410.0),
+        Vector2F::new(1.0, 1410.0),
+    ));
+
+    let app_state = AppState {
+        windows: vec![snapshot],
+        active_window_index: Some(0),
+        block_lists: Default::default(),
+        running_mcp_servers: Default::default(),
+    };
+
+    save_app_state(&mut conn, &app_state).expect("app state should save");
+
+    // Query the row directly so the assertion isolates the save guard and is
+    // not masked by the read-side guard in `read_sqlite_data`.
+    let row: (Option<f32>, Option<f32>, Option<f32>, Option<f32>) = windows::dsl::windows
+        .select((
+            windows::columns::window_width,
+            windows::columns::window_height,
+            windows::columns::origin_x,
+            windows::columns::origin_y,
+        ))
+        .first(&mut conn)
+        .expect("a windows row should have been inserted");
+
+    assert_eq!(
+        row,
+        (None, None, None, None),
+        "save-path guard must persist NULL bound columns for sub-minimum geometry"
+    );
+}
+
+// Regression: GH#10083. Users whose warp.sqlite already contains a 1px row
+// (because they hit the bug on an earlier build) must still recover to default
+// geometry on next launch rather than restoring the sliver.
+#[test]
+fn test_sqlite_drops_too_small_bounds_on_read() {
+    let tempdir = tempfile::tempdir().expect("tempdir should be created");
+    let database_path = tempdir.path().join("warp.sqlite");
+    let mut conn = setup_database(&database_path).expect("database should initialize");
+
+    // Save with no bounds so a row exists, then corrupt it directly to bypass
+    // the save-path guard and simulate a pre-existing bad row.
+    let app_state = AppState {
+        windows: vec![test_terminal_window_snapshot(false)],
+        active_window_index: Some(0),
+        block_lists: Default::default(),
+        running_mcp_servers: Default::default(),
+    };
+    save_app_state(&mut conn, &app_state).expect("app state should save");
+
+    conn.batch_execute(
+        "UPDATE windows \
+         SET window_width = 1.0, window_height = 1410.0, \
+             origin_x = 0.0, origin_y = -1410.0",
+    )
+    .expect("corrupting update should succeed");
+
+    let restored = read_sqlite_data(&mut conn, None, PersistedDataScope::Full)
+        .expect("app state should load")
+        .app_state
+        .expect("app state should be present for the full scope");
+
+    assert_eq!(restored.windows.len(), 1);
+    assert!(
+        restored.windows[0].bounds.is_none(),
+        "tiny persisted bounds must be discarded on read so users recover from a corrupt DB"
+    );
 }

@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Code footer 视图。
 //!
 //! 历史上这个 view 同时承载 LSP 状态指示 / Enable LSP CTA / 服务管理菜单
@@ -10,19 +16,18 @@
 
 use std::path::{Path, PathBuf};
 
-use warp_core::ui::theme::color::internal_colors;
+use warp_core::ui::Icon;
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::WarpTheme;
-use warp_core::ui::{appearance::Appearance, Icon};
+use warp_core::ui::theme::color::internal_colors;
 use warpui::elements::{
-    ChildView, ConstrainedBox, Container, CrossAxisAlignment, Flex, MainAxisAlignment,
-    MainAxisSize, ParentElement, Shrinkable,
+    Border, ChildView, ConstrainedBox, Container, CrossAxisAlignment, Fill, Flex,
+    MainAxisAlignment, MainAxisSize, ParentElement, Shrinkable,
 };
 use warpui::ui_components::components::{UiComponent, UiComponentStyles};
 use warpui::{
-    elements::{Border, Fill},
-    AppContext, Element, Entity, SingletonEntity, View,
+    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
-use warpui::{TypedActionView, ViewContext, ViewHandle};
 
 use crate::settings::AISettings;
 #[cfg(feature = "local_fs")]
@@ -118,9 +123,9 @@ impl CodeFooterView {
             button.set_disabled(!is_ai_enabled, ctx);
             button.set_tooltip(
                 Some(if is_ai_enabled {
-                    "Open agent input with the /update-tab-config skill"
+                    crate::t!("code-footer-tab-config-skill-tooltip")
                 } else {
-                    "Enable AI to use the /update-tab-config skill"
+                    crate::t!("code-footer-tab-config-skill-disabled-tooltip")
                 }),
                 ctx,
             );
@@ -196,7 +201,7 @@ impl View for CodeFooterView {
                 Self::render_status_text(
                     theme,
                     appearance,
-                    "Use Oz to update this config".to_string(),
+                    crate::t!("code-footer-tab-config-hint"),
                 ),
             )
             .finish(),

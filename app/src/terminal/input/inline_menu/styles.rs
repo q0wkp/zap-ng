@@ -1,16 +1,18 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Shared styling utilities for inline menu implementations.
 //!
 //! This module provides common styling functions used across all inline menu
 //! implementations (models, slash commands, conversations) to ensure consistent
 //! visual design matching the Figma specifications.
 use warp_core::ui::appearance::Appearance;
-use warp_core::ui::color::blend::Blend;
 use warp_core::ui::theme::{Fill, WarpTheme};
+use warp_search_core::result_renderer::ItemHighlightState;
 use warpui::color::ColorU;
 use warpui::{AppContext, SingletonEntity};
-
-use crate::ai::blocklist::agent_view::agent_view_bg_fill;
-use crate::search::result_renderer::ItemHighlightState;
 
 /// Font size used for inline menu items.
 pub fn font_size(appearance: &Appearance) -> f32 {
@@ -31,7 +33,7 @@ pub const HEADER_BORDER: f32 = 1.;
 pub fn menu_background_color(app: &AppContext) -> ColorU {
     let appearance = Appearance::as_ref(app);
     let theme = appearance.theme();
-    theme.background().blend(&agent_view_bg_fill(app)).into()
+    theme.background().into_solid()
 }
 
 pub fn item_background(

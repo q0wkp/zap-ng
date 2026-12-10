@@ -1,11 +1,18 @@
-use anyhow::{anyhow, Result};
-use pathfinder_geometry::vector::vec2f;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::borrow::Cow;
+
+use anyhow::{Result, anyhow};
+use pathfinder_geometry::vector::vec2f;
 pub mod root_view;
 
 extern crate warpui;
 use rust_embed::RustEmbed;
-use warpui::{platform, platform::WindowBounds, AssetProvider};
+use warpui::platform::WindowBounds;
+use warpui::{AssetProvider, platform};
 
 #[derive(Clone, Copy, RustEmbed)]
 #[folder = "examples/assets"]

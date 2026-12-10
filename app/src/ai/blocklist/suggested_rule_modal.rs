@@ -1,51 +1,46 @@
-use crate::ai::agent::SuggestedRule;
-use crate::ai::facts::AIFactObjectModel;
-use crate::cloud_object::model::generic_string_model::GenericStringObjectId;
-use crate::cloud_object::model::persistence::{ObjectStoreEvent, ObjectStoreModel};
-use crate::cloud_object::update_manager::{
-    ObjectOperation, OperationSuccessType, UpdateManagerEvent,
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use cloud_object_models::{AIFact, AIMemory, CloudAIFactModel};
+use cloud_objects::cloud_object::Owner;
+use cloud_objects::drive::CloudObjectTypeAndId;
+use cloud_objects::ids::{GenericStringObjectId, SyncId};
+use pathfinder_geometry::vector::vec2f;
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
+use warp_editor::editor::NavigationKey;
+use warpui::elements::{
+    Align, Border, ChildAnchor, ChildView, ClippedScrollStateHandle, ClippedScrollable,
+    ConstrainedBox, Container, CornerRadius, Flex, OffsetPositioning, ParentElement,
+    PositionedElementAnchor, PositionedElementOffsetBounds, Radius, ScrollbarWidth,
 };
-use crate::cloud_object::Owner;
-use crate::drive::ObjectTypeAndId;
+use warpui::fonts::Weight;
+use warpui::keymap::FixedBinding;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{
+    AppContext, Element, Entity, FocusContext, SingletonEntity, TypedActionView, View, ViewContext,
+    ViewHandle,
+};
+
+use crate::ai::agent::SuggestedRule;
+use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
 use crate::editor::{
     EditorOptions, EditorView, EnterAction, EnterSettings, Event as EditorEvent, InteractionState,
     PropagateAndNoOpNavigationKeys, SingleLineEditorOptions, TextOptions,
 };
 use crate::modal::{Modal, ModalEvent};
 use crate::network::NetworkStatus;
-use crate::send_telemetry_from_ctx;
-use crate::server::ids::SyncId;
+use crate::server::cloud_objects::update_manager::{
+    ObjectOperation, OperationSuccessType, UpdateManager, UpdateManagerEvent,
+};
 use crate::server::telemetry::TelemetryEvent;
 use crate::view_components::action_button::{ActionButton, PrimaryTheme};
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use crate::{
-    ai::facts::{AIFact, AIMemory},
-    cloud_object::update_manager::UpdateManager,
-    ui_components::blended_colors,
-};
-use pathfinder_geometry::vector::vec2f;
-use warp_core::ui::appearance::Appearance;
-use warp_editor::editor::NavigationKey;
-use warpui::elements::{
-    ChildAnchor, OffsetPositioning, PositionedElementAnchor, PositionedElementOffsetBounds,
-};
-use warpui::fonts::Weight;
-use warpui::keymap::FixedBinding;
-use warpui::{
-    elements::ClippedScrollStateHandle,
-    ui_components::components::{Coords, UiComponentStyles},
-};
-use warpui::{
-    elements::{
-        Align, Border, ChildView, ClippedScrollable, ConstrainedBox, Container, CornerRadius, Flex,
-        ParentElement, Radius, ScrollbarWidth,
-    },
-    ui_components::components::UiComponent,
-    AppContext, Element, Entity, FocusContext, SingletonEntity, TypedActionView, View, ViewContext,
-    ViewHandle,
-};
 
-const HEADER_TEXT: &str = "Suggested rule";
 const MAX_EDITOR_HEIGHT: f32 = 240.;
 
 pub fn init(app: &mut AppContext) {
@@ -94,7 +89,7 @@ pub struct SuggestedRuleModal {
 impl SuggestedRuleModal {
     pub fn new(ctx: &mut ViewContext<Self>) -> Self {
         let appearance = Appearance::as_ref(ctx);
-        let background = blended_colors::neutral_2(appearance.theme());
+        let background = internal_colors::neutral_2(appearance.theme());
 
         let view = ctx.add_typed_action_view(SuggestedRuleView::new);
         ctx.subscribe_to_view(&view, |me, _, event, ctx| {
@@ -103,7 +98,7 @@ impl SuggestedRuleModal {
 
         let view_handle = view.clone();
         let modal = ctx.add_typed_action_view(|ctx| {
-            Modal::new(Some(HEADER_TEXT.to_string()), view, ctx)
+            Modal::new(Some(crate::t!("ai-suggested-rule-header")), view, ctx)
                 .with_modal_style(UiComponentStyles {
                     width: Some(510.),
                     background: Some(background.into()),
@@ -244,9 +239,9 @@ impl SuggestedRuleView {
             me.handle_update_manager_event(event, ctx);
         });
 
-        let object_model = ObjectStoreModel::handle(ctx);
+        let object_model = CloudModel::handle(ctx);
         ctx.subscribe_to_model(&object_model, |me, _, event, ctx| {
-            me.handle_object_store_event(event, ctx);
+            me.handle_cloud_model_event(event, ctx);
         });
 
         let owner = UserWorkspaces::as_ref(ctx).personal_drive(ctx);
@@ -255,7 +250,7 @@ impl SuggestedRuleView {
         ctx.subscribe_to_model(&network_status, |me, _, _event, ctx| {
             let is_edit_allowed = me.is_edit_allowed(ctx);
             let tooltip = if !is_edit_allowed {
-                Some("Editing is disabled while offline.".to_string())
+                Some(crate::t!("ai-suggested-rule-editing-disabled-offline"))
             } else {
                 None
             };
@@ -299,7 +294,7 @@ impl SuggestedRuleView {
                     autogrow: true,
                     propagate_and_no_op_vertical_navigation_keys:
                         PropagateAndNoOpNavigationKeys::Always,
-                    supports_vim_mode: false,
+                    supports_vim_mode: true,
                     single_line: false,
                     enter_settings: EnterSettings {
                         shift_enter: EnterAction::InsertNewLineIfMultiLine,
@@ -418,48 +413,45 @@ impl SuggestedRuleView {
 
         if let (ObjectOperation::Create { .. }, OperationSuccessType::Success) =
             (&result.operation, &result.success_type)
+            && let Some(rule_and_id) = &self.rule_and_id
+            && rule_and_id.sync_id.into_client() == result.client_id
+            && let Some(server_id) = result.server_id
         {
-            if let Some(rule_and_id) = &self.rule_and_id {
-                if rule_and_id.sync_id.into_client() == result.client_id {
-                    if let Some(server_id) = result.server_id {
-                        self.rule_and_id = Some(SuggestedRuleAndId {
-                            rule: rule_and_id.rule.clone(),
-                            sync_id: SyncId::ServerId(server_id),
-                        });
-                        // Reload the rule from the local object store.
-                        self.load_rule(ctx);
-                    }
-                }
-            }
+            self.rule_and_id = Some(SuggestedRuleAndId {
+                rule: rule_and_id.rule.clone(),
+                sync_id: SyncId::ServerId(server_id),
+            });
+            // Reload the rule from the local object store.
+            self.load_rule(ctx);
         }
     }
 
-    fn handle_object_store_event(&mut self, event: &ObjectStoreEvent, ctx: &mut ViewContext<Self>) {
+    fn handle_cloud_model_event(&mut self, event: &CloudModelEvent, ctx: &mut ViewContext<Self>) {
         match event {
-            ObjectStoreEvent::ObjectUpdated {
-                type_and_id: ObjectTypeAndId::GenericStringObject { id, .. },
+            CloudModelEvent::ObjectUpdated {
+                type_and_id: CloudObjectTypeAndId::GenericStringObject { id, .. },
                 ..
             } => {
-                if let Some(rule_and_id) = &self.rule_and_id {
-                    if rule_and_id.sync_id.into_client() == id.into_client() {
-                        self.load_rule(ctx);
-                    }
+                if let Some(rule_and_id) = &self.rule_and_id
+                    && rule_and_id.sync_id.into_client() == id.into_client()
+                {
+                    self.load_rule(ctx);
                 }
             }
-            ObjectStoreEvent::ObjectTrashed {
-                type_and_id: ObjectTypeAndId::GenericStringObject { id, .. },
+            CloudModelEvent::ObjectTrashed {
+                type_and_id: CloudObjectTypeAndId::GenericStringObject { id, .. },
                 ..
             }
-            | ObjectStoreEvent::ObjectDeleted {
-                type_and_id: ObjectTypeAndId::GenericStringObject { id, .. },
+            | CloudModelEvent::ObjectDeleted {
+                type_and_id: CloudObjectTypeAndId::GenericStringObject { id, .. },
                 ..
             } => {
                 // If the rule has been deleted, then we should reset the rule such that
                 // the suggestion can be added again.
-                if let Some(rule_and_id) = &self.rule_and_id {
-                    if rule_and_id.sync_id == *id {
-                        self.reset_rule(ctx);
-                    }
+                if let Some(rule_and_id) = &self.rule_and_id
+                    && rule_and_id.sync_id == *id
+                {
+                    self.reset_rule(ctx);
                 }
             }
             _ => {}
@@ -496,14 +488,15 @@ impl SuggestedRuleView {
             return;
         };
 
-        let object_model = ObjectStoreModel::handle(ctx);
+        let object_model = CloudModel::handle(ctx);
         if let Some(rule) = object_model
             .as_ref(ctx)
-            .get_object_of_type::<GenericStringObjectId, AIFactObjectModel>(sync_id)
+            .get_object_of_type::<GenericStringObjectId, CloudAIFactModel>(sync_id)
         {
             let AIFact::Memory(AIMemory { name, content, .. }) = rule.model().string_model.clone();
             self.name_editor.update(ctx, |name_editor, ctx| {
-                name_editor.set_buffer_text(&name.unwrap_or("Untitled".to_string()), ctx);
+                name_editor
+                    .set_buffer_text(&name.unwrap_or_else(|| crate::t!("common-untitled")), ctx);
             });
             self.content_editor.update(ctx, |content_editor, ctx| {
                 content_editor.set_buffer_text(&content, ctx);
@@ -562,9 +555,9 @@ impl SuggestedRuleView {
     }
 
     fn render_rule_form(&self, appearance: &Appearance) -> Box<dyn Element> {
-        let editor_bg = blended_colors::neutral_4(appearance.theme());
+        let editor_bg = internal_colors::neutral_4(appearance.theme());
         let editor_border =
-            Border::all(1.).with_border_fill(blended_colors::neutral_2(appearance.theme()));
+            Border::all(1.).with_border_fill(internal_colors::neutral_2(appearance.theme()));
         let editor_corner_radius = CornerRadius::with_all(Radius::Pixels(4.));
         let editor_horizontal_padding = 16.;
         let editor_vertical_padding = 12.;
