@@ -25,7 +25,7 @@ use crate::ai::agent::{
     AIAgentAttachment, AIAgentContext, DocumentContentAttachmentSource, DriveObjectPayload,
 };
 use crate::ai::block_context::BlockContext;
-use crate::ai::blocklist::BlocklistAIContextModel;
+use crate::ai::blocklist::{BlocklistAIContextModel, SessionContext};
 use crate::ai::document::ai_document_model::AIDocumentModel;
 use crate::ai::skills::list_skills;
 use crate::cloud_object::model::generic_string_model::CloudStringObject;
@@ -64,6 +64,22 @@ pub(super) fn input_context_for_request(
         current_working_directory_location.as_ref(),
     );
 
+    // Project rules and skill files are looked up on this machine's disk. In an SSH session the
+    // working directory is on the remote host, so they would be another directory's rules, or a
+    // same-named local directory's, and skills the agent's commands cannot reach there. A
+    // warpified remote session with the SSH extension has the remote host's own rules and skills,
+    // found through `current_working_directory_location`; only when the location is not remote
+    // (a legacy `ssh` in a local PTY, or no extension yet) are the local ones wrong.
+    let session_context = SessionContext::from_session(active_session, app);
+    let location_is_remote = current_working_directory_location
+        .as_ref()
+        .is_some_and(warp_util::local_or_remote_path::LocalOrRemotePath::is_remote);
+    let files_are_on_the_session_host =
+        location_is_remote || (!session_context.is_remote() && !session_context.is_legacy_ssh());
+    if !files_are_on_the_session_host {
+        context.retain(|item| !matches!(item, AIAgentContext::ProjectRules { .. }));
+    }
+
     context.push(AIAgentContext::CurrentTime {
         current_time: Local::now(),
     });
@@ -76,12 +92,16 @@ pub(super) fn input_context_for_request(
         // 项目去云端后,system prompt 每轮在客户端完整重渲(BYOP 无状态),
         // skills 必须每轮全量送达,不再做差量。空列表时也不 push,保持
         // context 紧凑(模板侧 `{% if skills %}` 守卫即可正常省略 section)。
-        let skills = list_skills(
-            active_session
-                .current_working_directory_location(app)
-                .as_ref(),
-            app,
-        );
+        let mut skills = list_skills(current_working_directory_location.as_ref(), app);
+        if !files_are_on_the_session_host {
+            // Only the skills bundled with Zap don't depend on the session's host.
+            skills.retain(|skill| {
+                matches!(
+                    skill.reference,
+                    ai::skills::SkillReference::BundledSkillId(_)
+                )
+            });
+        }
         if !skills.is_empty() {
             context.push(AIAgentContext::Skills { skills });
         }
