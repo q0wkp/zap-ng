@@ -96,7 +96,10 @@ pub(super) fn input_context_for_request(
         if !files_are_on_the_session_host {
             // Only the skills bundled with Zap don't depend on the session's host.
             skills.retain(|skill| {
-                matches!(skill.reference, ai::skills::SkillReference::BundledSkillId(_))
+                matches!(
+                    skill.reference,
+                    ai::skills::SkillReference::BundledSkillId(_)
+                )
             });
         }
         if !skills.is_empty() {

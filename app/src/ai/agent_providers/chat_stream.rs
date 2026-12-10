@@ -49,6 +49,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ai::agent::convert::ConvertToAPITypeError;
+use ai::skills::SkillDescriptor;
 use futures::StreamExt;
 use genai::adapter::AdapterKind;
 use genai::chat::{
@@ -91,7 +92,6 @@ use crate::ai::byop_readiness::{
     classify_projection,
 };
 use crate::ai::execution_profiles::prompt_overrides::{PromptChoice, PromptSlot};
-use ai::skills::SkillDescriptor;
 use crate::settings::AgentProviderApiType;
 
 /// 从 input 中抽出最近一条 `UserQuery.context`(等价 warp `convert_to.rs::convert_input` 取的那条)。
@@ -5646,9 +5646,7 @@ fn resolve_read_skill(
         );
     };
     read_skill.skill_reference = Some(match &skill.reference {
-        ai::skills::SkillReference::Path(path) => {
-            ApiSkillReference::SkillPath(path.display_path())
-        }
+        ai::skills::SkillReference::Path(path) => ApiSkillReference::SkillPath(path.display_path()),
         ai::skills::SkillReference::BundledSkillId(id) => {
             ApiSkillReference::BundledSkillId(id.clone())
         }
@@ -6332,12 +6330,16 @@ mod cli_subagent_tools_tests {
         use crate::terminal::model::session::SessionType;
 
         let mut params = RequestParams::new_for_test(vec![], vec![]);
-        params.session_context = SessionContext::new_for_test_with_session_type(
-            SessionType::WarpifiedRemote { host_id: None },
-        );
+        params.session_context =
+            SessionContext::new_for_test_with_session_type(SessionType::WarpifiedRemote {
+                host_id: None,
+            });
         let offered = available_tool_names(&params);
         for name in REMOTE_SERVER_FILE_TOOLS {
-            assert!(!offered.iter().any(|offered| offered == name), "{name} offered");
+            assert!(
+                !offered.iter().any(|offered| offered == name),
+                "{name} offered"
+            );
         }
         let block = render_remote_file_tools_unavailable_block(&params).unwrap();
         assert!(block.contains("run_shell_command"), "{block}");
@@ -6356,7 +6358,10 @@ mod cli_subagent_tools_tests {
             params.session_context = SessionContext::new_for_test_with_session_type(session_type);
             let offered = available_tool_names(&params);
             for name in REMOTE_SERVER_FILE_TOOLS {
-                assert!(offered.iter().any(|offered| offered == name), "{name} withheld");
+                assert!(
+                    offered.iter().any(|offered| offered == name),
+                    "{name} withheld"
+                );
             }
             assert!(render_remote_file_tools_unavailable_block(&params).is_none());
         }
@@ -6387,10 +6392,7 @@ mod cli_subagent_tools_tests {
         ));
 
         let error = tool_not_available_error("apply_file_diffs");
-        assert!(
-            error.contains(r#""error":"tool_not_available""#),
-            "{error}"
-        );
+        assert!(error.contains(r#""error":"tool_not_available""#), "{error}");
         assert!(error.contains(r#""tool":"apply_file_diffs""#), "{error}");
     }
 
@@ -9405,23 +9407,37 @@ mod read_skill_resolution_tests {
     #[test]
     fn a_listed_name_resolves_to_its_listed_path() {
         let skills = vec![
-            listed("deploy", SkillReference::Path(warp_util::local_or_remote_path::LocalOrRemotePath::Local(PathBuf::from("/repo/.agents/skills/deploy/SKILL.md")))),
-            listed("bundled", SkillReference::BundledSkillId("zap-bundled".to_owned())),
+            listed(
+                "deploy",
+                SkillReference::Path(warp_util::local_or_remote_path::LocalOrRemotePath::Local(
+                    PathBuf::from("/repo/.agents/skills/deploy/SKILL.md"),
+                )),
+            ),
+            listed(
+                "bundled",
+                SkillReference::BundledSkillId("zap-bundled".to_owned()),
+            ),
         ];
         assert_eq!(
             resolved_reference(resolve_read_skill(read_skill("deploy"), &skills).unwrap()),
-            Some(ApiSkillReference::SkillPath("/repo/.agents/skills/deploy/SKILL.md".to_owned()))
+            Some(ApiSkillReference::SkillPath(
+                "/repo/.agents/skills/deploy/SKILL.md".to_owned()
+            ))
         );
         assert_eq!(
             resolved_reference(resolve_read_skill(read_skill("Deploy"), &skills).unwrap()),
-            Some(ApiSkillReference::SkillPath("/repo/.agents/skills/deploy/SKILL.md".to_owned()))
+            Some(ApiSkillReference::SkillPath(
+                "/repo/.agents/skills/deploy/SKILL.md".to_owned()
+            ))
         );
         assert_eq!(
             resolved_reference(
                 resolve_read_skill(read_skill("/repo/.agents/skills/deploy/SKILL.md"), &skills)
                     .unwrap()
             ),
-            Some(ApiSkillReference::SkillPath("/repo/.agents/skills/deploy/SKILL.md".to_owned()))
+            Some(ApiSkillReference::SkillPath(
+                "/repo/.agents/skills/deploy/SKILL.md".to_owned()
+            ))
         );
         assert_eq!(
             resolved_reference(resolve_read_skill(read_skill("bundled"), &skills).unwrap()),
@@ -9435,7 +9451,9 @@ mod read_skill_resolution_tests {
     fn an_unlisted_skill_is_refused() {
         let skills = vec![listed(
             "deploy",
-            SkillReference::Path(warp_util::local_or_remote_path::LocalOrRemotePath::Local(PathBuf::from("/repo/.agents/skills/deploy/SKILL.md"))),
+            SkillReference::Path(warp_util::local_or_remote_path::LocalOrRemotePath::Local(
+                PathBuf::from("/repo/.agents/skills/deploy/SKILL.md"),
+            )),
         )];
         for requested in ["other", "/elsewhere/.agents/skills/deploy/SKILL.md"] {
             let error = resolve_read_skill(read_skill(requested), &skills).unwrap_err();
