@@ -108,12 +108,15 @@ This repository includes the following third-party code, which remains under its
 | [tree-sitter-ruby](https://github.com/tree-sitter/tree-sitter-ruby) | Copied into `crates/languages/grammars/ruby/locals.scm` | [MIT](LICENSES/tree-sitter-ruby-MIT.txt) | Copyright (c) 2016 Rob Rix | No |
 | [Windows Terminal](https://github.com/microsoft/terminal) | Copied into `crates/warpui/src/rendering/wgpu/shaders/glyph_shader.wgsl` | [MIT](LICENSES/WindowsTerminal-MIT.txt) | Copyright (c) Microsoft Corporation. | Yes |
 | [Claude API skill](https://github.com/anthropics/skills) | Vendored in `resources/bundled/skills/claude-api` | [Apache-2.0](resources/bundled/skills/claude-api/LICENSE.txt) | Copyright 2026 Anthropic, PBC. | No |
+| [color](https://github.com/Qix-/color) | Translated into `app/src/themes/zap_ng_tabby_interface.rs` | [MIT](LICENSES/color-MIT.txt) | Copyright (c) 2012 Heather Arthur | Yes |
+| [color-convert](https://github.com/Qix-/color-convert) | Translated into `app/src/themes/zap_ng_tabby_interface.rs` | [MIT](LICENSES/color-convert-MIT.txt) | Copyright (c) 2011-2016 Heather Arthur <fayearthur@gmail.com> | Yes |
 | [Hack](https://github.com/source-foundry/Hack) | Vendored in `app/assets/bundled/fonts/hack` | [MIT AND Bitstream-Vera](app/assets/bundled/fonts/hack/LICENSE.md) | Copyright (c) 2018 Source Foundry Authors<br>Copyright (c) 2003 Bitstream Inc. | No |
 | [models.dev](https://github.com/anomalyco/models.dev) | Vendored in `app/resources/models_dev` | [MIT](app/resources/models_dev/LICENSE) | Copyright (c) 2025 models.dev | No |
 | [Roboto](https://github.com/googlefonts/roboto-3-classic) | Vendored in `app/assets/bundled/fonts/roboto` | [OFL-1.1](app/assets/bundled/fonts/roboto/LICENSE.txt) | Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic) | No |
 | [rust-genai](https://github.com/jeremychone/rust-genai) | Vendored in `lib/rust-genai` | [MIT OR Apache-2.0](lib/rust-genai/LICENSE-MIT) | Copyright (c) 2025 Jeremy Chone | Yes |
 | [skill-creator skill](https://github.com/anthropics/skills) | Vendored in `resources/bundled/skills/create-skill` | [Apache-2.0](resources/bundled/skills/create-skill/LICENSE.txt) | Copyright 2026 Anthropic, PBC. | No |
 | [Tabby](https://github.com/Eugeny/tabby) color schemes | Vendored in `app/resources/tabby_color_schemes` | [MIT](app/resources/tabby_color_schemes/LICENSE) | Copyright (c) 2017 Tabby Developers | Yes |
+| [Tabby](https://github.com/Eugeny/tabby) theme colors | Translated into `app/src/themes/zap_ng_tabby_interface.rs`, copied into `script/tabby_interface_colors.js` | [MIT](app/resources/tabby_color_schemes/LICENSE) | Copyright (c) 2017 Tabby Developers | Yes |
 | [warp-proto-apis](https://github.com/warpdotdev/warp-proto-apis) | Vendored in `lib/warp-proto-apis` | [AGPL-3.0-only](lib/warp-proto-apis/LICENSE.md) | Copyright (C) 2020-2026 Denver Technologies, Inc. | Yes |
 
 All other code in this repository, including changes made to the code 

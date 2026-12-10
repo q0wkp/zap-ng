@@ -23,7 +23,7 @@ The interface is available in English, Chinese, Japanese and Russian. It follows
 
 ## Themes
 
-Settings > Appearance > Themes lists the themes on two tabs. **ZapNG** holds the built-in themes and your custom themes (below). **Tabby** holds the 193 terminal color schemes of the Tabby terminal; ZapNG makes a full theme of each, light schemes giving a light interface. The search finds themes on the tab shown.
+Settings > Appearance > Themes lists the themes on two tabs. **ZapNG** holds the built-in themes and your custom themes (below). **Tabby** holds the 193 terminal color schemes of the Tabby terminal; ZapNG makes a full theme of each, light schemes giving a light interface, and colors the interface as Tabby does when its own theme follows the color scheme: the accent is the scheme's blue, and panels, menus and the active tab are shades of its background. Where a scheme's blue is too close to its background to be seen, or its background is pure black or white and has no darker or lighter shade, ZapNG moves the color just far enough to tell them apart. The search finds themes on the tab shown.
 
 ## Fallback fonts
 

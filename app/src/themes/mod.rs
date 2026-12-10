@@ -12,6 +12,7 @@ pub mod theme_creator_modal;
 pub mod theme_deletion_body;
 pub mod theme_deletion_modal;
 pub mod zap_ng_tabby;
+pub mod zap_ng_tabby_interface;
 pub mod zap_ng_theme_group;
 
 use warp_core::ui::theme::WarpTheme;

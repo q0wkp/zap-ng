@@ -8,10 +8,9 @@
 //! the binary and parsed once. A scheme holds only terminal colors, so the rest of the
 //! theme is derived from them: the background, foreground and cursor are the scheme's, the
 //! details follow the background (darker on a dark one, lighter on a light one, which makes
-//! a light scheme a light theme), and the accent is the cursor color where the cursor has
-//! a hue of its own, otherwise the bright color that stands furthest from the background and
-//! the foreground, as a theme imported from iTerm or Alacritty gets it
-//! (`calculate_accent_color`).
+//! a light scheme a light theme), and the accent and the surfaces of the interface are the
+//! ones Tabby's own interface takes from the scheme
+//! ([`super::zap_ng_tabby_interface::interface_colors`]).
 //!
 //! A scheme is chosen and stored as `ThemeKind::Tabby(<name>)`, its name being the file's.
 
@@ -20,10 +19,11 @@ use std::sync::LazyLock;
 use pathfinder_color::ColorU;
 use rust_embed::RustEmbed;
 use warp_core::ui::color::pick_foreground_color;
+use warp_core::ui::theme::ui_colors::UiColors;
 use warp_core::ui::theme::{AnsiColors, Details, TerminalColors, WarpTheme};
 
 use super::theme::ThemeKind;
-use crate::settings::import::config::calculate_accent_color;
+use super::zap_ng_tabby_interface::interface_colors;
 
 #[derive(RustEmbed)]
 #[folder = "resources/tabby_color_schemes/schemes/"]
@@ -122,7 +122,7 @@ pub fn theme_from_scheme(scheme: &TabbyScheme) -> WarpTheme {
     let normal = ansi(0);
     let bright = ansi(8);
     let cursor = scheme.cursor.unwrap_or(scheme.foreground);
-    let accent = accent_color(scheme.background, scheme.foreground, cursor, bright);
+    let interface = interface_colors(scheme.background, scheme.foreground, scheme.colors[4]);
     let details = if is_dark(scheme.background) {
         Details::Darker
     } else {
@@ -132,43 +132,38 @@ pub fn theme_from_scheme(scheme: &TabbyScheme) -> WarpTheme {
     WarpTheme::new(
         scheme.background.into(),
         scheme.foreground,
-        accent.into(),
+        interface.accent.into(),
         Some(cursor.into()),
         Some(details),
         TerminalColors::new(normal, bright),
         None,
         Some(scheme.name.clone()),
-        None,
+        Some(UiColors {
+            surface_1: Some(interface.surface_1),
+            surface_2: Some(interface.surface_2),
+            surface_3: Some(interface.surface_3),
+            border: None,
+            focus_border: None,
+            split_pane_border: None,
+            main_text: None,
+            sub_text: None,
+            hint_text: None,
+            disabled_text: None,
+            selection: None,
+            text_selection: None,
+            hover: None,
+            active: None,
+            warning: None,
+            error: None,
+            success: None,
+            link: None,
+        }),
     )
 }
 
 /// Whether text on `background` is best white, as the theme creator decides it.
 pub fn is_dark(background: ColorU) -> bool {
     pick_foreground_color(background) == ColorU::white()
-}
-
-/// The cursor color where it has a hue of its own; a grey or white cursor (most schemes)
-/// would make a colorless accent, so the accent is then picked from the bright colors.
-fn accent_color(
-    background: ColorU,
-    foreground: ColorU,
-    cursor: ColorU,
-    bright: AnsiColors,
-) -> ColorU {
-    if has_hue(cursor) && cursor != background {
-        cursor
-    } else {
-        // Passing the foreground as the cursor makes it pick from the bright colors.
-        calculate_accent_color(background, foreground, foreground, bright)
-    }
-}
-
-/// A color counts as having a hue when its channels spread over at least a quarter of the
-/// range.
-fn has_hue(color: ColorU) -> bool {
-    let max = color.r.max(color.g).max(color.b);
-    let min = color.r.min(color.g).min(color.b);
-    max - min >= 64
 }
 
 /// Every scheme built into the binary, parsed once, in the chooser's order: Tabby's own two

@@ -154,23 +154,28 @@ fn a_dark_scheme_gives_a_dark_theme_with_its_terminal_colors() {
 }
 
 #[test]
-fn a_grey_cursor_takes_the_accent_from_the_bright_colors() {
-    let scheme = parse_scheme("Base16 Default Dark", WITH_DEFINES).unwrap();
-    let accent = theme_from_scheme(&scheme).accent().into_solid();
+fn the_accent_and_the_surfaces_are_the_ones_of_tabby_s_interface() {
+    let scheme = schemes()
+        .iter()
+        .find(|scheme| scheme.name == "Tabby Default")
+        .expect("a built-in scheme");
+    let theme = theme_from_scheme(scheme);
 
-    let bright = &scheme.colors[9..15];
-    assert!(
-        bright.contains(&accent),
-        "the accent {accent:?} should be one of the bright colors"
-    );
+    // Tabby's blue, and the background made darker in two steps and lighter in one.
+    assert_eq!(theme.accent().into_solid(), rgb(0x5da9f6));
+    assert_eq!(theme.surface_1().into_solid(), rgb(0x111111));
+    assert_eq!(theme.surface_2().into_solid(), rgb(0x0d0d0d));
+    assert_eq!(theme.surface_3().into_solid(), rgb(0x222222));
 }
 
 #[test]
-fn a_colored_cursor_is_the_accent() {
+fn a_colored_cursor_stays_the_cursor_and_not_the_accent() {
     let text = LIGHT.replace("*.cursorColor: #4d4d4c", "*.cursorColor: #f5871f");
-    let theme = theme_from_scheme(&parse_scheme("Tomorrow", &text).unwrap());
+    let scheme = parse_scheme("Tomorrow", &text).unwrap();
+    let theme = theme_from_scheme(&scheme);
 
-    assert_eq!(theme.accent().into_solid(), rgb(0xf5871f));
+    assert_eq!(theme.cursor().into_solid(), rgb(0xf5871f));
+    assert_ne!(theme.accent().into_solid(), rgb(0xf5871f));
 }
 
 #[test]
