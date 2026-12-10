@@ -2042,11 +2042,11 @@ fn should_replace_tool_response(existing: &ToolResponse, candidate: &ToolRespons
 
 /// Whether BYOP diagnostics may write conversation content (queries, tool results, the full
 /// request) to the log. Off by default: zap.log is a plain file, and the content carries whatever
-/// the terminal and the files showed. `ZAP_BYOP_DIAG=1` turns it on for debugging a provider.
+/// the terminal and the files showed. `ZAP_NG_BYOP_DIAG=1` turns it on for debugging a provider.
 fn byop_content_diag_enabled() -> bool {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ENABLED.get_or_init(|| {
-        std::env::var("ZAP_BYOP_DIAG").is_ok_and(|value| !value.is_empty() && value != "0")
+        std::env::var("ZAP_NG_BYOP_DIAG").is_ok_and(|value| !value.is_empty() && value != "0")
     })
 }
 
@@ -2058,7 +2058,7 @@ fn snippet_for_log(s: &str, max_chars: usize) -> String {
     use std::fmt::Write as _;
     if !byop_content_diag_enabled() {
         return format!(
-            "<{} chars; ZAP_BYOP_DIAG=1 logs content>",
+            "<{} chars; ZAP_NG_BYOP_DIAG=1 logs content>",
             s.chars().count()
         );
     }
@@ -4307,7 +4307,7 @@ pub async fn generate_byop_output(
                     }
                     log::debug!("[byop-diag] full_request_json_on_error={diag_body_json}");
                     // 从错误消息里 parse "column N",dump diag_body_json 该位置 ±200 char 上下文 + 字节 hex。
-                    // 只在开了 ZAP_BYOP_DIAG 时 dump:上下文是请求原文。
+                    // 只在开了 ZAP_NG_BYOP_DIAG 时 dump:上下文是请求原文。
                     if let Some(col) = err_text
                         .split("column ")
                         .nth(1)
