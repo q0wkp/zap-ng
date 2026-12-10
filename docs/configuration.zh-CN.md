@@ -32,6 +32,8 @@ ZapNG 的设置保存在同一目录下的两个文件里，Linux 上是 `~/.con
 - **后备字体**在终端字体下面，用于所有使用终端字体或智能体字体的文字，也就是终端的输出、输入框和智能体的回复。它存在 `zap-ng.toml` 的 `appearance.text.fallback_font_names` 里。
 - **UI 后备字体**在 UI 字体下面，用于菜单、标签页、设置等界面文字。它存在 `zap-ng.toml` 的 `appearance.text.ui_fallback_font_names` 里。
 
+即使终端字体和 UI 字体是同一个字体，两个列表也各管各的文字。
+
 例如要同时用 JetBrains Mono 和更纱黑体，就把终端字体设为 JetBrains Mono，再在它的后备字体里加上 Sarasa Mono SC；如果界面里的中文也想用更纱黑体显示，就在 UI 后备字体里加上 Sarasa Gothic SC。字体从已安装的字体里添加，可以上移、下移和删除；没有安装的字体会标出来，显示时跳过。改动立即生效。
 
 <a id="custom-themes"></a>

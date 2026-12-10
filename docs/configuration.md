@@ -32,6 +32,8 @@ A font that lacks a character, such as Chinese, Japanese or Korean, hands it to 
 - **Fallback fonts**, under the terminal font, apply to everything set in the terminal font or the agent font: the terminal's output, the input and the agent's replies. They are kept in `zap-ng.toml` as `appearance.text.fallback_font_names`.
 - **UI fallback fonts**, under the UI font, apply to the interface text: menus, tabs, settings and the like. They are kept in `zap-ng.toml` as `appearance.text.ui_fallback_font_names`.
 
+Each list applies only to its own text, also when the terminal font and the UI font are the same font.
+
 To use JetBrains Mono with Sarasa Gothic, for example, choose JetBrains Mono as the terminal font and add Sarasa Mono SC to its fallback fonts; to see Chinese in the interface in Sarasa Gothic too, add Sarasa Gothic SC to the UI fallback fonts. Fonts are added from the installed ones, moved up or down and removed; one that is not installed is marked so and skipped. Changes apply at once.
 
 <a id="custom-themes"></a>
