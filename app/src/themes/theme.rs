@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added Tabby's color schemes as themes; renamed the Warp and Zap names to ZapNG.
 
 use std::collections::HashMap;
 use std::iter::FromIterator;
@@ -108,6 +108,9 @@ pub enum ThemeKind {
     CustomBase16(CustomTheme),
     #[schemars(skip)]
     InMemory(InMemoryThemeOptions),
+    /// One of Tabby's terminal color schemes, by its name (`themes::zap_ng_tabby`).
+    #[schemars(description = "One of Tabby's terminal color schemes, by its name.")]
+    Tabby(String),
 }
 
 impl From<CustomTheme> for ThemeKind {
@@ -153,6 +156,7 @@ impl std::fmt::Display for ThemeKind {
             ThemeKind::Custom(custom_theme) => custom_theme.name.as_str(),
             ThemeKind::CustomBase16(custom_theme) => custom_theme.name.as_str(),
             ThemeKind::InMemory(in_memory_theme) => in_memory_theme.name.as_str(),
+            ThemeKind::Tabby(name) => name.as_str(),
         };
         write!(f, "{value}")
     }
@@ -483,7 +487,7 @@ pub struct WarpThemeConfig {
 impl WarpThemeConfig {
     pub fn new() -> Self {
         // preload with built-in themes
-        let theme_map: HashMap<ThemeKind, WarpTheme> = HashMap::from_iter([
+        let mut theme_map: HashMap<ThemeKind, WarpTheme> = HashMap::from_iter([
             (ThemeKind::SentReferralReward, sent_referral_reward()),
             (
                 ThemeKind::ReceivedReferralReward,
@@ -515,6 +519,7 @@ impl WarpThemeConfig {
             (ThemeKind::WezTermClassic, wezterm_classic()),
             (ThemeKind::VsCode2026Dark, vscode_2026_dark()),
         ]);
+        theme_map.extend(super::zap_ng_tabby::themes());
         WarpThemeConfig { theme_map }
     }
 

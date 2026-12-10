@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added the module for Tabby's color schemes; renamed the Warp and Zap names to ZapNG.
 
 pub mod default_themes;
 pub mod theme;
@@ -11,6 +11,7 @@ pub mod theme_creator_body;
 pub mod theme_creator_modal;
 pub mod theme_deletion_body;
 pub mod theme_deletion_modal;
+pub mod zap_ng_tabby;
 
 use warp_core::ui::theme::WarpTheme;
 

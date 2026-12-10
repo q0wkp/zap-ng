@@ -175,6 +175,13 @@ path = ["app/resources/models_dev/**"]
 SPDX-FileCopyrightText = ["Copyright (c) 2025 models.dev"]
 SPDX-License-Identifier = "MIT"
 
+# Tabby's terminal color schemes: the files of tabby-community-color-schemes/schemes, and
+# Tabby's two built-in schemes written out from tabby-terminal/src/colorSchemes.ts.
+[[annotations]]
+path = ["app/resources/tabby_color_schemes/**"]
+SPDX-FileCopyrightText = ["Copyright (c) 2017 Tabby Developers"]
+SPDX-License-Identifier = "MIT"
+
 [[annotations]]
 path = [
     "resources/bundled/skills/claude-api/**",

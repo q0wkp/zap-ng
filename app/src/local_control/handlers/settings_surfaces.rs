@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 q0wkp
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by q0wkp in 2026: named Tabby's color schemes apart from the built-in themes of the same name.
+
 use ::local_control::protocol::{
     AppearanceStateResult, BindingNameParams, KeyParams, KeybindingGetResult, KeybindingListResult,
     KeybindingSummary, NamespaceParams, SettingGetResult, SettingListResult, SettingSummary,
@@ -245,7 +250,11 @@ fn setting_summary(key: &str, value: Value, value_type: &str) -> SettingSummary 
 }
 
 pub(super) fn public_theme_name(theme: &ThemeKind) -> String {
-    theme.to_string()
+    match theme {
+        // Some of Tabby's schemes share a name with a built-in theme (Dracula).
+        ThemeKind::Tabby(name) => format!("Tabby: {name}"),
+        _ => theme.to_string(),
+    }
 }
 
 fn active_theme_kind(
