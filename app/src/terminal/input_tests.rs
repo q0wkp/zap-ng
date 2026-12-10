@@ -1536,6 +1536,58 @@ fn selected_inline_history_command(
 }
 
 #[test]
+fn tab_keeps_the_selected_history_entry_in_the_input_and_closes_the_menu() {
+    let _inline_history_menu = FeatureFlag::InlineHistoryMenu.override_enabled(true);
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+
+        let terminal = add_window_with_bootstrapped_terminal(
+            &mut app,
+            Some(vec!["cd ~".to_string(), "ls".to_string()]),
+            None,
+        )
+        .await;
+        let input = terminal.read(&app, |view, _| view.input().clone());
+        let session_id = input
+            .read(&app, |input, _| input.active_block_session_id())
+            .expect("bootstrapped input should have a session id");
+        simulate_directory_for_completion(session_id, &terminal, &mut app, "/tmp");
+
+        // Without a history menu, Tab is not taken.
+        input.update(&mut app, |input, ctx| {
+            assert!(!input.keep_history_selection_for_editing(ctx));
+        });
+
+        input.update(&mut app, |input, ctx| input.open_inline_history_menu(ctx));
+        let inline_history_menu =
+            input.read(&app, |input, _| input.inline_history_menu_view.clone());
+        inline_history_menu.update(&mut app, |_, ctx| {
+            input.update(ctx, |input, ctx| {
+                input.handle_action(&InputAction::Up, ctx);
+            });
+        });
+        let selected = selected_inline_history_command(&inline_history_menu, &app)
+            .expect("an entry of the history is selected");
+        input.read(&app, |input, ctx| {
+            assert_eq!(input.buffer_text(ctx), selected);
+        });
+
+        input.update(&mut app, |input, ctx| input.input_tab(ctx));
+        input.read(&app, |input, ctx| {
+            assert!(
+                input.suggestions_mode_model.as_ref(ctx).is_closed(),
+                "Tab closes the history menu"
+            );
+            assert_eq!(
+                input.buffer_text(ctx),
+                selected,
+                "the selected entry stays in the input"
+            );
+        });
+    });
+}
+
+#[test]
 fn history_up_does_not_reenter_inline_history_menu_update() {
     let _inline_history_menu = FeatureFlag::InlineHistoryMenu.override_enabled(true);
     App::test((), |mut app| async move {

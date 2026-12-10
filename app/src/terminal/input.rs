@@ -12144,6 +12144,50 @@ impl Input {
     ///
     /// If tab is not bound to "open completion suggestions menu" nor is the suggestions menu
     /// already open, inserts a tab char into the input editor.
+    /// Closes the history menu with its selected entry left in the input, where it can be edited
+    /// and completed with tab like typed text; enter in the menu runs the entry at once. Returns
+    /// whether it did: `false` when no history menu is open, or when the selected row is not
+    /// text (a conversation), and tab then does what it does elsewhere.
+    fn keep_history_selection_for_editing(&mut self, ctx: &mut ViewContext<Self>) -> bool {
+        let (inline_menu, classic_list) = match self.suggestions_mode_model.as_ref(ctx).mode() {
+            InputSuggestionsMode::InlineHistoryMenu { .. } => (true, false),
+            InputSuggestionsMode::HistoryUp { .. } => (false, true),
+            _ => (false, false),
+        };
+        if inline_menu {
+            let Some(text) = self
+                .inline_history_menu_view
+                .as_ref(ctx)
+                .model()
+                .as_ref(ctx)
+                .selected_item()
+                .and_then(|item| item.buffer_replacement_text())
+                .cloned()
+            else {
+                return false;
+            };
+            // Selecting a row already put it into the input and chose the input type (shell or
+            // agent), so closing is all that is left; the text is written only where the input
+            // was changed since.
+            self.suggestions_mode_model.update(ctx, |model, ctx| {
+                model.set_mode(InputSuggestionsMode::Closed, ctx);
+            });
+            if self.editor.as_ref(ctx).buffer_text(ctx) != text {
+                self.editor.update(ctx, |editor, ctx| {
+                    editor.set_buffer_text(&text, ctx);
+                });
+            }
+            ctx.notify();
+            return true;
+        }
+        if classic_list {
+            // Moving through the list already wrote the entry into the input.
+            self.close_input_suggestions(true, ctx);
+            return true;
+        }
+        false
+    }
+
     fn input_tab(&mut self, ctx: &mut ViewContext<Self>) {
         if matches!(
             self.suggestions_mode_model.as_ref(ctx).mode(),
@@ -12156,6 +12200,9 @@ impl Input {
                     });
                 }
             });
+            return;
+        }
+        if self.keep_history_selection_for_editing(ctx) {
             return;
         }
         // We have to manually check if "tab" is bound to

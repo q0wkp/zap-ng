@@ -516,6 +516,7 @@ terminal-message-to-override = {" "}to override
 terminal-message-to-navigate = {" "}to navigate
 terminal-message-to-cycle-tabs = {" "}to cycle tabs
 terminal-message-to-select = {" "}to select
+terminal-message-to-edit = {" "}to edit
 terminal-message-select-save-profile = {" "}select and save to profile
 terminal-message-open-plan = {" "}open plan
 terminal-message-attach-output-as-context = {" "}attach `{ $command }` output as agent context

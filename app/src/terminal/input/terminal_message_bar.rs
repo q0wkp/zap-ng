@@ -365,17 +365,26 @@ impl MessageProvider<Option<&AcceptHistoryItem>> for InlineHistoryMessageProduce
             key: "enter".to_owned(),
             ..Default::default()
         });
+        // Tab keeps the entry in the input for editing.
+        let tab = MessageItem::keystroke(Keystroke {
+            key: "tab".to_owned(),
+            ..Default::default()
+        });
         let items = match selected {
             Some(AcceptHistoryItem::Command { .. }) => {
                 vec![
                     enter,
                     MessageItem::text(crate::t!("terminal-message-to-execute")),
+                    tab,
+                    MessageItem::text(crate::t!("terminal-message-to-edit")),
                 ]
             }
             Some(AcceptHistoryItem::AIPrompt { .. }) => {
                 vec![
                     enter,
                     MessageItem::text(crate::t!("terminal-message-to-send")),
+                    tab,
+                    MessageItem::text(crate::t!("terminal-message-to-edit")),
                 ]
             }
             Some(AcceptHistoryItem::Conversation { title, .. }) => {
