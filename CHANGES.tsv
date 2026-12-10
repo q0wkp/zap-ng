@@ -980,3 +980,4 @@ Agent: conversation search files in a private temp directory	Conversation search
 Rust 1.100.1	ZapNG builds with Rust 1.100.1, with its lint fixes and the dependencies Cargo 1.100 reports unused removed or scoped to their platform.	2c60afb66	65	David Stern	Warp (warpdotdev/warp) PR 17082	AGPL-3.0-only
 macOS CLI release build	The macOS CLI release build uses LTO again, as the rest of the release does.	499d359d8	66			
 Pi agent notifications	Notifications of Pi extensions (such as MCP connection status) no longer show as the agent's reply.	b63167dad	66	Yunfan Yang	Warp (warpdotdev/warp) PR 17129	AGPL-3.0-only
+Conversation usage popover	A usage button in the agent input footer opens a popover with the conversation's token counts per model (input, output, cache read and cache write) and its tool call summary.	90d545140	67	Xavientois	Warp (warpdotdev/warp) PR 15946	AGPL-3.0-only
