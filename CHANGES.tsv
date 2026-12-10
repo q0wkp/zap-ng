@@ -977,3 +977,4 @@ Skills: paths with .. stay inside their directory	A skill named by a relative pa
 CLI install: paths passed to the administrator prompt as arguments	The admin install and uninstall of the CLI pass their paths to osascript as arguments, quoted in the script, instead of writing them into the script text.	30930de7c	64			
 Drive: exports of objects named . or ..	An object named . or .. is exported under a safe file name inside the chosen directory.	d3a679410	64			
 Agent: conversation search files in a private temp directory	Conversation search writes its files into a private directory of each process (mode 0700, random name) instead of a fixed shared one.	a6b95516d	64			
+Rust 1.100.1	ZapNG builds with Rust 1.100.1, with its lint fixes and the dependencies Cargo 1.100 reports unused removed or scoped to their platform.	2c60afb66	65	David Stern	Warp (warpdotdev/warp) PR 17082	AGPL-3.0-only
