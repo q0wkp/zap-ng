@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use settings::Setting;
+use warp::integration_testing::input::input_contains_string;
 use warp::integration_testing::settings::{open_settings_page, type_settings_search};
 use warp::integration_testing::step::new_step_with_default_assertions;
 use warp::integration_testing::terminal::util::ExpectedExitStatus;
@@ -146,5 +147,50 @@ pub fn test_terminal_fallback_fonts() -> Builder {
                         "fallback font names were {names:?}"
                     )
                 }),
+        )
+}
+
+/// The mixed line typed into the command input.
+const INPUT_LINE: &str = "ASCII text 中文字体 mixed 汉字 line";
+
+/// The command input, set in the terminal font, takes the terminal's fallback fonts too: the
+/// ASCII stays in the terminal font and the Chinese goes to the first fallback font that has it,
+/// and a change to the list redraws the typed text at once. Screenshots:
+/// `input_system_fallback.png` (no fallback fonts: the system draws the Chinese) and
+/// `input_fallback_font.png` (the Chinese in Songti SC).
+pub fn test_input_fallback_fonts() -> Builder {
+    Builder::new()
+        .with_real_display()
+        .with_step(wait_until_bootstrapped_single_pane_for_tab(0))
+        .with_step(clear_blocklist_to_remove_bootstrapped_blocks())
+        .with_step(set_fonts("Use Courier New without fallback fonts", &[]))
+        .with_step(assert_fallback_families(&[]))
+        .with_step(
+            new_step_with_default_assertions("Type a mixed line into the input")
+                .with_typed_characters(&[INPUT_LINE])
+                .add_named_assertion(
+                    "The input holds the line",
+                    input_contains_string(0, INPUT_LINE.to_owned()),
+                ),
+        )
+        .with_step(
+            TestStep::new("Screenshot of the input without fallback fonts")
+                .with_take_screenshot("input_system_fallback.png"),
+        )
+        .with_step(set_fonts(
+            "Add a missing font and Songti SC as fallback fonts",
+            &[MISSING_FONT, CHINESE_FONT],
+        ))
+        .with_step(assert_fallback_families(&[CHINESE_FONT]))
+        .with_step(assert_font_coverage())
+        .with_step(
+            new_step_with_default_assertions("The input still holds the line").add_named_assertion(
+                "The input holds the line",
+                input_contains_string(0, INPUT_LINE.to_owned()),
+            ),
+        )
+        .with_step(
+            TestStep::new("Screenshot of the input with Songti SC")
+                .with_take_screenshot("input_fallback_font.png"),
         )
 }
