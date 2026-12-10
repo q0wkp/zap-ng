@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! Storage for synced objects: a small key-value interface over the user's own storage, with three backends

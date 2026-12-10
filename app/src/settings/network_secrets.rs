@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
 
 //! `ProxyCredentials`:把代理 Basic Auth 的密码保存到 OS 密钥库(见 Issue #72)。
 //!

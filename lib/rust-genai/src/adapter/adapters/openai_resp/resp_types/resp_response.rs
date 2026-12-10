@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2025 Jeremy Chone
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: (MIT OR Apache-2.0) AND AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: read why a response is incomplete.
+// Modified by q0wkp in 2026: read why a response is incomplete.
 
 use crate::adapter::openai_resp::resp_types::RespUsage;
 use serde::{Deserialize, Serialize};

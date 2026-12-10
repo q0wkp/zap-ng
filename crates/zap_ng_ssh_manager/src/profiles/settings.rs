@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! The settings of an SSH profile, and how a profile inherits the ones it does not set.

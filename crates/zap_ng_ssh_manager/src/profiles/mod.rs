@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! SSH profiles: the hosts the user connects to, in groups, each inheriting what it does not

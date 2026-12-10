@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: declared the module that shows a compaction summary as a collapsed marker, and pointed to the auto-compaction check that is used.
+// Modified by q0wkp in 2026: declared the module that shows a compaction summary as a collapsed marker, and pointed to the auto-compaction check that is used.
 
 //! BYOP 本地会话压缩 — 跟随 dsh-compaction-basic 的 prefix-cache 设计。
 //!

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: tested the signed SHA-256 check and the failed-install detection of the remote-server install, and moved the tests to the new release tags and names; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: tested the signed SHA-256 check and the failed-install detection of the remote-server install, and moved the tests to the new release tags and names; renamed the Warp and Zap names to ZapNG.
 
 #[cfg(unix)]
 use std::fs;

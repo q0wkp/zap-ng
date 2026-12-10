@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! Reaching a host through a SOCKS5 or HTTP proxy, as ssh's `ProxyCommand`: ZapNG's binary,

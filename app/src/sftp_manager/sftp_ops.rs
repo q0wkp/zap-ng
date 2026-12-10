@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG; connected through the system's ssh, started for an SSH profile, in place of an SSH library.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; connected through the system's ssh, started for an SSH profile, in place of an SSH library.
 
 //! SFTP 操作封装层
 //!

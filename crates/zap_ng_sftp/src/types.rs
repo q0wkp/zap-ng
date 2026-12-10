@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG; dropped the conversion from libssh2's file attributes and the choice between opening a file and a directory.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; dropped the conversion from libssh2's file attributes and the choice between opening a file and a directory.
 
 //! The types of files, their metadata, and the options of opening and renaming.
 

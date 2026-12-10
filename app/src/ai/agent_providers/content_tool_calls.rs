@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: made text-written tool calls run only when the whole reply is a call, in a few strictly parsed forms.
+// Modified by q0wkp in 2026: made text-written tool calls run only when the whole reply is a call, in a few strictly parsed forms.
 
 //! Fallback: read tool calls that a model wrote as text in its assistant `content`.
 //!

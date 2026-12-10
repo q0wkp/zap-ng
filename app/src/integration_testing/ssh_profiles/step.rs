@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! The steps that walk through the views of the SSH profile manager and take a picture of

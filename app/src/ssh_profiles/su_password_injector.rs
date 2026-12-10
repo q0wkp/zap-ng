@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG; waits for the login to finish without a time limit.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; waits for the login to finish without a time limit.
 
 //! su 密码确认提示。持续监听 PTY 输出,当检测到用户输入 `su root` / `su - root`
 //! 等切换到 root 的命令后出现密码提示时,弹出确认菜单,用户确认后注入 root 密码

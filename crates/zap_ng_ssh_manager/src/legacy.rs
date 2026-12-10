@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: added a zmx session name to attach to after connecting to a saved server; renamed the Warp and Zap names to ZapNG; kept what the tables of folders and servers hold that a profile is made from.
+// Modified by q0wkp in 2026: added a zmx session name to attach to after connecting to a saved server; renamed the Warp and Zap names to ZapNG; kept what the tables of folders and servers hold that a profile is made from.
 
 //! The records of the tables `ssh_nodes`, `ssh_servers` and `ssh_onekey_credentials`, which
 //! hold a tree of folders and servers. Nothing writes them: `profiles::migrate` reads them

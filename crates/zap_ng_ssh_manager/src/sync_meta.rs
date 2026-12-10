@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG; kept the records of the gist sync alone, with the version store that reads and writes them.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; kept the records of the gist sync alone, with the version store that reads and writes them.
 
 //! The gist sync's own records in the application's database, table `sync_meta`: the version
 //! last synced, and when and with which platform.

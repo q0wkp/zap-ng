@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2025 Jeremy Chone
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: (MIT OR Apache-2.0) AND AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: captured reasoning items whole, so that they can be sent back; ended the stream with an error on error events and incomplete responses.
+// Modified by q0wkp in 2026: captured reasoning items whole, so that they can be sent back; ended the stream with an error on error events and incomplete responses.
 
 use super::adapter_impl::reasoning_item_signature;
 use crate::adapter::adapters::support::{StreamerCapturedData, StreamerOptions};

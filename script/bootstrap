@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
-# SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+# SPDX-FileCopyrightText: 2026 q0wkp
 # SPDX-License-Identifier: AGPL-3.0-only
-# Modified by Tianyu (Sky) Lu in 2026: removed the Windows bootstrap branch.
+# Modified by q0wkp in 2026: removed the Windows bootstrap branch.
 
 # Bootstrap dispatches to the platform-specific install scripts. Each step
 # that needs root sources `script/zap_ng_sudo` and asks for confirmation

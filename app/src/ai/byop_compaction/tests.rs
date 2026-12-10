@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: followed dsh's pressure, retention, trimming and
+// Modified by q0wkp in 2026: followed dsh's pressure, retention, trimming and
 // checkpoint rules instead of opencode's tail turns.
 
 //! Unit tests for the dsh-shaped compaction: pressure arithmetic, retention, trimming,

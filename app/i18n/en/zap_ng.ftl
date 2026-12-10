@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
-# SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+# SPDX-FileCopyrightText: 2026 q0wkp
 # SPDX-License-Identifier: AGPL-3.0-only
-# Modified by Tianyu (Sky) Lu in 2026: added strings for the SSH manager, zmx sessions, BYOP prompts and inspector, command explanations and update flow; removed Windows strings; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: added strings for the SSH manager, zmx sessions, BYOP prompts and inspector, command explanations and update flow; removed Windows strings; renamed the Warp and Zap names to ZapNG.
 
 # ZapNG Desktop — English (source-of-truth locale)
 # 本文件由多 agent 并行编辑,各自维护自己的 SECTION,key 以 surface 前缀隔离避免冲突。

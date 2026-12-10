@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: added the split TOML preferences module, made the preferences file be replaced atomically, and removed the Windows registry-backed storage; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added the split TOML preferences module, made the preferences file be replaced atomically, and removed the Windows registry-backed storage; renamed the Warp and Zap names to ZapNG.
 
 //! Storage for user preferences.
 

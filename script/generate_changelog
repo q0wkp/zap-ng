@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
-# SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+# SPDX-FileCopyrightText: 2026 q0wkp
 # SPDX-License-Identifier: AGPL-3.0-only
-# Modified by Tianyu (Sky) Lu in 2026: pointed the comment at the renamed release workflow; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: pointed the comment at the renamed release workflow; renamed the Warp and Zap names to ZapNG.
 
 #
 # 本地预览 ZapNG Release notes — 与 .github/workflows/release.yml 走同一份

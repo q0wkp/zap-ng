@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: made the Ollama URL normalizer reusable, added per-profile prompt overrides for titles, a request inspector hook, secret redaction of outbound requests, BYOP auto-compaction against the model's window, a byte budget for the tool results a request sends, and final context-window overflow errors; renamed the Warp and Zap names to ZapNG; kept the encrypted reasoning of OpenAI Responses across requests.
+// Modified by q0wkp in 2026: made the Ollama URL normalizer reusable, added per-profile prompt overrides for titles, a request inspector hook, secret redaction of outbound requests, BYOP auto-compaction against the model's window, a byte budget for the tool results a request sends, and final context-window overflow errors; renamed the Warp and Zap names to ZapNG; kept the encrypted reasoning of OpenAI Responses across requests.
 
 //! BYOP 模式下 chat completion + tool calling 适配层(基于 genai 0.5.3)。
 //!

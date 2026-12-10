@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: left the new-tab menu binding to the default CLI agent when one is set; pointed the documentation menu item at ZapNG's docs and removed the Slack and privacy policy items; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: left the new-tab menu binding to the default CLI agent when one is set; pointed the documentation menu item at ZapNG's docs and removed the Slack and privacy policy items; renamed the Warp and Zap names to ZapNG.
 
 use std::borrow::Cow;
 use std::fs::File;

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: removed the window blur texture toggle and its settings widget, added the switch for confirming a tab close that may have been accidental; renamed the Warp and Zap names to ZapNG; shows the font weights and the mark of the default font in the user's language; pointed the custom theme link at ZapNG's docs and removed two info links to Warp's documentation.
+// Modified by q0wkp in 2026: removed the window blur texture toggle and its settings widget, added the switch for confirming a tab close that may have been accidental; renamed the Warp and Zap names to ZapNG; shows the font weights and the mark of the default font in the user's language; pointed the custom theme link at ZapNG's docs and removed two info links to Warp's documentation.
 
 use std::borrow::Cow;
 use std::cell::RefCell;

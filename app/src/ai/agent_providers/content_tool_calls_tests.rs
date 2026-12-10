@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: rewrote the tests so a tool call written as text runs only when the whole reply is that one call.
+// Modified by q0wkp in 2026: rewrote the tests so a tool call written as text runs only when the whole reply is that one call.
 
 use serde_json::json;
 

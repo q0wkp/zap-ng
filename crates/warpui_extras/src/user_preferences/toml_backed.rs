@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: made the preferences file be replaced atomically; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: made the preferences file be replaced atomically; renamed the Warp and Zap names to ZapNG.
 
 //! Implementation of the [`UserPreferences`] trait using a TOML file for
 //! persistence, with support for hierarchical sections and snake_case keys.

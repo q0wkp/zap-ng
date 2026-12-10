@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: added link image previews in the tooltip, opening links in their block's session, zmx session switching, warpifying the shell inside a zmx session and Stop on running-command cards, the SSH session toolbar for an ssh typed into the local shell, and running a typed ssh that only forwards ports as a program-level forward, the alias preview line under a block's command, and dropped Windows code; pointed the banners' help links at ZapNG's docs; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added link image previews in the tooltip, opening links in their block's session, zmx session switching, warpifying the shell inside a zmx session and Stop on running-command cards, the SSH session toolbar for an ssh typed into the local shell, and running a typed ssh that only forwards ports as a program-level forward, the alias preview line under a block's command, and dropped Windows code; pointed the banners' help links at ZapNG's docs; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG.
 
 mod action;
 mod agent_view;

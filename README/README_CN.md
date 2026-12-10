@@ -75,7 +75,7 @@ The ZapNG logo is a modified version of the Zap logo, which the authors of Zap (
 
 ## 许可证
 
-Copyright 2026 Tianyu (Sky) Lu
+Copyright 2026 q0wkp
 
 Except for the third-party code listed below, this repository is 
 licensed under the GNU Affero General Public License, Version 3 (the 
@@ -124,4 +124,4 @@ GNU Affero General Public License, Version 3 ("inbound = outbound" principle).
 
 ## 作者
 
-Tianyu (Sky) Lu
+q0wkp

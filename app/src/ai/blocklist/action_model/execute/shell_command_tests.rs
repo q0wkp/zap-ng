@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: added tests that the pager wrapper's closing token sits on its own line for each shell; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added tests that the pager wrapper's closing token sits on its own line for each shell; renamed the Warp and Zap names to ZapNG.
 
 use std::cell::RefCell;
 use std::rc::Rc;

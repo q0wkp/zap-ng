@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! [`BlobStore`] over S3 or an S3-compatible service (Cloudflare R2, Backblaze B2, MinIO, ...), with requests

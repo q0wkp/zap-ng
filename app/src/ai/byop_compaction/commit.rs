@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: committed a summary only when it is complete and the history it summarized is unchanged, hiding the messages its request summarized and placing it where they began; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: committed a summary only when it is complete and the history it summarized is unchanged, hiding the messages its request summarized and placing it where they began; renamed the Warp and Zap names to ZapNG.
 
 //! 把刚刚完成的 SummarizeConversation 流的产出写回 conversation.compaction_state —
 //! 对齐 opencode `compaction.ts processCompaction` 末尾的状态变更 + bus.publish(Compacted)。

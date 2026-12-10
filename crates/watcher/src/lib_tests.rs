@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: added tests that paths moved into or out of the watched tree are reported.
+// Modified by q0wkp in 2026: added tests that paths moved into or out of the watched tree are reported.
 
 use instant::Instant;
 use notify_debouncer_full::notify::Event;

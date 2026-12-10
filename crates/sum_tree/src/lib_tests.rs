@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: added a test for seeking past the last leaf item between child and parent summaries.
+// Modified by q0wkp in 2026: added a test for seeking past the last leaf item between child and parent summaries.
 
 use std::ops::Add;
 

@@ -193,7 +193,7 @@ path = ["app/assets/bundled/fonts/roboto/**"]
 SPDX-FileCopyrightText = ["Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic)"]
 SPDX-License-Identifier = "OFL-1.1"
 
-# Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = [
     "app/channels/oss/dev.q0wkp.zapng.desktop",
@@ -234,76 +234,76 @@ path = [
     "website/src/styles/docs.css",
     "website/src/styles/landing.css",
 ]
-SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: updated a comment to the renamed release workflow; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: updated a comment to the renamed release workflow; renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = ["crates/remote_server/src/preinstall_check.sh"]
-SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: removed the Windows-specific storage notes; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: removed the Windows-specific storage notes; renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = ["docs/migrate-from-warp.ja.md"]
-SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: removed the Windows-specific parts of the guide; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: removed the Windows-specific parts of the guide; renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = ["docs/migrate-from-warp.md"]
-SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: removed the Windows columns, paths and notes from the migration guide; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: removed the Windows columns, paths and notes from the migration guide; renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = ["docs/migrate-from-warp.zh-CN.md"]
-SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: replaced the Windows install instructions in the header with macOS and Linux ones; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: replaced the Windows install instructions in the header with macOS and Linux ones; renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = ["themes/one_dark.yaml"]
-SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: replaced the Windows install instructions in the header with macOS and Linux paths; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: replaced the Windows install instructions in the header with macOS and Linux paths; renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = ["themes/tokyo_night.yaml"]
-SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: changed the install instructions to the macOS and Linux theme directories; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: changed the install instructions to the macOS and Linux theme directories; renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = ["themes/vscode_2026_dark.yaml"]
-SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: removed the Windows build instructions; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: removed the Windows build instructions; renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = ["website/src/content/docs/quickstart.mdx"]
-SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: removed the Windows install tab and build instructions; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: removed the Windows install tab and build instructions; renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = ["website/src/pages/index.astro"]
-SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: removed the CRLF rules for Windows batch files and the PDB file filter; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: removed the CRLF rules for Windows batch files and the PDB file filter; renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = [".gitattributes"]
-SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: removed the ignore rule for the Windows installer output; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: removed the ignore rule for the Windows installer output; renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = [".gitignore"]
-SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = [
     ".vscode/launch.json",
@@ -336,124 +336,124 @@ path = [
     "resources/linux/rpm/app/warp.spec.template",
     "resources/linux/rpm/cli/warp.spec.template",
 ]
-SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: rewrote it to describe ZapNG and its licensing, moved the guides into docs/ and the list of changes to CHANGES.tsv, and dropped Windows and the -mod release tags; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: rewrote it to describe ZapNG and its licensing, moved the guides into docs/ and the list of changes to CHANGES.tsv, and dropped Windows and the -mod release tags; renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = ["README.md"]
-SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: added keepalives to SSH wrapper connections that set none, rejoined a shell bootstrapped before as a new session, and removed the Windows-only code paths.
+# Modified by q0wkp in 2026: added keepalives to SSH wrapper connections that set none, rejoined a shell bootstrapped before as a new session, and removed the Windows-only code paths.
 [[annotations]]
 path = ["app/assets/bundled/bootstrap/bash_body.sh"]
-SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: added SSH keepalive options to wrapper connections that set none, rejoined a shell bootstrapped before as a new session, and removed the Windows ConPTY output handling.
+# Modified by q0wkp in 2026: added SSH keepalive options to wrapper connections that set none, rejoined a shell bootstrapped before as a new session, and removed the Windows ConPTY output handling.
 [[annotations]]
 path = ["app/assets/bundled/bootstrap/fish.sh"]
-SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: added keepalives to SSH wrapper connections that set none, rejoined a shell bootstrapped before as a new session, and dropped the Windows ConPTY/WSL init path.
+# Modified by q0wkp in 2026: added keepalives to SSH wrapper connections that set none, rejoined a shell bootstrapped before as a new session, and dropped the Windows ConPTY/WSL init path.
 [[annotations]]
 path = ["app/assets/bundled/bootstrap/zsh_body.sh"]
-SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: added the zmx_session column to the SSH servers table.
+# Modified by q0wkp in 2026: added the zmx_session column to the SSH servers table.
 [[annotations]]
 path = ["crates/persistence/src/schema.rs"]
-SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: added messages to read a downscaled image thumbnail from the remote server; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: added messages to read a downscaled image thumbnail from the remote server; renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = ["crates/remote_server/proto/remote_server.proto"]
-SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: made the install script pick the release by tag, verify the tarball's SHA-256 (signed by the release) and use q0wkp's release URLs; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: made the install script pick the release by tag, verify the tarball's SHA-256 (signed by the release) and use q0wkp's release URLs; renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = ["crates/remote_server/src/install_remote_server.sh"]
-SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: declared the minimum glibc version and the alsa-lib, wayland and xz dependencies the Arch package needs; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: declared the minimum glibc version and the alsa-lib, wayland and xz dependencies the Arch package needs; renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = ["resources/linux/arch/app/PKGBUILD.template"]
-SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: declared the minimum glibc version the Arch package needs; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: declared the minimum glibc version the Arch package needs; renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = ["resources/linux/arch/cli/PKGBUILD.template"]
-SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: declared the deb package's missing dependencies and made its minimum glibc version a build-time placeholder; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: declared the deb package's missing dependencies and made its minimum glibc version a build-time placeholder; renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = ["resources/linux/debian/app/control.template"]
-SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: declared the minimum glibc version as a build-time placeholder in the package dependencies; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: declared the minimum glibc version as a build-time placeholder in the package dependencies; renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = ["resources/linux/debian/cli/control.template"]
-SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only test settings.
+# Modified by q0wkp in 2026: removed the Windows-only test settings.
 [[annotations]]
 path = [".config/nextest.toml"]
-SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: removed the ignore entries for the Windows installer output and assets; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: removed the ignore entries for the Windows installer output and assets; renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = [".dockerignore"]
-SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only (MSYS2, ConPTY) branches of the bash start-up script.
+# Modified by q0wkp in 2026: removed the Windows-only (MSYS2, ConPTY) branches of the bash start-up script.
 [[annotations]]
 path = ["app/assets/bundled/bootstrap/bash_init_shell.sh"]
-SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only code paths.
+# Modified by q0wkp in 2026: removed the Windows-only code paths.
 [[annotations]]
 path = ["app/assets/bundled/bootstrap/bash_init_subshell.sh"]
-SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: removed the Windows ConPTY and MSYS2 branches so the init hook is always sent as a DCS.
+# Modified by q0wkp in 2026: removed the Windows ConPTY and MSYS2 branches so the init hook is always sent as a DCS.
 [[annotations]]
 path = ["app/assets/bundled/bootstrap/fish_init_shell.sh"]
-SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: removed the Windows ConPTY and MSYS2 branches of the InitShell hook.
+# Modified by q0wkp in 2026: removed the Windows ConPTY and MSYS2 branches of the InitShell hook.
 [[annotations]]
 path = ["app/assets/bundled/bootstrap/fish_init_subshell.sh"]
-SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: removed the Windows ConPTY branch, so InitShell is always sent via DCS.
+# Modified by q0wkp in 2026: removed the Windows ConPTY branch, so InitShell is always sent via DCS.
 [[annotations]]
 path = ["app/assets/bundled/bootstrap/zsh_init_shell.sh"]
-SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: removed the Windows ConPTY branch of the init message.
+# Modified by q0wkp in 2026: removed the Windows ConPTY branch of the init message.
 [[annotations]]
 path = ["app/assets/bundled/bootstrap/zsh_init_subshell.sh"]
-SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = [
     "app/src/terminal/ref_tests/mod.rs",
@@ -461,22 +461,22 @@ path = [
     "crates/warp_files/test_data/test_file.rs",
     "crates/warp_terminal/src/model/ESCAPE_SEQUENCES.md",
 ]
-SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: removed the Windows log paths.
+# Modified by q0wkp in 2026: removed the Windows log paths.
 [[annotations]]
 path = ["resources/bundled/skills/feedback/references/logs.md"]
-SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = ["crates/warpui_core/README.md"]
-SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "MIT AND AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = [
     "crates/warpui/examples/assets/README.md",
@@ -500,7 +500,7 @@ path = [
     "crates/warpui_core/test_data/animated.webp",
     "crates/warpui_core/test_data/local.png",
 ]
-SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 q0wkp"]
 SPDX-License-Identifier = "MIT AND AGPL-3.0-only"
 
 [[annotations]]
@@ -543,42 +543,42 @@ path = [
     "plugins/import-zap/plugin.toml",
     "WINDOWS_REMOVAL.csv",
 ]
-SPDX-FileCopyrightText = ["2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: changed the logo's colours and drew its bars as Liquid Glass layers.
+# Modified by q0wkp in 2026: changed the logo's colours and drew its bars as Liquid Glass layers.
 [[annotations]]
 path = ["app/channels/oss/icon/AppIcon.icon/**"]
-SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: changed the logo's colours and set it on a dark tile with an edge.
+# Modified by q0wkp in 2026: changed the logo's colours and set it on a dark tile with an edge.
 [[annotations]]
 path = [
     "app/DockTilePlugin/Resources/warp_2.png",
     "app/channels/oss/icon/padded/*.png",
 ]
-SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: changed the logo's colours; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: changed the logo's colours; renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = ["website/public/logo.svg"]
-SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: changed the logo's colours and set it on a dark tile with an edge, so that it
+# Modified by q0wkp in 2026: changed the logo's colours and set it on a dark tile with an edge, so that it
 # shows on light and dark backgrounds; renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = [
     "assets/zap-ng-logo.svg",
     "logo.svg",
 ]
-SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by Tianyu (Sky) Lu in 2026: changed the logo's colours; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: changed the logo's colours; renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = ["app/assets/bundled/svg/warp-3.svg"]
-SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 Tianyu (Sky) Lu"]
+SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"

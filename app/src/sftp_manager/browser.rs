@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: kept the breadcrumb's mouse states between renders so hovering no longer re-renders without end; renamed the Warp and Zap names to ZapNG; opened the browser on an SSH profile, connected by the system's ssh.
+// Modified by q0wkp in 2026: kept the breadcrumb's mouse states between renders so hovering no longer re-renders without end; renamed the Warp and Zap names to ZapNG; opened the browser on an SSH profile, connected by the system's ssh.
 
 //! SFTP 浏览器主视图
 //!

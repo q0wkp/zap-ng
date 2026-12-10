@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! ZapNG's implementation of Warp's [`ObjectClient`]: Warp Drive's objects kept in the user's own storage (S3,

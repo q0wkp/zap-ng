@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG; made the SSH profiles the crate's data, with the keychain store of their secrets, the gist sync's records and the reading of the tables of folders and servers.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; made the SSH profiles the crate's data, with the keychain store of their secrets, the gist sync's records and the reading of the tables of folders and servers.
 
 //! The data of the SSH manager, without any interface: the profiles and what connects to them
 //! (`profiles`), the keychain store of their secrets (`secrets`), the gist sync's records in the

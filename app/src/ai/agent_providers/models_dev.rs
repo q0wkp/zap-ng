@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: built a copy of the models.dev catalog into the binary with a configurable URL and download switch, made catalog models enabled by default, and added a lookup of a model's token limits; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: built a copy of the models.dev catalog into the binary with a configurable URL and download switch, made catalog models enabled by default, and added a lookup of a model's token limits; renamed the Warp and Zap names to ZapNG.
 
 //! models.dev 数据源接入。
 //!

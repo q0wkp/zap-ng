@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: sized the limit from the model's own window and output
+// Modified by q0wkp in 2026: sized the limit from the model's own window and output
 // limit, and followed dsh-compaction-basic's pressure arithmetic.
 
 //! Overflow and pressure arithmetic — follows dsh-compaction-basic:

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG; opened the pane on an SSH profile.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; opened the pane on an SSH profile.
 
 //! SFTP 文件浏览器 pane(中央 pane,通过 SSH profile 的菜单打开)。
 //!

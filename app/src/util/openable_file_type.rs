@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: removed the Windows script-extension rules for runnable shell scripts; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: removed the Windows script-extension rules for runnable shell scripts; renamed the Warp and Zap names to ZapNG.
 
 //! File type detection utilities for determining if files can be opened in Warp.
 

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: declared the new explain-command, Ollama, custom-prompt, request-inspector and secret-redaction modules, made disabled providers and models offer nothing, looked up a model's token limit for compaction, capped the tool results a request sends, and recognized context-window overflow errors; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: declared the new explain-command, Ollama, custom-prompt, request-inspector and secret-redaction modules, made disabled providers and models offer nothing, looked up a model's token limit for compaction, capped the tool results a request sends, and recognized context-window overflow errors; renamed the Warp and Zap names to ZapNG.
 
 //! 自定义 Agent 提供商支持。
 //!

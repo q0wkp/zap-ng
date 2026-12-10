@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG; listed the SSH profiles.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; listed the SSH profiles.
 
 use fuzzy_match::{FuzzyMatchResult, match_indices_case_insensitive};
 use warp_search_core::data_source::{Query, QueryResult};

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2025 Jeremy Chone
-// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: (MIT OR Apache-2.0) AND AGPL-3.0-only
-// Modified by Tianyu (Sky) Lu in 2026: read OpenAI's cache_write_tokens as the tokens written to the cache.
+// Modified by q0wkp in 2026: read OpenAI's cache_write_tokens as the tokens written to the cache.
 
 use crate::chat::{CompletionTokensDetails, PromptTokensDetails, Usage};
 use serde::{Deserialize, Serialize};
