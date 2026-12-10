@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the window blur texture toggle and its settings widget, added the switch for confirming a tab close that may have been accidental; renamed the Warp and Zap names to ZapNG; shows the font weights and the mark of the default font in the user's language; pointed the custom theme link at ZapNG's docs and removed two info links to Warp's documentation.
+// Modified by q0wkp in 2026: removed the window blur texture toggle and its settings widget, added the switch for confirming a tab close that may have been accidental; renamed the Warp and Zap names to ZapNG; shows the font weights and the mark of the default font in the user's language; lists the fallback fonts of the terminal and UI fonts; pointed the custom theme link at ZapNG's docs and removed two info links to Warp's documentation.
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -497,7 +497,10 @@ pub enum AppearancePageAction {
     OpacitySliderDragged(f32),
     BlurSliderDragged(f32),
     SetFontFamily(String),
-    EditFallbackFonts(zap_ng_fallback_fonts::FallbackFontEdit),
+    EditFallbackFonts(
+        zap_ng_fallback_fonts::FallbackFontList,
+        zap_ng_fallback_fonts::FallbackFontEdit,
+    ),
     SetAIFontFamily(String),
     SetUIFontFamily(String),
     SetUIFontSize,
@@ -578,8 +581,8 @@ pub struct AppearanceSettingsPageView {
     opacity_state: SliderStateHandle,
     blur_state: SliderStateHandle,
     font_family_dropdown: ViewHandle<FilterableDropdown<AppearancePageAction>>,
-    fallback_font_add_dropdown: ViewHandle<FilterableDropdown<AppearancePageAction>>,
-    fallback_font_row_mouse_states: Vec<zap_ng_fallback_fonts::FallbackFontRowMouseStates>,
+    terminal_fallback_fonts: zap_ng_fallback_fonts::FallbackFontControls,
+    ui_fallback_fonts: zap_ng_fallback_fonts::FallbackFontControls,
     font_weight_dropdown: ViewHandle<Dropdown<AppearancePageAction>>,
     #[allow(dead_code)]
     thin_strokes_dropdown: ViewHandle<Dropdown<AppearancePageAction>>,
@@ -643,7 +646,9 @@ impl TypedActionView for AppearanceSettingsPageView {
             SetOpacity(value) => self.set_opacity(*value, true, ctx),
             SetBlur(value) => self.set_blur(*value, true, ctx),
             SetFontFamily(name) => self.set_font_family(name, ctx),
-            EditFallbackFonts(edit) => zap_ng_fallback_fonts::edit_fallback_fonts(edit, ctx),
+            EditFallbackFonts(list, edit) => {
+                zap_ng_fallback_fonts::edit_fallback_fonts(*list, edit, ctx)
+            }
             SetAIFontFamily(name) => {
                 self.set_ai_font_family(name, ctx);
                 FontSettings::handle(ctx).update(ctx, |font_settings, ctx| {
@@ -1055,6 +1060,11 @@ impl AppearanceSettingsPageView {
                     me.refresh_markdown_heading_scale_editors(ctx);
                     ctx.notify();
                 }
+                FontSettingsChangedEvent::UiFallbackFontNames { .. } => {
+                    me.ui_fallback_fonts.resize_row_mouse_states(ctx);
+                    me.update_font_dropdown(ctx);
+                    ctx.notify();
+                }
                 _ => {}
             },
         );
@@ -1237,9 +1247,14 @@ impl AppearanceSettingsPageView {
             dropdown
         });
 
-        let fallback_font_add_dropdown = zap_ng_fallback_fonts::new_add_dropdown(ctx);
-        let mut fallback_font_row_mouse_states = Vec::new();
-        zap_ng_fallback_fonts::resize_row_mouse_states(&mut fallback_font_row_mouse_states, ctx);
+        let terminal_fallback_fonts = zap_ng_fallback_fonts::FallbackFontControls::new(
+            zap_ng_fallback_fonts::FallbackFontList::Terminal,
+            ctx,
+        );
+        let ui_fallback_fonts = zap_ng_fallback_fonts::FallbackFontControls::new(
+            zap_ng_fallback_fonts::FallbackFontList::Ui,
+            ctx,
+        );
 
         let ai_font_family_dropdown = ctx.add_typed_action_view(|ctx| {
             let mut dropdown = FilterableDropdown::new(ctx);
@@ -1502,8 +1517,8 @@ impl AppearanceSettingsPageView {
             opacity_state: Default::default(),
             blur_state: Default::default(),
             font_family_dropdown,
-            fallback_font_add_dropdown,
-            fallback_font_row_mouse_states,
+            terminal_fallback_fonts,
+            ui_fallback_fonts,
             font_weight_dropdown,
             thin_strokes_dropdown,
             input_mode_dropdown,
@@ -1772,10 +1787,7 @@ impl AppearanceSettingsPageView {
                 self.update_font_dropdown(ctx);
             }
             AppearanceEvent::TerminalFallbackFontFamiliesChanged => {
-                zap_ng_fallback_fonts::resize_row_mouse_states(
-                    &mut self.fallback_font_row_mouse_states,
-                    ctx,
-                );
+                self.terminal_fallback_fonts.resize_row_mouse_states(ctx);
                 self.update_font_dropdown(ctx);
                 ctx.notify();
             }
@@ -2498,11 +2510,10 @@ impl AppearanceSettingsPageView {
             }
         });
 
-        zap_ng_fallback_fonts::refresh_add_dropdown(
-            &self.fallback_font_add_dropdown,
-            &self.available_families,
-            ctx,
-        );
+        self.terminal_fallback_fonts
+            .refresh_add_dropdown(&self.available_families, ctx);
+        self.ui_fallback_fonts
+            .refresh_add_dropdown(&self.available_families, ctx);
 
         self.ai_font_family_dropdown.update(ctx, |dropdown, ctx| {
             // Get the family name of the current agent mode font.
@@ -4621,14 +4632,14 @@ impl SettingsWidget for UIFontWidget {
     type View = AppearanceSettingsPageView;
 
     fn search_terms(&self) -> &str {
-        "text ui font family font size interface"
+        "text ui font family fallback font size interface"
     }
 
     fn render(
         &self,
         view: &Self::View,
         appearance: &Appearance,
-        _app: &AppContext,
+        app: &AppContext,
     ) -> Box<dyn Element> {
         let mut ui_font_row = Flex::row();
 
@@ -4644,9 +4655,15 @@ impl SettingsWidget for UIFontWidget {
         ));
         ui_font.add_child(
             Container::new(ChildView::new(&view.ui_font_family_dropdown).finish())
-                .with_margin_bottom(10.)
+                .with_margin_bottom(16.)
                 .finish(),
         );
+        ui_font.add_child(zap_ng_fallback_fonts::render_fallback_fonts(
+            view,
+            &view.ui_fallback_fonts,
+            appearance,
+            app,
+        ));
         ui_font_row.add_child(Shrinkable::new(1., ui_font.finish()).finish());
 
         // UI Font Size Input
@@ -4881,7 +4898,10 @@ impl SettingsWidget for TerminalFontWidget {
             .finish(),
         );
         terminal_font.add_child(zap_ng_fallback_fonts::render_fallback_fonts(
-            view, appearance, app,
+            view,
+            &view.terminal_fallback_fonts,
+            appearance,
+            app,
         ));
 
         terminal_font_row.add_child(Shrinkable::new(1., terminal_font.finish()).finish());

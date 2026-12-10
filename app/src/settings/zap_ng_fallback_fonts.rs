@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! The terminal's fallback fonts: the list of font families, in order, that draw the characters
-//! the terminal font lacks before the system's own fallback does
-//! ([`super::MonospaceFallbackFontNames`]). These functions edit that list and turn it into the
-//! families the terminal renderer tries.
+//! The fallback fonts: the lists of font families, in order, that draw the characters the
+//! terminal font ([`super::MonospaceFallbackFontNames`]) or the UI font
+//! ([`super::UiFallbackFontNames`]) lacks before the system's own fallback does. These functions
+//! edit such a list and turn the lists into the families the text layout tries.
+
+use std::collections::HashMap;
 
 use warpui::fonts::FamilyId;
 
@@ -52,7 +54,7 @@ pub fn resolve_fallback_families(
             continue;
         }
         let Some(family) = load(name) else {
-            log::warn!("Terminal fallback font {name:?} is not installed; skipping it");
+            log::warn!("Fallback font {name:?} is not installed; skipping it");
             continue;
         };
         if !families.contains(&family) {
@@ -60,6 +62,26 @@ pub fn resolve_fallback_families(
         }
     }
     families
+}
+
+/// The fallback families by the family whose text takes them, from `(family, list)` pairs in
+/// order of precedence (the terminal font and the agent font with the terminal's list, then the
+/// UI font with the interface's). An empty list is left out; a family named twice takes the
+/// first list, then the fonts of the later ones not in it.
+pub fn fallback_lists_by_family(
+    entries: &[(FamilyId, &[FamilyId])],
+) -> HashMap<FamilyId, Vec<FamilyId>> {
+    let mut lists: HashMap<FamilyId, Vec<FamilyId>> = HashMap::new();
+    for &(family, list) in entries {
+        let entry = lists.entry(family).or_default();
+        for fallback in list {
+            if *fallback != family && !entry.contains(fallback) {
+                entry.push(*fallback);
+            }
+        }
+    }
+    lists.retain(|_, list| !list.is_empty());
+    lists
 }
 
 #[cfg(test)]

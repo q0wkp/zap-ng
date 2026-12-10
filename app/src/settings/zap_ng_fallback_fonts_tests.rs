@@ -58,3 +58,33 @@ fn resolving_drops_a_family_named_twice() {
     let families = resolve_fallback_families(&list, |_| Some(FamilyId(7)));
     assert_eq!(families, vec![FamilyId(7)]);
 }
+
+#[test]
+fn each_font_takes_its_own_list() {
+    let lists = fallback_lists_by_family(&[
+        (FamilyId(1), &[FamilyId(3), FamilyId(4)]),
+        (FamilyId(2), &[FamilyId(4)]),
+    ]);
+    assert_eq!(lists.len(), 2);
+    assert_eq!(lists[&FamilyId(1)], [FamilyId(3), FamilyId(4)]);
+    assert_eq!(lists[&FamilyId(2)], [FamilyId(4)]);
+}
+
+#[test]
+fn an_empty_list_is_left_out() {
+    let lists = fallback_lists_by_family(&[(FamilyId(1), &[]), (FamilyId(2), &[FamilyId(4)])]);
+    assert_eq!(lists.len(), 1);
+    assert_eq!(lists[&FamilyId(2)], [FamilyId(4)]);
+    assert!(fallback_lists_by_family(&[(FamilyId(1), &[]), (FamilyId(2), &[])]).is_empty());
+}
+
+#[test]
+fn one_family_for_two_fonts_takes_the_first_list_then_the_later_ones() {
+    let lists = fallback_lists_by_family(&[
+        (FamilyId(1), &[FamilyId(3), FamilyId(4)]),
+        (FamilyId(1), &[FamilyId(3), FamilyId(4)]),
+        (FamilyId(1), &[FamilyId(4), FamilyId(5), FamilyId(1)]),
+    ]);
+    assert_eq!(lists.len(), 1);
+    assert_eq!(lists[&FamilyId(1)], [FamilyId(3), FamilyId(4), FamilyId(5)]);
+}

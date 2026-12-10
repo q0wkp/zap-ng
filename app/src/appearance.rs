@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the Windows-only default UI font and loaded the bundled font directly; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: gave the text layout the fallback fonts of the terminal and UI fonts; removed the Windows-only default UI font and loaded the bundled font directly; renamed the Warp and Zap names to ZapNG.
 
 use settings::Setting as _;
 use warpui::fonts::FamilyId;
@@ -24,7 +24,7 @@ use anyhow::anyhow;
 use macos_app_icon::*;
 #[cfg(target_os = "macos")]
 use warp_core::channel::{Channel, ChannelState};
-use warp_core::ui::appearance::Appearance;
+use warp_core::ui::appearance::{Appearance, AppearanceEvent};
 use warp_core::ui::theme::WarpTheme;
 
 use crate::ASSETS;
@@ -87,6 +87,9 @@ impl AppearanceManager {
                             }
                         });
                     }
+                }
+                FontSettingsChangedEvent::UiFallbackFontNames { .. } => {
+                    apply_fallback_font_families(ctx);
                 }
                 FontSettingsChangedEvent::MonospaceFallbackFontNames { .. } => {
                     let new_families = load_terminal_fallback_font_families(ctx);
@@ -172,6 +175,19 @@ impl AppearanceManager {
                 _ => {}
             },
         );
+
+        ctx.subscribe_to_model(&Appearance::handle(ctx), |_, _, event, ctx| {
+            // The agent font's change comes as a monospace font change.
+            if matches!(
+                event,
+                AppearanceEvent::MonospaceFontFamilyChanged { .. }
+                    | AppearanceEvent::UiFontFamilyChanged { .. }
+                    | AppearanceEvent::TerminalFallbackFontFamiliesChanged
+            ) {
+                apply_fallback_font_families(ctx);
+            }
+        });
+        apply_fallback_font_families(ctx);
 
         Self {
             transient_theme: None,
@@ -462,6 +478,32 @@ fn load_terminal_fallback_font_families(ctx: &mut AppContext) -> Vec<FamilyId> {
         .monospace_fallback_font_names
         .value()
         .clone();
+    load_fallback_font_families(names, ctx)
+}
+
+/// Gives the text layout the fallback fonts: the terminal's list to the terminal font and the
+/// agent font (the input, the agent's replies), the interface's to the UI font. Called at
+/// startup and whenever a font or a list changes.
+fn apply_fallback_font_families(ctx: &mut AppContext) {
+    let ui_names = FontSettings::as_ref(ctx)
+        .ui_fallback_font_names
+        .value()
+        .clone();
+    let ui_families = load_fallback_font_families(ui_names, ctx);
+    let appearance = Appearance::as_ref(ctx);
+    let terminal_list = appearance.terminal_fallback_font_families();
+    let lists = crate::settings::zap_ng_fallback_fonts::fallback_lists_by_family(&[
+        (appearance.monospace_font_family(), terminal_list),
+        (appearance.ai_font_family(), terminal_list),
+        (appearance.ui_font_family(), &ui_families),
+    ]);
+    warpui::fonts::Cache::handle(ctx).update(ctx, |font_cache, _| {
+        font_cache.set_family_fallbacks(lists);
+    });
+    ctx.invalidate_all_views();
+}
+
+fn load_fallback_font_families(names: Vec<String>, ctx: &mut AppContext) -> Vec<FamilyId> {
     if names.is_empty() {
         return Vec::new();
     }
