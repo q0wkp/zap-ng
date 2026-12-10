@@ -52,6 +52,8 @@ pub enum AgentToolbarItemKind {
     ModelSelector,
     NLDToggle,
     ContextWindowUsage,
+    /// Trigger for the "Conversation" usage popover.
+    UsageSummary,
 
     // CLI agent only
     RichInput,
@@ -82,6 +84,7 @@ impl AgentToolbarItemKind {
             Self::ModelSelector
             | Self::NLDToggle
             | Self::ContextWindowUsage
+            | Self::UsageSummary
             | Self::FastForwardToggle => ToolbarAvailability::AgentViewOnly,
             Self::RichInput | Self::Settings => ToolbarAvailability::CLIAgentOnly,
         }
@@ -103,6 +106,7 @@ impl AgentToolbarItemKind {
             | Self::ModelSelector
             | Self::NLDToggle
             | Self::ContextWindowUsage
+            | Self::UsageSummary
             | Self::RichInput
             | Self::VoiceInput => true,
         }
@@ -116,6 +120,7 @@ impl AgentToolbarItemKind {
             Self::VoiceInput => crate::t!("ai-toolbar-voice-input"),
             Self::FileAttach => crate::t!("ai-toolbar-attach-file"),
             Self::ContextWindowUsage => crate::t!("ai-toolbar-context-usage"),
+            Self::UsageSummary => crate::t!("ai-toolbar-conversation-usage"),
             Self::FileExplorer => crate::t!("ai-toolbar-file-explorer"),
             Self::RichInput => crate::t!("ai-toolbar-rich-input"),
             Self::ShareSession => "/remote-control".to_string(),
@@ -132,6 +137,7 @@ impl AgentToolbarItemKind {
             Self::VoiceInput => Some(Icon::Microphone),
             Self::FileAttach => Some(Icon::Plus),
             Self::ContextWindowUsage => Some(Icon::ContextRemaining100),
+            Self::UsageSummary => Some(Icon::PieChart),
             Self::FileExplorer => Some(Icon::FileCopy),
             Self::RichInput => Some(Icon::TextInput),
             Self::ShareSession => Some(Icon::Phone01),
@@ -187,8 +193,9 @@ impl AgentToolbarItemKind {
         let mut items = vec![
             Self::ContextChip(ContextChipKind::AgentPlanAndTodoList),
             Self::ContextWindowUsage,
-            Self::ModelSelector,
         ];
+        items.push(Self::UsageSummary);
+        items.push(Self::ModelSelector);
         items.push(Self::VoiceInput);
         items.push(Self::FileAttach);
         items
@@ -209,6 +216,7 @@ impl AgentToolbarItemKind {
             // Opt-in only: deliberately absent from `default_left`/`default_right`.
             Self::FileExplorer,
         ]);
+        items.push(Self::UsageSummary);
         if FeatureFlag::FastForwardAutoexecuteButton.is_enabled() {
             items.push(Self::FastForwardToggle);
         }
