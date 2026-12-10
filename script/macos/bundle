@@ -394,15 +394,6 @@ else
   fi
 fi
 
-# rustc before 1.94 emits a naked function on macOS as a symbol local to its object file
-# (rust-lang/rust issue 148307), so ThinLTO, which moves the callers of wasmtime's stack switch
-# into other objects, leaves them undefined at link time under the CLI profile. The CLI is
-# built without LTO until the toolchain is 1.94 or newer.
-if [[ "$CARGO_PROFILE" == release-cli* ]]; then
-  profile_env=$(printf '%s' "$CARGO_PROFILE" | tr 'a-z-' 'A-Z_')
-  export "CARGO_PROFILE_${profile_env}_LTO=off"
-fi
-
 TARGET_PROFILE_DIR="$CARGO_PROFILE"
 if [[ "$CARGO_PROFILE" == "dev" ]]; then
   TARGET_PROFILE_DIR="debug"
