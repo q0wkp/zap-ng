@@ -513,6 +513,7 @@ terminal-message-to-override = {" "}覆盖
 terminal-message-to-navigate = {" "}导航
 terminal-message-to-cycle-tabs = {" "}切换标签页
 terminal-message-to-select = {" "}选择
+terminal-message-to-edit = {" "}编辑
 terminal-message-select-save-profile = {" "}选择并保存到配置
 terminal-message-open-plan = {" "}打开计划
 terminal-message-attach-output-as-context = {" "}将 `{ $command }` 的输出附加为智能体上下文
