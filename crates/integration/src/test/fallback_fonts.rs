@@ -194,3 +194,65 @@ pub fn test_input_fallback_fonts() -> Builder {
                 .with_take_screenshot("input_fallback_font.png"),
         )
 }
+
+fn set_ui_fallback_fonts(
+    description: &'static str,
+    fallback_fonts: &'static [&'static str],
+) -> TestStep {
+    TestStep::new(description).with_action(move |app, _, _| {
+        FontSettings::handle(app).update(app, |settings, ctx| {
+            settings
+                .ui_fallback_font_names
+                .set_value(
+                    fallback_fonts
+                        .iter()
+                        .map(|name| (*name).to_owned())
+                        .collect(),
+                    ctx,
+                )
+                .expect("UI fallback fonts should be set");
+        });
+    })
+}
+
+/// The interface text, set in the UI font (the bundled Roboto, which has no Chinese), takes the
+/// UI font's own fallback list: with the texts in Simplified Chinese, the labels on the
+/// Appearance page mix ASCII ("UI") and Chinese, and the Chinese is drawn with the first listed
+/// font that has it, at once when the list changes. Screenshots: `ui_system_fallback.png` (no UI
+/// fallback fonts: the system draws the Chinese) and `ui_fallback_font.png` (the Chinese in
+/// Songti SC, the missing font marked as not installed).
+pub fn test_ui_fallback_fonts() -> Builder {
+    warp::i18n::init(Some("zh-CN"));
+    Builder::new()
+        .with_real_display()
+        .with_step(wait_until_bootstrapped_single_pane_for_tab(0))
+        .with_step(set_fonts("Use Courier New without fallback fonts", &[]))
+        .with_step(set_ui_fallback_fonts("No UI fallback fonts", &[]))
+        .with_step(open_settings_page(SettingsSection::Appearance))
+        .with_step(type_settings_search("font"))
+        .with_step(
+            TestStep::new("Screenshot of the settings without UI fallback fonts")
+                .with_take_screenshot("ui_system_fallback.png"),
+        )
+        .with_step(set_ui_fallback_fonts(
+            "Add a missing font and Songti SC as UI fallback fonts",
+            &[MISSING_FONT, CHINESE_FONT],
+        ))
+        .with_step(assert_font_coverage())
+        .with_step(
+            new_step_with_default_assertions("The settings keep the UI list as written")
+                .add_assertion(|app, _| {
+                    let names = FontSettings::handle(app).read(app, |settings, _| {
+                        settings.ui_fallback_font_names.value().clone()
+                    });
+                    async_assert!(
+                        names == [MISSING_FONT, CHINESE_FONT],
+                        "UI fallback font names were {names:?}"
+                    )
+                }),
+        )
+        .with_step(
+            TestStep::new("Screenshot of the settings with Songti SC")
+                .with_take_screenshot("ui_fallback_font.png"),
+        )
+}
