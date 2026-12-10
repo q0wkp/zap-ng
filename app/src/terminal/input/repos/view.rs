@@ -1,18 +1,23 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Inline repos menu view for switching between indexed repos.
 
 use std::collections::HashSet;
 use std::path::PathBuf;
 
+use warp_search_core::data_source::{Query, QueryFilter};
+use warp_search_core::mixer::{AddAsyncSourceOptions, SearchMixer};
 use warpui::elements::ChildView;
 use warpui::{Element, Entity, ModelHandle, View, ViewContext, ViewHandle};
 
 use crate::ai::blocklist::agent_view::AgentViewController;
-use crate::search::data_source::{Query, QueryFilter};
-use crate::search::mixer::{AddAsyncSourceOptions, SearchMixer};
 use crate::terminal::input::buffer_model::{InputBufferModel, InputBufferUpdateEvent};
 use crate::terminal::input::inline_menu::{InlineMenuEvent, InlineMenuPositioner, InlineMenuView};
-use crate::terminal::input::repos::data_source::RepoMenuDataSource;
 use crate::terminal::input::repos::AcceptRepo;
+use crate::terminal::input::repos::data_source::RepoMenuDataSource;
 use crate::terminal::input::suggestions_mode_model::{
     InputSuggestionsModeEvent, InputSuggestionsModeModel,
 };
@@ -55,7 +60,6 @@ impl InlineReposMenuView {
                 },
                 ctx,
             );
-            mixer.run_query(repos_query(""), ctx);
             mixer
         });
 

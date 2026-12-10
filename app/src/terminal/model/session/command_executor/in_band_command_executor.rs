@@ -1,29 +1,30 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: dropped the Windows-only code; renamed the Warp and Zap names to ZapNG.
+
 use std::any::Any;
 use std::cmp::min;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
+use std::fmt;
 use std::sync::Arc;
-use std::{collections::VecDeque, fmt};
 
 use anyhow::Result;
 use async_channel::{self, Receiver, Sender};
 use async_trait::async_trait;
-use chrono::DateTime;
 use parking_lot::{Mutex, MutexGuard};
+use warp_completer::completer::{CommandExitStatus, CommandOutput};
 use warp_core::command::ExitCode;
+use warp_core::safe_info;
+use warp_terminal::SizeInfo;
+use warp_terminal::event::ExecutedExecutorCommandEvent;
 use warp_terminal::model::Point;
+use warp_terminal::shell::{Shell, ShellType};
+use warp_util::on_cancel::OnCancelFutureExt;
 use warpui::r#async::block_on;
 
-use crate::safe_info;
-use crate::server::datetime_ext::DateTimeExt;
-use crate::terminal::event::ExecutedExecutorCommandEvent;
-use crate::terminal::shell::{Shell, ShellType};
-use warp_util::on_cancel::OnCancelFutureExt;
-
-use crate::terminal::model::session::command_executor::{
-    shared, CommandExecutor, ExecutorCommandEvent,
-};
-use crate::terminal::SizeInfo;
-use warp_completer::completer::{CommandExitStatus, CommandOutput};
+use crate::terminal::model::session::command_executor::{CommandExecutor, ExecutorCommandEvent};
 
 #[derive(Clone, Debug)]
 pub struct InBandCommand {
@@ -178,17 +179,17 @@ impl InBandCommandExecutor {
             if cmd.id != command_id {
                 return;
             }
-            if let Some(output_tx) = cmd.output_tx.clone() {
-                if !output_tx.is_closed() {
-                    // TODO: we should consider turning this into a Result::Err
-                    if let Err(error) = output_tx.try_send(CommandOutput {
-                        stdout: vec![],
-                        stderr: vec![],
-                        status: CommandExitStatus::Failure,
-                        exit_code: None,
-                    }) {
-                        log::warn!("Error occurred when sending generator command output: {error}");
-                    }
+            if let Some(output_tx) = cmd.output_tx.clone()
+                && !output_tx.is_closed()
+            {
+                // TODO: we should consider turning this into a Result::Err
+                if let Err(error) = output_tx.try_send(CommandOutput {
+                    stdout: vec![],
+                    stderr: vec![],
+                    status: CommandExitStatus::Failure,
+                    exit_code: None,
+                }) {
+                    log::warn!("Error occurred when sending generator command output: {error}");
                 }
             }
             *lock = None;
@@ -209,32 +210,36 @@ impl InBandCommandExecutor {
             let mut current_command = self.running_command.lock();
             if let Some(cmd) = current_command.take() {
                 if cmd.id == event.command_id {
-                    if let Some(output_tx) = cmd.output_tx {
-                        if !output_tx.is_closed() {
-                            let command_output = if event.exit_code == 0 {
-                                CommandOutput {
-                                    stdout: event.output,
-                                    stderr: vec![],
-                                    status: CommandExitStatus::Success,
-                                    exit_code: Some(ExitCode::from(event.exit_code as i32)),
-                                }
-                            } else {
-                                CommandOutput {
-                                    stdout: vec![],
-                                    stderr: event.output,
-                                    status: CommandExitStatus::Failure,
-                                    exit_code: Some(ExitCode::from(event.exit_code as i32)),
-                                }
-                            };
-                            if let Err(error) = output_tx.try_send(command_output) {
-                                log::error!(
-                                    "Error occurred when sending generator command output: {error}"
-                                );
+                    if let Some(output_tx) = cmd.output_tx
+                        && !output_tx.is_closed()
+                    {
+                        let command_output = if event.exit_code == 0 {
+                            CommandOutput {
+                                stdout: event.output,
+                                stderr: vec![],
+                                status: CommandExitStatus::Success,
+                                exit_code: Some(ExitCode::from(event.exit_code as i32)),
                             }
+                        } else {
+                            CommandOutput {
+                                stdout: vec![],
+                                stderr: event.output,
+                                status: CommandExitStatus::Failure,
+                                exit_code: Some(ExitCode::from(event.exit_code as i32)),
+                            }
+                        };
+                        if let Err(error) = output_tx.try_send(command_output) {
+                            log::warn!(
+                                "Error occurred when sending generator command output: {error}"
+                            );
                         }
                     }
                 } else {
-                    log::warn!("Cached in-band command ID {} does not match ID of executed in-band command output {}", cmd.id, &event.command_id);
+                    log::warn!(
+                        "Cached in-band command ID {} does not match ID of executed in-band command output {}",
+                        cmd.id,
+                        &event.command_id
+                    );
                     // If the command event that we received is not for the current running command,
                     // we need to restore the command as the currently running command.
                     *current_command = Some(cmd);
@@ -323,11 +328,13 @@ impl InBandCommandExecutor {
                 // Because we wrap the command in single quotes in the string sent to the pty,
                 // escape the single quotes in a valid way given the session's shell type.
                 let escaped_command =
-                    shared::shell_escape_single_quotes(command, shell.shell_type());
+                    warp_terminal::shell::shell_escape_single_quotes(command, shell.shell_type());
 
                 let in_band_command = match shell.shell_type() {
                     ShellType::PowerShell => {
-                        format!("Zap-Run-GeneratorCommand {id} '{escaped_command}' -ErrorAction Ignore")
+                        format!(
+                            "ZapNG-Run-GeneratorCommand {id} '{escaped_command}' -ErrorAction Ignore"
+                        )
                     }
                     ShellType::Fish => {
                         // Add a leading space for in-band commands in fish, which omits them from
@@ -380,8 +387,8 @@ impl CommandExecutor for InBandCommandExecutor {
     /// the `pty_controller` passed to this executor during construction.
     ///
     /// The given `command` is executed in the active session using the
-    /// `warp_run_generator_command`/`Zap-Run-GeneratorCommand` shell script API that is declared as
-    /// part of Zap's bootstrap script.
+    /// `warp_run_generator_command`/`Warp-Run-GeneratorCommand` shell script API that is declared as
+    /// part of Warp's bootstrap script.
     ///
     /// Internally, `command` is added to a queue of commands to be executed serially (this is to
     /// avoid output from multiple commands corrupting one another since the pty is a single
@@ -393,7 +400,7 @@ impl CommandExecutor for InBandCommandExecutor {
         _current_directory_path: Option<&str>,
         _environment_variables: Option<HashMap<String, String>>,
     ) -> Result<CommandOutput> {
-        let command_id = DateTime::now().timestamp_micros().to_string();
+        let command_id = chrono::Local::now().timestamp_micros().to_string();
 
         // If the future is aborted (via a call to `AbortHandle#abort`) we need to make sure to
         // remove the command from the in-band generator pending command queue to ensure that
@@ -438,8 +445,8 @@ impl CommandExecutor for InBandCommandExecutor {
 /// fish's command history.  Thus we strip leading whitespace before matching the `command`.
 pub fn is_in_band_command(command: &str) -> bool {
     let trimmed = command.trim_start();
-    trimmed.starts_with("Zap-Run-GeneratorCommand ")
-        || trimmed.starts_with("warp_run_generator_command ")
+    trimmed.starts_with("ZapNG-Run-GeneratorCommand")
+        || trimmed.starts_with("warp_run_generator_command")
 }
 
 #[cfg(test)]

@@ -1,10 +1,16 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the WSL-aware shell launch lookup from the startup directory logic; renamed the Warp and Zap names to ZapNG.
+
 //! Logic to determine the working directory for new terminal sessions.
+
+use std::path::PathBuf;
+
+use warpui::{AppContext, SingletonEntity, ViewContext, WindowId};
 
 use super::Workspace;
 use crate::terminal::session_settings::{NewSessionSource, SessionSettings};
-use std::path::PathBuf;
-use warpui::SingletonEntity;
-use warpui::{AppContext, ViewContext, WindowId};
 
 impl Workspace {
     /// Helper function to compute the initial directory for a new session

@@ -1,13 +1,19 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::net::SocketAddr;
 
 use tower_http::trace::TraceLayer;
-use warpui::{Entity, ModelContext, SingletonEntity};
+use warpui_core::{Entity, ModelContext, SingletonEntity};
 
-// Spells "Zap" - should hopefully not conflict with other ports.
+// Spells "Warp" - should hopefully not conflict with other ports.
 // Does not conflict with known ports on https://en.wikipedia.org/wiki/List_of_TCP_and_UDP_port_numbers
 const PORT: u16 = 9277;
 
-/// A singleton model for the small HTTP server that is run by the Zap client.
+/// A singleton model for the small HTTP server that is run by the Warp client.
 pub struct HttpServer {
     /// The tokio runtime that the HTTP server runs on.
     ///
@@ -47,7 +53,13 @@ impl HttpServer {
 
         runtime.spawn(async move {
             let addr = SocketAddr::from(([127, 0, 0, 1], PORT));
-            let listener = tokio::net::TcpListener::bind(addr).await?;
+            let listener = match tokio::net::TcpListener::bind(addr).await {
+                Ok(listener) => listener,
+                Err(err) => {
+                    log::error!("Failed to bind local HTTP server on {addr}: {err:#}");
+                    return Ok(());
+                }
+            };
 
             axum::serve(listener, root.layer(TraceLayer::new_for_http())).await
         });

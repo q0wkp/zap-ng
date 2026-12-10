@@ -1,31 +1,32 @@
-use crate::ai::agent::{SuggestedAgentModeWorkflow, SuggestedLoggingId, SuggestedRule};
-use crate::ai::facts::AIFactObjectModel;
-use crate::cloud_object::model::generic_string_model::GenericStringObjectId;
-use crate::cloud_object::model::persistence::{ObjectStoreEvent, ObjectStoreModel};
-use crate::cloud_object::update_manager::{
-    ObjectOperation, OperationSuccessType, UpdateManagerEvent,
-};
-use crate::drive::ObjectTypeAndId;
-use crate::server::ids::SyncId;
-use crate::view_components::action_button::{ActionButton, ActionButtonTheme, SecondaryTheme};
-use crate::TelemetryEvent;
-use crate::{
-    ai::facts::{AIFact, AIMemory},
-    cloud_object::update_manager::UpdateManager,
-    server::ids::ClientId,
-    ui_components::{blended_colors, icons::Icon},
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use cloud_object_models::{AIFact, AIMemory, CloudAIFactModel, SuggestedLoggingId};
+use cloud_objects::drive::CloudObjectTypeAndId;
+use cloud_objects::ids::{ClientId, GenericStringObjectId, SyncId};
 use pathfinder_color::ColorU;
 use warp_core::send_telemetry_from_ctx;
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::Fill;
+use warp_core::ui::theme::color::internal_colors;
+use warpui::elements::{Align, ChildView, Container, ParentElement, SavePosition, Stack};
 use warpui::{
-    elements::{Align, ChildView, Container, ParentElement, SavePosition, Stack},
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
 
 use super::suggested_agent_mode_workflow_modal::SuggestedAgentModeWorkflowAndId;
 use super::suggested_rule_modal::SuggestedRuleAndId;
+use crate::TelemetryEvent;
+use crate::ai::agent::{SuggestedAgentModeWorkflow, SuggestedRule};
+use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
+use crate::server::cloud_objects::update_manager::{
+    ObjectOperation, OperationSuccessType, UpdateManager, UpdateManagerEvent,
+};
+use crate::view_components::action_button::{ActionButton, ActionButtonTheme, SecondaryTheme};
 
 const MAX_CHIP_WIDTH: f32 = 316.;
 
@@ -59,7 +60,7 @@ struct SuggestionButtonTheme;
 impl ActionButtonTheme for SuggestionButtonTheme {
     fn background(&self, hovered: bool, appearance: &Appearance) -> Option<Fill> {
         if hovered {
-            Some(blended_colors::fg_overlay_2(appearance.theme()))
+            Some(internal_colors::fg_overlay_2(appearance.theme()))
         } else {
             None
         }
@@ -78,7 +79,7 @@ impl ActionButtonTheme for SuggestionButtonTheme {
     }
 
     fn border(&self, appearance: &Appearance) -> Option<ColorU> {
-        Some(blended_colors::neutral_4(appearance.theme()))
+        Some(internal_colors::neutral_4(appearance.theme()))
     }
 }
 
@@ -88,7 +89,7 @@ pub struct SuggestionDismissButtonTheme;
 impl ActionButtonTheme for SuggestionDismissButtonTheme {
     fn background(&self, hovered: bool, appearance: &Appearance) -> Option<Fill> {
         if hovered {
-            Some(blended_colors::fg_overlay_2(appearance.theme()))
+            Some(internal_colors::fg_overlay_2(appearance.theme()))
         } else {
             None
         }
@@ -149,7 +150,10 @@ impl Suggestion {
     pub fn tooltip(&self) -> String {
         match self {
             Suggestion::Rule { rule, .. } => {
-                format!("Add rule: {}", rule.content.clone())
+                crate::t!(
+                    "ai-suggestion-chip-add-rule-tooltip",
+                    content = rule.content.clone()
+                )
             }
             Suggestion::AgentModeWorkflow { workflow, .. } => {
                 let prompt = if workflow.prompt.chars().count() > MAX_PROMPT_TOOLTIP_LENGTH {
@@ -162,7 +166,10 @@ impl Suggestion {
                 } else {
                     workflow.prompt.clone()
                 };
-                format!("Suggested prompt:\n{prompt}")
+                crate::t!(
+                    "ai-suggestion-chip-suggested-prompt-tooltip",
+                    prompt = prompt
+                )
             }
         }
     }
@@ -262,9 +269,9 @@ impl SuggestionChipView {
             me.handle_update_manager_event(event, ctx);
         });
 
-        let object_model = ObjectStoreModel::handle(ctx);
+        let object_model = CloudModel::handle(ctx);
         ctx.subscribe_to_model(&object_model, |me, _, event, ctx| {
-            me.handle_object_store_event(event, ctx);
+            me.handle_cloud_model_event(event, ctx);
         });
     }
 
@@ -279,42 +286,40 @@ impl SuggestionChipView {
 
         if let (ObjectOperation::Create { .. }, OperationSuccessType::Success) =
             (&result.operation, &result.success_type)
+            && self.sync_id.into_client() == result.client_id
+            && let Some(server_id) = result.server_id
         {
-            if self.sync_id.into_client() == result.client_id {
-                if let Some(server_id) = result.server_id {
-                    self.sync_id = SyncId::ServerId(server_id);
-                    // Reload the rule from the local object store.
-                    match &mut self.suggestion {
-                        Suggestion::Rule { .. } => {
-                            self.load_suggestion(ctx);
-                        }
-                        Suggestion::AgentModeWorkflow { .. } => {
-                            // Loading agent mode workflows is not supported
-                            // as there is no editing flow for them.
-                        }
-                    }
-                    self.on_add_suggestion(ctx);
+            self.sync_id = SyncId::ServerId(server_id);
+            // Reload the rule from the local object store.
+            match &mut self.suggestion {
+                Suggestion::Rule { .. } => {
+                    self.load_suggestion(ctx);
+                }
+                Suggestion::AgentModeWorkflow { .. } => {
+                    // Loading agent mode workflows is not supported
+                    // as there is no editing flow for them.
                 }
             }
+            self.on_add_suggestion(ctx);
         }
     }
 
-    fn handle_object_store_event(&mut self, event: &ObjectStoreEvent, ctx: &mut ViewContext<Self>) {
+    fn handle_cloud_model_event(&mut self, event: &CloudModelEvent, ctx: &mut ViewContext<Self>) {
         match event {
-            ObjectStoreEvent::ObjectUpdated {
-                type_and_id: ObjectTypeAndId::GenericStringObject { id, .. },
+            CloudModelEvent::ObjectUpdated {
+                type_and_id: CloudObjectTypeAndId::GenericStringObject { id, .. },
                 ..
             } => {
                 if self.sync_id.into_client() == id.into_client() {
                     self.load_suggestion(ctx);
                 }
             }
-            ObjectStoreEvent::ObjectTrashed {
-                type_and_id: ObjectTypeAndId::GenericStringObject { id, .. },
+            CloudModelEvent::ObjectTrashed {
+                type_and_id: CloudObjectTypeAndId::GenericStringObject { id, .. },
                 ..
             }
-            | ObjectStoreEvent::ObjectDeleted {
-                type_and_id: ObjectTypeAndId::GenericStringObject { id, .. },
+            | CloudModelEvent::ObjectDeleted {
+                type_and_id: CloudObjectTypeAndId::GenericStringObject { id, .. },
                 ..
             } => {
                 // If the rule or workflow has been deleted, then we should reset it such that
@@ -346,14 +351,14 @@ impl SuggestionChipView {
 
     /// Fetches the rule from the local object store, and updates the UI to reflect that.
     fn load_suggestion(&mut self, ctx: &mut ViewContext<Self>) {
-        let object_model = ObjectStoreModel::handle(ctx);
+        let object_model = CloudModel::handle(ctx);
         let tooltip = self.suggestion.tooltip();
 
         match &mut self.suggestion {
             Suggestion::Rule { .. } => {
                 if let Some(rule) = object_model
                     .as_ref(ctx)
-                    .get_object_of_type::<GenericStringObjectId, AIFactObjectModel>(&self.sync_id)
+                    .get_object_of_type::<GenericStringObjectId, CloudAIFactModel>(&self.sync_id)
                 {
                     let AIFact::Memory(AIMemory { content, .. }) =
                         rule.model().string_model.clone();
@@ -418,8 +423,8 @@ impl TypedActionView for SuggestionChipView {
         match action {
             SuggestedViewAction::ChipClicked => match &self.suggestion {
                 Suggestion::Rule { rule, .. } => {
-                    if ObjectStoreModel::as_ref(ctx)
-                        .get_object_of_type::<GenericStringObjectId, AIFactObjectModel>(
+                    if CloudModel::as_ref(ctx)
+                        .get_object_of_type::<GenericStringObjectId, CloudAIFactModel>(
                             &self.sync_id,
                         )
                         .is_some()
@@ -440,7 +445,7 @@ impl TypedActionView for SuggestionChipView {
                     }
                 }
                 Suggestion::AgentModeWorkflow { workflow, .. } => {
-                    if ObjectStoreModel::as_ref(ctx)
+                    if CloudModel::as_ref(ctx)
                         .get_workflow(&self.sync_id)
                         .is_some()
                     {

@@ -1,18 +1,17 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use ai::llm_id::LLMId;
+use ai_types::AIConversationId;
 use serde::Serialize;
 use warpui::{AppContext, SingletonEntity};
 
-use crate::ai::llms::LLMId;
-use crate::ObjectStoreModel;
-use crate::{
-    server::telemetry::AgentModeCitation as CitationForTelemetry,
-    terminal::view::block_onboarding::onboarding_agentic_suggestions_block::OnboardingChipType,
-};
-
-use super::conversation::AIConversationId;
-use super::{
-    AIAgentCitation, AIAgentExchangeId, EntrypointType, PassiveSuggestionTriggerType,
-    ServerOutputId,
-};
+use super::{AIAgentCitation, AIAgentExchangeId, ServerOutputId};
+use crate::CloudModel;
+use crate::server::telemetry::AgentModeCitation as CitationForTelemetry;
 
 pub trait ForTelemetry {
     type Output;
@@ -26,7 +25,7 @@ impl ForTelemetry for AIAgentCitation {
     fn for_telemetry(&self, ctx: &AppContext) -> Option<Self::Output> {
         match self {
             Self::WarpDriveObject { uid } => {
-                ObjectStoreModel::as_ref(ctx).get_by_uid(uid).map(|object| {
+                CloudModel::as_ref(ctx).get_by_uid(uid).map(|object| {
                     CitationForTelemetry::WarpDriveObject {
                         object_type: object.object_type(),
                         uid: object.uid(),
@@ -37,59 +36,6 @@ impl ForTelemetry for AIAgentCitation {
                 Some(CitationForTelemetry::WarpDocs { page: path.clone() })
             }
             Self::WebPage { url } => Some(CitationForTelemetry::WebPage { url: url.clone() }),
-        }
-    }
-}
-
-impl EntrypointType {
-    pub fn entrypoint(&self) -> String {
-        match self {
-            Self::Onboarding { chip_type } => {
-                format!(
-                    "ONBOARDING.{}",
-                    match chip_type {
-                        OnboardingChipType::FixAnIssue => "FIX_AN_ISSUE",
-                        OnboardingChipType::PullCloudLogs => "PULL_CLOUD_LOGS",
-                        OnboardingChipType::StartAFeature => "START_A_FEATURE",
-                        OnboardingChipType::PythonSnakeGame => "PYTHON_SNAKE_GAME",
-                        OnboardingChipType::ExploreGitHistory => "EXPLORE_GIT_HISTORY",
-                        OnboardingChipType::MatrixThemePicker => "MATRIX_THEME_PICKER",
-                        OnboardingChipType::Other => "OTHER",
-                    }
-                )
-            }
-            Self::PromptSuggestion {
-                is_static,
-                is_coding,
-            } => match (is_static, is_coding) {
-                (true, true) => "PROMPT_SUGGESTION.CODING_STATIC".to_string(),
-                (true, false) => "PROMPT_SUGGESTION.STATIC".to_string(),
-                (false, true) => "PROMPT_SUGGESTION.CODING".to_string(),
-                (false, false) => "PROMPT_SUGGESTION.SIMPLE".to_string(),
-            },
-            Self::ZeroStateAgentModePromptSuggestion => {
-                "ZERO_STATE_AGENT_MODE_PROMPT_SUGGESTION".to_string()
-            }
-            Self::InitProjectRules => "INIT_PROJECT_RULES".to_string(),
-            Self::UserInitiated => "USER_INITIATED".to_string(),
-            Self::AgentInitiated => "AGENT_INITIATED".to_string(),
-            Self::TriggerPassiveSuggestion { trigger } => {
-                let trigger_name = match trigger {
-                    Some(PassiveSuggestionTriggerType::FilesChanged) => "FILES_CHANGED",
-                    Some(PassiveSuggestionTriggerType::CommandRun) => "COMMAND_RUN",
-                    Some(PassiveSuggestionTriggerType::ShellCommandCompleted) => {
-                        "SHELL_COMMAND_COMPLETED"
-                    }
-                    Some(PassiveSuggestionTriggerType::AgentResponseCompleted) => {
-                        "AGENT_RESPONSE_COMPLETED"
-                    }
-                    None => "NONE",
-                };
-                format!("TRIGGER_SUGGEST_PROMPT.{trigger_name}")
-            }
-            Self::CloneRepository => "CLONE_REPOSITORY".to_string(),
-            Self::SharedSession => "SHARED_SESSION".to_string(),
-            Self::ResumeConversation => "RESUME_CONVERSATION".to_string(),
         }
     }
 }

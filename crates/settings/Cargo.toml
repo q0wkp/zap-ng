@@ -1,3 +1,8 @@
+# SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+# SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+# SPDX-License-Identifier: AGPL-3.0-only
+# Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 [package]
 name = "settings"
 edition = "2024"
@@ -6,6 +11,7 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+zap_ng_errors.workspace = true
 anyhow.workspace = true
 concat-idents.workspace = true
 inventory = "0.3"
@@ -14,14 +20,14 @@ schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 settings_value = { workspace = true, features = ["derive"] }
-warp_features.workspace = true
-warpui = { workspace = true, features = ["settings_value"] }
-warpui_extras = { workspace = true, features = ["default"] }
+zap_ng_features.workspace = true
+zap_ng_ui_core = { workspace = true, features = ["settings_value"] }
+zap_ng_ui_extras = { workspace = true, features = ["default"] }
 
 [dev-dependencies]
-serial_test = "0.8.0"
 tempfile.workspace = true
-warpui_extras = { workspace = true, features = ["user_preferences-toml"] }
+zap_ng_features = { workspace = true, features = ["test-util"] }
+zap_ng_ui_extras = { workspace = true, features = ["user_preferences-toml"] }
 
 [features]
 integration_tests = []

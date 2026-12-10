@@ -1,8 +1,16 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
+
 // We can use `std::process:Command` here because this is invoked within a build script,
-// _not_ within the Zap binary.
+// _not_ within the ZapNG binary.
 #![allow(clippy::disallowed_types)]
 
-use std::{env, path::PathBuf, process::Command};
+use std::env;
+use std::path::PathBuf;
+use std::process::Command;
 
 use cfg_aliases::cfg_aliases;
 
@@ -78,8 +86,27 @@ fn compile_metal_shaders() {
 
     println!("cargo:rerun-if-changed={header_path}");
     println!("cargo:rerun-if-changed={metal_path}");
+    println!("cargo:rerun-if-env-changed=MACOSX_DEPLOYMENT_TARGET");
 
-    let mut compile_args = vec!["-sdk", "macosx", "metal", "-c", metal_path, "-o", air_path];
+    // Pin the AIR bytecode target to `MACOSX_DEPLOYMENT_TARGET`. Without an
+    // explicit `-mmacosx-version-min`, `xcrun metal` on recent Xcode toolchains
+    // emits AIR for the current SDK (e.g. `air64_v27-apple-macosx15.0.0`)
+    // regardless of the env var, and older Metal driver stacks reject the
+    // resulting `.metallib` during pipeline state creation. See #11700.
+    let min_macos_version = env::var("MACOSX_DEPLOYMENT_TARGET")
+        .expect("MACOSX_DEPLOYMENT_TARGET must be set for macOS builds");
+    let min_version_arg = format!("-mmacosx-version-min={min_macos_version}");
+
+    let mut compile_args = vec![
+        "-sdk",
+        "macosx",
+        "metal",
+        "-c",
+        metal_path,
+        "-o",
+        air_path,
+        &min_version_arg,
+    ];
     if cfg!(feature = "enable-metal-frame-capture") {
         compile_args.push("-frecord-sources");
         compile_args.push("-gline-tables-only");
@@ -129,7 +156,6 @@ fn compile_objc_lib() {
     // Referenced from https://github.com/tonymillion/Reachability
     println!("cargo:rerun-if-changed=src/platform/mac/objc/reachability.h");
     println!("cargo:rerun-if-changed=src/platform/mac/objc/reachability.m");
-    println!("cargo:rerun-if-changed=src/platform/mac/objc/alert.m");
     println!("cargo:rerun-if-changed=src/platform/mac/objc/alert.h");
     println!("cargo:rerun-if-changed=src/platform/mac/objc/fullscreen_queue.h");
     println!("cargo:rerun-if-changed=src/platform/mac/objc/fullscreen_queue.m");
@@ -154,7 +180,6 @@ fn compile_objc_lib() {
         .file("src/platform/mac/objc/window.m")
         .file("src/platform/mac/objc/fullscreen_queue.m")
         .file("src/platform/mac/objc/window_blur.m")
-        .file("src/platform/mac/objc/alert.m")
         .compile("warp_objc");
 }
 

@@ -1,15 +1,21 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Shared message producers for displaying attached blocks/text context.
 
-use warp_core::features::FeatureFlag;
+use warp_features::FeatureFlag;
 use warpui::keymap::Keystroke;
 
 use crate::ai::blocklist::agent_view::{AgentMessageBarMouseStates, AgentViewController};
 use crate::ai::blocklist::{BlocklistAIContextModel, BlocklistAIInputModel};
+use crate::terminal::input::InputAction;
 use crate::terminal::input::buffer_model::InputBufferModel;
 use crate::terminal::input::message_bar::{
-    truncated_command_for_block, Message, MessageItem, MessageProvider,
+    Message, MessageItem, MessageProvider, truncated_command_for_block,
 };
-use crate::terminal::input::InputAction;
 use crate::terminal::model::TerminalModel;
 
 /// Trait for message args that can provide attached context information.

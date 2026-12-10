@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::sync::Arc;
 
 use ai::document::AIDocumentId;
@@ -6,9 +12,8 @@ use warp_core::ui::theme::AnsiColorIdentifier;
 use warpui::elements::{ChildView, Element, Empty, ParentElement, Wrap};
 use warpui::{AppContext, Entity, TypedActionView, View, ViewContext, ViewHandle};
 
-use crate::terminal::input::MenuPositioning;
-
 use super::Artifact;
+use crate::terminal::input::MenuPositioning;
 use crate::view_components::action_button::{
     ActionButton, ActionButtonTheme, ButtonSize, SecondaryTheme, TooltipAlignment,
 };
@@ -53,7 +58,7 @@ impl ArtifactButtonsRow {
 }
 
 pub enum ArtifactButtonsRowEvent {
-    /// openWarp 本地化:点击 plan 按钮走本地 AIDocumentId,不再依赖云 notebook 镜像。
+    /// ZapNG 本地化:点击 plan 按钮走本地 AIDocumentId,不再依赖云 notebook 镜像。
     OpenPlan {
         document_uid: AIDocumentId,
     },
@@ -129,13 +134,15 @@ fn collect_buttons(
         match artifact {
             Artifact::Plan {
                 title,
-                notebook_uid: _, // openWarp 不再依赖云 notebook_uid;本地走 document_uid
+                notebook_uid: _, // ZapNG 不再依赖云 notebook_uid;本地走 document_uid
                 document_uid,
             } => {
-                // openWarp 本地化:只要能解析出本地 AIDocumentId 就显示按钮,
+                // ZapNG 本地化:只要能解析出本地 AIDocumentId 就显示按钮,
                 // 点击打开本地 AIDocument pane;不再依赖云 notebook 镜像。
                 if let Ok(document_uid) = AIDocumentId::try_from(document_uid.as_str()) {
-                    let button_text = title.clone().unwrap_or("Untitled Plan".to_string());
+                    let button_text = title
+                        .clone()
+                        .unwrap_or_else(|| crate::t!("ai-artifact-untitled-plan"));
                     let theme = theme.clone();
                     buttons.push(ctx.add_typed_action_view(move |_| {
                         make_plan_button(button_text, document_uid, theme)
@@ -177,7 +184,7 @@ fn collect_buttons(
                 description: _,
                 size_bytes: _,
             } => {
-                // Zap no longer has cloud artifact storage, so file and screenshot
+                // ZapNG no longer has cloud artifact storage, so file and screenshot
                 // artifacts cannot be fetched. Keep deserialization for legacy history,
                 // but do not render buttons that can only fail.
             }
@@ -195,7 +202,7 @@ fn make_plan_button(
     make_artifact_button(
         title,
         Icon::Compass,
-        "Open plan",
+        &crate::t!("ai-artifact-open-plan"),
         None,
         ArtifactButtonAction::OpenPlan { document_uid },
         theme,
@@ -206,7 +213,7 @@ fn make_branch_button(branch: String, theme: Arc<dyn ActionButtonTheme>) -> Acti
     make_artifact_button(
         branch.clone(),
         Icon::GitBranch,
-        "Copy branch name",
+        &crate::t!("ai-artifact-copy-branch-name"),
         Some(AnsiColorIdentifier::Green),
         ArtifactButtonAction::CopyBranch { branch },
         theme,
@@ -228,7 +235,7 @@ fn make_pr_button(
     make_artifact_button(
         display_text,
         Icon::Github,
-        "Open pull request",
+        &crate::t!("ai-artifact-open-pull-request"),
         None,
         ArtifactButtonAction::OpenPullRequest { url },
         theme,

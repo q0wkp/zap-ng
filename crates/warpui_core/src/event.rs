@@ -1,13 +1,19 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::ops::Range;
 
+use pathfinder_geometry::rect::RectF;
+use pathfinder_geometry::vector::Vector2F;
+
+use crate::EventContext;
+use crate::elements::{Point, ZIndex};
+use crate::keymap::Keystroke;
 use crate::platform::keyboard::KeyCode;
-use crate::{
-    elements::{Point, ZIndex},
-    keymap::Keystroke,
-    zoom::{Scale, ZoomFactor},
-    EventContext,
-};
-use pathfinder_geometry::{rect::RectF, vector::Vector2F};
+use crate::zoom::{Scale, ZoomFactor};
 
 #[derive(Debug)]
 pub struct DispatchedEvent {
@@ -153,12 +159,12 @@ pub enum Event {
         position: Vector2F,
         cmd: bool,
         shift: bool,
-        /// Whether this mouse event was initiated by the user or by Zap synthetically.
+        /// Whether this mouse event was initiated by the user or by Warp synthetically.
         /// We create such synthetic mouse events for certain behaviors behaviors within
-        /// Zap, such as triggering the correct tab to be "hovered" when the user closes
+        /// Warp, such as triggering the correct tab to be "hovered" when the user closes
         /// a tab to the left. In this case, there's no user-initiated mouse event, however,
         /// we create a synthetic mouse event so that we carry over the "hovered" state from
-        /// the old tab (closed) to the new tab (shifted). Certain elements within Zap,
+        /// the old tab (closed) to the new tab (shifted). Certain elements within Warp,
         /// such as the alt-screen, may not want such synthetic mouse events since it can
         /// interfere with actions such as mouse dragging.
         is_synthetic: bool,
@@ -191,7 +197,7 @@ pub enum Event {
     TypedCharacters {
         chars: String,
     },
-    /// Gets fired when user drags a file or folder into Zap. Note that there could exist
+    /// Gets fired when user drags a file or folder into Warp. Note that there could exist
     /// multiple file paths in one event as user could drag and drop multiple targets.
     DragAndDropFiles {
         paths: Vec<String>,

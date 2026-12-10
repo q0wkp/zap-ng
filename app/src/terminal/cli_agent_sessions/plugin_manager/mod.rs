@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 pub(crate) mod claude;
 pub(crate) mod codex;
 pub(crate) mod deepseek;
@@ -6,21 +12,20 @@ pub(crate) mod opencode;
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
-use std::fmt;
-use std::io;
 use std::path::PathBuf;
+use std::{fmt, io};
 
 use async_trait::async_trait;
-
-use crate::features::FeatureFlag;
-use crate::terminal::model::session::LocalCommandExecutor;
-use crate::terminal::shell::ShellType;
-use crate::terminal::CLIAgent;
 use claude::ClaudeCodePluginManager;
 use codex::CodexPluginManager;
 use deepseek::DeepSeekPluginManager;
 use gemini::GeminiPluginManager;
 use opencode::OpenCodePluginManager;
+use warp_features::FeatureFlag;
+use warp_terminal::shell::ShellType;
+
+use crate::terminal::CLIAgent;
+use crate::terminal::model::session::LocalCommandExecutor;
 
 /// Distinguishes whether the plugin instructions modal should show install or update steps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -137,20 +142,20 @@ pub(crate) async fn run_cli_command_logged(
     }
 }
 
-/// Manages the Zap notification plugin for a specific CLI agent.
+/// Manages the Warp notification plugin for a specific CLI agent.
 ///
 /// Each supported CLI agent has its own implementation that knows how to
 /// check installation state and perform install/update operations.
 #[async_trait]
 pub(crate) trait CliAgentPluginManager: Send + Sync {
-    /// The minimum plugin version required by this Zap build.
+    /// The minimum plugin version required by this Warp build.
     fn minimum_plugin_version(&self) -> &'static str;
 
     /// Whether this agent supports one-click auto-install/update.
     /// When `false`, the footer always opens the manual instructions modal.
     fn can_auto_install(&self) -> bool;
 
-    /// Whether the Zap notification plugin is installed.
+    /// Whether the Warp notification plugin is installed.
     /// Default returns `false` (no filesystem check).
     fn is_installed(&self) -> bool {
         false
@@ -162,32 +167,38 @@ pub(crate) trait CliAgentPluginManager: Send + Sync {
         false
     }
 
-    /// Install the Zap notification plugin.
+    /// Install the Warp notification plugin.
     /// Default returns an error — only agents with `can_auto_install() == true` should override.
     async fn install(&self) -> Result<(), PluginInstallError> {
         Err(PluginInstallError {
-            message: "Auto-install not supported for this agent".to_owned(),
+            message: crate::t!("terminal-plugin-auto-install-unsupported"),
             log: String::new(),
         })
     }
 
-    /// Update the Zap notification plugin to the latest version.
+    /// Update the Warp notification plugin to the latest version.
     /// Default returns an error — only agents with `can_auto_install() == true` should override.
     async fn update(&self) -> Result<(), PluginInstallError> {
         Err(PluginInstallError {
-            message: "Auto-update not supported for this agent".to_owned(),
+            message: crate::t!("terminal-plugin-auto-update-unsupported"),
             log: String::new(),
         })
     }
 
     /// Toast message shown after a successful auto-install.
     fn install_success_message(&self) -> &'static str {
-        "Zap plugin installed. Please restart the session to activate."
+        static MESSAGE: std::sync::LazyLock<&'static str> = std::sync::LazyLock::new(|| {
+            crate::t_static!("terminal-plugin-installed-restart-session")
+        });
+        *MESSAGE
     }
 
     /// Toast message shown after a successful auto-update.
     fn update_success_message(&self) -> &'static str {
-        "Zap plugin updated. Please restart the session to activate."
+        static MESSAGE: std::sync::LazyLock<&'static str> = std::sync::LazyLock::new(|| {
+            crate::t_static!("terminal-plugin-updated-restart-session")
+        });
+        *MESSAGE
     }
 
     /// Manual installation instructions for the modal UI.
@@ -204,12 +215,12 @@ pub(crate) trait CliAgentPluginManager: Send + Sync {
 }
 
 /// Returns a plugin manager for the given CLI agent, or `None` if the agent
-/// doesn't have Zap notification plugin support.
+/// doesn't have Warp notification plugin support.
 pub(crate) fn plugin_manager_for(agent: CLIAgent) -> Option<Box<dyn CliAgentPluginManager>> {
     plugin_manager_for_with_shell(agent, None, None, None)
 }
 /// Returns a plugin manager for the given CLI agent, or `None` if the agent
-/// doesn't have Zap notification plugin support.
+/// doesn't have Warp notification plugin support.
 ///
 /// When a shell path and type are provided, plugin commands run through that shell.
 /// When `path_env_var` is provided, it is set as the PATH for plugin commands
@@ -236,7 +247,11 @@ pub(crate) fn plugin_manager_for_with_shell(
             if FeatureFlag::CodexNotifications.is_enabled()
                 && FeatureFlag::HOANotifications.is_enabled() =>
         {
-            Some(Box::new(CodexPluginManager))
+            Some(Box::new(CodexPluginManager::new(
+                shell_path,
+                shell_type,
+                path_env_var,
+            )))
         }
         CLIAgent::Gemini
             if FeatureFlag::GeminiNotifications.is_enabled()
@@ -255,15 +270,20 @@ pub(crate) fn plugin_manager_for_with_shell(
         | CLIAgent::Codex
         | CLIAgent::Gemini
         | CLIAgent::DeepSeek
+        | CLIAgent::Grok
+        | CLIAgent::Muse
         | CLIAgent::Amp
         | CLIAgent::Droid
         | CLIAgent::Copilot
         | CLIAgent::Pi
         | CLIAgent::Auggie
         | CLIAgent::CursorCli
+        | CLIAgent::Hermes
+        | CLIAgent::Kiro
         | CLIAgent::Goose
         | CLIAgent::Antigravity
         | CLIAgent::Omp
+        | CLIAgent::Vibe
         | CLIAgent::Unknown => None,
     }
 }

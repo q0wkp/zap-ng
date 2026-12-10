@@ -1,19 +1,23 @@
-use std::{borrow::Cow, cell::RefCell};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: pointed the more-info button at ZapNG's docs; renamed the Warp and Zap names to ZapNG.
 
-use warp_core::ui::{
-    appearance::Appearance,
-    builder::UiBuilder,
-    theme::{color::internal_colors, WarpTheme},
-};
-use warpui::{
-    clipboard::ClipboardContent,
-    elements::*,
-    text_layout::ClipConfig,
-    ui_components::{button::ButtonVariant, components::UiComponent as _},
-    Entity, SingletonEntity as _, TypedActionView, View, ViewContext,
-};
+use std::borrow::Cow;
+use std::cell::RefCell;
 
-use crate::{terminal::model::terminal_model::ExitReason, ui_components};
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::builder::UiBuilder;
+use warp_core::ui::theme::WarpTheme;
+use warp_core::ui::theme::color::internal_colors;
+use warp_terminal::event::ExitReason;
+use warpui::clipboard::ClipboardContent;
+use warpui::elements::*;
+use warpui::text_layout::ClipConfig;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::UiComponent as _;
+use warpui::{Entity, SingletonEntity as _, TypedActionView, View, ViewContext};
 
 /// A banner to display when the shell process terminates.
 ///
@@ -140,9 +144,9 @@ impl TerminationType {
         const ICON_SIZE: f32 = 16.;
 
         let icon_type = match self {
-            TerminationType::Normal => ui_components::icons::Icon::Info,
+            TerminationType::Normal => warp_core::ui::icons::Icon::Info,
             TerminationType::Premature { .. } | TerminationType::PtySpawnFailure { .. } => {
-                ui_components::icons::Icon::Warning
+                warp_core::ui::icons::Icon::Warning
             }
         };
 
@@ -216,7 +220,7 @@ impl TerminationType {
                         .build()
                         .on_click(|ctx, _, _| {
                             ctx.dispatch_typed_action(Action::OpenUrl(
-                                "https://github.com/zerx-lab/warp/issues/new/choose".to_string(),
+                                "https://github.com/q0wkp/zap-ng/issues/new/choose".to_string(),
                             ));
                         })
                         .finish(),
@@ -226,7 +230,7 @@ impl TerminationType {
                         .build()
                         .on_click(|ctx, _, _| {
                             ctx.dispatch_typed_action(Action::OpenUrl(
-                                "".to_string(),
+                                crate::util::links::DocsLink::SHELL_EXITED.url(),
                             ));
                         })
                         .finish(),
@@ -254,7 +258,7 @@ impl TerminationType {
                         .build()
                         .on_click(|ctx, _, _| {
                             ctx.dispatch_typed_action(Action::OpenUrl(
-                                "https://github.com/zerx-lab/warp/issues/new/choose".to_string(),
+                                "https://github.com/q0wkp/zap-ng/issues/new/choose".to_string(),
                             ));
                         })
                         .finish(),
@@ -264,7 +268,7 @@ impl TerminationType {
                         .build()
                         .on_click(|ctx, _, _| {
                             ctx.dispatch_typed_action(Action::OpenUrl(
-                                "".to_string(),
+                                crate::util::links::DocsLink::SHELL_EXITED.url(),
                             ));
                         })
                         .finish(),

@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! 云同步设置页面 — 平台选择、Token 配置、同步操作、状态显示
 //!
 // author: logic
@@ -5,43 +10,44 @@
 
 use pathfinder_geometry::vector::vec2f;
 use settings::Setting;
-use warpui::{
-    elements::{
-        ChildAnchor, Container, CrossAxisAlignment, Dismiss, Element, Flex, MainAxisSize,
-        MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds,
-        Stack, Text,
-    },
-    ui_components::{
-        button::ButtonVariant,
-        components::{Coords, UiComponent, UiComponentStyles},
-        switch::SwitchStateHandle,
-    },
-    AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
+use warp_core::ui::appearance::Appearance;
+use warpui::elements::{
+    ChildAnchor, Container, CrossAxisAlignment, Dismiss, Element, Flex, MainAxisSize,
+    MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Stack,
+    Text,
+};
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::ui_components::switch::SwitchStateHandle;
+use warpui::{AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle};
+use zap_ng_ssh_manager::profiles::sync::ProfilesSyncProvider;
+use zap_ng_ssh_manager::{DbVersionStore, KeychainSecretStore, SyncMetaRepository, with_conn};
+use zap_ng_sync::{
+    GistClient, GistClientError, SyncEngine, SyncEngineError, SyncPlatform, SyncResult,
 };
 
-use super::settings_page::{
-    render_body_item, AdditionalInfo, LocalOnlyIconState, MatchData, PageType,
-    SettingsPageEvent, SettingsPageMeta, SettingsWidget, ToggleState,
-};
 use super::SettingsSection;
-use crate::appearance::Appearance;
+use super::settings_page::{
+    AdditionalInfo, LocalOnlyIconState, MatchData, PageType, SettingsPageEvent, SettingsPageMeta,
+    SettingsWidget, ToggleState, render_body_item,
+};
 use crate::editor::{EditorView, SingleLineEditorOptions, TextOptions};
-use crate::settings::SyncPlatformSetting;
-use crate::settings::CloudSyncSettings;
-use crate::settings::{CloudSyncTokenStore, GITHUB_TOKEN_KEY, GITEE_TOKEN_KEY};
-use crate::ssh_manager::{SshTreeChangedEvent, SshTreeChangedNotifier};
+use crate::settings::{
+    CloudSyncSettings, CloudSyncTokenStore, DRIVE_GIST_TOKEN_KEY, DRIVE_PASSPHRASE_KEY,
+    DRIVE_S3_SECRET_KEY, DRIVE_WEBDAV_PASSWORD_KEY, DriveSyncBackend, GITEE_TOKEN_KEY,
+    GITHUB_TOKEN_KEY, SyncPlatformSetting,
+};
+use crate::ssh_profiles::{SshProfiles, SshProfilesEvent};
 use crate::view_components::dropdown::{Dropdown, DropdownItem};
-
-use warp_ssh_manager::{with_conn, DbVersionStore, SyncMetaRepository, SshSyncProvider};
-use zap_sync::{GistClient, GistClientError, SyncEngine, SyncPlatform, SyncResult, SyncEngineError};
+use crate::zap_ng_drive_sync::{DriveSyncConfig, disable_drive_sync, enable_drive_sync};
 
 const INPUT_AREA_MAX_WIDTH: f32 = 420.0;
 const BUTTON_PADDING: f32 = 6.0;
 const DIALOG_WIDTH: f32 = 450.0;
 
-/// 把 `zap_sync` 的错误按当前 UI locale 渲染成用户可见文案。
+/// 把 `zap_ng_sync` 的错误按当前 UI locale 渲染成用户可见文案。
 ///
-/// `zap_sync` 是独立 crate,不依赖 app 的 i18n 层,其 `Display` 是稳定英文(给 log 用)。
+/// `zap_ng_sync` 是独立 crate,不依赖 app 的 i18n 层,其 `Display` 是稳定英文(给 log 用)。
 /// 本地化只能在 app crate 边界做:此处翻译错误类别前缀,内层 detail 仍是底层英文原文。
 fn localize_sync_error(error: &SyncEngineError) -> String {
     match error {
@@ -64,6 +70,24 @@ fn localize_sync_error(error: &SyncEngineError) -> String {
 }
 
 /// 同 [`localize_sync_error`],但针对 Gist 客户端错误(token 校验路径直接展示给用户)。
+/// The engine that syncs with the account's gist. Where the user chose so when importing a Zap
+/// install, the gist Zap synced to is renamed or copied to be ZapNG's at the first sync.
+fn sync_engine() -> SyncEngine<GistClient> {
+    let client = GistClient::new();
+    SyncEngine::with_client(match crate::plugins::zap_gist_takeover() {
+        Some(how) => client.taking_over(zap_ng_sync::ZAP_GIST, how),
+        None => client,
+    })
+}
+
+/// The synced section that carries the SSH profiles and their secrets.
+fn ssh_profiles_provider() -> ProfilesSyncProvider<KeychainSecretStore> {
+    ProfilesSyncProvider::new(
+        warp_core::paths::config_local_dir().join(zap_ng_ssh_manager::profiles::PROFILES_FILE_NAME),
+        KeychainSecretStore,
+    )
+}
+
 fn localize_gist_error(error: &GistClientError) -> String {
     match error {
         GistClientError::Request(inner) => {
@@ -118,7 +142,7 @@ enum SyncState {
 }
 
 /// 云同步设置页面的操作
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum CloudSyncPageAction {
     /// 切换同步平台
     SetPlatform(SyncPlatformSetting),
@@ -143,9 +167,7 @@ pub enum CloudSyncPageAction {
         result: Result<SyncResult, String>,
     },
     /// 强制上传（覆盖远程）
-    ForceUpload {
-        platform: SyncPlatform,
-    },
+    ForceUpload { platform: SyncPlatform },
     /// 取消冲突弹窗
     CancelConflict,
     /// 确认下载
@@ -158,6 +180,20 @@ pub enum CloudSyncPageAction {
     CancelUploadConfirm,
     /// 切换自动同步开关
     ToggleAutoSync,
+    /// Turn Drive sync through the user's own storage on or off.
+    ToggleDriveSync,
+    /// Choose where Drive sync keeps its encrypted objects.
+    SetDriveBackend(DriveSyncBackend),
+    /// Choose the gist platform Drive sync uses, apart from the SSH host gist.
+    SetDriveGistPlatform(SyncPlatformSetting),
+    /// Write the Drive fields and keychain secrets.
+    SaveDriveSettings,
+    /// Open the configured store once, without turning sync on.
+    TestDriveConnection,
+    /// The result of opening the store from the settings page.
+    DriveConnectionTested { result: Result<String, String> },
+    /// Toggle path-style addressing for S3.
+    ToggleDriveS3PathStyle,
 }
 
 /// 云同步设置页面视图
@@ -197,8 +233,26 @@ pub struct CloudSyncPageView {
     /// 自动同步开关状态
     auto_sync_mouse: MouseStateHandle,
     auto_sync_switch: SwitchStateHandle,
-    /// 自动同步抑制计数 — 大于 0 时跳过 SshTreeChanged 触发的自动上传，每次事件递减
+    /// 自动同步抑制计数 — 大于 0 时跳过 SSH profile 变更触发的自动上传，每次事件递减
     suppress_auto_upload: u8,
+    drive_switch: SwitchStateHandle,
+    drive_backend_dropdown: ViewHandle<Dropdown<CloudSyncPageAction>>,
+    drive_s3_endpoint_editor: ViewHandle<EditorView>,
+    drive_s3_region_editor: ViewHandle<EditorView>,
+    drive_s3_bucket_editor: ViewHandle<EditorView>,
+    drive_s3_prefix_editor: ViewHandle<EditorView>,
+    drive_s3_access_key_editor: ViewHandle<EditorView>,
+    drive_s3_secret_key_editor: ViewHandle<EditorView>,
+    drive_s3_path_style_switch: SwitchStateHandle,
+    drive_webdav_url_editor: ViewHandle<EditorView>,
+    drive_webdav_username_editor: ViewHandle<EditorView>,
+    drive_webdav_password_editor: ViewHandle<EditorView>,
+    drive_gist_dropdown: ViewHandle<Dropdown<CloudSyncPageAction>>,
+    drive_gist_token_editor: ViewHandle<EditorView>,
+    drive_passphrase_editor: ViewHandle<EditorView>,
+    drive_save_mouse: MouseStateHandle,
+    drive_test_mouse: MouseStateHandle,
+    drive_test_state: Option<Result<String, String>>,
 }
 
 /// 构造 Token 密码编辑器
@@ -206,11 +260,19 @@ fn build_token_editor(
     ctx: &mut ViewContext<CloudSyncPageView>,
     placeholder: &str,
 ) -> ViewHandle<EditorView> {
+    build_text_editor(ctx, placeholder, true)
+}
+
+fn build_text_editor(
+    ctx: &mut ViewContext<CloudSyncPageView>,
+    placeholder: &str,
+    is_password: bool,
+) -> ViewHandle<EditorView> {
     let placeholder = placeholder.to_string();
     ctx.add_typed_action_view(move |ctx| {
         let appearance = Appearance::as_ref(ctx);
         let options = SingleLineEditorOptions {
-            is_password: true,
+            is_password,
             text: TextOptions {
                 font_size_override: Some(appearance.ui_font_size()),
                 ..Default::default()
@@ -272,6 +334,108 @@ fn token_for_platform(ctx: &AppContext, platform: SyncPlatform) -> String {
         .to_string()
 }
 
+fn set_editor_text(
+    editor: &mut ViewHandle<EditorView>,
+    text: &str,
+    ctx: &mut ViewContext<CloudSyncPageView>,
+) {
+    editor.update(ctx, |editor, ctx| {
+        if editor.buffer_text(ctx) != text {
+            editor.set_buffer_text(text, ctx);
+        }
+    });
+}
+
+fn drive_secret(ctx: &AppContext, key: &str) -> String {
+    CloudSyncTokenStore::as_ref(ctx)
+        .get(key)
+        .unwrap_or_default()
+        .to_string()
+}
+
+fn load_drive_settings(me: &mut CloudSyncPageView, ctx: &mut ViewContext<CloudSyncPageView>) {
+    let (
+        backend,
+        gist_platform,
+        endpoint,
+        region,
+        bucket,
+        prefix,
+        access_key,
+        webdav_url,
+        webdav_username,
+    ) = {
+        let settings = CloudSyncSettings::as_ref(ctx);
+        (
+            *settings.drive_sync_backend.value(),
+            *settings.drive_sync_gist_platform.value(),
+            settings.drive_sync_s3_endpoint.value().clone(),
+            settings.drive_sync_s3_region.value().clone(),
+            settings.drive_sync_s3_bucket.value().clone(),
+            settings.drive_sync_s3_prefix.value().clone(),
+            settings.drive_sync_s3_access_key_id.value().clone(),
+            settings.drive_sync_webdav_url.value().clone(),
+            settings.drive_sync_webdav_username.value().clone(),
+        )
+    };
+    let s3_secret = drive_secret(ctx, DRIVE_S3_SECRET_KEY);
+    let webdav_password = drive_secret(ctx, DRIVE_WEBDAV_PASSWORD_KEY);
+    let gist_token = drive_secret(ctx, DRIVE_GIST_TOKEN_KEY);
+    let passphrase = drive_secret(ctx, DRIVE_PASSPHRASE_KEY);
+
+    me.drive_backend_dropdown.update(ctx, |dropdown, ctx| {
+        dropdown.set_selected_by_name(backend.label(), ctx);
+    });
+    me.drive_gist_dropdown.update(ctx, |dropdown, ctx| {
+        dropdown.set_selected_by_name(gist_platform.label(), ctx);
+    });
+    set_editor_text(&mut me.drive_s3_endpoint_editor, &endpoint, ctx);
+    set_editor_text(&mut me.drive_s3_region_editor, &region, ctx);
+    set_editor_text(&mut me.drive_s3_bucket_editor, &bucket, ctx);
+    set_editor_text(&mut me.drive_s3_prefix_editor, &prefix, ctx);
+    set_editor_text(&mut me.drive_s3_access_key_editor, &access_key, ctx);
+    set_editor_text(&mut me.drive_s3_secret_key_editor, &s3_secret, ctx);
+    set_editor_text(&mut me.drive_webdav_url_editor, &webdav_url, ctx);
+    set_editor_text(&mut me.drive_webdav_username_editor, &webdav_username, ctx);
+    set_editor_text(&mut me.drive_webdav_password_editor, &webdav_password, ctx);
+    set_editor_text(&mut me.drive_gist_token_editor, &gist_token, ctx);
+    set_editor_text(&mut me.drive_passphrase_editor, &passphrase, ctx);
+}
+
+fn save_drive_settings(me: &mut CloudSyncPageView, ctx: &mut ViewContext<CloudSyncPageView>) {
+    let endpoint = me.drive_s3_endpoint_editor.as_ref(ctx).buffer_text(ctx);
+    let region = me.drive_s3_region_editor.as_ref(ctx).buffer_text(ctx);
+    let bucket = me.drive_s3_bucket_editor.as_ref(ctx).buffer_text(ctx);
+    let prefix = me.drive_s3_prefix_editor.as_ref(ctx).buffer_text(ctx);
+    let access_key = me.drive_s3_access_key_editor.as_ref(ctx).buffer_text(ctx);
+    let s3_secret = me.drive_s3_secret_key_editor.as_ref(ctx).buffer_text(ctx);
+    let webdav_url = me.drive_webdav_url_editor.as_ref(ctx).buffer_text(ctx);
+    let webdav_username = me.drive_webdav_username_editor.as_ref(ctx).buffer_text(ctx);
+    let webdav_password = me.drive_webdav_password_editor.as_ref(ctx).buffer_text(ctx);
+    let gist_token = me.drive_gist_token_editor.as_ref(ctx).buffer_text(ctx);
+    let passphrase = me.drive_passphrase_editor.as_ref(ctx).buffer_text(ctx);
+
+    CloudSyncSettings::handle(ctx).update(ctx, |settings, ctx| {
+        let _ = settings.drive_sync_s3_endpoint.set_value(endpoint, ctx);
+        let _ = settings.drive_sync_s3_region.set_value(region, ctx);
+        let _ = settings.drive_sync_s3_bucket.set_value(bucket, ctx);
+        let _ = settings.drive_sync_s3_prefix.set_value(prefix, ctx);
+        let _ = settings
+            .drive_sync_s3_access_key_id
+            .set_value(access_key, ctx);
+        let _ = settings.drive_sync_webdav_url.set_value(webdav_url, ctx);
+        let _ = settings
+            .drive_sync_webdav_username
+            .set_value(webdav_username, ctx);
+    });
+    CloudSyncTokenStore::handle(ctx).update(ctx, |store: &mut CloudSyncTokenStore, ctx| {
+        store.set(DRIVE_S3_SECRET_KEY, s3_secret, ctx);
+        store.set(DRIVE_WEBDAV_PASSWORD_KEY, webdav_password, ctx);
+        store.set(DRIVE_GIST_TOKEN_KEY, gist_token, ctx);
+        store.set(DRIVE_PASSPHRASE_KEY, passphrase, ctx);
+    });
+}
+
 impl CloudSyncPageView {
     /// 创建云同步设置页面
     pub fn new(ctx: &mut ViewContext<Self>) -> Self {
@@ -281,18 +445,70 @@ impl CloudSyncPageView {
                 vec![
                     DropdownItem::new(
                         SyncPlatformSetting::GitHub.label(),
-                        CloudSyncPageAction::SetPlatform(SyncPlatformSetting::GitHub),
+                        CloudSyncPageAction::SetDriveGistPlatform(SyncPlatformSetting::GitHub),
                     ),
                     DropdownItem::new(
                         SyncPlatformSetting::Gitee.label(),
-                        CloudSyncPageAction::SetPlatform(SyncPlatformSetting::Gitee),
+                        CloudSyncPageAction::SetDriveGistPlatform(SyncPlatformSetting::Gitee),
                     ),
                 ],
                 ctx,
             );
         });
 
-        let token_editor = build_token_editor(ctx, &crate::t!("settings-cloud-sync-token-placeholder"));
+        let token_editor =
+            build_token_editor(ctx, &crate::t!("settings-cloud-sync-token-placeholder"));
+
+        let drive_backend_dropdown =
+            ctx.add_typed_action_view(Dropdown::<CloudSyncPageAction>::new);
+        drive_backend_dropdown.update(ctx, |dropdown, ctx| {
+            dropdown.set_items(
+                vec![
+                    DropdownItem::new(
+                        DriveSyncBackend::S3.label(),
+                        CloudSyncPageAction::SetDriveBackend(DriveSyncBackend::S3),
+                    ),
+                    DropdownItem::new(
+                        DriveSyncBackend::WebDav.label(),
+                        CloudSyncPageAction::SetDriveBackend(DriveSyncBackend::WebDav),
+                    ),
+                    DropdownItem::new(
+                        DriveSyncBackend::Gist.label(),
+                        CloudSyncPageAction::SetDriveBackend(DriveSyncBackend::Gist),
+                    ),
+                ],
+                ctx,
+            );
+        });
+
+        let drive_gist_dropdown = ctx.add_typed_action_view(Dropdown::<CloudSyncPageAction>::new);
+        drive_gist_dropdown.update(ctx, |dropdown, ctx| {
+            dropdown.set_items(
+                vec![
+                    DropdownItem::new(
+                        SyncPlatformSetting::GitHub.label(),
+                        CloudSyncPageAction::SetDriveGistPlatform(SyncPlatformSetting::GitHub),
+                    ),
+                    DropdownItem::new(
+                        SyncPlatformSetting::Gitee.label(),
+                        CloudSyncPageAction::SetDriveGistPlatform(SyncPlatformSetting::Gitee),
+                    ),
+                ],
+                ctx,
+            );
+        });
+
+        let drive_s3_endpoint_editor = build_text_editor(ctx, "https://...", false);
+        let drive_s3_region_editor = build_text_editor(ctx, "us-east-1", false);
+        let drive_s3_bucket_editor = build_text_editor(ctx, "bucket", false);
+        let drive_s3_prefix_editor = build_text_editor(ctx, "zap-ng", false);
+        let drive_s3_access_key_editor = build_text_editor(ctx, "AKIA...", false);
+        let drive_s3_secret_key_editor = build_text_editor(ctx, "", true);
+        let drive_webdav_url_editor = build_text_editor(ctx, "https://.../ZapNG", false);
+        let drive_webdav_username_editor = build_text_editor(ctx, "user", false);
+        let drive_webdav_password_editor = build_text_editor(ctx, "", true);
+        let drive_gist_token_editor = build_text_editor(ctx, "", true);
+        let drive_passphrase_editor = build_text_editor(ctx, "", true);
 
         ctx.subscribe_to_model(
             &CloudSyncSettings::handle(ctx),
@@ -303,7 +519,7 @@ impl CloudSyncPageView {
         );
 
         let mut me = Self {
-            page: PageType::new_monolith(CloudSyncPageWidget::default(), None, false),
+            page: PageType::new_monolith(CloudSyncPageWidget, None, false),
             platform_dropdown,
             token_editor,
             save_state: MouseStateHandle::default(),
@@ -335,13 +551,33 @@ impl CloudSyncPageView {
             auto_sync_mouse: MouseStateHandle::default(),
             auto_sync_switch: SwitchStateHandle::default(),
             suppress_auto_upload: 0,
+            drive_switch: SwitchStateHandle::default(),
+            drive_backend_dropdown,
+            drive_s3_endpoint_editor,
+            drive_s3_region_editor,
+            drive_s3_bucket_editor,
+            drive_s3_prefix_editor,
+            drive_s3_access_key_editor,
+            drive_s3_secret_key_editor,
+            drive_s3_path_style_switch: SwitchStateHandle::default(),
+            drive_webdav_url_editor,
+            drive_webdav_username_editor,
+            drive_webdav_password_editor,
+            drive_gist_dropdown,
+            drive_gist_token_editor,
+            drive_passphrase_editor,
+            drive_save_mouse: MouseStateHandle::default(),
+            drive_test_mouse: MouseStateHandle::default(),
+            drive_test_state: None,
         };
+
+        load_drive_settings(&mut me, ctx);
 
         // 订阅 SSH 树变更事件，用于自动同步上传
         ctx.subscribe_to_model(
-            &SshTreeChangedNotifier::handle(ctx),
+            &SshProfiles::handle(ctx),
             move |me: &mut Self, _, event, ctx| {
-                me.handle_ssh_tree_changed(event, ctx);
+                me.handle_ssh_profiles_changed(event, ctx);
             },
         );
 
@@ -371,8 +607,8 @@ impl CloudSyncPageView {
                     };
                     ctx.spawn(
                         async move {
-                            let engine = SyncEngine::new();
-                            let provider = SshSyncProvider::new();
+                            let engine = sync_engine();
+                            let provider = ssh_profiles_provider();
                             let version_store = DbVersionStore;
                             engine
                                 .download(sync_platform, &spawn_token, &[&provider], &version_store)
@@ -382,10 +618,9 @@ impl CloudSyncPageView {
                         move |view, result, ctx| {
                             match &result {
                                 Ok(SyncResult::Success { .. }) => {
-                                    view.suppress_auto_upload = 2;
-                                    SshTreeChangedNotifier::handle(ctx).update(ctx, |_, ctx| {
-                                        ctx.emit(SshTreeChangedEvent::TreeChanged);
-                                    });
+                                    view.suppress_auto_upload = 1;
+                                    SshProfiles::handle(ctx)
+                                        .update(ctx, |profiles, ctx| profiles.reload(ctx));
                                     view.refresh_sync_cache();
                                     ctx.notify();
                                 }
@@ -403,7 +638,8 @@ impl CloudSyncPageView {
                                     view.conflict_remote_version = *remote_version;
                                     view.conflict_platform = sync_platform;
                                     if view.conflict_token.is_empty() {
-                                        view.conflict_token = token_for_platform(ctx, sync_platform);
+                                        view.conflict_token =
+                                            token_for_platform(ctx, sync_platform);
                                     }
                                     ctx.notify();
                                 }
@@ -415,9 +651,7 @@ impl CloudSyncPageView {
                                 }
                                 Err(e) => {
                                     // 非冲突结局：恢复 Failed 并清理 conflict_token
-                                    view.sync_state = SyncState::Failed {
-                                        message: e.clone(),
-                                    };
+                                    view.sync_state = SyncState::Failed { message: e.clone() };
                                     view.conflict_token.clear();
                                     log::warn!("Auto sync download failed: {e}");
                                     ctx.notify();
@@ -438,7 +672,7 @@ impl CloudSyncPageView {
     /// 必须从本 View 的 render 路径调用,以保证点击事件可路由回 handle_action
     /// (overlay 由 SettingsView 渲染会丢失 view chain)。
     fn build_modal_element(&self, appearance: &Appearance) -> Option<Box<dyn Element>> {
-        use crate::ui_components::dialog::{dialog_styles, Dialog};
+        use crate::ui_components::dialog::{Dialog, dialog_styles};
         if self.conflict_visible {
             let description_text = if self.conflict_local_version == self.conflict_remote_version {
                 crate::t!("settings-cloud-sync-conflict-description-equal")
@@ -464,7 +698,9 @@ impl CloudSyncPageView {
                     .on_click({
                         let platform = self.conflict_platform;
                         move |ctx, _, _| {
-                            ctx.dispatch_typed_action(CloudSyncPageAction::ForceUpload { platform });
+                            ctx.dispatch_typed_action(CloudSyncPageAction::ForceUpload {
+                                platform,
+                            });
                         }
                     })
                     .finish(),
@@ -523,7 +759,9 @@ impl CloudSyncPageView {
                     .on_click({
                         let platform = self.download_confirm_platform;
                         move |ctx, _, _| {
-                            ctx.dispatch_typed_action(CloudSyncPageAction::ConfirmDownload { platform });
+                            ctx.dispatch_typed_action(CloudSyncPageAction::ConfirmDownload {
+                                platform,
+                            });
                         }
                     })
                     .finish(),
@@ -533,7 +771,10 @@ impl CloudSyncPageView {
 
             let cancel_button = appearance
                 .ui_builder()
-                .button(ButtonVariant::Secondary, self.download_confirm_cancel_mouse.clone())
+                .button(
+                    ButtonVariant::Secondary,
+                    self.download_confirm_cancel_mouse.clone(),
+                )
                 .with_style(UiComponentStyles {
                     font_size: Some(appearance.ui_font_body()),
                     padding: Some(Coords::uniform(BUTTON_PADDING)),
@@ -548,7 +789,9 @@ impl CloudSyncPageView {
 
             let dialog = Dialog::new(
                 crate::t!("settings-cloud-sync-download-confirm-title"),
-                Some(crate::t!("settings-cloud-sync-download-confirm-description")),
+                Some(crate::t!(
+                    "settings-cloud-sync-download-confirm-description"
+                )),
                 dialog_styles(appearance),
             )
             .with_bottom_row_child(cancel_button)
@@ -583,7 +826,9 @@ impl CloudSyncPageView {
                     .on_click({
                         let platform = self.upload_confirm_platform;
                         move |ctx, _, _| {
-                            ctx.dispatch_typed_action(CloudSyncPageAction::ConfirmUpload { platform });
+                            ctx.dispatch_typed_action(CloudSyncPageAction::ConfirmUpload {
+                                platform,
+                            });
                         }
                     })
                     .finish(),
@@ -593,7 +838,10 @@ impl CloudSyncPageView {
 
             let cancel_button = appearance
                 .ui_builder()
-                .button(ButtonVariant::Secondary, self.upload_confirm_cancel_mouse.clone())
+                .button(
+                    ButtonVariant::Secondary,
+                    self.upload_confirm_cancel_mouse.clone(),
+                )
                 .with_style(UiComponentStyles {
                     font_size: Some(appearance.ui_font_body()),
                     padding: Some(Coords::uniform(BUTTON_PADDING)),
@@ -640,8 +888,8 @@ impl CloudSyncPageView {
                 log::debug!("Failed to get last sync time: {e}");
                 crate::t!("settings-cloud-sync-never")
             });
-        self.cached_last_sync_platform = with_conn(|c| Ok(SyncMetaRepository::get_last_sync_platform(c)?))
-            .unwrap_or_else(|e| {
+        self.cached_last_sync_platform =
+            with_conn(|c| Ok(SyncMetaRepository::get_last_sync_platform(c)?)).unwrap_or_else(|e| {
                 log::debug!("Failed to get last sync platform: {e}");
                 crate::t!("settings-cloud-sync-na")
             });
@@ -652,7 +900,10 @@ impl CloudSyncPageView {
         if token.is_empty() {
             let label = platform.label();
             self.sync_state = SyncState::Failed {
-                message: crate::t!("settings-cloud-sync-token-not-configured", platform = label.to_string()),
+                message: crate::t!(
+                    "settings-cloud-sync-token-not-configured",
+                    platform = label.to_string()
+                ),
             };
             ctx.notify();
             return;
@@ -670,8 +921,8 @@ impl CloudSyncPageView {
         let spawn_token = token;
         ctx.spawn(
             async move {
-                let engine = SyncEngine::new();
-                let provider = SshSyncProvider::new();
+                let engine = sync_engine();
+                let provider = ssh_profiles_provider();
                 let version_store = DbVersionStore;
                 engine
                     .upload(platform, &spawn_token, &[&provider], &version_store)
@@ -692,12 +943,20 @@ impl CloudSyncPageView {
     }
 
     /// 启动下载同步。token 由调用方在弹窗打开时捕获。
-    fn spawn_download(&mut self, platform: SyncPlatform, spawn_token: String, ctx: &mut ViewContext<Self>) {
+    fn spawn_download(
+        &mut self,
+        platform: SyncPlatform,
+        spawn_token: String,
+        ctx: &mut ViewContext<Self>,
+    ) {
         let token = spawn_token;
         if token.is_empty() {
             let label = platform.label();
             self.sync_state = SyncState::Failed {
-                message: crate::t!("settings-cloud-sync-token-not-configured", platform = label.to_string()),
+                message: crate::t!(
+                    "settings-cloud-sync-token-not-configured",
+                    platform = label.to_string()
+                ),
             };
             ctx.notify();
             return;
@@ -711,8 +970,8 @@ impl CloudSyncPageView {
 
         ctx.spawn(
             async move {
-                let engine = SyncEngine::new();
-                let provider = SshSyncProvider::new();
+                let engine = sync_engine();
+                let provider = ssh_profiles_provider();
                 let version_store = DbVersionStore;
                 engine
                     .download(platform, &token, &[&provider], &version_store)
@@ -733,11 +992,19 @@ impl CloudSyncPageView {
     }
 
     /// 启动强制上传同步（覆盖远程）。token 来自冲突弹出时的快照。
-    fn spawn_force_upload(&mut self, platform: SyncPlatform, token: String, ctx: &mut ViewContext<Self>) {
+    fn spawn_force_upload(
+        &mut self,
+        platform: SyncPlatform,
+        token: String,
+        ctx: &mut ViewContext<Self>,
+    ) {
         if token.is_empty() {
             let label = platform.label();
             self.sync_state = SyncState::Failed {
-                message: crate::t!("settings-cloud-sync-token-not-configured", platform = label.to_string()),
+                message: crate::t!(
+                    "settings-cloud-sync-token-not-configured",
+                    platform = label.to_string()
+                ),
             };
             ctx.notify();
             return;
@@ -751,8 +1018,8 @@ impl CloudSyncPageView {
 
         ctx.spawn(
             async move {
-                let engine = SyncEngine::new();
-                let provider = SshSyncProvider::new();
+                let engine = sync_engine();
+                let provider = ssh_profiles_provider();
                 let version_store = DbVersionStore;
                 engine
                     .force_upload(platform, &token, &[&provider], &version_store)
@@ -772,20 +1039,23 @@ impl CloudSyncPageView {
         );
     }
 
-    /// 处理 SSH 树变更事件 — 自动同步上传的入口
-    fn handle_ssh_tree_changed(
+    /// A change of the SSH profiles starts the automatic upload, unless it is the change a
+    /// download just made.
+    fn handle_ssh_profiles_changed(
         &mut self,
-        event: &SshTreeChangedEvent,
+        event: &SshProfilesEvent,
         ctx: &mut ViewContext<Self>,
     ) {
         match event {
-            SshTreeChangedEvent::TreeChanged => {
+            SshProfilesEvent::Changed => {
                 if self.suppress_auto_upload > 0 {
                     self.suppress_auto_upload -= 1;
                     return;
                 }
                 self.spawn_auto_upload(ctx);
             }
+            // The recent profiles and the folded groups belong to this machine.
+            SshProfilesEvent::StateChanged => {}
         }
     }
 
@@ -821,8 +1091,8 @@ impl CloudSyncPageView {
         ctx.spawn(
             async move {
                 tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-                let engine = SyncEngine::new();
-                let provider = SshSyncProvider::new();
+                let engine = sync_engine();
+                let provider = ssh_profiles_provider();
                 let version_store = DbVersionStore;
                 engine
                     .upload(platform, &spawn_token, &[&provider], &version_store)
@@ -926,9 +1196,7 @@ impl TypedActionView for CloudSyncPageView {
                     Err(e) => {
                         if *platform_setting == current_platform {
                             self.has_valid_token = false;
-                            self.sync_state = SyncState::Failed {
-                                message: e.clone(),
-                            };
+                            self.sync_state = SyncState::Failed { message: e.clone() };
                         }
                     }
                 }
@@ -940,9 +1208,12 @@ impl TypedActionView for CloudSyncPageView {
                     SyncPlatformSetting::GitHub => GITHUB_TOKEN_KEY,
                     SyncPlatformSetting::Gitee => GITEE_TOKEN_KEY,
                 };
-                CloudSyncTokenStore::handle(ctx).update(ctx, |store: &mut CloudSyncTokenStore, ctx| {
-                    store.set(key, String::new(), ctx);
-                });
+                CloudSyncTokenStore::handle(ctx).update(
+                    ctx,
+                    |store: &mut CloudSyncTokenStore, ctx| {
+                        store.set(key, String::new(), ctx);
+                    },
+                );
                 self.token_editor.update(ctx, |editor, ctx| {
                     editor.set_buffer_text("", ctx);
                 });
@@ -959,7 +1230,10 @@ impl TypedActionView for CloudSyncPageView {
                 if token.is_empty() {
                     let label = platform.label();
                     self.sync_state = SyncState::Failed {
-                        message: crate::t!("settings-cloud-sync-token-not-configured", platform = label.to_string()),
+                        message: crate::t!(
+                            "settings-cloud-sync-token-not-configured",
+                            platform = label.to_string()
+                        ),
                     };
                     ctx.notify();
                     return;
@@ -981,7 +1255,10 @@ impl TypedActionView for CloudSyncPageView {
                 if token.is_empty() {
                     let label = platform.label();
                     self.sync_state = SyncState::Failed {
-                        message: crate::t!("settings-cloud-sync-token-not-configured", platform = label.to_string()),
+                        message: crate::t!(
+                            "settings-cloud-sync-token-not-configured",
+                            platform = label.to_string()
+                        ),
                     };
                     ctx.notify();
                     return;
@@ -1008,10 +1285,9 @@ impl TypedActionView for CloudSyncPageView {
                         // 非冲突结局:清掉 conflict_token,避免 PAT 长期驻留在 view 内存
                         self.conflict_token.clear();
                         if direction == SyncDirection::Download {
-                            self.suppress_auto_upload = 2;
-                            SshTreeChangedNotifier::handle(ctx).update(ctx, |_, ctx| {
-                                ctx.emit(SshTreeChangedEvent::TreeChanged);
-                            });
+                            self.suppress_auto_upload = 1;
+                            SshProfiles::handle(ctx)
+                                .update(ctx, |profiles, ctx| profiles.reload(ctx));
                         }
                     }
                     Ok(SyncResult::Conflict {
@@ -1037,15 +1313,11 @@ impl TypedActionView for CloudSyncPageView {
                         }
                     }
                     Ok(SyncResult::AlreadyUpToDate { version }) => {
-                        self.sync_state = SyncState::AlreadyUpToDate {
-                            version: *version,
-                        };
+                        self.sync_state = SyncState::AlreadyUpToDate { version: *version };
                         self.conflict_token.clear();
                     }
                     Err(e) => {
-                        self.sync_state = SyncState::Failed {
-                            message: e.clone(),
-                        };
+                        self.sync_state = SyncState::Failed { message: e.clone() };
                         self.conflict_token.clear();
                     }
                 }
@@ -1096,6 +1368,117 @@ impl TypedActionView for CloudSyncPageView {
                 });
                 ctx.notify();
             }
+            CloudSyncPageAction::ToggleDriveSync => {
+                let current = *CloudSyncSettings::as_ref(ctx).drive_sync_enabled.value();
+                if current {
+                    CloudSyncSettings::handle(ctx).update(ctx, |settings, ctx| {
+                        let _ = settings.drive_sync_enabled.set_value(false, ctx);
+                    });
+                    disable_drive_sync(ctx);
+                    self.drive_test_state = None;
+                    ctx.notify();
+                    return;
+                }
+                save_drive_settings(self, ctx);
+                let config = DriveSyncConfig::from_app(ctx);
+                if config.passphrase.is_empty() {
+                    self.drive_test_state = Some(Err(crate::t!(
+                        "settings-drive-sync-error-missing-passphrase"
+                    )));
+                    ctx.notify();
+                    return;
+                }
+                self.drive_test_state = Some(Ok(crate::t!("settings-drive-sync-testing")));
+                ctx.spawn(async move { config.open().await }, |view, result, ctx| {
+                    match result {
+                        Ok(client) => {
+                            CloudSyncSettings::handle(ctx).update(ctx, |settings, ctx| {
+                                let _ = settings.drive_sync_enabled.set_value(true, ctx);
+                            });
+                            enable_drive_sync(client, ctx);
+                            view.drive_test_state =
+                                Some(Ok(crate::t!("settings-drive-sync-test-success")));
+                        }
+                        Err(e) => {
+                            CloudSyncSettings::handle(ctx).update(ctx, |settings, ctx| {
+                                let _ = settings.drive_sync_enabled.set_value(false, ctx);
+                            });
+                            view.drive_test_state = Some(Err(crate::t!(
+                                "settings-drive-sync-test-failure",
+                                detail = e
+                            )));
+                        }
+                    }
+                    ctx.notify();
+                });
+                ctx.notify();
+            }
+            CloudSyncPageAction::SetDriveGistPlatform(platform) => {
+                let platform = *platform;
+                CloudSyncSettings::handle(ctx).update(ctx, |settings, ctx| {
+                    let _ = settings.drive_sync_gist_platform.set_value(platform, ctx);
+                });
+                self.drive_gist_dropdown.update(ctx, |dropdown, ctx| {
+                    dropdown.set_selected_by_name(platform.label(), ctx);
+                });
+                ctx.notify();
+            }
+            CloudSyncPageAction::SetDriveBackend(backend) => {
+                let backend = *backend;
+                CloudSyncSettings::handle(ctx).update(ctx, |settings, ctx| {
+                    let _ = settings.drive_sync_backend.set_value(backend, ctx);
+                });
+                self.drive_backend_dropdown.update(ctx, |dropdown, ctx| {
+                    dropdown.set_selected_by_name(backend.label(), ctx);
+                });
+                self.drive_test_state = None;
+                ctx.notify();
+            }
+            CloudSyncPageAction::SaveDriveSettings => {
+                save_drive_settings(self, ctx);
+                self.drive_test_state = Some(Ok(crate::t!("settings-drive-sync-secrets-saved")));
+                ctx.notify();
+            }
+            CloudSyncPageAction::TestDriveConnection => {
+                save_drive_settings(self, ctx);
+                let config = DriveSyncConfig::from_app(ctx);
+                if config.passphrase.is_empty() {
+                    self.drive_test_state = Some(Err(crate::t!(
+                        "settings-drive-sync-error-missing-passphrase"
+                    )));
+                    ctx.notify();
+                    return;
+                }
+                self.drive_test_state = Some(Ok(crate::t!("settings-drive-sync-testing")));
+                ctx.spawn(
+                    async move {
+                        config
+                            .open()
+                            .await
+                            .map(|_| crate::t!("settings-drive-sync-test-success"))
+                    },
+                    |view, result, ctx| {
+                        view.handle_action(
+                            &CloudSyncPageAction::DriveConnectionTested { result },
+                            ctx,
+                        );
+                    },
+                );
+                ctx.notify();
+            }
+            CloudSyncPageAction::DriveConnectionTested { result } => {
+                self.drive_test_state = Some(result.clone());
+                ctx.notify();
+            }
+            CloudSyncPageAction::ToggleDriveS3PathStyle => {
+                let current = *CloudSyncSettings::as_ref(ctx)
+                    .drive_sync_s3_path_style
+                    .value();
+                CloudSyncSettings::handle(ctx).update(ctx, |settings, ctx| {
+                    let _ = settings.drive_sync_s3_path_style.set_value(!current, ctx);
+                });
+                ctx.notify();
+            }
         }
     }
 }
@@ -1120,6 +1503,8 @@ impl SettingsPageMeta for CloudSyncPageView {
     }
 
     fn update_filter(&mut self, query: &str, ctx: &mut ViewContext<Self>) -> MatchData {
+        self.page
+            .index_shown_text(self, &Self::section().to_string(), query, ctx);
         self.page.update_filter(query, ctx)
     }
 
@@ -1139,7 +1524,7 @@ impl SettingsWidget for CloudSyncPageWidget {
     type View = CloudSyncPageView;
 
     fn search_terms(&self) -> &str {
-        "cloud sync gist github gitee backup token upload download"
+        "cloud sync gist github gitee backup token upload download drive s3 webdav storage passphrase"
     }
 
     fn render(
@@ -1189,10 +1574,7 @@ impl SettingsWidget for CloudSyncPageWidget {
         let editor_element = appearance
             .ui_builder()
             .text_input(view.token_editor.clone())
-            .with_style(
-                UiComponentStyles::default()
-                    .set_width(INPUT_AREA_MAX_WIDTH - 120.0),
-            )
+            .with_style(UiComponentStyles::default().set_width(INPUT_AREA_MAX_WIDTH - 120.0))
             .build()
             .finish();
         let is_validating = matches!(view.sync_state, SyncState::Validating);
@@ -1201,27 +1583,25 @@ impl SettingsWidget for CloudSyncPageWidget {
         } else {
             crate::t!("common-save")
         };
-        let save_button = Container::new(
-            {
-                let mut btn = appearance
-                    .ui_builder()
-                    .button(ButtonVariant::Accent, view.save_state.clone())
-                    .with_style(UiComponentStyles {
-                        font_size: Some(appearance.ui_font_body()),
-                        padding: Some(Coords::uniform(BUTTON_PADDING)),
-                        ..Default::default()
-                    })
-                    .with_text_label(save_label)
-                    .build()
-                    .on_click(move |ctx, _, _| {
-                        ctx.dispatch_typed_action(CloudSyncPageAction::SaveToken);
-                    });
-                if is_validating {
-                    btn = btn.disable();
-                }
-                btn.finish()
-            },
-        )
+        let save_button = Container::new({
+            let mut btn = appearance
+                .ui_builder()
+                .button(ButtonVariant::Accent, view.save_state.clone())
+                .with_style(UiComponentStyles {
+                    font_size: Some(appearance.ui_font_body()),
+                    padding: Some(Coords::uniform(BUTTON_PADDING)),
+                    ..Default::default()
+                })
+                .with_text_label(save_label)
+                .build()
+                .on_click(move |ctx, _, _| {
+                    ctx.dispatch_typed_action(CloudSyncPageAction::SaveToken);
+                });
+            if is_validating {
+                btn = btn.disable();
+            }
+            btn.finish()
+        })
         .with_margin_left(8.)
         .finish();
         let clear_button = Container::new(
@@ -1286,19 +1666,271 @@ impl SettingsWidget for CloudSyncPageWidget {
             Some(crate::t!("settings-cloud-sync-auto-sync-description")),
         ));
 
-        // 同步操作
+        // Drive sync through the user's own storage.
+        let drive_enabled = *CloudSyncSettings::as_ref(_app).drive_sync_enabled.value();
+        let drive_backend = *CloudSyncSettings::as_ref(_app).drive_sync_backend.value();
+        content.add_child(
+            Container::new(super::settings_page::render_sub_header(
+                appearance,
+                crate::t!("settings-drive-sync-title"),
+                None,
+            ))
+            .with_margin_top(16.)
+            .finish(),
+        );
         content.add_child(
             Container::new(
-                super::settings_page::render_sub_header(
-                    appearance,
-                    crate::t!("settings-cloud-sync-operations-header"),
-                    None,
-                ),
+                Text::new(
+                    crate::t!("settings-drive-sync-description"),
+                    appearance.ui_font_family(),
+                    appearance.ui_font_body(),
+                )
+                .with_color(theme.nonactive_ui_text_color().into())
+                .finish(),
             )
+            .with_margin_top(4.)
+            .with_margin_bottom(12.)
+            .finish(),
+        );
+
+        let drive_switch = appearance
+            .ui_builder()
+            .switch(view.drive_switch.clone())
+            .check(drive_enabled)
+            .build()
+            .on_click(move |ctx, _, _| {
+                ctx.dispatch_typed_action(CloudSyncPageAction::ToggleDriveSync);
+            })
+            .finish();
+        content.add_child(render_body_item::<CloudSyncPageAction>(
+            crate::t!("settings-drive-sync-enable-label"),
+            None::<AdditionalInfo<CloudSyncPageAction>>,
+            LocalOnlyIconState::Hidden,
+            ToggleState::Enabled,
+            appearance,
+            drive_switch,
+            Some(crate::t!("settings-drive-sync-enable-description")),
+        ));
+
+        let backend_element =
+            warpui::elements::ChildView::new(&view.drive_backend_dropdown).finish();
+        content.add_child(render_body_item::<CloudSyncPageAction>(
+            crate::t!("settings-drive-sync-backend-label"),
+            None::<AdditionalInfo<CloudSyncPageAction>>,
+            LocalOnlyIconState::Hidden,
+            ToggleState::Enabled,
+            appearance,
+            backend_element,
+            Some(crate::t!("settings-drive-sync-backend-description")),
+        ));
+
+        let drive_input = |editor: &ViewHandle<EditorView>| -> Box<dyn Element> {
+            appearance
+                .ui_builder()
+                .text_input(editor.clone())
+                .with_style(UiComponentStyles::default().set_width(INPUT_AREA_MAX_WIDTH))
+                .build()
+                .finish()
+        };
+
+        let drive_field = |content: &mut Flex,
+                           label: &str,
+                           description: &str,
+                           editor: &ViewHandle<EditorView>| {
+            content.add_child(render_body_item::<CloudSyncPageAction>(
+                label.to_string(),
+                None::<AdditionalInfo<CloudSyncPageAction>>,
+                LocalOnlyIconState::Hidden,
+                ToggleState::Enabled,
+                appearance,
+                drive_input(editor),
+                Some(description.to_string()),
+            ));
+        };
+
+        match drive_backend {
+            DriveSyncBackend::S3 => {
+                drive_field(
+                    &mut content,
+                    &crate::t!("settings-drive-sync-s3-endpoint-label"),
+                    &crate::t!("settings-drive-sync-s3-endpoint-description"),
+                    &view.drive_s3_endpoint_editor,
+                );
+                drive_field(
+                    &mut content,
+                    &crate::t!("settings-drive-sync-s3-region-label"),
+                    &crate::t!("settings-drive-sync-s3-region-description"),
+                    &view.drive_s3_region_editor,
+                );
+                drive_field(
+                    &mut content,
+                    &crate::t!("settings-drive-sync-s3-bucket-label"),
+                    &crate::t!("settings-drive-sync-s3-bucket-description"),
+                    &view.drive_s3_bucket_editor,
+                );
+                drive_field(
+                    &mut content,
+                    &crate::t!("settings-drive-sync-s3-prefix-label"),
+                    &crate::t!("settings-drive-sync-s3-prefix-description"),
+                    &view.drive_s3_prefix_editor,
+                );
+                let path_style = *CloudSyncSettings::as_ref(_app)
+                    .drive_sync_s3_path_style
+                    .value();
+                let path_style_switch = appearance
+                    .ui_builder()
+                    .switch(view.drive_s3_path_style_switch.clone())
+                    .check(path_style)
+                    .build()
+                    .on_click(|ctx, _, _| {
+                        ctx.dispatch_typed_action(CloudSyncPageAction::ToggleDriveS3PathStyle);
+                    })
+                    .finish();
+                content.add_child(render_body_item::<CloudSyncPageAction>(
+                    crate::t!("settings-drive-sync-s3-path-style-label"),
+                    None::<AdditionalInfo<CloudSyncPageAction>>,
+                    LocalOnlyIconState::Hidden,
+                    ToggleState::Enabled,
+                    appearance,
+                    path_style_switch,
+                    Some(crate::t!("settings-drive-sync-s3-path-style-description")),
+                ));
+                drive_field(
+                    &mut content,
+                    &crate::t!("settings-drive-sync-s3-access-key-id-label"),
+                    "",
+                    &view.drive_s3_access_key_editor,
+                );
+                drive_field(
+                    &mut content,
+                    &crate::t!("settings-drive-sync-s3-secret-key-label"),
+                    &crate::t!("settings-drive-sync-s3-secret-key-description"),
+                    &view.drive_s3_secret_key_editor,
+                );
+            }
+            DriveSyncBackend::WebDav => {
+                drive_field(
+                    &mut content,
+                    &crate::t!("settings-drive-sync-webdav-url-label"),
+                    &crate::t!("settings-drive-sync-webdav-url-description"),
+                    &view.drive_webdav_url_editor,
+                );
+                drive_field(
+                    &mut content,
+                    &crate::t!("settings-drive-sync-webdav-username-label"),
+                    "",
+                    &view.drive_webdav_username_editor,
+                );
+                drive_field(
+                    &mut content,
+                    &crate::t!("settings-drive-sync-webdav-password-label"),
+                    &crate::t!("settings-drive-sync-webdav-password-description"),
+                    &view.drive_webdav_password_editor,
+                );
+            }
+            DriveSyncBackend::Gist => {
+                let platform_element =
+                    warpui::elements::ChildView::new(&view.drive_gist_dropdown).finish();
+                content.add_child(render_body_item::<CloudSyncPageAction>(
+                    crate::t!("settings-drive-sync-gist-platform-label"),
+                    None::<AdditionalInfo<CloudSyncPageAction>>,
+                    LocalOnlyIconState::Hidden,
+                    ToggleState::Enabled,
+                    appearance,
+                    platform_element,
+                    Some(crate::t!("settings-drive-sync-gist-platform-description")),
+                ));
+                drive_field(
+                    &mut content,
+                    &crate::t!("settings-drive-sync-gist-token-label"),
+                    &crate::t!("settings-drive-sync-gist-token-description"),
+                    &view.drive_gist_token_editor,
+                );
+            }
+        }
+
+        drive_field(
+            &mut content,
+            &crate::t!("settings-drive-sync-passphrase-label"),
+            &crate::t!("settings-drive-sync-passphrase-description"),
+            &view.drive_passphrase_editor,
+        );
+
+        let save_drive_button = appearance
+            .ui_builder()
+            .button(ButtonVariant::Secondary, view.drive_save_mouse.clone())
+            .with_style(UiComponentStyles {
+                font_size: Some(appearance.ui_font_body()),
+                padding: Some(Coords::uniform(BUTTON_PADDING)),
+                ..Default::default()
+            })
+            .with_text_label(crate::t!("settings-drive-sync-save-secrets"))
+            .build()
+            .on_click(|ctx, _, _| {
+                ctx.dispatch_typed_action(CloudSyncPageAction::SaveDriveSettings);
+            })
+            .finish();
+        let test_drive_button = appearance
+            .ui_builder()
+            .button(ButtonVariant::Secondary, view.drive_test_mouse.clone())
+            .with_style(UiComponentStyles {
+                font_size: Some(appearance.ui_font_body()),
+                padding: Some(Coords::uniform(BUTTON_PADDING)),
+                ..Default::default()
+            })
+            .with_text_label(crate::t!("settings-drive-sync-test"))
+            .build()
+            .on_click(|ctx, _, _| {
+                ctx.dispatch_typed_action(CloudSyncPageAction::TestDriveConnection);
+            })
+            .finish();
+        content.add_child(
+            Container::new(
+                Flex::row()
+                    .with_child(save_drive_button)
+                    .with_child(
+                        Container::new(test_drive_button)
+                            .with_margin_left(8.)
+                            .finish(),
+                    )
+                    .finish(),
+            )
+            .with_margin_top(8.)
+            .finish(),
+        );
+        if let Some(result) = &view.drive_test_state {
+            let (text, color) = match result {
+                Ok(message) => (message.clone(), theme.accent().into_solid()),
+                Err(message) => (
+                    crate::t!("settings-drive-sync-test-failure", detail = message.clone()),
+                    theme.ui_error_color(),
+                ),
+            };
+            content.add_child(
+                Container::new(
+                    Text::new(text, appearance.ui_font_family(), appearance.ui_font_body())
+                        .with_color(color)
+                        .finish(),
+                )
+                .with_margin_top(8.)
+                .finish(),
+            );
+        }
+
+        // 同步操作
+        content.add_child(
+            Container::new(super::settings_page::render_sub_header(
+                appearance,
+                crate::t!("settings-cloud-sync-operations-header"),
+                None,
+            ))
             .with_margin_top(12.)
             .finish(),
         );
-        let is_syncing = matches!(view.sync_state, SyncState::Syncing { .. } | SyncState::Validating);
+        let is_syncing = matches!(
+            view.sync_state,
+            SyncState::Syncing { .. } | SyncState::Validating
+        );
         let can_sync = view.has_valid_token && !is_syncing;
 
         let render_sync_button = |label: &str,
@@ -1344,11 +1976,7 @@ impl SettingsWidget for CloudSyncPageWidget {
             .finish();
 
         // 与下方版本信息列表保持 12px 间距,避免按钮贴着 本地版本 标签
-        content.add_child(
-            Container::new(buttons_row)
-                .with_margin_bottom(12.)
-                .finish(),
-        );
+        content.add_child(Container::new(buttons_row).with_margin_bottom(12.).finish());
 
         // 同步状态区域（使用缓存）
         let version = &view.cached_version;
@@ -1357,9 +1985,13 @@ impl SettingsWidget for CloudSyncPageWidget {
 
         let info_color = theme.nonactive_ui_text_color();
 
-        let version_text = Text::new(version.clone(), appearance.ui_font_family(), appearance.ui_font_body())
-            .with_color(info_color.into())
-            .finish();
+        let version_text = Text::new(
+            version.clone(),
+            appearance.ui_font_family(),
+            appearance.ui_font_body(),
+        )
+        .with_color(info_color.into())
+        .finish();
         content.add_child(render_body_item::<CloudSyncPageAction>(
             crate::t!("settings-cloud-sync-local-version-label"),
             None::<AdditionalInfo<CloudSyncPageAction>>,
@@ -1370,9 +2002,13 @@ impl SettingsWidget for CloudSyncPageWidget {
             None,
         ));
 
-        let time_text = Text::new(last_sync_time.clone(), appearance.ui_font_family(), appearance.ui_font_body())
-            .with_color(info_color.into())
-            .finish();
+        let time_text = Text::new(
+            last_sync_time.clone(),
+            appearance.ui_font_family(),
+            appearance.ui_font_body(),
+        )
+        .with_color(info_color.into())
+        .finish();
         content.add_child(render_body_item::<CloudSyncPageAction>(
             crate::t!("settings-cloud-sync-last-time-label"),
             None::<AdditionalInfo<CloudSyncPageAction>>,
@@ -1383,9 +2019,13 @@ impl SettingsWidget for CloudSyncPageWidget {
             None,
         ));
 
-        let platform_text = Text::new(last_sync_platform.clone(), appearance.ui_font_family(), appearance.ui_font_body())
-            .with_color(info_color.into())
-            .finish();
+        let platform_text = Text::new(
+            last_sync_platform.clone(),
+            appearance.ui_font_family(),
+            appearance.ui_font_body(),
+        )
+        .with_color(info_color.into())
+        .finish();
         content.add_child(render_body_item::<CloudSyncPageAction>(
             crate::t!("settings-cloud-sync-last-platform-label"),
             None::<AdditionalInfo<CloudSyncPageAction>>,
@@ -1403,41 +2043,55 @@ impl SettingsWidget for CloudSyncPageWidget {
             SyncState::TokenValid { .. } => Some(theme.accent().into_solid()),
             SyncState::Success { .. } => Some(theme.accent().into_solid()),
             SyncState::AlreadyUpToDate { .. } => Some(theme.active_ui_text_color().into_solid()),
-            SyncState::Failed { .. } => Some(theme.ui_error_color().into()),
+            SyncState::Failed { .. } => Some(theme.ui_error_color()),
             SyncState::Conflict { .. } => Some(theme.active_ui_text_color().into_solid()),
             SyncState::Syncing { .. } => Some(theme.active_ui_text_color().into_solid()),
         };
 
         let state_text = match &view.sync_state {
             SyncState::Idle => None,
-            SyncState::Validating => {
-                Some(crate::t!("settings-cloud-sync-validating"))
-            }
-            SyncState::TokenValid { username } => {
-                Some(crate::t!("settings-cloud-sync-token-valid", username = username.clone()))
-            }
-            SyncState::Syncing { platform, direction } => {
-                match direction {
-                    SyncDirection::Upload => Some(crate::t!("settings-cloud-sync-syncing-upload", platform = platform.label().to_string())),
-                    SyncDirection::Download => Some(crate::t!("settings-cloud-sync-syncing-download", platform = platform.label().to_string())),
-                }
-            }
+            SyncState::Validating => Some(crate::t!("settings-cloud-sync-validating")),
+            SyncState::TokenValid { username } => Some(crate::t!(
+                "settings-cloud-sync-token-valid",
+                username = username.clone()
+            )),
+            SyncState::Syncing {
+                platform,
+                direction,
+            } => match direction {
+                SyncDirection::Upload => Some(crate::t!(
+                    "settings-cloud-sync-syncing-upload",
+                    platform = platform.label().to_string()
+                )),
+                SyncDirection::Download => Some(crate::t!(
+                    "settings-cloud-sync-syncing-download",
+                    platform = platform.label().to_string()
+                )),
+            },
             SyncState::Success {
                 platform,
                 direction,
                 version,
-            } => {
-                match direction {
-                    SyncDirection::Upload => Some(crate::t!("settings-cloud-sync-success-upload", platform = platform.label().to_string(), version = (*version).to_string())),
-                    SyncDirection::Download => Some(crate::t!("settings-cloud-sync-success-download", platform = platform.label().to_string(), version = (*version).to_string())),
-                }
-            }
-            SyncState::AlreadyUpToDate { version } => {
-                Some(crate::t!("settings-cloud-sync-already-up-to-date", version = (*version).to_string()))
-            }
-            SyncState::Failed { message } => {
-                Some(crate::t!("settings-cloud-sync-failed", error = message.clone()))
-            }
+            } => match direction {
+                SyncDirection::Upload => Some(crate::t!(
+                    "settings-cloud-sync-success-upload",
+                    platform = platform.label().to_string(),
+                    version = (*version).to_string()
+                )),
+                SyncDirection::Download => Some(crate::t!(
+                    "settings-cloud-sync-success-download",
+                    platform = platform.label().to_string(),
+                    version = (*version).to_string()
+                )),
+            },
+            SyncState::AlreadyUpToDate { version } => Some(crate::t!(
+                "settings-cloud-sync-already-up-to-date",
+                version = (*version).to_string()
+            )),
+            SyncState::Failed { message } => Some(crate::t!(
+                "settings-cloud-sync-failed",
+                error = message.clone()
+            )),
             SyncState::Conflict {
                 local_version,
                 remote_version,
@@ -1446,9 +2100,17 @@ impl SettingsWidget for CloudSyncPageWidget {
                 let local = *local_version;
                 let remote = *remote_version;
                 if local == remote {
-                    Some(crate::t!("settings-cloud-sync-conflict-status-equal", local = local.to_string(), remote = remote.to_string()))
+                    Some(crate::t!(
+                        "settings-cloud-sync-conflict-status-equal",
+                        local = local.to_string(),
+                        remote = remote.to_string()
+                    ))
                 } else {
-                    Some(crate::t!("settings-cloud-sync-conflict-status", local = local.to_string(), remote = remote.to_string()))
+                    Some(crate::t!(
+                        "settings-cloud-sync-conflict-status",
+                        local = local.to_string(),
+                        remote = remote.to_string()
+                    ))
                 }
             }
         };
@@ -1469,21 +2131,22 @@ impl SettingsWidget for CloudSyncPageWidget {
         // 冲突 / 下载确认 / 上传确认弹窗 — 在本 View 的 render 路径构造,
         // 用 Stack overlay child(WindowByPosition + Center)实现窗口居中,
         // 同时保证点击事件能路由回 CloudSyncPageView::handle_action。
-        if let Some(modal) = view.build_modal_element(appearance) {
-            let mut stack = Stack::new();
-            stack.add_child(content.finish());
-            stack.add_positioned_overlay_child(
-                modal,
-                OffsetPositioning::offset_from_parent(
-                    vec2f(0., 0.),
-                    ParentOffsetBounds::WindowByPosition,
-                    ParentAnchor::Center,
-                    ChildAnchor::Center,
-                ),
-            );
-            stack.finish()
-        } else {
-            content.finish()
+        match view.build_modal_element(appearance) {
+            Some(modal) => {
+                let mut stack = Stack::new();
+                stack.add_child(content.finish());
+                stack.add_positioned_overlay_child(
+                    modal,
+                    OffsetPositioning::offset_from_parent(
+                        vec2f(0., 0.),
+                        ParentOffsetBounds::WindowByPosition,
+                        ParentAnchor::Center,
+                        ChildAnchor::Center,
+                    ),
+                );
+                stack.finish()
+            }
+            _ => content.finish(),
         }
     }
 }

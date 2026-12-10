@@ -1,5 +1,10 @@
+# SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+# SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+# SPDX-License-Identifier: AGPL-3.0-only
+# Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 [package]
-name = "warp_editor"
+name = "zap_ng_editor"
 authors = ["Warp Team <dev@warp.dev>"]
 version = "0.1.0"
 edition = "2024"
@@ -9,6 +14,10 @@ publish.workspace = true
 license.workspace = true
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+# The code names this crate as Warp does; the package keeps the project's name.
+name = "warp_editor"
 
 [features]
 test-util = []
@@ -31,12 +40,13 @@ num-traits.workspace = true
 ordered-float.workspace = true
 html5ever.workspace = true
 markup5ever = "0.35.0"
+ipynb_parser.workspace = true
 markdown_parser.workspace = true
 mermaid_to_svg.workspace = true
 parking_lot.workspace = true
 rand.workspace = true
 rangemap.workspace = true
-regex-automata = "0.4.3"
+regex-automata.workspace = true
 regex-syntax = "0.8.2"
 urlocator.workspace = true
 serde.workspace = true
@@ -45,10 +55,13 @@ string-offset.workspace = true
 sum_tree.workspace = true
 thiserror.workspace = true
 pathfinder_color = "0.5.0"
+unicode-width.workspace = true
 vec1.workspace = true
-warpui.workspace = true
-warp_core.workspace = true
-warp_util.workspace = true
+zap_ng_features.workspace = true
+zap_ng_ui_core.workspace = true
+zap_ng_core.workspace = true
+zap_ng_errors.workspace = true
+zap_ng_util.workspace = true
 rayon.workspace = true
 line-ending.workspace = true
 vim.workspace = true
@@ -59,10 +72,14 @@ rust-embed.workspace = true
 enclose = "1.1.8"
 env_logger.workspace = true
 sum_tree = { workspace = true, features = ["test-util"] }
-warp_core = { workspace = true, features = ["test-util"] }
-warpui = { workspace = true, features = ["test-util"] }
+zap_ng_core = { workspace = true, features = ["test-util"] }
+zap_ng_ui = { workspace = true, features = ["test-util"] }
 criterion = { version = "0.5.1", features = ["html_reports"] }
 
 [[bench]]
 name = "buffer_bench"
+harness = false
+
+[[bench]]
+name = "text_layout_bench"
 harness = false

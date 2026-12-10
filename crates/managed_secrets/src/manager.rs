@@ -1,17 +1,23 @@
-use std::{collections::HashMap, future::Future, sync::Arc};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use warpui::{Entity, SingletonEntity};
+use std::collections::HashMap;
+use std::future::Future;
+use std::sync::Arc;
 
-use crate::{
-    ManagedSecret, ManagedSecretValue,
-    client::{
-        IdentityTokenOptions, ManagedSecretConfigs, ManagedSecretsClient, SecretOwner,
-        TaskIdentityToken,
-    },
-    envelope::UploadKey,
+use warpui_core::{Entity, SingletonEntity};
+
+use crate::client::{
+    IdentityTokenOptions, ManagedSecretConfigs, ManagedSecretsClient, SecretOwner,
+    TaskIdentityToken,
 };
+use crate::envelope::UploadKey;
+use crate::{ManagedSecret, ManagedSecretValue};
 
-/// Singleton model for working with Zap-managed secrets.
+/// Singleton model for working with Warp-managed secrets.
 pub struct ManagedSecretManager {
     client: Arc<dyn ManagedSecretsClient>,
     actor_provider: Arc<dyn ActorProvider>,
@@ -43,6 +49,8 @@ impl ManagedSecretManager {
         let client = self.client.clone();
         let actor_provider = self.actor_provider.clone();
         async move {
+            value.validate_field_sizes(&name)?;
+
             // We retrieve all upload keys on demand. These should potentially be fetched and stored
             // ahead of time instead.
             let configs = client.get_managed_secret_configs().await?;
@@ -97,6 +105,10 @@ impl ManagedSecretManager {
         let client = self.client.clone();
         let actor_provider = self.actor_provider.clone();
         async move {
+            if let Some(v) = &value {
+                v.validate_field_sizes(&name)?;
+            }
+
             let encrypted_value = if let Some(value) = value {
                 // We retrieve all upload keys on demand. These should potentially be fetched and stored
                 // ahead of time instead.
@@ -137,7 +149,7 @@ impl ManagedSecretManager {
         }
     }
 
-    /// Get Zap-managed secrets scoped to the currently-executing task.
+    /// Get Warp-managed secrets scoped to the currently-executing task.
     ///
     /// This will fail if not in an ambient agent.
     pub fn get_task_secrets(

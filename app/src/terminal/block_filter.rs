@@ -1,35 +1,40 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only extra bar height; renamed the Warp and Zap names to ZapNG.
+
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
-use regex_automata::hybrid::BuildError;
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::Fill;
+use warp_core::ui::theme::color::internal_colors;
 use warp_editor::editor::NavigationKey;
-use warpui::elements::{Align, Dash};
+use warp_terminal::model::BlockIndex;
+use warp_terminal::model::block_filter::{
+    BlockFilterQuery, ContextLines, DEFAULT_CONTEXT_LINES_VALUE,
+};
+use warpui::accessibility::{AccessibilityContent, WarpA11yRole};
+use warpui::elements::{
+    Align, Border, ChildAnchor, Clipped, ConstrainedBox, Container, CornerRadius,
+    CrossAxisAlignment, Dash, Dismiss, DropShadow, Empty, Flex, Hoverable, MouseStateHandle,
+    OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius, Rect, Shrinkable,
+    Stack, Text,
+};
+use warpui::presenter::ChildView;
 use warpui::ui_components::components::UiComponent;
-use warpui::FocusContext;
 use warpui::{
-    accessibility::{AccessibilityContent, WarpA11yRole},
-    elements::{
-        Border, ChildAnchor, Clipped, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
-        Dismiss, DropShadow, Empty, Flex, Hoverable, MouseStateHandle, OffsetPositioning,
-        ParentAnchor, ParentElement, ParentOffsetBounds, Radius, Rect, Shrinkable, Stack, Text,
-    },
-    presenter::ChildView,
-    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
+    AppContext, Element, Entity, FocusContext, SingletonEntity, TypedActionView, View, ViewContext,
+    ViewHandle,
 };
 
-use crate::terminal::model::terminal_model::BlockIndex;
-use crate::{
-    appearance::Appearance,
-    editor::{
-        EditOrigin, EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys,
-        SingleLineEditorOptions, TextOptions, ValidInputType,
-    },
-    send_telemetry_from_ctx,
-    server::telemetry::TelemetryEvent,
-    themes::theme::Fill,
-    ui_components::{blended_colors, icons::Icon},
+use crate::editor::{
+    EditOrigin, EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys,
+    SingleLineEditorOptions, TextOptions, ValidInputType,
 };
-
-use super::model::find::{FindConfig, RegexDFAs};
+use crate::server::telemetry::TelemetryEvent;
 
 const BLOCK_FILTER_BAR_WIDTH: f32 = 380.;
 const BLOCK_FILTER_BAR_PADDING: f32 = 4.;
@@ -44,12 +49,6 @@ const BLOCK_FILTER_ICON_CORNER_RADIUS: f32 = 4.;
 const MAXIMUM_CONTEXT_LINES: u16 = 99;
 /// The maximum buffer length that we allow in the context line editor.
 const MAXIMUM_CONTEXT_LINE_EDITOR_BUFFER_LENGTH: usize = 2;
-pub type ContextLines = u16;
-pub const DEFAULT_CONTEXT_LINES_VALUE: ContextLines = 0;
-const CONTEXT_LINE_EDITOR_TOOLTIP_LABEL: &str = "Show context lines around matches";
-const REGEX_TOOLTIP_LABEL: &str = "Regex toggle";
-const CASE_SENSITIVITY_TOOLTIP_LABEL: &str = "Case sensitive search";
-const INVERT_FILTER_TOOLTIP_LABEL: &str = "Invert filter";
 
 pub const BLOCK_FILTER_DOTTED_LINE_DASH: Dash = Dash {
     dash_length: 4.,
@@ -85,53 +84,9 @@ struct MouseStateHandles {
     invert_filter_mouse_state_handle: MouseStateHandle,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct BlockFilterQuery {
-    pub query: String,
-    /// The number of context lines to include above/below each matched line.
-    pub num_context_lines: ContextLines,
-    pub regex_enabled: bool,
-    pub case_sensitivity_enabled: bool,
-    pub invert_filter_enabled: bool,
-    /// Only active queries will be applied to a block. Inactive queries will not
-    /// be applied, but are used to store the previous filter state on a block.
-    pub is_active: bool,
-}
-
 pub enum OpenedFromClick {
     Yes,
     No,
-}
-
-impl BlockFilterQuery {
-    pub fn construct_dfas(&self) -> Result<RegexDFAs, Box<BuildError>> {
-        RegexDFAs::new_with_config(
-            self.query.as_str(),
-            FindConfig {
-                is_regex_enabled: self.regex_enabled,
-                is_case_sensitive: self.case_sensitivity_enabled,
-            },
-        )
-    }
-
-    /// Returns true if this block filter query will apply an active filter to
-    /// the block. If false, this query will set the block into a non-filtered
-    /// state.
-    pub fn is_active_and_nonempty(&self) -> bool {
-        !self.query.is_empty() && self.is_active
-    }
-
-    #[cfg(test)]
-    pub fn new_for_test(query: String) -> Self {
-        Self {
-            query,
-            num_context_lines: 0,
-            regex_enabled: false,
-            case_sensitivity_enabled: false,
-            invert_filter_enabled: false,
-            is_active: true,
-        }
-    }
 }
 
 pub enum BlockFilterEditorEvent {
@@ -534,7 +489,7 @@ impl View for BlockFilterEditor {
             self.mouse_state_handles.regex_mouse_state_handle.clone(),
             BlockFilterEditorAction::ToggleRegex,
             editor_height,
-            Some(REGEX_TOOLTIP_LABEL),
+            Some(&crate::t!("terminal-block-filter-regex-tooltip")),
         );
         let case_sensitive_icon = self.render_hoverable_icon(
             appearance,
@@ -545,7 +500,7 @@ impl View for BlockFilterEditor {
                 .clone(),
             BlockFilterEditorAction::ToggleCaseSensitivity,
             editor_height,
-            Some(CASE_SENSITIVITY_TOOLTIP_LABEL),
+            Some(&crate::t!("terminal-block-filter-case-sensitive-tooltip")),
         );
         let invert_filter_icon = self.render_hoverable_icon(
             appearance,
@@ -556,7 +511,7 @@ impl View for BlockFilterEditor {
                 .clone(),
             BlockFilterEditorAction::ToggleInvertFilter,
             editor_height,
-            Some(INVERT_FILTER_TOOLTIP_LABEL),
+            Some(&crate::t!("terminal-block-filter-invert-tooltip")),
         );
 
         let query_editor = Shrinkable::new(
@@ -639,7 +594,7 @@ impl View for BlockFilterEditor {
                 let context_line_icon = ConstrainedBox::new(
                     Icon::DistributeSpacingVertical
                         .to_warpui_icon(
-                            blended_colors::text_main(
+                            internal_colors::text_main(
                                 appearance.theme(),
                                 appearance.theme().background(),
                             )
@@ -656,7 +611,7 @@ impl View for BlockFilterEditor {
                 if state.is_hovered() {
                     let tool_tip = appearance
                         .ui_builder()
-                        .tool_tip(CONTEXT_LINE_EDITOR_TOOLTIP_LABEL.to_string())
+                        .tool_tip(crate::t!("terminal-block-filter-context-lines-tooltip"))
                         .build()
                         .finish();
                     stack.add_positioned_child(
@@ -746,8 +701,8 @@ impl View for BlockFilterEditor {
 
     fn accessibility_contents(&self, _: &AppContext) -> Option<AccessibilityContent> {
         Some(AccessibilityContent::new(
-            "Type searched phrase.",
-            "Press escape to quit",
+            crate::t!("terminal-block-filter-a11y-label"),
+            crate::t!("terminal-block-filter-a11y-help"),
             WarpA11yRole::TextareaRole,
         ))
     }

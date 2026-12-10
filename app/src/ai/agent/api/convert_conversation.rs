@@ -1,46 +1,52 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: passed an empty list of match notes in the converted file-edit tool result; renamed the Warp and Zap names to ZapNG.
+
 //! Conversions from MAA API types to application types, for loading and restoring conversations.
 //! Contains logic necessary for converting proto tasks to application exchanges and conversations.
 //! Whenever adding new MAA types, conversions here must be updated for restoration and loading to work.
 //! If some UI state is stored in the client, it needs to also be represented in the proto tasks somehow so it can be restored.
 //! Some conversions may be lossy if it's not important to recover that UI state.
 
-use crate::ai::agent::api::convert_from::{
-    convert_user_query_mode, ConversionParams, ConvertAPIMessageToClientOutputMessage,
-    MaybeAIAgentOutputMessage,
-};
-use crate::ai::agent::conversation::update_todo_list_from_todo_op;
-use crate::ai::agent::task::TaskId;
-use crate::ai::agent::todos::AIAgentTodoList;
-use crate::ai::agent::{
-    AIAgentActionResult, AIAgentActionResultType, AIAgentContext, AIAgentExchange,
-    AIAgentExchangeId, AIAgentInput, AIAgentOutput, AIAgentOutputMessage, AIAgentOutputStatus,
-    CallMCPToolResult, CancellationReason, CloneRepositoryURL, CreateDocumentsResult,
-    DocumentContext, EditDocumentsResult, FileContext, FileGlobResult, FileGlobV2Match,
-    FileGlobV2Result, FinishedAIAgentOutput, GrepFileMatch, GrepLineMatch, GrepResult,
-    ImageContext, InsertReviewCommentsResult, OutputModelInfo, PassiveCodeDiffEntry,
-    PassiveSuggestionResultType, PassiveSuggestionTrigger, ReadDocumentsResult, ReadFilesResult,
-    ReadMCPResourceResult, ReadShellCommandOutputResult, RequestCommandOutputResult,
-    RequestFileEditsResult, ServerOutputId, Shared, ShellCommandCompletedTrigger,
-    ShellCommandError, SuggestNewConversationResult, SuggestPromptResult,
-    TransferShellCommandControlToUserResult, UpdatedFileContext,
-    WriteToLongRunningShellCommandResult,
-};
-use crate::ai::block_context::BlockContext;
-use crate::ai::document::ai_document_model::{AIDocumentId, AIDocumentVersion};
-use crate::ai::llms::LLMId;
-use crate::ai_assistant::execution_context::{WarpAiExecutionContext, WarpAiOsContext};
-use crate::terminal::model::block::BlockId;
-use crate::terminal::model::terminal_model::BlockIndex;
-use ai::agent::action_result::{AskUserQuestionAnswerItem, AskUserQuestionResult, ReadSkillResult};
-use ai::skills::ParsedSkill;
-use chrono::{DateTime, Local, TimeZone};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+
+use ai::agent::action_result::{
+    AIAgentActionResultType, AskUserQuestionAnswerItem, AskUserQuestionResult, CallMCPToolResult,
+    CreateDocumentsResult, DocumentContext, EditDocumentsResult, FileContext, FileGlobResult,
+    FileGlobV2Match, FileGlobV2Result, GrepFileMatch, GrepLineMatch, GrepResult,
+    InsertReviewCommentsResult, ReadDocumentsResult, ReadFilesFailedFile, ReadFilesResult,
+    ReadMCPResourceResult, ReadShellCommandOutputResult, ReadSkillResult,
+    RequestCommandOutputResult, RequestFileEditsResult, ShellCommandError,
+    SuggestNewConversationResult, SuggestPromptResult, TransferShellCommandControlToUserResult,
+    UpdatedFileContext, WriteToLongRunningShellCommandResult,
+};
+use ai::document::{AIDocumentId, AIDocumentVersion};
+use ai::llm_id::LLMId;
+use ai::skills::{ParsedSkill, SkillPathOrigin};
+use ai_types::{TaskId, WarpAiExecutionContext, WarpAiOsContext};
+use chrono::{DateTime, Local, TimeZone};
 use warp_core::command::ExitCode;
 use warp_multi_agent_api as api;
 use warp_multi_agent_api::ask_user_question_result::answer_item::Answer as AskUserQuestionAnswer;
+use warp_terminal::model::{BlockId, BlockIndex};
 
-use crate::ai::agent::UserQueryMode;
+use crate::ai::agent::api::convert_from::{
+    ConversionParams, ConvertAPIMessageToClientOutputMessage, MaybeAIAgentOutputMessage,
+    convert_user_query_mode,
+};
+use crate::ai::agent::conversation::update_todo_list_from_todo_op;
+use crate::ai::agent::todos::AIAgentTodoList;
+use crate::ai::agent::{
+    AIAgentActionResult, AIAgentContext, AIAgentExchange, AIAgentExchangeId, AIAgentInput,
+    AIAgentOutput, AIAgentOutputMessage, AIAgentOutputStatus, CancellationReason,
+    CloneRepositoryURL, FinishedAIAgentOutput, ImageContext, OutputModelInfo, PassiveCodeDiffEntry,
+    PassiveSuggestionResultType, PassiveSuggestionTrigger, ServerOutputId, Shared,
+    ShellCommandCompletedTrigger, UserQueryMode,
+};
+use crate::ai::block_context::BlockContext;
 
 /// Converts InputContext from the API to the application type `Arc<[AIAgentContext]>`
 #[allow(clippy::single_range_in_vec_init)]
@@ -149,7 +155,8 @@ pub(crate) fn convert_input_context(context: Option<&api::InputContext>) -> Arc<
             };
 
             // Convert binary data to base64
-            use base64::{engine::general_purpose, Engine};
+            use base64::Engine;
+            use base64::engine::general_purpose;
             let data = general_purpose::STANDARD.encode(&image.data);
 
             result.push(AIAgentContext::Image(ImageContext {
@@ -334,19 +341,16 @@ impl ConvertToExchanges for &api::Task {
                             });
                             true
                         }
-                        api::message::system_query::Type::FetchReviewComments(fetch) => {
-                            current_inputs.push(AIAgentInput::FetchReviewComments {
-                                repo_path: fetch.repo_path.clone(),
-                                context: convert_input_context(query.context.as_ref()),
-                            });
-                            true
-                        }
                         // TriggerSuggestPrompt is not rendered as user input, so we don't want to include it as an input in the exchange.
                         // ResumeConversation is actually added to the task's messages as a plain UserQuery, so we don't expect to encounter it in the task's messages.
+                        // FetchReviewComments backed the removed /pr-comments slash command; the
+                        // proto variant is retained for back-compat but is no longer rendered.
                         api::message::system_query::Type::ResumeConversation(_)
+                        | api::message::system_query::Type::FetchReviewComments(_)
                         | api::message::system_query::Type::GeneratePassiveSuggestions(_)
                         // TODO: Implement this for real. ZB adding this to bump proto version for unrelated API changes.
-                        | api::message::system_query::Type::SummarizeConversation(_)=> false,
+                        | api::message::system_query::Type::SummarizeConversation(_)
+                        | api::message::system_query::Type::HandoffRehydration(_) => false,
                     }
                 }
                 api::message::Message::ToolCallResult(tool_call_result) => {
@@ -371,8 +375,11 @@ impl ConvertToExchanges for &api::Task {
                     false
                 }
                 api::message::Message::InvokeSkill(invoke_skill) => {
-                    if let Some(api_skill) = invoke_skill.skill.clone() {
-                        if let Ok(parsed_skill) = ParsedSkill::try_from(api_skill) {
+                    if let Some(api_skill) = invoke_skill.skill.clone()
+                        && let Ok(parsed_skill) = ParsedSkill::try_from_api_with_origin(
+                            api_skill,
+                            &SkillPathOrigin::RestoredDisplayOnly,
+                        ) {
                             let user_query = invoke_skill
                                 .user_query
                                 .clone()
@@ -390,7 +397,6 @@ impl ConvertToExchanges for &api::Task {
                             };
                             current_inputs.push(input);
                         };
-                    };
 
                     true
                 }
@@ -423,21 +429,23 @@ impl ConvertToExchanges for &api::Task {
                 | api::message::Message::DebugOutput(_)
                 | api::message::Message::ArtifactEvent(_)
                 | api::message::Message::MessagesReceivedFromAgents(_)
-                | api::message::Message::ModelUsed(_) => false,
+                | api::message::Message::ModelUsed(_)
+                | api::message::Message::OrchestrationConfigSnapshot(_)
+                | api::message::Message::RequestMetadata(_) => false,
             };
 
-            if !added_message_as_exchange_input {
-                if let Ok(MaybeAIAgentOutputMessage::Message(output_msg)) = (*api_message)
+            if !added_message_as_exchange_input
+                && let Ok(MaybeAIAgentOutputMessage::Message(output_msg)) = (*api_message)
                     .clone()
                     .to_client_output_message(ConversionParams {
                         current_todo_list: todo_lists.last(),
                         // TODO(alokedesai): Support persistence for the code review state.
                         active_code_review: None,
                         task_id: &TaskId::new(api_message.task_id.clone()),
+                        skill_path_origin: &SkillPathOrigin::Unavailable,
                     })
-                {
-                    current_outputs.push(output_msg);
-                }
+            {
+                current_outputs.push(output_msg);
             }
         }
 
@@ -491,6 +499,14 @@ pub(crate) fn convert_tool_call_result_to_input(
                         command: result.command.clone(),
                         output: finished.output.clone(),
                         exit_code: ExitCode::from(finished.exit_code),
+                        start_ts: finished
+                            .start_ts
+                            .as_ref()
+                            .map(|ts| proto_timestamp_to_local_datetime(ts.seconds, ts.nanos)),
+                        completed_ts: finished
+                            .finish_ts
+                            .as_ref()
+                            .map(|ts| proto_timestamp_to_local_datetime(ts.seconds, ts.nanos)),
                     }
                 }
                 Some(api::run_shell_command_result::Result::LongRunningCommandSnapshot(
@@ -501,7 +517,14 @@ pub(crate) fn convert_tool_call_result_to_input(
                     grid_contents: snapshot.output.clone(),
                     cursor: snapshot.cursor.clone(),
                     is_alt_screen_active: snapshot.is_alt_screen_active,
+                    activity: snapshot.activity.as_ref().map(Into::into),
                 },
+                Some(api::run_shell_command_result::Result::TerminalBusy(busy)) => {
+                    RequestCommandOutputResult::TerminalBusy {
+                        command: result.command.clone(),
+                        block_id: busy.running_command_id.clone().into(),
+                    }
+                }
                 Some(api::run_shell_command_result::Result::PermissionDenied(
                     api::PermissionDenied { .. },
                 ))
@@ -530,6 +553,7 @@ pub(crate) fn convert_tool_call_result_to_input(
                         cursor: snapshot.cursor.clone(),
                         is_alt_screen_active: snapshot.is_alt_screen_active,
                         is_preempted: snapshot.is_preempted,
+                        activity: snapshot.activity.as_ref().map(Into::into),
                     },
                     Some(api::write_to_long_running_shell_command_result::Result::CommandFinished(
                         finished,
@@ -537,6 +561,14 @@ pub(crate) fn convert_tool_call_result_to_input(
                         block_id: finished.command_id.clone().into(),
                         output: finished.output.clone(),
                         exit_code: ExitCode::from(finished.exit_code),
+                        start_ts: finished
+                            .start_ts
+                            .as_ref()
+                            .map(|ts| proto_timestamp_to_local_datetime(ts.seconds, ts.nanos)),
+                        completed_ts: finished
+                            .finish_ts
+                            .as_ref()
+                            .map(|ts| proto_timestamp_to_local_datetime(ts.seconds, ts.nanos)),
                     },
                     Some(api::write_to_long_running_shell_command_result::Result::Error(api::ShellCommandError{
                         r#type: Some(api::shell_command_error::Type::CommandNotFound(()))
@@ -561,8 +593,19 @@ pub(crate) fn convert_tool_call_result_to_input(
                         .iter()
                         .map(|file| FileContext::from(file.clone()))
                         .collect();
+                    let failed_files = success
+                        .failed_reads
+                        .iter()
+                        .map(|failed_file| ReadFilesFailedFile {
+                            path: failed_file.path.clone(),
+                            message: failed_file.message.clone(),
+                        })
+                        .collect();
 
-                    ReadFilesResult::Success { files }
+                    ReadFilesResult::Success {
+                        files,
+                        failed_files,
+                    }
                 }
                 Some(api::read_files_result::Result::TextFilesSuccess(success)) => {
                     let files = success
@@ -570,7 +613,18 @@ pub(crate) fn convert_tool_call_result_to_input(
                         .iter()
                         .map(|file| FileContext::from(file.clone()))
                         .collect();
-                    ReadFilesResult::Success { files }
+                    let failed_files = success
+                        .failed_reads
+                        .iter()
+                        .map(|failed_file| ReadFilesFailedFile {
+                            path: failed_file.path.clone(),
+                            message: failed_file.message.clone(),
+                        })
+                        .collect();
+                    ReadFilesResult::Success {
+                        files,
+                        failed_files,
+                    }
                 }
                 Some(api::read_files_result::Result::Error(error)) => {
                     ReadFilesResult::Error(error.message.clone())
@@ -793,10 +847,10 @@ pub(crate) fn convert_tool_call_result_to_input(
                         .map(|api_result| match &api_result.result {
                             Some(api::call_mcp_tool_result::success::result::Result::Text(
                                 text,
-                            )) => rmcp::model::Content::text(text.text.clone()),
+                            )) => rmcp::model::ContentBlock::text(text.text.clone()),
                             Some(api::call_mcp_tool_result::success::result::Result::Image(
                                 image,
-                            )) => rmcp::model::Content::image(
+                            )) => rmcp::model::ContentBlock::image(
                                 String::from_utf8_lossy(&image.data).to_string(),
                                 image.mime_type.clone(),
                             ),
@@ -804,7 +858,7 @@ pub(crate) fn convert_tool_call_result_to_input(
                                 resource,
                             )) => match &resource.content_type {
                                 Some(api::mcp_resource_content::ContentType::Text(text)) => {
-                                    rmcp::model::Content::resource(
+                                    rmcp::model::ContentBlock::resource(
                                         rmcp::model::ResourceContents::text(
                                             text.content.clone(),
                                             resource.uri.clone(),
@@ -812,7 +866,7 @@ pub(crate) fn convert_tool_call_result_to_input(
                                     )
                                 }
                                 Some(api::mcp_resource_content::ContentType::Binary(binary)) => {
-                                    rmcp::model::Content::resource(
+                                    rmcp::model::ContentBlock::resource(
                                         rmcp::model::ResourceContents::BlobResourceContents {
                                             uri: resource.uri.clone(),
                                             mime_type: Some(binary.mime_type.clone()),
@@ -821,14 +875,14 @@ pub(crate) fn convert_tool_call_result_to_input(
                                         },
                                     )
                                 }
-                                None => rmcp::model::Content::resource(
+                                None => rmcp::model::ContentBlock::resource(
                                     rmcp::model::ResourceContents::text(
                                         String::new(),
                                         resource.uri.clone(),
                                     ),
                                 ),
                             },
-                            None => rmcp::model::Content::text(String::new()),
+                            None => rmcp::model::ContentBlock::text(String::new()),
                         })
                         .collect();
 
@@ -1078,6 +1132,14 @@ pub(crate) fn convert_tool_call_result_to_input(
                         block_id: finished.command_id.clone().into(),
                         output: finished.output.clone(),
                         exit_code: ExitCode::from(finished.exit_code),
+                        start_ts: finished
+                            .start_ts
+                            .as_ref()
+                            .map(|ts| proto_timestamp_to_local_datetime(ts.seconds, ts.nanos)),
+                        completed_ts: finished
+                            .finish_ts
+                            .as_ref()
+                            .map(|ts| proto_timestamp_to_local_datetime(ts.seconds, ts.nanos)),
                     }
                 }
                 Some(
@@ -1091,6 +1153,7 @@ pub(crate) fn convert_tool_call_result_to_input(
                     cursor: snapshot.cursor.clone(),
                     is_alt_screen_active: snapshot.is_alt_screen_active,
                     is_preempted: snapshot.is_preempted,
+                    activity: snapshot.activity.as_ref().map(Into::into),
                 },
                 Some(api::read_shell_command_output_result::Result::Error(
                     api::ShellCommandError {
@@ -1121,6 +1184,7 @@ pub(crate) fn convert_tool_call_result_to_input(
                     cursor: snapshot.cursor.clone(),
                     is_alt_screen_active: snapshot.is_alt_screen_active,
                     is_preempted: snapshot.is_preempted,
+                    activity: snapshot.activity.as_ref().map(Into::into),
                 },
                 Some(
                     api::transfer_shell_command_control_to_user_result::Result::CommandFinished(finished),
@@ -1128,6 +1192,14 @@ pub(crate) fn convert_tool_call_result_to_input(
                     block_id: finished.command_id.clone().into(),
                     output: finished.output.clone(),
                     exit_code: ExitCode::from(finished.exit_code),
+                    start_ts: finished
+                        .start_ts
+                        .as_ref()
+                        .map(|ts| proto_timestamp_to_local_datetime(ts.seconds, ts.nanos)),
+                    completed_ts: finished
+                        .finish_ts
+                        .as_ref()
+                        .map(|ts| proto_timestamp_to_local_datetime(ts.seconds, ts.nanos)),
                 },
                 Some(api::transfer_shell_command_control_to_user_result::Result::Error(
                     api::ShellCommandError {
@@ -1189,15 +1261,19 @@ pub(crate) fn convert_tool_call_result_to_input(
             None
         }
         Some(ToolCallResultType::Cancel(_)) => {
-            // Cancel results indicate the tool call was explicitly cancelled
-            // Look up the original tool call to determine the correct result type
             create_cancelled_result_for_tool_call(task_id, &tool_call_id, tool_call_map, context)
         }
+        Some(ToolCallResultType::DeniedByHook(denied)) => Some(AIAgentInput::ActionResult {
+            result: AIAgentActionResult {
+                id: tool_call_id.into(),
+                task_id: task_id.clone(),
+                result: AIAgentActionResultType::DeniedByHook {
+                    reason: denied.reason.clone(),
+                },
+            },
+            context,
+        }),
         Some(ToolCallResultType::Subagent(_)) => None,
-        Some(ToolCallResultType::StartAgent(_)) | Some(ToolCallResultType::StartAgentV2(_)) => {
-            // 云端工具已物理切除
-            None
-        }
         Some(ToolCallResultType::AskUserQuestion(result)) => {
             let ask_result = match &result.result {
                 Some(warp_multi_agent_api::ask_user_question_result::Result::Success(success)) => {
@@ -1243,7 +1319,11 @@ pub(crate) fn convert_tool_call_result_to_input(
         }
         // Deprecated/unused result types.
         Some(ToolCallResultType::SuggestCreatePlan(..))
-        | Some(ToolCallResultType::SuggestPlan(..)) => None,
+        | Some(ToolCallResultType::SuggestPlan(..))
+        | Some(ToolCallResultType::RunAgentsResult(..))
+        | Some(ToolCallResultType::WaitForEvents(..))
+        | Some(ToolCallResultType::StartRecording(..))
+        | Some(ToolCallResultType::StopRecording(..)) => None,
         None => {
             create_cancelled_result_for_tool_call(task_id, &tool_call_id, tool_call_map, context)
         }
@@ -1329,11 +1409,14 @@ fn create_cancelled_result_for_tool_call(
         ToolType::FetchConversation(_) => return None,
         ToolType::Server(_) => return None,
         ToolType::Subagent(_) => return None,
-        ToolType::StartAgent(_) | ToolType::StartAgentV2(_) => return None,
         ToolType::AskUserQuestion(_) => {
             AIAgentActionResultType::AskUserQuestion(AskUserQuestionResult::Cancelled)
         }
         ToolType::SendMessageToAgent(_) => return None,
+        ToolType::RunAgents(_)
+        | ToolType::WaitForEvents(_)
+        | ToolType::StartRecording(_)
+        | ToolType::StopRecording(_) => return None,
         // These tools are deprecated.
         ToolType::SuggestCreatePlan(_) | ToolType::SuggestPlan(_) => return None,
     };
@@ -1373,15 +1456,18 @@ fn create_exchange_from_messages(
                 _ => None,
             })
         })
-        // Fall back to any timestamp from the messages in this exchange
+        // Fall back to the earliest message timestamp in this exchange
         .or_else(|| {
-            message_ids.iter().find_map(|message_id| {
-                message_map.get(message_id.as_str()).and_then(|message| {
-                    message.timestamp.as_ref().map(|timestamp| {
-                        proto_timestamp_to_local_datetime(timestamp.seconds, timestamp.nanos)
+            message_ids
+                .iter()
+                .filter_map(|message_id| {
+                    message_map.get(message_id.as_str()).and_then(|message| {
+                        message.timestamp.as_ref().map(|timestamp| {
+                            proto_timestamp_to_local_datetime(timestamp.seconds, timestamp.nanos)
+                        })
                     })
                 })
-            })
+                .min()
         })
         .unwrap_or_default();
 
@@ -1521,7 +1607,8 @@ where
                 | api::message::Message::UpdateTodos(_)
                 | api::message::Message::MessagesReceivedFromAgents(_)
                 | api::message::Message::EventsFromAgents(_)
-                | api::message::Message::PassiveSuggestionResult(_) => None,
+                | api::message::Message::PassiveSuggestionResult(_)
+                | api::message::Message::RequestMetadata(_) => None,
                 // Anything else is considered agent/stream activity we want to measure
                 api::message::Message::AgentOutput(_)
                 | api::message::Message::AgentReasoning(_)
@@ -1535,7 +1622,8 @@ where
                 | api::message::Message::DebugOutput(_)
                 | api::message::Message::ArtifactEvent(_)
                 | api::message::Message::InvokeSkill(_)
-                | api::message::Message::ModelUsed(_) => {
+                | api::message::Message::ModelUsed(_)
+                | api::message::Message::OrchestrationConfigSnapshot(_) => {
                     message.timestamp.as_ref().map(|timestamp| {
                         proto_timestamp_to_local_datetime(timestamp.seconds, timestamp.nanos)
                     })
@@ -1641,7 +1729,7 @@ fn convert_passive_suggestion_result_to_input(
         context,
     })
 }
-fn proto_timestamp_to_local_datetime(seconds: i64, nanos: i32) -> DateTime<Local> {
+pub(crate) fn proto_timestamp_to_local_datetime(seconds: i64, nanos: i32) -> DateTime<Local> {
     let nanos = if nanos < 0 { 0 } else { nanos as u32 };
 
     Local

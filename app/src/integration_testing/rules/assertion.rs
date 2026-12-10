@@ -1,17 +1,17 @@
-use warpui::{
-    async_assert, async_assert_eq,
-    integration::{AssertionCallback, AssertionWithDataCallback},
-    AppContext, SingletonEntity,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::{
-    ai::facts::{view::AIFactPage, AIFactObjectModel},
-    cloud_object::model::{
-        generic_string_model::GenericStringObjectId, persistence::ObjectStoreModel,
-    },
-    integration_testing::view_getters::workspace_view,
-    server::ids::SyncId,
-};
+use cloud_object_models::CloudAIFactModel;
+use cloud_objects::ids::{GenericStringObjectId, SyncId};
+use warpui::integration::{AssertionCallback, AssertionWithDataCallback};
+use warpui::{AppContext, SingletonEntity, async_assert, async_assert_eq};
+
+use crate::ai::facts::view::AIFactPage;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::integration_testing::view_getters::workspace_view;
 
 /// Assert that a specific AI fact exists with the given content
 pub fn assert_rule_exists(
@@ -22,12 +22,12 @@ pub fn assert_rule_exists(
     let expected_content = expected_content.into();
     Box::new(move |app, _window_id, data| {
         let sync_id: &SyncId = data.get(&expected_id_key).expect("No saved AI fact ID");
-        ObjectStoreModel::handle(app).read(app, |object_store_model, _| {
-            if let Some(ai_fact) = object_store_model
-                .get_object_of_type::<GenericStringObjectId, AIFactObjectModel>(sync_id)
+        CloudModel::handle(app).read(app, |cloud_model, _| {
+            if let Some(ai_fact) =
+                cloud_model.get_object_of_type::<GenericStringObjectId, CloudAIFactModel>(sync_id)
             {
                 let content = match &ai_fact.model().string_model {
-                    crate::ai::facts::AIFact::Memory(memory) => &memory.content,
+                    cloud_object_models::AIFact::Memory(memory) => &memory.content,
                 };
                 async_assert_eq!(content, &expected_content, "AI fact content should match")
             } else {
@@ -40,17 +40,17 @@ pub fn assert_rule_exists(
 /// Assert that the total number of AI facts matches the expected count
 pub fn assert_rule_count(expected_count: usize) -> AssertionCallback {
     Box::new(move |app, _| {
-        ObjectStoreModel::handle(app).read(app, |object_store_model, ctx| {
-            let count = rule_count(object_store_model, ctx);
+        CloudModel::handle(app).read(app, |cloud_model, ctx| {
+            let count = rule_count(cloud_model, ctx);
             async_assert_eq!(count, expected_count, "Rule count should match")
         })
     })
 }
 
 /// Helper function to count AI facts in the object store
-pub fn rule_count(object_store_model: &ObjectStoreModel, _ctx: &AppContext) -> usize {
-    object_store_model
-        .get_all_objects_of_type::<GenericStringObjectId, AIFactObjectModel>()
+pub fn rule_count(cloud_model: &CloudModel, _ctx: &AppContext) -> usize {
+    cloud_model
+        .get_all_objects_of_type::<GenericStringObjectId, CloudAIFactModel>()
         .count()
 }
 

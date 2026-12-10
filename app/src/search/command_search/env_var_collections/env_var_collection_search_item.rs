@@ -1,31 +1,32 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use cloud_object_models::CloudEnvVarCollection;
 use itertools::Itertools;
 use ordered_float::OrderedFloat;
-use warpui::{
-    elements::{
-        ConstrainedBox, Container, CrossAxisAlignment, Flex, Highlight, Icon, MainAxisAlignment,
-        MainAxisSize, ParentElement, Text,
-    },
-    fonts::{Properties, Weight},
-    ui_components::components::{UiComponent, UiComponentStyles},
-    AppContext, Element, SingletonEntity,
+use warp_core::ui::appearance::Appearance;
+use warp_search_core::item::SearchItem;
+use warp_search_core::result_renderer::ItemHighlightState;
+use warpui::elements::{
+    ConstrainedBox, Container, CrossAxisAlignment, Flex, Highlight, Icon, MainAxisAlignment,
+    MainAxisSize, ParentElement, Text,
 };
+use warpui::fonts::{Properties, Weight};
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element, SingletonEntity};
 
-use crate::{
-    appearance::Appearance,
-    env_vars::EnvVarCollectionObject,
-    search::{
-        command_search::searcher::CommandSearchItemAction,
-        env_var_collections::fuzzy_match::FuzzyMatchEnvVarCollectionResult, item::SearchItem,
-        result_renderer::ItemHighlightState,
-    },
-};
+use crate::search::command_search::searcher::CommandSearchItemAction;
+use crate::search::env_var_collections::fuzzy_match::FuzzyMatchEnvVarCollectionResult;
 
 const ENV_VAR_COLLECTION_ICON_PATH: &str = "bundled/svg/env-var-collection.svg";
 
 /// Struct designed to be the implementation of CommandSearchItem for EnvVarCollections.
 #[derive(Clone, Debug)]
 pub struct EnvVarCollectionSearchItem {
-    pub env_var_collection: EnvVarCollectionObject,
+    pub env_var_collection: CloudEnvVarCollection,
     pub fuzzy_matched_env_var_collection: FuzzyMatchEnvVarCollectionResult,
 }
 
@@ -39,7 +40,7 @@ impl EnvVarCollectionSearchItem {
                 env_var_collection
                     .title
                     .clone()
-                    .unwrap_or("Untitled".to_owned()),
+                    .unwrap_or_else(|| crate::t!("common-untitled")),
                 true,
             )
             .with_style(UiComponentStyles {
@@ -97,7 +98,7 @@ impl SearchItem for EnvVarCollectionSearchItem {
             env_var_collection
                 .title
                 .clone()
-                .unwrap_or("Untitled".to_owned()),
+                .unwrap_or_else(|| crate::t!("common-untitled")),
             appearance.ui_font_family(),
             appearance.monospace_font_size(),
         )
@@ -220,12 +221,12 @@ impl SearchItem for EnvVarCollectionSearchItem {
     fn accessibility_label(&self) -> String {
         let env_var_collection = self.env_var_collection.model().string_model.clone();
 
-        format!(
-            "Environment Variables: {}",
-            env_var_collection
+        crate::t!(
+            "search-a11y-env-var-collection",
+            name = env_var_collection
                 .title
                 .clone()
-                .unwrap_or("Untitled".to_owned())
+                .unwrap_or_else(|| crate::t!("common-untitled"))
         )
     }
 }

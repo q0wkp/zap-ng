@@ -1,14 +1,19 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::ops::Range;
 
 use ai::diff_validation::DiffType;
 use warp_editor::render::element::VerticalExpansionBehavior;
-use warpui::elements::new_scrollable::ScrollableAppearance;
 use warpui::elements::ScrollbarWidth;
+use warpui::elements::new_scrollable::ScrollableAppearance;
 use warpui::{AppContext, View, ViewContext, ViewHandle};
 
+use super::editor::NavBarBehavior;
 use super::editor::scroll::ScrollWheelBehavior;
 use super::editor::view::CodeEditorView;
-use super::editor::NavBarBehavior;
 use crate::editor::InteractionState;
 
 /// Whether a view is displayed in a full pane or embedded in another view, like the blocklist.
@@ -89,9 +94,9 @@ impl DisplayMode {
         !matches!(self, DisplayMode::InlineBanner { .. })
     }
 
-    pub fn title(&self) -> Option<&str> {
+    pub fn title(&self) -> Option<String> {
         match self {
-            DisplayMode::InlineBanner { .. } => Some("Suggested fixes based on your last command:"),
+            DisplayMode::InlineBanner { .. } => Some(crate::t!("code-diff-suggested-fixes-title")),
             _ => None,
         }
     }
@@ -152,11 +157,5 @@ where
             .update(ctx, |editor, ctx| editor.navigate_previous_diff_hunk(ctx));
     }
 
-    fn accept_and_save_diff(&self, _ctx: &mut ViewContext<Self>) {}
-
     fn reject_diff(&mut self, _ctx: &mut ViewContext<Self>) {}
-
-    fn restore_diff_base(&mut self, _ctx: &mut ViewContext<Self>) -> Result<(), String> {
-        Ok(())
-    }
 }

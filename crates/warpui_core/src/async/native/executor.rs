@@ -1,22 +1,23 @@
-use std::{
-    marker::PhantomData,
-    pin::Pin,
-    rc::Rc,
-    sync::{
-        atomic::{AtomicUsize, Ordering},
-        Arc,
-    },
-    task::{Context, Poll},
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::marker::PhantomData;
+use std::pin::Pin;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::task::{Context, Poll};
 
 use async_executor::LocalExecutor;
-use futures::{
-    future::{BoxFuture, LocalBoxFuture},
-    Future, FutureExt,
-};
+use futures::future::{BoxFuture, LocalBoxFuture};
+use futures::{Future, FutureExt};
 use futures_util::future::{AbortHandle, Abortable};
+use warp_errors::report_error;
 
-use crate::{platform, r#async::executor::Error};
+use crate::r#async::executor::Error;
+use crate::platform;
 
 pub type ForegroundTask = async_task::Task<()>;
 
@@ -199,7 +200,7 @@ impl Background {
         let inner = match &self.runtime {
             Some(runtime) => Some(runtime.spawn(future)),
             None => {
-                log::error!("tried to spawn a background task after the executor was shut down");
+                report_error!("tried to spawn a background task after the executor was shut down");
                 None
             }
         };

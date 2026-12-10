@@ -1,22 +1,29 @@
-use super::*;
-use crate::ai::agent::conversation::AIConversationId;
-use crate::ai::agent::task::TaskId;
-use crate::ai::agent::{AIAgentAction, AIAgentActionId, AIAgentActionResultType};
-use crate::ai::blocklist::{BlocklistAIHistoryModel, BlocklistAIPermissions};
-use crate::ai::execution_profiles::{
-    profiles::AIExecutionProfilesModel, AskUserQuestionPermission,
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use ai::agent::action::AskUserQuestionItem;
+use ai::agent::action_result::{
+    AIAgentActionResultType, AskUserQuestionAnswerItem, AskUserQuestionResult,
 };
+use ai_types::{AIAgentActionId, AIConversationId, TaskId};
+use cloud_object_models::AskUserQuestionPermission;
+use warpui::{App, EntityId, ModelHandle};
+
+use super::*;
+use crate::LaunchMode;
+use crate::ai::agent::AIAgentAction;
+use crate::ai::blocklist::{BlocklistAIHistoryModel, BlocklistAIPermissions};
+use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::mcp::templatable_manager::TemplatableMCPServerManager;
 use crate::auth::AuthStateProvider;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::cloud_object::update_manager::UpdateManager;
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::network::NetworkStatus;
+use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::test_util::settings::initialize_settings_for_tests;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use crate::LaunchMode;
-use ai::agent::action::AskUserQuestionItem;
-use ai::agent::action_result::{AskUserQuestionAnswerItem, AskUserQuestionResult};
-use warpui::{App, EntityId, ModelHandle};
 
 fn build_action(action_id: &str) -> AIAgentAction {
     AIAgentAction {
@@ -49,8 +56,11 @@ fn should_autoexecute_returns_false_when_autoapprove_is_enabled_and_profile_alwa
         });
 
         profiles.update(&mut app, |profiles, ctx| {
-            let profile_id = *profiles.active_profile(Some(terminal_view_id), ctx).id();
-            profiles.set_ask_user_question(profile_id, AskUserQuestionPermission::AlwaysAsk, ctx);
+            let profile_id = profiles
+                .active_profile(Some(terminal_view_id), ctx)
+                .id()
+                .clone();
+            profiles.set_ask_user_question(&profile_id, AskUserQuestionPermission::AlwaysAsk, ctx);
         });
 
         let result = executor.update(&mut app, |executor, ctx| {
@@ -77,7 +87,7 @@ fn initialize_ask_user_question_test(
     app.add_singleton_model(|_| AuthStateProvider::new_for_test());
     app.add_singleton_model(|_| NetworkStatus::new());
     app.add_singleton_model(UpdateManager::mock);
-    app.add_singleton_model(ObjectStoreModel::mock);
+    app.add_singleton_model(CloudModel::mock);
     app.add_singleton_model(|_| TemplatableMCPServerManager::default());
     app.add_singleton_model(UserWorkspaces::default_mock);
     let profiles = app.add_singleton_model(|ctx| {
@@ -89,7 +99,7 @@ fn initialize_ask_user_question_test(
     profiles.update(app, |profiles, ctx| {
         if let Some(profile_id) = profiles.create_profile(ctx) {
             profiles.set_ask_user_question(
-                profile_id,
+                &profile_id,
                 AskUserQuestionPermission::AskExceptInAutoApprove,
                 ctx,
             );
@@ -118,7 +128,7 @@ fn should_autoexecute_returns_false_when_questions_are_allowed() {
     });
 }
 
-// openWarp: auto-approve(ctrl+shift+i)只对 shell/编辑工具自动通过,
+// ZapNG: auto-approve(ctrl+shift+i)只对 shell/编辑工具自动通过,
 // ask_user_question 即使在 autoapprove 模式下也必须弹给用户。
 #[test]
 fn should_autoexecute_returns_false_when_autoapprove_is_enabled_with_default_profile() {
@@ -263,7 +273,7 @@ fn should_autoexecute_uses_active_terminal_profile_permission() {
             let profile_id = profiles
                 .create_profile(ctx)
                 .expect("test profile should be created");
-            profiles.set_ask_user_question(profile_id, AskUserQuestionPermission::Never, ctx);
+            profiles.set_ask_user_question(&profile_id, AskUserQuestionPermission::Never, ctx);
             profiles.set_active_profile(terminal_view_id, profile_id, ctx);
         });
 

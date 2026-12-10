@@ -1,7 +1,12 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the WSL and MSYS2 command executors and the Windows run-in-same-shell option; renamed the Warp and Zap names to ZapNG.
+
 mod in_band_command_executor;
 #[cfg(feature = "local_tty")]
 mod local_command_executor;
-mod tmux_executor;
 use std::collections::HashMap;
 mod noop_command_executor;
 #[cfg(feature = "local_tty")]
@@ -10,30 +15,32 @@ mod remote_command_executor;
 pub(crate) mod remote_server_executor;
 mod shared;
 
-use std::{any::Any, fmt::Debug, sync::Arc};
+use std::any::Any;
+use std::fmt::Debug;
+use std::sync::Arc;
 
 use anyhow::Result;
 use async_channel::{Receiver, Sender};
 use async_trait::async_trait;
-use warp_completer::completer::CommandOutput;
-use warpui::ModelContext;
-
-use crate::terminal::{
-    event::ExecutedExecutorCommandEvent, model::session::Sessions, shell::Shell,
-};
-
-use super::SessionInfo;
-
 pub use in_band_command_executor::{
-    is_in_band_command, InBandCommand, InBandCommandCancelledEvent, InBandCommandExecutor,
-    InBandCommandOutputReceiver,
+    InBandCommand, InBandCommandCancelledEvent, InBandCommandExecutor, InBandCommandOutputReceiver,
+    is_in_band_command,
 };
 #[cfg(feature = "local_tty")]
 pub use local_command_executor::LocalCommandExecutor;
 pub use noop_command_executor::NoOpCommandExecutor;
 #[cfg(feature = "local_tty")]
 pub use remote_command_executor::RemoteCommandExecutor;
-pub use shared::{shell_escape_single_quotes, ExecutorCommandEvent};
+pub use shared::ExecutorCommandEvent;
+use warp_completer::completer::CommandOutput;
+use warp_terminal::event::ExecutedExecutorCommandEvent;
+use warp_terminal::shell::Shell;
+use warpui::ModelContext;
+
+use super::SessionInfo;
+#[cfg(feature = "local_tty")]
+use crate::report_error;
+use crate::terminal::model::session::Sessions;
 
 /// Trait to be implemented by structs that execute command in context that emulates or actually is
 /// identical to the active terminal session's context. `CommandExecutor` is commonly used to
@@ -118,25 +125,22 @@ fn new_command_executor_for_local_tty_session(
     session_info: &SessionInfo,
     executor_command_tx: &Sender<ExecutorCommandEvent>,
     in_band_command_output_rx: Receiver<ExecutedExecutorCommandEvent>,
-    parent_session_info: Option<&SessionInfo>,
+    _parent_session_info: Option<&SessionInfo>,
     ctx: &mut ModelContext<Sessions>,
 ) -> Arc<dyn CommandExecutor> {
+    use ::remote_server::manager::RemoteServerManager;
     use remote_server_executor::RemoteServerCommandExecutor;
     use settings::Setting as _;
-    use tmux_executor::TmuxCommandExecutor;
+    use warp_features::FeatureFlag;
+    use warp_terminal::shell::ShellLaunchData;
     use warpui::SingletonEntity as _;
 
-    use crate::{
-        features::FeatureFlag,
-        remote_server::manager::RemoteServerManager,
-        settings::DebugSettings,
-        terminal::model::session::{BootstrapSessionType, ShellLaunchData},
-    };
+    use super::IsSSHWrapperSession;
+    use crate::settings::DebugSettings;
+    use crate::terminal::model::session::BootstrapSessionType;
 
-    use super::IsLegacySSHSession;
-
-    // When the remote server feature flag is enabled and the session is a
-    // legacy SSH session, use the remote server executor *if* the manager
+    // When the remote server feature flag is enabled and the session is an
+    // SSH wrapper session, use the remote server executor *if* the manager
     // already has a live `Connected` client for this session.
     //
     // By construction this branch is only reached after
@@ -148,37 +152,20 @@ fn new_command_executor_for_local_tty_session(
     // fall through to the existing ControlMaster-based
     // `RemoteCommandExecutor` below. This preserves the fallback behavior
     // described in specs/APP-3797.
-    if FeatureFlag::SshRemoteServer.is_enabled() {
-        if let IsLegacySSHSession::Yes { .. } = &session_info.is_legacy_ssh_session {
-            let session_id = session_info.session_id;
-            let maybe_client = RemoteServerManager::handle(ctx)
-                .read(ctx, |mgr, _| mgr.client_for_session(session_id).cloned());
-            if let Some(client) = maybe_client {
-                log::info!("creating a remote server executor for session {session_id:?}");
-                return Arc::new(RemoteServerCommandExecutor::new(session_id, client));
-            }
-            log::info!(
-                "SshRemoteServer flag on but no connected client for session {session_id:?}; \
-                 falling back to ControlMaster executor"
-            );
-        }
-    }
-
-    if FeatureFlag::SSHTmuxWrapper.is_enabled()
-        && session_info.tmux_control_mode
-        // We don't allow nested tmux warpification, so if our parent session is already warified using
-        // tmux then we shouldn't.
-        && !parent_session_info.is_some_and(|s| s.tmux_control_mode)
+    if FeatureFlag::SshRemoteServer.is_enabled()
+        && let IsSSHWrapperSession::Yes { .. } = &session_info.is_ssh_wrapper_session
     {
-        log::info!("creating a tmux executor!");
-        let executor = Arc::new(TmuxCommandExecutor::new(executor_command_tx.clone()));
-        let executor_clone = executor.clone();
-        ctx.spawn_stream_local(
-            in_band_command_output_rx,
-            move |_, event, _| executor_clone.handle_executed_command_event(event),
-            |_, _| {}, /* on_done */
+        let session_id = session_info.session_id;
+        let maybe_client = RemoteServerManager::handle(ctx)
+            .read(ctx, |mgr, _| mgr.client_for_session(session_id).cloned());
+        if let Some(client) = maybe_client {
+            log::info!("creating a remote server executor for session {session_id:?}");
+            return Arc::new(RemoteServerCommandExecutor::new(session_id, client));
+        }
+        log::info!(
+            "SshRemoteServer flag on but no connected client for session {session_id:?}; \
+                 falling back to ControlMaster executor"
         );
-        return executor;
     }
 
     let debug_settings = DebugSettings::as_ref(ctx);
@@ -188,9 +175,9 @@ fn new_command_executor_for_local_tty_session(
     let should_force_disable_in_band_generators =
         debug_settings.force_disable_in_band_generators.value();
 
-    let is_legacy_ssh_session = matches!(
-        &session_info.is_legacy_ssh_session,
-        IsLegacySSHSession::Yes { .. }
+    let is_ssh_wrapper_session = matches!(
+        &session_info.is_ssh_wrapper_session,
+        IsSSHWrapperSession::Yes { .. }
     );
 
     let shell_needs_in_band_executor = session_info.shell.force_in_band_command_executor();
@@ -240,7 +227,7 @@ fn new_command_executor_for_local_tty_session(
                         false,
                         "Docker sandbox sessions should be routed through the in-band executor"
                     );
-                    log::error!(
+                    report_error!(
                         "Docker sandbox session reached the local-executor branch; \
                          falling back to a no-op command executor. \
                          `launch_data_needs_in_band_executor` routing may have drifted."
@@ -251,15 +238,19 @@ fn new_command_executor_for_local_tty_session(
             }
         }
         BootstrapSessionType::WarpifiedRemote
-            if is_legacy_ssh_session
+            if is_ssh_wrapper_session
                 && !FeatureFlag::InBandGeneratorsForSSH.is_enabled()
                 && !force_use_in_band_generators =>
         {
-            if let IsLegacySSHSession::Yes { socket_path } = &session_info.is_legacy_ssh_session {
-                log::info!("creating a legacy ssh executor!");
+            if let IsSSHWrapperSession::Yes { socket_path, .. } =
+                &session_info.is_ssh_wrapper_session
+            {
+                log::info!("creating a ControlMaster-based ssh executor!");
                 Arc::new(RemoteCommandExecutor::new(socket_path.clone()))
             } else {
-                unreachable!("Unreachable because of match! above. Unfortunately if let guards in rust are still experimental.")
+                unreachable!(
+                    "Unreachable because of match! above. Unfortunately if let guards in rust are still experimental."
+                )
             }
         }
         _ => {
@@ -270,7 +261,7 @@ fn new_command_executor_for_local_tty_session(
                 // This code path exists as a fail-safe for disabling in-band
                 // generators if some unforeseen severe issue surfaces during or
                 // shortly after subshells launch. The setting that triggers this
-                // codepath is only accessible via a user defaults command that a Zap
+                // codepath is only accessible via a user defaults command that a Warp
                 // engineer would have given to the user via some first-hand
                 // correspondence (e.g. GitHub issues).
                 log::info!("creating a no-op executor!");
@@ -303,11 +294,10 @@ fn new_command_executor_for_local_tty_session(
 
 #[cfg(test)]
 pub mod testing {
-    use crate::terminal::shell::ShellType;
-
     use anyhow::anyhow;
     use command::r#async::Command;
     use warp_completer::completer::CommandOutput;
+    use warp_terminal::shell::ShellType;
 
     use super::*;
 

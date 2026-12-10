@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::borrow::Cow;
 
 use async_trait::async_trait;
@@ -5,14 +11,12 @@ use itertools::Itertools as _;
 use natural_language_detection::natural_language_words_score;
 use warp_completer::ParsedTokensSnapshot;
 
-use crate::{
-    ClassificationResult, Context, InputClassifier, InputType,
-    parser::parse_query_into_tokens,
-    util::{
-        contains_cjk, is_installed_binary, is_likely_shell_command,
-        is_one_off_natural_language_word_or_prefix,
-    },
+use crate::parser::parse_query_into_tokens;
+use crate::util::{
+    contains_cjk, is_installed_binary, is_likely_shell_command,
+    is_one_off_natural_language_word_or_prefix,
 };
+use crate::{ClassificationResult, Context, InputClassifier, InputType};
 
 /// Minimum number of tokens users' input should have before kicking off input detection
 /// to switch from AI input to command input.

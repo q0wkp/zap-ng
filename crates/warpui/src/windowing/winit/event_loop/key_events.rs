@@ -1,17 +1,22 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
+
 use std::borrow::Cow;
 use std::collections::HashMap;
 
 use lazy_static::lazy_static;
-
 use winit::event::ElementState;
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 #[cfg(not(target_family = "wasm"))]
 use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
 
-use crate::platform::KEYS_TO_IGNORE;
-use crate::{event::KeyEventDetails, keymap::Keystroke};
-
 use super::WindowState;
+use crate::event::KeyEventDetails;
+use crate::keymap::Keystroke;
+use crate::platform::KEYS_TO_IGNORE;
 
 lazy_static! {
     /// Mapping between a printable ASCII character and its corresponding control code had `ctrl`

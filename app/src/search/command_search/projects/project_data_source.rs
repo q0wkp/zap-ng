@@ -1,12 +1,17 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use fuzzy_match::match_indices_case_insensitive;
 use itertools::Itertools;
+use warp_search_core::data_source::{Query, QueryResult};
+use warp_search_core::mixer::{DataSourceRunErrorWrapper, SyncDataSource};
 use warpui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity};
 
 use super::ProjectSearchItem;
 use crate::projects::ProjectManagementModel;
 use crate::search::command_palette::mixer::CommandPaletteItemAction;
-use crate::search::data_source::{Query, QueryResult};
-use crate::search::mixer::{DataSourceRunErrorWrapper, SyncDataSource};
 
 /// Manages querying projects for Command Search (existing, user-added projects only).
 pub struct ProjectDataSource {
@@ -21,7 +26,11 @@ impl ProjectDataSource {
         }
     }
 
-    pub fn top_n(&self, limit: usize, app: &AppContext) -> impl Iterator<Item = ProjectSearchItem> {
+    pub fn top_n(
+        &self,
+        limit: usize,
+        app: &AppContext,
+    ) -> impl Iterator<Item = ProjectSearchItem> + use<> {
         // Create search items and sort them using the Ord implementation
         self.project_model
             .as_ref(app)

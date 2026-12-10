@@ -1,6 +1,13 @@
-use std::{cmp::Ordering, sync::Arc};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: fixed the cursor seek so the last leaf item is counted once when seeking past it.
+
+use std::cmp::Ordering;
+use std::sync::Arc;
 
 use arrayvec::ArrayVec;
+use warp_errors::report_error;
 
 use super::*;
 
@@ -171,7 +178,7 @@ where
                     }
                 }
                 _ => {
-                    log::error!("item_summary: The last item in the cursor stack is not a leaf");
+                    report_error!("item_summary: The last item in the cursor stack is not a leaf");
                     None
                 }
             }
@@ -192,7 +199,7 @@ where
                 match *entry.tree.0 {
                     Node::Leaf { ref items, .. } => Some(&items[entry.index - 1]),
                     _ => {
-                        log::error!("The last item in the cursor stack is not a leaf");
+                        report_error!("The last item in the cursor stack is not a leaf");
                         None
                     }
                 }
@@ -212,7 +219,7 @@ where
                         ref child_trees, ..
                     } => return Some(child_trees[entry.index - 1].rightmost_leaf()),
                     Node::Leaf { .. } => {
-                        log::error!("A leaf is not the last item in the cursor stack");
+                        report_error!("A leaf is not the last item in the cursor stack");
                         return None;
                     }
                 };
@@ -678,14 +685,14 @@ where
                                 }
                             }
 
-                            if let SeekAggregate::Slice(slice) = aggregate {
-                                if !slice_items.is_empty() {
-                                    slice.push_tree(SumTree(Arc::new(Node::Leaf {
-                                        summary: slice_items_summary.unwrap(),
-                                        items: slice_items,
-                                        item_summaries: slice_item_summaries,
-                                    })));
-                                }
+                            if let SeekAggregate::Slice(slice) = aggregate
+                                && !slice_items.is_empty()
+                            {
+                                slice.push_tree(SumTree(Arc::new(Node::Leaf {
+                                    summary: slice_items_summary.unwrap(),
+                                    items: slice_items,
+                                    item_summaries: slice_item_summaries,
+                                })));
                             }
                         }
                     }
@@ -822,9 +829,9 @@ where
                             // Whether the target is beyond the current leaf node.
                             let target_beyond_node = comparison == Ordering::Greater
                                 || (comparison == Ordering::Equal && bias == SeekBias::Right);
-                            if (self.stack.is_empty() || !at_last_item) && target_beyond_node {
-                                self.seek_dimension.add_summary(item_summary);
-                                self.sum_dimension.add_summary(item_summary);
+                            // Every item the seek moves past belongs to the aggregate,
+                            // including the last item of the leaf.
+                            if target_beyond_node {
                                 match aggregate {
                                     SeekAggregate::None => {}
                                     SeekAggregate::Slice(_) => {
@@ -836,14 +843,17 @@ where
                                         summary.add_summary(item_summary);
                                     }
                                 }
+                            }
+                            if (self.stack.is_empty() || !at_last_item) && target_beyond_node {
+                                self.seek_dimension.add_summary(item_summary);
+                                self.sum_dimension.add_summary(item_summary);
                             } else {
                                 // If we are at the last item and the target is actually
-                                // beyond the current leaf, add the item_summary to seek
-                                // and sum dimension because the item is past the last leaf item.
-                                // Mark item_after_current_subtree to true.
+                                // beyond the current leaf, mark item_after_current_subtree
+                                // to true and leave the cursor on the item: the call to
+                                // `next` below moves past it, and is what adds its summary
+                                // to the seek and sum dimensions.
                                 if target_beyond_node {
-                                    self.seek_dimension.add_summary(item_summary);
-                                    self.sum_dimension.add_summary(item_summary);
                                     is_item_after_current_subtree = true;
                                 }
                                 self.stack.push(StackEntry {
@@ -856,14 +866,14 @@ where
                             }
                         }
 
-                        if let SeekAggregate::Slice(slice) = aggregate {
-                            if !slice_items.is_empty() {
-                                slice.push_tree(SumTree(Arc::new(Node::Leaf {
-                                    summary: slice_items_summary.unwrap(),
-                                    items: slice_items,
-                                    item_summaries: slice_item_summaries,
-                                })));
-                            }
+                        if let SeekAggregate::Slice(slice) = aggregate
+                            && !slice_items.is_empty()
+                        {
+                            slice.push_tree(SumTree(Arc::new(Node::Leaf {
+                                summary: slice_items_summary.unwrap(),
+                                items: slice_items,
+                                item_summaries: slice_item_summaries,
+                            })));
                         }
                     }
                 };

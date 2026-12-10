@@ -1,34 +1,41 @@
-use crate::ai::agent::conversation::AIConversationId;
-use crate::ai::ambient_agents::{
-    conversation_output_status_from_conversation, AmbientAgentTaskId, AmbientConversationStatus,
-};
-use crate::ai::artifacts::{Artifact, ArtifactButtonsRow, ArtifactButtonsRowEvent};
-use crate::ai::blocklist::{format_credits, BlocklistAIHistoryModel};
-use crate::appearance::Appearance;
-use crate::settings::ai::{AISettings, AISettingsChangedEvent};
-use crate::ui_components::blended_colors;
-use crate::util::time_format::human_readable_precise_duration;
-use crate::view_components::action_button::{ActionButton, PrimaryTheme};
-use crate::workspace::WorkspaceAction;
-use crate::workspaces::user_workspaces::UserWorkspaces;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::path::Path;
+
+use ai_types::{AIConversationId, AmbientAgentTaskId};
 #[cfg(not(target_family = "wasm"))]
 use warp_cli::agent::Harness;
 use warp_core::paths::home_relative_path;
-
-#[cfg(not(target_family = "wasm"))]
-use crate::ai::ambient_agents::AmbientAgentTask;
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::color::internal_colors;
 use warp_core::ui::theme::{AnsiColorIdentifier, Fill};
 use warpui::elements::{
-    Border, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty, Flex,
-    MainAxisSize, Padding, ParentElement, Radius, Shrinkable, Text,
+    Border, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty,
+    Expanded, Flex, MainAxisSize, Padding, ParentElement, Radius, Shrinkable, Text,
 };
 use warpui::fonts::{Properties, Weight};
 use warpui::{
     AppContext, Element, Entity, EntityId, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
+
+#[cfg(not(target_family = "wasm"))]
+use crate::ai::ambient_agents::AmbientAgentTask;
+use crate::ai::ambient_agents::{
+    AmbientConversationStatus, conversation_output_status_from_conversation,
+};
+use crate::ai::artifacts::{Artifact, ArtifactButtonsRow, ArtifactButtonsRowEvent};
+use crate::ai::blocklist::{BlocklistAIHistoryModel, format_credits};
+use crate::settings::ai::{AISettings, AISettingsChangedEvent};
+use crate::util::time_format::human_readable_precise_duration;
+use crate::view_components::action_button::{ActionButton, PrimaryTheme};
+use crate::workspace::WorkspaceAction;
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 /// Metadata collected for display in the tombstone.
 #[derive(Default)]
@@ -65,10 +72,10 @@ impl TombstoneDisplayData {
         let conversation_is_transcript = !has_task_id
             && history_model
                 .as_ref(ctx)
-                .is_terminal_view_conversation_transcript_viewer(terminal_view_id);
+                .is_terminal_surface_conversation_transcript_viewer(terminal_view_id);
         let conversation = history_model
             .as_ref(ctx)
-            .all_live_conversations_for_terminal_view(terminal_view_id)
+            .all_live_conversations_for_terminal_surface(terminal_view_id)
             .find(|c| c.id() == conversation_id);
 
         let Some(conversation) = conversation else {
@@ -181,7 +188,7 @@ impl ConversationEndedTombstoneView {
     ) -> Self {
         let conversation_id = BlocklistAIHistoryModel::handle(ctx)
             .as_ref(ctx)
-            .all_live_conversations_for_terminal_view(terminal_view_id)
+            .all_live_conversations_for_terminal_surface(terminal_view_id)
             .next()
             .map(|c| c.id());
 
@@ -240,7 +247,7 @@ impl ConversationEndedTombstoneView {
             &view.artifact_buttons_view,
             |_, _, event, ctx| match event {
                 ArtifactButtonsRowEvent::OpenPlan { document_uid } => {
-                    // openWarp 本地化:在 shared session tombstone 中同样走本地
+                    // ZapNG 本地化:在 shared session tombstone 中同样走本地
                     // AIDocument pane,不再依赖云 notebook_uid。
                     let document_version =
                         crate::ai::document::ai_document_model::AIDocumentModel::as_ref(ctx)
@@ -279,11 +286,11 @@ impl ConversationEndedTombstoneView {
 
         if is_transcript {
             return Text::new(
-                "You're viewing a snapshot",
+                crate::t!("terminal-tombstone-viewing-snapshot"),
                 appearance.overline_font_family(),
                 appearance.monospace_font_size(),
             )
-            .with_color(blended_colors::text_main(theme, theme.background()))
+            .with_color(internal_colors::text_main(theme, theme.background()))
             .with_style(Properties::default().weight(Weight::Bold))
             .finish();
         }
@@ -311,7 +318,7 @@ impl ConversationEndedTombstoneView {
             .display_data
             .title
             .clone()
-            .unwrap_or_else(|| "Agent task".to_string());
+            .unwrap_or_else(|| crate::t!("terminal-tombstone-agent-task"));
         Flex::row()
             .with_main_axis_size(MainAxisSize::Min)
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
@@ -324,7 +331,7 @@ impl ConversationEndedTombstoneView {
                         appearance.overline_font_family(),
                         appearance.monospace_font_size(),
                     )
-                    .with_color(blended_colors::text_main(theme, theme.background()))
+                    .with_color(internal_colors::text_main(theme, theme.background()))
                     .with_style(Properties::default().weight(Weight::Bold))
                     .soft_wrap(true)
                     .finish(),
@@ -338,12 +345,11 @@ impl ConversationEndedTombstoneView {
         let theme = appearance.theme();
         Container::new(
             Text::new(
-                "This shared conversation shows the state when you opened it. \
-                 If the agent is still running, refresh to see the latest progress.",
+                crate::t!("terminal-tombstone-snapshot-subtitle"),
                 appearance.overline_font_family(),
                 appearance.monospace_font_size(),
             )
-            .with_color(blended_colors::text_main(theme, theme.background()))
+            .with_color(internal_colors::text_main(theme, theme.background()))
             .soft_wrap(true)
             .finish(),
         )
@@ -357,25 +363,40 @@ impl ConversationEndedTombstoneView {
 
         if let Some(dir) = &self.display_data.working_directory {
             let display_dir = home_relative_path(Path::new(dir));
-            parts.push(format!("Directory: {display_dir}"));
+            parts.push(crate::t!(
+                "terminal-tombstone-directory",
+                value = display_dir.to_string()
+            ));
         }
 
         if let Some(source) = &self.display_data.source {
-            parts.push(format!("Source: {source}"));
+            parts.push(crate::t!(
+                "terminal-tombstone-source",
+                value = source.to_string()
+            ));
         }
 
         if let Some(skill) = &self.display_data.skill_name {
-            parts.push(format!("Skill: {skill}"));
+            parts.push(crate::t!(
+                "terminal-tombstone-skill",
+                value = skill.to_string()
+            ));
         }
 
         if let Some(run_time) = &self.display_data.run_time {
-            parts.push(format!("Run time: {run_time}"));
+            parts.push(crate::t!(
+                "terminal-tombstone-run-time",
+                value = run_time.to_string()
+            ));
         }
 
-        if !UserWorkspaces::as_ref(app).is_byo_api_key_enabled() {
-            if let Some(credits) = &self.display_data.credits {
-                parts.push(format!("Credits used: {credits}"));
-            }
+        if !UserWorkspaces::as_ref(app).is_byo_api_key_enabled()
+            && let Some(credits) = &self.display_data.credits
+        {
+            parts.push(crate::t!(
+                "terminal-tombstone-credits-used",
+                value = credits.to_string()
+            ));
         }
 
         if parts.is_empty() {
@@ -387,7 +408,7 @@ impl ConversationEndedTombstoneView {
             appearance.overline_font_family(),
             appearance.monospace_font_size(),
         )
-        .with_color(blended_colors::text_sub(theme, theme.background()))
+        .with_color(internal_colors::text_sub(theme, theme.background()))
         .soft_wrap(true)
         .finish()
     }
@@ -429,18 +450,16 @@ impl ConversationEndedTombstoneView {
         #[cfg(not(target_family = "wasm"))]
         {
             // Hide for non-Oz harnesses (e.g. Claude, Gemini): they can't be
-            // forked into a local Zap conversation. Unknown harness (None) is
+            // forked into a local Warp conversation. Unknown harness (None) is
             // treated as allowed so plain conversations and pre-load tasks still
             // show the button.
             let harness_allows_continue =
                 !matches!(self.display_data.harness, Some(h) if h != Harness::Oz);
-            if self.continue_locally_button.is_some()
+            if let Some(continue_locally_button) = &self.continue_locally_button
                 && AISettings::as_ref(app).is_any_ai_enabled(app)
                 && harness_allows_continue
             {
-                row.add_child(
-                    ChildView::new(self.continue_locally_button.as_ref().unwrap()).finish(),
-                );
+                row.add_child(ChildView::new(continue_locally_button).finish());
                 has_button = true;
             }
         }
@@ -513,7 +532,7 @@ impl View for ConversationEndedTombstoneView {
             .with_main_axis_size(MainAxisSize::Max)
             .with_cross_axis_alignment(CrossAxisAlignment::Start)
             .with_spacing(12.)
-            .with_child(Shrinkable::new(1., left_column.finish()).finish())
+            .with_child(Expanded::new(1., left_column.finish()).finish())
             .with_child(self.render_action_buttons(appearance, app))
             .finish();
 
@@ -566,13 +585,16 @@ impl TypedActionView for ConversationEndedTombstoneView {
                         if let Ok(url) = url::Url::parse(&url_string) {
                             ctx.dispatch_typed_action(&WorkspaceAction::OpenLinkOnDesktop(url));
                         } else {
-                            log::error!("Failed to parse conversation URL: {}", url_string);
+                            crate::report_error!(
+                                "Failed to parse conversation URL",
+                                extra: { "url" => %url_string }
+                            );
                         }
                     } else {
                         log::warn!("No server conversation token available for conversation");
                     }
                 } else {
-                    log::error!("Conversation not found in history model");
+                    crate::report_error!("Conversation not found in history model");
                 }
             }
         }

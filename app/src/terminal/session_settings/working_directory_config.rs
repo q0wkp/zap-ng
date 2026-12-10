@@ -1,11 +1,17 @@
-use std::{path::PathBuf, str::FromStr};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the ignore-custom-directory parameter from the new-session directory lookup; renamed the Warp and Zap names to ZapNG.
+
+use std::path::PathBuf;
+use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
-
 use settings::Setting;
 
 /// The source for a newly-created session.
-#[derive(Debug, Copy, Clone)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum NewSessionSource {
     /// The user split a pane to create a new session.
     SplitPane,

@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: made the remote server install verify the CLI tarball against a signed SHA-256, report failed installs correctly and use versioned release file names; renamed the Warp and Zap names to ZapNG.
+
 //! SSH-specific implementation of [`RemoteTransport`].
 //!
 //! [`SshTransport`] uses an existing SSH ControlMaster socket to check/install
@@ -8,18 +14,21 @@ use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use anyhow::{anyhow, Result};
-use warpui::r#async::{executor, FutureExt as _};
-
-use remote_server::auth::RemoteServerAuthContext;
-use remote_server::client::RemoteServerClient;
-use remote_server::manager::RemoteServerExitStatus;
-use remote_server::setup::{
-    parse_uname_output, remote_server_daemon_dir, PreinstallCheckResult, RemotePlatform,
+use ::remote_server::client::RemoteServerClient;
+use ::remote_server::manager::RemoteServerExitStatus;
+use ::remote_server::setup::{
+    PreinstallCheckResult, RemotePlatform, parse_uname_output, remote_server_daemon_dir,
 };
+use anyhow::{Result, anyhow};
+use remote_server::auth::RemoteServerAuthContext;
 use remote_server::ssh::ssh_args;
-use remote_server::transport::{Connection, RemoteTransport};
+use remote_server::transport::{Connection, ControlPath, Error, InstallOutcome, RemoteTransport};
+use warpui::r#async::{FutureExt as _, executor};
+
+#[path = "ssh_transport/installation.rs"]
+pub(crate) mod installation;
 
 /// SSH transport: connects via a ControlMaster socket.
 ///
@@ -27,82 +36,237 @@ use remote_server::transport::{Connection, RemoteTransport};
 /// process (`ssh -N -o ControlMaster=yes -o ControlPath=<path>`). All SSH
 /// commands (binary check, install, proxy launch) are multiplexed through
 /// this socket without re-authenticating.
+/// The server on the remote host that the transports of one SSH connection settled on.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum ChosenServer {
+    /// ZapNG's own server of this build's version.
+    #[default]
+    Own,
+    /// Warp's official server, at this path.
+    Official(String),
+    /// ZapNG's own server of another version, installed on the host earlier, at this path:
+    /// used when this build's could not be installed.
+    Installed(String),
+}
+
+/// The server the transports of one SSH connection settled on, shared between them.
+pub type ServerChoice = Arc<std::sync::Mutex<ChosenServer>>;
+
+/// A server binary a check found on the remote host.
+type FoundServer = Arc<std::sync::Mutex<Option<String>>>;
+
 #[derive(Clone)]
 pub struct SshTransport {
     socket_path: PathBuf,
     auth_context: Arc<RemoteServerAuthContext>,
+    /// Whether Warp owns the ControlMaster behind `socket_path`. `false`
+    /// when the SSH wrapper attached to a master the user already had
+    /// running, in which case Warp must not run `ssh -O exit` against it
+    /// on teardown.
+    warp_owns_control_master: bool,
+    /// The binary of Warp's official server found on the host while ZapNG's own was missing:
+    /// what [`Self::use_official_server`] settles on.
+    official_server_candidate: FoundServer,
+    /// The server this transport settled on, on the remote host. Shared by the clones of a
+    /// transport, so that a reconnect starts the same server.
+    server_choice: ServerChoice,
+    /// What the last check found of the original Zap's SSH extension on the host, and what
+    /// was decided about it. Shared by the clones of a transport.
+    legacy_zap_server: Arc<LegacyZapServer>,
+}
+
+/// The SSH extension of the original Zap on a host. ZapNG does not speak its protocol, and
+/// the two extensions are not kept on a host side by side: ZapNG's is installed over it only
+/// once the user agreed to its removal.
+#[derive(Default)]
+struct LegacyZapServer {
+    /// The last check found it on the host, ZapNG's own missing.
+    found: AtomicBool,
+    /// The user agreed to its removal: the next install removes it first.
+    remove_on_install: AtomicBool,
 }
 
 impl fmt::Debug for SshTransport {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("SshTransport")
             .field("socket_path", &self.socket_path)
+            .field("warp_owns_control_master", &self.warp_owns_control_master)
             .finish_non_exhaustive()
     }
 }
 
 impl SshTransport {
-    pub fn new(socket_path: PathBuf, auth_context: Arc<RemoteServerAuthContext>) -> Self {
+    pub fn new(
+        socket_path: PathBuf,
+        auth_context: Arc<RemoteServerAuthContext>,
+        warp_owns_control_master: bool,
+    ) -> Self {
         Self {
             socket_path,
             auth_context,
+            warp_owns_control_master,
+            official_server_candidate: Default::default(),
+            server_choice: Default::default(),
+            legacy_zap_server: Default::default(),
         }
+    }
+
+    /// Whether the last check found the SSH extension of the original Zap on the host,
+    /// ZapNG's own missing.
+    pub fn legacy_zap_server_found(&self) -> bool {
+        self.legacy_zap_server.found.load(Ordering::Relaxed)
+    }
+
+    /// Has the next install remove the original Zap's SSH extension from the host first.
+    /// Called once the user agreed to it.
+    pub fn remove_legacy_zap_server_on_install(&self) {
+        self.legacy_zap_server
+            .remove_on_install
+            .store(true, Ordering::Relaxed);
+    }
+
+    /// Whether the last check found Warp's official server on the host, ZapNG's own missing.
+    pub fn official_server_available(&self) -> bool {
+        self.official_server_candidate
+            .lock()
+            .is_ok_and(|candidate| candidate.is_some())
+    }
+
+    /// Settles on Warp's official server, as the last check found it. Returns whether there
+    /// was one to settle on.
+    pub fn use_official_server(&self) -> bool {
+        let candidate = self
+            .official_server_candidate
+            .lock()
+            .ok()
+            .and_then(|candidate| candidate.clone());
+        let Some(candidate) = candidate else {
+            return false;
+        };
+        if let Ok(mut choice) = self.server_choice.lock() {
+            *choice = ChosenServer::Official(candidate);
+        }
+        true
+    }
+
+    /// Shares which server was settled on with the other transports of the same SSH
+    /// connection, so that one made for a reconnect starts the same server.
+    pub fn sharing_server_choice(mut self, choice: ServerChoice) -> Self {
+        self.server_choice = choice;
+        self
+    }
+
+    fn chosen_server(&self) -> ChosenServer {
+        self.server_choice
+            .lock()
+            .map(|choice| choice.clone())
+            .unwrap_or_default()
     }
 
     pub fn socket_path(&self) -> &PathBuf {
         &self.socket_path
     }
 
+    pub fn warp_owns_control_master(&self) -> bool {
+        self.warp_owns_control_master
+    }
+
     pub fn remote_daemon_socket_path(&self) -> String {
         format!(
-            "{}/server.sock",
-            remote_server_daemon_dir(&self.auth_context.remote_server_identity_key())
+            "{}/{}",
+            remote_server_daemon_dir(&self.auth_context.remote_server_identity_key()),
+            ::remote_server::setup::daemon_socket_name(),
         )
     }
 
     pub fn remote_daemon_pid_path(&self) -> String {
         format!(
-            "{}/server.pid",
-            remote_server_daemon_dir(&self.auth_context.remote_server_identity_key())
+            "{}/{}",
+            remote_server_daemon_dir(&self.auth_context.remote_server_identity_key()),
+            ::remote_server::setup::daemon_pid_name(),
         )
     }
 
     fn remote_proxy_command(&self) -> String {
-        let binary = remote_server::setup::remote_server_binary();
+        // Warp's official server is started as ZapNG's own is: the two take the same command.
+        let binary = match self.chosen_server() {
+            ChosenServer::Own => ::remote_server::setup::remote_server_binary(),
+            ChosenServer::Official(binary) | ChosenServer::Installed(binary) => binary,
+        };
         let identity_key = self.auth_context.remote_server_identity_key();
         let quoted_identity_key = shell_words::quote(&identity_key);
         format!("{binary} remote-server-proxy --identity-key {quoted_identity_key}")
     }
 }
 
-#[derive(Debug)]
-enum InstallError {
-    ScriptFailed { exit_code: i32, stderr: String },
-    Other(anyhow::Error),
-}
-
-impl fmt::Display for InstallError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::ScriptFailed { exit_code, stderr } => {
-                write!(f, "install script failed (exit {exit_code}): {stderr}")
-            }
-            Self::Other(error) => write!(f, "{error:#}"),
-        }
+/// Runs `uname -sm` on the remote host via the ControlMaster socket and
+/// parses the output into a [`RemotePlatform`].
+/// The binary of Warp's official server on the remote host, if one is installed there and
+/// runs. Nothing on the host is changed.
+async fn find_official_server(socket_path: &Path) -> Option<String> {
+    let output = remote_server::ssh::run_ssh_command(
+        socket_path,
+        &remote_server::setup::official_server_find_command(),
+        ::remote_server::setup::CHECK_TIMEOUT,
+    )
+    .await
+    .ok()?;
+    if !output.status.success() {
+        return None;
     }
+    remote_server::setup::parse_official_server_path(&String::from_utf8_lossy(&output.stdout))
 }
 
-impl From<anyhow::Error> for InstallError {
-    fn from(error: anyhow::Error) -> Self {
-        Self::Other(error)
+/// The newest binary of ZapNG's own server on the remote host that runs, of whatever version,
+/// if one is installed there. Nothing on the host is changed.
+async fn find_installed_server(socket_path: &Path) -> Option<String> {
+    let output = remote_server::ssh::run_ssh_command(
+        socket_path,
+        &remote_server::setup::installed_server_find_command(),
+        ::remote_server::setup::CHECK_TIMEOUT,
+    )
+    .await
+    .ok()?;
+    if !output.status.success() {
+        return None;
     }
+    remote_server::setup::parse_installed_server_path(&String::from_utf8_lossy(&output.stdout))
 }
 
-async fn detect_remote_platform(socket_path: &Path) -> Result<RemotePlatform> {
+/// Whether the remote host has the SSH extension of the original Zap. A check that fails
+/// counts as not found. Nothing on the host is changed.
+async fn find_legacy_zap_server(socket_path: &Path) -> bool {
+    remote_server::ssh::run_ssh_command(
+        socket_path,
+        &remote_server::setup::legacy_zap_server_check_command(),
+        ::remote_server::setup::CHECK_TIMEOUT,
+    )
+    .await
+    .is_ok_and(|output| output.status.success())
+}
+
+/// Removes the SSH extension of the original Zap from the remote host.
+async fn uninstall_legacy_zap_server(socket_path: &Path) -> Result<(), Error> {
+    let output = remote_server::ssh::run_ssh_script(
+        socket_path,
+        &remote_server::setup::legacy_zap_server_uninstall_script(),
+        ::remote_server::setup::CHECK_TIMEOUT,
+    )
+    .await?;
+    if output.status.success() {
+        return Ok(());
+    }
+    Err(Error::ScriptFailed {
+        exit_code: output.status.code().unwrap_or(-1),
+        stderr: String::from_utf8_lossy(&output.stderr).trim().to_string(),
+    })
+}
+
+async fn detect_remote_platform(socket_path: &Path) -> Result<RemotePlatform, Error> {
     let output = remote_server::ssh::run_ssh_command(
         socket_path,
         "uname -sm",
-        remote_server::setup::CHECK_TIMEOUT,
+        ::remote_server::setup::CHECK_TIMEOUT,
     )
     .await?;
 
@@ -113,52 +277,13 @@ async fn detect_remote_platform(socket_path: &Path) -> Result<RemotePlatform> {
 
     let code = output.status.code().unwrap_or(-1);
     let stderr = String::from_utf8_lossy(&output.stderr);
-    Err(anyhow!("uname -sm exited with code {code}: {stderr}"))
-}
-
-async fn verify_installed_binary(socket_path: &Path) -> Result<()> {
-    let output = remote_server::ssh::run_ssh_command(
-        socket_path,
-        &remote_server::setup::binary_check_command(),
-        remote_server::setup::CHECK_TIMEOUT,
-    )
-    .await?;
-
-    if output.status.success() {
-        return Ok(());
-    }
-
-    let code = output.status.code().unwrap_or(-1);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    Err(anyhow!(
-        "installed binary check failed with code {code}: {stderr}"
-    ))
-}
-
-async fn run_install_script(
-    socket_path: &Path,
-    staging_tarball_path: Option<&str>,
-    expected_sha256: Option<&str>,
-    timeout: std::time::Duration,
-) -> core::result::Result<(), InstallError> {
-    let script = remote_server::setup::install_script(staging_tarball_path, expected_sha256);
-    match remote_server::ssh::run_ssh_script(socket_path, &script, timeout).await {
-        Ok(output) if output.status.success() => Ok(()),
-        Ok(output) => {
-            let exit_code = output.status.code().unwrap_or(-1);
-            let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-            Err(InstallError::ScriptFailed { exit_code, stderr })
-        }
-        Err(error) => Err(InstallError::Other(error)),
-    }
-}
-
-fn should_skip_scp_fallback(error: &InstallError) -> bool {
-    matches!(error, InstallError::ScriptFailed { exit_code: 2, .. })
+    Err(Error::Other(anyhow!(
+        "uname -sm exited with code {code}: {stderr}"
+    )))
 }
 
 // ===========================================================================
-// Zap fork:开发模式 remote-server 安装路径
+// ZapNG fork:开发模式 remote-server 安装路径
 //
 // 上游 / release 构建会让远端安装脚本从 GitHub releases 下载预编译的
 // remote-server 二进制。但在本地源码构建(`cargo run`)时,这会下载到
@@ -170,7 +295,7 @@ fn should_skip_scp_fallback(error: &InstallError) -> bool {
 //   1. 本地把 `warp` 二进制交叉编译到 x86_64 musl(profile/features 与
 //      `script/deploy_remote_server` 完全一致);
 //   2. 通过已有的 SSH ControlMaster socket,用 `scp_upload` 把产物上传到
-//      `remote_server::setup::remote_server_binary()` 解析出的远端路径;
+//      `::remote_server::setup::remote_server_binary()` 解析出的远端路径;
 //   3. 完全跳过 GitHub 下载安装脚本。
 //
 // 如果交叉编译前置条件缺失(没装 musl target、没有 musl 链接器),不会
@@ -310,11 +435,11 @@ async fn cross_compile_remote_server(backend: &DevBuildBackend) -> Result<PathBu
         remote_server::setup::DEV_REMOTE_PROFILE,
     );
     // 首次会编译整个 warp,耗时通常数分钟。stdout/stderr 直接 inherit 到运行
-    // Zap 的终端,这样开发者能看到 cargo 的实时编译进度(否则全程静默,
+    // ZapNG 的终端,这样开发者能看到 cargo 的实时编译进度(否则全程静默,
     // 容易误以为卡死)。
     log::info!(
         "dev remote-server: 正在交叉编译,首次通常需数分钟 —— cargo 进度会打印到\
-         运行 Zap 的终端"
+         运行 ZapNG 的终端"
     );
 
     let status = async {
@@ -372,7 +497,7 @@ async fn cross_compile_remote_server(backend: &DevBuildBackend) -> Result<PathBu
     if !status.success() {
         let code = status.code().unwrap_or(-1);
         return Err(anyhow!(
-            "cargo cross-compilation failed (exit {code}); see the cargo output in the terminal running Zap"
+            "cargo cross-compilation failed (exit {code}); see the cargo output in the terminal running ZapNG"
         ));
     }
 
@@ -422,12 +547,12 @@ async fn dev_install_local_binary(socket_path: &Path) -> Result<()> {
     let local_binary = cross_compile_remote_server(&backend).await?;
 
     // 上传到 `remote_server_binary()` 解析出的精确路径,先建好父目录。
-    let remote_binary = remote_server::setup::remote_server_binary();
-    let remote_dir = remote_server::setup::remote_server_dir();
+    let remote_binary = ::remote_server::setup::remote_server_binary();
+    let remote_dir = ::remote_server::setup::remote_server_dir();
     let mkdir_output = remote_server::ssh::run_ssh_command(
         socket_path,
         &format!("mkdir -p {remote_dir}"),
-        remote_server::setup::CHECK_TIMEOUT,
+        ::remote_server::setup::CHECK_TIMEOUT,
     )
     .await?;
     if !mkdir_output.status.success() {
@@ -438,7 +563,9 @@ async fn dev_install_local_binary(socket_path: &Path) -> Result<()> {
         ));
     }
 
-    log::info!("dev remote-server: 上传本地交叉编译产物到 {remote_binary}(scp -C 压缩,数百 MB 可能需数分钟)");
+    log::info!(
+        "dev remote-server: 上传本地交叉编译产物到 {remote_binary}(scp -C 压缩,数百 MB 可能需数分钟)"
+    );
     // dev 产物有数百 MB,用 DEV_UPLOAD_TIMEOUT(远超 SCP_INSTALL_TIMEOUT),
     // 避免大文件上传被 120s 超时打断后回退到下载陈旧 release。
     remote_server::ssh::scp_upload(
@@ -453,7 +580,7 @@ async fn dev_install_local_binary(socket_path: &Path) -> Result<()> {
     let chmod_output = remote_server::ssh::run_ssh_command(
         socket_path,
         &format!("chmod 755 {remote_binary}"),
-        remote_server::setup::CHECK_TIMEOUT,
+        ::remote_server::setup::CHECK_TIMEOUT,
     )
     .await?;
     if !chmod_output.status.success() {
@@ -463,205 +590,26 @@ async fn dev_install_local_binary(socket_path: &Path) -> Result<()> {
     }
 
     // 复用既有校验逻辑确认上传的二进制可运行。
-    verify_installed_binary(socket_path).await
-}
-
-/// Downloads a file of a release, the remote server's tarball or its SHA-256 file.
-async fn download_release_file(download_url: &str, path: &Path) -> Result<()> {
-    let output = async {
-        command::r#async::Command::new("curl")
-            .arg("-fSL")
-            .arg("--connect-timeout")
-            .arg("15")
-            .arg(download_url)
-            .arg("-o")
-            .arg(path.as_os_str())
-            .kill_on_drop(true)
-            .output()
-            .await
-    }
-    .with_timeout(remote_server::setup::SCP_INSTALL_TIMEOUT)
-    .await
-    .map_err(|_| {
-        anyhow!(
-            "local download of {download_url} timed out after {:?}",
-            remote_server::setup::SCP_INSTALL_TIMEOUT
-        )
-    })?
-    .map_err(|e| anyhow!("local curl failed to execute: {e}"))?;
-
-    if output.status.success() {
-        return Ok(());
-    }
-
-    let code = output.status.code().unwrap_or(-1);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    Err(anyhow!(
-        "local download of {download_url} failed with code {code}: {stderr}"
-    ))
-}
-
-/// The tag of Zap's newest release, which a build made without a release tag installs the remote
-/// server of: the tag in the URL that the releases' `latest` page redirects to.
-async fn latest_release_tag() -> Result<String> {
-    let output = async {
-        command::r#async::Command::new("curl")
-            .args(["-fsSLI", "--connect-timeout", "15", "-o", "/dev/null"])
-            .args(["-w", "%{url_effective}"])
-            .arg(remote_server::setup::LATEST_RELEASE_URL)
-            .kill_on_drop(true)
-            .output()
-            .await
-    }
-    .with_timeout(remote_server::setup::INSTALL_TIMEOUT)
-    .await
-    .map_err(|_| {
-        anyhow!(
-            "looking up the newest release timed out after {:?}",
-            remote_server::setup::INSTALL_TIMEOUT
-        )
-    })?
-    .map_err(|e| anyhow!("local curl failed to execute: {e}"))?;
-
-    if !output.status.success() {
-        let code = output.status.code().unwrap_or(-1);
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(anyhow!(
-            "looking up the newest release failed with code {code}: {stderr}"
-        ));
-    }
-
-    let url = String::from_utf8_lossy(&output.stdout);
-    remote_server::setup::release_tag_in_url(&url)
-        .map(str::to_owned)
-        .ok_or_else(|| {
-            anyhow!(
-                "{} did not redirect to a release, but to {url}",
-                remote_server::setup::LATEST_RELEASE_URL
-            )
-        })
-}
-
-/// The SHA-256 that the release publishes for the remote server's tarball at `download_url`,
-/// downloaded into `dir`. A build made from a release also downloads the release's signature of
-/// it and fails without a valid one. A build made from none installs the newest release, which
-/// may be older than the signing key it was built with, so it takes the SHA-256 as published.
-async fn release_sha256(download_url: &str, dir: &Path) -> Result<String> {
-    // A release made before checksums were published has none, and its tarball isn't installed
-    // unverified.
-    let checksum_url = remote_server::setup::checksum_url(download_url);
-    let checksum_path = dir.join("zap.tar.gz.sha256");
-    download_release_file(&checksum_url, &checksum_path)
-        .await
-        .map_err(|error| {
-            anyhow!("could not download the SHA-256 of the remote server: {error:#}")
-        })?;
-    let checksum_file = std::fs::read_to_string(&checksum_path)?;
-    if remote_server::setup::release_tag().is_none() {
-        return remote_server::setup::parse_checksum_file(&checksum_file)
-            .ok_or_else(|| anyhow!("the SHA-256 file of {download_url} holds no SHA-256"));
-    }
-
-    let signature_path = dir.join("zap.tar.gz.sha256.sig");
-    download_release_file(
-        &remote_server::setup::signature_url(&checksum_url),
-        &signature_path,
-    )
-    .await
-    .map_err(|error| {
-        anyhow!("could not download the signature of the remote server's SHA-256: {error:#}")
-    })?;
-    let signature_file = std::fs::read_to_string(&signature_path)?;
-    remote_server::setup::signed_sha256(&checksum_file, &signature_file, download_url)
-}
-
-/// The SHA-256 the tarball of this build's release must have on the host behind `socket_path`,
-/// for the install script there to check its download against.
-async fn signed_release_sha256(socket_path: &Path, tag: &str) -> Result<String> {
-    let platform = detect_remote_platform(socket_path).await?;
-    let download_url = remote_server::setup::download_tarball_url(tag, &platform);
-    let tempdir = tempfile::tempdir()?;
-    release_sha256(&download_url, tempdir.path()).await
-}
-
-async fn scp_install_fallback(socket_path: &Path) -> Result<()> {
-    let platform = detect_remote_platform(socket_path).await?;
-    let tag = match remote_server::setup::release_tag() {
-        Some(tag) => tag.to_owned(),
-        None => latest_release_tag().await?,
-    };
-    let download_url = remote_server::setup::download_tarball_url(&tag, &platform);
-    let remote_server_dir = remote_server::setup::remote_server_dir();
-    let mkdir_cmd = format!("mkdir -p {remote_server_dir}");
-    let mkdir_output = remote_server::ssh::run_ssh_command(
-        socket_path,
-        &mkdir_cmd,
-        remote_server::setup::CHECK_TIMEOUT,
-    )
-    .await?;
-
-    if !mkdir_output.status.success() {
-        let code = mkdir_output.status.code().unwrap_or(-1);
-        let stderr = String::from_utf8_lossy(&mkdir_output.stderr);
-        return Err(anyhow!(
-            "remote-server dir creation failed with code {code}: {stderr}"
-        ));
-    }
-
-    let tempdir = tempfile::tempdir()?;
-    // The SHA-256 first, so that a release without one isn't downloaded for nothing.
-    let sha256 = release_sha256(&download_url, tempdir.path()).await?;
-    let tarball_path = tempdir.path().join("zap.tar.gz");
-    download_release_file(&download_url, &tarball_path).await?;
-    // Uploaded, the tarball is extracted without another check: the remote host may have no
-    // program to compute a SHA-256 with.
-    remote_server::setup::verify_sha256(&tarball_path, &sha256, &download_url)?;
-
-    let remote_tarball_path = format!(
-        "{remote_server_dir}/{}",
-        remote_server::setup::SCP_UPLOAD_TARBALL_NAME
-    );
-    remote_server::ssh::scp_upload(
-        socket_path,
-        &tarball_path,
-        &remote_tarball_path,
-        remote_server::setup::SCP_INSTALL_TIMEOUT,
-    )
-    .await?;
-
-    run_install_script(
-        socket_path,
-        Some(&remote_tarball_path),
-        None,
-        remote_server::setup::SCP_INSTALL_TIMEOUT,
-    )
-    .await
-    .map_err(|error| anyhow!("staged install failed: {error}"))?;
-
-    verify_installed_binary(socket_path).await
+    Ok(installation::verify_installed_binary(socket_path).await?)
 }
 
 impl RemoteTransport for SshTransport {
     fn detect_platform(
         &self,
-    ) -> Pin<Box<dyn Future<Output = Result<RemotePlatform, String>> + Send>> {
+    ) -> Pin<Box<dyn Future<Output = Result<RemotePlatform, Error>> + Send>> {
         let socket_path = self.socket_path.clone();
-        Box::pin(async move {
-            detect_remote_platform(&socket_path)
-                .await
-                .map_err(|e| format!("{e:#}"))
-        })
+        Box::pin(async move { detect_remote_platform(&socket_path).await })
     }
 
     fn run_preinstall_check(
         &self,
-    ) -> Pin<Box<dyn Future<Output = Result<PreinstallCheckResult, String>> + Send>> {
+    ) -> Pin<Box<dyn Future<Output = Result<PreinstallCheckResult, Error>> + Send>> {
         let socket_path = self.socket_path.clone();
         Box::pin(async move {
             match remote_server::ssh::run_ssh_script(
                 &socket_path,
-                remote_server::setup::PREINSTALL_CHECK_SCRIPT,
-                remote_server::setup::CHECK_TIMEOUT,
+                ::remote_server::setup::PREINSTALL_CHECK_SCRIPT,
+                ::remote_server::setup::CHECK_TIMEOUT,
             )
             .await
             {
@@ -670,41 +618,69 @@ impl RemoteTransport for SshTransport {
                     Ok(PreinstallCheckResult::parse(&stdout))
                 }
                 Ok(output) => {
-                    let code = output.status.code().unwrap_or(-1);
-                    let stderr = String::from_utf8_lossy(&output.stderr);
-                    Err(format!(
-                        "Preinstall check exited with code {code}: {stderr}"
-                    ))
+                    let exit_code = output.status.code().unwrap_or(-1);
+                    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+                    Err(Error::ScriptFailed { exit_code, stderr })
                 }
-                Err(e) => Err(format!("{e:#}")),
+                Err(e) => Err(e.into()),
             }
         })
     }
 
-    fn check_binary(&self) -> Pin<Box<dyn Future<Output = Result<bool, String>> + Send>> {
+    fn check_binary(&self) -> Pin<Box<dyn Future<Output = Result<bool, Error>> + Send>> {
         let socket_path = self.socket_path.clone();
+        let server_choice = self.server_choice.clone();
+        let official_server_candidate = self.official_server_candidate.clone();
+        let legacy_zap_server = self.legacy_zap_server.clone();
         Box::pin(async move {
-            let bin_path = remote_server::setup::remote_server_binary();
-            log::info!("Checking for remote server binary at {bin_path}");
-            match remote_server::ssh::run_ssh_command(
+            let cmd = ::remote_server::setup::binary_check_command();
+            let output = remote_server::ssh::run_ssh_command(
                 &socket_path,
-                &remote_server::setup::binary_check_command(),
-                remote_server::setup::CHECK_TIMEOUT,
+                &cmd,
+                ::remote_server::setup::CHECK_TIMEOUT,
             )
-            .await
-            {
-                // `{binary} --version` 退出 0 表示存在且可运行。
-                // 126/127 表示缺失或不可执行;其他非 0 退出视为真实检查失败。
-                Ok(output) => match output.status.code() {
-                    Some(0) => Ok(true),
-                    Some(126) | Some(127) => Ok(false),
-                    Some(code) => {
-                        let stderr = String::from_utf8_lossy(&output.stderr);
-                        Err(format!("binary check exited with code {code}: {stderr}"))
+            .await?;
+            // `--version` exits 0 when the binary runs. The shell returns
+            // 126 or 127 when the binary cannot run or is missing.
+            match output.status.code() {
+                Some(0) => {
+                    // ZapNG's own server is there: it is the one used.
+                    if let Ok(mut choice) = server_choice.lock() {
+                        *choice = ChosenServer::Own;
                     }
-                    None => Err("binary check terminated by signal".into()),
-                },
-                Err(e) => Err(format!("{e:#}")),
+                    if let Ok(mut candidate) = official_server_candidate.lock() {
+                        *candidate = None;
+                    }
+                    legacy_zap_server.found.store(false, Ordering::Relaxed);
+                    Ok(true)
+                }
+                Some(126) | Some(127) => {
+                    // Whoever decides what to do about the missing server may settle on
+                    // Warp's official one, if the host has it.
+                    let found = find_official_server(&socket_path).await;
+                    if let Ok(mut candidate) = official_server_candidate.lock() {
+                        *candidate = found;
+                    }
+                    if let Ok(mut choice) = server_choice.lock() {
+                        *choice = ChosenServer::Own;
+                    }
+                    // The original Zap's extension, if the host has it, is asked about
+                    // before ZapNG's own is installed.
+                    legacy_zap_server.found.store(
+                        find_legacy_zap_server(&socket_path).await,
+                        Ordering::Relaxed,
+                    );
+                    Ok(false)
+                }
+                Some(code) => {
+                    let stderr = String::from_utf8_lossy(&output.stderr);
+                    Err(Error::Other(anyhow::anyhow!(
+                        "binary check exited with code {code}: {stderr}"
+                    )))
+                }
+                None => Err(Error::Other(anyhow::anyhow!(
+                    "binary check terminated by signal"
+                ))),
             }
         })
     }
@@ -712,7 +688,7 @@ impl RemoteTransport for SshTransport {
     fn check_has_old_binary(&self) -> Pin<Box<dyn Future<Output = anyhow::Result<bool>> + Send>> {
         let socket_path = self.socket_path.clone();
         Box::pin(async move {
-            // Treat what an earlier install left in `~/.zap/remote-server`
+            // Treat what an earlier install left in `~/.zap-ng/remote-server`
             // as evidence of a prior install, so that any mismatch with the
             // client's expected binary path is auto-updated rather than
             // surfaced as a first-time install prompt. The directory alone is
@@ -721,7 +697,7 @@ impl RemoteTransport for SshTransport {
             let output = remote_server::ssh::run_ssh_command(
                 &socket_path,
                 &cmd,
-                remote_server::setup::CHECK_TIMEOUT,
+                ::remote_server::setup::CHECK_TIMEOUT,
             )
             .await?;
             // The check exits 0 when a prior install is found, 1 when not.
@@ -742,66 +718,64 @@ impl RemoteTransport for SshTransport {
         })
     }
 
-    fn install_binary(&self) -> Pin<Box<dyn Future<Output = Result<(), String>> + Send>> {
+    fn install_binary(&self) -> Pin<Box<dyn Future<Output = InstallOutcome> + Send>> {
         let socket_path = self.socket_path.clone();
+        let server_choice = self.server_choice.clone();
+        let legacy_zap_server = self.legacy_zap_server.clone();
         Box::pin(async move {
-            log::info!(
-                "Installing remote server binary to {}",
-                remote_server::setup::remote_server_binary()
-            );
-
-            // Zap fork:DEBUG 源码构建(无 release tag)走开发模式,
-            // 交叉编译本地 `warp` 并上传,而不是下载陈旧的 GitHub release。
-            // 失败时(交叉编译前置条件缺失等)打印告警并回退到下载安装,
-            // 保证 dev 体验不被破坏。release 构建跳过整段逻辑,行为不变。
-            if remote_server::setup::is_dev_source_build() {
-                log::info!("dev remote-server: 检测到 DEBUG 源码构建,改用本地交叉编译安装");
-                match dev_install_local_binary(&socket_path).await {
-                    Ok(()) => return Ok(()),
-                    Err(error) => {
-                        log::warn!(
-                            "dev remote-server: 本地交叉编译安装不可用,回退到下载安装: {error:#}"
-                        );
-                        // 落空,继续走下方常规下载安装流程。
-                    }
+            // The user agreed to the removal of the original Zap's extension. Where it can't
+            // be removed, ZapNG's is not installed beside it.
+            if legacy_zap_server.remove_on_install.load(Ordering::Relaxed) {
+                if let Err(error) = uninstall_legacy_zap_server(&socket_path).await {
+                    log::warn!("The original Zap's SSH extension could not be removed: {error}");
+                    return InstallOutcome {
+                        source: None,
+                        result: Err(error),
+                    };
                 }
+                legacy_zap_server.found.store(false, Ordering::Relaxed);
+                legacy_zap_server
+                    .remove_on_install
+                    .store(false, Ordering::Relaxed);
             }
-
-            // The remote host can check a download against a SHA-256 but not a signature, so a
-            // build made from a release checks its release's signature here and hands over the
-            // SHA-256. Without a valid signature nothing is installed.
-            let expected_sha256 = match remote_server::setup::release_tag() {
-                Some(tag) => Some(
-                    signed_release_sha256(&socket_path, tag)
-                        .await
-                        .map_err(|error| format!("{error:#}"))?,
-                ),
-                None => None,
+            let mut outcome = installation::install_binary(&socket_path).await;
+            // This build's own server could not be installed (its version was never
+            // published, or the download failed): a ZapNG server installed on the host
+            // earlier serves the client, whatever its version, and otherwise Warp's official
+            // one serves what the two protocols share.
+            let chosen = if outcome.result.is_ok() {
+                ChosenServer::Own
+            } else if let Some(binary) = find_installed_server(&socket_path).await {
+                log::info!(
+                    "ZapNG's SSH extension of this version could not be installed; using the \
+                     one installed at {binary}"
+                );
+                outcome.result = Ok(());
+                ChosenServer::Installed(binary)
+            } else if let Some(binary) = find_official_server(&socket_path).await {
+                log::info!(
+                    "ZapNG's SSH extension could not be installed; using Warp's official one \
+                     at {binary}"
+                );
+                outcome.result = Ok(());
+                ChosenServer::Official(binary)
+            } else {
+                ChosenServer::Own
             };
-
-            match run_install_script(
-                &socket_path,
-                None,
-                expected_sha256.as_deref(),
-                remote_server::setup::INSTALL_TIMEOUT,
-            )
-            .await
-            {
-                Ok(()) => verify_installed_binary(&socket_path)
-                    .await
-                    .map_err(|error| format!("{error:#}")),
-                Err(error) if should_skip_scp_fallback(&error) => Err(error.to_string()),
-                Err(error) => {
-                    log::warn!("remote-server install failed, trying SCP fallback: {error}");
-                    match scp_install_fallback(&socket_path).await {
-                        Ok(()) => Ok(()),
-                        Err(fallback_error) => {
-                            Err(format!("{error}; SCP fallback failed: {fallback_error:#}"))
-                        }
-                    }
-                }
+            if let Ok(mut choice) = server_choice.lock() {
+                *choice = chosen;
             }
+            outcome
         })
+    }
+
+    fn server_flavor(&self) -> remote_server::setup::ServerFlavor {
+        match self.chosen_server() {
+            ChosenServer::Official(_) => remote_server::setup::ServerFlavor::Warpify,
+            ChosenServer::Own | ChosenServer::Installed(_) => {
+                remote_server::setup::ServerFlavor::Zapify
+            }
+        }
     }
 
     fn connect(
@@ -809,6 +783,7 @@ impl RemoteTransport for SshTransport {
         executor: Arc<executor::Background>,
     ) -> Pin<Box<dyn Future<Output = Result<Connection>> + Send>> {
         let socket_path = self.socket_path.clone();
+        let warp_owns_control_master = self.warp_owns_control_master;
         let remote_proxy_command = self.remote_proxy_command();
         Box::pin(async move {
             let mut args = ssh_args(&socket_path);
@@ -840,13 +815,23 @@ impl RemoteTransport for SshTransport {
                 .take()
                 .ok_or_else(|| anyhow::anyhow!("Failed to capture child stderr"))?;
 
-            let (client, event_rx) =
+            let (client, event_rx, failure_rx, host_response_rx) =
                 RemoteServerClient::from_child_streams(stdin, stdout, stderr, &executor);
             Ok(Connection {
                 client,
                 event_rx,
+                failure_rx,
+                host_response_rx,
                 child,
-                control_path: Some(socket_path),
+                // Tag the socket with master ownership. Teardown only runs
+                // `ssh -O exit` against Warp-managed masters; a user-owned
+                // (external) master must be left running when the Warp
+                // session exits.
+                control_path: if warp_owns_control_master {
+                    ControlPath::WarpManaged(socket_path)
+                } else {
+                    ControlPath::UserOwned(socket_path)
+                },
             })
         })
     }
@@ -855,13 +840,19 @@ impl RemoteTransport for SshTransport {
         &self,
     ) -> Pin<Box<dyn Future<Output = anyhow::Result<()>> + Send>> {
         let socket_path = self.socket_path.clone();
+        // Warp's official server is Warp's to install and remove, and a server of another
+        // version is kept for the builds that installed it.
+        let is_own_server = self.chosen_server() == ChosenServer::Own;
         Box::pin(async move {
-            let cmd = format!("rm -f {}", remote_server::setup::remote_server_binary());
+            if !is_own_server {
+                return Ok(());
+            }
+            let cmd = ::remote_server::setup::remote_server_removal_command();
             log::info!("Removing stale remote server binary: {cmd}");
             let output = remote_server::ssh::run_ssh_command(
                 &socket_path,
                 &cmd,
-                remote_server::setup::CHECK_TIMEOUT,
+                ::remote_server::setup::CHECK_TIMEOUT,
             )
             .await?;
             if output.status.success() {
@@ -888,26 +879,5 @@ impl RemoteTransport for SshTransport {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use warpui::r#async::BoxFuture;
-    fn static_auth_context() -> Arc<RemoteServerAuthContext> {
-        Arc::new(RemoteServerAuthContext::new(
-            || -> BoxFuture<'static, Option<String>> { Box::pin(async { None }) },
-            || "user id/with spaces".to_string(),
-        ))
-    }
-
-    #[test]
-    fn remote_proxy_command_quotes_identity_key() {
-        let transport = SshTransport::new(
-            PathBuf::from("/tmp/control-master.sock"),
-            static_auth_context(),
-        );
-
-        let command = transport.remote_proxy_command();
-
-        assert!(command.contains("remote-server-proxy --identity-key"));
-        assert!(command.contains("'user id/with spaces'"));
-    }
-}
+#[path = "ssh_transport_tests.rs"]
+mod tests;

@@ -1,19 +1,27 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use ai::gfm_table::{format_gfm_table, maybe_collect_gfm_table_lines};
+use itertools::Itertools;
+use lazy_static::lazy_static;
+use markdown_parser::{
+    FormattedImage, FormattedTextLine, parse_image_run_line, parse_markdown_with_gfm_tables,
+};
+use mermaid_to_svg::is_mermaid_diagram;
+use regex::Regex;
+use warp_features::FeatureFlag;
+use warp_util::path::LineAndColumnArg;
+
 use super::{
     AIAgentTextSection, AgentOutputImage, AgentOutputImageLayout, AgentOutputMermaidDiagram,
     AgentOutputTable, ProgrammingLanguage,
 };
 use crate::code::editor_management::CodeSource;
-use crate::features::FeatureFlag;
-use ai::gfm_table::{format_gfm_table, maybe_collect_gfm_table_lines};
-use itertools::Itertools;
-use lazy_static::lazy_static;
-use markdown_parser::{
-    parse_image_run_line, parse_markdown_with_gfm_tables, FormattedImage, FormattedTextLine,
-};
-use mermaid_to_svg::is_mermaid_diagram;
-use regex::Regex;
-use std::{collections::HashMap, path::PathBuf};
-use warp_util::path::LineAndColumnArg;
 
 lazy_static! {
     /// Markdown prefix for code blocks. Matches on triple backticks followed by a language.

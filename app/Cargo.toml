@@ -1,34 +1,39 @@
+# SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+# SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+# SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+# SPDX-License-Identifier: AGPL-3.0-only
+# Modified by Tianyu (Sky) Lu in 2026: added the plugin crate dependency and removed the Windows-only dependencies and targets; removed the launch modal's feature; renamed the Warp and Zap names to ZapNG.
+
 [package]
-authors = ["Zap Team"]
-default-run = "zap-oss"
+authors = ["ZapNG Team"]
+default-run = "zap-ng"
 description = "The local-first agentic terminal"
-edition = "2021"
+edition = "2024"
 autobins = false
-name = "warp"
+name = "zap-ng"
 version = "0.1.0"
 publish.workspace = true
-license.workspace = true
+license = "MIT AND Bitstream-Vera AND OFL-1.1 AND AGPL-3.0-only"
 
 [lib]
 name = "warp"
 path = "src/lib.rs"
 
-# Zap 只保留两个 bin:打包用的 zap-oss,以及构建期工具 generate_settings_schema。
-# 原 warp 多渠道发布的 dev/stable/preview/local bin 已删除。
-
 [[bin]]
-name = "zap-oss"
-path = "src/bin/zap_oss.rs"
+name = "zap-ng"
+path = "src/bin/zap_ng.rs"
 test = false
 
 [[bin]]
-name = "generate_settings_schema"
-path = "src/bin/generate_settings_schema.rs"
+name = "zap-ng-integration"
+path = "src/bin/integration.rs"
 test = false
+required-features = ["integration_tests"]
 
 [dependencies]
 addr = "0.15.6"
 ai.workspace = true
+ai_types.workspace = true
 alphanumeric-sort = "1.5.7"
 anyhow.workspace = true
 arrayvec.workspace = true
@@ -55,9 +60,11 @@ cfg-if.workspace = true
 channel_versions.workspace = true
 chrono.workspace = true
 clap.workspace = true
+cloud_object_client.workspace = true
+cloud_object_models.workspace = true
+cloud_objects.workspace = true
 command = { workspace = true }
 command-corrections.workspace = true
-command-signatures-v2 = { workspace = true, optional = true }
 computer_use.workspace = true
 crc.workspace = true
 content_inspector = "0.2.4"
@@ -88,7 +95,7 @@ genai.workspace = true
 getset.workspace = true
 handlebars.workspace = true
 hex.workspace = true
-# Zap BYOP webfetch:HTML→Markdown(Turndown 的 Rust 端口)。
+# ZapNG BYOP webfetch:HTML→Markdown(Turndown 的 Rust 端口)。
 htmd.workspace = true
 # BYOP system prompt 模板渲染。轻量(运行时引擎),Jinja2 子集。
 # 默认 features(builtins / serde / multi_template / macros / debug ...)够用。
@@ -115,9 +122,12 @@ libc.workspace = true
 line-ending.workspace = true
 log.workspace = true
 log-panics = { version = "2.1.0", features = ["with-backtrace"] }
-warp_logging.workspace = true
+regex_dfas.workspace = true
+zap_ng_features.workspace = true
+zap_ng_logging.workspace = true
 lz4_flex = "0.11"
 markdown_parser.workspace = true
+mcp.workspace = true
 memchr.workspace = true
 memo-map.workspace = true
 mermaid_to_svg.workspace = true
@@ -129,7 +139,6 @@ ordered-float.workspace = true
 os_info = { version = "3.7.0", default-features = false }
 palette = { version = "0.6.0", default-features = false, features = ["std"] }
 parking_lot = { version = "0.12.1", features = ["serde"] }
-paste = "1.0"
 pathfinder_color = "0.5.0"
 pathfinder_geometry.workspace = true
 persistence.workspace = true
@@ -141,7 +150,7 @@ prost-types.workspace = true
 rand.workspace = true
 rangemap.workspace = true
 rayon.workspace = true
-regex-automata = "0.4.6"
+regex-automata.workspace = true
 regex.workspace = true
 reqwest.workspace = true
 rust-embed.workspace = true
@@ -152,6 +161,7 @@ unic-langid.workspace = true
 sys-locale.workspace = true
 inventory = "0.3"
 schemars = { version = "1", features = ["uuid1"] }
+secret_redaction.workspace = true
 serde.workspace = true
 serde_bytes.workspace = true
 serde-bytes-repr.workspace = true
@@ -183,6 +193,7 @@ tikv-jemallocator = { version = "0.6", optional = true, features = [
     "override_allocator_on_supported_platforms",
 ] }
 toml = "0.8.13"
+toml_edit.workspace = true
 tracing.workspace = true
 ui_components.workspace = true
 unicase = "2.7.0"
@@ -193,7 +204,7 @@ url = { workspace = true, features = ["serde"] }
 urlocator.workspace = true
 uuid.workspace = true
 zeroize = "1.8"
-warp_cli.workspace = true
+zap_ng_cli.workspace = true
 validator = "0.19.0"
 variant_count = "1.1.0"
 vec1.workspace = true
@@ -201,19 +212,22 @@ version-compare.workspace = true
 vte.workspace = true
 walkdir.workspace = true
 warp-workflows.workspace = true
-warp_completer.workspace = true
-warp_core.workspace = true
-warp_editor.workspace = true
-warp_js = { workspace = true, optional = true }
-warp_ssh_manager.workspace = true
-zap_sftp = { path = "../crates/zap_sftp" }
-warp_util.workspace = true
-warpui = { workspace = true, features = ["schema_gen", "settings_value"] }
+zap_ng_assets.workspace = true
+zap_ng_completer.workspace = true
+zap_ng_core.workspace = true
+zap_ng_errors = { workspace = true, features = ["reqwest-errors"] }
+zap_ng_editor.workspace = true
+zap_ng_search_core.workspace = true
+zap_ng_ssh_manager.workspace = true
+zap_ng_sftp = { path = "../crates/zap_ng_sftp" }
+zap_ng_util.workspace = true
+zap_ng_ui = { workspace = true, features = ["schema_gen", "settings_value"] }
+zap_ng_ui_core.workspace = true
 voice_input = { workspace = true, optional = true }
-warpui_extras = { workspace = true, features = ["default", "user_preferences-toml"] }
+zap_ng_ui_extras = { workspace = true, features = ["default", "user_preferences-toml"] }
 syntax_tree.workspace = true
 languages.workspace = true
-warp_terminal.workspace = true
+zap_ng_terminal.workspace = true
 websocket.workspace = true
 wgpu = { workspace = true, optional = true }
 natural_language_detection.workspace = true
@@ -232,10 +246,14 @@ remote_server.workspace = true
 repo_metadata.workspace = true
 vim.workspace = true
 rmcp = { workspace = true, features = ["client"] }
-warp_isolation_platform.workspace = true
-warp_ripgrep.workspace = true
-warp_managed_secrets.workspace = true
-zap_sync = { path = "../crates/zap_sync" }
+zap_ng_isolation_platform.workspace = true
+zap_ng_ripgrep.workspace = true
+zap_ng_managed_secrets.workspace = true
+zap_ng_sync = { path = "../crates/zap_ng_sync" }
+zap_ng_drive_client = { path = "../crates/zap_ng_drive_client" }
+local_control.workspace = true
+hashbrown.workspace = true
+rustc-hash.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block.workspace = true
@@ -243,7 +261,22 @@ cocoa.workspace = true
 core-foundation.workspace = true
 mach2 = "0.5"
 objc.workspace = true
-objc2-foundation = { workspace = true, features = ["NSBundle"] }
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = [
+    "NSApplication",
+    "NSImage",
+    "NSResponder",
+    "NSRunningApplication",
+    "NSWorkspace",
+] }
+objc2-core-foundation.workspace = true
+objc2-foundation = { workspace = true, features = [
+    "NSBundle",
+    "NSLocale",
+    "NSPathUtilities",
+    "NSString",
+    "NSURL",
+] }
 permissions = "0.4.1"
 pprof = { workspace = true, optional = true, features = ["frame-pointer"] }
 security-framework-sys = "2.0.0"
@@ -253,9 +286,12 @@ winit = { workspace = true }
 wgpu.workspace = true
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
+zap_ng_errors = { workspace = true, features = ["tokio-errors", "websocket-errors"] }
+zap_ng_plugin = { path = "../crates/zap_ng_plugin" }
 app-installation-detection.workspace = true
 async-io.workspace = true
 axum.workspace = true
+cloud_object_persistence.workspace = true
 comfy-table = "7.1.4"
 inquire = "0.9.1"
 diesel = { workspace = true, features = ["sqlite", "chrono"] }
@@ -272,28 +308,19 @@ tokio.workspace = true
 tokio-util.workspace = true
 
 # AWS SDK (loading credentials for BYO LLM)
-aws-config = { version = "1.8.12", features = ["credentials-login"] }
+aws-config = { version = "1.8.16", features = ["credentials-login"] }
 aws-credential-types = "1"
-aws-sdk-sts = "1"
+aws-sdk-sts = { version = "1", default-features = false, features = ["default-https-client", "rt-tokio"] }
 aws-types = "1"
 
-rmcp = { workspace = true, features = [
-    "auth",
-    "transport-streamable-http-client-reqwest",
-    "transport-sse-client-reqwest",
-    "transport-child-process",
-] }
 notify-debouncer-full.workspace = true
-rquickjs = { workspace = true, optional = true }
 rustls.workspace = true
 syntect = "5.0"
 sysinfo.workspace = true
 warp-command-signatures = { workspace = true, features = ["embed-signatures"] }
 is_executable = "1.0.1"
-gethostname = "1.1.0"
 watcher.workspace = true
-warp_files.workspace = true
-tantivy = "0.26.0"
+zap_ng_files.workspace = true
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 console_error_panic_hook = { version = "0.1.6" }
@@ -317,12 +344,10 @@ serde-wasm-bindgen = "0.6.5"
 # For wasm, we don't use the feature "embed-signatures".
 warp-command-signatures = { workspace = true }
 web-sys.workspace = true
-warp_web_event_bus.workspace = true
+zap_ng_web_event_bus.workspace = true
 
 [target.'cfg(unix)'.dependencies]
-cvt = "0.1.1"
 signal-hook = "0.3.17"
-signal-hook-mio = { version = "0.2.4", features = ["support-v1_0"] }
 nix = { workspace = true, features = [
     "fs",
     "hostname",
@@ -343,25 +368,28 @@ x11rb.workspace = true
 zbus.workspace = true
 
 [dev-dependencies]
+cloud_objects = { workspace = true, features = ["test-util"] }
 ai = { workspace = true, features = ["test-util"] }
 async-process.workspace = true
 jsonschema = { workspace = true, default-features = false }
 async-executor = "1.5.1"
 command = { workspace = true, features = ["test-util"] }
 ctor = "0.1.18"
+cloud_object_client = { workspace = true, features = ["test-util"] }
 http_client = { workspace = true, features = ["test-util"] }
-mockall = "0.13.1"
+mockall.workspace = true
 mockito.workspace = true
 serial_test = "0.8.0"
 sum_tree = { workspace = true, features = ["test-util"] }
 virtual-fs.workspace = true
-warp_completer = { workspace = true, features = ["test-util"] }
-warp_core = { workspace = true, features = ["test-util"] }
-warp_editor = { workspace = true, features = ["test-util"] }
-warp_terminal = { workspace = true, features = ["test-util"] }
-warpui = { workspace = true, features = ["test-util"] }
-warpui_extras = { workspace = true, features = ["test-util"] }
-warp_files = { workspace = true, features = ["test-util"] }
+zap_ng_completer = { workspace = true, features = ["test-util"] }
+zap_ng_core = { workspace = true, features = ["test-util"] }
+zap_ng_editor = { workspace = true, features = ["test-util"] }
+zap_ng_terminal = { workspace = true, features = ["test-util"] }
+zap_ng_ui = { workspace = true, features = ["test-util"] }
+zap_ng_ui_core = { workspace = true, features = ["test-util"] }
+zap_ng_ui_extras = { workspace = true, features = ["test-util"] }
+zap_ng_files = { workspace = true, features = ["test-util"] }
 repo_metadata = { workspace = true, features = ["test-util"] }
 
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
@@ -375,10 +403,11 @@ prost-build.workspace = true
 sha2.workspace = true
 tempfile.workspace = true
 walkdir = "2.3.2"
-warp_util.workspace = true
+zap_ng_util.workspace = true
 
 # Note that we support channel-specific enables for these features
 [features]
+tui = ["zap_ng_terminal/tui", "zap_ng_ui_core/tui"]
 ai_resume_button = []
 autoupdate = []
 figma_detection = []
@@ -390,29 +419,22 @@ agent_mode_primary_xml = []
 agent_mode_pre_plan_xml = []
 agent_onboarding = []
 ask_user_question = []
+async_find = []
 changelog = []
 clear_autosuggestion_on_escape = []
-command_predictor = []
 context_line_review_comments = []
-completions_v2 = [
-    "plugin_host",
-    "warp_completer/v2",
-    "dep:command-signatures-v2",
-]
 crash_reporting = [
     "dep:minidumper",
     "dep:crash-handler",
-    "warp_logging/crash_reporting",
+    "zap_ng_logging/crash_reporting",
+    "zap_ng_errors/crash_reporting",
+    "zap_ng_terminal/crash_reporting",
     "ai/crash_reporting",
 ]
 default = [
     "agent_mode",
     "render_continuous_block_selections_with_single_border",
-    "settings_import",
     "shared_with_me",
-    "block_toolbelt_save_as_workflow",
-    "remove_alt_screen_padding",
-    "less_horizontal_terminal_padding",
     "external_agent_mode_context",
     "shell_selector",
     "minimalist_ui",
@@ -423,7 +445,7 @@ default = [
     "dynamic_workflow_enums",
     "rect_selection",
     "reload_stale_conversation_files",
-    "warp_packs",
+    "zap_ng_packs",
     "ai_rules",
     "suggested_rules",
     "default_waterfall_mode",
@@ -458,7 +480,6 @@ default = [
     "allow_opening_file_links_using_editor_env",
     "read_image_files",
     "selection_as_context",
-    "changed_lines_only_apply_diff_result",
     "undo_closed_panes",
     "revert_diff_hunk",
     "code_review_save_changes",
@@ -505,7 +526,6 @@ default = [
     "inline_slash_commands",
     "inline_history_menu",
     "inline_model_selector",
-    "open_warp_launch_modal",
     "new_tab_styling",
     "richtext_multiselect",
     "inline_profile_selector",
@@ -524,13 +544,12 @@ default = [
     "markdown_mermaid",
     "blocklist_markdown_images",
     "blocklist_markdown_table_rendering",
-    "pr_comments_slash_command",
     "pr_comments_v2",
     "pr_comments_skill",
     "revert_to_checkpoints",
     "rewind_slash_command",
     "hoa_code_review",
-    "warpify_footer",
+    "zapngify_footer",
     "agent_toolbar_editor",
     "configurable_toolbar",
     "transfer_control_tool",
@@ -543,10 +562,14 @@ default = [
     "hoa_remote_control",
     "codex_notifications",
     "trim_trailing_blank_lines",
-    "open_warp_new_settings_modes",
     "settings_file",
-    "ssh_tmux_wrapper",
     "onekey_prompt",
+    "remote_code_review",
+    "ime_marked_text",
+    "queue_slash_command",
+    "agent_prompt_steering",
+    "agent_harness",
+    "acp_harness",
 ]
 # Enable this feature to automatically perform heap profiling.  NOTE: This will
 # substantially slow down program execution.
@@ -559,31 +582,36 @@ embedded_code_review_comments = []
 interactive_conversation_management_view = []
 default_waterfall_mode = []
 suggested_agent_mode_workflows = []
-ssh_tmux_wrapper = []
-ssh_enable_host_denylist_in_settings = []
 extern_plist = []
 fast_dev = ["skip_login"]
 full_screen_zen_mode = []
-grab_the_baton_editing = []
 grep_tool = []
-# This feature is enabled in graphical builds of Warp, and groups together other features
+# This feature is enabled in graphical builds of ZapNG, and groups together other features
 # that are not needed in headless builds. Because Cargo features are additive, the default
-# feature set is for a minimal build of Warp, and we add on GUI-specific features here.
+# feature set is for a minimal build of ZapNG, and we add on GUI-specific features here.
 # For the most part, including GUI code in headless builds is fine; the main use case is
 # for things that pull in external dependencies.
 gui = ["voice_input"]
 onekey_prompt = []
+nld_classifier_v1 = ["input_classifier/nld_classifier_v1"]
+nld_classifier_v2 = ["input_classifier/nld_classifier_v2"]
+nld_classifier_v3 = ["input_classifier/nld_classifier_v3"]
+nld_heuristic_v1 = ["input_classifier/nld_heuristic_v1"]
+nld_heuristic_v2 = ["input_classifier/nld_heuristic_v2"]
+nld_prompt_history_match = []
+file_backed_execution_profiles = []
 file_retrieval_tools = []
-welcome_tab = []
 get_started_tab = []
 code_mode_chip = []
 github_pr_prompt_chip = []
 create_project_flow = []
 agent_mode_evals = [
     "integration_tests",
+    "zap_ng_ui/defer_scene_build",
+    "cloud_object_models/agent_mode_evals",
     "rust-embed/debug-embed",
-    "warpui/log_named_telemetry_events",
-    "warp_logging/agent_mode_evals",
+    "zap_ng_ui/log_named_telemetry_events",
+    "zap_ng_logging/agent_mode_evals",
 ]
 allow_ignoring_input_suggestions = []
 inline_slash_commands = ["agent_view"]
@@ -591,7 +619,7 @@ inline_slash_commands = ["agent_view"]
 # Enable this feature to track heap usage and automatically produce a heap
 # profile report when app memory usage exceeds a 10GB threshold.
 #
-# Enabled on WarpDev by default.
+# Enabled on ZapNGDev by default.
 heap_usage_tracking = ["jemalloc_pprof", "crash_reporting"]
 image_as_context = []
 in_band_generators_ssh = []
@@ -599,7 +627,6 @@ jemalloc = ["dep:tikv-jemallocator", "ai/jemalloc"]
 jemalloc_with_profiling = ["jemalloc", "tikv-jemallocator/profiling"]
 jemalloc_auto_heap_profiling = ["jemalloc_with_profiling"]
 jemalloc_pprof = ["jemalloc_with_profiling", "dep:jemalloc_pprof"]
-inline_ssh_banner = []
 kitty_images = []
 kitty_keyboard_protocol = []
 ligatures = []
@@ -609,7 +636,7 @@ list_skills = []
 # This feature is enabled in build.rs when compiling for platforms which
 # support having a local tty/shell session.  It can be used to conditionally
 # include dependencies that should only exist in such environments.
-local_tty = []
+local_tty = ["zap_ng_terminal/local_tty"]
 local_computer_use = []
 # This feature is enabled in build.rs when compiling for platforms which
 # have APIs for interacting with a local filesystem.  It can be used to
@@ -619,60 +646,53 @@ local_fs = [
     "ai/local_fs",
     "persistence/local_fs",
     "repo_metadata/local_fs",
-    "warp_core/local_fs",
+    "zap_ng_core/local_fs",
+    "zap_ng_terminal/local_fs",
 ]
+jupyter_notebook_rendering = []
 markdown_tables = []
 markdown_mermaid = []
 mcp_server = []
 mcp_oauth = []
 mcp_debugging_ids = []
-notebook_parameter = []
 # Remote-backed tty that connects to a PTY-like interface via a server.
-remote_tty = []
+remote_tty = ["zap_ng_terminal/remote_tty"]
 # Fix for cursor reflow bug during window resize, from Alacritty resizing logic.
 resize_fix = []
 pluggable_notifications = []
 # This enables `read_files` to support images.
 read_image_files = []
-# This feature enables plugin support in Warp. Note that its typically checked
-# directly, rather than via the `FeatureFlag` enum, because its value is
-# required early in the app lifecycle prior to `FeatureFlag` initialization.
-plugin_host = ["dep:rquickjs", "dep:warp_js", "warp_cli/plugin_host"]
 # Enable this feature to automatically perform CPU profiling via pprof.  The
 # generated profile will be written to profile.pb in the current directory.
 # NOTE: This may slow down program execution.
 pprof_cpu_profiling = ["dep:pprof"]
 predict_am_queries = []
-quake_mode = []
 record_app_active_events = []
 recording_mode = []
 # This feature should only be enabled when building a release bundle with
 # the bundle script, and can be used to conditionally enable functionality
 # accordingly.
-release_bundle = ["rust-embed/debug-embed", "warp_core/release_bundle"]
+release_bundle = ["rust-embed/debug-embed", "zap_ng_core/release_bundle"]
 render_agent_mode_output_markdown = []
 render_continuous_block_selections_with_single_border = []
-rich_history = []
 richtext_multiselect = []
 runtime_feature_flags = []
 selectable_prompt = []
 settings_file = []
-settings_import = []
 sequential_storage = []
 skip_login = []
 # This feature should only be enabled when building a self-contained binary with the bundle script.
-standalone = []
+standalone = ["zap_ng_assets/standalone", "zap_ng_core/standalone"]
 prompt_suggestions_via_maa = []
 voice_input = ["dep:voice_input"]
-system_theme = []
 tab_close_button_on_left = []
-toggle_bootstrap_block = []
 # Feature enabled only when app is compiled for integration tests.
 integration_tests = [
-    "warp_cli/integration_tests",
-    "warpui/integration_tests",
-    "warpui/test-util",
-    "warp_core/integration_tests",
+    "zap_ng_cli/integration_tests",
+    "zap_ng_ui/integration_tests",
+    "zap_ng_ui/test-util",
+    "zap_ng_core/integration_tests",
+    "zap_ng_terminal/integration_tests",
 ]
 traces = []
 workflow_aliases = []
@@ -681,17 +701,13 @@ alacritty_settings_import = []
 shared_with_me = []
 ai_rules = []
 am_workflows = []
-less_horizontal_terminal_padding = []
 shell_selector = []
-block_toolbelt_save_as_workflow = []
 blocklist_markdown_table_rendering = []
 blocklist_markdown_images = []
 minimalist_ui = []
-remove_alt_screen_padding = []
 external_agent_mode_context = []
 avatar_in_tab_bar = []
 ssh_drag_and_drop = []
-permanent_autosuggestion_hint = []
 cycle_next_command_suggestion = []
 multi_workspace = []
 ime_marked_text = []
@@ -700,15 +716,12 @@ drive_objects_as_context = []
 iterm_images = []
 validate_autosuggestions = []
 autoupdate_ui_revamp = []
-warp_packs = []
+zap_ng_packs = []
 suggested_rules = []
 command_correction_key = []
 use_tantivy_search = []
-agent_management_popup = []
 simulate_github_unauthed = []
 reload_stale_conversation_files = []
-nld_fasttext_model = ["input_classifier/fasttext"]
-nld_onnx_model = ["input_classifier/onnx_candle"]
 retry_truncated_code_responses = []
 ai_context_menu = []
 at_menu_outside_of_ai_mode = []
@@ -716,19 +729,17 @@ agent_decides_command_execution = []
 fast_forward_autoexecute_button = []
 code_find_replace = []
 command_palette_file_search = []
-conversation_filter = []
 ai_context_menu_commands = []
 preview_channel = []
 ai_context_menu_code = []
 expand_edit_to_pane = []
 fallback_model_load_output_messaging = []
+warping_model_name = []
 profiles_design_revamp = []
-changed_lines_only_apply_diff_result = []
 linked_code_blocks = []
 tabbed_editor_view = []
 selection_as_context = []
 multi_profile = []
-pr_comments_slash_command = []
 pr_comments_v2 = []
 pr_comments_skill = []
 conversation_artifacts = []
@@ -737,10 +748,10 @@ sync_ambient_plans = []
 projects = []
 vim_code_editor = []
 allow_opening_file_links_using_editor_env = []
-nld_improvements = ["nld_onnx_model"]
 undo_closed_panes = []
 revert_diff_hunk = []
 code_review_save_changes = []
+remote_code_review = []
 file_tree = []
 server_file_browser = []
 code_launch_modal = []
@@ -770,6 +781,7 @@ agent_tips = []
 agent_toolbar_editor = ["agent_view"]
 agent_view_prompt_chip = ["agent_view"]
 classic_completions = []
+native_shell_completions = []
 force_classic_completions = []
 agent_view_conversation_list_view = ["agent_view"]
 inline_history_menu = ["agent_view"]
@@ -777,8 +789,8 @@ inline_repo_menu = ["agent_view"]
 summarization_via_message_replacement = []
 inline_model_selector = ["agent_view"]
 inline_profile_selector = ["agent_view"]
+restore_prompt_on_inline_model_selector_search = []
 oz_platform_skills = []
-open_warp_launch_modal = []
 new_tab_styling = []
 file_based_mcp = []
 skill_arguments = []
@@ -786,31 +798,39 @@ active_conversation_requires_interaction = []
 incremental_auto_reload = []
 pending_user_query_indicator = []
 queue_slash_command = []
+agent_prompt_steering = []
 inline_menu_headers = []
 directory_tab_colors = []
-open_warp_new_settings_modes = []
 hoa_code_review = []
 vertical_tabs = []
 vertical_tabs_summary_mode = []
 tab_configs = []
+grouped_tabs = []
+pinned_tabs = []
+warp_control_cli = []
 agent_harness = []
+acp_harness = []
 hoa_notifications = []
 open_code_notifications = []
 transfer_control_tool = []
 solo_user_byok = []
 configurable_toolbar = []
-warpify_footer = []
+zapngify_footer = []
 hoa_onboarding_flow = []
 git_operations_in_code_review = []
 hoa_remote_control = []
 codex_notifications = []
+codex_plugin = []
 configurable_context_window = []
+osc_hyperlinks = []
+shell_widget_handoff = []
+history_search_ranking_v2 = []
 
-[package.metadata.bundle.bin.zap-oss]
+[package.metadata.bundle.bin.zap-ng]
 category = "public.app-category.developer-tools"
-copyright = "© 2025-2026, Zap"
-identifier = "dev.zap.Zap"
-name = "Zap"
+copyright = "© 2025-2026, ZapNG"
+identifier = "dev.q0wkp.zapng"
+name = "ZapNG"
 resources = ["assets/onboarding"]
 icon = ["channels/oss/icon/padded/512x512.png"]
 short_description = "The open-source, local-first agentic terminal."

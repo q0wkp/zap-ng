@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Module for test-only convenience methods on `TerminalView`.
 use warpui::ModelHandle;
 
@@ -16,7 +22,9 @@ cfg_if::cfg_if! {
         use crate::terminal::model::session::Sessions;
         use crate::terminal::model_events::ModelEventDispatcher;
         use crate::terminal::view::WARP_PROMPT_HEIGHT_LINES;
-        use crate::terminal::{SizeInfo, TerminalModel};
+
+        use warp_terminal::SizeInfo;
+        use crate::terminal::TerminalModel;
 
         use crate::context_chips::prompt_type::PromptType;
         use crate::terminal::color::List;
@@ -33,14 +41,12 @@ impl TerminalView {
         ctx: &mut ViewContext<Self>,
     ) -> Self {
         use pathfinder_geometry::vector::vec2f;
+        use warp_terminal::event_listener::ChannelEventListener;
         use warpui::units::{IntoPixels as _, Pixels};
 
-        use crate::{
-            terminal::{
-                event_listener::ChannelEventListener, model::block::BlockSize, BlockPadding,
-            },
-            themes::default_themes::dark_theme,
-        };
+        use crate::terminal::BlockPadding;
+        use crate::terminal::model::block::BlockSize;
+        use crate::themes::default_themes::dark_theme;
         let size_info = SizeInfo::new(
             vec2f(7., 10.5),
             1.0.into_pixels(),

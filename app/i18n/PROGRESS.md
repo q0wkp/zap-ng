@@ -1,4 +1,4 @@
-# Zap Desktop i18n 翻译进度看板
+# ZapNG Desktop i18n 翻译进度看板
 
 > **本文档是多 agent 并行翻译的协调中心。** 每个 agent 启动前先读这里认领 surface,完成后更新对应行。
 > Source-of-truth locale 是 `en`(必须 100% 完整);其它 locale 缺 key 自动 fallback 到英文,可以分批补译。
@@ -40,7 +40,7 @@
 | 9 | workflows | `app/src/workflows/**` | ⬜ | ⬜ | ⬜ | (free) | |
 | 10 | editor & search | `app/src/editor/**`, `app/src/search/**`, `app/src/search_bar.rs` | ⬜ | ⬜ | ⬜ | (free) | |
 | 11 | terminal | `app/src/terminal/**`, `app/src/shell_indicator.rs` | ⬜ | ⬜ | ⬜ | (free) | |
-| 12 | mcp servers | `app/src/settings_view/mcp_servers/**`, `app/src/ai/mcp/**` | ✅ (settings_view/mcp_servers/**) | ✅ | 78 | agent-settings-mcp-servers-subdir | mcp_servers_page.rs ✅(6 key/6 cs);settings_view/mcp_servers/** 子目录 ✅:destructive_mcp_confirmation_dialog.rs(9 key/12 cs)+ edit_page.rs(12 key/13 cs)+ installation_modal.rs(6 key/6 cs)+ list_page.rs(20 key/16 cs:删 3 个 const + LazyLock 改运行时 fragments)+ server_card.rs(14 key/14 cs:tooltip×4/button×3/status×4/tools×2/update-tooltip)+ update_modal.rs(10 key/9 cs:default-name/title/desc/publisher×2/from/version/cancel/update/no-updates)。cargo check -p warp --lib 0 error / 50s。剩余 ai/mcp/** 待认领 |
+| 12 | mcp servers | `app/src/settings_view/mcp_servers/**`, `app/src/ai/mcp/**` | ✅ (settings_view/mcp_servers/**) | ✅ | 78 | agent-settings-mcp-servers-subdir | mcp_servers_page.rs ✅(6 key/6 cs);settings_view/mcp_servers/** 子目录 ✅:destructive_mcp_confirmation_dialog.rs(9 key/12 cs)+ edit_page.rs(12 key/13 cs)+ installation_modal.rs(6 key/6 cs)+ list_page.rs(20 key/16 cs:删 3 个 const + LazyLock 改运行时 fragments)+ server_card.rs(14 key/14 cs:tooltip×4/button×3/status×4/tools×2/update-tooltip)+ update_modal.rs(10 key/9 cs:default-name/title/desc/publisher×2/from/version/cancel/update/no-updates)。cargo check -p zap-ng --lib 0 error / 50s。剩余 ai/mcp/** 待认领 |
 | 13 | billing & pricing | `app/src/billing/**`, `app/src/pricing/**` | ⬜ | ⬜ | ⬜ | (free) | |
 | 14 | notebooks | `app/src/notebooks/**` | ⬜ | ⬜ | ⬜ | (free) | |
 | 15 | code_review | `app/src/code_review/**` | ⬜ | ⬜ | ⬜ | (free) | |
@@ -50,8 +50,8 @@
 | 19 | view_components | `app/src/view_components/**` | ⬜ | ⬜ | ⬜ | (free) | 通用 UI 控件 placeholder/tooltip |
 | 20 | misc(其余 single-file) | 见 lib.rs mod 列表 | ⬜ | ⬜ | ⬜ | (free) | 收尾兜底 |
 | - | settings-rules-page | drive/items/ai_fact{,_collection}.rs + ai_page.rs:5521 | ✅ | ✅ | 4 | agent-rules-page | Manage Rules 页面。新增 2 key:`rules-collection-name`(Drive 侧 collection 标题,新 ANCHOR-SUB-RULES-PAGE)+ `settings-ai-rules-description`(AI 设置页 rules 段描述,放 ANCHOR-SUB-AI-PAGE)。复用已有 `settings-ai-learn-more`。call sites:ai_fact_collection.rs `display_name`、ai_page.rs rules_description plain_text + hyperlink(2 处)。ai_fact.rs 单条 fact 渲染均为用户数据(name/content),无硬编码字符串需翻译。cloud_object_naming_dialog.rs 无 rule 相关字符串。 |
-| - | slash-commands | `app/src/search/slash_command_menu/static_commands/commands.rs` | ✅ | ✅ | 33 desc + 13 hint | agent-slash-commands | 命令面板 `/agent` `/skills` `/profile` 等斜杠命令的 description 与 argument hint_text。新 ANCHOR-SUB-SLASH-COMMANDS。原 `pub const StaticCommand` 全部转 `pub static LazyLock<StaticCommand>`(因为 `description: &'static str` 字段无法在 const ctx 调函数);新增 `t_static!` 宏(`app/src/i18n.rs`)= `Box::leak(t!(...).into_boxed_str())` 一次性泄漏给 `&'static str` 字段使用,仅在 LazyLock init 调一次。`zero_state.rs:48-55` prioritized_commands vec 里 `&commands::CONVERSATIONS/PROMPTS/AGENT` 改 `&*`(LazyLock 不会自动从 `&LazyLock<T>` coerce 到 `&T`)。`all_commands()` 中原 const push 全部改 `.clone()`。`rename_tab_command_requires_argument` 单测加 `crate::i18n::init(Some("en"))` 才能拿到真实 hint。cargo check -p warp --lib 0 error / 92s。 |
-| - | keybinding descriptions | binding 注册点 (workspace/mod.rs 等) | ✅ | ✅ | 156 | agent-keybinding-descriptions | binding description 文案。新 ANCHOR-SUB-KEYBINDING-DESC,116 key,聚焦 `app/src/workspace/mod.rs`(workspace 内全部用户可见 description 已替换:FixedBinding::custom + EditableBinding::new + BindingDescription::new + with_custom_description(MAC_MENUS_CONTEXT) + with_dynamic_override 闭包)。`BindingDescription::new` 已经是 `S: Into<String>` 泛型,直接接受 `crate::t!()` 返回的 `String`,无需改 API;`titlecase` 仍会被应用,但中文不受影响。binding `name`(协议字段)未动。**未碰**:`[Debug]/[a11y]/sample_process/dump_heap_profile/crash` 等仅 debug build 出现的工程类条目(对终端用户不可见,刻意跳过减负);其它 binding 文件 — `terminal/view/init.rs`(77 处,terminal binding/agent context 等)、`editor/view/mod.rs`(60)、`notebooks/editor/view.rs`(51)、`code/editor/view/actions.rs`(39)、`pane_group/mod.rs`(14)、`terminal/input.rs`(14) 全部待续作。cargo check -p warp --lib 0 error 27s。 |
+| - | slash-commands | `app/src/search/slash_command_menu/static_commands/commands.rs` | ✅ | ✅ | 33 desc + 13 hint | agent-slash-commands | 命令面板 `/agent` `/skills` `/profile` 等斜杠命令的 description 与 argument hint_text。新 ANCHOR-SUB-SLASH-COMMANDS。原 `pub const StaticCommand` 全部转 `pub static LazyLock<StaticCommand>`(因为 `description: &'static str` 字段无法在 const ctx 调函数);新增 `t_static!` 宏(`app/src/i18n.rs`)= `Box::leak(t!(...).into_boxed_str())` 一次性泄漏给 `&'static str` 字段使用,仅在 LazyLock init 调一次。`zero_state.rs:48-55` prioritized_commands vec 里 `&commands::CONVERSATIONS/PROMPTS/AGENT` 改 `&*`(LazyLock 不会自动从 `&LazyLock<T>` coerce 到 `&T`)。`all_commands()` 中原 const push 全部改 `.clone()`。`rename_tab_command_requires_argument` 单测加 `crate::i18n::init(Some("en"))` 才能拿到真实 hint。cargo check -p zap-ng --lib 0 error / 92s。 |
+| - | keybinding descriptions | binding 注册点 (workspace/mod.rs 等) | ✅ | ✅ | 156 | agent-keybinding-descriptions | binding description 文案。新 ANCHOR-SUB-KEYBINDING-DESC,116 key,聚焦 `app/src/workspace/mod.rs`(workspace 内全部用户可见 description 已替换:FixedBinding::custom + EditableBinding::new + BindingDescription::new + with_custom_description(MAC_MENUS_CONTEXT) + with_dynamic_override 闭包)。`BindingDescription::new` 已经是 `S: Into<String>` 泛型,直接接受 `crate::t!()` 返回的 `String`,无需改 API;`titlecase` 仍会被应用,但中文不受影响。binding `name`(协议字段)未动。**未碰**:`[Debug]/[a11y]/sample_process/dump_heap_profile/crash` 等仅 debug build 出现的工程类条目(对终端用户不可见,刻意跳过减负);其它 binding 文件 — `terminal/view/init.rs`(77 处,terminal binding/agent context 等)、`editor/view/mod.rs`(60)、`notebooks/editor/view.rs`(51)、`code/editor/view/actions.rs`(39)、`pane_group/mod.rs`(14)、`terminal/input.rs`(14) 全部待续作。cargo check -p zap-ng --lib 0 error 27s。 |
 
 ## Agent 工作流(拷贝执行)
 
@@ -64,7 +64,7 @@
 3. **加 key**:在 `app/i18n/en/<surface>.ftl` 添加新 key,使用 `<surface>-<area>-<purpose>` kebab-case 命名
 4. **替换 call sites**:把 `"hardcoded".to_string()` 改成 `crate::t!("surface-area-purpose")`(import path 视模块嵌套调整)
 5. **翻译中文**:把同样的 key 加到 `app/i18n/zh-CN/<surface>.ftl`,保持术语一致(见下方"术语表")
-6. **验证**:`cargo check -p warp` 通过(因为 `fl!()` 编译期校验 key,缺一个就编译失败)
+6. **验证**:`cargo check -p zap-ng` 通过(因为 `fl!()` 编译期校验 key,缺一个就编译失败)
 7. **回写进度**:更新本表对应行 → ✅,在 `Owner` 列填 commit SHA,call sites 列填实际替换条目数
 
 ## 术语表(必须统一)
@@ -73,7 +73,7 @@
 |---|---|---|
 | Agent | 智能体 | warp 自家 + BYOP 通用 |
 | Block | 命令块 | warp 核心概念 |
-| Drive | 云盘 | zap drive 文件协作产品 |
+| Drive | Drive | 产品名 ZapNG Drive，不译 |
 | Workflow | 工作流 | |
 | Notebook | 笔记本 | |
 | Profile | 配置 | execution profile / agent profile |

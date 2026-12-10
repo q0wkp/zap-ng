@@ -1,14 +1,18 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Hit-testing implementation for the rendering model.
 
 use num_traits::SaturatingSub;
-use sum_tree::SeekBias;
-use warpui::units::{IntoPixels, Pixels};
-
 use string_offset::CharOffset;
+use sum_tree::SeekBias;
+use warpui_core::units::{IntoPixels, Pixels};
 
+use super::positioned::{Positioned, PositionedCursor};
 use super::{
     BlockItem, Height, HitTestBlockType, LayoutSummary, ParagraphBlock, RenderState, bounds,
-    positioned::{Positioned, PositionedCursor},
 };
 
 #[cfg(test)]

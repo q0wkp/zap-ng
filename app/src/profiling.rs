@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Logic related to application profiling (e.g.: CPU and heap profiling).
 //!
 //! Profiling functionality is gated by Cargo feature flags:
@@ -16,13 +22,13 @@ use cfg_if::cfg_if;
 // configures the profiling behavior.
 cfg_if! {
     if #[cfg(feature = "jemalloc_auto_heap_profiling")] {
-        #[cfg_attr(target_vendor = "apple", export_name = "_rjem_malloc_conf")]
-        #[cfg_attr(not(target_vendor = "apple"), export_name = "malloc_conf")]
+        #[cfg_attr(target_vendor = "apple", unsafe(export_name = "_rjem_malloc_conf"))]
+        #[cfg_attr(not(target_vendor = "apple"), unsafe(export_name = "malloc_conf"))]
         pub static MALLOC_CONF: &[u8] =
             b"prof:true,prof_active:true,lg_prof_interval:29,lg_prof_sample:21,prof_prefix:/tmp/jeprof\0";
     } else if #[cfg(feature = "jemalloc_pprof")] {
-        #[cfg_attr(target_vendor = "apple", export_name = "_rjem_malloc_conf")]
-        #[cfg_attr(not(target_vendor = "apple"), export_name = "malloc_conf")]
+        #[cfg_attr(target_vendor = "apple", unsafe(export_name = "_rjem_malloc_conf"))]
+        #[cfg_attr(not(target_vendor = "apple"), unsafe(export_name = "malloc_conf"))]
         pub static MALLOC_CONF: &[u8] =
             b"prof:true,prof_active:true,lg_prof_sample:21\0";
     }
@@ -61,17 +67,41 @@ pub fn dump_dhat_heap_profile() {
     let _ = HEAP_PROFILER.lock().take();
 }
 
+/// Writes a heap profile to disk and returns the generated path.
+pub async fn dump_heap_profile_to_disk() -> anyhow::Result<std::path::PathBuf> {
+    cfg_if::cfg_if! {
+        if #[cfg(feature = "dhat_heap_profiling")] {
+            let path = heap_profile_path();
+            dump_dhat_heap_profile();
+            Ok(path)
+        } else if #[cfg(feature = "heap_usage_tracking")] {
+            use anyhow::Context as _;
+
+            let path = heap_profile_path();
+            let profile_data = dump_jemalloc_heap_profile_inner().await?;
+            async_fs::write(&path, profile_data).await
+                .with_context(|| format!("Failed to write heap profile to {}", path.display()))?;
+            Ok(path)
+        } else {
+            anyhow::bail!("heap profiling is not enabled in this build");
+        }
+    }
+}
+
 /// Dump jemalloc heap profile 并写入本地日志。
 ///
-/// 这里会派生 `go tool pprof`,从本地 HTTP server 拉取并符号化 heap profile。
+/// On Linux the profile is produced in-process via the `jemalloc_pprof` crate,
+/// with no external `pprof` binary or HTTP round-trip. On other platforms it
+/// spawns the bundled `pprof` binary to fetch and symbolicate the heap profile
+/// from the local HTTP server.
 #[cfg(feature = "heap_usage_tracking")]
 pub async fn dump_jemalloc_heap_profile(memory_breakdown: serde_json::Value) {
-    // openWarp 仅把 profile 数据和 memory_breakdown 写入本地日志。
+    // ZapNG 仅把 profile 数据和 memory_breakdown 写入本地日志。
     let result = dump_jemalloc_heap_profile_inner().await;
     match result {
         Ok(profile_data) => {
             log::warn!(
-                "openWarp: 检测到内存使用异常(heap profile 大小 {} bytes,memory breakdown: {})",
+                "ZapNG: 检测到内存使用异常(heap profile 大小 {} bytes,memory breakdown: {})",
                 profile_data.len(),
                 memory_breakdown
             );
@@ -84,35 +114,64 @@ pub async fn dump_jemalloc_heap_profile(memory_breakdown: serde_json::Value) {
 
 #[cfg(feature = "heap_usage_tracking")]
 async fn dump_jemalloc_heap_profile_inner() -> anyhow::Result<Vec<u8>> {
-    use anyhow::Context as _;
+    cfg_if::cfg_if! {
+        if #[cfg(target_os = "linux")] {
+            // `jemalloc_pprof` only supports Linux. Dump the gzipped pprof
+            // directly in-process -- no external `pprof`/Go binary, HTTP
+            // round-trip, or port dependency required (the latter matter for
+            // the headless remote server daemon, which has no bundled helpers
+            // next to it).
+            dump_jemalloc_pprof_bytes().await
+        } else {
+            use anyhow::Context as _;
 
-    // Create a temporary file for the profile output.
-    let temp_dir = tempfile::tempdir().context("Failed to create temporary directory")?;
-    let profile_path = temp_dir.path().join("heap-profile.pb");
+            // Create a temporary file for the profile output.
+            let temp_dir = tempfile::tempdir().context("Failed to create temporary directory")?;
+            let profile_path = temp_dir.path().join("heap-profile.pb");
 
-    // Run pprof to fetch and symbolicate the heap profile.
-    let pprof_path = pprof_binary_path()?;
-    let output = command::r#async::Command::new(pprof_path)
-        .args(["--proto", "--symbolize=local", "-output"])
-        .arg(&profile_path)
-        .arg("http://127.0.0.1:9277/debug/pprof/heap")
-        .output()
-        .await
-        .context("Failed to execute pprof")?;
+            // Run pprof to fetch and symbolicate the heap profile.
+            let pprof_path = pprof_binary_path()?;
+            let output = command::r#async::Command::new(pprof_path)
+                .args(["--proto", "--symbolize=local", "-output"])
+                .arg(&profile_path)
+                .arg("http://127.0.0.1:9277/debug/pprof/heap")
+                .output()
+                .await
+                .context("Failed to execute pprof")?;
 
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        anyhow::bail!("pprof failed: {stderr}");
+            if !output.status.success() {
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                anyhow::bail!("pprof failed: {stderr}");
+            }
+
+            // Read the profile data from the temporary file.
+            let profile_data =
+                std::fs::read(&profile_path).context("Failed to read heap profile from disk")?;
+
+            Ok(profile_data)
+        }
     }
-
-    // Read the profile data from the temporary file.
-    let profile_data =
-        std::fs::read(&profile_path).context("Failed to read heap profile from disk")?;
-
-    Ok(profile_data)
 }
 
-#[cfg(feature = "heap_usage_tracking")]
+/// Produces a gzipped pprof heap profile directly from the in-process jemalloc
+/// profiler.
+///
+/// This is the same dump that [`handle_get_heap`] serves over HTTP, but
+/// invoked directly so callers don't need to reach the local HTTP server.
+/// Requires the `jemalloc_pprof` feature, which is Linux-only.
+#[cfg(all(feature = "jemalloc_pprof", target_os = "linux"))]
+async fn dump_jemalloc_pprof_bytes() -> anyhow::Result<Vec<u8>> {
+    let Some(prof_ctl) = jemalloc_pprof::PROF_CTL.as_ref() else {
+        anyhow::bail!("heap profiler not initialized");
+    };
+    let mut prof_ctl = prof_ctl.lock().await;
+    if !prof_ctl.activated() {
+        anyhow::bail!("heap profiling not activated");
+    }
+    prof_ctl.dump_pprof()
+}
+
+#[cfg(all(feature = "heap_usage_tracking", not(target_os = "linux")))]
 fn pprof_binary_path() -> anyhow::Result<std::path::PathBuf> {
     cfg_if::cfg_if! {
         if #[cfg(target_os = "macos")] {
@@ -128,9 +187,15 @@ fn pprof_binary_path() -> anyhow::Result<std::path::PathBuf> {
 }
 
 /// Returns the path at which heap profiles will be written.
-#[cfg(feature = "dhat_heap_profiling")]
+#[cfg(any(feature = "dhat_heap_profiling", feature = "heap_usage_tracking"))]
 pub fn heap_profile_path() -> std::path::PathBuf {
-    profile_output_dir().join("dhat-heap.json")
+    cfg_if::cfg_if! {
+        if #[cfg(feature = "dhat_heap_profiling")] {
+            profile_output_dir().join("dhat-heap.json")
+        } else {
+            profile_output_dir().join("heap-profile.pb")
+        }
+    }
 }
 
 /// Uninitializes the profiling subsystem, writing reports to disk as-needed.
@@ -148,7 +213,7 @@ pub fn teardown() {
         .map_err(Into::into)
         .and_then(write_pprof_report)
     {
-        log::error!("Failed to write pprof data: {err:#}");
+        crate::report_error!(err.context("Failed to write pprof data"));
     }
 }
 
@@ -162,7 +227,11 @@ fn write_pprof_report(report: pprof::Report) -> anyhow::Result<()> {
     Ok(())
 }
 
-#[cfg(any(feature = "dhat_heap_profiling", feature = "pprof_cpu_profiling"))]
+#[cfg(any(
+    feature = "dhat_heap_profiling",
+    feature = "heap_usage_tracking",
+    feature = "pprof_cpu_profiling"
+))]
 fn profile_output_dir() -> std::path::PathBuf {
     cfg_if::cfg_if! {
         if #[cfg(feature = "release_bundle")] {
@@ -186,8 +255,8 @@ pub fn make_router() -> axum::Router {
 }
 
 #[cfg(feature = "jemalloc_pprof")]
-pub async fn handle_get_heap(
-) -> Result<impl axum::response::IntoResponse, (axum::http::StatusCode, String)> {
+pub async fn handle_get_heap()
+-> Result<impl axum::response::IntoResponse, (axum::http::StatusCode, String)> {
     let Some(prof_ctl) = jemalloc_pprof::PROF_CTL.as_ref() else {
         return Err((
             axum::http::StatusCode::INTERNAL_SERVER_ERROR,

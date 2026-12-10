@@ -1,30 +1,30 @@
-use ordered_float::OrderedFloat;
-use warpui::{
-    elements::{
-        Clipped, ConstrainedBox, Container, CrossAxisAlignment, Flex, Highlight, MainAxisAlignment,
-        MainAxisSize, ParentElement, Shrinkable, Text,
-    },
-    fonts::{Properties, Weight},
-    ui_components::components::{Coords, UiComponent, UiComponentStyles},
-    AppContext, Element, SingletonEntity,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::search::result_renderer::ItemHighlightState;
-use crate::{
-    appearance::Appearance,
-    cloud_object::StoredObject,
-    drive::{cloud_object_styling::warp_drive_icon_color, DriveObjectType},
-    search::{
-        item::IconLocation,
-        notebook_embedding::{
-            embedded_fuzzy_match::FuzzyMatchEmbeddedObjectResult,
-            searcher::EmbeddingSearchItemAction, view::styles,
-        },
-    },
-    themes::theme::Fill,
-    ui_components::icons::Icon,
+use cloud_object_models::CloudWorkflow;
+use ordered_float::OrderedFloat;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::Fill;
+use warp_search_core::item::{IconLocation, SearchItem};
+use warp_search_core::result_renderer::ItemHighlightState;
+use warpui::elements::{
+    Clipped, ConstrainedBox, Container, CrossAxisAlignment, Flex, Highlight, MainAxisAlignment,
+    MainAxisSize, ParentElement, Shrinkable, Text,
 };
-use crate::{search::item::SearchItem, workflows::WorkflowObject};
+use warpui::fonts::{Properties, Weight};
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element, SingletonEntity};
+
+use crate::cloud_object::CloudObject;
+use crate::drive::DriveObjectType;
+use crate::drive::cloud_object_styling::warp_drive_icon_color;
+use crate::search::notebook_embedding::embedded_fuzzy_match::FuzzyMatchEmbeddedObjectResult;
+use crate::search::notebook_embedding::searcher::EmbeddingSearchItemAction;
+use crate::search::notebook_embedding::view::styles;
 
 /// The size of the object type icons, in pixels.
 const ICON_SIZE: f32 = 16.;
@@ -32,7 +32,7 @@ const ICON_SIZE: f32 = 16.;
 /// Struct designed to be the implementation of CommandSearchItem for workflows.
 #[derive(Clone, Debug)]
 pub struct WorkflowSearchItem {
-    pub workflow: WorkflowObject,
+    pub workflow: CloudWorkflow,
     pub fuzzy_matched_workflow: FuzzyMatchEmbeddedObjectResult,
     /// Whether or not this workflow is accessible to all users that have access to the object
     /// being embedded into.
@@ -185,7 +185,7 @@ impl SearchItem for WorkflowSearchItem {
     fn accessibility_label(&self) -> String {
         let workflow = &self.workflow.model().data;
 
-        format!("Workflow: {}", workflow.name())
+        crate::t!("search-a11y-workflow", name = workflow.name().to_string())
     }
 }
 

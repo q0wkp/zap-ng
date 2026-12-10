@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: made a view stop being tracked when its render unwinds, using a drop guard; renamed the Warp and Zap names to ZapNG.
+
 //! Automatic change tracking (autotracking) system to reduce the need to call `ctx.notify()`
 //!
 //! This module provides a wrapper type `Tracked`, which automatically tracks changes to the
@@ -100,17 +105,19 @@
 mod tracked;
 
 #[cfg(test)]
-#[path = "autotracking_test.rs"]
+#[path = "autotracking_tests.rs"]
 mod tests;
+
+use std::cell::UnsafeCell;
+use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
+use std::mem;
 
 use itertools::Itertools as _;
 pub use tracked::Tracked;
-
-use super::{EntityId, WindowId};
-use std::cell::UnsafeCell;
-use std::collections::{hash_map::Entry, HashMap, HashSet};
-use std::mem;
 use tracked::TrackedId;
+
+use super::{EntityId, EntityIdSet, WindowId};
 
 /// Internal state cache used for autotracking changes
 ///
@@ -180,13 +187,23 @@ where
         // Clear the dependency cache for this view as it is being rendered again
         remove_view_internal(view, cache);
         cache.rendering_view = Some(view);
+    });
 
-        let return_value = render_callback();
+    // The callback runs outside of `with_cache`: reads of `Tracked` values in it go through
+    // `with_cache` themselves, and the cache reference must not be held across them.
+    let _rendering_guard = RenderingGuard;
+    render_callback()
+}
 
-        cache.rendering_view = None;
+/// Marks the end of a view's render when dropped, so that the view also stops being tracked when
+/// its render unwinds. Otherwise every later read of a `Tracked` value outside of a render would
+/// be recorded as a dependency of that view.
+struct RenderingGuard;
 
-        return_value
-    })
+impl Drop for RenderingGuard {
+    fn drop(&mut self) {
+        with_cache(|cache| cache.rendering_view = None);
+    }
 }
 
 /// Returns the list of windows that have invalidations caused by the
@@ -206,7 +223,7 @@ pub(super) fn windows_with_invalidations() -> Vec<WindowId> {
 /// system.
 ///
 /// Note: This will clear the cache of invalidations for this window.
-pub(super) fn take_invalidations_for_window(window_id: WindowId) -> HashSet<EntityId> {
+pub(super) fn take_invalidations_for_window(window_id: WindowId) -> EntityIdSet {
     with_cache(|cache| {
         let (matching, remainder) = mem::take(&mut cache.invalidations)
             .into_iter()

@@ -1,9 +1,13 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
 use std::path::Path;
 
-use crate::launch_configs::launch_config::{PaneTemplateType, SplitDirection};
-
 use super::*;
+use crate::launch_configs::launch_config::{PaneTemplateType, SplitDirection};
 
 const WORKTREE_TOML: &str = r#"
 name = "New Worktree"
@@ -62,6 +66,7 @@ fn build_test_tab_config_toml(name: &str, commands: Vec<String>) -> String {
 
 #[test]
 fn test_generated_worktree_path_uses_repo_name_directory() {
+    crate::i18n::init(Some("en"));
     let repo_dir = generated_worktree_repo_dir(Path::new("/Users/me/backend"));
 
     assert_eq!(
@@ -78,6 +83,7 @@ fn test_generated_worktree_path_uses_repo_name_directory() {
 
 #[test]
 fn test_parse_worktree_toml() {
+    crate::i18n::init(Some("en"));
     let config: TabConfig = toml::from_str(WORKTREE_TOML).expect("Should parse worktree TOML");
 
     assert_eq!(config.name, "New Worktree");
@@ -112,6 +118,7 @@ fn test_parse_worktree_toml() {
 
 #[test]
 fn test_parse_minimal_toml() {
+    crate::i18n::init(Some("en"));
     let toml = r#"name = "Plain Tab""#;
     let config: TabConfig = toml::from_str(toml).expect("Should parse minimal TOML");
 
@@ -123,6 +130,7 @@ fn test_parse_minimal_toml() {
 
 #[test]
 fn test_parse_toml_with_on_close_fails() {
+    crate::i18n::init(Some("en"));
     let toml = r#"
 name = "Legacy Tab"
 
@@ -140,6 +148,7 @@ commands = ["echo cleanup"]
 
 #[test]
 fn test_default_param_values() {
+    crate::i18n::init(Some("en"));
     let config: TabConfig = toml::from_str(WORKTREE_TOML).unwrap();
     let defaults = config.default_param_values();
     assert_eq!(defaults["branch"], "");
@@ -149,6 +158,7 @@ fn test_default_param_values() {
 
 #[test]
 fn test_is_worktree() {
+    crate::i18n::init(Some("en"));
     let worktree_config: TabConfig = toml::from_str(WORKTREE_TOML).unwrap();
     assert!(worktree_config.is_worktree());
 
@@ -168,6 +178,7 @@ commands = ["pwd", "ls"]
 
 #[test]
 fn test_render_tab_config_substitutes_values() {
+    crate::i18n::init(Some("en"));
     let config: TabConfig = toml::from_str(WORKTREE_TOML).unwrap();
 
     let mut params = HashMap::new();
@@ -202,6 +213,7 @@ fn test_render_tab_config_substitutes_values() {
 
 #[test]
 fn test_render_tab_config_shell_quotes_commands_with_spaces() {
+    crate::i18n::init(Some("en"));
     let config: TabConfig = toml::from_str(WORKTREE_TOML).unwrap();
 
     let mut params = HashMap::new();
@@ -228,6 +240,7 @@ fn test_render_tab_config_shell_quotes_commands_with_spaces() {
 
 #[test]
 fn test_render_tab_config_multi_pane() {
+    crate::i18n::init(Some("en"));
     let toml = r#"
 name = "Split Tab"
 
@@ -317,6 +330,7 @@ description = "New worktree branch name"
 
 #[test]
 fn test_render_tab_config_cwd_is_not_quoted() {
+    crate::i18n::init(Some("en"));
     let config: TabConfig = toml::from_str(WORKTREE_TOML).unwrap();
 
     let mut params = HashMap::new();
@@ -340,6 +354,7 @@ fn test_render_tab_config_cwd_is_not_quoted() {
 
 #[test]
 fn test_flat_single_pane() {
+    crate::i18n::init(Some("en"));
     let toml_str = r#"
 name = "Single"
 
@@ -371,6 +386,7 @@ commands = ["npm run dev"]
 
 #[test]
 fn test_flat_two_pane_split() {
+    crate::i18n::init(Some("en"));
     let toml_str = r#"
 name = "Split"
 
@@ -428,6 +444,7 @@ commands = ["cargo run"]
 
 #[test]
 fn test_flat_2x2_grid() {
+    crate::i18n::init(Some("en"));
     let toml_str = r#"
 name = "Grid"
 
@@ -528,6 +545,7 @@ directory = "~/d"
 
 #[test]
 fn test_flat_explicit_focus() {
+    crate::i18n::init(Some("en"));
     let toml_str = r#"
 name = "Focus Test"
 
@@ -566,6 +584,7 @@ is_focused = true
 
 #[test]
 fn test_flat_auto_focus_first_leaf() {
+    crate::i18n::init(Some("en"));
     let toml_str = r#"
 name = "Auto Focus"
 
@@ -603,6 +622,7 @@ directory = "~/b"
 
 #[test]
 fn test_flat_color_deserialized() {
+    crate::i18n::init(Some("en"));
     let toml_str = r#"
 name = "Colored Tab"
 color = "blue"
@@ -615,12 +635,13 @@ directory = "~/code"
     let config: TabConfig = toml::from_str(toml_str).expect("Should parse with color");
     assert_eq!(
         config.color,
-        Some(crate::themes::theme::AnsiColorIdentifier::Blue)
+        Some(warp_core::ui::theme::AnsiColorIdentifier::Blue)
     );
 }
 
 #[test]
 fn test_flat_missing_child_ref_falls_back() {
+    crate::i18n::init(Some("en"));
     let toml_str = r#"
 name = "Bad Ref"
 
@@ -652,6 +673,7 @@ directory = "~/a"
 
 #[test]
 fn test_flat_duplicate_ids_falls_back() {
+    crate::i18n::init(Some("en"));
     let toml_str = r#"
 name = "Dup IDs"
 
@@ -683,6 +705,7 @@ directory = "~/b"
 
 #[test]
 fn test_flat_with_params() {
+    crate::i18n::init(Some("en"));
     let toml_str = r#"
 name = "Param Test"
 title = "{{branch}}"
@@ -719,6 +742,7 @@ description = "Branch"
 
 #[test]
 fn test_worktree_template_substitution() {
+    crate::i18n::init(Some("en"));
     let worktree_path =
         generated_worktree_path_string("/Users/me/repo", "{{autogenerated_branch_name}}");
     let toml_str = build_test_tab_config_toml(
@@ -754,6 +778,7 @@ fn test_worktree_template_substitution() {
 
 #[test]
 fn test_worktree_custom_commands_with_template() {
+    crate::i18n::init(Some("en"));
     let worktree_path =
         generated_worktree_path_string("/Users/me/repo", "{{autogenerated_branch_name}}");
     let toml_str = build_test_tab_config_toml(
@@ -793,6 +818,7 @@ fn test_worktree_custom_commands_with_template() {
 
 #[test]
 fn test_build_worktree_toml_autogenerate_round_trips() {
+    crate::i18n::init(Some("en"));
     let toml_str =
         build_worktree_config_toml("Worktree: my-project", "/Users/me/repo", "main", None);
     let config: TabConfig = toml::from_str(&toml_str).expect("Generated TOML should parse");
@@ -814,14 +840,14 @@ fn test_build_worktree_toml_autogenerate_round_trips() {
         assert_eq!(
             commands[0].exec,
             format!(
-                "git worktree add -b obsidian-hawk {} main",
+                "git worktree add -b obsidian-hawk \"{}\" main",
                 generated_worktree_path_string("/Users/me/repo", "obsidian-hawk")
             )
         );
         assert_eq!(
             commands[1].exec,
             format!(
-                "cd {}",
+                "cd \"{}\"",
                 generated_worktree_path_string("/Users/me/repo", "obsidian-hawk")
             )
         );
@@ -832,6 +858,7 @@ fn test_build_worktree_toml_autogenerate_round_trips() {
 
 #[test]
 fn test_build_worktree_toml_manual_round_trips() {
+    crate::i18n::init(Some("en"));
     let toml_str = build_worktree_config_toml(
         "Worktree: my-project",
         "/Users/me/repo",
@@ -864,14 +891,14 @@ fn test_build_worktree_toml_manual_round_trips() {
         assert_eq!(
             commands[0].exec,
             format!(
-                "git worktree add -b my-feature {} main",
+                "git worktree add -b my-feature \"{}\" main",
                 generated_worktree_path_string("/Users/me/repo", "my-feature")
             )
         );
         assert_eq!(
             commands[1].exec,
             format!(
-                "cd {}",
+                "cd \"{}\"",
                 generated_worktree_path_string("/Users/me/repo", "my-feature")
             )
         );
@@ -882,6 +909,7 @@ fn test_build_worktree_toml_manual_round_trips() {
 
 #[test]
 fn test_flat_split_with_fewer_than_two_children_falls_back() {
+    crate::i18n::init(Some("en"));
     let toml_str = r#"
 name = "Bad Split"
 

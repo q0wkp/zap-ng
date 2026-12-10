@@ -1,25 +1,29 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Module for utilities related to editing items in the file tree.
 
 #[cfg(test)]
 #[path = "editing_tests.rs"]
 mod tests;
 
-use repo_metadata::file_tree_store::FileTreeEntryState;
-use repo_metadata::{FileMetadata, FileTreeEntry};
 use std::cmp::Ordering;
 use std::sync::Arc;
+
+use repo_metadata::file_tree_store::FileTreeEntryState;
+use repo_metadata::{FileMetadata, FileTreeEntry};
+use warp_core::send_telemetry_from_ctx;
 use warp_util::standardized_path::StandardizedPath;
-use warpui::{elements::MouseStateHandle, ViewContext};
+use warpui::ViewContext;
+use warpui::elements::MouseStateHandle;
 
 use super::{FileTreeIdentifier, FileTreeItem, FileTreeView};
-use crate::{
-    code::file_tree::{
-        view::{PendingEdit, PendingEditKind},
-        FileTreeEvent,
-    },
-    send_telemetry_from_ctx,
-    server::telemetry::TelemetryEvent,
-};
+use crate::code::file_tree::FileTreeEvent;
+use crate::code::file_tree::view::{PendingEdit, PendingEditKind};
+use crate::server::telemetry::TelemetryEvent;
 
 /// Custom ordering function for items in the file tree.
 ///
@@ -240,7 +244,7 @@ impl FileTreeView {
                 });
 
                 // Rebuild and select the renamed item using its FileTreeIdentifier
-                self.rebuild_flatten_items_and_select_path(Some(&file_tree_id), None);
+                self.rebuild_flatten_items_impl(Some(&file_tree_id), None, None);
                 ctx.notify();
             }
         }
@@ -257,10 +261,10 @@ impl FileTreeView {
                 view.clear_buffer(ctx);
             });
             // Only remove placeholder in the create-new-file flow.
-            if pending_edit.kind == PendingEditKind::CreateNewFile {
-                if let Some(root_dir) = self.root_directories.get_mut(&id.root) {
-                    root_dir.items.remove(id.index);
-                }
+            if pending_edit.kind == PendingEditKind::CreateNewFile
+                && let Some(root_dir) = self.root_directories.get_mut(&id.root)
+            {
+                root_dir.items.remove(id.index);
             }
         }
         ctx.notify();

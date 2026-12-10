@@ -1,20 +1,14 @@
-cfg_if::cfg_if! {
-    if #[cfg(feature = "v2")] {
-        mod v2;
-        pub use v2::*;
-    } else {
-        mod legacy;
-        pub use legacy::*;
-    }
-}
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::{
-    meta::{Span, SpannedItem},
-    parsers::{
-        hir::{Expression, ShellCommand},
-        ParsedExpression, ParsedToken,
-    },
-};
+mod legacy;
+pub use legacy::*;
+
+use crate::meta::{Span, SpannedItem};
+use crate::parsers::hir::{Expression, ShellCommand};
+use crate::parsers::{ParsedExpression, ParsedToken};
 
 /// Creates a new empty positional arg in a shell_command. This is useful before evaluating args
 /// so that we don't include the extra whitespace at the end of the command (e.g. "cd ") within the

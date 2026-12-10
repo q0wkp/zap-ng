@@ -1,9 +1,15 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::path::Path;
 
 use warp_completer::completer::TopLevelCommandCaseSensitivity;
 use warp_util::path::EscapeChar;
 
-use super::{check_openable_in_warp, OpenablePath};
+use super::{OpenablePath, check_openable_in_warp};
 use crate::util::openable_file_type::OpenableFileType;
 
 const MANIFEST_DIR: &str = env!("CARGO_MANIFEST_DIR");
@@ -40,7 +46,7 @@ fn test_any_text_file_type_supported() {
         TopLevelCommandCaseSensitivity::CaseInsensitive,
         EscapeChar::Backslash,
     ));
-    // .svg is a non-markdown file, and we allow opening it in the Zap Editor (as a "code" file).
+    // .svg is a non-markdown file, and we allow opening it in the Warp Editor (as a "code" file).
     assert_eq!(
         result,
         Some(OpenablePath {
@@ -93,7 +99,7 @@ fn test_compound_command() {
 #[test]
 fn test_single_code_file() {
     let result = async_io::block_on(check_openable_in_warp(
-        "cat app/src/bin/oss.rs".to_string(),
+        "cat app/src/bin/zap_ng.rs".to_string(),
         Some(workspace_root().to_string_lossy().to_string()),
         TopLevelCommandCaseSensitivity::CaseInsensitive,
         EscapeChar::Backslash,
@@ -101,7 +107,7 @@ fn test_single_code_file() {
     assert_eq!(
         result,
         Some(OpenablePath {
-            path: workspace_root().join("app/src/bin/oss.rs"),
+            path: workspace_root().join("app/src/bin/zap_ng.rs"),
             file_type: OpenableFileType::Code,
         })
     );

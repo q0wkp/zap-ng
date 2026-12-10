@@ -1,13 +1,15 @@
-use pathfinder_geometry::vector::vec2f;
-use warpui::elements::{
-    Align, ConstrainedBox, Container, CornerRadius, DropShadow, Radius, Shrinkable,
-};
-use warpui::{
-    elements::{Flex, ParentElement, Rect},
-    AppContext, Element, Entity, TypedActionView, View,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use pathfinder_geometry::vector::vec2f;
 use warpui::color::ColorU;
+use warpui::elements::{
+    Align, ConstrainedBox, Container, CornerRadius, DropShadow, Flex, ParentElement, Radius, Rect,
+    Shrinkable,
+};
+use warpui::{AppContext, Element, Entity, TypedActionView, View};
 
 pub struct RootView;
 

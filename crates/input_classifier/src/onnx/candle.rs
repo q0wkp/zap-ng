@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
 
 use anyhow::{Context as _, Result, ensure};
@@ -7,9 +12,7 @@ use prost::Message as _;
 use tokenizers::Tokenizer;
 use warp_completer::ParsedTokensSnapshot;
 
-use super::ClassificationResult;
-
-use super::Model;
+use super::{ClassificationResult, Model};
 
 pub struct InferenceRunner {
     model: ModelProto,

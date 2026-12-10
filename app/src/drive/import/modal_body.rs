@@ -1,35 +1,37 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: pointed the file support link at ZapNG's docs; renamed the Warp and Zap names to ZapNG.
+
+use std::path::PathBuf;
+
+use cloud_objects::cloud_object::Owner;
+use cloud_objects::ids::{ClientId, SyncId};
 use futures_util::stream::AbortHandle;
 use pathfinder_geometry::vector::vec2f;
-use std::path::PathBuf;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warpui::elements::{
+    Align, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, MainAxisAlignment,
+    MainAxisSize, MouseStateHandle, ParentElement, Radius,
+};
+use warpui::platform::Cursor;
+use warpui::platform::file_picker::FilePickerError;
+use warpui::ui_components::button::{ButtonVariant, TextAndIcon, TextAndIconAlignment};
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::{
-    elements::{
-        Align, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex,
-        MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius,
-    },
-    platform::{file_picker::FilePickerError, Cursor},
-    ui_components::{
-        button::{ButtonVariant, TextAndIcon, TextAndIconAlignment},
-        components::{Coords, UiComponent, UiComponentStyles},
-    },
     AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
 };
 
-use crate::{
-    appearance::Appearance,
-    cloud_object::Owner,
-    server::ids::{ClientId, SyncId},
-    ui_components::icons::Icon,
-    view_components::DismissibleToast,
-    workspace::ToastStack,
+use super::modal::BODY_HEIGHT;
+use super::nodes::{
+    FileContent, FileId, FileUploadState, FolderId, UploadResult, expand_dirs, parse_file,
 };
-
-use super::{
-    modal::BODY_HEIGHT,
-    nodes::{
-        expand_dirs, parse_file, FileContent, FileId, FileUploadState, FolderId, UploadResult,
-    },
-    queue::{ImportQueue, ImportQueueArgs, ImportQueueEvent, ParentId, RequestContent},
-};
+use super::queue::{ImportQueue, ImportQueueArgs, ImportQueueEvent, ParentId, RequestContent};
+use crate::report_error;
+use crate::view_components::DismissibleToast;
+use crate::workspace::ToastStack;
 
 const FILE_PICKER_BUTTON_WIDTH: f32 = 250.;
 const BUTTON_FONT_SIZE: f32 = 14.;
@@ -38,8 +40,6 @@ pub(super) const IMPORT_FONT_SIZE: f32 = 14.;
 pub(super) const INDENT_MARGIN: f32 = 22.;
 pub(super) const BASE_INDENT: f32 = 30.;
 
-const FILE_TYPE_DOCS_URL: &str =
-    "";
 const SUPPORTED_FILE_TYPE_TEXT: &str = "md, yaml, yml";
 
 #[cfg(test)]
@@ -87,7 +87,7 @@ pub enum ImportModalBodyEvent {
 pub struct ImportModalBody {
     state: ImportState,
     in_progress_handle: Option<AbortHandle>,
-    // Queue to handle requests to upload objects to zap drive.
+    // Queue to handle requests to upload objects to warp drive.
     // All updates should go through the queue rather than calling
     // UpdateManager directly.
     import_queue: ModelHandle<ImportQueue>,
@@ -349,7 +349,7 @@ impl ImportModalBody {
 
             self.in_progress_handle = Some(handle.abort_handle());
         } else {
-            log::error!("State should be path expanded when parsing files");
+            report_error!("State should be path expanded when parsing files");
         };
     }
 
@@ -430,7 +430,7 @@ impl ImportModalBody {
             .ui_builder()
             .link(
                 crate::t!("drive-import-learn-file-support"),
-                Some(FILE_TYPE_DOCS_URL.to_string()),
+                Some(crate::util::links::DocsLink::DRIVE_IMPORT.url()),
                 None,
                 self.link_mouse_state.clone(),
             )

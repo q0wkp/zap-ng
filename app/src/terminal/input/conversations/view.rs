@@ -1,16 +1,23 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Inline conversation menu view for selecting AI conversations.
 
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
+use warp_features::FeatureFlag;
+use warp_search_core::data_source::{Query, QueryFilter};
+use warp_search_core::mixer::SearchMixer;
 use warpui::elements::ChildView;
 use warpui::{Element, Entity, ModelHandle, View, ViewContext, ViewHandle};
 
+use crate::ai::agent_conversations_model::AgentConversationEntryId;
 use crate::ai::blocklist::agent_view::AgentViewController;
-use crate::ai::conversation_navigation::ConversationNavigationData;
-use crate::features::FeatureFlag;
-use crate::search::data_source::{Query, QueryFilter};
-use crate::search::mixer::SearchMixer;
+use crate::ai::blocklist::conversation_selection::ConversationSelectionHandle;
 use crate::terminal::input::buffer_model::{InputBufferModel, InputBufferUpdateEvent};
 use crate::terminal::input::conversations::data_source::ConversationMenuDataSource;
 use crate::terminal::input::conversations::{AcceptConversation, InlineConversationMenuTab};
@@ -26,9 +33,7 @@ use crate::terminal::model::session::active_session::ActiveSession;
 #[derive(Debug, Clone)]
 pub enum InlineConversationMenuEvent {
     /// User 'accepted' a conversation (hit enter).
-    NavigateToConversation {
-        conversation_navigation_data: Box<ConversationNavigationData>,
-    },
+    NavigateToConversation { item_id: AgentConversationEntryId },
     /// User dismissed the menu (escape or click).
     Dismissed,
 }
@@ -37,13 +42,13 @@ static TAB_CONFIGS: LazyLock<Vec<InlineMenuTabConfig<InlineConversationMenuTab>>
     LazyLock::new(|| {
         let mut configs = vec![InlineMenuTabConfig {
             id: InlineConversationMenuTab::All,
-            label: "All".to_string(),
+            label: crate::t!("terminal-conversations-tab-all"),
             filters: HashSet::new(),
         }];
         if FeatureFlag::InlineMenuHeaders.is_enabled() {
             configs.push(InlineMenuTabConfig {
                 id: InlineConversationMenuTab::CurrentDirectory,
-                label: "Current Directory".to_string(),
+                label: crate::t!("terminal-conversations-tab-current-directory"),
                 filters: HashSet::from([QueryFilter::CurrentDirectoryConversations]),
             });
         }
@@ -61,14 +66,14 @@ impl InlineConversationMenuView {
     pub fn new(
         input_suggestions_model: ModelHandle<InputSuggestionsModeModel>,
         agent_view_controller: ModelHandle<AgentViewController>,
+        conversation_selection: ConversationSelectionHandle,
         input_buffer_model: &ModelHandle<InputBufferModel>,
         positioner: &ModelHandle<InlineMenuPositioner>,
         active_session: ModelHandle<ActiveSession>,
         ctx: &mut ViewContext<Self>,
     ) -> Self {
-        let data_source = ctx.add_model(|_| {
-            ConversationMenuDataSource::new(agent_view_controller.clone(), active_session)
-        });
+        let data_source = ctx
+            .add_model(|_| ConversationMenuDataSource::new(conversation_selection, active_session));
 
         let tab_configs = TAB_CONFIGS.clone();
         let initial_filters = tab_configs
@@ -103,7 +108,7 @@ impl InlineConversationMenuView {
         ctx.subscribe_to_view(&menu_view, |me, _, event, ctx| match event {
             InlineMenuEvent::AcceptedItem { item, .. } => {
                 ctx.emit(InlineConversationMenuEvent::NavigateToConversation {
-                    conversation_navigation_data: Box::new(item.navigation_data.clone()),
+                    item_id: item.item_id,
                 });
             }
             InlineMenuEvent::SelectedItem { .. } | InlineMenuEvent::NoResults => (),

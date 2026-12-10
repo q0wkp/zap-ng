@@ -1,12 +1,18 @@
-use crate::appearance::Appearance;
-use crate::search::result_renderer::ItemHighlightState;
-use crate::themes::theme::Blend;
-use crate::ui_components::icons::Icon;
-use crate::util::color::{ContrastingColor, MinimumAllowedContrast};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use pathfinder_color::ColorU;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::color::ContrastingColor;
+use warp_core::ui::color::blend::Blend;
+use warp_core::ui::color::contrast::MinimumAllowedContrast;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::Fill;
-use warpui::elements::{Align, ConstrainedBox, Container, Empty};
+use warp_search_core::result_renderer::ItemHighlightState;
 use warpui::Element;
+use warpui::elements::{Align, ConstrainedBox, Container, Empty};
 
 /// Helper function to render an icon for any search item within the command palette with consistent
 /// styling.

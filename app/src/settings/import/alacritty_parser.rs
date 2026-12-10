@@ -1,19 +1,26 @@
-use crate::settings::import::config::ThemeError;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows config path lookup; renamed the Warp and Zap names to ZapNG.
+
+use std::env;
+use std::io::ErrorKind;
+use std::path::PathBuf;
+
 use async_recursion::async_recursion;
 use async_trait::async_trait;
+use pathfinder_color::ColorU;
 use serde::Deserialize;
-use std::{env, io::ErrorKind, path::PathBuf};
-use warp_core::ui::{
-    color::hex_color::coloru_from_hex_string,
-    theme::{AnsiColor, AnsiColors, TerminalColors, WarpTheme},
-};
+use warp_core::ui::color::hex_color::coloru_from_hex_string;
+use warp_core::ui::theme::{AnsiColor, AnsiColors, TerminalColors, WarpTheme};
 use warpui::fonts::FontInfo;
 
 use super::config::{
-    calculate_accent_color, Config, ConfigError, ImportableSetting, ParseableConfig, SettingType,
-    ThemeType,
+    Config, ConfigError, ImportableSetting, ParseableConfig, SettingType, ThemeType,
+    calculate_accent_color,
 };
-use pathfinder_color::ColorU;
+use crate::settings::import::config::ThemeError;
 
 type AlacrittyColor = String;
 const CONFIG_DEPTH_LIMIT: u8 = 5;
@@ -305,7 +312,7 @@ impl AlacrittyTheme {
 }
 
 impl AlacrittyColors {
-    /// Returns terminal colors with Zap's default colors substituted in for any
+    /// Returns terminal colors with Warp's default colors substituted in for any
     /// missing terminal colors.
     fn into_ansi_with_default(self, default: AnsiColors) -> Result<AnsiColors, ThemeError> {
         Ok(AnsiColors {

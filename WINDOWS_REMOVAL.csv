@@ -1,0 +1,566 @@
+Commit,Pull request,Date,Subject,Kind,File,Hunks,Note
+ff95990d2,,2026-11-08,"ci(release)!: build every platform before creating the release, and drop Windows",removed,.github/actions/prepare_environment/action.yml,"-1,231 +0,0",Only the hunks of this commit that concern Windows are listed.
+ff95990d2,,2026-11-08,"ci(release)!: build every platform before creating the release, and drop Windows",removed,.github/workflows/release.yml,"-1,20 +1,5; -250,12 +125,3; -263,18 +129,3; -516,10 +228,13; -534,25 +253",Only the hunks of this commit that concern Windows are listed.
+ff95990d2,,2026-11-08,"ci(release)!: build every platform before creating the release, and drop Windows",removed,README.md,"-23,2 +23,2",Only the hunks of this commit that concern Windows are listed.
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,.agents/skills/diagnose-ci-failures/SKILL.md,"-67 +67; -93 +92,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,.clippy.toml,"-7,3 +7,3",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,.config/nextest.toml,"-32,8 +31,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,.dockerignore,"-29,2 +28,0; -56 +53,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,.gitattributes,"-1,3 +1,2; -5,2 +3,0; -15 +11,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,.gitignore,"-31,2 +30,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,AGENTS.md,-54 +54; -137 +137,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,Cargo.lock,"-388 +387,0; -2999 +2997,0; -3002 +2999,0; -3004,4 +3000,0; -3093 +3085,0; -4422,14 +4413,0; -6417 +6395; -7362 +7339,0; -7370 +7346,0; -8530 +8505,0; -10124 +10098,0; -10128 +10101,0; -10130 +10102,0; -13713,15 +13684,0; -14582,20 +14538,0; -14682 +14618,0; -14717 +14652,0; -14910,3 +14844,0; -14914 +14845,0; -14993 +14923,0; -15349 +15278,0; -15393 +15321,0; -15432 +15359,0; -15445,3 +15371,0; -15449 +15372,0; -15472 +15394,0; -15557,3 +15478,0; -16134,10 +16052,0; -16320,11 +16228,0; -16342,9 +16239,0; -16369,10 +16257,0; -16734,10 +16612,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,Cargo.toml,"-175 +174,0; -395,16 +393,0; -473,7 +455,0; -485,7 +460,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/Cargo.toml,"-336 +336; -339,2 +338,0; -345,23 +342,0; -403,3 +377,0; -412 +383,0; -602 +572,0; -630 +599,0; -844 +813",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/assets/bundled/bootstrap/bash_body.sh,"-24,2 +23,0; -76,7 +74; -117,6 +108,0; -167,2 +152,0; -172 +155,0; -288 +270,0; -446,2 +427,0; -548,6 +528; -782,5 +757; -979 +950; -1040 +1010,0; -1335 +1304,0; -1341 +1310",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/assets/bundled/bootstrap/bash_init_shell.sh,"-10,5 +10,2",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/assets/bundled/bootstrap/bash_init_subshell.sh,"-13,2 +13",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/assets/bundled/bootstrap/fish.sh,"-29,8 +28,0; -51,12 +43; -103,7 +83,0; -122,2 +96; -136,4 +108,0; -163 +131,0; -210,5 +178; -282 +245,0; -325,6 +288; -516 +474; -604 +562; -659 +616,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/assets/bundled/bootstrap/fish_init_shell.sh,"-4,5 +4,2",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/assets/bundled/bootstrap/fish_init_subshell.sh,"-5,3 +5,2",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/assets/bundled/bootstrap/zsh_body.sh,"-45,2 +44,0; -86,6 +84; -133,6 +125,0; -146,3 +132,0; -153 +136,0; -257 +239,0; -311 +292,0; -380,6 +361; -684,5 +660; -880 +852; -940 +911,0; -1408 +1379",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/assets/bundled/bootstrap/zsh_init_shell.sh,"-10,3 +10",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/assets/bundled/bootstrap/zsh_init_subshell.sh,"-13,3 +13,2",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/assets/bundled/svg/git-bash.svg,"-1,4 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/assets/windows/LICENSE-DXC,"-1,43 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/assets/windows/LICENSE-WINDOWS-TERMINAL,"-1,21 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/assets/windows/arm64/OpenConsole.exe,binary file,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/assets/windows/arm64/OpenConsole.pdb,"-1,3 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/assets/windows/arm64/conpty.dll,binary file,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/assets/windows/arm64/conpty.pdb,"-1,3 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/assets/windows/arm64/dxcompiler.dll,binary file,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/assets/windows/arm64/dxil.dll,binary file,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/assets/windows/arm64/dxil.lib,binary file,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/assets/windows/arm64/msvcp140.dll,binary file,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/assets/windows/arm64/vcruntime140.dll,binary file,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/assets/windows/arm64/vcruntime140_1.dll,binary file,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/assets/windows/x64/OpenConsole.exe,binary file,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/assets/windows/x64/OpenConsole.pdb,"-1,3 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/assets/windows/x64/conpty.dll,binary file,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/assets/windows/x64/conpty.pdb,"-1,3 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/assets/windows/x64/dxcompiler.dll,binary file,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/assets/windows/x64/dxil.dll,binary file,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/assets/windows/x64/dxil.lib,binary file,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/assets/windows/x64/msvcp140.dll,binary file,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/assets/windows/x64/vcruntime140.dll,binary file,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/assets/windows/x64/vcruntime140_1.dll,binary file,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/build.rs,"-2,2 +2; -13,4 +12; -21,2 +17; -31 +25,0; -33 +27; -118,32 +111,0; -236 +198; -242,3 +204; -288,172 +247,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/channels/oss/icon/padded/icon.ico,binary file,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/i18n/en/warp.ftl,"-623 +622,0; -1367 +1365,0; -1371,2 +1368,0; -2413 +2408,0; -2750 +2744,0; -2991 +2984,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/i18n/ja/warp.ftl,"-1303 +1302,0; -1307,2 +1305,0; -2317 +2313,0; -2801 +2796,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/i18n/ru/warp.ftl,"-623 +622,0; -1367 +1365,0; -1371,2 +1368,0; -2417 +2412,0; -2760 +2754,0; -3005 +2998,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/i18n/zh-CN/warp.ftl,"-611 +610,0; -1344 +1342,0; -1348,2 +1345,0; -2339 +2334,0; -2667 +2661,0; -2903 +2896,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/ai/agent_providers/chat_stream.rs,"-4122,2 +4122",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/ai/agent_sdk/driver/harness/claude_code.rs,"-20 +19,0; -238,6 +237",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/ai/agent_sdk/driver/harness/mod_test.rs,"-11 +10,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/ai/agent_sdk/driver/terminal.rs,"-17,2 +16,0; -266 +264",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/ai/blocklist/action_model/execute.rs,"-79 +79; -82 +82; -856 +855,0; -877 +875,0; -1084 +1082; -1094,6 +1092",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/ai/blocklist/action_model/execute/file_glob.rs,"-17 +16,0; -23 +21,0; -83,3 +81; -118 +113,0; -124,5 +119,2; -137 +129; -204 +195,0; -221,7 +212; -240 +224,0; -247 +231; -249 +233; -257,6 +241; -270,3 +249; -298,6 +275; -343,6 +315",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/ai/blocklist/action_model/execute/grep.rs,"-22 +21,0; -29 +27,0; -229,2 +227; -256 +252,0; -263,5 +259; -279 +271; -357 +348,0; -405 +395,0; -416,8 +406; -425,8 +408; -471 +446,0; -491,6 +466; -502,11 +472,7; -533 +498,0; -550,6 +515; -561,11 +521,7; -593 +548,0; -613 +567,0; -620,11 +574,7; -645 +594,0; -679,5 +628",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/ai/blocklist/action_model/execute/read_files.rs,"-60 +59,0; -70 +68,0; -111 +108,0; -150 +146,0; -238,8 +234,3",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/ai/blocklist/action_model/execute/read_skill.rs,"-101,3 +100,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/ai/blocklist/action_model/execute/request_file_edits.rs,"-381,2 +380,0; -385,5 +383,2",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/ai/blocklist/action_model/execute/request_file_edits/diff_application.rs,"-427,5 +427,2; -473,5 +470,2; -518,5 +512,2; -615,5 +606,2; -653,5 +641,2",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/ai/blocklist/agent_view/agent_input_footer/mod.rs,"-996,4 +995,0; -1003,2 +998,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/ai/blocklist/block.rs,"-1403 +1402,0; -2542,4 +2540,0; -2657 +2651,0; -2843,2 +2836,0; -2848 +2839,0; -5159,2 +5149,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/ai/blocklist/block/cli.rs,"-1275,4 +1274,0; -1442,2 +1437,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/ai/blocklist/block/view_impl/common.rs,"-2721,2 +2721,2; -2724 +2723,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/ai/blocklist/block/view_impl/output.rs,"-476 +475,0; -485 +483,0; -1290 +1287,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/ai/blocklist/inline_action/code_diff_view.rs,"-104 +104; -600,2 +600; -614,4 +612,0; -2909 +2903,0; -2937,2 +2931",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/ai/blocklist/inline_action/requested_command.rs,"-577,4 +576,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/ai/blocklist/passive_suggestions/legacy.rs,"-370 +369,0; -380 +378,0; -410 +408",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/ai/blocklist/passive_suggestions/maa.rs,"-273 +272,0; -280 +278,0; -486,2 +484; -530 +527; -876 +872,0; -881 +876,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/ai/execution_profiles/editor/mod.rs,-486 +486; -611 +611,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/ai/mcp/templatable_manager/native.rs,"-49 +48,0; -1727,16 +1726,2; -1751,2 +1736; -1770,4 +1753,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/ai/skills/file_watchers/utils.rs,"-82 +81,0; -88,7 +86,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/antivirus/mod.rs,"-1,42 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/antivirus/telemetry.rs,"-1,5 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/antivirus/windows.rs,"-1,101 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/app_services/mod.rs,"-12,2 +11,0; -24,2 +21,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/app_services/windows/mod.rs,"-1,78 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/app_services/windows/registry.rs,"-1,70 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/app_services/windows/service_impl.rs,"-1,58 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/app_services/windows/single_instance_manager.rs,"-1,150 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/appearance.rs,"-372 +372; -392,12 +392",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/autoupdate/github.rs,-3 +3,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/autoupdate/mod.rs,"-8,2 +7,0; -801 +798,0; -819 +816; -936,2 +932,0; -952,2 +946,0; -960,3 +953,3; -965,3 +958,3; -1155,2 +1147,0; -1195,4 +1186; -1204,3 +1192,2",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/autoupdate/windows.rs,"-1,362 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/bin/generate_settings_schema.rs,"-107,3 +106,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/bin/zap_oss.rs,"-1,4 +0,0; -12,12 +7,0; -38,4 +22,3",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/code/editor/model.rs,"-229,5 +228,0; -1758,23 +1752,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/code/editor/view.rs,"-137,5 +136,0; -1233,6 +1227,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/code/editor/view/actions.rs,"-260,14 +259,0; -698,2 +683,0; -756,2 +739,0; -998,4 +979,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/code/file_tree/view.rs,"-2323,2 +2322,0; -2924,10 +2921,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/code/local_code_editor.rs,"-255,2 +254,0; -802,4 +799,0; -807 +801",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/code_review/code_review_view.rs,"-2945,3 +2944,0; -2950 +2946,0; -2956,2 +2951,0; -2990,8 +2983,0; -4093,0 +4080; -4125,9 +4111,0; -7527,5 +7505",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/coding_panel_enablement_state.rs,"-19 +18,0; -27 +25,0; -32,2 +29,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/completer/mod.rs,"-24 +24; -104,6 +104; -248,9 +243",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/completer/test.rs,"-7,2 +6,0; -28,2 +25,0; -189,36 +184,0; -243,13 +202,0; -305,17 +251,0; -349,7 +278,0; -360 +282,0; -366,7 +287,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/context_chips/current_prompt.rs,"-5 +5; -597,6 +597",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/context_chips/current_prompt_test.rs,"-20,2 +19,0; -35 +33; -254,3 +251,0; -426,3 +420,0; -510,3 +501,0; -602,3 +590,0; -741,3 +726,0; -882,3 +864,0; -1045,3 +1024,0; -1327 +1303,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/context_chips/display_chip.rs,"-715,9 +715,3",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/context_chips/node_version_popup.rs,"-455,9 +455; -530,26 +521,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/crash_recovery.rs,"-5 +4,0; -308,18 +306,0; -342,31 +323; -379,32 +329,0; -475,11 +393,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/crash_reporting/local_minidump.rs,"-2,2 +2,2; -357,2 +356,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/crash_reporting/mod.rs,"-1 +1; -13 +12,0; -25 +24; -57 +56; -70,8 +68,0; -80 +71; -181,8 +171,0; -240,3 +222,0; -307 +287; -417,9 +396,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/debug_dump.rs,"-6 +5,0; -14 +12,0; -26 +23,0; -57 +54; -117 +113,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/dynamic_libraries.rs,"-1,23 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/editor/view/mod.rs,"-264 +264; -1493,5 +1492,0; -1534 +1528,0; -1569 +1562,0; -1633,2 +1625,0; -1938,4 +1928,0; -2942,4 +2928,0; -3226 +3208,0; -4342,7 +4323,0; -7972,5 +7946,0; -7978 +7948",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/editor/view/mod_test.rs,"-4470,42 +4469,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/i18n.rs,"-73 +73; -75,3 +75,2",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/input_suggestions.rs,-203 +203,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/integration_testing/terminal/util.rs,"-1 +0,0; -7,2 +5,0; -22,2 +18,0; -25,2 +20; -30,8 +23,0; -89 +74,0; -91,2 +75,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/lib.rs,"-8 +7,0; -35,2 +33,0; -76,2 +72,0; -78,0 +74; -290 +285,0; -529,4 +524; -534,2 +526,3; -557,5 +549,0; -580 +568; -691,3 +678,0; -776 +761; -808,29 +792,0; -909,21 +864,0; -1021,2 +955,0; -1206,2 +1138,0; -1234 +1165; -1533,3 +1463,0; -1828,3 +1755,0; -1853 +1778; -1855,3 +1780,2; -2272,3 +2196,2; -2276 +2199; -2298,4 +2220,0; -2376 +2295; -2416,2 +2334,0; -2688,7 +2605,2",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/notebooks/editor/view.rs,"-279,14 +278,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/notebooks/link_tests.rs,"-227 +226,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/pane_group/mod.rs,"-35 +34,0; -70 +68,0; -77 +74,0; -132 +129; -206,3 +203,3; -1235 +1231,0; -4565,12 +4560,0; -4968,28 +4951,0; -5153,3 +5108,0; -5165 +5117,0; -5458,2 +5409,0; -5476,37 +5426",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/persistence/sqlite.rs,"-954,19 +954,6; -1568,18 +1555,2; -1590,17 +1561,2",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/quit_warning/mod.rs,-474 +474,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/remote_server/server_model.rs,"-56,3 +56; -909,6 +907; -1288,8 +1281,2",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/root_view.rs,"-107,2 +107; -368 +367; -531 +529,0; -590,7 +588,2; -605,6 +597,0; -626 +612,0; -669 +654,0; -721 +705,0; -998 +981,0; -1183 +1165,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/search/command_search/projects/project_search_item.rs,"-29,2 +29,2; -32 +32",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/search/files/model_tests.rs,"-258,3 +258; -263,2 +260,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/search/search_bar.rs,-490 +490,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/server/experiments/convert.rs,"-15 +14,0; -40 +38,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/server/experiments/mod.rs,"-30 +29,0; -72,4 +70,0; -77,7 +72",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/server/telemetry.rs,"-99,2 +98,0; -124,2 +121,0; -911 +906,0; -2119,12 +2113,0; -2204 +2186,0; -3545 +3526,0; -3553 +3533,0; -3869,6 +3848,0; -4505,6 +4478,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/settings/cloud_preferences.rs,"-75,3 +74,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/settings/gpu.rs,"-2 +1,0; -5,4 +3,0; -12,2 +7; -22 +16",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/settings/import/alacritty_parser.rs,"-342,7 +341,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/settings/init.rs,"-334,3 +333,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/settings/initializer.rs,"-6 +6; -36,4 +35,0; -57,9 +52,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/settings/mod.rs,-152 +152,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/settings_view/about_page.rs,"-445,3 +445",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/settings_view/ai_page.rs,-536 +536; -550 +550; -1168 +1168; -1183 +1183,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/settings_view/appearance_page.rs,"-55 +55; -487 +486,0; -624 +622,0; -1464,6 +1461,0; -2679,14 +2670,0; -3623,32 +3600,0; -3804,63 +3749,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/settings_view/mod.rs,-468 +468,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/shell_indicator.rs,"-1,52 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/system/info.rs,"-2 +1,0; -226,17 +224,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/system/memory_footprint.rs,"-183,59 +182,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/tab.rs,"-16 +15,0; -500,2 +498,0; -648 +644,0; -667,2 +662,0; -680,5 +674; -1061,6 +1050,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/audible_bell/mod.rs,"-8 +7,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/audible_bell/windows.rs,"-1,15 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/available_shells.rs,"-61,6 +60,0; -71,3 +65; -94 +86; -118,2 +110; -127 +117,0; -138,3 +127,0; -142 +128,0; -152 +138; -155,2 +141; -161,11 +145,0; -184 +157,0; -186,3 +158,0; -209,3 +178,0; -215,3 +181,0; -229 +192,0; -231 +193,0; -260,7 +221,0; -292,20 +246,0; -349 +283,0; -353,3 +286,0; -370 +301; -377,3 +307,0; -451 +379; -465,23 +393; -529,4 +435,2; -544,9 +447,0; -654,15 +548,0; -695,108 +575,6; -930,3 +708; -938,6 +714,2; -947 +719; -953,26 +724,0; -986,2 +731,0; -992 +735,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/available_shells_test.rs,"-205,61 +204,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/block_filter.rs,"-711,6 +711,2",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/bootstrap.rs,"-51,2 +50,0; -58,2 +55,0; -72,4 +67,0; -79,4 +71; -156,6 +145; -282 +266; -294 +278; -307,3 +291",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/cli_agent.rs,"-589 +589; -653,0 +654; -664,9 +664,0; -744,23 +735,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/history.rs,"-520 +519,0; -523 +522; -529,13 +527,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/history_tests.rs,"-236 +236; -262 +261,0; -288 +287; -365 +364; -453 +452; -463 +462; -743 +741,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/input.rs,"-149,2 +149,2; -503 +503; -9546,5 +9545,0; -9552 +9546,0; -9645,4 +9639; -9651,8 +9641,0; -9660 +9643; -13086,3 +13068,0; -13091 +13070,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/input/slash_commands/mod.rs,"-971,62 +970,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/input_test.rs,"-43,2 +42,0; -179,5 +176,0; -337,5 +330,2; -1302 +1291,0; -2068 +2056,0; -3800 +3787,0; -3864 +3850,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/local_shell/mod.rs,"-10 +9,0; -20,2 +18,0; -87,3 +84,2; -92,8 +88,3",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/local_tty/event_loop.rs,"-135 +135; -165,5 +165; -171 +166,0; -383,12 +378",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/local_tty/mod.rs,"-16,2 +15,0; -25,2 +22,0; -30,2 +25,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/local_tty/shell.rs,"-1 +0,0; -5 +3,0; -7 +4,0; -9 +5,0; -11 +7; -24,3 +19,0; -61,3 +53,0; -73,3 +63; -79 +67; -86,19 +74,2; -111,21 +82,2; -142,13 +94,10; -164,7 +113,3; -172,3 +117,4; -177 +123; -227,21 +172,0; -254 +179; -256 +180,0; -260,4 +183,0; -272,26 +191,0; -313,11 +206,0; -326,2 +209; -332 +213,0; -359,0 +241,4; -373,47 +257,0; -446,2 +283,0; -454,84 +289,0; -657,47 +408,0; -714,64 +418,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/local_tty/shell_tests.rs,"-22,12 +21,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/local_tty/spawner.rs,"-10,2 +9,0; -63,21 +60,0; -108,2 +84,0; -136,2 +110,0; -149,2 +121,0; -175,3 +145,0; -211,6 +179; -221,3 +183,0; -228,5 +188",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/local_tty/terminal_manager.rs,"-207 +207; -232 +232; -234 +234; -331,3 +330,0; -356,6 +353; -376,2 +367,0; -399 +388,0; -427 +416,3; -436,9 +426,0; -469,7 +450,0; -481 +456; -495,2 +469,0; -532 +504,0; -536 +507,0; -588,4 +559; -607 +574,0; -639,7 +606; -855,14 +816,7; -900,20 +853,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/local_tty/windows/child.rs,"-1,128 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/local_tty/windows/child_tests.rs,"-1,37 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/local_tty/windows/conpty_api.rs,"-1,152 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/local_tty/windows/environment.rs,"-1,347 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/local_tty/windows/mod.rs,"-1,464 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/local_tty/windows/pipes.rs,"-1,180 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/local_tty/windows/proc_thread_attribute_list.rs,"-1,65 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/mod.rs,"-83,2 +82,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/model/ansi/dcs_hooks.rs,"-303,3 +302,0; -569,3 +565,0; -629,3 +622,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/model/ansi/mod.rs,"-1467,4 +1467; -1479 +1476; -1483 +1480; -1487 +1484",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/model/ansi/mod_test.rs,"-630 +629,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/model/block.rs,"-402,5 +401,0; -936,5 +931; -1010 +1000,0; -2902,3 +2891,0; -2909,2 +2895,0; -2978 +2962,0; -2982 +2965,0; -3254 +3236,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/model/grid/ansi_handler.rs,"-177,10 +176,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/model/grid/grid_handler.rs,"-1252,14 +1251,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/model/session.rs,"-19,5 +19,2; -53,15 +49,0; -388 +369,0; -392 +372,0; -583 +562,0; -652 +630,0; -787 +764,0; -792,16 +769; -809,14 +770,0; -985,24 +932,0; -1108,6 +1032; -1116,35 +1035; -1153 +1038; -1202 +1087; -1222,7 +1107; -1247 +1125,0; -1250,2 +1127,0; -1253,6 +1128,0; -1264,76 +1133,0; -1371,6 +1165; -1397 +1186; -1399,4 +1188; -1421 +1206,0; -1432 +1216,0; -1460 +1243,0; -1496 +1278,0; -1505 +1287; -1507 +1289; -1556,2 +1337,0; -1580 +1359,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/model/session/command_executor.rs,"-4,2 +3,0; -7,2 +4,0; -42,21 +37,0; -76 +50,0; -150 +123,0; -155 +127,0; -161,5 +133; -282,32 +250; -322,3 +258,0; -326 +260; -393 +326,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/model/session/command_executor/in_band_command_executor.rs,"-28,2 +27,0; -397 +394,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/model/session/command_executor/in_band_command_executor_tests.rs,"-4,2 +3,0; -55,3 +53; -59 +54,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/model/session/command_executor/local_command_executor.rs,"-1 +1; -24,2 +23,0; -35,8 +32,0; -89 +78,0; -103 +91,0; -124,5 +111,0; -134,4 +117; -144,17 +123,0; -170 +132,0; -172 +134; -231 +192,0; -233,7 +194,2; -253 +208,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/model/session/command_executor/msys2_command_executor.rs,"-1,182 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/model/session/command_executor/noop_command_executor.rs,"-8 +8; -32 +31,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/model/session/command_executor/remote_command_executor.rs,"-12 +12; -21 +20,0; -25 +24; -28 +26,0; -41 +38,0; -84,11 +81",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/model/session/command_executor/remote_server_executor.rs,"-13 +13; -62 +61,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/model/session/command_executor/tmux_executor.rs,"-12 +12; -112 +111,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/model/session/command_executor/tmux_executor_tests.rs,"-1 +1; -16,3 +16; -20 +17,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/model/session/command_executor/wsl_command_executor.rs,"-1,133 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/model/terminal_model.rs,"-533,6 +532,0; -1151,2 +1144,0; -1647,14 +1638,0; -3079,2 +3057; -3109,5 +3085,0; -3154,5 +3125,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/model/terminal_model_test.rs,"-74 +73,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/package_installers_test.rs,"-74,2 +73,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/prompt_render_helper.rs,"-48,3 +48,3; -54,4 +54,2; -474,5 +471,0; -497 +490",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/remote_tty/event_loop.rs,-146 +146,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/session_settings/new_session_shell.rs,"-29,4 +28,0; -41 +36,0; -43 +37,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/session_settings/working_directory_config.rs,"-79 +78,0; -85 +84; -148 +146,0; -151,4 +149",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/ssh/warpify_test.rs,"-37 +36,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/view.rs,"-247 +246,0; -268,2 +266,0; -537 +533,0; -2597,8 +2592,0; -3960,2 +3947,0; -5217 +5202,0; -5219,6 +5204; -5254 +5233,0; -5275,6 +5253,0; -6414,11 +6386,0; -6936,30 +6897,0; -6984 +6915,0; -9258 +9188,0; -9268 +9197,0; -9731 +9660; -10391,8 +10319,0; -10409,3 +10330,2; -11656,31 +11576; -13581 +13471; -13599,2 +13488,0; -13602,8 +13490; -13628,2 +13508,0; -13649,2 +13527,0; -13974,7 +13851,2; -18136 +18007,0; -18313,4 +18183,0; -22826,2 +22693; -22836 +22701,0; -23050,27 +22914,0; -23272,28 +23109,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/view/init.rs,"-293,11 +292,0; -387,5 +376",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/view/pane_impl.rs,"-579 +579; -598,17 +597,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/view_test.rs,"-15,2 +14,0; -763,51 +760,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/warpify/settings.rs,"-172,9 +171,0; -376,6 +366,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/warpify/settings_test.rs,"-1,59 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/writeable_pty/bootstrap_file/mod.rs,"-2 +1,0; -5 +3,0; -13,5 +11; -20 +13,0; -28,6 +21; -41,14 +28,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/writeable_pty/bootstrap_file/unix.rs,"-4 +3,0; -41,5 +39,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/writeable_pty/bootstrap_file/windows.rs,"-1,122 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/writeable_pty/message.rs,"-13,7 +12,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/writeable_pty/pty_controller.rs,"-19 +19; -400,8 +399,0; -418,2 +409,0; -433 +422,0; -436,14 +424,0; -455 +430",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/wsl/mod.rs,"-1,3 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/terminal/wsl/model.rs,"-1,118 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/themes/theme_creator_tests.rs,"-5 +4,0; -7 +6",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/ui_components/window_focus_dimming.rs,"-49,3 +49",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/uri/mod.rs,-699 +699,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/util/bindings.rs,"-115,3 +115,3; -119,2 +118,0; -268 +266; -270,2 +267,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/util/bindings_tests.rs,-13 +13; -105 +105; -108 +108,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/util/file.rs,"-8,2 +7,0; -125,7 +122,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/util/file/external_editor/mod.rs,"-6,2 +5,0; -54 +52; -316,2 +313,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/util/file/external_editor/windows.rs,"-1,229 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/util/link_detection.rs,"-555 +554,0; -565,5 +564",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/util/mod.rs,"-19,3 +18,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/util/openable_file_type.rs,"-89,3 +89,3; -129,9 +129",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/util/path_test.rs,"-18,2 +17,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/util/traffic_lights.rs,"-7,3 +6,0; -25,25 +21,0; -57 +29; -84,6 +55,0; -311,140 +277",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/util/traffic_lights/windows/mod.rs,"-1,4 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/util/traffic_lights/windows/renderer.rs,"-1,240 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/util/traffic_lights/windows/renderer_state.rs,"-1,58 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/util/vm_detection.rs,"-1,24 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/util/windows.rs,"-1,211 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/window_settings.rs,"-4 +3,0; -17,10 +15,0; -127,22 +115,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/workspace/util.rs,"-352,4 +352; -357 +354; -361 +358; -363,3 +360",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/workspace/view.rs,"-157,2 +156,0; -160,2 +157,0; -5779 +5775; -5841 +5837; -5844,2 +5840; -5918 +5913; -5920,53 +5915,8; -5973,0 +5924; -10069,4 +10020; -10290,6 +10238,2; -10448,6 +10392; -13739,27 +13678,18; -13781 +13710,0; -13837 +13765,0; -13860 +13788; -13872 +13799,0; -13882 +13809; -17928 +17855; -20750 +20677; -20761 +20688; -21603,3 +21530; -21755 +21680; -21758 +21683",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/workspace/view/crash_recovery.rs,"-41 +40,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/workspace/view/global_search/view.rs,"-2002,3 +2001,0; -2276,9 +2272,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/workspace/view/right_panel.rs,"-136 +135,0; -456,7 +455,2; -795,2 +788,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/workspace/view/server_file_browser.rs,-51 +51; -3657 +3657; -3746 +3746; -4557 +4557,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/workspace/view/startup_directory.rs,"-4,3 +3,0; -8 +4,0; -29,14 +24,0; -51 +32,0; -56 +37; -59,4 +40,3; -68 +48; -70,4 +50; -80,15 +56,0; -97,6 +59; -108,45 +64,0; -158 +69,0; -167 +77,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,app/src/workspace/view_test.rs,"-45,2 +44,0; -153,5 +150,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/ai/src/agent/action/mod.rs,"-555,9 +555,2",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/ai/src/agent/file_locations.rs,"-5 +4,0; -20 +18,0; -24,2 +22; -117 +113,0; -143 +139",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/ai/src/paths.rs,"-1,5 +1; -8,9 +4,2; -19,2 +8,2; -36 +24,0; -41 +29; -58,3 +46; -63 +48,0; -69 +54; -78 +63; -81 +65,0; -87,34 +71,3",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/ai/src/paths_tests.rs,"-1,6 +0,0; -14,5 +8; -24 +14; -30 +20; -36 +26; -42 +32; -47,4 +37; -54,53 +41; -109,87 +43,0; -204 +52; -211 +59; -218 +66; -225 +73; -232 +80; -237,4 +85; -245 +90; -249,122 +93,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/app-installation-detection/Cargo.toml,"-20,3 +19,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/channel_versions/src/overrides.rs,"-5 +5; -54,2 +53,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/channel_versions/src/overrides_tests.rs,"-13,2 +12,0; -135,2 +132,0; -179,2 +174,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/command-signatures-v2/build.rs,"-34,11 +34,2",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/command/Cargo.toml,"-17,8 +16,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/command/src/async.rs,"-13,2 +13; -87 +85,0; -95,12 +93",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/command/src/blocking.rs,"-10,5 +10; -18,2 +13,0; -45,11 +39; -69,2 +53; -72,10 +54,0; -84,2 +56,0; -92,14 +62,0; -134,19 +90,0; -182,19 +119,0; -505,17 +424; -740,8 +642,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/command/src/lib.rs,"-4,3 +3,0; -14,2 +10,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/command/src/windows.rs,"-1,145 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/computer_use/Cargo.toml,"-48,12 +47,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/computer_use/build.rs,-7 +7,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/computer_use/src/lib.rs,"-3 +2,0; -7 +6; -27 +25,0; -64 +62; -67,4 +65",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/computer_use/src/windows/dpi.rs,"-1,47 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/computer_use/src/windows/keyboard.rs,"-1,545 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/computer_use/src/windows/mod.rs,"-1,160 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/computer_use/src/windows/mouse.rs,"-1,352 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/computer_use/src/windows/screenshot.rs,"-1,330 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/editor/src/multiline_tests.rs,"-24,13 +23,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/http_client/src/proxy.rs,-10 +10,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/integration/Cargo.toml,"-68 +67,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/integration/src/bin/integration.rs,"-86,8 +85,0; -99 +91; -238 +229,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/integration/src/test.rs,"-172,0 +173; -215,4 +215,0; -242 +239; -3785,49 +3781,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/integration/src/test/typeahead.rs,"-211 +210,0; -295,6 +293,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/integration/src/util.rs,"-53 +52,0; -59,7 +57,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/integration/tests/common/mod.rs,"-5 +4,0; -14 +12,0; -103,92 +100,0; -210 +116",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/integration/tests/integration/ui_tests.rs,"-119 +118,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/ipc/src/lib.rs,-14 +14,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/ipc/src/native.rs,-2 +2,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/node_runtime/Cargo.toml,"-29 +28,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/node_runtime/src/lib.rs,"-4 +4; -33,4 +33; -68,2 +64,0; -87 +81,0; -97,4 +91; -118 +108,0; -234,3 +223,0; -315,77 +301,0; -452,14 +361,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/onboarding/examples/callout.rs,"-38,2 +37,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/onboarding/examples/callout_flow.rs,"-257,6 +256,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/onboarding/src/bin/main.rs,"-454,6 +453,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/prevent_sleep/Cargo.toml,"-14,7 +13,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/prevent_sleep/build.rs,-6 +6,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/prevent_sleep/src/lib.rs,"-2 +1,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/prevent_sleep/src/windows.rs,"-1,165 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/repo_metadata/src/entry.rs,"-345,2 +345,2",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/repo_metadata/src/entry_test.rs,"-122,100 +121,0; -330,14 +229,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/repo_metadata/src/file_tree_update_tests.rs,"-10,6 +10",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/repo_metadata/src/local_model_test.rs,"-1060,3 +1059,0; -1131,3 +1127,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/repo_metadata/src/watcher_tests.rs,"-391,3 +390,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/settings/src/lib.rs,"-136 +136; -163 +163; -212,3 +212",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/simple_logger/src/manager.rs,"-40,7 +40",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/ui_components/examples/library.rs,"-51,2 +50,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_cli/Cargo.toml,"-23,5 +22,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_cli/build.rs,"-6,2 +6",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_cli/src/lib.rs,"-13,3 +12,0; -44,8 +40,0; -174,7 +163; -376,11 +358,0; -388 +359,0; -402,4 +372,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_cli/src/process_handle.rs,"-1,24 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_completer/src/completer/context/mod.rs,-116 +116,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_completer/src/completer/describe_test.rs,"-22,8 +21,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_completer/src/completer/engine/argument/legacy.rs,"-11 +10,0; -760,7 +759,3",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_completer/src/completer/engine/path_test.rs,"-7,8 +6,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_completer/src/completer/suggest/test.rs,"-29,8 +28,0; -1580,4 +1571,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_completer/src/completer/testing/mod.rs,"-206,2 +205,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_completer/src/signatures/legacy/registry.rs,"-47,5 +46,0; -196,5 +190,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_core/src/operating_system_info.rs,"-138,2 +137,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_core/src/paths.rs,"-20 +19,0; -34 +32,0; -130,8 +127,0; -149 +139; -307,4 +296,0; -325,5 +310,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_core/src/paths_tests.rs,"-14,2 +13,0; -31,2 +28,0; -74,2 +69,0; -91,2 +84,0; -118,2 +109,0; -135,2 +124,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_core/src/platform.rs,"-5,2 +4,0; -16,3 +14",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_core/src/ui/icons.rs,"-181 +180,0; -491 +489,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_core/src/ui/theme/theme_tests.rs,"-171,2 +170,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_core/src/user_preferences.rs,-17 +17,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_features/src/lib.rs,"-30,3 +29,0; -62,3 +58,0; -247,3 +240,0; -715 +705,0; -722 +711,0; -725 +713,0; -767,4 +755; -773,2 +757,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_files/src/lib_test.rs,"-183,2 +182,0; -186,2 +183,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_logging/src/native.rs,"-503,9 +503; -585,2 +576,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_ssh_manager/Cargo.toml,-33 +33,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_ssh_manager/src/secrets.rs,-2 +2,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_ssh_manager/src/ssh_command.rs,"-6 +6; -8 +8; -12,9 +11,0; -23 +13,0; -160,4 +149,0; -167,2 +153; -200,32 +185; -273,4 +226,0; -290 +240; -337,2 +287; -356,96 +304,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_ssh_manager/src/ssh_command_tests.rs,"-187 +187; -352,69 +351,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_ssh_manager/src/ssh_config_parser.rs,-531 +531,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_terminal/src/shell/mod.rs,"-14 +14; -17,2 +16,0; -20,3 +17,0; -30,11 +24,0; -321 +304,0; -325,7 +307,0; -633 +608,0; -644,26 +619; -687,25 +637; -736,2 +662; -745,7 +669,0; -771,16 +688,0; -801,12 +702,0; -820,4 +709,0; -840,3 +726; -870,3 +753,0; -874 +754,0; -887,2 +766,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_util/Cargo.toml,"-29,3 +28,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_util/src/assets.rs,"-7,5 +6,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_util/src/lib.rs,"-15,3 +14,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_util/src/path.rs,"-12,4 +11,0; -63,17 +58,0; -99,5 +78; -319,224 +293,0; -552 +303; -556,2 +306,0; -561 +309,0; -564,2 +312; -567,29 +314; -671,33 +389,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_util/src/path_test.rs,"-26 +25,0; -30 +28,0; -40 +37,0; -49,5 +46; -59,5 +52; -70 +58,0; -79 +67; -85 +73; -92 +79,0; -99,104 +85,0; -421,283 +303,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_util/src/standardized_path.rs,"-232,5 +232; -264,2 +260; -268,5 +263; -277,6 +268",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_util/src/standardized_path_tests.rs,"-35,2 +34,0; -56,2 +53,0; -64,2 +59,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warp_util/src/windows.rs,"-1,10 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui/Cargo.toml,"-15 +15; -116 +116; -122,3 +121,0; -145,19 +141,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui/build.rs,"-2,2 +2",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui/src/fonts/font_kit.rs,"-126,2 +126",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui/src/fonts/text_layout_test.rs,"-330 +329,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui/src/lib.rs,-9 +9; -11 +11,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui/src/platform/headless/windowing.rs,"-118,4 +117,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui/src/platform/mac/window.rs,"-161,4 +160,0; -342,4 +337,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui/src/platform/mod.rs,"-8,2 +7,0; -21,2 +18,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui/src/platform/windows/mod.rs,"-1,80 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui/src/rendering/wgpu/mod.rs,"-11 +11; -35,8 +34,0; -45 +36,0; -48,12 +39; -207,16 +186,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui/src/rendering/wgpu/resources.rs,"-56,3 +55,0; -338 +334,0; -345 +340,0; -382,19 +376,0; -430,39 +405,0; -487,52 +423,0; -646 +530,0; -665,27 +548,0; -701 +557,0; -720,5 +575,0; -746,13 +596,0; -766 +604",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui/src/windowing/winit/app.rs,"-79,2 +79; -150 +149; -152 +151",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui/src/windowing/winit/delegate.rs,"-119,7 +118,0; -224,7 +216,0; -264,10 +249,0; -310,4 +285,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui/src/windowing/winit/event_loop/key_events.rs,"-7,2 +6,0; -93,13 +91",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui/src/windowing/winit/event_loop/mod.rs,"-39 +38,0; -50,3 +48,0; -101,3 +97; -254,3 +247,0; -591,10 +581,0; -762,8 +743,3; -897,0 +874,2; -899,46 +877,3; -960,5 +894,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui/src/windowing/winit/fonts.rs,"-10,2 +9,0; -13,2 +10,0; -118 +114; -162 +158; -212 +207,0; -226 +221; -232,7 +227; -316 +305; -368 +356,0; -586 +573,0; -602,4 +588,0; -1221 +1203,0; -1229,10 +1210,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui/src/windowing/winit/fonts/font_handle.rs,"-5,4 +5",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui/src/windowing/winit/fonts/windows.rs,"-1,464 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui/src/windowing/winit/mod.rs,"-14,3 +13,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui/src/windowing/winit/notifications/mod.rs,"-10 +9,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui/src/windowing/winit/notifications/windows.rs,"-1,52 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui/src/windowing/winit/window.rs,"-4,3 +3,0; -9,2 +5,0; -23 +18; -27,4 +21,0; -44,4 +35; -56,5 +43,0; -66,4 +48,0; -299 +278; -303,17 +281,0; -349,2 +310,0; -371,2 +330,0; -391,2 +348,0; -412,2 +367,0; -610,5 +563,0; -674,13 +622,0; -694,4 +629,0; -797,2 +728,0; -804,2 +733,0; -913,18 +841; -1005,2 +915,0; -1143,10 +1051,0; -1156 +1055; -1362,34 +1261; -1397,30 +1263; -1459 +1296; -1461,5 +1297,0; -1508,76 +1339,0; -1594,42 +1349,0; -1758,10 +1472; -1826,11 +1530,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui/src/windowing/winit/window/windows_wm.rs,"-1,122 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui/src/windowing/winit/windows/clipboard.rs,"-1,78 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui/src/windowing/winit/windows/clipboard_tests.rs,"-1,90 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui/src/windowing/winit/windows/mod.rs,"-1,13 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui/src/windowing/winit/windows/network.rs,"-1,108 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui/src/windowing/winit/windows/registry.rs,"-1,22 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui/src/windowing/winit/windows/system_caption_buttons.rs,"-1,42 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui/src/windowing/winit/windows/window_attribute.rs,"-1,72 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui/src/windowing/winit/windows/window_ext.rs,"-1,42 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui_core/Cargo.toml,"-97 +97; -100,5 +99,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui_core/build.rs,"-2,2 +2",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui_core/src/clipboard_utils.rs,"-4 +4; -22 +22; -273 +273; -298 +298; -318,9 +317,0; -331,4 +321,0; -336,15 +323,2; -357,156 +330,0; -514 +332; -541 +359",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui_core/src/clipboard_utils_tests.rs,"-8 +8; -18 +18; -24 +24; -30 +30; -39 +39; -50 +50; -187 +187; -190 +190; -305,25 +304,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui_core/src/core/app.rs,"-908,2 +907,0; -2306 +2303,0; -2334 +2330,0; -2451 +2447; -2455 +2451; -2651 +2646,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui_core/src/core/mod.rs,"-166 +165,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui_core/src/integration/mod.rs,"-216,7 +215,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui_core/src/platform/app.rs,"-106 +105,0; -108,6 +107; -166 +160; -300 +293,0; -302,6 +295; -327 +314,0; -329,6 +316",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui_core/src/platform/keyboard.rs,"-27,2 +26,0; -35 +33; -45,4 +42,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui_core/src/platform/mod.rs,"-103 +102,0; -125 +123,0; -598,3 +595,0; -683,2 +677,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui_core/src/platform/test/delegate.rs,"-137,4 +136,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui_core/src/ui_components/segmented_control.rs,"-239,5 +239,2",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui_core/src/windowing/mod.rs,"-101 +100,0; -103,6 +102",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui_core/src/windowing/state.rs,"-133,5 +132,0; -193,2 +188; -196 +190",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui_core/src/windowing/system.rs,"-14 +13,0; -22 +21; -40 +38,0; -58 +55,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui_extras/Cargo.toml,"-46,5 +45,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui_extras/src/secure_storage/mod.rs,"-10 +9,0; -18,8 +16,0; -35 +25,0; -37,2 +26,0; -44,2 +31,0; -53 +38,0; -77,13 +61,0; -127,15 +98,0; -147,7 +103,0; -162 +111,0; -164,2 +112,0; -172,2 +118,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui_extras/src/secure_storage/windows.rs,"-1,115 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui_extras/src/secure_storage/windows_test.rs,"-1,30 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui_extras/src/user_preferences/mod.rs,"-7,2 +6,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/warpui_extras/src/user_preferences/registry_backed.rs,"-1,102 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,crates/zap_sftp/Cargo.toml,-7 +7,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,docs/migrate-from-warp.ja.md,"-18 +18; -34,3 +34,2; -40,5 +39,5; -48,5 +47,5; -56,5 +55,5; -63,5 +62; -135,30 +129,0; -206 +171; -213 +178; -259,30 +223,0; -321,7 +255,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,docs/migrate-from-warp.md,"-20 +20; -35,4 +35,3; -42,5 +41,5; -50,5 +49,5; -58,5 +57,5; -65,5 +64; -136,30 +130,0; -207 +172; -212 +177; -258,30 +222,0; -318,7 +252,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,docs/migrate-from-warp.zh-CN.md,"-15 +15; -29,3 +29,2; -35,5 +34,5; -43,5 +42,5; -51,5 +50,5; -58,3 +57; -126,30 +122,0; -192 +159; -198 +165; -244,30 +210,0; -304,7 +240,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,resources/bundled/skills/feedback/references/logs.md,"-26,7 +25,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,script/analyze-prompt-cache.ps1,"-1,238 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,script/bootstrap,"-9,2 +8,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,script/bundle,"-9,21 +8,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,script/lint_powershell,"-10,2 +10",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,script/prepare_bundled_resources,"-112 +111,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,script/run,-7 +7; -117 +117,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,script/windows/README.md,"-1,73 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,script/windows/bootstrap.ps1,"-1,92 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,script/windows/bundle.ps1,"-1,257 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,script/windows/environment.iss,"-1,73 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,script/windows/install_build_deps.ps1,"-1,9 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,script/windows/installer-images/warp-banner.bmp,binary file,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,script/windows/installer-images/warp-logo.bmp,binary file,
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,script/windows/prepare_bundled_resources.ps1,"-1,216 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,script/windows/rebuild_icon.ps1,"-1,102 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,script/windows/windows-installer.iss,"-1,264 +0,0",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,themes/one_dark.yaml,"-3,2 +3,3",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,themes/tokyo_night.yaml,"-3,2 +3,3",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,themes/vscode_2026_dark.yaml,"-3,2 +3,3",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,website/src/content/docs/quickstart.mdx,"-5,3 +5,3; -33,3 +33,3; -59,10 +58,0; -112 +101,0; -120,3 +109,3",
+929a9a623,,2026-11-09,refactor!: drop Windows support,removed,website/src/pages/index.astro,"-73 +73; -491 +490,0; -511,11 +509,0",
+d5613e678,#31,2026-09-01,fix(deps): pin winit to Warp's X11 user-attention fix,removed,Cargo.lock,-4545 +4545; -16425 +16425,The winit fork dropped here differed from Warp's only by a Windows dark-mode fix.
+d5613e678,#31,2026-09-01,fix(deps): pin winit to Warp's X11 user-attention fix,removed,Cargo.toml,-392 +392,The winit fork dropped here differed from Warp's only by a Windows dark-mode fix.
+59f4c459c,,2026-11-20,refactor: remove Windows-only code left by ported fixes,removed,app/src/terminal/writeable_pty/pty_controller.rs,"-833 +832,0",
+59f4c459c,,2026-11-20,refactor: remove Windows-only code left by ported fixes,removed,app/src/terminal/writeable_pty/pty_controller_command_bytes_tests.rs,"-1,8 +1,4; -10,9 +6; -21,2 +9",
+59f4c459c,,2026-11-20,refactor: remove Windows-only code left by ported fixes,removed,crates/zap_ng_completer/src/signatures/legacy/registry_test.rs,"-4 +4; -382,13 +381,0",
+59f4c459c,,2026-11-20,refactor: remove Windows-only code left by ported fixes,removed,crates/zap_ng_ui/src/windowing/winit/fonts.rs,"-5 +5; -899,6 +899,3",
+c9999d07a,#5,2026-11-14,Merge pull request #5 from q0wkp/feat/zmx-session-picker,removed in merge,crates/warp_ssh_manager/src/ssh_command.rs,"-8 +8; -12,9 +11,0; -23 +13,0; -153,14 +142,0; -193,33 +169; -267,4 +210,0; -385,2 +325; -404,96 +342,0",Hunks of the merge against the branch (git diff <merge>^2 <merge>).
+1a9c67ea4,#9,2026-05-20,feat(warpify): support podman exec and run subshells,left out of port,app/assets/bundled/bootstrap/bash_init_shell.sh,+14,"Line numbers are in dad775d59, the grizmin/zap commit it was taken from (git show dad775d59)."
+1a9c67ea4,#9,2026-05-20,feat(warpify): support podman exec and run subshells,left out of port,app/assets/bundled/bootstrap/bash_init_subshell.sh,+14,"Line numbers are in dad775d59, the grizmin/zap commit it was taken from (git show dad775d59)."
+1a9c67ea4,#9,2026-05-20,feat(warpify): support podman exec and run subshells,left out of port,app/assets/bundled/bootstrap/fish.sh,+604,"Line numbers are in dad775d59, the grizmin/zap commit it was taken from (git show dad775d59)."
+1a9c67ea4,#9,2026-05-20,feat(warpify): support podman exec and run subshells,left out of port,app/assets/bundled/bootstrap/fish_init_shell.sh,+8,"Line numbers are in dad775d59, the grizmin/zap commit it was taken from (git show dad775d59)."
+1a9c67ea4,#9,2026-05-20,feat(warpify): support podman exec and run subshells,left out of port,app/assets/bundled/bootstrap/fish_init_subshell.sh,+7,"Line numbers are in dad775d59, the grizmin/zap commit it was taken from (git show dad775d59)."
+1a9c67ea4,#9,2026-05-20,feat(warpify): support podman exec and run subshells,left out of port,app/assets/bundled/bootstrap/zsh_init_shell.sh,+12,"Line numbers are in dad775d59, the grizmin/zap commit it was taken from (git show dad775d59)."
+1a9c67ea4,#9,2026-05-20,feat(warpify): support podman exec and run subshells,left out of port,app/assets/bundled/bootstrap/zsh_init_subshell.sh,+15,"Line numbers are in dad775d59, the grizmin/zap commit it was taken from (git show dad775d59)."
+68bd30935,#9,2026-08-26,fix(bash): keep shell_plugins in the Bootstrapped payload,left out of port,app/assets/bundled/bootstrap/bash_body.sh,+1343,"Line numbers are in 75ea47ccb, the grizmin/zap commit it was taken from (git show 75ea47ccb)."
+05f76fdb7,#9,2026-08-12,Windows: stop full process-table CPU sampling on every session (fixes DPC_WATCHDOG_VIOLATION) (warpdotdev/warp#13405),not taken,app/src/system/info.rs,"-226,0 +227,13; -232 +245","A grizmin/zap commit, not in ZapNG's history."
+05f76fdb7,#9,2026-08-12,Windows: stop full process-table CPU sampling on every session (fixes DPC_WATCHDOG_VIOLATION) (warpdotdev/warp#13405),not taken,app/src/util/windows.rs,"-3 +3; -200,0 +201,2; -202,0 +205,4; -204 +210,5; -210 +220,3","A grizmin/zap commit, not in ZapNG's history."
+5f1b6a7a3,#9,2026-05-28,fix(terminal-input): tolerate localized PowerShell executable output (warpdotdev/warp#9182) (#11203),not taken,crates/warp_terminal/src/shell/mod.rs,"-622 +622,4","A grizmin/zap commit, not in ZapNG's history."
+c7ca00e50,#9,2026-05-23,fix(warpify): use target-OS path separator for rc file paths (warpdotdev/warp#10474) (#10584),not taken,crates/warp_terminal/src/shell/mod.rs,"-336,6 +336,11; -343,3 +348; -350,2 +353,2; -354,3 +357,3; -360 +363,11","A grizmin/zap commit, not in ZapNG's history."
+c7ca00e50,#9,2026-05-23,fix(warpify): use target-OS path separator for rc file paths (warpdotdev/warp#10474) (#10584),not taken,crates/warp_terminal/src/shell/mod_tests.rs,"-272,0 +273,52","A grizmin/zap commit, not in ZapNG's history."
+09c147790,#9,2026-07-16,Fix PowerShell history read: embed path instead of $args[0] (warpdotdev/warp#13803),not taken,app/src/terminal/model/session.rs,"-13,0 +14,2; -53,4 +54,0; -71,0 +70,24; -1273,9 +1295,7; -1311 +1331; -1322,3 +1342","A grizmin/zap commit, not in ZapNG's history."
+09c147790,#9,2026-07-16,Fix PowerShell history read: embed path instead of $args[0] (warpdotdev/warp#13803),not taken,app/src/terminal/model/session_test.rs,"-102,0 +103,23","A grizmin/zap commit, not in ZapNG's history."
+1164d35f2,#9,2026-08-04,"Recognize WSL UNC hosts case-insensitively, including wsl.localhost (warpdotdev/warp#14677)",not taken,crates/warp_util/src/path.rs,"-6,0 +7; -14 +15; -349,0 +351,14; -360,4 +375,4; -365 +380; -379 +394; -393 +408; -395 +410; -460 +475; -462 +477; -492,0 +508,10; -513,2 +538,5","A grizmin/zap commit, not in ZapNG's history."
+1164d35f2,#9,2026-08-04,"Recognize WSL UNC hosts case-insensitively, including wsl.localhost (warpdotdev/warp#14677)",not taken,crates/warp_util/src/path_test.rs,"-420,0 +421,119; -505,2 +624,23; -509 +649; -513 +653; -580,0 +721,10","A grizmin/zap commit, not in ZapNG's history."
+dc2d52a38,#9,2026-05-03,Fix chord shortcuts on Windows non-Latin keyboard layouts (warpdotdev/warp#9476),not taken,crates/warpui/src/windowing/winit/event_loop/key_events.rs,"-103,0 +104,19; -302,0 +322,94","A grizmin/zap commit, not in ZapNG's history."
+dc2d52a38,#9,2026-05-03,Fix chord shortcuts on Windows non-Latin keyboard layouts (warpdotdev/warp#9476),not taken,crates/warpui/src/windowing/winit/event_loop/key_events_tests.rs,"-1 +1; -3 +3,3; -148,0 +151,109","A grizmin/zap commit, not in ZapNG's history."
+c67c7d059,#9,2026-08-04,Route Warp-internal git through wsl.exe for WSL UNC working directories (warpdotdev/warp#13793),not taken,app/src/util/git.rs,"-26 +25,0; -33,9 +32,3; -43 +36; -44,0 +38,5; -63,0 +62,130","A grizmin/zap commit, not in ZapNG's history."
+c67c7d059,#9,2026-08-04,Route Warp-internal git through wsl.exe for WSL UNC working directories (warpdotdev/warp#13793),not taken,app/src/util/git_tests.rs,"-7 +7,4; -87,0 +91,219","A grizmin/zap commit, not in ZapNG's history."
+c67c7d059,#9,2026-08-04,Route Warp-internal git through wsl.exe for WSL UNC working directories (warpdotdev/warp#13793),not taken,crates/warp_util/src/path.rs,"-14,2 +14,3; -507,0 +509,10; -517,0 +529,37","A grizmin/zap commit, not in ZapNG's history."
+c67c7d059,#9,2026-08-04,Route Warp-internal git through wsl.exe for WSL UNC working directories (warpdotdev/warp#13793),not taken,crates/warp_util/src/path_test.rs,"-778,0 +779,55","A grizmin/zap commit, not in ZapNG's history."
+5c7e00df6,#9,2026-10-05,Add warp_util::path::file_uri_drive_path_to_windows helper (warpdotdev/warp#13920),not taken,crates/warp_util/src/path.rs,"-703,0 +704,25","A grizmin/zap commit, not in ZapNG's history."
+5c7e00df6,#9,2026-10-05,Add warp_util::path::file_uri_drive_path_to_windows helper (warpdotdev/warp#13920),not taken,crates/warp_util/src/path_test.rs,"-672,0 +673,24","A grizmin/zap commit, not in ZapNG's history."
+ea42129b1,#36,2026-09-30,fix(path): expand a leading tilde against the session's home directory,left out of port,app/src/completer/mod.rs,+54; +55; +64; +76; +83; +89,"Line numbers are in 40b791c35, the commit it was taken from (git show 40b791c35)."
+ea42129b1,#36,2026-09-30,fix(path): expand a leading tilde against the session's home directory,left out of port,app/src/terminal/input/slash_commands/mod_tests.rs,+234,"Line numbers are in 40b791c35, the commit it was taken from (git show 40b791c35)."
+ea42129b1,#36,2026-09-30,fix(path): expand a leading tilde against the session's home directory,left out of port,crates/warp_util/src/path_tests.rs,+36; +39,"Line numbers are in 40b791c35, the commit it was taken from (git show 40b791c35)."
+0be8b70d4,#40,2026-04-29,feat(agent): preseed auth and project trust for the codex CLI,left out of port,app/src/ai/agent_sdk/driver/harness/codex_tests.rs,+245,"Line numbers are in 4dddda605, the commit it was taken from (git show 4dddda605)."
+7f7423209,#40,2026-05-04,feat(terminal): attach images dropped onto a CLI agent instead of typing paths,left out of port,app/src/terminal/view/use_agent_footer/mod.rs,+102; +106,"Line numbers are in 34f3adc2a, the commit it was taken from (git show 34f3adc2a)."
+7f7423209,#40,2026-05-04,feat(terminal): attach images dropped onto a CLI agent instead of typing paths,left out of port,app/src/terminal/view_test.rs,+3930; +3932,"Line numbers are in 34f3adc2a, the commit it was taken from (git show 34f3adc2a)."
+9bf6ac117,#40,2026-05-08,fix(slash-commands): check a slash command's availability when it is executed,left out of port,app/src/terminal/input/slash_commands/mod_tests.rs,+36; +37; +47; +52; +58; +59; +64; +70; +76; +82,"Line numbers are in 654188596, the commit it was taken from (git show 654188596)."
+4f0eca93f,#40,2026-05-08,feat(skills): add a bundled skill for changing keybindings,left out of port,resources/bundled/skills/change-keybinding/SKILL.md,+18,"Line numbers are in e77364356, the commit it was taken from (git show e77364356)."
+5f5a94401,#40,2026-05-08,feat(code): add Reveal in Finder to the code pane overflow menu,left out of port,app/src/code/view.rs,+166; +1963,"Line numbers are in 10e2bae96, the commit it was taken from (git show 10e2bae96)."
+815e90913,#40,2026-05-08,build(deps): reduce duplicated HTTP and TLS crates pulled in by the AWS SDK,left out of port,Cargo.lock,+13238,"Line numbers are in be5d0cfc3, the commit it was taken from (git show be5d0cfc3)."
+ce2542fa5,#43,2026-05-14,Migrate DetectedRepositories to include remote backing repos (warpdotdev/warp PR 10921),left out of port,app/src/workspace/view.rs,+15064; +15071; +15077,"Line numbers are in 14205aa35, the commit it was taken from (git show 14205aa35)."
+366dbf717,#43,2026-05-18,Migrate to use `LocalOrRemotePath` (warpdotdev/warp PR 10961),left out of port,crates/warp_util/src/local_or_remote_path_tests.rs,+13; +26,"Line numbers are in 4d844f14e, the commit it was taken from (git show 4d844f14e)."
+472a8b15f,#43,2026-05-19,Enable cmd-O and @ context on remote SSH session (warpdotdev/warp PR 11295),left out of port,app/src/workspace/view.rs,+15569; +15579; +15586,"Line numbers are in 3bd21f82f, the commit it was taken from (git show 3bd21f82f)."
+527a14643,#43,2026-05-21,Fix markdown rendering on remote SSH sessions (warpdotdev/warp PR 11427),left out of port,app/src/code/view.rs,+2049,"Line numbers are in 90d214af3, the commit it was taken from (git show 90d214af3)."
+de098dc66,#43,2026-05-29,fix(themes): sync custom theme selections portably (warpdotdev/warp PR 9728),left out of port,app/src/themes/theme_tests.rs,+187; +196; +205; +315; +316; +319; +324; +325; +339; +340; +354; +355; +362; +363; +378; +379; +394; +406,"Line numbers are in 6ab1c167c, the commit it was taken from (git show 6ab1c167c)."
+fcdcf5897,#43,2026-05-21,Update tab CWD and git branch from OSC 7 escape sequences (warpdotdev/warp PR 9279),left out of port,app/src/terminal/view.rs,+10910; +10911,"Line numbers are in 08996b560, the commit it was taken from (git show 08996b560)."
+7264e4a7b,#43,2026-05-30,Support warp://action/open_file_editor URIs (warpdotdev/warp PR 10233),left out of port,app/src/uri/uri_tests.rs,+325; +327,"Line numbers are in e1be4179c, the commit it was taken from (git show e1be4179c)."
+2357e0125,#43,2026-05-27,Create new queued prompts list UI (warpdotdev/warp PR 11439),left out of port,Cargo.lock,+6333,"Line numbers are in 98af7b654, the commit it was taken from (git show 98af7b654)."
+db214ded0,#43,2026-05-27,Add command palette entries for missing toggle settings (warpdotdev/warp PR 11512),left out of port,app/src/settings_view/appearance_page.rs,+253,"Line numbers are in 040a7819f, the commit it was taken from (git show 040a7819f)."
+efb62b7da,#43,2026-05-28,feat: add configurable code editor line numbers (warpdotdev/warp PR 10012),left out of port,specs/GH9816/product.md,+25,"Line numbers are in ce73fe07b, the commit it was taken from (git show ce73fe07b)."
+bc73c456b,#43,2026-06-03,GPT models 1M context (warpdotdev/warp PR 11838),left out of port,crates/warp_features/src/lib.rs,+874,"Line numbers are in 42e583a97, the commit it was taken from (git show 42e583a97)."
+b9eb59b26,#44,2026-05-07,Add integrity checks for DCS hooks. (warpdotdev/warp PR 25395),left out of port,app/assets/bundled/bootstrap/bash_body.sh,+1009,"Line numbers are in 32d21d15c, the commit it was taken from (git show 32d21d15c)."
+b9eb59b26,#44,2026-05-07,Add integrity checks for DCS hooks. (warpdotdev/warp PR 25395),left out of port,app/assets/bundled/bootstrap/fish.sh,+542; +636,"Line numbers are in 32d21d15c, the commit it was taken from (git show 32d21d15c)."
+b9eb59b26,#44,2026-05-07,Add integrity checks for DCS hooks. (warpdotdev/warp PR 25395),left out of port,app/assets/bundled/bootstrap/zsh_body.sh,+897; +1432,"Line numbers are in 32d21d15c, the commit it was taken from (git show 32d21d15c)."
+b9eb59b26,#44,2026-05-07,Add integrity checks for DCS hooks. (warpdotdev/warp PR 25395),left out of port,app/src/terminal/bootstrap.rs,+342,"Line numbers are in 32d21d15c, the commit it was taken from (git show 32d21d15c)."
+b9eb59b26,#44,2026-05-07,Add integrity checks for DCS hooks. (warpdotdev/warp PR 25395),left out of port,app/src/terminal/local_tty/shell.rs,+332; +347; +530; +566,"Line numbers are in 32d21d15c, the commit it was taken from (git show 32d21d15c)."
+b9eb59b26,#44,2026-05-07,Add integrity checks for DCS hooks. (warpdotdev/warp PR 25395),left out of port,app/src/terminal/local_tty/terminal_manager.rs,+958; +960; +962,"Line numbers are in 32d21d15c, the commit it was taken from (git show 32d21d15c)."
+b0f6ae068,#44,2026-06-08,Productionize Linux jemalloc heap profiling (warpdotdev/warp PR 12265),left out of port,Cargo.lock,+602; +3060; +4377; +4682; +6945; +7139; +9391; +10390; +11280; +11293; +11361; +13012; +16061,"Line numbers are in 1ef622ea4, the commit it was taken from (git show 1ef622ea4)."
+5d1bfaf50,#44,2026-06-08,Persist tab group on app close (warpdotdev/warp PR 12348),left out of port,crates/persistence/src/model.rs,+19,"Line numbers are in 984a88962, the commit it was taken from (git show 984a88962)."
+18d8505c7,#44,2026-06-01,add send now button (warpdotdev/warp PR 11880),left out of port,app/src/terminal/input_tests.rs,+1131,"Line numbers are in 1aa03f9c8, the commit it was taken from (git show 1aa03f9c8)."
+3e109f9f2,#44,2026-06-09,Allow terminal command queueing (in addition to prompt queueing) (warpdotdev/warp PR 12259),left out of port,app/src/terminal/shared_session/viewer/event_loop_tests.rs,+603; +675,"Line numbers are in e367c9de8, the commit it was taken from (git show e367c9de8)."
+a13bfdf09,#44,2026-06-06,Warp Control CLI v2: contract and spec sync (warpdotdev/warp PR 11772),left out of port,app/src/lib.rs,+591; +592,"Line numbers are in 5967abf0b, the commit it was taken from (git show 5967abf0b)."
+a13bfdf09,#44,2026-06-06,Warp Control CLI v2: contract and spec sync (warpdotdev/warp PR 11772),left out of port,app/src/local_control/mod.rs,+663,"Line numbers are in 5967abf0b, the commit it was taken from (git show 5967abf0b)."
+a13bfdf09,#44,2026-06-06,Warp Control CLI v2: contract and spec sync (warpdotdev/warp PR 11772),left out of port,crates/local_control/Cargo.toml,+22,"Line numbers are in 5967abf0b, the commit it was taken from (git show 5967abf0b)."
+a13bfdf09,#44,2026-06-06,Warp Control CLI v2: contract and spec sync (warpdotdev/warp PR 11772),left out of port,crates/local_control/src/discovery.rs,+33; +335,"Line numbers are in 5967abf0b, the commit it was taken from (git show 5967abf0b)."
+a13bfdf09,#44,2026-06-06,Warp Control CLI v2: contract and spec sync (warpdotdev/warp PR 11772),left out of port,crates/warp_cli/src/local_control/mod.rs,+132; +133,"Line numbers are in 5967abf0b, the commit it was taken from (git show 5967abf0b)."
+a13bfdf09,#44,2026-06-06,Warp Control CLI v2: contract and spec sync (warpdotdev/warp PR 11772),left out of port,specs/warp-control-cli/PRODUCT.md,+2; +11; +26; +72; +85; +89; +448,"Line numbers are in 5967abf0b, the commit it was taken from (git show 5967abf0b)."
+a13bfdf09,#44,2026-06-06,Warp Control CLI v2: contract and spec sync (warpdotdev/warp PR 11772),left out of port,specs/warp-control-cli/README.md,+34; +36; +79; +108; +116,"Line numbers are in 5967abf0b, the commit it was taken from (git show 5967abf0b)."
+a13bfdf09,#44,2026-06-06,Warp Control CLI v2: contract and spec sync (warpdotdev/warp PR 11772),left out of port,specs/warp-control-cli/SECURITY.md,+7; +98; +295; +333; +502; +505,"Line numbers are in 5967abf0b, the commit it was taken from (git show 5967abf0b)."
+a13bfdf09,#44,2026-06-06,Warp Control CLI v2: contract and spec sync (warpdotdev/warp PR 11772),left out of port,specs/warp-control-cli/TECH.md,+17; +23; +56; +69; +172; +196; +221; +247; +258; +267; +271; +282; +361; +363; +508; +591,"Line numbers are in 5967abf0b, the commit it was taken from (git show 5967abf0b)."
+9b7735c00,#45,2026-06-04,"Move MCP ""runtime"" logic to `mcp` crate. (warpdotdev/warp PR 11378)",left out of port,Cargo.lock,+7925,"Line numbers are in b624e2299, the commit it was taken from (git show b624e2299)."
+9b7735c00,#45,2026-06-04,"Move MCP ""runtime"" logic to `mcp` crate. (warpdotdev/warp PR 11378)",left out of port,crates/mcp/Cargo.toml,+38; +39,"Line numbers are in b624e2299, the commit it was taken from (git show b624e2299)."
+9b7735c00,#45,2026-06-04,"Move MCP ""runtime"" logic to `mcp` crate. (warpdotdev/warp PR 11378)",left out of port,crates/mcp/src/runtime.rs,+114; +115; +117; +119; +153; +154; +155,"Line numbers are in b624e2299, the commit it was taken from (git show b624e2299)."
+31640c3b2,#46,2026-06-12,remove redundant path canonicalizations causing UI to freeze with WSL tabs (warpdotdev/warp PR 12492),left out of port,app/src/settings_view/appearance_page.rs,+95,"Line numbers are in aa873b543, the commit it was taken from (git show aa873b543)."
+31640c3b2,#46,2026-06-12,remove redundant path canonicalizations causing UI to freeze with WSL tabs (warpdotdev/warp PR 12492),left out of port,crates/warp_util/src/path.rs,+458; +469; +470; +471; +486,"Line numbers are in aa873b543, the commit it was taken from (git show aa873b543)."
+087b9b2ef,#46,2026-06-11,skip registering secure_storage for remote daemon (warpdotdev/warp PR 12479),left out of port,app/src/lib.rs,+1111,"Line numbers are in a18da9590, the commit it was taken from (git show a18da9590)."
+b0b942825,#46,2026-06-12,Correctly route code review attachments to orchestrated children/parents (warpdotdev/warp PR 12524),left out of port,specs/quality-840/TECH.md,+18,"Line numbers are in c3bbb4f6c, the commit it was taken from (git show c3bbb4f6c)."
+93216ca5c,#46,2026-06-15,remove dead code for WelcomePalette (warpdotdev/warp PR 12614),left out of port,crates/persistence/src/model.rs,+19,"Line numbers are in 2735ae10a, the commit it was taken from (git show 2735ae10a)."
+17238ea5e,#47,2026-06-18,Cross Window Tab Dragging Bug Fixes (warpdotdev/warp PR 12746),left out of port,crates/warpui/src/windowing/winit/window.rs,+279; +1234; +1236; +1241,"Line numbers are in b101722e9, the commit it was taken from (git show b101722e9)."
+17238ea5e,#47,2026-06-18,Cross Window Tab Dragging Bug Fixes (warpdotdev/warp PR 12746),left out of port,crates/warpui/src/windowing/winit/windows/window_ext.rs,+1; +3; +55,"Line numbers are in b101722e9, the commit it was taken from (git show b101722e9)."
+f2f2c05ea,#47,2026-06-25,Make TerminalManager view agnostic (warpdotdev/warp PR 13013),left out of port,app/src/terminal/local_tty/mod.rs,+33,"Line numbers are in b15bdd3a0, the commit it was taken from (git show b15bdd3a0)."
+f2f2c05ea,#47,2026-06-25,Make TerminalManager view agnostic (warpdotdev/warp PR 13013),left out of port,app/src/terminal/local_tty/terminal_manager.rs,+436; +437; +440; +470; +473; +489; +491; +507; +518,"Line numbers are in b15bdd3a0, the commit it was taken from (git show b15bdd3a0)."
+f2f2c05ea,#47,2026-06-25,Make TerminalManager view agnostic (warpdotdev/warp PR 13013),left out of port,app/src/terminal/local_tty/terminal_view_adaptor.rs,+2013; +2015,"Line numbers are in b15bdd3a0, the commit it was taken from (git show b15bdd3a0)."
+f2f2c05ea,#47,2026-06-25,Make TerminalManager view agnostic (warpdotdev/warp PR 13013),left out of port,app/src/terminal/view.rs,+25771,"Line numbers are in b15bdd3a0, the commit it was taken from (git show b15bdd3a0)."
+05c212834,#47,2026-06-26,feat(tui): implement TUI input view milestone 1 (warpdotdev/warp PR 13064),left out of port,crates/warp_tui/examples/tui_input_demo.rs,+40; +212,"Line numbers are in 11742b32c, the commit it was taken from (git show 11742b32c)."
+05c212834,#47,2026-06-26,feat(tui): implement TUI input view milestone 1 (warpdotdev/warp PR 13064),left out of port,crates/warp_tui/src/input/view_tests.rs,+13; +26,"Line numbers are in 11742b32c, the commit it was taken from (git show 11742b32c)."
+05c212834,#47,2026-06-26,feat(tui): implement TUI input view milestone 1 (warpdotdev/warp PR 13064),left out of port,crates/warpui_core/examples/tui_file_viewer.rs,+34; +214,"Line numbers are in 11742b32c, the commit it was taken from (git show 11742b32c)."
+5c733c4fa,#47,2026-06-13,"Implement warpctrl with set of non-authenticated, safe commands (warpdotdev/warp PR 12327)",left out of port,resources/bundled/skills/warpctrl/SKILL.md,+3,"Line numbers are in aa0a2c210, the commit it was taken from (git show aa0a2c210)."
+5c733c4fa,#47,2026-06-13,"Implement warpctrl with set of non-authenticated, safe commands (warpdotdev/warp PR 12327)",left out of port,specs/warp-control-cli/PRODUCT.md,+12; +26; +43; +78; +233,"Line numbers are in aa0a2c210, the commit it was taken from (git show aa0a2c210)."
+5c733c4fa,#47,2026-06-13,"Implement warpctrl with set of non-authenticated, safe commands (warpdotdev/warp PR 12327)",left out of port,specs/warp-control-cli/README.md,+73; +102,"Line numbers are in aa0a2c210, the commit it was taken from (git show aa0a2c210)."
+5c733c4fa,#47,2026-06-13,"Implement warpctrl with set of non-authenticated, safe commands (warpdotdev/warp PR 12327)",left out of port,specs/warp-control-cli/SECURITY.md,+198; +202,"Line numbers are in aa0a2c210, the commit it was taken from (git show aa0a2c210)."
+5c733c4fa,#47,2026-06-13,"Implement warpctrl with set of non-authenticated, safe commands (warpdotdev/warp PR 12327)",left out of port,specs/warp-control-cli/TECH.md,+33; +161; +235,"Line numbers are in aa0a2c210, the commit it was taken from (git show aa0a2c210)."
+d40723831,#47,2026-06-17,Hide Dock icon when using dedicated hotkey window (GH-1154) (warpdotdev/warp PR 9926),left out of port,specs/GH1154/product.md,+15; +23; +40; +46,"Line numbers are in 2dbf25fe4, the commit it was taken from (git show 2dbf25fe4)."
+d40723831,#47,2026-06-17,Hide Dock icon when using dedicated hotkey window (GH-1154) (warpdotdev/warp PR 9926),left out of port,specs/GH1154/tech.md,+95,"Line numbers are in 2dbf25fe4, the commit it was taken from (git show 2dbf25fe4)."
+0552f78d1,#48,2026-06-29,Use faster hasher for `EntityId`-keyed maps and sets. (warpdotdev/warp PR 13058),left out of port,crates/warpui_core/src/core/app.rs,+61,"Line numbers are in 73834e56f, the commit it was taken from (git show 73834e56f)."
+84454a3e3,#48,2026-07-09,Double-click the hidden-section bar to fully expand (warpdotdev/warp PR 11621),left out of port,specs/GH11622/product.md,+79,"Line numbers are in a6a7cbf23, the commit it was taken from (git show a6a7cbf23)."
+84454a3e3,#48,2026-07-09,Double-click the hidden-section bar to fully expand (warpdotdev/warp PR 11621),left out of port,specs/GH11622/tech.md,+89,"Line numbers are in a6a7cbf23, the commit it was taken from (git show a6a7cbf23)."
+b9a87e83a,#48,2026-07-09,Fix orchestration pill bar infinite-width panic on pane drag (warpdotdev/warp PR 13528),left out of port,app/src/ai/blocklist/agent_view/orchestration_pill_bar_tests.rs,+15; +91,"Line numbers are in a7f705c59, the commit it was taken from (git show a7f705c59)."
+716a5db20,#48,2026-07-02,Recover missing CommandFinished hooks from Precmd completion metadata (warpdotdev/warp PR 12858),left out of port,app/src/terminal/shared_session/viewer/event_loop_tests.rs,+188,"Line numbers are in 43c21508f, the commit it was taken from (git show 43c21508f)."
+7e2f5a095,#48,2026-06-29,Conversation streaming for the TUI (warpdotdev/warp PR 13057),left out of port,app/src/lib.rs,+752,"Line numbers are in 148c81179, the commit it was taken from (git show 148c81179)."
+7e2f5a095,#48,2026-06-29,Conversation streaming for the TUI (warpdotdev/warp PR 13057),left out of port,crates/warp_tui/src/prompt_stream.rs,+18; +391,"Line numbers are in 148c81179, the commit it was taken from (git show 148c81179)."
+a3c0dd62e,#48,2026-07-02,Jump to start/end of the visual (soft-wrapped) line for cmd+←/→ (+ macOS Home/End document nav) (warpdotdev/warp PR 13195),left out of port,app/src/editor/view/mod.rs,+658,"Line numbers are in 814753f3c, the commit it was taken from (git show 814753f3c)."
+ca0c7da61,#48,2026-07-08,Speedup TUI startup time (warpdotdev/warp PR 13449),left out of port,app/src/persistence/sqlite_tests.rs,+125,"Line numbers are in 0ac6f5948, the commit it was taken from (git show 0ac6f5948)."
+5031bcbba,#48,2026-07-09,Migrate most `log::error!` calls to`report_error!` (warpdotdev/warp PR 13483),left out of port,app/src/terminal/local_tty/shell.rs,+592; +785; +806; +810,"Line numbers are in 883f22b00, the commit it was taken from (git show 883f22b00)."
+5031bcbba,#48,2026-07-09,Migrate most `log::error!` calls to`report_error!` (warpdotdev/warp PR 13483),left out of port,app/src/terminal/local_tty/windows/mod.rs,+170,"Line numbers are in 883f22b00, the commit it was taken from (git show 883f22b00)."
+5031bcbba,#48,2026-07-09,Migrate most `log::error!` calls to`report_error!` (warpdotdev/warp PR 13483),left out of port,app/src/terminal/wsl/model.rs,+35; +38; +42,"Line numbers are in 883f22b00, the commit it was taken from (git show 883f22b00)."
+5031bcbba,#48,2026-07-09,Migrate most `log::error!` calls to`report_error!` (warpdotdev/warp PR 13483),left out of port,crates/ai/src/paths.rs,+97; +117,"Line numbers are in 883f22b00, the commit it was taken from (git show 883f22b00)."
+5031bcbba,#48,2026-07-09,Migrate most `log::error!` calls to`report_error!` (warpdotdev/warp PR 13483),left out of port,crates/command/src/blocking.rs,+10; +12,"Line numbers are in 883f22b00, the commit it was taken from (git show 883f22b00)."
+5031bcbba,#48,2026-07-09,Migrate most `log::error!` calls to`report_error!` (warpdotdev/warp PR 13483),left out of port,crates/warpui/src/platform/windows/mod.rs,+35,"Line numbers are in 883f22b00, the commit it was taken from (git show 883f22b00)."
+5031bcbba,#48,2026-07-09,Migrate most `log::error!` calls to`report_error!` (warpdotdev/warp PR 13483),left out of port,crates/warpui/src/windowing/winit/delegate.rs,+239,"Line numbers are in 883f22b00, the commit it was taken from (git show 883f22b00)."
+5031bcbba,#48,2026-07-09,Migrate most `log::error!` calls to`report_error!` (warpdotdev/warp PR 13483),left out of port,crates/warpui_extras/src/user_preferences/registry_backed.rs,+30,"Line numbers are in 883f22b00, the commit it was taken from (git show 883f22b00)."
+d3897945e,#51,2026-07-17,fix: bump serde_with 2.3.3→3.21.0 to resolve GHSA-7gcf-g7xr-8hxj (warpdotdev/warp PR 13882),left out of port,Cargo.lock,+4463; +7106; +7300; +9703; +11778; +11846; +13536; +16908,"Line numbers are in a7a8f1ec7, the commit it was taken from (git show a7a8f1ec7)."
+1e7f9d523,#51,2026-07-17,Demote non-actionable report_error! calls in terminal local_tty (warpdotdev/warp PR 13910),left out of port,app/src/terminal/local_tty/shell.rs,+591; +781; +789; +791; +793; +794; +795; +797; +800; +802; +804; +805; +808; +809,"Line numbers are in 97f441bc4, the commit it was taken from (git show 97f441bc4)."
+1e7f9d523,#51,2026-07-17,Demote non-actionable report_error! calls in terminal local_tty (warpdotdev/warp PR 13910),left out of port,app/src/terminal/local_tty/windows/mod.rs,+513,"Line numbers are in 97f441bc4, the commit it was taken from (git show 97f441bc4)."
+86622fad4,#51,2026-07-11,Fix wasm debug panic in StandardizedPath::from_local_absolute_unchecked (warpdotdev/warp PR 13552),left out of port,crates/warp_util/src/standardized_path_tests.rs,+79; +93,"Line numbers are in 97a9ff5f9, the commit it was taken from (git show 97a9ff5f9)."
+1346351cc,#53,2026-07-29,Add TUI vim mode with footer indicator and modal editing (warpdotdev/warp PR 14372),left out of port,app/src/code/editor/view/vim_handler_tests.rs,+750,"Line numbers are in 71fafb46c, the commit it was taken from (git show 71fafb46c)."
+d2170cba1,#53,2026-07-20,Update wgpu to 30.0.0 (APP-4885) (warpdotdev/warp PR 14016),left out of port,Cargo.lock,+16864,"Line numbers are in c353a2a41, the commit it was taken from (git show c353a2a41)."
+44f36ee83,#53,2026-08-04,Actually disable rc sourcing in the SSH wrapper's remote zsh env script (warpdotdev/warp PR 13407),left out of port,app/assets/bundled/bootstrap/bash_body.sh,+1027,"Line numbers are in f919f8935, the commit it was taken from (git show f919f8935)."
+44f36ee83,#53,2026-08-04,Actually disable rc sourcing in the SSH wrapper's remote zsh env script (warpdotdev/warp PR 13407),left out of port,app/assets/bundled/bootstrap/fish.sh,+655,"Line numbers are in f919f8935, the commit it was taken from (git show f919f8935)."
+44f36ee83,#53,2026-08-04,Actually disable rc sourcing in the SSH wrapper's remote zsh env script (warpdotdev/warp PR 13407),left out of port,app/assets/bundled/bootstrap/zsh_body.sh,+981,"Line numbers are in f919f8935, the commit it was taken from (git show f919f8935)."
+8d82adde1,#54,2026-08-10,[APP-3185] Run context chips only for active input surfaces (warpdotdev/warp PR 14854),left out of port,app/src/context_chips/current_prompt_tests.rs,+627; +716,"Line numbers are in aa9f3a436, the commit it was taken from (git show aa9f3a436)."
+ba326b790,#54,2026-08-07,Install bootstrap cargo tools from prebuilt binaries (warpdotdev/warp PR 14792),left out of port,script/install_cargo_binstall,+30; +43; +44; +61; +114; +115,"Line numbers are in f3b156487, the commit it was taken from (git show f3b156487)."
+70acfbf51,#54,2026-08-22,Optimize settings schema generation during release process. (warpdotdev/warp PR 13240),left out of port,script/windows/bundle.ps1,+63; +70; +292,"Line numbers are in 83b4c101e, the commit it was taken from (git show 83b4c101e)."
+c1f90f69f,#54,2026-08-24,Compile time: replace serde Content buffering with JSON-value deserializers (warpdotdev/warp PR 15455),left out of port,app/src/terminal/model/ansi/dcs_hooks.rs,+860; +893,"Line numbers are in 4b894db80, the commit it was taken from (git show 4b894db80)."
+c1f90f69f,#54,2026-08-24,Compile time: replace serde Content buffering with JSON-value deserializers (warpdotdev/warp PR 15455),left out of port,app/src/terminal/model/ansi/dcs_hooks_tests.rs,+64; +276; +286; +297,"Line numbers are in 4b894db80, the commit it was taken from (git show 4b894db80)."
+c8f9612fc,#54,2026-08-15,Coalesce superseded ProjectContextModel rule refresh tasks (APP-5401) (warpdotdev/warp PR 15147),left out of port,crates/ai/src/project_context/model_tests.rs,+689,"Line numbers are in a9c0a1ebd, the commit it was taken from (git show a9c0a1ebd)."
+a90652b83,#55,2026-08-25,Move a lot of terminal grid code to the `warp_terminal` crate. (warpdotdev/warp PR 14875),left out of port,app/src/integration_testing/terminal/util.rs,+20; +22,"Line numbers are in 21f413b79, the commit it was taken from (git show 21f413b79)."
+a90652b83,#55,2026-08-25,Move a lot of terminal grid code to the `warp_terminal` crate. (warpdotdev/warp PR 14875),left out of port,app/src/terminal/available_shells.rs,+474,"Line numbers are in 21f413b79, the commit it was taken from (git show 21f413b79)."
+a90652b83,#55,2026-08-25,Move a lot of terminal grid code to the `warp_terminal` crate. (warpdotdev/warp PR 14875),left out of port,app/src/terminal/input_tests.rs,+416,"Line numbers are in 21f413b79, the commit it was taken from (git show 21f413b79)."
+a90652b83,#55,2026-08-25,Move a lot of terminal grid code to the `warp_terminal` crate. (warpdotdev/warp PR 14875),left out of port,app/src/terminal/model/session.rs,+1481,"Line numbers are in 21f413b79, the commit it was taken from (git show 21f413b79)."
+a90652b83,#55,2026-08-25,Move a lot of terminal grid code to the `warp_terminal` crate. (warpdotdev/warp PR 14875),left out of port,crates/warp_terminal/Cargo.toml,+91; +93; +96; +97; +98; +99; +100; +101; +102; +103; +104; +105; +106; +107; +108; +110; +111,"Line numbers are in 21f413b79, the commit it was taken from (git show 21f413b79)."
+a90652b83,#55,2026-08-25,Move a lot of terminal grid code to the `warp_terminal` crate. (warpdotdev/warp PR 14875),left out of port,crates/warp_terminal/src/bootstrap.rs,+31; +66; +140; +141,"Line numbers are in 21f413b79, the commit it was taken from (git show 21f413b79)."
+a90652b83,#55,2026-08-25,Move a lot of terminal grid code to the `warp_terminal` crate. (warpdotdev/warp PR 14875),left out of port,crates/warp_terminal/src/local_tty/mod.rs,+18; +19; +32; +33,"Line numbers are in 21f413b79, the commit it was taken from (git show 21f413b79)."
+a90652b83,#55,2026-08-25,Move a lot of terminal grid code to the `warp_terminal` crate. (warpdotdev/warp PR 14875),left out of port,crates/warp_terminal/src/local_tty/shell.rs,+12; +13; +15; +60; +61; +62; +72; +74; +78; +86; +88; +90; +92; +119; +120; +124; +130; +131; +247; +248; +250; +252; +256; +278; +280; +284; +285; +296; +297; +312; +315; +321; +338; +344; +353; +361; +367; +408; +409; +410; +412; +415; +416; +417; +418; +422; +423; +424; +425; +427; +428; +439; +442; +449; +451; +496; +497; +504; +505; +506; +508; +518; +523; +531; +536; +564; +565; +572; +577; +579; +589; +590; +594; +723; +746; +750; +767; +781; +783; +784; +792; +794; +796; +797; +798; +800; +803; +805; +807; +808; +811; +812; +827; +828; +830; +839,"Line numbers are in 21f413b79, the commit it was taken from (git show 21f413b79)."
+a90652b83,#55,2026-08-25,Move a lot of terminal grid code to the `warp_terminal` crate. (warpdotdev/warp PR 14875),left out of port,crates/warp_terminal/src/local_tty/shell_tests.rs,+24,"Line numbers are in 21f413b79, the commit it was taken from (git show 21f413b79)."
+a90652b83,#55,2026-08-25,Move a lot of terminal grid code to the `warp_terminal` crate. (warpdotdev/warp PR 14875),left out of port,crates/warp_terminal/src/local_tty/spawner.rs,+11; +71; +76; +111; +139; +152; +178; +225; +233; +239,"Line numbers are in 21f413b79, the commit it was taken from (git show 21f413b79)."
+a90652b83,#55,2026-08-25,Move a lot of terminal grid code to the `warp_terminal` crate. (warpdotdev/warp PR 14875),left out of port,crates/warp_terminal/src/local_tty/windows/child.rs,+5; +6; +12; +19; +50,"Line numbers are in 21f413b79, the commit it was taken from (git show 21f413b79)."
+a90652b83,#55,2026-08-25,Move a lot of terminal grid code to the `warp_terminal` crate. (warpdotdev/warp PR 14875),left out of port,crates/warp_terminal/src/local_tty/windows/child_tests.rs,+1; +18,"Line numbers are in 21f413b79, the commit it was taken from (git show 21f413b79)."
+a90652b83,#55,2026-08-25,Move a lot of terminal grid code to the `warp_terminal` crate. (warpdotdev/warp PR 14875),left out of port,crates/warp_terminal/src/local_tty/windows/conpty_api.rs,+6; +7; +8; +9; +24; +38; +42; +46; +53; +54; +57; +60; +61; +62; +63; +64; +65; +70; +73; +77; +80; +84; +87; +92; +98; +103; +107; +111; +125; +133; +142; +154; +158,"Line numbers are in 21f413b79, the commit it was taken from (git show 21f413b79)."
+a90652b83,#55,2026-08-25,Move a lot of terminal grid code to the `warp_terminal` crate. (warpdotdev/warp PR 14875),left out of port,crates/warp_terminal/src/local_tty/windows/environment.rs,+3; +12; +13; +32; +43; +170; +181; +182; +183; +184; +185; +186; +189; +191; +192; +213; +215; +216; +217,"Line numbers are in 21f413b79, the commit it was taken from (git show 21f413b79)."
+a90652b83,#55,2026-08-25,Move a lot of terminal grid code to the `warp_terminal` crate. (warpdotdev/warp PR 14875),left out of port,crates/warp_terminal/src/local_tty/windows/environment_tests.rs,+4; +7; +10; +28; +31; +34,"Line numbers are in 21f413b79, the commit it was taken from (git show 21f413b79)."
+a90652b83,#55,2026-08-25,Move a lot of terminal grid code to the `warp_terminal` crate. (warpdotdev/warp PR 14875),left out of port,crates/warp_terminal/src/local_tty/windows/mod.rs,+2; +8; +9; +14; +15; +21; +22; +23; +28; +31; +35; +64; +65; +96; +97; +141; +143; +145; +152; +154; +155; +157; +168; +181; +187; +206; +209; +212; +214; +215; +217; +258; +260; +269; +279; +282; +286; +287; +289; +290; +300; +302; +377; +379; +381; +402; +413; +440; +457; +458; +513,"Line numbers are in 21f413b79, the commit it was taken from (git show 21f413b79)."
+a90652b83,#55,2026-08-25,Move a lot of terminal grid code to the `warp_terminal` crate. (warpdotdev/warp PR 14875),left out of port,crates/warp_terminal/src/local_tty/windows/pipes.rs,+1; +3; +6; +10; +11; +16; +19; +22; +23; +25; +29; +31; +34; +41; +63; +65; +67; +80; +102; +124,"Line numbers are in 21f413b79, the commit it was taken from (git show 21f413b79)."
+a90652b83,#55,2026-08-25,Move a lot of terminal grid code to the `warp_terminal` crate. (warpdotdev/warp PR 14875),left out of port,crates/warp_terminal/src/local_tty/windows/proc_thread_attribute_list.rs,+3; +5; +6; +15; +22; +47,"Line numbers are in 21f413b79, the commit it was taken from (git show 21f413b79)."
+a90652b83,#55,2026-08-25,Move a lot of terminal grid code to the `warp_terminal` crate. (warpdotdev/warp PR 14875),left out of port,crates/warp_terminal/src/model/ansi/dcs_hooks.rs,+390; +391; +752; +860; +893; +950,"Line numbers are in 21f413b79, the commit it was taken from (git show 21f413b79)."
+a90652b83,#55,2026-08-25,Move a lot of terminal grid code to the `warp_terminal` crate. (warpdotdev/warp PR 14875),left out of port,crates/warp_terminal/src/model/ansi/dcs_hooks_tests.rs,+64; +276; +286; +297,"Line numbers are in 21f413b79, the commit it was taken from (git show 21f413b79)."
+a90652b83,#55,2026-08-25,Move a lot of terminal grid code to the `warp_terminal` crate. (warpdotdev/warp PR 14875),left out of port,crates/warp_terminal/src/model/ansi/mod.rs,+171; +172; +1490; +1492; +1493; +1502; +1506; +1510,"Line numbers are in 21f413b79, the commit it was taken from (git show 21f413b79)."
+a90652b83,#55,2026-08-25,Move a lot of terminal grid code to the `warp_terminal` crate. (warpdotdev/warp PR 14875),left out of port,crates/warp_terminal/src/model/ansi/mod_tests.rs,+859; +1367; +1369; +1378; +1380; +1389; +1391; +1400; +1402,"Line numbers are in 21f413b79, the commit it was taken from (git show 21f413b79)."
+a90652b83,#55,2026-08-25,Move a lot of terminal grid code to the `warp_terminal` crate. (warpdotdev/warp PR 14875),left out of port,crates/warp_terminal/src/model/grid/ansi_handler.rs,+186,"Line numbers are in 21f413b79, the commit it was taken from (git show 21f413b79)."
+a90652b83,#55,2026-08-25,Move a lot of terminal grid code to the `warp_terminal` crate. (warpdotdev/warp PR 14875),left out of port,crates/warp_terminal/src/model/grid/grid_handler.rs,+1432; +1436,"Line numbers are in 21f413b79, the commit it was taken from (git show 21f413b79)."
+a90652b83,#55,2026-08-25,Move a lot of terminal grid code to the `warp_terminal` crate. (warpdotdev/warp PR 14875),left out of port,crates/warp_terminal/src/writeable_pty/message.rs,+16; +18,"Line numbers are in 21f413b79, the commit it was taken from (git show 21f413b79)."
+a90652b83,#55,2026-08-25,Move a lot of terminal grid code to the `warp_terminal` crate. (warpdotdev/warp PR 14875),left out of port,crates/warp_util/src/path.rs,+22; +23; +24; +1011; +1013; +1024; +1025,"Line numbers are in 21f413b79, the commit it was taken from (git show 21f413b79)."
+a90652b83,#55,2026-08-25,Move a lot of terminal grid code to the `warp_terminal` crate. (warpdotdev/warp PR 14875),left out of port,crates/warp_util/src/path/windows.rs,+6; +7; +8; +10; +11; +12; +14; +16; +17; +20; +22; +23; +26; +27; +28; +29; +32; +35; +37; +38; +41; +43; +44; +45; +52; +57; +61; +63; +65; +71; +76; +80; +84; +85; +86; +87; +91; +99; +101; +104; +107; +111; +114; +115; +117; +118; +119; +125; +129; +137; +146; +153; +154; +156; +160; +178; +179; +181,"Line numbers are in 21f413b79, the commit it was taken from (git show 21f413b79)."
+a90652b83,#55,2026-08-25,Move a lot of terminal grid code to the `warp_terminal` crate. (warpdotdev/warp PR 14875),left out of port,crates/warp_util/src/path_tests.rs,+1043; +1076; +1082; +1093; +1108; +1118,"Line numbers are in 21f413b79, the commit it was taken from (git show 21f413b79)."
+702aeba73,#55,2026-09-02,Shell widget handoff: hand ctrl-r and ctrl-t to fzf/atuin (CORE-3807) (warpdotdev/warp PR 15513),left out of port,app/assets/bundled/bootstrap/fish.sh,+724,"Line numbers are in bf2364bc9, the commit it was taken from (git show bf2364bc9)."
+ceb65dcf5,#55,2026-08-26,Integration tests for native shell completions (CORE-3794) (warpdotdev/warp PR 15425),left out of port,crates/integration/src/test/native_shell_completions.rs,+5; +6,"Line numbers are in d5d12d90f, the commit it was taken from (git show d5d12d90f)."
+b790f90a0,#55,2026-09-30,warp-issues-6004:Two windows are openend when starting in Windows  warpdotdev/warp PR 6004 (warpdotdev/warp PR 16072),left out of port,app/src/lib.rs,+1132,"Line numbers are in 7cef787ea, the commit it was taken from (git show 7cef787ea)."
+4350db735,#56,2026-08-29,Collect LRC liveness signals so the agent stops killing healthy commands (warpdotdev/warp PR 14777),left out of port,app/src/ai/blocklist/action_model/execute/shell_command.rs,+1065,"Line numbers are in 76cfd2c17, the commit it was taken from (git show 76cfd2c17)."
+5ccc3e752,#57,2026-11-15,hooks: deny a real shell command through a real Cursor hook (warpdotdev/warp PR 16579),left out of port,crates/ai/src/hooks/runner/command.rs,+38; +56; +59; +61; +79; +407; +408; +409,"Line numbers are in b786054a4, the commit it was taken from (git show b786054a4)."
+5ccc3e752,#57,2026-11-15,hooks: deny a real shell command through a real Cursor hook (warpdotdev/warp PR 16579),left out of port,crates/ai/src/hooks/runner/command_windows_tests.rs,+34,"Line numbers are in b786054a4, the commit it was taken from (git show b786054a4)."
+267e2fa78,#57,2026-11-15,hooks: production command runner with process tree cleanup (warpdotdev/warp PR 16583),left out of port,crates/ai/src/hooks/runner/command_tests.rs,+857; +858; +893; +895; +906; +928; +1018; +1041,"Line numbers are in 3741d2b74, the commit it was taken from (git show 3741d2b74)."
+267e2fa78,#57,2026-11-15,hooks: production command runner with process tree cleanup (warpdotdev/warp PR 16583),left out of port,crates/ai/src/hooks/runner/env.rs,+207; +209; +219,"Line numbers are in 3741d2b74, the commit it was taken from (git show 3741d2b74)."
+267e2fa78,#57,2026-11-15,hooks: production command runner with process tree cleanup (warpdotdev/warp PR 16583),left out of port,crates/command/Cargo.toml,+27; +28; +29; +30; +31,"Line numbers are in 3741d2b74, the commit it was taken from (git show 3741d2b74)."
+267e2fa78,#57,2026-11-15,hooks: production command runner with process tree cleanup (warpdotdev/warp PR 16583),left out of port,crates/command/src/async.rs,+102; +110; +113; +117; +490; +491; +504; +507; +524; +539; +555; +563; +574; +605,"Line numbers are in 3741d2b74, the commit it was taken from (git show 3741d2b74)."
+267e2fa78,#57,2026-11-15,hooks: production command runner with process tree cleanup (warpdotdev/warp PR 16583),left out of port,crates/command/src/async_tests.rs,+133; +134; +147; +149; +150; +156; +168; +175; +192,"Line numbers are in 3741d2b74, the commit it was taken from (git show 3741d2b74)."
+267e2fa78,#57,2026-11-15,hooks: production command runner with process tree cleanup (warpdotdev/warp PR 16583),left out of port,crates/command/src/windows.rs,+7; +8; +14; +15; +144; +157,"Line numbers are in 3741d2b74, the commit it was taken from (git show 3741d2b74)."
+402ae6a6b,#57,2026-11-17,hooks: end-to-end tests and a sample hooks fixture (warpdotdev/warp PR 16605),left out of port,crates/ai/src/hooks/e2e_tests.rs,+765; +767; +769; +776; +777,"Line numbers are in 288af8a37, the commit it was taken from (git show 288af8a37)."
+828f02327,#63,2026-12-09,Remove cross-crate convenience re-exports across app and workspace crates (warpdotdev/warp PR 17081),left out of port,app/src/terminal/view.rs,+177; +178,"Line numbers are in 82e414a95, the commit it was taken from (git show 82e414a95)."
+828f02327,#63,2026-12-09,Remove cross-crate convenience re-exports across app and workspace crates (warpdotdev/warp PR 17081),left out of port,app/src/util/traffic_lights.rs,+40; +51,"Line numbers are in 82e414a95, the commit it was taken from (git show 82e414a95)."

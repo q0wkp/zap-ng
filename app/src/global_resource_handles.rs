@@ -1,9 +1,17 @@
-use crate::{
-    banner::BannerState, persistence::ModelEvent, resource_center::TipsCompleted,
-    settings::SettingsFileError,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::sync::mpsc::SyncSender;
+
 use warpui::{Entity, ModelHandle, SingletonEntity};
+
+use crate::banner::BannerState;
+use crate::persistence::ModelEvent;
+use crate::resource_center::TipsCompleted;
+use crate::settings::SettingsFileError;
 
 /// Interfaces that allow us to interact with global resources owned by the main
 /// thread that exist throughout the app including Model handles, channel senders,

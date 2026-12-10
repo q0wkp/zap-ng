@@ -1,12 +1,14 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use instant::Instant;
-use warpui::{
-    assets::asset_cache::AssetSource,
-    elements::{
-        CacheOption, ConstrainedBox, CrossAxisAlignment, Flex, Image, ParentElement, Shrinkable,
-        Stack,
-    },
-    AppContext, Element, Entity, TypedActionView, View,
+use warpui::assets::asset_cache::AssetSource;
+use warpui::elements::{
+    CacheOption, ConstrainedBox, CrossAxisAlignment, Flex, Image, ParentElement, Shrinkable, Stack,
 };
+use warpui::{AppContext, Element, Entity, TypedActionView, View};
 
 pub struct RootView {
     animation_start_time: Instant,

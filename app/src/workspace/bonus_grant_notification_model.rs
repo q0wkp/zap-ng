@@ -1,11 +1,19 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::collections::HashSet;
+
+use ::settings::Setting;
+use chrono::{Duration, Utc};
+use warpui::{Entity, ModelContext, SingletonEntity};
+
 use crate::ai::request_usage_model::{
     AIRequestUsageModel, AIRequestUsageModelEvent, BonusGrant, BonusGrantScope,
 };
 use crate::terminal::general_settings::GeneralSettings;
-use chrono::{Duration, Utc};
-use std::collections::HashSet;
-use warp_core::settings::Setting;
-use warpui::{Entity, ModelContext, SingletonEntity};
 
 pub struct BonusGrantNotificationModel {
     /// In-memory tracking of grants shown during this session. This prevents duplicate
@@ -27,7 +35,7 @@ impl SingletonEntity for BonusGrantNotificationModel {}
 
 impl BonusGrantNotificationModel {
     pub fn new(ctx: &mut ModelContext<Self>) -> Self {
-        ctx.subscribe_to_model(&AIRequestUsageModel::handle(ctx), |me, event, ctx| {
+        ctx.subscribe_to_model(&AIRequestUsageModel::handle(ctx), |me, _, event, ctx| {
             if let AIRequestUsageModelEvent::RequestUsageUpdated = event {
                 me.check_for_new_bonus_grants(ctx);
             }
@@ -54,7 +62,7 @@ impl BonusGrantNotificationModel {
         let mut grants_to_persist_to_settings = Vec::new();
 
         for grant in bonus_grants {
-            // Only notify about Zap-granted credits (cost = 0), not user purchases
+            // Only notify about Warp-granted credits (cost = 0), not user purchases
             if grant.cost_cents != 0 {
                 continue;
             }

@@ -1,11 +1,15 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use serde::Serialize;
+
 use crate::ai::agent::conversation::{AIConversation, ConversationStatus};
 use crate::ai::agent::{
     AIAgentOutputStatus, CancellationReason, FinishedAIAgentOutput, RenderableAIError,
 };
-use serde::{Deserialize, Serialize};
-use std::fmt::Display;
-use std::str::FromStr;
-use uuid::{NonNilUuid, Uuid};
 
 pub mod github_auth_notifier;
 pub mod spawn;
@@ -13,14 +17,16 @@ pub mod task;
 
 pub use task::{
     AgentConfigSnapshot, AgentSource, AmbientAgentTask, AmbientAgentTaskState, AttachmentInput,
-    TaskStatusMessage,
+    HarnessConfig, TaskStatusMessage,
 };
-pub const OUT_OF_CREDITS_TASK_FAILURE_MESSAGE: &str =
-    "Agent usage limit reached. Please try again later.";
-pub const SERVER_OVERLOADED_TASK_FAILURE_MESSAGE: &str =
-    "Zap is temporarily overloaded. Please try again shortly.";
+pub fn out_of_credits_task_failure_message() -> String {
+    crate::t!("ai-ambient-failure-out-of-credits")
+}
+pub fn server_overloaded_task_failure_message() -> String {
+    crate::t!("ai-ambient-failure-server-overloaded")
+}
 
-/// JSON payload for starting an agent run. In Zap this is only used by local UI/CLI
+/// JSON payload for starting an agent run. In ZapNG this is only used by local UI/CLI
 /// plumbing; no remote run endpoint is contacted.
 #[derive(Debug, Clone, Serialize)]
 pub struct SpawnAgentRequest {
@@ -41,47 +47,12 @@ pub struct SpawnAgentRequest {
     /// Populated when an agent spawns a child run.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parent_run_id: Option<String>,
-    /// Base64-encoded `warp.multi_agent.v1.Skill` payloads to restore as runtime skills.
+    /// Base64-encoded `zap-ng.multi_agent.v1.Skill` payloads to restore as runtime skills.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub runtime_skills: Vec<String>,
-    /// Base64-encoded `warp.multi_agent.v1.Attachment` payloads to restore as referenced attachments.
+    /// Base64-encoded `zap-ng.multi_agent.v1.Attachment` payloads to restore as referenced attachments.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub referenced_attachments: Vec<String>,
-}
-
-#[derive(Debug, thiserror::Error)]
-#[error("Invalid task ID: {0}")]
-pub struct ParseAmbientAgentTaskIdError(#[from] uuid::Error);
-
-/// A globally unique ID for an ambient agent task.
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct AmbientAgentTaskId(NonNilUuid);
-
-impl Display for AmbientAgentTaskId {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.0.fmt(f)
-    }
-}
-
-impl FromStr for AmbientAgentTaskId {
-    type Err = ParseAmbientAgentTaskIdError;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let uuid = Uuid::try_parse(s)?;
-        Ok(Self(NonNilUuid::try_from(uuid)?))
-    }
-}
-
-impl AmbientAgentTaskId {
-    /// Zap(本地化,Phase 3b-4):本地生成一个 UUID v4 作为 task_id,避免本地
-    /// harness 启动子 task 时依赖远端预创建任务接口。
-    pub fn new_local() -> Self {
-        let uuid = Uuid::new_v4();
-        // UUID v4 几乎不可能产生 nil(概率 ~ 1/2^122),采用 expect 表示逻辑不可达。
-        let non_nil =
-            NonNilUuid::try_from(uuid).expect("freshly generated UUID v4 must be non-nil");
-        Self(non_nil)
-    }
 }
 
 /// High-level outcome of an ambient agent conversation.
@@ -106,25 +77,64 @@ pub enum AmbientConversationStatus {
 pub fn conversation_output_status_from_conversation(
     conversation: &AIConversation,
 ) -> Option<AmbientConversationStatus> {
-    if let ConversationStatus::Blocked { blocked_action } = conversation.status() {
-        return Some(AmbientConversationStatus::Blocked {
-            blocked_action: blocked_action.clone(),
-        });
-    }
-
-    let last_exchange = conversation.root_task_exchanges().last()?;
-    if let AIAgentOutputStatus::Finished { finished_output } = &last_exchange.output_status {
-        let status = match finished_output {
-            FinishedAIAgentOutput::Cancelled { output: _, reason } => {
-                AmbientConversationStatus::Cancelled { reason: *reason }
+    match conversation.status() {
+        // A pending recovery is not a terminal outcome.
+        ConversationStatus::TransientError => None,
+        ConversationStatus::Blocked { blocked_action } => {
+            Some(AmbientConversationStatus::Blocked {
+                blocked_action: blocked_action.clone(),
+            })
+        }
+        ConversationStatus::Error => {
+            // Prefer the structured error on the last exchange: it carries the precise
+            // error variant and rendering hints. Fall back to the conversation-level
+            // `status_error` for out-of-band failures (e.g. shell exit) recorded
+            // without an exchange. Both drive FAILED-vs-ERROR classification downstream.
+            if let Some(AIAgentOutputStatus::Finished {
+                finished_output: FinishedAIAgentOutput::Error { error, .. },
+            }) = conversation
+                .root_task_exchanges()
+                .last()
+                .map(|exchange| &exchange.output_status)
+            {
+                return Some(AmbientConversationStatus::Error {
+                    error: error.clone(),
+                });
             }
-            FinishedAIAgentOutput::Error { output: _, error } => AmbientConversationStatus::Error {
-                error: error.clone(),
-            },
-            FinishedAIAgentOutput::Success { output: _ } => AmbientConversationStatus::Success,
-        };
-        return Some(status);
+            if let Some(error) = conversation.status_error() {
+                return Some(AmbientConversationStatus::Error {
+                    error: error.clone(),
+                });
+            }
+            // No structured error anywhere; fall back to whatever terminal outcome
+            // the last exchange carries.
+            terminal_status_from_last_exchange(conversation)
+        }
+        // `InProgress` is not terminal, but we preserve the existing behavior of
+        // reporting a terminal outcome whenever the last exchange has already finished.
+        ConversationStatus::InProgress
+        | ConversationStatus::Success
+        | ConversationStatus::Cancelled => terminal_status_from_last_exchange(conversation),
     }
+}
 
-    None
+/// Derive a terminal [`AmbientConversationStatus`] from the conversation's last
+/// exchange, if that exchange has finished.
+fn terminal_status_from_last_exchange(
+    conversation: &AIConversation,
+) -> Option<AmbientConversationStatus> {
+    let AIAgentOutputStatus::Finished { finished_output } =
+        &conversation.root_task_exchanges().last()?.output_status
+    else {
+        return None;
+    };
+    Some(match finished_output {
+        FinishedAIAgentOutput::Cancelled { output: _, reason } => {
+            AmbientConversationStatus::Cancelled { reason: *reason }
+        }
+        FinishedAIAgentOutput::Error { output: _, error } => AmbientConversationStatus::Error {
+            error: error.clone(),
+        },
+        FinishedAIAgentOutput::Success { output: _ } => AmbientConversationStatus::Success,
+    })
 }

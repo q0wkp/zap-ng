@@ -1,9 +1,14 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed a Windows-only recovery mechanism case; renamed the Warp and Zap names to ZapNG.
+
 use warp_cli::RecoveryMechanism;
 use warpui::{AppContext, SingletonEntity as _, ViewContext};
 
-use crate::crash_recovery::CrashRecovery;
-
 use super::{Workspace, WorkspaceBannerFields};
+use crate::crash_recovery::CrashRecovery;
 
 pub fn banner_metadata(ctx: &AppContext) -> Option<WorkspaceBannerFields> {
     let crash_recovery = CrashRecovery::as_ref(ctx);
@@ -16,13 +21,10 @@ pub fn banner_metadata(ctx: &AppContext) -> Option<WorkspaceBannerFields> {
             banner_type: super::WorkspaceBanner::WaylandCrashRecovery,
             severity: super::BannerSeverity::Warning,
             heading: None,
-            description: "We detected a crash during application startup, and adjusted your \
-                settings to use Xwayland for windowing. This can result in blurry text if you \
-                are using fractional scaling."
-                .to_owned(),
+            description: crate::t!("workspace-xwayland-crash-recovery-banner"),
             secondary_button: None,
             button: Some(super::WorkspaceBannerButtonDetails {
-                text: "Learn More".to_owned(),
+                text: crate::t!("common-learn-more"),
                 action: super::WorkspaceAction::DismissWaylandCrashRecoveryBannerAndOpenLink,
                 variant: super::BannerButtonVariant::Outlined,
                 icon: None,
@@ -37,7 +39,7 @@ pub fn banner_metadata(ctx: &AppContext) -> Option<WorkspaceBannerFields> {
         // We don't show any information to the user for the disable OpenGL / force Vulkan recovery
         // mechanisms. These set of crashes occur before there is a visible window, so any
         // information surfaced to the user would be unactionable noise that the user would see on
-        // every invocation of Zap.
+        // every invocation of Warp.
     }
 }
 

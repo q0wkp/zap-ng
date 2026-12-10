@@ -1,31 +1,35 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::rc::Rc;
 use std::time::Duration;
 
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
 use uuid::Uuid;
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::builder::UiBuilder;
+use warp_core::ui::theme::Fill;
 use warp_core::ui::theme::color::internal_colors;
 use warpui::accessibility::{AccessibilityContent, ActionAccessibilityContent, WarpA11yRole};
-use warpui::elements::ChildView;
-use warpui::keymap::Keystroke;
-use warpui::r#async::Timer;
-use warpui::ui_components::button::ButtonVariant;
-use warpui::{
-    elements::{
-        Border, ChildAnchor, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
-        DispatchEventResult, EventHandler, Flex, Hoverable, Icon, MainAxisAlignment, MainAxisSize,
-        MouseStateHandle, OffsetPositioning, ParentElement, PositionedElementAnchor,
-        PositionedElementOffsetBounds, Radius, SavePosition, Shrinkable, Stack,
-    },
-    fonts::Weight,
-    r#async::SpawnedFutureHandle,
-    ui_components::components::{Coords, UiComponent, UiComponentStyles},
-    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext,
+use warpui::r#async::{SpawnedFutureHandle, Timer};
+use warpui::elements::{
+    Border, ChildAnchor, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
+    DispatchEventResult, EventHandler, Flex, Hoverable, Icon, MainAxisAlignment, MainAxisSize,
+    MouseStateHandle, OffsetPositioning, ParentElement, PositionedElementAnchor,
+    PositionedElementOffsetBounds, Radius, SavePosition, Shrinkable, Stack,
 };
-use warpui::{Action, ViewHandle};
-
-use crate::{appearance::Appearance, themes::theme::Fill};
+use warpui::fonts::Weight;
+use warpui::keymap::Keystroke;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{
+    Action, AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext,
+    ViewHandle,
+};
 
 use super::action_button::ActionButton;
 
@@ -296,12 +300,12 @@ impl<A: Action + Clone> TypedActionView for DismissibleToastStack<A> {
         match action {
             DismissibleToastAction::ToggleMessageExpanded(uuid) => {
                 let label = self.toasts.iter().find(|toast| toast.uuid == *uuid).map_or(
-                    "Show more",
+                    crate::t!("toast-show-more"),
                     |toast| {
                         if toast.message_expanded {
-                            "Show less"
+                            crate::t!("workspace-conversation-list-show-less")
                         } else {
-                            "Show more"
+                            crate::t!("toast-show-more")
                         }
                     },
                 );
@@ -445,6 +449,11 @@ impl<A: Action + Clone> DismissibleToast<A> {
         Self::new(main_text, ToastFlavor::Error)
     }
 
+    #[cfg(any(test, feature = "integration_tests"))]
+    pub fn test_main_text(&self) -> &str {
+        &self.main_text
+    }
+
     pub fn with_link(mut self, link: ToastLink<A>) -> Self {
         self.link = Some(link);
         self
@@ -491,8 +500,8 @@ impl<A: Action + Clone> DismissibleToast<A> {
             left_aligned.add_child(icon);
         }
 
-        // Zap 的 toast 文案字号沿用 `ui_font_subheading()`(上游此处为 `ui_font_size() * 1.2`,
-        // 语义等价于 Zap 字体阶梯中的 subheading),折叠高度上限按本文件实际字号计算。
+        // ZapNG 的 toast 文案字号沿用 `ui_font_subheading()`(上游此处为 `ui_font_size() * 1.2`,
+        // 语义等价于 ZapNG 字体阶梯中的 subheading),折叠高度上限按本文件实际字号计算。
         let font_size = appearance.ui_font_subheading();
         let message = if message_expanded {
             self.main_text.clone()
@@ -527,13 +536,13 @@ impl<A: Action + Clone> DismissibleToast<A> {
 
         if toast_message_is_truncated(&self.main_text) {
             let label = if message_expanded {
-                "Show less"
+                crate::t!("workspace-conversation-list-show-less")
             } else {
-                "Show more"
+                crate::t!("toast-show-more")
             };
             let toggle_button = ui_builder
                 .button(ButtonVariant::Text, self.expand_button_mouse_state.clone())
-                .with_text_label(label.to_string())
+                .with_text_label(label)
                 .with_style(UiComponentStyles {
                     font_color: Some(self.flavor.text_color(appearance)),
                     font_weight: Some(Weight::Bold),

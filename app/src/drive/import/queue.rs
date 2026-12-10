@@ -1,22 +1,22 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
 
+use cloud_object_models::{CloudNotebookModel, Workflow, WorkflowEnum};
+use cloud_objects::cloud_object::{CloudObjectEventEntrypoint, Owner};
+use cloud_objects::ids::{ClientId, FolderId, SyncId};
 use warpui::{Entity, ModelContext, SingletonEntity};
 
-use crate::{
-    cloud_object::{
-        model::persistence::ObjectStoreModel,
-        update_manager::{
-            InitiatedBy, ObjectOperation, OperationSuccessType, UpdateManager, UpdateManagerEvent,
-        },
-        Owner, StoredObjectEventEntrypoint,
-    },
-    drive::folders::FolderId,
-    notebooks::NotebookObjectModel,
-    server::ids::{ClientId, SyncId},
-    workflows::{workflow::Workflow, workflow_enum::WorkflowEnum},
-};
-
 use super::nodes::{self, FileId};
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::report_error;
+use crate::server::cloud_objects::update_manager::{
+    InitiatedBy, ObjectOperation, OperationSuccessType, UpdateManager, UpdateManagerEvent,
+};
 
 pub(super) enum ImportQueueEvent {
     FileCompleted {
@@ -78,7 +78,7 @@ impl FileCompletionCounter {
                     *counter == 0
                 }
                 None => {
-                    log::error!("File completion counter should exist but it doesn't");
+                    report_error!("File completion counter should exist but it doesn't");
                     false
                 }
             };
@@ -106,7 +106,7 @@ pub(super) struct ImportQueue {
 impl ImportQueue {
     pub fn new(ctx: &mut ModelContext<Self>) -> Self {
         let update_manager = UpdateManager::handle(ctx);
-        ctx.subscribe_to_model(&update_manager, |me, event, ctx| {
+        ctx.subscribe_to_model(&update_manager, |me, _, event, ctx| {
             me.handle_update_manager_event(event, ctx);
         });
 
@@ -208,13 +208,13 @@ impl ImportQueue {
                             client_id,
                             dequeued_item.owner,
                             parent_id,
-                            NotebookObjectModel {
+                            CloudNotebookModel {
                                 title,
                                 data,
                                 ai_document_id: None,
                                 conversation_id: None,
                             },
-                            StoredObjectEventEntrypoint::ImportModal,
+                            CloudObjectEventEntrypoint::ImportModal,
                             false,
                             ctx,
                         );
@@ -233,7 +233,7 @@ impl ImportQueue {
                                 workflow_enum,
                                 dequeued_item.owner,
                                 client_id,
-                                StoredObjectEventEntrypoint::ImportModal,
+                                CloudObjectEventEntrypoint::ImportModal,
                                 false,
                                 ctx,
                             );
@@ -246,7 +246,7 @@ impl ImportQueue {
                                 dequeued_item.owner,
                                 parent_id,
                                 client_id,
-                                StoredObjectEventEntrypoint::ImportModal,
+                                CloudObjectEventEntrypoint::ImportModal,
                                 false,
                                 ctx,
                             );
@@ -294,9 +294,9 @@ impl ImportQueue {
                 return;
             }
 
-            let object_store_model = ObjectStoreModel::as_ref(ctx);
+            let cloud_model = CloudModel::as_ref(ctx);
 
-            let Some(folder_id) = object_store_model
+            let Some(folder_id) = cloud_model
                 .get_folder_by_uid(&result.server_id.expect("Expect id").uid())
                 .and_then(|folder| folder.id.into_server())
             else {

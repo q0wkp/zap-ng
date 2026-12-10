@@ -1,13 +1,20 @@
-use super::search_item::RuleSearchItem;
-use crate::ai::facts::{AIFact, AIFactObjectModel};
-use crate::cloud_object::model::generic_string_model::GenericStringObjectId;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::cloud_object::StoredObject;
-use crate::search::ai_context_menu::mixer::AIContextMenuSearchableAction;
-use crate::search::data_source::{Query, QueryResult};
-use crate::search::mixer::{DataSourceRunErrorWrapper, SyncDataSource};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use cloud_object_models::{AIFact, CloudAIFactModel};
+use cloud_objects::ids::GenericStringObjectId;
 use fuzzy_match::FuzzyMatchResult;
+use warp_search_core::data_source::{Query, QueryResult};
+use warp_search_core::mixer::{DataSourceRunErrorWrapper, SyncDataSource};
 use warpui::{AppContext, Entity, SingletonEntity};
+
+use super::search_item::RuleSearchItem;
+use crate::cloud_object::CloudObject;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::search::ai_context_menu::mixer::AIContextMenuSearchableAction;
 
 const MAX_RESULTS: usize = 50;
 const ZERO_STATE_BASE_SCORE: i64 = 1000;
@@ -31,12 +38,12 @@ impl SyncDataSource for RulesDataSource {
     ) -> Result<Vec<QueryResult<Self::Action>>, DataSourceRunErrorWrapper> {
         let query_text = &query.text;
 
-        let object_store_model = ObjectStoreModel::as_ref(app);
+        let cloud_model = CloudModel::as_ref(app);
         let mut rule_results = Vec::new();
 
-        let mut rules: Vec<_> = object_store_model
-            .get_all_objects_of_type::<GenericStringObjectId, AIFactObjectModel>()
-            .filter(|ai_fact| !ai_fact.is_trashed(object_store_model))
+        let mut rules: Vec<_> = cloud_model
+            .get_all_objects_of_type::<GenericStringObjectId, CloudAIFactModel>()
+            .filter(|ai_fact| !ai_fact.is_trashed(cloud_model))
             .collect();
 
         // Sort by revision timestamp ascending so that position-based scores

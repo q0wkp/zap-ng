@@ -1,15 +1,20 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 // Specific slide implementations
 pub mod cta_button;
 
-use crate::ui_components::blended_colors;
-use crate::ui_components::icons::Icon;
-use crate::view_components::action_button::{ActionButton, PrimaryTheme, SecondaryTheme};
-use crate::workspace::view::launch_modal::cta_button::{CTAButton, CTAButtonAction};
-use markdown_parser::{parse_markdown, FormattedText, FormattedTextLine};
-use pathfinder_color::ColorU;
 use std::collections::HashMap;
+
+use markdown_parser::{FormattedText, FormattedTextLine, parse_markdown};
+use pathfinder_color::ColorU;
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::Fill;
+use warp_core::ui::theme::color::internal_colors;
 use warpui::assets::asset_cache::AssetSource;
 use warpui::elements::{
     Align, Border, CacheOption, ChildAnchor, Clipped, ConstrainedBox, Container, CornerRadius,
@@ -26,6 +31,9 @@ use warpui::ui_components::components::UiComponent;
 use warpui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
+
+use crate::view_components::action_button::{ActionButton, PrimaryTheme, SecondaryTheme};
+use crate::workspace::view::launch_modal::cta_button::{CTAButton, CTAButtonAction};
 
 pub fn init<S: Slide>(app: &mut AppContext) {
     use warpui::keymap::macros::*;
@@ -231,9 +239,9 @@ impl<S: Slide> LaunchModal<S> {
         for (i, (slide, display_text)) in slides_with_display_text.into_iter().enumerate() {
             let mut label =
                 FormattedTextElement::from_str(display_text, appearance.ui_font_family(), 14.)
-                    .with_color(blended_colors::text_main(
+                    .with_color(internal_colors::text_main(
                         theme,
-                        blended_colors::neutral_1(theme),
+                        internal_colors::neutral_1(theme),
                     ));
             if slide == self.slide {
                 label = label.with_weight(Weight::Bold);
@@ -243,10 +251,10 @@ impl<S: Slide> LaunchModal<S> {
                 .with_horizontal_padding(12.)
                 .with_vertical_padding(8.)
                 .with_corner_radius(CornerRadius::with_all(Radius::Pixels(4.)))
-                .with_background(blended_colors::neutral_1(theme));
+                .with_background(internal_colors::neutral_1(theme));
 
             if slide == self.slide {
-                container = container.with_background(blended_colors::fg_overlay_3(theme))
+                container = container.with_background(internal_colors::fg_overlay_3(theme))
             }
 
             if i < S::all().len() {
@@ -261,7 +269,7 @@ impl<S: Slide> LaunchModal<S> {
                     move |state| {
                         if state.is_hovered() {
                             container
-                                .with_background(blended_colors::fg_overlay_3(theme))
+                                .with_background(internal_colors::fg_overlay_3(theme))
                                 .finish()
                         } else {
                             container.finish()
@@ -299,9 +307,9 @@ impl<S: Slide> LaunchModal<S> {
                                     appearance.ui_font_family(),
                                     16.,
                                 )
-                                .with_color(blended_colors::text_main(
+                                .with_color(internal_colors::text_main(
                                     theme,
-                                    blended_colors::neutral_2(theme),
+                                    internal_colors::neutral_2(theme),
                                 ))
                                 .with_weight(Weight::Bold)
                                 .finish();
@@ -313,9 +321,9 @@ impl<S: Slide> LaunchModal<S> {
                                             Container::new(
                                                 ConstrainedBox::new(
                                                     icon.to_warpui_icon(Fill::Solid(
-                                                        blended_colors::text_main(
+                                                        internal_colors::text_main(
                                                             theme,
-                                                            blended_colors::neutral_2(theme),
+                                                            internal_colors::neutral_2(theme),
                                                         ),
                                                     ))
                                                     .finish(),
@@ -347,15 +355,17 @@ impl<S: Slide> LaunchModal<S> {
                                         14.,
                                         appearance.ui_font_family(),
                                         appearance.ui_font_family(),
-                                        blended_colors::text_sub(
+                                        internal_colors::text_sub(
                                             theme,
-                                            blended_colors::neutral_4(theme),
+                                            internal_colors::neutral_4(theme),
                                         ),
                                         self.state_handles.slides[&self.slide]
                                             .content_hyperlink
                                             .clone(),
                                     )
-                                    .with_heading_to_font_size_multipliers(appearance.heading_font_size_multipliers().clone())
+                                    .with_heading_to_font_size_multipliers(
+                                        appearance.heading_font_size_multipliers().clone(),
+                                    )
                                     .with_hyperlink_font_color(theme.accent().into_solid())
                                     .register_default_click_handlers_with_action_support(
                                         |hyperlink_lens, _event, ctx| {
@@ -414,9 +424,9 @@ impl<S: Slide> LaunchModal<S> {
                     1.,
                     Container::new(text_container)
                         .with_uniform_padding(24.)
-                        .with_background(blended_colors::neutral_2(theme))
+                        .with_background(internal_colors::neutral_2(theme))
                         .with_border(
-                            Border::left(1.).with_border_color(blended_colors::neutral_4(theme)),
+                            Border::left(1.).with_border_color(internal_colors::neutral_4(theme)),
                         )
                         .with_corner_radius(CornerRadius::with_bottom_right(Radius::Pixels(10.)))
                         .finish(),
@@ -501,9 +511,9 @@ impl<S: Slide> View for LaunchModal<S> {
                             appearance.ui_font_family(),
                             24.,
                         )
-                        .with_color(blended_colors::text_main(
+                        .with_color(internal_colors::text_main(
                             theme,
-                            blended_colors::neutral_1(theme),
+                            internal_colors::neutral_1(theme),
                         ))
                         .with_weight(Weight::Bold)
                         .finish(),
@@ -524,10 +534,15 @@ impl<S: Slide> View for LaunchModal<S> {
                                 14.,
                                 appearance.ui_font_family(),
                                 appearance.ui_font_family(),
-                                blended_colors::text_main(theme, blended_colors::neutral_1(theme)),
+                                internal_colors::text_main(
+                                    theme,
+                                    internal_colors::neutral_1(theme),
+                                ),
                                 Default::default(), // no hyperlink highlighting needed
                             )
-                            .with_heading_to_font_size_multipliers(appearance.heading_font_size_multipliers().clone())
+                            .with_heading_to_font_size_multipliers(
+                                appearance.heading_font_size_multipliers().clone(),
+                            )
                             .disable_mouse_interaction()
                             .finish();
 
@@ -540,7 +555,7 @@ impl<S: Slide> View for LaunchModal<S> {
                 .with_children(self.render_checkbox(app))
                 .finish(),
         )
-        .with_background_color(blended_colors::neutral_1(theme))
+        .with_background_color(internal_colors::neutral_1(theme))
         .with_corner_radius(CornerRadius::with_left(Radius::Pixels(10.)))
         .with_uniform_padding(24.)
         .finish();

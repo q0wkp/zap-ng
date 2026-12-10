@@ -1,31 +1,34 @@
-use super::{EditorAction, EditorView, VoiceTranscriptionOptions};
-use crate::ai::blocklist::InputType;
-use crate::appearance::Appearance;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: made cancelling a voice session also abort the recording's pending callback, not only the transcription; renamed the Warp and Zap names to ZapNG.
+
+use input_classifier::InputType;
+use settings::Setting as _;
+use voice_input::{StartListeningError, VoiceInput, VoiceSessionResult};
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons;
+use warp_core::ui::theme::color::internal_colors;
+use warp_core::ui::theme::{AnsiColorIdentifier, Fill};
+use warpui::r#async::SpawnedFutureHandle;
+use warpui::elements::{Container, CornerRadius, Icon, Radius};
+use warpui::platform::Cursor;
+use warpui::ui_components::button::ButtonTooltipPosition;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element, SingletonEntity, ViewContext, ViewHandle, elements};
+
+use super::{EditorAction, EditorView, VoiceTranscriber, VoiceTranscriptionOptions};
 use crate::editor::EditorElement;
+use crate::report_error;
 use crate::server::telemetry::TelemetryEvent;
 use crate::settings::{AISettings, VoiceInputToggleKey};
-use crate::themes::theme::Fill;
 use crate::ui_components::buttons::{icon_button, icon_button_with_color};
-use crate::ui_components::icons;
 use crate::view_components::{FeaturePopup, NewFeaturePopupLabel};
 use crate::voice::transcriber::TranscribeError;
 use crate::workspace::ToastStack;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use settings::Setting as _;
-use voice_input::{StartListeningError, VoiceInput, VoiceSessionResult};
-use warp_core::send_telemetry_from_ctx;
-use warp_core::ui::theme::color::internal_colors;
-use warp_core::ui::theme::AnsiColorIdentifier;
-use warpui::elements;
-use warpui::elements::{Container, CornerRadius, Icon, Radius};
-use warpui::platform::Cursor;
-use warpui::r#async::SpawnedFutureHandle;
-use warpui::ui_components::button::ButtonTooltipPosition;
-use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use warpui::ViewHandle;
-use warpui::{AppContext, Element, SingletonEntity, ViewContext};
-
-use super::VoiceTranscriber;
 
 const MICROPHONE_ACCESS_ERROR_ID: &str = "MICROPHONE_ACCESS_ERROR";
 const NUM_TIMES_TO_SHOW_VOICE_NEW_FEATURE_POPUP: usize = 4;
@@ -36,7 +39,10 @@ pub(super) enum VoiceInputState {
     Stopped,
 
     /// We are listening for voice input. This is happening in the singleton voice transcriber.
-    Listening,
+    Listening {
+        /// The handle to the future that waits for the recording's result.
+        handle: SpawnedFutureHandle,
+    },
 
     /// We are done listening and are transcribing voice input.
     Transcribing {
@@ -49,13 +55,13 @@ impl VoiceInputState {
     pub(super) fn is_active(&self) -> bool {
         matches!(
             self,
-            VoiceInputState::Listening | VoiceInputState::Transcribing { .. }
+            VoiceInputState::Listening { .. } | VoiceInputState::Transcribing { .. }
         )
     }
 
     pub(super) fn icon(&self) -> Option<icons::Icon> {
         match self {
-            VoiceInputState::Listening => Some(icons::Icon::Microphone),
+            VoiceInputState::Listening { .. } => Some(icons::Icon::Microphone),
             VoiceInputState::Transcribing { .. } => Some(icons::Icon::DotsHorizontal),
             VoiceInputState::Stopped => None,
         }
@@ -82,9 +88,11 @@ impl EditorView {
                 crate::view_components::NewFeaturePopupEvent::Dismissed
             ) {
                 AISettings::handle(ctx).update(ctx, |settings, ctx| {
-                    warp_core::report_if_error!(settings
-                        .dismissed_voice_input_new_feature_popup
-                        .set_value(true, ctx));
+                    warp_errors::report_if_error!(
+                        settings
+                            .dismissed_voice_input_new_feature_popup
+                            .set_value(true, ctx)
+                    );
                 });
                 ctx.notify();
             }
@@ -171,7 +179,7 @@ impl EditorView {
                 if cancel_transcription {
                     voice_input.abort_listening();
                 } else if let Err(e) = voice_input.stop_listening(ctx) {
-                    log::error!("Failed to stop voice input: {e:?}");
+                    report_error!(e.context("Failed to stop voice input"));
                 }
             });
         }
@@ -183,9 +191,16 @@ impl EditorView {
 
     pub(super) fn stop_transcribing_voice_input(&mut self, ctx: &mut ViewContext<Self>) {
         VoiceInput::handle(ctx).update(ctx, |voice, _| voice.set_transcribing_active(false));
-        if let VoiceInputState::Transcribing { handle, .. } = &self.voice_input_state {
-            log::debug!("Aborting voice input transcription");
-            handle.abort();
+        match &self.voice_input_state {
+            VoiceInputState::Listening { handle } => {
+                log::debug!("Aborting voice input recording callback");
+                handle.abort();
+            }
+            VoiceInputState::Transcribing { handle } => {
+                log::debug!("Aborting voice input transcription");
+                handle.abort();
+            }
+            VoiceInputState::Stopped => {}
         }
         self.set_voice_input_state(VoiceInputState::Stopped, ctx);
         ctx.notify();
@@ -236,17 +251,17 @@ impl EditorView {
                 // If the keypress is not valid in the current state, we ignore it.
                 match &self.voice_input_state {
                     // For example, the user could press Fn in a different app, then switch focus
-                    // to Zap and let it go - we should NOT activate voice input in this case.
+                    // to Warp and let it go - we should NOT activate voice input in this case.
                     VoiceInputState::Stopped => {
                         if matches!(state, warpui::event::KeyState::Released) {
                             return false;
                         }
                     }
                     // Note that in reality, this case is unreachable because we stop voice input
-                    // if the user is not focused on Zap (since we lose the ability to listen to modifier
+                    // if the user is not focused on Warp (since we lose the ability to listen to modifier
                     // key events). Thus, the user cannot enter a state where we're listening for voice input
                     // but the key is not held already.
-                    VoiceInputState::Listening => {
+                    VoiceInputState::Listening { .. } => {
                         if matches!(state, warpui::event::KeyState::Pressed) {
                             return false;
                         }
@@ -286,7 +301,10 @@ impl EditorView {
                                     Self::show_microphone_access_toast(ctx);
                                 }
                                 _ => {
-                                    log::error!("Failed to start voice input: {e:?}");
+                                    report_error!(
+                                        anyhow::Error::new(e)
+                                            .context("Failed to start voice input")
+                                    );
                                 }
                             }
                             ctx.notify();
@@ -294,8 +312,13 @@ impl EditorView {
                         }
                     };
 
-                    // Immediately transition to Listening state
-                    self.set_voice_input_state(VoiceInputState::Listening, ctx);
+                    // Immediately transition to Listening state, keeping the handle of the
+                    // future that waits for the session result so that cancelling can abort it.
+                    let handle = ctx.spawn(
+                        async move { session.await_result().await },
+                        Self::handle_voice_session_result,
+                    );
+                    self.set_voice_input_state(VoiceInputState::Listening { handle }, ctx);
 
                     // Send telemetry for start
                     let is_udi_enabled = crate::settings::InputSettings::handle(ctx)
@@ -314,12 +337,6 @@ impl EditorView {
                             current_input_mode,
                         },
                         ctx
-                    );
-
-                    // Spawn future to await the session result
-                    ctx.spawn(
-                        async move { session.await_result().await },
-                        Self::handle_voice_session_result,
                     );
 
                     if matches!(*source, voice_input::VoiceInputToggledFrom::Button) {
@@ -343,7 +360,7 @@ impl EditorView {
                     return true;
                 }
             }
-            VoiceInputState::Listening => {
+            VoiceInputState::Listening { .. } => {
                 self.stop_voice_input(false, ctx);
             }
             VoiceInputState::Transcribing { .. } => {
@@ -358,8 +375,8 @@ impl EditorView {
     fn show_microphone_access_toast(ctx: &mut ViewContext<Self>) {
         let active_window_id = ctx.window_id();
         ToastStack::handle(ctx).update(ctx, move |toast_stack, ctx| {
-            let mut toast = crate::view_components::DismissibleToast::error(String::from(
-                crate::t!("voice-input-microphone-access-error"),
+            let mut toast = crate::view_components::DismissibleToast::error(crate::t!(
+                "voice-input-microphone-access-error"
             ));
             // Set an id so the toast is shown at most once.
             toast = toast.with_object_id(MICROPHONE_ACCESS_ERROR_ID.to_string());
@@ -373,12 +390,12 @@ impl EditorView {
         ctx: &mut ViewContext<Self>,
     ) {
         let was_active = self.is_voice_input_active();
-        let is_listening = matches!(voice_input_state, VoiceInputState::Listening);
+        let is_listening = matches!(voice_input_state, VoiceInputState::Listening { .. });
         let is_transcribing = matches!(voice_input_state, VoiceInputState::Transcribing { .. });
 
         let will_be_active = matches!(
             voice_input_state,
-            VoiceInputState::Listening | VoiceInputState::Transcribing { .. }
+            VoiceInputState::Listening { .. } | VoiceInputState::Transcribing { .. }
         );
 
         if !was_active && will_be_active {
@@ -502,7 +519,9 @@ impl EditorView {
                     self.voice_error_toast(&crate::t!("editor-voice-limit-hit-toast"), ctx)
                 }
                 _ => {
-                    log::error!("Failed to transcribe voice input: {e:?}");
+                    report_error!(
+                        anyhow::Error::new(e).context("Failed to transcribe voice input")
+                    );
                     self.voice_error_toast(&crate::t!("editor-voice-error-toast"), ctx)
                 }
             },
@@ -512,7 +531,7 @@ impl EditorView {
 
     fn render_voice_transcription_button_tooltip(
         &self,
-        appearance: &crate::appearance::Appearance,
+        appearance: &warp_core::ui::appearance::Appearance,
         app: &AppContext,
     ) -> Box<dyn FnOnce() -> Box<dyn Element>> {
         let tooltip_background = appearance.theme().surface_1().into_solid();
@@ -559,7 +578,7 @@ impl EditorView {
     pub(super) fn render_voice_transcription_button(
         &self,
         icon_size: f32,
-        appearance: &crate::appearance::Appearance,
+        appearance: &warp_core::ui::appearance::Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
         let mut button = if voice_input::VoiceInput::handle(app)

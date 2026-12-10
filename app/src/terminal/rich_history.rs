@@ -1,19 +1,22 @@
-use crate::input_suggestions::AIQueryHistoryEntryDetails;
-use std::{borrow::Cow, ops::Sub};
-use warpui::{
-    elements::{
-        Align, ConstrainedBox, Container, CrossAxisAlignment, Flex, Icon, ParentElement, Shrinkable,
-    },
-    ui_components::components::{Coords, UiComponent, UiComponentStyles},
-    AppContext, Element, SingletonEntity,
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::borrow::Cow;
+use std::ops::Sub;
+
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon as UiIcon;
+use warpui::elements::{
+    Align, ConstrainedBox, Container, CrossAxisAlignment, Flex, Icon, ParentElement, Shrinkable,
 };
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element, SingletonEntity};
 
 use super::HistoryEntry;
-use crate::{
-    appearance::Appearance,
-    ui_components::icons::Icon as UiIcon,
-    util::time_format::{format_approx_duration_from_now, human_readable_precise_duration},
-};
+use crate::input_suggestions::AIQueryHistoryEntryDetails;
+use crate::util::time_format::{format_approx_duration_from_now, human_readable_precise_duration};
 
 /// Vertical spacing between line items in rich history details.
 pub(crate) const DETAILS_PARAGRAPH_SPACING: f32 = 8.;
@@ -43,7 +46,7 @@ pub fn render_rich_history(entry: &HistoryEntry, ctx: &AppContext) -> Box<dyn El
         flex_column.add_child(
             Container::new(render_row_with_icon_and_paragraph(
                 icon.into(),
-                format!("Exit code {}", exit_code.value()),
+                crate::t!("terminal-history-exit-code", code = exit_code.value()),
                 appearance,
             ))
             .with_margin_top(DETAILS_PARAGRAPH_SPACING)
@@ -79,9 +82,9 @@ pub fn render_rich_history(entry: &HistoryEntry, ctx: &AppContext) -> Box<dyn El
         flex_column.add_child(
             Container::new(
                 ui_builder
-                    .paragraph(format!(
-                        "Finished in {}",
-                        human_readable_precise_duration((completed_ts).sub(start_ts))
+                    .paragraph(crate::t!(
+                        "terminal-history-finished-in",
+                        duration = human_readable_precise_duration((completed_ts).sub(start_ts))
                     ))
                     .build()
                     .finish(),
@@ -95,9 +98,9 @@ pub fn render_rich_history(entry: &HistoryEntry, ctx: &AppContext) -> Box<dyn El
         flex_column.add_child(
             Container::new(
                 ui_builder
-                    .paragraph(format!(
-                        "Last ran {}",
-                        format_approx_duration_from_now(start_ts)
+                    .paragraph(crate::t!(
+                        "terminal-history-last-ran",
+                        when = format_approx_duration_from_now(start_ts)
                     ))
                     .build()
                     .finish(),
@@ -140,9 +143,9 @@ pub(crate) fn render_ai_query_rich_history(
         Container::new(
             appearance
                 .ui_builder()
-                .paragraph(format!(
-                    "Ran {}",
-                    format_approx_duration_from_now(entry.start_time)
+                .paragraph(crate::t!(
+                    "terminal-history-ran",
+                    when = format_approx_duration_from_now(entry.start_time)
                 ))
                 .build()
                 .finish(),

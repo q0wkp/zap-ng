@@ -1,9 +1,8 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use async_trait::async_trait;
-
 use anyhow::Result;
+use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use vec1::Vec1;
 

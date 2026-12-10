@@ -1,10 +1,18 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows-specific notifications module path; renamed the Warp and Zap names to ZapNG.
+
 //! Module to display system desktop notifications through the winit windowing backend.
 
-use crate::platform::NotificationInfo;
-use crate::platform::{RequestNotificationPermissionsCallback, SendNotificationErrorCallback};
-use crate::windowing::winit::app::CustomEvent;
-use crate::{notification, WindowId};
 use winit::event_loop::EventLoopProxy;
+
+use crate::platform::{
+    NotificationInfo, RequestNotificationPermissionsCallback, SendNotificationErrorCallback,
+};
+use crate::windowing::winit::app::CustomEvent;
+use crate::{WindowId, notification};
 
 #[cfg_attr(any(target_os = "linux", target_os = "freebsd"), path = "linux.rs")]
 #[cfg_attr(target_family = "wasm", path = "wasm.rs")]

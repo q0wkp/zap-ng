@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! `ProjectRulesPersister` — 项目规则(WARP.md / AGENTS.md)持久化桥。
 //!
 //! 这个 thin singleton model 的责任只有两件:
@@ -19,6 +24,7 @@ use ai::project_context::model::{ProjectContextModel, ProjectContextModelEvent};
 use repo_metadata::repositories::{DetectedRepositories, DetectedRepositoriesEvent};
 use warpui::{Entity, ModelContext, SingletonEntity};
 
+use crate::ai::metadata_project_rules::read_project_rule_contents;
 use crate::persistence::ModelEvent;
 
 /// 详见模块级文档。
@@ -41,7 +47,7 @@ impl ProjectRulesPersister {
         persistence_tx: Option<SyncSender<ModelEvent>>,
         ctx: &mut ModelContext<Self>,
     ) -> Self {
-        ctx.subscribe_to_model(&ProjectContextModel::handle(ctx), |me, event, _ctx| {
+        ctx.subscribe_to_model(&ProjectContextModel::handle(ctx), |me, _, event, _ctx| {
             let ProjectContextModelEvent::KnownRulesChanged(delta) = event else {
                 return;
             };
@@ -75,12 +81,12 @@ impl ProjectRulesPersister {
             }
         });
 
-        ctx.subscribe_to_model(&DetectedRepositories::handle(ctx), |_me, event, ctx| {
+        ctx.subscribe_to_model(&DetectedRepositories::handle(ctx), |_me, _, event, ctx| {
             let DetectedRepositoriesEvent::DetectedGitRepo { repository, .. } = event;
             let repo_path = repository.as_ref(ctx).root_dir().to_local_path_lossy();
 
             ProjectContextModel::handle(ctx).update(ctx, |model, ctx| {
-                let _ = model.index_and_store_rules(repo_path, ctx);
+                let _ = model.index_and_store_rules(repo_path, read_project_rule_contents, ctx);
             });
         });
 

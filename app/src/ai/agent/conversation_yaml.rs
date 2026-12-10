@@ -9,11 +9,10 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use warp_multi_agent_api as api;
-
+use api::message::Message;
 use api::message::tool_call::Tool;
 use api::message::tool_call_result::Result as ToolCallResultType;
-use api::message::Message;
+use warp_multi_agent_api as api;
 
 use super::task::helper::{SubagentExt, ToolExt};
 
@@ -94,12 +93,11 @@ fn write_task_messages(
                 content.push_str("type: user_query\n");
                 content.push_str("query: |\n");
                 write_block_scalar(&mut content, &uq.query);
-                if let Some(ctx) = &uq.context {
-                    if let Some(dir_ctx) = &ctx.directory {
-                        if !dir_ctx.pwd.is_empty() {
-                            content.push_str(&format!("working_directory: {}\n", dir_ctx.pwd));
-                        }
-                    }
+                if let Some(ctx) = &uq.context
+                    && let Some(dir_ctx) = &ctx.directory
+                    && !dir_ctx.pwd.is_empty()
+                {
+                    content.push_str(&format!("working_directory: {}\n", dir_ctx.pwd));
                 }
                 write_yaml_file(dir, &filename, &content)?;
                 *index += 1;
@@ -245,7 +243,9 @@ fn write_task_messages(
             | Message::SystemQuery(_)
             | Message::CodeReview(_)
             | Message::ServerEvent(_)
-            | Message::InvokeSkill(_) => {}
+            | Message::InvokeSkill(_)
+            | Message::OrchestrationConfigSnapshot(_)
+            | Message::RequestMetadata(_) => {}
         }
     }
     Ok(())
@@ -368,16 +368,6 @@ fn write_tool_call_args(out: &mut String, tool: &Tool) {
                 }
             }
         }
-        Tool::StartAgent(sa) => {
-            out.push_str(&format!("name: \"{}\"\n", escape_yaml_string(&sa.name)));
-            out.push_str("prompt: |\n");
-            write_block_scalar(out, &sa.prompt);
-        }
-        Tool::StartAgentV2(sa) => {
-            out.push_str(&format!("name: \"{}\"\n", escape_yaml_string(&sa.name)));
-            out.push_str("prompt: |\n");
-            write_block_scalar(out, &sa.prompt);
-        }
         #[allow(deprecated)]
         Tool::FileGlob(fg) => {
             out.push_str("patterns:\n");
@@ -498,22 +488,17 @@ fn write_tool_call_args(out: &mut String, tool: &Tool) {
         | Tool::InitProject(_)
         | Tool::Server(_)
         | Tool::Subagent(_)
-        | Tool::TransferShellCommandControlToUser(_) => {}
+        | Tool::TransferShellCommandControlToUser(_)
+        | Tool::RunAgents(_)
+        | Tool::WaitForEvents(_)
+        | Tool::StartRecording(_)
+        | Tool::StopRecording(_) => {}
     }
 }
 
 /// Writes content from structured tool call results.
 fn write_tool_call_result_content(out: &mut String, result: &ToolCallResultType) {
     match result {
-        ToolCallResultType::StartAgentV2(r) => match &r.result {
-            Some(api::start_agent_v2_result::Result::Success(s)) => {
-                out.push_str(&format!("agent_id: {}\n", s.agent_id));
-            }
-            Some(api::start_agent_v2_result::Result::Error(e)) => {
-                out.push_str(&format!("error: {}\n", e.error));
-            }
-            None => {}
-        },
         ToolCallResultType::RunShellCommand(r) => {
             if let Some(res) = &r.result {
                 use api::run_shell_command_result::Result;
@@ -530,6 +515,13 @@ fn write_tool_call_result_content(out: &mut String, result: &ToolCallResultType)
                     }
                     Result::PermissionDenied(_) => {
                         out.push_str("status: permission_denied\n");
+                    }
+                    Result::TerminalBusy(busy) => {
+                        out.push_str("status: terminal_busy\n");
+                        out.push_str(&format!(
+                            "running_command_id: \"{}\"\n",
+                            escape_yaml_string(&busy.running_command_id)
+                        ));
                     }
                 }
             }
@@ -864,19 +856,6 @@ fn write_tool_call_result_content(out: &mut String, result: &ToolCallResultType)
                 }
             }
         }
-        ToolCallResultType::StartAgent(r) => {
-            if let Some(res) = &r.result {
-                use api::start_agent_result::Result;
-                match res {
-                    Result::Success(s) => {
-                        out.push_str(&format!("agent_id: {}\n", s.agent_id));
-                    }
-                    Result::Error(e) => {
-                        out.push_str(&format!("error: {}\n", e.error));
-                    }
-                }
-            }
-        }
         ToolCallResultType::SendMessageToAgent(r) => {
             if let Some(res) = &r.result {
                 use api::send_message_to_agent_result::Result;
@@ -965,6 +944,11 @@ fn write_tool_call_result_content(out: &mut String, result: &ToolCallResultType)
         ToolCallResultType::Cancel(_) => {
             out.push_str("status: cancelled\n");
         }
+        ToolCallResultType::DeniedByHook(denied) => {
+            out.push_str("status: denied_by_hook\n");
+            out.push_str("reason: |\n");
+            write_block_scalar_with_indent(out, &denied.reason, 2);
+        }
         // No structured content worth serializing.
         ToolCallResultType::Server(_)
         | ToolCallResultType::Subagent(_)
@@ -976,7 +960,11 @@ fn write_tool_call_result_content(out: &mut String, result: &ToolCallResultType)
         | ToolCallResultType::InitProject(_)
         | ToolCallResultType::TransferShellCommandControlToUser(_)
         | ToolCallResultType::SuggestCreatePlan(_)
-        | ToolCallResultType::SuggestPlan(_) => {
+        | ToolCallResultType::SuggestPlan(_)
+        | ToolCallResultType::RunAgentsResult(_)
+        | ToolCallResultType::WaitForEvents(_)
+        | ToolCallResultType::StartRecording(_)
+        | ToolCallResultType::StopRecording(_) => {
             out.push_str("status: completed\n");
         }
     }
@@ -986,12 +974,11 @@ fn write_tool_call_result_content(out: &mut String, result: &ToolCallResultType)
 /// matching Subagent tool call.
 fn find_subtask_id_for_tool_call(task: &api::Task, tool_call_id: &str) -> Option<String> {
     task.messages.iter().find_map(|m| {
-        if let Some(Message::ToolCall(tc)) = &m.message {
-            if tc.tool_call_id == tool_call_id {
-                if let Some(Tool::Subagent(sub)) = &tc.tool {
-                    return Some(sub.task_id.clone());
-                }
-            }
+        if let Some(Message::ToolCall(tc)) = &m.message
+            && tc.tool_call_id == tool_call_id
+            && let Some(Tool::Subagent(sub)) = &tc.tool
+        {
+            return Some(sub.task_id.clone());
         }
         None
     })

@@ -1,7 +1,16 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::sync::Arc;
 
 use pathfinder_color::ColorU;
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::{Appearance as CoreAppearance, Appearance};
 use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::color::internal_colors;
 use warp_core::ui::theme::{Fill, WarpTheme};
 use warpui::clipboard::ClipboardContent;
 use warpui::elements::{
@@ -13,19 +22,12 @@ use warpui::fonts::Weight;
 use warpui::ui_components::components::{UiComponent, UiComponentStyles};
 use warpui::{SingletonEntity, View, ViewContext, ViewHandle};
 
-use warp_core::ui::appearance::Appearance as CoreAppearance;
-use warp_core::ui::theme::color::internal_colors;
-
 use crate::ai::agent::conversation::ConversationStatus;
 use crate::ai::artifacts::{Artifact, ArtifactButtonsRow, ArtifactButtonsRowEvent};
-use crate::appearance::Appearance;
 use crate::notifications::item::NotificationSourceAgent;
 use crate::notifications::telemetry::{ArtifactType, NotificationsTelemetryEvent};
 use crate::notifications::{NotificationCategory, NotificationItem};
-use crate::send_telemetry_from_ctx;
-use crate::ui_components::icon_with_status::{
-    render_icon_with_status, IconWithStatusSizing, IconWithStatusVariant,
-};
+use crate::ui_components::icon_with_status::{IconWithStatusVariant, render_icon_with_status};
 use crate::util::time_format::format_elapsed_since;
 use crate::view_components::action_button::ActionButtonTheme;
 use crate::workspace::WorkspaceAction;
@@ -397,14 +399,8 @@ fn render_message_text(message: &str, expanded: bool, appearance: &Appearance) -
         .finish()
 }
 
-const NOTIFICATION_AVATAR_SIZING: IconWithStatusSizing = IconWithStatusSizing {
-    icon_size: 16.,
-    padding: 8.,
-    badge_icon_size: 12.,
-    badge_padding: 2.,
-    overall_size_override: None,
-    badge_offset: (6., 6.),
-};
+/// Total size of the agent avatar component rendered alongside each notification.
+const NOTIFICATION_AVATAR_SIZE: f32 = 32.;
 
 fn render_agent_avatar(
     agent: NotificationSourceAgent,
@@ -413,18 +409,20 @@ fn render_agent_avatar(
 ) -> Box<dyn Element> {
     let status = notification_category_to_conversation_status(category);
     let variant = match agent {
-        NotificationSourceAgent::Oz => IconWithStatusVariant::OzAgent {
+        NotificationSourceAgent::Oz { is_ambient } => IconWithStatusVariant::OzAgent {
             status: Some(status),
-            is_ambient: false,
+            is_ambient,
         },
-        NotificationSourceAgent::CLI(cli) => IconWithStatusVariant::CLIAgent {
-            agent: cli,
+        NotificationSourceAgent::CLI { agent, is_ambient } => IconWithStatusVariant::CLIAgent {
+            agent,
             status: Some(status),
+            is_ambient,
         },
     };
     render_icon_with_status(
         variant,
-        &NOTIFICATION_AVATAR_SIZING,
+        NOTIFICATION_AVATAR_SIZE,
+        0.,
         theme,
         theme.surface_2(),
     )
@@ -468,7 +466,7 @@ pub(crate) fn handle_notification_artifact_buttons_event(
                 },
                 ctx
             );
-            // openWarp 本地化:点击 plan 按钮打开本地 AIDocument pane,
+            // ZapNG 本地化:点击 plan 按钮打开本地 AIDocument pane,
             // 不再跳到云 notebook 镜像。
             let document_version =
                 crate::ai::document::ai_document_model::AIDocumentModel::as_ref(ctx)

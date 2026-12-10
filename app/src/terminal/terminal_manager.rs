@@ -1,34 +1,34 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::any::Any;
+use std::path::PathBuf;
+use std::sync::Arc;
+
 use parking_lot::FairMutex;
 use pathfinder_geometry::vector::Vector2F;
 use settings::Setting as _;
-use std::{any::Any, path::PathBuf, sync::Arc};
-use warpui::{AppContext, SingletonEntity, ViewHandle};
+use warp_core::ui::appearance::Appearance;
+use warp_terminal::event_listener::ChannelEventListener;
+use warpui::{AppContext, SingletonEntity};
 
+use super::safe_mode_settings::get_secret_obfuscation_mode;
+use super::session_settings::SessionSettings;
+use super::settings::TerminalSettings;
+use super::view::{WARP_PROMPT_HEIGHT_LINES, create_size_info_for_blocklist};
+use super::{ShellLaunchState, SizeInfo, TerminalModel, color};
 use crate::PrivacySettings;
-use crate::{
-    ai::blocklist::{telemetry_banner::should_collect_ai_ugc_telemetry, SerializedBlockListItem},
-    appearance::Appearance,
-    settings::{BlockVisibilitySettings, DebugSettings, InputModeSettings},
-};
-
-use super::{
-    color,
-    event_listener::ChannelEventListener,
-    model::block::BlockSize,
-    safe_mode_settings::get_secret_obfuscation_mode,
-    session_settings::SessionSettings,
-    settings::TerminalSettings,
-    view::{create_size_info_for_blocklist, WARP_PROMPT_HEIGHT_LINES},
-    ShellLaunchState, SizeInfo, TerminalModel, TerminalView,
-};
+use crate::ai::blocklist::SerializedBlockListItem;
+use crate::ai::blocklist::telemetry_banner::should_collect_ai_ugc_telemetry;
 use crate::pane_group::pane::DetachType;
+use crate::settings::{BlockVisibilitySettings, DebugSettings, InputModeSettings};
+use crate::terminal::model::block::BlockSize;
 
 pub trait TerminalManager: Any {
     /// Returns the backing terminal model.
     fn model(&self) -> Arc<FairMutex<TerminalModel>>;
-
-    /// Returns the terminal view being managed.
-    fn view(&self) -> ViewHandle<TerminalView>;
 
     /// Called when the terminal pane detaches from its pane group. This is a sensitive path -
     /// do not do anything with high latency here. Note that we cannot rely on events emitted
@@ -52,12 +52,7 @@ pub(super) fn compute_block_size(initial_size: Vector2F, ctx: &mut AppContext) -
     let appearance = Appearance::as_ref(ctx);
     let terminal_spacing =
         TerminalSettings::as_ref(ctx).terminal_spacing(appearance.line_height_ratio(), ctx);
-    let size_info = if ctx.is_headless() {
-        // In headless mode, we don't actually have a font since we aren't rendering anything.
-        // We skip the font-based size computation and hardcode a standard 80x24 terminal, so that
-        // viewers of the shared session see a reasonable terminal width.
-        SizeInfo::new_without_font_metrics(24, 80)
-    } else {
+    let size_info = if ctx.is_gui() {
         let font_cache = ctx.font_cache();
         create_size_info_for_blocklist(
             initial_size,
@@ -66,6 +61,11 @@ pub(super) fn compute_block_size(initial_size: Vector2F, ctx: &mut AppContext) -
             appearance.monospace_font_size(),
             appearance.ui_builder().line_height_ratio(),
         )
+    } else {
+        // A windowless backend has no font since it doesn't render with one. We skip the
+        // font-based size computation and hardcode a terminal size, so that viewers of the
+        // shared session see a reasonable terminal width.
+        SizeInfo::new_without_font_metrics(24, 120)
     };
     let maximum_grid_size = *TerminalSettings::as_ref(ctx).maximum_grid_size.value();
     BlockSize {

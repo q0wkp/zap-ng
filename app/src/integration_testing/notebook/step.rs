@@ -1,23 +1,26 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::sync::Arc;
 
+use cloud_objects::cloud_object::CloudObjectEventEntrypoint;
+use cloud_objects::ids::{ClientId, SyncId};
 use string_offset::CharOffset;
 use warp_editor::model::CoreEditorModel;
-use warpui::{
-    async_assert, integration::TestStep, windowing::WindowManager, App, SingletonEntity,
-    ViewHandle, WindowId,
-};
+use warpui::integration::TestStep;
+use warpui::windowing::WindowManager;
+use warpui::{App, SingletonEntity, ViewHandle, WindowId, async_assert};
 
-use crate::{
-    cloud_object::{
-        model::persistence::ObjectStoreModel, update_manager::UpdateManager, Space,
-        StoredObjectEventEntrypoint,
-    },
-    drive::ZapDriveObjectSettings,
-    integration_testing::view_getters::{notebook_view, workspace_view},
-    notebooks::manager::NotebookSource,
-    server::ids::{ClientId, SyncId},
-    workspaces::user_workspaces::UserWorkspaces,
-};
+use crate::cloud_object::Space;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::drive::OpenWarpDriveObjectSettings;
+use crate::integration_testing::view_getters::{notebook_view, workspace_view};
+use crate::notebooks::manager::NotebookSource;
+use crate::server::cloud_objects::update_manager::UpdateManager;
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 fn notebook_editor(
     app: &App,
@@ -45,7 +48,7 @@ pub fn create_a_personal_notebook(key: impl Into<String>, title: impl Into<Strin
                         .expect("User UID must be set in tests"),
                     None,
                     Default::default(),
-                    StoredObjectEventEntrypoint::ManagementUI,
+                    CloudObjectEventEntrypoint::ManagementUI,
                     true,
                     ctx,
                 );
@@ -57,9 +60,9 @@ pub fn create_a_personal_notebook(key: impl Into<String>, title: impl Into<Strin
             data.insert(key.clone(), sync_id);
         })
         .add_assertion(move |app, _| {
-            ObjectStoreModel::handle(app).read(app, |object_store_model, ctx| {
+            CloudModel::handle(app).read(app, |cloud_model, ctx| {
                 async_assert!(
-                    object_store_model
+                    cloud_model
                         .active_cloud_objects_in_space(Space::Personal, ctx)
                         .count()
                         > 0,
@@ -83,7 +86,7 @@ pub fn open_notebook(window_key: impl Into<String>, notebook_key: impl Into<Stri
             WindowManager::as_ref(ctx).show_window_and_focus_app(*window_id);
             workspace.open_notebook(
                 &NotebookSource::Existing(*notebook_id),
-                &ZapDriveObjectSettings::default(),
+                &OpenWarpDriveObjectSettings::default(),
                 ctx,
                 true,
             );

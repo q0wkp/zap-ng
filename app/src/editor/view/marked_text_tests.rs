@@ -1,10 +1,16 @@
-use vim::vim::VimMode;
-use warp_core::features::FeatureFlag;
-use warpui::{keymap::Keystroke, platform::WindowStyle, App};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::editor::{DisplayPoint, EditorOptions, EditorView};
+use vim::vim::VimMode;
+use warp_features::FeatureFlag;
+use warpui::App;
+use warpui::keymap::Keystroke;
+use warpui::platform::WindowStyle;
 
 use super::initialize_app;
+use crate::editor::{DisplayPoint, EditorOptions, EditorView};
 
 #[test]
 fn test_set_marked_text() {

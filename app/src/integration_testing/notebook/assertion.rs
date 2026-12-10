@@ -1,26 +1,23 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use cloud_object_models::{CloudNotebookModel, CloudPreferenceModel, NotebookId, Preference};
+use cloud_objects::ids::{GenericStringObjectId, SyncId};
 use itertools::Itertools;
 use string_offset::CharOffset;
 use warp_editor::render::model::BlockItem;
-use warpui::{
-    async_assert, async_assert_eq,
-    integration::{AssertionCallback, AssertionOutcome, AssertionWithDataCallback},
-    App, ViewHandle,
-};
+use warpui::integration::{AssertionCallback, AssertionOutcome, AssertionWithDataCallback};
+use warpui::{App, ViewHandle, async_assert, async_assert_eq};
 
-use crate::{
-    cloud_object::model::{
-        generic_string_model::GenericStringObjectId, persistence::ObjectStoreModel,
-    },
-    integration_testing::{
-        cloud_object::assert_metadata_revision,
-        terminal::util::ExpectedOutput,
-        view_getters::{notebook_view, terminal_view},
-    },
-    notebooks::{notebook::NotebookView, NotebookId, NotebookObjectModel},
-    pane_group::PaneGroup,
-    server::ids::SyncId,
-    settings::{Preference, PreferenceObjectModel},
-};
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::integration_testing::cloud_object::assert_metadata_revision;
+use crate::integration_testing::terminal::util::ExpectedOutput;
+use crate::integration_testing::view_getters::{notebook_view, terminal_view};
+use crate::notebooks::notebook::NotebookView;
+use crate::pane_group::PaneGroup;
 
 /// Asserts that the notebook in the given pane has the expected Markdown content.
 pub fn assert_notebook_contents(
@@ -42,16 +39,15 @@ pub fn assert_notebook_contents(
 /// Asserts that there is a json preference object in the SQLite db with the given contents.
 pub fn assert_cloud_preference_exists(expected_preference: Preference) -> AssertionCallback {
     Box::new(move |app, _window_id| {
-        let stored_preference = app.get_singleton_model_handle::<ObjectStoreModel>().read(
-            app,
-            |object_store_model, _| {
-                let object = object_store_model
-                    .get_all_objects_of_type::<GenericStringObjectId, PreferenceObjectModel>()
-                    .find(|p| p.model().string_model == expected_preference)
-                    .expect("Expected to find a matching preference object");
-                object.model().string_model.clone()
-            },
-        );
+        let stored_preference =
+            app.get_singleton_model_handle::<CloudModel>()
+                .read(app, |cloud_model, _| {
+                    let object = cloud_model
+                        .get_all_objects_of_type::<GenericStringObjectId, CloudPreferenceModel>()
+                        .find(|p| p.model().string_model == expected_preference)
+                        .expect("Expected to find a matching preference object");
+                    object.model().string_model.clone()
+                });
         async_assert!(
             expected_preference == stored_preference,
             "Expected json object contents to match:\n{expected_preference:?}\nBut got:\n{stored_preference:?}"
@@ -65,7 +61,7 @@ pub fn assert_notebook_metadata_revision(
     id: impl AsRef<str>,
     expected_revision: i64,
 ) -> AssertionCallback {
-    assert_metadata_revision::<NotebookId, NotebookObjectModel>(id.as_ref(), expected_revision)
+    assert_metadata_revision::<NotebookId, CloudNotebookModel>(id.as_ref(), expected_revision)
 }
 
 /// Asserts that a pane has the given notebook open.
@@ -127,10 +123,10 @@ fn is_notebook_in_hidden_pane(app: &App, notebook_view: &ViewHandle<NotebookView
             for pane_group in pane_groups {
                 let is_hidden = pane_group.read(app, |pg, ctx| {
                     for pane_id in pg.pane_ids() {
-                        if let Some(notebook_pane) = pg.notebook_pane_by_pane_id(Some(pane_id)) {
-                            if notebook_pane.notebook_view(ctx).id() == notebook_view.id() {
-                                return pg.is_pane_hidden_for_close(pane_id);
-                            }
+                        if let Some(notebook_pane) = pg.notebook_pane_by_pane_id(Some(pane_id))
+                            && notebook_pane.notebook_view(ctx).id() == notebook_view.id()
+                        {
+                            return pg.is_pane_hidden_for_close(pane_id);
                         }
                     }
                     false
@@ -160,7 +156,7 @@ pub fn assert_open_in_warp_banner_open(tab_index: usize, pane_index: usize) -> A
         terminal.read(app, |view, _ctx| {
             async_assert!(
                 view.is_open_in_warp_banner_open(),
-                "Expected the 'Open in Zap' banner to be open"
+                "Expected the 'Open in ZapNG' banner to be open"
             )
         })
     })

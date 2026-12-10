@@ -1,73 +1,40 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 pub mod helper;
 pub mod transaction;
 
-use std::{
-    collections::{HashMap, HashSet},
-    fmt::Display,
-    ops::Deref,
-};
+use std::collections::{HashMap, HashSet};
 
-use chrono::DateTime;
+use ai::document::{AIDocumentId, AIDocumentVersion};
+use ai::skills::SkillPathOrigin;
+use ai_types::TaskId;
+use anyhow::Context as _;
 use field_mask::{FieldMaskError, FieldMaskOperation};
 use helper::{MessageExt, SubagentExt, ToolCallExt};
 use itertools::Itertools;
 use prost_types::FieldMask;
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
-use warp_multi_agent_api::{
-    self as api,
-    message::{tool_call::subagent::Metadata, Message},
-};
+use warp_multi_agent_api::message::Message;
+use warp_multi_agent_api::message::tool_call::subagent::Metadata;
+use warp_multi_agent_api::{self as api};
+use warp_terminal::model::BlockId;
 
-use crate::{
-    ai::{
-        agent::comment::CodeReview,
-        document::ai_document_model::{AIDocumentId, AIDocumentVersion},
-    },
-    server::datetime_ext::DateTimeExt,
-    terminal::model::block::BlockId,
-    AIAgentTodoList,
+use super::api::convert_conversation::convert_tool_call_result_to_input;
+use super::api::{
+    ConversionParams, ConvertAPIMessageToClientOutputMessage, user_inputs_from_messages,
 };
-
+use super::comment::CodeReview;
+use super::conversation::{context_in_exchanges, update_todo_list_from_todo_op};
 use super::{
-    api::{
-        convert_conversation::convert_tool_call_result_to_input, user_inputs_from_messages,
-        ConversionParams, ConvertAPIMessageToClientOutputMessage,
-    },
-    conversation::{context_in_exchanges, update_todo_list_from_todo_op},
     AIAgentContext, AIAgentExchange, AIAgentExchangeId, AIAgentOutput, AIAgentOutputMessage,
     AIAgentOutputStatus, MaybeAIAgentOutputMessage, MessageId, MessageToAIAgentOutputMessageError,
     Shared,
 };
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct TaskId(String);
-
-impl TaskId {
-    pub fn new(id: String) -> Self {
-        TaskId(id)
-    }
-}
-
-impl From<TaskId> for String {
-    fn from(id: TaskId) -> Self {
-        id.0
-    }
-}
-
-impl Deref for TaskId {
-    type Target = str;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
-impl Display for TaskId {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
-    }
-}
+use crate::{AIAgentTodoList, report_error};
 
 #[derive(Debug, thiserror::Error)]
 pub enum UpdateTaskError {
@@ -128,7 +95,8 @@ struct ServerTask {
 }
 
 mod optimistic {
-    use crate::terminal::model::block::BlockId;
+
+    use warp_terminal::model::BlockId;
 
     #[derive(Debug, Clone)]
     pub(super) struct CLIAgentSubtask {
@@ -174,6 +142,12 @@ pub struct Task {
     /// List of `AIAgentExchange`s corresponding to messages contained in this task.
     exchanges: Vec<AIAgentExchange>,
 }
+#[derive(Clone, Copy)]
+pub(super) struct TaskMessageContext<'a> {
+    pub(super) current_todo_list: Option<&'a AIAgentTodoList>,
+    pub(super) active_code_review: Option<&'a CodeReview>,
+    pub(super) skill_path_origin: &'a SkillPathOrigin,
+}
 
 impl Task {
     pub(super) fn new_optimistic_root() -> Self {
@@ -194,7 +168,7 @@ impl Task {
         }
     }
 
-    /// Zap BYOP 专用:agent 自起 LRC 收到 snapshot 时,在 conversation 里直接
+    /// ZapNG BYOP 专用:agent 自起 LRC 收到 snapshot 时,在 conversation 里直接
     /// 创建一个 Server-backed subagent task。
     ///
     /// 不能复用 `new_optimistic_cli_agent_subtask`:其产生的 `TaskImpl::Optimistic`
@@ -205,10 +179,16 @@ impl Task {
     ///
     /// `subagent_params` 用合成的 `Subagent { command_id, ... }`,让
     /// `is_subagent_task_finished` 等查询不至于全部走 `SubagentTaskNotFound` 分支。
-    /// `tool_call_id` 用新 uuid,实际上 root.messages 里没有对应 ToolCall,所以
-    /// `is_subagent_task_finished` 会一直返回 `Ok(false)`(未完成)—— LRC 在跑期间
-    /// 语义上确实是"未完成",`BlockCompleted` 钩子会在 LRC 真结束时清理。
-    pub(super) fn new_byop_silent_cli_subtask(block_id: BlockId, parent_task_id: String) -> Self {
+    ///
+    /// 同时返回一条挂到 parent task 的虚拟 `Subagent` ToolCall 消息(`tool_call_id`
+    /// 与 `subagent_params` 一致)。活跃任务集合(`compute_active_task_ids`)和请求
+    /// 线性化都只顺着 parent 消息里的 `Subagent` 调用找子任务,没有这条边,子任务
+    /// 不会进下一轮请求。这条调用没有结果,所以 `is_subagent_task_finished` 返回
+    /// `Ok(false)`(未完成)—— LRC 在跑期间语义上确实是"未完成"。
+    pub(super) fn new_byop_silent_cli_subtask(
+        block_id: BlockId,
+        parent_task_id: String,
+    ) -> (Self, api::Message) {
         let task_id_str = Uuid::new_v4().to_string();
         let subagent_call = api::message::tool_call::Subagent {
             task_id: task_id_str.clone(),
@@ -220,6 +200,21 @@ impl Task {
             )),
         };
         let tool_call_id = Uuid::new_v4().to_string();
+        let parent_message = api::Message {
+            fetched_memories: vec![],
+            id: Uuid::new_v4().to_string(),
+            task_id: parent_task_id.clone(),
+            server_message_data: String::new(),
+            citations: vec![],
+            message: Some(Message::ToolCall(api::message::ToolCall {
+                tool_call_id: tool_call_id.clone(),
+                tool: Some(api::message::tool_call::Tool::Subagent(
+                    subagent_call.clone(),
+                )),
+            })),
+            request_id: String::new(),
+            timestamp: None,
+        };
         let api_task = api::Task {
             id: task_id_str.clone(),
             description: String::new(),
@@ -228,8 +223,8 @@ impl Task {
             summary: String::new(),
             server_data: String::new(),
         };
-        Self {
-            id: TaskId(task_id_str),
+        let task = Self {
+            id: TaskId::new(task_id_str),
             data: TaskImpl::Server(ServerTask {
                 source: api_task,
                 subagent_params: Some(SubagentParams {
@@ -238,7 +233,8 @@ impl Task {
                 }),
             }),
             exchanges: vec![],
-        }
+        };
+        (task, parent_message)
     }
 
     #[allow(clippy::unwrap_in_result)]
@@ -248,6 +244,7 @@ impl Task {
         parent_task: Option<&api::Task>,
         current_todo_list: Option<&AIAgentTodoList>,
         active_code_review: Option<&CodeReview>,
+        skill_path_origin: &SkillPathOrigin,
     ) -> Result<Self, UpgradeOptimisticTaskError> {
         match self.data {
             TaskImpl::Optimistic(optimistic::Task::Root) => {
@@ -289,19 +286,22 @@ impl Task {
         };
 
         let messages = self.source().expect("exists").messages.clone();
-        if let Some(exchange_id) = self.exchanges.last().map(|exchange| exchange.id) {
-            if let Err(e) = self.update_exchange_from_messages(
+        if let Some(exchange_id) = self.exchanges.last().map(|exchange| exchange.id)
+            && let Err(e) = self.update_exchange_from_messages(
                 messages,
                 exchange_id,
-                current_todo_list,
-                active_code_review,
+                TaskMessageContext {
+                    current_todo_list,
+                    active_code_review,
+                    skill_path_origin,
+                },
                 false,
+            )
+            .context(
+                "Failed to update last exchange from messages upon converting to a server created task",
             ) {
-                log::error!(
-                    "Failed to update last exchange from messages upon converting to a server created task: {e:?}"
-                );
+                report_error!(e);
             }
-        }
         Ok(self)
     }
 
@@ -313,7 +313,7 @@ impl Task {
         restored_exchanges.sort_by_key(|exchange| exchange.start_time);
 
         Self {
-            id: TaskId(task.id.clone()),
+            id: TaskId::new(task.id.clone()),
             data: TaskImpl::Server(ServerTask {
                 source: task,
                 subagent_params: None,
@@ -327,7 +327,8 @@ impl Task {
         parent_task: &api::Task,
         existing_exchange: &AIAgentExchange,
         current_todo_list: Option<&AIAgentTodoList>,
-        current_comment_state: Option<&CodeReview>,
+        active_code_review: Option<&CodeReview>,
+        skill_path_origin: &SkillPathOrigin,
         should_convert_input_messages: bool,
     ) -> Self {
         let subagent_call_and_id = parent_task.messages.iter().find_map(|message| {
@@ -342,7 +343,7 @@ impl Task {
             input: vec![],
             output_status: AIAgentOutputStatus::Streaming { output: None },
             added_message_ids: Default::default(),
-            start_time: DateTime::now().into(),
+            start_time: chrono::Local::now(),
             finish_time: None,
             time_to_first_token_ms: None,
             working_directory: existing_exchange.working_directory.clone(),
@@ -369,7 +370,7 @@ impl Task {
         let messages_clone = subtask.messages.clone();
         let new_exchange_id = new_exchange.id;
         let mut me = Self {
-            id: TaskId(subtask.id.clone()),
+            id: TaskId::new(subtask.id.clone()),
             exchanges: vec![new_exchange],
             data: TaskImpl::Server(ServerTask {
                 source: subtask,
@@ -380,8 +381,11 @@ impl Task {
         me.update_exchange_from_messages(
             messages_clone,
             new_exchange_id,
-            current_todo_list,
-            current_comment_state,
+            TaskMessageContext {
+                current_todo_list,
+                active_code_review,
+                skill_path_origin,
+            },
             should_convert_input_messages,
         )
         .expect("Exchange exists and output is in 'streaming' state.");
@@ -401,7 +405,7 @@ impl Task {
         });
 
         Self {
-            id: TaskId(subtask.id.clone()),
+            id: TaskId::new(subtask.id.clone()),
             exchanges: restored_exchanges,
             data: TaskImpl::Server(ServerTask {
                 source: subtask,
@@ -426,7 +430,7 @@ impl Task {
         });
 
         Self {
-            id: TaskId(subtask.id.clone()),
+            id: TaskId::new(subtask.id.clone()),
             exchanges: vec![],
             data: TaskImpl::Server(ServerTask {
                 source: subtask,
@@ -474,7 +478,7 @@ impl Task {
             input: vec![],
             output_status: AIAgentOutputStatus::Streaming { output: None },
             added_message_ids: Default::default(),
-            start_time: DateTime::now().into(),
+            start_time: chrono::Local::now(),
             finish_time: None,
             time_to_first_token_ms: None,
             working_directory: existing_exchange.working_directory.clone(),
@@ -510,7 +514,7 @@ impl Task {
     pub fn parent_id(&self) -> Option<TaskId> {
         self.source()
             .and_then(|source| source.dependencies.as_ref())
-            .map(|dependencies| TaskId(dependencies.parent_task_id.clone()))
+            .map(|dependencies| TaskId::new(dependencies.parent_task_id.clone()))
     }
 
     pub fn is_root_task(&self) -> bool {
@@ -689,8 +693,7 @@ impl Task {
         &mut self,
         messages: Vec<api::Message>,
         exchange_id: AIAgentExchangeId,
-        current_todo_list: Option<&AIAgentTodoList>,
-        current_comments: Option<&CodeReview>,
+        message_context: TaskMessageContext<'_>,
         should_convert_input_messages: bool,
     ) -> Result<(), UpdateTaskError> {
         if self.source().is_none() {
@@ -699,8 +702,7 @@ impl Task {
         self.update_exchange_from_messages(
             messages.clone(),
             exchange_id,
-            current_todo_list,
-            current_comments,
+            message_context,
             should_convert_input_messages,
         )?;
         self.try_get_source_mut()?.messages.extend(messages);
@@ -729,8 +731,7 @@ impl Task {
         &mut self,
         message: api::Message,
         exchange_id: AIAgentExchangeId,
-        current_todo_list: Option<&AIAgentTodoList>,
-        current_comments: Option<&CodeReview>,
+        message_context: TaskMessageContext<'_>,
         mask: FieldMask,
         should_convert_input_messages: bool,
     ) -> Result<&api::Message, UpdateTaskError> {
@@ -744,8 +745,7 @@ impl Task {
             self.add_messages(
                 vec![message.clone()],
                 exchange_id,
-                current_todo_list,
-                current_comments,
+                message_context,
                 should_convert_input_messages,
             )?;
             return self
@@ -764,41 +764,42 @@ impl Task {
             .exchange_mut(exchange_id)
             .ok_or(UpdateTaskError::ExchangeNotFound)?;
         exchange_to_update.upsert_output_for_message(
-            &id,
             &updated_message,
-            current_todo_list,
-            current_comments,
+            ConversionParams {
+                task_id: &id,
+                current_todo_list: message_context.current_todo_list,
+                active_code_review: message_context.active_code_review,
+                skill_path_origin: message_context.skill_path_origin,
+            },
         )?;
 
         // Task message updates can carry tool call result updates with them,
         // so we need to convert any tool call results and update the exchange accordingly
         // (this is necessary for session sharing, where the tool call input has not already been
         // optimistically inserted into the exchange)
-        if should_convert_input_messages {
-            if let Some(tool_call_result) = message.tool_call_result() {
-                let mut document_versions: HashMap<AIDocumentId, AIDocumentVersion> =
-                    HashMap::new();
-                if let Some(input) = convert_tool_call_result_to_input(
-                    &id,
-                    tool_call_result,
-                    &HashMap::new(),
-                    &mut document_versions,
-                ) {
-                    if let Some(action_result) = input.action_result() {
-                        if let Some(existing_result) =
-                            exchange_to_update.input.iter_mut().find(|existing_input| {
-                                existing_input
-                                    .action_result()
-                                    .is_some_and(|existing_result| {
-                                        existing_result.id == action_result.id
-                                    })
-                            })
-                        {
-                            *existing_result = input;
-                        }
-                    } else {
-                        exchange_to_update.input.push(input)
+        if should_convert_input_messages && let Some(tool_call_result) = message.tool_call_result()
+        {
+            let mut document_versions: HashMap<AIDocumentId, AIDocumentVersion> = HashMap::new();
+            if let Some(input) = convert_tool_call_result_to_input(
+                &id,
+                tool_call_result,
+                &HashMap::new(),
+                &mut document_versions,
+            ) {
+                if let Some(action_result) = input.action_result() {
+                    if let Some(existing_result) =
+                        exchange_to_update.input.iter_mut().find(|existing_input| {
+                            existing_input
+                                .action_result()
+                                .is_some_and(|existing_result| {
+                                    existing_result.id == action_result.id
+                                })
+                        })
+                    {
+                        *existing_result = input;
                     }
+                } else {
+                    exchange_to_update.input.push(input)
                 }
             }
         }
@@ -812,8 +813,7 @@ impl Task {
         &mut self,
         message: api::Message,
         exchange_id: AIAgentExchangeId,
-        current_todo_list: Option<&AIAgentTodoList>,
-        current_comments: Option<&CodeReview>,
+        message_context: TaskMessageContext<'_>,
         mask: FieldMask,
     ) -> Result<&api::Message, UpdateTaskError> {
         let Some((idx, existing_message)) = self
@@ -823,7 +823,7 @@ impl Task {
             .enumerate()
             .find(|(_, m)| message.id == m.id)
         else {
-            log::error!("Message not found for append client action.");
+            report_error!("Message not found for append client action.");
             return Err(UpdateTaskError::MessageNotFound);
         };
         let updated_message =
@@ -836,10 +836,13 @@ impl Task {
             .exchange_mut(exchange_id)
             .ok_or(UpdateTaskError::ExchangeNotFound)?;
         exchange_to_update.upsert_output_for_message(
-            &id,
             &updated_message,
-            current_todo_list,
-            current_comments,
+            ConversionParams {
+                task_id: &id,
+                current_todo_list: message_context.current_todo_list,
+                active_code_review: message_context.active_code_review,
+                skill_path_origin: message_context.skill_path_origin,
+            },
         )?;
 
         let source = self.try_get_source_mut()?;
@@ -964,8 +967,7 @@ impl Task {
         &mut self,
         messages: Vec<api::Message>,
         exchange_id: AIAgentExchangeId,
-        current_todo_list: Option<&AIAgentTodoList>,
-        active_code_review: Option<&CodeReview>,
+        message_context: TaskMessageContext<'_>,
         should_convert_input_messages: bool,
     ) -> Result<(), UpdateTaskError> {
         let exchange = self
@@ -981,8 +983,8 @@ impl Task {
             for input in user_inputs.into_iter() {
                 // If the input is an ActionResult with an action ID that already exists,
                 // replace the existing one (to handle updates to long-running commands).
-                if let Some(action_result) = input.action_result() {
-                    if let Some(existing_result) =
+                if let Some(action_result) = input.action_result()
+                    && let Some(existing_result) =
                         exchange.input.iter_mut().find(|existing_input| {
                             existing_input
                                 .action_result()
@@ -990,10 +992,9 @@ impl Task {
                                     existing_result.id == action_result.id
                                 })
                         })
-                    {
-                        *existing_result = input;
-                        continue;
-                    }
+                {
+                    *existing_result = input;
+                    continue;
                 }
 
                 exchange.input.push(input);
@@ -1007,8 +1008,9 @@ impl Task {
                 .filter_map(|m| {
                     match m.to_client_output_message(ConversionParams {
                         task_id: &self.id,
-                        current_todo_list,
-                        active_code_review,
+                        current_todo_list: message_context.current_todo_list,
+                        active_code_review: message_context.active_code_review,
+                        skill_path_origin: message_context.skill_path_origin,
                     }) {
                         Ok(MaybeAIAgentOutputMessage::Message(m)) => Some(Ok(m)),
                         Ok(MaybeAIAgentOutputMessage::NoClientRepresentation) => None,
@@ -1028,10 +1030,10 @@ pub fn derive_todo_lists_from_root_task(root_task: &Task) -> Vec<AIAgentTodoList
     // Sort messages by their index in the task (messages are already in order within each task)
     // For simplicity, we'll iterate through messages and apply UpdateTodos operations
     for message in root_task.messages() {
-        if let Some(api::message::Message::UpdateTodos(update)) = &message.message {
-            if let Some(operation) = &update.operation {
-                update_todo_list_from_todo_op(&mut todo_lists, operation.clone());
-            }
+        if let Some(api::message::Message::UpdateTodos(update)) = &message.message
+            && let Some(operation) = &update.operation
+        {
+            update_todo_list_from_todo_op(&mut todo_lists, operation.clone());
         }
     }
 
@@ -1043,10 +1045,8 @@ impl AIAgentExchange {
     /// Note: this means updates will insert a new entry after previously added entries.
     fn upsert_output_for_message(
         &self,
-        task_id: &TaskId,
         task_message: &api::Message,
-        todo_list: Option<&AIAgentTodoList>,
-        comments: Option<&CodeReview>,
+        conversion_params: super::api::ConversionParams<'_>,
     ) -> Result<(), UpdateTaskError> {
         if let AIAgentOutputStatus::Streaming {
             output: Some(output),
@@ -1060,11 +1060,8 @@ impl AIAgentExchange {
 
             match task_message
                 .clone()
-                .to_client_output_message(ConversionParams {
-                    current_todo_list: todo_list,
-                    active_code_review: comments,
-                    task_id,
-                })? {
+                .to_client_output_message(conversion_params)?
+            {
                 MaybeAIAgentOutputMessage::Message(m) => {
                     // Extract citations from the message and add to the output citations
                     output.extend_citations(m.citations.clone());

@@ -1,14 +1,18 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::path::Path;
 
+use warp_core::ui::appearance::Appearance;
 use warpui::elements::{
     Container, CrossAxisAlignment, Flex, MouseStateHandle, ParentElement, Text,
 };
 use warpui::fonts::{Properties, Weight};
 use warpui::geometry::vector::Vector2F;
-use warpui::Element;
-use warpui::EventContext;
+use warpui::{Element, EventContext};
 
-use crate::appearance::Appearance;
 use crate::tab_configs::session_config::SessionType;
 use crate::tab_configs::session_config_rendering;
 use crate::view_components::callout_bubble::{
@@ -56,7 +60,7 @@ where
 {
     let callout_bg = callout_background_fill(appearance).into_solid();
     let title = Text::new(
-        "Create your first tab config",
+        crate::t!("workspace-hoa-tab-config-title"),
         appearance.ui_font_family(),
         16.,
     )
@@ -65,7 +69,7 @@ where
     .finish();
 
     let description = Text::new(
-        "Set up a reusable starting point for your tabs. Pick a repo, choose a session type, and optionally attach a worktree. Use it whenever you want to open a tab with this setup.",
+        crate::t!("workspace-hoa-tab-config-description"),
         appearance.ui_font_family(),
         14.,
     )

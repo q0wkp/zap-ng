@@ -1,10 +1,16 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 #![cfg(target_family = "wasm")]
 
 use js_sys::ReferenceError;
 use serde::Serialize;
 use wasm_bindgen::JsCast;
 
-/// Events emitted from Zap on Web to the host JavaScript app.
+/// Events emitted from Warp on Web to the host JavaScript app.
 ///
 /// These must stay in sync with the [`WarpEvent` TypeScript type](https://github.com/warpdotdev/warp-server/blob/develop/client/src/warp-client/index.ts).
 #[derive(Debug, Clone, Serialize)]

@@ -1,36 +1,34 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 mod header_revamp;
 
-use crate::code_review::code_review_view::{
-    CodeReviewHeaderFields, CodeReviewView, CONTENT_TOP_MARGIN,
-};
-use crate::{
-    appearance::Appearance,
-    code_review::{
-        code_review_view::{get_discard_button_disabled_tooltip, CodeReviewAction, LoadedState},
-        diff_state::DiffStateModel,
-    },
-    menu::Menu,
-    ui_components::icons::Icon,
-    view_components::action_button::ActionButton,
-};
 use pathfinder_geometry::vector::vec2f;
-use warp_core::features::FeatureFlag;
-use warpui::elements::{Hoverable, ParentElement};
-use warpui::platform::Cursor;
-use warpui::ui_components::components::{Coords, UiComponent};
-use warpui::{
-    elements::{
-        Align, ChildAnchor, ChildView, Clipped, ConstrainedBox, Container, CrossAxisAlignment,
-        Flex, MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor,
-        ParentOffsetBounds, Shrinkable, SizeConstraintCondition, SizeConstraintSwitch, Stack,
-    },
-    fonts::{Properties, Weight},
-    ui_components::{
-        button::{ButtonVariant, TextAndIcon, TextAndIconAlignment},
-        components::UiComponentStyles,
-    },
-    AppContext, Element, ModelHandle, ViewHandle,
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_features::FeatureFlag;
+use warpui::elements::{
+    Align, ChildAnchor, ChildView, Clipped, ConstrainedBox, Container, CrossAxisAlignment, Flex,
+    Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor,
+    ParentElement, ParentOffsetBounds, Shrinkable, SizeConstraintCondition, SizeConstraintSwitch,
+    Stack,
 };
+use warpui::fonts::{Properties, Weight};
+use warpui::platform::Cursor;
+use warpui::ui_components::button::{ButtonVariant, TextAndIcon, TextAndIconAlignment};
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element, ModelHandle, ViewHandle};
+
+use crate::code_review::code_review_view::{
+    CONTENT_TOP_MARGIN, CodeReviewAction, CodeReviewHeaderFields, CodeReviewView, LoadedState,
+    get_discard_button_disabled_tooltip,
+};
+use crate::code_review::diff_state::DiffStateModel;
+use crate::menu::Menu;
+use crate::view_components::action_button::ActionButton;
 
 // This is a best effort guess of the size of all of the elements in the header to know when we should start to wrap to the second row
 const HEADER_WRAP_BREAKPOINT: f32 = 450.;
@@ -328,7 +326,7 @@ impl CodeReviewHeader {
             .with_text_and_icon_label(
                 TextAndIcon::new(
                     TextAndIconAlignment::IconFirst,
-                    "Discard all".to_string(),
+                    crate::t!("code-review-discard-all"),
                     Icon::ReverseLeft.to_warpui_icon(warp_core::ui::theme::Fill::Solid(
                         sub_text_color.into_solid(),
                     )),
@@ -495,7 +493,8 @@ impl CodeReviewHeader {
     }
 
     fn get_header_text(diff_state_model: &ModelHandle<DiffStateModel>, app: &AppContext) -> String {
-        let branch_name = diff_state_model.read(app, |model, _| model.get_current_branch_name());
-        branch_name.unwrap_or("Reviewing open changes".to_string())
+        let branch_name =
+            diff_state_model.read(app, |model, ctx| model.get_current_branch_name(ctx));
+        branch_name.unwrap_or_else(|| crate::t!("code-review-header-reviewing-open-changes"))
     }
 }

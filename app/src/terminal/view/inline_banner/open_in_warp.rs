@@ -1,26 +1,29 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the learn-more button; renamed the Warp and Zap names to ZapNG.
+
 use std::sync::Arc;
 
-use warpui::{elements::MouseStateHandle, fonts::Weight, Element, EntityId};
-
-use crate::{
-    appearance::Appearance,
-    terminal::{
-        model::session::Session,
-        view::{open_in_warp::OpenablePath, InlineBannerId, TerminalAction},
-    },
-    util::openable_file_type::OpenableFileType,
-};
+use warp_core::ui::appearance::Appearance;
+use warpui::elements::MouseStateHandle;
+use warpui::fonts::Weight;
+use warpui::{Element, EntityId};
 
 use super::{
-    render_inline_block_list_banner, InlineBannerButtonState, InlineBannerCloseButton,
-    InlineBannerContent, InlineBannerStyle, InlineBannerTextButton, InlineBannerTextButtonFont,
-    InlineBannerTextButtonVariant,
+    InlineBannerButtonState, InlineBannerCloseButton, InlineBannerContent, InlineBannerStyle,
+    InlineBannerTextButton, InlineBannerTextButtonFont, InlineBannerTextButtonVariant,
+    render_inline_block_list_banner,
 };
+use crate::terminal::model::session::Session;
+use crate::terminal::view::open_in_warp::OpenablePath;
+use crate::terminal::view::{InlineBannerId, TerminalAction};
+use crate::util::openable_file_type::OpenableFileType;
 
 #[derive(Clone, Copy, Debug)]
 pub enum OpenInWarpBannerAction {
     OpenFile,
-    LearnMore,
     Close,
 }
 
@@ -29,7 +32,6 @@ pub struct OpenInWarpBannerState {
     pub target: OpenablePath,
     pub session: Arc<Session>,
     open_button_mouse_state: MouseStateHandle,
-    learn_more_button_mouse_state: MouseStateHandle,
     close_button_mouse_state: MouseStateHandle,
 }
 
@@ -40,34 +42,33 @@ impl OpenInWarpBannerState {
             target: openable_path,
             session,
             open_button_mouse_state: Default::default(),
-            learn_more_button_mouse_state: Default::default(),
             close_button_mouse_state: Default::default(),
         }
     }
 }
 
-/// Given an openable file, format a file-specific title for the Open in Zap banner.
+/// Given an openable file, format a file-specific title for the Open in Warp banner.
 fn file_title_text(openable_path: &OpenablePath) -> String {
     match openable_path.file_type {
         OpenableFileType::Markdown => {
-            "Did you know that Zap can directly display Markdown files?".to_string()
+            crate::t!("terminal-open-in-zapng-markdown")
         }
         OpenableFileType::Code | OpenableFileType::Text => {
             cfg_if::cfg_if! {
                 if #[cfg(not(target_family = "wasm"))] {
                     // Language is a temporary variable to ensure our copy of the Arc<Language>
                     // lives long enough to borrow the display name for the duration of the function.
-                    let language = languages::language_by_filename(&openable_path.path);
+                    let language = languages::language_by_local_filename(&openable_path.path);
 
                     match language.as_ref().map(|language| language.display_name()) {
                         Some(display_name) => {
-                            format!("Did you know that Zap can directly edit {display_name} files?")
+                            crate::t!("terminal-open-in-zapng-language", language = display_name.to_string())
                         }
-                        None => "Did you know that Zap can directly edit code?".to_string(),
+                        None => crate::t!("terminal-open-in-zapng-code"),
                     }
                 } else {
                     // The `languages` crate is not available on WASM, so use a fallback message.
-                    "Did you know that Zap can directly edit code?".to_string()
+                    crate::t!("terminal-open-in-zapng-code")
                 }
             }
         }
@@ -80,12 +81,12 @@ pub fn render_open_in_warp_banner(
     appearance: &Appearance,
 ) -> Box<dyn Element> {
     let button_text = match state.target.file_type {
-        OpenableFileType::Markdown => "View in Zap",
-        OpenableFileType::Code | OpenableFileType::Text => "Edit in Zap",
+        OpenableFileType::Markdown => crate::t!("terminal-open-in-zapng-view"),
+        OpenableFileType::Code | OpenableFileType::Text => crate::t!("terminal-open-in-zapng-edit"),
     };
 
     let open_button = InlineBannerTextButton {
-        text: button_text.to_string(),
+        text: button_text,
         text_color: appearance.theme().active_ui_text_color().into_solid(),
         button_state: InlineBannerButtonState {
             on_click_event: TerminalAction::OpenInWarpBanner(OpenInWarpBannerAction::OpenFile),
@@ -97,18 +98,6 @@ pub fn render_open_in_warp_banner(
         },
         position_id: Some(format!("open_in_warp_banner_button_{view_id}")),
         variant: InlineBannerTextButtonVariant::Primary,
-    };
-
-    let learn_more_button = InlineBannerTextButton {
-        text: crate::t!("common-learn-more"),
-        text_color: appearance.theme().active_ui_text_color().into_solid(),
-        button_state: InlineBannerButtonState {
-            on_click_event: TerminalAction::OpenInWarpBanner(OpenInWarpBannerAction::LearnMore),
-            mouse_state_handle: state.learn_more_button_mouse_state.clone(),
-        },
-        font: Default::default(),
-        position_id: None,
-        variant: InlineBannerTextButtonVariant::Secondary,
     };
 
     let close_button = InlineBannerCloseButton(InlineBannerButtonState {
@@ -123,7 +112,7 @@ pub fn render_open_in_warp_banner(
         appearance,
         InlineBannerContent {
             title,
-            buttons: vec![open_button, learn_more_button],
+            buttons: vec![open_button],
             close_button: Some(close_button),
             ..Default::default()
         },

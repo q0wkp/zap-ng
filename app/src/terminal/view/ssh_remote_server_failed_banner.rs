@@ -1,22 +1,65 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Banner shown when the remote-server binary check, installation, or connection fails on the remote host.
 //! We fall back to the existing Warpification behavior and display this banner so the user knows why advanced features are unavailable.
 
-use warp_core::ui::theme::color::internal_colors;
+use remote_server::transport::UserFacingError;
+use warp_core::SessionId;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::AnsiColorIdentifier;
-use warpui::{
-    elements::{
-        ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, Hoverable,
-        MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, Shrinkable, Text,
-    },
-    platform::Cursor,
-    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext,
+use warp_core::ui::theme::color::internal_colors;
+use warpui::elements::{
+    ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, Hoverable,
+    MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, Shrinkable, Text,
 };
+use warpui::platform::Cursor;
+use warpui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
 
-use crate::{terminal::model::session::SessionId, ui_components::icons::Icon, Appearance};
-
-const BANNER_BODY: &str =
-    "While advanced features like file browsing and code review are currently \
-    disabled, the rest of your Warpified experience is fully available.";
+/// The error of a failed setup stage, worded in the user's language.
+pub fn localized_user_facing_error(
+    error: &remote_server::transport::Error,
+    stage: remote_server::transport::SetupStage,
+) -> UserFacingError {
+    use remote_server::transport::{SetupStage, UserFacingDetail};
+    let body = match stage {
+        SetupStage::DetectPlatform => crate::t!("terminal-ssh-ext-stage-detect-platform"),
+        SetupStage::PreinstallCheck => crate::t!("terminal-ssh-ext-stage-preinstall-check"),
+        SetupStage::CheckBinary => crate::t!("terminal-ssh-ext-stage-check-binary"),
+        SetupStage::InstallBinary => crate::t!("terminal-ssh-ext-stage-install-binary"),
+        SetupStage::Launch => crate::t!("terminal-ssh-ext-stage-launch"),
+    };
+    let detail = match error.user_facing_detail() {
+        UserFacingDetail::TimedOut => crate::t!("terminal-ssh-ext-detail-timed-out"),
+        UserFacingDetail::UnsupportedOs { os } => {
+            crate::t!("terminal-ssh-ext-detail-unsupported-os", os = os)
+        }
+        UserFacingDetail::UnsupportedArch { arch } => {
+            crate::t!("terminal-ssh-ext-detail-unsupported-arch", arch = arch)
+        }
+        UserFacingDetail::ScriptFailed { exit_code, stderr } => crate::t!(
+            "terminal-ssh-ext-detail-script-failed",
+            exit_code = exit_code,
+            stderr = stderr
+        ),
+        UserFacingDetail::ReleaseNotPublished { version } => crate::t!(
+            "terminal-ssh-ext-detail-release-not-published",
+            version = version
+        ),
+        UserFacingDetail::DownloadFailed { reason } => {
+            crate::t!("terminal-ssh-ext-detail-download-failed", reason = reason)
+        }
+        UserFacingDetail::Other(text) => text,
+    };
+    UserFacingError {
+        body,
+        detail: Some(detail),
+    }
+}
 
 #[derive(Clone, Debug)]
 pub enum SshRemoteServerFailedBannerAction {
@@ -28,47 +71,16 @@ pub enum SshRemoteServerFailedBannerEvent {
     Dismissed,
 }
 
-#[derive(Clone, Copy, Debug)]
-pub enum SshRemoteServerFailureKind {
-    BinaryCheck,
-    BinaryInstall,
-    Launch,
-}
-
-impl SshRemoteServerFailureKind {
-    fn title(self) -> &'static str {
-        match self {
-            Self::BinaryCheck => "SSH extension couldn't be verified",
-            Self::BinaryInstall => "SSH extension couldn't be installed",
-            Self::Launch => "SSH extension couldn't be started",
-        }
-    }
-
-    fn description(self) -> &'static str {
-        match self {
-            Self::BinaryCheck => {
-                "The SSH extension binary could not be verified on the remote host."
-            }
-            Self::BinaryInstall => {
-                "The binary could not be written or executed on the remote host."
-            }
-            Self::Launch => "The SSH extension could not be started on the remote host.",
-        }
-    }
-}
-
 pub struct SshRemoteServerFailedBanner {
     session_id: SessionId,
-    kind: SshRemoteServerFailureKind,
-    error: String,
+    error: UserFacingError,
     close_mouse_state: MouseStateHandle,
 }
 
 impl SshRemoteServerFailedBanner {
-    pub fn new(session_id: SessionId, kind: SshRemoteServerFailureKind, error: String) -> Self {
+    pub fn new(session_id: SessionId, error: UserFacingError) -> Self {
         Self {
             session_id,
-            kind,
             error,
             close_mouse_state: MouseStateHandle::default(),
         }
@@ -106,27 +118,43 @@ impl View for SshRemoteServerFailedBanner {
         .with_margin_right(8.)
         .finish();
 
-        let title = Text::new(self.kind.title(), appearance.ui_font_family(), font_size)
-            .with_color(fg_color)
-            .finish();
+        let title = Text::new(
+            crate::t!("terminal-ssh-ext-failed-title"),
+            appearance.ui_font_family(),
+            font_size,
+        )
+        .with_color(fg_color)
+        .finish();
 
-        let body_text = format!("{} {BANNER_BODY}", self.kind.description());
-        let body = Text::new(body_text, appearance.ui_font_family(), small_font_size)
-            .soft_wrap(true)
-            .with_color(muted_color)
-            .finish();
+        let body = Text::new(
+            crate::t!("terminal-ssh-ext-failed-body"),
+            appearance.ui_font_family(),
+            small_font_size,
+        )
+        .soft_wrap(true)
+        .with_color(muted_color)
+        .finish();
 
-        // Error detail line wrapped in a red-tinted background container.
-        let trimmed_error = self.error.trim();
-        let error_element = if trimmed_error.is_empty() {
-            None
-        } else {
+        let error_container = {
             let ansi_red = AnsiColorIdentifier::Red.to_ansi_color(&theme.terminal_colors().normal);
             let error_bg = theme.ansi_overlay_1(ansi_red);
             let error_text_color = theme.ansi_fg_red();
 
+            let error_description = if let Some(detail) = &self.error.detail {
+                crate::t!(
+                    "terminal-ssh-ext-failed-error",
+                    body = self.error.body.clone(),
+                    detail = detail.clone()
+                )
+            } else {
+                crate::t!(
+                    "terminal-ssh-ext-failed-error-no-detail",
+                    body = self.error.body.clone()
+                )
+            };
+
             let error_text = Text::new(
-                format!("ERROR: {trimmed_error}"),
+                error_description,
                 appearance.ui_font_family(),
                 small_font_size,
             )
@@ -134,18 +162,16 @@ impl View for SshRemoteServerFailedBanner {
             .with_color(error_text_color)
             .finish();
 
-            let error_container = Container::new(error_text)
+            let error_box = Container::new(error_text)
                 .with_background(error_bg)
                 .with_corner_radius(CornerRadius::with_all(Radius::Pixels(4.)))
                 .with_uniform_padding(12.)
                 .finish();
 
-            Some(
-                Container::new(error_container)
-                    .with_margin_top(8.)
-                    .with_margin_left(24.)
-                    .finish(),
-            )
+            Container::new(error_box)
+                .with_margin_top(8.)
+                .with_horizontal_margin(24.)
+                .finish()
         };
 
         // Close (X) button
@@ -195,9 +221,7 @@ impl View for SshRemoteServerFailedBanner {
             .with_child(header_row)
             .with_child(body_container);
 
-        if let Some(error) = error_element {
-            content = content.with_child(error);
-        }
+        content = content.with_child(error_container);
 
         let content = content.finish();
 

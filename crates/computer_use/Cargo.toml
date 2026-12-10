@@ -1,3 +1,9 @@
+# SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+# SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+# SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+# SPDX-License-Identifier: AGPL-3.0-only
+# Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only dependencies; renamed the Warp and Zap names to ZapNG.
+
 [package]
 name = "computer_use"
 edition = "2024"
@@ -14,6 +20,8 @@ path = "src/bin/use_computer.rs"
 test-util = []
 
 [dependencies]
+anyhow.workspace = true
+zap_ng_errors.workspace = true
 async-trait.workspace = true
 cfg-if.workspace = true
 clap.workspace = true
@@ -25,7 +33,6 @@ tokio = { workspace = true, features = ["rt", "macros"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 command.workspace = true
-core-foundation.workspace = true
 dispatch2 = "0.3.0"
 image.workspace = true
 instant.workspace = true
@@ -34,19 +41,20 @@ objc2-app-kit.workspace = true
 objc2-core-foundation.workspace = true
 objc2-core-graphics.workspace = true
 tempfile.workspace = true
-warpui.workspace = true
+zap_ng_ui_core.workspace = true
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
 ashpd.workspace = true
 futures.workspace = true
 image.workspace = true
 url.workspace = true
-warpui.workspace = true
+zap_ng_ui_core.workspace = true
 x11rb = { workspace = true, features = ["xtest"] }
 zbus.workspace = true
 
 [dev-dependencies]
 computer_use = { path = ".", features = ["test-util"] }
+serde_json.workspace = true
 
 [build-dependencies]
 cfg_aliases = "0.2.1"

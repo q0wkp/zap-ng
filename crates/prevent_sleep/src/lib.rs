@@ -1,15 +1,17 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: dropped the Windows-only code.
+
 #[cfg_attr(macos, path = "mac.rs")]
 #[cfg_attr(noop, path = "noop.rs")]
 mod imp;
 
-use std::{
-    pin::Pin,
-    task::{Context, Poll},
-};
-
-use pin_project::pin_project;
+use std::pin::Pin;
+use std::task::{Context, Poll};
 
 pub use imp::Guard;
+use pin_project::pin_project;
 
 /// Returns a guard that prevents the system from going to sleep while the guard is held.
 ///

@@ -1,9 +1,15 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::iter::Peekable;
 
 use anyhow::Result;
-use itertools::{peek_nth, Either, PeekNth};
+use itertools::{Either, PeekNth, peek_nth};
 use string_offset::CharOffset;
-use warpui::text::{words::is_default_word_boundary, TextBuffer};
+use warpui_core::text::TextBuffer;
+use warpui_core::text::words::is_default_word_boundary;
 
 use crate::vim::{Direction, WordBound, WordType};
 

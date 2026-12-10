@@ -1,17 +1,21 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Data source for the inline plan menu.
 
+use ai_types::AIConversationId;
 use fuzzy_match::match_indices_case_insensitive;
 use itertools::Itertools;
 use ordered_float::OrderedFloat;
+use warp_search_core::data_source::{Query, QueryResult};
+use warp_search_core::mixer::{DataSourceRunErrorWrapper, SyncDataSource};
 use warpui::{AppContext, Entity, SingletonEntity};
 
-use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::document::ai_document_model::AIDocumentModel;
-use crate::search::data_source::{Query, QueryResult};
-use crate::search::mixer::DataSourceRunErrorWrapper;
-use crate::search::SyncDataSource;
-use crate::terminal::input::plans::search_item::PlanSearchItem;
 use crate::terminal::input::plans::AcceptPlan;
+use crate::terminal::input::plans::search_item::PlanSearchItem;
 
 pub struct PlanMenuDataSource {
     conversation_id: AIConversationId,

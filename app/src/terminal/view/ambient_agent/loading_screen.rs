@@ -1,17 +1,23 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Loading screen UI for ambient-agent initialization.
 
 use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
+use warp_core::ui::Icon;
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::AnsiColorIdentifier;
-use warp_core::ui::Icon;
+use warp_core::ui::theme::color::internal_colors;
 use warpui::elements::shimmering_text::ShimmeringTextStateHandle;
 use warpui::elements::{
     Align, Border, ConstrainedBox, Container, CrossAxisAlignment, Element, Expanded, Flex,
     FormattedTextElement, MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement,
     SelectableArea, SelectionHandle, Text,
 };
-use warpui::fonts::Properties;
-use warpui::fonts::Weight;
+use warpui::fonts::{Properties, Weight};
 use warpui::prelude::{CornerRadius, Radius};
 use warpui::text_layout::TextAlignment;
 use warpui::ui_components::button::ButtonVariant;
@@ -21,12 +27,11 @@ use warpui::{AppContext, ModelHandle};
 use crate::ai::agent_tips::{AITip, AITipModel};
 use crate::ai::loading::shimmering_warp_loading_text;
 use crate::terminal::view::ambient_agent::AmbientAgentTip;
-use crate::ui_components::blended_colors;
 
 /// Icon size for the error icon
 const ERROR_ICON_SIZE: f32 = 24.;
 
-/// Renders the ambient-agent loading screen with shimmering warp logo and tips.
+/// Renders the ambient-agent loading screen with shimmering zap-ng logo and tips.
 pub fn render_ambient_agent_loading_screen(
     message: &str,
     appearance: &Appearance,
@@ -62,7 +67,7 @@ pub fn render_ambient_agent_loading_screen(
             tip_font_size,
             appearance.ui_font_family(),
             appearance.monospace_font_family(),
-            blended_colors::text_sub(theme, theme.surface_1()),
+            internal_colors::text_sub(theme, theme.surface_1()),
             Default::default(),
         )
         .with_heading_to_font_size_multipliers(appearance.heading_font_size_multipliers().clone())
@@ -165,7 +170,7 @@ pub fn render_ambient_agent_error_screen(
 
     // Error title text
     let title_text = Text::new(
-        "Failed to start environment",
+        crate::t!("ambient-agent-loading-failed-to-start"),
         appearance.ui_font_family(),
         appearance.monospace_font_size() + 2.,
     )
@@ -239,13 +244,13 @@ pub fn render_ambient_agent_github_auth_required_screen(
     let theme = appearance.theme();
 
     // Use main text color for the icon and title
-    let title_color = blended_colors::text_main(theme, theme.surface_1());
+    let title_color = internal_colors::text_main(theme, theme.surface_1());
     // Use sub text color for the message
-    let message_color = blended_colors::text_sub(theme, theme.surface_1());
+    let message_color = internal_colors::text_sub(theme, theme.surface_1());
     // Use accent color for the button
-    let accent_color = blended_colors::accent(theme);
+    let accent_color = internal_colors::accent(theme);
     // Use neutral_4 for the border
-    let border_color = blended_colors::neutral_4(theme);
+    let border_color = internal_colors::neutral_4(theme);
 
     // Info icon with fixed size constraints
     let auth_icon = ConstrainedBox::new(Icon::Info.to_warpui_icon(accent_color).finish())
@@ -255,7 +260,7 @@ pub fn render_ambient_agent_github_auth_required_screen(
 
     // Title text - "GitHub Authentication Required"
     let title_text = Text::new(
-        "GitHub Authentication Required",
+        crate::t!("ambient-agent-loading-github-auth-title"),
         appearance.ui_font_family(),
         appearance.monospace_font_size() + 2.,
     )
@@ -265,7 +270,7 @@ pub fn render_ambient_agent_github_auth_required_screen(
 
     // Message text - "Please authenticate with GitHub to continue"
     let message_text = Text::new(
-        "Please authenticate with GitHub to continue",
+        crate::t!("ambient-agent-loading-github-auth-body"),
         appearance.ui_font_family(),
         appearance.monospace_font_size(),
     )
@@ -324,11 +329,11 @@ pub fn render_ambient_agent_cancelled_screen(appearance: &Appearance) -> Box<dyn
     let theme = appearance.theme();
 
     // Use main text color for the icon and title
-    let title_color = blended_colors::text_main(theme, theme.surface_1());
+    let title_color = internal_colors::text_main(theme, theme.surface_1());
     // Use sub text color for the subtitle
-    let subtitle_color = blended_colors::text_sub(theme, theme.surface_1());
+    let subtitle_color = internal_colors::text_sub(theme, theme.surface_1());
     // Use neutral_4 for the border
-    let border_color = blended_colors::neutral_4(theme);
+    let border_color = internal_colors::neutral_4(theme);
 
     // SlashCircle icon with fixed size constraints
     let cancelled_icon = ConstrainedBox::new(
@@ -342,7 +347,7 @@ pub fn render_ambient_agent_cancelled_screen(appearance: &Appearance) -> Box<dyn
 
     // Title text - "Agent Run Cancelled"
     let title_text = Text::new(
-        "Agent Run Cancelled",
+        crate::t!("ambient-agent-loading-cancelled-title"),
         appearance.ui_font_family(),
         appearance.monospace_font_size() + 2.,
     )
@@ -352,7 +357,7 @@ pub fn render_ambient_agent_cancelled_screen(appearance: &Appearance) -> Box<dyn
 
     // Subtitle text - "No environment was started"
     let subtitle_text = Text::new(
-        "No environment was started",
+        crate::t!("ambient-agent-loading-cancelled-body"),
         appearance.ui_font_family(),
         appearance.monospace_font_size(),
     )

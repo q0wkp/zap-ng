@@ -1,14 +1,17 @@
-use crate::appearance::Appearance;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use pathfinder_geometry::vector::vec2f;
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::AnsiColorIdentifier;
-use warpui::{
-    elements::{
-        ChildAnchor, ConstrainedBox, Container, CornerRadius, Empty, Fill, OffsetPositioning,
-        ParentAnchor, ParentElement as _, ParentOffsetBounds, Radius, Stack,
-    },
-    ui_components::components::UiComponentStyles,
-    Element,
+use warpui::Element;
+use warpui::elements::{
+    ChildAnchor, ConstrainedBox, Container, CornerRadius, Empty, Fill, OffsetPositioning,
+    ParentAnchor, ParentElement as _, ParentOffsetBounds, Radius, Stack,
 };
+use warpui::ui_components::components::UiComponentStyles;
 
 pub struct RedNotificationDot {}
 

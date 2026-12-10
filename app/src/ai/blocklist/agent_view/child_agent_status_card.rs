@@ -1,5 +1,13 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::{HashMap, HashSet};
 
+use ai_types::AIConversationId;
+use warp_core::ui::appearance::Appearance;
 use warpui::elements::{Element, Empty, Flex, MouseStateHandle, ParentElement};
 use warpui::platform::Cursor;
 use warpui::prelude::Container;
@@ -8,15 +16,14 @@ use warpui::{
     AppContext, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
 };
 
-use crate::ai::agent::conversation::{AIConversation, AIConversationId, ConversationStatus};
+use crate::BlocklistAIHistoryModel;
 use crate::ai::agent::AIAgentOutputMessageType;
+use crate::ai::agent::conversation::{AIConversation, ConversationStatus};
+use crate::ai::blocklist::BlocklistAIHistoryEvent;
 use crate::ai::blocklist::agent_view::conversation_navigation_links::conversation_navigation_card_with_icon;
 use crate::ai::blocklist::agent_view::{AgentViewController, AgentViewControllerEvent};
-use crate::ai::blocklist::BlocklistAIHistoryEvent;
-use crate::appearance::Appearance;
 use crate::terminal::view::TerminalAction;
 use crate::ui_components::buttons::close_button;
-use crate::BlocklistAIHistoryModel;
 
 #[derive(Debug, Clone)]
 pub enum ChildAgentStatusCardAction {
@@ -207,7 +214,7 @@ impl View for ChildAgentStatusCard {
             // finished 子代理仍显示原 title 不变。
             let title = if child.status().is_in_progress() {
                 if let Some(presence) = latest_action_presence(child) {
-                    format!("{raw_title} · ↳ {presence}...")
+                    format!("{raw_title} · ↳ {presence}…")
                 } else {
                     raw_title
                 }
@@ -276,9 +283,9 @@ fn should_restore_dismissed_card(
 /// 对齐 opencode TUI Task 父卡 `↳ Bash $ git status` 的视觉。
 ///
 /// 实现:遍历 latest_exchange.output_status.output().messages 反向找最后一个
-/// `AIAgentOutputMessageType::Action`,取 `presence_continuous_summary`。
+/// `AIAgentOutputMessageType::Action`,取 `localized_presence_summary`。
 /// 找不到则返回 None(card 不显示 subtitle)。
-fn latest_action_presence(conversation: &AIConversation) -> Option<&'static str> {
+fn latest_action_presence(conversation: &AIConversation) -> Option<String> {
     let exchange = conversation.latest_exchange()?;
     let output = exchange.output_status.output()?;
     output
@@ -287,9 +294,7 @@ fn latest_action_presence(conversation: &AIConversation) -> Option<&'static str>
         .iter()
         .rev()
         .find_map(|msg| match &msg.message {
-            AIAgentOutputMessageType::Action(action) => {
-                Some(action.action.presence_continuous_summary())
-            }
+            AIAgentOutputMessageType::Action(action) => Some(action.localized_presence_summary()),
             _ => None,
         })
 }

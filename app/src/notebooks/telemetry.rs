@@ -1,8 +1,8 @@
 //! Notebook-specific telemetry definitions.
 
+use cloud_object_models::WorkflowId;
+use cloud_objects::ids::ServerId;
 use serde::{Deserialize, Serialize};
-
-use crate::{server::ids::ServerId, workflows::WorkflowId};
 
 use super::editor::BlockInsertionSource;
 

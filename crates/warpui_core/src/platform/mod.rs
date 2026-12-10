@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows background blur setting and OS variant; renamed the Warp and Zap names to ZapNG.
+
 pub mod app;
 pub mod file_picker;
 pub mod keyboard;
@@ -7,48 +13,42 @@ pub mod test;
 #[cfg(target_family = "wasm")]
 pub mod wasm;
 
+use std::any::Any;
+use std::collections::HashSet;
+use std::ops::Range;
+use std::path::Path;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use anyhow::Result;
 pub use app::AppCallbacks;
+use async_task::Runnable;
 use derivative::Derivative;
 pub use file_picker::{
     FilePickerCallback, FilePickerConfiguration, FileType, SaveFilePickerCallback,
     SaveFilePickerConfiguration,
 };
+use lazy_static::lazy_static;
+use pathfinder_geometry::rect::{RectF, RectI};
+use pathfinder_geometry::vector::{Vector2F, Vector2I};
 use serde::{Deserialize, Serialize};
 use warp_util::path::ShellFamily;
 
-use crate::fonts::SubpixelAlignment;
+use crate::accessibility::AccessibilityContent;
+use crate::fonts::canvas::RasterFormat;
+use crate::fonts::{
+    FamilyId, FontId, GlyphId, Metrics, Properties, RasterizedGlyph, SubpixelAlignment,
+};
 use crate::keymap::Keystroke;
 use crate::modals::{AlertDialog, ModalId};
-use crate::notification::{NotificationSendError, RequestPermissionsOutcome};
-
+use crate::notification::{NotificationSendError, RequestPermissionsOutcome, UserNotification};
 use crate::rendering::{GPUPowerPreference, OnGPUDeviceSelected};
-use crate::text_layout::{ClipConfig, StyleAndFont, TextAlignment, TextFrame};
+use crate::text_layout::{ClipConfig, Line, StyleAndFont, TextAlignment, TextFrame};
+use crate::windowing::WindowCallbacks;
 use crate::{
-    accessibility::AccessibilityContent,
-    fonts::{
-        canvas::RasterFormat, FamilyId, FontId, GlyphId, Metrics, Properties, RasterizedGlyph,
-    },
-    notification::UserNotification,
-    text_layout::Line,
-    windowing::WindowCallbacks,
-    Scene, WindowId,
+    AppContext, ApplicationBundleInfo, Clipboard, DisplayId, DisplayIdx, OptionalPlatformWindow,
+    Scene, WindowId, geometry, rendering,
 };
-use crate::{
-    geometry, rendering, AppContext, ApplicationBundleInfo, Clipboard, DisplayId, DisplayIdx,
-    OptionalPlatformWindow,
-};
-use anyhow::Result;
-use async_task::Runnable;
-use lazy_static::lazy_static;
-use pathfinder_geometry::vector::Vector2I;
-use pathfinder_geometry::{
-    rect::{RectF, RectI},
-    vector::Vector2F,
-};
-use std::any::Any;
-use std::collections::HashSet;
-use std::path::Path;
-use std::{ops::Range, rc::Rc, sync::Arc};
 
 #[cfg(not(target_family = "wasm"))]
 lazy_static! {
@@ -220,7 +220,7 @@ pub trait Delegate: 'static {
 
     /// Retrieve the absolute path of given application's bundle and its executable.
     fn application_bundle_info(&self, bundle_identifier: &str)
-        -> Option<ApplicationBundleInfo<'_>>;
+    -> Option<ApplicationBundleInfo<'_>>;
 
     /// Create a window showing a modal dialog native to the platform. The modal will synchronously
     /// block all other interactions with the app until dismissed. The [`ModalId`] is a handle to
@@ -260,6 +260,10 @@ pub trait Delegate: 'static {
     fn register_global_shortcut(&self, shortcut: Keystroke);
     fn unregister_global_shortcut(&self, shortcut: &Keystroke);
 
+    /// Show or hide the application's Dock icon (macOS only).
+    /// Default no-op for platforms without a Dock concept.
+    fn set_dock_icon_visible(&self, _visible: bool) {}
+
     fn terminate_app(&self, termination_mode: TerminationMode);
 
     /// Returns whether or not a screen reader is enabled, or None if we do not
@@ -269,10 +273,10 @@ pub trait Delegate: 'static {
     /// Returns the current microphone access state.
     fn microphone_access_state(&self) -> MicrophoneAccessState;
 
-    /// Returns whether the app is running with a headless rendering backend
-    /// (no GUI or visible output).
-    fn is_headless(&self) -> bool {
-        false
+    /// Returns whether the app is running on a GUI backend that renders to native windows,
+    /// as opposed to a windowless backend with no fonts, native windows, or GPU rendering.
+    fn is_gui(&self) -> bool {
+        true
     }
 }
 

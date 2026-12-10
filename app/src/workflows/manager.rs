@@ -1,15 +1,25 @@
-use super::{workflow::Workflow, WorkflowObjectModel};
-use crate::{
-    cloud_object::{model::persistence::ObjectStoreModel, GenericStoredObject, Owner},
-    drive::ZapDriveObjectSettings,
-    pane_group::{PaneContent, WorkflowPane},
-    safe_warn,
-    server::ids::{ClientId, SyncId},
-    workflows::{workflow_view::WorkflowView, WorkflowViewMode},
-    PaneViewLocator, WindowId,
-};
-use std::collections::{hash_map::Entry, HashMap};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+
+use cloud_object_models::Workflow;
+use cloud_objects::cloud_object::{GenericCloudObject, Owner};
+use cloud_objects::ids::{ClientId, SyncId};
+use warp_core::safe_warn;
 use warpui::{Entity, EntityId, ModelContext, SingletonEntity};
+
+use super::CloudWorkflowModel;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::drive::OpenWarpDriveObjectSettings;
+use crate::pane_group::{PaneContent, WorkflowPane};
+use crate::workflows::WorkflowViewMode;
+use crate::workflows::workflow_view::WorkflowView;
+use crate::{PaneViewLocator, WindowId};
 
 pub struct WorkflowManager {
     panes_by_hashed_id: HashMap<String, WorkflowPaneData>,
@@ -39,7 +49,7 @@ pub enum WorkflowOpenSource {
 
 impl WorkflowManager {
     pub fn new(_ctx: &mut ModelContext<Self>) -> Self {
-        // Zap:无云端 = 无 client_id→server_id 转换事件,原 UpdateManager
+        // ZapNG:无云端 = 无 client_id→server_id 转换事件,原 UpdateManager
         // 订阅 + handle_update_manager_event 为死代码,Phase 2c‑1 删除。
         WorkflowManager {
             panes_by_hashed_id: HashMap::new(),
@@ -59,7 +69,7 @@ impl WorkflowManager {
     pub fn create_pane(
         &mut self,
         source: &WorkflowOpenSource,
-        settings: &ZapDriveObjectSettings,
+        settings: &OpenWarpDriveObjectSettings,
         mode: WorkflowViewMode,
         window_id: WindowId,
         ctx: &mut ModelContext<Self>,
@@ -68,9 +78,7 @@ impl WorkflowManager {
 
         match source {
             WorkflowOpenSource::Existing(workflow_id) => {
-                let workflow = ObjectStoreModel::as_ref(ctx)
-                    .get_workflow(workflow_id)
-                    .cloned();
+                let workflow = CloudModel::as_ref(ctx).get_workflow(workflow_id).cloned();
                 if let Some(workflow) = workflow {
                     view.update(ctx, |view, ctx| view.load(workflow, settings, mode, ctx));
                 } else {
@@ -110,13 +118,13 @@ impl WorkflowManager {
             } => {
                 view.update(ctx, |view, ctx| {
                     view.load(
-                        GenericStoredObject::new_local(
-                            WorkflowObjectModel::new(*workflow.clone()),
+                        GenericCloudObject::new_local(
+                            CloudWorkflowModel::new(*workflow.clone()),
                             *owner,
                             *initial_folder_id,
                             ClientId::default(),
                         ),
-                        &ZapDriveObjectSettings::default(),
+                        &OpenWarpDriveObjectSettings::default(),
                         mode,
                         ctx,
                     );

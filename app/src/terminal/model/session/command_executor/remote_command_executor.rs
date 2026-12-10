@@ -1,15 +1,21 @@
-use std::collections::HashMap;
-use std::{any::Any, path::PathBuf};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the WSL distro handling, so SSH commands always run with the local ssh.
 
-use anyhow::{anyhow, Result};
+use std::any::Any;
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use anyhow::{Result, anyhow};
 use async_trait::async_trait;
+use cloud_object_models::EnvVarValue;
 use command::r#async::Command;
 use itertools::Itertools as _;
-
-use crate::env_vars::{serialize_variables_for_shell, EnvVarValue};
-use crate::terminal::shell::Shell;
+use warp_terminal::shell::{Shell, shell_escape_single_quotes};
 
 use super::{CommandExecutor, CommandOutput};
+use crate::env_vars::serialize_variables_for_shell;
 
 /// `CommandExecutor` implementation that executes the given `command` in a forked process
 /// that establishes a one-off SSH session with the same remote host as the active SSH session
@@ -54,7 +60,10 @@ impl CommandExecutor for RemoteCommandExecutor {
             command_str.push(';');
         }
         if let Some(current_directory_path) = current_directory_path {
-            command_str.push_str(&format!("cd '{current_directory_path}' && "));
+            // Ensure the path escapes embedded single quotes from the remote host's serialized block.
+            let escaped_path =
+                shell_escape_single_quotes(current_directory_path, shell.shell_type());
+            command_str.push_str(&format!("cd '{escaped_path}' && "));
         }
         command_str.push_str(command);
 

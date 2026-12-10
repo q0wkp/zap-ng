@@ -1,11 +1,15 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::rc::Rc;
 
-use crate::model::grid::{
-    cell::{Cell, Flags},
-    row::Row,
-};
-
-use super::{grapheme::Grapheme, style::BgAndStyle, EndOfPromptMarker, FlatStorage};
+use super::grapheme::Grapheme;
+use super::style::BgAndStyle;
+use super::{EndOfPromptMarker, FlatStorage};
+use crate::model::grid::cell::{Cell, Flags};
+use crate::model::grid::row::Row;
 
 /// An iterator over [`Row`]s in the grid.
 ///
@@ -48,6 +52,7 @@ impl Iterator for RowIterator<'_> {
 
         let mut fg_color_iter = self.storage.fg_color_map.iter_from(start_offset);
         let mut bg_and_style_iter = self.storage.bg_and_style_map.iter_from(start_offset);
+        let mut hyperlink_id_iter = self.storage.hyperlink_id_map.iter_from(start_offset);
 
         let row = Rc::make_mut(&mut self.row);
         row.reset(&self.template);
@@ -77,6 +82,7 @@ impl Iterator for RowIterator<'_> {
             // `Iterator` and should provide its own `next(&Grapheme)` function.
             let fg = next_attribute(&mut fg_color_iter, &grapheme);
             let BgAndStyle { bg, flags } = next_attribute(&mut bg_and_style_iter, &grapheme);
+            let hyperlink_id = next_attribute(&mut hyperlink_id_iter, &grapheme);
 
             let cell_width = grapheme.cell_width();
             if cell_width == 0 {
@@ -117,6 +123,7 @@ impl Iterator for RowIterator<'_> {
             cell.fg = fg;
             cell.bg = bg;
             cell.flags = flags;
+            cell.set_hyperlink_id(hyperlink_id);
 
             match self.storage.end_of_prompt_marker {
                 Some(EndOfPromptMarker {
@@ -133,6 +140,7 @@ impl Iterator for RowIterator<'_> {
             if cell_width == 2 {
                 row[idx].flags.insert(Flags::WIDE_CHAR);
                 row[idx + 1].flags.insert(Flags::WIDE_CHAR_SPACER);
+                row[idx + 1].set_hyperlink_id(hyperlink_id);
             }
 
             current_offset += grapheme.len();

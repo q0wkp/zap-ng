@@ -1,11 +1,18 @@
-use crate::ai::conversation_navigation::ConversationNavigationData;
-use crate::search::command_palette::conversations::search_item::ConversationAction;
-use crate::search::command_palette::conversations::search_item::ConversationSearchItem;
-use crate::search::command_palette::conversations::DataSource;
-use crate::search::data_source::QueryResult;
-use crate::search::SyncDataSource;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use fuzzy_match::match_indices_case_insensitive;
+use warp_search_core::data_source::QueryResult;
+use warp_search_core::mixer::SyncDataSource;
 use warpui::AppContext;
+
+use crate::ai::conversation_navigation::ConversationNavigationData;
+use crate::search::command_palette::conversations::DataSource;
+use crate::search::command_palette::conversations::search_item::{
+    ConversationAction, ConversationSearchItem,
+};
 
 /// A conversation that was fuzzy matched against a search term.
 #[derive(Debug)]
@@ -178,36 +185,15 @@ pub trait ConversationSearcher {
     ) -> anyhow::Result<Vec<QueryResult<SearcherAction>>>;
 }
 
-#[derive(PartialEq)]
-pub enum ConversationType {
-    All,
-    Historical,
-}
-
-pub struct FuzzyConversationSearcher {
-    filter: ConversationType,
-}
+pub struct FuzzyConversationSearcher;
 
 impl FuzzyConversationSearcher {
     pub fn new() -> Self {
-        Self {
-            filter: ConversationType::All,
-        }
-    }
-
-    pub fn historical() -> Self {
-        Self {
-            filter: ConversationType::Historical,
-        }
+        Self
     }
 
     pub fn searchable_conversations(&self, app: &AppContext) -> Vec<ConversationNavigationData> {
-        match self.filter {
-            ConversationType::Historical => {
-                ConversationNavigationData::historical_conversations(app)
-            }
-            ConversationType::All => ConversationNavigationData::all_conversations(app),
-        }
+        ConversationNavigationData::all_conversations(app)
     }
 }
 

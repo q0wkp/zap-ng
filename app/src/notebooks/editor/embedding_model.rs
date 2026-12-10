@@ -1,48 +1,52 @@
-use std::{borrow::Cow, mem, ops::Range, sync::Arc};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::borrow::Cow;
+use std::mem;
+use std::ops::Range;
+use std::sync::Arc;
+
+use cloud_object_models::{CloudWorkflow, WorkflowId};
+use cloud_objects::ids::{HashableId, ToServerId};
 use string_offset::{ByteOffset, CharOffset};
+use warp_completer::ParsedTokensSnapshot;
 use warp_completer::signatures::CommandRegistry;
-use warp_editor::{
-    content::{anchor::Anchor, buffer::Buffer, selection_model::BufferSelectionModel},
-    editor::EmbeddedItemModel,
-};
+use warp_completer::util::parse_current_commands_and_tokens;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::AnsiColorIdentifier;
+use warp_editor::content::anchor::Anchor;
+use warp_editor::content::buffer::Buffer;
+use warp_editor::content::selection_model::BufferSelectionModel;
+use warp_editor::editor::EmbeddedItemModel;
 use warp_util::user_input::UserInput;
-use warpui::{
-    elements::{
-        Align, Border, Container, CrossAxisAlignment, Empty, Flex, MainAxisAlignment,
-        MouseStateHandle, ParentElement, Shrinkable,
-    },
-    platform::Cursor,
-    ui_components::{button::ButtonVariant, components::UiComponent},
-    AppContext, Element, Entity, ModelAsRef, ModelContext, ModelHandle, SingletonEntity,
+use warpui::elements::{
+    Align, Border, Container, CrossAxisAlignment, Empty, Flex, MainAxisAlignment, MouseStateHandle,
+    ParentElement, Shrinkable,
 };
+use warpui::platform::Cursor;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::UiComponent;
+use warpui::{AppContext, Element, Entity, ModelAsRef, ModelContext, ModelHandle, SingletonEntity};
 
-use crate::{
-    appearance::Appearance,
-    cloud_object::{model::persistence::ObjectStoreModel, StoredObject},
-    completer::SessionAgnosticContext,
-    notebooks::{
-        styles::block_footer_action_button,
-        telemetry::{ActionEntrypoint, BlockInfo},
-    },
-    server::ids::{HashableId, ToServerId},
-    settings::FontSettings,
-    terminal::input::decorations::{parse_current_commands_and_tokens, ParsedTokensSnapshot},
-    themes::theme::AnsiColorIdentifier,
-    ui_components::icons::Icon,
-    util::bindings::CustomAction,
-    workflows::{WorkflowId, WorkflowObject},
+use super::embedded_item::EmbeddedWorkflow;
+use super::keys::{NotebookKeybindings, custom_action_to_display};
+use super::model::ChildModelHandle;
+use super::notebook_command::{
+    parsed_token_to_color_style_ranges, transform_ansi_color_to_solid_color,
 };
-
-use super::{
-    embedded_item::EmbeddedWorkflow,
-    keys::{custom_action_to_display, NotebookKeybindings},
-    model::ChildModelHandle,
-    notebook_command::{parsed_token_to_color_style_ranges, transform_ansi_color_to_solid_color},
-    rich_text_styles,
-    view::EditorViewAction,
-    NotebookWorkflow,
-};
+use super::view::EditorViewAction;
+use super::{NotebookWorkflow, rich_text_styles};
+use crate::cloud_object::CloudObject;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::completer::SessionAgnosticContext;
+use crate::notebooks::styles::block_footer_action_button;
+use crate::notebooks::telemetry::{ActionEntrypoint, BlockInfo};
+use crate::settings::FontSettings;
+use crate::util::bindings::CustomAction;
 
 #[derive(Default)]
 struct MouseStateHandles {
@@ -177,17 +181,17 @@ impl NotebookEmbed {
         self.highlight_syntax(ctx);
     }
 
-    fn maybe_get_workflow<'a>(&self, ctx: &'a AppContext) -> Option<&'a WorkflowObject> {
-        let object_store_model = ObjectStoreModel::as_ref(ctx);
+    fn maybe_get_workflow<'a>(&self, ctx: &'a AppContext) -> Option<&'a CloudWorkflow> {
+        let cloud_model = CloudModel::as_ref(ctx);
 
         // Currently we are only supporting embedded workflows. We could support
         // more drive objects in the future.
         let id = WorkflowId::from_hash(&self.hashed_id)?;
-        object_store_model
+        cloud_model
             .get_by_uid(&id.to_server_id().uid())
-            .and_then(|object| object.as_any().downcast_ref::<WorkflowObject>())
+            .and_then(|object| object.as_any().downcast_ref::<CloudWorkflow>())
             .and_then(|workflow| {
-                if workflow.is_trashed(object_store_model) {
+                if workflow.is_trashed(cloud_model) {
                     None
                 } else {
                     Some(workflow)
@@ -205,7 +209,7 @@ impl NotebookEmbed {
 
     fn render_footer_for_workflow(
         &self,
-        workflow: &WorkflowObject,
+        workflow: &CloudWorkflow,
         appearance: &Appearance,
         ctx: &AppContext,
     ) -> Box<dyn Element> {
@@ -228,7 +232,7 @@ impl NotebookEmbed {
                     appearance,
                     Icon::Pencil,
                     self.mouse_state_handles.edit_button_state.clone(),
-                    "Edit",
+                    crate::t!("common-edit"),
                     None,
                 )
                 .on_click(move |ctx, _, _| {
@@ -246,7 +250,7 @@ impl NotebookEmbed {
                     appearance,
                     Icon::Copy,
                     self.mouse_state_handles.copy_button_state.clone(),
-                    "Copy",
+                    crate::t!("common-copy"),
                     custom_action_to_display(CustomAction::Copy),
                 )
                 .on_click(move |ctx, _, _| {
@@ -268,7 +272,7 @@ impl NotebookEmbed {
                     appearance,
                     Icon::TerminalInput,
                     self.mouse_state_handles.insert_button_state.clone(),
-                    "Run in terminal",
+                    crate::t!("notebook-run-in-terminal"),
                     NotebookKeybindings::as_ref(ctx).run_commands_keybinding(),
                 )
                 .on_click(move |ctx, _, _| {

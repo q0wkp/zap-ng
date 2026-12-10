@@ -1,4 +1,11 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warpui::elements::shimmering_text::{
     ShimmerConfig, ShimmeringTextElement, ShimmeringTextStateHandle,
 };
@@ -9,13 +16,11 @@ use warpui::elements::{
 use warpui::platform::Cursor;
 use warpui::{AppContext, EventContext, SingletonEntity};
 
-use crate::ui_components::spinner::{BrailleSpinner, SpinnerStateHandle};
-
 use super::inline_action_header::{
     ICON_MARGIN, INLINE_ACTION_HEADER_VERTICAL_PADDING, INLINE_ACTION_HORIZONTAL_PADDING,
 };
 use super::inline_action_icons::icon_size;
-use crate::ui_components::icons::Icon;
+use crate::ui_components::spinner::{BrailleSpinner, SpinnerStateHandle};
 
 pub fn render_search_results_header(
     title_text: String,
@@ -118,7 +123,9 @@ pub fn render_results_body_container(body: Box<dyn Element>, app: &AppContext) -
         .finish()
 }
 
-pub fn render_loading_header(
+/// Renders a single-line status header (icon + title) for a loading, cancelled, or
+/// error state; the caller-supplied icon conveys the status.
+pub fn render_status_header(
     text: String,
     icon: warpui::elements::Icon,
     app: &AppContext,
@@ -345,8 +352,7 @@ impl Default for CollapsibleSearchResultsState {
 /// The on_toggle callback will be called when the user clicks the header.
 pub fn render_collapsible_search_results<F>(
     title_text: String,
-    results_count: usize,
-    results_label: &str,
+    right_label: String,
     state: &CollapsibleSearchResultsState,
     body: Option<Box<dyn Element>>,
     on_toggle: F,
@@ -355,8 +361,6 @@ pub fn render_collapsible_search_results<F>(
 where
     F: Fn(&mut EventContext) + 'static,
 {
-    let right_label = format!("{results_count} {results_label}");
-
     let header = render_search_results_header(
         title_text,
         right_label,

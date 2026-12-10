@@ -1,17 +1,21 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Integration tests for the one-time migration of public settings from the
 //! platform-native store into the TOML settings file.
 
 use std::collections::HashMap;
 
 use settings::Setting as _;
-use warp::{
-    features::FeatureFlag,
-    integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab,
-    settings::{BlockVisibilitySettings, ScrollSettings},
-};
-use warpui::{async_assert, async_assert_eq, integration::AssertionOutcome, SingletonEntity};
+use warp::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
+use warp::settings::{BlockVisibilitySettings, ScrollSettings};
+use warp_features::FeatureFlag;
+use warpui_core::integration::AssertionOutcome;
+use warpui_core::{SingletonEntity, async_assert, async_assert_eq};
 
-use super::{new_builder, Builder};
+use super::{Builder, new_builder};
 
 /// Verifies that when the `SettingsFile` feature flag is enabled and no TOML
 /// file exists yet, public settings are migrated from the platform-native

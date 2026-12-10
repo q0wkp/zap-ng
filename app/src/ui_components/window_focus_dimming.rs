@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: read the background opacity directly after the per-window opacity of Windows was removed; renamed the Warp and Zap names to ZapNG.
+
 use warp_core::ui::color::coloru_with_opacity;
 use warpui::elements::{
     ConstrainedBox, Element, Fill, Hoverable, MouseStateHandle, ParentElement, Rect, Stack,
@@ -10,7 +15,7 @@ use crate::workspace::panel_header_corner_radius;
 
 /// Opacity level for dimming the header of unfocused windows.
 /// 0 means no dimming, 100 means 100% cover the top bar.
-const UNFOCUSED_WINDOW_DIMMING_OPACITY: crate::util::color::Opacity = 45;
+const UNFOCUSED_WINDOW_DIMMING_OPACITY: warp_core::ui::color::Opacity = 45;
 
 /// Utility functions for applying consistent window focus dimming across all UI components.
 pub struct WindowFocusDimming;

@@ -1,15 +1,23 @@
-use crate::{
-    cloud_object::{
-        model::persistence::ObjectStoreModel, update_manager::UpdateManager, Space,
-        StoredObjectEventEntrypoint, StoredObjectLocation,
-    },
-    network::{NetworkStatus, NetworkStatusKind},
-    server::ids::ClientId,
-    util::bindings::keybinding_name_to_display_string,
-    workflows::workflow::Workflow,
-    workspaces::{team::Team, user_workspaces::UserWorkspaces, workspace::Workspace},
-};
-use warpui::{async_assert, async_assert_eq, integration::TestStep, SingletonEntity};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use cloud_object_models::Workflow;
+use cloud_objects::cloud_object::CloudObjectEventEntrypoint;
+use cloud_objects::ids::ClientId;
+use warpui::integration::TestStep;
+use warpui::{SingletonEntity, async_assert, async_assert_eq};
+
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::cloud_object::{CloudObjectLocation, Space};
+use crate::network::{NetworkStatus, NetworkStatusKind};
+use crate::server::cloud_objects::update_manager::UpdateManager;
+use crate::util::bindings::keybinding_name_to_display_string;
+use crate::workspaces::team::Team;
+use crate::workspaces::user_workspaces::UserWorkspaces;
+use crate::workspaces::workspace::Workspace;
 
 fn set_and_assert_network_status(status: NetworkStatusKind) -> TestStep {
     TestStep::new("Set and assert network status")
@@ -41,7 +49,7 @@ pub fn go_online() -> TestStep {
 }
 
 pub fn join_a_workspace() -> TestStep {
-    TestStep::new("Join a Zap Drive workspace")
+    TestStep::new("Join a ZapNG Drive workspace")
         .with_action(move |app, _, _| {
             UserWorkspaces::handle(app).update(app, |user_workspaces, ctx| {
                 let workspace_uid = "workspace_uid123456789".to_string().into();
@@ -102,18 +110,18 @@ pub fn create_a_personal_workflow() -> TestStep {
                         .expect("User UID must be set in tests"),
                     None,
                     ClientId::default(),
-                    StoredObjectEventEntrypoint::ManagementUI,
+                    CloudObjectEventEntrypoint::ManagementUI,
                     true,
                     ctx,
                 )
             })
         })
         .add_assertion(move |app, _| {
-            ObjectStoreModel::handle(app).read(app, |object_store_model, ctx| {
+            CloudModel::handle(app).read(app, |cloud_model, ctx| {
                 async_assert!(
-                    object_store_model
+                    cloud_model
                         .active_cloud_objects_in_location_without_descendents(
-                            StoredObjectLocation::Space(Space::Personal),
+                            CloudObjectLocation::Space(Space::Personal),
                             ctx,
                         )
                         .count()
@@ -141,5 +149,5 @@ pub fn assert_binding_display_string(
     )
 }
 
-// Zap(本地化,Phase 2d-4a-1):原 `assert_websocket_has_started` / `assert_websocket_has_not_started`
+// ZapNG(本地化,Phase 2d-4a-1):原 `assert_websocket_has_started` / `assert_websocket_has_not_started`
 // 断言依赖物理删除的 `Listener` singleton,无调用方,一并移除。

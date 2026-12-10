@@ -1,4 +1,7 @@
-//! The request inspector pane: a live list of the calls zap makes to BYOP providers, with the
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+
+//! The request inspector pane: a live list of the calls zap-ng makes to BYOP providers, with the
 //! request and the response of the selected one.
 //!
 //! The view listens for captured calls from the moment it is created until it is dropped or
@@ -14,14 +17,16 @@ use warpui::elements::{
     DispatchEventResult, EventHandler, Fill, Flex, Hoverable, MainAxisSize, MouseStateHandle,
     ParentElement, ScrollbarWidth, Shrinkable, Text, Wrap,
 };
-use warpui::{AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View};
-use warpui::{ViewContext, ViewHandle};
+use warpui::{
+    AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
+    ViewHandle,
+};
 
 use super::store::{
-    conversation_short_label, record_text, request_text, response_text, summary_line, CallFilter,
-    CallRecord, CallStore,
+    CallFilter, CallRecord, CallStore, conversation_short_label, record_text, request_text,
+    response_text, summary_line,
 };
-use super::{subscribe, CallGroup, CaptureEvent, Subscription};
+use super::{CallGroup, CaptureEvent, Subscription, subscribe};
 use crate::ai::blocklist::BlocklistAIHistoryModel;
 use crate::pane_group::focus_state::PaneFocusHandle;
 use crate::pane_group::pane::view;

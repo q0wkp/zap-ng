@@ -1,11 +1,17 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::fs;
 
 use criterion::{Criterion, criterion_group, criterion_main};
-use rand::{SeedableRng, rngs::StdRng};
-use warp_editor::content::{
-    buffer::Buffer, selection_model::BufferSelectionModel, text::IndentBehavior,
-};
-use warpui::{App, ModelHandle};
+use rand::SeedableRng;
+use rand::rngs::StdRng;
+use warp_editor::content::buffer::Buffer;
+use warp_editor::content::selection_model::BufferSelectionModel;
+use warp_editor::content::text::IndentBehavior;
+use warpui_core::{App, ModelHandle};
 
 const EDIT_SAMPLE_SIZE: usize = 10;
 const MAX_EDIT_REPLACEMENT_LENGTH: usize = 20;

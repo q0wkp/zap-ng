@@ -1,4 +1,13 @@
-/// Adjusts resource limits applied to the Zap process (e.g.: the limit on open
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+#[cfg(target_os = "macos")]
+use crate::report_error;
+
+/// Adjusts resource limits applied to the Warp process (e.g.: the limit on open
 /// file descriptors) to ensure proper behavior.
 pub fn adjust_resource_limits() {
     #[cfg(target_os = "macos")]
@@ -6,15 +15,19 @@ pub fn adjust_resource_limits() {
         /// Our desired limit on the maximum number of file descriptors we can open.
         ///
         /// MacOS sets this value to 256, by default, which can interfere with
-        /// normal usage of Zap for users who open lots of tabs.
+        /// normal usage of Warp for users who open lots of tabs.
         const TARGET_FD_LIMIT: u64 = 2560;
 
-        use nix::sys::resource::{getrlimit, setrlimit, Resource::RLIMIT_NOFILE};
+        use nix::sys::resource::Resource::RLIMIT_NOFILE;
+        use nix::sys::resource::{getrlimit, setrlimit};
 
         let (cur_limit, hard_limit) = match getrlimit(RLIMIT_NOFILE) {
             Ok(val) => val,
             Err(err) => {
-                log::error!("Failed to retrieve resource limit for number of files: {err:#}");
+                report_error!(
+                    anyhow::Error::new(err)
+                        .context("Failed to retrieve resource limit for number of files")
+                );
                 return;
             }
         };
@@ -26,7 +39,12 @@ pub fn adjust_resource_limits() {
         if cur_limit < new_limit {
             match setrlimit(RLIMIT_NOFILE, new_limit, hard_limit) {
                 Ok(_) => log::info!("Increased open file descriptor limit to {new_limit}"),
-                Err(err) => log::error!("Failed to increase open file descriptor limit: {err:#}"),
+                Err(err) => {
+                    report_error!(
+                        anyhow::Error::new(err)
+                            .context("Failed to increase open file descriptor limit")
+                    )
+                }
             }
         }
     }

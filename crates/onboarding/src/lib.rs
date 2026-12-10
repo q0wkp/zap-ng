@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 // Onboarding library crate
 
 mod agent_onboarding_view;
@@ -26,26 +32,25 @@ impl std::fmt::Display for OnboardingIntention {
 pub use callout::{OnboardingCalloutView, OnboardingKeybindings};
 pub use localization::set_localizer;
 
-/// User-facing names of the AI features enabled when the agent intention is selected.
+/// User-facing descriptions of the AI features enabled when the agent intention is selected.
 /// Shared by the intention slide's agent card checklist and the login slide's
 /// skip-login confirmation dialog so the two always stay in sync.
 pub const AI_FEATURES: &[&str] = &[
-    "Zap agents",
-    "Oz local agents platform",
-    "Next command predictions",
-    "Prompt suggestions",
-    "Remote control with Claude Code, Codex, and other agents",
+    "Use frontier and open-weight models with ZapNG Agent",
+    "Automatically diagnose and fix terminal errors",
+    "Agentic control of long-running commands and TUIs",
+    "Review code diffs and send comments directly to agents",
+    "Remote control for Claude Code, Codex, and other agents",
     "Agents over SSH",
 ];
 
-/// User-facing names of the Zap Drive features enabled when the terminal
-/// intention is selected with Zap Drive turned on. Shared by the login slide's
+/// User-facing names of the Warp Drive features enabled when the terminal
+/// intention is selected with Warp Drive turned on. Shared by the login slide's
 /// skip-login confirmation dialog so the list stays in sync with any future
 /// surfaces that need it.
-pub const WARP_DRIVE_FEATURES: &[&str] = &["Zap Drive", "Session Sharing"];
+pub const WARP_DRIVE_FEATURES: &[&str] = &["ZapNG Drive", "Session Sharing"];
 
 pub mod components;
-mod visuals;
 
 /// The default mode for new sessions, chosen during onboarding.
 /// Mapped to `DefaultSessionMode` at the application boundary.
@@ -67,10 +72,9 @@ impl std::fmt::Display for SessionDefault {
 
 pub use agent_onboarding_view::{AgentOnboardingAction, AgentOnboardingEvent, AgentOnboardingView};
 pub use model::{SelectedSettings, UICustomizationSettings};
-pub use slides::ProjectOnboardingSettings;
 pub use telemetry::OnboardingEvent;
 
-pub fn init(app: &mut warpui::AppContext) {
+pub fn init(app: &mut warpui_core::AppContext) {
     agent_onboarding_view::init(app);
     callout::init(app);
 }

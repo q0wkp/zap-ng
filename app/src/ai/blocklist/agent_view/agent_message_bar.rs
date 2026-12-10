@@ -1,33 +1,35 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::sync::Arc;
 
 use parking_lot::FairMutex;
-use warp_core::features::FeatureFlag;
 use warp_core::ui::appearance::Appearance;
-use warp_core::ui::theme::Fill;
+use warp_features::FeatureFlag;
 use warpui::assets::asset_cache::AssetSource;
-use warpui::elements::{Container, Element, Empty, MouseStateHandle};
+use warpui::elements::{Element, Empty, MouseStateHandle};
 use warpui::keymap::Keystroke;
 use warpui::platform::OperatingSystem;
 use warpui::{AppContext, Entity, ModelHandle, SingletonEntity, View, ViewContext};
 
 use super::{AgentViewState, EphemeralMessageModel, EphemeralMessageModelEvent};
+use crate::BlocklistAIHistoryModel;
 use crate::ai::agent::conversation::AIConversation;
 use crate::ai::agent::{
     AIAgentExchangeId, AIAgentOutputStatus, FinishedAIAgentOutput, RenderableAIError,
 };
 use crate::ai::blocklist::agent_view::shortcuts::AgentShortcutViewModel;
-use crate::ai::blocklist::agent_view::{
-    agent_view_bg_fill, AgentViewController, AgentViewControllerEvent,
-};
+use crate::ai::blocklist::agent_view::{AgentViewController, AgentViewControllerEvent};
 use crate::ai::blocklist::{
     BlocklistAIContextEvent, BlocklistAIContextModel, BlocklistAIHistoryEvent,
     BlocklistAIInputEvent, BlocklistAIInputModel,
 };
 use crate::ai::document::ai_document_model::{AIDocumentModel, AIDocumentModelEvent};
-use crate::ai::mcp::{
-    templatable_manager::{FigmaMcpStatus, TemplatableMCPServerManagerEvent},
-    TemplatableMCPServerManager,
-};
+use crate::ai::mcp::TemplatableMCPServerManager;
+use crate::ai::mcp::templatable_manager::{FigmaMcpStatus, TemplatableMCPServerManagerEvent};
 use crate::ai::request_usage_model::{AIRequestUsageModel, AIRequestUsageModelEvent};
 use crate::search::slash_command_menu::static_commands::commands;
 use crate::settings::{InputSettings, InputSettingsChangedEvent};
@@ -48,12 +50,10 @@ use crate::terminal::input::suggestions_mode_model::{
 use crate::terminal::input::{InputAction, SET_INPUT_MODE_AGENT_ACTION_NAME};
 use crate::terminal::model::TerminalModel;
 use crate::terminal::view::TerminalAction;
-use crate::ui_components::blended_colors;
 use crate::util::bindings::keybinding_name_to_keystroke;
-use crate::workspace::tab_settings::{TabSettings, TabSettingsChangedEvent};
 #[cfg(not(target_family = "wasm"))]
 use crate::workspace::WorkspaceAction;
-use crate::BlocklistAIHistoryModel;
+use crate::workspace::tab_settings::{TabSettings, TabSettingsChangedEvent};
 
 const FIGMA_ICON_SIZE: f32 = 14.;
 
@@ -211,14 +211,12 @@ impl AgentMessageBar {
             ctx.subscribe_to_model(
                 &TemplatableMCPServerManager::handle(ctx),
                 |_, model, event, ctx| {
-                    if let TemplatableMCPServerManagerEvent::StateChanged { uuid, .. } = event {
-                        if let Some(figma_mcp_uuid) =
+                    if let TemplatableMCPServerManagerEvent::StateChanged { uuid, .. } = event
+                        && let Some(figma_mcp_uuid) =
                             model.as_ref(ctx).get_figma_installation_uuid()
-                        {
-                            if uuid == &figma_mcp_uuid {
-                                ctx.notify();
-                            }
-                        }
+                        && uuid == &figma_mcp_uuid
+                    {
+                        ctx.notify();
                     }
                 },
             );
@@ -349,7 +347,7 @@ impl View for AgentMessageBar {
             return Empty::new().finish();
         };
 
-        // Zap(Phase 3c A1):删除 ambient credits banner UI。
+        // ZapNG(Phase 3c A1):删除 ambient credits banner UI。
         // 本地化后 `ambient_only_credits_remaining` 恒为 None，原分支只会走 None。
         let right_element: Option<Box<dyn warpui::Element>> = None;
 
@@ -382,14 +380,7 @@ impl View for AgentMessageBar {
             Some(FigmaMcpStatus::Running) | None => {}
         }
 
-        let message_bar = render_standard_message_bar(message, right_element, app);
-        if self.agent_view_controller.as_ref(app).is_inline() {
-            Container::new(message_bar)
-                .with_background(agent_view_bg_fill(app))
-                .finish()
-        } else {
-            message_bar
-        }
+        render_standard_message_bar(message, right_element, app)
     }
 }
 
@@ -442,7 +433,7 @@ struct BootstrappingMessageProducer;
 impl MessageProvider<AgentMessageArgs<'_>> for BootstrappingMessageProducer {
     fn produce_message(&self, args: AgentMessageArgs<'_>) -> Option<Message> {
         if args.terminal_model.block_list().is_bootstrapped()
-            || args.terminal_model.is_dummy_ambient_agent_session()
+            || args.terminal_model.is_dummy_cloud_mode_session()
             || args.terminal_model.is_shared_ambient_agent_session()
         {
             None
@@ -584,21 +575,19 @@ impl MessageProvider<AgentMessageArgs<'_>> for ZeroStateMessageProducer {
         if show_zero_state_hints
             && !is_ambient_agent
             && !has_conversation_been_updated_since_agent_view_entry
-        {
-            if let Some(conversations_keystroke) =
+            && let Some(conversations_keystroke) =
                 keybinding_name_to_keystroke(commands::CONVERSATIONS.name, app)
-            {
-                items.push(MessageItem::clickable(
-                    vec![
-                        MessageItem::keystroke(conversations_keystroke),
-                        MessageItem::text(crate::t!("agent-message-bar-open-conversation")),
-                    ],
-                    |ctx| {
-                        ctx.dispatch_typed_action(InputAction::ToggleConversationsMenu);
-                    },
-                    mouse_states.toggle_conversation_menu.clone(),
-                ));
-            }
+        {
+            items.push(MessageItem::clickable(
+                vec![
+                    MessageItem::keystroke(conversations_keystroke),
+                    MessageItem::text(crate::t!("agent-message-bar-open-conversation")),
+                ],
+                |ctx| {
+                    ctx.dispatch_typed_action(InputAction::ToggleConversationsMenu);
+                },
+                mouse_states.toggle_conversation_menu.clone(),
+            ));
         }
 
         // Code review only works locally.
@@ -726,8 +715,14 @@ fn should_fork_from_last_known_good_state(
         | RenderableAIError::ContextWindowExceeded(_)
         | RenderableAIError::InvalidApiKey { .. }
         | RenderableAIError::AwsBedrockCredentialsExpiredOrInvalid { .. } => false,
-        RenderableAIError::InternalWarpError => true,
+        // A shell-exit failure can't resume in this (now-dead) pane, but the user
+        // can fork from the last known good state to continue in a fresh one.
+        RenderableAIError::InternalWarpError | RenderableAIError::AgentExitedShell { .. } => true,
         RenderableAIError::Other {
+            will_attempt_resume,
+            ..
+        }
+        | RenderableAIError::TransientNetworkError {
             will_attempt_resume,
             ..
         } => !will_attempt_resume,
@@ -765,20 +760,9 @@ impl MessageProvider<AgentMessageArgs<'_>> for ForkSlashCommandMessageProducer {
             }
         };
 
-        // `/fork` opens in a new pane with Enter and a new tab with Cmd/Ctrl+Enter.
-        // Other fork-like commands open in the current pane with Enter and a new pane
-        // with Cmd/Ctrl+Enter.
-        let (primary_label, secondary_label) = if command_name == commands::FORK.name {
-            (
-                crate::t!("agent-message-bar-new-pane"),
-                crate::t!("agent-message-bar-new-tab"),
-            )
-        } else {
-            (
-                crate::t!("agent-message-bar-current-pane"),
-                crate::t!("agent-message-bar-new-pane"),
-            )
-        };
+        // All fork-style commands open a new pane on Enter and a new tab on Cmd/Ctrl+Enter.
+        let primary_label = crate::t!("agent-message-bar-new-pane");
+        let secondary_label = crate::t!("agent-message-bar-new-tab");
 
         Some(Message::new(vec![
             MessageItem::keystroke(Keystroke {
@@ -824,8 +808,8 @@ impl MessageProvider<AgentMessageArgs<'_>> for AutodetectedBashModeMessageProduc
             input_buffer_model,
             input_model,
             appearance,
-            slash_command_model,
             app,
+            slash_command_model,
             ..
         } = args;
         if input_model.is_ai_input_enabled()
@@ -857,42 +841,25 @@ struct ExitBashModeMessageProducer;
 impl MessageProvider<AgentMessageArgs<'_>> for ExitBashModeMessageProducer {
     fn produce_message(&self, args: AgentMessageArgs<'_>) -> Option<Message> {
         let AgentMessageArgs {
-            input_buffer_model,
             input_model,
             appearance,
+            app,
             ..
         } = args;
         if input_model.is_ai_input_enabled() || !input_model.is_input_type_locked() {
             return None;
         }
+        let set_input_mode_agent_keystroke =
+            keybinding_name_to_keystroke(SET_INPUT_MODE_AGENT_ACTION_NAME, app)?;
 
-        let (text_color, keystroke_color_override, keystroke_bg_color_override) =
-            if input_buffer_model.current_value().is_empty() {
-                (appearance.theme().ansi_fg_blue(), None, None)
-            } else {
-                (
-                    Fill::from(appearance.theme().ansi_fg_blue())
-                        .with_opacity(60)
-                        .into_solid(),
-                    Some(
-                        appearance
-                            .theme()
-                            .sub_text_color(appearance.theme().background())
-                            .into_solid(),
-                    ),
-                    Some(blended_colors::neutral_1(appearance.theme())),
-                )
-            };
+        let text_color = appearance.theme().ansi_fg_blue();
 
         Some(
             Message::new(vec![
                 MessageItem::Keystroke {
-                    keystroke: Keystroke {
-                        key: "backspace".to_owned(),
-                        ..Default::default()
-                    },
-                    color: keystroke_color_override,
-                    background_color: keystroke_bg_color_override,
+                    keystroke: set_input_mode_agent_keystroke,
+                    color: None,
+                    background_color: None,
                 },
                 MessageItem::text(crate::t!("agent-message-bar-exit-shell-mode")),
             ])

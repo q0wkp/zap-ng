@@ -1,14 +1,21 @@
-use crate::pane_group::PaneId;
-use crate::search::command_palette::navigation::render::CommandRenderInfo;
-use crate::search::command_palette::navigation::search_item::SearchItem;
-use crate::search::command_palette::navigation::DataSource;
-use crate::search::data_source::QueryResult;
-use crate::search::SyncDataSource;
-use crate::session_management::{CommandContext, SessionNavigationData, SessionSource};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::ops::Range;
+
 use fuzzy_match::match_indices_case_insensitive;
 use itertools::Itertools;
-use std::ops::Range;
+use warp_search_core::data_source::QueryResult;
+use warp_search_core::mixer::SyncDataSource;
 use warpui::{AppContext, ModelHandle};
+
+use crate::pane_group::PaneId;
+use crate::search::command_palette::navigation::DataSource;
+use crate::search::command_palette::navigation::render::CommandRenderInfo;
+use crate::search::command_palette::navigation::search_item::SearchItem;
+use crate::session_management::{CommandContext, SessionNavigationData, SessionSource};
 
 /// A session that was fuzzy matched against a search term.
 pub struct MatchedSession {
@@ -242,19 +249,21 @@ impl SessionSearcher for FuzzySessionSearcher {
 pub use full_text_searcher::FullTextSessionSearcher;
 #[cfg(not(target_family = "wasm"))]
 mod full_text_searcher {
-    use crate::define_search_schema;
+    use std::collections::HashMap;
+
+    use itertools::Itertools;
+    use warp_search_core::data_source::QueryResult;
+    use warp_search_core::define_search_schema;
+    use warp_search_core::searcher::{DEFAULT_MEMORY_BUDGET, SCORE_CONVERSION_FACTOR};
+    use warpui::{AppContext, ModelHandle};
+
     use crate::pane_group::PaneId;
     use crate::search::command_palette::navigation::search::{
-        searchable_session_string_and_ranges, MatchedSession, SearcherAction,
-        SessionHighlightIndices, SessionMatchResult, SessionSearcher,
+        MatchedSession, SearcherAction, SessionHighlightIndices, SessionMatchResult,
+        SessionSearcher, searchable_session_string_and_ranges,
     };
     use crate::search::command_palette::navigation::search_item::SearchItem;
-    use crate::search::data_source::QueryResult;
-    use crate::search::searcher::{DEFAULT_MEMORY_BUDGET, SCORE_CONVERSION_FACTOR};
     use crate::session_management::{SessionNavigationData, SessionSource};
-    use itertools::Itertools;
-    use std::collections::HashMap;
-    use warpui::{AppContext, ModelHandle};
 
     define_search_schema!(
         schema_name: SESSION_SEARCH_SCHEMA,

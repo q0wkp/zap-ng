@@ -1,3 +1,9 @@
+# SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+# SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+# SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+# SPDX-License-Identifier: AGPL-3.0-only
+# Modified by Tianyu (Sky) Lu in 2026: dropped the Windows-only code; renamed the Warp and Zap names to ZapNG.
+
 disallowed-macros = [
     { path = "std::dbg", reason = "dbg!() is only for use in local testing, not submitted code" },
 ]
@@ -10,6 +16,6 @@ disallowed-types = [
 ]
 
 disallowed-methods = [
-    { path = "async_channel::Sender::send_blocking", reason = "send_blocking() does not exist for wasm.  Use warpui::r#async::block_on() with send() instead.", allow-invalid = true },
+    { path = "async_channel::Sender::send_blocking", reason = "send_blocking() does not exist for wasm.  Use zap_ng_ui::r#async::block_on() with send() instead.", allow-invalid = true },
     { path = "line_ending::LineEnding::from_current_platform", reason = "line_ending::LineEnding::from_current_platform does not account for Unix-like subsystems for Windows. In most cases, use warp_core::platform::SessionPlatform::default_line_ending() instead." },
 ]

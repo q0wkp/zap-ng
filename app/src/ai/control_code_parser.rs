@@ -1,8 +1,13 @@
-use regex::Regex;
-use std::ops::Range;
-use warpui::keymap::Keystroke;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::terminal::model::escape_sequences::C0;
+use std::ops::Range;
+
+use regex::Regex;
+use warp_terminal::model::escape_sequences::C0;
+use warpui::keymap::Keystroke;
 
 lazy_static::lazy_static! {
     /// Matches control code values specified in hex format delimited by angle brackets, e.g. <0x1B>.

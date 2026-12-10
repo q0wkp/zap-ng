@@ -1,96 +1,87 @@
-use std::{
-    collections::HashSet,
-    ops::Range,
-    path::PathBuf,
-    sync::atomic::{AtomicBool, Ordering},
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: kept the file path tooltip's hover state across renders and removed the Windows-only copy and paste bindings; renamed the Warp and Zap names to ZapNG.
 
-use markdown_parser::{parse_html, parse_markdown, FormattedText};
+use std::collections::HashSet;
+use std::ops::Range;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use cloud_objects::ids::SyncId;
+use markdown_parser::{FormattedText, parse_html, parse_markdown};
 use pathfinder_geometry::vector::vec2f;
 use string_offset::CharOffset;
-use warp_editor::{
-    content::{
-        anchor::Anchor,
-        text::{BufferTextStyle, CodeBlockType, TextStyles},
-        version::BufferVersion,
-    },
-    editor::{EmbeddedItemModel, NavigationKey, RunnableCommandModel, TextDecoration},
-    model::{CoreEditorModel, RichTextEditorModel},
-    render::{
-        element::{
-            DisplayOptions, DisplayStateHandle, RichTextAction, RichTextElement,
-            VerticalExpansionBehavior,
-        },
-        model::{BlockItem, HitTestBlockType, Location, RenderState},
-    },
-    selection::{TextDirection, TextUnit},
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::ICON_DIMENSIONS;
+use warp_editor::content::anchor::Anchor;
+use warp_editor::content::text::{BufferTextStyle, CodeBlockType, TextStyles};
+use warp_editor::content::version::BufferVersion;
+use warp_editor::editor::{EmbeddedItemModel, NavigationKey, RunnableCommandModel, TextDecoration};
+use warp_editor::model::{CoreEditorModel, RichTextEditorModel};
+use warp_editor::render::element::{
+    DisplayOptions, DisplayStateHandle, RichTextAction, RichTextElement, VerticalExpansionBehavior,
 };
-
-use warp_util::{path::LineAndColumnArg, user_input::UserInput};
-use warpui::{
-    accessibility::{AccessibilityContent, ActionAccessibilityContent, WarpA11yRole},
-    assets::asset_cache::{AssetCache, AssetHandle, AssetState},
-    clipboard::ClipboardContent,
-    elements::{
-        AnchorPair, Axis, Border, ChildAnchor, Clipped, ConstrainedBox, Container, CornerRadius,
-        Dismiss, Fill, Flex, Icon, MouseStateHandle, OffsetPositioning, OffsetType, ParentAnchor,
-        ParentElement, PositionedElementOffsetBounds, PositioningAxis, Radius, ScrollStateHandle,
-        Scrollable, ScrollableElement, ScrollbarWidth, Stack, XAxisAnchor, YAxisAnchor,
-    },
-    event::ModifiersState,
-    fonts::{FallbackFontEvent, FallbackFontModel},
-    image_cache::ImageType,
-    keymap::{EditableBinding, FixedBinding},
-    platform::{Cursor, OperatingSystem},
-    presenter::ChildView,
-    r#async::SpawnedFutureHandle,
-    ui_components::{
-        button::ButtonVariant,
-        components::{Coords, UiComponent, UiComponentStyles},
-    },
-    units::Pixels,
-    windowing, AppContext, BlurContext, CursorInfo, Element, Entity, FocusContext, ModelHandle,
-    SingletonEntity, TypedActionView, View, ViewContext, ViewHandle, WeakViewHandle,
+use warp_editor::render::model::{BlockItem, HitTestBlockType, Location, RenderState};
+use warp_editor::selection::{TextDirection, TextUnit};
+use warp_features::FeatureFlag;
+use warp_util::path::LineAndColumnArg;
+use warp_util::user_input::UserInput;
+use warpui::accessibility::{AccessibilityContent, ActionAccessibilityContent, WarpA11yRole};
+use warpui::actions::StandardAction;
+use warpui::assets::asset_cache::{AssetCache, AssetHandle, AssetState};
+use warpui::r#async::SpawnedFutureHandle;
+use warpui::clipboard::ClipboardContent;
+use warpui::elements::{
+    AnchorPair, Axis, Border, ChildAnchor, Clipped, ConstrainedBox, Container, CornerRadius,
+    Dismiss, Fill, Flex, Hoverable, Icon, MouseStateHandle, OffsetPositioning, OffsetType,
+    ParentAnchor, ParentElement, PositionedElementOffsetBounds, PositioningAxis, Radius,
+    ScrollStateHandle, Scrollable, ScrollableElement, ScrollbarWidth, Stack, XAxisAnchor,
+    YAxisAnchor,
 };
-use warpui::{actions::StandardAction, elements::Hoverable};
-use warpui::{keymap::PerPlatformKeystroke, windowing::WindowManager};
-
-use crate::{
-    appearance::Appearance,
-    cmd_or_ctrl_shift,
-    editor::InteractionState,
-    features::FeatureFlag,
-    notebooks::{
-        editor::{find_bar::FindBarAction, model::word_unit},
-        link::{LinkTarget, NotebookLinks, ResolveError},
-        telemetry::{ActionEntrypoint, BlockInfo, EmbeddedObjectInfo, SelectionMode},
-    },
-    server::ids::SyncId,
-    settings::{AppEditorSettings, FontSettings, SelectionSettings},
-    terminal::{grid_renderer::URL_COLOR, links::directly_open_link_keybinding_string},
-    ui_components::icons::ICON_DIMENSIONS,
-    util::{
-        bindings::CustomAction,
-        tooltips::{render_tooltip, should_show_open_in_warp_link, TooltipLink, TooltipRedaction},
-    },
-    view_components::DismissibleToast,
-};
-
-#[cfg(feature = "local_fs")]
-use crate::util::link_detection::{detect_file_paths, get_word_range_at_offset, DetectedLinkType};
-
+use warpui::event::ModifiersState;
+use warpui::fonts::{FallbackFontEvent, FallbackFontModel};
+use warpui::image_cache::ImageType;
+use warpui::keymap::{EditableBinding, FixedBinding, PerPlatformKeystroke};
+use warpui::platform::{Cursor, OperatingSystem};
+use warpui::presenter::ChildView;
 #[cfg(feature = "local_fs")]
 use warpui::text::word_boundaries::WordBoundariesPolicy;
-
-use super::{
-    block_insertion_menu::{BlockInsertionMenuState, BlockInsertionSource},
-    find_bar::{FindBar, FindBarEvent, FindBarState},
-    keys::NotebookKeybindings,
-    link_editor::{LinkEditor, LinkEditorEvent},
-    model::{NotebooksEditorModel, RichTextEditorModelEvent},
-    omnibar::{Omnibar, OmnibarEvent},
-    rich_text_styles, BlockType, NotebookWorkflow,
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::units::Pixels;
+use warpui::windowing::WindowManager;
+use warpui::{
+    AppContext, BlurContext, CursorInfo, Element, Entity, FocusContext, ModelHandle,
+    SingletonEntity, TypedActionView, View, ViewContext, ViewHandle, WeakViewHandle, windowing,
 };
+
+use super::block_insertion_menu::{BlockInsertionMenuState, BlockInsertionSource};
+use super::find_bar::{FindBar, FindBarEvent, FindBarState};
+use super::keys::NotebookKeybindings;
+use super::link_editor::{LinkEditor, LinkEditorEvent};
+use super::model::{NotebooksEditorModel, RichTextEditorModelEvent};
+use super::omnibar::{Omnibar, OmnibarEvent};
+use super::{BlockType, NotebookWorkflow, rich_text_styles};
+use crate::cmd_or_ctrl_shift;
+use crate::editor::InteractionState;
+use crate::notebooks::editor::find_bar::FindBarAction;
+use crate::notebooks::editor::model::word_unit;
+use crate::notebooks::file::MarkdownDisplayMode;
+use crate::notebooks::link::{LinkTarget, NotebookLinks, ResolveError};
+use crate::notebooks::telemetry::{ActionEntrypoint, BlockInfo, EmbeddedObjectInfo, SelectionMode};
+use crate::settings::{AppEditorSettings, FontSettings, SelectionSettings};
+use crate::terminal::grid_renderer::URL_COLOR;
+use crate::terminal::links::directly_open_link_keybinding_string;
+use crate::util::bindings::CustomAction;
+#[cfg(feature = "local_fs")]
+use crate::util::link_detection::{DetectedLinkType, detect_file_paths, get_word_range_at_offset};
+use crate::util::tooltips::{
+    TooltipLink, TooltipRedaction, render_tooltip, should_show_open_in_warp_link,
+};
+use crate::view_components::DismissibleToast;
+use crate::workspace::WorkspaceAction;
 
 #[cfg(test)]
 #[path = "view_tests.rs"]
@@ -876,11 +867,19 @@ pub enum EditorViewAction {
     OpenEmbeddedObjectSearch,
     RemoveEmbeddingAt(CharOffset),
     MiddleClickPaste,
-    /// Open a file. If open_in_warp is true, open in Zap's code editor; otherwise use external editor.
+    /// Open a file. If open_in_warp is true, open in Warp's code editor; otherwise use external editor.
     OpenFile {
         path: PathBuf,
         line_and_column_num: Option<LineAndColumnArg>,
         force_open_in_warp: bool,
+    },
+    /// Signal from a Mermaid toggle view that the user changed the display mode for a block.
+    MermaidDisplayModeSelected {
+        start_anchor: Anchor,
+        mode: MarkdownDisplayMode,
+    },
+    OpenMermaidDiagramLightbox {
+        block_start: CharOffset,
     },
 }
 
@@ -907,6 +906,34 @@ impl EditorViewAction {
                 | EditorViewAction::SelectionEnd
         )
     }
+}
+
+#[derive(Default)]
+struct LayoutAffectingAssetLoads {
+    loading: HashSet<AssetHandle>,
+    loaded_needs_relayout: bool,
+}
+
+enum LayoutAffectingAssetLoad {
+    Loading(AssetHandle),
+    LoadedNeedsRelayout,
+}
+
+fn mermaid_diagram_needs_loaded_layout(
+    config: &warp_editor::render::model::ImageBlockConfig,
+    image: &ImageType,
+) -> bool {
+    let ImageType::Svg { svg } = image else {
+        return false;
+    };
+    let intrinsic_size = svg.size();
+    let intrinsic_width = intrinsic_size.width();
+    let intrinsic_height = intrinsic_size.height();
+    if intrinsic_width <= 0. || intrinsic_height <= 0. {
+        return false;
+    }
+    let expected_height = config.width.as_f32() * intrinsic_height / intrinsic_width;
+    (config.height.as_f32() - expected_height).abs() > 0.5
 }
 
 pub enum EditorViewEvent {
@@ -1001,6 +1028,10 @@ struct SelectedFilePath {
 struct FilePathMouseStateHandles {
     open_file_handle: MouseStateHandle,
     open_in_warp_handle: MouseStateHandle,
+    /// Hover state of the tooltip as a whole. It has to outlive a render: with a new handle
+    /// on every render, each frame reports the pointer as newly entering the tooltip, which
+    /// re-renders the view again.
+    tooltip_handle: MouseStateHandle,
 }
 
 pub struct RichTextEditorView {
@@ -1108,7 +1139,7 @@ impl RichTextEditorView {
 
         // Ensure that we re-render when the rendering model changes.
         ctx.observe(&model.as_ref(ctx).render_state().clone(), |me, _, ctx| {
-            me.watch_visible_layout_affecting_asset_loads(ctx);
+            me.watch_layout_affecting_asset_loads(ctx);
             ctx.notify();
         });
 
@@ -1296,58 +1327,103 @@ impl RichTextEditorView {
         }
     }
 
-    fn visible_layout_affecting_asset_loads(
-        &self,
-        ctx: &ViewContext<Self>,
-    ) -> HashSet<AssetHandle> {
+    fn layout_affecting_asset_loads(&self, ctx: &ViewContext<Self>) -> LayoutAffectingAssetLoads {
         let render_state = self.model.as_ref(ctx).render_state().clone();
         let render_state = render_state.as_ref(ctx);
-        let viewport = render_state.viewport();
         let asset_cache = AssetCache::as_ref(ctx);
+        let mut loads = LayoutAffectingAssetLoads::default();
 
         render_state
             .content()
-            .viewport_items(viewport.height(), viewport.width(), viewport.scroll_top())
-            .filter_map(|(_, block)| Self::layout_affecting_asset_load(block, asset_cache))
-            .collect()
+            .block_items()
+            .filter_map(|block| Self::layout_affecting_asset_load(block, asset_cache))
+            .for_each(|load| match load {
+                LayoutAffectingAssetLoad::Loading(handle) => {
+                    loads.loading.insert(handle);
+                }
+                LayoutAffectingAssetLoad::LoadedNeedsRelayout => {
+                    loads.loaded_needs_relayout = true;
+                }
+            });
+        loads
     }
 
     fn layout_affecting_asset_load(
         block: &BlockItem,
         asset_cache: &AssetCache,
-    ) -> Option<AssetHandle> {
-        let BlockItem::MermaidDiagram { asset_source, .. } = block else {
-            return None;
-        };
-        match asset_cache.load_asset::<ImageType>(asset_source.clone()) {
-            AssetState::Loading { handle } => Some(handle),
-            AssetState::Loaded { .. } | AssetState::Evicted | AssetState::FailedToLoad(_) => None,
+    ) -> Option<LayoutAffectingAssetLoad> {
+        match block {
+            BlockItem::MermaidDiagram {
+                asset_source,
+                config,
+                ..
+            } => match asset_cache.load_asset::<ImageType>(asset_source.clone()) {
+                AssetState::Loading { handle } => Some(LayoutAffectingAssetLoad::Loading(handle)),
+                AssetState::Loaded { data } => {
+                    mermaid_diagram_needs_loaded_layout(config, data.as_ref())
+                        .then_some(LayoutAffectingAssetLoad::LoadedNeedsRelayout)
+                }
+                AssetState::Evicted | AssetState::FailedToLoad(_) => None,
+            },
+            // Mermaid-labeled code blocks that are currently rendered as code (because the
+            // Mermaid source has not yet been verified as parseable) also need to be watched
+            // so we can re-run layout when the asset load resolves.
+            BlockItem::RunnableCodeBlock {
+                pending_mermaid_asset: Some(asset_source),
+                ..
+            } => match asset_cache.load_asset::<ImageType>(asset_source.clone()) {
+                AssetState::Loading { handle } => Some(LayoutAffectingAssetLoad::Loading(handle)),
+                AssetState::Loaded { .. } | AssetState::Evicted | AssetState::FailedToLoad(_) => {
+                    None
+                }
+            },
+            _ => None,
         }
     }
 
-    fn watch_visible_layout_affecting_asset_loads(&mut self, ctx: &mut ViewContext<Self>) {
-        for handle in self.visible_layout_affecting_asset_loads(ctx) {
+    fn watch_layout_affecting_asset_loads(&mut self, ctx: &mut ViewContext<Self>) {
+        let loads = self.layout_affecting_asset_loads(ctx);
+        if loads.loaded_needs_relayout {
+            self.model.update(ctx, |model, ctx| {
+                model.rebuild_layout(ctx);
+            });
+        }
+
+        for handle in loads.loading {
             if self
                 .pending_layout_affecting_asset_loads
                 .insert(handle.clone())
             {
                 let asset_cache = AssetCache::as_ref(ctx);
-                if let Some(future) = handle.when_loaded(asset_cache) {
-                    ctx.spawn(future, move |me, (), ctx| {
-                        me.pending_layout_affecting_asset_loads.remove(&handle);
-                        me.model.update(ctx, |model, ctx| {
-                            if matches!(model.interaction_state(ctx), InteractionState::Selectable)
-                            {
-                                model.rebuild_layout(ctx);
-                            }
+                match handle.when_loaded(asset_cache) {
+                    Some(future) => {
+                        ctx.spawn(future, move |me, (), ctx| {
+                            me.pending_layout_affecting_asset_loads.remove(&handle);
+                            me.model.update(ctx, |model, ctx| {
+                                if Self::should_rebuild_layout_after_layout_affecting_asset_load(
+                                    model.interaction_state(ctx),
+                                ) {
+                                    model.rebuild_layout(ctx);
+                                }
+                            });
+                            ctx.notify();
                         });
-                        ctx.notify();
-                    });
-                } else {
-                    self.pending_layout_affecting_asset_loads.remove(&handle);
+                    }
+                    _ => {
+                        self.pending_layout_affecting_asset_loads.remove(&handle);
+                    }
                 }
             }
         }
+    }
+
+    fn should_rebuild_layout_after_layout_affecting_asset_load(state: InteractionState) -> bool {
+        matches!(
+            state,
+            InteractionState::Selectable
+                | InteractionState::Editable
+                | InteractionState::EditableWithInvalidSelection
+        )
     }
 
     /// Handles changes to the lifecycle state.
@@ -1585,6 +1661,12 @@ impl RichTextEditorView {
         });
     }
 
+    pub fn reset_with_ipynb(&mut self, ipynb: &str, ctx: &mut ViewContext<Self>) {
+        self.model.update(ctx, |model, ctx| {
+            model.reset_with_ipynb(ipynb, ctx);
+        });
+    }
+
     /// Open the link editor modal. If `require_existing` is `true`, there *must* be an existing
     /// link to edit at the cursor (for example, we're opening a link from the tooltip). Otherwise,
     /// the link editor is always opened (for example, to insert a new link).
@@ -1813,6 +1895,26 @@ impl RichTextEditorView {
         self.model
             .update(ctx, |model, ctx| model.select_command_at(block_start, ctx))
     }
+    fn open_mermaid_lightbox(&self, block_start: CharOffset, ctx: &mut ViewContext<Self>) {
+        let asset_source = {
+            let render_state = self.model.as_ref(ctx).render_state().clone();
+            let content = render_state.as_ref(ctx).content();
+            let block = content.block_at_offset(block_start);
+            block.and_then(|b| match b.item {
+                BlockItem::MermaidDiagram { asset_source, .. } => Some(asset_source.clone()),
+                _ => None,
+            })
+        };
+        if let Some(asset_source) = asset_source {
+            ctx.dispatch_typed_action(&WorkspaceAction::OpenLightbox {
+                images: vec![ui_components::lightbox::LightboxImage {
+                    source: ui_components::lightbox::LightboxImageSource::Resolved { asset_source },
+                    description: None,
+                }],
+                initial_index: 0,
+            });
+        }
+    }
 
     fn maybe_open_file_or_url(
         &mut self,
@@ -1840,22 +1942,23 @@ impl RichTextEditorView {
         cmd: bool,
         ctx: &mut ViewContext<Self>,
     ) -> bool {
-        if let Some(hovered_file_path) = &self.hovered_file_path {
-            if hovered_file_path.range.start <= offset && offset <= hovered_file_path.range.end {
-                // In read-only comment chips (Selectable), open the file directly
-                // on click instead of showing a tooltip.
-                if cmd || matches!(self.interaction_state(ctx), InteractionState::Selectable) {
-                    ctx.emit(EditorViewEvent::OpenFile {
-                        path: hovered_file_path.path.clone(),
-                        line_and_column_num: hovered_file_path.line_and_column_num,
-                        force_open_in_warp: false,
-                    });
-                } else {
-                    self.open_file_path = Some(hovered_file_path.clone());
-                    ctx.notify();
-                }
-                return true;
+        if let Some(hovered_file_path) = &self.hovered_file_path
+            && hovered_file_path.range.start <= offset
+            && offset <= hovered_file_path.range.end
+        {
+            // In read-only comment chips (Selectable), open the file directly
+            // on click instead of showing a tooltip.
+            if cmd || matches!(self.interaction_state(ctx), InteractionState::Selectable) {
+                ctx.emit(EditorViewEvent::OpenFile {
+                    path: hovered_file_path.path.clone(),
+                    line_and_column_num: hovered_file_path.line_and_column_num,
+                    force_open_in_warp: false,
+                });
+            } else {
+                self.open_file_path = Some(hovered_file_path.clone());
+                ctx.notify();
             }
+            return true;
         }
         false
     }
@@ -1878,6 +1981,18 @@ impl RichTextEditorView {
         };
 
         if let Some(url) = url {
+            if url.starts_with('#')
+                && (cmd || matches!(self.interaction_state(ctx), InteractionState::Selectable))
+            {
+                let scrolled = self
+                    .model
+                    .update(ctx, |model, ctx| model.scroll_to_matching_header(&url, ctx));
+                if scrolled {
+                    self.open_link = None;
+                    ctx.notify();
+                    return;
+                }
+            }
             // In read-only comment chips (Selectable), open the link directly on
             // click instead of showing a tooltip.
             if cmd || matches!(self.interaction_state(ctx), InteractionState::Selectable) {
@@ -1939,10 +2054,10 @@ impl RichTextEditorView {
 
     /// Cuts the current selection.
     pub fn cut(&mut self, entrypoint: ActionEntrypoint, ctx: &mut ViewContext<Self>) {
-        if self.is_editable(ctx) {
-            if let Some(block) = self.model.update(ctx, |model, ctx| model.cut(ctx)) {
-                ctx.emit(EditorViewEvent::CopiedBlock { block, entrypoint });
-            }
+        if self.is_editable(ctx)
+            && let Some(block) = self.model.update(ctx, |model, ctx| model.cut(ctx))
+        {
+            ctx.emit(EditorViewEvent::CopiedBlock { block, entrypoint });
         }
     }
 
@@ -2076,10 +2191,11 @@ impl RichTextEditorView {
         };
 
         // Early return if char_offset is already on the hovered file path
-        if let Some(hovered) = &self.hovered_file_path {
-            if hovered.range.start <= char_offset && char_offset <= hovered.range.end {
-                return;
-            }
+        if let Some(hovered) = &self.hovered_file_path
+            && hovered.range.start <= char_offset
+            && char_offset <= hovered.range.end
+        {
+            return;
         }
 
         self.hovered_file_path = None;
@@ -2133,19 +2249,18 @@ impl RichTextEditorView {
                 // Adjust link_range which is relative to context_range to absolute buffer offsets
                 let absolute_range = search_start + CharOffset::from(link_range.start)
                     ..search_start + CharOffset::from(link_range.end);
-                if absolute_range.contains(&char_offset) {
-                    if let DetectedLinkType::FilePath {
+                if absolute_range.contains(&char_offset)
+                    && let DetectedLinkType::FilePath {
                         absolute_path,
                         line_and_column_num,
                     } = link_type
-                    {
-                        self.hovered_file_path = Some(SelectedFilePath {
-                            range: absolute_range,
-                            path: absolute_path,
-                            line_and_column_num,
-                        });
-                        break;
-                    }
+                {
+                    self.hovered_file_path = Some(SelectedFilePath {
+                        range: absolute_range,
+                        path: absolute_path,
+                        line_and_column_num,
+                    });
+                    break;
                 }
             }
         }
@@ -2434,7 +2549,10 @@ impl RichTextEditorView {
                     force_open_in_warp: false,
                 });
             }),
-            detail: Some(format!("[{modifier} Click]")),
+            detail: Some(crate::t!(
+                "notebook-modifier-click",
+                modifier = modifier.to_string()
+            )),
             mouse_state: self.file_path_mouse_states.open_file_handle.clone(),
         }];
 
@@ -2456,9 +2574,12 @@ impl RichTextEditorView {
 
         let tooltip_content = render_tooltip(links, TooltipRedaction::NoRedaction, appearance, ctx);
 
-        let hoverable = Hoverable::new(Default::default(), move |_| tooltip_content)
-            .with_cursor(Cursor::PointingHand)
-            .finish();
+        let hoverable = Hoverable::new(
+            self.file_path_mouse_states.tooltip_handle.clone(),
+            move |_| tooltip_content,
+        )
+        .with_cursor(Cursor::PointingHand)
+        .finish();
 
         Dismiss::new(hoverable)
             .on_dismiss(|ctx, _app| {
@@ -2961,6 +3082,20 @@ impl TypedActionView for RichTextEditorView {
             } => self.model.update(ctx, |model, ctx| {
                 model.update_code_block_type_at_offset(code_block_type, start_anchor.clone(), ctx)
             }),
+            MermaidDisplayModeSelected { start_anchor, mode } => {
+                let offset = self
+                    .model
+                    .as_ref(ctx)
+                    .buffer_selection_model()
+                    .as_ref(ctx)
+                    .resolve_anchor(start_anchor);
+                if let Some(offset) = offset {
+                    let mode = *mode;
+                    self.model.update(ctx, |model, ctx| {
+                        model.set_mermaid_render_mode(offset, mode, ctx);
+                    });
+                }
+            }
             CopyTextToClipboard {
                 text,
                 block,
@@ -2981,6 +3116,9 @@ impl TypedActionView for RichTextEditorView {
                 .model
                 .update(ctx, |model, ctx| model.remove_embedding_at(*offset, ctx)),
             MiddleClickPaste => self.middle_click_paste(ctx),
+            OpenMermaidDiagramLightbox { block_start } => {
+                self.open_mermaid_lightbox(*block_start, ctx);
+            }
             OpenFile {
                 path,
                 line_and_column_num,
@@ -3021,7 +3159,10 @@ impl TypedActionView for RichTextEditorView {
             }
             EditorViewAction::Paste | EditorViewAction::MiddleClickPaste => {
                 ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
-                    format!("Pasting: {}", ctx.clipboard().read().plain_text),
+                    crate::t!(
+                        "notebook-a11y-pasting",
+                        text = ctx.clipboard().read().plain_text
+                    ),
                     WarpA11yRole::UserAction,
                 ))
             }
@@ -3034,27 +3175,33 @@ impl TypedActionView for RichTextEditorView {
             | EditorViewAction::Indent
             | EditorViewAction::Unindent
             | EditorViewAction::Tab => ActionAccessibilityContent::from_debug(),
-            EditorViewAction::ShiftTab => ActionAccessibilityContent::Custom(
-                AccessibilityContent::new_without_help("Shift-tab", WarpA11yRole::UserAction),
-            ),
-            EditorViewAction::EditLink | EditorViewAction::CreateOrEditLink => {
+            EditorViewAction::ShiftTab => {
                 ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
-                    "Edit Link",
+                    crate::t!("notebook-a11y-shift-tab"),
                     WarpA11yRole::UserAction,
                 ))
             }
-            EditorViewAction::CopyLink => ActionAccessibilityContent::Custom(
-                AccessibilityContent::new_without_help("Copy Link", WarpA11yRole::UserAction),
-            ),
+            EditorViewAction::EditLink | EditorViewAction::CreateOrEditLink => {
+                ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
+                    crate::t!("notebook-a11y-edit-link"),
+                    WarpA11yRole::UserAction,
+                ))
+            }
+            EditorViewAction::CopyLink => {
+                ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
+                    crate::t!("notebook-a11y-copy-link"),
+                    WarpA11yRole::UserAction,
+                ))
+            }
             EditorViewAction::OpenTooltipLink(link) => {
                 ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
-                    format!("Open link: {}", **link),
+                    crate::t!("notebook-a11y-open-link", link = (**link).to_string()),
                     WarpA11yRole::UserAction,
                 ))
             }
             EditorViewAction::SecondaryLinkAction(link) => {
                 let content = link.secondary_action().map_or_else(
-                    || format!("Secondary click on {}", **link),
+                    || crate::t!("notebook-a11y-secondary-click", link = (**link).to_string()),
                     |action| action.accessibility_content.into_owned(),
                 );
                 ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
@@ -3064,66 +3211,84 @@ impl TypedActionView for RichTextEditorView {
             }
             EditorViewAction::DeleteLineLeft => {
                 ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
-                    "Delete line left",
+                    crate::t!("notebook-a11y-delete-line-left"),
                     WarpA11yRole::UserAction,
                 ))
             }
             EditorViewAction::DeleteLineRight => {
                 ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
-                    "Delete line right",
+                    crate::t!("notebook-a11y-delete-line-right"),
                     WarpA11yRole::UserAction,
                 ))
             }
             EditorViewAction::DeleteWordLeft => {
                 ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
-                    "Delete word left",
+                    crate::t!("keybinding-desc-editor-delete-word-left"),
                     WarpA11yRole::UserAction,
                 ))
             }
             EditorViewAction::DeleteWordRight => {
                 ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
-                    "Delete word right",
+                    crate::t!("notebook-a11y-delete-word-right"),
                     WarpA11yRole::UserAction,
                 ))
             }
 
-            EditorViewAction::CutLineLeft => ActionAccessibilityContent::Custom(
-                AccessibilityContent::new_without_help("Cut line left", WarpA11yRole::UserAction),
-            ),
-            EditorViewAction::CutLineRight => ActionAccessibilityContent::Custom(
-                AccessibilityContent::new_without_help("Cut line right", WarpA11yRole::UserAction),
-            ),
-            EditorViewAction::CutWordLeft => ActionAccessibilityContent::Custom(
-                AccessibilityContent::new_without_help("Cut word left", WarpA11yRole::UserAction),
-            ),
-            EditorViewAction::CutWordRight => ActionAccessibilityContent::Custom(
-                AccessibilityContent::new_without_help("Cut word right", WarpA11yRole::UserAction),
-            ),
+            EditorViewAction::CutLineLeft => {
+                ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
+                    crate::t!("notebook-a11y-cut-line-left"),
+                    WarpA11yRole::UserAction,
+                ))
+            }
+            EditorViewAction::CutLineRight => {
+                ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
+                    crate::t!("notebook-a11y-cut-line-right"),
+                    WarpA11yRole::UserAction,
+                ))
+            }
+            EditorViewAction::CutWordLeft => {
+                ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
+                    crate::t!("notebook-a11y-cut-word-left"),
+                    WarpA11yRole::UserAction,
+                ))
+            }
+            EditorViewAction::CutWordRight => {
+                ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
+                    crate::t!("notebook-a11y-cut-word-right"),
+                    WarpA11yRole::UserAction,
+                ))
+            }
 
             EditorViewAction::ShowCharacterPalette => {
                 ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
-                    "Show character palette",
+                    crate::t!("notebook-a11y-show-character-palette"),
                     WarpA11yRole::UserAction,
                 ))
             }
-            EditorViewAction::ShowFindBar => ActionAccessibilityContent::Custom(
-                AccessibilityContent::new_without_help("Show find bar", WarpA11yRole::UserAction),
-            ),
+            EditorViewAction::ShowFindBar => {
+                ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
+                    crate::t!("notebook-a11y-show-find-bar"),
+                    WarpA11yRole::UserAction,
+                ))
+            }
             EditorViewAction::OpenBlockInsertionMenu => {
                 ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
-                    "Open block-insertion menu",
+                    crate::t!("notebook-a11y-open-block-insertion-menu"),
                     WarpA11yRole::UserAction,
                 ))
             }
             EditorViewAction::OpenEmbeddedObjectSearch => {
                 ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
-                    "Open embedded object search menu",
+                    crate::t!("notebook-a11y-open-embedded-object-search"),
                     WarpA11yRole::UserAction,
                 ))
             }
             EditorViewAction::InsertBlock(block_type) => {
                 ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
-                    format!("Insert {} block", BlockType::from(block_type).label()),
+                    crate::t!(
+                        "notebook-a11y-insert-block",
+                        block = BlockType::from(block_type).label()
+                    ),
                     WarpA11yRole::UserAction,
                 ))
             }
@@ -3149,24 +3314,30 @@ impl TypedActionView for RichTextEditorView {
                 .style_toggle_a11y(BufferTextStyle::StrikeThrough),
             EditorViewAction::ExitCommandSelection => {
                 ActionAccessibilityContent::Custom(AccessibilityContent::new(
-                    "De-select command",
-                    "Switch from selecting commands to selecting text",
+                    crate::t!("notebook-a11y-deselect-command"),
+                    crate::t!("notebook-a11y-deselect-command-help"),
                     WarpA11yRole::UserAction,
                 ))
             }
             EditorViewAction::CodeBlockTypeSelectedAtOffset {
                 code_block_type, ..
             } => ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
-                format!("Change code block language to {code_block_type}"),
+                crate::t!(
+                    "notebook-a11y-change-code-block-language",
+                    language = code_block_type.to_string()
+                ),
                 WarpA11yRole::UserAction,
             )),
-            EditorViewAction::CopyTextToClipboard { .. } => ActionAccessibilityContent::Custom(
-                AccessibilityContent::new_without_help("Copy code block", WarpA11yRole::UserAction),
-            ),
+            EditorViewAction::CopyTextToClipboard { .. } => {
+                ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
+                    crate::t!("notebook-a11y-copy-code-block"),
+                    WarpA11yRole::UserAction,
+                ))
+            }
             EditorViewAction::ToggleTaskList(_) => {
                 // TODO(ben): Is it useful to include the text and/or on/off state here?
                 ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
-                    "Toggle task list",
+                    crate::t!("notebook-a11y-toggle-task-list"),
                     WarpA11yRole::UserAction,
                 ))
             }
@@ -3218,6 +3389,8 @@ impl TypedActionView for RichTextEditorView {
             | EditorViewAction::RunWorkflow(_)
             | EditorViewAction::RemoveEmbeddingAt(_)
             | EditorViewAction::OpenFile { .. }
+            | EditorViewAction::MermaidDisplayModeSelected { .. }
+            | EditorViewAction::OpenMermaidDiagramLightbox { .. }
             | EditorViewAction::VimUserTyped(_) => ActionAccessibilityContent::Empty,
         }
     }
@@ -3327,7 +3500,7 @@ impl RichTextAction<RichTextEditorView> for EditorViewAction {
         );
         let multiselect = modifiers.alt && FeatureFlag::RichTextMultiselect.is_enabled();
 
-        // The first mouse down to bring focus to a Zap window will not have a corresponding mouse up.
+        // The first mouse down to bring focus to a Warp window will not have a corresponding mouse up.
         // We ignore it, and they can click again.
         if is_first_mouse {
             return None;
@@ -3354,10 +3527,7 @@ impl RichTextAction<RichTextEditorView> for EditorViewAction {
             Location::Block {
                 start_offset,
                 end_offset,
-                block_type:
-                    HitTestBlockType::Code
-                    | HitTestBlockType::MermaidDiagram
-                    | HitTestBlockType::Embedding,
+                block_type: HitTestBlockType::MermaidDiagram,
                 ..
             } => match click_count {
                 1 if modifiers.shift => view
@@ -3373,6 +3543,17 @@ impl RichTextAction<RichTextEditorView> for EditorViewAction {
                     .or(Some(EditorViewAction::SelectBlock {
                         block_start: start_offset,
                     })),
+                1 => Some(EditorViewAction::OpenMermaidDiagramLightbox {
+                    block_start: start_offset,
+                }),
+                2 => Some(EditorViewAction::ExitCommandSelection),
+                _ => None,
+            },
+            Location::Block {
+                start_offset,
+                block_type: HitTestBlockType::Code | HitTestBlockType::Embedding,
+                ..
+            } => match click_count {
                 1 => Some(EditorViewAction::SelectBlock {
                     block_start: start_offset,
                 }),
@@ -3429,14 +3610,13 @@ impl RichTextAction<RichTextEditorView> for EditorViewAction {
             clamped,
             ..
         } = location.clone()
+            && !clamped
         {
-            if !clamped {
-                actions_to_dispatch.push(EditorViewAction::MaybeOpenFileOrUrl {
-                    offset: char_offset + 1,
-                    link_in_text: link.map(UserInput::new),
-                    cmd,
-                });
-            }
+            actions_to_dispatch.push(EditorViewAction::MaybeOpenFileOrUrl {
+                offset: char_offset + 1,
+                link_in_text: link.map(UserInput::new),
+                cmd,
+            });
         }
 
         match view.as_ref(ctx).ongoing_mouse_state {
@@ -3463,11 +3643,7 @@ impl RichTextAction<RichTextEditorView> for EditorViewAction {
                 ..
             } = loc
             {
-                if !clamped {
-                    Some(*char_offset)
-                } else {
-                    None
-                }
+                if !clamped { Some(*char_offset) } else { None }
             } else {
                 None
             }

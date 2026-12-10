@@ -1,12 +1,18 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! UI state for the ambient agent progress/loading screen.
 
+use warpui::ModelHandle;
 use warpui::elements::shimmering_text::ShimmeringTextStateHandle;
 use warpui::elements::{MouseStateHandle, SelectionHandle};
-use warpui::ModelHandle;
 
 use crate::ai::agent_tips::AITipModel;
-use crate::terminal::view::ambient_agent::model::AmbientAgentViewModel;
 use crate::terminal::view::ambient_agent::AmbientAgentTip;
+use crate::terminal::view::ambient_agent::model::AmbientAgentViewModel;
 
 /// UI state for rendering the ambient agent progress screen (loading or error).
 /// This keeps all ambient-agent UI handles together and separates them from the main TerminalView.

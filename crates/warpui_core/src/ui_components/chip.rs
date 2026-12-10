@@ -1,16 +1,16 @@
-use crate::{
-    elements::{
-        ConstrainedBox, Container, CrossAxisAlignment, Flex, Icon, MainAxisAlignment, MainAxisSize,
-        ParentElement,
-    },
-    scene::Border,
-    Element,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::{
-    components::{UiComponent, UiComponentStyles},
-    text::Span,
+use super::components::{UiComponent, UiComponentStyles};
+use super::text::Span;
+use crate::Element;
+use crate::elements::{
+    ConstrainedBox, Container, CrossAxisAlignment, Flex, Icon, MainAxisAlignment, MainAxisSize,
+    ParentElement,
 };
+use crate::scene::Border;
 
 pub struct Chip {
     label: String,

@@ -1,6 +1,12 @@
-use crate::search::command_palette::mixer::ItemSummary;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use bounded_vec_deque::BoundedVecDeque;
 use warpui::{Entity, SingletonEntity};
+
+use crate::search::command_palette::mixer::ItemSummary;
 
 /// Maximum number of elements to store. Per the [`BoundedVecDeque`] docs, it is recommended that
 /// this is one less than the power of two to avoid unnecessary allocations.

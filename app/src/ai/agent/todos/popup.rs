@@ -1,28 +1,30 @@
-use crate::ai::blocklist::{BlocklistAIContextEvent, BlocklistAIContextModel};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use pathfinder_color::ColorU;
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::Fill;
+use warp_core::ui::theme::color::internal_colors;
 use warpui::elements::{
-    ClippedScrollStateHandle, ClippedScrollable, Dismiss, Empty, Expanded, ParentElement,
-    SavePosition, ScrollTarget, ScrollToPositionMode, ScrollbarWidth, Shrinkable,
+    Border, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox, Container, CornerRadius,
+    CrossAxisAlignment, Dismiss, DropShadow, Empty, Expanded, Flex, MainAxisSize, ParentElement,
+    Radius, SavePosition, ScrollTarget, ScrollToPositionMode, ScrollbarWidth, Shrinkable, Text,
 };
-use warpui::fonts::FamilyId;
-use warpui::ModelHandle;
-use warpui::SingletonEntity;
+use warpui::fonts::{FamilyId, Properties, Weight};
+use warpui::keymap::FixedBinding;
 use warpui::{
-    elements::{
-        Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, DropShadow, Flex,
-        MainAxisSize, Radius, Text,
-    },
-    fonts::{Properties, Weight},
-    keymap::FixedBinding,
-    AppContext, Element, Entity, EntityId, TypedActionView, View, ViewContext,
+    AppContext, Element, Entity, EntityId, ModelHandle, SingletonEntity, TypedActionView, View,
+    ViewContext,
 };
 
 use crate::ai::agent::icons::{in_progress_icon, pending_icon, succeeded_icon};
 use crate::ai::agent::todos::AIAgentTodoList;
-use crate::ai::blocklist::{BlocklistAIHistoryEvent, BlocklistAIHistoryModel};
-use crate::ui_components::blended_colors;
+use crate::ai::blocklist::{
+    BlocklistAIContextEvent, BlocklistAIContextModel, BlocklistAIHistoryEvent,
+    BlocklistAIHistoryModel,
+};
 
 pub struct AgentTodosPopupView {
     terminal_view_id: EntityId,
@@ -86,10 +88,13 @@ impl AgentTodosPopupView {
         event: &BlocklistAIHistoryEvent,
         ctx: &mut ViewContext<Self>,
     ) {
-        if let BlocklistAIHistoryEvent::UpdatedTodoList { terminal_view_id } = event {
-            if *terminal_view_id == self.terminal_view_id {
-                ctx.notify();
-            }
+        if let BlocklistAIHistoryEvent::UpdatedTodoList {
+            terminal_surface_id,
+            ..
+        } = event
+            && *terminal_surface_id == self.terminal_view_id
+        {
+            ctx.notify();
         }
     }
 
@@ -108,8 +113,8 @@ impl AgentTodosPopupView {
     fn styles(&self, appearance: &Appearance) -> Styles {
         let theme = appearance.theme();
         let background = theme.surface_1();
-        let main_text_color = blended_colors::text_main(theme, background);
-        let sub_text_color = blended_colors::text_sub(theme, background);
+        let main_text_color = internal_colors::text_main(theme, background);
+        let sub_text_color = internal_colors::text_sub(theme, background);
         let detail_font_size = appearance.ui_font_size();
         let ui_font_family = appearance.ui_font_family();
 
@@ -136,7 +141,7 @@ impl AgentTodosPopupView {
 
         let mut header_row = Flex::row().with_cross_axis_alignment(CrossAxisAlignment::Center);
         let mut header = Text::new(
-            "Tasks".to_string(),
+            crate::t!("ai-agent-todos-popup-title"),
             appearance.header_font_family(),
             styles.detail_font_size + 2.,
         )

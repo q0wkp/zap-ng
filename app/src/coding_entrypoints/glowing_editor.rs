@@ -1,13 +1,20 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::Vector2F;
-use warp_core::ui::{appearance::Appearance, Icon};
+use warp_core::ui::Icon;
+use warp_core::ui::appearance::Appearance;
+use warpui::elements::{
+    Align, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, DropShadow, Flex,
+    MainAxisAlignment, ParentElement as _, Radius, Shrinkable,
+};
+use warpui::fonts::Weight;
+use warpui::ui_components::components::{BorderStyle, Coords, UiComponent as _, UiComponentStyles};
 use warpui::{
-    elements::{
-        Align, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, DropShadow, Flex,
-        MainAxisAlignment, ParentElement as _, Radius, Shrinkable,
-    },
-    fonts::Weight,
-    ui_components::components::{BorderStyle, Coords, UiComponent as _, UiComponentStyles},
     AppContext, Element, Entity, FocusContext, SingletonEntity as _, TypedActionView, View,
     ViewContext, ViewHandle,
 };

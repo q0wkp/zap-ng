@@ -1,9 +1,14 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: added the confirmation of a tab closed by a click that may have been accidental; renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
 use std::path::Path;
 
-use settings::{
-    macros::define_settings_group, RespectUserSyncSetting, SupportedPlatforms, SyncToCloud,
-};
+use settings::macros::define_settings_group;
+use settings::{RespectUserSyncSetting, SupportedPlatforms, SyncToCloud};
 use warp_core::ui::theme::AnsiColorIdentifier;
 
 #[derive(
@@ -32,6 +37,7 @@ settings::macros::implement_setting_for_enum!(
     TabSettings,
     SupportedPlatforms::ALL,
     SyncToCloud::Never,
+    surface: settings::SettingSurfaces::GUI,
     private: false,
     toml_path: "general.new_tab_placement",
     description: "Where new tabs are placed in the tab bar.",
@@ -63,6 +69,7 @@ settings::macros::implement_setting_for_enum!(
     TabSettings,
     SupportedPlatforms::ALL,
     SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+    surface: settings::SettingSurfaces::GUI,
     private: false,
     toml_path: "appearance.tabs.tab_close_button_position",
     description: "Position of the close button on tabs.",
@@ -87,9 +94,9 @@ settings::macros::implement_setting_for_enum!(
 )]
 pub enum WorkspaceDecorationVisibility {
     /// Always show workspace decorations.
+    #[default]
     AlwaysShow,
     /// Hide workspace decorations if fullscreen.
-    #[default]
     HideFullscreen,
     /// Only show workspace decorations on hover.
     OnHover,
@@ -100,6 +107,7 @@ settings::macros::implement_setting_for_enum!(
     TabSettings,
     SupportedPlatforms::ALL,
     SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+    surface: settings::SettingSurfaces::GUI,
     private: false,
     toml_path: "appearance.tabs.workspace_decoration_visibility",
     description: "When workspace decorations such as the tab bar are visible.",
@@ -192,18 +200,18 @@ settings::macros::implement_setting_for_enum!(
     TabSettings,
     SupportedPlatforms::ALL,
     SyncToCloud::Never,
+    surface: settings::SettingSurfaces::GUI,
     private: false,
     toml_path: "appearance.tabs.directory_tab_colors",
     max_table_depth: 0,
     description: "Mapping of directory paths to their tab color assignments.",
-    feature_flag: warp_core::features::FeatureFlag::DirectoryTabColors,
+    feature_flag: warp_features::FeatureFlag::DirectoryTabColors,
 );
 
 impl DirectoryTabColors {
     /// Returns the configured tab color for a directory using longest-prefix matching.
     /// Returns `None` if no configured directory is a prefix of `dir`.
-    pub fn color_for_directory(&self, dir: &Path) -> Option<DirectoryTabColor> {
-        let canonical_dir = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
+    pub fn color_for_directory(&self, canonical_dir: &Path) -> Option<DirectoryTabColor> {
         self.0
             .iter()
             .filter_map(|(configured_path, color)| {
@@ -222,11 +230,17 @@ impl DirectoryTabColors {
     /// Returns a new value with the given directory's color updated.
     pub fn with_color(&self, path: &Path, color: DirectoryTabColor) -> Self {
         let mut map = self.0.clone();
-
-        let canonical = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-        map.insert(canonical.to_string_lossy().to_string(), color);
+        map.insert(canonical_directory_key(path), color);
         Self(map)
     }
+}
+
+/// Canonicalizes `path` into the string key used in [`DirectoryTabColors`].
+pub fn canonical_directory_key(path: &Path) -> String {
+    dunce::canonicalize(path)
+        .unwrap_or_else(|_| path.to_path_buf())
+        .to_string_lossy()
+        .to_string()
 }
 
 #[derive(
@@ -269,6 +283,10 @@ impl HeaderToolbarChipSelection {
             Self::Custom { right, .. } => right.clone(),
         }
     }
+
+    pub fn contains_item(&self, item: &super::header_toolbar_item::HeaderToolbarItemKind) -> bool {
+        self.left_items().contains(item) || self.right_items().contains(item)
+    }
 }
 
 settings::macros::implement_setting_for_enum!(
@@ -276,6 +294,7 @@ settings::macros::implement_setting_for_enum!(
     TabSettings,
     SupportedPlatforms::ALL,
     SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+    surface: settings::SettingSurfaces::GUI,
     private: false,
     toml_path: "appearance.tabs.header_toolbar_chip_selection",
     description: "Configuration for the header toolbar chips in the vertical tab panel header.",
@@ -307,6 +326,7 @@ settings::macros::implement_setting_for_enum!(
     TabSettings,
     SupportedPlatforms::ALL,
     SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+    surface: settings::SettingSurfaces::GUI,
     private: false,
     toml_path: "appearance.vertical_tabs.view_mode",
     description: "Display mode for the vertical tab bar.",
@@ -338,6 +358,7 @@ settings::macros::implement_setting_for_enum!(
     TabSettings,
     SupportedPlatforms::ALL,
     SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+    surface: settings::SettingSurfaces::GUI,
     private: false,
     toml_path: "appearance.vertical_tabs.display_granularity",
     description: "Granularity of rows displayed in the vertical tabs panel.",
@@ -369,6 +390,7 @@ settings::macros::implement_setting_for_enum!(
     TabSettings,
     SupportedPlatforms::ALL,
     SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+    surface: settings::SettingSurfaces::GUI,
     private: false,
     toml_path: "appearance.vertical_tabs.tab_item_mode",
     description: "Tab item display mode in vertical tabs.",
@@ -401,6 +423,7 @@ settings::macros::implement_setting_for_enum!(
     TabSettings,
     SupportedPlatforms::ALL,
     SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+    surface: settings::SettingSurfaces::GUI,
     private: false,
     toml_path: "appearance.vertical_tabs.primary_info",
     description: "The primary information displayed on vertical tabs.",
@@ -433,6 +456,7 @@ settings::macros::implement_setting_for_enum!(
     TabSettings,
     SupportedPlatforms::ALL,
     SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+    surface: settings::SettingSurfaces::GUI,
     private: false,
     toml_path: "appearance.vertical_tabs.compact_subtitle",
     description: "Subtitle shown on compact vertical tabs.",
@@ -444,6 +468,7 @@ define_settings_group!(TabSettings, settings: [
         default: true,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "appearance.tabs.show_indicators_button",
         description: "Whether to show activity indicators on tabs.",
@@ -453,6 +478,7 @@ define_settings_group!(TabSettings, settings: [
         default: true,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "code.editor.show_code_review_button",
         description: "Whether to show the code review button on tabs.",
@@ -462,6 +488,7 @@ define_settings_group!(TabSettings, settings: [
         default: true,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "code.editor.show_code_review_diff_stats",
         description: "Whether to show lines added/removed counts on the code review button.",
@@ -471,6 +498,7 @@ define_settings_group!(TabSettings, settings: [
         default: false,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "appearance.tabs.preserve_active_tab_color",
         description: "Whether to preserve the active tab's color when switching tabs.",
@@ -480,6 +508,7 @@ define_settings_group!(TabSettings, settings: [
         default: false,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "appearance.vertical_tabs.enabled",
         description: "Whether to display tabs vertically instead of horizontally.",
@@ -489,6 +518,7 @@ define_settings_group!(TabSettings, settings: [
         default: false,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "appearance.vertical_tabs.show_panel_in_restored_windows",
         description: "When restoring a window, open the vertical tabs panel even if it was closed when the session was saved.",
@@ -498,6 +528,7 @@ define_settings_group!(TabSettings, settings: [
         default: true,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "appearance.vertical_tabs.show_title_bar_search_bar",
         description: "Whether to show the search bar in the title bar between tabs and window controls (vertical tabs only).",
@@ -507,6 +538,7 @@ define_settings_group!(TabSettings, settings: [
         default: false,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "appearance.vertical_tabs.use_latest_prompt_as_title",
         description: "Whether vertical tab names for agent conversations use the latest user prompt.",
@@ -521,6 +553,7 @@ define_settings_group!(TabSettings, settings: [
         default: true,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "appearance.vertical_tabs.show_pr_link",
         description: "Whether to show PR links on vertical tabs.",
@@ -530,6 +563,7 @@ define_settings_group!(TabSettings, settings: [
         default: true,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "appearance.vertical_tabs.show_diff_stats",
         description: "Whether to show diff stats on vertical tabs.",
@@ -539,9 +573,32 @@ define_settings_group!(TabSettings, settings: [
         default: true,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "appearance.vertical_tabs.show_details_on_hover",
         description: "Whether to show a details sidecar when hovering over a vertical tab.",
+    },
+    // A click on a tab's close button that came right after the pointer reached it may have
+    // been meant for the tab: ZapNG asks before closing the tab.
+    confirm_quick_tab_close: ConfirmQuickTabClose {
+        type: bool,
+        default: true,
+        supported_platforms: SupportedPlatforms::ALL,
+        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
+        private: false,
+        toml_path: "appearance.tabs.confirm_quick_close",
+        description: "Asks before closing a tab when its close button was clicked right after the pointer reached it, which may have been a click meant for the tab.",
+    },
+    quick_tab_close_threshold_ms: QuickTabCloseThresholdMs {
+        type: u64,
+        default: 250,
+        supported_platforms: SupportedPlatforms::ALL,
+        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
+        private: false,
+        toml_path: "appearance.tabs.quick_close_threshold_ms",
+        description: "How long, in milliseconds, the pointer has to rest on a tab's close button before a click on it closes the tab without asking.",
     },
     header_toolbar_chip_selection: HeaderToolbarChipSelection,
     new_tab_placement: NewTabPlacement,
@@ -549,6 +606,34 @@ define_settings_group!(TabSettings, settings: [
     close_button_position: TabCloseButtonPosition,
     directory_tab_colors: DirectoryTabColors,
 ]);
+
+/// How long the pointer rested on a tab's close button before the click at `now`, from when it
+/// reached the tab (`tab_at`) and the button (`button_at`). The button hears the pointer only
+/// when it moves, or when it is pressed: a pointer that came to rest where the button then
+/// appeared is first seen by the button at the click itself, and is timed from when it reached
+/// the tab.
+pub fn tab_close_dwell(
+    tab_at: Option<instant::Instant>,
+    button_at: Option<instant::Instant>,
+    now: instant::Instant,
+) -> Option<std::time::Duration> {
+    /// Less than a hand needs to move onto the button and press it.
+    const SEEN_AT_THE_CLICK: std::time::Duration = std::time::Duration::from_millis(20);
+    match button_at.map(|at| now.saturating_duration_since(at)) {
+        Some(dwell) if dwell >= SEEN_AT_THE_CLICK => Some(dwell),
+        _ => tab_at.map(|at| now.saturating_duration_since(at)),
+    }
+}
+
+/// Whether a click on a tab's close button may have been meant for the tab: the pointer rested
+/// on the button for less than `threshold` before the click, or never reached it as far as ZapNG
+/// saw.
+pub fn tab_close_click_looks_accidental(
+    hovered_for: Option<std::time::Duration>,
+    threshold: std::time::Duration,
+) -> bool {
+    hovered_for.is_none_or(|hovered_for| hovered_for < threshold)
+}
 
 #[cfg(test)]
 #[path = "tab_settings_tests.rs"]

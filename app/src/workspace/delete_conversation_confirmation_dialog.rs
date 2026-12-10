@@ -1,22 +1,27 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use ai_types::AIConversationId;
 use pathfinder_geometry::vector::vec2f;
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::Fill;
+use warpui::elements::{
+    Align, ChildAnchor, ChildView, Container, OffsetPositioning, ParentAnchor, ParentOffsetBounds,
+    Stack,
+};
+use warpui::keymap::{FixedBinding, Keystroke};
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
 use warpui::{
-    elements::{
-        Align, ChildAnchor, ChildView, Container, OffsetPositioning, ParentAnchor,
-        ParentOffsetBounds, Stack,
-    },
-    keymap::{FixedBinding, Keystroke},
-    ui_components::components::{UiComponent, UiComponentStyles},
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
 
-use crate::{
-    ai::agent::conversation::AIConversationId,
-    appearance::Appearance,
-    ui_components::dialog::{dialog_styles, Dialog},
-    view_components::action_button::{
-        ActionButton, DangerPrimaryTheme, KeystrokeSource, NakedTheme,
-    },
+use crate::report_error;
+use crate::ui_components::dialog::{Dialog, dialog_styles};
+use crate::view_components::action_button::{
+    ActionButton, DangerPrimaryTheme, KeystrokeSource, NakedTheme,
 };
 
 pub fn init(app: &mut AppContext) {
@@ -103,15 +108,17 @@ impl View for DeleteConversationConfirmationDialog {
         let title = self
             .source
             .as_ref()
-            .map(|s| format!("Delete '{}'?", s.conversation_title))
-            .unwrap_or_else(|| "Delete conversation?".into());
+            .map(|s| {
+                crate::t!(
+                    "workspace-delete-conversation-named-title",
+                    title = s.conversation_title.clone()
+                )
+            })
+            .unwrap_or_else(|| crate::t!("workspace-delete-conversation-title"));
 
         let dialog = Dialog::new(
             title,
-            Some(
-                "This conversation will be permanently deleted. This action cannot be undone."
-                    .into(),
-            ),
+            Some(crate::t!("workspace-delete-conversation-body")),
             UiComponentStyles {
                 width: Some(DIALOG_WIDTH),
                 ..dialog_styles(appearance)
@@ -164,7 +171,7 @@ impl TypedActionView for DeleteConversationConfirmationDialog {
         match action {
             DeleteConversationConfirmationAction::Confirm => {
                 let Some(source) = self.source.clone() else {
-                    log::error!("Delete confirm button pressed with no source");
+                    report_error!("Delete confirm button pressed with no source");
                     return;
                 };
                 ctx.emit(DeleteConversationConfirmationEvent::Confirm { source });

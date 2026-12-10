@@ -1,5 +1,11 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Inline block view that asks the user whether they want to install
-//! Zap's SSH extension on the remote host the shell just connected to,
+//! Warp's SSH extension on the remote host the shell just connected to,
 //! or continue without installing (falling back to the existing
 //! ControlMaster warpification path).
 //!
@@ -7,100 +13,152 @@
 //! [Remote session initialization](https://www.figma.com/design/r0BO9cTZCK6pDE6qerg2K0/Remote-session-initialization).
 //!
 //! The view owns:
-//! - a child [`KeyboardNavigableButtons`] handle for the two selectable
-//!   cards ("Install Zap's SSH extension" / "Continue without installing"),
+//! - a child [`KeyboardNavigableButtons`] handle for the selectable cards
+//!   ("Install ZapNG's SSH extension", "Continue without installing", and
+//!   between them, where the host has Warp's official extension, using that),
 //! - the [`SessionId`] this prompt is scoped to (used for event forwarding),
-//! - the current "Don't ask me this again" checked state (purely local to
-//!   this prompt instance; persisted to `ssh_extension_install_mode` only
-//!   when the user clicks Install or Skip).
+//! - the current "Remember for this host" checked state (purely local to
+//!   this prompt instance; what is chosen with it ticked is remembered for
+//!   the host, which is then not asked about again).
+//!
+//! Where the host has the SSH extension of the original Zap, the same block
+//! asks whether to uninstall it and install ZapNG's: a notice above the cards
+//! says that the two are not compatible and can't be installed side by side.
 //!
 //! Dismissing the block (on click of either option, or when the session is
 //! deregistered) is the parent's responsibility.
-use settings::Setting;
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::color::internal_colors;
+use warp_core::{SessionId, send_telemetry_from_ctx};
+use warpui::elements::{
+    Border, ChildView, Container, CornerRadius, CrossAxisAlignment, Flex, Hoverable,
+    MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, Text,
+};
+use warpui::platform::Cursor;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
 use warpui::{
-    elements::{
-        Border, ChildView, Container, CornerRadius, CrossAxisAlignment, Flex, Hoverable,
-        MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, Text,
-    },
-    platform::Cursor,
-    ui_components::components::{UiComponent, UiComponentStyles},
     AppContext, Element, Entity, FocusContext, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
 
-use crate::{
-    ai::blocklist::{
-        block::keyboard_navigable_buttons::{rich_navigation_button, KeyboardNavigableButtons},
-        inline_action::inline_action_header::{HeaderConfig, INLINE_ACTION_HORIZONTAL_PADDING},
-    },
-    send_telemetry_from_ctx,
-    server::telemetry::TelemetryEvent,
-    terminal::model::session::SessionId,
-    terminal::warpify::settings::{SshExtensionInstallMode, WarpifySettings},
-    ui_components::blended_colors,
-    Appearance,
+use crate::ai::blocklist::block::keyboard_navigable_buttons::{
+    KeyboardNavigableButtons, rich_navigation_button,
 };
+use crate::ai::blocklist::inline_action::inline_action_header::{
+    HeaderConfig, INLINE_ACTION_HORIZONTAL_PADDING,
+};
+use crate::server::telemetry::TelemetryEvent;
+use crate::settings::{SshExtensionChoice, SshSettings};
 
 const PROMPT_BORDER_RADIUS: f32 = 8.;
 
 #[derive(Clone, Debug)]
 pub enum SshRemoteServerChoiceViewAction {
     Install,
+    /// Use Warp's official extension, which the host has.
+    UseOfficial,
     Skip,
     ToggleDoNotAskAgain,
-    ZapifySettings,
+    WarpifySettings,
 }
 
 #[derive(Clone, Debug)]
 pub enum SshRemoteServerChoiceViewEvent {
     Install,
+    UseOfficial,
     Skip,
-    ZapifySettings,
+    WarpifySettings,
 }
 
 /// Choice block prompting the user to install the remote-server binary on the remote host or skip.
 pub struct SshRemoteServerChoiceView {
     session_id: SessionId,
+    /// The host, as its choice is remembered: `user@hostname`.
+    host: String,
     buttons: ViewHandle<KeyboardNavigableButtons>,
     do_not_ask_again_mouse_state: MouseStateHandle,
     do_not_ask_again_label_mouse_state: MouseStateHandle,
     manage_settings_mouse_state: MouseStateHandle,
     /// Current checked state of the "Don't ask me this again" checkbox.
     do_not_ask_again: bool,
+    /// Whether the host has the SSH extension of the original Zap, which installing ZapNG's
+    /// removes: the block then says so.
+    legacy_zap_installed: bool,
 }
 
 impl SshRemoteServerChoiceView {
-    pub fn new(session_id: SessionId, ctx: &mut ViewContext<Self>) -> Self {
+    /// `official_available` says the host has Warp's official extension, which then is
+    /// offered beside installing ZapNG's own. `legacy_zap_installed` says the host has the
+    /// original Zap's extension, which installing ZapNG's then removes.
+    pub fn new(
+        session_id: SessionId,
+        host: String,
+        official_available: bool,
+        legacy_zap_installed: bool,
+        ctx: &mut ViewContext<Self>,
+    ) -> Self {
         let buttons = ctx.add_typed_action_view(|_| {
-            KeyboardNavigableButtons::new(vec![
-                rich_navigation_button(
+            let (install_label, install_description) = if legacy_zap_installed {
+                (
+                    crate::t!("ssh-remote-choice-replace-legacy-zap"),
+                    crate::t!("ssh-remote-choice-replace-legacy-zap-desc"),
+                )
+            } else {
+                (
                     crate::t!("ssh-remote-choice-install-extension"),
-                    Some(crate::t!("ssh-remote-choice-install-extension-desc")),
-                    /* recommended */ true,
-                    MouseStateHandle::default(),
-                    SshRemoteServerChoiceViewAction::Install,
-                ),
-                rich_navigation_button(
-                    crate::t!("ssh-remote-choice-continue-without-installing"),
-                    Some(crate::t!(
-                        "ssh-remote-choice-continue-without-installing-desc"
-                    )),
+                    crate::t!("ssh-remote-choice-install-extension-desc"),
+                )
+            };
+            let mut buttons = vec![rich_navigation_button(
+                install_label,
+                Some(install_description),
+                /* recommended */ true,
+                MouseStateHandle::default(),
+                SshRemoteServerChoiceViewAction::Install,
+            )];
+            if official_available {
+                buttons.push(rich_navigation_button(
+                    crate::t!("ssh-remote-choice-use-official"),
+                    Some(crate::t!("ssh-remote-choice-use-official-desc")),
                     /* recommended */ false,
                     MouseStateHandle::default(),
-                    SshRemoteServerChoiceViewAction::Skip,
-                ),
-            ])
+                    SshRemoteServerChoiceViewAction::UseOfficial,
+                ));
+            }
+            buttons.push(rich_navigation_button(
+                crate::t!("ssh-remote-choice-continue-without-installing"),
+                Some(crate::t!(
+                    "ssh-remote-choice-continue-without-installing-desc"
+                )),
+                /* recommended */ false,
+                MouseStateHandle::default(),
+                SshRemoteServerChoiceViewAction::Skip,
+            ));
+            KeyboardNavigableButtons::new(buttons)
         });
 
         Self {
             session_id,
+            host,
             buttons,
             do_not_ask_again_mouse_state: MouseStateHandle::default(),
             do_not_ask_again_label_mouse_state: MouseStateHandle::default(),
             manage_settings_mouse_state: MouseStateHandle::default(),
             do_not_ask_again: false,
+            legacy_zap_installed,
         }
+    }
+
+    /// With the box ticked, remembers `choice` for this host, which is then not asked about
+    /// again. Settings > Warpify lists what was remembered.
+    fn remember(&self, choice: SshExtensionChoice, ctx: &mut ViewContext<Self>) {
+        if !self.do_not_ask_again {
+            return;
+        }
+        let host = self.host.clone();
+        SshSettings::handle(ctx).update(ctx, |settings, ctx| {
+            settings.remember_extension_choice(&host, Some(choice), ctx);
+        });
     }
 
     pub fn session_id(&self) -> SessionId {
@@ -115,11 +173,37 @@ impl SshRemoteServerChoiceView {
         // Match the Figma design: a plain title row, no icon / chevron /
         // action buttons. `HeaderConfig` without an `interaction_mode` set
         // renders exactly that.
-        HeaderConfig::new(crate::t!("ssh-remote-choice-title"), app)
+        let title = if self.legacy_zap_installed {
+            crate::t!("ssh-remote-choice-legacy-zap-title")
+        } else {
+            crate::t!("ssh-remote-choice-title")
+        };
+        HeaderConfig::new(title, app)
             .with_corner_radius_override(CornerRadius::with_top(Radius::Pixels(
                 PROMPT_BORDER_RADIUS,
             )))
             .render_header(app, None)
+    }
+
+    /// Why the block asks about the original Zap's extension: it and ZapNG's are not
+    /// compatible and can't be installed side by side.
+    fn render_legacy_zap_notice(&self, appearance: &Appearance) -> Box<dyn Element> {
+        let notice = Text::new(
+            crate::t!("ssh-remote-choice-legacy-zap-notice"),
+            appearance.ui_font_family(),
+            appearance.monospace_font_size(),
+        )
+        .soft_wrap(true)
+        .with_color(internal_colors::text_main(
+            appearance.theme(),
+            appearance.theme().background(),
+        ))
+        .finish();
+        Container::new(notice)
+            .with_padding_top(INLINE_ACTION_HORIZONTAL_PADDING)
+            .with_padding_left(INLINE_ACTION_HORIZONTAL_PADDING)
+            .with_padding_right(INLINE_ACTION_HORIZONTAL_PADDING)
+            .finish()
     }
 
     fn render_buttons(&self) -> Box<dyn Element> {
@@ -151,7 +235,7 @@ impl SshRemoteServerChoiceView {
         let checkbox_label =
             Hoverable::new(self.do_not_ask_again_label_mouse_state.clone(), move |_| {
                 Text::new(
-                    crate::t!("terminal-dont-ask-again"),
+                    crate::t!("ssh-remote-choice-remember-host"),
                     ui_font_family,
                     footer_font_size,
                 )
@@ -177,7 +261,7 @@ impl SshRemoteServerChoiceView {
                 crate::t!("ssh-remote-choice-manage-warpify-settings"),
                 None,
                 Some(Box::new(|ctx| {
-                    ctx.dispatch_typed_action(SshRemoteServerChoiceViewAction::ZapifySettings);
+                    ctx.dispatch_typed_action(SshRemoteServerChoiceViewAction::WarpifySettings);
                 })),
                 self.manage_settings_mouse_state.clone(),
             )
@@ -199,7 +283,7 @@ impl SshRemoteServerChoiceView {
             .with_child(manage_settings_link)
             .finish();
 
-        let border_color = blended_colors::neutral_2(theme);
+        let border_color = internal_colors::neutral_2(theme);
         Container::new(row)
             .with_padding_top(8.)
             .with_padding_bottom(8.)
@@ -231,15 +315,19 @@ impl View for SshRemoteServerChoiceView {
         let appearance = Appearance::as_ref(app);
         let theme = appearance.theme();
 
-        let content = Flex::column()
+        let mut content = Flex::column()
             .with_main_axis_size(MainAxisSize::Min)
             .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
-            .with_child(self.render_header(app))
+            .with_child(self.render_header(app));
+        if self.legacy_zap_installed {
+            content.add_child(self.render_legacy_zap_notice(appearance));
+        }
+        let content = content
             .with_child(self.render_buttons())
             .with_child(self.render_footer(appearance))
             .finish();
 
-        let border_color = blended_colors::neutral_2(theme);
+        let border_color = internal_colors::neutral_2(theme);
         let card = Container::new(content)
             .with_corner_radius(CornerRadius::with_all(Radius::Pixels(PROMPT_BORDER_RADIUS)))
             .with_background_color(theme.background().into_solid())
@@ -261,37 +349,15 @@ impl TypedActionView for SshRemoteServerChoiceView {
     fn handle_action(&mut self, action: &Self::Action, ctx: &mut ViewContext<Self>) {
         match action {
             SshRemoteServerChoiceViewAction::Install => {
-                if self.do_not_ask_again {
-                    let mode = SshExtensionInstallMode::AlwaysInstall;
-                    WarpifySettings::handle(ctx).update(ctx, |settings, ctx| {
-                        if let Err(e) = settings.ssh_extension_install_mode.set_value(mode, ctx) {
-                            log::error!("Failed to persist ssh_extension_install_mode: {e}");
-                        }
-                    });
-                    send_telemetry_from_ctx!(
-                        TelemetryEvent::SetSshExtensionInstallMode {
-                            mode: mode.telemetry_name(),
-                        },
-                        ctx
-                    );
-                }
+                self.remember(SshExtensionChoice::Zapify, ctx);
                 ctx.emit(SshRemoteServerChoiceViewEvent::Install);
             }
+            SshRemoteServerChoiceViewAction::UseOfficial => {
+                self.remember(SshExtensionChoice::Warpify, ctx);
+                ctx.emit(SshRemoteServerChoiceViewEvent::UseOfficial);
+            }
             SshRemoteServerChoiceViewAction::Skip => {
-                if self.do_not_ask_again {
-                    let mode = SshExtensionInstallMode::NeverInstall;
-                    WarpifySettings::handle(ctx).update(ctx, |settings, ctx| {
-                        if let Err(e) = settings.ssh_extension_install_mode.set_value(mode, ctx) {
-                            log::error!("Failed to persist ssh_extension_install_mode: {e}");
-                        }
-                    });
-                    send_telemetry_from_ctx!(
-                        TelemetryEvent::SetSshExtensionInstallMode {
-                            mode: mode.telemetry_name(),
-                        },
-                        ctx
-                    );
-                }
+                self.remember(SshExtensionChoice::None, ctx);
                 ctx.emit(SshRemoteServerChoiceViewEvent::Skip);
             }
             SshRemoteServerChoiceViewAction::ToggleDoNotAskAgain => {
@@ -304,8 +370,8 @@ impl TypedActionView for SshRemoteServerChoiceView {
                 );
                 ctx.notify();
             }
-            SshRemoteServerChoiceViewAction::ZapifySettings => {
-                ctx.emit(SshRemoteServerChoiceViewEvent::ZapifySettings);
+            SshRemoteServerChoiceViewAction::WarpifySettings => {
+                ctx.emit(SshRemoteServerChoiceViewEvent::WarpifySettings);
             }
         }
     }

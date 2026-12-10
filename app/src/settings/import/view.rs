@@ -1,46 +1,42 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use ::settings::Setting;
 use itertools::Itertools;
-use warp_core::{settings::Setting, ui::appearance::Appearance};
-
-use warpui::{
-    elements::{
-        Border, Container, CornerRadius, Flex, Hoverable, MainAxisAlignment, MainAxisSize,
-        MouseStateHandle, ParentElement, Radius, Shrinkable, Text,
-    },
-    fonts::{Properties, Weight},
-    keymap::Keystroke,
-    ui_components::{
-        button::ButtonVariant,
-        components::{Coords, UiComponent, UiComponentStyles},
-        radio_buttons::{self, RadioButtonItem},
-    },
-    Element, Entity, ModelContext, ModelHandle, SingletonEntity, TypedActionView, View,
-    ViewContext,
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
+use warp_errors::report_if_error;
+use warpui::elements::{
+    Border, Container, CornerRadius, Flex, Hoverable, MainAxisAlignment, MainAxisSize,
+    MouseStateHandle, ParentElement, Radius, Shrinkable, Text,
 };
-
-use warpui::ui_components::radio_buttons::RadioButtonStateHandle;
-
-use crate::{
-    report_if_error, send_telemetry_from_ctx,
-    settings::{
-        import::{
-            config::{Config, ParsedTerminalSetting, SettingType},
-            model::{ImportedConfigModel, TerminalTypeAndProfile},
-        },
-        AppEditorSettings, CursorBlink, FontSettings, GlobalHotkeyMode, SelectionSettings,
-        ThemeSettings,
-    },
-    terminal::{
-        alt_screen_reporting::AltScreenReporting, keys_settings::KeysSettings,
-        session_settings::SessionSettings,
-    },
-    themes::theme::{CustomTheme, SelectedSystemThemes, ThemeKind},
-    ui_components::blended_colors,
-    user_config::{self, WarpConfig},
-    window_settings::WindowSettings,
-    GlobalResourceHandlesProvider, TelemetryEvent,
+use warpui::fonts::{Properties, Weight};
+use warpui::keymap::Keystroke;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::ui_components::radio_buttons::{self, RadioButtonItem, RadioButtonStateHandle};
+use warpui::{
+    Element, Entity, ModelContext, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
 };
 
 use super::config::{QuakeModeWindow, ThemeType};
+use crate::settings::import::config::{Config, ParsedTerminalSetting, SettingType};
+use crate::settings::import::model::{ImportedConfigModel, TerminalTypeAndProfile};
+use crate::settings::{
+    AppEditorSettings, CursorBlink, FontSettings, GlobalHotkeyMode, SelectionSettings,
+    ThemeSettings,
+};
+use crate::terminal::alt_screen_reporting::AltScreenReporting;
+use crate::terminal::keys_settings::KeysSettings;
+use crate::terminal::session_settings::SessionSettings;
+use crate::themes::theme::{CustomTheme, SelectedSystemThemes, ThemeKind};
+use crate::user_config::{self, WarpConfig};
+use crate::window_settings::WindowSettings;
+use crate::{GlobalResourceHandlesProvider, TelemetryEvent, report_error};
 
 // UI does not scale, so we set a fixed size for all text.
 const DROPDOWN_BORDER_RADIUS: f32 = 8.;
@@ -314,11 +310,15 @@ impl SettingsImportView {
     ) -> Box<dyn warpui::Element> {
         let theme = appearance.theme();
         let font_family = appearance.monospace_font_family();
-        let font_color = blended_colors::text_sub(theme, theme.background());
+        let font_color = internal_colors::text_sub(theme, theme.background());
         let description = Container::new(
-            Text::new_inline(setting.setting_type.get_name(), font_family, appearance.ui_font_subheading())
-                .with_color(font_color)
-                .finish(),
+            Text::new_inline(
+                setting.setting_type.get_name(),
+                font_family,
+                appearance.ui_font_subheading(),
+            )
+            .with_color(font_color)
+            .finish(),
         )
         .with_margin_left(CHECKBOX_SPACING);
         let setting_type = setting.setting_type.to_owned();
@@ -362,9 +362,13 @@ impl SettingsImportView {
         let font_color = theme.main_text_color(theme.background());
 
         let terminal_text = Container::new(
-            Text::new_inline(config_menu_item.config_name.clone(), font_family, appearance.ui_font_subheading())
-                .with_color(font_color.into_solid())
-                .finish(),
+            Text::new_inline(
+                config_menu_item.config_name.clone(),
+                font_family,
+                appearance.ui_font_subheading(),
+            )
+            .with_color(font_color.into_solid())
+            .finish(),
         )
         .with_horizontal_margin(8.)
         .finish();
@@ -585,50 +589,62 @@ impl SettingsImportView {
 
             KeysSettings::handle(ctx).update(ctx, |keys_settings, ctx| {
                 if let Some(extra_meta_keys) = config.option_as_meta.importable_value() {
-                    report_if_error!(keys_settings
-                        .extra_meta_keys
-                        .set_value(extra_meta_keys, ctx))
+                    report_if_error!(
+                        keys_settings
+                            .extra_meta_keys
+                            .set_value(extra_meta_keys, ctx)
+                    )
                 }
             });
             if let Some(Some(mouse_and_scroll_reporting)) =
                 config.mouse_and_scroll_reporting.importable_value()
             {
                 AltScreenReporting::handle(ctx).update(ctx, |reporting, ctx| {
-                    report_if_error!(reporting
-                        .mouse_reporting_enabled
-                        .set_value(mouse_and_scroll_reporting.mouse_reporting, ctx));
-                    report_if_error!(reporting
-                        .scroll_reporting_enabled
-                        .set_value(mouse_and_scroll_reporting.scroll_reporting, ctx));
+                    report_if_error!(
+                        reporting
+                            .mouse_reporting_enabled
+                            .set_value(mouse_and_scroll_reporting.mouse_reporting, ctx)
+                    );
+                    report_if_error!(
+                        reporting
+                            .scroll_reporting_enabled
+                            .set_value(mouse_and_scroll_reporting.scroll_reporting, ctx)
+                    );
                 });
             }
             if let Some(font) = config.font.importable_value() {
                 FontSettings::handle(ctx).update(ctx, |font_settings, ctx| {
                     if let Some(font_size) = font.size {
-                        report_if_error!(font_settings
-                            .monospace_font_size
-                            .set_value(font_size, ctx))
+                        report_if_error!(
+                            font_settings.monospace_font_size.set_value(font_size, ctx)
+                        )
                     }
                     if let Some(font_family) = font.family {
-                        report_if_error!(font_settings
-                            .monospace_font_name
-                            .set_value(font_family, ctx))
+                        report_if_error!(
+                            font_settings
+                                .monospace_font_name
+                                .set_value(font_family, ctx)
+                        )
                     }
                 });
             }
             if let Some(Some(default_shell)) = config.default_shell.importable_value() {
                 SessionSettings::handle(ctx).update(ctx, |settings, ctx| {
-                    report_if_error!(settings
-                        .startup_shell_override
-                        .set_value(default_shell, ctx));
+                    report_if_error!(
+                        settings
+                            .startup_shell_override
+                            .set_value(default_shell, ctx)
+                    );
                 });
             }
 
             if let Some(Some(working_directory)) = config.working_directory.importable_value() {
                 SessionSettings::handle(ctx).update(ctx, |settings, ctx| {
-                    report_if_error!(settings
-                        .working_directory_config
-                        .set_value(working_directory, ctx))
+                    report_if_error!(
+                        settings
+                            .working_directory_config
+                            .set_value(working_directory, ctx)
+                    )
                 });
             }
             if let Some(Ok(hotkey_mode)) = config.hotkey_mode.importable_value() {
@@ -651,14 +667,16 @@ impl SettingsImportView {
             WindowSettings::handle(ctx).update(ctx, |window_settings, ctx| {
                 if let Some((cols, rows)) = config.window_size.importable_value() {
                     if cols.is_some() || rows.is_some() {
-                        report_if_error!(window_settings
-                            .open_windows_at_custom_size
-                            .set_value(true, ctx));
+                        report_if_error!(
+                            window_settings
+                                .open_windows_at_custom_size
+                                .set_value(true, ctx)
+                        );
                     }
                     if let Some(cols) = cols {
-                        report_if_error!(window_settings
-                            .new_windows_num_columns
-                            .set_value(cols, ctx));
+                        report_if_error!(
+                            window_settings.new_windows_num_columns.set_value(cols, ctx)
+                        );
                     }
                     if let Some(rows) = rows {
                         report_if_error!(window_settings.new_windows_num_rows.set_value(rows, ctx));
@@ -666,25 +684,29 @@ impl SettingsImportView {
                 }
                 if let Some(opacity_settings) = config.opacity.importable_value() {
                     if let Some(opacity) = opacity_settings.opacity {
-                        report_if_error!(window_settings
-                            .background_opacity
-                            .set_value(opacity, ctx));
+                        report_if_error!(
+                            window_settings.background_opacity.set_value(opacity, ctx)
+                        );
                     }
                     if let Some(blur_radius) = opacity_settings.blur_radius {
                         ctx.windows()
                             .set_all_windows_background_blur_radius(blur_radius);
-                        report_if_error!(window_settings
-                            .background_blur_radius
-                            .set_value(blur_radius, ctx));
+                        report_if_error!(
+                            window_settings
+                                .background_blur_radius
+                                .set_value(blur_radius, ctx)
+                        );
                     }
                 }
             });
 
             if let Some(Some(copy_on_select)) = config.copy_on_select.importable_value() {
                 SelectionSettings::handle(ctx).update(ctx, |selection_settings, ctx| {
-                    report_if_error!(selection_settings
-                        .copy_on_select
-                        .set_value(copy_on_select, ctx));
+                    report_if_error!(
+                        selection_settings
+                            .copy_on_select
+                            .set_value(copy_on_select, ctx)
+                    );
                 });
             }
 
@@ -708,9 +730,11 @@ impl SettingsImportView {
 
     fn reset_preferences(&self, ctx: &mut ViewContext<SettingsImportView>) {
         ThemeSettings::handle(ctx).update(ctx, |theme_settings, ctx| {
-            report_if_error!(theme_settings
-                .selected_system_themes
-                .set_value_to_default(ctx));
+            report_if_error!(
+                theme_settings
+                    .selected_system_themes
+                    .set_value_to_default(ctx)
+            );
             report_if_error!(theme_settings.theme_kind.set_value_to_default(ctx));
             report_if_error!(theme_settings.use_system_theme.set_value_to_default(ctx));
         });
@@ -737,13 +761,17 @@ impl SettingsImportView {
         });
 
         WindowSettings::handle(ctx).update(ctx, |window_settings, ctx| {
-            report_if_error!(window_settings
-                .open_windows_at_custom_size
-                .set_value_to_default(ctx));
+            report_if_error!(
+                window_settings
+                    .open_windows_at_custom_size
+                    .set_value_to_default(ctx)
+            );
             report_if_error!(window_settings.background_opacity.set_value_to_default(ctx));
-            report_if_error!(window_settings
-                .background_blur_radius
-                .set_value_to_default(ctx));
+            report_if_error!(
+                window_settings
+                    .background_blur_radius
+                    .set_value_to_default(ctx)
+            );
         });
 
         SelectionSettings::handle(ctx).update(ctx, |selection_settings, ctx| {
@@ -801,9 +829,11 @@ impl SettingsImportView {
                     theme_path,
                 ));
                 ThemeSettings::handle(ctx).update(ctx, |theme_settings, ctx| {
-                    report_if_error!(theme_settings
-                        .theme_kind
-                        .set_value(theme_kind.clone(), ctx,));
+                    report_if_error!(
+                        theme_settings
+                            .theme_kind
+                            .set_value(theme_kind.clone(), ctx,)
+                    );
                     report_if_error!(theme_settings.use_system_theme.set_value(false, ctx));
                 });
                 WarpConfig::handle(ctx).update(ctx, |config, ctx| {
@@ -885,7 +915,10 @@ impl SettingsImportView {
         let model = ImportedConfigModel::handle(ctx);
         let imported_settings = model.read(ctx, |model, _ctx| {
             let Some(config) = model.config(terminal_type_and_profile) else {
-                log::error!("Could not find config for terminal {terminal_type_and_profile:?}");
+                report_error!(
+                    "Could not find config for terminal",
+                    extra: { "terminal" => ?terminal_type_and_profile }
+                );
                 return Default::default();
             };
 
@@ -981,9 +1014,6 @@ impl View for SettingsImportView {
             })
             .with_button_vertical_offset(DROPDOWN_VERTICAL_PADDING);
 
-        const WELCOME_TEXT: &str = "Select a settings profile to import:";
-        const LOADING_TEXT: &str = "Looking for settings to import...";
-
         let mut display_new_session_text = false;
 
         if let State::Completed {
@@ -1006,7 +1036,7 @@ impl View for SettingsImportView {
         if display_new_session_text {
             new_session_setting_text = Container::new(
                 Text::new(
-                    "Some settings will take effect when you open a new session.",
+                    crate::t!("settings-import-new-session-note"),
                     font_family,
                     font_size,
                 )
@@ -1027,7 +1057,7 @@ impl View for SettingsImportView {
 
         if matches!(self.state, State::Loading) {
             return Container::new(
-                Text::new(LOADING_TEXT, font_family, font_size)
+                Text::new(crate::t!("settings-import-loading"), font_family, font_size)
                     .with_color(font_color.into_solid())
                     .finish(),
             )
@@ -1041,10 +1071,14 @@ impl View for SettingsImportView {
             Flex::column()
                 .with_child(
                     Container::new(
-                        Text::new(WELCOME_TEXT, font_family, font_size)
-                            .with_color(font_color.into_solid())
-                            .with_style(Properties::default().weight(Weight::Bold))
-                            .finish(),
+                        Text::new(
+                            crate::t!("settings-import-select-profile"),
+                            font_family,
+                            font_size,
+                        )
+                        .with_color(font_color.into_solid())
+                        .with_style(Properties::default().weight(Weight::Bold))
+                        .finish(),
                     )
                     .with_horizontal_margin(DROPDOWN_HORIZONTAL_MARGIN)
                     .with_margin_top(BLOCK_TOP_MARGIN)
@@ -1080,21 +1114,22 @@ impl TypedActionView for SettingsImportView {
 
                 // Handle should_import within the model.
 
-                // set_preferences should not fail because it is writing directly to Zap's preferences.
+                // set_preferences should not fail because it is writing directly to Warp's preferences.
                 self.set_preferences(ctx, terminal_type_and_profile);
 
                 // write_theme can fail because we write themes in a separate directory.
-                if let Some(theme_type) =
-                    ImportedConfigModel::as_ref(ctx).write_theme(terminal_type_and_profile)
-                {
-                    SettingsImportView::set_theme(
-                        ctx,
-                        theme_type,
-                        &self.configs[selected_idx].config_name,
-                    );
-                    ctx.emit(SettingsImportEvent::Completed(true));
-                } else {
-                    ctx.emit(SettingsImportEvent::Completed(false));
+                match ImportedConfigModel::as_ref(ctx).write_theme(terminal_type_and_profile) {
+                    Some(theme_type) => {
+                        SettingsImportView::set_theme(
+                            ctx,
+                            theme_type,
+                            &self.configs[selected_idx].config_name,
+                        );
+                        ctx.emit(SettingsImportEvent::Completed(true));
+                    }
+                    _ => {
+                        ctx.emit(SettingsImportEvent::Completed(false));
+                    }
                 }
                 self.state = State::Completed {
                     imported_idx: self.radio_button_state.get_selected_idx(),

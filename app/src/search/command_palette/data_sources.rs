@@ -1,28 +1,30 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashSet;
 use std::path::PathBuf;
 
-use crate::drive::settings::WarpDriveSettings;
-use crate::search::action::CommandBindingDataSource;
-use crate::search::binding_source::BindingSource;
-use crate::search::command_palette::files;
-use crate::search::command_palette::launch_config;
-use crate::search::command_palette::mixer::{CommandPaletteItemAction, ItemSummary};
-use crate::search::command_palette::new_session::NewSessionDataSource;
-use crate::search::command_palette::ssh_servers::SshServersDataSource;
-use crate::search::command_palette::{navigation, CommandPaletteMixer};
-use crate::search::data_source::QueryResult;
-use crate::search::files::model::FileSearchModel;
-use crate::search::mixer::AddAsyncSourceOptions;
-use crate::search::QueryFilter;
-use crate::session_management::SessionSource;
-use crate::settings::AISettings;
 use warp_core::context_flag::ContextFlag;
-use warp_core::features::FeatureFlag;
+use warp_features::FeatureFlag;
+use warp_search_core::data_source::{QueryFilter, QueryResult};
+use warp_search_core::mixer::AddAsyncSourceOptions;
 use warpui::keymap::BindingId;
 use warpui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity};
 
-use super::conversations;
-use super::warp_drive;
+use super::{conversations, warp_drive};
+use crate::drive::settings::WarpDriveSettings;
+use crate::search::action::CommandBindingDataSource;
+use crate::search::binding_source::BindingSource;
+use crate::search::command_palette::mixer::{CommandPaletteItemAction, ItemSummary};
+use crate::search::command_palette::new_session::NewSessionDataSource;
+use crate::search::command_palette::ssh_profiles::SshProfilesDataSource;
+use crate::search::command_palette::{CommandPaletteMixer, files, launch_config, navigation, tabs};
+use crate::search::files::model::FileSearchModel;
+use crate::session_management::SessionSource;
+use crate::settings::AISettings;
 
 /// Store of all of the [`crate::search::DataSource`]s for the command palette.
 pub struct DataSourceStore {
@@ -31,9 +33,9 @@ pub struct DataSourceStore {
     warp_drive_data_source: ModelHandle<warp_drive::DataSource>,
     launch_config_data_source: ModelHandle<launch_config::DataSource>,
     new_session_data_source: Option<ModelHandle<NewSessionDataSource>>,
-    historical_conversation_data_source: ModelHandle<conversations::DataSource>,
     all_conversation_data_source: ModelHandle<conversations::DataSource>,
-    ssh_servers_data_source: ModelHandle<SshServersDataSource>,
+    ssh_profiles_data_source: ModelHandle<SshProfilesDataSource>,
+    tabs_data_source: Option<ModelHandle<tabs::DataSource>>,
 }
 
 impl DataSourceStore {
@@ -56,13 +58,10 @@ impl DataSourceStore {
             && cfg!(feature = "local_tty"))
         .then_some(ctx.add_model(|ctx| NewSessionDataSource::new(binding_source, ctx)));
 
-        let historical_conversation_data_source: ModelHandle<conversations::DataSource> =
-            ctx.add_model(|_| conversations::DataSource::historical());
-
         let all_conversation_data_source: ModelHandle<conversations::DataSource> =
             ctx.add_model(|_| conversations::DataSource::new());
 
-        let ssh_servers_data_source = ctx.add_model(|_| SshServersDataSource::new());
+        let ssh_profiles_data_source = ctx.add_model(|_| SshProfilesDataSource::new());
 
         Self {
             actions_data_source,
@@ -70,9 +69,9 @@ impl DataSourceStore {
             warp_drive_data_source,
             launch_config_data_source,
             new_session_data_source,
-            historical_conversation_data_source,
             all_conversation_data_source,
-            ssh_servers_data_source,
+            ssh_profiles_data_source,
+            tabs_data_source: None,
         }
     }
 
@@ -128,8 +127,7 @@ impl DataSourceStore {
 
             if FeatureFlag::CommandPaletteFileSearch.is_enabled() && !is_shared_session_viewer {
                 let file_search_model = FileSearchModel::as_ref(ctx);
-                let repo_root = file_search_model.repo_root(ctx);
-                let is_in_git_repo = repo_root.is_some();
+                let is_in_git_repo = file_search_model.repo_root_location(ctx).is_some();
 
                 let files_data_source = if is_in_git_repo {
                     ctx.add_model(|_| files::data_source::FileDataSource::new())
@@ -154,18 +152,52 @@ impl DataSourceStore {
                     self.all_conversation_data_source.clone(),
                     HashSet::from([QueryFilter::Conversations]),
                 );
-
-                mixer.add_sync_source(
-                    self.historical_conversation_data_source.clone(),
-                    HashSet::from([QueryFilter::HistoricalConversations]),
-                );
             }
 
             mixer.add_sync_source(
-                self.ssh_servers_data_source.clone(),
-                HashSet::from([QueryFilter::SshServers]),
+                self.ssh_profiles_data_source.clone(),
+                HashSet::from([QueryFilter::SshProfiles]),
             );
 
+            ctx.notify();
+        });
+    }
+
+    /// Resets the [`CommandPaletteMixer`] to the set of data sources relevant for the Ctrl+Tab
+    /// palette, which shows tabs sorted by MRU order.
+    pub fn reset_ctrl_tab_mixer(
+        &mut self,
+        mixer: ModelHandle<CommandPaletteMixer>,
+        tabs: Vec<crate::session_management::TabNavigationData>,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        if self.tabs_data_source.is_none() {
+            self.tabs_data_source = Some(ctx.add_model(|_| tabs::DataSource::new()));
+        }
+
+        if let Some(tabs_data_source) = &self.tabs_data_source {
+            tabs_data_source.update(ctx, |ds, _| ds.set_tabs(tabs));
+            mixer.update(ctx, |mixer, ctx| {
+                mixer.reset(ctx);
+                mixer.add_sync_source(tabs_data_source.clone(), HashSet::from([QueryFilter::Tabs]));
+                ctx.notify();
+            });
+        }
+    }
+
+    /// Restores the [`CommandPaletteMixer`] to the sessions-only source for Ctrl+Tab,
+    /// undoing any previous `reset_ctrl_tab_mixer` call.
+    pub fn restore_ctrl_tab_session_mixer(
+        &self,
+        mixer: ModelHandle<CommandPaletteMixer>,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        mixer.update(ctx, |mixer, ctx| {
+            mixer.reset(ctx);
+            mixer.add_sync_source(
+                self.sessions_data_source.clone(),
+                HashSet::from([QueryFilter::Sessions]),
+            );
             ctx.notify();
         });
     }
@@ -203,7 +235,7 @@ impl DataSourceStore {
                 // zero state yet.
                 None
             }
-            ItemSummary::StoredObject => {
+            ItemSummary::CloudObject => {
                 // We don't yet support all cloud objects in the command palette but
                 // we have a `ViewInWarpDrive` action that supports all of them, so
                 // this is necessary to make the compiler happy.
@@ -219,8 +251,9 @@ impl DataSourceStore {
                 line_and_column_arg,
             } => {
                 // Create a file search item from the summary
-                use crate::search::command_palette::files::search_item::FileSearchItem;
                 use fuzzy_match::FuzzyMatchResult;
+
+                use crate::search::command_palette::files::search_item::FileSearchItem;
 
                 let search_item = FileSearchItem {
                     path: PathBuf::from(path),
@@ -236,8 +269,9 @@ impl DataSourceStore {
                 project_directory,
             } => {
                 // Create a directory search item from the summary
-                use crate::search::command_palette::files::search_item::FileSearchItem;
                 use fuzzy_match::FuzzyMatchResult;
+
+                use crate::search::command_palette::files::search_item::FileSearchItem;
 
                 let search_item = FileSearchItem {
                     path: PathBuf::from(path),
@@ -268,13 +302,18 @@ impl DataSourceStore {
                 None
             }
 
-            ItemSummary::SshServer { node_id: _ } => {
-                // SSH 服务器选项的 recents 暂不展示 — 用户从 SSH 管理器树打开
-                // 才是主要路径,palette 选项是补充。返 None 不影响搜索能命中。
+            ItemSummary::SshProfile { profile_id: _ } => {
+                // The profiles keep a list of recent ones of their own, which the profile
+                // selector shows; the palette's recent section leaves them out.
                 None
             }
             ItemSummary::NoOp => {
                 // No-op action (used for non-interactable separator items that don't do anything on click).
+                None
+            }
+
+            ItemSummary::Tab { .. } => {
+                // Tabs are only shown in the ctrl_tab palette, not in recent commands.
                 None
             }
         }
@@ -296,5 +335,5 @@ impl Entity for DataSourceStore {
 }
 
 #[cfg(test)]
-#[path = "data_sources_test.rs"]
+#[path = "data_sources_tests.rs"]
 mod tests;

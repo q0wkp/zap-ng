@@ -1,8 +1,11 @@
-use markdown_parser::CodeBlockText;
-use warpui::fonts::Weight;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use markdown_parser::FormattedTable;
-use warp_core::features::FeatureFlag;
+use markdown_parser::{CodeBlockText, FormattedTable};
+use warp_features::FeatureFlag;
+use warpui_core::fonts::Weight;
 
 use super::{
     BufferBlockItem, BufferTextStyle, CodeBlockType, MarkdownStyle, TextStyles,

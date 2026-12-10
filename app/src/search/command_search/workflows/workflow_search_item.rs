@@ -1,37 +1,41 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::sync::Arc;
 
+use cloud_object_models::{CloudWorkflowModel, Workflow};
+use cloud_objects::ids::SyncId;
 use ordered_float::OrderedFloat;
-use warpui::{
-    elements::{
-        Border, Clipped, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex,
-        Highlight, MainAxisAlignment, MainAxisSize, ParentElement, Radius, Shrinkable, Text,
-    },
-    fonts::{Properties, Weight},
-    ui_components::components::{UiComponent, UiComponentStyles},
-    AppContext, Element, SingletonEntity,
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_search_core::item::SearchItem;
+use warp_search_core::result_renderer::ItemHighlightState;
+use warpui::elements::{
+    Border, Clipped, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, Highlight,
+    MainAxisAlignment, MainAxisSize, ParentElement, Radius, Shrinkable, Text,
 };
+use warpui::fonts::{Properties, Weight};
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element, SingletonEntity};
 
-use crate::appearance::Appearance;
 use crate::search::command_search::searcher::{AcceptedWorkflow, CommandSearchItemAction};
-use crate::search::item::SearchItem;
-use crate::search::result_renderer::ItemHighlightState;
 use crate::search::workflows::fuzzy_match::FuzzyMatchWorkflowResult;
-use crate::server::ids::SyncId;
-use crate::ui_components::icons::Icon;
-use crate::workflows::workflow::Workflow;
-use crate::workflows::{WorkflowObjectModel, WorkflowSource, WorkflowType};
+use crate::workflows::{WorkflowSource, WorkflowType};
 
 /// Holds workflow data for a `WorkflowSearchItem`, used to read workflow fields
 /// during rendering and to produce an `AcceptedWorkflow` payload on selection.
 ///
-/// Cloud workflows use a shared `Arc` pointer into ObjectStoreModel so the snapshot
+/// Cloud workflows use a shared `Arc` pointer into CloudModel so the snapshot
 /// avoids deep-cloning on every keystroke. Non-cloud workflows (local files,
-/// AI-generated) don't live in ObjectStoreModel, so they must carry owned data.
+/// AI-generated) don't live in CloudModel, so they must carry owned data.
 #[derive(Clone, Debug)]
 pub enum WorkflowIdentity {
     Cloud {
         id: SyncId,
-        model: Arc<WorkflowObjectModel>,
+        model: Arc<CloudWorkflowModel>,
     },
     Local(Box<WorkflowType>),
 }
@@ -260,7 +264,10 @@ impl SearchItem for WorkflowSearchItem {
     }
 
     fn accessibility_label(&self) -> String {
-        format!("Workflow: {}", self.workflow_data().name())
+        crate::t!(
+            "search-a11y-workflow",
+            name = self.workflow_data().name().to_string()
+        )
     }
 }
 

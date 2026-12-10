@@ -1,6 +1,13 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: added the module for the settings file of ZapNG-only options and the alias preview setting, and limited quake-window autohide to macOS; renamed the Warp and Zap names to ZapNG.
+
 mod accessibility;
 pub mod ai;
 mod alias_expansion;
+mod alias_preview;
 pub mod app_icon;
 pub mod app_installation_detection;
 mod autoupdate;
@@ -22,8 +29,7 @@ mod input_mode;
 pub mod language;
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod linux;
-pub mod macros;
-pub mod manager;
+mod local_control;
 pub mod native_preference;
 pub mod network;
 pub mod network_secrets;
@@ -31,11 +37,14 @@ mod onboarding;
 mod pane;
 mod privacy;
 mod same_line_prompt_block;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) mod schema_generation;
 mod scroll;
 mod select;
 mod ssh;
 mod theme;
 mod vim_banner;
+pub mod zap_ng_file;
 
 #[cfg(test)]
 #[path = "schema_validation_tests.rs"]
@@ -44,6 +53,7 @@ mod schema_validation_tests;
 pub use accessibility::*;
 pub use ai::*;
 pub use alias_expansion::*;
+pub use alias_preview::*;
 pub use autoupdate::*;
 pub use block_visibility::*;
 pub use cloud_preferences::*;
@@ -61,11 +71,14 @@ pub use input_mode::*;
 pub use language::*;
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub use linux::*;
+pub use local_control::*;
 pub use native_preference::*;
 pub use onboarding::*;
 pub use pane::*;
 pub use privacy::*;
 pub use same_line_prompt_block::*;
+#[cfg(not(target_family = "wasm"))]
+pub use schema_generation::dump_settings_schema;
 pub use scroll::*;
 pub use select::*;
 pub use ssh::*;
@@ -105,40 +118,43 @@ impl SettingsFileError {
     pub fn heading_and_description(&self) -> (String, String) {
         match self {
             Self::FileParseFailed(_) => (
-                "Your settings file contains an error.".to_owned(),
-                format!("{self}. Open the file to fix it."),
+                crate::t!("settings-file-error-heading"),
+                crate::t!("settings-file-error-parse-failed"),
             ),
-            Self::InvalidSettings(keys) => match keys.len() {
-                1 => (
-                    "Your settings file contains an error.".to_owned(),
-                    format!("{self}. The default value is being used."),
+            Self::InvalidSettings(keys) => match keys.as_slice() {
+                [key] => (
+                    crate::t!("settings-file-error-heading"),
+                    crate::t!("settings-file-error-invalid-value", key = key.as_str()),
                 ),
                 _ => (
-                    "Your settings file contains errors.".to_owned(),
-                    format!("{self}. Default values are being used."),
+                    crate::t!("settings-file-errors-heading"),
+                    crate::t!("settings-file-error-invalid-values", keys = keys.join(", ")),
                 ),
             },
         }
     }
 }
 
-use crate::{
-    root_view::QuakeModePinPosition,
-    terminal::{BlockListSettings, BlockPadding},
-    themes::theme::{ThemeKind, WarpTheme},
-    user_config::WarpConfig,
-};
+use std::collections::HashMap;
+use std::ops::Mul;
+use std::path::PathBuf;
+
 use lazy_static::lazy_static;
-use pathfinder_geometry::{rect::RectF, vector::Vector2F};
+use pathfinder_geometry::rect::RectF;
+use pathfinder_geometry::vector::Vector2F;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use settings::Setting as _;
-use std::{collections::HashMap, ops::Mul, path::PathBuf};
-use warp_core::features::FeatureFlag;
-use warpui::{
-    elements::DEFAULT_UI_LINE_HEIGHT_RATIO, keymap::Keystroke, AppContext, DisplayIdx,
-    SingletonEntity,
-};
+use warp_core::ui::theme::WarpTheme;
+use warp_features::FeatureFlag;
+use warpui::elements::DEFAULT_UI_LINE_HEIGHT_RATIO;
+use warpui::keymap::Keystroke;
+use warpui::{AppContext, DisplayIdx, SingletonEntity};
+
+use crate::root_view::QuakeModePinPosition;
+use crate::terminal::{BlockListSettings, BlockPadding};
+use crate::themes::theme::ThemeKind;
+use crate::user_config::WarpConfig;
 
 // The following are user preferences keys.
 pub const CHANGELOG_VERSIONS: &str = "ChangelogVersions";
@@ -221,13 +237,15 @@ pub enum CtrlTabBehavior {
     #[default]
     ActivatePrevNextTab,
     CycleMostRecentSession,
+    CycleMostRecentTab,
 }
 
 impl CtrlTabBehavior {
-    pub fn as_dropdown_label(&self) -> &str {
+    pub fn as_dropdown_label(&self) -> String {
         match self {
-            Self::ActivatePrevNextTab => "Activate previous/next tab",
-            Self::CycleMostRecentSession => "Cycle most recent session",
+            Self::ActivatePrevNextTab => crate::t!("settings-features-ctrl-tab-prev-next-tab"),
+            Self::CycleMostRecentSession => crate::t!("settings-features-ctrl-tab-recent-session"),
+            Self::CycleMostRecentTab => crate::t!("settings-features-ctrl-tab-recent-tab"),
         }
     }
 }
@@ -261,7 +279,7 @@ pub struct Settings;
 /// later allow users to have both quake mode and activation mode enabled simultaneously. If/when
 /// that happens we'll remove this enum. These options are not modeled as a ternary option in the
 /// serialized user-defaults, but as independent options.
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GlobalHotkeyMode {
     #[default]
     Disabled,
@@ -273,11 +291,11 @@ pub enum GlobalHotkeyMode {
 }
 
 impl GlobalHotkeyMode {
-    pub fn as_dropdown_label(&self) -> &str {
+    pub fn as_dropdown_label(&self) -> String {
         match self {
-            Self::Disabled => "Disabled",
-            Self::QuakeMode => "Dedicated hotkey window",
-            Self::ActivationHotkey => "Show/hide all windows",
+            Self::Disabled => crate::t!("common-disabled"),
+            Self::QuakeMode => crate::t!("settings-features-global-hotkey-dedicated-window"),
+            Self::ActivationHotkey => crate::t!("settings-features-global-hotkey-show-hide-all"),
         }
     }
 }
@@ -593,7 +611,16 @@ pub fn user_preferences_file_path() -> PathBuf {
     warp_core::paths::config_local_dir().join("user_preferences.json")
 }
 
-/// Returns the path to the TOML settings file.
+/// Returns the path to the TOML settings file for the active settings surface.
+///
+/// Both surfaces use the same `settings.toml` file name but live in different
+/// config directories (the GUI under [`warp_core::paths::config_local_dir`], the
+/// TUI under [`warp_core::paths::tui_config_local_dir`]) so an installed GUI and
+/// TUI never share (and clobber) one file.
 pub fn user_preferences_toml_file_path() -> PathBuf {
-    warp_core::paths::config_local_dir().join("settings.toml")
+    let config_dir = match settings::settings_mode() {
+        settings::SettingsMode::Gui => warp_core::paths::config_local_dir(),
+        settings::SettingsMode::Tui => warp_core::paths::tui_config_local_dir(),
+    };
+    config_dir.join("settings.toml")
 }

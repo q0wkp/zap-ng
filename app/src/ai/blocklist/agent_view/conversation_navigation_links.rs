@@ -1,19 +1,24 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::Vector2F;
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::Fill;
-use warpui::{
-    elements::{
-        ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty, Expanded, Flex,
-        Hoverable, MainAxisSize, MouseStateHandle, ParentElement, Radius, Shrinkable, Text,
-    },
-    fonts::{Properties, Weight::Bold},
-    platform::Cursor,
-    text_layout::ClipConfig,
-    AppContext, Element, EventContext, SingletonEntity,
+use warp_core::ui::theme::color::internal_colors;
+use warpui::elements::{
+    ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty, Expanded, Flex, Hoverable,
+    MainAxisSize, MouseStateHandle, ParentElement, Radius, Shrinkable, Text,
 };
-
-use crate::ui_components::{blended_colors, icons::Icon};
+use warpui::fonts::Properties;
+use warpui::fonts::Weight::Bold;
+use warpui::platform::Cursor;
+use warpui::text_layout::ClipConfig;
+use warpui::{AppContext, Element, EventContext, SingletonEntity};
 
 /// Renders a clickable card with an optional leading icon, title/subtitle,
 /// a trailing chevron, and an optional extra trailing element (e.g. a dismiss
@@ -37,9 +42,9 @@ pub(crate) fn conversation_navigation_card_with_icon(
 
     let mut hoverable = Hoverable::new(mouse_state, move |hover_state| {
         let background = if hover_state.is_hovered() {
-            blended_colors::fg_overlay_2(theme)
+            internal_colors::fg_overlay_2(theme)
         } else {
-            blended_colors::fg_overlay_1(theme)
+            internal_colors::fg_overlay_1(theme)
         };
 
         let mut text_column = Flex::column().with_child(
@@ -54,7 +59,7 @@ pub(crate) fn conversation_navigation_card_with_icon(
                 weight: Bold,
                 ..Default::default()
             })
-            .with_color(blended_colors::text_main(
+            .with_color(internal_colors::text_main(
                 theme,
                 appearance.theme().background(),
             ))
@@ -69,7 +74,7 @@ pub(crate) fn conversation_navigation_card_with_icon(
                 )
                 .soft_wrap(false)
                 .with_clip(ClipConfig::ellipsis())
-                .with_color(blended_colors::text_sub(
+                .with_color(internal_colors::text_sub(
                     theme,
                     appearance.theme().background(),
                 ))
@@ -102,7 +107,7 @@ pub(crate) fn conversation_navigation_card_with_icon(
             Container::new(
                 ConstrainedBox::new(
                     Icon::ChevronRight
-                        .to_warpui_icon(blended_colors::text_sub(theme, theme.background()).into())
+                        .to_warpui_icon(internal_colors::text_sub(theme, theme.background()).into())
                         .finish(),
                 )
                 .with_height(20.)

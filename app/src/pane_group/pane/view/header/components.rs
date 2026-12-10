@@ -1,12 +1,12 @@
-use crate::appearance::Appearance;
-use crate::ui_components::buttons::{icon_button, icon_button_with_color};
-use crate::ui_components::icons::Icon;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::super::header_content::HeaderRenderContext;
-use super::{ActionPayload, PaneHeaderAction};
-
-use warp_core::ui::icons::ICON_DIMENSIONS;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::{ICON_DIMENSIONS, Icon};
 use warp_core::ui::theme::Fill;
+use warpui::Element;
 use warpui::elements::{
     Align, Clipped, ConstrainedBox, Container, CrossAxisAlignment, Flex, Hoverable,
     MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, SavePosition, Shrinkable,
@@ -14,7 +14,10 @@ use warpui::elements::{
 };
 use warpui::text_layout::ClipConfig;
 use warpui::ui_components::components::UiComponent;
-use warpui::Element;
+
+use super::super::header_content::HeaderRenderContext;
+use super::{ActionPayload, PaneHeaderAction};
+use crate::ui_components::buttons::{icon_button, icon_button_with_color};
 
 /// Horizontal padding applied inside each edge column of the three-column header.
 pub const HEADER_EDGE_PADDING: f32 = 4.;

@@ -1,25 +1,29 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::sync::Arc;
 
 use ai::agent::action::{AIAgentActionType, ShellCommandDelay};
 use parking_lot::FairMutex;
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::color::internal_colors;
+use warpui::elements::{CornerRadius, Radius};
 use warpui::{
-    elements::{CornerRadius, Radius},
     AppContext, Element, Entity, EntityId, ModelHandle, SingletonEntity, View, ViewContext,
 };
 
-use crate::{
-    ai::{
-        agent::icons,
-        blocklist::{
-            block::cli_controller::LongRunningCommandControlState,
-            inline_action::inline_action_header::HeaderConfig, BlocklistAIActionModel,
-            BlocklistAIHistoryEvent, BlocklistAIHistoryModel,
-        },
-    },
-    terminal::{model::session::Sessions, TerminalModel},
-    ui_components::{blended_colors, icons::Icon},
+use crate::ai::agent::icons;
+use crate::ai::blocklist::block::cli_controller::LongRunningCommandControlState;
+use crate::ai::blocklist::inline_action::inline_action_header::HeaderConfig;
+use crate::ai::blocklist::{
+    BlocklistAIActionModel, BlocklistAIHistoryEvent, BlocklistAIHistoryModel,
 };
+use crate::terminal::TerminalModel;
+use crate::terminal::model::session::Sessions;
 
 /// A header rendered as rich content above the active block when Agent View is in inline mode.
 pub struct InlineAgentViewHeader {
@@ -40,7 +44,7 @@ impl InlineAgentViewHeader {
         let history_model = BlocklistAIHistoryModel::handle(ctx);
         ctx.subscribe_to_model(&history_model, move |me, _, event, ctx| {
             if event
-                .terminal_view_id()
+                .terminal_surface_id()
                 .is_some_and(|id| id != me.terminal_view_id)
             {
                 return;
@@ -115,7 +119,7 @@ impl View for InlineAgentViewHeader {
         if is_agent_tagged_in {
             let header_background = appearance.theme().surface_2();
             let icon = Icon::Oz.to_warpui_icon(
-                blended_colors::text_main(appearance.theme(), header_background).into(),
+                internal_colors::text_main(appearance.theme(), header_background).into(),
             );
             let message = if let Some(command) = top_level_command.as_deref() {
                 crate::t!(

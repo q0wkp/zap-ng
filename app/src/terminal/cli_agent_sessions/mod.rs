@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 pub mod event;
 pub mod listener;
 #[cfg(not(target_family = "wasm"))]
@@ -5,20 +11,37 @@ pub(crate) mod plugin_manager;
 
 use std::collections::{HashMap, HashSet};
 
+use event::{CLIAgentEvent, CLIAgentEventSource, CLIAgentEventType};
+use warp_core::execution_mode::AppExecutionMode;
 use warpui::{Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
-
-use crate::ai::blocklist::InputConfig;
 
 use self::listener::CLIAgentSessionListener;
 use super::CLIAgent;
-use event::{CLIAgentEvent, CLIAgentEventType};
+use crate::ai::blocklist::InputConfig;
+
+const NEEDS_INPUT_STATUS_MESSAGE: &str = "Agent requires user input";
+
+/// What caused a session to become [`CLIAgentSessionStatus::Blocked`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlockedSource {
+    PermissionRequest,
+    QuestionAsked,
+    NeedsInput,
+}
 
 /// Status of a tracked CLI agent session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CLIAgentSessionStatus {
     InProgress,
     Success,
-    Blocked { message: Option<String> },
+    Failed {
+        error_type: Option<String>,
+        message: Option<String>,
+    },
+    Blocked {
+        message: Option<String>,
+        source: BlockedSource,
+    },
 }
 
 impl CLIAgentSessionStatus {
@@ -27,7 +50,8 @@ impl CLIAgentSessionStatus {
         match self {
             CLIAgentSessionStatus::InProgress => ConversationStatus::InProgress,
             CLIAgentSessionStatus::Success => ConversationStatus::Success,
-            CLIAgentSessionStatus::Blocked { message } => ConversationStatus::Blocked {
+            CLIAgentSessionStatus::Failed { .. } => ConversationStatus::Error,
+            CLIAgentSessionStatus::Blocked { message, .. } => ConversationStatus::Blocked {
                 blocked_action: message.clone().unwrap_or_default(),
             },
         }
@@ -123,12 +147,12 @@ pub struct CLIAgentSession {
     pub input_state: CLIAgentInputState,
     /// Whether status-driven auto-toggle is enabled for this session.
     pub should_auto_toggle_input: bool,
-    /// Plugin-backed event listener, if the CLI agent plugin is installed.
-    /// `None` for sessions created by command detection alone.
+    /// Event listener for plugin-backed sessions or Codex OSC9 fallback.
+    /// `None` for non-Codex sessions created by command detection alone.
     /// Dropping this handle cleans up the listener's PTY event subscription.
     pub listener: Option<ModelHandle<CLIAgentSessionListener>>,
-    /// The plugin version reported by the `SessionStart` event.
-    /// `None` if the plugin predates version reporting or hasn't connected yet.
+    /// The plugin version reported by structured plugin events.
+    /// `None` if the plugin predates version reporting or Codex is using OSC9 fallback.
     pub plugin_version: Option<String>,
     /// `None` when the session is local.
     /// `Some("user@hostname")` when running over SSH (warpified or legacy).
@@ -141,11 +165,50 @@ pub struct CLIAgentSession {
     /// the first word of the command (the binary/alias the user typed).
     /// Used to customize plugin instructions and force manual install mode.
     pub custom_command_prefix: Option<String>,
+    /// Set once the session has received any structured OSC 777 (rich)
+    /// notification. Codex's OSC 9 fallback never sets it, so this is the
+    /// single source of truth for whether the session is plugin-backed.
+    pub received_rich_notification: bool,
 }
 
 impl CLIAgentSession {
     pub fn is_remote(&self) -> bool {
         self.remote_host.is_some()
+    }
+
+    /// Whether the session surfaces trustworthy fine-grained status
+    /// (in-progress / blocked / success). True only after receiving a rich OSC
+    /// 777 notification. Codex's OSC 9 fallback emits only opaque `Stop`
+    /// notifications and never sets `received_rich_notification`, so it does
+    /// not qualify. Synthetic listener registration also does not qualify until
+    /// an actual rich notification arrives.
+    pub fn supports_rich_status(&self) -> bool {
+        self.received_rich_notification
+    }
+
+    /// Whether the session is blocked on a `NeedsInput` notification, so nothing should be
+    /// typed into its terminal.
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
+    pub fn is_blocked_on_needs_input(&self) -> bool {
+        matches!(
+            self.status,
+            CLIAgentSessionStatus::Blocked {
+                source: BlockedSource::NeedsInput,
+                ..
+            }
+        )
+    }
+
+    /// Clears state populated by `PermissionRequest`. Called whenever the
+    /// session leaves the permission flow (the user replied, a blocking tool
+    /// completed, a new prompt is submitted, or the session ends successfully)
+    /// so the permission summary doesn't leak into later UI surfaces — most
+    /// visibly the tab title, which can fall back to `summary` when `query`
+    /// is unset.
+    fn clear_permission_scoped_state(&mut self) {
+        self.session_context.summary = None;
+        self.session_context.tool_name = None;
+        self.session_context.tool_input_preview = None;
     }
 
     /// Applies an event to this session, updating context and status.
@@ -165,12 +228,14 @@ impl CLIAgentSession {
             CLIAgentEventType::PromptSubmit => {
                 self.session_context.query = event.payload.query.clone();
                 self.session_context.response = None;
+                self.clear_permission_scoped_state();
                 CLIAgentSessionStatus::InProgress
             }
             CLIAgentEventType::ToolComplete => {
                 if !matches!(self.status, CLIAgentSessionStatus::Blocked { .. }) {
                     return None;
                 }
+                self.clear_permission_scoped_state();
                 CLIAgentSessionStatus::InProgress
             }
             CLIAgentEventType::Stop => {
@@ -180,7 +245,22 @@ impl CLIAgentSession {
                 if event.payload.response.is_some() {
                     self.session_context.response = event.payload.response.clone();
                 }
+                self.clear_permission_scoped_state();
+                // The agent will wake itself again once that work finishes, so this turn
+                // boundary is a pause rather than the end of the session.
+                if event.payload.has_pending_background_work() {
+                    return None;
+                }
                 CLIAgentSessionStatus::Success
+            }
+            CLIAgentEventType::StopFailure => {
+                self.session_context.query = event.payload.query.clone();
+                self.session_context.response = event.payload.response.clone();
+                self.clear_permission_scoped_state();
+                CLIAgentSessionStatus::Failed {
+                    error_type: event.payload.error_type.clone(),
+                    message: event.payload.response.clone(),
+                }
             }
             CLIAgentEventType::PermissionRequest => {
                 self.session_context.summary = event.payload.summary.clone();
@@ -188,6 +268,7 @@ impl CLIAgentSession {
                 self.session_context.tool_input_preview = event.payload.tool_input_preview.clone();
                 CLIAgentSessionStatus::Blocked {
                     message: event.payload.summary.clone(),
+                    source: BlockedSource::PermissionRequest,
                 }
             }
             CLIAgentEventType::QuestionAsked => CLIAgentSessionStatus::Blocked {
@@ -195,12 +276,22 @@ impl CLIAgentSession {
                     .payload
                     .summary
                     .clone()
-                    .or_else(|| Some("Waiting for your answer".to_owned())),
+                    .or_else(|| Some(crate::t!("terminal-cli-agent-waiting-for-answer"))),
+                source: BlockedSource::QuestionAsked,
+            },
+            CLIAgentEventType::NeedsInput => CLIAgentSessionStatus::Blocked {
+                message: event
+                    .payload
+                    .summary
+                    .clone()
+                    .or_else(|| Some(NEEDS_INPUT_STATUS_MESSAGE.to_owned())),
+                source: BlockedSource::NeedsInput,
             },
             CLIAgentEventType::PermissionReplied => {
                 if !matches!(self.status, CLIAgentSessionStatus::Blocked { .. }) {
                     return None;
                 }
+                self.clear_permission_scoped_state();
                 CLIAgentSessionStatus::InProgress
             }
             // IdlePrompt means the agent is sitting at its prompt waiting for input.
@@ -368,6 +459,7 @@ impl CLIAgentSessionsModel {
                 remote_host,
                 draft_text: None,
                 custom_command_prefix: None,
+                received_rich_notification: false,
             },
             ctx,
         );
@@ -383,6 +475,8 @@ impl CLIAgentSessionsModel {
     }
 
     /// Updates the session's status and context from a parsed CLI agent event.
+    /// Rich plugin events latch `received_rich_notification` so rich-status
+    /// surfaces stay consistent even if the first event was not SessionStart.
     pub fn update_from_event(
         &mut self,
         terminal_view_id: EntityId,
@@ -393,8 +487,21 @@ impl CLIAgentSessionsModel {
             return;
         };
 
+        if event.source == CLIAgentEventSource::RichPlugin {
+            session.received_rich_notification = true;
+        }
+
         let event_type = &event.event;
-        if let Some(new_status) = session.apply_event(event) {
+        // Interactive clients keep ignoring this event: only an unattended run has no one to
+        // answer the prompt.
+        let new_status = if matches!(event.event, CLIAgentEventType::NeedsInput)
+            && !AppExecutionMode::as_ref(ctx).is_autonomous()
+        {
+            None
+        } else {
+            session.apply_event(event)
+        };
+        if let Some(new_status) = new_status {
             let agent = session.agent;
             ctx.emit(CLIAgentSessionsModelEvent::StatusChanged {
                 terminal_view_id,

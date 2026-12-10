@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Async data source for the inline repos menu.
 //!
 //! 历史上这里从 `PersistedWorkspace` 拉「之前打开过的 git 仓库」列表。
@@ -6,10 +12,11 @@
 //! 唤出但永远没有候选项。这样可以避免大改上层 view / suggestions mode
 //! 的接线,等未来若要接入「当前 pane group 实时 cwd」再补回数据来源。
 
+use warp_search_core::data_source::{Query, QueryResult};
+use warp_search_core::mixer::{AsyncDataSource, DataSourceRunErrorWrapper};
 use warpui::{AppContext, Entity};
+use warpui_core::r#async::BoxFuture;
 
-use crate::search::data_source::{Query, QueryResult};
-use crate::search::mixer::{AsyncDataSource, BoxFuture, DataSourceRunErrorWrapper};
 use crate::terminal::input::repos::AcceptRepo;
 
 pub struct RepoMenuDataSource;

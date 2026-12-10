@@ -1,24 +1,30 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use cloud_objects::cloud_object::GenericStringObjectFormat;
+use cloud_objects::drive::CloudObjectTypeAndId;
 use pathfinder_geometry::vector::Vector2F;
 use warp_core::context_flag::ContextFlag;
-use warpui::{keymap::Trigger, SingletonEntity, ViewContext, ViewHandle};
-
-use crate::{
-    cloud_object::update_manager::UpdateManager,
-    cloud_object::{GenericStringObjectFormat, Space, StoredObject},
-    drive::{
-        drive_helpers::has_feature_gated_anonymous_user_reached_env_var_limit,
-        export::ExportManager, ObjectTypeAndId,
-    },
-    env_vars::active_env_var_collection_data::TrashStatus,
-    external_secrets::SecretManager,
-    menu::{Event as MenuEvent, Menu, MenuItem, MenuItemFields},
-    pane_group::PaneEvent,
-    ui_components::icons::Icon,
-    util::bindings::{keybinding_name_to_display_string, trigger_to_keystroke, CustomAction},
-    AppContext, FeatureFlag, ObjectStoreModel,
-};
+use warp_core::ui::icons::Icon;
+use warpui::keymap::Trigger;
+use warpui::{SingletonEntity, ViewContext, ViewHandle};
 
 use super::env_var_collection::{EnvVarCollectionAction, EnvVarCollectionView, VariableRowIndex};
+use crate::cloud_object::{CloudObject, Space};
+use crate::drive::drive_helpers::has_feature_gated_anonymous_user_reached_env_var_limit;
+use crate::drive::export::ExportManager;
+use crate::env_vars::active_env_var_collection_data::TrashStatus;
+use crate::external_secrets::SecretManager;
+use crate::menu::{Event as MenuEvent, Menu, MenuItem, MenuItemFields};
+use crate::pane_group::PaneEvent;
+use crate::server::cloud_objects::update_manager::UpdateManager;
+use crate::util::bindings::{
+    CustomAction, keybinding_name_to_display_string, trigger_to_keystroke,
+};
+use crate::{AppContext, CloudModel, FeatureFlag};
 
 const PANE_MENU_WIDTH: f32 = 200.;
 
@@ -32,7 +38,7 @@ pub struct Menus {
 impl EnvVarCollectionView {
     pub(super) fn initialize_menus(ctx: &mut ViewContext<Self>) -> Menus {
         let command_item = Self::item(
-            "Command",
+            &crate::t!("env-vars-menu-command"),
             EnvVarCollectionAction::DisplayCommandDialog,
             None,
             Some(Icon::Terminal),
@@ -53,14 +59,14 @@ impl EnvVarCollectionView {
         );
 
         let edit_item = Self::item(
-            "Edit",
+            &crate::t!("common-edit"),
             EnvVarCollectionAction::EditCommand,
             None,
             Some(Icon::Terminal),
         );
 
         let clear_secret_item = Self::item(
-            "Clear secret",
+            &crate::t!("env-vars-menu-clear-secret"),
             EnvVarCollectionAction::ClearSecret,
             None,
             Some(Icon::Trash),
@@ -129,28 +135,28 @@ impl EnvVarCollectionView {
         ctx: &mut ViewContext<Self>,
     ) -> ViewHandle<Menu<EnvVarCollectionAction>> {
         let split_pane_right = Self::item(
-            "Split pane right",
+            &crate::t!("settings-pane-split-right"),
             EnvVarCollectionAction::EmitPaneEvent(PaneEvent::SplitRight(None)),
             keybinding_name_to_display_string("pane_group:add_right", ctx),
             None,
         );
 
         let split_pane_left = Self::item(
-            "Split pane left",
+            &crate::t!("settings-pane-split-left"),
             EnvVarCollectionAction::EmitPaneEvent(PaneEvent::SplitLeft(None)),
             keybinding_name_to_display_string("pane_group:add_left", ctx),
             None,
         );
 
         let split_pane_down = Self::item(
-            "Split pane down",
+            &crate::t!("settings-pane-split-down"),
             EnvVarCollectionAction::EmitPaneEvent(PaneEvent::SplitDown(None)),
             keybinding_name_to_display_string("pane_group:add_down", ctx),
             None,
         );
 
         let split_pane_up = Self::item(
-            "Split pane up",
+            &crate::t!("settings-pane-split-up"),
             EnvVarCollectionAction::EmitPaneEvent(PaneEvent::SplitUp(None)),
             keybinding_name_to_display_string("pane_group:add_up", ctx),
             None,
@@ -161,10 +167,10 @@ impl EnvVarCollectionView {
             .as_ref()
             .is_some_and(|handle| handle.split_pane_state(ctx).is_maximized());
         let toggle_maximize_pane = Self::item(
-            if is_maximized {
-                "Minimize pane"
+            &if is_maximized {
+                crate::t!("env-vars-menu-minimize-pane")
             } else {
-                "Maximize pane"
+                crate::t!("env-vars-menu-maximize-pane")
             },
             EnvVarCollectionAction::EmitPaneEvent(PaneEvent::ToggleMaximized),
             keybinding_name_to_display_string("pane_group:toggle_maximize_pane", ctx),
@@ -172,7 +178,7 @@ impl EnvVarCollectionView {
         );
 
         let close_pane = Self::item(
-            "Close pane",
+            &crate::t!("settings-pane-close"),
             EnvVarCollectionAction::EmitPaneEvent(PaneEvent::Close),
             trigger_to_keystroke(&Trigger::Custom(CustomAction::CloseCurrentSession.into()))
                 .map(|keystroke| keystroke.displayed()),
@@ -415,7 +421,7 @@ impl EnvVarCollectionView {
 
     pub(super) fn env_var_collection_link(&self, ctx: &AppContext) -> Option<String> {
         self.env_var_collection_id(ctx)
-            .and_then(|id| ObjectStoreModel::as_ref(ctx).get_env_var_collection(&id))
+            .and_then(|id| CloudModel::as_ref(ctx).get_env_var_collection(&id))
             .map(|env_var_collection| env_var_collection.object_link())?
     }
 
@@ -427,9 +433,9 @@ impl EnvVarCollectionView {
 
             UpdateManager::handle(ctx).update(ctx, move |update_manager, ctx| {
                 update_manager.untrash_object(
-                    ObjectTypeAndId::GenericStringObject {
+                    CloudObjectTypeAndId::GenericStringObject {
                         object_type: GenericStringObjectFormat::Json(
-                            crate::cloud_object::JsonObjectType::EnvVarCollection,
+                            cloud_objects::cloud_object::JsonObjectType::EnvVarCollection,
                         ),
                         id: env_var_collection_id,
                     },
@@ -446,9 +452,9 @@ impl EnvVarCollectionView {
 
             UpdateManager::handle(ctx).update(ctx, move |update_manager, ctx| {
                 update_manager.trash_object(
-                    ObjectTypeAndId::from_generic_string_object(
+                    CloudObjectTypeAndId::from_generic_string_object(
                         GenericStringObjectFormat::Json(
-                            crate::cloud_object::JsonObjectType::EnvVarCollection,
+                            cloud_objects::cloud_object::JsonObjectType::EnvVarCollection,
                         ),
                         env_var_collection_id,
                     ),
@@ -463,9 +469,9 @@ impl EnvVarCollectionView {
         if let Some(env_var_collection_id) = self.env_var_collection_id(ctx) {
             UpdateManager::handle(ctx).update(ctx, |update_manager, ctx| {
                 update_manager.duplicate_object(
-                    &ObjectTypeAndId::from_generic_string_object(
+                    &CloudObjectTypeAndId::from_generic_string_object(
                         GenericStringObjectFormat::Json(
-                            crate::cloud_object::JsonObjectType::EnvVarCollection,
+                            cloud_objects::cloud_object::JsonObjectType::EnvVarCollection,
                         ),
                         env_var_collection_id,
                     ),
@@ -482,9 +488,9 @@ impl EnvVarCollectionView {
             ExportManager::handle(ctx).update(ctx, |export_manager, ctx| {
                 export_manager.export(
                     window_id,
-                    &[ObjectTypeAndId::from_generic_string_object(
+                    &[CloudObjectTypeAndId::from_generic_string_object(
                         GenericStringObjectFormat::Json(
-                            crate::cloud_object::JsonObjectType::EnvVarCollection,
+                            cloud_objects::cloud_object::JsonObjectType::EnvVarCollection,
                         ),
                         env_var_collection_id,
                     )],

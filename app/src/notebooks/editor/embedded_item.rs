@@ -1,45 +1,45 @@
-use std::{collections::HashMap, ops::Range, sync::Arc};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::collections::HashMap;
+use std::ops::Range;
+use std::sync::Arc;
+
+use cloud_object_models::{CloudWorkflow, Workflow, WorkflowId};
+use cloud_objects::ids::{HashableId, ToServerId};
 use itertools::Itertools;
 use markdown_parser::html_parser::WARP_EMBED_ATTRIBUTE_NAME;
 use pathfinder_color::ColorU;
-use pathfinder_geometry::vector::{vec2f, Vector2F};
+use pathfinder_geometry::vector::{Vector2F, vec2f};
 use serde_yaml::Mapping;
 use string_offset::ByteOffset;
 use warp_core::ui::appearance::Appearance;
-use warp_editor::{
-    content::{markdown::MarkdownStyle, text::TextStylesWithMetadata},
-    editor::EmbeddedItemModel,
-    extract_block,
-    render::{
-        element::{CursorData, CursorDisplayType, RenderContext, RenderableBlock},
-        layout::TextLayout,
-        model::{
-            viewport::ViewportItem, BlockItem, BlockSpacing, BrokenBlockEmbedding, EmbeddedItem,
-            EmbeddedItemHTMLRepresentation, EmbeddedItemRichFormat, LaidOutEmbeddedItem,
-            ParagraphStyles, RenderState, EMBEDDED_ITEM_FIRST_LINE_HEIGHT,
-        },
-        BLOCK_FOOTER_HEIGHT,
-    },
+use warp_core::ui::icons::Icon;
+use warp_editor::content::markdown::MarkdownStyle;
+use warp_editor::content::text::TextStylesWithMetadata;
+use warp_editor::editor::EmbeddedItemModel;
+use warp_editor::extract_block;
+use warp_editor::render::BLOCK_FOOTER_HEIGHT;
+use warp_editor::render::element::{CursorData, CursorDisplayType, RenderContext, RenderableBlock};
+use warp_editor::render::layout::TextLayout;
+use warp_editor::render::model::viewport::ViewportItem;
+use warp_editor::render::model::{
+    BlockItem, BlockSpacing, BrokenBlockEmbedding, EMBEDDED_ITEM_FIRST_LINE_HEIGHT, EmbeddedItem,
+    EmbeddedItemHTMLRepresentation, EmbeddedItemRichFormat, LaidOutEmbeddedItem, ParagraphStyles,
+    RenderState,
 };
-use warpui::{
-    elements::{Border, Empty},
-    SingletonEntity,
-};
-use warpui::{
-    elements::{ConstrainedBox, CornerRadius, Margin, Padding, Radius},
-    text_layout::TextFrame,
-    units::{IntoPixels, Pixels},
-    AppContext, Element, LayoutContext, SizeConstraint,
-};
+use warpui::elements::{Border, ConstrainedBox, CornerRadius, Empty, Margin, Padding, Radius};
+use warpui::text_layout::TextFrame;
+use warpui::units::{IntoPixels, Pixels};
+use warpui::{AppContext, Element, LayoutContext, SingletonEntity, SizeConstraint};
 
-use crate::{
-    cloud_object::{model::persistence::ObjectStoreModel, StoredObject},
-    drive::{cloud_object_styling::warp_drive_icon_color, DriveObjectType},
-    server::ids::{HashableId, ToServerId},
-    ui_components::icons::Icon,
-    workflows::{workflow::Workflow, WorkflowId, WorkflowObject},
-};
+use crate::cloud_object::CloudObject;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::drive::DriveObjectType;
+use crate::drive::cloud_object_styling::warp_drive_icon_color;
 
 // Spacing for the embedded workflow card.
 const EMBED_WORKFLOW_SPACING: BlockSpacing = BlockSpacing {
@@ -210,12 +210,12 @@ impl EmbeddedWorkflow {
         text_frames
     }
 
-    /// Get the backing [`WorkflowObject`] for this embed.
-    fn get_workflow<'a>(&self, app: &'a AppContext) -> Option<&'a WorkflowObject> {
+    /// Get the backing [`CloudWorkflow`] for this embed.
+    fn get_workflow<'a>(&self, app: &'a AppContext) -> Option<&'a CloudWorkflow> {
         // TODO: @ianhodge - replace the `from_hash` when we create a new API for going from
         // sqlite hash id -> uid
         let uid = WorkflowId::from_hash(&self.hashed_id).map(|id| id.to_server_id().uid())?;
-        ObjectStoreModel::as_ref(app)
+        CloudModel::as_ref(app)
             .get_by_uid(&uid)
             .and_then(|object| object.as_any().downcast_ref())
     }
@@ -223,14 +223,14 @@ impl EmbeddedWorkflow {
 
 impl EmbeddedItem for EmbeddedWorkflow {
     fn layout(&self, text_layout: &TextLayout, app: &AppContext) -> Box<dyn LaidOutEmbeddedItem> {
-        let object_store_model = ObjectStoreModel::as_ref(app);
+        let cloud_model = CloudModel::as_ref(app);
         let cloud_workflow = self.get_workflow(app);
 
         let base_text_style = &text_layout.rich_text_styles().base_text;
         let width = text_layout.max_width() - EMBED_WORKFLOW_TEXT_SPACING.x_axis_offset();
 
         let Some(workflow) = cloud_workflow.and_then(|workflow| {
-            if !workflow.is_trashed(object_store_model) {
+            if !workflow.is_trashed(cloud_model) {
                 Some(Into::<Workflow>::into(workflow))
             } else {
                 None
@@ -305,15 +305,15 @@ impl EmbeddedItem for EmbeddedWorkflow {
     }
 
     fn to_rich_format(&self, app: &AppContext) -> EmbeddedItemRichFormat<'_> {
-        let object_store_model = ObjectStoreModel::as_ref(app);
+        let cloud_model = CloudModel::as_ref(app);
         let workflow = self.get_workflow(app);
 
         // If the workflow is no longer accessible or is trashed, set the content to
         // an empty string. But we should still keep the HTML element formatting and
-        // attributes so we could re-parse the ID and metadata when pasted into Zap.
+        // attributes so we could re-parse the ID and metadata when pasted into Warp.
         let workflow_content = workflow
             .and_then(|workflow| {
-                if !workflow.is_trashed(object_store_model) {
+                if !workflow.is_trashed(cloud_model) {
                     Some(workflow.model().data.content().to_owned())
                 } else {
                     None

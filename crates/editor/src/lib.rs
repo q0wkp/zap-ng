@@ -1,6 +1,7 @@
 pub mod content;
 pub mod decoration;
 pub mod editor;
+pub mod localization;
 pub mod model;
 pub mod multiline;
 mod parallel_util;

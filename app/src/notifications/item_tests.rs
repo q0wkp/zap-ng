@@ -1,7 +1,13 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use ai_types::AIConversationId;
 use warpui::EntityId;
 
 use super::*;
-use crate::ai::agent::conversation::AIConversationId;
 use crate::terminal::CLIAgent;
 
 fn make_conversation_notification(
@@ -12,7 +18,7 @@ fn make_conversation_notification(
         "test".to_owned(),
         "msg".to_owned(),
         NotificationCategory::Complete,
-        NotificationSourceAgent::Oz,
+        NotificationSourceAgent::Oz { is_ambient: false },
         NotificationOrigin::Conversation(conversation_id),
         false,
         terminal_view_id,
@@ -26,7 +32,10 @@ fn make_cli_session_notification(terminal_view_id: EntityId) -> NotificationItem
         "cli test".to_owned(),
         "cli msg".to_owned(),
         NotificationCategory::Complete,
-        NotificationSourceAgent::CLI(CLIAgent::Claude),
+        NotificationSourceAgent::CLI {
+            agent: CLIAgent::Claude,
+            is_ambient: false,
+        },
         NotificationOrigin::CLISession(terminal_view_id),
         false,
         terminal_view_id,

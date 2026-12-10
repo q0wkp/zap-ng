@@ -16,7 +16,8 @@
 //! 为简化第一版,这里也提供了 username 字段;password 仍由 managed_secrets 管理。
 
 use serde::{Deserialize, Serialize};
-use settings::{macros::define_settings_group, SupportedPlatforms, SyncToCloud};
+use settings::macros::define_settings_group;
+use settings::{SupportedPlatforms, SyncToCloud};
 
 /// 用户可见的代理模式。
 ///
@@ -75,6 +76,7 @@ define_settings_group!(NetworkSettings, settings: [
         default: ProxyMode::Off,
         supported_platforms: SupportedPlatforms::DESKTOP,
         sync_to_cloud: SyncToCloud::Never,
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "network.proxy_mode",
         description: "The HTTP proxy mode: off (default) / system / custom.",
@@ -84,6 +86,7 @@ define_settings_group!(NetworkSettings, settings: [
         default: String::new(),
         supported_platforms: SupportedPlatforms::DESKTOP,
         sync_to_cloud: SyncToCloud::Never,
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "network.proxy_url",
         description: "The proxy URL used in custom mode, for example http://proxy.corp:8080.",
@@ -93,6 +96,7 @@ define_settings_group!(NetworkSettings, settings: [
         default: String::new(),
         supported_platforms: SupportedPlatforms::DESKTOP,
         sync_to_cloud: SyncToCloud::Never,
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "network.proxy_username",
         description: "The proxy username used in custom mode; empty means no basic auth or no username.",
@@ -102,6 +106,7 @@ define_settings_group!(NetworkSettings, settings: [
         default: String::new(),
         supported_platforms: SupportedPlatforms::DESKTOP,
         sync_to_cloud: SyncToCloud::Never,
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "network.proxy_no_proxy",
         description: "A comma-separated list of host exceptions, for example localhost,127.0.0.1,.internal.",

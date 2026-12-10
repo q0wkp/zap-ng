@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! Secret redaction for everything BYOP sends to a provider.
 //!
 //! With secret redaction on (Settings → Privacy), no detected secret may leave in a request to
@@ -12,9 +15,8 @@
 //! The conversation as stored and shown locally is left as it is.
 
 use genai::chat::{ChatRequest, ContentPart};
+use secret_redaction::redact_secrets;
 use serde_json::Value;
-
-use crate::ai::agent::redaction::redact_secrets;
 
 /// Masks every detected secret in the texts of `req`: the system prompt, every message part
 /// that holds text (user and assistant text, reasoning, tool-call arguments, tool results) and

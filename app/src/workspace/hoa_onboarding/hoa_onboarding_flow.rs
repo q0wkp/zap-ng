@@ -1,8 +1,18 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the link to Warp's documentation; renamed the Warp and Zap names to ZapNG.
+
 use std::path::PathBuf;
 
-use markdown_parser::{
-    FormattedText, FormattedTextFragment, FormattedTextLine, FormattedTextStyles, Hyperlink,
-};
+use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
+use pathfinder_color::ColorU;
+use settings::Setting;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::Fill;
+use warp_core::ui::theme::phenomenon::PhenomenonStyle;
 use warpui::elements::{
     Align, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty, Flex,
     FormattedTextElement, MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius,
@@ -11,35 +21,26 @@ use warpui::elements::{
 use warpui::fonts::{Properties, Weight};
 use warpui::geometry::vector::Vector2F;
 use warpui::keymap::{FixedBinding, Keystroke};
-use warpui::platform::file_picker::{FilePickerConfiguration, FilePickerError};
 use warpui::platform::Cursor;
+use warpui::platform::file_picker::{FilePickerConfiguration, FilePickerError};
 use warpui::ui_components::components::UiComponent;
 use warpui::{
     AppContext, Element, Entity, EventContext, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
 
-use pathfinder_color::ColorU;
-use warp_core::ui::theme::{phenomenon::PhenomenonStyle, Fill};
-
-use crate::appearance::Appearance;
+use super::{tab_config_step, welcome_banner};
 use crate::settings::AISettings;
-use crate::tab_configs::session_config::{is_git_repo, SessionConfigSelection, SessionType};
+use crate::tab_configs::session_config::{SessionConfigSelection, SessionType, is_git_repo};
 use crate::tab_configs::session_config_rendering;
-use crate::ui_components::icons::Icon;
 use crate::view_components::action_button::{
     ActionButton, ActionButtonTheme, ButtonSize, KeystrokeSource,
 };
 use crate::view_components::callout_bubble::{
-    callout_body_color, callout_checkbox, callout_label_color, callout_title_color,
-    render_callout_bubble, CalloutArrowDirection, CalloutArrowPosition, CalloutBubbleConfig,
+    CalloutArrowDirection, CalloutArrowPosition, CalloutBubbleConfig, callout_body_color,
+    callout_checkbox, callout_label_color, callout_title_color, render_callout_bubble,
 };
 use crate::workspace::tab_settings::TabSettings;
-
-use settings::Setting;
-
-use super::tab_config_step;
-use super::welcome_banner;
 
 const CALLOUT_WIDTH: f32 = 480.;
 
@@ -376,8 +377,8 @@ impl HoaOnboardingFlow {
 
     fn render_callout_content(
         &self,
-        title: &'static str,
-        description: &'static str,
+        title: String,
+        description: String,
         extra_child: Option<Box<dyn Element>>,
         button: &ViewHandle<ActionButton>,
         appearance: &Appearance,
@@ -427,7 +428,7 @@ impl HoaOnboardingFlow {
             .finish();
 
         let checkbox_label = Text::new_inline(
-            "Switch back to horizontal tabs".to_string(),
+            crate::t!("workspace-hoa-switch-to-horizontal-tabs"),
             appearance.ui_font_family(),
             12.,
         )
@@ -448,8 +449,8 @@ impl HoaOnboardingFlow {
         };
 
         self.render_callout_content(
-            "Introducing vertical tabs - the new default",
-            "Vertical tabs show all open agent and terminal panes, grouped by tab. Customize what information you want to see to support your workflow.",
+            crate::t!("workspace-hoa-vertical-tabs-title"),
+            crate::t!("workspace-hoa-vertical-tabs-description"),
             Some(checkbox_row),
             button,
             appearance,
@@ -458,7 +459,7 @@ impl HoaOnboardingFlow {
 
     fn render_inbox_callout(&self, appearance: &Appearance) -> Box<dyn Element> {
         let title = Text::new(
-            "Meet your new agent inbox",
+            crate::t!("workspace-hoa-agent-inbox-title"),
             appearance.ui_font_family(),
             16.,
         )
@@ -466,23 +467,8 @@ impl HoaOnboardingFlow {
         .with_style(Properties::default().weight(Weight::Bold))
         .finish();
 
-        // Build the description with an inline "Learn more" hyperlink.
-        let learn_more_fragment = FormattedTextFragment {
-            text: crate::t!("common-learn-more"),
-            styles: FormattedTextStyles {
-                underline: true,
-                hyperlink: Some(Hyperlink::Url(
-                    "".into(),
-                )),
-                ..Default::default()
-            },
-        };
-
         let formatted = FormattedText::new([FormattedTextLine::Line(vec![
-            FormattedTextFragment::plain_text(
-                "Zap pipes through notifications from any CLI coding agent into a unified notification center that works across all coding agents and harnesses. ",
-            ),
-            learn_more_fragment,
+            FormattedTextFragment::plain_text(crate::t!("workspace-hoa-agent-inbox-description")),
         ])]);
 
         let description = FormattedTextElement::new(

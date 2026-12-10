@@ -1,22 +1,24 @@
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::cell::RefCell;
-use std::collections::HashMap;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use ai::skills::SkillProvider;
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::color::internal_colors;
-use warpui::{
-    elements::{
-        Border, ChildView, Clipped, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox,
-        Container, CornerRadius, CrossAxisAlignment, Element, Fill as ElementFill, Flex, Hoverable,
-        MainAxisSize, MouseStateHandle, Padding, ParentElement, Radius, SavePosition, ScrollTarget,
-        ScrollToPositionMode, ScrollbarWidth, Shrinkable, Text,
-    },
-    platform::Cursor,
-    text_layout::ClipConfig,
-    AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
+use warpui::elements::{
+    Border, ChildView, Clipped, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox,
+    Container, CornerRadius, CrossAxisAlignment, Element, Fill as ElementFill, Flex, Hoverable,
+    MainAxisSize, MouseStateHandle, Padding, ParentElement, Radius, SavePosition, ScrollTarget,
+    ScrollToPositionMode, ScrollbarWidth, Shrinkable, Text,
 };
+use warpui::platform::Cursor;
+use warpui::text_layout::ClipConfig;
+use warpui::{AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle};
 
 use crate::ai::skills::{
     SkillInventoryDuplicate, SkillInventoryItem, SkillManager, SkillManagerEvent,
@@ -40,7 +42,7 @@ const FILTER_BUTTON_CORNER_RADIUS: f32 = 4.0;
 // 无法按实测像素宽度自适应折叠,故以来源数量作为折叠阈值。
 const FILTER_TABS_INLINE_MAX: usize = 4;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum SkillManagerPanelAction {
     SelectProviderFilter(Option<SkillProvider>),
     EditSkill(PathBuf),
@@ -66,7 +68,10 @@ impl SkillManagerPanel {
     pub fn new(ctx: &mut ViewContext<Self>) -> Self {
         let query_editor = ctx.add_typed_action_view(|ctx| {
             let options = EditorOptions {
-                text: TextOptions::ui_text(Some(Appearance::as_ref(ctx).ui_font_subheading()), Appearance::as_ref(ctx)),
+                text: TextOptions::ui_text(
+                    Some(Appearance::as_ref(ctx).ui_font_subheading()),
+                    Appearance::as_ref(ctx),
+                ),
                 propagate_and_no_op_vertical_navigation_keys:
                     PropagateAndNoOpNavigationKeys::AtBoundary,
                 propagate_horizontal_navigation_keys: PropagateHorizontalNavigationKeys::Always,
@@ -98,7 +103,7 @@ impl SkillManagerPanel {
 
         let skill_manager = SkillManager::handle(ctx);
         ctx.subscribe_to_model(&skill_manager, |me, _manager, event, ctx| match event {
-            SkillManagerEvent::InventoryChanged => {
+            SkillManagerEvent::InventoryChanged | SkillManagerEvent::HomeSkillsChanged => {
                 let inventory = SkillManager::as_ref(ctx).list_skill_inventory(ctx);
                 if me.provider_filter.is_some_and(|provider| {
                     !Self::providers_in_inventory(&inventory).contains(&provider)
@@ -364,7 +369,7 @@ impl SkillManagerPanel {
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
             .with_spacing(4.0)
             .with_child(self.render_filter_button(
-                crate::t!("skill-manager-filter-all").into(),
+                crate::t!("skill-manager-filter-all"),
                 active_filter.is_none(),
                 None,
                 appearance,
@@ -395,7 +400,7 @@ impl SkillManagerPanel {
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
             .with_spacing(4.0)
             .with_child(self.render_filter_button(
-                crate::t!("skill-manager-filter-all").into(),
+                crate::t!("skill-manager-filter-all"),
                 self.provider_filter.is_none(),
                 None,
                 appearance,

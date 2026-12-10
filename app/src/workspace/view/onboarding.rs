@@ -1,135 +1,60 @@
-use crate::pane_group::{NewTerminalOptions, PanesLayout};
-use crate::settings::AISettings;
-use crate::terminal;
-use crate::terminal::view::{
-    AgentOnboardingVersion, OnboardingIntention, OnboardingVersion, TerminalAction,
-};
-use crate::workspace::Workspace;
-use crate::FeatureFlag;
-use onboarding::{ProjectOnboardingSettings, SelectedSettings};
-use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::Arc;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use onboarding::{OnboardingIntention, SelectedSettings};
+use warp_core::execution_mode::AppExecutionMode;
 use warpui::{SingletonEntity as _, ViewContext};
+
+use crate::settings::AISettings;
+use crate::terminal::view::{AgentOnboardingVersion, OnboardingVersion, TerminalAction};
+use crate::workspace::Workspace;
+use crate::{FeatureFlag, terminal};
 
 /// Configuration for starting the agent onboarding tutorial.
 #[derive(Debug, Clone)]
 pub enum OnboardingTutorial {
     /// Start tutorial without a project context.
     NoProject { intention: OnboardingIntention },
-    /// Start tutorial with a project path, but don't run init.
-    Project {
-        path: PathBuf,
-        intention: OnboardingIntention,
-    },
-    /// Start tutorial with a project path and run init flow first.
-    InitProject {
-        path: PathBuf,
-        intention: OnboardingIntention,
-    },
 }
 
 impl OnboardingTutorial {
     /// Extracts the onboarding intention from any tutorial variant.
     pub(crate) fn intention(&self) -> OnboardingIntention {
         match self {
-            OnboardingTutorial::NoProject { intention }
-            | OnboardingTutorial::Project { intention, .. }
-            | OnboardingTutorial::InitProject { intention, .. } => *intention,
+            OnboardingTutorial::NoProject { intention } => *intention,
         }
     }
 }
 
 impl From<SelectedSettings> for OnboardingTutorial {
     fn from(settings: SelectedSettings) -> Self {
-        match settings {
-            SelectedSettings::AgentDrivenDevelopment {
-                project_settings, ..
-            } => match project_settings {
-                ProjectOnboardingSettings::Project {
-                    selected_local_folder,
-                    initialize_projects_automatically,
-                } => {
-                    let path = PathBuf::from(selected_local_folder);
-                    // When AgentView is enabled, /init comes at the end of the tutorial.
-                    if !FeatureFlag::AgentView.is_enabled() && initialize_projects_automatically {
-                        OnboardingTutorial::InitProject {
-                            path,
-                            intention: OnboardingIntention::AgentDrivenDevelopment,
-                        }
-                    } else {
-                        OnboardingTutorial::Project {
-                            path,
-                            intention: OnboardingIntention::AgentDrivenDevelopment,
-                        }
-                    }
-                }
-                ProjectOnboardingSettings::NoProject => OnboardingTutorial::NoProject {
-                    intention: OnboardingIntention::AgentDrivenDevelopment,
-                },
-            },
-            SelectedSettings::Terminal { .. } => OnboardingTutorial::NoProject {
-                intention: OnboardingIntention::Terminal,
-            },
-        }
+        let intention = match settings {
+            SelectedSettings::AgentDrivenDevelopment { .. } => {
+                OnboardingIntention::AgentDrivenDevelopment
+            }
+            SelectedSettings::Terminal { .. } => OnboardingIntention::Terminal,
+        };
+        OnboardingTutorial::NoProject { intention }
     }
 }
 
 impl Workspace {
     /// Start the agent onboarding tutorial.
-    ///
-    /// Depending on the variant of `tutorial`, this will either:
-    /// - `NoProject`: Start the tutorial immediately without any project context
-    /// - `Project`: Change to the project directory and start the tutorial
-    /// - `InitProject`: Open the repository, wait for init to complete, then start the tutorial
     pub(crate) fn start_agent_onboarding_tutorial(
         &mut self,
         tutorial: OnboardingTutorial,
         ctx: &mut ViewContext<Self>,
     ) {
-        match tutorial {
-            OnboardingTutorial::InitProject {
-                ref path,
-                intention,
-            } => {
-                // Open the repository - this will create a new terminal and trigger init
-                let Some(path_str) = path.to_str() else {
-                    log::error!("Failed to convert path to string: {path:?}");
-                    return;
-                };
-                self.handle_open_repository(path_str, ctx);
+        // Onboarding requires a real user to interact with it; skip when running
+        // in a headless mode like the SDK/CLI.
+        if !AppExecutionMode::as_ref(ctx).can_show_onboarding() {
+            return;
+        }
 
-                // Subscribe to the terminal view to wait for init completion
-                if let Some(terminal_view_handle) = self.active_session_view(ctx) {
-                    ctx.subscribe_to_view(
-                        &terminal_view_handle,
-                        move |me, terminal_view, event, ctx| {
-                            if let terminal::Event::OnboardingInitCompleted = event {
-                                // Init flow is complete, now start the tutorial
-                                me.dispatch_agent_onboarding_tutorial(true, intention, ctx);
-                                ctx.unsubscribe_to_view(&terminal_view);
-                            }
-                        },
-                    );
-                }
-            }
-            OnboardingTutorial::Project {
-                ref path,
-                intention,
-            } => {
-                // Create a new terminal in the project directory
-                self.add_tab_with_pane_layout(
-                    PanesLayout::SingleTerminal(Box::new(NewTerminalOptions {
-                        initial_directory: Some(path.clone()),
-                        hide_homepage: true,
-                        ..Default::default()
-                    })),
-                    Arc::new(HashMap::new()),
-                    None,
-                    ctx,
-                );
-                self.dispatch_tutorial_when_bootstrapped(true, intention, ctx);
-            }
+        match tutorial {
             OnboardingTutorial::NoProject { intention } => {
                 self.dispatch_tutorial_when_bootstrapped(false, intention, ctx);
             }
@@ -143,10 +68,15 @@ impl Workspace {
         intention: OnboardingIntention,
         ctx: &mut ViewContext<Self>,
     ) {
-        // Zap 智能体固定开启；这里保留运行时守卫,避免未来平台策略改变时误启动引导。
-        if FeatureFlag::ZapNewSettingsModes.is_enabled()
-            && !AISettings::as_ref(ctx).is_any_ai_enabled(ctx)
-        {
+        // Onboarding requires a real user to interact with it; skip when running
+        // in a headless mode like the SDK/CLI.
+        if !AppExecutionMode::as_ref(ctx).can_show_onboarding() {
+            return;
+        }
+
+        // Skip the guided tour when AI is not enabled (e.g. terminal-intent
+        // users or users who disabled AI).
+        if !AISettings::as_ref(ctx).is_any_ai_enabled(ctx) {
             return;
         }
 
@@ -236,7 +166,12 @@ impl Workspace {
         );
     }
 
-    pub(crate) fn should_show_agent_onboarding(&self, _ctx: &mut ViewContext<Self>) -> bool {
+    pub(crate) fn should_show_agent_onboarding(&self, ctx: &mut ViewContext<Self>) -> bool {
+        // Onboarding requires a real user to interact with it; suppress when
+        // running in a headless mode like the SDK/CLI.
+        if !AppExecutionMode::as_ref(ctx).can_show_onboarding() {
+            return false;
+        }
         FeatureFlag::AgentOnboarding.is_enabled()
     }
 }

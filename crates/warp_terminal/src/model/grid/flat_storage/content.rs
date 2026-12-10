@@ -1,16 +1,18 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Structures for storing the grid contents in a flat buffer.
 
-use std::{
-    collections::BTreeMap,
-    ops::{Index, Range},
-};
+use std::collections::BTreeMap;
+use std::ops::{Index, Range};
 
 use get_size::GetSize;
 use string_offset::ByteOffset;
 
-use crate::model::char_or_str::CharOrStr;
-
 use super::grapheme::Grapheme;
+use crate::model::char_or_str::CharOrStr;
 
 /// A helper structure that wraps the underlying grid content and provides
 /// higher-level APIs for accessing the data.

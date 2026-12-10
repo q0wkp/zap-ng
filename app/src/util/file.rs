@@ -1,15 +1,19 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows network-resource check; renamed the Warp and Zap names to ZapNG.
+
 pub mod external_editor;
 use std::collections::HashMap;
-use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::{fs, io};
 
+use warp_terminal::model::grid::grid_handler::{ContainsPoint, Link};
+use warp_terminal::model::index::Point;
+use warp_terminal::shell::ShellLaunchData;
 use warp_util::path::{CleanPathResult, LineAndColumnArg};
-
-use crate::terminal::model::grid::grid_handler::{ContainsPoint, Link};
-use crate::terminal::model::index::Point;
-use crate::terminal::ShellLaunchData;
 
 pub use self::external_editor::{open_file_path_in_external_editor, open_file_path_with_editor};
 
@@ -28,7 +32,7 @@ pub enum ShellPathType {
     PlatformNative(PathBuf),
 }
 
-/// Zap:某个远端目录(cwd)下真实子项的快照。
+/// ZapNG:某个远端目录(cwd)下真实子项的快照。
 ///
 /// 由 daemon 的 `ListDirectory` RPC 返回的结果填充。终端链接检测器
 /// 在远端会话里用它做精确校验:把 `ls -l` 整行候选子串里真正的文件名
@@ -47,7 +51,7 @@ impl RemoteDirListing {
     }
 }
 
-/// Zap:终端文件链接的校验来源。
+/// ZapNG:终端文件链接的校验来源。
 ///
 /// 本地会话用本地文件系统 `fs::metadata` 判断路径是否存在;远端 SSH
 /// (remote-server)会话的文件不在本地磁盘上,本地校验必然失败,因此远端
@@ -120,7 +124,7 @@ fn is_path_valid(
     clean_path_result: &CleanPathResult,
     validation_ctx: &LinkValidationContext,
 ) -> bool {
-    // Zap:远端 SSH 会话的文件不在本地磁盘上,`fs::metadata` 必然失败。
+    // ZapNG:远端 SSH 会话的文件不在本地磁盘上,`fs::metadata` 必然失败。
     // 改用 daemon `ListDirectory` 缓存下来的真实目录列表精确校验:候选解析
     // 路径有效 ⇔ 其父目录恰好等于缓存的 cwd 且其文件名是该目录下的已知子项。
     // 这给链接检测器的子串搜索提供了和本地 `fs::metadata` 等价的消歧依据,
@@ -152,7 +156,7 @@ fn is_path_valid(
     metadata.is_file() || (metadata.is_dir() && clean_path_result.line_and_column_num.is_none())
 }
 
-/// Zap:判断一个已解析的远端路径是否指向目录。
+/// ZapNG:判断一个已解析的远端路径是否指向目录。
 ///
 /// 仅在远端会话点击链接、需要决定"打开文件 vs `cd` 进目录"时调用;
 /// 依据是缓存下来的远端 cwd 目录列表。列表未缓存或路径不在其中时返回

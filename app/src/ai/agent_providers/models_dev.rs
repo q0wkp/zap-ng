@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: built a copy of the models.dev catalog into the binary with a configurable URL and download switch, made catalog models enabled by default, and added a lookup of a model's token limits; renamed the Warp and Zap names to ZapNG.
+
 //! models.dev 数据源接入。
 //!
 //! 在用户打开 Providers 设置页时,后台异步拉取 `https://models.dev/api.json`,
@@ -25,8 +30,7 @@ use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::OnceLock;
-use std::sync::RwLock;
+use std::sync::{OnceLock, RwLock};
 use std::time::{Duration, SystemTime};
 
 use http_client::Client;
@@ -34,7 +38,7 @@ use serde::{Deserialize, Serialize};
 
 /// Where the catalog is downloaded from unless `agents.byop.models_dev.url` says otherwise.
 pub const DEFAULT_CATALOG_URL: &str = "https://models.dev/api.json";
-/// The built-in catalog: the fields of [`Catalog`] that Zap reads, as gzipped JSON.
+/// The built-in catalog: the fields of [`Catalog`] that ZapNG reads, as gzipped JSON.
 const BUNDLED_CATALOG_GZ: &[u8] = include_bytes!("../../../resources/models_dev/catalog.json.gz");
 /// `key=value` lines saying where and when the built-in catalog was taken.
 const BUNDLED_CATALOG_INFO: &str = include_str!("../../../resources/models_dev/catalog.txt");
@@ -280,10 +284,10 @@ impl ModelCaps {
 pub fn lookup_caps(provider_id: &str, model_id: &str) -> Option<ModelCaps> {
     let s = state().read().ok()?;
     let catalog = s.catalog.as_ref()?;
-    if let Some(p) = catalog.get(provider_id) {
-        if let Some(m) = p.models.get(model_id) {
-            return Some(ModelCaps::from_model(m));
-        }
+    if let Some(p) = catalog.get(provider_id)
+        && let Some(m) = p.models.get(model_id)
+    {
+        return Some(ModelCaps::from_model(m));
     }
     for p in catalog.values() {
         if let Some(m) = p.models.get(model_id) {
@@ -291,6 +295,18 @@ pub fn lookup_caps(provider_id: &str, model_id: &str) -> Option<ModelCaps> {
         }
     }
     None
+}
+
+/// The context window and output limit (in tokens, 0 for unknown) the loaded catalog lists for
+/// a model, looked up as [`lookup_caps`] does.
+pub fn lookup_limit(provider_id: &str, model_id: &str) -> Option<(u32, u32)> {
+    let s = state().read().ok()?;
+    let catalog = s.catalog.as_ref()?;
+    let model = catalog
+        .get(provider_id)
+        .and_then(|p| p.models.get(model_id))
+        .or_else(|| catalog.values().find_map(|p| p.models.get(model_id)))?;
+    Some((model.limit.context, model.limit.output))
 }
 
 /// 把磁盘缓存读进内存。

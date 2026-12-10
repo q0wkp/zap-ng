@@ -1,11 +1,13 @@
-use warpui::{
-    async_assert,
-    integration::{AssertionCallback, TestStep},
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::integration_testing::view_getters::terminal_view;
+use warpui::async_assert;
+use warpui::integration::{AssertionCallback, TestStep};
 
 use super::terminal::assert_no_block_executing;
+use crate::integration_testing::view_getters::terminal_view;
 
 pub fn new_step_with_default_assertions(name: &str) -> TestStep {
     new_step_with_default_assertions_for_pane(name, 0, 0)

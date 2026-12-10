@@ -1,22 +1,22 @@
-use futures_util::future::LocalBoxFuture;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: dropped the Windows-only code; renamed the Warp and Zap names to ZapNG.
+
 use std::mem::ManuallyDrop;
-
-use crate::{
-    clipboard::ClipboardContent,
-    integration::TestDriver,
-    keymap,
-    platform::{self, TerminationMode},
-    AppContext, AssetProvider, WindowId,
-};
-use derivative::Derivative;
-
-use super::window::{IntegrationTestWindowManager, WindowManager};
-use crate::notification::RequestPermissionsOutcome;
-
-use crate::platform::NotificationInfo;
-
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 use std::sync::OnceLock;
+
+use derivative::Derivative;
+use futures_util::future::LocalBoxFuture;
+
+use super::window::{IntegrationTestWindowManager, WindowManager};
+use crate::clipboard::ClipboardContent;
+use crate::integration::TestDriver;
+use crate::notification::RequestPermissionsOutcome;
+use crate::platform::{self, NotificationInfo, TerminationMode};
+use crate::{AppContext, AssetProvider, WindowId, keymap};
 
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub static WINDOWING_SYSTEM: OnceLock<WindowingSystem> = OnceLock::new();
@@ -48,7 +48,7 @@ pub enum CustomEvent {
     ///
     /// We use this to trigger [`platform::AppCallbacks::on_active_window_changed`] instead of
     /// winit's [`winit::event::WindowEvent::Focused`]. This is because winit's `Focused` event
-    /// actually fires twice when focus is transferred between 2 of Zap's own windows. But, we
+    /// actually fires twice when focus is transferred between 2 of Warp's own windows. But, we
     /// only want to fire `on_active_window_changed` once for that focus change. So, we coalesce
     /// multiple `Focused` events into a single `ActiveWindowChanged` event on the next tick of the
     /// [`winit::event_loop::EventLoop`].

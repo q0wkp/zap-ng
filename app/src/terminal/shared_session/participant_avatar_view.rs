@@ -1,29 +1,34 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use instant::Duration;
+use pathfinder_color::ColorU;
+use pathfinder_geometry::vector::vec2f;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warpui::accessibility::AccessibilityContent;
+use warpui::r#async::{SpawnedFutureHandle, Timer};
+use warpui::elements::{
+    ChildAnchor, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Fill,
+    Flex, Hoverable, MainAxisAlignment, MouseStateHandle, OffsetPositioning, ParentAnchor,
+    ParentElement, ParentOffsetBounds, Stack,
+};
+use warpui::platform::Cursor;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{
+    AppContext, Element, Entity, FocusContext, SingletonEntity, TypedActionView, View, ViewContext,
+    ViewHandle,
+};
+
+use super::render_util::non_hoverable_participant_avatar;
 use crate::menu::{Event as MenuEvent, Menu, MenuItem, MenuItemFields};
 use crate::pane_group::PaneHeaderAction;
 use crate::terminal::shared_session::protocol::{ParticipantId, ParticipantInfo, Role};
 use crate::terminal::view::TerminalAction;
-use crate::{
-    appearance::Appearance,
-    ui_components::{buttons::icon_button, icons::Icon},
-};
-use instant::Duration;
-use pathfinder_color::ColorU;
-use pathfinder_geometry::vector::vec2f;
-use warpui::r#async::{SpawnedFutureHandle, Timer};
-use warpui::{
-    accessibility::AccessibilityContent,
-    elements::{
-        ChildAnchor, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Fill,
-        Flex, Hoverable, MainAxisAlignment, MouseStateHandle, OffsetPositioning, ParentAnchor,
-        ParentElement, ParentOffsetBounds, Stack,
-    },
-    platform::Cursor,
-    ui_components::components::{UiComponent, UiComponentStyles},
-    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext,
-};
-use warpui::{FocusContext, ViewHandle};
-
-use super::render_util::non_hoverable_participant_avatar;
+use crate::ui_components::buttons::icon_button;
 
 #[derive(Debug, Clone)]
 pub enum HoveredElement {
@@ -145,9 +150,11 @@ impl ParticipantAvatarView {
     }
 
     fn context_menu_items(&self) -> Vec<MenuItem<ParticipantAvatarAction>> {
-        vec![MenuItemFields::new(self.display_name.clone())
-            .with_disabled(true)
-            .into_item()]
+        vec![
+            MenuItemFields::new(self.display_name.clone())
+                .with_disabled(true)
+                .into_item(),
+        ]
     }
 
     fn handle_menu_event(&mut self, event: &MenuEvent, ctx: &mut ViewContext<Self>) {

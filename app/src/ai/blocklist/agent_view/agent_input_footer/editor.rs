@@ -1,27 +1,30 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Modal for customizing the agent input footer chip layout.
 //!
 //! Uses the shared [`ChipConfigurator`] with `LeftRightZones` layout to let users
 //! drag/drop chips between left, right, and unused banks.
 
+use settings::Setting as _;
+use warp_core::ui::appearance::{Appearance, AppearanceEvent};
+use warp_errors::report_if_error;
 use warpui::keymap::FixedBinding;
-
 use warpui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
 
+use super::toolbar_item::AgentToolbarItemKind;
 use crate::chip_configurator::{
-    render_chip_editor_modal, render_chip_editor_sections, ChipConfigurator,
-    ChipConfiguratorAction, ChipConfiguratorLayout, ChipEditorModalConfig, ChipEditorMouseHandles,
-    ChipEditorSectionsConfig,
+    ChipConfigurator, ChipConfiguratorAction, ChipConfiguratorLayout, ChipEditorModalConfig,
+    ChipEditorMouseHandles, ChipEditorSectionsConfig, render_chip_editor_modal,
+    render_chip_editor_sections,
 };
-use crate::report_if_error;
 use crate::terminal::session_settings::{
     AgentToolbarChipSelection, CLIAgentToolbarChipSelection, SessionSettings,
     SessionSettingsChangedEvent, ToolbarChipSelection,
 };
-use crate::Appearance;
-
-use settings::Setting as _;
-
-use super::toolbar_item::AgentToolbarItemKind;
 
 /// Controls which set of items and settings the editor modal operates on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -153,6 +156,19 @@ impl AgentToolbarInlineEditor {
             }
         });
 
+        // Chip colors are derived from the theme, so rebuild the chips from
+        // settings when the theme changes to keep an open editor readable after a
+        // theme switch (this inline editor persists its arrangement on every
+        // edit, so reloading preserves the user's layout).
+        ctx.subscribe_to_model(&Appearance::handle(ctx), |me, _, event, ctx| {
+            if matches!(event, AppearanceEvent::ThemeChanged)
+                && me.chip_configurator.current_dragging_state.is_none()
+            {
+                me.reset_from_settings(ctx);
+                ctx.notify();
+            }
+        });
+
         editor
     }
 
@@ -246,9 +262,11 @@ fn save_toolbar_selection<V: View>(
                 AgentToolbarChipSelection::Custom { left, right }
             };
             SessionSettings::handle(ctx).update(ctx, |settings, ctx| {
-                report_if_error!(settings
-                    .agent_footer_chip_selection
-                    .set_value(selection, ctx));
+                report_if_error!(
+                    settings
+                        .agent_footer_chip_selection
+                        .set_value(selection, ctx)
+                );
             });
         }
         AgentToolbarEditorMode::CLIAgent => {
@@ -258,16 +276,32 @@ fn save_toolbar_selection<V: View>(
                 CLIAgentToolbarChipSelection::Custom { left, right }
             };
             SessionSettings::handle(ctx).update(ctx, |settings, ctx| {
-                report_if_error!(settings
-                    .cli_agent_footer_chip_selection
-                    .set_value(selection, ctx));
+                report_if_error!(
+                    settings
+                        .cli_agent_footer_chip_selection
+                        .set_value(selection, ctx)
+                );
             });
         }
     }
 }
 
 impl AgentToolbarEditorModal {
-    pub fn new(_ctx: &mut ViewContext<Self>) -> Self {
+    pub fn new(ctx: &mut ViewContext<Self>) -> Self {
+        // Chip colors are derived from the theme, so rebuild the chips when the
+        // theme changes to keep an open editor readable after a theme switch.
+        // Only rebuild while the modal is actually open (has chips) and not
+        // mid-drag.
+        ctx.subscribe_to_model(&Appearance::handle(ctx), |me, _, event, ctx| {
+            if matches!(event, AppearanceEvent::ThemeChanged)
+                && me.chip_configurator.current_dragging_state.is_none()
+                && me.chip_configurator.has_items()
+            {
+                let mode = me.mode;
+                open_toolbar_items_from_settings(&mut me.chip_configurator, mode, ctx);
+                ctx.notify();
+            }
+        });
         Self {
             mouse_handles: Default::default(),
             chip_configurator: ChipConfigurator::new(ChipConfiguratorLayout::LeftRightZones),

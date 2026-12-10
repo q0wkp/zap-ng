@@ -1,16 +1,22 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use pathfinder_geometry::vector::{vec2f, Vector2F};
+use ::settings::Setting;
+use pathfinder_geometry::vector::{Vector2F, vec2f};
 use unindent::Unindent;
 use vim::vim::{MotionType, VimMode};
-use warp_core::{features::FeatureFlag, settings::Setting, ui::appearance::Appearance};
+use warp_core::ui::appearance::Appearance;
+use warp_editor::content::buffer::{InitialBufferState, ToBufferCharOffset, ToBufferPoint};
 use warp_editor::model::CoreEditorModel;
-use warp_editor::{
-    content::buffer::{InitialBufferState, ToBufferCharOffset, ToBufferPoint},
-    render::element::VerticalExpansionBehavior,
-    render::model::viewport::SizeInfo,
-};
+use warp_editor::render::element::VerticalExpansionBehavior;
+use warp_editor::render::model::viewport::SizeInfo;
+use warp_features::FeatureFlag;
 use warp_util::user_input::UserInput;
 use warpui::keymap::Keystroke;
 use warpui::platform::WindowStyle;
@@ -22,7 +28,7 @@ use warpui::{
 };
 
 use crate::auth::AuthStateProvider;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::code::editor::find::view::CodeEditorFind;
 use crate::code::editor::view::{CodeEditorRenderOptions, CodeEditorView, CodeEditorViewAction};
 use crate::editor::{EditorAction, EditorView};
@@ -31,8 +37,8 @@ use crate::settings::AppEditorSettings;
 use crate::settings_view::keybindings::KeybindingChangedNotifier;
 use crate::test_util::settings::initialize_settings_for_tests;
 use crate::vim_registers::VimRegisters;
-use crate::workspace::sync_inputs::SyncedInputState;
 use crate::workspace::ActiveSession;
+use crate::workspace::sync_inputs::SyncedInputState;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 
 // Await render/layout completion for a CodeEditorView in tests.
@@ -58,7 +64,7 @@ fn initialize_code_editor_app(app: &mut App) {
     app.add_singleton_model(voice_input::VoiceInput::new);
 
     // Add mocks required by rich text editor (used in the CommentEditor)
-    app.add_singleton_model(ObjectStoreModel::mock);
+    app.add_singleton_model(CloudModel::mock);
     app.add_singleton_model(|_| ActiveSession::default());
     app.add_singleton_model(NotebookKeybindings::new);
 
@@ -775,6 +781,115 @@ fn test_vim_number_repeat_yank_paste_linewise() {
 }
 
 #[test]
+fn test_vim_uppercase_r_extends_at_eol_and_dot_replays_the_session() {
+    let _feature_flag_guard = FeatureFlag::VimCodeEditor.override_enabled(true);
+
+    App::test((), |mut app| async move {
+        initialize_code_editor_app(&mut app);
+
+        let editor = add_code_editor("abc\nabcdef", &mut app);
+        set_cursor_position(&editor, 1, 2, &mut app);
+        vim_user_insert(&editor, "Rxy", &mut app);
+        editor.update(&mut app, |view, ctx| {
+            view.vim_keystroke(&Keystroke::parse("escape").unwrap(), ctx);
+        });
+
+        assert_eq!(buffer_text(&editor, &app), "abxy\nabcdef");
+        assert_eq!(cursor_position(&editor, &app), (1, 3));
+
+        set_cursor_position(&editor, 2, 0, &mut app);
+        vim_user_insert(&editor, ".", &mut app);
+        assert_eq!(buffer_text(&editor, &app), "abxy\nxycdef");
+        assert_eq!(cursor_position(&editor, &app), (2, 1));
+
+        let counted_editor = add_code_editor("abcdefgh", &mut app);
+        set_cursor_position(&counted_editor, 1, 0, &mut app);
+        vim_user_insert(&counted_editor, "2Rxy", &mut app);
+        counted_editor.update(&mut app, |view, ctx| {
+            view.vim_keystroke(&Keystroke::parse("escape").unwrap(), ctx);
+        });
+        assert_eq!(buffer_text(&counted_editor, &app), "xyxyefgh");
+        assert_eq!(cursor_position(&counted_editor, &app), (1, 3));
+    });
+}
+
+#[test]
+fn test_vim_linewise_operations_at_eof() {
+    let _feature_flag_guard = FeatureFlag::VimCodeEditor.override_enabled(true);
+
+    App::test((), |mut app| async move {
+        initialize_code_editor_app(&mut app);
+
+        let last_line_delete = add_code_editor("one\ntwo", &mut app);
+        set_cursor_position(&last_line_delete, 2, 0, &mut app);
+        vim_user_insert(&last_line_delete, "dd", &mut app);
+        assert_eq!(buffer_text(&last_line_delete, &app), "one");
+
+        let delete_to_eof = add_code_editor("one\ntwo\nthree", &mut app);
+        set_cursor_position(&delete_to_eof, 2, 0, &mut app);
+        vim_user_insert(&delete_to_eof, "dG", &mut app);
+        assert_eq!(buffer_text(&delete_to_eof, &app), "one");
+
+        let yank_to_eof = add_code_editor("one\ntwo\nthree", &mut app);
+        set_cursor_position(&yank_to_eof, 2, 0, &mut app);
+        vim_user_insert(&yank_to_eof, "yGggP", &mut app);
+        assert_eq!(
+            buffer_text(&yank_to_eof, &app),
+            "two\nthree\none\ntwo\nthree"
+        );
+        let blank_final_line_delete = add_code_editor("", &mut app);
+        blank_final_line_delete.update(&mut app, |view, ctx| {
+            view.reset(InitialBufferState::plain_text("one\n"), ctx);
+            view.handle_action(&CodeEditorViewAction::CursorAtBufferStart, ctx);
+        });
+        vim_user_insert(&blank_final_line_delete, "G", &mut app);
+        vim_user_insert(&blank_final_line_delete, "dd", &mut app);
+        assert_eq!(buffer_text(&blank_final_line_delete, &app), "one");
+        let blank_final_line = add_code_editor("", &mut app);
+        blank_final_line.update(&mut app, |view, ctx| {
+            view.reset(InitialBufferState::plain_text("one\n"), ctx);
+            view.handle_action(&CodeEditorViewAction::CursorAtBufferStart, ctx);
+        });
+        vim_user_insert(&blank_final_line, "Gyy", &mut app);
+        let blank_line_register = app
+            .update(|ctx| {
+                VimRegisters::handle(ctx)
+                    .update(ctx, |registers, ctx| registers.read_from_register('"', ctx))
+            })
+            .expect("blank line yank should populate the unnamed register");
+        assert_eq!(blank_line_register.text, "\n");
+        assert_eq!(blank_line_register.motion_type, MotionType::Linewise);
+        vim_user_insert(&blank_final_line, "P", &mut app);
+        assert_eq!(buffer_text(&blank_final_line, &app), "one\n\n");
+
+        let one_line_delete = add_code_editor("one", &mut app);
+        vim_user_insert(&one_line_delete, "dd", &mut app);
+        assert_eq!(buffer_text(&one_line_delete, &app), "");
+        let default_line_ending = "\n";
+
+        let one_line_yank = add_code_editor("one", &mut app);
+        vim_user_insert(&one_line_yank, "yyP", &mut app);
+        assert_eq!(
+            buffer_text(&one_line_yank, &app),
+            format!("one{default_line_ending}one")
+        );
+
+        let empty_line_yank = add_code_editor("", &mut app);
+        assert_eq!(buffer_text(&empty_line_yank, &app), "");
+        vim_user_insert(&empty_line_yank, "yy", &mut app);
+        let empty_line_register = app
+            .update(|ctx| {
+                VimRegisters::handle(ctx)
+                    .update(ctx, |registers, ctx| registers.read_from_register('"', ctx))
+            })
+            .expect("empty line yank should populate the unnamed register");
+        assert_eq!(empty_line_register.text, "\n");
+        assert_eq!(empty_line_register.motion_type, MotionType::Linewise);
+        vim_user_insert(&empty_line_yank, "P", &mut app);
+        assert_eq!(buffer_text(&empty_line_yank, &app), default_line_ending);
+    });
+}
+#[test]
 fn test_vim_number_repeat_yank_paste_charwise() {
     let _feature_flag_guard = FeatureFlag::VimCodeEditor.override_enabled(true);
 
@@ -1256,6 +1371,87 @@ fn test_vim_jump_to_end_and_beginning() {
 
         vim_user_insert(&editor, "gg", &mut app);
         assert_eq!(cursor_position(&editor, &app), (1, 0));
+    });
+}
+
+#[test]
+fn test_vim_line_text_objects() {
+    let _feature_flag_guard = FeatureFlag::VimCodeEditor.override_enabled(true);
+
+    App::test((), |mut app| async move {
+        initialize_code_editor_app(&mut app);
+        let editor = add_code_editor("one\n two words \nthree", &mut app);
+
+        set_cursor_position(&editor, 2, 4, &mut app);
+        vim_user_insert(&editor, "yil", &mut app);
+        VimRegisters::handle(&app).update(&mut app, |registers, ctx| {
+            let register = registers.read_from_register('"', ctx).unwrap();
+            assert_eq!(register.text, "two words");
+            assert_eq!(register.motion_type, MotionType::Charwise);
+        });
+
+        set_cursor_position(&editor, 2, 4, &mut app);
+        vim_user_insert(&editor, "dil", &mut app);
+        assert_eq!(buffer_text(&editor, &app), "one\n  \nthree");
+
+        editor.update(&mut app, |view, ctx| {
+            view.reset(InitialBufferState::plain_text("one\n \t \nthree"), ctx);
+            view.handle_action(&CodeEditorViewAction::CursorAtBufferStart, ctx);
+        });
+        set_cursor_position(&editor, 2, 1, &mut app);
+        vim_user_insert(&editor, "dil", &mut app);
+        assert_eq!(buffer_text(&editor, &app), "one\n \t \nthree");
+        editor.update(&mut app, |view, ctx| {
+            view.reset(
+                InitialBufferState::plain_text("one\n two words \nthree"),
+                ctx,
+            );
+            view.handle_action(&CodeEditorViewAction::CursorAtBufferStart, ctx);
+        });
+        set_cursor_position(&editor, 2, 4, &mut app);
+        vim_user_insert(&editor, "cil", &mut app);
+        assert_eq!(buffer_text(&editor, &app), "one\n  \nthree");
+        assert_eq!(vim_mode(&editor, &app), Some(VimMode::Insert));
+
+        editor.update(&mut app, |view, ctx| {
+            view.vim_keystroke(&Keystroke::parse("escape").unwrap(), ctx);
+            view.reset(InitialBufferState::plain_text(" αβ \n \nlast"), ctx);
+            view.handle_action(&CodeEditorViewAction::CursorAtBufferStart, ctx);
+        });
+        set_cursor_position(&editor, 3, 0, &mut app);
+        vim_user_insert(&editor, "yal", &mut app);
+        assert_eq!(cursor_position(&editor, &app), (1, 0));
+        VimRegisters::handle(&app).update(&mut app, |registers, ctx| {
+            let register = registers.read_from_register('"', ctx).unwrap();
+            assert_eq!(register.text, " αβ \n \nlast\n");
+            assert_eq!(register.motion_type, MotionType::Linewise);
+        });
+        set_cursor_position(&editor, 3, 0, &mut app);
+
+        vim_user_insert(&editor, "Vily", &mut app);
+        VimRegisters::handle(&app).update(&mut app, |registers, ctx| {
+            let register = registers.read_from_register('"', ctx).unwrap();
+            assert_eq!(register.text, "last");
+            assert_eq!(register.motion_type, MotionType::Charwise);
+        });
+
+        vim_user_insert(&editor, "valy", &mut app);
+        VimRegisters::handle(&app).update(&mut app, |registers, ctx| {
+            let register = registers.read_from_register('"', ctx).unwrap();
+            assert_eq!(register.text, " αβ \n \nlast\n");
+            assert_eq!(register.motion_type, MotionType::Linewise);
+        });
+
+        vim_user_insert(&editor, "dal", &mut app);
+        assert_eq!(buffer_text(&editor, &app), "");
+
+        editor.update(&mut app, |view, ctx| {
+            view.reset(InitialBufferState::plain_text("one\ntwo\nthree"), ctx);
+            view.handle_action(&CodeEditorViewAction::CursorAtBufferStart, ctx);
+        });
+        vim_user_insert(&editor, "cal", &mut app);
+        assert_eq!(buffer_text(&editor, &app), "");
+        assert_eq!(vim_mode(&editor, &app), Some(VimMode::Insert));
     });
 }
 
@@ -1847,5 +2043,380 @@ fn test_vim_ctrl_d_clears_pending_operator() {
             original,
             "w after `d<C-d>` should not delete (pending d should be cleared)"
         );
+    });
+}
+
+#[test]
+fn test_vim_zz_in_normal_mode_preserves_cursor_and_mode() {
+    let _feature_flag_guard = FeatureFlag::VimCodeEditor.override_enabled(true);
+
+    App::test((), |mut app| async move {
+        initialize_code_editor_app(&mut app);
+        let editor = add_code_editor(
+            "line 1
+            line 2
+            line 3
+            line 4
+            line 5",
+            &mut app,
+        );
+
+        layout_editor_view(&mut app, &editor).await;
+
+        // Place cursor on line 3, then center it. zz scrolls but should not move
+        // the cursor or change the mode.
+        set_cursor_position(&editor, 3, 0, &mut app);
+        assert_eq!(cursor_position(&editor, &app), (3, 0));
+        assert_eq!(vim_mode(&editor, &app), Some(VimMode::Normal));
+
+        vim_user_insert(&editor, "zz", &mut app);
+
+        assert_eq!(cursor_position(&editor, &app), (3, 0));
+        assert_eq!(vim_mode(&editor, &app), Some(VimMode::Normal));
+    });
+}
+
+#[test]
+fn test_vim_d_percent_deletes_to_matching_bracket() {
+    let _feature_flag_guard = FeatureFlag::VimCodeEditor.override_enabled(true);
+
+    App::test((), |mut app| async move {
+        initialize_code_editor_app(&mut app);
+
+        // Forward: cursor on the opening bracket deletes the whole bracket pair.
+        let editor = add_code_editor("foo(bar)baz", &mut app);
+        set_cursor_position(&editor, 1, 3, &mut app);
+        vim_user_insert(&editor, "d%", &mut app);
+        assert_eq!(buffer_text(&editor, &app), "foobaz");
+        assert_eq!(cursor_position(&editor, &app), (1, 3));
+        assert_eq!(vim_mode(&editor, &app), Some(VimMode::Normal));
+
+        // Backward: cursor on the closing bracket deletes the same range.
+        let editor = add_code_editor("foo(bar)baz", &mut app);
+        set_cursor_position(&editor, 1, 7, &mut app);
+        vim_user_insert(&editor, "d%", &mut app);
+        assert_eq!(buffer_text(&editor, &app), "foobaz");
+        assert_eq!(cursor_position(&editor, &app), (1, 3));
+        assert_eq!(vim_mode(&editor, &app), Some(VimMode::Normal));
+    });
+}
+
+#[test]
+fn test_vim_zz_in_visual_mode_preserves_cursor_and_mode() {
+    let _feature_flag_guard = FeatureFlag::VimCodeEditor.override_enabled(true);
+
+    App::test((), |mut app| async move {
+        initialize_code_editor_app(&mut app);
+        let editor = add_code_editor(
+            "line 1
+            line 2
+            line 3
+            line 4
+            line 5",
+            &mut app,
+        );
+
+        layout_editor_view(&mut app, &editor).await;
+
+        set_cursor_position(&editor, 3, 0, &mut app);
+        vim_user_insert(&editor, "v", &mut app);
+        assert_eq!(
+            vim_mode(&editor, &app),
+            Some(VimMode::Visual(MotionType::Charwise))
+        );
+
+        vim_user_insert(&editor, "zz", &mut app);
+
+        assert_eq!(cursor_position(&editor, &app), (3, 0));
+        assert_eq!(
+            vim_mode(&editor, &app),
+            Some(VimMode::Visual(MotionType::Charwise))
+        );
+    });
+}
+
+#[test]
+fn test_vim_c_percent_changes_to_matching_bracket() {
+    let _feature_flag_guard = FeatureFlag::VimCodeEditor.override_enabled(true);
+
+    App::test((), |mut app| async move {
+        initialize_code_editor_app(&mut app);
+
+        let editor = add_code_editor("foo(bar)baz", &mut app);
+        set_cursor_position(&editor, 1, 3, &mut app);
+        vim_user_insert(&editor, "c%", &mut app);
+        assert_eq!(buffer_text(&editor, &app), "foobaz");
+        assert_eq!(vim_mode(&editor, &app), Some(VimMode::Insert));
+        assert_eq!(cursor_position(&editor, &app), (1, 3));
+
+        // Type replacement text and return to Normal mode.
+        vim_user_insert(&editor, "[]", &mut app);
+        editor.update(&mut app, |view, ctx| {
+            view.vim_keystroke(&Keystroke::parse("escape").unwrap(), ctx);
+        });
+        assert_eq!(buffer_text(&editor, &app), "foo[]baz");
+        assert_eq!(vim_mode(&editor, &app), Some(VimMode::Normal));
+    });
+}
+
+#[test]
+fn test_vim_z_followed_by_non_z_clears_pending() {
+    let _feature_flag_guard = FeatureFlag::VimCodeEditor.override_enabled(true);
+
+    App::test((), |mut app| async move {
+        initialize_code_editor_app(&mut app);
+        let editor = add_code_editor(
+            "line 1
+            line 2
+            line 3",
+            &mut app,
+        );
+
+        layout_editor_view(&mut app, &editor).await;
+
+        // `z` followed by an unrecognized char should clear the pending action.
+        // After that, a subsequent `j` should move the cursor down one line as normal.
+        set_cursor_position(&editor, 1, 0, &mut app);
+        vim_user_insert(&editor, "z", &mut app);
+        vim_user_insert(&editor, "x", &mut app);
+        assert_eq!(cursor_position(&editor, &app), (1, 0));
+
+        vim_user_insert(&editor, "j", &mut app);
+        assert_eq!(cursor_position(&editor, &app), (2, 0));
+    });
+}
+
+#[test]
+fn test_vim_y_percent_yanks_to_matching_bracket() {
+    let _feature_flag_guard = FeatureFlag::VimCodeEditor.override_enabled(true);
+
+    App::test((), |mut app| async move {
+        initialize_code_editor_app(&mut app);
+
+        let editor = add_code_editor("foo(bar)baz", &mut app);
+        set_cursor_position(&editor, 1, 3, &mut app);
+        // y% yanks the bracket pair without modifying the buffer.
+        vim_user_insert(&editor, "y%", &mut app);
+        assert_eq!(buffer_text(&editor, &app), "foo(bar)baz");
+        assert_eq!(vim_mode(&editor, &app), Some(VimMode::Normal));
+
+        // Paste the yanked text before the start of the line to prove the register captured `(bar)`.
+        vim_user_insert(&editor, "0P", &mut app);
+        assert_eq!(buffer_text(&editor, &app), "(bar)foo(bar)baz");
+    });
+}
+
+#[test]
+fn test_vim_double_greater_indents_current_line() {
+    let _feature_flag_guard = FeatureFlag::VimCodeEditor.override_enabled(true);
+
+    App::test((), |mut app| async move {
+        initialize_code_editor_app(&mut app);
+        let editor = add_code_editor("line 1\nline 2", &mut app);
+
+        set_cursor_position(&editor, 2, 0, &mut app);
+        vim_user_insert(&editor, ">>", &mut app);
+        assert_eq!(buffer_text(&editor, &app), "line 1\n    line 2");
+        assert_eq!(vim_mode(&editor, &app), Some(VimMode::Normal));
+        assert_eq!(cursor_position(&editor, &app), (2, 4));
+    });
+}
+
+#[test]
+fn test_vim_double_less_dedents_current_line() {
+    let _feature_flag_guard = FeatureFlag::VimCodeEditor.override_enabled(true);
+
+    App::test((), |mut app| async move {
+        initialize_code_editor_app(&mut app);
+        let editor = add_code_editor("    line 1\nline 2", &mut app);
+
+        set_cursor_position(&editor, 1, 0, &mut app);
+        vim_user_insert(&editor, "<<", &mut app);
+        assert_eq!(buffer_text(&editor, &app), "line 1\nline 2");
+        assert_eq!(vim_mode(&editor, &app), Some(VimMode::Normal));
+        assert_eq!(cursor_position(&editor, &app), (1, 0));
+    });
+}
+
+#[test]
+fn test_vim_double_less_at_column_zero_is_noop() {
+    let _feature_flag_guard = FeatureFlag::VimCodeEditor.override_enabled(true);
+
+    App::test((), |mut app| async move {
+        initialize_code_editor_app(&mut app);
+        let editor = add_code_editor("line 1\nline 2", &mut app);
+
+        set_cursor_position(&editor, 1, 0, &mut app);
+        vim_user_insert(&editor, "<<", &mut app);
+        assert_eq!(buffer_text(&editor, &app), "line 1\nline 2");
+        assert_eq!(vim_mode(&editor, &app), Some(VimMode::Normal));
+    });
+}
+
+#[test]
+fn test_vim_double_less_removes_only_one_indent_unit() {
+    let _feature_flag_guard = FeatureFlag::VimCodeEditor.override_enabled(true);
+
+    App::test((), |mut app| async move {
+        initialize_code_editor_app(&mut app);
+        let editor = add_code_editor("        line 1\nline 2", &mut app);
+
+        set_cursor_position(&editor, 1, 0, &mut app);
+        vim_user_insert(&editor, "<<", &mut app);
+        assert_eq!(buffer_text(&editor, &app), "    line 1\nline 2");
+        assert_eq!(vim_mode(&editor, &app), Some(VimMode::Normal));
+    });
+}
+
+#[test]
+fn test_vim_double_greater_preserves_non_leading_text() {
+    let _feature_flag_guard = FeatureFlag::VimCodeEditor.override_enabled(true);
+
+    App::test((), |mut app| async move {
+        initialize_code_editor_app(&mut app);
+        let editor = add_code_editor("  line 1\nline 2", &mut app);
+
+        set_cursor_position(&editor, 1, 0, &mut app);
+        vim_user_insert(&editor, ">>", &mut app);
+        assert_eq!(buffer_text(&editor, &app), "    line 1\nline 2");
+        assert_eq!(vim_mode(&editor, &app), Some(VimMode::Normal));
+    });
+}
+
+#[test]
+fn test_vim_greater_with_down_motion_indents_two_lines() {
+    let _feature_flag_guard = FeatureFlag::VimCodeEditor.override_enabled(true);
+
+    App::test((), |mut app| async move {
+        initialize_code_editor_app(&mut app);
+        let editor = add_code_editor("line 1\nline 2\nline 3", &mut app);
+
+        set_cursor_position(&editor, 1, 0, &mut app);
+        vim_user_insert(&editor, ">j", &mut app);
+        assert_eq!(buffer_text(&editor, &app), "    line 1\n    line 2\nline 3");
+        assert_eq!(vim_mode(&editor, &app), Some(VimMode::Normal));
+    });
+}
+
+#[test]
+fn test_vim_counted_double_greater_indents_two_lines() {
+    let _feature_flag_guard = FeatureFlag::VimCodeEditor.override_enabled(true);
+
+    App::test((), |mut app| async move {
+        initialize_code_editor_app(&mut app);
+        let editor = add_code_editor("line 1\nline 2\nline 3", &mut app);
+
+        set_cursor_position(&editor, 1, 0, &mut app);
+        vim_user_insert(&editor, "2>>", &mut app);
+        assert_eq!(buffer_text(&editor, &app), "    line 1\n    line 2\nline 3");
+        assert_eq!(vim_mode(&editor, &app), Some(VimMode::Normal));
+    });
+}
+
+#[test]
+fn test_vim_greater_to_last_line_indents_all_lines() {
+    let _feature_flag_guard = FeatureFlag::VimCodeEditor.override_enabled(true);
+
+    App::test((), |mut app| async move {
+        initialize_code_editor_app(&mut app);
+        let editor = add_code_editor("line 1\nline 2\nline 3", &mut app);
+
+        set_cursor_position(&editor, 1, 0, &mut app);
+        vim_user_insert(&editor, ">G", &mut app);
+        assert_eq!(
+            buffer_text(&editor, &app),
+            "    line 1\n    line 2\n    line 3"
+        );
+        assert_eq!(vim_mode(&editor, &app), Some(VimMode::Normal));
+    });
+}
+
+#[test]
+fn test_vim_visual_linewise_greater_indents_selection() {
+    let _feature_flag_guard = FeatureFlag::VimCodeEditor.override_enabled(true);
+
+    App::test((), |mut app| async move {
+        initialize_code_editor_app(&mut app);
+        let editor = add_code_editor("line 1\nline 2\nline 3", &mut app);
+
+        set_cursor_position(&editor, 2, 0, &mut app);
+        vim_user_insert(&editor, "V", &mut app);
+        assert_eq!(
+            vim_mode(&editor, &app),
+            Some(VimMode::Visual(MotionType::Linewise))
+        );
+        vim_user_insert(&editor, ">", &mut app);
+        assert_eq!(buffer_text(&editor, &app), "line 1\n    line 2\nline 3");
+        assert_eq!(vim_mode(&editor, &app), Some(VimMode::Normal));
+    });
+}
+
+#[test]
+fn test_vim_visual_linewise_less_dedents_selection() {
+    let _feature_flag_guard = FeatureFlag::VimCodeEditor.override_enabled(true);
+
+    App::test((), |mut app| async move {
+        initialize_code_editor_app(&mut app);
+        let editor = add_code_editor("line 1\n    line 2\nline 3", &mut app);
+
+        set_cursor_position(&editor, 2, 0, &mut app);
+        vim_user_insert(&editor, "V", &mut app);
+        vim_user_insert(&editor, "<", &mut app);
+        assert_eq!(buffer_text(&editor, &app), "line 1\nline 2\nline 3");
+        assert_eq!(vim_mode(&editor, &app), Some(VimMode::Normal));
+    });
+}
+
+#[test]
+fn test_vim_visual_greater_across_multiple_lines() {
+    let _feature_flag_guard = FeatureFlag::VimCodeEditor.override_enabled(true);
+
+    App::test((), |mut app| async move {
+        initialize_code_editor_app(&mut app);
+        let editor = add_code_editor("line 1\nline 2\nline 3", &mut app);
+
+        set_cursor_position(&editor, 1, 0, &mut app);
+        vim_user_insert(&editor, "V", &mut app);
+        vim_user_insert(&editor, "j", &mut app);
+        vim_user_insert(&editor, ">", &mut app);
+        assert_eq!(buffer_text(&editor, &app), "    line 1\n    line 2\nline 3");
+        assert_eq!(vim_mode(&editor, &app), Some(VimMode::Normal));
+    });
+}
+
+#[test]
+fn test_vim_indent_then_undo_restores_buffer() {
+    let _feature_flag_guard = FeatureFlag::VimCodeEditor.override_enabled(true);
+
+    App::test((), |mut app| async move {
+        initialize_code_editor_app(&mut app);
+        let editor = add_code_editor("line 1\nline 2", &mut app);
+
+        set_cursor_position(&editor, 2, 0, &mut app);
+        vim_user_insert(&editor, ">>", &mut app);
+        assert_eq!(buffer_text(&editor, &app), "line 1\n    line 2");
+
+        vim_user_insert(&editor, "u", &mut app);
+        assert_eq!(buffer_text(&editor, &app), "line 1\nline 2");
+        assert_eq!(vim_mode(&editor, &app), Some(VimMode::Normal));
+    });
+}
+
+#[test]
+fn test_vim_indent_dot_repeat_repeats_last_indent() {
+    let _feature_flag_guard = FeatureFlag::VimCodeEditor.override_enabled(true);
+
+    App::test((), |mut app| async move {
+        initialize_code_editor_app(&mut app);
+        let editor = add_code_editor("line 1\nline 2\nline 3", &mut app);
+
+        set_cursor_position(&editor, 1, 0, &mut app);
+        vim_user_insert(&editor, ">>", &mut app);
+        assert_eq!(buffer_text(&editor, &app), "    line 1\nline 2\nline 3");
+
+        set_cursor_position(&editor, 3, 0, &mut app);
+        vim_user_insert(&editor, ".", &mut app);
+        assert_eq!(buffer_text(&editor, &app), "    line 1\nline 2\n    line 3");
+        assert_eq!(vim_mode(&editor, &app), Some(VimMode::Normal));
     });
 }

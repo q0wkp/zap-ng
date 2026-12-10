@@ -1,21 +1,23 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::ops::Range;
 
 use itertools::Itertools;
 use lazy_static::lazy_static;
 use pathfinder_color::ColorU;
-use warp_core::ui::theme::Fill;
-use warpui::{Entity, ModelContext, ModelHandle, r#async::SpawnedFutureHandle};
-
-use crate::{
-    content::{
-        anchor::Anchor,
-        buffer::{Buffer, BufferEvent},
-        find::{Query, SearchConfig, SearchResults},
-        selection_model::BufferSelectionModel,
-    },
-    render::model::Decoration,
-};
 use string_offset::CharOffset;
+use warp_core::ui::theme::Fill;
+use warpui_core::r#async::SpawnedFutureHandle;
+use warpui_core::{Entity, ModelContext, ModelHandle};
+
+use crate::content::anchor::Anchor;
+use crate::content::buffer::{Buffer, BufferEvent};
+use crate::content::find::{Query, SearchConfig, SearchResults};
+use crate::content::selection_model::BufferSelectionModel;
+use crate::render::model::Decoration;
 
 #[cfg(test)]
 #[path = "search_tests.rs"]
@@ -267,7 +269,12 @@ impl Searcher {
         self.buffer.as_ref(ctx).prepare_search(&config)
     }
 
-    fn handle_buffer_event(&mut self, event: &BufferEvent, ctx: &mut ModelContext<Self>) {
+    fn handle_buffer_event(
+        &mut self,
+        _: ModelHandle<Buffer>,
+        event: &BufferEvent,
+        ctx: &mut ModelContext<Self>,
+    ) {
         if let BufferEvent::ContentChanged { .. } = event {
             self.run_search(ctx);
         }
@@ -276,7 +283,7 @@ impl Searcher {
     #[cfg(test)]
     pub fn search_finished(
         &self,
-        ctx: &mut warpui::AppContext,
+        ctx: &mut warpui_core::AppContext,
     ) -> impl std::future::Future<Output = ()> + use<> {
         let maybe_search = self
             .search_handle

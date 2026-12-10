@@ -1,23 +1,29 @@
-use ai::LLMId;
-use onboarding::slides::{AgentAutonomy, AgentDevelopmentSettings, ProjectOnboardingSettings};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use ai::llm_id::LLMId;
+use cloud_object_models::{
+    AIExecutionProfile, ActionPermission, CloudAIExecutionProfile, CloudAIExecutionProfileModel,
+};
+use cloud_objects::cloud_object::{CloudObjectMetadata, CloudObjectPermissions};
+use cloud_objects::ids::{ServerId, SyncId};
 use onboarding::SelectedSettings;
+use onboarding::slides::{AgentAutonomy, AgentDevelopmentSettings};
 use warpui::{App, SingletonEntity};
 
+use crate::LaunchMode;
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
-use crate::ai::execution_profiles::{
-    AIExecutionProfile, AIExecutionProfileObject, AIExecutionProfileObjectModel, ActionPermission,
-};
 use crate::ai::mcp::TemplatableMCPServerManager;
 use crate::auth::AuthStateProvider;
-use crate::cloud_object::model::persistence::{ObjectStoreEvent, ObjectStoreModel};
-use crate::cloud_object::update_manager::UpdateManager;
-use crate::cloud_object::{StoredObjectMetadata, StoredObjectPermissions};
+use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
 use crate::network::NetworkStatus;
-use crate::server::ids::{ServerId, SyncId};
-use crate::settings::{apply_onboarding_settings, PrivacySettings};
+use crate::server::cloud_objects::update_manager::UpdateManager;
+use crate::settings::{PrivacySettings, apply_onboarding_settings};
 use crate::test_util::settings::initialize_settings_for_tests;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use crate::LaunchMode;
 
 /// Regression test for: "Logging in to an existing user at the end of
 /// onboarding should preserve the user's cloud-stored default execution
@@ -32,17 +38,17 @@ use crate::LaunchMode;
 ///   3. The reconciliation handler promotes the local state to `Synced`
 ///      with the cloud profile's `sync_id`.
 ///   4. `apply_onboarding_settings` runs (as it would from
-///      `handle_preferences_syncer_event`) with onboarding-selected
+///      `handle_cloud_preferences_syncer_event`) with onboarding-selected
 ///      values that differ from what's on the stored profile object.
 ///   5. The stored profile object's values must be preserved.
 #[test]
-fn apply_onboarding_settings_preserves_existing_profile_object_on_existing_user_login() {
+fn apply_onboarding_settings_preserves_existing_cloud_profile_on_existing_user_login() {
     App::test((), |mut app| async move {
         initialize_settings_for_tests(&mut app);
         app.add_singleton_model(|_| AuthStateProvider::new_for_test());
         app.add_singleton_model(|_| NetworkStatus::new());
         app.add_singleton_model(UpdateManager::mock);
-        app.add_singleton_model(ObjectStoreModel::mock);
+        app.add_singleton_model(CloudModel::mock);
         app.add_singleton_model(|_| TemplatableMCPServerManager::default());
         app.add_singleton_model(PrivacySettings::mock);
         app.add_singleton_model(UserWorkspaces::default_mock);
@@ -57,7 +63,7 @@ fn apply_onboarding_settings_preserves_existing_profile_object_on_existing_user_
         let cloud_uid = ServerId::from(7);
         let cloud_sync_id = SyncId::ServerId(cloud_uid);
         let cloud_stored_model = LLMId::from("claude-existing-cloud-model");
-        let local_profile = AIExecutionProfile {
+        let cloud_profile = AIExecutionProfile {
             name: "Default".to_string(),
             is_default_profile: true,
             base_model: Some(cloud_stored_model.clone()),
@@ -67,19 +73,19 @@ fn apply_onboarding_settings_preserves_existing_profile_object_on_existing_user_
             mcp_permissions: ActionPermission::AlwaysAllow,
             ..Default::default()
         };
-        let profile_object = AIExecutionProfileObject::new(
+        let cloud_object = CloudAIExecutionProfile::new(
             cloud_sync_id,
-            AIExecutionProfileObjectModel::new(local_profile),
-            StoredObjectMetadata::mock(),
-            StoredObjectPermissions::mock_personal(),
+            CloudAIExecutionProfileModel::new(cloud_profile),
+            CloudObjectMetadata::mock(),
+            CloudObjectPermissions::mock_personal(),
         );
 
         // Insert the existing user's stored profile without per-object events
         // and emit `InitialLoadCompleted` so `AIExecutionProfilesModel`
         // reconciles to `Synced`.
-        ObjectStoreModel::handle(&app).update(&mut app, move |object_store_model, ctx| {
-            object_store_model.add_object(cloud_sync_id, profile_object);
-            ctx.emit(ObjectStoreEvent::InitialLoadCompleted);
+        CloudModel::handle(&app).update(&mut app, move |cloud_model, ctx| {
+            cloud_model.add_object(cloud_sync_id, cloud_object);
+            ctx.emit(CloudModelEvent::InitialLoadCompleted);
         });
 
         // Sanity: reconciliation occurred and the model now reads the
@@ -102,7 +108,6 @@ fn apply_onboarding_settings_preserves_existing_profile_object_on_existing_user_
                 disable_oz: false,
                 show_agent_notifications: true,
             },
-            project_settings: ProjectOnboardingSettings::default(),
             ui_customization: None,
         };
 

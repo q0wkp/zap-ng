@@ -1,11 +1,18 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use warpui::EntityId;
+
 use super::WorkspaceAction;
 use crate::pane_group::TerminalPaneId;
+use crate::workspace::PaneViewLocator;
 use crate::workspace::tab_settings::{
     VerticalTabsDisplayGranularity, VerticalTabsPrimaryInfo, VerticalTabsTabItemMode,
     VerticalTabsViewMode,
 };
-use crate::workspace::PaneViewLocator;
-use warpui::EntityId;
 
 #[test]
 fn vertical_tabs_view_mode_change_does_not_save_workspace_state() {
@@ -32,14 +39,14 @@ fn settings_popup_toggle_does_not_save_workspace_state() {
 
 #[test]
 fn display_granularity_change_does_not_save_workspace_state() {
-    assert!(!WorkspaceAction::SetVerticalTabsDisplayGranularity(
-        VerticalTabsDisplayGranularity::Panes
-    )
-    .should_save_app_state_on_action());
-    assert!(!WorkspaceAction::SetVerticalTabsDisplayGranularity(
-        VerticalTabsDisplayGranularity::Tabs
-    )
-    .should_save_app_state_on_action());
+    assert!(
+        !WorkspaceAction::SetVerticalTabsDisplayGranularity(VerticalTabsDisplayGranularity::Panes)
+            .should_save_app_state_on_action()
+    );
+    assert!(
+        !WorkspaceAction::SetVerticalTabsDisplayGranularity(VerticalTabsDisplayGranularity::Tabs)
+            .should_save_app_state_on_action()
+    );
 }
 
 #[test]
@@ -60,10 +67,10 @@ fn primary_info_change_does_not_save_workspace_state() {
         !WorkspaceAction::SetVerticalTabsPrimaryInfo(VerticalTabsPrimaryInfo::Command)
             .should_save_app_state_on_action()
     );
-    assert!(!WorkspaceAction::SetVerticalTabsPrimaryInfo(
-        VerticalTabsPrimaryInfo::WorkingDirectory
-    )
-    .should_save_app_state_on_action());
+    assert!(
+        !WorkspaceAction::SetVerticalTabsPrimaryInfo(VerticalTabsPrimaryInfo::WorkingDirectory)
+            .should_save_app_state_on_action()
+    );
     assert!(
         !WorkspaceAction::SetVerticalTabsPrimaryInfo(VerticalTabsPrimaryInfo::Branch)
             .should_save_app_state_on_action()
@@ -79,4 +86,8 @@ fn pane_name_actions_save_workspace_state() {
 
     assert!(WorkspaceAction::RenamePane(locator).should_save_app_state_on_action());
     assert!(WorkspaceAction::ResetPaneName(locator).should_save_app_state_on_action());
+    // The keyboard-bindable variant must persist app state on the
+    // same conditions as the locator-based one, since both ultimately drive
+    // `rename_pane` which mutates `pane_configuration`.
+    assert!(WorkspaceAction::RenameActivePane.should_save_app_state_on_action());
 }

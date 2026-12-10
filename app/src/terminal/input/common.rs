@@ -1,31 +1,32 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::sync::Arc;
 
-use crate::{
-    appearance::Appearance,
-    settings::{AISettings, InputSettings},
-    terminal::{
-        input::{Input, InputAction, InputSuggestionsMode, MenuPositioning},
-        model::TerminalModel,
-        view::{TerminalAction, PADDING_LEFT},
-    },
-    ui_components::icons::Icon,
-};
 use pathfinder_geometry::vector::vec2f;
 use vim::vim::{VimMode, VimState};
 use warp_completer::completer::Description;
-use warp_core::features::FeatureFlag;
-use warpui::{
-    elements::{
-        AnchorPair, Border, ChildAnchor, ConstrainedBox, Container, CornerRadius,
-        CrossAxisAlignment, DispatchEventResult, Element, EventHandler, Flex, OffsetPositioning,
-        OffsetType, ParentAnchor, ParentElement, ParentOffsetBounds, PositionedElementOffsetBounds,
-        PositioningAxis, Radius, Shrinkable, Stack, Text, XAxisAnchor,
-    },
-    fonts::Weight,
-    presenter::ChildView,
-    ui_components::components::{UiComponent, UiComponentStyles},
-    AppContext, SingletonEntity, ViewHandle,
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_features::FeatureFlag;
+use warpui::elements::{
+    AnchorPair, Border, ChildAnchor, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
+    DispatchEventResult, Element, EventHandler, Flex, OffsetPositioning, OffsetType, ParentAnchor,
+    ParentElement, ParentOffsetBounds, PositionedElementOffsetBounds, PositioningAxis, Radius,
+    Shrinkable, Stack, Text, XAxisAnchor,
 };
+use warpui::fonts::Weight;
+use warpui::presenter::ChildView;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{AppContext, SingletonEntity, ViewHandle};
+
+use crate::settings::{AISettings, InputSettings};
+use crate::terminal::input::{Input, InputAction, InputSuggestionsMode, MenuPositioning};
+use crate::terminal::model::TerminalModel;
+use crate::terminal::view::{PADDING_LEFT, TerminalAction};
 
 /// Whether the terminal input message bar should be shown.
 ///
@@ -50,7 +51,7 @@ pub(super) fn render_vim_status(vim_state: &VimState, appearance: &Appearance) -
     let icon = match vim_state.mode {
         VimMode::Normal => Icon::VimNormalMode.to_warpui_icon(ansi_colors.green.into()),
         VimMode::Insert => {
-            use crate::themes::theme::Blend;
+            use warp_core::ui::color::blend::Blend;
             Icon::VimInsertMode.to_warpui_icon(
                 theme
                     .background()

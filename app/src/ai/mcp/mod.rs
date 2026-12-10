@@ -1,41 +1,40 @@
-#[cfg(not(target_family = "wasm"))]
-use crate::server::datetime_ext::DateTimeExt;
-#[cfg(not(target_family = "wasm"))]
-use chrono::DateTime;
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
-
-#[cfg(not(target_family = "wasm"))]
-use crate::persistence::model::MCPEnvironmentVariables;
-use crate::{
-    cloud_object::{
-        model::{
-            generic_string_model::{GenericStringModel, GenericStringObjectId, StringModel},
-            json_model::{JsonModel, JsonSerializer},
-            persistence::ObjectStoreModel,
-        },
-        GenericStoredObject, GenericStringObjectFormat, GenericStringObjectUniqueKey,
-        JsonObjectType,
-    },
-    drive::{
-        items::{mcp_server::WarpDriveMCPServer, WarpDriveItem},
-        ObjectTypeAndId,
-    },
-    server::ids::SyncId,
-};
-#[cfg(not(target_family = "wasm"))]
-use diesel::{QueryDsl, RunQueryDsl, SqliteConnection};
-use serde::{Deserialize, Serialize};
-use strum::IntoEnumIterator;
-use strum_macros::EnumIter;
-use warp_core::ui::appearance::Appearance;
-use warp_core::ui::Icon;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 pub mod manager;
 pub mod templatable_manager;
+
+#[cfg(not(target_family = "wasm"))]
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use cloud_object_models::{JsonTemplate, TemplatableMCPServer, TemplateVariable};
+use cloud_objects::cloud_object::{
+    GenericStringObjectFormat, GenericStringObjectUniqueKey, JsonObjectType, Revision,
+};
+use cloud_objects::drive::CloudObjectTypeAndId;
+use cloud_objects::ids::SyncId;
+#[cfg(not(target_family = "wasm"))]
+use diesel::{QueryDsl, RunQueryDsl, SqliteConnection};
+#[cfg(not(target_family = "wasm"))]
+use persistence::model::MCPEnvironmentVariables;
+use strum::IntoEnumIterator;
+use strum_macros::EnumIter;
 #[cfg(not(target_family = "wasm"))]
 pub use templatable_manager::McpIntegration;
 pub use templatable_manager::TemplatableMCPServerManager;
+use warp_core::ui::Icon;
+use warp_core::ui::appearance::Appearance;
+
+use crate::cloud_object::CloudObjectUuid;
+use crate::cloud_object::model::generic_string_model::StringModel;
+use crate::cloud_object::model::json_model::JsonModel;
+use crate::drive::items::WarpDriveItem;
+use crate::drive::items::mcp_server::WarpDriveMCPServer;
+use crate::server::sync_queue::QueueItem;
 
 cfg_if::cfg_if! {
     if #[cfg(not(feature = "local_fs"))] {
@@ -46,17 +45,29 @@ cfg_if::cfg_if! {
     }
 }
 
+/// The home directory that global (non-Warp) provider configs are resolved against. Tests
+/// redirect it through `HOME`; `dirs::home_dir()` ignores that variable on Windows.
+pub(crate) fn home_dir() -> Option<PathBuf> {
+    #[cfg(test)]
+    if let Some(home) = std::env::var_os("HOME")
+        && !home.is_empty()
+    {
+        return Some(PathBuf::from(home));
+    }
+    dirs::home_dir()
+}
+
 pub(crate) fn home_config_file_path(provider: MCPProvider) -> Option<PathBuf> {
     match provider {
-        MCPProvider::Zap => warp_core::paths::warp_home_mcp_config_file_path(),
-        _ => dirs::home_dir().map(|home_dir| home_dir.join(provider.home_config_path())),
+        MCPProvider::Warp => warp_core::paths::warp_home_mcp_config_file_path(),
+        _ => home_dir().map(|home_dir| home_dir.join(provider.home_config_path())),
     }
 }
 
 cfg_if::cfg_if! {
     if #[cfg(feature = "local_fs")] {
         pub mod file_based_manager;
-        pub use file_based_manager::FileBasedMCPManager;
+        pub use file_based_manager::{FileBasedMCPManager, FileBasedMCPManagerEvent};
         pub mod file_mcp_watcher;
         pub use file_mcp_watcher::{FileMCPWatcher, FileMCPWatcherEvent};
     }
@@ -64,35 +75,35 @@ cfg_if::cfg_if! {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, EnumIter)]
 pub enum MCPProvider {
-    Zap,
+    Warp,
     Claude,
     Codex,
     Agents,
 }
 
 impl MCPProvider {
-    pub fn display_name(&self) -> &str {
+    pub fn display_name(&self) -> String {
         match self {
-            MCPProvider::Zap => "Zap",
-            MCPProvider::Claude => "Claude",
-            MCPProvider::Codex => "Codex",
-            MCPProvider::Agents => "Other Agents",
+            MCPProvider::Warp => "ZapNG".to_string(),
+            MCPProvider::Claude => "Claude".to_string(),
+            MCPProvider::Codex => "Codex".to_string(),
+            MCPProvider::Agents => crate::t!("ai-mcp-provider-other-agents"),
         }
     }
 
     pub fn icon(&self) -> Icon {
         match self {
-            MCPProvider::Zap => Icon::Zap,
+            MCPProvider::Warp => Icon::Warp,
             MCPProvider::Claude => Icon::ClaudeLogo,
             MCPProvider::Codex => Icon::OpenAILogo,
-            MCPProvider::Agents => Icon::Zap,
+            MCPProvider::Agents => Icon::Warp,
         }
     }
 
     /// Returns the path of the provider's config file relative to the home directory.
     pub fn home_config_path(&self) -> &'static Path {
         match self {
-            MCPProvider::Zap => Path::new(".warp/.mcp.json"),
+            MCPProvider::Warp => Path::new(".warp/.mcp.json"),
             MCPProvider::Claude => Path::new(".claude.json"),
             MCPProvider::Codex => Path::new(".codex/config.toml"),
             MCPProvider::Agents => Path::new(".agents/.mcp.json"),
@@ -102,7 +113,7 @@ impl MCPProvider {
     /// Returns the path of the provider's config file relative to a project root.
     pub fn project_config_path(&self) -> &'static Path {
         match self {
-            MCPProvider::Zap => Path::new(".warp/.mcp.json"),
+            MCPProvider::Warp => Path::new(".warp/.mcp.json"),
             MCPProvider::Claude => Path::new(".mcp.json"),
             MCPProvider::Codex => Path::new(".codex/config.toml"),
             MCPProvider::Agents => Path::new(".agents/.mcp.json"),
@@ -141,156 +152,40 @@ pub fn mcp_provider_from_file_path(file_path: &Path) -> Option<MCPProvider> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{mcp_provider_from_file_path, MCPProvider};
-
-    #[test]
-    fn mcp_provider_from_file_path_recognizes_warp_home_path() {
-        if let Some(warp_home_mcp_config_file_path) =
-            warp_core::paths::warp_home_mcp_config_file_path()
-        {
-            assert_eq!(
-                mcp_provider_from_file_path(&warp_home_mcp_config_file_path),
-                Some(MCPProvider::Zap)
-            );
-        }
-    }
-}
+#[path = "mod_tests.rs"]
+mod tests;
 
 pub mod gallery;
 pub use gallery::MCPGalleryManager;
-use warpui::{AppContext, SingletonEntity as _};
 pub mod templatable;
-pub use templatable::JsonTemplate;
-pub use templatable::{TemplatableMCPServer, TemplateVariable};
+#[cfg(not(target_family = "wasm"))]
+use cloud_object_models::{
+    CLIServer, JSONMCPServer, JSONTransportType, ServerSentEvents, StaticEnvVar, StaticHeader,
+};
+use cloud_object_models::{CloudMCPServer, MCPServer, TransportType};
+
 pub mod logs;
 pub mod templatable_installation;
 pub use templatable_installation::TemplatableMCPServerInstallation;
 #[cfg(not(target_family = "wasm"))]
 pub use templatable_installation::{VariableType, VariableValue};
 pub mod parsing;
-pub use parsing::ParsedTemplatableMCPServerResult;
 #[cfg(not(target_family = "wasm"))]
-pub mod http_client;
+pub use parsing::ParsedTemplatableMCPServerResult;
+
+#[cfg(not(target_family = "wasm"))]
+use crate::report_error;
 #[cfg(not(target_family = "wasm"))]
 pub mod reconnecting_peer;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(target_family = "wasm", expect(dead_code))]
-pub struct JSONMCPServer {
-    #[serde(flatten)]
-    pub transport_type: JSONTransportType,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum JSONTransportType {
-    CLIServer {
-        command: String,
-        #[serde(default)]
-        args: Vec<String>,
-        #[serde(default)]
-        env: HashMap<String, String>,
-        #[serde(default)]
-        working_directory: Option<String>,
-    },
-    SSEServer {
-        #[serde(alias = "serverUrl")]
-        url: String,
-        #[serde(default)]
-        headers: HashMap<String, String>,
-    },
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct MCPServer {
-    pub transport_type: TransportType,
-    pub name: String,
-    #[serde(default)]
-    pub uuid: uuid::Uuid,
-}
-
-#[derive(Debug, Clone, Copy)]
-#[cfg_attr(target_family = "wasm", allow(dead_code))]
-pub enum MCPServerState {
-    NotRunning,
-    Starting,
-    Authenticating,
-    Running,
-    ShuttingDown,
-    FailedToStart,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub enum TransportType {
-    CLIServer(CLIServer),
-    ServerSentEvents(ServerSentEvents),
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CLIServer {
-    pub command: String,
-    #[serde(default)]
-    pub args: Vec<String>,
-    pub cwd_parameter: Option<String>,
-    /// Static env vars added via editor inputs.
-    pub static_env_vars: Vec<StaticEnvVar>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct StaticEnvVar {
-    pub name: String,
-    /// To avoid leaking environment variables, we ensure that values are not
-    /// serialized before being sent to our servers
-    #[serde(skip_serializing, default)]
-    pub value: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct StaticHeader {
-    pub name: String,
-    /// To avoid leaking header values (which may contain secrets), we ensure that values are not
-    /// serialized before being sent to our servers
-    #[serde(skip_serializing, default)]
-    pub value: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ServerSentEvents {
-    pub url: String,
-    /// Static headers added via editor inputs.
-    #[serde(default)]
-    pub headers: Vec<StaticHeader>,
-}
-
-pub type MCPServerObject = GenericStoredObject<GenericStringObjectId, MCPServerObjectModel>;
-pub type MCPServerObjectModel = GenericStringModel<MCPServer, JsonSerializer>;
-
-impl MCPServerObject {
-    pub fn get_all(app: &AppContext) -> Vec<MCPServerObject> {
-        ObjectStoreModel::as_ref(app)
-            .get_all_objects_of_type::<GenericStringObjectId, MCPServerObjectModel>()
-            .cloned()
-            .collect()
-    }
-
-    pub fn get_by_id<'a>(sync_id: &'a SyncId, app: &'a AppContext) -> Option<&'a MCPServerObject> {
-        ObjectStoreModel::as_ref(app)
-            .get_object_of_type::<GenericStringObjectId, MCPServerObjectModel>(sync_id)
-    }
-
-    pub fn get_by_uuid<'a>(
-        uuid: &'a uuid::Uuid,
-        app: &'a AppContext,
-    ) -> Option<&'a MCPServerObject> {
-        ObjectStoreModel::as_ref(app)
-            .get_all_objects_of_type::<GenericStringObjectId, MCPServerObjectModel>()
-            .find(|server| server.model().string_model.uuid == *uuid)
+impl CloudObjectUuid for MCPServer {
+    fn uuid(&self) -> uuid::Uuid {
+        self.uuid
     }
 }
 
 impl StringModel for MCPServer {
-    type StoredObjectType = MCPServerObject;
+    type CloudObjectType = CloudMCPServer;
 
     fn model_type_name(&self) -> &'static str {
         "MCP server"
@@ -316,6 +211,18 @@ impl StringModel for MCPServer {
         self.name.clone()
     }
 
+    fn update_object_queue_item(
+        &self,
+        revision_ts: Option<Revision>,
+        object: &Self::CloudObjectType,
+    ) -> QueueItem {
+        QueueItem::UpdateMCPServer {
+            model: object.model().clone().into(),
+            id: object.id,
+            revision: revision_ts.or(object.metadata.revision),
+        }
+    }
+
     fn uniqueness_key(&self) -> Option<GenericStringObjectUniqueKey> {
         None
     }
@@ -328,10 +235,10 @@ impl StringModel for MCPServer {
         &self,
         id: SyncId,
         _appearance: &Appearance,
-        mcp_server: &MCPServerObject,
+        mcp_server: &CloudMCPServer,
     ) -> Option<Box<dyn WarpDriveItem>> {
         Some(Box::new(WarpDriveMCPServer::new(
-            ObjectTypeAndId::GenericStringObject {
+            CloudObjectTypeAndId::GenericStringObject {
                 object_type: GenericStringObjectFormat::Json(JsonObjectType::MCPServer),
                 id,
             },
@@ -400,6 +307,7 @@ fn items_from_hashmap<T: NameValuePair>(map: &HashMap<String, String>) -> Vec<T>
 
 /// Converts a slice of name/value pair items to a HashMap.
 #[cfg(not(target_family = "wasm"))]
+#[allow(dead_code)]
 fn items_to_hashmap<T: NameValuePair>(items: &[T]) -> HashMap<String, String> {
     items
         .iter()
@@ -455,53 +363,63 @@ fn apply_values<T: NameValuePair>(items: &mut [T], values: &HashMap<String, Stri
 }
 
 #[cfg(not(target_family = "wasm"))]
-impl MCPServer {
-    fn find_server_map(
-        config: serde_json::Value,
-    ) -> serde_json::Result<HashMap<String, JSONMCPServer>> {
-        // We want to be quite permissive in parsing user input. They may specify more than one
-        // server. They might paste things in Claude Desktop style or VSCode style. All are
-        // accepted here.
-        //
-        // VSCode:
-        // {
-        //   "mcp": {
-        //     "servers": {
-        //          [map of mcp servers]
-        //     }
-        //   }
-        // }
-        //   ---  OR  ---
-        // {
-        //   "servers": {
-        //     [map of mcp servers]
-        //   }
-        // }
-        //
-        // Claude Desktop:
-        // {
-        //   "mcpServers": {
-        //     [map of mcp servers]
-        //   }
-        // }
-        // Also allowed:
-        // {
-        //   [map of mcp servers]
-        // }
+fn find_server_map(
+    config: serde_json::Value,
+) -> serde_json::Result<HashMap<String, JSONMCPServer>> {
+    // We want to be quite permissive in parsing user input. They may specify more than one
+    // server. They might paste things in Claude Desktop style or VSCode style. All are
+    // accepted here.
+    //
+    // VSCode:
+    // {
+    //   "mcp": {
+    //     "servers": {
+    //          [map of mcp servers]
+    //     }
+    //   }
+    // }
+    //   ---  OR  ---
+    // {
+    //   "servers": {
+    //     [map of mcp servers]
+    //   }
+    // }
+    //
+    // Claude Desktop:
+    // {
+    //   "mcpServers": {
+    //     [map of mcp servers]
+    //   }
+    // }
+    // Also allowed:
+    // {
+    //   [map of mcp servers]
+    // }
 
-        let pointers = ["/mcp/servers", "/servers", "/mcpServers"];
-        for pointer in pointers.into_iter() {
-            if let Some(value) = config.pointer(pointer) {
-                if let Ok(servers) =
-                    serde_json::from_value::<HashMap<String, JSONMCPServer>>(value.clone())
-                {
-                    return Ok(servers);
-                }
-            }
+    let pointers = ["/mcp/servers", "/servers", "/mcpServers"];
+    for pointer in pointers.into_iter() {
+        if let Some(value) = config.pointer(pointer)
+            && let Ok(servers) =
+                serde_json::from_value::<HashMap<String, JSONMCPServer>>(value.clone())
+        {
+            return Ok(servers);
         }
-        serde_json::from_value::<HashMap<String, JSONMCPServer>>(config)
     }
-    pub fn from_user_json(json: &str) -> serde_json::Result<Vec<MCPServer>> {
+    serde_json::from_value::<HashMap<String, JSONMCPServer>>(config)
+}
+
+#[cfg(not(target_family = "wasm"))]
+pub trait MCPServerExt {
+    fn from_user_json(json: &str) -> serde_json::Result<Vec<MCPServer>>;
+    #[cfg(test)]
+    fn to_user_json(&self) -> String;
+    fn to_parsed_templatable_mcp_server_result(&self) -> ParsedTemplatableMCPServerResult;
+    fn fill_environment_variables(&mut self, conn: &mut SqliteConnection);
+}
+
+#[cfg(not(target_family = "wasm"))]
+impl MCPServerExt for MCPServer {
+    fn from_user_json(json: &str) -> serde_json::Result<Vec<MCPServer>> {
         // Some docs don't show curly braces around the json object, so add them if necessary.
         let json = json.trim();
         let json = if json.starts_with("{") {
@@ -512,7 +430,7 @@ impl MCPServer {
 
         let config: serde_json::Value = serde_json::from_str(&json)?;
 
-        let servers = Self::find_server_map(config)?;
+        let servers = find_server_map(config)?;
         Ok(servers
             .iter()
             .map(|(name, server)| {
@@ -546,7 +464,8 @@ impl MCPServer {
 
     /// Includes the environment variable values, should only be shown to users,
     /// not sent to our servers.
-    pub fn to_user_json(&self) -> String {
+    #[cfg(test)]
+    fn to_user_json(&self) -> String {
         let transport_type = match &self.transport_type {
             TransportType::CLIServer(cli_server) => JSONTransportType::CLIServer {
                 command: cli_server.command.clone(),
@@ -566,12 +485,14 @@ impl MCPServer {
         // serde_json::to_string_pretty should never fail on our JSONMCPServer type, but better to
         // not crash the app if it does.
         .unwrap_or_else(|err| {
-            log::error!("Could not serialize MCP server to user json: {err:?}");
+            report_error!(
+                anyhow::Error::new(err).context("Could not serialize MCP server to user json")
+            );
             Default::default()
         })
     }
 
-    pub fn to_parsed_templatable_mcp_server_result(&self) -> ParsedTemplatableMCPServerResult {
+    fn to_parsed_templatable_mcp_server_result(&self) -> ParsedTemplatableMCPServerResult {
         let (transport_type, variables, variable_values) = match &self.transport_type {
             TransportType::CLIServer(cli_server) => {
                 let (env, vars, vals) = extract_template_variables(&cli_server.static_env_vars);
@@ -606,7 +527,9 @@ impl MCPServer {
         // serde_json::to_string_pretty should never fail on our JSONMCPServer type, but better to
         // not crash the app if it does.
         .unwrap_or_else(|err| {
-            log::error!("Could not serialize MCP server to user json: {err:?}");
+            report_error!(
+                anyhow::Error::new(err).context("Could not serialize MCP server to user json")
+            );
             Default::default()
         });
 
@@ -615,7 +538,7 @@ impl MCPServer {
             name: self.name.clone(),
             description: None,
             template: JsonTemplate { json, variables },
-            version: DateTime::now().timestamp(),
+            version: chrono::Local::now().timestamp(),
             gallery_data: None,
         };
         let templatable_mcp_server_installation: Option<TemplatableMCPServerInstallation> =
@@ -631,10 +554,10 @@ impl MCPServer {
         }
     }
 
-    pub fn fill_environment_variables(&mut self, conn: &mut SqliteConnection) {
+    fn fill_environment_variables(&mut self, conn: &mut SqliteConnection) {
         if let TransportType::CLIServer(ref mut cli_server) = self.transport_type {
             let uuid = self.uuid.as_bytes().to_vec();
-            match crate::persistence::schema::mcp_environment_variables::dsl::mcp_environment_variables
+            match persistence::schema::mcp_environment_variables::dsl::mcp_environment_variables
                 .find(uuid)
                 .first::<MCPEnvironmentVariables>(conn)
             {
@@ -644,27 +567,12 @@ impl MCPServer {
                     apply_values(&mut cli_server.static_env_vars, &env_vars);
                 }
                 Err(error) => {
-                    log::error!("Could not read MCP server environment variables from sqlite: {error:?}");
+                    report_error!(
+                        anyhow::Error::new(error)
+                            .context("Could not read MCP server environment variables from sqlite")
+                    );
                 }
             }
-        }
-    }
-}
-
-#[cfg(target_family = "wasm")]
-impl MCPServer {
-    pub fn from_user_json(_json: &str) -> serde_json::Result<Vec<MCPServer>> {
-        Ok(Vec::new())
-    }
-
-    pub fn to_user_json(&self) -> String {
-        Default::default()
-    }
-
-    pub fn to_parsed_templatable_mcp_server_result(&self) -> ParsedTemplatableMCPServerResult {
-        ParsedTemplatableMCPServerResult {
-            templatable_mcp_server: TemplatableMCPServer::default(),
-            templatable_mcp_server_installation: None,
         }
     }
 }
@@ -678,7 +586,7 @@ pub enum Author {
 
 #[derive(Debug, Clone)]
 pub enum MCPServerUpdate {
-    TemplateObject {
+    CloudTemplate {
         publisher: Author,
         new_version_ts: i64,
         json_template: JsonTemplate,
@@ -689,6 +597,3 @@ pub enum MCPServerUpdate {
         json_template: JsonTemplate,
     },
 }
-
-#[cfg(test)]
-mod mod_test;

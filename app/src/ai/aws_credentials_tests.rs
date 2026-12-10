@@ -6,6 +6,7 @@ use super::user_facing_aws_credentials_error_message;
 
 #[test]
 fn maps_credentials_not_loaded_to_user_message() {
+    crate::i18n::init(Some("en"));
     let message = user_facing_aws_credentials_error_message(
         &CredentialsError::not_loaded_no_source(),
         "sandbox",
@@ -19,6 +20,7 @@ fn maps_credentials_not_loaded_to_user_message() {
 
 #[test]
 fn maps_invalid_configuration_to_user_message() {
+    crate::i18n::init(Some("en"));
     let message = user_facing_aws_credentials_error_message(
         &CredentialsError::invalid_configuration(std::io::Error::other("bad config")),
         "readonly",
@@ -32,6 +34,7 @@ fn maps_invalid_configuration_to_user_message() {
 
 #[test]
 fn maps_provider_timeout_to_user_message() {
+    crate::i18n::init(Some("en"));
     let message = user_facing_aws_credentials_error_message(
         &CredentialsError::provider_timed_out(Duration::from_secs(5)),
         "sandbox",
@@ -45,6 +48,7 @@ fn maps_provider_timeout_to_user_message() {
 
 #[test]
 fn maps_provider_error_to_user_message() {
+    crate::i18n::init(Some("en"));
     let message = user_facing_aws_credentials_error_message(
         &CredentialsError::provider_error(std::io::Error::other("provider error")),
         "sandbox",
@@ -58,6 +62,7 @@ fn maps_provider_error_to_user_message() {
 
 #[test]
 fn maps_unhandled_error_to_user_message() {
+    crate::i18n::init(Some("en"));
     let message = user_facing_aws_credentials_error_message(
         &CredentialsError::unhandled(std::io::Error::other("unexpected")),
         "sandbox",

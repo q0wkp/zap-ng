@@ -1,19 +1,26 @@
-use std::{collections::HashMap, ffi::OsString, path::PathBuf};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::collections::HashMap;
+use std::ffi::OsString;
+use std::path::PathBuf;
+
+use ai_types::AmbientAgentTaskId;
 use shell_words::quote as shell_quote;
 use uuid::Uuid;
 use warp_cli::agent::Harness;
-use warp_managed_secrets::ManagedSecretValue;
+use warp_terminal::shell::ShellType;
 
-use crate::ai::{
-    agent_sdk::{
-        driver::AgentDriverError, task_env_vars, validate_cli_installed, ClaudeHarness,
-        ThirdPartyHarness,
-    },
-    ambient_agents::{task::HarnessConfig, AgentConfigSnapshot, AmbientAgentTaskId},
+use crate::ai::agent_sdk::driver::AgentDriverError;
+use crate::ai::agent_sdk::driver::harness::claude_code::prepare_claude_environment_config;
+use crate::ai::agent_sdk::{
+    ClaudeHarness, ThirdPartyHarness, task_env_vars, validate_cli_installed,
 };
+use crate::ai::ambient_agents::{AgentConfigSnapshot, HarnessConfig};
 use crate::terminal::cli_agent_sessions::plugin_manager::plugin_manager_for;
-use crate::terminal::shell::ShellType;
 
 #[derive(Clone)]
 pub(super) struct PreparedLocalHarnessLaunch {
@@ -58,7 +65,12 @@ pub(super) fn build_local_opencode_child_command(prompt: &str) -> String {
 
 fn local_child_task_config(harness: Harness) -> Option<AgentConfigSnapshot> {
     match harness {
-        Harness::Oz | Harness::OpenCode | Harness::Gemini | Harness::Unknown => None,
+        Harness::Oz
+        | Harness::Pi
+        | Harness::OpenCode
+        | Harness::Gemini
+        | Harness::Codex
+        | Harness::Unknown => None,
         Harness::Claude => Some(AgentConfigSnapshot {
             harness: Some(HarnessConfig::from_harness_type(harness)),
             ..Default::default()
@@ -85,6 +97,7 @@ pub(super) async fn prepare_local_harness_child_launch(
     let command = match harness {
         Harness::Oz => unreachable!("normalize_local_child_harness filters out Oz"),
         Harness::Unknown => unreachable!("normalize_local_child_harness filters out Unknown"),
+        Harness::Codex => unreachable!("normalize_local_child_harness filters out Codex"),
         Harness::Claude => {
             let working_dir = startup_directory
                 .or_else(|| std::env::current_dir().ok())
@@ -97,16 +110,14 @@ pub(super) async fn prepare_local_harness_child_launch(
                 .map_err(|error: AgentDriverError| error.to_string())?;
             // Local child harness panes inherit the user's existing local Claude
             // auth/session state. We still prepare Claude's config files here,
-            // but there are no Zap-managed secrets to materialize into the
+            // but there are no Warp-managed secrets to materialize into the
             // hidden child pane.
-            let managed_secrets: HashMap<String, ManagedSecretValue> = HashMap::new();
-            claude_harness
-                .prepare_environment_config(&working_dir, None, &managed_secrets)
-                .map_err(|error: AgentDriverError| error.to_string())?;
-            if let Some(manager) = plugin_manager_for(claude_harness.cli_agent()) {
-                if let Err(error) = manager.install().await {
-                    log::warn!("Claude plugin installation failed for child harness: {error}");
-                }
+            prepare_claude_environment_config(&working_dir, &HashMap::new())
+                .map_err(|error| error.to_string())?;
+            if let Some(manager) = plugin_manager_for(claude_harness.cli_agent())
+                && let Err(error) = manager.install().await
+            {
+                log::warn!("Claude plugin installation failed for child harness: {error}");
             }
 
             build_local_claude_child_command(&prompt)
@@ -116,10 +127,12 @@ pub(super) async fn prepare_local_harness_child_launch(
                 .map_err(|error: AgentDriverError| error.to_string())?;
             build_local_opencode_child_command(&prompt)
         }
-        Harness::Gemini => unreachable!("normalize_local_child_harness filters out Gemini"),
+        Harness::Gemini | Harness::Pi => {
+            unreachable!("normalize_local_child_harness filters out Gemini and Pi")
+        }
     };
 
-    // Zap(本地化,Phase 3b-4):本地 harness 启动子 task 不再走云端
+    // ZapNG(本地化,Phase 3b-4):本地 harness 启动子 task 不再走云端
     // `create_agent_task` mutation,直接本地生成 UUID v4 作为 task_id。
     // `local_child_task_config(harness)` 参数不再使用。
     let _ = local_child_task_config(harness);

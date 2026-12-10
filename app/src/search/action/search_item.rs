@@ -1,19 +1,18 @@
-use crate::appearance::Appearance;
-use crate::drive::cloud_object_styling::warp_drive_icon_color;
-use crate::drive::DriveObjectType;
-use crate::features::FeatureFlag;
-use crate::search::command_palette::mixer::CommandPaletteItemAction;
-use crate::search::command_palette::render_util::{
-    colors, render_search_item_icon, render_search_item_icon_placeholder,
-};
-use crate::search::item::SearchItem;
-use crate::search::result_renderer::ItemHighlightState;
-use crate::ui_components::icons::Icon;
-use crate::util::bindings::{BindingGroup, CommandBinding};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::sync::Arc;
+
 use fuzzy_match::FuzzyMatchResult;
 use ordered_float::OrderedFloat;
 use pathfinder_color::ColorU;
-use std::sync::Arc;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_features::FeatureFlag;
+use warp_search_core::item::SearchItem;
+use warp_search_core::result_renderer::ItemHighlightState;
 use warpui::elements::{
     Align, ConstrainedBox, Container, Flex, Highlight, ParentElement, Shrinkable, Text,
 };
@@ -21,6 +20,14 @@ use warpui::fonts::{Properties, Weight};
 use warpui::keymap::{DescriptionContext, Keystroke};
 use warpui::ui_components::components::UiComponent;
 use warpui::{AppContext, Element, SingletonEntity};
+
+use crate::drive::DriveObjectType;
+use crate::drive::cloud_object_styling::warp_drive_icon_color;
+use crate::search::command_palette::mixer::CommandPaletteItemAction;
+use crate::search::command_palette::render_util::{
+    colors, render_search_item_icon, render_search_item_icon_placeholder,
+};
+use crate::util::bindings::{BindingGroup, CommandBinding};
 
 /// A matched binding from a search query.
 #[derive(Debug)]
@@ -145,13 +152,14 @@ impl SearchItem for MatchedBinding {
     fn accessibility_label(&self) -> String {
         let trigger = self.binding.trigger.as_ref();
 
-        format!(
-            "Selected {}, {}.",
-            &self
+        crate::t!(
+            "search-a11y-action-selected",
+            name = self
                 .binding
                 .description
-                .in_context(DescriptionContext::Default),
-            trigger.map(Keystroke::normalized).unwrap_or_default()
+                .in_context(DescriptionContext::Default)
+                .to_string(),
+            keystroke = trigger.map(Keystroke::normalized).unwrap_or_default()
         )
     }
 
@@ -159,10 +167,10 @@ impl SearchItem for MatchedBinding {
         self.binding
             .trigger
             .as_ref()
-            .map_or("Press enter to confirm.".into(), |trigger| {
-                format!(
-                    "Press enter to confirm. Use {} binding to run this action in the future.",
-                    trigger.normalized()
+            .map_or(crate::t!("search-a11y-press-enter-to-confirm"), |trigger| {
+                crate::t!(
+                    "search-a11y-press-enter-to-confirm-with-binding",
+                    keystroke = trigger.normalized()
                 )
             })
             .into()

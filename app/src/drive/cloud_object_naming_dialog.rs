@@ -1,24 +1,27 @@
-use warpui::{
-    elements::{
-        Border, Clipped, Container, CornerRadius, Dismiss, Empty, Flex, MainAxisSize,
-        MouseStateHandle, ParentElement, Radius, Shrinkable, Text,
-    },
-    fonts::Weight,
-    platform::Cursor,
-    presenter::ChildView,
-    ui_components::{
-        button::ButtonVariant,
-        components::{Coords, UiComponent, UiComponentStyles},
-    },
-    AppContext, Element, ViewHandle,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use cloud_objects::ids::SyncId;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
+use warpui::elements::{
+    Border, Clipped, Container, CornerRadius, Dismiss, Empty, Flex, MainAxisSize, MouseStateHandle,
+    ParentElement, Radius, Shrinkable, Text,
+};
+use warpui::fonts::Weight;
+use warpui::platform::Cursor;
+use warpui::presenter::ChildView;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element, ViewHandle};
+
+use super::DriveObjectType;
+use super::index::DriveIndexAction;
 use crate::cloud_object::Space;
-use crate::{
-    appearance::Appearance, editor::EditorView, server::ids::SyncId, ui_components::blended_colors,
-};
-
-use super::{index::DriveIndexAction, DriveObjectType};
+use crate::editor::EditorView;
 
 const DIALOG_PADDING: f32 = 24.;
 const INPUT_MARGIN_TOP: f32 = 16.;
@@ -212,8 +215,8 @@ impl ObjectNamingDialog {
         };
 
         let primary_hovered_and_clicked_styles = UiComponentStyles {
-            background: Some(blended_colors::accent_hover(appearance.theme()).into()),
-            border_color: Some(blended_colors::accent_hover(appearance.theme()).into()),
+            background: Some(internal_colors::accent_hover(appearance.theme()).into()),
+            border_color: Some(internal_colors::accent_hover(appearance.theme()).into()),
             ..primary_button_styles
         };
 
@@ -236,10 +239,10 @@ impl ObjectNamingDialog {
             )
             .with_text_label(primary_button_text);
 
-        if let Some(title) = self.title(app) {
-            if title.is_empty() || !self.title_editor.as_ref(app).is_dirty(app) {
-                primary_button = primary_button.disabled();
-            }
+        if let Some(title) = self.title(app)
+            && (title.is_empty() || !self.title_editor.as_ref(app).is_dirty(app))
+        {
+            primary_button = primary_button.disabled();
         }
 
         Flex::row()

@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 pub mod active_notebook_data;
 mod context_menu;
 pub mod editor;
@@ -9,47 +15,34 @@ pub mod notebook;
 mod styles;
 pub mod telemetry;
 
-use itertools::Itertools;
+use std::sync::Arc;
+
+use anyhow::Result;
+use async_trait::async_trait;
+use cloud_object_models::{CloudNotebook, CloudNotebookModel, NotebookId, SerializedNotebook};
+use cloud_objects::cloud_object::{
+    CreateCloudObjectResult, CreateObjectRequest, GenericServerObject, ObjectType, Owner, Revision,
+    SerializedModel, UpdateCloudObjectResult,
+};
+use cloud_objects::drive::CloudObjectTypeAndId;
+use cloud_objects::ids::{ServerId, SyncId};
 use serde::{Deserialize, Serialize};
+use warp_core::ui::appearance::Appearance;
 use warpui::AppContext;
 
-use crate::{
-    ai::document::ai_document_model::AIDocumentId,
-    appearance::Appearance,
-    cloud_object::{GenericStoredObject, ObjectType, Owner, StoredObjectModel},
-    drive::{
-        items::{notebook::WarpDriveNotebook, WarpDriveItem},
-        ObjectTypeAndId,
-    },
-    persistence::ModelEvent,
-    server::ids::{ServerId, SyncId},
-};
+use crate::cloud_object::CloudModelType;
+use crate::drive::items::WarpDriveItem;
+use crate::drive::items::notebook::WarpDriveNotebook;
+use crate::persistence::ModelEvent;
+use crate::server::cloud_objects::update_manager::InitiatedBy;
+use crate::server::sync_queue::QueueItem;
 
-use crate::cloud_object::SerializedModel;
+/// `CloudNotebook` is an object-store backed notebook.
 
-/// Serialized representation of a notebook stored in local object persistence.
-/// The AIDocumentID and ConversationID stay grouped with notebook content.
-#[derive(Serialize, Deserialize)]
-pub(crate) struct SerializedNotebook {
-    pub(crate) data: String,
-    pub(crate) ai_document_id: Option<String>,
-    pub(crate) conversation_id: Option<String>,
-}
-
-/// `NotebookObject` is an object-store backed notebook.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct NotebookObjectModel {
-    pub title: String,
-    pub data: String,
-    pub ai_document_id: Option<AIDocumentId>,
-    /// This is the server-generated conversation token, not the client-side AIConversationId.
-    pub conversation_id: Option<String>,
-}
-
-pub type NotebookObject = GenericStoredObject<NotebookId, NotebookObjectModel>;
-
-impl StoredObjectModel for NotebookObjectModel {
-    type StoredObjectType = NotebookObject;
+#[cfg_attr(not(target_family = "wasm"), async_trait)]
+#[cfg_attr(target_family = "wasm", async_trait(?Send))]
+impl CloudModelType for CloudNotebookModel {
+    type CloudObjectType = CloudNotebook;
     type IdType = NotebookId;
 
     fn model_type_name(&self) -> &'static str {
@@ -64,8 +57,8 @@ impl StoredObjectModel for NotebookObjectModel {
         ObjectType::Notebook
     }
 
-    fn object_type_and_id(&self, id: SyncId) -> ObjectTypeAndId {
-        ObjectTypeAndId::Notebook(id)
+    fn object_type_and_id(&self, id: SyncId) -> CloudObjectTypeAndId {
+        CloudObjectTypeAndId::Notebook(id)
     }
 
     fn display_name(&self) -> String {
@@ -76,14 +69,53 @@ impl StoredObjectModel for NotebookObjectModel {
         name.clone_into(&mut self.title);
     }
 
-    fn upsert_event(&self, notebook: &NotebookObject) -> ModelEvent {
+    fn upsert_event(&self, notebook: &CloudNotebook) -> ModelEvent {
         ModelEvent::UpsertNotebook {
             notebook: notebook.clone(),
         }
     }
 
-    fn bulk_upsert_event(objects: &[NotebookObject]) -> ModelEvent {
+    fn bulk_upsert_event(objects: &[CloudNotebook]) -> ModelEvent {
         ModelEvent::UpsertNotebooks(objects.to_vec())
+    }
+
+    fn create_object_queue_item(
+        &self,
+        notebook: &CloudNotebook,
+        entrypoint: cloud_objects::cloud_object::CloudObjectEventEntrypoint,
+        initiated_by: InitiatedBy,
+    ) -> Option<QueueItem> {
+        if let SyncId::ClientId(client_id) = notebook.id {
+            let title = Some(notebook.model().display_name())
+                .filter(|name| !name.is_empty())
+                .map(Arc::new);
+            let serialized_model = Some(Arc::new(notebook.model().serialized()));
+            return Some(QueueItem::CreateObject {
+                object_type: self.object_type(),
+                owner: notebook.permissions.owner,
+                id: client_id,
+                title,
+                serialized_model,
+                initial_folder_id: notebook.metadata.folder_id,
+                entrypoint,
+                initiated_by,
+            });
+        }
+        None
+    }
+
+    fn update_object_queue_item(
+        &self,
+        revision_ts: Option<Revision>,
+        notebook: &CloudNotebook,
+    ) -> QueueItem {
+        QueueItem::UpdateNotebook {
+            // Note that this is intentionally a deep clone of the model because we are grabbing
+            // a snapshot to update at a moment in time.
+            model: notebook.model().clone().into(),
+            id: notebook.id,
+            revision: revision_ts.or(notebook.metadata.revision),
+        }
     }
 
     fn should_update_after_server_conflict(&self) -> bool {
@@ -100,6 +132,29 @@ impl StoredObjectModel for NotebookObjectModel {
         SerializedModel::new(json)
     }
 
+    async fn send_create_request(
+        object_client: Arc<dyn cloud_object_client::ObjectClient>,
+        request: CreateObjectRequest,
+    ) -> Result<CreateCloudObjectResult> {
+        object_client.create_notebook(request).await
+    }
+
+    async fn send_update_request(
+        &self,
+        object_client: Arc<dyn cloud_object_client::ObjectClient>,
+        server_id: ServerId,
+        revision: Option<Revision>,
+    ) -> Result<UpdateCloudObjectResult<GenericServerObject<NotebookId, Self>>> {
+        object_client
+            .update_notebook(
+                server_id.into(),
+                Some(self.title.clone()),
+                Some(self.data.clone().into()),
+                revision,
+            )
+            .await
+    }
+
     fn renders_in_warp_drive(&self) -> bool {
         true
     }
@@ -112,24 +167,13 @@ impl StoredObjectModel for NotebookObjectModel {
         &self,
         id: SyncId,
         _appearance: &Appearance,
-        notebook: &NotebookObject,
+        notebook: &CloudNotebook,
     ) -> Option<Box<dyn WarpDriveItem>> {
         Some(Box::new(WarpDriveNotebook::new(
             self.object_type_and_id(id),
             notebook.clone(),
             notebook.model().ai_document_id.is_some(),
         )))
-    }
-}
-
-/// This is the notebook_id in the database associated with this notebook.
-#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, Deserialize, Hash)]
-pub struct NotebookId(ServerId);
-crate::server_id_traits! { NotebookId, "Notebook" }
-
-impl From<NotebookId> for SyncId {
-    fn from(id: NotebookId) -> Self {
-        Self::ServerId(id.into())
     }
 }
 
@@ -163,15 +207,6 @@ pub fn init(app: &mut AppContext) {
     self::editor::view::init(app);
 }
 
-/// Post process a notebook's content read from an external system. This cleans up extra
-/// whitespace, and, in the future, may filter out unsupported syntax extensions.
-///
-/// See CLD-944.
-pub fn post_process_notebook(data: &str) -> String {
-    // TODO(kevin): We should not strip out newlines in the code block.
-    data.lines().filter(|line| !line.is_empty()).join("\n")
-}
-
 /// Translate a notebook's Markdown content into an external Markdown format.
 ///
 /// This:
@@ -179,7 +214,8 @@ pub fn post_process_notebook(data: &str) -> String {
 /// * Includes extra context for embedded objects.
 #[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
 pub fn export_notebook(data: &str, ctx: &AppContext) -> anyhow::Result<String> {
-    use warp_editor::content::{buffer::Buffer, markdown::MarkdownStyle};
+    use warp_editor::content::buffer::Buffer;
+    use warp_editor::content::markdown::MarkdownStyle;
 
     // Parse the Markdown directly rather than using [`Buffer::from_markdown`] so that we can
     // report errors to the exporter.

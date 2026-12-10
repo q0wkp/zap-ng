@@ -1,16 +1,25 @@
-use crate::ai::llms::{is_using_api_key_for_provider, DisableReason, LLMId, LLMInfo};
-use crate::menu::{MenuItem, MenuItemFields, MenuTooltipPosition};
-use itertools::Itertools;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::sync::Arc;
+
+use ai::llm_id::LLMId;
+use itertools::Itertools;
 use warp_core::ui::Icon;
-use warpui::{
-    elements::{
-        ConstrainedBox, Container, CrossAxisAlignment, Empty, Flex, ParentElement, SavePosition,
-        Shrinkable, Text,
-    },
-    fonts::{Properties, Style},
-    Action, AppContext, Element,
+use warpui::elements::{
+    ConstrainedBox, Container, CrossAxisAlignment, Flex, ParentElement, SavePosition, Shrinkable,
+    Text,
 };
+use warpui::fonts::{Properties, Style};
+use warpui::{Action, AppContext, Element};
+
+use crate::ai::llms::{
+    DisableReason, LLMInfo, ModelIconFlags, is_using_api_key_for_provider, model_leading_icon,
+    should_show_bedrock_icon_for_model,
+};
+use crate::menu::{MenuItem, MenuItemFields, MenuTooltipPosition};
 
 pub fn is_auto(llm: &LLMInfo) -> bool {
     llm.display_name.to_lowercase().contains("auto")
@@ -36,7 +45,7 @@ fn with_cost_and_profile_info<A: Action + Clone>(
     let mut label = String::new();
 
     if Some(&llm.id) == profile_default_model {
-        label.push_str("Profile default");
+        label.push_str(&crate::t!("ai-model-menu-profile-default"));
     }
 
     match llm.usage_metadata.credit_multiplier {
@@ -72,14 +81,24 @@ fn make_item_fields<A: Action + Clone>(
     collapse_reasoning_variants: bool,
     app: &AppContext,
 ) -> MenuItem<A> {
-    let label = if collapse_auto && is_auto(llm) {
+    let is_auto_model = is_auto(llm);
+    let label = if collapse_auto && is_auto_model {
         "auto".to_string()
     } else if collapse_reasoning_variants && llm.has_reasoning_level() {
         llm.base_model_name().to_string()
     } else {
         llm.menu_display_name()
     };
+    let is_using_bedrock = should_show_bedrock_icon_for_model(llm, app);
     let is_using_api_key = is_using_api_key_for_provider(&llm.provider, app);
+    let leading_icon = model_leading_icon(
+        llm,
+        ModelIconFlags {
+            is_auto: is_auto_model,
+            is_using_bedrock,
+        },
+    );
+    let trailing_credential_icon = (!is_using_bedrock && is_using_api_key).then_some(Icon::Key);
 
     let mut item = if let Some(position_id_fn) = position_id_fn {
         let position_id = position_id_fn(&llm.id);
@@ -89,13 +108,11 @@ fn make_item_fields<A: Action + Clone>(
                     Flex::row().with_cross_axis_alignment(CrossAxisAlignment::Center);
 
                 let icon_container = Container::new(
-                    ConstrainedBox::new(if is_using_api_key {
-                        Icon::Key
+                    ConstrainedBox::new(
+                        leading_icon
                             .to_warpui_icon(appearance.theme().foreground())
-                            .finish()
-                    } else {
-                        Empty::new().finish()
-                    })
+                            .finish(),
+                    )
                     .with_height(appearance.ui_font_size())
                     .with_width(appearance.ui_font_size())
                     .finish(),
@@ -117,13 +134,26 @@ fn make_item_fields<A: Action + Clone>(
                 )
                 .finish();
                 item_row.add_child(Shrinkable::new(4., text).finish());
+                if let Some(icon) = trailing_credential_icon {
+                    let credential_icon = Container::new(
+                        ConstrainedBox::new(
+                            icon.to_warpui_icon(appearance.theme().disabled_ui_text_color())
+                                .finish(),
+                        )
+                        .with_height(appearance.ui_font_size())
+                        .with_width(appearance.ui_font_size())
+                        .finish(),
+                    )
+                    .with_margin_left(6.)
+                    .finish();
+                    item_row.add_child(credential_icon);
+                }
                 SavePosition::new(item_row.finish(), &position_id).finish()
             }),
             None,
         )
     } else {
-        let provider_icon = llm.provider.icon().unwrap_or(Icon::Oz);
-        MenuItemFields::new(label).with_icon(provider_icon)
+        MenuItemFields::new(label).with_icon(leading_icon)
     };
 
     item = item
@@ -136,8 +166,10 @@ fn make_item_fields<A: Action + Clone>(
             .with_tooltip_position(MenuTooltipPosition::Above);
 
         if matches!(reason, DisableReason::RequiresUpgrade) {
-            item =
-                item.with_right_side_label("disabled", Properties::default().style(Style::Italic));
+            item = item.with_right_side_label(
+                crate::t!("ai-model-menu-disabled"),
+                Properties::default().style(Style::Italic),
+            );
         }
     }
 

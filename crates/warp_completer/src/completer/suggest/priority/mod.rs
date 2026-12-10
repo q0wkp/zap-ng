@@ -1,11 +1,10 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! This module contains the `Priority` struct, which may be specified on [`Suggestion`]s to
 //! influence the order of suggestions returned to users.  
-
-cfg_if::cfg_if! {
-    if #[cfg(feature = "v2")] {
-        mod v2;
-    }
-}
 
 use std::cmp::Ordering;
 
@@ -95,5 +94,5 @@ impl From<Priority> for warp_command_signatures::Priority {
 }
 
 #[cfg(test)]
-#[path = "priority_test.rs"]
+#[path = "priority_tests.rs"]
 mod tests;

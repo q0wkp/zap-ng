@@ -1,29 +1,33 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::sync::Arc;
 
 use parking_lot::FairMutex;
 use pathfinder_color::ColorU;
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::WarpTheme;
 use warpui::elements::{Container, Element};
 use warpui::keymap::Keystroke;
 use warpui::{AppContext, Entity, ModelHandle, SingletonEntity, View, ViewContext};
 
 use super::buffer_model::InputBufferModel;
-use super::message_bar::{
-    common::render_terminal_message, truncated_command_for_block, Message, MessageItem,
-    MessageProvider,
-};
+use super::message_bar::common::render_terminal_message;
+use super::message_bar::{Message, MessageItem, MessageProvider, truncated_command_for_block};
 use crate::ai::blocklist::{
     BlocklistAIContextEvent, BlocklistAIContextModel, BlocklistAIInputModel,
 };
-use crate::appearance::Appearance;
 use crate::search::slash_command_menu::static_commands::commands;
+use crate::terminal::input::SET_INPUT_MODE_TERMINAL_ACTION_NAME;
 use crate::terminal::input::inline_history::{AcceptHistoryItem, HistoryTab};
 use crate::terminal::input::inline_menu::{InlineMenuModel, InlineMenuModelEvent};
 use crate::terminal::input::message_bar::MessageTransformer;
 use crate::terminal::input::suggestions_mode_model::{
     InputSuggestionsModeEvent, InputSuggestionsModeModel,
 };
-use crate::terminal::input::SET_INPUT_MODE_TERMINAL_ACTION_NAME;
 use crate::terminal::model::TerminalModel;
 use crate::terminal::view::init::SELECT_PREVIOUS_BLOCK_ACTION_NAME;
 use crate::util::bindings::keybinding_name_to_keystroke;
@@ -175,9 +179,9 @@ impl MessageProvider<TerminalMessageArgs<'_>> for ErroredBlockMessageProducer {
         let keystroke = keybinding_name_to_keystroke(SELECT_PREVIOUS_BLOCK_ACTION_NAME, args.app)?;
         Some(Message::new(vec![
             MessageItem::keystroke(keystroke),
-            MessageItem::text(format!(
-                " attach `{}` output as agent context",
-                truncated_command_for_block(&block.command_to_string())
+            MessageItem::text(crate::t!(
+                "terminal-message-attach-output-as-context",
+                command = truncated_command_for_block(&block.command_to_string())
             )),
         ]))
     }
@@ -263,9 +267,9 @@ impl MessageProvider<TerminalMessageArgs<'_>> for ContinueConversationMessagePro
 }
 
 mod internal {
-    use crate::terminal::{
-        model::blocks::{BlockHeight, BlockHeightItem, BlockHeightSummary, RichContentItem},
-        TerminalModel,
+    use crate::terminal::TerminalModel;
+    use crate::terminal::model::blocks::{
+        BlockHeight, BlockHeightItem, BlockHeightSummary, RichContentItem,
     };
 
     impl TerminalModel {

@@ -1,40 +1,51 @@
-#[cfg(not(target_family = "wasm"))]
-use command::r#async::Command;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
+
+use std::path::PathBuf;
 #[cfg(not(target_family = "wasm"))]
 use std::process::Stdio;
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use std::sync::Arc;
+use std::time::Duration;
+
+use ai::paths::host_native_absolute_path;
+use ai_types::WarpAiExecutionContext;
+use chrono::Utc;
+#[cfg(not(target_family = "wasm"))]
+use command::r#async::Command;
+use parking_lot::FairMutex;
+use serde_json::json;
+use warp_core::safe_warn;
+use warp_features::FeatureFlag;
+use warp_terminal::model::BlockId;
+use warpui::r#async::{FutureExt as AsyncFutureExt, SpawnedFutureHandle, Timer};
+use warpui::{Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 
 use super::static_prompt_suggestions::static_suggested_query;
 #[cfg(not(target_family = "wasm"))]
 use crate::ai::agent::PassiveSuggestionTrigger;
 use crate::ai::agent::{AIAgentExchangeId, CancellationReason};
-use crate::ai::blocklist::controller::{
-    response_stream::ResponseStreamId, BlocklistAIController, BlocklistAIControllerEvent,
-};
+use crate::ai::blocklist::controller::response_stream::ResponseStreamId;
+use crate::ai::blocklist::controller::{BlocklistAIController, BlocklistAIControllerEvent};
 use crate::ai::blocklist::{
-    read_local_file_context, BlocklistAIHistoryModel, BlocklistAIPermissions,
+    BlocklistAIHistoryModel, BlocklistAIPermissions, read_local_file_context,
 };
-use crate::ai::paths::host_native_absolute_path;
 use crate::ai::predict::generate_am_query_suggestions::{
     GenerateAMQuerySuggestionsRequest, GenerateAMQuerySuggestionsResponse, Suggestion,
 };
-use crate::ai_assistant::execution_context::WarpAiExecutionContext;
 use crate::network::NetworkStatus;
+use crate::report_error;
 use crate::server::telemetry::PromptSuggestionFallbackReason;
 use crate::settings::AISettings;
 use crate::terminal::event::{BlockType, UserBlockCompleted};
-use crate::terminal::model::block::BlockId;
-use crate::terminal::model::session::{active_session::ActiveSession, SessionType};
+use crate::terminal::model::session::SessionType;
+use crate::terminal::model::session::active_session::ActiveSession;
 use crate::terminal::model::terminal_model::TerminalModel;
 use crate::terminal::model_events::{ModelEvent, ModelEventDispatcher};
 use crate::terminal::view::{AgentModePromptSuggestion, PromptSuggestion};
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use chrono::Utc;
-use parking_lot::FairMutex;
-use serde_json::json;
-use warp_core::features::FeatureFlag;
-use warpui::r#async::{FutureExt as AsyncFutureExt, SpawnedFutureHandle, Timer};
-use warpui::{Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 
 const NUM_TOP_BLOCK_LINES: usize = 100;
 const NUM_BOTTOM_BLOCK_LINES: usize = 200;
@@ -85,10 +96,10 @@ impl PassiveSuggestionsModel {
         terminal_view_id: EntityId,
         ctx: &mut ModelContext<Self>,
     ) -> Self {
-        ctx.subscribe_to_model(model_event_dispatcher, |me, event, ctx| {
+        ctx.subscribe_to_model(model_event_dispatcher, |me, _, event, ctx| {
             me.handle_model_event(event, ctx);
         });
-        ctx.subscribe_to_model(&ai_controller, |me, event, _ctx| {
+        ctx.subscribe_to_model(&ai_controller, |me, _, event, _ctx| {
             me.handle_controller_event(event, _ctx);
         });
 
@@ -220,9 +231,9 @@ impl PassiveSuggestionsModel {
 
         self.abort_pending_requests(ctx);
 
-        if should_generate_unit_test_suggestion(block_completed, ctx) {
+        if should_generate_unit_test_suggestion(block_completed, &self.terminal_model, ctx) {
             self.generate_unit_test_suggestion(block_completed.clone(), ctx);
-        } else if should_generate_prompt_suggestions(block_completed, ctx) {
+        } else if should_generate_prompt_suggestions(block_completed, &self.terminal_model, ctx) {
             self.generate_prompt_suggestions(block_completed.clone(), ctx);
         }
     }
@@ -232,11 +243,26 @@ impl PassiveSuggestionsModel {
         block_completed: UserBlockCompleted,
         ctx: &mut ModelContext<Self>,
     ) {
-        let block_id = block_completed.serialized_block.id.clone();
-        let command = block_completed.command.clone();
+        let block_id = block_completed
+            .serialized_block
+            .get_with(|compute| {
+                let model = self.terminal_model.lock();
+                compute(model.block_list())
+            })
+            .id
+            .clone();
+        let command = block_completed
+            .command
+            .get_with(|compute| {
+                let model = self.terminal_model.lock();
+                compute(model.block_list())
+            })
+            .to_owned();
         let start_ts_ms = Utc::now().timestamp_millis();
 
-        if let Some(suggestion) = fetch_static_prompt_suggestion(&block_completed) {
+        if let Some(suggestion) =
+            fetch_static_prompt_suggestion(&block_completed, &self.terminal_model)
+        {
             ctx.emit(PassiveSuggestionsEvent::PromptSuggestionsGenerated {
                 prompt_suggestion: suggestion.clone(),
                 block_id: block_id.clone(),
@@ -256,7 +282,7 @@ impl PassiveSuggestionsModel {
         };
 
         // BYOP 路径:把 ServerApi 调用替换为 BYOP one-shot completion。
-        // Zap 已剥离 Zap Inc 云端,无 BYOP 配置时静默 no-op。
+        // ZapNG 已剥离 ZapNG Inc 云端,无 BYOP 配置时静默 no-op。
         let Some(rendered) = build_prompt_suggestions_byop_request(
             &block_completed,
             execution_context,
@@ -303,12 +329,11 @@ impl PassiveSuggestionsModel {
 
         #[cfg(not(target_family = "wasm"))]
         {
-            let Some(current_dir) = block_completed
-                .serialized_block
-                .pwd
-                .as_ref()
-                .map(PathBuf::from)
-            else {
+            let serialized_block = block_completed.serialized_block.get_with(|compute| {
+                let model = self.terminal_model.lock();
+                compute(model.block_list())
+            });
+            let Some(current_dir) = serialized_block.pwd.as_ref().map(PathBuf::from) else {
                 return;
             };
 
@@ -417,10 +442,16 @@ impl PassiveSuggestionsModel {
 
                 let content = match content {
                     Ok(content) => {
-                        if !content.missing_files.is_empty() {
-                            log::warn!(
-                                "Missing files when retrieving file content for suggested code diffs: {:?}",
-                                content.missing_files
+                        if !content.failed_files.is_empty() {
+                            safe_warn!(
+                                safe: (
+                                    "Failed to read {} file(s) when retrieving content for suggested code diffs",
+                                    content.failed_files.len()
+                                ),
+                                full: (
+                                    "Failed to read files when retrieving content for suggested code diffs: {:?}",
+                                    content.failed_files
+                                )
                             );
                             ctx.emit(PassiveSuggestionsEvent::PassiveCodeDiffFailed {
                                 reason: PromptSuggestionFallbackReason::MissingFile,
@@ -546,9 +577,18 @@ impl Entity for PassiveSuggestionsModel {
 
 fn should_generate_prompt_suggestions(
     block_completed: &UserBlockCompleted,
+    terminal_model: &FairMutex<TerminalModel>,
     ctx: &ModelContext<PassiveSuggestionsModel>,
 ) -> bool {
-    if block_completed.command.trim().is_empty() {
+    let command_is_empty = block_completed
+        .command
+        .get_with(|compute| {
+            let model = terminal_model.lock();
+            compute(model.block_list())
+        })
+        .trim()
+        .is_empty();
+    if command_is_empty {
         return false;
     }
     if !NetworkStatus::as_ref(ctx).is_online() {
@@ -561,15 +601,28 @@ fn should_generate_prompt_suggestions(
 
 fn should_generate_unit_test_suggestion(
     block_completed: &UserBlockCompleted,
+    terminal_model: &FairMutex<TerminalModel>,
     ctx: &ModelContext<PassiveSuggestionsModel>,
 ) -> bool {
     let enabled = AISettings::as_ref(ctx).is_code_suggestions_enabled(ctx)
         && UserWorkspaces::as_ref(ctx).is_code_suggestions_toggleable();
 
+    let command = block_completed.command.get_with(|compute| {
+        let model = terminal_model.lock();
+        compute(model.block_list())
+    });
+
     enabled
-        && block_completed.command.starts_with("git")
-        && block_completed.command.contains("commit")
-        && block_completed.serialized_block.exit_code.was_successful()
+        && command.starts_with("git")
+        && command.contains("commit")
+        && block_completed
+            .serialized_block
+            .get_with(|compute| {
+                let model = terminal_model.lock();
+                compute(model.block_list())
+            })
+            .exit_code
+            .was_successful()
 }
 
 fn passive_code_diffs_enabled(ctx: &ModelContext<PassiveSuggestionsModel>) -> bool {
@@ -580,29 +633,48 @@ fn passive_code_diffs_enabled(ctx: &ModelContext<PassiveSuggestionsModel>) -> bo
     is_prompt_suggestions_enabled && is_code_suggestions_enabled && is_toggleable
 }
 
-fn fetch_static_prompt_suggestion(block: &UserBlockCompleted) -> Option<AgentModePromptSuggestion> {
-    if !block.serialized_block.exit_code.was_successful() {
+fn fetch_static_prompt_suggestion(
+    block: &UserBlockCompleted,
+    terminal_model: &FairMutex<TerminalModel>,
+) -> Option<AgentModePromptSuggestion> {
+    let was_successful = block
+        .serialized_block
+        .get_with(|compute| {
+            let model = terminal_model.lock();
+            compute(model.block_list())
+        })
+        .exit_code
+        .was_successful();
+    if !was_successful {
         return None;
     }
-    static_suggested_query(&block.command).map(AgentModePromptSuggestion::Success)
+    let command = block.command.get_with(|compute| {
+        let model = terminal_model.lock();
+        compute(model.block_list())
+    });
+    static_suggested_query(command).map(AgentModePromptSuggestion::Success)
 }
 
 #[allow(dead_code)]
 fn build_prompt_suggestions_request(
     block: &UserBlockCompleted,
     execution_context: WarpAiExecutionContext,
-    terminal_model: &Arc<FairMutex<TerminalModel>>,
+    terminal_model: &FairMutex<TerminalModel>,
 ) -> Option<GenerateAMQuerySuggestionsRequest> {
-    let exit_code = block.serialized_block.exit_code;
-    let working_dir = block.serialized_block.pwd.as_ref();
+    let serialized_block = block.serialized_block.get_with(|compute| {
+        let model = terminal_model.lock();
+        compute(model.block_list())
+    });
+    let exit_code = serialized_block.exit_code;
+    let working_dir = serialized_block.pwd.as_ref();
     let (processed_input, processed_output) = {
         let model = terminal_model.lock();
-        let terminal_width = model.block_list().size().columns();
-        let Some(current_block) = model.block_list().block_with_id(&block.serialized_block.id)
-        else {
-            log::error!(
-                "Failed to fetch prompt suggestions, could not find block with ID: {:?}",
-                block.serialized_block.id
+        let block_list = model.block_list();
+        let terminal_width = block_list.size().columns();
+        let Some(current_block) = block_list.block_with_id(&serialized_block.id) else {
+            report_error!(
+                "Failed to fetch prompt suggestions, could not find block with ID",
+                extra: { "block_id" => ?serialized_block.id }
             );
             return None;
         };
@@ -636,22 +708,19 @@ fn build_prompt_suggestions_byop_request(
     terminal_view_id: EntityId,
     ctx: &warpui::AppContext,
 ) -> Option<crate::ai::agent_providers::active_ai::RenderedRequest> {
-    use crate::ai::agent_providers::active_ai::{prompt_suggestions, BlockSnippet};
+    use crate::ai::agent_providers::active_ai::{BlockSnippet, prompt_suggestions};
 
-    let exit_code = block.serialized_block.exit_code;
-    let working_dir = block
-        .serialized_block
-        .pwd
-        .as_ref()
-        .cloned()
-        .unwrap_or_default();
+    let serialized_block = block.serialized_block.get_with(|compute| {
+        let model = terminal_model.lock();
+        compute(model.block_list())
+    });
+    let exit_code = serialized_block.exit_code;
+    let working_dir = serialized_block.pwd.as_ref().cloned().unwrap_or_default();
 
     let (processed_input, processed_output) = {
         let model = terminal_model.lock();
         let terminal_width = model.block_list().size().columns();
-        let current_block = model
-            .block_list()
-            .block_with_id(&block.serialized_block.id)?;
+        let current_block = model.block_list().block_with_id(&serialized_block.id)?;
         current_block.get_block_content_summary(
             terminal_width,
             NUM_TOP_BLOCK_LINES,

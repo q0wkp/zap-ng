@@ -1,15 +1,22 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::sync::OnceLock;
-use warpui::{Entity, ModelContext, SingletonEntity};
+
+use warpui_core::{Entity, ModelContext, SingletonEntity};
 
 // Global execution mode, for logic that runs outside the UI framework.
 static GLOBAL_EXECUTION_MODE: OnceLock<ExecutionMode> = OnceLock::new();
 
-/// Execution mode that Zap is running under.
+/// Execution mode that Warp is running under.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExecutionMode {
-    /// Zap is running as a normal desktop app.
+    /// Warp is running as a normal desktop app.
     App,
-    /// Zap is running as a CLI.
+    /// Warp is running as a CLI.
     Sdk,
 }
 
@@ -22,22 +29,58 @@ impl ExecutionMode {
             ExecutionMode::Sdk => "warp-cli",
         }
     }
+
+    /// Whether a CLI-based MCP server can fall back to inheriting this process's PATH when
+    /// no explicit `mcp_execution_path` setting is available.
+    ///
+    /// The desktop app keeps requiring a shell-derived path, so a failed MCP spawn surfaces
+    /// as an actionable toast instead of silently launching with the wrong PATH. The SDK CLI
+    /// receives an authoritative PATH from its own launcher (an interactive shell or a CLI
+    /// invocation) before ZapNG starts, so inheriting it is safe and is the only PATH available
+    /// to a fresh SDK process before terminal bootstrap populates `mcp_execution_path`; since
+    /// inheritance only ever fills in a missing path rather than overriding a configured one,
+    /// that's a better failure mode than refusing to start the server.
+    pub fn can_inherit_process_path_for_mcp(&self) -> bool {
+        match self {
+            ExecutionMode::App => false,
+            ExecutionMode::Sdk => true,
+        }
+    }
 }
 
-/// Model tracking the mode that Zap is running in.
+/// Model tracking the mode that Warp is running in.
 ///
-/// This gates functionality that's disabled when Zap is running in SDK mode.
+/// This gates functionality that's disabled when Warp is running in SDK mode.
 #[derive(Clone, Debug)]
 pub struct AppExecutionMode {
     mode: ExecutionMode,
     is_sandboxed: bool,
+    is_headless: bool,
 }
 
 impl AppExecutionMode {
     /// Create an `AppExecutionMode` model with the execution mode set.
-    pub fn new(mode: ExecutionMode, is_sandboxed: bool, _ctx: &mut ModelContext<Self>) -> Self {
+    pub fn new(mode: ExecutionMode, is_sandboxed: bool, ctx: &mut ModelContext<Self>) -> Self {
+        let is_headless = match mode {
+            ExecutionMode::App => false,
+            ExecutionMode::Sdk => true,
+        };
+        Self::new_with_headlessness(mode, is_sandboxed, is_headless, ctx)
+    }
+
+    /// Create an `AppExecutionMode` with the launch's interactive capability set explicitly.
+    pub fn new_with_headlessness(
+        mode: ExecutionMode,
+        is_sandboxed: bool,
+        is_headless: bool,
+        _ctx: &mut ModelContext<Self>,
+    ) -> Self {
         let _ = GLOBAL_EXECUTION_MODE.set(mode);
-        Self { mode, is_sandboxed }
+        Self {
+            mode,
+            is_sandboxed,
+            is_headless,
+        }
     }
 
     /// True if running as the full desktop app.
@@ -66,11 +109,18 @@ impl AppExecutionMode {
 
     /// Whether the app can *automatically* update. This does not prevent manual updates.
     pub fn can_autoupdate(&self) -> bool {
-        self.is_app()
+        self.is_app() && cfg!(not(target_family = "wasm"))
     }
 
     /// Whether the app can automatically start MCP servers from the previous session.
     pub fn can_autostart_mcp_servers(&self) -> bool {
+        self.is_app()
+    }
+
+    /// Whether the app can show interactive onboarding UIs (e.g. the onboarding
+    /// callout tutorial). Onboarding requires a user to interact with it, so it
+    /// is disabled in headless modes like SDK/CLI.
+    pub fn can_show_onboarding(&self) -> bool {
         self.is_app()
     }
 
@@ -82,7 +132,7 @@ impl AppExecutionMode {
 
     /// Whether telemetry should be sent synchronously at shutdown.
     ///
-    /// Zap has no telemetry sender, so shutdown must never wait on telemetry work. The method
+    /// ZapNG has no telemetry sender, so shutdown must never wait on telemetry work. The method
     /// remains as a compatibility surface for callers that still branch on the old capability.
     pub fn send_telemetry_at_shutdown(&self) -> bool {
         false
@@ -100,10 +150,21 @@ impl AppExecutionMode {
         self.mode.client_id()
     }
 
-    /// If true, Zap is running in a sandbox like a Docker container or VM, rather than directly
+    /// Whether a CLI-based MCP server can fall back to inheriting this process's PATH when
+    /// no explicit `mcp_execution_path` setting is available.
+    pub fn can_inherit_process_path_for_mcp(&self) -> bool {
+        self.mode.can_inherit_process_path_for_mcp()
+    }
+
+    /// If true, Warp is running in a sandbox like a Docker container or VM, rather than directly
     /// on a user machine.
     pub fn is_sandboxed(&self) -> bool {
         self.is_sandboxed
+    }
+
+    /// Whether this launch has no interactive surface where a user can respond.
+    pub fn is_headless(&self) -> bool {
+        self.is_headless
     }
 }
 

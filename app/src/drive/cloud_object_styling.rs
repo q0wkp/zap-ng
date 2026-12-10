@@ -1,12 +1,16 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use pathfinder_color::ColorU;
-use warp_core::ui::{
-    appearance::Appearance,
-    color::{contrast::MinimumAllowedContrast, ContrastingColor},
-    theme::Fill,
-};
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::color::ContrastingColor;
+use warp_core::ui::color::contrast::MinimumAllowedContrast;
+use warp_core::ui::theme::Fill;
+use warp_core::ui::theme::color::internal_colors;
 
 use super::DriveObjectType;
-use crate::ui_components::blended_colors;
 
 pub fn warp_drive_icon_color(
     appearance: &Appearance,
@@ -42,7 +46,7 @@ pub fn warp_drive_icon_color(
         }
         DriveObjectType::Folder => {
             // Match File Tree styling - use text_sub color
-            blended_colors::text_sub(appearance.theme(), appearance.theme().background())
+            internal_colors::text_sub(appearance.theme(), appearance.theme().background())
         }
         DriveObjectType::AIFactCollection
         | DriveObjectType::AIFact

@@ -1,27 +1,31 @@
-mod model;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-pub use model::*;
-use pathfinder_color::ColorU;
+mod model;
 
 use std::borrow::Cow;
 
-use warp_core::{features::FeatureFlag, ui::appearance::Appearance};
-use warpui::{
-    elements::{Border, Container, CrossAxisAlignment, Expanded, Flex, ParentElement, Text},
-    keymap::Keystroke,
-    ui_components::components::{Coords, UiComponent, UiComponentStyles},
-    AppContext, Element, SingletonEntity,
+pub use model::*;
+use pathfinder_color::ColorU;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
+use warp_features::FeatureFlag;
+use warpui::elements::{
+    Border, Container, CrossAxisAlignment, Expanded, Flex, ParentElement, Text,
 };
+use warpui::keymap::Keystroke;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element, SingletonEntity};
 
-use crate::{
-    ai::blocklist::agent_view::ENTER_AGENT_VIEW_NEW_CONVERSATION_KEYSTROKE,
-    cmd_or_ctrl_shift,
-    terminal::{self, TOGGLE_AUTOEXECUTE_MODE_KEYBINDING},
-    ui_components::blended_colors,
-    util::bindings::keybinding_name_to_keystroke,
-    workspace::view::{
-        TOGGLE_CONVERSATION_LIST_VIEW_BINDING_NAME, TOGGLE_RIGHT_PANEL_BINDING_NAME,
-    },
+use crate::ai::blocklist::agent_view::ENTER_AGENT_VIEW_NEW_CONVERSATION_KEYSTROKE;
+use crate::cmd_or_ctrl_shift;
+use crate::terminal::{self, TOGGLE_AUTOEXECUTE_MODE_KEYBINDING};
+use crate::util::bindings::keybinding_name_to_keystroke;
+use crate::workspace::view::{
+    TOGGLE_CONVERSATION_LIST_VIEW_BINDING_NAME, TOGGLE_RIGHT_PANEL_BINDING_NAME,
 };
 
 #[derive(Copy, Clone, Debug, Default)]
@@ -44,7 +48,7 @@ pub fn render_shortcut(props: ShortcutProps, app: &AppContext) -> Box<dyn Elemen
     let font_size = styles::font_size(appearance);
     let font_color = props.text_color.unwrap_or_else(|| {
         theme
-            .sub_text_color(blended_colors::neutral_1(theme).into())
+            .sub_text_color(internal_colors::neutral_1(theme).into())
             .into()
     });
     Flex::row()
@@ -90,7 +94,7 @@ pub fn render_keystroke_with_color_overrides(
             border_width: Some(1.),
             background: Some(
                 background_color
-                    .unwrap_or_else(|| blended_colors::neutral_3(theme))
+                    .unwrap_or_else(|| internal_colors::neutral_3(theme))
                     .into(),
             ),
             font_color: Some(color.unwrap_or_else(|| theme.foreground().into_solid())),
@@ -111,12 +115,12 @@ pub fn render_agent_shortcuts_view(
 ) -> Box<dyn Element> {
     let appearance = Appearance::as_ref(app);
 
-    let hide_ambient_zero_state_items =
+    let hide_cloud_zero_state_items =
         context.is_ambient_agent && !context.has_submitted_first_prompt;
 
     let mut shortcuts = vec![];
 
-    if !hide_ambient_zero_state_items {
+    if !hide_cloud_zero_state_items {
         shortcuts.push(render_shortcut(
             ShortcutProps {
                 keystroke: Keystroke {
@@ -155,33 +159,31 @@ pub fn render_agent_shortcuts_view(
     ));
 
     // Code review is not available for ambient agent panes.
-    if !context.is_ambient_agent {
-        if let Some(keystroke) = keybinding_name_to_keystroke(TOGGLE_RIGHT_PANEL_BINDING_NAME, app)
-        {
-            shortcuts.push(render_shortcut(
-                ShortcutProps {
-                    keystroke,
-                    text: crate::t!("agent-shortcuts-open-code-review").into(),
-                    ..Default::default()
-                },
-                app,
-            ));
-        }
+    if !context.is_ambient_agent
+        && let Some(keystroke) = keybinding_name_to_keystroke(TOGGLE_RIGHT_PANEL_BINDING_NAME, app)
+    {
+        shortcuts.push(render_shortcut(
+            ShortcutProps {
+                keystroke,
+                text: crate::t!("agent-shortcuts-open-code-review").into(),
+                ..Default::default()
+            },
+            app,
+        ));
     }
 
-    if FeatureFlag::AgentViewConversationListView.is_enabled() {
-        if let Some(keystroke) =
+    if FeatureFlag::AgentViewConversationListView.is_enabled()
+        && let Some(keystroke) =
             keybinding_name_to_keystroke(TOGGLE_CONVERSATION_LIST_VIEW_BINDING_NAME, app)
-        {
-            shortcuts.push(render_shortcut(
-                ShortcutProps {
-                    keystroke,
-                    text: crate::t!("agent-shortcuts-toggle-conversation-list").into(),
-                    ..Default::default()
-                },
-                app,
-            ));
-        }
+    {
+        shortcuts.push(render_shortcut(
+            ShortcutProps {
+                keystroke,
+                text: crate::t!("agent-shortcuts-toggle-conversation-list").into(),
+                ..Default::default()
+            },
+            app,
+        ));
     }
 
     shortcuts.push(render_shortcut(
@@ -204,19 +206,18 @@ pub fn render_agent_shortcuts_view(
         app,
     ));
 
-    if !hide_ambient_zero_state_items {
-        if let Some(keystroke) =
+    if !hide_cloud_zero_state_items
+        && let Some(keystroke) =
             keybinding_name_to_keystroke(TOGGLE_AUTOEXECUTE_MODE_KEYBINDING, app)
-        {
-            shortcuts.push(render_shortcut(
-                ShortcutProps {
-                    keystroke,
-                    text: crate::t!("agent-shortcuts-toggle-auto-accept").into(),
-                    ..Default::default()
-                },
-                app,
-            ));
-        }
+    {
+        shortcuts.push(render_shortcut(
+            ShortcutProps {
+                keystroke,
+                text: crate::t!("agent-shortcuts-toggle-auto-accept").into(),
+                ..Default::default()
+            },
+            app,
+        ));
     }
 
     shortcuts.push(render_shortcut(
@@ -256,7 +257,7 @@ pub fn render_agent_shortcuts_view(
     .with_border(
         Border::new(1.)
             .with_sides(true, false, true, false)
-            .with_border_color(blended_colors::neutral_2(appearance.theme())),
+            .with_border_color(internal_colors::neutral_2(appearance.theme())),
     )
     .finish()
 }

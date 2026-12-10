@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: capped the rendered length of long agent answers behind a show-full-output button, and removed Windows-only (WSL) path handling; renamed the Warp and Zap names to ZapNG.
+
 //! Contains UI rendering logic shared between AIBlock and other views that render AIAgentExchanges.
 
 // Renders persistent input-compatible loading animation and text indicator the appropriate message
@@ -10,155 +16,177 @@ use std::iter;
 use std::path::Path;
 #[cfg(feature = "local_fs")]
 use std::path::PathBuf;
+use std::sync::Arc;
 
+use ai::agent::action::{AIAgentActionType, ShellCommandDelay};
 use itertools::Itertools;
 use markdown_parser::{FormattedText, FormattedTextInline, TableAlignment};
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
-use std::sync::Arc;
-use warp_core::{
-    features::FeatureFlag,
-    ui::{appearance::Appearance, color::blend::Blend, theme::color::internal_colors},
-};
-use warpui::{
-    assets::asset_cache::{AssetCache, AssetSource, AssetState},
-    elements::{
-        new_scrollable::{ScrollableAppearance, SingleAxisConfig},
-        Align, Axis, Border, ChildAnchor, ChildView, Clipped, ClippedScrollStateHandle,
-        ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, DispatchEventResult, Empty,
-        EventHandler, Expanded, Fill, Flex, FormattedTextElement, Hoverable, Image as WarpImage,
-        MainAxisAlignment, MainAxisSize, MouseStateHandle, NewScrollable, OffsetPositioning,
-        ParentAnchor, ParentElement, ParentOffsetBounds, Radius, SavePosition, ScrollTarget,
-        ScrollToPositionMode, ScrollbarWidth, Shrinkable, Stack, Table, TableColumnWidth,
-        TableConfig, TableHeader, TableVerticalSizing, Text, Wrap,
-    },
-    fonts::{Properties, Weight},
-    image_cache::{CacheOption, ImageType},
-    keymap::Keystroke,
-    platform::Cursor,
-    text_layout::{ClipConfig, TextAlignment, TextStyle},
-    ui_components::{
-        button::Button,
-        components::{Coords, UiComponent, UiComponentStyles},
-    },
-    Action, AppContext, Element, EventContext, SingletonEntity, View, ViewHandle,
-};
-
-use super::{add_highlights_to_rich_text, add_highlights_to_text, output::LinkActionConstructors};
-use crate::ai::agent::MessageId;
-use crate::terminal::find::BlockListMatch;
-use crate::terminal::grid_renderer::{FOCUSED_MATCH_COLOR, MATCH_COLOR};
-use crate::{
-    ai::{
-        agent::{conversation::AIConversation, icons, ShellCommandDelay},
-        blocklist::{
-            block::status_bar::BlocklistAIStatusBarAction, history_model::BlocklistAIHistoryModel,
-            BlocklistAIActionModel, ShellCommandExecutor,
-        },
-        loading::shimmering_warp_loading_text,
-    },
-    terminal::{self, TerminalModel},
-    util::link_detection::{add_link_detection_mouse_interactions, DetectedLinksState},
-    workspaces::{user_workspaces::UserWorkspaces, workspace::CustomerType},
-};
-use crate::{
-    ai::{
-        agent::{
-            icons::red_stop_icon, AIAgentAction, AIAgentActionType, AIAgentAttachment,
-            AIAgentInput, AIAgentOutputMessageType, AIAgentTextSection, AgentOutputImage,
-            AgentOutputImageLayout, AgentOutputMermaidDiagram, AgentOutputTable,
-            AgentOutputTableRendering, DriveObjectPayload, FormattedTextLineWrapper,
-            ProgrammingLanguage, RenderableAIError, SummarizationType, WebSearchStatus,
-        },
-        blocklist::{
-            block::{
-                find::FindState, view_impl::CONTENT_HORIZONTAL_PADDING, AIBlockAction,
-                CollapsibleElementState, CollapsibleExpansionState, EmbeddedCodeEditorView,
-                TableSectionHandles,
-            },
-            code_block::{
-                render_code_block_plain, render_code_block_with_warp_text, CodeBlockOptions,
-                CodeSnippetButtonHandles,
-            },
-            inline_action::{
-                aws_bedrock_credentials_error::AwsBedrockCredentialsErrorView,
-                inline_action_header::{
-                    INLINE_ACTION_HEADER_VERTICAL_PADDING, INLINE_ACTION_HORIZONTAL_PADDING,
-                },
-                inline_action_icons::{self, icon_size},
-                requested_action::RenderableAction,
-            },
-            model::{AIBlockModel, AIBlockModelHelper},
-            secret_redaction::{redact_secrets_in_element, SecretRedactionState},
-            view_util::error_color,
-            TextLocation,
-        },
-    },
-    code::{editor::view::CodeEditorView, editor_management::CodeSource},
-    notebooks::editor::{rich_text_styles, MarkdownTableAppearance},
-    settings_view::SettingsSection,
-    terminal::{
-        find::TerminalFindModel, safe_mode_settings::get_secret_obfuscation_mode,
-        view::TerminalAction, ShellLaunchData,
-    },
-    ui_components::{
-        avatar::{Avatar, AvatarContent},
-        blended_colors,
-        buttons::icon_button,
-        icons::Icon,
-    },
-    workspace::WorkspaceAction,
-};
-use crate::{
-    search::slash_command_menu::static_commands::commands,
-    settings::{FontSettings, InputSettings},
-};
 use warp_core::channel::ChannelState;
-use warp_editor::content::{
-    edit::resolve_asset_source_relative_to_directory, mermaid_diagram::mermaid_asset_source,
-};
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::color::blend::Blend;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::color::internal_colors;
+use warp_editor::content::edit::resolve_asset_source_relative_to_directory;
+use warp_editor::content::mermaid_diagram::mermaid_asset_source;
+use warp_features::FeatureFlag;
+use warp_terminal::shell::ShellLaunchData;
 use warp_util::path::to_relative_path;
+use warpui::assets::asset_cache::{AssetCache, AssetSource, AssetState};
+use warpui::elements::new_scrollable::{ScrollableAppearance, SingleAxisConfig};
 use warpui::elements::shimmering_text::ShimmeringTextStateHandle;
-use warpui::elements::{Highlight, HighlightedRange};
+use warpui::elements::{
+    Align, Axis, Border, ChildAnchor, ChildView, Clipped, ClippedScrollStateHandle, ConstrainedBox,
+    Container, CornerRadius, CrossAxisAlignment, DispatchEventResult, Empty, EventHandler,
+    Expanded, Fill, Flex, FormattedTextElement, Highlight, HighlightedRange, Hoverable,
+    Image as WarpImage, MainAxisAlignment, MainAxisSize, MouseStateHandle, NewScrollable,
+    OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius, SavePosition,
+    ScrollTarget, ScrollToPositionMode, ScrollbarWidth, Shrinkable, Stack, Table, TableColumnWidth,
+    TableConfig, TableHeader, TableVerticalSizing, Text, Wrap,
+};
+use warpui::fonts::{Properties, Weight};
+use warpui::image_cache::{CacheOption, ImageType};
+use warpui::keymap::Keystroke;
+use warpui::platform::Cursor;
+use warpui::text_layout::{ClipConfig, TextAlignment, TextStyle};
+use warpui::ui_components::button::Button;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{Action, AppContext, Element, EventContext, SingletonEntity, View, ViewHandle};
+
+use super::output::LinkActionConstructors;
+use super::{add_highlights_to_rich_text, add_highlights_to_text};
+use crate::ai::agent::conversation::AIConversation;
+use crate::ai::agent::icons::red_stop_icon;
+use crate::ai::agent::{
+    AIAgentAction, AIAgentAttachment, AIAgentInput, AIAgentOutputMessageType, AIAgentTextSection,
+    AgentOutputImage, AgentOutputImageLayout, AgentOutputMermaidDiagram, AgentOutputTable,
+    AgentOutputTableRendering, DriveObjectPayload, FormattedTextLineWrapper, MessageId,
+    ProgrammingLanguage, RenderableAIError, SummarizationType, WebSearchStatus, icons,
+};
+use crate::ai::blocklist::block::find::FindState;
+use crate::ai::blocklist::block::status_bar::BlocklistAIStatusBarAction;
+use crate::ai::blocklist::block::view_impl::CONTENT_HORIZONTAL_PADDING;
+use crate::ai::blocklist::block::{
+    AIBlockAction, CollapsibleElementState, CollapsibleExpansionState, EmbeddedCodeEditorView,
+    TableSectionHandles,
+};
+use crate::ai::blocklist::code_block::{
+    CodeBlockOptions, CodeSnippetButtonHandles, render_code_block_plain,
+    render_code_block_with_warp_text,
+};
+use crate::ai::blocklist::history_model::BlocklistAIHistoryModel;
+use crate::ai::blocklist::inline_action::aws_bedrock_credentials_error::AwsBedrockCredentialsErrorView;
+use crate::ai::blocklist::inline_action::inline_action_header::{
+    INLINE_ACTION_HEADER_VERTICAL_PADDING, INLINE_ACTION_HORIZONTAL_PADDING,
+};
+use crate::ai::blocklist::inline_action::inline_action_icons::{self, icon_size};
+use crate::ai::blocklist::inline_action::requested_action::RenderableAction;
+use crate::ai::blocklist::model::{AIBlockModel, AIBlockModelHelper};
+use crate::ai::blocklist::secret_redaction::{SecretRedactionState, redact_secrets_in_element};
+use crate::ai::blocklist::view_util::error_color;
+use crate::ai::blocklist::{BlocklistAIActionModel, ShellCommandExecutor, TextLocation};
+use crate::ai::loading::shimmering_warp_loading_text;
+use crate::ai::mcp::TemplatableMCPServerManager;
+use crate::code::editor::view::CodeEditorView;
+use crate::code::editor_management::CodeSource;
+use crate::notebooks::editor::{MarkdownTableAppearance, rich_text_styles};
+use crate::search::slash_command_menu::static_commands::commands;
+use crate::settings::{FontSettings, InputSettings};
+use crate::settings_view::SettingsSection;
+use crate::terminal;
+use crate::terminal::TerminalModel;
+use crate::terminal::find::TerminalFindModel;
+use crate::terminal::grid_renderer::{FOCUSED_MATCH_COLOR, MATCH_COLOR};
+use crate::terminal::safe_mode_settings::get_secret_obfuscation_mode;
+use crate::terminal::view::TerminalAction;
+use crate::ui_components::avatar::{Avatar, AvatarContent};
+use crate::ui_components::buttons::icon_button;
+use crate::util::link_detection::{DetectedLinksState, add_link_detection_mouse_interactions};
+use crate::workspace::WorkspaceAction;
+use crate::workspaces::user_workspaces::UserWorkspaces;
+use crate::workspaces::workspace::CustomerType;
 
 pub const STATUS_ICON_SIZE_DELTA: f32 = 4.;
 pub const STATUS_FOOTER_VERTICAL_PADDING: f32 = 4.;
-pub const WAITING_FOR_USER_INPUT_MESSAGE: &str = "Agent waiting for instructions...";
+pub fn waiting_for_user_input_message() -> String {
+    crate::t!("ai-block-waiting-for-instructions")
+}
 const IMAGE_SOURCE_LINK_LINE_INDEX: usize = 1;
 
-const ERROR_APOLOGY_TEXT: &str = "I'm sorry, I couldn't complete that request.";
-const INTERNAL_WARP_ERROR: &str = "Internal Zap error.";
+fn error_apology_text() -> String {
+    crate::t!("ai-block-error-apology")
+}
+fn internal_warp_error() -> String {
+    crate::t!("ai-block-error-internal")
+}
 
-pub const LOAD_OUTPUT_MESSAGE: &str = "Warping...";
-pub const LOAD_OUTPUT_MESSAGE_FOR_ADJUSTING: &str = "Adjusting tasks...";
-pub const LOAD_OUTPUT_MESSAGE_FOR_PASSIVE_CODE_GEN: &str = "Generating fix...";
-pub const LOAD_OUTPUT_MESSAGE_FOR_CREATING_DIFF: &str = "Creating diff...";
-pub const LOAD_OUTPUT_MESSAGE_FOR_PREPARING_QUESTION: &str = "Preparing question...";
-pub const LOAD_OUTPUT_MESSAGE_FOR_GENERATING_PLAN: &str = "Generating plan...";
-pub const LOAD_OUTPUT_MESSAGE_FOR_UPDATING_PLAN: &str = "Updating plan...";
-pub const LOAD_OUTPUT_MESSAGE_FOR_SUMMARIZING_CONVERSATION: &str = "Summarizing conversation...";
-pub const LOAD_OUTPUT_MESSAGE_FOR_SUMMARIZING_TOOL_CALL_RESULT: &str =
-    "Summarizing command output...";
-pub const LOAD_OUTPUT_MESSAGE_FOR_READING_FILES: &str = "Reading files...";
-pub const LOAD_OUTPUT_MESSAGE_FOR_GREP: &str = "Grepping...";
-pub const LOAD_OUTPUT_MESSAGE_FOR_FILE_GLOB: &str = "Finding files...";
-pub const LOAD_OUTPUT_MESSAGE_FOR_RUNNING_COMMAND: &str = "Executing command...";
-pub const LOAD_OUTPUT_MESSAGE_FOR_WRITING_TO_COMMAND: &str = "Writing command input...";
-pub const LOAD_OUTPUT_MESSAGE_FOR_WAITING_FOR_COMMAND_COMPLETION: &str =
-    "Waiting for command to exit...";
-pub const LOAD_OUTPUT_MESSAGE_FOR_WEB_SEARCH: &str = "Searching the web...";
-pub const LOAD_OUTPUT_MESSAGE_FOR_FETCHING_REVIEW_COMMENTS: &str = "Fetching PR comments...";
+pub fn load_output_message() -> String {
+    crate::t!("ai-block-loading-warping")
+}
+pub fn load_output_message_for_adjusting() -> String {
+    crate::t!("ai-block-loading-adjusting")
+}
+pub fn load_output_message_for_passive_code_gen() -> String {
+    crate::t!("ai-block-loading-generating-fix")
+}
+pub fn load_output_message_for_creating_diff() -> String {
+    crate::t!("ai-block-loading-creating-diff")
+}
+pub fn load_output_message_for_preparing_question() -> String {
+    crate::t!("ai-block-loading-preparing-question")
+}
+pub fn load_output_message_for_generating_plan() -> String {
+    crate::t!("ai-block-loading-generating-plan")
+}
+pub fn load_output_message_for_updating_plan() -> String {
+    crate::t!("ai-block-loading-updating-plan")
+}
+pub fn load_output_message_for_summarizing_conversation() -> String {
+    crate::t!("ai-block-loading-summarizing-conversation")
+}
+pub fn load_output_message_for_summarizing_tool_call_result() -> String {
+    crate::t!("ai-block-loading-summarizing-output")
+}
+pub fn load_output_message_for_reading_files() -> String {
+    crate::t!("ai-block-loading-reading-files")
+}
+pub fn load_output_message_for_grep() -> String {
+    crate::t!("ai-block-loading-grepping")
+}
+pub fn load_output_message_for_file_glob() -> String {
+    crate::t!("ai-block-loading-finding-files")
+}
+pub fn load_output_message_for_running_command() -> String {
+    crate::t!("ai-block-loading-executing-command")
+}
+pub fn load_output_message_for_writing_to_command() -> String {
+    crate::t!("ai-block-loading-writing-command-input")
+}
+pub fn load_output_message_for_waiting_for_command_completion() -> String {
+    crate::t!("ai-block-loading-waiting-for-exit")
+}
+pub fn load_output_message_for_web_search() -> String {
+    crate::t!("ai-block-loading-searching-web")
+}
+/// The trailing ellipsis every in-progress status message ends with.
+pub const STATUS_MESSAGE_ELLIPSIS: &str = "...";
 
 #[cfg(feature = "local_fs")]
 pub(crate) type ResolvedBlocklistImageSources = HashMap<String, Option<AssetSource>>;
 
-pub const BLOCKED_ACTION_MESSAGE_FOR_WRITE_TO_LONG_RUNNING_SHELL_COMMAND: &str =
-    "Can I write the following to this running command?";
-pub const BLOCKED_ACTION_MESSAGE_FOR_READING_FILES: &str = "Grant access to the following files?";
-pub const BLOCKED_ACTION_MESSAGE_FOR_GREP_OR_FILE_GLOB: &str =
-    "OK if I search the files in this directory?";
+pub fn blocked_action_message_for_write_to_long_running_shell_command() -> String {
+    crate::t!("ai-block-blocked-write-to-command")
+}
+pub fn blocked_action_message_for_reading_files() -> String {
+    crate::t!("ai-block-blocked-read-files")
+}
+pub fn blocked_action_message_for_grep_or_file_glob() -> String {
+    crate::t!("ai-block-blocked-search-directory")
+}
 
 const BLOCKLIST_VISUAL_SECTION_HEIGHT_LINE_MULTIPLIER: f32 = 10.0;
+const BLOCKLIST_MERMAID_MAX_HEIGHT_LINE_MULTIPLIER: f32 = 40.0;
 const INLINE_IMAGE_HEIGHT: f32 = 164.;
 const INLINE_IMAGE_MAX_WIDTH: f32 = 218.;
 const INLINE_IMAGE_SPACING: f32 = 32.;
@@ -187,6 +215,10 @@ pub struct WarpingProps<'a, V> {
     pub action_model: &'a BlocklistAIActionModel,
     pub terminal_model: &'a TerminalModel,
     pub default_warping_text: String,
+    /// Display name of the model the current exchange reported, when the row is
+    /// allowed to name it. Messages for phases that are a model working are
+    /// rendered with it; phases that are not, such as running a command, are not.
+    pub model_in_use_name: Option<String>,
     pub secondary_element: Option<Box<dyn Element>>,
     /// When an LRC subagent has sent at least one snapshot, the timestamp of the most recent snapshot.
     pub last_snapshot_at: Option<instant::Instant>,
@@ -201,7 +233,27 @@ pub struct ButtonProps<'a> {
 pub struct ForceRefreshButtonProps<'a> {
     pub button_handle: &'a MouseStateHandle,
     /// The block the force-refresh should target.
-    pub block_id: crate::terminal::model::block::BlockId,
+    pub block_id: warp_terminal::model::BlockId,
+}
+
+/// Names the model in a status message, keeping the trailing ellipsis at the end:
+/// `"Generating plan..."` becomes `"Generating plan with Claude Sonnet 4.5..."`.
+pub fn status_message_naming_model(message: &str, model_display_name: &str) -> String {
+    match message
+        .strip_suffix(STATUS_MESSAGE_ELLIPSIS)
+        .or_else(|| message.strip_suffix('…'))
+    {
+        Some(stem) => crate::t!(
+            "ai-block-status-naming-model",
+            message = stem.to_string(),
+            model = model_display_name.to_string()
+        ),
+        None => crate::t!(
+            "ai-block-status-naming-model-no-ellipsis",
+            message = message.to_string(),
+            model = model_display_name.to_string()
+        ),
+    }
 }
 
 pub fn render_warping_indicator<V: View>(
@@ -263,12 +315,6 @@ pub fn render_warping_indicator<V: View>(
         })
     });
 
-    let is_fetching_review_comments = props
-        .model
-        .inputs_to_render(app)
-        .iter()
-        .any(|input| matches!(input, AIAgentInput::FetchReviewComments { .. }));
-
     let summarization_type: Option<SummarizationType> =
         if FeatureFlag::SummarizationCancellationConfirmation.is_enabled() {
             output_to_render.as_ref().and_then(|output| {
@@ -292,14 +338,23 @@ pub fn render_warping_indicator<V: View>(
 
     let mut should_render_waiting_icon = false;
     let mut non_shimmering_text = None;
+    // Only phases where a model is producing the output name one. Summarization is
+    // excluded even though it is an LLM call: the server runs it on a separately
+    // resolved model and never reports that model to the client, so naming the
+    // exchange's model there would attribute work to a model that is not doing it.
+    let model_in_use_name = props.model_in_use_name.clone();
+    let naming_model = |message: &str| match model_in_use_name.as_deref() {
+        Some(model_display_name) => status_message_naming_model(message, model_display_name),
+        None => message.to_owned(),
+    };
     let message = if let Some(summarization_type) = summarization_type {
         // Choose the appropriate message based on summarization type
         let base_message = match summarization_type {
             SummarizationType::ConversationSummary => {
-                LOAD_OUTPUT_MESSAGE_FOR_SUMMARIZING_CONVERSATION
+                load_output_message_for_summarizing_conversation()
             }
             SummarizationType::ToolCallResultSummary => {
-                LOAD_OUTPUT_MESSAGE_FOR_SUMMARIZING_TOOL_CALL_RESULT
+                load_output_message_for_summarizing_tool_call_result()
             }
         };
 
@@ -315,50 +370,61 @@ pub fn render_warping_indicator<V: View>(
             // Move the timer / token text outside of the base message, we don't want it to shimmer
             // since that would cause the animation to reset every time the tokens or time changes.
             non_shimmering_text = Some(timer_text.to_string());
-            base_message.into()
+            base_message
         } else {
             base_message.to_string()
         }
     } else if props.model.contains_update_document_action(app) {
-        LOAD_OUTPUT_MESSAGE_FOR_UPDATING_PLAN.to_string()
+        naming_model(&load_output_message_for_updating_plan())
     } else if props.model.contains_create_document_action(app) {
-        LOAD_OUTPUT_MESSAGE_FOR_GENERATING_PLAN.to_string()
+        naming_model(&load_output_message_for_generating_plan())
     } else if props.model.request_type(app).is_passive_code_diff() {
-        LOAD_OUTPUT_MESSAGE_FOR_PASSIVE_CODE_GEN.to_string()
+        naming_model(&load_output_message_for_passive_code_gen())
     } else if is_last_message_requesting_file_edits {
-        LOAD_OUTPUT_MESSAGE_FOR_CREATING_DIFF.to_string()
+        naming_model(&load_output_message_for_creating_diff())
     } else if is_last_message_asking_user_question {
-        LOAD_OUTPUT_MESSAGE_FOR_PREPARING_QUESTION.to_string()
+        naming_model(&load_output_message_for_preparing_question())
     } else if is_searching_web {
-        LOAD_OUTPUT_MESSAGE_FOR_WEB_SEARCH.to_string()
-    } else if is_fetching_review_comments {
-        LOAD_OUTPUT_MESSAGE_FOR_FETCHING_REVIEW_COMMENTS.to_string()
+        load_output_message_for_web_search()
     } else if is_interrupt_query_for_same_conversation
         && output_to_render
             .as_ref()
             .is_none_or(|output| output.get().messages.is_empty())
     {
         // Only "Adjusting..." if nothing from the current exchange has streamed yet.
-        LOAD_OUTPUT_MESSAGE_FOR_ADJUSTING.to_string()
+        naming_model(&load_output_message_for_adjusting())
     } else {
         match props
             .action_model
             .get_async_running_action(app)
             .map(|action| &action.action)
         {
-            Some(AIAgentActionType::Grep { .. }) => LOAD_OUTPUT_MESSAGE_FOR_GREP.to_owned(),
-            Some(AIAgentActionType::CallMCPTool { name, .. }) => {
-                format!("Calling \"{name}\" MCP tool...")
+            Some(AIAgentActionType::Grep { .. }) => load_output_message_for_grep(),
+            Some(AIAgentActionType::CallMCPTool {
+                server_id, name, ..
+            }) => {
+                match server_id
+                    .as_ref()
+                    .and_then(|id| TemplatableMCPServerManager::get_mcp_name(id, app))
+                {
+                    Some(server) => crate::t!(
+                        "ai-block-loading-calling-mcp-tool-on-server",
+                        name = name.to_string(),
+                        server = server
+                    ),
+                    None => crate::t!("ai-block-loading-calling-mcp-tool", name = name.to_string()),
+                }
             }
             Some(AIAgentActionType::ReadMCPResource { name, .. }) => {
-                format!("Reading \"{name}\" MCP resource...")
+                crate::t!(
+                    "ai-block-loading-reading-mcp-resource",
+                    name = name.to_string()
+                )
             }
             Some(AIAgentActionType::FileGlob { .. })
-            | Some(AIAgentActionType::FileGlobV2 { .. }) => {
-                LOAD_OUTPUT_MESSAGE_FOR_FILE_GLOB.to_owned()
-            }
+            | Some(AIAgentActionType::FileGlobV2 { .. }) => load_output_message_for_file_glob(),
             Some(AIAgentActionType::WriteToLongRunningShellCommand { .. }) => {
-                LOAD_OUTPUT_MESSAGE_FOR_WRITING_TO_COMMAND.to_owned()
+                load_output_message_for_writing_to_command()
             }
             action => {
                 let active_block = props.terminal_model.block_list().active_block();
@@ -368,7 +434,7 @@ pub fn render_warping_indicator<V: View>(
                 {
                     if action.is_none() {
                         should_render_waiting_icon = true;
-                        WAITING_FOR_USER_INPUT_MESSAGE.to_owned()
+                        waiting_for_user_input_message()
                     } else {
                         // Choose the base message depending on whether the agent is waiting
                         // for the command to exit or polling at a fixed interval.
@@ -376,8 +442,8 @@ pub fn render_warping_indicator<V: View>(
                             Some(AIAgentActionType::ReadShellCommandOutput {
                                 delay: Some(ShellCommandDelay::OnCompletion),
                                 ..
-                            }) => LOAD_OUTPUT_MESSAGE_FOR_WAITING_FOR_COMMAND_COMPLETION,
-                            _ => LOAD_OUTPUT_MESSAGE_FOR_RUNNING_COMMAND,
+                            }) => load_output_message_for_waiting_for_command_completion(),
+                            _ => load_output_message_for_running_command(),
                         };
                         // Compute "Next check in {time}" for fixed-interval polls. Only
                         // `ReadShellCommandOutput { delay: Duration(_) }` has a meaningful
@@ -400,11 +466,12 @@ pub fn render_warping_indicator<V: View>(
                         if let Some(remaining) = next_check_remaining {
                             let secs = remaining.as_secs();
                             let formatted = if secs < 60 {
-                                format!("{secs}s")
+                                crate::t!("ai-block-short-seconds", count = secs)
                             } else {
-                                format!("{}m", secs / 60)
+                                let minutes: u64 = secs / 60;
+                                crate::t!("ai-block-short-minutes", count = minutes)
                             };
-                            let suffix = format!(" · Next check in {formatted}");
+                            let suffix = crate::t!("ai-block-next-check-in", time = formatted);
 
                             // Keep the base message constant so the shimmering animation
                             // isn't interrupted every time the countdown ticks. The
@@ -440,8 +507,8 @@ pub fn render_warping_indicator<V: View>(
     if let Some(take_over_button_props) = props.take_over_lrc_control_button {
         has_buttons = true;
         buttons_row.add_child(render_switch_control_to_user_button(
-            "Take over",
-            "Take over control of the command",
+            crate::t!("ai-block-take-over"),
+            crate::t!("ai-block-take-over-tooltip"),
             take_over_button_props,
             appearance,
         ));
@@ -528,6 +595,23 @@ pub struct WarpingIndicatorProps {
     pub secondary_element: Option<Box<dyn Element>>,
 }
 
+/// Computes the fixed height of the warping-indicator footer.
+///
+/// The warping text occupies a single line. When a secondary element (an agent
+/// tip or fallback-model explanation) is present, it renders on a second line
+/// below the warping text, so the footer must reserve room for that extra line;
+/// otherwise the `Clipped` wrapper — which keeps action chips from overflowing
+/// narrow panes — also clips the secondary line. The extra line accounts for the
+/// secondary element's font size (`monospace_font_size - 3`, see
+/// `render_agent_tip` / `render_fallback_explanation`) plus its 1px top margin.
+fn warping_footer_height(monospace_font_size: f32, has_secondary_element: bool) -> f32 {
+    let mut height = STATUS_FOOTER_VERTICAL_PADDING * 2. + monospace_font_size;
+    if has_secondary_element {
+        height += (monospace_font_size - 3.) + 1.;
+    }
+    height
+}
+
 /// Helper function to render text in the "warping..." footer.
 /// Additional text that does not use the shimmering text animation can be passed in via
 /// `non_shimmering_text` which is useful if you want some part of the text to constantly update
@@ -545,7 +629,11 @@ pub fn render_warping_indicator_base(
         is_passive_code_diff,
         secondary_element,
     } = props;
-    // Unicode code point for the Zap glyph that is embedded in the version of Roboto we bundle
+    // Whether a secondary element (an agent tip or fallback-model explanation)
+    // will be rendered on a second line below the warping text. Captured before
+    // `secondary_element` is consumed so the container can reserve room for it.
+    let has_secondary_element = secondary_element.is_some();
+    // Unicode code point for the Warp glyph that is embedded in the version of Roboto we bundle
     // into the app. This code point MUST be rendered using Roboto (the default ui font) or else the
     // glyph may not be rendered.
     const WARP_GLYPH: &str = "\u{E500}";
@@ -580,7 +668,7 @@ pub fn render_warping_indicator_base(
 
     let mut text_col = Flex::column();
     if let Some(sub_element) = secondary_element {
-        // Our warping indicator text prepends the Zap glyph (and a space) to the label.
+        // Our warping indicator text prepends the Warp glyph (and a space) to the label.
         // If we render the tip directly underneath, it will align to the glyph instead of
         // the start of the actual warping text.
         let sub_element = if should_indent_tip_for_warp_glyph {
@@ -648,7 +736,10 @@ pub fn render_warping_indicator_base(
     } else {
         let mut container = Container::new(
             ConstrainedBox::new(content)
-                .with_height(STATUS_FOOTER_VERTICAL_PADDING * 2. + appearance.monospace_font_size())
+                .with_height(warping_footer_height(
+                    appearance.monospace_font_size(),
+                    has_secondary_element,
+                ))
                 .finish(),
         )
         .with_padding_right(CONTENT_HORIZONTAL_PADDING);
@@ -668,9 +759,9 @@ pub fn render_warping_indicator_base(
 pub fn format_elapsed_seconds(elapsed: std::time::Duration) -> String {
     let total_seconds = elapsed.as_secs();
     if total_seconds == 1 {
-        "1 second".to_string()
+        crate::t!("ai-block-elapsed-seconds", count = 1)
     } else {
-        format!("{total_seconds} seconds")
+        crate::t!("ai-block-elapsed-seconds", count = total_seconds)
     }
 }
 
@@ -683,7 +774,7 @@ pub fn render_output_status_text(
     let internal_element = match label {
         MaybeShimmeringText::Static(text) => {
             let sub_text_color =
-                blended_colors::text_sub(appearance.theme(), appearance.theme().surface_1());
+                internal_colors::text_sub(appearance.theme(), appearance.theme().surface_1());
             Text::new(
                 text,
                 appearance.ui_font_family(),
@@ -726,7 +817,7 @@ fn render_image_source_link(props: ImageSourceLinkProps<'_>, app: &AppContext) -
     render_text_section_with_options(
         TextSectionProps {
             text: props.source,
-            text_color: blended_colors::text_sub(
+            text_color: internal_colors::text_sub(
                 Appearance::as_ref(app).theme(),
                 Appearance::as_ref(app).theme().surface_1(),
             ),
@@ -751,9 +842,9 @@ fn render_hide_responses_button(
 ) -> Box<dyn Element> {
     let theme = appearance.theme();
     let button_text = if should_hide_responses {
-        "Show responses"
+        crate::t!("ai-block-show-responses")
     } else {
-        "Hide responses"
+        crate::t!("ai-block-hide-responses")
     };
     let text = Container::new(
         Text::new(
@@ -767,9 +858,9 @@ fn render_hide_responses_button(
     .finish();
 
     let tooltip_text = if should_hide_responses {
-        "Show agent responses"
+        crate::t!("ai-block-show-agent-responses")
     } else {
-        "Hide agent responses"
+        crate::t!("ai-block-hide-agent-responses")
     };
 
     render_warping_indicator_button(
@@ -786,8 +877,8 @@ fn render_hide_responses_button(
 }
 
 pub fn render_switch_control_to_user_button(
-    text: &'static str,
-    tooltip: &'static str,
+    text: String,
+    tooltip: String,
     props: ButtonProps,
     appearance: &Appearance,
 ) -> Box<dyn Element> {
@@ -808,7 +899,7 @@ pub fn render_switch_control_to_user_button(
         appearance,
         text,
         props.keystroke,
-        tooltip.to_string(),
+        tooltip,
         props.is_active,
         |ctx| {
             ctx.dispatch_typed_action(TerminalAction::SetInputModeTerminal);
@@ -831,7 +922,7 @@ fn render_stop_button(props: ButtonProps, appearance: &Appearance) -> Box<dyn El
         appearance,
         stop_icon,
         props.keystroke,
-        "Stop agent task".to_string(),
+        crate::t!("ai-block-stop-agent-task"),
         props.is_active,
         |ctx: &mut EventContext<'_>| {
             ctx.dispatch_typed_action(BlocklistAIStatusBarAction::Stop);
@@ -858,9 +949,9 @@ fn render_queue_next_prompt_button(
     .finish();
 
     let tooltip_text = if props.is_active {
-        "Auto-queue is on: your next prompt will be queued"
+        crate::t!("ai-block-auto-queue-on")
     } else {
-        "Auto-queue next prompt while agent is responding"
+        crate::t!("ai-block-auto-queue-off")
     };
 
     render_warping_indicator_button(
@@ -895,9 +986,9 @@ fn render_auto_approve_button(props: ButtonProps, appearance: &Appearance) -> Bo
     .finish();
 
     let tooltip_text = if props.is_active {
-        "Turn off auto-approve all agent actions"
+        crate::t!("ai-footer-turn-off-auto-approve-agent-actions")
     } else {
-        "Auto-approve all agent actions for this task"
+        crate::t!("ai-footer-auto-approve-agent-actions-for-task")
     };
 
     render_warping_indicator_button(
@@ -930,7 +1021,7 @@ fn render_force_refresh_inline(
 ) -> Box<dyn Element> {
     let theme = appearance.theme();
     let ui_builder = appearance.ui_builder().clone();
-    let sub_text_color = blended_colors::text_sub(theme, theme.surface_1());
+    let sub_text_color = internal_colors::text_sub(theme, theme.surface_1());
     let hovered_text_color: ColorU = theme.foreground().into();
     let font_family = appearance.ui_font_family();
     let font_size = appearance.monospace_font_size() - 2.;
@@ -1208,10 +1299,7 @@ fn section_size(section: &AIAgentTextSection) -> (usize, usize) {
 /// The section and line of the focused find match, if it is in this block's output text.
 fn focused_output_match(find_context: Option<FindContext<'_>>) -> Option<(usize, usize)> {
     let find_context = find_context?;
-    let match_id = match find_context.model.block_list_find_run()?.focused_match()? {
-        BlockListMatch::RichContent { match_id, .. } => *match_id,
-        BlockListMatch::CommandBlock(_) => return None,
-    };
+    let match_id = find_context.model.focused_rich_content_match_id()?;
     match find_context
         .state
         .location_for_match(match_id)?
@@ -1299,11 +1387,11 @@ pub fn render_text_sections<V: View, A: Action>(
                 // Carve off a subslice of the pre-allocated handles for just
                 // this group, and advance the counter so subsequent image
                 // sections pick up handles from later in the slice.
-                let handle_start = *props.starting_image_section_index;
-                let handle_end = (handle_start + image_group.images.len())
-                    .min(props.image_section_tooltip_handles.len());
-                let handles_for_group =
-                    &props.image_section_tooltip_handles[handle_start..handle_end];
+                let handles_for_group = image_tooltip_handles_for_group(
+                    props.image_section_tooltip_handles,
+                    *props.starting_image_section_index,
+                    image_group.images.len(),
+                );
                 *props.starting_image_section_index += image_group.images.len();
                 let render_context = ImageRenderContext {
                     detected_links: props.detected_links,
@@ -1527,6 +1615,17 @@ fn text_sections_with_indices(
         .map(move |(offset, section)| (starting_text_section_index + offset, section))
 }
 
+fn image_tooltip_handles_for_group(
+    tooltip_handles: &[MouseStateHandle],
+    starting_image_section_index: usize,
+    image_group_len: usize,
+) -> &[MouseStateHandle] {
+    let available_handles = tooltip_handles
+        .get(starting_image_section_index..)
+        .unwrap_or(&[]);
+    &available_handles[..available_handles.len().min(image_group_len)]
+}
+
 #[derive(Clone, Copy)]
 struct IndexedImageSection<'a> {
     section_index: usize,
@@ -1566,11 +1665,12 @@ fn collect_renderable_image_group<'a>(
         let (section_index, section) = indexed_sections[section_offset];
         // Skip whitespace-only plain text sections (e.g. blank lines between images)
         // so that adjacent images separated only by blank lines are grouped together.
-        if let AIAgentTextSection::PlainText { text } = section {
-            if !images.is_empty() && text.text().trim().is_empty() {
-                section_offset += 1;
-                continue;
-            }
+        if let AIAgentTextSection::PlainText { text } = section
+            && !images.is_empty()
+            && text.text().trim().is_empty()
+        {
+            section_offset += 1;
+            continue;
         }
         let AIAgentTextSection::Image { image } = section else {
             break;
@@ -1775,15 +1875,15 @@ pub(super) fn render_rich_text_output_text_section(
         }
 
         let secret_redaction = get_secret_obfuscation_mode(app);
-        if secret_redaction.should_redact_secret() {
-            if let Some(secrets) = props.secret_redaction_state.secrets_for_location(&location) {
-                frame = redact_secrets_in_element(
-                    frame,
-                    secrets,
-                    location,
-                    secret_redaction.is_visually_obfuscated(),
-                );
-            }
+        if secret_redaction.should_redact_secret()
+            && let Some(secrets) = props.secret_redaction_state.secrets_for_location(&location)
+        {
+            frame = redact_secrets_in_element(
+                frame,
+                secrets,
+                location,
+                secret_redaction.is_visually_obfuscated(),
+            );
         }
         frame
     });
@@ -1933,16 +2033,30 @@ enum VisualMarkdownAlignment {
     Center,
 }
 
+/// How a visual markdown block (image or mermaid diagram) is sized.
+#[derive(Clone, Copy, Debug)]
+enum VisualMarkdownSizing {
+    /// Fixed element height. Width is fixed when `width` is set, otherwise
+    /// bounded by `max_width`, otherwise falls back to a square of `height`.
+    FixedHeight {
+        height: f32,
+        width: Option<f32>,
+        max_width: Option<f32>,
+    },
+    /// Fill the available width, deriving the element height from the
+    /// image's intrinsic aspect ratio, capped at `max_height`. When the cap
+    /// applies, the width shrinks proportionally instead of letterboxing.
+    FitWidth { max_height: f32 },
+}
+
 #[derive(Clone)]
 struct VisualMarkdownBlockOptions<A: 'static> {
-    height: f32,
-    width: Option<f32>,
+    sizing: VisualMarkdownSizing,
     copy_action_factory: Option<CopyCodeActionFactory<A>>,
-    max_width: Option<f32>,
     alignment: VisualMarkdownAlignment,
     lightbox_trigger: Option<VisualMarkdownLightboxTrigger>,
     /// When `Some(non_empty)`, the rendered image is wrapped in the standard
-    /// Zap tooltip primitive so hovering surfaces the CommonMark image title.
+    /// Warp tooltip primitive so hovering surfaces the CommonMark image title.
     /// Mermaid diagrams pass `None` here because CommonMark titles do not
     /// apply to them.
     tooltip: Option<String>,
@@ -2014,6 +2128,9 @@ fn load_renderable_image_asset(
 
     #[cfg(not(feature = "local_fs"))]
     let asset_source = blocklist_image_asset_source(&image.source, current_working_directory)?;
+    if !should_load_blocklist_image_asset(&asset_source) {
+        return None;
+    }
     let asset_state = AssetCache::as_ref(app).load_asset::<ImageType>(asset_source.clone());
     if matches!(asset_state, AssetState::FailedToLoad(_)) {
         return None;
@@ -2038,6 +2155,16 @@ fn can_render_blocklist_image(
         app,
     )
     .is_some()
+}
+
+#[cfg(target_arch = "wasm32")]
+fn should_load_blocklist_image_asset(asset_source: &AssetSource) -> bool {
+    !matches!(asset_source, AssetSource::LocalFile { .. })
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn should_load_blocklist_image_asset(_: &AssetSource) -> bool {
+    true
 }
 
 fn render_image_section<A: Action>(
@@ -2136,10 +2263,12 @@ fn render_inline_image_group_item<A: Action>(
         asset_source,
         indexed_image.image.markdown_source.clone(),
         VisualMarkdownBlockOptions {
-            height: INLINE_IMAGE_HEIGHT,
-            width: Some(width),
+            sizing: VisualMarkdownSizing::FixedHeight {
+                height: INLINE_IMAGE_HEIGHT,
+                width: Some(width),
+                max_width: None,
+            },
             copy_action_factory: render_context.copy_action_factory,
-            max_width: None,
             alignment: VisualMarkdownAlignment::Left,
             lightbox_trigger: lightbox_trigger_for_section(
                 render_context.lightbox_collection,
@@ -2229,10 +2358,12 @@ fn render_block_image_group_row<A: Action>(
         asset_source,
         indexed_image.image.markdown_source.clone(),
         VisualMarkdownBlockOptions {
-            height: BLOCK_IMAGE_THUMBNAIL_SIZE,
-            width: Some(BLOCK_IMAGE_THUMBNAIL_SIZE),
+            sizing: VisualMarkdownSizing::FixedHeight {
+                height: BLOCK_IMAGE_THUMBNAIL_SIZE,
+                width: Some(BLOCK_IMAGE_THUMBNAIL_SIZE),
+                max_width: None,
+            },
             copy_action_factory: render_context.copy_action_factory,
-            max_width: None,
             alignment: VisualMarkdownAlignment::Center,
             lightbox_trigger: lightbox_trigger_for_section(
                 render_context.lightbox_collection,
@@ -2293,14 +2424,23 @@ fn render_mermaid_diagram_section<A: Action>(
     }
     let appearance = Appearance::as_ref(app);
     let theme = appearance.theme();
+    let sizing = if matches!(asset_state, AssetState::Loaded { .. }) {
+        VisualMarkdownSizing::FitWidth {
+            max_height: mermaid_section_max_height(app),
+        }
+    } else {
+        VisualMarkdownSizing::FixedHeight {
+            height: visual_section_height(app),
+            width: None,
+            max_width: None,
+        }
+    };
     let mermaid_block = render_visual_markdown_block(
         asset_source,
         diagram.markdown_source.clone(),
         VisualMarkdownBlockOptions {
-            height: visual_section_height(app),
-            width: None,
+            sizing,
             copy_action_factory,
-            max_width: visual_section_max_width(&asset_state, visual_section_height(app)),
             alignment: VisualMarkdownAlignment::Center,
             lightbox_trigger: lightbox_trigger_for_section(lightbox_collection, section_index),
             // Mermaid diagrams don't carry CommonMark image titles.
@@ -2315,7 +2455,7 @@ fn render_mermaid_diagram_section<A: Action>(
         .finish();
 
     render_visual_card(
-        "Mermaid diagram".to_string(),
+        crate::t!("ai-block-mermaid-diagram"),
         Icon::Dataflow,
         Container::new(mermaid_canvas)
             .with_background(theme.background())
@@ -2354,28 +2494,43 @@ fn render_visual_markdown_block<A: Action>(
         appearance.monospace_font_family(),
         appearance.monospace_font_size(),
     )
-    .with_color(blended_colors::text_sub(theme, theme.surface_2()))
+    .with_color(internal_colors::text_sub(theme, theme.surface_2()))
     .finish();
 
     let image = WarpImage::new(asset_source, CacheOption::BySize)
         .contain()
         .before_load(placeholder)
         .with_corner_radius(CornerRadius::with_all(Radius::Pixels(8.)));
-    let mut content = ConstrainedBox::new(Box::new(image)).with_height(options.height);
-    if let Some(width) = finite_positive_visual_size(options.width) {
-        content = content.with_width(width);
-    } else if let Some(max_width) = finite_positive_visual_size(options.max_width) {
-        content = content.with_max_width(max_width);
-    } else if let Some(fallback_width) = finite_positive_visual_size(Some(options.height)) {
-        content = content.with_width(fallback_width);
-    }
-    let content = content.finish();
+    let content = match options.sizing {
+        VisualMarkdownSizing::FixedHeight {
+            height,
+            width,
+            max_width,
+        } => {
+            let mut content = ConstrainedBox::new(Box::new(image)).with_height(height);
+            if let Some(width) = finite_positive_visual_size(width) {
+                content = content.with_width(width);
+            } else if let Some(max_width) = finite_positive_visual_size(max_width) {
+                content = content.with_max_width(max_width);
+            } else if let Some(fallback_width) = finite_positive_visual_size(Some(height)) {
+                content = content.with_width(fallback_width);
+            }
+            content.finish()
+        }
+        VisualMarkdownSizing::FitWidth { max_height } => {
+            let mut content = ConstrainedBox::new(Box::new(image.layout_using_paint_bounds()));
+            if let Some(max_height) = finite_positive_visual_size(Some(max_height)) {
+                content = content.with_max_height(max_height);
+            }
+            content.finish()
+        }
+    };
     let content = match options.alignment {
         VisualMarkdownAlignment::Left => Align::new(content).left().finish(),
         VisualMarkdownAlignment::Center => Align::new(content).finish(),
     };
 
-    // Wrap the rendered image in the standard Zap tooltip when the source
+    // Wrap the rendered image in the standard Warp tooltip when the source
     // carried a CommonMark `title`. Branching on `Some(non_empty)` here means
     // untitled images remain un-wrapped, matching `specs/GH849/product.md`
     // invariant 6 (no tooltip for empty or absent titles). The tooltip's
@@ -2422,7 +2577,7 @@ fn render_visual_markdown_block<A: Action>(
     }
 
     if let Some(copy_action_factory) = copy_action_factory {
-        event_handler = event_handler.on_right_mouse_down(move |ctx, _, _| {
+        event_handler = event_handler.on_right_mouse_down(move |ctx, _, _, _| {
             ctx.dispatch_typed_action(copy_action_factory(markdown_source.clone()));
             DispatchEventResult::StopPropagation
         });
@@ -2440,7 +2595,7 @@ fn render_visual_card(
     let appearance = Appearance::as_ref(app);
     let theme = appearance.theme();
     let header_background = theme.surface_2();
-    let header_text_color = blended_colors::text_main(theme, header_background);
+    let header_text_color = internal_colors::text_main(theme, header_background);
     let header_icon = ConstrainedBox::new(icon.to_warpui_icon(header_text_color.into()).finish())
         .with_width(16.)
         .with_height(16.)
@@ -2526,10 +2681,17 @@ fn is_supported_blocklist_image_source(source: &str) -> bool {
 }
 
 fn visual_section_height(app: &AppContext) -> f32 {
+    blocklist_base_line_height(app) * BLOCKLIST_VISUAL_SECTION_HEIGHT_LINE_MULTIPLIER
+}
+
+fn mermaid_section_max_height(app: &AppContext) -> f32 {
+    blocklist_base_line_height(app) * BLOCKLIST_MERMAID_MAX_HEIGHT_LINE_MULTIPLIER
+}
+
+fn blocklist_base_line_height(app: &AppContext) -> f32 {
     rich_text_styles(Appearance::as_ref(app), FontSettings::as_ref(app))
         .base_line_height()
         .as_f32()
-        * BLOCKLIST_VISUAL_SECTION_HEIGHT_LINE_MULTIPLIER
 }
 
 const TABLE_BLOCK_CORNER_RADIUS: f32 = 8.0;
@@ -2709,7 +2871,7 @@ fn render_legacy_table_section(
         appearance.monospace_font_family(),
         appearance.monospace_font_size(),
     )
-    .with_color(blended_colors::text_main(theme, theme.surface_2()))
+    .with_color(internal_colors::text_main(theme, theme.surface_2()))
     .with_selection_color(if is_ai_input_enabled {
         theme.text_selection_as_context_color().into_solid()
     } else {
@@ -2951,7 +3113,7 @@ pub fn render_code_output_section<A: Action>(
             appearance.monospace_font_family(),
             appearance.monospace_font_size(),
         )
-        .with_color(blended_colors::text_sub(theme, theme.surface_3()))
+        .with_color(internal_colors::text_sub(theme, theme.surface_3()))
         .with_selection_color(if props.is_ai_input_enabled {
             theme.text_selection_as_context_color().into_solid()
         } else {
@@ -3093,15 +3255,11 @@ pub fn get_highlight_ranges_for_find_matches(
     location: TextLocation,
     find_state: &FindState,
     find_model: &TerminalFindModel,
-) -> impl Iterator<Item = HighlightedRange> {
+) -> impl Iterator<Item = HighlightedRange> + use<> {
     let find_match_locations = find_state.matches_for_location(location);
     let focused_match_location = find_model
-        .block_list_find_run()
-        .and_then(|run| match run.focused_match() {
-            Some(BlockListMatch::RichContent { match_id, .. }) => Some(match_id),
-            _ => None,
-        })
-        .and_then(|match_id| find_state.location_for_match(*match_id));
+        .focused_rich_content_match_id()
+        .and_then(|match_id| find_state.location_for_match(match_id));
     let mut highlighted_ranges = vec![];
     for find_match_location in find_match_locations {
         let is_focused_match =
@@ -3140,7 +3298,7 @@ pub(crate) fn resolve_absolute_file_path(
 ) -> Option<PathBuf> {
     use warp_util::path::CleanPathResult;
 
-    use crate::util::file::{absolute_path_if_valid, LinkValidationContext, ShellPathType};
+    use crate::util::file::{LinkValidationContext, ShellPathType, absolute_path_if_valid};
 
     let clean_path = CleanPathResult::with_line_and_column_number(&path.to_string_lossy());
 
@@ -3178,40 +3336,41 @@ pub struct FailedOutputProps<'a> {
 pub fn render_failed_output(props: FailedOutputProps, app: &AppContext) -> Box<dyn Element> {
     let appearance = Appearance::as_ref(app);
 
+    // While an automatic retry/resume is still in flight, don't surface the underlying
+    // transport failure at all. These are typically transient and recover on their own,
+    // so showing the alarming "Warp lost connection" banner (plus debug info) for every
+    // blip is noisy and misleading. Render nothing during in-flight recovery; the full
+    // error banner is only shown once recovery has actually failed. Dogfood builds
+    // (Local/Dev) opt out so developers still see every transport failure aggressively.
+    if props.error.should_suppress_during_recovery() {
+        return Empty::new().finish();
+    }
+
     let error_text = match props.error {
         RenderableAIError::QuotaLimit => {
-            // Zap(Phase 3c A1):删除 QuotaLimit 中依赖 `AIRequestUsageModel`
+            // ZapNG(Phase 3c A1):删除 QuotaLimit 中依赖 `AIRequestUsageModel`
             // 渲染刷新时间的逻辑。本地化后云端额度不适用，仅保留通用错误文案。
-            format!("{ERROR_APOLOGY_TEXT}\n\n{INTERNAL_WARP_ERROR}")
+            format!("{}\n\n{}", error_apology_text(), internal_warp_error())
         }
         RenderableAIError::ServerOverloaded => {
-            "Zap is currently overloaded. Please try again later.".to_string()
+            crate::t!("ai-block-error-server-overloaded")
         }
         RenderableAIError::InternalWarpError => {
-            format!("{ERROR_APOLOGY_TEXT}\n\n{INTERNAL_WARP_ERROR}")
+            format!("{}\n\n{}", error_apology_text(), internal_warp_error())
         }
-        RenderableAIError::Other {
-            error_message,
-            will_attempt_resume,
-            waiting_for_network,
-        } => {
-            if *will_attempt_resume {
-                if *waiting_for_network {
-                    format!(
-                        "{}\n\n{}",
-                        error_message,
-                        crate::t!("agent-error-will-resume-when-network-restored")
-                    )
-                } else {
-                    format!(
-                        "{}\n\n{}",
-                        error_message,
-                        crate::t!("agent-error-attempting-resume-conversation")
-                    )
-                }
-            } else {
-                format!("{ERROR_APOLOGY_TEXT}\n\n{error_message}")
-            }
+        RenderableAIError::Other { error_message, .. } => {
+            // A still-recovering `Other` error is handled by the early return above; once we
+            // reach here recovery has failed, so surface the error directly.
+            format!("{}\n\n{error_message}", error_apology_text())
+        }
+        RenderableAIError::AgentExitedShell { .. } => {
+            format!("{}\n\n{}", error_apology_text(), props.error)
+        }
+        RenderableAIError::TransientNetworkError { .. } => {
+            // Recovering transient errors are handled by the early return above; once we
+            // reach here recovery has failed. These carry their own complete user-facing
+            // copy (plus debug info), so the apology prefix adds nothing.
+            props.error.to_string()
         }
         RenderableAIError::InvalidApiKey {
             provider,
@@ -3238,8 +3397,12 @@ pub fn render_failed_output(props: FailedOutputProps, app: &AppContext) -> Box<d
             }
             // Fallback for contexts that don't have the stateful view (e.g. CLI subagent)
             format!(
-                "{ERROR_APOLOGY_TEXT}\n\nAWS credentials expired or missing for {model_name}. \
-                 Please refresh your AWS credentials."
+                "{}\n\n{}",
+                error_apology_text(),
+                crate::t!(
+                    "ai-block-error-aws-credentials",
+                    model_name = model_name.to_string()
+                )
             )
         }
     };
@@ -3269,7 +3432,7 @@ pub fn render_failed_output(props: FailedOutputProps, app: &AppContext) -> Box<d
                     appearance.monospace_font_family(),
                     appearance.monospace_font_size(),
                 )
-                .with_color(blended_colors::text_sub(
+                .with_color(internal_colors::text_sub(
                     appearance.theme(),
                     appearance.theme().surface_1(),
                 ))
@@ -3307,7 +3470,7 @@ fn render_invalid_api_key_error(
     .finish();
 
     let alert_text = Text::new(
-        "Provided API key is not valid",
+        crate::t!("ai-block-error-invalid-api-key"),
         appearance.ui_font_family(),
         14.,
     )
@@ -3316,14 +3479,15 @@ fn render_invalid_api_key_error(
     .finish();
 
     let detail_text = Text::new(
-        format!(
-            "Failed to authenticate with {provider} when using {model_name}. \
-                     Double-check that your API key is correct."
+        crate::t!(
+            "ai-block-error-invalid-api-key-detail",
+            provider = provider.to_string(),
+            model_name = model_name.to_string()
         ),
         appearance.ui_font_family(),
         14.,
     )
-    .with_color(blended_colors::text_sub(
+    .with_color(internal_colors::text_sub(
         appearance.theme(),
         appearance.theme().surface_1(),
     ))
@@ -3471,7 +3635,7 @@ pub(crate) fn render_debug_footer<V: View>(
             ..Default::default()
         };
         let submit_button_hover_style = UiComponentStyles {
-            background: Some(blended_colors::neutral_4(appearance.theme()).into()),
+            background: Some(internal_colors::neutral_4(appearance.theme()).into()),
             ..submit_button_style
         };
         Some(
@@ -3497,7 +3661,10 @@ pub(crate) fn render_debug_footer<V: View>(
 
     // render the conversation's debug id so screenshots automatically show the debug id
     let debug_text = Text::new(
-        format!("Debug information: {debug_info}"),
+        crate::t!(
+            "ai-block-debug-information",
+            debug_info = debug_info.clone()
+        ),
         appearance.ui_font_family(),
         appearance.monospace_font_size(),
     )
@@ -3522,7 +3689,7 @@ pub(crate) fn render_debug_footer<V: View>(
         ..Default::default()
     };
     let copy_button_hover_style = UiComponentStyles {
-        background: Some(blended_colors::neutral_4(appearance.theme()).into()),
+        background: Some(internal_colors::neutral_4(appearance.theme()).into()),
         ..copy_button_style
     };
     let debug_info_for_copy = debug_info.clone();
@@ -3541,7 +3708,7 @@ pub(crate) fn render_debug_footer<V: View>(
     })
     .finish();
     let copy_button_with_tooltip = appearance.ui_builder().tool_tip_on_element(
-        "Copy debug ID".to_string(),
+        crate::t!("ai-block-copy-debug-id"),
         props.debug_copy_button_handle,
         copy_button,
         warpui::elements::ParentAnchor::TopRight,
@@ -3573,7 +3740,7 @@ pub(crate) fn render_debug_footer<V: View>(
     );
     debug_row.add_child(copy_button_with_tooltip);
 
-    // Zap: 不再用 `Expanded` —— alt-screen / 长命令 take-over 场景下,父容器
+    // ZapNG: 不再用 `Expanded` —— alt-screen / 长命令 take-over 场景下,父容器
     // 沿主轴是 infinite constraint(BYOP error block 渲染路径),`Flex + Expanded`
     // 直接 panic `flex contains flexible children but has an infinite constraint`。
     // debug_row 本身宽度由内部 Shrinkable 控制,不需要主动撑满父级。
@@ -3602,7 +3769,7 @@ pub fn render_user_avatar(
 ) -> Box<dyn Element> {
     let appearance = Appearance::as_ref(app);
     let theme = appearance.theme();
-    let background = avatar_color.unwrap_or_else(|| blended_colors::accent(theme).into());
+    let background = avatar_color.unwrap_or_else(|| internal_colors::accent(theme).into());
     let avatar = Avatar::new(
         profile_image_path
             .map(|url| AvatarContent::Image {
@@ -3616,7 +3783,7 @@ pub fn render_user_avatar(
             font_family_id: Some(appearance.ui_font_family()),
             font_size: Some(appearance.monospace_font_size() - 2.),
             background: Some(background.into()),
-            font_color: Some(blended_colors::text_main(theme, background)),
+            font_color: Some(internal_colors::text_main(theme, background)),
             border_radius: Some(CornerRadius::with_all(Radius::Percentage(50.))),
             ..Default::default()
         },
@@ -3663,7 +3830,6 @@ pub(super) fn query_prefix_highlight_len(
             | AIAgentInput::CreateNewProject { .. }
             | AIAgentInput::CloneRepository { .. }
             | AIAgentInput::CodeReview { .. }
-            | AIAgentInput::FetchReviewComments { .. }
             | AIAgentInput::SummarizeConversation { .. }
             | AIAgentInput::StartFromAmbientRunPrompt { .. }
             | AIAgentInput::ActionResult { .. }
@@ -3707,7 +3873,6 @@ pub(super) fn query_context_references(
         | AIAgentInput::CreateNewProject { .. }
         | AIAgentInput::CloneRepository { .. }
         | AIAgentInput::CodeReview { .. }
-        | AIAgentInput::FetchReviewComments { .. }
         | AIAgentInput::SummarizeConversation { .. }
         | AIAgentInput::StartFromAmbientRunPrompt { .. }
         | AIAgentInput::MessagesReceivedFromAgents { .. }
@@ -3800,7 +3965,7 @@ pub fn render_query_text(props: UserQueryProps<'_>, app: &AppContext) -> Text {
         appearance.monospace_font_size(),
     )
     .with_style(*props.font_properties)
-    .with_color(blended_colors::text_main(theme, theme.surface_1()))
+    .with_color(internal_colors::text_main(theme, theme.surface_1()))
     .with_selection_color(if props.is_ai_input_enabled {
         theme.text_selection_as_context_color().into_solid()
     } else {

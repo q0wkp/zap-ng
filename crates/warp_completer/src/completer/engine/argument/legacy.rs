@@ -1,6 +1,13 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows cmd.exe generator shell choice; renamed the Warp and Zap names to ZapNG.
+
 //! Contains the legacy implementation of argument suggestion generation that depends on the legacy
 //! command signature struct (`warp_command_signatures::Signature`).
-use std::{borrow::Cow, collections::HashMap};
+use std::borrow::Cow;
+use std::collections::HashMap;
 
 use itertools::Itertools;
 use smol_str::SmolStr;
@@ -10,31 +17,25 @@ use warp_command_signatures::{
 };
 use warp_util::path::ShellFamily;
 
-use crate::completer::{
-    context::CompletionContext,
-    engine::{
-        self,
-        path::{sorted_directories_relative_to, sorted_paths_relative_to, EngineFileType},
-    },
-    matchers::MatchStrategy,
-    suggest::{
-        CompleterOptions, CompletionsFallbackStrategy, MatchedSuggestion, Suggestion,
-        SuggestionType,
-    },
-    CommandExitStatus, GeneratorContext, LocationType,
+use super::add_extra_positional;
+use crate::completer::context::CompletionContext;
+use crate::completer::engine::path::{
+    EngineFileType, sorted_cd_directories, sorted_directories_relative_to, sorted_paths_relative_to,
 };
-
+use crate::completer::engine::{self};
+use crate::completer::matchers::MatchStrategy;
+use crate::completer::suggest::{
+    CompleterOptions, CompletionsFallbackStrategy, MatchedSuggestion, Suggestion, SuggestionType,
+};
+use crate::completer::{CommandExitStatus, GeneratorContext, LocationType};
 use crate::meta::{Span, Spanned};
+use crate::parsers::ArgumentError::{
+    MissingMandatoryPositional, MissingValueForName, UnexpectedArgument,
+};
+use crate::parsers::hir::{Command, FlagType, NamedArgument, ShellCommand};
 use crate::parsers::{
     ClassifiedCommand, ParseError, ParseErrorReason, ParsedToken, SignatureAtTokenIndex,
 };
-
-use crate::parsers::{
-    hir::{Command, FlagType, NamedArgument, ShellCommand},
-    ArgumentError::{MissingMandatoryPositional, MissingValueForName, UnexpectedArgument},
-};
-
-use super::add_extra_positional;
 
 #[allow(clippy::too_many_arguments)]
 pub async fn complete(
@@ -52,44 +53,44 @@ pub async fn complete(
 
     // True if and only if we called the complete function.
     let mut arg_has_spec = false;
-    if let Some(found_signature) = found_signature {
-        if let Command::Classified(mut shell_command) = classified_command.command {
-            suggestions = match classified_command.error {
-                Some(error) => {
-                    let (results, complete_called) = suggestions_for_parse_error(
-                        error,
-                        &mut shell_command,
-                        tokens_from_command,
-                        &classified_command.env_vars,
-                        session_env_vars,
-                        &location.span,
-                        found_signature.signature,
-                        found_signature.dynamic_completion_data,
-                        line,
-                        options,
-                        ctx,
-                    )
-                    .await;
-                    arg_has_spec = complete_called;
-                    results
-                }
-                None => {
-                    let (results, complete_called) = suggestions_for_last_argument(
-                        &mut shell_command,
-                        tokens_from_command,
-                        line.ends_with(char::is_whitespace),
-                        &classified_command.env_vars,
-                        session_env_vars,
-                        &location.span,
-                        found_signature.signature,
-                        found_signature.dynamic_completion_data,
-                        options,
-                        ctx,
-                    )
-                    .await;
-                    arg_has_spec = complete_called;
-                    results
-                }
+    if let Some(found_signature) = found_signature
+        && let Command::Classified(mut shell_command) = classified_command.command
+    {
+        suggestions = match classified_command.error {
+            Some(error) => {
+                let (results, complete_called) = suggestions_for_parse_error(
+                    error,
+                    &mut shell_command,
+                    tokens_from_command,
+                    &classified_command.env_vars,
+                    session_env_vars,
+                    &location.span,
+                    found_signature.signature,
+                    found_signature.dynamic_completion_data,
+                    line,
+                    options,
+                    ctx,
+                )
+                .await;
+                arg_has_spec = complete_called;
+                results
+            }
+            None => {
+                let (results, complete_called) = suggestions_for_last_argument(
+                    &mut shell_command,
+                    tokens_from_command,
+                    line.ends_with(char::is_whitespace),
+                    &classified_command.env_vars,
+                    session_env_vars,
+                    &location.span,
+                    found_signature.signature,
+                    found_signature.dynamic_completion_data,
+                    options,
+                    ctx,
+                )
+                .await;
+                arg_has_spec = complete_called;
+                results
             }
         }
     }
@@ -102,17 +103,16 @@ pub async fn complete(
             options.fallback_strategy,
             CompletionsFallbackStrategy::FilePaths
         )
+        && let Some(path_completion_context) = ctx.path_completion_context()
     {
-        if let Some(path_completion_context) = ctx.path_completion_context() {
-            suggestions = sorted_paths_relative_to(
-                parsed_argument,
-                options.match_strategy,
-                path_completion_context,
-            )
-            .await
-            .into_iter()
-            .collect();
-        }
+        suggestions = sorted_paths_relative_to(
+            parsed_argument,
+            options.match_strategy,
+            path_completion_context,
+        )
+        .await
+        .into_iter()
+        .collect();
     }
 
     suggestions
@@ -498,39 +498,39 @@ async fn complete_positional(
     // command.
     let mut suggest_subcommands = true;
 
-    if let Some(positionals) = &shell_command.args.positionals.as_ref() {
-        if !arguments.is_empty() {
-            let positional_index = positionals.len() - 1;
+    if let Some(positionals) = &shell_command.args.positionals.as_ref()
+        && !arguments.is_empty()
+    {
+        let positional_index = positionals.len() - 1;
 
-            let arg = match arguments
-                .iter()
-                .enumerate()
-                .find(|(idx, arg)| idx <= &positional_index && arg.is_variadic())
-            {
-                None => arguments.get(positionals.len() - 1),
-                Some((_, arg)) => {
-                    // If the argument is required, we shouldn't continue to suggest subcommands. If
-                    // the argument is optional, we will show completions for the current argument
-                    // and possible subcommands for the current command.
-                    suggest_subcommands = !arg.is_required();
-                    Some(arg)
-                }
-            };
-
-            if let Some(arg) = arg {
-                suggestions = generate_suggestions_for_argument(
-                    arg,
-                    parsed_token,
-                    tokens_from_command,
-                    command_env_vars,
-                    session_env_vars,
-                    has_trailing_whitespace,
-                    dynamic_completion_data,
-                    options,
-                    ctx,
-                )
-                .await;
+        let arg = match arguments
+            .iter()
+            .enumerate()
+            .find(|(idx, arg)| idx <= &positional_index && arg.is_variadic())
+        {
+            None => arguments.get(positionals.len() - 1),
+            Some((_, arg)) => {
+                // If the argument is required, we shouldn't continue to suggest subcommands. If
+                // the argument is optional, we will show completions for the current argument
+                // and possible subcommands for the current command.
+                suggest_subcommands = !arg.is_required();
+                Some(arg)
             }
+        };
+
+        if let Some(arg) = arg {
+            suggestions = generate_suggestions_for_argument(
+                arg,
+                parsed_token,
+                tokens_from_command,
+                command_env_vars,
+                session_env_vars,
+                has_trailing_whitespace,
+                dynamic_completion_data,
+                options,
+                ctx,
+            )
+            .await;
         }
     }
 
@@ -664,7 +664,7 @@ async fn generate_suggestions_for_argument_type(
     matcher: MatchStrategy,
     dynamic_completion_data: Option<&DynamicCompletionData>,
     ctx: &dyn CompletionContext,
-) -> impl IntoIterator<Item = MatchedSuggestion> {
+) -> impl IntoIterator<Item = MatchedSuggestion> + use<> {
     match argument_type {
         ArgumentType::Suggestion(suggestion) => {
             let warp_suggestion: Suggestion = suggestion.clone().into();
@@ -704,10 +704,19 @@ async fn generate_suggestions_for_argument_type(
             type_name: TemplateType::Folders { .. },
             filter_name,
         }) => {
+            let is_cd = tokens_from_command.first().is_some_and(|t| *t == "cd");
             let path_suggestions = match ctx.path_completion_context() {
                 Some(path_completion_context) => {
-                    sorted_directories_relative_to(parsed_token, matcher, path_completion_context)
+                    if is_cd {
+                        sorted_cd_directories(parsed_token, matcher, path_completion_context).await
+                    } else {
+                        sorted_directories_relative_to(
+                            parsed_token,
+                            matcher,
+                            path_completion_context,
+                        )
                         .await
+                    }
                 }
                 None => Vec::new(),
             };

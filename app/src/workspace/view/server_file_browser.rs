@@ -1,37 +1,45 @@
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: followed the removal of the command execution options argument; renamed the Warp and Zap names to ZapNG.
+
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use ::remote_server::client::RemoteServerClient;
+use ::remote_server::manager::RemoteServerManager;
 use chrono::{Local, TimeZone};
 use pathfinder_geometry::rect::RectF;
-use pathfinder_geometry::vector::{vec2f, Vector2F};
-use remote_server::client::RemoteServerClient;
+use pathfinder_geometry::vector::{Vector2F, vec2f};
 use remote_server::proto::{
-    create_directory_response, list_directory_response, read_file_chunk_response,
-    resolve_path_response, run_command_response, write_file_chunk_response, FileSystemEntryKind,
+    FileSystemEntryKind, create_directory_response, list_directory_response,
+    read_file_chunk_response, resolve_path_response, run_command_response,
+    write_file_chunk_response,
 };
 use uuid::Uuid;
 use walkdir::WalkDir;
 use warp_completer::completer::CommandExitStatus;
+use warp_core::SessionId;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::color::internal_colors;
-use warp_core::{HostId, SessionId};
+use warp_util::host_id::HostId;
 use warp_util::standardized_path::StandardizedPath;
+use warpui::r#async::{SpawnedFutureHandle, Timer};
 use warpui::clipboard::ClipboardContent;
 use warpui::elements::{
     Border, ChildAnchor, ChildView, Clipped, ConstrainedBox, Container, CornerRadius,
-    CrossAxisAlignment,
-    DispatchEventResult, Dismiss, Element, Empty, EventHandler, Flex, Hoverable, MainAxisAlignment,
-    MainAxisSize,
-    MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius,
-    SavePosition, ScrollStateHandle, Scrollable, ScrollableElement, ScrollbarWidth, Shrinkable,
-    Stack, Text, UniformList, UniformListState,
+    CrossAxisAlignment, Dismiss, DispatchEventResult, Element, Empty, EventHandler, Flex,
+    Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor,
+    ParentElement, ParentOffsetBounds, Radius, SavePosition, ScrollStateHandle, Scrollable,
+    ScrollableElement, ScrollbarWidth, Shrinkable, Stack, Text, UniformList, UniformListState,
 };
 use warpui::modals::{AlertDialogWithCallbacks, ModalButton};
 use warpui::platform::{Cursor, FilePickerConfiguration, SaveFilePickerConfiguration};
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use warpui::r#async::{SpawnedFutureHandle, Timer};
 use warpui::{
     AppContext, BlurContext, Entity, FocusContext, SingletonEntity, TypedActionView, View,
     ViewContext, ViewHandle, WeakViewHandle,
@@ -42,14 +50,11 @@ use crate::editor::{
     EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys,
     PropagateHorizontalNavigationKeys, SingleLineEditorOptions, TextOptions,
 };
-use crate::appearance::Appearance;
 use crate::menu::{
-    Event as MenuEvent, Menu, MenuItem, MenuItemFields, SubMenu, DEFAULT_WIDTH as MENU_DEFAULT_WIDTH,
-    MENU_ITEM_VERTICAL_PADDING, SUBMENU_OVERLAP,
+    DEFAULT_WIDTH as MENU_DEFAULT_WIDTH, Event as MenuEvent, MENU_ITEM_VERTICAL_PADDING, Menu,
+    MenuItem, MenuItemFields, SUBMENU_OVERLAP, SubMenu,
 };
-use crate::remote_server::manager::RemoteServerManager;
 use crate::terminal::model::session::Session;
-use crate::ui_components::icons::Icon;
 
 const ITEM_FONT_SIZE: f32 = 14.0;
 const TOOLBAR_BUTTON_SIZE: f32 = 26.0;
@@ -67,7 +72,7 @@ const TRANSFER_CHUNK_BYTES: u64 = 1024 * 1024;
 const UPLOAD_PROGRESS_POLL_MS: u64 = 100;
 const UPLOAD_PROGRESS_PANEL_TOP_OFFSET: f32 = 46.0;
 const UPLOAD_PROGRESS_PANEL_MAX_HEIGHT: f32 = 240.0;
-const UPLOAD_STAGING_DIR_NAME: &str = ".zap-upload-staging";
+const UPLOAD_STAGING_DIR_NAME: &str = ".zap-ng-upload-staging";
 
 #[derive(Clone, Debug)]
 pub enum ServerFileBrowserAction {
@@ -81,10 +86,7 @@ pub enum ServerFileBrowserAction {
     ExpandSelectedItem,
     CollapseSelectedItem,
     ExecuteSelectedItem,
-    OpenContextMenu {
-        index: usize,
-        position: Vector2F,
-    },
+    OpenContextMenu { index: usize, position: Vector2F },
     DismissContextMenu,
     CopyPath(String),
     CopyName(String),
@@ -278,7 +280,7 @@ impl ServerFileBrowserView {
         });
 
         let path_editor = ctx.add_typed_action_view(|ctx| {
-            let appearance = crate::appearance::Appearance::as_ref(ctx);
+            let appearance = warp_core::ui::appearance::Appearance::as_ref(ctx);
             let mut editor = EditorView::single_line(
                 SingleLineEditorOptions {
                     text: TextOptions::ui_text(Some(ITEM_FONT_SIZE), appearance),
@@ -302,7 +304,7 @@ impl ServerFileBrowserView {
         });
 
         let rename_editor = ctx.add_typed_action_view(|ctx| {
-            let appearance = crate::appearance::Appearance::as_ref(ctx);
+            let appearance = warp_core::ui::appearance::Appearance::as_ref(ctx);
             let mut editor = EditorView::single_line(
                 SingleLineEditorOptions {
                     text: TextOptions::ui_text(Some(ITEM_FONT_SIZE), appearance),
@@ -371,8 +373,7 @@ impl ServerFileBrowserView {
         path: String,
         ctx: &mut ViewContext<Self>,
     ) {
-        let should_load =
-            self.host_id.as_ref() != Some(&host_id) || self.current_path != path;
+        let should_load = self.host_id.as_ref() != Some(&host_id) || self.current_path != path;
         self.host_id = Some(host_id);
         if should_load {
             self.current_path = path;
@@ -396,10 +397,8 @@ impl ServerFileBrowserView {
         };
         let session_id_changed = self.session_id != session_id;
         let host_changed = self.host_id.as_ref() != Some(&host_id);
-        let should_load = host_changed
-            || self.current_path != path
-            || session_changed
-            || session_id_changed;
+        let should_load =
+            host_changed || self.current_path != path || session_changed || session_id_changed;
         // host 或 session 切换时,旧的进度轮询已与新连接无关,先停掉避免
         // 多余的 timer 回调。若后续加载中产生新的 upload/download 任务,
         // `schedule_progress_poll` 会被重新启动。
@@ -446,7 +445,12 @@ impl ServerFileBrowserView {
     }
 
     fn jump_to_editor_path(&mut self, ctx: &mut ViewContext<Self>) {
-        let path = self.path_editor.as_ref(ctx).buffer_text(ctx).trim().to_string();
+        let path = self
+            .path_editor
+            .as_ref(ctx)
+            .buffer_text(ctx)
+            .trim()
+            .to_string();
         if path.is_empty() {
             return;
         }
@@ -455,7 +459,9 @@ impl ServerFileBrowserView {
 
     fn client(&self, ctx: &AppContext) -> Option<Arc<RemoteServerClient>> {
         let host_id = self.host_id.as_ref()?;
-        RemoteServerManager::as_ref(ctx).client_for_host(host_id).cloned()
+        RemoteServerManager::as_ref(ctx)
+            .client_for_host(host_id)
+            .cloned()
     }
 
     fn remote_session_id(&self, ctx: &AppContext) -> Option<SessionId> {
@@ -491,7 +497,10 @@ impl ServerFileBrowserView {
             return;
         }
         self.loading = false;
-        self.status = Some(crate::t!("server-file-browser-operation-failed", error = error));
+        self.status = Some(crate::t!(
+            "server-file-browser-operation-failed",
+            error = error
+        ));
         ctx.notify();
     }
 
@@ -561,48 +570,54 @@ impl ServerFileBrowserView {
             .and_then(|index| self.entries.get(index))
             .map(|entry| entry.path.clone());
 
-        if let Some(client) = self.client(ctx) {
-            self.loading = true;
-            if reset_tree {
-                self.status = None;
+        match self.client(ctx) {
+            Some(client) => {
+                self.loading = true;
+                if reset_tree {
+                    self.status = None;
+                }
+                ctx.notify();
+                ctx.spawn(
+                    async move {
+                        reload_directory_tree(
+                            DirectoryListingSource::Client(client),
+                            path,
+                            expanded_directories,
+                            depth_by_path,
+                        )
+                        .await
+                    },
+                    move |me, result, ctx| {
+                        me.finish_directory_reload(result, selected_path, reset_tree, ctx);
+                    },
+                );
             }
-            ctx.notify();
-            ctx.spawn(
-                async move {
-                    reload_directory_tree(
-                        DirectoryListingSource::Client(client),
-                        path,
-                        expanded_directories,
-                        depth_by_path,
-                    )
-                    .await
-                },
-                move |me, result, ctx| {
-                    me.finish_directory_reload(result, selected_path, reset_tree, ctx);
-                },
-            );
-        } else if let Some(session) = self.session.clone() {
-            self.loading = true;
-            if reset_tree {
-                self.status = None;
-            }
-            ctx.notify();
-            ctx.spawn(
-                async move {
-                    reload_directory_tree(
-                        DirectoryListingSource::Session(session),
-                        path,
-                        expanded_directories,
-                        depth_by_path,
-                    )
-                    .await
-                },
-                move |me, result, ctx| {
-                    me.finish_directory_reload(result, selected_path, reset_tree, ctx);
-                },
-            );
-        } else {
-            self.set_listing_error(crate::t!("server-file-browser-no-session"), ctx);
+            _ => match self.session.clone() {
+                Some(session) => {
+                    self.loading = true;
+                    if reset_tree {
+                        self.status = None;
+                    }
+                    ctx.notify();
+                    ctx.spawn(
+                        async move {
+                            reload_directory_tree(
+                                DirectoryListingSource::Session(session),
+                                path,
+                                expanded_directories,
+                                depth_by_path,
+                            )
+                            .await
+                        },
+                        move |me, result, ctx| {
+                            me.finish_directory_reload(result, selected_path, reset_tree, ctx);
+                        },
+                    );
+                }
+                _ => {
+                    self.set_listing_error(crate::t!("server-file-browser-no-session"), ctx);
+                }
+            },
         }
     }
 
@@ -647,10 +662,10 @@ impl ServerFileBrowserView {
                     self.selected_index,
                 );
                 self.sync_row_states();
-                if let Some(path) = self.pending_rename_path_after_reload.take() {
-                    if let Some(index) = self.entries.iter().position(|entry| entry.path == path) {
-                        self.start_rename(index, ctx);
-                    }
+                if let Some(path) = self.pending_rename_path_after_reload.take()
+                    && let Some(index) = self.entries.iter().position(|entry| entry.path == path)
+                {
+                    self.start_rename(index, ctx);
                 }
             }
             Err(error) => {
@@ -666,28 +681,34 @@ impl ServerFileBrowserView {
         let host_id = self.host_id.clone();
         let path_for_spawn = path.clone();
 
-        if let Some(client) = self.client(ctx) {
-            self.loading = true;
-            self.status = None;
-            ctx.notify();
-            ctx.spawn(
-                async move { resolve_path(client, path_for_spawn).await },
-                move |me, result, ctx| {
-                    me.finish_resolve_and_open(result, host_id, ctx);
-                },
-            );
-        } else if let Some(session) = self.session.clone() {
-            self.loading = true;
-            self.status = None;
-            ctx.notify();
-            ctx.spawn(
-                async move { resolve_path_via_session(session, path_for_spawn).await },
-                move |me, result, ctx| {
-                    me.finish_resolve_and_open(result, host_id, ctx);
-                },
-            );
-        } else {
-            self.set_error(crate::t!("server-file-browser-no-session"), ctx);
+        match self.client(ctx) {
+            Some(client) => {
+                self.loading = true;
+                self.status = None;
+                ctx.notify();
+                ctx.spawn(
+                    async move { resolve_path(client, path_for_spawn).await },
+                    move |me, result, ctx| {
+                        me.finish_resolve_and_open(result, host_id, ctx);
+                    },
+                );
+            }
+            _ => match self.session.clone() {
+                Some(session) => {
+                    self.loading = true;
+                    self.status = None;
+                    ctx.notify();
+                    ctx.spawn(
+                        async move { resolve_path_via_session(session, path_for_spawn).await },
+                        move |me, result, ctx| {
+                            me.finish_resolve_and_open(result, host_id, ctx);
+                        },
+                    );
+                }
+                _ => {
+                    self.set_error(crate::t!("server-file-browser-no-session"), ctx);
+                }
+            },
         }
     }
 
@@ -744,11 +765,16 @@ impl ServerFileBrowserView {
     }
 
     fn sync_row_states(&mut self) {
-        let active_paths: HashSet<String> = self.entries.iter().map(|entry| entry.path.clone()).collect();
+        let active_paths: HashSet<String> = self
+            .entries
+            .iter()
+            .map(|entry| entry.path.clone())
+            .collect();
         for path in &active_paths {
             self.row_states.entry(path.clone()).or_default();
         }
-        self.row_states.retain(|path, _| active_paths.contains(path));
+        self.row_states
+            .retain(|path, _| active_paths.contains(path));
     }
 
     fn toggle_directory(&mut self, path: String, ctx: &mut ViewContext<Self>) {
@@ -772,56 +798,62 @@ impl ServerFileBrowserView {
         }
 
         let path_for_spawn = path.clone();
-        if let Some(client) = self.client(ctx) {
-            self.loading = true;
-            ctx.notify();
-            ctx.spawn(
-                async move { list_directory(client, path_for_spawn).await },
-                move |me, result, ctx| {
-                    me.loading = false;
-                    match result {
-                        Ok((path, entries)) => {
-                            let entries = entries_with_depth(entries, child_depth);
-                            me.loaded_directories.insert(path, entries);
-                            me.rebuild_entries();
-                        }
-                        Err(error) => {
-                            if ServerFileBrowserView::is_remote_connection_error(&error) {
-                                me.set_listing_error(error, ctx);
-                                return;
+        match self.client(ctx) {
+            Some(client) => {
+                self.loading = true;
+                ctx.notify();
+                ctx.spawn(
+                    async move { list_directory(client, path_for_spawn).await },
+                    move |me, result, ctx| {
+                        me.loading = false;
+                        match result {
+                            Ok((path, entries)) => {
+                                let entries = entries_with_depth(entries, child_depth);
+                                me.loaded_directories.insert(path, entries);
+                                me.rebuild_entries();
                             }
-                            me.status = Some(error);
-                        }
-                    }
-                    ctx.notify();
-                },
-            );
-        } else if let Some(session) = self.session.clone() {
-            self.loading = true;
-            ctx.notify();
-            ctx.spawn(
-                async move { list_directory_via_session(session, path_for_spawn).await },
-                move |me, result, ctx| {
-                    me.loading = false;
-                    match result {
-                        Ok((path, entries)) => {
-                            let entries = entries_with_depth(entries, child_depth);
-                            me.loaded_directories.insert(path, entries);
-                            me.rebuild_entries();
-                        }
-                        Err(error) => {
-                            if ServerFileBrowserView::is_remote_connection_error(&error) {
-                                me.set_listing_error(error, ctx);
-                                return;
+                            Err(error) => {
+                                if ServerFileBrowserView::is_remote_connection_error(&error) {
+                                    me.set_listing_error(error, ctx);
+                                    return;
+                                }
+                                me.status = Some(error);
                             }
-                            me.status = Some(error);
                         }
-                    }
+                        ctx.notify();
+                    },
+                );
+            }
+            _ => match self.session.clone() {
+                Some(session) => {
+                    self.loading = true;
                     ctx.notify();
-                },
-            );
-        } else {
-            self.set_listing_error(crate::t!("server-file-browser-no-session"), ctx);
+                    ctx.spawn(
+                        async move { list_directory_via_session(session, path_for_spawn).await },
+                        move |me, result, ctx| {
+                            me.loading = false;
+                            match result {
+                                Ok((path, entries)) => {
+                                    let entries = entries_with_depth(entries, child_depth);
+                                    me.loaded_directories.insert(path, entries);
+                                    me.rebuild_entries();
+                                }
+                                Err(error) => {
+                                    if ServerFileBrowserView::is_remote_connection_error(&error) {
+                                        me.set_listing_error(error, ctx);
+                                        return;
+                                    }
+                                    me.status = Some(error);
+                                }
+                            }
+                            ctx.notify();
+                        },
+                    );
+                }
+                _ => {
+                    self.set_listing_error(crate::t!("server-file-browser-no-session"), ctx);
+                }
+            },
         }
     }
 
@@ -830,11 +862,19 @@ impl ServerFileBrowserView {
             .selected_index
             .and_then(|index| self.entries.get(index))
             .map(|entry| entry.path.clone());
-        let roots = self.entries.iter().filter(|entry| entry.depth == 0).cloned().collect();
+        let roots = self
+            .entries
+            .iter()
+            .filter(|entry| entry.depth == 0)
+            .cloned()
+            .collect();
         self.entries =
             rebuild_entries_from(roots, &self.expanded_directories, &self.loaded_directories);
-        self.selected_index =
-            selected_index_after_rebuild(&self.entries, selected_path.as_deref(), self.selected_index);
+        self.selected_index = selected_index_after_rebuild(
+            &self.entries,
+            selected_path.as_deref(),
+            self.selected_index,
+        );
         self.sync_row_states();
     }
 
@@ -955,7 +995,8 @@ impl ServerFileBrowserView {
         };
 
         let submenu_height = self.context_menu.read(ctx, |menu, _| {
-            let MenuItem::Submenu { menu: submenu, .. } = menu.items().get(parent_index)? else {
+            let items = menu.items();
+            let MenuItem::Submenu { menu: submenu, .. } = items.get(parent_index)? else {
                 return None;
             };
             let row_count = submenu
@@ -1098,9 +1139,7 @@ impl ServerFileBrowserView {
                         .into_item(),
                     MenuItemFields::new(crate::t!("server-file-browser-menu-new-folder"))
                         .with_icon(Icon::Folder)
-                        .with_on_select_action(ServerFileBrowserAction::CreateFolder(
-                            upload_target,
-                        ))
+                        .with_on_select_action(ServerFileBrowserAction::CreateFolder(upload_target))
                         .into_item(),
                 ],
             ),
@@ -1117,12 +1156,12 @@ impl ServerFileBrowserView {
             context_menu_submenu(
                 crate::t!("server-file-browser-menu-terminal"),
                 Icon::Terminal,
-                vec![MenuItemFields::new(crate::t!(
-                    "server-file-browser-menu-cd-to-terminal"
-                ))
-                .with_icon(Icon::Terminal)
-                .with_on_select_action(ServerFileBrowserAction::CdToTerminal(cd_target))
-                .into_item()],
+                vec![
+                    MenuItemFields::new(crate::t!("server-file-browser-menu-cd-to-terminal"))
+                        .with_icon(Icon::Terminal)
+                        .with_on_select_action(ServerFileBrowserAction::CdToTerminal(cd_target))
+                        .into_item(),
+                ],
             ),
             context_menu_submenu(
                 crate::t!("server-file-browser-menu-other"),
@@ -1158,7 +1197,10 @@ impl ServerFileBrowserView {
     ) {
         self.dismiss_context_menu(ctx);
         let Some(client) = self.client(ctx) else {
-            self.set_listing_error(crate::t!("server-file-browser-create-requires-session"), ctx);
+            self.set_listing_error(
+                crate::t!("server-file-browser-create-requires-session"),
+                ctx,
+            );
             return;
         };
 
@@ -1221,7 +1263,12 @@ impl ServerFileBrowserView {
         let Some(entry) = self.entries.get(index).cloned() else {
             return;
         };
-        let new_name = self.rename_editor.as_ref(ctx).buffer_text(ctx).trim().to_string();
+        let new_name = self
+            .rename_editor
+            .as_ref(ctx)
+            .buffer_text(ctx)
+            .trim()
+            .to_string();
         self.rename_editor.update(ctx, |editor, ctx| {
             editor.clear_buffer(ctx);
         });
@@ -1247,10 +1294,12 @@ impl ServerFileBrowserView {
         let session = self.session.clone();
         let client = self.client(ctx);
         let remote_session_id = self.remote_session_id(ctx);
-        let can_rename = session.is_some()
-            || (client.is_some() && remote_session_id.is_some());
+        let can_rename = session.is_some() || (client.is_some() && remote_session_id.is_some());
         if !can_rename {
-            self.set_listing_error(crate::t!("server-file-browser-rename-requires-session"), ctx);
+            self.set_listing_error(
+                crate::t!("server-file-browser-rename-requires-session"),
+                ctx,
+            );
             ctx.focus_self();
             return;
         }
@@ -1357,7 +1406,10 @@ impl ServerFileBrowserView {
                         me.delete_entry_confirmed(path.clone(), is_directory, ctx);
                     },
                 ),
-                ModalButton::for_view(crate::t!("common-cancel"), |_: &mut ServerFileBrowserView, _| {}),
+                ModalButton::for_view(
+                    crate::t!("common-cancel"),
+                    |_: &mut ServerFileBrowserView, _| {},
+                ),
             ],
             |_, _| {},
         );
@@ -1398,28 +1450,37 @@ impl ServerFileBrowserView {
     fn remove_path_from_tree_state(&mut self, path: &str) {
         let child_prefix = child_path_prefix(path);
         self.expanded_directories.retain(|key| {
-            key != path && child_prefix.as_ref().is_none_or(|prefix| !key.starts_with(prefix))
+            key != path
+                && child_prefix
+                    .as_ref()
+                    .is_none_or(|prefix| !key.starts_with(prefix))
         });
         self.loaded_directories.retain(|key, _| {
-            key != path && child_prefix.as_ref().is_none_or(|prefix| !key.starts_with(prefix))
+            key != path
+                && child_prefix
+                    .as_ref()
+                    .is_none_or(|prefix| !key.starts_with(prefix))
         });
         self.row_states.retain(|key, _| {
-            key != path && child_prefix.as_ref().is_none_or(|prefix| !key.starts_with(prefix))
+            key != path
+                && child_prefix
+                    .as_ref()
+                    .is_none_or(|prefix| !key.starts_with(prefix))
         });
     }
 
     fn remove_deleted_entry(&mut self, path: &str) {
         let child_prefix = child_path_prefix(path);
         self.remove_path_from_tree_state(path);
-        if let Some(parent) = remote_parent(path) {
-            if let Some(children) = self.loaded_directories.get_mut(&parent) {
-                children.retain(|entry| {
-                    entry.path != path
-                        && child_prefix
-                            .as_ref()
-                            .is_none_or(|prefix| !entry.path.starts_with(prefix))
-                });
-            }
+        if let Some(parent) = remote_parent(path)
+            && let Some(children) = self.loaded_directories.get_mut(&parent)
+        {
+            children.retain(|entry| {
+                entry.path != path
+                    && child_prefix
+                        .as_ref()
+                        .is_none_or(|prefix| !entry.path.starts_with(prefix))
+            });
         }
         self.entries.retain(|entry| {
             entry.path != path
@@ -1521,84 +1582,98 @@ impl ServerFileBrowserView {
             .and_then(|index| self.entries.get(index))
             .map(|entry| entry.path.clone());
 
-        if let Some(client) = self.client(ctx) {
-            self.loading = true;
-            ctx.notify();
-            ctx.spawn(
-                async move {
-                    fetch_directory_listings_selective(
-                        DirectoryListingSource::Client(client),
-                        directories,
-                        depth_by_path,
-                    )
-                    .await
-                },
-                move |me, result, ctx| {
-                    me.loading = false;
-                    match result {
-                        Ok(updates) => {
-                            for (canonical_path, children, depth) in updates {
-                                me.apply_directory_listing_update(canonical_path, children, depth);
+        match self.client(ctx) {
+            Some(client) => {
+                self.loading = true;
+                ctx.notify();
+                ctx.spawn(
+                    async move {
+                        fetch_directory_listings_selective(
+                            DirectoryListingSource::Client(client),
+                            directories,
+                            depth_by_path,
+                        )
+                        .await
+                    },
+                    move |me, result, ctx| {
+                        me.loading = false;
+                        match result {
+                            Ok(updates) => {
+                                for (canonical_path, children, depth) in updates {
+                                    me.apply_directory_listing_update(
+                                        canonical_path,
+                                        children,
+                                        depth,
+                                    );
+                                }
+                                me.rebuild_entries();
+                                me.selected_index = selected_index_after_rebuild(
+                                    &me.entries,
+                                    selected_path.as_deref(),
+                                    me.selected_index,
+                                );
+                                me.sync_row_states();
                             }
-                            me.rebuild_entries();
-                            me.selected_index = selected_index_after_rebuild(
-                                &me.entries,
-                                selected_path.as_deref(),
-                                me.selected_index,
-                            );
-                            me.sync_row_states();
-                        }
-                        Err(error) => {
-                            if ServerFileBrowserView::is_remote_connection_error(&error) {
-                                me.set_listing_error(error, ctx);
-                                return;
+                            Err(error) => {
+                                if ServerFileBrowserView::is_remote_connection_error(&error) {
+                                    me.set_listing_error(error, ctx);
+                                    return;
+                                }
+                                me.status = Some(error);
                             }
-                            me.status = Some(error);
                         }
-                    }
+                        ctx.notify();
+                    },
+                );
+            }
+            _ => match self.session.clone() {
+                Some(session) => {
+                    self.loading = true;
                     ctx.notify();
-                },
-            );
-        } else if let Some(session) = self.session.clone() {
-            self.loading = true;
-            ctx.notify();
-            ctx.spawn(
-                async move {
-                    fetch_directory_listings_selective(
-                        DirectoryListingSource::Session(session),
-                        directories,
-                        depth_by_path,
-                    )
-                    .await
-                },
-                move |me, result, ctx| {
-                    me.loading = false;
-                    match result {
-                        Ok(updates) => {
-                            for (canonical_path, children, depth) in updates {
-                                me.apply_directory_listing_update(canonical_path, children, depth);
+                    ctx.spawn(
+                        async move {
+                            fetch_directory_listings_selective(
+                                DirectoryListingSource::Session(session),
+                                directories,
+                                depth_by_path,
+                            )
+                            .await
+                        },
+                        move |me, result, ctx| {
+                            me.loading = false;
+                            match result {
+                                Ok(updates) => {
+                                    for (canonical_path, children, depth) in updates {
+                                        me.apply_directory_listing_update(
+                                            canonical_path,
+                                            children,
+                                            depth,
+                                        );
+                                    }
+                                    me.rebuild_entries();
+                                    me.selected_index = selected_index_after_rebuild(
+                                        &me.entries,
+                                        selected_path.as_deref(),
+                                        me.selected_index,
+                                    );
+                                    me.sync_row_states();
+                                }
+                                Err(error) => {
+                                    if ServerFileBrowserView::is_remote_connection_error(&error) {
+                                        me.set_listing_error(error, ctx);
+                                        return;
+                                    }
+                                    me.status = Some(error);
+                                }
                             }
-                            me.rebuild_entries();
-                            me.selected_index = selected_index_after_rebuild(
-                                &me.entries,
-                                selected_path.as_deref(),
-                                me.selected_index,
-                            );
-                            me.sync_row_states();
-                        }
-                        Err(error) => {
-                            if ServerFileBrowserView::is_remote_connection_error(&error) {
-                                me.set_listing_error(error, ctx);
-                                return;
-                            }
-                            me.status = Some(error);
-                        }
-                    }
+                            ctx.notify();
+                        },
+                    );
+                }
+                _ => {
                     ctx.notify();
-                },
-            );
-        } else {
-            ctx.notify();
+                }
+            },
         }
     }
 
@@ -1782,17 +1857,16 @@ impl ServerFileBrowserView {
         self.upload_pipeline_claimed = true;
 
         let conflict_paths: HashSet<String> = conflicts.iter().map(|c| c.path.clone()).collect();
-        let directory_overwrite_roots: HashSet<String> = if conflict_policy
-            == UploadConflictPolicy::OverwriteAll
-        {
-            conflicts
-                .iter()
-                .filter(|c| c.kind == FileSystemEntryKind::Directory)
-                .map(|c| c.path.clone())
-                .collect()
-        } else {
-            HashSet::new()
-        };
+        let directory_overwrite_roots: HashSet<String> =
+            if conflict_policy == UploadConflictPolicy::OverwriteAll {
+                conflicts
+                    .iter()
+                    .filter(|c| c.kind == FileSystemEntryKind::Directory)
+                    .map(|c| c.path.clone())
+                    .collect()
+            } else {
+                HashSet::new()
+            };
 
         let pending_files =
             filter_upload_tasks_by_policy(pending_files, conflict_policy, &conflict_paths);
@@ -1810,7 +1884,8 @@ impl ServerFileBrowserView {
         let tasks: Vec<ServerFileUploadTask> = pending_files
             .into_iter()
             .map(|file| {
-                let relative = relative_remote_path_from_base(&remote_directory, &file.final_remote_path);
+                let relative =
+                    relative_remote_path_from_base(&remote_directory, &file.final_remote_path);
                 let staging_remote_path = if relative.is_empty() {
                     staging_root.clone()
                 } else {
@@ -1831,9 +1906,7 @@ impl ServerFileBrowserView {
         let staging_root_for_spawn = staging_root.clone();
         let client_for_mkdir = client.clone();
         ctx.spawn(
-            async move {
-                create_remote_directory(client_for_mkdir, staging_root_for_spawn).await
-            },
+            async move { create_remote_directory(client_for_mkdir, staging_root_for_spawn).await },
             move |me, result, ctx| match result {
                 Ok(()) => {
                     me.start_upload_batch_after_staging_ready(
@@ -1897,9 +1970,11 @@ impl ServerFileBrowserView {
         let Some(batch_index) = self.active_upload_batch_index else {
             return;
         };
-        if self.upload_batches.get(batch_index).is_some_and(|batch| {
-            batch.next_task_index >= batch.tasks.len()
-        }) {
+        if self
+            .upload_batches
+            .get(batch_index)
+            .is_some_and(|batch| batch.next_task_index >= batch.tasks.len())
+        {
             self.stop_progress_poll();
             self.verify_and_promote_batch(client, ctx);
             return;
@@ -1912,7 +1987,9 @@ impl ServerFileBrowserView {
             .unwrap_or(0);
         if let Some(batch) = self.upload_batches.get_mut(batch_index) {
             batch.tasks[index].status = UploadTaskStatus::Uploading;
-            batch.tasks[index].uploaded_bytes.store(0, Ordering::Relaxed);
+            batch.tasks[index]
+                .uploaded_bytes
+                .store(0, Ordering::Relaxed);
             batch.next_task_index += 1;
         }
 
@@ -1960,9 +2037,11 @@ impl ServerFileBrowserView {
         let Some(batch) = self.active_upload_batch() else {
             return;
         };
-        if batch.tasks.iter().any(|task| {
-            matches!(task.status, UploadTaskStatus::Failed(_))
-        }) {
+        if batch
+            .tasks
+            .iter()
+            .any(|task| matches!(task.status, UploadTaskStatus::Failed(_)))
+        {
             self.finish_upload_batch_failed(ctx);
             return;
         }
@@ -1979,12 +2058,7 @@ impl ServerFileBrowserView {
                     .tasks
                     .iter()
                     .filter(|task| matches!(task.status, UploadTaskStatus::Completed))
-                    .map(|task| {
-                        (
-                            task.staging_remote_path.clone(),
-                            task.total_bytes,
-                        )
-                    })
+                    .map(|task| (task.staging_remote_path.clone(), task.total_bytes))
                     .collect()
             })
             .unwrap_or_default();
@@ -2001,7 +2075,11 @@ impl ServerFileBrowserView {
         );
     }
 
-    fn promote_staging_batch(&mut self, client: Arc<RemoteServerClient>, ctx: &mut ViewContext<Self>) {
+    fn promote_staging_batch(
+        &mut self,
+        client: Arc<RemoteServerClient>,
+        ctx: &mut ViewContext<Self>,
+    ) {
         let Some(batch_snapshot) = self.active_upload_batch().map(|batch| {
             (
                 batch.staging_root.clone(),
@@ -2206,7 +2284,10 @@ impl ServerFileBrowserView {
                         );
                     },
                 ),
-                ModalButton::for_view(crate::t!("common-cancel"), |_: &mut ServerFileBrowserView, _| {}),
+                ModalButton::for_view(
+                    crate::t!("common-cancel"),
+                    |_: &mut ServerFileBrowserView, _| {},
+                ),
             ],
             |_, _| {},
         );
@@ -2318,7 +2399,9 @@ impl ServerFileBrowserView {
 
     fn clear_completed_uploads(&mut self, ctx: &mut ViewContext<Self>) {
         for batch in &mut self.upload_batches {
-            batch.tasks.retain(|task| !matches!(task.status, UploadTaskStatus::Completed));
+            batch
+                .tasks
+                .retain(|task| !matches!(task.status, UploadTaskStatus::Completed));
         }
         self.upload_batches.retain(|batch| !batch.tasks.is_empty());
         for batch in &mut self.download_batches {
@@ -2326,20 +2409,21 @@ impl ServerFileBrowserView {
                 .tasks
                 .retain(|task| !matches!(task.status, DownloadTaskStatus::Completed));
         }
-        self.download_batches.retain(|batch| !batch.tasks.is_empty());
+        self.download_batches
+            .retain(|batch| !batch.tasks.is_empty());
         if self.upload_batches.is_empty() {
             self.active_upload_batch_index = None;
-        } else if let Some(active_index) = self.active_upload_batch_index {
-            if active_index >= self.upload_batches.len() {
-                self.active_upload_batch_index = None;
-            }
+        } else if let Some(active_index) = self.active_upload_batch_index
+            && active_index >= self.upload_batches.len()
+        {
+            self.active_upload_batch_index = None;
         }
         if self.download_batches.is_empty() {
             self.active_download_batch_index = None;
-        } else if let Some(active_index) = self.active_download_batch_index {
-            if active_index >= self.download_batches.len() {
-                self.active_download_batch_index = None;
-            }
+        } else if let Some(active_index) = self.active_download_batch_index
+            && active_index >= self.download_batches.len()
+        {
+            self.active_download_batch_index = None;
         }
         if self.upload_batches.is_empty() && self.download_batches.is_empty() {
             self.upload_progress_panel_open = false;
@@ -2403,11 +2487,10 @@ impl ServerFileBrowserView {
         if tasks.is_empty() {
             return;
         }
-        self.download_batches
-            .push(ServerFileDownloadBatch {
-                tasks,
-                next_task_index: 0,
-            });
+        self.download_batches.push(ServerFileDownloadBatch {
+            tasks,
+            next_task_index: 0,
+        });
         self.upload_progress_panel_open = true;
         if !self.has_active_download() {
             self.active_download_batch_index = Some(self.download_batches.len() - 1);
@@ -2420,9 +2503,11 @@ impl ServerFileBrowserView {
         let Some(batch_index) = self.active_download_batch_index else {
             return;
         };
-        if self.download_batches.get(batch_index).is_some_and(|batch| {
-            batch.next_task_index >= batch.tasks.len()
-        }) {
+        if self
+            .download_batches
+            .get(batch_index)
+            .is_some_and(|batch| batch.next_task_index >= batch.tasks.len())
+        {
             self.finish_download_batch(ctx);
             return;
         }
@@ -2434,7 +2519,9 @@ impl ServerFileBrowserView {
             .unwrap_or(0);
         if let Some(batch) = self.download_batches.get_mut(batch_index) {
             batch.tasks[index].status = DownloadTaskStatus::Downloading;
-            batch.tasks[index].downloaded_bytes.store(0, Ordering::Relaxed);
+            batch.tasks[index]
+                .downloaded_bytes
+                .store(0, Ordering::Relaxed);
             batch.next_task_index += 1;
         }
 
@@ -2483,19 +2570,19 @@ impl ServerFileBrowserView {
 
     fn finish_download_batch(&mut self, ctx: &mut ViewContext<Self>) {
         self.active_download_batch_index = None;
-        if let Some(client) = self.client(ctx) {
-            if let Some(index) = self.download_batches.iter().position(|batch| {
+        if let Some(client) = self.client(ctx)
+            && let Some(index) = self.download_batches.iter().position(|batch| {
                 batch.tasks.iter().any(|task| {
                     matches!(
                         task.status,
                         DownloadTaskStatus::Pending | DownloadTaskStatus::Downloading
                     )
                 })
-            }) {
-                self.active_download_batch_index = Some(index);
-                self.download_next_task(client, ctx);
-                return;
-            }
+            })
+        {
+            self.active_download_batch_index = Some(index);
+            self.download_next_task(client, ctx);
+            return;
         }
         if !self.has_active_upload() {
             self.stop_progress_poll();
@@ -2596,12 +2683,9 @@ impl ServerFileBrowserView {
             self.set_error(crate::t!("server-file-browser-no-session"), ctx);
             return;
         };
-        ctx.spawn(
-            async {},
-            move |me, _, ctx| {
-                me.open_upload_files_picker(client, remote_directory, ctx);
-            },
-        );
+        ctx.spawn(async {}, move |me, _, ctx| {
+            me.open_upload_files_picker(client, remote_directory, ctx);
+        });
     }
 
     fn open_upload_files_picker(
@@ -2619,11 +2703,7 @@ impl ServerFileBrowserView {
                     let remote_directory_for_handler = remote_directory.clone();
                     ctx.spawn(
                         async move {
-                            collect_upload_tasks(
-                                local_paths,
-                                remote_directory_for_collect,
-                                false,
-                            )
+                            collect_upload_tasks(local_paths, remote_directory_for_collect, false)
                         },
                         move |me, result, ctx| {
                             me.handle_collected_upload_tasks(
@@ -2649,12 +2729,9 @@ impl ServerFileBrowserView {
             self.set_error(crate::t!("server-file-browser-no-session"), ctx);
             return;
         };
-        ctx.spawn(
-            async {},
-            move |me, _, ctx| {
-                me.open_upload_folder_picker(client, remote_directory, ctx);
-            },
-        );
+        ctx.spawn(async {}, move |me, _, ctx| {
+            me.open_upload_folder_picker(client, remote_directory, ctx);
+        });
     }
 
     fn open_upload_folder_picker(
@@ -2672,11 +2749,7 @@ impl ServerFileBrowserView {
                     let remote_directory_for_handler = remote_directory.clone();
                     ctx.spawn(
                         async move {
-                            collect_upload_tasks(
-                                local_paths,
-                                remote_directory_for_collect,
-                                true,
-                            )
+                            collect_upload_tasks(local_paths, remote_directory_for_collect, true)
                         },
                         move |me, result, ctx| {
                             me.handle_collected_upload_tasks(
@@ -2698,7 +2771,12 @@ impl ServerFileBrowserView {
     }
 
     fn choose_download_destination(&mut self, remote_path: String, ctx: &mut ViewContext<Self>) {
-        let Some(entry) = self.entries.iter().find(|entry| entry.path == remote_path).cloned() else {
+        let Some(entry) = self
+            .entries
+            .iter()
+            .find(|entry| entry.path == remote_path)
+            .cloned()
+        else {
             return;
         };
         let Some(client) = self.client(ctx) else {
@@ -2709,7 +2787,11 @@ impl ServerFileBrowserView {
     }
 
     fn transfer_overall_summary(&self) -> Option<(usize, usize)> {
-        let upload_total: usize = self.upload_batches.iter().map(|batch| batch.tasks.len()).sum();
+        let upload_total: usize = self
+            .upload_batches
+            .iter()
+            .map(|batch| batch.tasks.len())
+            .sum();
         let download_total: usize = self
             .download_batches
             .iter()
@@ -2746,7 +2828,7 @@ impl ServerFileBrowserView {
 
     fn render_upload_progress_button(
         &self,
-        appearance: &crate::appearance::Appearance,
+        appearance: &warp_core::ui::appearance::Appearance,
     ) -> Box<dyn Element> {
         let theme = appearance.theme();
         let has_active_transfer = self.has_active_upload() || self.has_active_download();
@@ -2779,7 +2861,7 @@ impl ServerFileBrowserView {
 
     fn render_upload_progress_panel(
         &self,
-        appearance: &crate::appearance::Appearance,
+        appearance: &warp_core::ui::appearance::Appearance,
     ) -> Box<dyn Element> {
         let theme = appearance.theme();
         let sub_text = theme.sub_text_color(theme.background());
@@ -2796,13 +2878,7 @@ impl ServerFileBrowserView {
             .with_main_axis_size(MainAxisSize::Max)
             .with_main_axis_alignment(MainAxisAlignment::SpaceBetween)
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
-            .with_child(
-                Shrinkable::new(
-                    1.0,
-                    Clipped::new(title).finish(),
-                )
-                .finish(),
-            );
+            .with_child(Shrinkable::new(1.0, Clipped::new(title).finish()).finish());
 
         if self.has_completed_upload_tasks() || self.has_completed_download_tasks() {
             let clear_label = crate::t!("server-file-browser-upload-clear-completed");
@@ -2829,7 +2905,11 @@ impl ServerFileBrowserView {
             column.add_child(
                 Container::new(
                     Text::new_inline(
-                        crate::t!("server-file-browser-transfer-overall", done = done, total = total),
+                        crate::t!(
+                            "server-file-browser-transfer-overall",
+                            done = done,
+                            total = total
+                        ),
                         appearance.ui_font_family(),
                         11.0,
                     )
@@ -2841,22 +2921,22 @@ impl ServerFileBrowserView {
             );
         }
 
-        if let Some(batch) = self.active_upload_batch() {
-            if batch.phase != UploadBatchPhase::Uploading {
-                column.add_child(
-                    Container::new(
-                        Text::new_inline(
-                            upload_batch_phase_label(batch.phase),
-                            appearance.ui_font_family(),
-                            11.0,
-                        )
-                        .with_color(sub_text.into())
-                        .finish(),
+        if let Some(batch) = self.active_upload_batch()
+            && batch.phase != UploadBatchPhase::Uploading
+        {
+            column.add_child(
+                Container::new(
+                    Text::new_inline(
+                        upload_batch_phase_label(batch.phase),
+                        appearance.ui_font_family(),
+                        11.0,
                     )
-                    .with_padding_top(4.0)
+                    .with_color(sub_text.into())
                     .finish(),
-                );
-            }
+                )
+                .with_padding_top(4.0)
+                .finish(),
+            );
         }
 
         let upload_task_count: usize = self
@@ -2919,7 +2999,9 @@ impl ServerFileBrowserView {
 
         let panel_body = Container::new(column.finish())
             .with_uniform_padding(12.0)
-            .with_background(warpui::elements::Fill::Solid(theme.surface_2().into_solid()))
+            .with_background(warpui::elements::Fill::Solid(
+                theme.surface_2().into_solid(),
+            ))
             .with_border(Border::all(1.0).with_border_color(theme.outline().into()))
             .with_corner_radius(CornerRadius::with_all(Radius::Pixels(6.0)))
             .finish();
@@ -2932,56 +3014,63 @@ impl ServerFileBrowserView {
             .finish()
     }
 
-    fn render_toolbar(&self, appearance: &crate::appearance::Appearance) -> Box<dyn Element> {
+    fn render_toolbar(
+        &self,
+        appearance: &warp_core::ui::appearance::Appearance,
+    ) -> Box<dyn Element> {
         let theme = appearance.theme();
         let icon_color = theme.sub_text_color(theme.background());
-        let make_btn =
-            |icon: Icon, state: MouseStateHandle, action: ServerFileBrowserAction| -> Box<dyn Element> {
-                let icon_el = ConstrainedBox::new(icon.to_warpui_icon(icon_color).finish())
-                    .with_width(TOOLBAR_ICON_SIZE)
-                    .with_height(TOOLBAR_ICON_SIZE)
-                    .finish();
-                Hoverable::new(state, move |_| {
-                    Container::new(
-                        ConstrainedBox::new(icon_el)
-                            .with_width(TOOLBAR_BUTTON_SIZE)
-                            .with_height(TOOLBAR_BUTTON_SIZE)
-                            .finish(),
-                    )
-                    .with_uniform_padding(2.0)
-                    .with_corner_radius(CornerRadius::with_all(Radius::Pixels(4.0)))
-                    .finish()
-                })
-                .with_cursor(Cursor::PointingHand)
-                .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(action.clone());
-                })
+        let make_btn = |icon: Icon,
+                        state: MouseStateHandle,
+                        action: ServerFileBrowserAction|
+         -> Box<dyn Element> {
+            let icon_el = ConstrainedBox::new(icon.to_warpui_icon(icon_color).finish())
+                .with_width(TOOLBAR_ICON_SIZE)
+                .with_height(TOOLBAR_ICON_SIZE)
+                .finish();
+            Hoverable::new(state, move |_| {
+                Container::new(
+                    ConstrainedBox::new(icon_el)
+                        .with_width(TOOLBAR_BUTTON_SIZE)
+                        .with_height(TOOLBAR_BUTTON_SIZE)
+                        .finish(),
+                )
+                .with_uniform_padding(2.0)
+                .with_corner_radius(CornerRadius::with_all(Radius::Pixels(4.0)))
                 .finish()
-            };
+            })
+            .with_cursor(Cursor::PointingHand)
+            .on_click(move |ctx, _, _| {
+                ctx.dispatch_typed_action(action.clone());
+            })
+            .finish()
+        };
 
         Flex::row()
             .with_main_axis_size(MainAxisSize::Max)
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
             .with_spacing(6.0)
-            .with_child(Shrinkable::new(
-                1.0,
-                appearance
-                    .ui_builder()
-                    .text_input(self.path_editor.clone())
-                    .with_style(UiComponentStyles {
-                        height: Some(INPUT_HEIGHT),
-                        padding: Some(Coords::uniform(6.0)),
-                        background: Some(theme.surface_2().into()),
-                        border_color: Some(theme.nonactive_ui_detail().into()),
-                        border_width: Some(1.0),
-                        border_radius: Some(CornerRadius::with_all(Radius::Pixels(4.0))),
-                        font_size: Some(ITEM_FONT_SIZE),
-                        ..Default::default()
-                    })
-                    .build()
-                    .finish(),
+            .with_child(
+                Shrinkable::new(
+                    1.0,
+                    appearance
+                        .ui_builder()
+                        .text_input(self.path_editor.clone())
+                        .with_style(UiComponentStyles {
+                            height: Some(INPUT_HEIGHT),
+                            padding: Some(Coords::uniform(6.0)),
+                            background: Some(theme.surface_2().into()),
+                            border_color: Some(theme.nonactive_ui_detail().into()),
+                            border_width: Some(1.0),
+                            border_radius: Some(CornerRadius::with_all(Radius::Pixels(4.0))),
+                            font_size: Some(ITEM_FONT_SIZE),
+                            ..Default::default()
+                        })
+                        .build()
+                        .finish(),
+                )
+                .finish(),
             )
-            .finish())
             .with_child(make_btn(
                 Icon::Refresh,
                 self.refresh_button.clone(),
@@ -3001,10 +3090,15 @@ impl ServerFileBrowserView {
             .finish()
     }
 
-    fn render_entries(&self, app: &AppContext, appearance: &crate::appearance::Appearance) -> Box<dyn Element> {
+    fn render_entries(
+        &self,
+        app: &AppContext,
+        appearance: &warp_core::ui::appearance::Appearance,
+    ) -> Box<dyn Element> {
         let theme = appearance.theme();
         if self.host_id.is_none() {
-            return self.render_status_text(crate::t!("server-file-browser-no-session"), appearance);
+            return self
+                .render_status_text(crate::t!("server-file-browser-no-session"), appearance);
         } else if self.loading && self.entries.is_empty() {
             return self.render_status_text(crate::t!("server-file-browser-loading"), appearance);
         } else if self.entries.is_empty() {
@@ -3017,7 +3111,8 @@ impl ServerFileBrowserView {
             if let Some(status) = &self.status {
                 return self.render_status_text(status.clone(), appearance);
             }
-            return self.render_status_text(crate::t!("server-file-browser-empty-directory"), appearance);
+            return self
+                .render_status_text(crate::t!("server-file-browser-empty-directory"), appearance);
         }
 
         let entries = self.entries.clone();
@@ -3026,18 +3121,13 @@ impl ServerFileBrowserView {
         let row_states = self.row_states.clone();
         let pending_rename_index = self.pending_rename_index;
         let rename_editor = self.rename_editor.clone();
-        let uniform_list = UniformList::new(
-            self.list_state.clone(),
-            entries.len(),
-            move |range, app| {
-                let appearance = crate::appearance::Appearance::as_ref(app);
+        let uniform_list =
+            UniformList::new(self.list_state.clone(), entries.len(), move |range, app| {
+                let appearance = warp_core::ui::appearance::Appearance::as_ref(app);
                 range
                     .filter_map(|index| {
                         let entry = entries.get(index)?;
-                        let state = row_states
-                            .get(&entry.path)
-                            .cloned()
-                            .unwrap_or_default();
+                        let state = row_states.get(&entry.path).cloned().unwrap_or_default();
                         Some(render_entry_row(
                             index,
                             entry,
@@ -3051,9 +3141,8 @@ impl ServerFileBrowserView {
                     })
                     .collect::<Vec<_>>()
                     .into_iter()
-            },
-        )
-        .finish_scrollable();
+            })
+            .finish_scrollable();
 
         let scrollable = Shrinkable::new(
             1.0,
@@ -3099,7 +3188,7 @@ impl ServerFileBrowserView {
     fn render_status_text(
         &self,
         text: String,
-        appearance: &crate::appearance::Appearance,
+        appearance: &warp_core::ui::appearance::Appearance,
     ) -> Box<dyn Element> {
         let theme = appearance.theme();
         Container::new(
@@ -3113,7 +3202,6 @@ impl ServerFileBrowserView {
         .with_padding_right(ITEM_PADDING_HORIZONTAL)
         .finish()
     }
-
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -3125,7 +3213,7 @@ fn render_entry_row(
     is_renaming: bool,
     rename_editor: &ViewHandle<EditorView>,
     state: MouseStateHandle,
-    appearance: &crate::appearance::Appearance,
+    appearance: &warp_core::ui::appearance::Appearance,
 ) -> Box<dyn Element> {
     let theme = appearance.theme();
     let icon_color = theme.sub_text_color(theme.background());
@@ -3146,7 +3234,11 @@ fn render_entry_row(
             .with_width(ITEM_ICON_SIZE)
             .finish()
     };
-    let icon = if is_directory { Icon::Folder } else { Icon::File };
+    let icon = if is_directory {
+        Icon::Folder
+    } else {
+        Icon::File
+    };
     let icon_el = ConstrainedBox::new(icon.to_warpui_icon(icon_color).finish())
         .with_width(ITEM_ICON_SIZE)
         .with_height(ITEM_ICON_SIZE)
@@ -3174,15 +3266,19 @@ fn render_entry_row(
         if let Some(size) = entry.size_bytes {
             metadata_parts.push(format_file_size(size));
         }
-        if let Some(epoch_millis) = entry.modified_epoch_millis {
-            if let Some(formatted) = format_modified_epoch_millis(epoch_millis) {
-                metadata_parts.push(formatted);
-            }
+        if let Some(epoch_millis) = entry.modified_epoch_millis
+            && let Some(formatted) = format_modified_epoch_millis(epoch_millis)
+        {
+            metadata_parts.push(formatted);
         }
         let metadata = (!metadata_parts.is_empty()).then(|| {
-            Text::new_inline(metadata_parts.join(" · "), appearance.ui_font_family(), 11.0)
-                .with_color(theme.sub_text_color(theme.background()).into())
-                .finish()
+            Text::new_inline(
+                metadata_parts.join(" · "),
+                appearance.ui_font_family(),
+                11.0,
+            )
+            .with_color(theme.sub_text_color(theme.background()).into())
+            .finish()
         });
 
         let mut col = Flex::column()
@@ -3264,7 +3360,9 @@ impl TypedActionView for ServerFileBrowserView {
                 ctx.focus_self();
                 self.open_index(*index, ctx);
             }
-            ServerFileBrowserAction::ToggleDirectory(path) => self.toggle_directory(path.clone(), ctx),
+            ServerFileBrowserAction::ToggleDirectory(path) => {
+                self.toggle_directory(path.clone(), ctx)
+            }
             ServerFileBrowserAction::SelectPreviousItem => self.select_previous_item(ctx),
             ServerFileBrowserAction::SelectNextItem => self.select_next_item(ctx),
             ServerFileBrowserAction::ExpandSelectedItem => self.expand_selected_item(ctx),
@@ -3278,9 +3376,7 @@ impl TypedActionView for ServerFileBrowserView {
             ServerFileBrowserAction::CopyName(name) => self.copy_name(name.clone(), ctx),
             ServerFileBrowserAction::CdToTerminal(path) => {
                 self.dismiss_context_menu(ctx);
-                ctx.emit(ServerFileBrowserEvent::CdToDirectory {
-                    path: path.clone(),
-                });
+                ctx.emit(ServerFileBrowserEvent::CdToDirectory { path: path.clone() });
             }
             ServerFileBrowserAction::Download(path) => {
                 self.dismiss_context_menu(ctx);
@@ -3337,7 +3433,7 @@ impl View for ServerFileBrowserView {
     }
 
     fn render(&self, app: &AppContext) -> Box<dyn Element> {
-        let appearance = crate::appearance::Appearance::as_ref(app);
+        let appearance = warp_core::ui::appearance::Appearance::as_ref(app);
         let toolbar = Container::new(self.render_toolbar(appearance))
             .with_uniform_padding(8.0)
             .finish();
@@ -3450,7 +3546,12 @@ fn rebuild_entries_from(
         .filter(|entry| entry.depth == 0)
         .collect();
     let mut rebuilt = Vec::new();
-    append_entries_from(roots, expanded_directories, loaded_directories, &mut rebuilt);
+    append_entries_from(
+        roots,
+        expanded_directories,
+        loaded_directories,
+        &mut rebuilt,
+    );
     rebuilt
 }
 
@@ -3463,15 +3564,15 @@ fn append_entries_from(
     for entry in entries {
         let path = entry.path.clone();
         out.push(entry);
-        if expanded_directories.contains(&path) {
-            if let Some(children) = loaded_directories.get(&path) {
-                append_entries_from(
-                    children.clone(),
-                    expanded_directories,
-                    loaded_directories,
-                    out,
-                );
-            }
+        if expanded_directories.contains(&path)
+            && let Some(children) = loaded_directories.get(&path)
+        {
+            append_entries_from(
+                children.clone(),
+                expanded_directories,
+                loaded_directories,
+                out,
+            );
         }
     }
 }
@@ -3553,8 +3654,7 @@ async fn reload_directory_tree(
     expanded_directories: HashSet<String>,
     depth_by_path: HashMap<String, usize>,
 ) -> Result<DirectoryTreeReload, String> {
-    let (current_path, root_entries) =
-        list_directory_with_source(&source, current_path).await?;
+    let (current_path, root_entries) = list_directory_with_source(&source, current_path).await?;
 
     let mut loaded_directories = HashMap::new();
     let mut still_expanded = HashSet::new();
@@ -3563,10 +3663,7 @@ async fn reload_directory_tree(
         match list_directory_with_source(&source, directory_path.clone()).await {
             Ok((canonical_path, entries)) => {
                 still_expanded.insert(canonical_path.clone());
-                loaded_directories.insert(
-                    canonical_path,
-                    entries_with_depth(entries, depth),
-                );
+                loaded_directories.insert(canonical_path, entries_with_depth(entries, depth));
             }
             Err(_) => {
                 // The folder may have been removed or is no longer accessible.
@@ -3586,11 +3683,14 @@ async fn resolve_path(
     client: Arc<RemoteServerClient>,
     path: String,
 ) -> Result<ResolvedRemotePath, String> {
-    let response = client.resolve_path(path).await.map_err(|error| error.to_string())?;
+    let response = client
+        .resolve_path(path)
+        .await
+        .map_err(|error| error.to_string())?;
     match response.result {
         Some(resolve_path_response::Result::Success(success)) => {
-            let kind = FileSystemEntryKind::try_from(success.kind)
-                .unwrap_or(FileSystemEntryKind::Other);
+            let kind =
+                FileSystemEntryKind::try_from(success.kind).unwrap_or(FileSystemEntryKind::Other);
             Ok(ResolvedRemotePath {
                 canonical_path: success.canonical_path,
                 kind,
@@ -3605,7 +3705,10 @@ async fn list_directory(
     client: Arc<RemoteServerClient>,
     path: String,
 ) -> Result<(String, Vec<ServerFileBrowserEntry>), String> {
-    let response = client.list_directory(path).await.map_err(|error| error.to_string())?;
+    let response = client
+        .list_directory(path)
+        .await
+        .map_err(|error| error.to_string())?;
     match response.result {
         Some(list_directory_response::Result::Success(success)) => {
             let canonical_path = success.canonical_path;
@@ -3725,9 +3828,7 @@ async fn list_directory_via_session(
     entries.sort_by(|a, b| {
         let a_is_dir = a.kind == FileSystemEntryKind::Directory;
         let b_is_dir = b.kind == FileSystemEntryKind::Directory;
-        b_is_dir
-            .cmp(&a_is_dir)
-            .then_with(|| a.name.cmp(&b.name))
+        b_is_dir.cmp(&a_is_dir).then_with(|| a.name.cmp(&b.name))
     });
     Ok((canonical_path, entries))
 }
@@ -3808,9 +3909,7 @@ fn collect_upload_tasks(
                     } else {
                         relative_str
                     };
-                    let total_bytes = std::fs::metadata(path)
-                        .map(|meta| meta.len())
-                        .unwrap_or(0);
+                    let total_bytes = std::fs::metadata(path).map(|meta| meta.len()).unwrap_or(0);
                     files.push(PendingUploadFile {
                         local_path: path.to_path_buf(),
                         final_remote_path,
@@ -3820,7 +3919,9 @@ fn collect_upload_tasks(
                 }
             }
         } else if local_path.is_file() {
-            let Some(name) = local_path.file_name().map(|name| name.to_string_lossy().to_string())
+            let Some(name) = local_path
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string())
             else {
                 continue;
             };
@@ -3989,11 +4090,17 @@ fn download_task_status_label(task: &ServerFileDownloadTask) -> String {
         DownloadTaskStatus::Pending => crate::t!("server-file-browser-download-status-pending"),
         DownloadTaskStatus::Downloading => {
             let percent = (download_task_progress(task) * 100.0).round() as u32;
-            crate::t!("server-file-browser-download-status-downloading", percent = percent)
+            crate::t!(
+                "server-file-browser-download-status-downloading",
+                percent = percent
+            )
         }
         DownloadTaskStatus::Completed => crate::t!("server-file-browser-download-status-completed"),
         DownloadTaskStatus::Failed(error) => {
-            crate::t!("server-file-browser-download-status-failed", error = error.clone())
+            crate::t!(
+                "server-file-browser-download-status-failed",
+                error = error.clone()
+            )
         }
     }
 }
@@ -4002,15 +4109,12 @@ fn render_transfer_task_row(
     file_name: String,
     status_label: String,
     progress: f32,
-    appearance: &crate::appearance::Appearance,
+    appearance: &warp_core::ui::appearance::Appearance,
 ) -> Box<dyn Element> {
     let theme = appearance.theme();
     let sub_text = theme.sub_text_color(theme.background());
-    let progress_bar = render_flex_progress_bar(
-        progress,
-        theme.accent().into(),
-        theme.background().into(),
-    );
+    let progress_bar =
+        render_flex_progress_bar(progress, theme.accent().into(), theme.background().into());
     Flex::column()
         .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
         .with_child(
@@ -4030,11 +4134,7 @@ fn render_transfer_task_row(
             .with_padding_top(2.0)
             .finish(),
         )
-        .with_child(
-            Container::new(progress_bar)
-                .with_padding_top(4.0)
-                .finish(),
-        )
+        .with_child(Container::new(progress_bar).with_padding_top(4.0).finish())
         .finish()
 }
 
@@ -4055,7 +4155,11 @@ fn upload_task_progress(task: &ServerFileUploadTask) -> f32 {
     }
 }
 
-fn render_flex_progress_bar(progress: f32, accent: pathfinder_color::ColorU, track: pathfinder_color::ColorU) -> Box<dyn Element> {
+fn render_flex_progress_bar(
+    progress: f32,
+    accent: pathfinder_color::ColorU,
+    track: pathfinder_color::ColorU,
+) -> Box<dyn Element> {
     let progress = progress.clamp(0.0, 1.0);
     let filled_weight = progress.max(0.001);
     let empty_weight = (1.0 - progress).max(0.001);
@@ -4099,15 +4203,22 @@ fn upload_batch_phase_label(phase: UploadBatchPhase) -> String {
 }
 
 fn upload_task_status_label(task: &ServerFileUploadTask, batch_phase: UploadBatchPhase) -> String {
-    if matches!(task.status, UploadTaskStatus::Completed | UploadTaskStatus::Failed(_)) {
+    if matches!(
+        task.status,
+        UploadTaskStatus::Completed | UploadTaskStatus::Failed(_)
+    ) {
         match &task.status {
             UploadTaskStatus::Completed => {
                 return crate::t!("server-file-browser-upload-status-completed");
             }
             UploadTaskStatus::Failed(error) => {
-                return crate::t!("server-file-browser-upload-status-failed", error = error.clone());
+                return crate::t!(
+                    "server-file-browser-upload-status-failed",
+                    error = error.clone()
+                );
             }
-            UploadTaskStatus::Pending | UploadTaskStatus::Uploading | UploadTaskStatus::Skipped => {}
+            UploadTaskStatus::Pending | UploadTaskStatus::Uploading | UploadTaskStatus::Skipped => {
+            }
         }
     }
     match batch_phase {
@@ -4123,11 +4234,17 @@ fn upload_task_status_label(task: &ServerFileUploadTask, batch_phase: UploadBatc
         UploadTaskStatus::Pending => crate::t!("server-file-browser-upload-status-pending"),
         UploadTaskStatus::Uploading => {
             let percent = (upload_task_progress(task) * 100.0).round() as u32;
-            crate::t!("server-file-browser-upload-status-uploading", percent = percent)
+            crate::t!(
+                "server-file-browser-upload-status-uploading",
+                percent = percent
+            )
         }
         UploadTaskStatus::Completed => crate::t!("server-file-browser-upload-status-completed"),
         UploadTaskStatus::Failed(error) => {
-            crate::t!("server-file-browser-upload-status-failed", error = error.clone())
+            crate::t!(
+                "server-file-browser-upload-status-failed",
+                error = error.clone()
+            )
         }
         UploadTaskStatus::Skipped => crate::t!("server-file-browser-upload-status-skipped"),
     }
@@ -4138,10 +4255,10 @@ fn relative_remote_path_from_base(base: &str, path: &str) -> String {
     if path == base_trimmed {
         return String::new();
     }
-    if let Some(prefix) = child_path_prefix(base_trimmed) {
-        if path.starts_with(&prefix) {
-            return path[prefix.len()..].to_string();
-        }
+    if let Some(prefix) = child_path_prefix(base_trimmed)
+        && path.starts_with(&prefix)
+    {
+        return path[prefix.len()..].to_string();
     }
     path.to_string()
 }
@@ -4150,8 +4267,7 @@ fn path_is_under_conflict(path: &str, conflict_path: &str) -> bool {
     if path == conflict_path {
         return true;
     }
-    child_path_prefix(conflict_path)
-        .is_some_and(|prefix| path.starts_with(&prefix))
+    child_path_prefix(conflict_path).is_some_and(|prefix| path.starts_with(&prefix))
 }
 
 fn filter_upload_tasks_by_policy(
@@ -4165,9 +4281,9 @@ fn filter_upload_tasks_by_policy(
     files
         .into_iter()
         .filter(|file| {
-            !conflict_paths.iter().any(|conflict| {
-                path_is_under_conflict(&file.final_remote_path, conflict)
-            })
+            !conflict_paths
+                .iter()
+                .any(|conflict| path_is_under_conflict(&file.final_remote_path, conflict))
         })
         .collect()
 }
@@ -4235,7 +4351,10 @@ fn format_upload_promote_error(error: &str) -> String {
             .nth(1)
             .filter(|segment| segment.starts_with('/'))
         {
-            return crate::t!("server-file-browser-upload-promote-not-replacing", path = path);
+            return crate::t!(
+                "server-file-browser-upload-promote-not-replacing",
+                path = path
+            );
         }
         return crate::t!("server-file-browser-upload-promote-not-replacing-generic");
     }
@@ -4320,7 +4439,9 @@ fn staging_cleanup_shell_commands(staging_root: &str) -> String {
     if let Some(staging_parent) = remote_parent(staging_root) {
         let escaped_staging_parent =
             warp_util::path::ShellFamily::Posix.shell_escape(&staging_parent);
-        commands.push(format!("rmdir -- {escaped_staging_parent} 2>/dev/null || true"));
+        commands.push(format!(
+            "rmdir -- {escaped_staging_parent} 2>/dev/null || true"
+        ));
     }
     commands.join("; ")
 }
@@ -4343,9 +4464,8 @@ async fn promote_staging_files(
     promote_pairs: Vec<(String, String)>,
 ) -> Result<(), String> {
     let mut script_lines = Vec::new();
-    let cleanup_trap_body = escape_for_single_quoted_trap_body(&staging_cleanup_shell_commands(
-        &staging_root,
-    ));
+    let cleanup_trap_body =
+        escape_for_single_quoted_trap_body(&staging_cleanup_shell_commands(&staging_root));
     script_lines.push(format!("trap '{cleanup_trap_body}' EXIT"));
     script_lines.push("set -e".to_string());
     if conflict_policy == UploadConflictPolicy::OverwriteAll {
@@ -4369,9 +4489,7 @@ async fn promote_staging_files(
         let escaped_staging = warp_util::path::ShellFamily::Posix.shell_escape(&staging_path);
         let escaped_final = warp_util::path::ShellFamily::Posix.shell_escape(&final_path);
         script_lines.push(format!("mkdir -p -- {escaped_parent}"));
-        script_lines.push(format!(
-            "mv {mv_flag} -- {escaped_staging} {escaped_final}"
-        ));
+        script_lines.push(format!("mv {mv_flag} -- {escaped_staging} {escaped_final}"));
     }
     let script = script_lines.join("\n");
     execute_remote_shell_script(session, Some(client), remote_session_id, script).await
@@ -4515,10 +4633,10 @@ async fn delete_remote_path(
         return execute_remote_shell_script(session, client, remote_session_id, script).await;
     }
 
-    if let Some(client) = &client {
-        if client.delete_file(path.clone()).await.is_ok() {
-            return Ok(());
-        }
+    if let Some(client) = &client
+        && client.delete_file(path.clone()).await.is_ok()
+    {
+        return Ok(());
     }
 
     if session.is_none() && client.is_none() {
@@ -4537,7 +4655,10 @@ async fn rename_remote_path(
     new_name: String,
 ) -> Result<(), String> {
     let parent = remote_parent(&from_path).ok_or_else(|| {
-        crate::t!("server-file-browser-operation-failed", error = "missing parent path")
+        crate::t!(
+            "server-file-browser-operation-failed",
+            error = "missing parent path"
+        )
     })?;
     let new_path = join_remote_path(&parent, &new_name);
     let escaped_from = warp_util::path::ShellFamily::Posix.shell_escape(&from_path);
@@ -4563,29 +4684,32 @@ async fn execute_remote_shell_script(
             let stderr = String::from_utf8_lossy(&output.stderr);
             Err(stderr.trim().to_string())
         }
-    } else if let (Some(client), Some(session_id)) = (client, remote_session_id) {
-        let response = client
-            .run_command(session_id, script, None, HashMap::new())
-            .await
-            .map_err(|error| format!("{error:#}"))?;
-        match response.result {
-            Some(run_command_response::Result::Success(success))
-                if success.exit_code.unwrap_or(1) == 0 =>
-            {
-                Ok(())
-            }
-            Some(run_command_response::Result::Success(success)) => {
-                let stderr = String::from_utf8_lossy(&success.stderr);
-                Err(stderr.trim().to_string())
-            }
-            Some(run_command_response::Result::Error(err)) => Err(err.message),
-            None => Err(crate::t!(
-                "server-file-browser-operation-failed",
-                error = "empty response"
-            )),
-        }
     } else {
-        Err(crate::t!("server-file-browser-no-session"))
+        match (client, remote_session_id) {
+            (Some(client), Some(session_id)) => {
+                let response = client
+                    .run_command(session_id, script, None, HashMap::new())
+                    .await
+                    .map_err(|error| format!("{error:#}"))?;
+                match response.result {
+                    Some(run_command_response::Result::Success(success))
+                        if success.exit_code.unwrap_or(1) == 0 =>
+                    {
+                        Ok(())
+                    }
+                    Some(run_command_response::Result::Success(success)) => {
+                        let stderr = String::from_utf8_lossy(&success.stderr);
+                        Err(stderr.trim().to_string())
+                    }
+                    Some(run_command_response::Result::Error(err)) => Err(err.message),
+                    None => Err(crate::t!(
+                        "server-file-browser-operation-failed",
+                        error = "empty response"
+                    )),
+                }
+            }
+            _ => Err(crate::t!("server-file-browser-no-session")),
+        }
     }
 }
 
@@ -4688,7 +4812,12 @@ fn remote_basename(path: &str) -> Option<String> {
     Path::new(path)
         .file_name()
         .map(|name| name.to_string_lossy().to_string())
-        .or_else(|| path.trim_end_matches('/').rsplit('/').next().map(str::to_string))
+        .or_else(|| {
+            path.trim_end_matches('/')
+                .rsplit('/')
+                .next()
+                .map(str::to_string)
+        })
 }
 
 fn format_modified_epoch_millis(epoch_millis: u64) -> Option<String> {
@@ -4726,266 +4855,5 @@ fn bound_remote_session_id(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn entry(
-        path: &str,
-        name: &str,
-        kind: FileSystemEntryKind,
-        depth: usize,
-    ) -> ServerFileBrowserEntry {
-        ServerFileBrowserEntry {
-            name: name.to_string(),
-            path: path.to_string(),
-            kind,
-            size_bytes: None,
-            modified_epoch_millis: None,
-            depth,
-        }
-    }
-
-    #[test]
-    fn rebases_loaded_directory_entries_to_parent_depth() {
-        let entries = vec![
-            entry(
-                "/root/.openwarp/remote-server/warp-oss",
-                "warp-oss",
-                FileSystemEntryKind::File,
-                0,
-            ),
-            entry(
-                "/root/.openwarp/remote-server/logs",
-                "logs",
-                FileSystemEntryKind::Directory,
-                0,
-            ),
-        ];
-
-        let entries = entries_with_depth(entries, 1);
-
-        assert_eq!(
-            entries.iter().map(|entry| entry.depth).collect::<Vec<_>>(),
-            vec![1, 1]
-        );
-    }
-
-    #[test]
-    fn remap_path_after_rename_updates_directory_subtree() {
-        assert_eq!(
-            remap_path_after_rename(
-                "/root/test/old",
-                "/root/test/old",
-                "/root/test/new"
-            ),
-            "/root/test/new"
-        );
-        assert_eq!(
-            remap_path_after_rename(
-                "/root/test/old/bin/warp-oss",
-                "/root/test/old",
-                "/root/test/new"
-            ),
-            "/root/test/new/bin/warp-oss"
-        );
-        assert_eq!(
-            remap_path_after_rename("/root/other", "/root/test/old", "/root/test/new"),
-            "/root/other"
-        );
-    }
-
-    #[test]
-    fn rebuild_entries_hides_listing_when_current_directory_uses_wrong_depth() {
-        let mislabeled = entry(
-            "/root/Lemon5.3.1.dmg",
-            "Lemon5.3.1.dmg",
-            FileSystemEntryKind::File,
-            1,
-        );
-        let roots = [mislabeled]
-            .into_iter()
-            .filter(|entry| entry.depth == 0)
-            .collect::<Vec<_>>();
-        assert!(roots.is_empty());
-
-        let fixed = entries_with_depth(
-            vec![entry(
-                "/root/Lemon5.3.1.dmg",
-                "Lemon5.3.1.dmg",
-                FileSystemEntryKind::File,
-                0,
-            )],
-            0,
-        );
-        let rebuilt = rebuild_entries_from(fixed, &HashSet::new(), &HashMap::new());
-        assert_eq!(rebuilt.len(), 1);
-        assert_eq!(rebuilt[0].depth, 0);
-    }
-
-    #[test]
-    fn rebuild_entries_does_not_promote_loaded_children_to_roots() {
-        let root = entry(
-            "/root/.openwarp/remote-server",
-            "remote-server",
-            FileSystemEntryKind::Directory,
-            0,
-        );
-        let child = entry(
-            "/root/.openwarp/remote-server/warp-oss",
-            "warp-oss",
-            FileSystemEntryKind::File,
-            0,
-        );
-        let expanded_directories = HashSet::from([root.path.clone()]);
-        let loaded_directories =
-            HashMap::from([(root.path.clone(), entries_with_depth(vec![child], 1))]);
-
-        let rebuilt = rebuild_entries_from(
-            vec![root.clone()],
-            &expanded_directories,
-            &loaded_directories,
-        );
-        let rebuilt_again =
-            rebuild_entries_from(rebuilt, &expanded_directories, &loaded_directories);
-
-        assert_eq!(
-            rebuilt_again
-                .iter()
-                .map(|entry| (entry.path.as_str(), entry.depth))
-                .collect::<Vec<_>>(),
-            vec![
-                ("/root/.openwarp/remote-server", 0),
-                ("/root/.openwarp/remote-server/warp-oss", 1),
-            ]
-        );
-    }
-
-    #[test]
-    fn selected_index_navigation_stays_in_bounds() {
-        assert_eq!(previous_index(None, 0), None);
-        assert_eq!(next_index(None, 0), None);
-        assert_eq!(previous_index(None, 3), Some(0));
-        assert_eq!(previous_index(Some(0), 3), Some(0));
-        assert_eq!(previous_index(Some(2), 3), Some(1));
-        assert_eq!(next_index(None, 3), Some(1));
-        assert_eq!(next_index(Some(1), 3), Some(2));
-        assert_eq!(next_index(Some(2), 3), Some(2));
-    }
-
-    #[test]
-    fn selected_index_preserves_matching_path_after_rebuild() {
-        let entries = vec![
-            entry("/root/.openwarp", ".openwarp", FileSystemEntryKind::Directory, 0),
-            entry(
-                "/root/.openwarp/remote-server",
-                "remote-server",
-                FileSystemEntryKind::Directory,
-                1,
-            ),
-        ];
-
-        assert_eq!(
-            selected_index_after_rebuild(&entries, Some("/root/.openwarp/remote-server"), Some(0)),
-            Some(1)
-        );
-    }
-
-    #[test]
-    fn format_modified_epoch_millis_rejects_zero_and_formats_timestamp() {
-        assert_eq!(format_modified_epoch_millis(0), None);
-        let formatted = format_modified_epoch_millis(1_700_000_000_000).expect("valid timestamp");
-        assert!(formatted.contains('-') && formatted.contains(':'));
-    }
-
-    #[test]
-    fn bound_remote_session_id_uses_bound_session_instead_of_host_fallback() {
-        let first_session = SessionId::from(1);
-        let second_session = SessionId::from(2);
-
-        assert_eq!(
-            bound_remote_session_id(Some(second_session), |session_id| {
-                session_id == first_session || session_id == second_session
-            }),
-            Some(second_session)
-        );
-    }
-
-    #[test]
-    fn next_available_entry_name_appends_suffix_to_avoid_sibling_conflicts() {
-        let entries = vec![
-            entry("/root/untitled", "untitled", FileSystemEntryKind::File, 0),
-            entry("/root/untitled 2", "untitled 2", FileSystemEntryKind::File, 0),
-            entry(
-                "/root/untitled folder",
-                "untitled folder",
-                FileSystemEntryKind::Directory,
-                0,
-            ),
-        ];
-
-        assert_eq!(next_available_entry_name("untitled", &entries), "untitled 3");
-        assert_eq!(
-            next_available_entry_name("untitled folder", &entries),
-            "untitled folder 2"
-        );
-    }
-
-    #[test]
-    fn apply_rename_updates_loaded_directory_file_entries() {
-        let mut loaded_directories = HashMap::from([(
-            "/root/project".to_string(),
-            vec![entry(
-                "/root/project/untitled",
-                "untitled",
-                FileSystemEntryKind::File,
-                1,
-            )],
-        )]);
-
-        remap_loaded_directories_after_rename(
-            &mut loaded_directories,
-            "/root/project/untitled",
-            "/root/project/renamed.txt",
-            "renamed.txt",
-            false,
-        );
-
-        let child = &loaded_directories["/root/project"][0];
-        assert_eq!(child.path, "/root/project/renamed.txt");
-        assert_eq!(child.name, "renamed.txt");
-    }
-
-    #[test]
-    fn clear_context_menu_state_removes_items_and_selection() {
-        let mut position = Some(vec2f(10.0, 20.0));
-        let mut menu_items = vec![
-            MenuItemFields::new("Refresh")
-                .with_on_select_action(ServerFileBrowserAction::Refresh)
-                .into_item(),
-        ];
-
-        clear_context_menu_state(&mut position, &mut menu_items);
-
-        assert_eq!(position, None);
-        assert!(menu_items.is_empty());
-    }
-
-    #[test]
-    fn selected_index_falls_back_when_collapsed_child_disappears() {
-        let entries = vec![entry(
-            "/root/.openwarp",
-            ".openwarp",
-            FileSystemEntryKind::Directory,
-            0,
-        )];
-
-        assert_eq!(
-            selected_index_after_rebuild(
-                &entries,
-                Some("/root/.openwarp/remote-server"),
-                Some(4),
-            ),
-            Some(0)
-        );
-    }
-}
+#[path = "server_file_browser_tests.rs"]
+mod tests;

@@ -1,7 +1,13 @@
+# SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+# SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+# SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+# SPDX-License-Identifier: AGPL-3.0-only
+# Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 [package]
 name = "ai"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 publish.workspace = true
 license.workspace = true
 
@@ -12,7 +18,9 @@ test-util = []
 crash_reporting = []
 
 [dependencies]
+ai_types.workspace = true
 async-channel.workspace = true
+async-lock.workspace = true
 async-trait.workspace = true
 bincode.workspace = true
 bytes.workspace = true
@@ -37,8 +45,9 @@ log.workspace = true
 shellexpand.workspace = true
 strum.workspace = true
 strum_macros.workspace = true
-warpui.workspace = true
-warpui_extras = { workspace = true, features = ["default"] }
+zap_ng_features.workspace = true
+zap_ng_ui_core.workspace = true
+zap_ng_ui_extras = { workspace = true, features = ["default"] }
 warp_multi_agent_api.workspace = true
 dirs.workspace = true
 lazy_static.workspace = true
@@ -51,9 +60,10 @@ tokio = { workspace = true, features = ["rt"] }
 futures.workspace = true
 generic-array = "0.14.7"
 derivative.workspace = true
-warp_core.workspace = true
-warp_terminal.workspace = true
-warp_util.workspace = true
+zap_ng_core.workspace = true
+zap_ng_errors.workspace = true
+zap_ng_terminal.workspace = true
+zap_ng_util.workspace = true
 chrono.workspace = true
 persistence.workspace = true
 priority-queue = "2.3.1"
@@ -66,7 +76,9 @@ nix.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 async-fs.workspace = true
+async-process.workspace = true
 arborium.workspace = true
+command.workspace = true
 languages.workspace = true
 syntax_tree.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
@@ -75,9 +87,10 @@ notify-debouncer-full.workspace = true
 
 [dev-dependencies]
 filetime = "0.2.25"
+serial_test = "0.8.0"
 tempfile.workspace = true
 virtual-fs.workspace = true
-warp_core = { workspace = true, features = ["test-util"] }
+zap_ng_core = { workspace = true, features = ["test-util"] }
 
 [build-dependencies]
 anyhow.workspace = true

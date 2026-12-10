@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 #[cfg(feature = "onnx_candle")]
 mod candle;
 #[cfg(feature = "onnx_ort")]
@@ -9,22 +14,27 @@ use anyhow::Result;
 use async_trait::async_trait;
 use rust_embed::RustEmbed;
 use warp_completer::ParsedTokensSnapshot;
+use warp_errors::report_error;
 
-use crate::{
-    ClassificationResult, Context, InputClassifier, InputType,
-    parser::parse_query_into_tokens,
-    util::{
-        is_likely_shell_command, is_one_off_natural_language_word, is_one_off_shell_command_keyword,
-    },
+use crate::parser::parse_query_into_tokens;
+use crate::util::{
+    is_likely_shell_command, is_one_off_natural_language_word, is_one_off_shell_command_keyword,
 };
+use crate::{ClassificationResult, Context, InputClassifier, InputType};
 
 #[derive(Clone, Copy, RustEmbed)]
 #[folder = "models/onnx"]
+#[include = "bert_tiny_tokenizer.json"]
+#[cfg_attr(feature = "nld_classifier_v1", include = "bert_tiny_v1.onnx")]
+#[cfg_attr(feature = "nld_classifier_v2", include = "bert_tiny_v2.onnx")]
+#[cfg_attr(feature = "nld_classifier_v3", include = "bert_tiny_v3.onnx")]
 struct Models;
 
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Debug)]
 pub enum Model {
-    BertTiny,
+    BertTinyV1,
+    BertTinyV2,
+    BertTinyV3,
 }
 
 impl Model {
@@ -38,13 +48,15 @@ impl Model {
 
     fn model_path(&self) -> &'static str {
         match self {
-            Model::BertTiny => "bert_tiny.onnx",
+            Model::BertTinyV1 => "bert_tiny_v1.onnx",
+            Model::BertTinyV2 => "bert_tiny_v2.onnx",
+            Model::BertTinyV3 => "bert_tiny_v3.onnx",
         }
     }
 
     fn tokenizer_path(&self) -> &'static str {
         match self {
-            Model::BertTiny => "bert_tiny_tokenizer.json",
+            Model::BertTinyV1 | Model::BertTinyV2 | Model::BertTinyV3 => "bert_tiny_tokenizer.json",
         }
     }
 }
@@ -151,14 +163,14 @@ impl InputClassifier for OnnxClassifier {
                     Ok(result)
                 }
                 Err(e) => {
-                    log::error!("Failed to run inference (took {duration_ms:.2} ms): {e:#}");
+                    report_error!(&e, extra: { "duration_ms" => duration_ms });
                     Err(e)
                 }
             }
         }) {
             Ok(result) => result,
             Err(_) => {
-                log::error!(
+                report_error!(
                     "Caught panic while running inference; falling back to heuristic classifier."
                 );
                 self.has_panicked.on_panic();

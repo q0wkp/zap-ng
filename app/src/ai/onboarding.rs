@@ -1,8 +1,15 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Onboarding-specific AI types and conversions.
 
-use ai::LLMId;
+use ai::llm_id::LLMId;
 use onboarding::slides::OnboardingModelInfo;
 use warp_core::ui::icons::Icon;
+use warpui::AppContext;
 
 use super::llms::{LLMInfo, LLMPreferences};
 
@@ -17,8 +24,11 @@ impl From<&LLMInfo> for OnboardingModelInfo {
     }
 }
 
-pub fn build_onboarding_models(prefs: &LLMPreferences) -> (Vec<OnboardingModelInfo>, LLMId) {
-    let default_id = prefs.get_default_base_model().id.clone();
+pub fn build_onboarding_models(
+    prefs: &LLMPreferences,
+    app: &AppContext,
+) -> (Vec<OnboardingModelInfo>, LLMId) {
+    let default_id = prefs.get_default_base_model(app).id.clone();
     let models: Vec<OnboardingModelInfo> = prefs
         .get_base_llm_choices_for_agent_mode()
         .map(|llm| {

@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: followed the removal of the command execution options with Windows support; renamed the Warp and Zap names to ZapNG.
+
 #[cfg(unix)]
 mod unix {
     use std::collections::HashMap;
@@ -12,7 +17,7 @@ mod unix {
     use instant::Instant;
     use nix::sys::signal::kill;
     use nix::sys::stat::Mode;
-    use nix::unistd::{mkfifo, Pid};
+    use nix::unistd::{Pid, mkfifo};
 
     use super::super::*;
 
@@ -94,12 +99,12 @@ mod unix {
     async fn wait_for_descendant_pid(path: &Path) -> Pid {
         let deadline = Instant::now() + TIMEOUT;
         loop {
-            // Zap 仍使用 edition 2021，因此这里把上游的 let 链改写为嵌套 `if let`，
+            // ZapNG 仍使用 edition 2021，因此这里把上游的 let 链改写为嵌套 `if let`，
             // 以保持与上游完全相同的语义（读到 PID 就返回，否则继续轮询直到超时）。
-            if let Ok(contents) = fs::read_to_string(path) {
-                if let Ok(pid) = contents.parse() {
-                    return Pid::from_raw(pid);
-                }
+            if let Ok(contents) = fs::read_to_string(path)
+                && let Ok(pid) = contents.parse()
+            {
+                return Pid::from_raw(pid);
             }
             assert!(
                 Instant::now() < deadline,

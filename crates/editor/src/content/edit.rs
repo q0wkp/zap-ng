@@ -1,60 +1,78 @@
-use std::{
-    cell::Cell,
-    collections::HashMap,
-    mem,
-    ops::Range,
-    path::{Path, PathBuf},
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::cell::Cell;
+use std::collections::HashMap;
+use std::mem;
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use anyhow::{Result, anyhow};
 use itertools::Itertools;
-use markdown_parser::{Hyperlink, TableAlignment};
+use markdown_parser::{FormattedTable, Hyperlink, TableAlignment};
 use num_traits::SaturatingSub;
 use rangemap::RangeSet;
 use rayon::iter::{IndexedParallelIterator, IntoParallelIterator, ParallelIterator};
+use string_offset::{ByteOffset, CharOffset};
 use urlocator::{UrlLocation, UrlLocator};
 use vec1::Vec1;
-use warp_core::{features::FeatureFlag, ui::theme::Fill as ThemeFill};
-use warpui::{
-    AppContext,
-    assets::asset_cache::AssetSource,
-    fonts::Weight,
-    text::point::Point,
-    text_layout::{StyleAndFont, TextAlignment},
-    units::{IntoPixels, Pixels},
-};
+use warp_core::ui::theme::Fill as ThemeFill;
+use warp_errors::report_error;
+use warp_features::FeatureFlag;
+use warpui_core::assets::asset_cache::{AssetCache, AssetSource, AssetState};
+use warpui_core::fonts::Weight;
+use warpui_core::image_cache::ImageType;
+use warpui_core::text::char_slice;
+use warpui_core::text::point::Point;
+use warpui_core::text_layout::{StyleAndFont, TextAlignment};
+use warpui_core::units::{IntoPixels, Pixels};
+use warpui_core::{AppContext, SingletonEntity};
 
-use crate::{
-    parallel_util::Last,
-    render::{
-        TABLE_BASELINE_RATIO, TABLE_LINE_HEIGHT_RATIO,
-        layout::{InlineTextLayoutInput, TextLayout, add_link_to_style_and_font},
-        model::{
-            BlockItem, BlockLocation, BlockSpacing, CellLayout, Cursor, Decoration, FrameOffset,
-            HiddenBlockConfig, HorizontalRuleConfig, ImageBlockConfig, LaidOutEmbeddedItem,
-            LaidOutTable, LineCount, OffsetMap, Paragraph, ParagraphBlock, ParagraphStyles,
-            RenderLayoutOptions, SelectableTextRun, TableBlockConfig, TableStyle,
-            gutter_expansion_button_types,
-        },
-    },
+use super::buffer::{StyledBufferBlock, StyledBufferRun, StyledTextBlock};
+use super::mermaid_diagram::{mermaid_asset_source, mermaid_diagram_layout};
+use super::text::{BufferBlockItem, BufferBlockStyle, CodeBlockType, TableBlockCache};
+use crate::parallel_util::Last;
+use crate::render::layout::{InlineTextLayoutInput, TextLayout, add_link_to_style_and_font};
+use crate::render::model::{
+    BlockItem, BlockLocation, BlockSpacing, CellLayout, Cursor, Decoration, FrameOffset,
+    HiddenBlockConfig, HorizontalRuleConfig, ImageBlockConfig, LaidOutEmbeddedItem, LaidOutTable,
+    LineCount, OffsetMap, Paragraph, ParagraphBlock, ParagraphStyles, RenderLayoutOptions,
+    SelectableTextRun, TableBlockConfig, TableStyle, gutter_expansion_button_types,
 };
-use string_offset::{ByteOffset, CharOffset};
-use warpui::text::char_slice;
-
-use super::{
-    buffer::{StyledBufferBlock, StyledBufferRun, StyledTextBlock},
-    mermaid_diagram::mermaid_diagram_layout,
-    text::{BufferBlockItem, BufferBlockStyle, CodeBlockType, FormattedTable, TableBlockCache},
-};
+use crate::render::{TABLE_BASELINE_RATIO, TABLE_LINE_HEIGHT_RATIO};
 
 #[cfg(test)]
 #[path = "edit_tests.rs"]
 mod tests;
 
+#[cfg(any(test, feature = "test-util"))]
+#[allow(dead_code)]
+pub(crate) fn layout_mermaid_block_for_test(
+    text_block: StyledTextBlock,
+    layout: &TextLayout,
+    layout_options: RenderLayoutOptions,
+    app: &AppContext,
+) -> Result<(BlockItem, bool)> {
+    let block = StyledBufferBlock::Text(text_block);
+    let task = LayoutTask::from_styled_block(
+        &block,
+        layout,
+        &layout_options,
+        CharOffset::from(1),
+        app,
+        None,
+    );
+    task.run(layout, BlockLocation::Middle, false)
+}
+
 /// Resolve an image source path to an AssetSource.
 ///
 /// Supports the following markdown image formats per the CommonMark spec:
 /// https://spec.commonmark.org/0.31.2/#images
+/// - Inline data: base64 `data:` URIs (e.g. notebook image outputs)
 /// - URLs: `http://` or `https://` prefixed paths
 /// - Absolute paths: paths starting with `/`
 /// - Relative paths: all other paths, resolved relative to the document location
@@ -65,7 +83,9 @@ pub fn resolve_asset_source_relative_to_directory(
     source: &str,
     base_directory: Option<&Path>,
 ) -> AssetSource {
-    if source.starts_with("http://") || source.starts_with("https://") {
+    if let Some(data_uri_source) = asset_cache::data_uri_source(source) {
+        data_uri_source
+    } else if source.starts_with("http://") || source.starts_with("https://") {
         asset_cache::url_source(source)
     } else if source.starts_with("/") {
         AssetSource::LocalFile {
@@ -104,7 +124,9 @@ pub fn resolve_asset_source_relative_to_directory(
     source: &str,
     _base_directory: Option<&Path>,
 ) -> AssetSource {
-    if source.starts_with("http://") || source.starts_with("https://") {
+    if let Some(data_uri_source) = asset_cache::data_uri_source(source) {
+        data_uri_source
+    } else if source.starts_with("http://") || source.starts_with("https://") {
         asset_cache::url_source(source)
     } else {
         AssetSource::LocalFile {
@@ -165,7 +187,7 @@ impl PreciseDelta {
 /// Delta after an edit operation recording the old range of rows that got replaced
 /// and the content of new rows changed after the edit. This is necessary for the rendering
 /// model to know what block objects need a re-layout.
-#[derive(Clone, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct EditDelta {
     /// The exact replacement charoffset range where content was changed.
     pub precise_deltas: Vec<PreciseDelta>,
@@ -174,7 +196,13 @@ pub struct EditDelta {
     /// the first character after it.
     pub old_offset: Range<CharOffset>,
     /// Content of the lines that have been changed.
-    pub new_lines: Vec<StyledBufferBlock>,
+    ///
+    /// Wrapped in `Arc` so that `EditDelta::clone` is O(1). The render pipeline
+    /// often clones a delta (e.g. when storing it in `DelayRendering::edits`)
+    /// before consuming it in `layout_delta`. Without `Arc`, cloning an entire
+    /// file's worth of styled blocks can add several gigabytes of transient
+    /// allocation for large files.
+    pub new_lines: Arc<Vec<StyledBufferBlock>>,
 }
 
 /// Render Delta that has its content laid out into TextFrames.
@@ -397,10 +425,12 @@ impl LayOutArgs {
                 .checked_sub(self.frame_offset_from_block_start)
             else {
                 // Autodetected URLs cannot cross frame boundaries.
-                log::error!(
-                    "URL starts at {} but frame starts at {}",
-                    index_range.start,
-                    self.frame_offset_from_block_start
+                report_error!(
+                    "URL start offset precedes frame start offset",
+                    extra: {
+                        "url_start" => %index_range.start,
+                        "frame_start" => %self.frame_offset_from_block_start
+                    }
                 );
                 continue;
             };
@@ -538,11 +568,17 @@ fn chunk_layout_tasks<T>(tasks: Vec<(LayoutTask, T, usize)>) -> Vec<Vec<(LayoutT
 impl EditDelta {
     /// Lay out the given EditDelta into TextFrames.
     /// If hidden_lines is provided, lines within hidden ranges will be laid out as BlockItem::Hidden.
+    ///
+    /// Takes `&self` rather than consuming `self` so that laying out a delta never depends on
+    /// `new_lines` having a single owner. `EditDelta` can be cloned by multiple editors sharing
+    /// the same underlying buffer (each clone only bumps the `Arc` refcount), so unconditionally
+    /// borrowing here guarantees the whole `new_lines` vector is never duplicated at layout time,
+    /// regardless of how many clones of the delta are alive.
     pub fn layout_delta(
-        self,
+        &self,
         layout: &TextLayout,
         document_path: Option<&Path>,
-        layout_options: RenderLayoutOptions,
+        layout_options: &RenderLayoutOptions,
         hidden_ranges: Option<RangeSet<CharOffset>>,
         app: &AppContext,
     ) -> LaidOutRenderDelta {
@@ -552,19 +588,23 @@ impl EditDelta {
         let mut current_offset = (self.old_offset.start).max(CharOffset::from(1));
 
         // First, build a Vec of layout tasks with information about whether they're hidden, and
-        // how much buffer content they carry (used below to bound parallel fan-out).
+        // how much buffer content they carry (used below to bound parallel fan-out). Each task
+        // borrows its source block from `self.new_lines` rather than taking ownership, so this
+        // never clones the (potentially file-sized) block list.
         let layout_tasks: Vec<_> = self
             .new_lines
-            .into_iter()
+            .iter()
             .filter_map(|block| {
                 let content_length = block.content_length();
                 if content_length == CharOffset::zero() {
                     None
                 } else {
+                    let block_start = current_offset;
                     let task = LayoutTask::from_styled_block(
                         block,
                         layout,
                         layout_options,
+                        block_start,
                         app,
                         document_path,
                     );
@@ -602,10 +642,9 @@ impl EditDelta {
                     match task.run(layout, location, is_hidden) {
                         Ok(result) => Some(result),
                         Err(e) => {
-                            log::error!(
-                                "Failed to lay out BlockItem at offset {:?}: {:?}",
-                                self.old_offset,
-                                e
+                            report_error!(
+                                e.context("Failed to lay out BlockItem"),
+                                extra: { "offset" => ?self.old_offset }
                             );
                             None
                         }
@@ -628,7 +667,7 @@ impl EditDelta {
                 if let (BlockItem::Hidden(running_config), BlockItem::Hidden(config)) =
                     (last, &item)
                 {
-                    *running_config += *config;
+                    *running_config += config.clone();
                     return acc;
                 }
             }
@@ -706,7 +745,7 @@ pub fn layout_temporary_blocks(
                 match task.run(layout, location, false) {
                     Ok(result) => Some((line_count, result.0)),
                     Err(e) => {
-                        log::error!("Failed to lay out temporary blocks: {e:?}");
+                        report_error!(e.context("Failed to lay out temporary blocks"));
                         None
                     }
                 }
@@ -721,16 +760,28 @@ pub fn layout_temporary_blocks(
 }
 
 /// A unit of work for parallel layout of an edit.
-enum LayoutTask {
+///
+/// Borrows its source text blocks (`'a`) from the `EditDelta::new_lines` they were built from,
+/// rather than owning them, so building the set of layout tasks for a delta never requires
+/// cloning the (potentially file-sized) block list.
+enum LayoutTask<'a> {
     /// An embedded item, which is laid out on the main thread so that it can access
     /// [`AppContext`].
     Embed(Box<dyn LaidOutEmbeddedItem>),
     /// A text block, which will be laid out in parallel.
-    Text(StyledTextBlock),
+    Text(&'a StyledTextBlock),
     MermaidDiagram {
-        text_block: StyledTextBlock,
+        text_block: &'a StyledTextBlock,
         asset_source: AssetSource,
         config: ImageBlockConfig,
+    },
+    /// A Mermaid-labeled code block whose contents are not currently renderable as a diagram
+    /// (either the render hasn't completed yet or it failed to parse). This lays out identically
+    /// to [`Self::Text`] but carries the Mermaid asset source so that the view layer can watch
+    /// for the asset to finish loading and re-run layout if it becomes parseable.
+    MermaidCodeFallback {
+        text_block: &'a StyledTextBlock,
+        pending_mermaid_asset: Option<AssetSource>,
     },
     /// A horizontal rule, which requires no layout.
     HorizontalRule(HorizontalRuleConfig),
@@ -749,12 +800,13 @@ enum LayoutTask {
     },
 }
 
-impl LayoutTask {
+impl<'a> LayoutTask<'a> {
     /// Convert a block of styled content to the possibly-parallelizable layout work it requires.
     fn from_styled_block(
-        content: StyledBufferBlock,
+        content: &'a StyledBufferBlock,
         layout: &TextLayout,
-        layout_options: RenderLayoutOptions,
+        layout_options: &RenderLayoutOptions,
+        block_start: CharOffset,
         app: &AppContext,
         document_path: Option<&Path>,
     ) -> Self {
@@ -806,29 +858,95 @@ impl LayoutTask {
                 }
             },
             StyledBufferBlock::Text(text_block) => {
-                if layout_options.render_mermaid_diagrams
-                    && matches!(
-                        text_block.style,
-                        BufferBlockStyle::CodeBlock {
-                            code_block_type: CodeBlockType::Mermaid,
-                        }
-                    )
-                {
+                let is_mermaid = matches!(
+                    text_block.style,
+                    BufferBlockStyle::CodeBlock {
+                        code_block_type: CodeBlockType::Mermaid,
+                    }
+                );
+                let is_user_rendered = layout_options.mermaid_render_offsets.contains(&block_start);
+                let should_render =
+                    is_mermaid && (layout_options.render_mermaid_diagrams || is_user_rendered);
+
+                if should_render {
                     let source = text_block
                         .block
                         .iter()
                         .map(|run| run.run.as_str())
                         .collect::<String>();
-                    let spacing = layout
-                        .rich_text_styles()
-                        .block_spacings
-                        .from_block_style(&text_block.style);
-                    let (asset_source, config) =
-                        mermaid_diagram_layout(&source, layout, spacing, app);
-                    Self::MermaidDiagram {
-                        text_block,
-                        asset_source,
-                        config,
+                    // Empty Mermaid blocks can never be rendered as a diagram, so avoid
+                    // kicking off any render work and fall through to a plain code block.
+                    if source.trim().is_empty() {
+                        return Self::MermaidCodeFallback {
+                            text_block,
+                            pending_mermaid_asset: None,
+                        };
+                    }
+
+                    let asset_source = mermaid_asset_source(&source);
+                    let asset_cache = AssetCache::as_ref(app);
+                    match asset_cache.load_asset::<ImageType>(asset_source.clone()) {
+                        AssetState::Loaded { .. } => {
+                            let spacing = layout
+                                .rich_text_styles()
+                                .block_spacings
+                                .from_block_style(&text_block.style);
+                            let (asset_source, config) =
+                                mermaid_diagram_layout(&source, layout, spacing, app);
+                            Self::MermaidDiagram {
+                                text_block,
+                                asset_source,
+                                config,
+                            }
+                        }
+                        AssetState::Loading { .. } => {
+                            if is_user_rendered {
+                                // User explicitly chose Rendered — show diagram frame immediately
+                                // (render element will display loading placeholder).
+                                let spacing = layout
+                                    .rich_text_styles()
+                                    .block_spacings
+                                    .from_block_style(&text_block.style);
+                                let (asset_source, config) =
+                                    mermaid_diagram_layout(&source, layout, spacing, app);
+                                Self::MermaidDiagram {
+                                    text_block,
+                                    asset_source,
+                                    config,
+                                }
+                            } else {
+                                // Auto-render mode: stay in code-block view while loading.
+                                Self::MermaidCodeFallback {
+                                    text_block,
+                                    pending_mermaid_asset: Some(asset_source),
+                                }
+                            }
+                        }
+                        AssetState::FailedToLoad(_) | AssetState::Evicted => {
+                            if is_user_rendered {
+                                // User explicitly chose Rendered — show diagram frame with error.
+                                let spacing = layout
+                                    .rich_text_styles()
+                                    .block_spacings
+                                    .from_block_style(&text_block.style);
+                                let (asset_source, config) =
+                                    mermaid_diagram_layout(&source, layout, spacing, app);
+                                Self::MermaidDiagram {
+                                    text_block,
+                                    asset_source,
+                                    config,
+                                }
+                            } else {
+                                // Rendering failed. Keep in code-block view so the user can
+                                // see and edit the raw text. No need to keep watching: the
+                                // asset state will not change until the source (and thus the
+                                // asset key) does.
+                                Self::MermaidCodeFallback {
+                                    text_block,
+                                    pending_mermaid_asset: None,
+                                }
+                            }
+                        }
                     }
                 } else {
                     Self::Text(text_block)
@@ -878,6 +996,26 @@ impl LayoutTask {
                 ))
             }
             Self::Text(text_block) => layout_text_block(text_block, layout, location, is_hidden),
+            Self::MermaidCodeFallback {
+                text_block,
+                pending_mermaid_asset,
+            } => {
+                let (block_item, has_trailing_newline) =
+                    layout_text_block(text_block, layout, location, is_hidden)?;
+                let block_item = match block_item {
+                    BlockItem::RunnableCodeBlock {
+                        paragraph_block,
+                        code_block_type,
+                        ..
+                    } => BlockItem::RunnableCodeBlock {
+                        paragraph_block,
+                        code_block_type,
+                        pending_mermaid_asset,
+                    },
+                    other => other,
+                };
+                Ok((block_item, has_trailing_newline))
+            }
             Self::MermaidDiagram {
                 text_block,
                 asset_source,
@@ -935,7 +1073,7 @@ fn calculate_hidden_block_line_count(
 /// were no paragraphs. So a `Result` is returned for now so that we can bubble
 /// up the error and add appropriate logging. See CLD-2093.
 fn layout_text_block(
-    text_block: StyledTextBlock,
+    text_block: &StyledTextBlock,
     layout: &TextLayout,
     location: BlockLocation,
     is_hidden: bool,
@@ -943,7 +1081,7 @@ fn layout_text_block(
     if is_hidden {
         // If all text is hidden, return a BlockItem::Hidden without doing any layout
         let content_length = text_block.content_length;
-        let line_count = calculate_hidden_block_line_count(&text_block, location);
+        let line_count = calculate_hidden_block_line_count(text_block, location);
         return Ok((
             BlockItem::Hidden(HiddenBlockConfig::new(
                 line_count.into(),
@@ -968,7 +1106,7 @@ fn layout_text_block(
     // Accumulator for the current line (paragraph) of text.
     let mut active_line = LayOutArgs::new();
     // Accumulator for fully laid-out paragraphs.
-    let mut paragraphs = Vec::with_capacity(estimate_paragraph_count(&text_block));
+    let mut paragraphs = Vec::with_capacity(estimate_paragraph_count(text_block));
 
     let rich_text_styles = layout.rich_text_styles();
     let spacing = rich_text_styles
@@ -1030,21 +1168,27 @@ fn layout_text_block(
         true
     };
 
-    let block_item = match text_block.style.clone() {
-        BufferBlockStyle::CodeBlock { code_block_type } => Vec1::try_from_vec(paragraphs)
-            .ok()
-            .map(|p| {
-                let paragraph_block = ParagraphBlock::new(p);
-                BlockItem::RunnableCodeBlock {
-                    paragraph_block,
-                    code_block_type,
-                }
-            })
-            .ok_or_else(|| anyhow!("Code block should have at least one paragraph")),
+    let block_item = match &text_block.style {
+        BufferBlockStyle::CodeBlock { code_block_type } => {
+            let code_block_type = code_block_type.clone();
+            Vec1::try_from_vec(paragraphs)
+                .ok()
+                .map(|p| {
+                    let paragraph_block = ParagraphBlock::new(p);
+                    BlockItem::RunnableCodeBlock {
+                        paragraph_block,
+                        code_block_type,
+                        pending_mermaid_asset: None,
+                    }
+                })
+                .ok_or_else(|| anyhow!("Code block should have at least one paragraph"))
+        }
         BufferBlockStyle::TaskList {
             indent_level,
             complete,
         } => {
+            let indent_level = *indent_level;
+            let complete = *complete;
             debug_assert_eq!(
                 paragraphs.len(),
                 1,
@@ -1061,6 +1205,7 @@ fn layout_text_block(
                 .ok_or_else(|| anyhow!("Task list item should have one paragraph"))
         }
         BufferBlockStyle::UnorderedList { indent_level } => {
+            let indent_level = *indent_level;
             debug_assert_eq!(
                 paragraphs.len(),
                 1,
@@ -1078,6 +1223,8 @@ fn layout_text_block(
             indent_level,
             number,
         } => {
+            let indent_level = *indent_level;
+            let number = *number;
             debug_assert_eq!(
                 paragraphs.len(),
                 1,
@@ -1093,6 +1240,7 @@ fn layout_text_block(
                 .ok_or_else(|| anyhow!("Ordered list item should have one paragraph"))
         }
         BufferBlockStyle::Header { header_size } => {
+            let header_size = *header_size;
             debug_assert_eq!(
                 paragraphs.len(),
                 1,
@@ -1128,14 +1276,14 @@ fn layout_text_block(
 }
 
 fn layout_mermaid_diagram_block(
-    text_block: StyledTextBlock,
+    text_block: &StyledTextBlock,
     asset_source: AssetSource,
     config: ImageBlockConfig,
     location: BlockLocation,
     is_hidden: bool,
 ) -> Result<(BlockItem, bool)> {
     if is_hidden {
-        let line_count = calculate_hidden_block_line_count(&text_block, location);
+        let line_count = calculate_hidden_block_line_count(text_block, location);
         return Ok((
             BlockItem::Hidden(HiddenBlockConfig::new(
                 line_count.into(),
@@ -1162,7 +1310,7 @@ fn layout_mermaid_diagram_block(
 }
 
 fn layout_table_block(
-    text_block: StyledTextBlock,
+    text_block: &StyledTextBlock,
     layout: &TextLayout,
     spacing: BlockSpacing,
 ) -> Result<BlockItem> {

@@ -1,11 +1,16 @@
-use warpui::{
-    async_assert, async_assert_eq, integration::AssertionCallback, App, ViewHandle, WindowId,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use settings::Setting as _;
+use warp_editor::content::buffer::ToBufferPoint;
+use warpui::integration::AssertionCallback;
+use warpui::{App, SingletonEntity, ViewHandle, WindowId, async_assert, async_assert_eq};
 
 use crate::code::editor::goto_line::view::GoToLineView;
 use crate::code::editor::view::CodeEditorView;
-
-use warp_editor::content::buffer::ToBufferPoint;
+use crate::settings::{AppEditorSettings, CodeEditorLineNumberMode};
 
 fn file_code_editor_view(app: &App, window_id: WindowId) -> ViewHandle<CodeEditorView> {
     let views = app
@@ -40,6 +45,43 @@ pub fn goto_line_confirm(app: &mut App, window_id: WindowId, input: &str) {
     editor.update(app, |view, ctx| {
         view.goto_line_confirm_for_test(&input_owned, ctx);
     });
+}
+pub fn set_code_editor_line_number_mode(app: &mut App, mode: CodeEditorLineNumberMode) {
+    app.update(|ctx| {
+        AppEditorSettings::handle(ctx).update(ctx, |settings, ctx| {
+            settings
+                .code_editor_line_number_mode
+                .set_value(mode, ctx)
+                .expect("failed to serialize CodeEditorLineNumberModeSetting");
+            ctx.notify();
+        });
+    });
+}
+
+/// Asserts code editor line numbers with `(logical_line_number, expected_displayed_line_number)` pairs.
+pub fn assert_code_editor_line_numbers(expected: Vec<(usize, usize)>) -> AssertionCallback {
+    Box::new(move |app, window_id| {
+        let editor = file_code_editor_view(app, window_id);
+        let actual = editor.read(app, |editor, ctx| {
+            expected
+                .iter()
+                .map(|(line, _)| {
+                    (
+                        *line,
+                        editor
+                            .displayed_line_number_for_test(*line, ctx)
+                            .expect("line numbers should be enabled for file code editor"),
+                    )
+                })
+                .collect::<Vec<_>>()
+        });
+
+        async_assert_eq!(
+            actual,
+            expected,
+            "Expected code editor line numbers to match"
+        )
+    })
 }
 
 pub fn assert_goto_line_dialog_is_open(expected: bool) -> AssertionCallback {

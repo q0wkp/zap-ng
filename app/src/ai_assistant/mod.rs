@@ -1,10 +1,19 @@
-//! AI Assistant has since been renamed to "Zap AI" in the product.
-use std::{collections::HashSet, sync::Arc};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::{server::telemetry::OpenedWarpAISource, terminal::model::terminal_model::BlockIndex};
+//! AI Assistant has since been renamed to "Warp AI" in the product.
+use std::collections::HashSet;
+use std::sync::Arc;
+
 use lazy_static::lazy_static;
 use pathfinder_color::ColorU;
 use warp_core::command::ExitCode;
+use warp_terminal::model::BlockIndex;
+
+use crate::server::telemetry::OpenedWarpAISource;
 
 pub mod execution_context;
 pub mod panel;
@@ -20,8 +29,11 @@ mod test_util;
 /// This is also roughly the limit at which the editor starts degrading.
 pub const PROMPT_CHARACTER_LIMIT: usize = 1000;
 
-pub const AI_ASSISTANT_FEATURE_NAME: &str = "Zap AI";
-pub const ASK_AI_ASSISTANT_TEXT: &str = "Ask Zap AI";
+pub const AI_ASSISTANT_FEATURE_NAME: &str = "ZapNG AI";
+/// The label of the entries that ask the AI assistant, in the interface's language.
+pub fn ask_ai_assistant_text() -> String {
+    crate::t!("ai-assistant-ask")
+}
 
 pub const AI_ASSISTANT_SVG_PATH: &str = "bundled/svg/ai-assistant.svg";
 

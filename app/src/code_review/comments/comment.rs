@@ -1,16 +1,23 @@
-use crate::{
-    ai::agent::{CurrentHead, DiffBase},
-    code::editor::{line::EditorLineLocation, EditorReviewComment},
-};
-use chrono::{DateTime, Local};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::fmt::{Display, Formatter};
-use std::path::PathBuf;
+
+use chrono::{DateTime, Local};
 use warp_editor::render::model::LineCount;
 use warp_multi_agent_api::{self as api};
+use warp_util::local_or_remote_path::LocalOrRemotePath;
+
+use crate::ai::agent::{CurrentHead, DiffBase};
+use crate::code::editor::EditorReviewComment;
+use crate::code::editor::line::EditorLineLocation;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum CommentOrigin {
-    /// Comments originally created in the Zap UI.
+    /// Comments originally created in the Warp UI.
     #[default]
     Native,
     /// Comments imported from a GitHub pull request.
@@ -136,7 +143,9 @@ impl From<AttachedReviewComment> for api::ReviewComment {
                 });
 
                 api::review_comment::CommentTarget::CommentedLine(api::DiffHunk {
-                    file_path: absolute_file_path.to_string_lossy().to_string(),
+                    // For the agent/GitHub API we send the path bytes only;
+                    // the comment's owning batch is already host-scoped.
+                    file_path: absolute_file_path.display_path(),
                     line_range,
                     diff_content: content.content,
                     lines_added: content.lines_added.as_u32(),
@@ -148,7 +157,7 @@ impl From<AttachedReviewComment> for api::ReviewComment {
             AttachedReviewCommentTarget::File { absolute_file_path } => {
                 api::review_comment::CommentTarget::CommentedFile(
                     api::review_comment::CommentedFile {
-                        file_path: absolute_file_path.to_string_lossy().to_string(),
+                        file_path: absolute_file_path.display_path(),
                         current: val.head.to_owned().map(Into::into),
                         base: val.base.map(Into::into),
                     },
@@ -176,18 +185,18 @@ impl From<AttachedReviewComment> for api::ReviewComment {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AttachedReviewCommentTarget {
     Line {
-        absolute_file_path: PathBuf,
+        absolute_file_path: LocalOrRemotePath,
         line: EditorLineLocation,
         content: LineDiffContent,
     },
     File {
-        absolute_file_path: PathBuf,
+        absolute_file_path: LocalOrRemotePath,
     },
     General,
 }
 
 impl AttachedReviewCommentTarget {
-    pub(crate) fn absolute_file_path(&self) -> Option<&PathBuf> {
+    pub(crate) fn absolute_file_path(&self) -> Option<&LocalOrRemotePath> {
         match self {
             AttachedReviewCommentTarget::Line {
                 absolute_file_path, ..
@@ -208,7 +217,7 @@ impl AttachedReviewCommentTarget {
 impl AttachedReviewComment {
     pub(crate) fn from_editor_review_comment(
         comment: EditorReviewComment,
-        absolute_file_path: PathBuf,
+        absolute_file_path: LocalOrRemotePath,
         base: Option<DiffBase>,
         head: Option<CurrentHead>,
     ) -> AttachedReviewComment {

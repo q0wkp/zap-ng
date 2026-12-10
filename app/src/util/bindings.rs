@@ -1,28 +1,29 @@
-use crate::keyboard::{remove_custom_keybinding, write_custom_keybinding, UserDefinedKeybinding};
-use crate::settings_view::keybindings::{KeybindingChangedEvent, KeybindingChangedNotifier};
-use enum_iterator::{all, Sequence};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
+
+use std::borrow::Cow;
+use std::cmp::Ordering;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+use enum_iterator::{Sequence, all};
 use fuzzy_match::match_indices_case_insensitive;
 use itertools::Itertools;
 use lazy_static::lazy_static;
-
 use regex::Regex;
-use std::borrow::Cow;
-use std::{
-    cmp::Ordering,
-    collections::{HashMap, HashSet},
-    sync::Arc,
+use warpui::actions::StandardAction;
+use warpui::keymap::{
+    BindingDescription, BindingId, BindingLens, CustomTag, DescriptionContext, EditableBindingLens,
+    IsBindingValid, Keystroke, Trigger,
 };
-use warpui::keymap::{BindingId, IsBindingValid};
 use warpui::platform::OperatingSystem;
-use warpui::{
-    actions::StandardAction,
-    keymap::{
-        BindingDescription, BindingLens, CustomTag, DescriptionContext, EditableBindingLens,
-        Keystroke, Trigger,
-    },
-    Action,
-};
-use warpui::{AppContext, SingletonEntity};
+use warpui::{Action, AppContext, SingletonEntity};
+
+use crate::keyboard::{UserDefinedKeybinding, remove_custom_keybinding, write_custom_keybinding};
+use crate::settings_view::keybindings::{KeybindingChangedEvent, KeybindingChangedNotifier};
 
 pub const MAC_MENUS_CONTEXT: DescriptionContext = DescriptionContext::Custom("mac_menus");
 
@@ -86,7 +87,7 @@ pub enum CustomAction {
     CopyBlock,
     CopyBlockCommand,
     CopyBlockOutput,
-    // Zap Wave 6-8:`ViewSharedBlocks` 随 `ShowBlocksView` 设置页与
+    // ZapNG Wave 6-8:`ViewSharedBlocks` 随 `ShowBlocksView` 设置页与
     // `workspace:show_settings_shared_blocks_page` keybinding 一同物理删。
     CloseTab,
     CloseOtherTabs,
@@ -116,9 +117,9 @@ pub enum CustomAction {
     // `cmd_or_ctrl_shift`), so Linux needs a compensating plain `ctrl-v` binding.
     #[cfg(target_os = "linux")]
     WindowsPaste,
-    /// Also applies to legacy Zap AI (toggles the panel)
+    /// Also applies to legacy Warp AI (toggles the panel)
     NewAgentModePane,
-    /// Also applies to legacy Zap AI (attaches the selection to the panel editor)
+    /// Also applies to legacy Warp AI (attaches the selection to the panel editor)
     AttachSelectionAsAgentModeContext,
     OpenAIFactCollection,
     OpenMCPServerCollection,
@@ -135,8 +136,8 @@ pub enum CustomAction {
 lazy_static! {
     /// Maps for converting from custom tags back to the action enum
     /// This layer of indirection is necessary because the UI framework can't
-    /// know about particular Zap specific actions, so it deals with all actions
-    /// as plain isizes.  Within Zap though we want to deal with them as the enum type.
+    /// know about particular Warp specific actions, so it deals with all actions
+    /// as plain isizes.  Within Warp though we want to deal with them as the enum type.
     pub static ref CUSTOM_TAG_TO_ACTION: HashMap<isize, CustomAction> = HashMap::from_iter(all::<CustomAction>().map(|action| {
         (action as isize, action)
     }));
@@ -394,8 +395,6 @@ pub fn custom_tag_to_keystroke(custom: CustomTag) -> Option<Keystroke> {
                 Keystroke::parse("ctrl-alt-t").ok()
             }
         }
-
-        // This is one of the app's hardcoded keybindings.
         CustomAction::AddWindow => Keystroke::parse(cmd_or_ctrl_shift("n")).ok(),
         CustomAction::ToggleWarpDrive => {
             if OperatingSystem::get().is_mac() {
@@ -413,9 +412,9 @@ pub fn custom_tag_to_keystroke(custom: CustomTag) -> Option<Keystroke> {
         }
         CustomAction::ToggleProjectExplorer => {
             if OperatingSystem::get().is_mac() {
-                Keystroke::parse("ctrl-2").ok()
+                Keystroke::parse("ctrl-1").ok()
             } else {
-                Keystroke::parse("ctrl-shift-2").ok()
+                Keystroke::parse("alt-1").ok()
             }
         }
         CustomAction::OpenRepository => {
@@ -435,9 +434,9 @@ pub fn custom_tag_to_keystroke(custom: CustomTag) -> Option<Keystroke> {
         }
         CustomAction::ToggleConversationListView => {
             if OperatingSystem::get().is_mac() {
-                Keystroke::parse("ctrl-1").ok()
+                Keystroke::parse("ctrl-2").ok()
             } else {
-                Keystroke::parse("alt-1").ok()
+                Keystroke::parse("alt-2").ok()
             }
         }
         CustomAction::NewTerminalTab
@@ -640,11 +639,7 @@ pub fn filter_bindings_including_keystroke<'a>(
                 let keystroke_search_score = if let Some(search_keystroke) = &search_keystroke {
                     binding.trigger.as_ref().and_then(|candidate_keystroke| {
                         let score = keystroke_includes(search_keystroke, candidate_keystroke);
-                        if score > 0 {
-                            Some(score)
-                        } else {
-                            None
-                        }
+                        if score > 0 { Some(score) } else { None }
                     })
                 } else {
                     None

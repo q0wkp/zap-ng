@@ -1,0 +1,22 @@
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+
+//! Plugins: WebAssembly components that ZapNG loads at run time and calls at fixed points
+//! (hooks).
+//!
+//! A plugin is a directory holding a manifest, `plugin.toml`, and usually a component built
+//! against `wit/plugin.wit`. It runs in a sandbox: it sees its own working directory, the
+//! directories its manifest asks for, and the functions of the `host` interface, nothing else.
+//! A plugin can also provide a name that other plugins require, such as a language runtime, and
+//! is then loaded before them.
+
+mod host;
+mod load_order;
+mod manifest;
+
+pub use host::{GUEST_HOME_DIR, GUEST_WORK_DIR, HostDirs, HostServices, PluginHost};
+pub use load_order::{SkipReason, Skipped, load_order};
+pub use manifest::{
+    API_VERSION, Action, Capabilities, MANIFEST_FILE_NAME, Manifest, Origin, Plugin, Rejected,
+    Setting, Text, discover,
+};

@@ -1,15 +1,18 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: kept the inner block range ordered when a block holds only padding, such as an empty pair of braces; renamed the Warp and Zap names to ZapNG.
+
 //! This module is for "block objects" i.e. text objects delimited by brackets/parentheses.
 
 use std::ops::Range;
 
 use itertools::Itertools;
 use string_offset::CharOffset;
-use warpui::text::TextBuffer;
+use warpui_core::text::TextBuffer;
 
-use crate::{
-    vim::{BracketChar, BracketEnd, BracketType},
-    vim_find_matching_bracket,
-};
+use crate::vim::{BracketChar, BracketEnd, BracketType};
+use crate::vim_find_matching_bracket;
 
 /// Vim's block-based text objects, e.g. `di{`. This includes a string of text enclosed by any pair
 /// of [`BracketType`], not including the brackets themselves.
@@ -55,16 +58,17 @@ where
     }
 
     // Finally, if we're doing a command that preserves leading padding, e.g. `c`, check if we need
-    // to remove that from the range.
-    if preserve_leading_padding {
-        if let Some((i, _)) = buffer
+    // to remove that from the range. When the block holds nothing but padding with a single
+    // newline, e.g. `{\n}`, that newline was already removed as trailing padding, so the range
+    // stays empty instead of starting past its end.
+    if preserve_leading_padding
+        && let Some((i, _)) = buffer
             .chars_at(block_start)
             .ok()?
             .take_while(|c| c.is_whitespace())
             .find_position(|c| *c == '\n')
-        {
-            block_start += i + 1;
-        }
+    {
+        block_start = (block_start + i + 1).min(block_end);
     }
 
     Some(block_start..block_end)

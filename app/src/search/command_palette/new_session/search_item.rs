@@ -1,16 +1,20 @@
-use super::new_session_option::NewSessionOption;
-use crate::{
-    appearance::Appearance, search::command_palette::render_util::render_search_item_icon,
-    ui_components::icons::Icon,
-};
-use fuzzy_match::FuzzyMatchResult;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::search::command_palette::mixer::CommandPaletteItemAction;
-use crate::search::result_renderer::ItemHighlightState;
-
-use ordered_float::OrderedFloat;
 use std::sync::Arc;
+
+use fuzzy_match::FuzzyMatchResult;
+use ordered_float::OrderedFloat;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_search_core::result_renderer::ItemHighlightState;
 use warpui::{AppContext, Element, SingletonEntity};
+
+use super::new_session_option::NewSessionOption;
+use crate::search::command_palette::mixer::CommandPaletteItemAction;
+use crate::search::command_palette::render_util::render_search_item_icon;
 
 #[derive(Debug)]
 pub struct SearchItem {
@@ -27,7 +31,7 @@ impl SearchItem {
     }
 }
 
-impl crate::search::item::SearchItem for SearchItem {
+impl warp_search_core::item::SearchItem for SearchItem {
     type Action = CommandPaletteItemAction;
 
     fn is_multiline(&self) -> bool {
@@ -75,10 +79,13 @@ impl crate::search::item::SearchItem for SearchItem {
     }
 
     fn accessibility_label(&self) -> String {
-        format!("Selected {}.", self.option.description())
+        crate::t!(
+            "search-a11y-item-selected",
+            name = self.option.description().to_string()
+        )
     }
 
     fn accessibility_help_message(&self) -> Option<String> {
-        Some("Press enter to launch this session.".into())
+        Some(crate::t!("search-a11y-press-enter-to-launch-session"))
     }
 }

@@ -1,25 +1,32 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
 
+use ai_types::AIConversationId;
+use persistence::model::AgentConversationData;
+use warp_features::FeatureFlag;
+use warp_multi_agent_api as api;
+use warp_terminal::model::BlockId;
+
 use super::{
-    artifact_from_fork_proto, AIConversation, AIConversationAutoexecuteMode, AIConversationId,
-    TaskId,
+    AIConversation, AIConversationAutoexecuteMode, ConversationDriver, TaskId,
+    UpdateConversationError, artifact_from_fork_proto,
 };
 use crate::ai::artifacts::Artifact;
-use crate::ai::blocklist::{
-    block::cli_controller::LongRunningCommandControlState, SerializedBlockListItem,
-};
+use crate::ai::blocklist::SerializedBlockListItem;
+use crate::ai::blocklist::block::cli_controller::LongRunningCommandControlState;
 use crate::ai::byop_readiness::{
     InvalidRepairState, RepairRecord, RepairSource, RepairState, RepairStateLoadError,
     RepairStateStatus, ToolCallKey,
 };
-use crate::persistence::model::AgentConversationData;
 use crate::persistence::ModelEvent;
 use crate::terminal::model::block::{
     AgentInteractionMetadata, AgentViewVisibility, SerializedAIMetadata, SerializedBlock,
 };
-use crate::terminal::model::BlockId;
-use warp_core::features::FeatureFlag;
-use warp_multi_agent_api as api;
 
 fn restored_conversation(conversation_data: Option<AgentConversationData>) -> AIConversation {
     AIConversation::new_restored(
@@ -37,8 +44,25 @@ fn restored_conversation(conversation_data: Option<AgentConversationData>) -> AI
     .unwrap()
 }
 
+fn restored_conversation_with_root_description(description: &str) -> AIConversation {
+    AIConversation::new_restored(
+        AIConversationId::new(),
+        vec![api::Task {
+            id: "root-task".to_string(),
+            messages: vec![],
+            dependencies: None,
+            description: description.to_string(),
+            summary: String::new(),
+            server_data: String::new(),
+        }],
+        None,
+    )
+    .unwrap()
+}
+
 fn user_query_message(id: &str, request_id: &str, query: &str) -> api::Message {
     api::Message {
+        fetched_memories: vec![],
         id: id.to_string(),
         task_id: "root-task".to_string(),
         server_message_data: String::new(),
@@ -49,6 +73,9 @@ fn user_query_message(id: &str, request_id: &str, query: &str) -> api::Message {
             referenced_attachments: HashMap::new(),
             mode: None,
             intended_agent: Default::default(),
+            author: None,
+            origin: None,
+            source_message: None,
         })),
         request_id: request_id.to_string(),
         timestamp: None,
@@ -82,6 +109,7 @@ fn user_query_message_with_shell_context(
     );
 
     api::Message {
+        fetched_memories: vec![],
         id: id.to_string(),
         task_id: "root-task".to_string(),
         server_message_data: String::new(),
@@ -103,6 +131,9 @@ fn user_query_message_with_shell_context(
             referenced_attachments,
             mode: None,
             intended_agent: Default::default(),
+            author: None,
+            origin: None,
+            source_message: None,
         })),
         request_id: request_id.to_string(),
         timestamp: None,
@@ -111,6 +142,7 @@ fn user_query_message_with_shell_context(
 
 fn agent_output_message(id: &str, request_id: &str) -> api::Message {
     api::Message {
+        fetched_memories: vec![],
         id: id.to_string(),
         task_id: "root-task".to_string(),
         server_message_data: String::new(),
@@ -127,6 +159,7 @@ fn agent_output_message(id: &str, request_id: &str) -> api::Message {
 
 fn tool_call_message(id: &str, call_id: &str) -> api::Message {
     api::Message {
+        fetched_memories: vec![],
         id: id.to_string(),
         task_id: "root-task".to_string(),
         server_message_data: String::new(),
@@ -154,8 +187,13 @@ fn run_shell_command_tool() -> api::message::tool_call::Tool {
     })
 }
 
-fn tool_call_message_with_tool(id: &str, call_id: &str, tool: api::message::tool_call::Tool) -> api::Message {
+fn tool_call_message_with_tool(
+    id: &str,
+    call_id: &str,
+    tool: api::message::tool_call::Tool,
+) -> api::Message {
     api::Message {
+        fetched_memories: vec![],
         id: id.to_string(),
         task_id: "root-task".to_string(),
         server_message_data: String::new(),
@@ -175,6 +213,7 @@ fn tool_call_result_message_with_result(
     result: api::message::tool_call_result::Result,
 ) -> api::Message {
     api::Message {
+        fetched_memories: vec![],
         id: id.to_string(),
         task_id: "root-task".to_string(),
         server_message_data: String::new(),
@@ -304,6 +343,49 @@ fn latest_user_query_trims_and_skips_empty_queries() {
         conversation.latest_user_query(),
         Some("write unit tests".to_string())
     );
+}
+
+#[test]
+fn title_uses_root_task_description() {
+    let conversation = restored_conversation_with_root_description("Root task title");
+
+    assert_eq!(conversation.title().as_deref(), Some("Root task title"));
+}
+
+#[test]
+fn title_falls_back_to_initial_query_when_root_description_is_empty() {
+    let conversation = restored_conversation_with_queries(&["Initial query"]);
+
+    assert_eq!(conversation.title().as_deref(), Some("Initial query"));
+}
+
+#[test]
+fn reassign_exchange_ids_keeps_exchange_lookup_consistent() {
+    let mut conversation = restored_conversation_with_queries(&["one", "two"]);
+
+    let old_ids: Vec<_> = conversation.all_exchanges().iter().map(|e| e.id).collect();
+    assert!(!old_ids.is_empty());
+
+    // Pre-condition: every original id resolves via the exchange-id index.
+    for id in &old_ids {
+        assert!(conversation.exchange_with_id(*id).is_some());
+    }
+
+    conversation.reassign_exchange_ids();
+
+    // Reassigning regenerates ids without changing the exchange count, so
+    // `modify_task` does not rebuild the index; correctness relies on the
+    // explicit `rebuild_exchange_index()` call. The stale ids must be gone.
+    for id in &old_ids {
+        assert!(conversation.exchange_with_id(*id).is_none());
+    }
+
+    // Every current id resolves via the rebuilt index.
+    let new_ids: Vec<_> = conversation.all_exchanges().iter().map(|e| e.id).collect();
+    assert_eq!(new_ids.len(), old_ids.len());
+    for id in &new_ids {
+        assert!(conversation.exchange_with_id(*id).is_some());
+    }
 }
 
 #[test]
@@ -475,11 +557,7 @@ fn test_cli_subagent_serialized_block_preserves_block_id_and_metadata() {
             api::Task {
                 id: "root-task".to_string(),
                 messages: vec![
-                    tool_call_message_with_tool(
-                        "tool-call-1",
-                        "call-1",
-                        run_shell_command_tool(),
-                    ),
+                    tool_call_message_with_tool("tool-call-1", "call-1", run_shell_command_tool()),
                     tool_call_result_message_with_result(
                         "tool-result-1",
                         "call-1",
@@ -494,6 +572,8 @@ fn test_cli_subagent_serialized_block_preserves_block_id_and_metadata() {
                                             command_id: "cli-block-1".to_string(),
                                             output: "hi".to_string(),
                                             exit_code: 0,
+                                            start_ts: None,
+                                            finish_ts: None,
                                         },
                                     ),
                                 ),
@@ -582,6 +662,8 @@ fn test_cli_subagent_serialized_block_prefers_persisted_snapshot_output() {
                                             command_id: String::from(block_id.clone()),
                                             output: "truncated task output".to_string(),
                                             exit_code: 0,
+                                            start_ts: None,
+                                            finish_ts: None,
                                         },
                                     ),
                                 ),
@@ -709,6 +791,8 @@ fn test_cli_subagent_serialized_block_ignores_later_attachment_and_context_block
                                             command_id: "cli-block-1".to_string(),
                                             output: "hi".to_string(),
                                             exit_code: 0,
+                                            start_ts: None,
+                                            finish_ts: None,
                                         },
                                     ),
                                 ),
@@ -816,6 +900,8 @@ fn test_cli_subagent_serialized_block_uses_metadata_command_id_not_latest_comman
                                             command_id: "cli-block-1".to_string(),
                                             output: "first".to_string(),
                                             exit_code: 0,
+                                            start_ts: None,
+                                            finish_ts: None,
                                         },
                                     ),
                                 ),
@@ -837,6 +923,8 @@ fn test_cli_subagent_serialized_block_uses_metadata_command_id_not_latest_comman
                                             command_id: "other-block".to_string(),
                                             output: "second".to_string(),
                                             exit_code: 0,
+                                            start_ts: None,
+                                            finish_ts: None,
                                         },
                                     ),
                                 ),
@@ -932,4 +1020,175 @@ fn fork_artifacts_adds_file_artifacts_to_conversation() {
             size_bytes: Some(42),
         })
     );
+}
+
+#[test]
+fn byop_silent_cli_subtask_is_linked_from_root_and_active() {
+    let mut conversation = restored_conversation_with_queries(&["start the dev server"]);
+    let block_id = BlockId::from("lrc-block-1".to_string());
+
+    let subtask_id = conversation
+        .create_optimistic_cli_subagent_task_silent(&block_id)
+        .expect("silent subtask should be created");
+
+    let root_task = conversation.get_root_task().expect("root task exists");
+    let (root_tool_call_id, root_subagent_call) = root_task
+        .messages()
+        .find_map(|message| match &message.message {
+            Some(api::message::Message::ToolCall(api::message::ToolCall {
+                tool_call_id,
+                tool: Some(api::message::tool_call::Tool::Subagent(subagent)),
+            })) => Some((tool_call_id.clone(), subagent.clone())),
+            _ => None,
+        })
+        .expect("root should hold a Subagent call for the silent subtask");
+    assert_eq!(root_subagent_call.task_id, String::from(subtask_id.clone()));
+
+    let subtask = conversation.get_task(&subtask_id).expect("subtask exists");
+    assert_eq!(
+        subtask.parent_id(),
+        Some(conversation.get_root_task_id().clone())
+    );
+    assert_eq!(subtask.cli_subagent_block_id(), Some(block_id));
+    assert_eq!(
+        subtask
+            .subagent_params()
+            .expect("subtask has subagent params")
+            .tool_call_id,
+        root_tool_call_id
+    );
+
+    let active_task_ids: Vec<String> = conversation
+        .compute_active_tasks()
+        .into_iter()
+        .map(|task| task.id)
+        .collect();
+    assert!(
+        active_task_ids.contains(&String::from(subtask_id.clone())),
+        "the silent subtask must be part of the next request, got {active_task_ids:?}"
+    );
+    assert!(matches!(
+        conversation.is_subagent_task_finished(&subtask_id),
+        Ok(false)
+    ));
+    assert!(conversation.has_active_subagent());
+}
+
+#[test]
+fn byop_silent_cli_subtask_fails_when_root_cannot_take_the_edge() {
+    // A conversation whose root task was never initialized by CreateTask has no source to
+    // append the Subagent call to, so no unreachable subtask may be created.
+    let mut conversation = AIConversation::new(false);
+
+    let result = conversation
+        .create_optimistic_cli_subagent_task_silent(&BlockId::from("lrc-block-1".to_string()));
+
+    assert!(matches!(
+        result,
+        Err(UpdateConversationError::UpdateTask(_))
+    ));
+    assert_eq!(conversation.all_tasks().count(), 1);
+    assert!(!conversation.has_active_subagent());
+}
+
+#[test]
+fn tool_call_pair_message_ids_to_remove_takes_whole_pairs() {
+    use std::collections::HashSet;
+
+    use super::{MessageId, tool_call_pair_message_ids_to_remove};
+
+    fn tool_call(id: &str, tool_call_id: &str) -> api::Message {
+        api::Message {
+            id: id.to_string(),
+            task_id: "root-task".to_string(),
+            message: Some(api::message::Message::ToolCall(api::message::ToolCall {
+                tool_call_id: tool_call_id.to_string(),
+                tool: None,
+            })),
+            ..Default::default()
+        }
+    }
+    fn tool_call_result(id: &str, tool_call_id: &str) -> api::Message {
+        api::Message {
+            id: id.to_string(),
+            task_id: "root-task".to_string(),
+            message: Some(api::message::Message::ToolCallResult(
+                api::message::ToolCallResult {
+                    tool_call_id: tool_call_id.to_string(),
+                    context: None,
+                    result: None,
+                },
+            )),
+            ..Default::default()
+        }
+    }
+    fn ids(ids: &[&str]) -> HashSet<MessageId> {
+        ids.iter()
+            .map(|id| MessageId::new(id.to_string()))
+            .collect()
+    }
+
+    let task = api::Task {
+        id: "root-task".to_string(),
+        messages: vec![
+            // Kept call, rewound result.
+            tool_call("a-call", "a"),
+            tool_call_result("a-result", "a"),
+            // Rewound call with two results.
+            tool_call("b-call", "b"),
+            tool_call_result("b-result-1", "b"),
+            tool_call_result("b-result-2", "b"),
+            // Untouched pair, and a call that never got a result.
+            tool_call("c-call", "c"),
+            tool_call_result("c-result", "c"),
+            tool_call("d-call", "d"),
+            // Messages without a tool call id are never paired.
+            tool_call("e-call", ""),
+            tool_call_result("e-result", ""),
+        ],
+        ..Default::default()
+    };
+
+    let extra =
+        tool_call_pair_message_ids_to_remove(&task, &ids(&["a-result", "b-call", "e-result"]));
+
+    assert_eq!(
+        extra,
+        ids(&["a-call", "a-result", "b-call", "b-result-1", "b-result-2"])
+    );
+}
+
+#[test]
+fn new_conversation_maps_the_shared_session_flag_to_a_driver() {
+    assert_eq!(
+        AIConversation::new(false).driver(),
+        ConversationDriver::Native
+    );
+    assert_eq!(
+        AIConversation::new(true).driver(),
+        ConversationDriver::SharedSessionViewer
+    );
+}
+
+#[test]
+fn legacy_flag_accessors_reflect_the_driver() {
+    let mut conversation = AIConversation::new(false);
+    assert!(!conversation.is_viewing_shared_session());
+    assert!(!conversation.is_remote_child());
+
+    conversation.set_is_viewing_shared_session(true);
+    assert!(conversation.is_viewing_shared_session());
+    assert_eq!(
+        conversation.driver(),
+        ConversationDriver::SharedSessionViewer
+    );
+
+    conversation.set_is_viewing_shared_session(false);
+    assert_eq!(conversation.driver(), ConversationDriver::Native);
+
+    conversation.mark_as_remote_child();
+    assert!(conversation.is_remote_child());
+    // Clearing the viewer flag on a non-viewer is a no-op, as it was with independent booleans.
+    conversation.set_is_viewing_shared_session(false);
+    assert_eq!(conversation.driver(), ConversationDriver::RemoteChild);
 }

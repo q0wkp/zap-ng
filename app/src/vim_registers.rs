@@ -1,10 +1,16 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
 
+use settings::Setting as _;
 use vim::vim::MotionType;
-use warpui::{clipboard::ClipboardContent, AppContext, Entity, ModelContext, SingletonEntity};
+use warpui::clipboard::ClipboardContent;
+use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 
 use crate::settings::AppEditorSettings;
-use settings::Setting as _;
 
 /// Wraps the actual text that was copied as well as the motion type. That is needed because
 /// linewise motions need to be pasted on their own line, NOT at the cursor position.

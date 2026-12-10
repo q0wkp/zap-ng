@@ -1,19 +1,29 @@
-use anyhow::anyhow;
-use anyhow::{Error, Result};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: added removing a raw asset together with the images decoded from it; renamed the Warp and Zap names to ZapNG.
+
+use std::any::{Any, TypeId};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::hash::Hash;
+use std::pin::Pin;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::SystemTime;
+
+use anyhow::{Error, Result, anyhow};
 use async_channel::{self, Receiver, Sender};
 use bytes::Bytes;
 use derivative::Derivative;
-use futures::FutureExt as _;
-use futures::{future::BoxFuture, Future};
-use std::any::{Any, TypeId};
-use std::pin::Pin;
-use std::time::SystemTime;
-use std::{cell::RefCell, collections::HashMap, hash::Hash, rc::Rc, sync::Arc};
-
-use crate::image_cache::ImageCache;
-use crate::{r#async::executor, Entity, ModelContext, SingletonEntity};
+use futures::future::BoxFuture;
+use futures::{Future, FutureExt as _};
+use warp_errors::report_error;
 
 use super::AssetProvider;
+use crate::r#async::executor;
+use crate::image_cache::ImageCache;
+use crate::{Entity, ModelContext, SingletonEntity};
 
 pub trait FetchAsset: crate::r#async::Spawnable + Future<Output = Result<Bytes>> {}
 impl<T: crate::r#async::Spawnable + Future<Output = Result<Bytes>> + ?Sized> FetchAsset for T {}
@@ -280,10 +290,10 @@ impl AssetCache {
             .borrow()
             .iter()
             .filter_map(|(handle, state)| {
-                if let AssetStateInternal::Loaded { size_in_bytes, .. } = state {
-                    if matches!(handle.source, AssetSource::Raw { .. }) {
-                        return Some(*size_in_bytes);
-                    }
+                if let AssetStateInternal::Loaded { size_in_bytes, .. } = state
+                    && matches!(handle.source, AssetSource::Raw { .. })
+                {
+                    return Some(*size_in_bytes);
                 }
                 None
             })
@@ -303,15 +313,14 @@ impl AssetCache {
         let mut raw_assets: Vec<_> = assets
             .iter()
             .filter_map(|(handle, state)| {
-                if matches!(handle.source, AssetSource::Raw { .. }) {
-                    if let AssetStateInternal::Loaded {
+                if matches!(handle.source, AssetSource::Raw { .. })
+                    && let AssetStateInternal::Loaded {
                         timestamp,
                         size_in_bytes,
                         ..
                     } = state
-                    {
-                        return Some((handle.clone(), *timestamp, *size_in_bytes));
-                    }
+                {
+                    return Some((handle.clone(), *timestamp, *size_in_bytes));
                 }
                 None
             })
@@ -327,15 +336,15 @@ impl AssetCache {
             if total_size <= Self::MAX_RAW_ASSET_SIZE {
                 break;
             }
-            if let AssetSource::Raw { id } = &handle.source {
-                if assets.remove(&handle).is_some() {
-                    assets.insert(handle.clone(), AssetStateInternal::Evicted);
-                    ImageCache::as_ref(ctx).evict_image(&handle.source);
-                    total_size -= size_in_bytes;
+            if let AssetSource::Raw { id } = &handle.source
+                && assets.remove(&handle).is_some()
+            {
+                assets.insert(handle.clone(), AssetStateInternal::Evicted);
+                ImageCache::as_ref(ctx).evict_image(&handle.source);
+                total_size -= size_in_bytes;
 
-                    if let Ok(id) = id.parse::<u32>() {
-                        evicted_image_ids.push(id);
-                    }
+                if let Ok(id) = id.parse::<u32>() {
+                    evicted_image_ids.push(id);
                 }
             }
         }
@@ -356,15 +365,13 @@ impl AssetCache {
                         content_version: Some(_),
                         ..
                     }
-                ) {
-                    if let AssetStateInternal::Loaded {
-                        timestamp,
-                        size_in_bytes,
-                        ..
-                    } = state
-                    {
-                        return Some((handle.clone(), *timestamp, *size_in_bytes));
-                    }
+                ) && let AssetStateInternal::Loaded {
+                    timestamp,
+                    size_in_bytes,
+                    ..
+                } = state
+                {
+                    return Some((handle.clone(), *timestamp, *size_in_bytes));
                 }
                 None
             })
@@ -505,6 +512,18 @@ impl AssetCache {
         }
     }
 
+    /// Drops a raw asset inserted with [`Self::insert_raw_asset_bytes`], together with the
+    /// images decoded from it.
+    pub fn remove_raw_asset<T: Asset>(&self, id: &str, ctx: &mut ModelContext<Self>) {
+        let source = AssetSource::Raw { id: id.to_owned() };
+        let key = AssetHandle {
+            source: source.clone(),
+            asset_type: TypeId::of::<T>(),
+        };
+        self.inner.borrow_mut().remove(&key);
+        ImageCache::as_ref(ctx).evict_image(&source);
+    }
+
     // Creates a future that resolves when an asset is loaded into moemory.
     fn create_future_for_loading_asset(
         &self,
@@ -548,7 +567,7 @@ impl AssetCache {
                 let result = future.await;
                 // When the fetch finished, send the results to the future running on the foreground executor.
                 if tx.send(result).is_err() {
-                    log::error!("Error sending background task result to main thread");
+                    report_error!("Error sending background task result to main thread");
                 }
             })
             .detach();
@@ -561,9 +580,8 @@ impl AssetCache {
                 let result = match rx.await {
                     Ok(result) => result,
                     Err(_) => {
-                        let msg = "sender unexpectedly dropped before receiver";
-                        log::error!("{msg}");
-                        Err(anyhow!(msg))
+                        report_error!("sender unexpectedly dropped before receiver");
+                        Err(anyhow!("sender unexpectedly dropped before receiver"))
                     }
                 };
 

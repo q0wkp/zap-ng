@@ -1,8 +1,13 @@
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! 支持 RRGGBBAA 格式 (8 位 hex) 的 serde 序列化模块。
 //! 同时兼容 RRGGBB (6 位) 格式，此时 alpha 默认为 255 (不透明)。
 
-use serde::{de, Deserialize, Deserializer, Serialize, Serializer};
-use warpui::color::ColorU;
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
+use warpui_core::color::ColorU;
 
 use super::OPAQUE;
 
@@ -27,7 +32,9 @@ fn coloru_from_hex_alpha(s: &str) -> Result<ColorU, String> {
 
     // 展开 3 位缩写: #RGB -> #RRGGBB
     let expanded: String = if hex.len() == SHORT_LEN {
-        hex.chars().flat_map(|c| std::iter::repeat_n(c, 2)).collect()
+        hex.chars()
+            .flat_map(|c| std::iter::repeat_n(c, 2))
+            .collect()
     } else {
         hex.to_string()
     };
@@ -105,7 +112,9 @@ pub mod option {
     {
         let opt: Option<String> = Option::deserialize(deserializer)?;
         match opt {
-            Some(s) => coloru_from_hex_alpha(&s).map(Some).map_err(de::Error::custom),
+            Some(s) => coloru_from_hex_alpha(&s)
+                .map(Some)
+                .map_err(de::Error::custom),
             None => Ok(None),
         }
     }
@@ -123,45 +132,5 @@ pub mod option {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_parse_6char() {
-        let c = coloru_from_hex_alpha("#3994BC").unwrap();
-        assert_eq!(c.r, 0x39);
-        assert_eq!(c.g, 0x94);
-        assert_eq!(c.b, 0xBC);
-        assert_eq!(c.a, 255);
-    }
-
-    #[test]
-    fn test_parse_8char() {
-        let c = coloru_from_hex_alpha("#3994BCB3").unwrap();
-        assert_eq!(c.r, 0x39);
-        assert_eq!(c.g, 0x94);
-        assert_eq!(c.b, 0xBC);
-        assert_eq!(c.a, 0xB3);
-    }
-
-    #[test]
-    fn test_parse_3char() {
-        let c = coloru_from_hex_alpha("#ABC").unwrap();
-        assert_eq!(c.r, 0xAA);
-        assert_eq!(c.g, 0xBB);
-        assert_eq!(c.b, 0xCC);
-        assert_eq!(c.a, 255);
-    }
-
-    #[test]
-    fn test_serialize_opaque() {
-        let c = ColorU { r: 0x39, g: 0x94, b: 0xBC, a: 255 };
-        assert_eq!(coloru_to_hex_alpha_string(&c), "#3994bc");
-    }
-
-    #[test]
-    fn test_serialize_with_alpha() {
-        let c = ColorU { r: 0x39, g: 0x94, b: 0xBC, a: 0xB3 };
-        assert_eq!(coloru_to_hex_alpha_string(&c), "#3994bcb3");
-    }
-}
+#[path = "hex_color_alpha_tests.rs"]
+mod tests;

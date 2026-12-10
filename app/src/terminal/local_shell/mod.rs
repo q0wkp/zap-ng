@@ -1,15 +1,25 @@
-use anyhow::{anyhow, Result};
-#[cfg(feature = "local_tty")]
-use futures::future::{BoxFuture, FutureExt};
-use std::{collections::HashMap, path::PathBuf, process::Stdio};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: dropped the WSL and MSYS2 shell starters, which were Windows-only; renamed the Warp and Zap names to ZapNG.
 
-#[cfg(feature = "local_tty")]
-use super::model::session::LocalCommandExecutor;
-use super::{local_tty::shell::ShellStarter, shell::ShellType};
-use crate::terminal::available_shells::AvailableShells;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::process::Stdio;
+
+use anyhow::{Result, anyhow};
 #[cfg(feature = "local_tty")]
 use command::r#async::Command;
+#[cfg(feature = "local_tty")]
+use futures::future::{BoxFuture, FutureExt};
+use warp_terminal::local_tty::shell::ShellStarter;
+use warp_terminal::shell::ShellType;
 use warpui::{Entity, ModelContext, SingletonEntity};
+
+use crate::terminal::available_shells::AvailableShells;
+#[cfg(feature = "local_tty")]
+use crate::terminal::model::session::LocalCommandExecutor;
 
 #[derive(Debug)]
 pub enum LocalShellState {
@@ -130,6 +140,23 @@ impl LocalShellState {
         }
     }
 
+    /// Reads the interactive login shell's PATH again, separately from the cached value the other
+    /// callers share, for a caller that must see changes made to shell startup files after the
+    /// first read. The read starts when the returned future is first polled.
+    pub fn read_interactive_path_env_var_now(&self) -> BoxFuture<'static, Option<String>> {
+        let LocalShellState::Loaded(local_shell) = self else {
+            return futures::future::ready(None).boxed();
+        };
+        let shell_type = local_shell.shell_type;
+        let shell_path = local_shell.shell_path.clone();
+        async move {
+            capture_interactive_shell_env(shell_type, shell_path)
+                .await
+                .ok()
+        }
+        .boxed()
+    }
+
     /// Returns a future that will yield the PATH from an interactive login shell.
     /// This lazily triggers the capture on first call and caches the result.
     /// Use this for LSP operations that need the full interactive environment.
@@ -168,14 +195,14 @@ impl LocalShellState {
                         let path = result.ok();
 
                         // Notify all waiting receivers
-                        if let LocalShellState::Loaded(local_shell) = me {
-                            if let InteractiveEnvState::Pending { waiters } = std::mem::replace(
+                        if let LocalShellState::Loaded(local_shell) = me
+                            && let InteractiveEnvState::Pending { waiters } = std::mem::replace(
                                 &mut local_shell.interactive_env_state,
                                 InteractiveEnvState::Ready(path.clone()),
-                            ) {
-                                for waiter in waiters {
-                                    let _ = waiter.try_send(path.clone());
-                                }
+                            )
+                        {
+                            for waiter in waiters {
+                                let _ = waiter.try_send(path.clone());
                             }
                         }
                     },
@@ -198,7 +225,7 @@ pub async fn execute_command(
 
     // Build environment variables map.
     // Always include HOME to ensure the shell can expand ~ in rc files - this is critical
-    // when Zap is launched via launchd (Finder, Dock) with a minimal environment.
+    // when Warp is launched via launchd (Finder, Dock) with a minimal environment.
     let mut env_vars = HashMap::new();
     if let Some(home) = dirs::home_dir().and_then(|h| h.to_str().map(|s| s.to_string())) {
         env_vars.insert("HOME".to_owned(), home);
@@ -265,7 +292,7 @@ async fn capture_interactive_shell_env(
     };
 
     // With the `-i` flag, shells may try to set themselves as the foreground process for their
-    // controlling terminal with `tcsetpgrp` [1]. If the Zap process itself tries to read from
+    // controlling terminal with `tcsetpgrp` [1]. If the Warp process itself tries to read from
     // stdin (for example, some Oz CLI commands have interactive inputs), it may get suspended with
     // a `SIGTTIN` or `SIGTTOU` signal.
     //
@@ -344,5 +371,5 @@ impl Entity for LocalShellState {
 impl SingletonEntity for LocalShellState {}
 
 #[cfg(all(test, feature = "local_tty"))]
-#[path = "mod_test.rs"]
+#[path = "mod_tests.rs"]
 mod tests;

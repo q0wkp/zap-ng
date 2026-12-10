@@ -1,10 +1,13 @@
-use crate::image_cache::StaticImage;
-use crate::rendering::texture_cache::{TextureCache, TextureCacheIndex};
-use crate::rendering::wgpu::{resources, shader_types};
-use crate::scene::Layer;
-use crate::Scene;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::borrow::Cow;
-use std::sync::{atomic::AtomicBool, Arc};
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
 use wgpu::util::BufferInitDescriptor;
 use wgpu::{
     BindGroup, BindGroupDescriptor, BindGroupLayout, ColorTargetState, Device, Extent3d,
@@ -13,9 +16,13 @@ use wgpu::{
 };
 
 use self::shaders::{ColorModifier, ImageInstanceData};
-
-use super::util::create_buffer_init;
 use super::WGPUContext;
+use super::util::create_buffer_init;
+use crate::Scene;
+use crate::image_cache::StaticImage;
+use crate::rendering::texture_cache::{TextureCache, TextureCacheIndex};
+use crate::rendering::wgpu::{resources, shader_types};
+use crate::scene::Layer;
 
 pub(super) struct Pipeline {
     render_pipeline: RenderPipeline,
@@ -88,7 +95,10 @@ impl Pipeline {
             vertex: wgpu::VertexState {
                 module: &shader,
                 entry_point: Some("vs_main"),
-                buffers: &[shader_types::Vertex::desc(), ImageInstanceData::desc()],
+                buffers: &[
+                    Some(shader_types::Vertex::desc()),
+                    Some(ImageInstanceData::desc()),
+                ],
                 compilation_options: Default::default(),
             },
             fragment: Some(wgpu::FragmentState {
@@ -102,7 +112,7 @@ impl Pipeline {
             multisample: wgpu::MultisampleState::default(),
             multiview_mask: None,
             // Don't use a pipeline cache. Most desktop GPU drivers have their own internal caches,
-            // so we are unlikely to get much value out of this for the platforms Zap supports.
+            // so we are unlikely to get much value out of this for the platforms Warp supports.
             cache: None,
         });
 
@@ -302,10 +312,11 @@ impl TextureInfo {
 }
 
 mod shaders {
-    use crate::rendering::wgpu::shader_types::{vec4f, ColorF, Vector4F};
-    use crate::rendering::CornerRadius;
     use pathfinder_color::ColorU;
     use pathfinder_geometry::rect::RectF;
+
+    use crate::rendering::CornerRadius;
+    use crate::rendering::wgpu::shader_types::{ColorF, Vector4F, vec4f};
 
     /// Icons support overriding the color, whereas images only allow setting the opacity.
     pub(super) enum ColorModifier {

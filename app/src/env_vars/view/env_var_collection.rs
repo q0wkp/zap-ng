@@ -1,67 +1,69 @@
-use pathfinder_geometry::vector::{vec2f, Vector2F};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use warp_core::features::FeatureFlag;
+use cloud_object_models::{
+    CloudEnvVarCollection, CloudEnvVarCollectionModel, EnvVar, EnvVarCollection, EnvVarValue,
+};
+use cloud_objects::cloud_object::{CloudObjectEventEntrypoint, Owner};
+use cloud_objects::drive::CloudObjectTypeAndId;
+use cloud_objects::ids::{ServerId, SyncId};
+use pathfinder_geometry::vector::{Vector2F, vec2f};
+use secret_redaction::{SecretLevel, find_secrets_in_text_with_levels};
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_features::FeatureFlag;
+use warpui::clipboard::ClipboardContent;
+use warpui::elements::{
+    Align, AnchorPair, ChildAnchor, Clipped, ClippedScrollStateHandle, ClippedScrollable,
+    ConstrainedBox, Container, CrossAxisAlignment, DispatchEventResult, EventHandler, Fill, Flex,
+    MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, OffsetType, ParentAnchor,
+    ParentElement, ParentOffsetBounds, PositioningAxis, SavePosition, ScrollbarWidth, Shrinkable,
+    Stack, XAxisAnchor, YAxisAnchor,
+};
+use warpui::keymap::EditableBinding;
+use warpui::platform::Cursor;
+use warpui::presenter::ChildView;
+use warpui::ui_components::components::UiComponent;
 use warpui::{
-    clipboard::ClipboardContent,
-    elements::{
-        Align, AnchorPair, ChildAnchor, Clipped, ClippedScrollStateHandle, ClippedScrollable,
-        ConstrainedBox, Container, CrossAxisAlignment, DispatchEventResult, EventHandler, Fill,
-        Flex, MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, OffsetType,
-        ParentAnchor, ParentElement, ParentOffsetBounds, PositioningAxis, SavePosition,
-        ScrollbarWidth, Shrinkable, Stack, XAxisAnchor, YAxisAnchor,
-    },
-    id,
-    keymap::EditableBinding,
-    platform::Cursor,
-    presenter::ChildView,
-    ui_components::components::UiComponent,
     AppContext, BlurContext, Element, Entity, FocusContext, ModelAsRef, ModelHandle,
-    SingletonEntity, TypedActionView, View, ViewContext, ViewHandle, WindowId,
+    SingletonEntity, TypedActionView, View, ViewContext, ViewHandle, WindowId, id,
 };
 
-use crate::{
-    ai::blocklist::block::secret_redaction::find_secrets_in_text_with_levels,
-    cloud_object::{
-        breadcrumbs::ContainingObject,
-        model::persistence::{ObjectStoreEvent, ObjectStoreModel},
-        update_manager::{FetchSingleObjectOption, UpdateManager},
-        Owner, StoredObjectEventEntrypoint,
-    },
-    drive::{items::WarpDriveItemId, sharing::ContentEditability},
-    editor::EditorView,
-    env_vars::{
-        active_env_var_collection_data::{
-            ActiveEnvVarCollection, ActiveEnvVarCollectionData, ActiveEnvVarCollectionDataEvent,
-            SavingStatus, TrashStatus,
-        },
-        EnvVar, EnvVarCollection, EnvVarCollectionObject, EnvVarCollectionObjectModel,
-        EnvVarCollectionType, EnvVarValue,
-    },
-    external_secrets::SecretManager,
-    menu::MenuItem,
-    network::{NetworkStatus, NetworkStatusEvent},
-    pane_group::{
-        focus_state::PaneFocusHandle, pane::view, BackingView, PaneConfiguration, PaneEvent,
-    },
-    search::external_secrets::view::ExternalSecretsMenu,
-    send_telemetry_from_ctx,
-    server::ids::{ServerId, SyncId},
-    terminal::{model::secrets::SecretLevel, safe_mode_settings::get_secret_obfuscation_mode},
-    ui_components::{
-        breadcrumb::{render_breadcrumbs, BreadcrumbState},
-        buttons::icon_button,
-        icons::Icon,
-        menu_button::{
-            highlight_icon_button_with_context_menu, icon_button_with_context_menu, MenuDirection,
-        },
-    },
-    util::bindings::CustomAction,
-    view_components::{alert::AlertConfig, Alert, DismissibleToast, ToastType},
-    workspace::ToastStack,
-    Appearance, ObjectTypeAndId, TelemetryEvent,
+use super::command_dialog::EnvVarCommandDialog;
+use super::menus::Menus;
+use crate::cloud_object::breadcrumbs::ContainingObject;
+use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
+use crate::drive::items::WarpDriveItemId;
+use crate::drive::sharing::ContentEditability;
+use crate::editor::EditorView;
+use crate::env_vars::EnvVarCollectionType;
+use crate::env_vars::active_env_var_collection_data::{
+    ActiveEnvVarCollection, ActiveEnvVarCollectionData, ActiveEnvVarCollectionDataEvent,
+    SavingStatus, TrashStatus,
 };
-
-use super::{command_dialog::EnvVarCommandDialog, menus::Menus};
+use crate::external_secrets::SecretManager;
+use crate::menu::MenuItem;
+use crate::network::{NetworkStatus, NetworkStatusEvent};
+use crate::pane_group::focus_state::PaneFocusHandle;
+use crate::pane_group::pane::view;
+use crate::pane_group::{BackingView, PaneConfiguration, PaneEvent};
+use crate::search::external_secrets::view::ExternalSecretsMenu;
+use crate::server::cloud_objects::update_manager::{FetchSingleObjectOption, UpdateManager};
+use crate::terminal::safe_mode_settings::get_secret_obfuscation_mode;
+use crate::ui_components::breadcrumb::{BreadcrumbState, render_breadcrumbs};
+use crate::ui_components::buttons::icon_button;
+use crate::ui_components::menu_button::{
+    MenuDirection, highlight_icon_button_with_context_menu, icon_button_with_context_menu,
+};
+use crate::util::bindings::CustomAction;
+use crate::view_components::alert::AlertConfig;
+use crate::view_components::{Alert, DismissibleToast, ToastType};
+use crate::workspace::ToastStack;
+use crate::{TelemetryEvent, report_error};
 
 // Universal
 pub(super) const CORE_HORIZONATAL_MARGIN: f32 = 24.;
@@ -75,19 +77,14 @@ const SECTION_SPACING: f32 = 16.;
 
 // Variable rows
 pub(super) const ROW_SPACING: f32 = 8.;
-pub const EDUCATION_TEXT: &str = "Add secret or command. Zap never stores external secrets";
+
 const VARIABLE_FONT_SIZE: f32 = 13.;
 const DESCRIPTION_EDITOR_CUTOFF: f32 = 30.;
 const DESCRIPTION_BOTTOM_MARGIN: f32 = 12.;
 const DIVIDER_BOTTOM_MARGIN: f32 = 4.;
 const PLACEHOLDER_FONT_SIZE: f32 = 14.;
-const VARIABLE_VALUE_PLACEHOLDER_TEXT: &str = "Value";
-const VARIABLE_DESCRIPTION_PLACEHOLDER_TEXT: &str = "Description";
-const VARIABLE_NAME_PLACEHOLDER_TEXT: &str = "Variable";
 
 // Text input fields
-const TITLE_PLACEHOLDER_TEXT: &str = "Add a title";
-const DESCRIPTION_PLACEHOLDER_TEXT: &str = "Add a description";
 
 // Button spacing
 const BUTTON_CONTAINER_HORIZONTAL_MARGIN: f32 = 36.;
@@ -354,8 +351,8 @@ impl ValidationError {
     /// Create validation error from detected secret level
     fn from_secret_level(secret_level: SecretLevel) -> Self {
         let message = match secret_level {
-            SecretLevel::Enterprise => "This environment variable cannot be created due to conflicts with your enterprise's secret redaction settings. Contact a team admin for details.".to_string(),
-            SecretLevel::User => "This environment variable cannot be created due to conflicts with your secret redaction settings. Save the secret as an environment variable (in your shell config or a .env file), or update your secret redaction settings in Settings > Privacy.".to_string(),
+            SecretLevel::Enterprise => crate::t!("env-vars-secret-conflict-enterprise"),
+            SecretLevel::User => crate::t!("env-vars-secret-conflict-user"),
         };
         Self {
             secret_level,
@@ -487,9 +484,9 @@ impl EnvVarCollectionView {
         let appearance = Appearance::as_ref(ctx);
         let ui_font_family = appearance.ui_font_family();
 
-        let object_store_model = ObjectStoreModel::handle(ctx);
-        ctx.subscribe_to_model(&object_store_model, |view, _handle, event, ctx| {
-            view.handle_object_store_event(event, ctx);
+        let cloud_model = CloudModel::handle(ctx);
+        ctx.subscribe_to_model(&cloud_model, |view, _handle, event, ctx| {
+            view.handle_cloud_model_event(event, ctx);
         });
 
         let pane_configuration =
@@ -514,14 +511,14 @@ impl EnvVarCollectionView {
             ctx,
             Some(PLACEHOLDER_FONT_SIZE),
             Some(ui_font_family),
-            Some(TITLE_PLACEHOLDER_TEXT),
+            Some(&crate::t!("workflow-title-input-placeholder")),
             true,
         );
         let description_editor = Self::create_editor_handle(
             ctx,
             Some(PLACEHOLDER_FONT_SIZE),
             Some(ui_font_family),
-            Some(DESCRIPTION_PLACEHOLDER_TEXT),
+            Some(&crate::t!("workflow-description-input-placeholder")),
             false,
         );
         ctx.subscribe_to_view(&title_editor, |me, _, event, ctx| {
@@ -601,10 +598,10 @@ impl EnvVarCollectionView {
         ctx: &mut ViewContext<Self>,
     ) {
         let initial_load_complete =
-            crate::cloud_object::model::persistence::ObjectStoreModel::as_ref(ctx)
+            crate::cloud_object::model::persistence::CloudModel::as_ref(ctx)
                 .initial_load_complete();
         ctx.spawn(initial_load_complete, move |me, _, ctx| {
-            let env_var_collection = ObjectStoreModel::as_ref(ctx)
+            let env_var_collection = CloudModel::as_ref(ctx)
                 .get_env_var_collection(&env_var_collection_id)
                 .cloned();
             if let Some(env_var_collection) = env_var_collection {
@@ -639,7 +636,7 @@ impl EnvVarCollectionView {
                 )
             });
         ctx.spawn(fetch_cloud_object_rx, move |me, _, ctx| {
-            if let Some(env_var_collection) = ObjectStoreModel::as_ref(ctx)
+            if let Some(env_var_collection) = CloudModel::as_ref(ctx)
                 .get_env_var_collection(&SyncId::ServerId(env_var_collection_id))
                 .cloned()
             {
@@ -653,11 +650,7 @@ impl EnvVarCollectionView {
         });
     }
 
-    pub fn load(
-        &mut self,
-        env_var_collection: EnvVarCollectionObject,
-        ctx: &mut ViewContext<Self>,
-    ) {
+    pub fn load(&mut self, env_var_collection: CloudEnvVarCollection, ctx: &mut ViewContext<Self>) {
         self.active_env_var_collection_data
             .update(ctx, |data, ctx| {
                 data.open_existing(env_var_collection.id, ctx);
@@ -675,7 +668,7 @@ impl EnvVarCollectionView {
             title
         };
         self.set_pane_title(&title, ctx);
-        // TODO(zap-cloud-removal Phase 5): sharing UI 已退役,
+        // TODO(zap-ng-cloud-removal Phase 5): sharing UI 已退役,
         // env_var_collection 的 ShareableObject 注入移除;ServerId 路径保留待
         // cloud_object 整体退役。
         let _ = env_var_collection.id;
@@ -744,19 +737,17 @@ impl EnvVarCollectionView {
             .active_env_var_collection
         {
             ActiveEnvVarCollection::CommittedEnvVarCollection(id) => {
-                let object_store_model = ObjectStoreModel::as_ref(ctx);
-                if let Some(cloud_env_var) = object_store_model.get_env_var_collection(id) {
+                let cloud_model = CloudModel::as_ref(ctx);
+                if let Some(cloud_env_var) = cloud_model.get_env_var_collection(id) {
                     ctx.emit(EnvVarCollectionEvent::Invoke(EnvVarCollectionType::Object(
                         Box::new(cloud_env_var.clone()),
                     )));
                 } else {
-                    log::error!("Env var not found and could not be invoked");
+                    report_error!("Env var not found and could not be invoked");
                     let window_id = ctx.window_id();
                     crate::workspace::ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
                         toast_stack.add_ephemeral_toast(
-                            DismissibleToast::error(
-                                "An error occurred while trying to invoke the env var".to_owned(),
-                            ),
+                            DismissibleToast::error(crate::t!("env-vars-invoke-failed")),
                             window_id,
                             ctx,
                         );
@@ -845,7 +836,7 @@ impl EnvVarCollectionView {
                         new_env_var_collection,
                         id,
                         self.active_env_var_collection_data
-                            .update(ctx, |data, _| data.revision_ts.clone()),
+                            .update(ctx, |data, _| data.revision_ts),
                         ctx,
                     );
                 }),
@@ -858,8 +849,8 @@ impl EnvVarCollectionView {
                             client_id,
                             env_var_collection.permissions.owner,
                             env_var_collection.metadata.folder_id,
-                            EnvVarCollectionObjectModel::new(new_env_var_collection),
-                            StoredObjectEventEntrypoint::Unknown,
+                            CloudEnvVarCollectionModel::new(new_env_var_collection),
+                            CloudObjectEventEntrypoint::Unknown,
                             true,
                             ctx,
                         );
@@ -874,7 +865,7 @@ impl EnvVarCollectionView {
                 }
             }
             ActiveEnvVarCollection::None => {
-                log::error!("Tried to save EVC, but none were active")
+                report_error!("Tried to save EVC, but none were active")
             }
         }
     }
@@ -887,7 +878,7 @@ impl EnvVarCollectionView {
             ctx,
             Some(VARIABLE_FONT_SIZE),
             Some(ui_font_family),
-            Some(VARIABLE_NAME_PLACEHOLDER_TEXT),
+            Some(&crate::t!("env-vars-variable-placeholder")),
             true,
         );
 
@@ -899,7 +890,7 @@ impl EnvVarCollectionView {
             ctx,
             Some(VARIABLE_FONT_SIZE),
             Some(ui_font_family),
-            Some(VARIABLE_VALUE_PLACEHOLDER_TEXT),
+            Some(&crate::t!("env-vars-value-placeholder")),
             true,
         );
 
@@ -911,7 +902,7 @@ impl EnvVarCollectionView {
             ctx,
             Some(VARIABLE_FONT_SIZE),
             Some(ui_font_family),
-            Some(VARIABLE_DESCRIPTION_PLACEHOLDER_TEXT),
+            Some(&crate::t!("env-vars-description-placeholder")),
             true,
         );
 
@@ -976,9 +967,9 @@ impl EnvVarCollectionView {
         }
     }
 
-    fn handle_object_store_event(&mut self, event: &ObjectStoreEvent, ctx: &mut ViewContext<Self>) {
+    fn handle_cloud_model_event(&mut self, event: &CloudModelEvent, ctx: &mut ViewContext<Self>) {
         match event {
-            ObjectStoreEvent::ObjectCreated { type_and_id, .. } => {
+            CloudModelEvent::ObjectCreated { type_and_id, .. } => {
                 if self
                     .as_active_env_var_collection_id(type_and_id, ctx)
                     .is_some()
@@ -986,11 +977,11 @@ impl EnvVarCollectionView {
                     ctx.notify();
                 }
             }
-            ObjectStoreEvent::ObjectTrashed { .. }
-            | ObjectStoreEvent::ObjectDeleted { .. }
-            | ObjectStoreEvent::ObjectUntrashed { .. }
-            | ObjectStoreEvent::ObjectMoved { .. } => ctx.notify(),
-            ObjectStoreEvent::ObjectPermissionsUpdated { type_and_id, .. }
+            CloudModelEvent::ObjectTrashed { .. }
+            | CloudModelEvent::ObjectDeleted { .. }
+            | CloudModelEvent::ObjectUntrashed { .. }
+            | CloudModelEvent::ObjectMoved { .. } => ctx.notify(),
+            CloudModelEvent::ObjectPermissionsUpdated { type_and_id, .. }
                 if self
                     .as_active_env_var_collection_id(type_and_id, ctx)
                     .is_some() =>
@@ -1081,7 +1072,7 @@ impl EnvVarCollectionView {
 
     fn as_active_env_var_collection_id(
         &self,
-        id: &ObjectTypeAndId,
+        id: &CloudObjectTypeAndId,
         ctx: &mut ViewContext<Self>,
     ) -> Option<SyncId> {
         id.as_generic_string_object_id().filter(|id| {
@@ -1135,7 +1126,7 @@ impl EnvVarCollectionView {
                     .finish()
                 } else {
                     appearance.ui_builder().tool_tip_on_element(
-                        EDUCATION_TEXT.to_string(),
+                        crate::t!("env-vars-education"),
                         self.button_mouse_states.secret_tooltip_state.clone(),
                         icon_button_with_context_menu(
                             Icon::Key,
@@ -1472,7 +1463,7 @@ impl View for EnvVarCollectionView {
                 .top_center()
                 .finish(),
         )
-        .on_right_mouse_down(|ctx, _, position| {
+        .on_right_mouse_down(|ctx, _, position, _| {
             ctx.dispatch_typed_action(EnvVarCollectionAction::DisplayPaneMenu(position));
             DispatchEventResult::StopPropagation
         })

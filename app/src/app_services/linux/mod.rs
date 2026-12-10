@@ -1,12 +1,20 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
 
 use futures_util::FutureExt as _;
 use itertools::Itertools as _;
-use warpui::{r#async::executor::BackgroundTask, AppContext, SingletonEntity};
+use warp_core::channel::ChannelState;
+use warp_errors::report_if_error;
+use warpui::r#async::executor::BackgroundTask;
+use warpui::{AppContext, SingletonEntity};
 use zbus::{interface, proxy, zvariant};
 
-use crate::channel::ChannelState;
-use crate::report_if_error;
+use crate::report_error;
 
 /// Initializes application services.
 pub fn init(ctx: &mut AppContext) {
@@ -30,6 +38,12 @@ pub fn pass_startup_args_to_existing_instance(
 ) -> Result<(), StartupArgsForwardingError> {
     if args.finish_update {
         return Err(StartupArgsForwardingError::IgnoredAfterAutoUpdate);
+    }
+    // Guarded because this module also compiles on FreeBSD, where
+    // enable_crash_recovery is not set and crate::crash_recovery doesn't exist.
+    #[cfg(target_os = "linux")]
+    if crate::crash_recovery::is_crash_recovery_process(args) {
+        return Err(StartupArgsForwardingError::IgnoredForCrashRecoveryProcess);
     }
 
     warpui::r#async::block_on(async {
@@ -64,13 +78,15 @@ pub fn pass_startup_args_to_existing_instance(
 #[derive(Debug, thiserror::Error)]
 #[cfg(feature = "release_bundle")]
 pub enum StartupArgsForwardingError {
-    /// There's no instance of Zap already running.
+    /// There's no instance of Warp already running.
     #[error("no existing instance found to forward args to")]
     NoExistingInstance,
     /// This instance was launched after an auto-update and should not forward
     /// arguments to the old (terminating) instance.
     #[error("should not forward args after an auto-update")]
     IgnoredAfterAutoUpdate,
+    #[error("should not forward args from the crash recovery process")]
+    IgnoredForCrashRecoveryProcess,
     /// An unknown D-Bus error occurred.
     #[error("unknown dbus error")]
     Unknown(zbus::Error),
@@ -81,7 +97,7 @@ impl From<zbus::fdo::Error> for StartupArgsForwardingError {
     fn from(value: zbus::fdo::Error) -> Self {
         // While ServiceUnknown usually means that D-Bus doesn't know how to
         // _launch_ something to handle your message, in our case, we're not
-        // registering a service, so this really means that Zap is not already
+        // registering a service, so this really means that Warp is not already
         // running.
         if matches!(value, zbus::fdo::Error::ServiceUnknown(_)) {
             StartupArgsForwardingError::NoExistingInstance
@@ -149,17 +165,17 @@ impl ApplicationService {
     }
 }
 
-// A D-Bus client for connecting to an already-running instance of Zap and
+// A D-Bus client for connecting to an already-running instance of Warp and
 // invoking org.freedesktop.Application IPC methods.
 //
 // `default_service` / `default_path` 在调用处 (`pass_startup_args_to_existing_instance`) 通过
 // `.destination(well_known_name())` / `.path(application_service_path())` 在 builder 上覆盖,
 // 所以这里的常量不会被实际使用;但为避免误导未来通过 `Proxy::new` 直接使用 default 的调用方,
-// 这里仍指向 OSS 默认的 `dev.zap.Zap`。
+// 这里仍指向 OSS 默认的 `dev.q0wkp.zapng`。
 #[proxy(
     interface = "org.freedesktop.Application",
-    default_service = "dev.zap.Zap",
-    default_path = "/dev/zap/Zap",
+    default_service = "dev.q0wkp.zapng",
+    default_path = "/dev/q0wkp/zapng",
     gen_blocking = false
 )]
 trait ExistingApplication {
@@ -190,29 +206,30 @@ impl DBusServiceHost {
         let (tx, rx) = async_channel::unbounded();
 
         // Spawn a background task for the D-Bus server.
-        let server_task = ctx.background_executor().spawn(
-            async {
-                let conn = zbus::connection::Builder::session()?
-                    .name(Self::well_known_name())?
-                    .serve_at(Self::application_service_path(), ApplicationService { tx })?
-                    // Instead of having zbus spawn a thread to poll for new
-                    // messages, we'll poll on our own executor.
-                    .internal_executor(false)
-                    .build()
-                    .await?;
+        let server_task =
+            ctx.background_executor().spawn(
+                async {
+                    let conn = zbus::connection::Builder::session()?
+                        .name(Self::well_known_name())?
+                        .serve_at(Self::application_service_path(), ApplicationService { tx })?
+                        // Instead of having zbus spawn a thread to poll for new
+                        // messages, we'll poll on our own executor.
+                        .internal_executor(false)
+                        .build()
+                        .await?;
 
-                loop {
-                    conn.executor().tick().await;
+                    loop {
+                        conn.executor().tick().await;
+                    }
                 }
-            }
-            .map(|result: anyhow::Result<()>| {
-                if let Err(err) = result {
-                    log::error!(
-                        "Failed to initialize org.freedesktop.Application D-Bus service: {err:#}"
-                    );
-                }
-            }),
-        );
+                .map(|result: anyhow::Result<()>| {
+                    if let Err(err) = result {
+                        report_error!(err.context(
+                            "Failed to initialize org.freedesktop.Application D-Bus service"
+                        ));
+                    }
+                }),
+            );
 
         // Process any events that we receive over D-Bus.
         ctx.spawn_stream_local(rx, |_, event, ctx| {

@@ -1,42 +1,44 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only paste and copy key bindings and actions; renamed the Warp and Zap names to ZapNG.
+
 #![cfg_attr(target_family = "wasm", allow(dead_code, unused_imports))]
 // Adding this file level gate as some of the code around editability is not used in WASM yet.
 
-use crate::code::editor::{
-    line::EditorLineLocation,
-    model::CodeEditorModel,
-    view::{CodeEditorEvent, CodeEditorView, VimMode},
-};
-use crate::{
-    cmd_or_ctrl_shift, code_review::comments::CommentId,
-    code_review::telemetry_event::CodeReviewTelemetryEvent, editor::InteractionState,
-    features::FeatureFlag, notebooks::editor::model::word_unit, send_telemetry_from_ctx,
-    util::bindings::CustomAction,
-};
-use lazy_static::lazy_static;
-use rangemap::RangeSet;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Debug;
 use std::ops::Range;
+
+use lazy_static::lazy_static;
+use rangemap::RangeSet;
 use string_offset::CharOffset;
-use warp_editor::{
-    content::version::BufferVersion,
-    editor::{EmbeddedItemModel, RunnableCommandModel, TextDecoration},
-    model::{CoreEditorModel, PlainTextEditorModel},
-    render::{
-        element::RichTextAction,
-        model::{ExpansionType, LineCount, Location},
-    },
-    selection::{TextDirection, TextUnit},
-};
+use warp_core::send_telemetry_from_ctx;
+use warp_editor::content::version::BufferVersion;
+use warp_editor::editor::{EmbeddedItemModel, RunnableCommandModel, TextDecoration};
+use warp_editor::model::{CoreEditorModel, PlainTextEditorModel};
+use warp_editor::render::element::RichTextAction;
+use warp_editor::render::model::{ExpansionType, LineCount, Location};
+use warp_editor::selection::{TextDirection, TextUnit};
+use warp_features::FeatureFlag;
 use warp_util::user_input::UserInput;
-use warpui::{
-    actions::StandardAction,
-    elements::Axis,
-    event::ModifiersState,
-    keymap::{EditableBinding, FixedBinding, Keystroke, PerPlatformKeystroke},
-    units::Pixels,
-    AppContext, TypedActionView, ViewContext, WeakViewHandle,
-};
+use warpui::actions::StandardAction;
+use warpui::elements::Axis;
+use warpui::event::ModifiersState;
+use warpui::keymap::{EditableBinding, FixedBinding, Keystroke, PerPlatformKeystroke};
+use warpui::units::Pixels;
+use warpui::{AppContext, TypedActionView, ViewContext, WeakViewHandle};
+
+use crate::cmd_or_ctrl_shift;
+use crate::code::editor::line::EditorLineLocation;
+use crate::code::editor::model::CodeEditorModel;
+use crate::code::editor::view::{CodeEditorEvent, CodeEditorView, VimMode};
+use crate::code_review::comments::CommentId;
+use crate::code_review::telemetry_event::CodeReviewTelemetryEvent;
+use crate::editor::InteractionState;
+use crate::notebooks::editor::model::word_unit;
+use crate::util::bindings::CustomAction;
 
 /// Limit the keybindings that conflict with the Agent Mode embedded editor.
 const NON_EDITABLE_KEYMAP_CONTEXT: &str = "NonEditableKeymapContext";
@@ -502,14 +504,14 @@ pub fn init(app: &mut AppContext) {
         .with_key_binding("ctrl-d"),
         EditableBinding::new(
             "editor_view:vim_scroll_half_page_down",
-            "Scroll down half a page (vim)",
+            crate::t!("keybinding-desc-code-vim-scroll-half-page-down"),
             CodeEditorViewAction::ScrollHalfPageDown,
         )
         .with_context_predicate(text_entry.clone() & (id!("VimNormalMode") | id!("VimVisualMode")))
         .with_key_binding("ctrl-d"),
         EditableBinding::new(
             "editor_view:vim_scroll_half_page_up",
-            "Scroll up half a page (vim)",
+            crate::t!("keybinding-desc-code-vim-scroll-half-page-up"),
             CodeEditorViewAction::ScrollHalfPageUp,
         )
         .with_context_predicate(text_entry.clone() & (id!("VimNormalMode") | id!("VimVisualMode")))
@@ -1192,7 +1194,7 @@ impl RichTextAction<CodeEditorView> for CodeEditorViewAction {
             modifiers.shift
         );
 
-        // The first mouse down to bring focus to a Zap window will not have a corresponding mouse up.
+        // The first mouse down to bring focus to a Warp window will not have a corresponding mouse up.
         // We ignore it, and they can click again.
         if is_first_mouse {
             return None;
@@ -1252,11 +1254,8 @@ impl RichTextAction<CodeEditorView> for CodeEditorViewAction {
 
         if view.as_ref(ctx).is_selecting {
             actions_to_dispatch.push(CodeEditorViewAction::SelectionEnd);
-        } else if cmd {
-            if let Location::Text { char_offset, .. } = location {
-                actions_to_dispatch
-                    .push(CodeEditorViewAction::MaybeClickOnHoveredLink(char_offset));
-            }
+        } else if cmd && let Location::Text { char_offset, .. } = location {
+            actions_to_dispatch.push(CodeEditorViewAction::MaybeClickOnHoveredLink(char_offset));
         }
         actions_to_dispatch
     }
@@ -1296,6 +1295,17 @@ impl RichTextAction<CodeEditorView> for CodeEditorViewAction {
         _ctx: &AppContext,
     ) -> Option<Self> {
         None
+    }
+
+    fn hidden_section_clicked(
+        line_range: Range<LineCount>,
+        _parent_view: &WeakViewHandle<CodeEditorView>,
+        _ctx: &AppContext,
+    ) -> Option<Self> {
+        Some(CodeEditorViewAction::HiddenSectionExpansion {
+            line_range,
+            expansion_type: ExpansionType::Both,
+        })
     }
 
     fn middle_mouse_down(_ctx: &AppContext) -> Option<Self> {

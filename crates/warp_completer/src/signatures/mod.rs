@@ -1,8 +1,11 @@
-#[cfg_attr(feature = "v2", path = "v2/mod.rs")]
-#[cfg_attr(not(feature = "v2"), path = "legacy/mod.rs")]
-mod imp;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-pub use imp::*;
+mod legacy;
+
+pub use legacy::*;
 
 pub mod clap;
 

@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Common types for dealing with multi-line strings safely.
 //!
 //! There are two pairs of string types, similar to `String` / `str` and `PathBuf` / `Path`:
@@ -37,16 +42,13 @@
 //! * [`AnyMultilineString::to_line_ending`] or [`AnyMultilineString::into_line_ending`] to convert
 //!   to a line ending known at runtime
 
-use std::{
-    borrow::{Borrow, Cow},
-    fmt,
-    marker::PhantomData,
-    ops::Deref,
-};
+use std::borrow::{Borrow, Cow};
+use std::fmt;
+use std::marker::PhantomData;
+use std::ops::Deref;
 
 use itertools::Itertools as _;
 use line_ending::LineEnding;
-
 use warp_core::platform::SessionPlatform;
 
 /// A line ending format. This is the compile-time equivalent to [`LineEnding`].

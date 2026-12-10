@@ -1,17 +1,25 @@
-use std::{collections::HashMap, sync::Arc};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use futures::{channel::oneshot, future::FutureExt, io::BufReader, AsyncRead, AsyncWrite};
-use warpui::r#async::executor::Background;
+use std::collections::HashMap;
+use std::sync::Arc;
 
-use crate::{platform::client::connect_client, protocol::Request};
+use futures::channel::oneshot;
+use futures::future::FutureExt;
+use futures::io::BufReader;
+use futures::{AsyncRead, AsyncWrite};
+use warpui_core::r#async::executor::Background;
 
-use super::{
-    protocol::{
-        receive_message, send_message, ConnectionAddress, ProtocolError, RequestId, Response,
-    },
-    service::service_id,
-    Service,
+use super::Service;
+use super::protocol::{
+    ConnectionAddress, ProtocolError, RequestId, Response, receive_message, send_message,
 };
+use super::service::service_id;
+use crate::platform::client::connect_client;
+use crate::protocol::Request;
 
 #[derive(Debug)]
 pub enum InitializationError {
@@ -208,15 +216,18 @@ impl Client {
                                 }
                             };
 
-                            if let Some(response_result_tx) = response_senders.remove(&request_id) {
-                                // The channel might be closed if the task that called
-                                // `send_message` has been dropped, but that's ok.
-                                let _ = response_result_tx.send(response_result);
-                            } else {
-                                // When there is no corresponding response_senders
-                                // entry for the message's request ID, we weren't
-                                // expecting it.
-                                log::warn!("Received unexpected message with id {request_id}.");
+                            match response_senders.remove(&request_id) {
+                                Some(response_result_tx) => {
+                                    // The channel might be closed if the task that called
+                                    // `send_message` has been dropped, but that's ok.
+                                    let _ = response_result_tx.send(response_result);
+                                }
+                                _ => {
+                                    // When there is no corresponding response_senders
+                                    // entry for the message's request ID, we weren't
+                                    // expecting it.
+                                    log::warn!("Received unexpected message with id {request_id}.");
+                                }
                             }
                         }
                         Err(e) => {

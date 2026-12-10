@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: added updating package-manager installs by running the package manager, pointed updates at this fork's releases, checked downloaded updates against the release's signed SHA-256 and dropped the Windows updater; renamed the Warp and Zap names to ZapNG.
+
 mod changelog;
 mod channel_versions;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -5,90 +11,78 @@ mod command_update;
 pub(crate) mod github;
 #[cfg(target_os = "linux")]
 pub mod linux;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod local;
 #[cfg(target_os = "macos")]
 mod mac;
 
-use crate::features::FeatureFlag;
+use std::collections::VecDeque;
+use std::sync::Arc;
+use std::time::Duration;
+
+use ::channel_versions::{ParsedVersion, VersionInfo};
+use anyhow::{Context as _, Result, anyhow};
+use chrono::{DateTime, FixedOffset, NaiveDate};
+use rand::Rng as _;
+use settings::Setting as _;
+use warp_core::channel::{Channel, ChannelState};
+use warp_core::execution_mode::AppExecutionMode;
+use warp_errors::report_if_error;
+use warp_features::FeatureFlag;
+use warpui::accessibility::{AccessibilityContent, WarpA11yRole};
+use warpui::r#async::Timer;
+use warpui::platform::TerminationMode;
+use warpui::windowing::state::ApplicationStage;
+use warpui::windowing::{self, WindowManager};
+use warpui::{AppContext, Entity, ModelContext, SingletonEntity, ViewContext};
+
+pub use self::changelog::get_current_changelog;
+use self::channel_versions::fetch_channel_versions;
 use crate::send_telemetry_sync_from_app_ctx;
 use crate::server::telemetry::TelemetryEvent;
 use crate::settings::AutoupdateSettings;
 use crate::workspace::Workspace;
-use crate::{
-    channel::Channel, report_if_error, send_telemetry_from_ctx, server::datetime_ext::DateTimeExt,
-    ChannelState,
-};
-use ::channel_versions::{ParsedVersion, VersionInfo};
-use anyhow::{anyhow, Context as _, Result};
-use chrono::{DateTime, FixedOffset, NaiveDate};
-use rand::Rng as _;
-use settings::Setting as _;
-use std::collections::VecDeque;
-use std::sync::Arc;
-use std::time::Duration;
-use warp_core::execution_mode::AppExecutionMode;
-use warpui::platform::TerminationMode;
-use warpui::r#async::Timer;
-use warpui::windowing::state::ApplicationStage;
-use warpui::windowing::{self, WindowManager};
-use warpui::{
-    accessibility::{AccessibilityContent, WarpA11yRole},
-    AppContext,
-};
-use warpui::{Entity, ModelContext, SingletonEntity, ViewContext};
 
-pub use self::changelog::get_current_changelog;
-use self::channel_versions::fetch_channel_versions;
-
-/// OSS 下载完成后给三平台共用的 SHA-256 校验:
-/// 1. 如果 cached release 没找到匹配 asset,跳过(降级到无校验);
-/// 2. asset 没有 digest 字段(老 release),跳过;
-/// 3. 摘要不是 sha256:xxx 格式或长度不对,跳过;
-/// 4. 正常情况下读文件流式计算 sha256,匹配则返回 Ok,不匹配返回 Err 并把文件
-///    标记为失效(由调用方决定是否删除)。
-///
-/// 在 OSS 路径外不应调用本函数:其他 channel 使用 codesign / Inno 内置校验。
-pub(crate) fn verify_oss_asset_sha256(
+/// Checks the update downloaded from `url` into `path` against the release's signed SHA-256:
+/// `<url>.sha256`, a line of sha256sum's output, and `<url>.sha256.asc`, its OpenPGP signature by
+/// the release signing key this ZapNG was built with (crates/remote_server/src/
+/// release_signing_key.pub). The SHA-256 file comes from where the update does, so the
+/// signature is what tells an update the release workflow built from one put in its place. An
+/// update without a valid signature is refused, never installed unchecked.
+pub(crate) async fn verify_signed_download(
+    client: &http_client::Client,
+    url: &str,
     path: &std::path::Path,
-    asset_name: &str,
-) -> anyhow::Result<()> {
-    let Some(release) = github::cached_release() else {
-        log::info!("openWarp: 没有 cached release,跳过 SHA-256 校验");
-        return Ok(());
-    };
-    let Some(asset) = release.find_asset(asset_name) else {
-        log::warn!("openWarp: cached release 中找不到 {asset_name},跳过 SHA-256 校验");
-        return Ok(());
-    };
-    let Some(expected) = asset.sha256_hex() else {
-        log::info!(
-            "openWarp: asset {asset_name} 没有可识别的 digest(可能是 sha256 之外的算法),跳过校验"
-        );
-        return Ok(());
-    };
+) -> Result<()> {
+    use remote_server::setup;
 
-    use sha2::{Digest as _, Sha256};
-    use std::io::Read as _;
-    let mut hasher = Sha256::new();
-    let mut file = std::fs::File::open(path)
-        .with_context(|| format!("Failed to open the downloaded file: {}", path.display()))?;
-    let mut buf = [0u8; 64 * 1024];
-    loop {
-        let n = file.read(&mut buf)?;
-        if n == 0 {
-            break;
-        }
-        hasher.update(&buf[..n]);
-    }
-    let actual = format!("{:x}", hasher.finalize());
-    if actual == expected {
-        log::info!("openWarp: SHA-256 校验通过 ({asset_name})");
-        Ok(())
-    } else {
-        Err(anyhow!(
-            "SHA-256 verification failed: expected={expected} actual={actual} (asset={asset_name}, path={})",
-            path.display()
-        ))
-    }
+    let checksum_url = setup::checksum_url(url);
+    let checksum_file = fetch_release_text(client, &checksum_url)
+        .await
+        .context("could not download the update's SHA-256")?;
+    let signature_file = fetch_release_text(client, &setup::signature_url(&checksum_url))
+        .await
+        .context("could not download the signature of the update's SHA-256")?;
+    setup::signed_sha256(&checksum_file, &signature_file, url)?;
+    let name = url.rsplit('/').next().unwrap_or(url);
+    setup::verify_sha256(path, &checksum_file, name)?;
+    log::info!("The update's SHA-256 and its signature are valid ({name})");
+    Ok(())
+}
+
+async fn fetch_release_text(client: &http_client::Client, url: &str) -> Result<String> {
+    client
+        .get(url)
+        .header("User-Agent", github::USER_AGENT)
+        .timeout(github::FETCH_TIMEOUT)
+        .send()
+        .await
+        .with_context(|| format!("Failed to fetch {url}"))?
+        .error_for_status()
+        .with_context(|| format!("Failed to fetch {url}"))?
+        .text()
+        .await
+        .with_context(|| format!("Failed to read {url}"))
 }
 
 /// A successfully downloaded and unpacked target update.
@@ -109,7 +103,7 @@ pub enum AutoupdateStage {
     DownloadingUpdate,
     /// An update exists but the user does not have authorization to install it.
     UnableToUpdateToNewVersion { new_version: VersionInfo },
-    /// An update exists, and the package manager that installed Zap installs it when it runs
+    /// An update exists, and the package manager that installed ZapNG installs it when it runs
     /// `command`, which applying the update does in a new terminal tab.
     UpdateViaCommand {
         new_version: VersionInfo,
@@ -128,7 +122,7 @@ pub enum AutoupdateStage {
     },
     /// A relaunch was initiated to use the new version, but failed.
     UnableToLaunchNewVersion { new_version: VersionInfo },
-    /// A new version was installed, but Zap hasn't restarted yet.
+    /// A new version was installed, but Warp hasn't restarted yet.
     ///
     /// This state is used on macOS, where the update isn't fully applied until right before
     /// restarting, and once a package manager has installed the new version.
@@ -186,12 +180,16 @@ pub struct AutoupdateState {
     /// but to queue them instead.
     request_queue: VecDeque<RequestType>,
     http_client: Arc<http_client::Client>,
-    /// What the user runs to install the update, when Zap was installed by a package manager that
-    /// Zap can't run itself (stage [`AutoupdateStage::UnableToUpdateToNewVersion`]).
+    /// What the user runs to install the update, when ZapNG was installed by a package manager that
+    /// ZapNG can't run itself (stage [`AutoupdateStage::UnableToUpdateToNewVersion`]).
     manual_upgrade_hint: Option<String>,
     /// The update id and version of the last tab opened to run an update command, which reports
     /// back with that id when the command succeeds.
     update_command_tab: Option<(String, VersionInfo)>,
+    /// Whether the polling loop has been explicitly started. Requests are silently queued but not
+    /// executed until `start_polling` is called. This ensures no version-check requests are made
+    /// before onboarding completes.
+    polling_started: bool,
 }
 
 impl AutoupdateState {
@@ -205,10 +203,11 @@ impl AutoupdateState {
             request_queue: VecDeque::new(),
             manual_upgrade_hint: None,
             update_command_tab: None,
+            polling_started: false,
         }
     }
 
-    /// What the user runs to install the update, when Zap can't install it itself.
+    /// What the user runs to install the update, when ZapNG can't install it itself.
     pub fn manual_upgrade_hint(&self) -> Option<&str> {
         self.manual_upgrade_hint.as_deref()
     }
@@ -220,8 +219,6 @@ impl AutoupdateState {
 
     pub fn register(ctx: &mut AppContext, http_client: Arc<http_client::Client>) {
         ctx.add_singleton_model(move |ctx| {
-            let state_handle = WindowManager::handle(ctx);
-            let mut me = Self::new(http_client);
             if FeatureFlag::Autoupdate.is_enabled()
                 && AppExecutionMode::as_ref(ctx).can_autoupdate()
             {
@@ -230,20 +227,35 @@ impl AutoupdateState {
                 command_update::record_running_executable();
                 #[cfg(target_os = "linux")]
                 linux::cache_current_exe();
-                // 启动轮询循环;是否真的发起后台检查由用户设置控制。
-                me.poll_for_update(ctx);
-                // 应用被激活时入队一次可能的每日检查,执行前同样会读取用户设置。
-                ctx.subscribe_to_model(&state_handle, |me, event, ctx| {
-                    let windowing::StateEvent::ValueChanged { current, previous } = event;
-                    if previous.stage == ApplicationStage::Inactive
-                        && current.stage == ApplicationStage::Active
-                    {
-                        me.enqueue_request(RequestType::DailyCheck, ctx);
-                    }
-                });
             }
-            me
+            Self::new(http_client)
         });
+    }
+
+    /// Start the autoupdate polling loop. Idempotent: subsequent calls are no-ops.
+    ///
+    /// Must be called explicitly once onboarding (if any) has completed. For returning users
+    /// who bypass onboarding, this should be called during app startup.
+    pub fn start_polling(&mut self, ctx: &mut ModelContext<Self>) {
+        if self.polling_started {
+            return;
+        }
+        if FeatureFlag::Autoupdate.is_enabled() && AppExecutionMode::as_ref(ctx).can_autoupdate() {
+            log::info!("Starting autoupdate polling loop");
+            self.polling_started = true;
+            // 启动轮询循环;是否真的发起后台检查由用户设置控制。
+            self.poll_for_update(ctx);
+            // 应用被激活时入队一次可能的每日检查,执行前同样会读取用户设置。
+            let state_handle = WindowManager::handle(ctx);
+            ctx.subscribe_to_model(&state_handle, |me, _, event, ctx| {
+                let windowing::StateEvent::ValueChanged { current, previous } = event;
+                if previous.stage == ApplicationStage::Inactive
+                    && current.stage == ApplicationStage::Active
+                {
+                    me.enqueue_request(RequestType::DailyCheck, ctx);
+                }
+            });
+        }
     }
 
     /// Check if any requests are pending. If there are and we're ready to submit a new request,
@@ -257,6 +269,17 @@ impl AutoupdateState {
     /// Check if there are any requests in the queue. Return the next one, but only if there isn't
     /// already a request in-flight.
     fn get_next_request(&mut self, ctx: &mut ModelContext<Self>) -> Option<RequestType> {
+        // WASM cannot apply updates, so no request type should ever contact the server.
+        if cfg!(target_family = "wasm") {
+            return None;
+        }
+
+        // Don't execute any requests until polling has been explicitly started (i.e. onboarding
+        // has completed). Requests enqueued before that point are silently deferred.
+        if !self.polling_started {
+            return None;
+        }
+
         if !self.should_start_update_check() {
             return None;
         }
@@ -281,6 +304,11 @@ impl AutoupdateState {
 
     /// After queueing the request, immediately try executing it.
     fn enqueue_request(&mut self, request_type: RequestType, ctx: &mut ModelContext<Self>) {
+        // WASM cannot execute any update requests; skip enqueuing entirely so the
+        // queue never grows with work that can never be consumed.
+        if cfg!(target_family = "wasm") {
+            return;
+        }
         self.request_queue.push_back(request_type);
         self.try_execute_request(ctx);
     }
@@ -325,7 +353,7 @@ impl AutoupdateState {
     /// The caller is responsible for checking that we _should_ check for an update. Generally, the
     /// only caller should be [`Self::try_execute_request`].
     fn check_for_update(&mut self, request_type: RequestType, ctx: &mut ModelContext<Self>) {
-        let current_date = DateTime::now().date_naive();
+        let current_date = chrono::Local::now().date_naive();
         let is_daily = self.should_make_daily_request(
             request_type,
             &current_date,
@@ -403,13 +431,13 @@ impl AutoupdateState {
             download.version.update_by = version.update_by;
         }
 
-        // openWarp 注:`ChannelState::app_version()` 返回的是注入的 `GIT_RELEASE_TAG`
+        // ZapNG 注:`ChannelState::app_version()` 返回的是注入的 `GIT_RELEASE_TAG`
         // 原值,**保留** `v` 前缀(如 `v2026.05.10.preview`);而 `VersionInfo.version`
         // 在 OSS 分支由 `github::GithubRelease::version()` 提供,已经 `trim_start_matches('v')`
         // 去掉了 `v`(如 `2026.05.10.preview`)。直接做字符串相等比较会永远 false,导致
         // "已是最新"被错判为"发现新版本"。这里做幂等的前缀归一化:
-        // - 官方 Zap:tag 一律带 `v`,两边 trim 后仍相等,行为不变。
-        // - openWarp:trim 后才相等,正确识别同版本。
+        // - 官方 ZapNG:tag 一律带 `v`,两边 trim 后仍相等,行为不变。
+        // - ZapNG:trim 后才相等,正确识别同版本。
         if version.version.trim_start_matches('v') == current_version.trim_start_matches('v') {
             log::info!("Already up to date with {}", version.version);
             UpdateReady::No
@@ -477,7 +505,7 @@ impl AutoupdateState {
         ctx: &mut ModelContext<AutoupdateState>,
     ) {
         if is_daily && version.is_ok() {
-            self.last_successful_daily_update_check = Some(DateTime::now());
+            self.last_successful_daily_update_check = Some(chrono::Local::now().fixed_offset());
         }
 
         // If one update was already applied, we cannot apply another.
@@ -491,14 +519,9 @@ impl AutoupdateState {
                 new_version,
                 update_id,
             }) => {
-                // openWarp(Channel::Oss):走和官方一致的下载流程,平台 download_update_and_cleanup
+                // ZapNG(Channel::Oss):走和官方一致的下载流程,平台 download_update_and_cleanup
                 // 内部在 OSS 分支自己挑选合适的资产并跳过 codesign verify。
-                self.download_new_update(
-                    update_id.clone(),
-                    request_type,
-                    new_version.clone(),
-                    ctx,
-                );
+                self.download_new_update(update_id.clone(), request_type, new_version.clone(), ctx);
                 // We report the update status after attempting to download the update.
                 return;
             }
@@ -535,7 +558,7 @@ impl AutoupdateState {
                 self.stage = AutoupdateStage::NoUpdateAvailable;
                 log::info!("No update available");
             }
-            Err(ref e) => {
+            Err(e) => {
                 // We commonly get errors as the autoupdate code runs when a laptop wakes up
                 // briefly while asleep, but the network call to check for updates gets cancelled
                 // when returning to sleep. So we fail silently and wait for the next update poll.
@@ -576,8 +599,7 @@ impl AutoupdateState {
         // spawn_stream_local 收到后写入 self.download_progress 并 notify。
         // 用 unbounded channel 避免下载阻塞在 send 上;UI 每次只读最新进度,
         // 中间 backlog 由 model 处理时直接覆盖,不会"卡帧"。
-        let (progress_tx, progress_rx) =
-            futures::channel::mpsc::unbounded::<DownloadProgress>();
+        let (progress_tx, progress_rx) = futures::channel::mpsc::unbounded::<DownloadProgress>();
         let on_progress: ProgressCallback = Arc::new(move |p| {
             // 接收端断开(下载完成 / model 销毁)时忽略,不影响下载本体。
             let _ = progress_tx.unbounded_send(p);
@@ -656,13 +678,11 @@ impl AutoupdateState {
                 })
             }
             Ok(DownloadReady::NeedsAuthorization) => {
-                send_telemetry_from_ctx!(TelemetryEvent::UnableToAutoUpdateToNewVersion, ctx);
                 self.manual_upgrade_hint = None;
                 self.stage = AutoupdateStage::UnableToUpdateToNewVersion { new_version };
                 Ok(UpdateReady::No)
             }
             Ok(DownloadReady::ManualUpgrade { hint }) => {
-                send_telemetry_from_ctx!(TelemetryEvent::UnableToAutoUpdateToNewVersion, ctx);
                 self.manual_upgrade_hint = Some(hint);
                 self.stage = AutoupdateStage::UnableToUpdateToNewVersion { new_version };
                 Ok(UpdateReady::No)
@@ -671,7 +691,7 @@ impl AutoupdateState {
                 self.stage = if running_executable_replaced() {
                     // The package manager has already installed a new version, e.g. from a
                     // terminal of the user's own, so all that's left is to restart.
-                    log::info!("Zap's executable was replaced; restarting runs the new version");
+                    log::info!("ZapNG's executable was replaced; restarting runs the new version");
                     AutoupdateStage::UpdatedPendingRestart {
                         new_version: new_version.clone(),
                     }
@@ -756,6 +776,32 @@ impl AutoupdateState {
         }
     }
 
+    /// Records that the package the user picked is in place to install, as a downloaded update
+    /// would be, so that `WorkspaceAction::ApplyUpdate` installs it and restarts.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    pub(crate) fn local_update_staged(
+        &mut self,
+        prepared: &local::Prepared,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        self.downloaded_update = Some(DownloadedUpdate {
+            version: prepared.version.clone(),
+            update_id: prepared.update_id.clone(),
+        });
+        self.set_autoupdate_stage(
+            AutoupdateStage::UpdateReady {
+                new_version: prepared.version.clone(),
+                update_id: prepared.update_id.clone(),
+            },
+            ctx,
+        );
+    }
+
+    /// The client updates are downloaded with.
+    pub(crate) fn http_client(&self) -> Arc<http_client::Client> {
+        self.http_client.clone()
+    }
+
     /// Set the current autoupdate stage. This must *only* be called from within the [`autoupdate`]
     /// module to correctly maintain the update state machine.
     fn set_autoupdate_stage(&mut self, stage: AutoupdateStage, ctx: &mut ModelContext<Self>) {
@@ -809,7 +855,7 @@ impl AutoupdateState {
         } else {
             // E.g. the package repository doesn't have the new version yet. The update stays
             // available, to try again later.
-            log::warn!("The update command succeeded, but Zap's executable wasn't replaced");
+            log::warn!("The update command succeeded, but ZapNG's executable wasn't replaced");
         }
         true
     }
@@ -877,9 +923,9 @@ pub enum DownloadReady {
     NeedsAuthorization,
     /// A newer version could not be downloaded.
     No,
-    /// Zap was installed by a package manager that installs the update when this command runs.
+    /// ZapNG was installed by a package manager that installs the update when this command runs.
     RunCommand(String),
-    /// Zap was installed by a package manager that Zap can't run to install the update, so the user
+    /// ZapNG was installed by a package manager that ZapNG can't run to install the update, so the user
     /// has to, as `hint` says.
     ManualUpgrade { hint: String },
 }
@@ -924,13 +970,13 @@ pub fn accessibility_content(
     match (request_type, update_available) {
         // Found autoupdate
         (RequestType::ManualCheck, Ok(UpdateReady::Yes { .. })) => Some(AccessibilityContent::new(
-            "Update available.",
-            "Use the command palette to install and relaunch Zap",
+            crate::t!("autoupdate-a11y-update-available"),
+            crate::t!("autoupdate-a11y-update-available-help"),
             WarpA11yRole::HelpRole,
         )),
         // Any non-successful autoupdate check
         (RequestType::ManualCheck, _) => Some(AccessibilityContent::new_without_help(
-            "No updates available",
+            crate::t!("autoupdate-a11y-no-updates"),
             WarpA11yRole::HelpRole,
         )),
         _ => None,
@@ -963,7 +1009,7 @@ async fn fetch_version(
     update_id: &str,
     http_client: Arc<http_client::Client>,
 ) -> Result<VersionInfo> {
-    // openWarp 走 GitHub Releases(q0wkp/zap),完全旁路 Zap 官方
+    // ZapNG 走 GitHub Releases(q0wkp/zap-ng),完全旁路 ZapNG 官方
     // channel_versions / GCS。提前返回避免后续 fetch_channel_versions 必然失败。
     if matches!(channel, Channel::Oss) {
         let release = github::fetch_latest_release(http_client.as_ref()).await?;
@@ -1033,9 +1079,9 @@ pub fn apply_update(
     _initiating_workspace: &mut Workspace,
     _ctx: &mut ViewContext<Workspace>,
 ) -> Result<ReadyForRelaunch> {
-    // openWarp:各平台 apply_update 都走与官方一致的入口,只是各平台 relaunch()
-    // 内部针对 OSS 分支选择了不同的"安装动作"(mac: open dmg / Linux AppImage:
-    // in-place 覆盖+重启)。
+    // ZapNG's own builds are installed by each platform's update code: on macOS the new app takes
+    // the old one's place (or, where ZapNG may not write its folder, `relaunch()` opens the DMG),
+    // on Linux the new AppImage the old one's.
 
     // Installed by a package manager: run its upgrade in a new tab, and wait for the tab to report
     // that it succeeded before offering to relaunch.
@@ -1074,7 +1120,7 @@ pub fn apply_update(
     }
 }
 
-/// Relaunch Zap to apply an update.
+/// Relaunch Warp to apply an update.
 ///
 /// This will:
 /// 1. Perform any last update steps.
@@ -1184,14 +1230,6 @@ fn finalize_update<F>(app: &mut AppContext, callback: F)
 where
     F: FnOnce(Result<()>, &mut AppContext) + Send + 'static,
 {
-    // openWarp(Channel::Oss):mac 平台 dmg 已下载,无需 mount/swap/verify,直接
-    // 由 relaunch() 用 `open <dmg>` 触发 Finder 安装。这里跳过 apply_update_async,
-    // 否则 mac::apply_update_async 会试图 codesign verify(没有 Apple Team ID 会失败)。
-    if matches!(ChannelState::channel(), Channel::Oss) {
-        callback(Ok(()), app);
-        return;
-    }
-
     cfg_if::cfg_if! {
         if #[cfg(target_os = "macos")] {
             mac::apply_update_async(app, |autoupdate_state, result, ctx| {
@@ -1208,7 +1246,7 @@ where
                         autoupdate_state.relaunch_failed(ctx);
 
                         let err = anyhow!(err).context("Error applying installed update");
-                        crate::report_error!(&err);
+                        warp_errors::report_error!(&err);
                         callback(Err(err), ctx);
                     }
                 }
@@ -1258,7 +1296,7 @@ pub fn spawn_child_if_necessary(app: &mut AppContext) {
                 log::info!("Terminating app for relaunch. Bye!");
             }
             Err(e) => {
-                log::error!("Error relaunching app after autoupdate: {e:?}");
+                crate::report_error!(e.context("Error relaunching app after autoupdate"));
                 AutoupdateState::handle(app).update(app, |autoupdate_state, ctx| {
                     autoupdate_state.relaunch_failed(ctx);
                 });
@@ -1401,5 +1439,5 @@ fn release_assets_directory_url(channel: Channel, version: &str) -> String {
 }
 
 #[cfg(test)]
-#[path = "mod_test.rs"]
+#[path = "mod_tests.rs"]
 mod tests;

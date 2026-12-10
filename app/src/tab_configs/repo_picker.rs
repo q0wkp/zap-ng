@@ -1,32 +1,35 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::path::PathBuf;
 
+use warp_core::ui::appearance::Appearance;
+use warp_util::path::user_friendly_path;
+use warpui::elements::{Border, ChildView, Container, Hoverable, MouseStateHandle, Text};
+use warpui::platform::Cursor;
+use warpui::text_layout::ClipConfig;
+use warpui::ui_components::components::UiComponentStyles;
 use warpui::{
-    elements::{Border, ChildView, Container, Hoverable, MouseStateHandle, Text},
-    platform::Cursor,
-    ui_components::components::UiComponentStyles,
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
 
-use crate::{
-    appearance::Appearance,
-    tab_configs::PickerStyle,
-    view_components::{DropdownItem, FilterableDropdown},
-};
+use crate::tab_configs::PickerStyle;
+use crate::view_components::{DropdownItem, FilterableDropdown};
 
 const DEFAULT_DROPDOWN_WIDTH: f32 = 380.;
 
-/// Label for the sticky "Add new repo..." footer at the bottom of the picker.
-const ADD_NEW_REPO_LABEL: &str = "+ Add new repo...";
-
-/// A filterable dropdown listing known repos (from `PersistedWorkspace`), with a
-/// sticky "+ Add new repo..." footer that is always visible even when scrolling.
+/// A filterable dropdown showing the current repo, with a sticky
+/// "+ Add new repo..." footer.
 ///
 /// Emits:
 /// - [`RepoPickerEvent::Selected`] when the user picks a repo path.
 /// - [`RepoPickerEvent::RequestAddRepo`] when the user clicks "+ Add new repo...".
 pub struct RepoPicker {
     dropdown: ViewHandle<FilterableDropdown<RepoPickerAction>>,
-    /// The currently selected repo path (updated by `handle_action`).
+    /// The currently selected repository path.
     selected: Option<String>,
     /// Mouse state for the sticky "Add new repo..." footer row.
     add_repo_mouse_state: MouseStateHandle,
@@ -44,10 +47,7 @@ pub enum RepoPickerEvent {
 }
 
 impl RepoPicker {
-    /// Creates a new picker pre-populated with all known projects.
-    ///
-    /// `default_value` is pre-selected if it appears in the project list (or is
-    /// added as an extra entry if it doesn't).
+    /// Creates a picker with the optional default repository selected.
     pub fn new(default_value: Option<String>, ctx: &mut ViewContext<Self>) -> Self {
         Self::new_with_style(default_value, None, ctx)
     }
@@ -57,8 +57,6 @@ impl RepoPicker {
         style: Option<PickerStyle>,
         ctx: &mut ViewContext<Self>,
     ) -> Self {
-        // PersistedWorkspace 已下线,不再订阅「WorkspaceAdded」事件。
-        // dropdown 列表永远为空,只剩底部 `+ Add new repo...` 兜底按钮。
         let width = style.as_ref().map_or(DEFAULT_DROPDOWN_WIDTH, |s| s.width);
         let bg = style.and_then(|s| s.background);
         let dropdown = ctx.add_typed_action_view(|ctx| {
@@ -104,9 +102,13 @@ impl RepoPicker {
                     let mouse_state_clone = mouse_state.clone();
                     Hoverable::new(mouse_state_clone, move |_| {
                         Container::new(
-                            Text::new_inline(ADD_NEW_REPO_LABEL, font_family, font_size)
-                                .with_color(text_color.into())
-                                .finish(),
+                            Text::new_inline(
+                                crate::t!("tab-configs-add-new-repo"),
+                                font_family,
+                                font_size,
+                            )
+                            .with_color(text_color.into())
+                            .finish(),
                         )
                         .with_horizontal_padding(8.)
                         .with_vertical_padding(6.)
@@ -128,25 +130,28 @@ impl RepoPicker {
         picker
     }
 
-    /// Refreshes the dropdown list from `PersistedWorkspace` and optionally
-    /// pre-selects a specific path.
+    /// Shows and selects the supplied repository path.
     pub fn refresh_and_select(&mut self, path: PathBuf, ctx: &mut ViewContext<Self>) {
         let path_str = path.to_string_lossy().to_string();
         self.refresh_items(Some(&path_str), ctx);
     }
 
     fn refresh_items(&mut self, select_path: Option<&str>, ctx: &mut ViewContext<Self>) {
-        // PersistedWorkspace 已下线,不再有「之前打开过的 git 仓库」候选源,
-        // dropdown 列表永远为空,`+ Add new repo...` 作为 sticky footer 存在。
-        let items: Vec<DropdownItem<RepoPickerAction>> = Vec::new();
+        self.selected = select_path
+            .map(str::to_owned)
+            .or_else(|| self.selected.clone());
+        let item = self.selected.as_ref().map(|path| {
+            let home = dirs::home_dir().map(|dir| dir.display().to_string());
+            let display = user_friendly_path(path, home.as_deref()).into_owned();
+            DropdownItem::new(display, RepoPickerAction::Select(path.clone()))
+                .with_clip_config(ClipConfig::start())
+                .with_tooltip(path.clone())
+        });
 
-        let path_to_select = select_path
-            .or(self.selected.as_deref())
-            .map(|s| s.to_owned());
         self.dropdown.update(ctx, |dropdown, ctx| {
-            dropdown.set_items(items, ctx);
-            if let Some(ref path) = path_to_select {
-                dropdown.set_selected_by_name(path.as_str(), ctx);
+            dropdown.set_items(item.into_iter().collect(), ctx);
+            if let Some(path) = &self.selected {
+                dropdown.set_selected_by_action(RepoPickerAction::Select(path.clone()), ctx);
             }
         });
 
@@ -160,11 +165,9 @@ impl RepoPicker {
         self.dropdown.as_ref(ctx).is_expanded()
     }
 
-    /// Returns the currently shown selected repo path.
-    pub fn selected_value(&self, app: &AppContext) -> Option<String> {
-        self.selected
-            .clone()
-            .or_else(|| self.dropdown.as_ref(app).selected_item_label())
+    /// Returns the selected repository path as stored for filesystem access.
+    pub fn selected_value(&self, _app: &AppContext) -> Option<String> {
+        self.selected.clone()
     }
 }
 

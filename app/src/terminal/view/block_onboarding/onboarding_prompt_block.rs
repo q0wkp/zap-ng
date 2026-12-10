@@ -1,28 +1,33 @@
-use crate::appearance::Appearance;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the link to Warp's documentation; renamed the Warp and Zap names to ZapNG.
+
+use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
+use settings::Setting as _;
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
+use warp_errors::report_if_error;
+use warp_terminal::SizeInfo;
+use warp_terminal::model::blockgrid::BlockGrid;
+use warp_terminal::model::secrets::ObfuscateSecrets;
+use warpui::elements::{
+    Align, Border, Clipped, ConstrainedBox, Container, CornerRadius, Flex, FormattedTextElement,
+    HighlightedHyperlink, Hoverable, HyperlinkUrl, MainAxisAlignment, MainAxisSize,
+    MouseStateHandle, ParentElement, Radius, Shrinkable, Text, Wrap,
+};
+use warpui::fonts::Weight;
+use warpui::platform::Cursor;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
+
 use crate::context_chips::prompt::Prompt;
-use crate::report_if_error;
-use crate::send_telemetry_from_ctx;
 use crate::server::telemetry::{PromptChoice, TelemetryEvent};
 use crate::settings::EnforceMinimumContrast;
 use crate::terminal::blockgrid_element::BlockGridElement;
-use crate::terminal::model::blockgrid::BlockGrid;
-use crate::terminal::model::ObfuscateSecrets;
 use crate::terminal::session_settings::SessionSettings;
 use crate::terminal::view::block_onboarding::util;
-use crate::terminal::SizeInfo;
-use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
-use settings::Setting as _;
-use warpui::{
-    elements::{
-        Align, Border, Clipped, ConstrainedBox, Container, CornerRadius, Flex,
-        FormattedTextElement, HighlightedHyperlink, Hoverable, HyperlinkUrl, MainAxisAlignment,
-        MainAxisSize, MouseStateHandle, ParentElement, Radius, Shrinkable, Text, Wrap,
-    },
-    fonts::Weight,
-    platform::Cursor,
-    ui_components::components::{UiComponent, UiComponentStyles},
-    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext,
-};
 
 const CONFIRM_MARGIN_TOP: f32 = 16.;
 
@@ -63,29 +68,25 @@ impl OnboardingPromptBlock {
         let font_color = current_theme.main_text_color(current_theme.background());
 
         // Copy - https://docs.google.com/document/d/1zttBLI5Mw07kUupvrMQoC5aTwTXSHIUOIFFnxZ8GQEU/edit
-        const LINE_ONE: &str = "Next, let’s set up your prompt. Zap has a custom prompt builder or you can select PS1 to honor your pre-existing prompt configuration.";
-        const LINE_TWO: &str =
-            "Zap works with many custom prompts like oh-my-zsh, Starship, Powerlevel10K. ";
-        const LINK_DESTINATION: &str =
-            "";
-
         Flex::column()
             .with_children([
                 Container::new(
-                    Text::new(LINE_ONE, font_family, font_size)
-                        .with_color(font_color.into_solid())
-                        .finish(),
+                    Text::new(
+                        crate::t!("terminal-onboarding-prompt-intro"),
+                        font_family,
+                        font_size,
+                    )
+                    .with_color(font_color.into_solid())
+                    .finish(),
                 )
                 .with_margin_top(14.)
                 .finish(),
                 Container::new(
                     FormattedTextElement::new(
                         FormattedText::new([FormattedTextLine::Line(vec![
-                            FormattedTextFragment::plain_text(LINE_TWO),
-                            FormattedTextFragment::hyperlink(
-                                crate::t!("common-learn-more"),
-                                LINK_DESTINATION,
-                            ),
+                            FormattedTextFragment::plain_text(crate::t!(
+                                "terminal-onboarding-prompt-compat"
+                            )),
                         ])]),
                         font_size,
                         font_family,
@@ -93,7 +94,9 @@ impl OnboardingPromptBlock {
                         font_color.into_solid(),
                         self.learn_more_highlight_index.clone(),
                     )
-                    .with_heading_to_font_size_multipliers(appearance.heading_font_size_multipliers().clone())
+                    .with_heading_to_font_size_multipliers(
+                        appearance.heading_font_size_multipliers().clone(),
+                    )
                     .with_hyperlink_font_color(current_theme.accent().into_solid())
                     .register_default_click_handlers(|url, ctx, _| {
                         ctx.dispatch_typed_action(OnboardingPromptBlockAction::HyperlinkClick(url));
@@ -240,11 +243,7 @@ impl OnboardingPromptBlock {
     fn render_existing_prompt_button_interior(&self, appearance: &Appearance) -> Box<dyn Element> {
         // Pixel values pulled from Figma mocks
         // https://www.figma.com/file/y888viqzWBoMpFTxQqkQEN/Activation?node-id=568:1595&mode=dev
-        const HEADER_TEXT: &str = "Shell prompt (PS1)";
-        const NO_PS1_TEXT: &str = "No existing prompt.";
-        const CORRECTION_TEXT: &str = "Look incorrect? ";
-        const LINK_TEXT: &str = "Let us know.";
-        const LINK_DESTINATION: &str = "https://github.com/zerx-lab/warp/issues/new?assignees=&labels=Bug&projects=&template=01_bug_report.yml";
+        const LINK_DESTINATION: &str = "https://github.com/q0wkp/zap-ng/issues/new?assignees=&labels=Bug&projects=&template=01_bug_report.yml";
 
         const HEADER_MARGIN_LEFT: f32 = 4.;
         const PS1_PADDING_VERTICAL: f32 = 12.;
@@ -268,9 +267,13 @@ impl OnboardingPromptBlock {
                 .with_corner_radius(CornerRadius::with_all(Radius::Pixels(CORNER_RADIUS_PIXELS)))
                 .finish()
         } else {
-            Text::new_inline(NO_PS1_TEXT, font_family, font_size)
-                .with_color(font_color.into_solid())
-                .finish()
+            Text::new_inline(
+                crate::t!("terminal-onboarding-no-ps1"),
+                font_family,
+                font_size,
+            )
+            .with_color(font_color.into_solid())
+            .finish()
         };
 
         let link_style = UiComponentStyles {
@@ -282,9 +285,13 @@ impl OnboardingPromptBlock {
         Flex::column()
             .with_child(
                 Container::new(
-                    Text::new_inline(HEADER_TEXT, font_family, font_size)
-                        .with_color(font_color.into_solid())
-                        .finish(),
+                    Text::new_inline(
+                        crate::t!("terminal-onboarding-ps1-header"),
+                        font_family,
+                        font_size,
+                    )
+                    .with_color(font_color.into_solid())
+                    .finish(),
                 )
                 .with_margin_left(HEADER_MARGIN_LEFT)
                 .finish(),
@@ -296,15 +303,19 @@ impl OnboardingPromptBlock {
                     Align::new(
                         Flex::row()
                             .with_children([
-                                Text::new_inline(CORRECTION_TEXT, font_family, font_size)
-                                    .with_color(
-                                        font_color.with_opacity(CORRECTION_OPACITY).into_solid(),
-                                    )
-                                    .finish(),
+                                Text::new_inline(
+                                    crate::t!("terminal-onboarding-look-incorrect"),
+                                    font_family,
+                                    font_size,
+                                )
+                                .with_color(
+                                    font_color.with_opacity(CORRECTION_OPACITY).into_solid(),
+                                )
+                                .finish(),
                                 appearance
                                     .ui_builder()
                                     .link(
-                                        LINK_TEXT.to_string(),
+                                        crate::t!("terminal-onboarding-let-us-know"),
                                         Some(LINK_DESTINATION.to_string()),
                                         None,
                                         self.mouse_state_handle_look_incorrect.clone(),
@@ -329,7 +340,6 @@ impl OnboardingPromptBlock {
     fn render_warp_prompt_button_interior(&self, appearance: &Appearance) -> Box<dyn Element> {
         // Pixel values pulled from Figma mocks
         // https://www.figma.com/file/y888viqzWBoMpFTxQqkQEN/Activation?node-id=568:1595&mode=dev
-        const HEADER_TEXT: &str = "Zap prompt";
         const HEADER_MARGIN_LEFT: f32 = 4.;
         const SECTION_MARGIN_TOP: f32 = 8.;
         const OUTER_CORNER_RADIUS: f32 = 4.;
@@ -380,9 +390,13 @@ impl OnboardingPromptBlock {
         Flex::column()
             .with_child(
                 Container::new(
-                    Text::new_inline(HEADER_TEXT, font_family, appearance.ui_font_size())
-                        .with_color(font_color.into_solid())
-                        .finish(),
+                    Text::new_inline(
+                        crate::t!("terminal-onboarding-zapng-prompt-header"),
+                        font_family,
+                        appearance.ui_font_size(),
+                    )
+                    .with_color(font_color.into_solid())
+                    .finish(),
                 )
                 .with_margin_left(HEADER_MARGIN_LEFT)
                 .finish(),
@@ -393,7 +407,7 @@ impl OnboardingPromptBlock {
                     1.,
                     Align::new(
                         Text::new_inline(
-                            "Customizable in appearance settings.",
+                            crate::t!("terminal-onboarding-customizable"),
                             font_family,
                             ui_font_size,
                         )

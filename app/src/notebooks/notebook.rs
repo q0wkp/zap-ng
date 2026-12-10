@@ -1,120 +1,105 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use ai::document::AIDocumentId;
 use anyhow::Context;
 use async_channel::Sender;
+use cloud_object_models::CloudNotebook;
+use cloud_objects::cloud_object::{CloudObjectEventEntrypoint, ObjectType, Owner};
+use cloud_objects::drive::CloudObjectTypeAndId;
+use cloud_objects::ids::{ClientId, ServerId, SyncId};
 use futures_util::stream::AbortHandle;
 use lazy_static::lazy_static;
 use regex::Regex;
+use secret_redaction::find_secrets_in_text;
 use settings::Setting as _;
-use std::{sync::Arc, time::Duration};
 use url::Url;
 use warp_core::context_flag::ContextFlag;
-
-#[cfg(target_family = "wasm")]
-use crate::uri::web_intent_parser::open_url_on_desktop;
-
-use warp_editor::{
-    editor::NavigationKey,
-    model::{CoreEditorModel, RichTextEditorModel},
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::{self, Icon};
+use warp_core::{safe_info, send_telemetry_from_ctx};
+use warp_editor::editor::NavigationKey;
+use warp_editor::model::{CoreEditorModel, RichTextEditorModel};
+use warp_errors::report_if_error;
+use warp_features::FeatureFlag;
+use warpui::accessibility::{AccessibilityContent, WarpA11yRole};
+use warpui::r#async::{SpawnedFutureHandle, Timer};
+use warpui::clipboard::ClipboardContent;
+use warpui::elements::{
+    Align, Clipped, ConstrainedBox, Container, CrossAxisAlignment, DispatchEventResult, Empty,
+    EventHandler, Flex, MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement,
+    SavePosition, Shrinkable, Stack,
 };
+use warpui::keymap::{EditableBinding, FixedBinding};
+use warpui::presenter::ChildView;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
 use warpui::{
-    accessibility::{AccessibilityContent, WarpA11yRole},
-    clipboard::ClipboardContent,
-    elements::{
-        Align, Clipped, ConstrainedBox, Container, CrossAxisAlignment, DispatchEventResult, Empty,
-        EventHandler, Flex, MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement,
-        SavePosition, Shrinkable, Stack,
-    },
-    keymap::{EditableBinding, FixedBinding},
-    presenter::ChildView,
-    r#async::{SpawnedFutureHandle, Timer},
-    ui_components::{
-        button::ButtonVariant,
-        components::{UiComponent, UiComponentStyles},
-    },
     AppContext, BlurContext, Element, Entity, FocusContext, ModelAsRef, ModelHandle,
     SingletonEntity, TypedActionView, View, ViewContext, ViewHandle, WindowId,
 };
 
-use crate::{
-    ai::{
-        blocklist::secret_redaction::find_secrets_in_text,
-        document::ai_document_model::AIDocumentId,
-    },
-    appearance::Appearance,
-    cloud_object::{
-        grab_edit_access_modal::{GrabEditAccessModal, GrabEditAccessModalEvent},
-        model::{
-            persistence::{ObjectStoreEvent, ObjectStoreModel, UpdateSource},
-            view::{Editor, EditorState},
-        },
-        update_manager::{FetchSingleObjectOption, UpdateManager},
-        ObjectType, Owner, Space, StoredObject, StoredObjectEventEntrypoint,
-    },
-    cmd_or_ctrl_shift,
-    drive::{
-        drive_helpers::has_feature_gated_anonymous_user_reached_notebook_limit,
-        export::ExportManager, items::WarpDriveItemId, ObjectTypeAndId,
-        ZapDriveObjectSettings,
-    },
-    editor::{
-        EditOrigin, EditorView, Event as EditorEvent, InteractionState,
-        PropagateAndNoOpNavigationKeys, SingleLineEditorOptions, TextColors, TextOptions,
-    },
-    features::FeatureFlag,
-    menu::{MenuItem, MenuItemFields},
-    network::{NetworkStatus, NetworkStatusEvent},
-    notebooks::{
-        editor::{model::NotebooksEditorModel, rich_text_styles},
-        NotebookObject,
-    },
-    pane_group::{
-        focus_state::{PaneFocusHandle, PaneGroupFocusEvent},
-        pane::view,
-        BackingView, PaneConfiguration, PaneEvent,
-    },
-    report_if_error, safe_info, send_telemetry_from_ctx,
-    server::{
-        ids::{ClientId, ServerId, SyncId},
-        telemetry::{
-            NotebookActionEvent, NotebookTelemetryMetadata, ObjectTelemetryMetadata,
-            TelemetryEvent, TelemetryObjectType,
-        },
-    },
-    settings::{
-        app_installation_detection::{UserAppInstallDetectionSettings, UserAppInstallStatus},
-        decrease_notebook_font_size, increase_notebook_font_size, FontSettings,
-        FontSettingsChangedEvent, NotebookFontSize,
-    },
-    terminal::safe_mode_settings::get_secret_obfuscation_mode,
-    throttle::throttle,
-    ui_components::icons::{self, Icon},
-    util::bindings::{self, CustomAction},
-    view_components::{DismissibleToast, ToastType},
-    workflows::{WorkflowSource, WorkflowType},
-    workspace::ToastStack,
-    workspaces::user_workspaces::UserWorkspaces,
-};
-
 use self::details_bar::DetailsBar;
-
-use super::{
-    active_notebook_data::{
-        ActiveNotebook, ActiveNotebookData, ActiveNotebookDataEvent, Mode, SavingStatus,
-        TrashStatus,
-    },
-    context_menu::{
-        show_rich_editor_context_menu, show_text_editor_context_menu, ContextMenuAction,
-        ContextMenuState,
-    },
-    editor::{
-        view::{EditorViewEvent, RichTextEditorConfig, RichTextEditorView},
-        NotebookWorkflow,
-    },
-    link::{NotebookLinks, SessionSource},
-    manager::NotebookManager,
-    styles,
-    telemetry::NotebookTelemetryAction,
-    NotebookId, NotebookLocation, NotebookObjectModel,
+use super::active_notebook_data::{
+    ActiveNotebook, ActiveNotebookData, ActiveNotebookDataEvent, Mode, SavingStatus, TrashStatus,
 };
+use super::context_menu::{
+    ContextMenuAction, ContextMenuState, show_rich_editor_context_menu,
+    show_text_editor_context_menu,
+};
+use super::editor::NotebookWorkflow;
+use super::editor::view::{EditorViewEvent, RichTextEditorConfig, RichTextEditorView};
+use super::link::{NotebookLinks, SessionSource};
+use super::manager::NotebookManager;
+use super::telemetry::NotebookTelemetryAction;
+use super::{CloudNotebookModel, NotebookId, NotebookLocation, styles};
+use crate::cloud_object::grab_edit_access_modal::{GrabEditAccessModal, GrabEditAccessModalEvent};
+use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent, UpdateSource};
+use crate::cloud_object::model::view::{Editor, EditorState};
+use crate::cloud_object::{CloudObject, Space};
+use crate::drive::OpenWarpDriveObjectSettings;
+use crate::drive::drive_helpers::has_feature_gated_anonymous_user_reached_notebook_limit;
+use crate::drive::export::ExportManager;
+use crate::drive::items::WarpDriveItemId;
+use crate::editor::{
+    EditOrigin, EditorView, Event as EditorEvent, InteractionState, PropagateAndNoOpNavigationKeys,
+    SingleLineEditorOptions, TextColors, TextOptions,
+};
+use crate::menu::{MenuItem, MenuItemFields};
+use crate::network::{NetworkStatus, NetworkStatusEvent};
+use crate::notebooks::editor::model::NotebooksEditorModel;
+use crate::notebooks::editor::rich_text_styles;
+use crate::pane_group::focus_state::{PaneFocusHandle, PaneGroupFocusEvent};
+use crate::pane_group::pane::view;
+use crate::pane_group::{BackingView, PaneConfiguration, PaneEvent};
+use crate::server::cloud_objects::update_manager::{FetchSingleObjectOption, UpdateManager};
+use crate::server::telemetry::{
+    NotebookActionEvent, NotebookTelemetryMetadata, ObjectTelemetryMetadata, TelemetryEvent,
+    TelemetryObjectType,
+};
+use crate::settings::app_installation_detection::{
+    UserAppInstallDetectionSettings, UserAppInstallStatus,
+};
+use crate::settings::{
+    FontSettings, FontSettingsChangedEvent, NotebookFontSize, decrease_notebook_font_size,
+    increase_notebook_font_size,
+};
+use crate::terminal::safe_mode_settings::get_secret_obfuscation_mode;
+use crate::throttle::throttle;
+#[cfg(target_family = "wasm")]
+use crate::uri::web_intent_parser::open_url_on_desktop;
+use crate::util::bindings::{self, CustomAction};
+use crate::view_components::{DismissibleToast, ToastType};
+use crate::workflows::{WorkflowSource, WorkflowType};
+use crate::workspace::ToastStack;
+use crate::workspaces::user_workspaces::UserWorkspaces;
+use crate::{cmd_or_ctrl_shift, report_error};
 
 mod details_bar;
 
@@ -224,7 +209,7 @@ enum NotebookSyncError {
     FeatureNotAvailable,
 }
 
-/// A view that allows viewing/execution and editing of a Zap notebook.
+/// A view that allows viewing/execution and editing of a Warp notebook.
 /// We don't currently persist any data.
 pub struct NotebookView {
     /// This is a stateful component that shows information about the notebook like its location
@@ -269,7 +254,7 @@ pub enum NotebookEvent {
     ViewInWarpDrive(WarpDriveItemId),
     Pane(PaneEvent),
     MoveToSpace {
-        object_type_and_id: ObjectTypeAndId,
+        object_type_and_id: CloudObjectTypeAndId,
         new_space: Space,
     },
     AttachPlanAsContext(AIDocumentId),
@@ -294,7 +279,7 @@ pub enum NotebookAction {
     ViewInWarpDrive(WarpDriveItemId),
     ContextMenu(ContextMenuAction), // right click context menu
     MoveToSpace {
-        object_type_and_id: ObjectTypeAndId,
+        object_type_and_id: CloudObjectTypeAndId,
         new_space: Space,
     },
     Duplicate,
@@ -406,9 +391,9 @@ impl NotebookView {
         let user_workspaces = UserWorkspaces::handle(ctx);
         ctx.observe(&user_workspaces, Self::on_user_workspaces_update);
 
-        let object_store_model = ObjectStoreModel::handle(ctx);
-        ctx.subscribe_to_model(&object_store_model, |notebook, _handle, event, ctx| {
-            notebook.handle_object_store_event(event, ctx);
+        let cloud_model = CloudModel::handle(ctx);
+        ctx.subscribe_to_model(&cloud_model, |notebook, _handle, event, ctx| {
+            notebook.handle_cloud_model_event(event, ctx);
         });
 
         let (save_tx, save_rx) = async_channel::unbounded();
@@ -600,7 +585,7 @@ impl NotebookView {
                     .id()
                     .and_then(SyncId::into_server)
                 {
-                    // TODO(zap-cloud-removal Phase 5): 同上,sharing UI 已退役,
+                    // TODO(zap-ng-cloud-removal Phase 5): 同上,sharing UI 已退役,
                     // notebook 的 ShareableObject 注入移除;cloud_object 退役时清理 id 流程。
                     let _ = id;
                 }
@@ -708,7 +693,7 @@ impl NotebookView {
     }
 
     /// Reload an updated notebook.
-    fn handle_notebook_updated(&mut self, notebook: &NotebookObject, ctx: &mut ViewContext<Self>) {
+    fn handle_notebook_updated(&mut self, notebook: &CloudNotebook, ctx: &mut ViewContext<Self>) {
         self.set_title(&notebook.model().title, ctx);
         self.input.update(ctx, |input_editor, ctx| {
             input_editor.system_clear_buffer(ctx);
@@ -719,11 +704,11 @@ impl NotebookView {
 
     /// Given a cloud object ID, check if it's the ID of the active notebook.
     ///
-    /// This is a helper for handling [`ObjectStoreEvent`]s, which should be ignored if they're not
+    /// This is a helper for handling [`CloudModelEvent`]s, which should be ignored if they're not
     /// for the active notebook.
     fn as_active_notebook_id(
         &self,
-        id: &ObjectTypeAndId,
+        id: &CloudObjectTypeAndId,
         ctx: &mut ViewContext<Self>,
     ) -> Option<SyncId> {
         id.as_notebook_id().filter(|id| {
@@ -733,23 +718,21 @@ impl NotebookView {
         })
     }
 
-    fn handle_object_store_event(&mut self, event: &ObjectStoreEvent, ctx: &mut ViewContext<Self>) {
+    fn handle_cloud_model_event(&mut self, event: &CloudModelEvent, ctx: &mut ViewContext<Self>) {
         match event {
-            ObjectStoreEvent::ObjectUpdated {
+            CloudModelEvent::ObjectUpdated {
                 type_and_id,
                 source: UpdateSource::External,
             } => {
                 if let Some(updated_notebook) = self
                     .as_active_notebook_id(type_and_id, ctx)
-                    .and_then(|notebook_id| {
-                        ObjectStoreModel::as_ref(ctx).get_notebook(&notebook_id)
-                    })
+                    .and_then(|notebook_id| CloudModel::as_ref(ctx).get_notebook(&notebook_id))
                     .cloned()
                 {
                     self.handle_notebook_updated(&updated_notebook, ctx);
                 }
             }
-            ObjectStoreEvent::ObjectTrashed { .. } | ObjectStoreEvent::ObjectDeleted { .. } => {
+            CloudModelEvent::ObjectTrashed { .. } | CloudModelEvent::ObjectDeleted { .. } => {
                 // Check is_trashed rather than the event ID, since this notebook could have been
                 // indirectly trashed.
                 if !self
@@ -761,7 +744,7 @@ impl NotebookView {
                     self.give_up_edit_access_and_start_viewing(ctx)
                 }
             }
-            ObjectStoreEvent::ObjectUntrashed { .. } => {
+            CloudModelEvent::ObjectUntrashed { .. } => {
                 // Re-render if this notebook was potentially untrashed. See the ObjectTrashed case
                 // for why we can't rely on the event ID.
                 if self
@@ -773,15 +756,15 @@ impl NotebookView {
                     ctx.notify();
                 }
             }
-            ObjectStoreEvent::ObjectMoved { type_and_id, .. } => {
-                if self.as_active_notebook_id(type_and_id, ctx).is_some() {
-                    if let Some(space) = self.active_notebook_data.as_ref(ctx).space(ctx) {
-                        self.input
-                            .update(ctx, |editor, ctx| editor.set_space(space, ctx));
-                    }
+            CloudModelEvent::ObjectMoved { type_and_id, .. } => {
+                if self.as_active_notebook_id(type_and_id, ctx).is_some()
+                    && let Some(space) = self.active_notebook_data.as_ref(ctx).space(ctx)
+                {
+                    self.input
+                        .update(ctx, |editor, ctx| editor.set_space(space, ctx));
                 }
             }
-            ObjectStoreEvent::ObjectCreated { type_and_id, .. } => {
+            CloudModelEvent::ObjectCreated { type_and_id, .. } => {
                 if self.as_active_notebook_id(type_and_id, ctx).is_some() {
                     // Re-render to update the status bar.
                     ctx.notify();
@@ -812,10 +795,7 @@ impl NotebookView {
                 let window_id = ctx.window_id();
                 ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
                     toast_stack.add_ephemeral_toast(
-                        DismissibleToast::error(
-                            "This notebook cannot be saved because its content contains secrets"
-                                .to_string(),
-                        ),
+                        DismissibleToast::error(crate::t!("notebook-content-contains-secrets")),
                         window_id,
                         ctx,
                     );
@@ -841,13 +821,13 @@ impl NotebookView {
                             client_id,
                             notebook.permissions.owner,
                             notebook.metadata.folder_id,
-                            NotebookObjectModel {
+                            CloudNotebookModel {
                                 title: notebook.model().title.clone(),
                                 data: content.to_string(),
                                 ai_document_id: notebook.model().ai_document_id,
                                 conversation_id: notebook.model().conversation_id.clone(),
                             },
-                            StoredObjectEventEntrypoint::Unknown,
+                            CloudObjectEventEntrypoint::Unknown,
                             true,
                             ctx,
                         );
@@ -859,7 +839,9 @@ impl NotebookView {
                     });
                 }
             }
-            ActiveNotebook::None => log::error!("Tried to save notebook, but none were active"),
+            ActiveNotebook::None => {
+                report_error!("Tried to save notebook, but none were active")
+            }
         }
     }
 
@@ -939,10 +921,11 @@ impl NotebookView {
     /// Enqueue a save of the notebook's content.
     fn enqueue_content_update(&mut self, ctx: &mut ViewContext<Self>) {
         self.content_is_dirty = true;
-        report_if_error!(self
-            .save_tx
-            .try_send(NotebookUpdateRequestDebounceArg {})
-            .context("Error enqueuing content save"));
+        report_if_error!(
+            self.save_tx
+                .try_send(NotebookUpdateRequestDebounceArg {})
+                .context("Error enqueuing content save")
+        );
         self.active_notebook_data.update(ctx, |data, ctx| {
             // Mark the notebook as saving as soon as there are changes to be saved. It won't be
             // marked as Saved until we get a response from the server.
@@ -955,10 +938,11 @@ impl NotebookView {
     /// Enqueue a save of the notebook's title.
     fn enqueue_title_update(&mut self) {
         self.title_is_dirty = true;
-        report_if_error!(self
-            .save_tx
-            .try_send(NotebookUpdateRequestDebounceArg {})
-            .context("Error enqueuing title save"));
+        report_if_error!(
+            self.save_tx
+                .try_send(NotebookUpdateRequestDebounceArg {})
+                .context("Error enqueuing title save")
+        );
     }
 
     fn handle_input_editor_event(&mut self, event: &EditorViewEvent, ctx: &mut ViewContext<Self>) {
@@ -1177,7 +1161,7 @@ impl NotebookView {
         });
     }
 
-    fn set_content(&mut self, notebook: &NotebookObject, ctx: &mut ViewContext<Self>) {
+    fn set_content(&mut self, notebook: &CloudNotebook, ctx: &mut ViewContext<Self>) {
         // Initialize the content length so we can get a delta when editing.
         self.last_content_length = notebook.model().data.len();
         self.input.update(ctx, |input, ctx| {
@@ -1197,9 +1181,11 @@ impl NotebookView {
 
     fn apply_font_size_to_setting(&mut self, new_font_size: f32, ctx: &mut ViewContext<Self>) {
         FontSettings::handle(ctx).update(ctx, |font_settings, ctx| {
-            report_if_error!(font_settings
-                .notebook_font_size
-                .set_value(new_font_size, ctx))
+            report_if_error!(
+                font_settings
+                    .notebook_font_size
+                    .set_value(new_font_size, ctx)
+            )
         });
     }
 
@@ -1209,7 +1195,7 @@ impl NotebookView {
 
     fn move_to_team_owner(
         &mut self,
-        object_type_and_id: ObjectTypeAndId,
+        object_type_and_id: CloudObjectTypeAndId,
         new_space: Space,
         ctx: &mut ViewContext<Self>,
     ) {
@@ -1223,7 +1209,7 @@ impl NotebookView {
         if let Some(notebook_id) = self.notebook_id(ctx) {
             UpdateManager::handle(ctx).update(ctx, |update_manager, ctx| {
                 update_manager.duplicate_object(
-                    &ObjectTypeAndId::from_id_and_type(notebook_id, ObjectType::Notebook),
+                    &CloudObjectTypeAndId::from_id_and_type(notebook_id, ObjectType::Notebook),
                     ctx,
                 );
             });
@@ -1237,7 +1223,7 @@ impl NotebookView {
 
             UpdateManager::handle(ctx).update(ctx, move |update_manager, ctx| {
                 update_manager.trash_object(
-                    ObjectTypeAndId::from_id_and_type(notebook_id, ObjectType::Notebook),
+                    CloudObjectTypeAndId::from_id_and_type(notebook_id, ObjectType::Notebook),
                     ctx,
                 );
             });
@@ -1252,7 +1238,7 @@ impl NotebookView {
 
             UpdateManager::handle(ctx).update(ctx, move |update_manager, ctx| {
                 update_manager.untrash_object(
-                    ObjectTypeAndId::from_id_and_type(notebook_id, ObjectType::Notebook),
+                    CloudObjectTypeAndId::from_id_and_type(notebook_id, ObjectType::Notebook),
                     ctx,
                 );
             });
@@ -1266,7 +1252,7 @@ impl NotebookView {
             ExportManager::handle(ctx).update(ctx, |export_manager, ctx| {
                 export_manager.export(
                     window_id,
-                    &[ObjectTypeAndId::from_id_and_type(
+                    &[CloudObjectTypeAndId::from_id_and_type(
                         notebook_id,
                         ObjectType::Notebook,
                     )],
@@ -1292,7 +1278,7 @@ impl NotebookView {
         let active_notebook = self.active_notebook_data.as_ref(ctx).active_notebook();
 
         let ai_document_id = match active_notebook {
-            ActiveNotebook::CommittedNotebook(id) => ObjectStoreModel::as_ref(ctx)
+            ActiveNotebook::CommittedNotebook(id) => CloudModel::as_ref(ctx)
                 .get_notebook(&id)
                 .and_then(|n| n.model().ai_document_id),
             ActiveNotebook::NewNotebook(notebook) => notebook.model().ai_document_id,
@@ -1312,13 +1298,13 @@ impl NotebookView {
                 copy_client_id,
                 personal_drive,
                 None,
-                NotebookObjectModel {
+                CloudNotebookModel {
                     title: title.clone(),
                     data: content,
                     ai_document_id,
                     conversation_id: None,
                 },
-                StoredObjectEventEntrypoint::Unknown,
+                CloudObjectEventEntrypoint::Unknown,
                 true,
                 ctx,
             );
@@ -1351,10 +1337,10 @@ impl NotebookView {
 
     fn online_only_operation_allowed(
         &self,
-        object_type_and_id: ObjectTypeAndId,
+        object_type_and_id: CloudObjectTypeAndId,
         app: &AppContext,
     ) -> bool {
-        if let Some(object) = ObjectStoreModel::as_ref(app).get_by_uid(&object_type_and_id.uid()) {
+        if let Some(object) = CloudModel::as_ref(app).get_by_uid(&object_type_and_id.uid()) {
             return self.is_online(app)
                 && object_type_and_id.has_server_id()
                 && !object.metadata().has_pending_online_only_change();
@@ -1366,7 +1352,7 @@ impl NotebookView {
     pub fn notebook_link(&self, ctx: &AppContext) -> Option<String> {
         let id = self.notebook_id(ctx)?;
 
-        if let Some(notebook) = ObjectStoreModel::as_ref(ctx).get_notebook(&id) {
+        if let Some(notebook) = CloudModel::as_ref(ctx).get_notebook(&id) {
             return notebook.object_link();
         }
 
@@ -1392,7 +1378,7 @@ impl NotebookView {
             (active_notebook_data.space(ctx), active_notebook_data.id())
         {
             let cloud_object_type =
-                ObjectTypeAndId::from_id_and_type(cloud_id, ObjectType::Notebook);
+                CloudObjectTypeAndId::from_id_and_type(cloud_id, ObjectType::Notebook);
             let can_move = self.online_only_operation_allowed(cloud_object_type, ctx);
 
             if can_move {
@@ -1442,17 +1428,15 @@ impl NotebookView {
                 .user_app_installation_detected
                 .value()
                 == UserAppInstallStatus::Detected
+            && let Some(link) = self.notebook_link(ctx)
+            && let Ok(url) = Url::parse(&link)
         {
-            if let Some(link) = self.notebook_link(ctx) {
-                if let Ok(url) = Url::parse(&link) {
-                    menu_items.push(
-                        MenuItemFields::new(crate::t!("object-menu-open-on-desktop"))
-                            .with_on_select_action(NotebookAction::OpenLinkOnDesktop(url))
-                            .with_icon(icons::Icon::Laptop)
-                            .into_item(),
-                    );
-                }
-            }
+            menu_items.push(
+                MenuItemFields::new(crate::t!("object-menu-open-on-desktop"))
+                    .with_on_select_action(NotebookAction::OpenLinkOnDesktop(url))
+                    .with_icon(icons::Icon::Laptop)
+                    .into_item(),
+            );
         }
 
         // Add "Duplicate" to menu
@@ -1515,28 +1499,22 @@ impl NotebookView {
     pub fn wait_for_initial_load_then_load(
         &mut self,
         notebook_id: SyncId,
-        settings: &ZapDriveObjectSettings,
+        settings: &OpenWarpDriveObjectSettings,
         window_id: WindowId,
         ctx: &mut ViewContext<Self>,
     ) {
         let initial_load_complete =
-            crate::cloud_object::model::persistence::ObjectStoreModel::as_ref(ctx)
+            crate::cloud_object::model::persistence::CloudModel::as_ref(ctx)
                 .initial_load_complete();
         // TODO @ianhodge CLD-2002: it could be nice to have a loading screen here while we wait for the load
         let settings = settings.clone();
         ctx.spawn(initial_load_complete, move |me, _, ctx| {
-            let notebook = ObjectStoreModel::as_ref(ctx)
-                .get_notebook(&notebook_id)
-                .cloned();
+            let notebook = CloudModel::as_ref(ctx).get_notebook(&notebook_id).cloned();
             let fetch_needed = notebook.is_none()
                 || settings
                     .focused_folder_id
                     .map(SyncId::ServerId)
-                    .map(|folder_id| {
-                        ObjectStoreModel::as_ref(ctx)
-                            .get_folder(&folder_id)
-                            .is_none()
-                    })
+                    .map(|folder_id| CloudModel::as_ref(ctx).get_folder(&folder_id).is_none())
                     .unwrap_or(false);
             if fetch_needed {
                 if let Some(server_id) = notebook_id.into_server() {
@@ -1562,7 +1540,7 @@ impl NotebookView {
     fn fetch_and_load_notebook(
         &mut self,
         notebook_id: ServerId,
-        settings: &ZapDriveObjectSettings,
+        settings: &OpenWarpDriveObjectSettings,
         window_id: WindowId,
         ctx: &mut ViewContext<Self>,
     ) {
@@ -1578,7 +1556,7 @@ impl NotebookView {
             });
         let settings = settings.clone();
         ctx.spawn(fetch_cloud_object_rx, move |me, _, ctx| {
-            if let Some(notebook) = ObjectStoreModel::as_ref(ctx)
+            if let Some(notebook) = CloudModel::as_ref(ctx)
                 .get_notebook(&SyncId::ServerId(notebook_id))
                 .cloned()
             {
@@ -1596,7 +1574,7 @@ impl NotebookView {
         });
     }
 
-    /// Takes a `NotebookObject` and loads it into the view.
+    /// Takes a `CloudNotebook` and loads it into the view.
     ///
     /// Namely, we reset the title and body's undo stack and we set the buffer to be
     /// that of the cloud notebook's content.
@@ -1605,14 +1583,14 @@ impl NotebookView {
     /// editing if there is not already an editor.
     pub fn load(
         &mut self,
-        notebook: NotebookObject,
-        settings: &ZapDriveObjectSettings,
+        notebook: CloudNotebook,
+        settings: &OpenWarpDriveObjectSettings,
         ctx: &mut ViewContext<Self>,
     ) -> SpawnedFutureHandle {
         self.set_title(&notebook.model().title, ctx);
         self.set_content(&notebook, ctx);
 
-        // TODO(zap-cloud-removal Phase 5): sharing UI 已退役,notebook
+        // TODO(zap-ng-cloud-removal Phase 5): sharing UI 已退役,notebook
         // ShareableObject 注入移除;cloud_object server_id 路径保留待 Phase 5。
         let _ = notebook.id;
 
@@ -1631,7 +1609,7 @@ impl NotebookView {
         );
 
         // Once we've received metadata from the server, check if we can eagerly edit the notebook.
-        let has_metadata = crate::cloud_object::model::persistence::ObjectStoreModel::as_ref(ctx)
+        let has_metadata = crate::cloud_object::model::persistence::CloudModel::as_ref(ctx)
             .initial_load_complete();
         let baton_future = ctx.spawn(has_metadata, |me, _, ctx| {
             let active_notebook_data = me.active_notebook_data.as_ref(ctx);
@@ -1679,10 +1657,10 @@ impl NotebookView {
             }
         });
         self.update_breadcrumbs(ctx);
-        // Zap Phase 2a: invitee-driven sharing dialog removed.
+        // ZapNG Phase 2a: invitee-driven sharing dialog removed.
         if let Some(focused_folder_id) = settings.focused_folder_id.map(SyncId::ServerId) {
             self.view_in_warp_drive(
-                WarpDriveItemId::Object(ObjectTypeAndId::Folder(focused_folder_id)),
+                WarpDriveItemId::Object(CloudObjectTypeAndId::Folder(focused_folder_id)),
                 ctx,
             );
         }
@@ -1737,10 +1715,7 @@ impl NotebookView {
                 let window_id = ctx.window_id();
                 ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
                     toast_stack.add_ephemeral_toast(
-                        DismissibleToast::error(
-                            "This notebook cannot be saved because its title contains secrets"
-                                .to_string(),
-                        ),
+                        DismissibleToast::error(crate::t!("notebook-title-contains-secrets")),
                         window_id,
                         ctx,
                     );
@@ -1766,13 +1741,13 @@ impl NotebookView {
                             client_id,
                             notebook.permissions.owner,
                             notebook.metadata.folder_id,
-                            NotebookObjectModel {
+                            CloudNotebookModel {
                                 title: title.to_string(),
                                 data: notebook.model().data.to_owned(),
                                 ai_document_id: notebook.model().ai_document_id,
                                 conversation_id: notebook.model().conversation_id.clone(),
                             },
-                            StoredObjectEventEntrypoint::Unknown,
+                            CloudObjectEventEntrypoint::Unknown,
                             true,
                             ctx,
                         );
@@ -1783,7 +1758,9 @@ impl NotebookView {
                     });
                 }
             }
-            ActiveNotebook::None => log::error!("Tried to save notebook, but none were active"),
+            ActiveNotebook::None => {
+                report_error!("Tried to save notebook, but none were active")
+            }
         }
     }
 
@@ -1815,8 +1792,8 @@ impl NotebookView {
 
     fn run_notebook_workflow(&self, workflow: &NotebookWorkflow, ctx: &mut ViewContext<Self>) {
         // If the notebook workflow was anonymous, synthesize metadata for it.
-        let workflow_type =
-            workflow.named_workflow(|| Some(format!("Command from {}", self.title(ctx))));
+        let workflow_type = workflow
+            .named_workflow(|| Some(crate::t!("notebook-command-from", name = self.title(ctx))));
 
         let notebook_id = self.server_id(ctx);
         let source = workflow.source.unwrap_or_else(|| {
@@ -1852,10 +1829,10 @@ impl NotebookView {
 
         // Load the server's version of the notebook now that the object store has been updated.
         // This will also switch back to edit mode if there isn't an active editor.
-        if let Some(notebook) = ObjectStoreModel::as_ref(ctx).get_notebook(&id) {
+        if let Some(notebook) = CloudModel::as_ref(ctx).get_notebook(&id) {
             self.load(
                 notebook.clone(),
-                &ZapDriveObjectSettings::default(),
+                &OpenWarpDriveObjectSettings::default(),
                 ctx,
             );
         }
@@ -1867,7 +1844,7 @@ impl NotebookView {
         let saved_position = self.view_position_id.clone();
 
         EventHandler::new(styles::wrap_body(ChildView::new(&self.input).finish()))
-            .on_right_mouse_down(move |ctx, _, position| {
+            .on_right_mouse_down(move |ctx, _, position, _| {
                 show_rich_editor_context_menu::<NotebookAction>(
                     ctx,
                     position,
@@ -1884,7 +1861,7 @@ impl NotebookView {
         let saved_position = self.view_position_id.clone();
         let appearance = Appearance::as_ref(app);
         let title = EventHandler::new(Clipped::new(ChildView::new(&self.title).finish()).finish())
-            .on_right_mouse_down(move |ctx, _, position| {
+            .on_right_mouse_down(move |ctx, _, position, _| {
                 show_text_editor_context_menu::<NotebookAction>(
                     ctx,
                     position,
@@ -1920,9 +1897,9 @@ impl NotebookView {
         let mut stack = Stack::new();
 
         let text = if deleted {
-            "You no longer have access to this notebook"
+            crate::t!("notebook-no-longer-accessible")
         } else {
-            "Notebook was moved to trash"
+            crate::t!("notebook-moved-to-trash")
         };
         stack.add_child(
             Align::new(

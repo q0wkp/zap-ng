@@ -1,14 +1,23 @@
-use std::{collections::HashMap, rc::Rc, str::FromStr, sync::Arc, thread};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::str::FromStr;
+use std::sync::Arc;
+use std::thread;
+
+use global_hotkey::hotkey::{Code, HotKey, Modifiers};
+use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
+use parking_lot::Mutex;
+use warp_errors::report_error;
+use winit::event_loop::EventLoopProxy;
 
 use crate::keymap;
 use crate::windowing::winit::app::CustomEvent;
-use parking_lot::Mutex;
-use winit::event_loop::EventLoopProxy;
-
-use global_hotkey::{
-    hotkey::{Code, HotKey, Modifiers},
-    GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState,
-};
 
 /// Responsible for registering system-wide (global) hotkeys with the platform.
 pub struct GlobalHotKeyHandler {
@@ -34,7 +43,7 @@ impl GlobalHotKeyHandler {
         let hotkey = match hotkey_for_keystroke(&shortcut) {
             Ok(hotkey) => hotkey,
             Err(e) => {
-                log::error!("invalid global hotkey: {e:?}");
+                report_error!(e.context("invalid global hotkey"));
                 return;
             }
         };
@@ -46,7 +55,7 @@ impl GlobalHotKeyHandler {
         let hotkey = match hotkey_for_keystroke(shortcut) {
             Ok(hotkey) => hotkey,
             Err(e) => {
-                log::error!("invalid global hotkey: {e:?}");
+                report_error!(e.context("invalid global hotkey"));
                 return;
             }
         };
@@ -73,7 +82,7 @@ impl GlobalHotKeyHandler {
             thread::spawn(move || {
                 while let Ok(event) = GlobalHotKeyEvent::receiver().recv() {
                     // Trigger when the hotkey is released, _not_ pressed. This is due to an X11
-                    // quirk where focus is transferred out of Zap windows after a global hotkey
+                    // quirk where focus is transferred out of Warp windows after a global hotkey
                     // is pressed. This breaks our quake mode logic. However, focus is restored
                     // when the hotkey is released.
                     if event.state == HotKeyState::Released {

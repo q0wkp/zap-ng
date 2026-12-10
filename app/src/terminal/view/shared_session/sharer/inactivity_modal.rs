@@ -1,19 +1,26 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::time::Duration;
 
-use crate::modal::Modal;
-use crate::ui_components::blended_colors;
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
+use warpui::r#async::Timer;
 use warpui::elements::{
     ChildView, Container, CrossAxisAlignment, Flex, MouseStateHandle, ParentElement, Text,
 };
 use warpui::fonts::{Properties, Weight};
 use warpui::platform::Cursor;
-use warpui::r#async::Timer;
 use warpui::ui_components::button::ButtonVariant;
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
+
+use crate::modal::Modal;
 
 pub const MODAL_WIDTH: f32 = 400.;
 pub const MODAL_PADDING: f32 = 24.;
@@ -145,20 +152,24 @@ impl InactivityModalBody {
     }
 
     fn render_countdown(&self, appearance: &Appearance) -> Box<dyn Element> {
-        let text = format!(
-            "Sharing will end in {}:{:02} due to inactivity.",
-            self.duration.as_secs() / 60,
-            self.duration.as_secs() % 60,
+        let text = crate::t!(
+            "terminal-sharing-inactivity-countdown",
+            minutes = (self.duration.as_secs() / 60).to_string(),
+            seconds = format!("{:02}", self.duration.as_secs() % 60)
         );
 
         Container::new(
-            Text::new_inline(text, appearance.ui_font_family(), appearance.ui_font_subheading())
-                .with_color(blended_colors::text_main(
-                    appearance.theme(),
-                    appearance.theme().background(),
-                ))
-                .with_style(Properties::default().weight(Weight::Normal))
-                .finish(),
+            Text::new_inline(
+                text,
+                appearance.ui_font_family(),
+                appearance.ui_font_subheading(),
+            )
+            .with_color(internal_colors::text_main(
+                appearance.theme(),
+                appearance.theme().background(),
+            ))
+            .with_style(Properties::default().weight(Weight::Normal))
+            .finish(),
         )
         .with_padding_bottom(MODAL_PADDING)
         .finish()
@@ -229,11 +240,11 @@ impl View for InactivityModalBody {
 
         let header = Container::new(
             Text::new_inline(
-                "Are you still there?",
+                crate::t!("terminal-sharing-still-there"),
                 appearance.ui_font_family(),
                 appearance.ui_font_heading_3(),
             )
-            .with_color(blended_colors::text_main(
+            .with_color(internal_colors::text_main(
                 appearance.theme(),
                 appearance.theme().background(),
             ))

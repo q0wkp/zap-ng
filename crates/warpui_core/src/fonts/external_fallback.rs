@@ -1,7 +1,7 @@
-use super::{Cache, FamilyId, FontFallbackCache, FontFamilyName, FontId, GlyphId};
-
-use crate::assets::asset_cache::Asset;
-use crate::{text_layout, Entity, ModelContext, SingletonEntity};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use std::hash::{Hash, Hasher};
 use std::mem;
@@ -9,6 +9,10 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use itertools::Itertools;
+
+use super::{Cache, FamilyId, FontFallbackCache, FontFamilyName, FontId, GlyphId};
+use crate::assets::asset_cache::Asset;
+use crate::{Entity, ModelContext, SingletonEntity, text_layout};
 
 /// Represents a font family that is lazy loaded from the web. i.e. Not a
 /// bundled or system font.
@@ -34,6 +38,7 @@ pub(crate) enum RequestedFallbackFontSource {
     GlyphForChar((FontId, char)),
     Line(text_layout::CacheKeyValue),
     TextFrame(text_layout::CacheKeyValue),
+    UncachedText,
 }
 
 pub(crate) struct FontBytes(pub Vec<u8>);
@@ -151,7 +156,7 @@ impl Cache {
 
     pub(crate) fn take_requested_fallback_families(
         &self,
-    ) -> impl Iterator<Item = (ExternalFontFamily, Vec<RequestedFallbackFontSource>)> {
+    ) -> impl Iterator<Item = (ExternalFontFamily, Vec<RequestedFallbackFontSource>)> + use<> {
         let result = self
             .font_fallback_cache
             .requested_fallback_families

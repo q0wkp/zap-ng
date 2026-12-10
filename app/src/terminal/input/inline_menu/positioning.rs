@@ -1,32 +1,28 @@
-use super::styles::{HEADER_BORDER, HEADER_ROW_HEIGHT};
-use settings::Setting as _;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
-use warp_core::features::FeatureFlag;
-use warpui::{
-    units::{IntoPixels, Pixels},
-    AppContext, Entity, ModelContext, ModelHandle, SingletonEntity, WindowId,
-};
 
-use crate::settings::InputSettings;
-use crate::terminal::input::{
-    inline_menu::{
-        message_bar::INLINE_MENU_BORDER_WIDTH,
-        styles::{CONTENT_BORDER_WIDTH, CONTENT_VERTICAL_PADDING},
-        view::QUERY_RESULT_RENDERER_STYLES,
-        InlineMenuType,
-    },
-    message_bar::common::standard_message_bar_height,
-};
+use settings::Setting as _;
+use warp_core::ui::appearance::Appearance;
+use warp_features::FeatureFlag;
+use warp_terminal::SizeInfo;
+use warpui::units::{IntoPixels, Pixels};
+use warpui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity, WindowId};
 
-use crate::{
-    ai::blocklist::agent_view::AgentViewController,
-    appearance::Appearance,
-    settings::InputModeSettings,
-    terminal::{
-        block_list_viewport::InputMode, element_size_at_last_frame,
-        input::suggestions_mode_model::InputSuggestionsModeModel, SizeInfo,
-    },
-};
+use super::styles::{HEADER_BORDER, HEADER_ROW_HEIGHT};
+use crate::ai::blocklist::agent_view::AgentViewController;
+use crate::settings::{InputModeSettings, InputSettings};
+use crate::terminal::block_list_viewport::InputMode;
+use crate::terminal::element_size_at_last_frame;
+use crate::terminal::input::inline_menu::InlineMenuType;
+use crate::terminal::input::inline_menu::message_bar::INLINE_MENU_BORDER_WIDTH;
+use crate::terminal::input::inline_menu::styles::{CONTENT_BORDER_WIDTH, CONTENT_VERTICAL_PADDING};
+use crate::terminal::input::inline_menu::view::QUERY_RESULT_RENDERER_STYLES;
+use crate::terminal::input::message_bar::common::standard_message_bar_height;
+use crate::terminal::input::suggestions_mode_model::InputSuggestionsModeModel;
 
 const DEFAULT_VISIBLE_RESULT_COUNT: f32 = 9.;
 const MIN_VISIBLE_RESULT_COUNT: f32 = 3.;
@@ -75,7 +71,7 @@ impl InlineMenuPositioner {
             .inline_menu_custom_content_heights
             .value()
             .clone();
-        ctx.subscribe_to_model(suggestions_mode_model, |me, _, ctx| {
+        ctx.subscribe_to_model(suggestions_mode_model, |me, _, _, ctx| {
             let suggestions_mode_model = me.suggestions_mode_model.as_ref(ctx);
             if suggestions_mode_model.is_inline_menu_open() {
                 if me.agent_view_controller.as_ref(ctx).is_active() {

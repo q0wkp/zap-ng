@@ -1,73 +1,67 @@
-#[cfg(feature = "local_fs")]
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use crate::ai::agent::conversation::AIConversationId;
-use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
-use crate::ai::document::ai_document_model::{AIDocumentSaveStatus, AIDocumentUserEditStatus};
-use crate::appearance::Appearance;
-use crate::drive::items::WarpDriveItemId;
-use crate::notebooks::editor::view::RichTextEditorConfig;
-use crate::pane_group::focus_state::PaneFocusHandle;
-use crate::pane_group::pane::view::header::components::{
-    render_pane_header_buttons, render_pane_header_title_text, render_three_column_header,
-    CenteredHeaderEdgeWidth,
+use ai::document::{AIDocumentId, AIDocumentVersion};
+use ai_types::AIConversationId;
+use pathfinder_geometry::vector::vec2f;
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons;
+use warp_core::ui::icons::{ICON_DIMENSIONS, Icon};
+use warp_core::ui::theme::Fill as ThemeFill;
+use warpui::clipboard::ClipboardContent;
+use warpui::elements::{
+    ChildAnchor, ChildView, ConstrainedBox, Container, CrossAxisAlignment, Empty, Flex, Hoverable,
+    MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentElement,
+    PositionedElementAnchor, PositionedElementOffsetBounds, SavePosition, Stack,
 };
-use crate::pane_group::pane::view::header::toolbelt_button_position_id;
-use crate::pane_group::pane::view::header::PaneHeaderAction;
-use crate::send_telemetry_from_ctx;
+use warpui::keymap::{EditableBinding, FixedBinding};
+use warpui::text_layout::ClipConfig;
+use warpui::ui_components::components::UiComponent;
+use warpui::{
+    AppContext, Element, Entity, EntityId, ModelHandle, SingletonEntity, TypedActionView, View,
+    ViewContext, ViewHandle, id,
+};
+
+use crate::BlocklistAIHistoryModel;
+use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
+use crate::ai::document::ai_document_model::{
+    AIDocumentInstance, AIDocumentModel, AIDocumentModelEvent, AIDocumentSaveStatus,
+    AIDocumentUpdateSource, AIDocumentUserEditStatus,
+};
+use crate::drive::items::WarpDriveItemId;
+use crate::editor::InteractionState;
+use crate::menu::{Menu, MenuItem, MenuItemFields};
+use crate::notebooks::editor::model::NotebooksEditorModel;
+use crate::notebooks::editor::rich_text_styles;
+use crate::notebooks::editor::view::{EditorViewEvent, RichTextEditorConfig, RichTextEditorView};
+use crate::notebooks::link::{NotebookLinks, SessionSource};
+use crate::pane_group::focus_state::PaneFocusHandle;
+use crate::pane_group::pane::view;
+use crate::pane_group::pane::view::header::components::{
+    CenteredHeaderEdgeWidth, render_pane_header_buttons, render_pane_header_title_text,
+    render_three_column_header,
+};
+use crate::pane_group::pane::view::header::{PaneHeaderAction, toolbelt_button_position_id};
+use crate::pane_group::{BackingView, PaneConfiguration, PaneEvent};
+#[cfg(feature = "local_fs")]
+use crate::report_error;
+use crate::server::telemetry::TelemetryEvent;
 use crate::settings::FontSettings;
 use crate::terminal::input::MenuPositioning;
 use crate::terminal::view::TerminalView;
 use crate::util::bindings::keybinding_name_to_keystroke;
-use crate::view_components::action_button::{
-    ButtonSize, NakedTheme, SecondaryTheme, TooltipAlignment,
-};
 use crate::view_components::DismissibleToast;
+use crate::view_components::action_button::{
+    ActionButton, ButtonSize, NakedTheme, PrimaryTheme, SecondaryTheme, TooltipAlignment,
+};
 use crate::workspace::ToastStack;
-use crate::BlocklistAIHistoryModel;
-use crate::{
-    ai::document::ai_document_model::{
-        AIDocumentId, AIDocumentInstance, AIDocumentModel, AIDocumentModelEvent,
-        AIDocumentUpdateSource, AIDocumentVersion,
-    },
-    editor::InteractionState,
-    menu::{Menu, MenuItem, MenuItemFields},
-    notebooks::{
-        editor::{
-            model::NotebooksEditorModel,
-            rich_text_styles,
-            view::{EditorViewEvent, RichTextEditorView},
-        },
-        link::{NotebookLinks, SessionSource},
-    },
-    pane_group::{pane::view, BackingView, PaneConfiguration, PaneEvent},
-    server::telemetry::TelemetryEvent,
-    ui_components::icons::Icon,
-    view_components::action_button::{ActionButton, PrimaryTheme},
-};
-use pathfinder_geometry::vector::vec2f;
-use warp_core::ui::icons;
-use warp_core::ui::icons::ICON_DIMENSIONS;
-use warp_core::ui::theme::Fill as ThemeFill;
-use warpui::clipboard::ClipboardContent;
-use warpui::elements::CrossAxisAlignment;
-use warpui::elements::MainAxisAlignment;
-use warpui::elements::MainAxisSize;
-use warpui::elements::{ChildAnchor, PositionedElementAnchor, PositionedElementOffsetBounds};
-use warpui::keymap::EditableBinding;
-use warpui::keymap::FixedBinding;
-use warpui::text_layout::ClipConfig;
-use warpui::ui_components::components::UiComponent;
-use warpui::{
-    elements::{
-        ChildView, ConstrainedBox, Container, Empty, Flex, Hoverable, MouseStateHandle,
-        OffsetPositioning, ParentElement, SavePosition, Stack,
-    },
-    AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
-    ViewHandle,
-};
-use warpui::{id, EntityId};
 
 pub fn init(app: &mut AppContext) {
     app.register_editable_bindings([EditableBinding::new(
@@ -89,22 +83,26 @@ pub fn init(app: &mut AppContext) {
 }
 
 #[cfg(feature = "local_fs")]
+use anyhow::Context as _;
+#[cfg(feature = "local_fs")]
+use warp_util::path::LineAndColumnArg;
+
+#[cfg(feature = "local_fs")]
 use crate::code::editor_management::CodeSource;
+// Import keybinding constants from code view to ensure consistency
+use crate::code::view::SAVE_FILE_BINDING_NAME;
+use crate::notebooks::file::MarkdownDisplayMode;
 #[cfg(feature = "local_fs")]
 use crate::util::file::external_editor::settings::EditorLayout;
 #[cfg(feature = "local_fs")]
 use crate::util::openable_file_type::FileTarget;
-#[cfg(feature = "local_fs")]
-use warp_util::path::LineAndColumnArg;
-
-// Import keybinding constants from code view to ensure consistency
-use crate::code::view::SAVE_FILE_BINDING_NAME;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum AIDocumentAction {
     Close,
     SelectVersion(AIDocumentVersion),
     Export,
+    CopyAsMarkdown,
     OpenVersionMenu,
     CreateWarpDriveNotebook,
     RevertToDocumentVersion,
@@ -140,8 +138,6 @@ impl From<PaneEvent> for AIDocumentEvent {
         AIDocumentEvent::Pane(event)
     }
 }
-
-pub const DEFAULT_PLANNING_DOCUMENT_TITLE: &str = "Planning document";
 
 /// Entry for the version history dropdown menu.
 struct VersionMenuEntry {
@@ -240,17 +236,16 @@ impl AIDocumentView {
                     }
 
                     // Auto-set pending document ID when document becomes dirty
-                    if status.is_dirty() {
-                        if let Some(terminal_view) = &me.original_terminal_view {
-                            terminal_view.update(ctx, |terminal_view, ctx| {
-                                terminal_view.ai_context_model().update(
-                                    ctx,
-                                    |context_model, ctx| {
-                                        context_model.set_pending_document(Some(document_id), ctx);
-                                    },
-                                );
-                            });
-                        }
+                    if status.is_dirty()
+                        && let Some(terminal_view) = &me.original_terminal_view
+                    {
+                        terminal_view.update(ctx, |terminal_view, ctx| {
+                            terminal_view
+                                .ai_context_model()
+                                .update(ctx, |context_model, ctx| {
+                                    context_model.set_pending_document(Some(document_id), ctx);
+                                });
+                        });
                     }
 
                     me.update_header_buttons(ctx);
@@ -269,21 +264,26 @@ impl AIDocumentView {
                 use crate::ai::blocklist::BlocklistAIHistoryEvent;
                 match event {
                     BlocklistAIHistoryEvent::UpdatedConversationStatus {
-                        terminal_view_id, ..
+                        terminal_surface_id,
+                        ..
                     } => {
                         // Check if this is our terminal view
-                        if let Some(tv) = &me.original_terminal_view {
-                            if tv.id() == *terminal_view_id {
-                                me.update_header_buttons(ctx);
-                            }
+                        if let Some(tv) = &me.original_terminal_view
+                            && tv.id() == *terminal_surface_id
+                        {
+                            me.update_header_buttons(ctx);
                         }
                     }
                     BlocklistAIHistoryEvent::RestoredConversations {
-                        terminal_view_id,
+                        terminal_surface_id,
                         conversation_ids,
                     } => {
                         // Try to populate terminal view if conversations were restored
-                        me.maybe_populate_terminal_view(*terminal_view_id, conversation_ids, ctx);
+                        me.maybe_populate_terminal_view(
+                            *terminal_surface_id,
+                            conversation_ids,
+                            ctx,
+                        );
                     }
                     _ => {}
                 }
@@ -302,7 +302,9 @@ impl AIDocumentView {
                     let appearance = Appearance::as_ref(ctx);
                     let font_settings = FontSettings::as_ref(ctx);
                     let styles = rich_text_styles(appearance, font_settings);
-                    NotebooksEditorModel::new_unbound(styles, ctx)
+                    let mut model = NotebooksEditorModel::new_unbound(styles, ctx);
+                    model.set_default_mermaid_display_mode(MarkdownDisplayMode::Rendered, ctx);
+                    model
                 })
             });
 
@@ -329,7 +331,7 @@ impl AIDocumentView {
         let document_title = AIDocumentModel::as_ref(ctx)
             .get_document(&document_id, document_version)
             .map(|doc| doc.get_title())
-            .unwrap_or_else(|| DEFAULT_PLANNING_DOCUMENT_TITLE.to_string());
+            .unwrap_or_else(|| crate::t!("ai-document-default-planning-title"));
         let pane_configuration = ctx.add_model(|_ctx| PaneConfiguration::new(document_title));
 
         // Create version menu view and subscribe to close events to hide overlay
@@ -364,15 +366,15 @@ impl AIDocumentView {
             pane_config.refresh_pane_header_overflow_menu_items(ctx)
         });
 
-        // Create sync button mouse state (for Zap Drive syncing)
+        // Create sync button mouse state (for Warp Drive syncing)
         let sync_button_mouse_state = MouseStateHandle::default();
 
         // Create Update Agent button
         // Read the actual configured keybinding for the save action
         let save_action = keybinding_name_to_keystroke(SAVE_FILE_BINDING_NAME, ctx)
             .map(|k| k.displayed())
-            .unwrap_or("Click".to_string());
-        let tooltip_text = format!("This plan has changes the agent isn't aware of. {save_action} to stop the agent's current task and send the updated plan");
+            .unwrap_or_else(|| crate::t!("ai-document-update-plan-click"));
+        let tooltip_text = crate::t!("ai-document-update-plan-tooltip", action = save_action);
         let update_plan_button = ctx.add_typed_action_view(|_ctx| {
             ActionButton::new(crate::t!("ai-document-update-agent"), PrimaryTheme)
                 .with_size(ButtonSize::Small)
@@ -487,14 +489,13 @@ impl AIDocumentView {
 
         // Search for the terminal view by ID
         let window_id = ctx.window_id();
-        if let Some(terminal_views) = ctx.views_of_type::<TerminalView>(window_id) {
-            if let Some(terminal_view) = terminal_views
+        if let Some(terminal_views) = ctx.views_of_type::<TerminalView>(window_id)
+            && let Some(terminal_view) = terminal_views
                 .into_iter()
                 .find(|tv| tv.id() == terminal_view_id)
-            {
-                self.original_terminal_view = Some(terminal_view);
-                ctx.notify();
-            }
+        {
+            self.original_terminal_view = Some(terminal_view);
+            ctx.notify();
         }
     }
 
@@ -542,7 +543,7 @@ impl AIDocumentView {
     }
 
     fn update_header_buttons(&mut self, ctx: &mut ViewContext<Self>) {
-        // openWarp 本地化:plan 不再同步到云 notebook,原本这里从 sync_id
+        // ZapNG 本地化:plan 不再同步到云 notebook,原本这里从 sync_id
         // 取 server_id 传给 sharing UI;sync_id 已删,这里仅重发 header overflow menu。
         self.pane_configuration.update(ctx, |pc, ctx| {
             pc.refresh_pane_header_overflow_menu_items(ctx);
@@ -600,7 +601,7 @@ impl AIDocumentView {
         app: &AppContext,
     ) -> Box<dyn Element> {
         match save_status {
-            // openWarp 不使用云端同步，Plan 已自动保存到本地 SQLite，
+            // ZapNG 不使用云端同步，Plan 已自动保存到本地 SQLite，
             // 文档存在时始终为 Saved；此处显示"已本地保存"静态图标。
             AIDocumentSaveStatus::Saved => {
                 let appearance = Appearance::as_ref(app);
@@ -652,7 +653,7 @@ impl AIDocumentView {
                 )
                 .finish()
             }
-            // openWarp 中 NotSaved 仅表示文档不存在(调用侧占位),不画任何 UI。
+            // ZapNG 中 NotSaved 仅表示文档不存在(调用侧占位),不画任何 UI。
             AIDocumentSaveStatus::NotSaved => Empty::new().finish(),
         }
     }
@@ -666,7 +667,7 @@ impl AIDocumentView {
         let title = AIDocumentModel::as_ref(app)
             .get_current_document(&self.document_id)
             .map(|doc| doc.title.clone())
-            .unwrap_or_else(|| DEFAULT_PLANNING_DOCUMENT_TITLE.to_string());
+            .unwrap_or_else(|| crate::t!("ai-document-default-planning-title"));
 
         let version_button = SavePosition::new(
             ChildView::new(&self.version_button).finish(),
@@ -800,7 +801,11 @@ impl AIDocumentView {
             .iter()
             .map(|entry| {
                 let label = if let Some(from_version) = entry.restored_from {
-                    format!("{} (restored from {})", entry.version, from_version)
+                    crate::t!(
+                        "ai-document-version-restored-from",
+                        version = entry.version.to_string(),
+                        from = from_version.to_string()
+                    )
                 } else {
                     entry.version.to_string()
                 };
@@ -892,28 +897,29 @@ impl AIDocumentView {
     }
 
     fn create_warp_drive_notebook(&self, _ctx: &mut ViewContext<Self>) {
-        // openWarp 本地化:plan 不再推送到云 notebook,菜单中这条入口已下架,
+        // ZapNG 本地化:plan 不再推送到云 notebook,菜单中这条入口已下架,
         // 仅保留 enum 变体以防旧 keybinding 配置恶性反序列化;这里 no-op。
-        log::debug!("AIDocumentAction::CreateWarpDriveNotebook is a no-op in openWarp");
+        log::debug!("AIDocumentAction::CreateWarpDriveNotebook is a no-op in ZapNG");
     }
 
     /// Export the current content as a markdown file.
     #[cfg(feature = "local_fs")]
     fn export(&self, ctx: &mut ViewContext<Self>) {
-        use crate::drive::export::safe_filename;
         use warpui::platform::SaveFilePickerConfiguration;
+
+        use crate::drive::export::safe_filename;
         let markdown = self.editor.as_ref(ctx).markdown_unescaped(ctx);
 
         // Get the document title from the model
         let title = AIDocumentModel::as_ref(ctx)
             .get_current_document(&self.document_id)
             .map(|doc| doc.title.clone())
-            .unwrap_or_else(|| "Untitled".to_string());
+            .unwrap_or_else(|| crate::t!("common-untitled"));
 
         // Sanitize the title for use as a filename
         let sanitized_title = safe_filename(&title);
         let filename = if sanitized_title.is_empty() {
-            "Untitled.md".to_string()
+            format!("{}.md", crate::t!("common-untitled"))
         } else {
             format!("{sanitized_title}.md")
         };
@@ -931,10 +937,11 @@ impl AIDocumentView {
 
         ctx.open_save_file_picker(
             move |path_opt: Option<String>, _me: &mut Self, _ctx: &mut ViewContext<Self>| {
-                if let Some(path) = path_opt {
-                    if let Err(e) = std::fs::write(&path, &markdown) {
-                        log::error!("Failed to export AI document: {e}");
-                    }
+                if let Some(path) = path_opt
+                    && let Err(e) =
+                        std::fs::write(&path, &markdown).context("Failed to export AI document")
+                {
+                    report_error!(e);
                 }
             },
             config,
@@ -994,6 +1001,20 @@ impl TypedActionView for AIDocumentView {
                 self.refresh(ctx);
             }
             AIDocumentAction::Export => self.export(ctx),
+            AIDocumentAction::CopyAsMarkdown => {
+                let markdown = self.editor.as_ref(ctx).markdown_unescaped(ctx);
+                ctx.clipboard()
+                    .write(ClipboardContent::plain_text(markdown));
+
+                let window_id = ctx.window_id();
+                ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
+                    toast_stack.add_ephemeral_toast(
+                        DismissibleToast::success(crate::t!("ai-document-copy-markdown-toast")),
+                        window_id,
+                        ctx,
+                    );
+                });
+            }
             AIDocumentAction::CreateWarpDriveNotebook => self.create_warp_drive_notebook(ctx),
             AIDocumentAction::CopyLink(link) => {
                 send_telemetry_from_ctx!(
@@ -1042,7 +1063,7 @@ impl TypedActionView for AIDocumentView {
                         self.refresh(ctx);
                     }
                     Err(e) => {
-                        log::error!("Failed to restore previous version: {e}");
+                        report_error!(e.context("Failed to restore previous version"));
                     }
                 }
             }
@@ -1112,10 +1133,10 @@ impl TypedActionView for AIDocumentView {
                 self.update_header_buttons(ctx);
             }
             AIDocumentAction::ShowInWarpDrive => {
-                // openWarp 本地化:plan 不再同步到云 Drive,原本发 ViewInWarpDrive
+                // ZapNG 本地化:plan 不再同步到云 Drive,原本发 ViewInWarpDrive
                 // 事件跳到云 notebook 步路已完全不可达。仅保留 enum 变体防旧
                 // keybinding 反序列化崩,这里 no-op。
-                log::debug!("AIDocumentAction::ShowInWarpDrive is a no-op in openWarp");
+                log::debug!("AIDocumentAction::ShowInWarpDrive is a no-op in ZapNG");
             }
             AIDocumentAction::AttachToActiveSession => {
                 ctx.emit(AIDocumentEvent::AttachPlanAsContext(self.document_id));
@@ -1159,8 +1180,15 @@ impl BackingView for AIDocumentView {
     ) -> Vec<MenuItem<Self::PaneHeaderOverflowMenuAction>> {
         let mut menu_items = vec![];
 
-        // openWarp 本地化:云菜单项 "Copy Link" / "Show in Zap Drive"
+        // ZapNG 本地化:云菜单项 "Copy Link" / "Show in ZapNG Drive"
         // 原本仅在云同步成功后才显示,本地路径完全不可达,直接删除。
+
+        menu_items.push(
+            MenuItemFields::new(crate::t!("ai-document-copy-as-markdown"))
+                .with_on_select_action(AIDocumentAction::CopyAsMarkdown)
+                .with_icon(Icon::Copy)
+                .into_item(),
+        );
 
         #[cfg(feature = "local_fs")]
         {

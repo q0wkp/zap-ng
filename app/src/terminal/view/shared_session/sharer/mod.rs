@@ -1,13 +1,17 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 pub mod inactivity_modal;
-use inactivity_modal::InactivityModal;
-
 use async_channel::Sender;
-use warpui::{
-    elements::MouseStateHandle, r#async::SpawnedFutureHandle, SingletonEntity, ViewContext,
-    ViewHandle,
-};
+use inactivity_modal::InactivityModal;
+use warpui::r#async::SpawnedFutureHandle;
+use warpui::elements::MouseStateHandle;
+use warpui::{SingletonEntity, ViewContext, ViewHandle};
 
-use crate::terminal::{shared_session::settings::SharedSessionSettings, TerminalView};
+use crate::terminal::TerminalView;
+use crate::terminal::shared_session::settings::SharedSessionSettings;
 
 pub struct Sharer {
     pub(super) activity_tx: Sender<()>,

@@ -1,7 +1,12 @@
+# SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+# SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+# SPDX-License-Identifier: AGPL-3.0-only
+# Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 [package]
 name = "onboarding"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 authors.workspace = true
 publish.workspace = true
 license.workspace = true
@@ -12,7 +17,7 @@ path = "src/bin/main.rs"
 required-features = ["bin"]
 
 [features]
-bin = ["warpui/log_named_telemetry_events"]
+bin = ["zap_ng_ui_core/log_named_telemetry_events"]
 
 [dependencies]
 ai.workspace = true
@@ -29,6 +34,9 @@ serde_json.workspace = true
 strum.workspace = true
 strum_macros.workspace = true
 uuid.workspace = true
-warp_core = { workspace = true }
-warpui.workspace = true
-warp_logging.workspace = true
+zap_ng_core = { workspace = true }
+zap_ng_errors.workspace = true
+zap_ng_features.workspace = true
+zap_ng_ui.workspace = true
+zap_ng_ui_core.workspace = true
+zap_ng_logging.workspace = true

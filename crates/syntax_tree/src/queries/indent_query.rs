@@ -1,9 +1,15 @@
-use std::{collections::HashMap, ops::Range};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::collections::HashMap;
+use std::ops::Range;
 
 use arborium::tree_sitter::{Node, Query, QueryCursor, Tree};
 use streaming_iterator::StreamingIterator;
 use warp_editor::content::buffer::Buffer;
-use warpui::text::point::Point;
+use warpui_core::text::point::Point;
 
 use super::highlight_query::TextBuffer;
 

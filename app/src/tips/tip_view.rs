@@ -1,30 +1,32 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use pathfinder_geometry::vector::vec2f;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::color::blend::Blend;
+use warp_core::ui::theme::Fill;
 use warpui::elements::{
-    Align, ChildAnchor, ClippedScrollStateHandle, ClippedScrollable, DispatchEventResult,
-    EventHandler, Hoverable, Icon, MouseStateHandle, OffsetPositioning, PositionedElementAnchor,
-    PositionedElementOffsetBounds, Radius, ScrollbarWidth, Stack,
+    Align, Border, ChildAnchor, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox,
+    Container, CornerRadius, CrossAxisAlignment, DispatchEventResult, Element, EventHandler, Flex,
+    Hoverable, Icon, MouseStateHandle, OffsetPositioning, ParentElement, PositionedElementAnchor,
+    PositionedElementOffsetBounds, Radius, ScrollbarWidth, Shrinkable, Stack,
 };
+use warpui::fonts::Weight;
+use warpui::keymap::{FixedBinding, Keystroke};
 use warpui::platform::Cursor;
 use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
 use warpui::{
-    elements::{
-        Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Element, Flex,
-        ParentElement, Shrinkable,
-    },
-    fonts::Weight,
-    keymap::Keystroke,
-    ui_components::components::{UiComponent, UiComponentStyles},
-    AppContext, Entity, TypedActionView, View,
+    Action, AppContext, BlurContext, Entity, EntityId, ModelHandle, SingletonEntity,
+    TypedActionView, View, ViewContext, WindowId,
 };
-use warpui::{keymap::FixedBinding, ViewContext};
-use warpui::{Action, BlurContext, EntityId, ModelHandle, SingletonEntity, WindowId};
-
-use crate::appearance::Appearance;
-use crate::resource_center::{Tip, TipAction, TipsCompleted};
-use crate::themes::theme::{Blend, Fill};
-use crate::util::bindings::trigger_to_keystroke;
 
 use super::WELCOME_TIP_FEATURE_LENGTH;
+use crate::resource_center::{Tip, TipAction, TipsCompleted};
+use crate::util::bindings::trigger_to_keystroke;
 
 const CHECK_MARK_WIDTH: f32 = 20.;
 const TIP_VIEW_WIDTH: f32 = 250.;
@@ -627,5 +629,5 @@ impl View for TipsView {
 }
 
 #[cfg(test)]
-#[path = "tip_view_test.rs"]
+#[path = "tip_view_tests.rs"]
 mod tests;

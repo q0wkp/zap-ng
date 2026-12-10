@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::time::Duration;
 
 use warp_core::ui::appearance::Appearance;
@@ -6,9 +11,9 @@ use warpui::platform::WindowStyle;
 use warpui::{App, TypedActionView, ViewHandle};
 
 use super::{
-    is_expand_toggle_keystroke, toast_message_is_truncated, truncate_toast_message,
-    DismissibleToast, DismissibleToastAction, DismissibleToastStack, ToastFlavor,
-    COLLAPSED_MAX_CHARS, COLLAPSED_MAX_LINES,
+    COLLAPSED_MAX_CHARS, COLLAPSED_MAX_LINES, DismissibleToast, DismissibleToastAction,
+    DismissibleToastStack, ToastFlavor, is_expand_toggle_keystroke, toast_message_is_truncated,
+    truncate_toast_message,
 };
 
 fn stack_handle(app: &mut App) -> ViewHandle<DismissibleToastStack<()>> {
@@ -115,10 +120,12 @@ fn evicted_ephemeral_toast_aborts_timer() {
 
         stack.read(&app, |stack, _| {
             assert_eq!(stack.toasts.len(), 3);
-            assert!(stack
-                .toasts
-                .iter()
-                .all(|toast| toast.dismissible_toast.main_text != "oldest"));
+            assert!(
+                stack
+                    .toasts
+                    .iter()
+                    .all(|toast| toast.dismissible_toast.main_text != "oldest")
+            );
         });
     });
 }

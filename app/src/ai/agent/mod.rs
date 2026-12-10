@@ -1,4 +1,11 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: added an output message type and plain-text summary for tool calls whose arguments were invalid, and showed a BYOP context-window overflow as such; renamed the Warp and Zap names to ZapNG.
+
 pub(crate) mod conversation;
+pub(crate) mod conversation_driver;
 pub(crate) mod conversation_yaml;
 pub(crate) mod todos;
 
@@ -7,54 +14,57 @@ pub(crate) mod comment;
 pub(crate) mod icons;
 pub(crate) mod linearization;
 pub(crate) mod redaction;
+pub(crate) mod request_metadata;
 pub(crate) mod task;
 mod task_store;
 pub(super) mod telemetry;
 pub(super) mod util;
 
 // Re-export types that were moved to the ai crate.
-pub use ai::agent::{action::*, action_result::*, AIAgentCitation, FileLocations};
-use warp_core::features::FeatureFlag;
+
+use ai::agent::AIAgentCitation;
+use ai::agent::action::*;
+use ai::agent::action_result::*;
+use warp_features::FeatureFlag;
 
 #[cfg(test)]
-mod suggestion_test;
-use crate::ai::api_error::AIApiError;
+mod suggestion_tests;
+use std::collections::{HashMap, HashSet};
+use std::fmt::Display;
+use std::ops::{AddAssign, Deref, DerefMut, Range};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use ai::llm_id::LLMId;
+use ai::skills::{ParsedSkill, SkillDescriptor};
+use ai_types::{
+    AIAgentActionId, EntrypointType, PassiveSuggestionTriggerType, TaskId, WarpAiExecutionContext,
+};
+use chrono::{DateTime, Local, TimeDelta};
+use comment::ReviewComment;
+use derivative::Derivative;
+use markdown_parser::{FormattedTable, FormattedText, FormattedTextInline, parse_markdown};
+use parking_lot::RwLock;
+use serde::{Deserialize, Serialize};
+pub use telemetry::AIIdentifiers;
+use uuid::Uuid;
+use warp_core::channel::ChannelState;
+use warp_editor::render::model::LineCount;
+use warp_multi_agent_api::{AgentEvent, AgentType, diff_hunk as diff_hunk_api};
+use warp_terminal::model::BlockId;
+use warp_terminal::shell::ShellType;
+
+pub use self::api::{MaybeAIAgentOutputMessage, MessageToAIAgentOutputMessageError};
+use crate::TelemetryEvent;
+use crate::ai::api_error::{AIApiError, DeserializationError};
 use crate::ai::block_context::BlockContext;
 use crate::ai::blocklist::block::view_impl::output::are_all_text_sections_empty;
-use crate::ai::skills::SkillDescriptor;
 use crate::code::editor_management::CodeSource;
 use crate::code_review::comments::{
     AttachedReviewComment as CodeReviewComment, ReviewCommentBatch,
 };
 use crate::search::slash_command_menu::static_commands::commands;
-use ai::skills::ParsedSkill;
-use chrono::{DateTime, Local, TimeDelta};
-use comment::ReviewComment;
-use task::TaskId;
-pub use telemetry::AIIdentifiers;
-
-use warp_editor::render::model::LineCount;
-
-use parking_lot::RwLock;
-use std::collections::{HashMap, HashSet};
-use std::fmt::Display;
-use std::ops::{AddAssign, Deref, DerefMut, Range};
-use std::sync::Arc;
-use std::time::Duration;
-use uuid::Uuid;
-use warp_multi_agent_api::{diff_hunk as diff_hunk_api, AgentEvent, AgentType};
-
-pub use self::api::{MaybeAIAgentOutputMessage, MessageToAIAgentOutputMessageError};
-use crate::ai_assistant::execution_context::WarpAiExecutionContext;
-use crate::terminal::model::block::BlockId;
-use crate::terminal::shell::ShellType;
-use crate::terminal::view::block_onboarding::onboarding_agentic_suggestions_block::OnboardingChipType;
-use crate::TelemetryEvent;
-use derivative::Derivative;
-use markdown_parser::{parse_markdown, FormattedTable, FormattedText, FormattedTextInline};
-use serde::{Deserialize, Serialize};
-
-use super::llms::LLMId;
 use crate::terminal::shared_session::ParticipantId;
 
 /// A server supplied ID for a specific AI generated output.
@@ -99,9 +109,50 @@ pub enum CancellationReason {
     // The user deleted the conversation while it was in progress.
     Deleted,
 
-    /// The long-running command completed while the agent was still streaming.
+    /// The long-running command completed while the agent was still streaming a response started via inline agent view.
     /// This should be treated as a successful completion, not a cancellation.
-    OptimisticCLISubagentCompletion,
+    /// Note this is only used for inline agent view (user starting an agent to monitor an already running command),
+    /// not when CLI subagent monitors a requested command.
+    CommandFinishedDuringInlineAgentView,
+
+    /// The user manually took control of a long-running command away from the agent.
+    /// The agent conversation is still in progress — it will resume after the command
+    /// finishes or once the user hands control back. The stream is cancelled only to
+    /// stop the CLI subagent monitoring loop, not to end the conversation.
+    CLISubagentUserTakeover,
+
+    /// An agent-issued command caused the shell process to exit (e.g. it ran
+    /// `exit`, or ran a failing command after enabling `set -e`). The in-flight
+    /// stream/actions are cancelled to stop work, but the conversation is
+    /// finalized as a terminal `Error` (with a shell-exit message) by the
+    /// controller rather than reported as a user cancellation.
+    AgentExitedShell,
+
+    /// An agent hook asked to stop the run (a hook's `ask` in a run configured to fail when no
+    /// one can answer). Like [`Self::AgentExitedShell`], the in-flight work is cancelled to stop
+    /// it and the controller finalizes the conversation as a terminal `Error`.
+    HookEndedRun,
+}
+
+/// How a [`CancellationReason`] maps to the conversation's resulting status.
+/// This is the single source of truth consumed by the stream- and
+/// action-cancellation machinery; see [`CancellationReason::conversation_outcome`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CancellationOutcome {
+    /// Leave the conversation `InProgress`; it will continue on its own (a
+    /// follow-up request or a resumed long-running command) without further user
+    /// input.
+    KeepInProgress,
+    /// Finalize the conversation as a successful completion (`Success`).
+    Succeeded,
+    /// Finalize the conversation as a user cancellation (`Cancelled`).
+    Cancelled,
+    /// Terminal, but a dedicated path (not the cancellation machinery) writes the
+    /// status — the cancellation is only a stop signal and must not stamp a status.
+    /// Currently used for shell exit, which is finalized as `Error` by
+    /// `fail_conversation_due_to_shell_exit`. Unlike `KeepInProgress`, the
+    /// conversation is ending; only the status write is suppressed.
+    FinalizedExternally,
 }
 
 impl Display for CancellationReason {
@@ -112,9 +163,16 @@ impl Display for CancellationReason {
             CancellationReason::UserCommandExecuted => write!(f, "user command execution"),
             CancellationReason::Reverted => write!(f, "revert"),
             CancellationReason::Deleted => write!(f, "deleted"),
-            CancellationReason::OptimisticCLISubagentCompletion => {
+            CancellationReason::CommandFinishedDuringInlineAgentView => {
                 write!(f, "LRC command completed")
             }
+            CancellationReason::CLISubagentUserTakeover => {
+                write!(f, "CLI subagent user takeover")
+            }
+            CancellationReason::AgentExitedShell => {
+                write!(f, "agent command exited the shell")
+            }
+            CancellationReason::HookEndedRun => write!(f, "agent hook ended the run"),
         }
     }
 }
@@ -139,8 +197,38 @@ impl CancellationReason {
         matches!(self, CancellationReason::Reverted)
     }
 
-    pub fn is_lrc_command_completed(&self) -> bool {
-        matches!(self, CancellationReason::OptimisticCLISubagentCompletion)
+    /// How a cancellation reason maps to the
+    /// conversation's resulting status. Every site that finalizes a cancelled
+    /// stream or action consults this instead of re-deriving the disposition,
+    /// so the reason -> status mapping lives in one exhaustive place.
+    /// Note that sometimes the action result is treated as authoritative for determining
+    /// conversation status even when there is a cancellation reason (taking priority over this)
+    pub fn conversation_outcome(&self) -> CancellationOutcome {
+        match self {
+            // The conversation continues without further user input (a follow-up
+            // request or a resumed long-running command drives it forward), so
+            // its status must stay InProgress.
+            CancellationReason::FollowUpSubmitted {
+                is_for_same_conversation: true,
+            }
+            | CancellationReason::CLISubagentUserTakeover => CancellationOutcome::KeepInProgress,
+            // A long-running command finishing (optimistically) or a revert are
+            // successful completions rather than cancellations.
+            CancellationReason::CommandFinishedDuringInlineAgentView
+            | CancellationReason::Reverted => CancellationOutcome::Succeeded,
+            // The shell died under the agent, or a hook ended the run; a dedicated path
+            // finalizes this as a terminal `Error`, so the cancellation machinery must not
+            // stamp a status.
+            CancellationReason::AgentExitedShell | CancellationReason::HookEndedRun => {
+                CancellationOutcome::FinalizedExternally
+            }
+            CancellationReason::ManuallyCancelled
+            | CancellationReason::UserCommandExecuted
+            | CancellationReason::Deleted
+            | CancellationReason::FollowUpSubmitted {
+                is_for_same_conversation: false,
+            } => CancellationOutcome::Cancelled,
+        }
     }
 }
 
@@ -536,13 +624,13 @@ impl AIAgentOutput {
                 }
                 AIAgentOutputMessageType::Action(action) => {
                     // Include action results from the action model if available
-                    if let Some(action_model) = action_model {
-                        if let Some(action_result) = action_model.get_action_result(&action.id) {
-                            result.push(format!("{}", MarkdownActionResult(&action_result.result)));
-                            // Add an extra newline after tool call results for readability
-                            result.push(String::new());
-                            last_was_action = true;
-                        }
+                    if let Some(action_model) = action_model
+                        && let Some(action_result) = action_model.get_action_result(&action.id)
+                    {
+                        result.push(format!("{}", MarkdownActionResult(&action_result.result)));
+                        // Add an extra newline after tool call results for readability
+                        result.push(String::new());
+                        last_was_action = true;
                     }
                 }
                 AIAgentOutputMessageType::TodoOperation(operation) => {
@@ -622,7 +710,7 @@ impl AIAgentOutput {
 }
 
 /// Represents user visible errors.
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug)]
 pub enum RenderableAIError {
     QuotaLimit,
     ServerOverloaded,
@@ -635,6 +723,16 @@ pub enum RenderableAIError {
     AwsBedrockCredentialsExpiredOrInvalid {
         model_name: String,
     },
+    /// A transient network failure (lost connection or truncated response stream). Carries its
+    /// own complete user-facing copy; `kind` preserves the structured cause (including the raw
+    /// API error) so user reports can disambiguate the different causes behind the shared message.
+    TransientNetworkError {
+        kind: TransientNetworkErrorKind,
+        will_attempt_resume: bool,
+        /// When `will_attempt_resume` is true, this indicates whether we're waiting for network
+        /// connectivity before attempting the resume.
+        waiting_for_network: bool,
+    },
     Other {
         error_message: String,
         will_attempt_resume: bool,
@@ -642,9 +740,36 @@ pub enum RenderableAIError {
         /// connectivity before attempting the resume.
         waiting_for_network: bool,
     },
+    /// An agent-issued command caused the shell process to exit, so the run
+    /// cannot continue. Surfaced as a terminal failure (FAILED).
+    /// `command` is the (secret-redacted) command that exited the shell.
+    AgentExitedShell {
+        command: String,
+    },
 }
 
 impl RenderableAIError {
+    /// Creates a transient network error. `kind` is the structured cause (including the raw API
+    /// error where one exists), preserved so user reports can disambiguate the different causes
+    /// behind the shared user-facing copy.
+    pub fn transient_network_error(
+        will_attempt_resume: bool,
+        waiting_for_network: bool,
+        kind: TransientNetworkErrorKind,
+    ) -> Self {
+        Self::TransientNetworkError {
+            kind,
+            will_attempt_resume,
+            waiting_for_network,
+        }
+    }
+
+    fn is_transient_network_transport_error(error: &reqwest::Error) -> bool {
+        // If reqwest has an HTTP status, the server responded. Preserve the existing generic
+        // rendering for those failures rather than calling them lost connections.
+        error.status().is_none()
+    }
+
     pub fn is_invalid_api_key(&self) -> bool {
         matches!(self, Self::InvalidApiKey { .. })
     }
@@ -660,23 +785,94 @@ impl RenderableAIError {
             Self::Other {
                 will_attempt_resume: true,
                 ..
+            } | Self::TransientNetworkError {
+                will_attempt_resume: true,
+                ..
             }
         )
     }
+
+    /// Whether the failed-output UI should be suppressed while an automatic resume is in
+    /// flight. Release builds stay quiet so transient blips that recover on their own
+    /// don't surface an alarming error; dogfood builds (Local/Dev) keep the old, more
+    /// aggressive behavior so developers still see every transport failure.
+    pub fn should_suppress_during_recovery(&self) -> bool {
+        self.will_attempt_resume() && !ChannelState::channel().is_dogfood()
+    }
+
+    /// Constructs a generic [`RenderableAIError::Other`] from a message. The
+    /// resume/network flags are false: this is for terminal, out-of-band errors
+    /// that are not auto-resumed.
+    pub fn other(error_message: impl Into<String>) -> Self {
+        Self::Other {
+            error_message: error_message.into(),
+            will_attempt_resume: false,
+            waiting_for_network: false,
+        }
+    }
 }
 
-impl From<&AIApiError> for RenderableAIError {
-    fn from(value: &AIApiError) -> Self {
-        match value {
+/// The cause behind a [`RenderableAIError::TransientNetworkError`]. Kept structured (rather than
+/// collapsed to a free-form string) so user reports preserve the raw error; rendered to text only
+/// at display time.
+#[derive(Clone, Debug, thiserror::Error)]
+pub enum TransientNetworkErrorKind {
+    /// A lost connection or truncated response stream — the raw underlying API error. Rendered via
+    /// `Debug` so reports preserve the full structured error rather than its terse `Display`.
+    #[error("{0:?}")]
+    Api(Arc<AIApiError>),
+    /// The response stream completed with an unfinished exchange and no error event.
+    #[error("stream completed with an unfinished exchange and no error event")]
+    UnfinishedExchange,
+    /// The conversation was left in a transient-error state but the last exchange carried no
+    /// structured error to surface.
+    #[error("no structured error on the last exchange")]
+    MissingExchangeError,
+}
+
+impl From<&Arc<AIApiError>> for RenderableAIError {
+    fn from(value: &Arc<AIApiError>) -> Self {
+        match value.as_ref() {
             AIApiError::QuotaLimit => Self::QuotaLimit,
             AIApiError::ServerOverloaded => Self::ServerOverloaded,
+            AIApiError::Transport(error)
+            | AIApiError::Deserialization(DeserializationError::Transport(error)) => {
+                // A transport error with no HTTP status is a lost-connection failure; one that
+                // carries a status means the server responded, so it gets generic rendering.
+                if Self::is_transient_network_transport_error(error) {
+                    Self::transient_network_error(
+                        false,
+                        false,
+                        TransientNetworkErrorKind::Api(value.clone()),
+                    )
+                } else {
+                    Self::Other {
+                        error_message: crate::t!("ai-agent-error-request-failed", error = format!("{value:?}")),
+                        will_attempt_resume: false,
+                        waiting_for_network: false,
+                    }
+                }
+            }
+            AIApiError::Other(error)
+                if error
+                    .downcast_ref::<crate::ai::agent_providers::context_overflow::ByopContextOverflowError>()
+                    .is_some() =>
+            {
+                Self::ContextWindowExceeded(error.to_string())
+            }
+            // A connection that ends with no complete response is a lost connection too.
+            AIApiError::UnexpectedEof => Self::transient_network_error(
+                false,
+                false,
+                TransientNetworkErrorKind::Api(value.clone()),
+            ),
             AIApiError::Other(error) => Self::Other {
                 error_message: error.to_string(),
                 will_attempt_resume: false,
                 waiting_for_network: false,
             },
             _ => Self::Other {
-                error_message: format!("Request failed with error: {value:?}"),
+                error_message: crate::t!("ai-agent-error-request-failed", error = format!("{value:?}")),
                 will_attempt_resume: false,
                 waiting_for_network: false,
             },
@@ -687,24 +883,54 @@ impl From<&AIApiError> for RenderableAIError {
 impl Display for RenderableAIError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::QuotaLimit => write!(f, "Quota limit reached."),
+            Self::QuotaLimit => write!(f, "{}", crate::t!("ai-agent-error-quota-limit")),
             Self::ServerOverloaded => {
-                write!(f, "Zap is currently overloaded. Please try again later.")
+                write!(f, "{}", crate::t!("ai-agent-error-server-overloaded"))
             }
-            Self::InternalWarpError => write!(f, "Internal Zap error."),
-            Self::ContextWindowExceeded(message) => {
-                write!(f, "Context window exceeded: {message}")
-            }
-            Self::InvalidApiKey { provider, .. } => {
-                write!(f, "Invalid API key for {provider}")
-            }
-            Self::AwsBedrockCredentialsExpiredOrInvalid { model_name } => {
+            Self::InternalWarpError => write!(f, "{}", crate::t!("ai-agent-error-internal")),
+            Self::ContextWindowExceeded(message) => write!(
+                f,
+                "{}",
+                crate::t!(
+                    "ai-agent-error-context-window-exceeded",
+                    message = message.as_str()
+                )
+            ),
+            Self::InvalidApiKey { provider, .. } => write!(
+                f,
+                "{}",
+                crate::t!(
+                    "ai-agent-error-invalid-api-key",
+                    provider = provider.as_str()
+                )
+            ),
+            Self::AwsBedrockCredentialsExpiredOrInvalid { model_name } => write!(
+                f,
+                "{}",
+                crate::t!(
+                    "ai-agent-error-aws-bedrock-credentials",
+                    model = model_name.as_str()
+                )
+            ),
+            Self::TransientNetworkError { kind, .. } => write!(
+                f,
+                "{}",
+                crate::t!(
+                    "ai-agent-error-transient-network",
+                    debug_info = kind.to_string()
+                )
+            ),
+            Self::Other { error_message, .. } => write!(f, "{error_message}"),
+            Self::AgentExitedShell { command } => {
                 write!(
                     f,
-                    "AWS Bedrock credentials expired or invalid for {model_name}"
+                    "{}",
+                    crate::t!(
+                        "ai-agent-error-agent-exited-shell",
+                        command = command.as_str()
+                    )
                 )
             }
-            Self::Other { error_message, .. } => write!(f, "{error_message}"),
         }
     }
 }
@@ -751,6 +977,7 @@ impl ProgrammingLanguage {
                 "css" => Some("css"),
                 "c" => Some("c"),
                 "json" => Some("json"),
+                "jq" => Some("jq"),
                 "hcl" | "terraform" | "tf" => Some("hcl"),
                 "lua" => Some("lua"),
                 "ruby" | "rb" => Some("rb"),
@@ -781,6 +1008,7 @@ impl ProgrammingLanguage {
                 "clojure" | "clj" => Some("clj"),
                 "elm" => Some("elm"),
                 "cmake" => Some("cmake"),
+                "markdown" | "md" => Some("md"),
                 _ => None,
             },
             Self::Shell(ShellType::PowerShell) => Some("ps1"),
@@ -828,43 +1056,6 @@ pub struct SuggestedAgentModeWorkflow {
     pub logging_id: SuggestedLoggingId,
 }
 
-/// A ID for an AI action generated as part of an [`AIAgentOutput`].
-///
-/// The internal ID itself should be opaque to all callers. This ID may be relayed back to the AI with
-/// the `AIAgentActionResult` from the action.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct AIAgentActionId(String);
-
-impl From<String> for AIAgentActionId {
-    fn from(value: String) -> Self {
-        AIAgentActionId(value)
-    }
-}
-
-impl From<AIAgentActionId> for String {
-    fn from(value: AIAgentActionId) -> Self {
-        value.0
-    }
-}
-
-impl Display for AIAgentActionId {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.0.fmt(f)
-    }
-}
-
-impl From<crate::persistence::model::AIAgentActionId> for AIAgentActionId {
-    fn from(value: crate::persistence::model::AIAgentActionId) -> Self {
-        Self(value.0)
-    }
-}
-
-impl From<AIAgentActionId> for crate::persistence::model::AIAgentActionId {
-    fn from(value: AIAgentActionId) -> Self {
-        crate::persistence::model::AIAgentActionId(value.0)
-    }
-}
-
 /// An "action" included in an AI output.
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct AIAgentAction {
@@ -891,6 +1082,128 @@ impl Display for AIAgentAction {
 }
 
 impl AIAgentAction {
+    /// A short present-continuous phrase saying what the agent is doing with this action, shown
+    /// in the interface (for example under a child agent's status card).
+    pub fn localized_presence_summary(&self) -> String {
+        match &self.action {
+            AIAgentActionType::RequestCommandOutput { .. } => {
+                crate::t!("ai-agent-action-presence-running-command")
+            }
+            AIAgentActionType::WriteToLongRunningShellCommand { .. } => {
+                crate::t!("ai-agent-action-presence-writing-to-shell")
+            }
+            AIAgentActionType::ReadFiles(_) => crate::t!("ai-agent-action-presence-reading-files"),
+            AIAgentActionType::RequestFileEdits { .. } => {
+                crate::t!("ai-agent-action-presence-editing-files")
+            }
+            AIAgentActionType::Grep { .. } => {
+                crate::t!("ai-agent-action-presence-searching-content")
+            }
+            AIAgentActionType::FileGlob { .. } | AIAgentActionType::FileGlobV2 { .. } => {
+                crate::t!("ai-agent-action-presence-finding-files")
+            }
+            AIAgentActionType::ReadMCPResource { .. } => {
+                crate::t!("ai-agent-action-presence-reading-mcp-resource")
+            }
+            AIAgentActionType::CallMCPTool { .. } => {
+                crate::t!("ai-agent-action-presence-calling-mcp-tool")
+            }
+            AIAgentActionType::SuggestNewConversation { .. } => {
+                crate::t!("ai-agent-action-presence-suggesting-new-conversation")
+            }
+            AIAgentActionType::SuggestPrompt { .. } => {
+                crate::t!("ai-agent-action-presence-suggesting-prompts")
+            }
+            AIAgentActionType::OpenCodeReview => {
+                crate::t!("ai-agent-action-presence-opening-code-review")
+            }
+            AIAgentActionType::ReadDocuments(_) => {
+                crate::t!("ai-agent-action-presence-reading-documents")
+            }
+            AIAgentActionType::EditDocuments(_) => {
+                crate::t!("ai-agent-action-presence-editing-documents")
+            }
+            AIAgentActionType::CreateDocuments(_) => {
+                crate::t!("ai-agent-action-presence-creating-documents")
+            }
+            AIAgentActionType::ReadShellCommandOutput { .. } => {
+                crate::t!("ai-agent-action-presence-reading-shell-output")
+            }
+            AIAgentActionType::InsertCodeReviewComments { .. } => {
+                crate::t!("ai-agent-action-presence-inserting-review-comments")
+            }
+            AIAgentActionType::ReadSkill(_) => crate::t!("ai-agent-action-presence-reading-skill"),
+            AIAgentActionType::TransferShellCommandControlToUser { .. } => {
+                crate::t!("ai-agent-action-presence-transferring-control")
+            }
+            AIAgentActionType::AskUserQuestion { .. } => {
+                crate::t!("ai-agent-action-presence-asking-question")
+            }
+        }
+    }
+
+    /// A short name of this action for the interface, such as the text of a notification that
+    /// the agent is waiting for the user to confirm it.
+    pub fn localized_display_name(&self) -> String {
+        match &self.action {
+            AIAgentActionType::RequestCommandOutput { command, .. } => {
+                crate::t!(
+                    "ai-agent-action-name-run-command",
+                    command = command.as_str()
+                )
+            }
+            AIAgentActionType::WriteToLongRunningShellCommand { .. } => {
+                crate::t!("ai-agent-action-name-write-to-shell")
+            }
+            AIAgentActionType::ReadFiles(_) => crate::t!("ai-agent-action-name-read-files"),
+            AIAgentActionType::RequestFileEdits { file_edits, .. } => {
+                let files = file_edits
+                    .iter()
+                    .filter_map(|edit| edit.file())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                crate::t!("ai-agent-action-name-edit-files", files = files)
+            }
+            AIAgentActionType::Grep { .. } => crate::t!("ai-agent-action-name-grep"),
+            AIAgentActionType::FileGlob { .. } | AIAgentActionType::FileGlobV2 { .. } => {
+                crate::t!("ai-agent-action-name-file-glob")
+            }
+            AIAgentActionType::ReadMCPResource { .. } => {
+                crate::t!("ai-agent-action-name-read-mcp-resource")
+            }
+            AIAgentActionType::CallMCPTool { .. } => {
+                crate::t!("ai-agent-action-name-call-mcp-tool")
+            }
+            AIAgentActionType::SuggestNewConversation { .. } => {
+                crate::t!("ai-agent-action-name-suggest-new-conversation")
+            }
+            AIAgentActionType::SuggestPrompt { .. } => {
+                crate::t!("ai-agent-action-name-suggest-prompt")
+            }
+            AIAgentActionType::OpenCodeReview => crate::t!("ai-agent-action-name-open-code-review"),
+            AIAgentActionType::ReadDocuments(_) => crate::t!("ai-agent-action-name-read-documents"),
+            AIAgentActionType::EditDocuments(_) => crate::t!("ai-agent-action-name-edit-documents"),
+            AIAgentActionType::CreateDocuments(_) => {
+                crate::t!("ai-agent-action-name-create-documents")
+            }
+            AIAgentActionType::ReadShellCommandOutput { .. } => {
+                crate::t!("ai-agent-action-name-read-shell-output")
+            }
+            AIAgentActionType::InsertCodeReviewComments { comments, .. } => crate::t!(
+                "ai-agent-action-name-insert-review-comments",
+                count = comments.len()
+            ),
+            AIAgentActionType::ReadSkill(_) => crate::t!("ai-agent-action-name-read-skill"),
+            AIAgentActionType::TransferShellCommandControlToUser { .. } => {
+                crate::t!("ai-agent-action-name-transfer-control")
+            }
+            AIAgentActionType::AskUserQuestion { questions } => crate::t!(
+                "ai-agent-action-name-ask-user-question",
+                count = questions.len()
+            ),
+        }
+    }
+
     pub fn is_request_file_edit(&self) -> bool {
         matches!(self.action, AIAgentActionType::RequestFileEdits { .. })
     }
@@ -1016,6 +1329,9 @@ impl<'a> std::fmt::Display for MarkdownActionResult<'a> {
                 RequestCommandOutputResult::CancelledBeforeExecution => {
                     write!(f, "\n_Command cancelled_")
                 }
+                RequestCommandOutputResult::TerminalBusy { .. } => {
+                    write!(f, "\n{result}")
+                }
                 RequestCommandOutputResult::Denylisted { command } => {
                     write!(
                         f,
@@ -1023,6 +1339,9 @@ impl<'a> std::fmt::Display for MarkdownActionResult<'a> {
                     )
                 }
             },
+            AIAgentActionResultType::DeniedByHook { reason } => {
+                write!(f, "\n_Denied by an agent hook: {reason}_")
+            }
             AIAgentActionResultType::WriteToLongRunningShellCommand(result) => match result {
                 WriteToLongRunningShellCommandResult::CommandFinished { output, .. } => {
                     write!(f, "\n```\n{output}\n```")
@@ -1047,15 +1366,24 @@ impl<'a> std::fmt::Display for MarkdownActionResult<'a> {
                 }
             },
             AIAgentActionResultType::ReadFiles(result) => match result {
-                ReadFilesResult::Success { files } => {
+                ReadFilesResult::Success {
+                    files,
+                    failed_files,
+                } => {
                     write!(f, "\n\n**Files Read:**\n\n")?;
                     for file in files {
                         writeln!(f, "**{}**", file.file_name)?;
                         let content = &file.content;
-                        if let AnyFileContent::StringContent(text) = content {
-                            if !text.trim().is_empty() {
-                                writeln!(f, "```\n{text}\n```\n")?;
-                            }
+                        if let AnyFileContent::StringContent(text) = content
+                            && !text.trim().is_empty()
+                        {
+                            writeln!(f, "```\n{text}\n```\n")?;
+                        }
+                    }
+                    if !failed_files.is_empty() {
+                        write!(f, "\n**Files Failed:**\n\n")?;
+                        for failed_file in failed_files {
+                            writeln!(f, "- **{}**: {}", failed_file.path, failed_file.message)?;
                         }
                     }
                     Ok(())
@@ -1988,7 +2316,13 @@ pub struct MCPServer {
 }
 
 /// Contains context that may be attached to a user query.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+///
+/// Serialization derives the externally tagged form for the named variants,
+/// with `Block` serialized untagged as a bare [`BlockContext`] object.
+/// Deserialization is hand-written below and must accept exactly those
+/// forms; it avoids the generic buffering machinery that serde generates for
+/// enums that mix tagged and untagged variants.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub enum AIAgentContext {
     Directory {
         pwd: Option<String>,
@@ -2032,6 +2366,31 @@ pub enum AIAgentContext {
         branch: Option<String>,
     },
 
+    /// Information about the git repository in the current working directory.
+    Repository {
+        /// The repository name (e.g. "warp-internal").
+        name: String,
+        /// The repository owner/organization (e.g. "warpdotdev"), if determinable from the remote URL.
+        owner: Option<String>,
+        /// The repository host (e.g. "github.com"), if determinable from the remote URL.
+        host: Option<String>,
+    },
+
+    /// Information about the GitHub pull request associated with the current branch.
+    PullRequest {
+        /// The pull request number.
+        number: i32,
+        /// The pull request state (for example, `OPEN`, `MERGED`, or `CLOSED`).
+        state: String,
+        /// Whether the pull request is marked as draft.
+        draft: bool,
+        /// The pull request's base branch.
+        base_branch: String,
+        /// The full URL of the pull request (e.g. "https://github.com/owner/repo/pull/123").
+        #[serde(default)]
+        url: String,
+    },
+
     /// List of available skills is provided to the agent during initialization
     /// or when updated.
     Skills {
@@ -2040,6 +2399,162 @@ pub enum AIAgentContext {
 
     #[serde(untagged)]
     Block(Box<BlockContext>),
+}
+
+/// The tagged variants of [`AIAgentContext`], used by its hand-written
+/// `Deserialize` implementation. The variant and field shapes must stay
+/// identical to [`AIAgentContext`] so the serialized forms match.
+#[derive(Deserialize)]
+enum AIAgentContextTagged {
+    Directory {
+        pwd: Option<String>,
+        home_dir: Option<String>,
+        are_file_symbols_indexed: bool,
+    },
+    SelectedText(String),
+    ExecutionEnvironment(WarpAiExecutionContext),
+    CurrentTime {
+        current_time: DateTime<Local>,
+    },
+    Image(ImageContext),
+    Codebase {
+        path: String,
+        name: String,
+    },
+    ProjectRules {
+        root_path: String,
+        active_rules: Vec<FileContext>,
+        additional_rule_paths: Vec<String>,
+    },
+    File(FileContext),
+    Git {
+        head: String,
+        branch: Option<String>,
+    },
+    Repository {
+        name: String,
+        owner: Option<String>,
+        host: Option<String>,
+    },
+    PullRequest {
+        #[serde(default, deserialize_with = "deserialize_pull_request_number")]
+        number: i32,
+        #[serde(default)]
+        state: String,
+        #[serde(default)]
+        draft: bool,
+        #[serde(default)]
+        base_branch: String,
+        #[serde(default)]
+        url: String,
+    },
+    Skills {
+        skills: Vec<SkillDescriptor>,
+    },
+}
+
+impl From<AIAgentContextTagged> for AIAgentContext {
+    fn from(tagged: AIAgentContextTagged) -> Self {
+        match tagged {
+            AIAgentContextTagged::Directory {
+                pwd,
+                home_dir,
+                are_file_symbols_indexed,
+            } => AIAgentContext::Directory {
+                pwd,
+                home_dir,
+                are_file_symbols_indexed,
+            },
+            AIAgentContextTagged::SelectedText(text) => AIAgentContext::SelectedText(text),
+            AIAgentContextTagged::ExecutionEnvironment(context) => {
+                AIAgentContext::ExecutionEnvironment(context)
+            }
+            AIAgentContextTagged::CurrentTime { current_time } => {
+                AIAgentContext::CurrentTime { current_time }
+            }
+            AIAgentContextTagged::Image(image) => AIAgentContext::Image(image),
+            AIAgentContextTagged::Codebase { path, name } => {
+                AIAgentContext::Codebase { path, name }
+            }
+            AIAgentContextTagged::ProjectRules {
+                root_path,
+                active_rules,
+                additional_rule_paths,
+            } => AIAgentContext::ProjectRules {
+                root_path,
+                active_rules,
+                additional_rule_paths,
+            },
+            AIAgentContextTagged::File(file) => AIAgentContext::File(file),
+            AIAgentContextTagged::Git { head, branch } => AIAgentContext::Git { head, branch },
+            AIAgentContextTagged::Repository { name, owner, host } => {
+                AIAgentContext::Repository { name, owner, host }
+            }
+            AIAgentContextTagged::PullRequest {
+                number,
+                state,
+                draft,
+                base_branch,
+                url,
+            } => AIAgentContext::PullRequest {
+                number,
+                state,
+                draft,
+                base_branch,
+                url,
+            },
+            AIAgentContextTagged::Skills { skills } => AIAgentContext::Skills { skills },
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for AIAgentContext {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        // Buffer the input into one JSON value, then try the tagged variants
+        // and fall back to the untagged Block variant. This matches the
+        // behavior of serde's derive for mixed tagged and untagged enums.
+        let value = serde_json::Value::deserialize(deserializer)?;
+        match AIAgentContextTagged::deserialize(&value) {
+            Ok(tagged) => Ok(tagged.into()),
+            Err(tagged_error) => BlockContext::deserialize(&value)
+                .map(|block| AIAgentContext::Block(Box::new(block)))
+                .map_err(|_| serde::de::Error::custom(tagged_error)),
+        }
+    }
+}
+
+fn deserialize_pull_request_number<'de, D>(deserializer: D) -> Result<i32, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    match value {
+        serde_json::Value::Null => Ok(0),
+        serde_json::Value::String(s) => {
+            if !s.chars().all(|c| c.is_ascii_digit()) {
+                return Ok(0);
+            }
+            Ok(s.parse()
+                .ok()
+                .filter(|number| *number > 0)
+                .unwrap_or_default())
+        }
+        serde_json::Value::Number(n) => {
+            let Some(number) = n.as_i64() else {
+                return Ok(0);
+            };
+            Ok(i32::try_from(number)
+                .ok()
+                .filter(|number| *number > 0)
+                .unwrap_or_default())
+        }
+        value => Err(serde::de::Error::custom(format!(
+            "expected string or number for pull request number, got {value}"
+        ))),
+    }
 }
 
 #[derive(Clone, Serialize, Deserialize, Eq, PartialEq)]
@@ -2078,7 +2593,12 @@ pub enum DocumentContentAttachmentSource {
     PlanEdited,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// Serialization derives the externally tagged form for the named variants,
+/// with `Block` serialized untagged as a bare [`BlockContext`] object.
+/// Deserialization is hand-written below and must accept exactly those
+/// forms; it avoids the generic buffering machinery that serde generates for
+/// enums that mix tagged and untagged variants.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub enum AIAgentAttachment {
     PlainText(String),
     DocumentContent {
@@ -2123,6 +2643,118 @@ pub enum AIAgentAttachment {
     Block(BlockContext),
 }
 
+/// The tagged variants of [`AIAgentAttachment`], used by its hand-written
+/// `Deserialize` implementation. The variant and field shapes must stay
+/// identical to [`AIAgentAttachment`] so the serialized forms match.
+#[derive(Deserialize)]
+enum AIAgentAttachmentTagged {
+    PlainText(String),
+    DocumentContent {
+        document_id: String,
+        content: String,
+        source: DocumentContentAttachmentSource,
+        line_range: Option<Range<LineCount>>,
+    },
+    DriveObject {
+        uid: String,
+        payload: Option<DriveObjectPayload>,
+    },
+    DiffHunk {
+        file_path: String,
+        line_range: Range<LineCount>,
+        diff_content: String,
+        lines_added: u32,
+        lines_removed: u32,
+        current: Option<CurrentHead>,
+        base: DiffBase,
+    },
+    DiffSet {
+        file_diffs: HashMap<String, Vec<DiffSetHunk>>,
+        current: Option<CurrentHead>,
+        base: DiffBase,
+    },
+    FilePathReference {
+        file_id: String,
+        file_name: String,
+        file_path: String,
+    },
+}
+
+impl From<AIAgentAttachmentTagged> for AIAgentAttachment {
+    fn from(tagged: AIAgentAttachmentTagged) -> Self {
+        match tagged {
+            AIAgentAttachmentTagged::PlainText(text) => AIAgentAttachment::PlainText(text),
+            AIAgentAttachmentTagged::DocumentContent {
+                document_id,
+                content,
+                source,
+                line_range,
+            } => AIAgentAttachment::DocumentContent {
+                document_id,
+                content,
+                source,
+                line_range,
+            },
+            AIAgentAttachmentTagged::DriveObject { uid, payload } => {
+                AIAgentAttachment::DriveObject { uid, payload }
+            }
+            AIAgentAttachmentTagged::DiffHunk {
+                file_path,
+                line_range,
+                diff_content,
+                lines_added,
+                lines_removed,
+                current,
+                base,
+            } => AIAgentAttachment::DiffHunk {
+                file_path,
+                line_range,
+                diff_content,
+                lines_added,
+                lines_removed,
+                current,
+                base,
+            },
+            AIAgentAttachmentTagged::DiffSet {
+                file_diffs,
+                current,
+                base,
+            } => AIAgentAttachment::DiffSet {
+                file_diffs,
+                current,
+                base,
+            },
+            AIAgentAttachmentTagged::FilePathReference {
+                file_id,
+                file_name,
+                file_path,
+            } => AIAgentAttachment::FilePathReference {
+                file_id,
+                file_name,
+                file_path,
+            },
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for AIAgentAttachment {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        // Buffer the input into one JSON value, then try the tagged variants
+        // and fall back to the untagged Block variant. This matches the
+        // behavior of serde's derive for mixed tagged and untagged enums.
+        let value = serde_json::Value::deserialize(deserializer)?;
+        match AIAgentAttachmentTagged::deserialize(&value) {
+            Ok(tagged) => Ok(tagged.into()),
+            Err(tagged_error) => BlockContext::deserialize(&value)
+                .map(AIAgentAttachment::Block)
+                .map_err(|_| serde::de::Error::custom(tagged_error)),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CurrentHead {
     BranchName(String),
@@ -2135,7 +2767,7 @@ impl CurrentHead {
             CurrentHead::BranchName(name) => name.clone(),
             CurrentHead::HeadlessCommitSha(sha) => {
                 let short = sha.chars().take(7).collect::<String>();
-                format!("Commit {short}")
+                crate::t!("ai-agent-head-commit", sha = short)
             }
         }
     }
@@ -2251,42 +2883,7 @@ pub enum StaticQueryType {
     Code,
     Deploy,
     SomethingElse,
-    CustomOnboardingRequest,
     EvaluationSuite,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[allow(clippy::enum_variant_names)]
-pub enum EntrypointType {
-    Onboarding {
-        chip_type: OnboardingChipType,
-    },
-    PromptSuggestion {
-        is_static: bool,
-        is_coding: bool,
-    },
-    ZeroStateAgentModePromptSuggestion,
-    InitProjectRules,
-    TriggerPassiveSuggestion {
-        trigger: Option<PassiveSuggestionTriggerType>,
-    },
-    UserInitiated,
-    AgentInitiated,
-    SharedSession,
-    CloneRepository,
-    ResumeConversation,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[allow(clippy::enum_variant_names)]
-pub enum PassiveSuggestionTriggerType {
-    /// Used for unit test generation.
-    FilesChanged,
-    /// Used for unit test generation.
-    CommandRun,
-
-    ShellCommandCompleted,
-    AgentResponseCompleted,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -2346,6 +2943,14 @@ pub enum UserQueryMode {
     #[default]
     Normal,
     Plan,
+}
+
+/// The prompt an ambient agent run starts with, as the server resolved it for this client.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ResolvedRunPrompt {
+    pub text: String,
+    /// The task's attachment files, where the client downloaded them.
+    pub attachments: Vec<PathBuf>,
 }
 
 // TODO(zachbai): Refactor this to consolidate with `LongRunningCommandSnapshot` and `Snapshot`
@@ -2430,14 +3035,10 @@ pub enum AIAgentInput {
         review_comments: AgentReviewCommentBatch,
     },
 
-    FetchReviewComments {
-        repo_path: String,
-        context: Arc<[AIAgentContext]>,
-    },
-
     SummarizeConversation {
         prompt: Option<String>,
-        /// Zap BYOP:本字段标记本次摘要是否由 token-overflow 自动触发,
+        context: Arc<[AIAgentContext]>,
+        /// ZapNG BYOP:本字段标记本次摘要是否由 token-overflow 自动触发,
         /// `chat_stream::SummarizeConversation` 分支据此决定 follow-up 文案
         /// (overflow 路径会拼一段 "previous request exceeded ..." 解释)。
         /// 本地 agent conversation 路径不读这个字段。所有现有调用点保持 `overflow: false`。
@@ -2461,6 +3062,10 @@ pub enum AIAgentInput {
         runtime_skill: Option<ai::skills::ParsedSkill>,
         /// 可选的任务附件本地目录路径,用于给 LLM 构造正确的文件路径。
         attachments_dir: Option<String>,
+        /// The run's prompt as the server resolved it, fetched ahead of the request so the
+        /// prompt hooks can see it. It is not sent: the server resolves the prompt itself from
+        /// the stored task.
+        resolved_prompt: Option<ResolvedRunPrompt>,
     },
 
     /// The result of an `AIAgentAction`, relayed back to the LLM for it to continue answering a
@@ -2529,7 +3134,7 @@ pub struct CloneRepositoryURL {
 impl CloneRepositoryURL {
     pub fn new(url: String) -> Self {
         Self {
-            query: format!("Clone {url}"),
+            query: crate::t!("ai-agent-clone-repository-query", url = url.as_str()),
             url,
         }
     }
@@ -2543,7 +3148,7 @@ impl Display for AIAgentInput {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::UserQuery { .. } => {
-                write!(f, "UserQuery: {}", self.user_query().unwrap_or_default())
+                write!(f, "UserQuery: {}", self.display_query().unwrap_or_default())
             }
             Self::AutoCodeDiffQuery { query, .. } => {
                 write!(f, "AutoCodeDiffQuery: {query}")
@@ -2555,7 +3160,6 @@ impl Display for AIAgentInput {
             Self::CreateNewProject { .. } => write!(f, "CreateNewProject"),
             Self::CloneRepository { .. } => write!(f, "CloneRepository"),
             Self::CodeReview { .. } => write!(f, "CodeReview"),
-            Self::FetchReviewComments { .. } => write!(f, "FetchReviewComments"),
             Self::SummarizeConversation { .. } => write!(f, "SummarizeConversation"),
             Self::InvokeSkill {
                 skill, user_query, ..
@@ -2583,7 +3187,11 @@ impl Display for AIAgentInput {
 }
 
 impl AIAgentInput {
-    pub fn user_query(&self) -> Option<String> {
+    /// Display text for any input that surfaces a prompt-like query in the UI
+    /// (typed queries, slash commands, skill invocations, etc.). Unlike
+    /// [`Self::is_user_query`], which strictly matches the `UserQuery` variant,
+    /// this returns `Some` for several input variants.
+    pub fn display_query(&self) -> Option<String> {
         match self {
             Self::UserQuery {
                 query,
@@ -2599,8 +3207,7 @@ impl AIAgentInput {
                 ..
             } => Some(url.query.clone()),
             Self::InitProjectRules { display_query, .. } => display_query.clone(),
-            Self::CodeReview { .. } => Some("Address these comments".to_string()),
-            Self::FetchReviewComments { .. } => Some(commands::PR_COMMENTS.name.to_string()),
+            Self::CodeReview { .. } => Some(crate::t!("ai-agent-code-review-query")),
             Self::InvokeSkill {
                 skill, user_query, ..
             } => {
@@ -2647,7 +3254,7 @@ impl AIAgentInput {
         &self,
         initial_conversation_query: Option<&String>,
     ) -> Option<String> {
-        let mut query = self.user_query()?;
+        let mut query = self.display_query()?;
         if self
             .user_query_mode()
             .is_none_or(|mode| matches!(mode, UserQueryMode::Normal))
@@ -2657,6 +3264,14 @@ impl AIAgentInput {
             query = format!("/agent {query}");
         }
         Some(query)
+    }
+
+    /// Returns the raw user query text for the [`Self::UserQuery`] variant.
+    pub fn user_query(&self) -> Option<String> {
+        match self {
+            AIAgentInput::UserQuery { query, .. } => Some(query.clone()),
+            _ => None,
+        }
     }
 
     pub fn user_query_mode(&self) -> Option<UserQueryMode> {
@@ -2727,13 +3342,11 @@ impl AIAgentInput {
             | Self::CreateNewProject { context, .. }
             | Self::CloneRepository { context, .. }
             | Self::CodeReview { context, .. }
-            | Self::FetchReviewComments { context, .. }
             | Self::InvokeSkill { context, .. }
             | Self::StartFromAmbientRunPrompt { context, .. }
             | Self::PassiveSuggestionResult { context, .. } => Some(context),
-            Self::SummarizeConversation { .. }
-            | Self::MessagesReceivedFromAgents { .. }
-            | Self::EventsFromAgents { .. } => None,
+            Self::SummarizeConversation { context, .. } => Some(context),
+            Self::MessagesReceivedFromAgents { .. } | Self::EventsFromAgents { .. } => None,
         }
     }
 
@@ -2757,7 +3370,6 @@ impl AIAgentInput {
             | Self::CreateNewProject { .. }
             | Self::CloneRepository { .. }
             | Self::CodeReview { .. }
-            | Self::FetchReviewComments { .. }
             | Self::SummarizeConversation { .. }
             | Self::InvokeSkill { .. }
             | Self::StartFromAmbientRunPrompt { .. }
@@ -2776,9 +3388,7 @@ impl AIAgentInput {
     pub fn has_custom_display_query(&self) -> bool {
         matches!(
             self,
-            AIAgentInput::InitProjectRules { .. }
-                | AIAgentInput::FetchReviewComments { .. }
-                | AIAgentInput::InvokeSkill { .. }
+            AIAgentInput::InitProjectRules { .. } | AIAgentInput::InvokeSkill { .. }
         )
     }
 }
@@ -2869,7 +3479,7 @@ impl AIAgentExchange {
         let user_queries: Vec<String> = self
             .input
             .iter()
-            .filter_map(|input| input.user_query())
+            .filter_map(|input| input.display_query())
             .collect();
         user_queries.join("\n")
     }
@@ -2919,7 +3529,9 @@ impl AIAgentExchange {
     }
 
     pub fn has_user_query(&self) -> bool {
-        self.input.iter().any(|input| input.user_query().is_some())
+        self.input
+            .iter()
+            .any(|input| input.display_query().is_some())
     }
 
     pub fn has_accepted_file_edit(&self) -> bool {
@@ -2980,25 +3592,7 @@ pub struct RequestMetadata {
     pub is_auto_resume_after_error: bool,
 }
 
-/// A globally unique ID for a suggested objects.
-///
-/// This is used for local correlation of both:
-/// - Suggested objects generated by the AI agent
-/// - The corresponding local objects, if the suggestion was accepted
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Hash)]
-pub struct SuggestedLoggingId(String);
-
-impl Display for SuggestedLoggingId {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.0)
-    }
-}
-
-impl From<String> for SuggestedLoggingId {
-    fn from(value: String) -> Self {
-        Self(value)
-    }
-}
+use cloud_object_models::SuggestedLoggingId;
 
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct SuggestedRule {
@@ -3044,5 +3638,5 @@ impl Suggestions {
 }
 
 #[cfg(test)]
-#[path = "mod_test.rs"]
+#[path = "mod_tests.rs"]
 mod tests;

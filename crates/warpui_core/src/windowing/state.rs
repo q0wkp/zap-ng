@@ -1,18 +1,21 @@
-use pathfinder_geometry::rect::RectF;
-use std::{
-    collections::VecDeque,
-    fmt::{Display, Formatter},
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows window blur texture and corner-radius handling; renamed the Warp and Zap names to ZapNG.
 
-use crate::{
-    geometry,
-    platform::{self, FullscreenState, TerminationMode, WindowFocusBehavior},
-    scene::{CornerRadius, Radius},
-    windowing, DisplayId, DisplayIdx, Entity, ModelContext, OptionalPlatformWindow,
-    SingletonEntity, WindowId,
-};
+use std::collections::VecDeque;
+use std::fmt::{Display, Formatter};
+
+use pathfinder_geometry::rect::RectF;
 
 use super::WindowCallbacks;
+use crate::platform::{self, FullscreenState, TerminationMode, WindowFocusBehavior};
+use crate::scene::{CornerRadius, Radius};
+use crate::{
+    DisplayId, DisplayIdx, Entity, ModelContext, OptionalPlatformWindow, SingletonEntity, WindowId,
+    geometry, windowing,
+};
 
 /// Description of the current stage in the lifecycle of the app.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
@@ -44,7 +47,7 @@ impl Display for ApplicationStage {
 pub struct State {
     /// The current stage of the app.
     pub stage: ApplicationStage,
-    /// The [`WindowId`] of the currently active (frontmost) window. If Zap goes out of focus,
+    /// The [`WindowId`] of the currently active (frontmost) window. If Warp goes out of focus,
     /// this will go back to None.
     pub active_window: Option<WindowId>,
     /// A stack of [`WindowId`]s which had been active before.
@@ -193,6 +196,21 @@ impl WindowManager {
             8.
         };
         CornerRadius::with_all(Radius::Pixels(radius))
+    }
+
+    /// Like [`Self::window_corner_radius`], but square when the given window is fullscreen: a
+    /// fullscreen window occupies the entire screen, and rounding its corners leaves transparent
+    /// notches at the screen corners that square content behind can poke through.
+    pub fn window_corner_radius_for_window(&self, window_id: WindowId) -> CornerRadius {
+        let is_fullscreen = self
+            .platform_window(window_id)
+            .map(|window| window.fullscreen_state() == FullscreenState::Fullscreen)
+            .unwrap_or(false);
+        if is_fullscreen {
+            CornerRadius::with_all(Radius::Pixels(0.))
+        } else {
+            self.window_corner_radius()
+        }
     }
 
     pub(crate) fn open_window(

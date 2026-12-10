@@ -1,13 +1,18 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use itertools::Itertools;
+use warp_search_core::data_source::{Query, QueryResult};
+use warp_search_core::mixer::{DataSourceRunErrorWrapper, SyncDataSource};
 use warpui::{AppContext, SingletonEntity};
 
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-
 use super::EnvVarCollectionSearchItem;
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::search::command_search::searcher::CommandSearchItemAction;
-use crate::search::data_source::{Query, QueryResult};
 use crate::search::env_var_collections::fuzzy_match::FuzzyMatchEnvVarCollectionResult;
-use crate::search::mixer::{DataSourceRunErrorWrapper, SyncDataSource};
 
 pub struct EnvVarCollectionDataSource {}
 
@@ -28,8 +33,7 @@ impl SyncDataSource for EnvVarCollectionDataSource {
         app: &AppContext,
     ) -> Result<Vec<QueryResult<Self::Action>>, DataSourceRunErrorWrapper> {
         let query_str = query.text.as_str();
-        let env_var_collections =
-            ObjectStoreModel::as_ref(app).get_all_active_env_var_collections();
+        let env_var_collections = CloudModel::as_ref(app).get_all_active_env_var_collections();
 
         Ok(env_var_collections
             .flat_map(

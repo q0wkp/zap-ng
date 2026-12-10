@@ -1,21 +1,27 @@
-use super::MCPProvider;
-use super::{FileMCPWatcher, FileMCPWatcherEvent};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+
 use itertools::Itertools as _;
 use repo_metadata::repositories::DetectedRepositories;
-use std::collections::{hash_map::Entry, HashMap, HashSet};
-use std::path::{Path, PathBuf};
 use uuid::Uuid;
-use warp_core::features::FeatureFlag;
+use warp_features::FeatureFlag;
+use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 
-use crate::{
-    ai::mcp::{
-        templatable_installation::TemplatableMCPServerInstallation,
-        ParsedTemplatableMCPServerResult,
-    },
-    settings::{ai::AISettings, AISettingsChangedEvent},
-    warp_managed_paths_watcher::warp_managed_mcp_config_path,
-};
+use super::file_mcp_watcher::PendingScan;
+use super::{FileMCPWatcher, FileMCPWatcherEvent, MCPProvider, home_dir};
+use crate::ai::mcp::ParsedTemplatableMCPServerResult;
+use crate::ai::mcp::templatable_installation::TemplatableMCPServerInstallation;
+use crate::settings::AISettingsChangedEvent;
+use crate::settings::ai::AISettings;
+use crate::warp_managed_paths_watcher::warp_managed_mcp_config_path;
 
 /// Singleton model to manage file-based MCP servers.
 #[derive(Default)]
@@ -25,16 +31,33 @@ pub struct FileBasedMCPManager {
     file_based_servers: HashMap<u64, TemplatableMCPServerInstallation>,
     /// Reverse mapping: logical root path → provider → set of server hashes.
     file_based_servers_by_root: HashMap<PathBuf, HashMap<MCPProvider, HashSet<u64>>>,
+    /// Readiness latch exposed through [`Self::initial_global_scan_result`].
+    initial_global_scan_state: InitialGlobalMcpScanState,
+}
+
+/// State of the one-time initial global home-config MCP scan.
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum InitialGlobalMcpScanState {
+    /// The scan is still settling; accumulates the global servers auto-start requested so far.
+    Pending(Vec<Uuid>),
+    /// The scan settled; carries the UUIDs actually auto-start requested while it ran.
+    Complete(Vec<Uuid>),
+}
+
+impl Default for InitialGlobalMcpScanState {
+    fn default() -> Self {
+        Self::Pending(Vec::new())
+    }
 }
 
 impl FileBasedMCPManager {
     pub fn new(ctx: &mut ModelContext<Self>) -> Self {
         if FeatureFlag::FileBasedMcp.is_enabled() {
-            ctx.subscribe_to_model(&FileMCPWatcher::handle(ctx), |me, event, ctx| {
+            ctx.subscribe_to_model(&FileMCPWatcher::handle(ctx), |me, _, event, ctx| {
                 me.handle_watcher_event(event, ctx);
             });
 
-            ctx.subscribe_to_model(&AISettings::handle(ctx), |me, event, ctx| {
+            ctx.subscribe_to_model(&AISettings::handle(ctx), |me, _, event, ctx| {
                 if matches!(event, AISettingsChangedEvent::FileBasedMcpEnabled { .. }) {
                     me.handle_file_based_mcp_enabled_change(ctx);
                 }
@@ -44,6 +67,7 @@ impl FileBasedMCPManager {
         Self {
             file_based_servers: Default::default(),
             file_based_servers_by_root: Default::default(),
+            initial_global_scan_state: Default::default(),
         }
     }
 
@@ -63,6 +87,37 @@ impl FileBasedMCPManager {
             } => {
                 self.remove_servers_for_root_provider(root_path, *provider, ctx);
             }
+            FileMCPWatcherEvent::ScanComplete(PendingScan::InitialGlobal) => {
+                self.complete_initial_global_scan(ctx);
+            }
+        }
+    }
+
+    /// Freezes the first-turn wait set accumulated while the scan was pending. Idempotent: a
+    /// second call is a no-op rather than clobbering the frozen set.
+    fn complete_initial_global_scan(&mut self, ctx: &mut ModelContext<Self>) {
+        let InitialGlobalMcpScanState::Pending(auto_started) = &mut self.initial_global_scan_state
+        else {
+            return;
+        };
+        let wait_server_uuids = std::mem::take(auto_started);
+        log::info!(
+            "Initial global file-based MCP scan complete: {} auto-started server(s) to await before the first turn",
+            wait_server_uuids.len()
+        );
+        self.initial_global_scan_state =
+            InitialGlobalMcpScanState::Complete(wait_server_uuids.clone());
+        ctx.emit(FileBasedMCPManagerEvent::InitialGlobalMcpScanComplete { wait_server_uuids });
+    }
+
+    /// Returns the frozen initial-global-scan wait set, or `None` while the scan is pending.
+    ///
+    /// The watcher runs during application initialization, so a driver created later can miss
+    /// the transient completion event. This cached result preserves the settled snapshot.
+    pub fn initial_global_scan_result(&self) -> Option<Vec<Uuid>> {
+        match &self.initial_global_scan_state {
+            InitialGlobalMcpScanState::Complete(uuids) => Some(uuids.clone()),
+            InitialGlobalMcpScanState::Pending(_) => None,
         }
     }
 
@@ -72,8 +127,10 @@ impl FileBasedMCPManager {
         cwd: &Path,
         app: &AppContext,
     ) -> Vec<&TemplatableMCPServerInstallation> {
-        let repo_root = DetectedRepositories::as_ref(app).get_root_for_path(cwd);
-        let candidate_roots = [dirs::home_dir(), repo_root];
+        let repo_root = DetectedRepositories::as_ref(app)
+            .get_root_for_path(&LocalOrRemotePath::Local(cwd.to_path_buf()))
+            .and_then(|r| PathBuf::try_from(r).ok());
+        let candidate_roots = [home_dir(), repo_root];
 
         let mut servers = Vec::new();
         for root in candidate_roots.into_iter().flatten() {
@@ -232,14 +289,14 @@ impl FileBasedMCPManager {
     /// config location.
     ///
     /// "Global" means the installation was detected outside of a user repository:
-    /// - For `MCPProvider::Zap`: the logical root for `~/.warp*/.mcp.json`.
+    /// - For `MCPProvider::Warp`: the logical root for `~/.warp*/.mcp.json`.
     /// - For any other provider: the user's home directory (e.g. `~/.claude.json`).
     ///
     /// Project-scoped installations (those detected inside a repo) are not considered
     /// global, even if they also happen to be referenced from a global location (in which
     /// case this returns `true` due to the global reference).
     fn is_global_server(&self, hash: u64) -> bool {
-        let home_dir = dirs::home_dir();
+        let home_dir = home_dir();
         self.file_based_servers_by_root
             .iter()
             .any(|(root_path, provider_map)| {
@@ -248,7 +305,7 @@ impl FileBasedMCPManager {
                         return false;
                     }
                     match provider {
-                        MCPProvider::Zap => Self::is_global_warp_root(root_path),
+                        MCPProvider::Warp => Self::is_global_warp_root(root_path),
                         MCPProvider::Claude | MCPProvider::Codex | MCPProvider::Agents => {
                             home_dir.as_ref().is_some_and(|home| root_path == home)
                         }
@@ -258,14 +315,14 @@ impl FileBasedMCPManager {
     }
 
     /// Returns `true` if the server identified by `hash` is referenced from the global
-    /// Zap config (`~/.warp/.mcp.json`). Global Zap servers always auto-spawn.
+    /// Warp config (`~/.warp/.mcp.json`). Global Warp servers always auto-spawn.
     fn is_global_warp_server(&self, hash: u64) -> bool {
         self.file_based_servers_by_root
             .iter()
             .any(|(root_path, provider_map)| {
                 Self::is_global_warp_root(root_path)
                     && provider_map
-                        .get(&MCPProvider::Zap)
+                        .get(&MCPProvider::Warp)
                         .is_some_and(|hashes| hashes.contains(&hash))
             })
     }
@@ -285,8 +342,8 @@ impl FileBasedMCPManager {
         let mcp_enabled = AISettings::as_ref(ctx).is_file_based_mcp_enabled(ctx);
 
         // Partition servers into three buckets based on scope:
-        // - Global Zap: always auto-spawn.
-        // - Global non-Zap: auto-spawn iff the toggle is on.
+        // - Global Warp: always auto-spawn.
+        // - Global non-Warp: auto-spawn iff the toggle is on.
         // - Project-scoped (any provider): never auto-spawn; require explicit opt-in
         //   via the "Detected from {provider}" section of the MCP settings.
         let mut to_spawn = Vec::new();
@@ -302,6 +359,15 @@ impl FileBasedMCPManager {
         }
 
         if !to_spawn.is_empty() {
+            if let InitialGlobalMcpScanState::Pending(awaited) = &mut self.initial_global_scan_state
+            {
+                for installation in &to_spawn {
+                    let uuid = installation.uuid();
+                    if !awaited.contains(&uuid) {
+                        awaited.push(uuid);
+                    }
+                }
+            }
             ctx.emit(FileBasedMCPManagerEvent::SpawnServers {
                 installations: to_spawn,
             });
@@ -310,7 +376,7 @@ impl FileBasedMCPManager {
 
     fn handle_file_based_mcp_enabled_change(&mut self, ctx: &mut ModelContext<Self>) {
         // Only global third-party servers are affected by the toggle:
-        // - Global Zap servers always spawn regardless of the toggle.
+        // - Global Warp servers always spawn regardless of the toggle.
         // - Project-scoped servers (any provider) are never auto-spawned and their
         //   running state is managed per-card via the MCP settings UI; toggling the
         //   setting must not spawn or despawn them.
@@ -331,7 +397,7 @@ impl FileBasedMCPManager {
                     .collect_vec(),
             });
         } else {
-            // Toggle on: spawn global third-party servers (global Zap servers are
+            // Toggle on: spawn global third-party servers (global Warp servers are
             // already running; project-scoped servers are unaffected).
             ctx.emit(FileBasedMCPManagerEvent::SpawnServers {
                 installations: global_third_party_servers,
@@ -386,7 +452,7 @@ impl FileBasedMCPManager {
     /// when its config does not specify `working_directory`.
     ///
     /// The spawn root is the directory the config was discovered in, with one
-    /// exception: global Zap installs are discovered in `~/.warp*/`, which
+    /// exception: global Warp installs are discovered in `~/.warp*/`, which
     /// isn't a useful cwd for spawned processes, so they are remapped to the
     /// home directory instead.
     /// - Project-scoped installations: the repo root.
@@ -406,12 +472,12 @@ impl FileBasedMCPManager {
             .sorted()
             .next()?;
 
-        // Global Zap installs live under `~/.warp*/`, which is internal Zap
+        // Global Warp installs live under `~/.warp*/`, which is internal Warp
         // state rather than a meaningful working directory. Map them to the
-        // home dir so all global installs (Zap and third-party) share a
+        // home dir so all global installs (Warp and third-party) share a
         // consistent cwd.
         if self.is_global_warp_server(hash) {
-            return dirs::home_dir().or(Some(discovery_root));
+            return home_dir().or(Some(discovery_root));
         }
         Some(discovery_root)
     }
@@ -426,6 +492,12 @@ pub enum FileBasedMCPManagerEvent {
     },
     PurgeCredentials {
         installation_hashes: Vec<u64>,
+    },
+    /// The one-time initial global home-config scan settled. `AgentDriver` awaits
+    /// [`FileBasedMCPManager::initial_global_scan_result`] instead of only listening for
+    /// this event, since it can fire long before a given run's driver ever subscribes.
+    InitialGlobalMcpScanComplete {
+        wait_server_uuids: Vec<Uuid>,
     },
 }
 

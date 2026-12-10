@@ -1,25 +1,33 @@
-use std::{collections::HashMap, sync::Arc};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use warp_core::features::FeatureFlag;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use ai_types::{AIConversationId, EntrypointType};
+use warp_features::FeatureFlag;
 use warpui::{AppContext, ModelContext, SingletonEntity};
 
-use crate::{
-    ai::{
-        agent::{
-            conversation::AIConversationId, AIAgentAttachment, AIAgentContext, AIAgentInput,
-            CloneRepositoryURL, EntrypointType, RequestMetadata, UserQueryMode,
-        },
-        blocklist::agent_view::AgentViewEntryOrigin,
-    },
-    search::slash_command_menu::static_commands::commands,
-    terminal::input::slash_commands::SlashCommandTrigger,
-    BlocklistAIHistoryModel,
-};
-
 use super::{
-    input_context_for_request, parse_context_attachments, BlocklistAIController,
-    BlocklistAIControllerEvent, RequestInput,
+    BlocklistAIController, BlocklistAIControllerEvent, RecoveryBudget, RequestInput,
+    add_pending_file_attachments, input_context_for_request, parse_context_attachments,
 };
+use crate::ai::agent::{
+    AIAgentAttachment, AIAgentContext, AIAgentInput, CloneRepositoryURL, InvokeSkillUserQuery,
+    RequestMetadata, UserQueryMode,
+};
+use crate::ai::agent_harness::AgentHarnessChoice;
+use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
+use crate::ai::blocklist::context_model::{
+    BlocklistAIContextModel, PendingAttachment, PendingFile,
+};
+use crate::ai::blocklist::queued_query::{QueuedQueryId, QueuedQueryModel};
+use crate::search::slash_command_menu::static_commands::commands;
+use crate::terminal::input::slash_commands::SlashCommandTrigger;
+use crate::{BlocklistAIHistoryModel, report_error};
 
 pub enum SlashCommandRequest {
     CreateNewProject {
@@ -33,19 +41,20 @@ pub enum SlashCommandRequest {
     },
     Summarize {
         prompt: Option<String>,
-        /// Zap BYOP 本地会话压缩:本次摘要是否由 token-overflow 自动触发。
+        /// ZapNG BYOP 本地会话压缩:本次摘要是否由 token-overflow 自动触发。
         /// chat_stream::SummarizeConversation 分支据此决定 follow-up 文案
         /// (overflow 路径会拼一段 "previous request exceeded ..." 解释)。
         /// /compact /compact-and 手动触发时为 false;auto-trigger 路径为 true。
         overflow: bool,
     },
-    FetchReviewComments {
-        repo_path: String,
-    },
     /// Invoke a skill.
     InvokeSkill {
         skill: ai::skills::ParsedSkill,
         user_query: Option<String>,
+    },
+    /// Switch the conversation's agent. `None` means the command named no agent.
+    Harness {
+        choice: Option<AgentHarnessChoice>,
     },
 }
 
@@ -65,6 +74,18 @@ impl SlashCommandRequest {
             });
         }
 
+        if query == commands::HARNESS_NAME {
+            return Some(Self::Harness { choice: None });
+        }
+        if let Some(argument) = query
+            .strip_prefix(commands::HARNESS_NAME)
+            .and_then(|rest| rest.strip_prefix(' '))
+        {
+            return Some(Self::Harness {
+                choice: AgentHarnessChoice::parse(argument),
+            });
+        }
+
         // Check if query starts with /compact and route to summarize conversation
         if let Some(prompt) = query.strip_prefix(commands::COMPACT.name) {
             return Some(Self::Summarize {
@@ -79,25 +100,73 @@ impl SlashCommandRequest {
     pub(super) fn send_request(
         self,
         controller: &mut BlocklistAIController,
-        is_queued_prompt: bool,
+        queued_query_id: Option<QueuedQueryId>,
+        conversation_id_override: Option<AIConversationId>,
         ctx: &mut ModelContext<BlocklistAIController>,
     ) {
-        let conversation_id = self.conversation_id(controller, ctx);
+        if let Self::Harness { choice } = self {
+            if let Some(choice) = choice
+                && let Some(conversation_id) = controller
+                    .context_model
+                    .as_ref(ctx)
+                    .selected_conversation_id(ctx)
+            {
+                crate::ai::agent_harness::AgentHarnessModel::handle(ctx)
+                    .update(ctx, |model, ctx| model.select(conversation_id, choice, ctx));
+            }
+            return;
+        }
+        let is_queued_prompt = queued_query_id.is_some();
+        // A fired queued prompt carries the conversation it was queued on; use it directly
+        // instead of re-deriving from the current UI selection (which may point at a different
+        // conversation the user navigated to). Falls back to the selection for direct sends.
+        let conversation_id =
+            conversation_id_override.or_else(|| self.conversation_id(controller, ctx));
         // For skill invocations, include user-attached context (images, blocks, and selected
         // text) so the skill's agent sees the same attachments a non-slash-command user query
         // would. Other slash commands continue to pass `false` to preserve existing behavior.
         let is_invoke_skill = matches!(self, Self::InvokeSkill { .. });
+        let prompt_attachments = if is_invoke_skill {
+            match (queued_query_id, conversation_id) {
+                (Some(query_id), Some(conversation_id)) => QueuedQueryModel::as_ref(ctx)
+                    .attachments_for(conversation_id, query_id)
+                    .to_vec(),
+                (Some(_), None) => vec![],
+                (None, _) => controller
+                    .context_model
+                    .as_ref(ctx)
+                    .pending_attachments()
+                    .to_vec(),
+            }
+        } else {
+            vec![]
+        };
+        let mut image_context = Vec::new();
+        let mut prompt_files = Vec::new();
+        for attachment in prompt_attachments {
+            match attachment {
+                PendingAttachment::Image(image) => {
+                    image_context.push(AIAgentContext::Image(image));
+                }
+                PendingAttachment::File(file) => prompt_files.push(file),
+            }
+        }
         let context = input_context_for_request(
             is_invoke_skill,
             controller.context_model.as_ref(ctx),
             controller.active_session.as_ref(ctx),
             conversation_id,
-            vec![],
+            image_context,
             ctx,
         );
         let entrypoint = self.entrypoint();
         let is_summarize = matches!(self, Self::Summarize { .. });
-        let inputs = self.input(context, controller.context_model.as_ref(ctx), ctx);
+        let inputs = self.input(
+            context,
+            prompt_files,
+            controller.context_model.as_ref(ctx),
+            ctx,
+        );
         if inputs.is_empty() {
             return;
         }
@@ -109,7 +178,7 @@ impl SlashCommandRequest {
             if FeatureFlag::AgentView.is_enabled() {
                 controller.context_model.update(ctx, |context_model, ctx| {
                     context_model
-                        .try_enter_agent_view_for_new_conversation(
+                        .try_start_new_conversation(
                             AgentViewEntryOrigin::SlashCommand {
                                 trigger: SlashCommandTrigger::input(),
                             },
@@ -121,7 +190,7 @@ impl SlashCommandRequest {
                 Some(controller.start_new_conversation_for_request(ctx).id())
             }
         }) else {
-            log::error!("Failed to get conversation ID for slash command request");
+            report_error!("Failed to get conversation ID for slash command request");
             return;
         };
 
@@ -130,14 +199,15 @@ impl SlashCommandRequest {
         else {
             return;
         };
+        let task_id = conversation.get_root_task_id().clone();
 
         let request_input = RequestInput::for_task(
             inputs,
-            conversation.get_root_task_id().clone(),
+            task_id,
             &controller.active_session,
             controller.get_current_response_initiator(),
             conversation_id,
-            controller.terminal_view_id,
+            controller.terminal_surface_id,
             ctx,
         );
         let model_id = request_input.model_id.clone();
@@ -150,17 +220,14 @@ impl SlashCommandRequest {
                 is_auto_resume_after_error: false,
             }),
             /*default_to_follow_up_on_success*/ true,
-            /*can_attempt_resume_on_error*/ true,
+            RecoveryBudget::fresh(),
             is_queued_prompt,
             ctx,
         ) {
             Ok((_, stream_id)) => {
-                // Skill invocations now consume user-attached context (images, blocks, and
-                // selected text) the same way regular user queries do. `send_request_input`
-                // only clears that context for `AIAgentInput::UserQuery`, so we mirror its
-                // reset here for `InvokeSkill` to avoid pending attachments sticking around
-                // and getting re-sent on subsequent messages.
-                if is_invoke_skill {
+                // Direct skills consume live pending context; queued skills consume row-owned
+                // context and must not clear a new draft's staged attachments.
+                if is_invoke_skill && !is_queued_prompt {
                     controller.context_model.update(ctx, |context_model, ctx| {
                         context_model.reset_context_to_default(ctx);
                     });
@@ -175,7 +242,7 @@ impl SlashCommandRequest {
                     });
                 }
             }
-            Err(e) => log::error!("Failed to send agent slash command request: {e:?}"),
+            Err(e) => report_error!(e.context("Failed to send agent slash command request")),
         }
     }
 
@@ -185,9 +252,7 @@ impl SlashCommandRequest {
         app: &AppContext,
     ) -> Option<AIConversationId> {
         match self {
-            Self::Summarize { .. }
-            | Self::InvokeSkill { .. }
-            | Self::FetchReviewComments { .. } => controller
+            Self::Summarize { .. } | Self::InvokeSkill { .. } | Self::Harness { .. } => controller
                 .context_model
                 .as_ref(app)
                 .selected_conversation_id(app),
@@ -198,7 +263,8 @@ impl SlashCommandRequest {
     fn input(
         self,
         context: Arc<[AIAgentContext]>,
-        context_model: &crate::ai::blocklist::BlocklistAIContextModel,
+        prompt_files: Vec<PendingFile>,
+        context_model: &BlocklistAIContextModel,
         app: &AppContext,
     ) -> Vec<AIAgentInput> {
         match self {
@@ -223,24 +289,27 @@ impl SlashCommandRequest {
                 intended_agent: None,
             }],
             SlashCommandRequest::Summarize { prompt, overflow } => {
-                vec![AIAgentInput::SummarizeConversation { prompt, overflow }]
+                vec![AIAgentInput::SummarizeConversation {
+                    prompt,
+                    context,
+                    overflow,
+                }]
             }
-            SlashCommandRequest::FetchReviewComments { repo_path } => {
-                vec![AIAgentInput::FetchReviewComments { repo_path, context }]
-            }
+            SlashCommandRequest::Harness { .. } => Vec::new(),
             SlashCommandRequest::InvokeSkill { skill, user_query } => {
                 let user_query = if FeatureFlag::SkillArguments.is_enabled() {
-                    user_query
+                    let query = user_query
                         .map(|query| query.trim().to_string())
-                        .filter(|query| !query.is_empty())
-                        .map(|query| crate::ai::agent::InvokeSkillUserQuery {
-                            referenced_attachments: parse_context_attachments(
-                                &query,
-                                context_model,
-                                app,
-                            ),
+                        .unwrap_or_default();
+                    (!query.is_empty() || !prompt_files.is_empty()).then(|| {
+                        let mut referenced_attachments =
+                            parse_context_attachments(&query, context_model, app);
+                        add_pending_file_attachments(&mut referenced_attachments, prompt_files);
+                        InvokeSkillUserQuery {
+                            referenced_attachments,
                             query,
-                        })
+                        }
+                    })
                 } else {
                     None
                 };
@@ -259,8 +328,8 @@ impl SlashCommandRequest {
             SlashCommandRequest::InitProjectRules { .. } => EntrypointType::InitProjectRules,
             SlashCommandRequest::CreateNewProject { .. }
             | SlashCommandRequest::Summarize { .. }
-            | SlashCommandRequest::FetchReviewComments { .. }
-            | SlashCommandRequest::InvokeSkill { .. } => EntrypointType::UserInitiated,
+            | SlashCommandRequest::InvokeSkill { .. }
+            | SlashCommandRequest::Harness { .. } => EntrypointType::UserInitiated,
         }
     }
 }

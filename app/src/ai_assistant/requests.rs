@@ -1,27 +1,27 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use ai_types::WarpAiExecutionContext;
+use anyhow::Result;
 use chrono::{OutOfRangeError, Utc};
 use futures::stream::AbortHandle;
-
+use warp_core::send_telemetry_from_ctx;
 use warp_core::user_preferences::GetUserPreferences as _;
 use warpui::{AppContext, Entity, ModelContext};
 
-use crate::{
-    ai::{RequestLimitInfo, RequestUsageInfo},
-    ai_assistant::utils::{AssistantTranscriptPart, TranscriptPartSubType},
-    send_telemetry_from_ctx,
-    server::telemetry::{TelemetryEvent, WarpAIRequestResult},
-};
-
-use super::{
-    execution_context::WarpAiExecutionContext,
-    utils::{markdown_segments_from_text, FormattedTranscriptMessage, TranscriptPart},
-};
-use anyhow::Result;
+use super::utils::{FormattedTranscriptMessage, TranscriptPart, markdown_segments_from_text};
+use crate::ai::{RequestLimitInfo, RequestUsageInfo};
+use crate::ai_assistant::utils::{AssistantTranscriptPart, TranscriptPartSubType};
+use crate::server::telemetry::{TelemetryEvent, WarpAIRequestResult};
 
 /// The key for the corresponding entry in UserDefaults.
 /// Not wiring through Settings for now since this data is only needed by the panel view.
 pub const REQUEST_LIMIT_INFO_CACHE_KEY: &str = "AIAssistantRequestLimitInfo";
 
-/// Tracks the current request status for making Zap AI requests against server.
+/// Tracks the current request status for making Warp AI requests against server.
 pub enum RequestStatus {
     /// There isn't a request in flight right now.
     NotInFlight,
@@ -103,7 +103,7 @@ impl Requests {
             request_limit_info,
         };
 
-        // Zap:无 Zap Inc 云后端,初始 request_limit_info 不再向服务端拉取;
+        // ZapNG:无 ZapNG Inc 云后端,初始 request_limit_info 不再向服务端拉取;
         // 使用上面 cached / default 的值即可。
         let _ = cached_request_limit_info;
         requests
@@ -132,7 +132,7 @@ impl Requests {
         }
     }
 
-    /// Starts a Zap AI request against the server with the given request prompt.
+    /// Starts a Warp AI request against the server with the given request prompt.
     pub fn issue_request(&mut self, request: String, ctx: &mut ModelContext<Self>) {
         let raw_request = request.trim();
         let transcript_part_index = self.current_transcript.len();
@@ -142,7 +142,7 @@ impl Requests {
             TranscriptPartSubType::Question,
             raw_request,
         );
-        let response = "Zap AI Assistant cloud requests are disabled in Zap. Use Agent Mode with a configured BYOP model instead.".to_owned();
+        let response = crate::t!("ai-assistant-cloud-requests-disabled");
         let response_in_markdown = markdown_segments_from_text(
             transcript_part_index,
             TranscriptPartSubType::Answer,

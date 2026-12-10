@@ -1,13 +1,17 @@
-use crate::appearance::Appearance;
-use crate::search::ai_context_menu::mixer::AIContextMenuSearchableAction;
-use crate::search::item::SearchItem;
-use crate::search::result_renderer::ItemHighlightState;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use fuzzy_match::FuzzyMatchResult;
 use ordered_float::OrderedFloat;
-use warpui::{
-    elements::{ConstrainedBox, Container, Icon, Text},
-    AppContext, Element, SingletonEntity,
-};
+use warp_core::ui::appearance::Appearance;
+use warp_search_core::item::SearchItem;
+use warp_search_core::result_renderer::ItemHighlightState;
+use warpui::elements::{ConstrainedBox, Container, Icon, Text};
+use warpui::{AppContext, Element, SingletonEntity};
+
+use crate::search::ai_context_menu::mixer::AIContextMenuSearchableAction;
 
 #[derive(Clone, Debug)]
 pub struct CommandSearchItem {
@@ -82,6 +86,6 @@ impl SearchItem for CommandSearchItem {
     }
 
     fn accessibility_label(&self) -> String {
-        format!("Command: {}", self.command)
+        crate::t!("search-a11y-command", name = self.command.to_string())
     }
 }

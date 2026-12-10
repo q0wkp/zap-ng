@@ -1,10 +1,16 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only code paths.
+
 use std::collections::HashMap;
 use std::ops::Range;
 
 use itertools::Itertools as _;
 
 use crate::agent::action_result::FileContext;
-use crate::{index::locations::CodeContextLocation, paths::shell_native_absolute_path};
+use crate::index::locations::CodeContextLocation;
+use crate::paths::shell_native_absolute_path;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FileLocations {

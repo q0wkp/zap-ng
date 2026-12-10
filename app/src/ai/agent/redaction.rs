@@ -1,29 +1,15 @@
 use std::sync::Arc;
 
+use ai::agent::action_result::{
+    AIAgentActionResultType, AnyFileContent, AskUserQuestionAnswerItem, AskUserQuestionResult,
+    RequestCommandOutputResult, TransferShellCommandControlToUserResult,
+};
+use secret_redaction::redact_secrets;
+
 use crate::ai::agent::{
-    AIAgentActionResultType, AIAgentAttachment, AIAgentContext, AIAgentInput, AnyFileContent,
-    AskUserQuestionAnswerItem, AskUserQuestionResult, BlockContext, PassiveSuggestionResultType,
-    PassiveSuggestionTrigger, RequestCommandOutputResult, TransferShellCommandControlToUserResult,
+    AIAgentAttachment, AIAgentContext, AIAgentInput, BlockContext, PassiveSuggestionResultType,
+    PassiveSuggestionTrigger,
 };
-
-use super::super::blocklist::block::secret_redaction::{
-    find_secrets_in_text, SECRET_REDACTION_REPLACEMENT_CHARACTER,
-};
-
-/// Redact all detected secrets in-place within the given string.
-pub(crate) fn redact_secrets(input: &mut String) {
-    let mut secrets: Vec<_> = find_secrets_in_text(input)
-        .into_iter()
-        .map(|r| r.byte_range)
-        .collect();
-    // Replace from the end to preserve indices
-    secrets.sort_by_key(|range| range.start);
-    for range in secrets.into_iter().rev() {
-        let replacement =
-            SECRET_REDACTION_REPLACEMENT_CHARACTER.repeat(range.end.saturating_sub(range.start));
-        input.replace_range(range.start..range.end, &replacement);
-    }
-}
 
 /// Redact secrets in-place for all user-provided text fields inside the inputs that will be
 /// sent to the server.
@@ -55,11 +41,13 @@ pub(crate) fn redact_inputs(inputs: &mut [AIAgentInput]) {
             }
             AIAgentInput::SummarizeConversation {
                 prompt,
+                context,
                 overflow: _,
             } => {
                 if let Some(p) = prompt {
                     redact_secrets(p);
                 }
+                redact_context(Arc::make_mut(context));
             }
             AIAgentInput::TriggerPassiveSuggestion {
                 context,
@@ -133,18 +121,24 @@ pub(crate) fn redact_inputs(inputs: &mut [AIAgentInput]) {
                         }
                     }
                     AIAgentActionResultType::ReadFiles(read_files_result) => {
-                        if let crate::ai::agent::ReadFilesResult::Success { files } =
-                            read_files_result
+                        if let ai::agent::action_result::ReadFilesResult::Success {
+                            files,
+                            failed_files,
+                        } = read_files_result
                         {
                             for file in files {
                                 if let AnyFileContent::StringContent(content) = &mut file.content {
                                     redact_secrets(content);
                                 }
                             }
+                            for failed_file in failed_files {
+                                redact_secrets(&mut failed_file.path);
+                                redact_secrets(&mut failed_file.message);
+                            }
                         }
                     }
                     AIAgentActionResultType::RequestFileEdits(request_file_edits_result) => {
-                        if let crate::ai::agent::RequestFileEditsResult::Success {
+                        if let ai::agent::action_result::RequestFileEditsResult::Success {
                             diff,
                             updated_files,
                             deleted_files,
@@ -213,11 +207,10 @@ pub(crate) fn redact_inputs(inputs: &mut [AIAgentInput]) {
                     AIAgentActionResultType::AskUserQuestion(result) => {
                         redact_ask_user_question_result(result);
                     }
+
+                    // Hook authors may echo command text or file contents into the reason.
+                    AIAgentActionResultType::DeniedByHook { reason } => redact_secrets(reason),
                 }
-            }
-            AIAgentInput::FetchReviewComments { repo_path, context } => {
-                redact_secrets(repo_path);
-                redact_context(Arc::make_mut(context));
             }
             AIAgentInput::InvokeSkill {
                 context,
@@ -297,6 +290,8 @@ fn redact_context(context: &mut [AIAgentContext]) {
             | AIAgentContext::Codebase { .. }
             | AIAgentContext::ProjectRules { .. }
             | AIAgentContext::Git { .. }
+            | AIAgentContext::Repository { .. }
+            | AIAgentContext::PullRequest { .. }
             | AIAgentContext::File(_)
             | AIAgentContext::Skills { .. } => {}
         }

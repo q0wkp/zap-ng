@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Wayland implementation of computer use actions.
 //!
 //! This module handles the Wayland environment using native XDG portals:
@@ -11,14 +16,13 @@ mod screenshot;
 mod session;
 
 use async_trait::async_trait;
-use pathfinder_geometry::vector::Vector2I;
-use warpui::r#async::Timer;
-
-use crate::{Action, ActionResult, Options};
-
 use keyboard::Keyboard;
 use mouse::Mouse;
+use pathfinder_geometry::vector::Vector2I;
 use session::PortalSession;
+use warpui_core::r#async::Timer;
+
+use crate::{Action, ActionResult, Options};
 
 /// An actor that performs computer use actions on Wayland via XDG portals.
 pub struct Actor {
@@ -83,13 +87,15 @@ impl crate::Actor for Actor {
                 }
                 Action::MouseDown { button, at } => {
                     session.require_pointer()?;
-                    self.mouse
-                        .move_to(remote_desktop, portal_session, stream_id, *at)
-                        .await?;
+                    if let Some(at) = at {
+                        self.mouse
+                            .move_to(remote_desktop, portal_session, stream_id, *at)
+                            .await?;
+                        last_mouse_position = Some(*at);
+                    }
                     self.mouse
                         .button_down(remote_desktop, portal_session, button)
                         .await?;
-                    last_mouse_position = Some(*at);
                 }
                 Action::MouseUp { button } => {
                     session.require_pointer()?;

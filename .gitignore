@@ -7,13 +7,15 @@ app/frameworks/**/*.xcframework
 /lib/*
 !/lib/rust-genai/
 /lib/rust-genai/target/
+!/lib/warp-proto-apis/
+/lib/warp-proto-apis/target/
+/plugins/*/target/
+/crates/zap_ng_plugin/tests/fixtures/*/target/
 /warp.xcworkspace
 .idea/
 .DS_Store
 *.icloud
 app/src/server/graphql/schema/generated
-crates/command-signatures-v2/js/build
-crates/command-signatures-v2/js/node_modules
 .worktrees/
 /target-check
 # For testing changes to the channel versions file
@@ -74,6 +76,5 @@ __pycache__/
 Logfile.CSV
 docs/tmp.md
 official-website/
-docs/openwarp-cloud-removal-plan.md
 .omx/
 .tmp/

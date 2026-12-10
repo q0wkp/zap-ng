@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Regex-based search through a [`Buffer`].
 //!
 //! As in other cases, this uses the `regex_automata` [`DFA`] API directly, so that it does not
@@ -11,30 +17,23 @@
 //!   optimizations rely on fast substring searches (like highly-optimized platform-specific
 //!   `memchr` implementations) that we can't use with a non-contiguous buffer.
 
-use std::{borrow::Cow, future::Future};
+use std::borrow::Cow;
+use std::future::Future;
 
 use anyhow::{Context, bail};
 use rangemap::RangeSet;
-use regex_automata::{
-    Anchored, Input, MatchError, MatchKind,
-    hybrid::{
-        BuildError, LazyStateID,
-        dfa::{Cache, DFA},
-    },
-    nfa::thompson,
-    util::syntax::Config,
-};
+use regex_automata::hybrid::dfa::{Cache, DFA};
+use regex_automata::hybrid::{BuildError, LazyStateID};
+use regex_automata::nfa::thompson;
+use regex_automata::util::syntax::Config;
+use regex_automata::{Anchored, Input, MatchError, MatchKind};
+use string_offset::CharOffset;
 use sum_tree::SumTree;
 
-use string_offset::CharOffset;
-
+use super::buffer::Buffer;
+use super::cursor::BufferCursor;
+use super::text::{BufferSummary, BufferText};
 use crate::search::RestorableSearchResults;
-
-use super::{
-    buffer::Buffer,
-    cursor::BufferCursor,
-    text::{BufferSummary, BufferText},
-};
 
 #[cfg(test)]
 #[path = "find_tests.rs"]
@@ -199,7 +198,7 @@ impl Engine {
         buffer: &SumTree<BufferText>,
         buffer_offset: CharOffset,
     ) -> anyhow::Result<Vec<Match>> {
-        warpui::r#async::block_on(self.find(buffer, buffer_offset))
+        warpui_core::r#async::block_on(self.find(buffer, buffer_offset))
     }
 
     /// Find all matches for this pattern in the given slice of content.

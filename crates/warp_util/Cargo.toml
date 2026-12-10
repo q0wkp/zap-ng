@@ -1,16 +1,28 @@
+# SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+# SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+# SPDX-License-Identifier: AGPL-3.0-only
+# Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only dependency; renamed the Warp and Zap names to ZapNG.
+
 [package]
-name = "warp_util"
+name = "zap_ng_util"
 authors = ["Warp Team <dev@warp.dev>"]
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 description = "General utilities and helpers used across warp crates"
 publish.workspace = true
 license.workspace = true
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
+[lib]
+# The code names this crate as Warp does; the package keeps the project's name.
+name = "warp_util"
+
 [dependencies]
+anyhow.workspace = true
+command.workspace = true
 content_inspector = "0.2.4"
+parking_lot.workspace = true
 pathdiff = "0.2.1"
 rand.workspace = true
 dirs.workspace = true
@@ -21,13 +33,21 @@ regex.workspace = true
 thiserror.workspace = true
 typed-path.workspace = true
 dunce.workspace = true
+event-listener.workspace = true
+itertools.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 pin-project.workspace = true
 futures-util.workspace = true
+log.workspace = true
+zap_ng_errors.workspace = true
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 gloo.workspace = true
 
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+is_executable = "1.0.1"
+
 [dev-dependencies]
-warpui.workspace = true
+futures-lite.workspace = true
+zap_ng_ui_core.workspace = true

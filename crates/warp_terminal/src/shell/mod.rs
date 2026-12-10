@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows executable extensions and MSYS2/WSL path conversions; renamed the Warp and Zap names to ZapNG.
+
 mod unescape;
 
 use std::collections::{HashMap, HashSet};
@@ -15,10 +21,10 @@ use typed_path::{TypedPath, TypedPathBuf};
 use version_compare::{Cmp, Version};
 use warp_completer::completer::{CommandExitStatus, CommandOutput};
 use warp_core::platform::SessionPlatform;
-
-use crate::model::escape_sequences;
+use warp_errors::report_error;
 
 use self::unescape::unescape_quotes;
+use crate::model::escape_sequences;
 
 const ZSH_META: u8 = 0x83;
 
@@ -122,11 +128,6 @@ impl Shell {
         self.shell_type.force_in_band_command_executor()
     }
 
-    /// Returns whether the current shell supports native shell completions.
-    pub fn supports_native_shell_completions(&self) -> bool {
-        self.shell_type.supports_native_shell_completions()
-    }
-
     /// Whether the shell supports "autocd" (`cd`ing into a directory without specifying
     /// `cd`).
     pub fn supports_autocd(&self) -> bool {
@@ -144,7 +145,7 @@ impl Shell {
     /// If the particular version of this shell supports input reporting, return the byte sequence
     /// to trigger input reporting.
     ///
-    /// These sequences are bound to Zap shell functions during session bootstrap that print the
+    /// These sequences are bound to Warp shell functions during session bootstrap that print the
     /// shell's input buffer, wrapped within the 'InputBuffer' DCS hook when triggered. PowerShell
     /// cannot use a binding that contains the letter "i"  because it does virtual key code
     /// translation based on the current layout, and not all layouts have the letter "i".
@@ -348,16 +349,25 @@ impl ShellType {
         }
     }
 
-    /// Returns whether the current shell supports native shell completions.
-    fn supports_native_shell_completions(&self) -> bool {
-        matches!(self, ShellType::Zsh)
-    }
-
     /// Returns the syntax to run a second command regardless if the first one succeeds.
     pub fn or_combiner(self) -> &'static str {
         match self {
             ShellType::Bash | ShellType::Zsh | ShellType::PowerShell => " ; ",
             ShellType::Fish => "; or ",
+        }
+    }
+
+    pub fn native_completions_generator_command(self, hex_encoded_line: &str) -> String {
+        match self {
+            ShellType::Zsh | ShellType::Bash => {
+                format!("warp_run_generator_command_native_completions {hex_encoded_line}")
+            }
+            ShellType::Fish => {
+                format!(" warp_run_generator_command_native_completions {hex_encoded_line}")
+            }
+            ShellType::PowerShell => {
+                format!("Warp-Run-GeneratorCommand-NativeCompletion {hex_encoded_line}")
+            }
         }
     }
 
@@ -557,7 +567,7 @@ impl ShellType {
         }
     }
 
-    /// If true, Zap will bootstrap the shell if it's the login shell on the remote host.
+    /// If true, Warp will bootstrap the shell if it's the login shell on the remote host.
     pub fn is_fully_supported_remotely(&self) -> bool {
         match self {
             ShellType::Zsh | ShellType::Bash => true,
@@ -707,7 +717,7 @@ impl ShellLaunchData {
     fn to_native_path_encoding(&self, path_str: &str) -> Option<PathBuf> {
         match self {
             ShellLaunchData::Executable { .. } => Some(PathBuf::from(path_str)),
-            // The container is Unix; Zap runs on the host, so paths are
+            // The container is Unix; Warp runs on the host, so paths are
             // already in the host's native encoding. Pass through unchanged.
             ShellLaunchData::DockerSandbox { .. } => Some(PathBuf::from(path_str)),
         }
@@ -772,15 +782,13 @@ impl From<ShellLaunchData> for SessionPlatform {
 /// Unescape the key and value for an alias, returning None if either fails
 fn unescape_alias_key_value(key: &str, value: &str) -> Option<(SmolStr, String)> {
     let key = unescape_quotes(key)
-        .map_err(|e| {
-            log::error!("Unable to unescape key for alias: {e}");
-            e
+        .inspect_err(|e| {
+            report_error!(e);
         })
         .ok()?;
     let value = unescape_quotes(value)
-        .map_err(|e| {
-            log::error!("Unable to unescape value for alias: {e}");
-            e
+        .inspect_err(|e| {
+            report_error!(e);
         })
         .ok()?;
     Some((key.into(), value))
@@ -844,3 +852,35 @@ fn zsh_unmetafy(content: &[u8]) -> String {
 #[cfg(test)]
 #[path = "mod_tests.rs"]
 mod tests;
+
+pub fn shell_escape_single_quotes(command: &str, shell_type: ShellType) -> String {
+    match shell_type {
+        ShellType::Fish => {
+            // Backslash-escape single quotes for Fish.
+            command.replace('\'', r"\'")
+        }
+        ShellType::PowerShell => {
+            // In powershell we escape single quotes using two single quotes ''
+            command.replace('\'', "''")
+        }
+        _ => {
+            // For Bash and Zsh, replace each single quote with a '"'"' sequence.
+            // The first single quote completes the single quoted string to the left,
+            // the next three characters: "'" evaluate to a literal single quote in
+            // bash/zsh, and then the final single quote starts a new single-quoted
+            // string to the right. Effectively, this concatenates the left
+            // single-quoted string, a literal single quote char, and the right
+            // single-quoted string.
+            command.replace('\'', r#"'"'"'"#)
+        }
+    }
+}
+
+/// Quotes a single shell argument so it is passed as data instead of being
+/// interpreted as shell syntax.
+///
+/// Use this for complete interpolated arguments in generated command strings,
+/// not for fragments that intentionally contain operators, pipes, or flags.
+pub fn shell_quote_arg(value: &str, shell_type: ShellType) -> String {
+    format!("'{}'", shell_escape_single_quotes(value, shell_type))
+}

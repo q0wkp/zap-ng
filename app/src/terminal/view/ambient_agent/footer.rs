@@ -1,15 +1,18 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use pathfinder_color::ColorU;
 use warp_core::ui::appearance::Appearance;
-use warpui::{
-    elements::{
-        Border, ConstrainedBox, Container, CrossAxisAlignment, Flex, MainAxisAlignment,
-        MainAxisSize, ParentElement, Text,
-    },
-    fonts::{Properties, Weight},
-    Element,
+use warp_core::ui::theme::color::internal_colors;
+use warpui::Element;
+use warpui::elements::{
+    Border, ConstrainedBox, Container, CrossAxisAlignment, Flex, MainAxisAlignment, MainAxisSize,
+    ParentElement, Text,
 };
-
-use crate::ui_components::blended_colors;
+use warpui::fonts::{Properties, Weight};
 
 const CONTENT_SPACING: f32 = 4.;
 const HORIZONTAL_PADDING: f32 = 12.;
@@ -77,14 +80,14 @@ fn build_centered_footer(
 pub fn render_loading_footer(appearance: &Appearance) -> Box<dyn Element> {
     let theme = appearance.theme();
 
-    let header_color = blended_colors::text_main(theme, theme.background());
-    let body_color = blended_colors::text_disabled(theme, theme.background());
+    let header_color = internal_colors::text_main(theme, theme.background());
+    let body_color = internal_colors::text_disabled(theme, theme.background());
     let background = theme.surface_2().into();
-    let border_color = blended_colors::neutral_4(theme);
+    let border_color = internal_colors::neutral_4(theme);
 
     build_centered_footer(
-        "Agent starting up…".to_string(),
-        "You'll be able to interact with the local agent soon".to_string(),
+        crate::t!("ambient-agent-footer-starting-title"),
+        crate::t!("ambient-agent-footer-starting-body"),
         header_color,
         body_color,
         background,
@@ -98,7 +101,7 @@ pub fn render_error_footer(error_message: &str, appearance: &Appearance) -> Box<
     let theme = appearance.theme();
 
     let header_color = theme.ui_error_color();
-    let body_color = blended_colors::text_main(theme, theme.background());
+    let body_color = internal_colors::text_main(theme, theme.background());
     let background: ColorU = {
         let red: warp_core::ui::theme::Fill = theme.ui_error_color().into();
         red.with_opacity(50).into()
@@ -106,7 +109,7 @@ pub fn render_error_footer(error_message: &str, appearance: &Appearance) -> Box<
     let border_color = theme.ui_error_color();
 
     build_centered_footer(
-        "Agent failed".to_string(),
+        crate::t!("ambient-agent-failed"),
         error_message.to_string(),
         header_color,
         body_color,

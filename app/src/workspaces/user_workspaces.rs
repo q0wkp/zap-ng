@@ -1,35 +1,35 @@
-use super::{
-    team::{MembershipRole, Team},
-    workspace::{
-        AdminEnablementSetting, CustomerType, EnterpriseSecretRegex, HostEnablementSetting,
-        UgcCollectionEnablementSetting, Workspace, WorkspaceUid,
-    },
-};
-use crate::{
-    ai::llms::LLMModelHost,
-    auth::{UserUid, TEST_USER_UID},
-    channel::ChannelState,
-    cloud_object::{
-        model::persistence::ObjectStoreModel, ObjectType, Owner, Space, StoredObjectEventEntrypoint,
-    },
-    server::ids::ServerId,
-    settings::{AISettings, PrivacySettings},
-    workspaces::workspace::{AiAutonomySettings, SandboxedAgentSettings},
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use ::settings::{ChangeEventReason, Setting};
+use cloud_objects::cloud_object::{CloudObjectEventEntrypoint, ObjectType, Owner};
+use cloud_objects::ids::ServerId;
 use regex::Regex;
-use warp_core::{
-    features::FeatureFlag,
-    settings::{ChangeEventReason, Setting},
-};
+use warp_core::channel::ChannelState;
+use warp_features::FeatureFlag;
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity, Tracked};
 
+use super::team::{MembershipRole, Team};
+#[cfg(test)]
+use super::workspace::WorkspaceMemberUsageInfo;
+use super::workspace::{
+    AdminEnablementSetting, CustomerType, EnterpriseSecretRegex, HostEnablementSetting,
+    UgcCollectionEnablementSetting, Workspace, WorkspaceUid,
+};
+use crate::ai::llms::LLMModelHost;
+use crate::auth::TEST_USER_UID;
+use crate::auth::user_uid::UserUid;
+use crate::cloud_object::Space;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::settings::{AISettings, PrivacySettings};
 #[cfg(test)]
 use crate::workspaces::workspace::{
     AIAutonomyPolicy, BillingMetadata, WorkspaceMember, WorkspaceSettings,
 };
-
-#[cfg(test)]
-use super::workspace::WorkspaceMemberUsageInfo;
+use crate::workspaces::workspace::{AiAutonomySettings, SandboxedAgentSettings};
 
 #[derive(Debug)]
 pub enum UserWorkspacesEvent {
@@ -146,7 +146,7 @@ impl UserWorkspaces {
         ctx: &AppContext,
         new_shared_notebooks: usize,
     ) -> bool {
-        let current_shared_notebooks = ObjectStoreModel::as_ref(ctx)
+        let current_shared_notebooks = CloudModel::as_ref(ctx)
             .active_notebooks_in_space(Space::Team { team_uid }, ctx)
             .count();
 
@@ -183,7 +183,7 @@ impl UserWorkspaces {
         ctx: &AppContext,
         new_shared_workflows: usize,
     ) -> bool {
-        let current_shared_workflows = ObjectStoreModel::as_ref(ctx)
+        let current_shared_workflows = CloudModel::as_ref(ctx)
             .active_workflows_in_space(Space::Team { team_uid }, ctx)
             .count();
 
@@ -277,7 +277,7 @@ impl UserWorkspaces {
 
     /// Returns `true` if the current team's enterprise status allows AI features that have an
     /// enterprise gate. Non-enterprise teams always pass; enterprise teams pass only if they
-    /// are on the Zap Plan or the build is dogfood (both our internal Zap team and dogfood
+    /// are on the Warp Plan or the build is dogfood (both our internal Warp team and dogfood
     /// team are billed as enterprise).
     pub fn ai_allowed_for_current_team(&self) -> bool {
         !self
@@ -439,26 +439,26 @@ impl UserWorkspaces {
         })
     }
 
-    // Zap:团队空间是云端协作入口,本地版不暴露任何 Team space。
+    // ZapNG:团队空间是云端协作入口,本地版不暴露任何 Team space。
     pub fn team_spaces(&self) -> Vec<Space> {
         vec![]
     }
 
-    // Zap:Drive 只保留本地 Personal space。Team / Shared 都是云端协作面,
+    // ZapNG:Drive 只保留本地 Personal space。Team / Shared 都是云端协作面,
     // 即使旧缓存里还有 workspace metadata,也不能重新进入 Drive 或 Workflow UI。
     pub fn all_user_spaces(&self, ctx: &AppContext) -> Vec<Space> {
         let _ = ctx;
         vec![Space::Personal]
     }
 
-    // Zap(本地化分支)个人空间 owner 固定绑到本地占位用户。
+    // ZapNG(本地化分支)个人空间 owner 固定绑到本地占位用户。
     // 必须保持稳定,否则重启后旧对象 owner 字段对不上,Personal Space 列表里"看不见"旧数据。
     fn effective_personal_user_uid() -> UserUid {
         UserUid::new(TEST_USER_UID)
     }
 
     // Returns the [`Owner`] for the user's personal drive.
-    // Zap:Drive Personal 空间下的 Workflow / EnvVar / Folder / Notebook / Import
+    // ZapNG:Drive Personal 空间下的 Workflow / EnvVar / Folder / Notebook / Import
     // 等 Create 动作统一归属本地占位用户(只本地 sqlite 持久化)。
     pub fn personal_drive(&self, ctx: &AppContext) -> Option<Owner> {
         let _ = ctx;
@@ -487,8 +487,8 @@ impl UserWorkspaces {
                     return Space::Personal;
                 }
 
-                // Zap:用 effective_personal_user_uid 比较,确保无 auth 下
-                // 本地 Owner(user_uid="zap")也归到 Personal 而非 Shared。
+                // ZapNG:用 effective_personal_user_uid 比较,确保无 auth 下
+                // 本地 Owner(user_uid="zap-ng")也归到 Personal 而非 Shared。
                 if user_uid == Self::effective_personal_user_uid() {
                     Space::Personal
                 } else {
@@ -585,10 +585,10 @@ impl UserWorkspaces {
         &mut self,
         user_uid: UserUid,
         team_uid: ServerId,
-        entrypoint: StoredObjectEventEntrypoint,
+        entrypoint: CloudObjectEventEntrypoint,
         _ctx: &mut ModelContext<Self>,
     ) {
-        // Zap(本地化):移除成员路径在本地无远端 team 写入目标 → no-op。
+        // ZapNG(本地化):移除成员路径在本地无远端 team 写入目标 → no-op。
         let _ = (user_uid, team_uid, entrypoint);
     }
 
@@ -598,7 +598,7 @@ impl UserWorkspaces {
         domains: Vec<String>,
         ctx: &mut ModelContext<Self>,
     ) {
-        // Zap(本地化):域限制路径在本地无远端 team/invite 写入目标 → 发 Success 事件使 UI 不卡住。
+        // ZapNG(本地化):域限制路径在本地无远端 team/invite 写入目标 → 发 Success 事件使 UI 不卡住。
         let _ = (team_uid, domains);
         ctx.emit(UserWorkspacesEvent::AddDomainRestrictionsSuccess);
         ctx.notify();
@@ -667,7 +667,7 @@ impl UserWorkspaces {
     }
 
     pub fn refresh_ai_overages(&mut self, _ctx: &mut ModelContext<Self>) {
-        // Zap(本地化,Phase 5):本地无云端 AI overages 查询,no-op。
+        // ZapNG(本地化,Phase 5):本地无云端 AI overages 查询,no-op。
         // 调用点 (`blocklist/controller.rs::maybe_refresh_ai_overages`) UI 不发起有意义的更新。
     }
 
@@ -700,7 +700,7 @@ impl UserWorkspaces {
     }
 
     pub fn is_ai_allowed_in_remote_sessions(&self) -> bool {
-        // Zap 没有托管组织策略，远程 SSH 会话始终允许使用本地 Agent 能力。
+        // ZapNG 没有托管组织策略，远程 SSH 会话始终允许使用本地 Agent 能力。
         true
     }
 
@@ -880,17 +880,9 @@ impl Entity for UserWorkspaces {
 /// Mark UserWorkspaces as global application state.
 impl SingletonEntity for UserWorkspaces {}
 
-// Zap(本地化,Phase 5):`user_workspaces_tests.rs` 全部针对 team RPC 路径(`MockTeamClient` / `mockall::Sequence`),
+// ZapNG(本地化,Phase 5):`user_workspaces_tests.rs` 全部针对 team RPC 路径(`MockTeamClient` / `mockall::Sequence`),
 // 本地化后这些路径不可达，整文件物理删除。
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn no_team_allows_ai_in_remote_sessions() {
-        let workspaces = UserWorkspaces::new(vec![], None);
-
-        assert!(workspaces.is_ai_allowed_in_remote_sessions());
-    }
-}
+#[path = "user_workspaces_tests.rs"]
+mod tests;

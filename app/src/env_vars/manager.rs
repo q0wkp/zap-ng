@@ -1,13 +1,21 @@
-use crate::{
-    cloud_object::{model::persistence::ObjectStoreModel, Owner},
-    env_vars::view::env_var_collection::EnvVarCollectionView,
-    pane_group::{EnvVarCollectionPane, PaneContent},
-    safe_warn,
-    server::ids::SyncId,
-    PaneViewLocator, WindowId,
-};
-use std::collections::{hash_map::Entry, HashMap};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+
+use cloud_objects::cloud_object::Owner;
+use cloud_objects::ids::SyncId;
+use warp_core::safe_warn;
 use warpui::{Entity, EntityId, ModelContext, SingletonEntity, WeakViewHandle};
+
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::env_vars::view::env_var_collection::EnvVarCollectionView;
+use crate::pane_group::{EnvVarCollectionPane, PaneContent};
+use crate::{PaneViewLocator, WindowId};
 
 pub struct EnvVarCollectionManager {
     panes_by_hashed_id: HashMap<String, EnvVarCollectionPaneData>,
@@ -26,8 +34,8 @@ pub enum EnvVarCollectionSource {
 /// Manages EnvVarCollection panes
 impl EnvVarCollectionManager {
     pub fn new(_ctx: &mut ModelContext<Self>) -> Self {
-        // Zap:同 WorkflowManager — client_id→server_id 转换事件仅云端创建成功后触发,
-        // Zap 无云 = 永不触发。Phase 2c‑1 移除 UpdateManager 订阅与死处理函数。
+        // ZapNG:同 WorkflowManager — client_id→server_id 转换事件仅云端创建成功后触发,
+        // ZapNG 无云 = 永不触发。Phase 2c‑1 移除 UpdateManager 订阅与死处理函数。
         EnvVarCollectionManager {
             panes_by_hashed_id: HashMap::new(),
         }
@@ -57,7 +65,7 @@ impl EnvVarCollectionManager {
 
         match source {
             EnvVarCollectionSource::Existing(env_var_collection_id) => {
-                let env_var_collection = ObjectStoreModel::as_ref(ctx)
+                let env_var_collection = CloudModel::as_ref(ctx)
                     .get_env_var_collection(env_var_collection_id)
                     .cloned();
                 if let Some(env_var_collection) = env_var_collection {
@@ -151,13 +159,13 @@ impl EnvVarCollectionManager {
         match source {
             EnvVarCollectionSource::Existing(env_var_collection_id) => {
                 if let Some(pane_data) = self.panes_by_hashed_id.get(&env_var_collection_id.uid()) {
-                    let env_var_collection = ObjectStoreModel::as_ref(ctx)
+                    let env_var_collection = CloudModel::as_ref(ctx)
                         .get_env_var_collection(env_var_collection_id)
                         .cloned();
-                    if let Some(env_var_collection) = env_var_collection {
-                        if let Some(data) = pane_data.handle.upgrade(ctx) {
-                            data.update(ctx, |view, ctx| view.load(env_var_collection, ctx));
-                        }
+                    if let Some(env_var_collection) = env_var_collection
+                        && let Some(data) = pane_data.handle.upgrade(ctx)
+                    {
+                        data.update(ctx, |view, ctx| view.load(env_var_collection, ctx));
                     }
                 }
             }

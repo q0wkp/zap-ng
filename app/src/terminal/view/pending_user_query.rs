@@ -1,16 +1,20 @@
-use warp_core::features::FeatureFlag;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use ai_types::AIConversationId;
+use warp_features::FeatureFlag;
 use warpui::{SingletonEntity, ViewContext};
 
-use crate::{
-    ai::{
-        agent::{conversation::AIConversationId, CancellationReason},
-        blocklist::block::{FinishReason, PendingUserQueryBlock, PendingUserQueryBlockEvent},
-    },
-    auth::AuthStateProvider,
-    terminal::TerminalView,
-};
-
 use super::rich_content::RichContentMetadata;
+use crate::ai::agent::CancellationReason;
+use crate::ai::blocklist::block::{
+    FinishReason, PendingUserQueryBlock, PendingUserQueryBlockEvent,
+};
+use crate::auth::AuthStateProvider;
+use crate::terminal::TerminalView;
 
 impl TerminalView {
     pub(super) fn pending_user_query_conversation_id(&self) -> Option<AIConversationId> {
@@ -37,7 +41,7 @@ impl TerminalView {
         let auth_state = AuthStateProvider::as_ref(ctx).get().clone();
         let user_display_name = auth_state
             .username_for_display()
-            .unwrap_or_else(|| "User".to_owned());
+            .unwrap_or_else(|| crate::t!("terminal-user-fallback-name"));
         let profile_image_path = auth_state.user_photo_url();
 
         let prompt_for_send_now = prompt.clone();
@@ -51,22 +55,30 @@ impl TerminalView {
                 ctx,
             )
         });
-        if show_close_button || show_send_now_button {
-            ctx.subscribe_to_view(&handle, move |me, _, event, ctx| match event {
-                PendingUserQueryBlockEvent::Dismissed => {
+        ctx.subscribe_to_view(&handle, move |me, block, event, ctx| match event {
+            PendingUserQueryBlockEvent::Dismissed => {
+                if show_close_button {
                     me.remove_pending_user_query_block(ctx);
                 }
-                PendingUserQueryBlockEvent::SendNow => {
+            }
+            PendingUserQueryBlockEvent::SendNow => {
+                if show_send_now_button {
                     me.send_queued_prompt_now(prompt_for_send_now.clone(), ctx);
                 }
-            });
-        }
+            }
+            PendingUserQueryBlockEvent::TextSelected => {
+                // Ensure only one active text selection across the entire terminal view.
+                me.clear_selected_text_except(Some(block.id()), ctx);
+            }
+        });
         let view_id = handle.id();
 
         self.insert_rich_content(
             None,
-            handle,
-            Some(RichContentMetadata::PendingUserQuery),
+            handle.clone(),
+            Some(RichContentMetadata::PendingUserQuery {
+                pending_user_query_block_handle: handle,
+            }),
             super::rich_content::RichContentInsertionPosition::PinToBottom,
             ctx,
         );
@@ -112,6 +124,16 @@ impl TerminalView {
     /// status stays `InProgress` across the cancel+resend (see `mark_request_cancelled`
     /// in `conversation.rs`), keeping the warping indicator visible throughout.
     fn send_queued_prompt_now(&mut self, prompt: String, ctx: &mut ViewContext<Self>) {
+        // Nothing may be sent to a conversation being rewound: keep the prompt queued.
+        let rewind_in_progress = self
+            .ai_context_model
+            .as_ref(ctx)
+            .selected_conversation_id(ctx)
+            .is_some_and(|id| self.ai_controller.as_ref(ctx).is_rewind_in_progress(id));
+        if rewind_in_progress {
+            self.show_error_toast(crate::t!("rewind-toast-in-progress"), ctx);
+            return;
+        }
         self.remove_pending_user_query_block(ctx);
         if let Some(conversation_id) = self
             .ai_context_model
@@ -130,7 +152,7 @@ impl TerminalView {
         }
 
         self.input.update(ctx, |input, ctx| {
-            input.submit_queued_prompt(prompt, ctx);
+            input.submit_user_query_now(prompt, ctx);
         });
     }
 
@@ -151,6 +173,15 @@ impl TerminalView {
         show_send_now_button: bool,
         ctx: &mut ViewContext<Self>,
     ) {
+        if self.queued_prompt_callback.is_some() {
+            log::warn!(
+                "event=legacy_queued_prompt_replaced terminal_id={:?} conversation_id={:?}",
+                self.view_id,
+                self.ai_context_model
+                    .as_ref(ctx)
+                    .selected_conversation_id(ctx),
+            );
+        }
         if FeatureFlag::PendingUserQueryIndicator.is_enabled() {
             self.insert_pending_user_query_block(
                 prompt.clone(),
@@ -161,13 +192,18 @@ impl TerminalView {
         }
         // Replace any previously queued prompt so the latest one always wins.
         self.queued_prompt_callback = Some(Box::new(move |terminal_view, reason, ctx| {
+            log::info!(
+                "event=legacy_queue_callback_fired terminal_id={:?} success={}",
+                terminal_view.view_id,
+                matches!(reason, FinishReason::Complete),
+            );
             if FeatureFlag::PendingUserQueryIndicator.is_enabled() {
                 terminal_view.remove_pending_user_query_block(ctx);
             }
             match reason {
                 FinishReason::Complete => {
                     terminal_view.input.update(ctx, |input, ctx| {
-                        input.submit_queued_prompt(prompt, ctx);
+                        input.submit_user_query_now(prompt, ctx);
                     });
                 }
                 FinishReason::Error

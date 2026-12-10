@@ -1,26 +1,34 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows default UI font; renamed the Warp and Zap names to ZapNG.
+
 #![allow(dead_code)]
 
-use ai::LLMId;
+use std::borrow::Cow;
+
+use ai::llm_id::LLMId;
 use anyhow::Result;
 use onboarding::slides::OnboardingModelInfo;
 use onboarding::{AgentOnboardingEvent, AgentOnboardingView, SelectedSettings};
 use pathfinder_color::ColorU;
 use rust_embed::RustEmbed;
-use std::borrow::Cow;
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::icons::Icon;
-use warp_core::ui::theme::{AnsiColor, AnsiColors, Details, Fill, Image, TerminalColors};
-use warp_core::ui::{appearance::Appearance, theme::WarpTheme};
-use warpui::assets::asset_cache::AssetSource;
-use warpui::platform;
-use warpui::{
-    elements::{
-        Container, CrossAxisAlignment, Flex, MainAxisAlignment, MainAxisSize, ParentElement,
-    },
-    fonts::{Cache, FamilyId, Weight},
-    presenter::ChildView,
-    ui_components::components::{UiComponent as _, UiComponentStyles},
+use warp_core::ui::theme::{
+    AnsiColor, AnsiColors, Details, Fill, Image, TerminalColors, WarpTheme,
+};
+use warpui_core::assets::asset_cache::AssetSource;
+use warpui_core::elements::{
+    Container, CrossAxisAlignment, Flex, MainAxisAlignment, MainAxisSize, ParentElement,
+};
+use warpui_core::fonts::{Cache, FamilyId, Weight};
+use warpui_core::presenter::ChildView;
+use warpui_core::ui_components::components::{UiComponent as _, UiComponentStyles};
+use warpui_core::{
     AddWindowOptions, AppContext, AssetProvider, Element, Entity, SingletonEntity as _,
-    TypedActionView, View, ViewContext, ViewHandle,
+    TypedActionView, View, ViewContext, ViewHandle, platform,
 };
 
 #[derive(Clone, Copy, RustEmbed)]
@@ -42,10 +50,14 @@ fn main() -> Result<()> {
     warp_logging::init(warp_logging::LogConfig {
         is_cli: false,
         log_destination: None,
+        ..Default::default()
     })?;
 
-    let app_builder =
-        platform::AppBuilder::new(platform::AppCallbacks::default(), Box::new(ASSETS), None);
+    let app_builder = warpui::platform::AppBuilder::new(
+        platform::AppCallbacks::default(),
+        Box::new(ASSETS),
+        None,
+    );
     let _ = app_builder.run(move |ctx| {
         // Register Appearance singleton so views can access Appearance::handle(ctx).
         ctx.add_singleton_model(|ctx| build_appearance(phenomenon(), ctx));
@@ -95,13 +107,11 @@ impl OnboardingMainView {
             },
         ];
         let onboarding_view = ctx.add_typed_action_view(move |ctx| {
-            // agent_modality_enabled is false for demo purposes.
             AgentOnboardingView::new(
                 themes.clone(),
                 true,
                 models.clone(),
                 default_model_id.clone(),
-                false,
                 false,
                 ctx,
             )
@@ -249,7 +259,7 @@ impl View for OnboardingMainView {
         }
     }
 
-    fn on_focus(&mut self, focus_ctx: &warpui::FocusContext, ctx: &mut ViewContext<Self>) {
+    fn on_focus(&mut self, focus_ctx: &warpui_core::FocusContext, ctx: &mut ViewContext<Self>) {
         if let OnboardingMainState::Onboarding(view) = &self.state {
             if focus_ctx.is_self_focused() {
                 ctx.focus(view);

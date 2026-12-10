@@ -1,12 +1,16 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 pub(crate) mod atlas;
 pub(crate) mod glyph_cache;
 #[cfg(wgpu)]
 pub mod wgpu;
 
+pub(crate) use glyph_cache::{GlyphCache, GlyphRasterBoundsFn, RasterizeGlyphFn};
 pub use warpui_core::rendering::*;
 use warpui_core::scene::Dash;
-
-pub(crate) use glyph_cache::{GlyphCache, GlyphRasterBoundsFn, RasterizeGlyphFn};
 
 /// Cache for the result of calling [`is_low_power_gpu_available`], as the
 /// check can be expensive.

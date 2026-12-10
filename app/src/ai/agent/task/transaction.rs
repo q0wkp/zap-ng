@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::ai::agent::task::TaskId;
+use ai_types::TaskId;
 
 use super::Task;
 

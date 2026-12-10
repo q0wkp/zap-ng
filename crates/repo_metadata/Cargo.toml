@@ -1,8 +1,13 @@
+# SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+# SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+# SPDX-License-Identifier: AGPL-3.0-only
+# Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 [package]
 name = "repo_metadata"
 authors = ["Warp Team <dev@warp.dev>"]
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 description = "Repository metadata utilities for Warp"
 publish.workspace = true
 license.workspace = true
@@ -21,23 +26,25 @@ serde_json.workspace = true
 thiserror.workspace = true
 walkdir.workspace = true
 itertools.workspace = true
-warpui.workspace = true
-warp_core.workspace = true
-warp_util.workspace = true
+zap_ng_ui_core.workspace = true
+zap_ng_core.workspace = true
+zap_ng_errors.workspace = true
+zap_ng_util.workspace = true
 ignore = "0.4.23"
 once_cell.workspace = true
 log.workspace = true
 futures.workspace = true
+async-fs.workspace = true
 tempfile.workspace = true
 cfg-if = "1.0"
 dirs.workspace = true
 futures-lite.workspace = true
 strum_macros.workspace = true
 strum.workspace = true
+parking_lot.workspace = true
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 notify-debouncer-full.workspace = true
-async-fs.workspace = true
 watcher.workspace = true
 
 [build-dependencies]
@@ -47,4 +54,4 @@ anyhow.workspace = true
 env_logger.workspace = true
 futures = "0.3"
 virtual-fs.workspace = true
-warpui = { workspace = true, features = ["test-util"] }
+zap_ng_ui = { workspace = true, features = ["test-util"] }

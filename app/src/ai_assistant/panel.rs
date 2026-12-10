@@ -1,57 +1,57 @@
-use std::sync::Arc;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use chrono::Local;
-
-use pathfinder_geometry::vector::{vec2f, Vector2F};
+use pathfinder_geometry::vector::{Vector2F, vec2f};
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
 use warp_editor::editor::NavigationKey;
+use warpui::r#async::Timer;
 use warpui::clipboard::ClipboardContent;
 use warpui::elements::{
-    resizable_state_handle, Align, Border, ChildAnchor, ConstrainedBox, Container, CornerRadius,
-    CrossAxisAlignment, DispatchEventResult, DragBarSide, Empty, EventHandler, Fill, Flex,
-    HyperlinkUrl, Icon, MainAxisAlignment, MainAxisSize, OffsetPositioning, ParentAnchor,
-    PositionedElementAnchor, PositionedElementOffsetBounds, Radius, SavePosition, Shrinkable,
-    Stack, Text,
+    Align, Border, ChildAnchor, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
+    DispatchEventResult, DragBarSide, Element, Empty, EventHandler, Fill, Flex, HyperlinkUrl, Icon,
+    MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor,
+    ParentElement, PositionedElementAnchor, PositionedElementOffsetBounds, Radius, Resizable,
+    ResizableStateHandle, SavePosition, Shrinkable, Stack, Text, resizable_state_handle,
 };
 use warpui::fonts::Properties;
 use warpui::keymap::{EditableBinding, FixedBinding};
 use warpui::platform::Cursor;
 use warpui::presenter::ChildView;
-use warpui::r#async::Timer;
 use warpui::ui_components::button::ButtonVariant;
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use warpui::{elements::Element, AppContext, Entity, TypedActionView, View, ViewContext};
-use warpui::{FocusContext, ModelHandle, SingletonEntity, ViewHandle};
+use warpui::{
+    AppContext, Entity, FocusContext, ModelHandle, SingletonEntity, TypedActionView, View,
+    ViewContext, ViewHandle,
+};
 
-use crate::appearance::Appearance;
+use super::execution_context::execution_context_for_session;
+use super::requests::{Event as RequestsEvent, RequestStatus, Requests};
+use super::transcript::{Transcript, TranscriptEvent};
+use super::utils::{TranscriptPart, render_prepared_response_button, render_request_limit_info};
+use super::{
+    AI_ASSISTANT_FEATURE_NAME, AI_ASSISTANT_LOGO_COLOR, AI_ASSISTANT_SVG_PATH, AskAIType,
+    PROMPT_CHARACTER_LIMIT, ask_ai_assistant_text,
+};
 use crate::editor::{
     EditorOptions, EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys, TextOptions,
 };
 use crate::input_suggestions::{Event as InputSuggestionsEvent, InputSuggestions};
-
-use crate::send_telemetry_from_ctx;
+use crate::report_error;
 use crate::server::telemetry::{TelemetryEvent, WarpAIActionType};
-use crate::terminal::resizable_data::{ModalType, ResizableData, DEFAULT_WARP_AI_WIDTH};
-use crate::ui_components::blended_colors;
-use crate::workspaces::user_workspaces::UserWorkspaces;
-
+use crate::terminal::resizable_data::{DEFAULT_WARP_AI_WIDTH, ModalType, ResizableData};
 use crate::ui_components::buttons::icon_button;
+use crate::util::bindings::{CustomAction, cmd_or_ctrl_shift};
 use crate::workspace::{ActiveSession, TAB_BAR_HEIGHT};
-
-use crate::util::bindings::{cmd_or_ctrl_shift, CustomAction};
-use warpui::elements::MouseStateHandle;
-use warpui::elements::ParentElement;
-use warpui::elements::Resizable;
-use warpui::elements::ResizableStateHandle;
-
-use super::execution_context::WarpAiExecutionContext;
-use super::requests::{Event as RequestsEvent, RequestStatus, Requests};
-use super::transcript::{Transcript, TranscriptEvent};
-use super::utils::{render_prepared_response_button, render_request_limit_info, TranscriptPart};
-use super::{
-    AskAIType, AI_ASSISTANT_FEATURE_NAME, AI_ASSISTANT_LOGO_COLOR, AI_ASSISTANT_SVG_PATH,
-    ASK_AI_ASSISTANT_TEXT, PROMPT_CHARACTER_LIMIT,
-};
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 const INFO_ICON_SVG_PATH: &str = "bundled/svg/info.svg";
 pub const HEXAGON_ALERT_SVG_PATH: &str = "bundled/svg/alert-hexagon.svg";
@@ -69,16 +69,22 @@ const PANEL_HORIZONTAL_PADDING: f32 = 6.;
 const EDITOR_MARGIN: f32 = 16.;
 const LOGO_SIZE: f32 = 20.;
 
-
-const ZERO_STATE_HELP_TEXT: &str = "Shift + ctrl + space a block or text selection to ask Zap AI.";
-const SCRIPT_ZERO_STATE_PROMPT: &str = "Write a script to connect to an AWS EC2 instance.";
-const GIT_ZERO_STATE_PROMPT: &str = "How do I undo the most recent commits in git?";
-const FILES_ZERO_STATE_PROMPT: &str = "How do I find all files containing specific text?";
+static ZERO_STATE_HELP_TEXT: LazyLock<&'static str> =
+    LazyLock::new(|| crate::t_static!("ai-assistant-zero-state-help"));
+static SCRIPT_ZERO_STATE_PROMPT: LazyLock<&'static str> =
+    LazyLock::new(|| crate::t_static!("ai-assistant-prompt-script"));
+static GIT_ZERO_STATE_PROMPT: LazyLock<&'static str> =
+    LazyLock::new(|| crate::t_static!("ai-assistant-prompt-git"));
+static FILES_ZERO_STATE_PROMPT: LazyLock<&'static str> =
+    LazyLock::new(|| crate::t_static!("ai-assistant-prompt-files"));
 
 // The placeholder texts are prepended with a space to give them cushion from the cursor.
-const INIT_PLACEHOLDER_TEXT: &str = " Ask a question...";
-const FOLLOWUP_PLACEHOLDER_TEXT: &str = " Type a response or click one above...";
-const RESTART_BUTTON_TEXT: &str = "Restart";
+static INIT_PLACEHOLDER_TEXT: LazyLock<&'static str> =
+    LazyLock::new(|| crate::t_static!("ai-assistant-placeholder-init"));
+static FOLLOWUP_PLACEHOLDER_TEXT: LazyLock<&'static str> =
+    LazyLock::new(|| crate::t_static!("ai-assistant-placeholder-followup"));
+static RESTART_BUTTON_TEXT: LazyLock<&'static str> =
+    LazyLock::new(|| crate::t_static!("ai-assistant-restart"));
 
 const ASK_AI_BLOCK_INPUT_LIMIT: usize = 100;
 
@@ -194,7 +200,7 @@ impl AIAssistantPanelView {
             })
         };
         editor.update(ctx, |editor, ctx| {
-            editor.set_placeholder_text(INIT_PLACEHOLDER_TEXT, ctx)
+            editor.set_placeholder_text(*INIT_PLACEHOLDER_TEXT, ctx)
         });
         ctx.subscribe_to_view(&editor, |me, _, event, ctx| {
             me.handle_editor_event(event, ctx);
@@ -227,7 +233,7 @@ impl AIAssistantPanelView {
         {
             Some(handle) => handle,
             None => {
-                log::error!("Couldn't retrieve warp ai resizable state handle.");
+                report_error!("Couldn't retrieve warp ai resizable state handle.");
                 resizable_state_handle(DEFAULT_WARP_AI_WIDTH)
             }
         };
@@ -259,7 +265,7 @@ impl AIAssistantPanelView {
             .as_ref(ctx)
             .session(window_id)
             .as_ref()
-            .map(WarpAiExecutionContext::new);
+            .map(execution_context_for_session);
         self.requests_model.update(ctx, |requests, _| {
             requests.update_ai_execution_context(ai_execution_context);
         });
@@ -452,10 +458,9 @@ impl AIAssistantPanelView {
                     .input_suggestions_view
                     .as_ref(ctx)
                     .get_selected_item_text()
+                    && selected_text == self.editor.as_ref(ctx).buffer_text(ctx)
                 {
-                    if selected_text == self.editor.as_ref(ctx).buffer_text(ctx) {
-                        return;
-                    }
+                    return;
                 }
                 self.input_suggestions_mode = InputSuggestionsMode::Closed;
             }
@@ -560,7 +565,7 @@ impl AIAssistantPanelView {
             RequestsEvent::RequestFinished { .. } => {
                 self.editor.update(ctx, |editor, ctx| {
                     editor.clear_buffer_and_reset_undo_stack(ctx);
-                    editor.set_placeholder_text(FOLLOWUP_PLACEHOLDER_TEXT, ctx);
+                    editor.set_placeholder_text(*FOLLOWUP_PLACEHOLDER_TEXT, ctx);
                 });
                 self.transcript_view.update(ctx, |transcript_view, ctx| {
                     transcript_view.scroll_to_bottom_of_transcript(ctx);
@@ -628,7 +633,7 @@ impl AIAssistantPanelView {
         }
 
         self.editor.update(ctx, |editor, ctx| {
-            editor.set_placeholder_text(INIT_PLACEHOLDER_TEXT, ctx);
+            editor.set_placeholder_text(*INIT_PLACEHOLDER_TEXT, ctx);
         });
 
         self.requests_model.update(ctx, |requests_model, ctx| {
@@ -651,14 +656,14 @@ impl AIAssistantPanelView {
         let time_now = Local::now();
 
         result.push_str(&format!(
-            "## Zap AI Transcript ({})\n\n",
+            "## ZapNG AI Transcript ({})\n\n",
             time_now.format("%x %l:%M %p")
         ));
 
         for part in transcript {
             result.push_str(&format!("Prompt: {}\n\n", part.raw_user_prompt().trim()));
             result.push_str(&format!(
-                "Zap AI: {}\n\n",
+                "ZapNG AI: {}\n\n",
                 part.raw_assistant_answer().trim()
             ));
         }
@@ -748,7 +753,7 @@ impl AIAssistantPanelView {
             Container::new(
                 icon_button(
                     appearance,
-                    crate::ui_components::icons::Icon::X,
+                    warp_core::ui::icons::Icon::X,
                     false,
                     self.mouse_state_handles.close_panel_state.clone(),
                 )
@@ -768,7 +773,7 @@ impl AIAssistantPanelView {
         let ui_builder = appearance.ui_builder().clone();
         icon_button(
             appearance,
-            crate::ui_components::icons::Icon::Copy,
+            warp_core::ui::icons::Icon::Copy,
             false,
             self.mouse_state_handles.copy_transcript_button.clone(),
         )
@@ -820,7 +825,7 @@ impl AIAssistantPanelView {
                 Some(hover_style),
                 Some(hover_style),
             )
-            .with_text_label(RESTART_BUTTON_TEXT.to_owned())
+            .with_text_label((*RESTART_BUTTON_TEXT).to_string())
             .build()
             .on_click(move |ctx, _, _| ctx.dispatch_typed_action(AIAssistantAction::ResetContext))
             .with_cursor(Cursor::PointingHand)
@@ -836,7 +841,7 @@ impl AIAssistantPanelView {
             .with_children([
                 Container::new(
                     Text::new_inline(
-                        "Character limit exceeded.",
+                        crate::t!("ai-assistant-character-limit-exceeded"),
                         appearance.ui_font_family(),
                         appearance.ui_font_body_large(),
                     )
@@ -887,7 +892,7 @@ impl AIAssistantPanelView {
         let theme = appearance.theme();
 
         // TODO: fill should be Copy. it's cheap (a few ColorU's at most).
-        let sub_text_color = blended_colors::text_sub(theme, theme.surface_2());
+        let sub_text_color = internal_colors::text_sub(theme, theme.surface_2());
         let thick_overlay_color = theme.surface_3();
 
         let mut column = Flex::column()
@@ -900,7 +905,7 @@ impl AIAssistantPanelView {
             )
             .with_child(
                 Container::new(
-                    Text::new_inline(ASK_AI_ASSISTANT_TEXT, appearance.ui_font_family(), 14.)
+                    Text::new_inline(ask_ai_assistant_text(), appearance.ui_font_family(), 14.)
                         .with_color(sub_text_color)
                         .finish(),
                 )
@@ -915,7 +920,7 @@ impl AIAssistantPanelView {
                     self.mouse_state_handles.git_zero_state_prompt.clone(),
                     Some(300.),
                     None,
-                    GIT_ZERO_STATE_PROMPT,
+                    *GIT_ZERO_STATE_PROMPT,
                 ))
                 .with_margin_top(20.)
                 .with_margin_bottom(10.)
@@ -925,7 +930,7 @@ impl AIAssistantPanelView {
                     self.mouse_state_handles.files_zero_state_prompt.clone(),
                     Some(300.),
                     None,
-                    FILES_ZERO_STATE_PROMPT,
+                    *FILES_ZERO_STATE_PROMPT,
                 ))
                 .with_margin_bottom(10.)
                 .finish(),
@@ -934,7 +939,7 @@ impl AIAssistantPanelView {
                     self.mouse_state_handles.script_zero_state_prompt.clone(),
                     Some(300.),
                     None,
-                    SCRIPT_ZERO_STATE_PROMPT,
+                    *SCRIPT_ZERO_STATE_PROMPT,
                 ))
                 .finish(),
             ]);
@@ -963,7 +968,7 @@ impl AIAssistantPanelView {
                             1.,
                             appearance
                                 .ui_builder()
-                                .wrappable_text(ZERO_STATE_HELP_TEXT.to_string(), true)
+                                .wrappable_text((*ZERO_STATE_HELP_TEXT).to_string(), true)
                                 .with_style(UiComponentStyles {
                                     font_family_id: Some(appearance.ui_font_family()),
                                     font_size: Some(appearance.ui_font_body()),

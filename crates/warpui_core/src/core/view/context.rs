@@ -1,35 +1,55 @@
-use std::{any::Any, marker::PhantomData, rc::Rc, sync::Arc};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: made a spawned future never resolve its callback after it was aborted, even if it had already finished; renamed the Warp and Zap names to ZapNG.
 
-use futures::future::{AbortHandle, Abortable};
+#[cfg(feature = "tui")]
+mod tui;
+
+use std::any::Any;
+use std::marker::PhantomData;
+use std::rc::Rc;
+use std::sync::Arc;
+
 use futures::{Future, FutureExt};
-use pathfinder_geometry::rect::RectF;
 use thiserror::Error;
+use warp_errors::report_error;
 
+use super::handle::{AnyViewHandle, ReadView, UpdateView, ViewAsRef, ViewHandle, WeakViewHandle};
+use super::{TypedActionView, View};
+use crate::accessibility::AccessibilityContent;
+use crate::r#async::executor::{Background, Foreground};
+use crate::r#async::{SpawnableOutput, SpawnedFutureHandle, SpawnedLocalStream};
+use crate::core::spawn::{SpawnCallbacks, downcast_entity, downcast_output, erase_output};
+use crate::core::{Observation, Subscription, SubscriptionKey, TaskCallback};
+use crate::fonts::Cache as FontCache;
 use crate::modals::{AlertDialogWithCallbacks, ModalButton, ViewModalCallback};
-use crate::platform::{
-    file_picker::{FilePickerConfiguration, FilePickerError},
-    Cursor, SaveFilePickerConfiguration, TerminationMode,
-};
-use crate::r#async::SpawnableOutput;
+use crate::notification::{NotificationSendError, RequestPermissionsOutcome, UserNotification};
+use crate::platform::file_picker::{FilePickerConfiguration, FilePickerError};
+use crate::platform::{Cursor, SaveFilePickerConfiguration, TerminationMode};
 use crate::windowing::WindowManager;
 use crate::{
-    accessibility::AccessibilityContent,
-    core::{Observation, Subscription, SubscriptionKey, TaskCallback},
-    fonts::Cache as FontCache,
-    notification::{NotificationSendError, RequestPermissionsOutcome, UserNotification},
-    r#async::{
-        executor::{Background, Foreground},
-        SpawnedFutureHandle, SpawnedLocalStream,
-    },
-    Action, AppContext, Effect, Entity, EntityId, ModelAsRef, ModelContext, ModelHandle,
-    UpdateModel, WindowId,
+    Action, AppContext, Effect, Entity, EntityId, GetSingletonModelHandle, ModelAsRef,
+    ModelContext, ModelHandle, ReadModel, UpdateModel, WindowId,
 };
-use crate::{GetSingletonModelHandle, ReadModel};
 
-use super::{
-    handle::{AnyViewHandle, ReadView, UpdateView, ViewAsRef, ViewHandle, WeakViewHandle},
-    TypedActionView, View,
-};
+impl<'a, T: View> ViewContext<'a, T> {
+    /// The layout-position cache is only populated by the GUI presenter; in
+    /// TUI mode this method returns `None` because there is no presenter.
+    pub fn element_position_by_id<S>(&self, id: S) -> Option<pathfinder_geometry::rect::RectF>
+    where
+        S: AsRef<str>,
+    {
+        let presenter = self.app.presenter(self.window_id);
+
+        if let Some(presenter) = presenter {
+            let borrowed_presenter = presenter.borrow();
+            borrowed_presenter.position_cache().get_position(id)
+        } else {
+            None
+        }
+    }
+}
 
 /// Structure that combines view identifiers and a handle to the application
 /// context/application state.
@@ -40,7 +60,7 @@ pub struct ViewContext<'a, T: ?Sized> {
     view_type: PhantomData<T>,
 }
 
-impl<'a, T: View> ViewContext<'a, T> {
+impl<'a, T: Entity> ViewContext<'a, T> {
     pub(in crate::core) fn new(
         app: &'a mut AppContext,
         window_id: WindowId,
@@ -102,21 +122,7 @@ impl<'a, T: View> ViewContext<'a, T> {
             .check_view_or_child_focused(self.window_id, &self.view_id)
     }
 
-    pub fn element_position_by_id<S>(&self, id: S) -> Option<RectF>
-    where
-        S: AsRef<str>,
-    {
-        let presenter = self.app.presenter(self.window_id);
-
-        if let Some(presenter) = presenter {
-            let borrowed_presenter = presenter.borrow();
-            borrowed_presenter.position_cache().get_position(id)
-        } else {
-            None
-        }
-    }
-
-    pub fn focus<S: View>(&mut self, handle: &ViewHandle<S>) {
+    pub fn focus<S: Entity>(&mut self, handle: &ViewHandle<S>) {
         let handle: AnyViewHandle = handle.into();
         self.app.pending_effects.push_back(Effect::Focus {
             window_id: handle.window_id(self.app),
@@ -192,7 +198,7 @@ impl<'a, T: View> ViewContext<'a, T> {
 
     pub fn subscribe_to_view<V, F>(&mut self, handle: &ViewHandle<V>, mut callback: F)
     where
-        V: View,
+        V: Entity,
         V::Event: 'static,
         F: 'static + FnMut(&mut T, ViewHandle<V>, &V::Event, &mut ViewContext<T>),
     {
@@ -224,30 +230,30 @@ impl<'a, T: View> ViewContext<'a, T> {
         let target_entity = handle.id();
 
         // If we're currently emitting events for this entity, defer the unsubscribe.
-        if let Some(ref mut pending) = self.app.pending_unsubscribes {
-            if pending.entity_id == target_entity {
-                pending
-                    .keys
-                    .insert(SubscriptionKey::View(self.window_id, self.view_id));
+        if let Some(ref mut pending) = self.app.pending_unsubscribes
+            && pending.entity_id == target_entity
+        {
+            pending
+                .keys
+                .insert(SubscriptionKey::View(self.window_id, self.view_id));
 
-                // Remove subscriptions created earlier in this emission so subscribe-then-unsubscribe ordering is preserved.
-                if let std::collections::hash_map::Entry::Occupied(mut entry) =
-                    self.app.subscriptions.entry(target_entity)
-                {
-                    entry.get_mut().retain(|subscription| match subscription {
-                        Subscription::FromModel { .. } | Subscription::FromApp { .. } => true,
-                        Subscription::FromView {
-                            window_id, view_id, ..
-                        } => *window_id != self.window_id || *view_id != self.view_id,
-                    });
+            // Remove subscriptions created earlier in this emission so subscribe-then-unsubscribe ordering is preserved.
+            if let std::collections::hash_map::Entry::Occupied(mut entry) =
+                self.app.subscriptions.entry(target_entity)
+            {
+                entry.get_mut().retain(|subscription| match subscription {
+                    Subscription::FromModel { .. } | Subscription::FromApp { .. } => true,
+                    Subscription::FromView {
+                        window_id, view_id, ..
+                    } => *window_id != self.window_id || *view_id != self.view_id,
+                });
 
-                    if entry.get().is_empty() {
-                        entry.remove();
-                    }
+                if entry.get().is_empty() {
+                    entry.remove();
                 }
-
-                return;
             }
+
+            return;
         }
 
         // Otherwise process immediately.
@@ -271,30 +277,30 @@ impl<'a, T: View> ViewContext<'a, T> {
         let target_entity = handle.id();
 
         // If we're currently emitting events for this entity, defer the unsubscribe.
-        if let Some(ref mut pending) = self.app.pending_unsubscribes {
-            if pending.entity_id == target_entity {
-                pending
-                    .keys
-                    .insert(SubscriptionKey::View(self.window_id, self.view_id));
+        if let Some(ref mut pending) = self.app.pending_unsubscribes
+            && pending.entity_id == target_entity
+        {
+            pending
+                .keys
+                .insert(SubscriptionKey::View(self.window_id, self.view_id));
 
-                // Remove subscriptions created earlier in this emission so subscribe-then-unsubscribe ordering is preserved.
-                if let std::collections::hash_map::Entry::Occupied(mut entry) =
-                    self.app.subscriptions.entry(target_entity)
-                {
-                    entry.get_mut().retain(|subscription| match subscription {
-                        Subscription::FromModel { .. } | Subscription::FromApp { .. } => true,
-                        Subscription::FromView {
-                            window_id, view_id, ..
-                        } => *window_id != self.window_id || *view_id != self.view_id,
-                    });
+            // Remove subscriptions created earlier in this emission so subscribe-then-unsubscribe ordering is preserved.
+            if let std::collections::hash_map::Entry::Occupied(mut entry) =
+                self.app.subscriptions.entry(target_entity)
+            {
+                entry.get_mut().retain(|subscription| match subscription {
+                    Subscription::FromModel { .. } | Subscription::FromApp { .. } => true,
+                    Subscription::FromView {
+                        window_id, view_id, ..
+                    } => *window_id != self.window_id || *view_id != self.view_id,
+                });
 
-                    if entry.get().is_empty() {
-                        entry.remove();
-                    }
+                if entry.get().is_empty() {
+                    entry.remove();
                 }
-
-                return;
             }
+
+            return;
         }
 
         // Otherwise process immediately.
@@ -314,9 +320,9 @@ impl<'a, T: View> ViewContext<'a, T> {
     pub fn open_file_picker(
         &mut self,
         callback: impl FnOnce(Result<Vec<String>, FilePickerError>, &mut ViewContext<T>)
-            + Send
-            + Sync
-            + 'static,
+        + Send
+        + Sync
+        + 'static,
         config: FilePickerConfiguration,
     ) {
         let window_id = self.window_id;
@@ -414,10 +420,18 @@ impl<'a, T: View> ViewContext<'a, T> {
     /// This is useful to avoid re-entrant view updates (e.g. triggering UI updates
     /// while a view in the responder chain is still mid-update).
     pub fn dispatch_typed_action_deferred<A: Action + 'static>(&mut self, action: A) {
+        self.dispatch_action_deferred(Box::new(action));
+    }
+
+    /// Defers dispatching an already-erased typed action until effects are flushed.
+    ///
+    /// Use this when the action's concrete type is not known at the call site, as with
+    /// `DropdownItemAction` values. The box must hold the concrete action, not another box.
+    pub fn dispatch_action_deferred(&mut self, action: Box<dyn Action>) {
         self.app.pending_effects.push_back(Effect::TypedAction {
             window_id: self.window_id,
             view_id: self.view_id,
-            action: Box::new(action),
+            action,
         });
     }
 
@@ -488,52 +502,6 @@ impl<'a, T: View> ViewContext<'a, T> {
             .send_desktop_notification(content, view_id, window_id, on_error_callback);
     }
 
-    /// Schedules a future to run on the main thread, invoking a callback on the
-    /// main thread upon completion.
-    ///
-    /// The callback receives the output of the future, if any, in addition to
-    /// mutable references to the spawning view and its context, allowing for
-    /// dirtying of the view (via [`Self::notify()`]) if appropriate.
-    ///
-    /// This is private to [`ViewContext`] because we shouldn't ever need to
-    /// poll a future on the main thread.  Currently, the only use is by
-    /// [`Self::spawn()`] in order to pass the results of the background task to
-    /// a callback executed on the main thread.
-    ///
-    /// TODO(vorporeal): Determine how best to eliminate this function and move
-    ///     the relevant logic into `spawn()`.
-    fn spawn_local<S, F, U>(&mut self, future: S, callback: F) -> impl Future<Output = ()>
-    where
-        S: 'static + Future,
-        F: 'static + FnOnce(&mut T, S::Output, &mut ViewContext<T>) -> U,
-        U: 'static,
-    {
-        let (tx, rx) = futures::channel::oneshot::channel();
-
-        let task_id = self.app.spawn_local(future);
-
-        self.app.task_callbacks.insert(
-            task_id,
-            TaskCallback::ViewFromFuture {
-                window_id: self.window_id,
-                view_id: self.view_id,
-                callback: Box::new(move |view, output, app, window_id, view_id| {
-                    let view = view.as_any_mut().downcast_mut().expect("this downcast should never fail, as correct typing is statically enforced via the generic parameters on spawn_local");
-                    let output = *output.downcast().expect("this downcast should never fail, as correct typing is statically enforced via the generic parameters on spawn_local");
-                    let result =
-                        callback(view, output, &mut ViewContext::new(app, window_id, view_id));
-                    let _ = tx.send(result);
-                }),
-            },
-        );
-
-        async move {
-            if rx.await.is_err() {
-                log::error!("sender unexpectedly dropped before receiver");
-            }
-        }
-    }
-
     /// Schedules a future to run on a background thread, invoking a callback on
     /// the _main_ thread upon completion.
     ///
@@ -557,12 +525,20 @@ impl<'a, T: View> ViewContext<'a, T> {
         F: 'static + FnOnce(&mut T, <S as Future>::Output, &mut ViewContext<T>) -> U,
         U: 'static,
     {
-        self.spawn_abortable::<S, _, _>(
-            future,
-            |view, output, ctx| {
-                callback(view, output, ctx);
+        self.app.spawn_abortable_erased(
+            erase_output::<S::Output>(Box::pin(future)),
+            SpawnCallbacks::View {
+                window_id: self.window_id,
+                view_id: self.view_id,
+                on_resolve: Box::new(move |view, output, app, window_id, view_id| {
+                    callback(
+                        downcast_entity(view),
+                        downcast_output(output),
+                        &mut ViewContext::new(app, window_id, view_id),
+                    );
+                }),
+                on_abort: Box::new(|_, _, _, _| {}),
             },
-            |_, _| {},
         )
     }
 
@@ -596,40 +572,26 @@ impl<'a, T: View> ViewContext<'a, T> {
         F: 'static + FnOnce(&mut T, <S as Future>::Output, &mut ViewContext<T>),
         A: 'static + FnOnce(&mut T, &mut ViewContext<T>),
     {
-        let (tx, rx) = futures::channel::oneshot::channel();
-
-        let (abort_handle, abort_registration) = AbortHandle::new_pair();
-        self.app
-            .background_executor()
-            .spawn_boxed(Box::pin(async move {
-                let abortable = Abortable::new(future, abort_registration);
-                if tx.send(abortable.await).is_err() {
-                    log::error!("Error sending background task result to main thread",);
-                }
-            }))
-            .detach();
-
-        let future = self.spawn_local(rx, |view, rx_result, ctx| {
-            let output = match rx_result {
-                Ok(output) => output,
-                Err(_) => {
-                    log::error!("sender unexpectedly dropped before receiver");
-                    on_abort(view, ctx);
-                    return;
-                }
-            };
-
-            // Call the appropriate callback based on the output of resolving the future. If the
-            // future returned `Ok`, the future was not aborted so we can call `on_resolve`. If
-            // the future returned `Err`--the future was aborted.
-            match output {
-                Ok(output) => on_resolve(view, output, ctx),
-                Err(_) => on_abort(view, ctx),
-            }
-        });
-
-        let future_id = self.app.register_spawned_future(future.boxed());
-        SpawnedFutureHandle::new(abort_handle, future_id)
+        self.app.spawn_abortable_erased(
+            erase_output::<S::Output>(Box::pin(future)),
+            SpawnCallbacks::View {
+                window_id: self.window_id,
+                view_id: self.view_id,
+                on_resolve: Box::new(move |view, output, app, window_id, view_id| {
+                    on_resolve(
+                        downcast_entity(view),
+                        downcast_output(output),
+                        &mut ViewContext::new(app, window_id, view_id),
+                    );
+                }),
+                on_abort: Box::new(move |view, app, window_id, view_id| {
+                    on_abort(
+                        downcast_entity(view),
+                        &mut ViewContext::new(app, window_id, view_id),
+                    );
+                }),
+            },
+        )
     }
 
     /// Schedules a stream to be polled on the main thread, invoking callbacks
@@ -662,13 +624,13 @@ impl<'a, T: View> ViewContext<'a, T> {
             TaskCallback::ViewFromStream {
                 view_id: self.view_id,
                 on_item: Box::new(move |view, output, app, window_id, view_id| {
-                    let view = view.as_any_mut().downcast_mut().expect("this downcast should never fail, as correct typing is statically enforced via the generic parameters on spawn_local");
+                    let view = view.downcast_mut().expect("this downcast should never fail, as correct typing is statically enforced via the generic parameters on spawn_local");
                     let output = *output.downcast().expect("this downcast should never fail, as correct typing is statically enforced via the generic parameters on spawn_local");
                     let mut ctx = ViewContext::new(app, window_id, view_id);
                     on_item(view, output, &mut ctx);
                 }),
                 on_done: Box::new(move |view, app, window_id, view_id| {
-                    let view = view.as_any_mut().downcast_mut().expect("this downcast should never fail, as correct typing is statically enforced via the generic parameters on spawn_local");
+                    let view = view.downcast_mut().expect("this downcast should never fail, as correct typing is statically enforced via the generic parameters on spawn_local");
                     let mut ctx = ViewContext::new(app, window_id, view_id);
                     on_done(view, &mut ctx);
                 }),
@@ -678,7 +640,7 @@ impl<'a, T: View> ViewContext<'a, T> {
         SpawnedLocalStream::new(
             async move {
                 if rx.await.is_err() {
-                    log::error!("sender unexpectedly dropped before receiver");
+                    report_error!("sender unexpectedly dropped before receiver");
                 }
             }
             .boxed_local(),
@@ -781,10 +743,7 @@ impl<'a, T: View> ViewContext<'a, T> {
             TaskCallback::ViewFromStream {
                 view_id: self.view_id,
                 on_item: Box::new(move |view, task, app, window_id, view_id| {
-                    let view = view
-                        .as_any_mut()
-                        .downcast_mut()
-                        .expect("unexpected view type");
+                    let view = view.downcast_mut().expect("unexpected view type");
                     let task: ViewTask<T> = *task
                         .downcast()
                         .expect("task from spawner should be ViewTask<T>");
@@ -866,7 +825,7 @@ impl<V> ReadModel for ViewContext<'_, V> {
     }
 }
 
-impl<V: View> UpdateModel for ViewContext<'_, V> {
+impl<V: Entity> UpdateModel for ViewContext<'_, V> {
     fn update_model<T, F, S>(&mut self, handle: &ModelHandle<T>, update: F) -> S
     where
         T: Entity,
@@ -876,42 +835,42 @@ impl<V: View> UpdateModel for ViewContext<'_, V> {
     }
 }
 
-impl<V: View> ViewAsRef for ViewContext<'_, V> {
-    fn view<T: View>(&self, handle: &ViewHandle<T>) -> &T {
+impl<V: Entity> ViewAsRef for ViewContext<'_, V> {
+    fn view<T: 'static>(&self, handle: &ViewHandle<T>) -> &T {
         self.app.view(handle)
     }
 
-    fn try_view<T: View>(&self, handle: &ViewHandle<T>) -> Option<&T> {
+    fn try_view<T: 'static>(&self, handle: &ViewHandle<T>) -> Option<&T> {
         self.app.try_view(handle)
     }
 }
 
-impl<V: View> UpdateView for ViewContext<'_, V> {
+impl<V: Entity> UpdateView for ViewContext<'_, V> {
     fn update_view<T, F, S>(&mut self, handle: &ViewHandle<T>, update: F) -> S
     where
-        T: View,
+        T: Entity,
         F: FnOnce(&mut T, &mut ViewContext<T>) -> S,
     {
         self.app.update_view(handle, update)
     }
 }
 
-impl<V: View> ReadView for ViewContext<'_, V> {
+impl<V: Entity> ReadView for ViewContext<'_, V> {
     fn read_view<T, F, S>(&self, handle: &ViewHandle<T>, read: F) -> S
     where
-        T: View,
+        T: 'static,
         F: FnOnce(&T, &AppContext) -> S,
     {
         self.app.read_view(handle, read)
     }
 }
 
-impl<V: View> GetSingletonModelHandle for ViewContext<'_, V> {
+impl<V: Entity> GetSingletonModelHandle for ViewContext<'_, V> {
     fn get_singleton_model_handle<T: crate::SingletonEntity>(&self) -> ModelHandle<T> {
         self.app.get_singleton_model_handle()
     }
 }
 
 #[cfg(test)]
-#[path = "context_test.rs"]
+#[path = "context_tests.rs"]
 mod tests;

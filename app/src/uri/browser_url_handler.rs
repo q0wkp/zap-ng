@@ -1,6 +1,14 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use url::Url;
 
-const DEFAULT_TITLE: &str = "Zap";
+use crate::report_error;
+
+const DEFAULT_TITLE: &str = "ZapNG";
 const BASE_APP_PATH: &str = "/app";
 
 pub fn update_browser_url(url: Option<Url>, force_redirect: bool) {
@@ -9,7 +17,7 @@ pub fn update_browser_url(url: Option<Url>, force_redirect: bool) {
         new_url = get_base_app_url()
     }
 
-    if let Some(unwrapped_url) = new_url {
+    if let Some(unwrapped_url) = new_url.and_then(safe_browser_navigation_url) {
         let window = gloo::utils::window();
         if force_redirect {
             let _ = window.location().set_href(unwrapped_url.as_str());
@@ -21,18 +29,26 @@ pub fn update_browser_url(url: Option<Url>, force_redirect: bool) {
                     Some(unwrapped_url.as_str()),
                 )
                 .unwrap_or_else(|_| {
-                    log::error!("Failed to replace browser state");
-                    crate::platform::wasm::emit_event(
-                        crate::platform::wasm::WarpEvent::ErrorLogged {
-                            error: String::from("Failed to replace browser state"),
-                        },
-                    );
+                    report_error!("Failed to replace browser state");
+                    crate::platform::wasm::emit_event(WarpEvent::ErrorLogged {
+                        error: String::from("Failed to replace browser state"),
+                    });
                 });
         } else {
-            log::error!("Failed to get gloo history while trying to update browser url");
+            report_error!("Failed to get gloo history while trying to update browser url");
         }
     } else {
-        log::error!("Failed to get new url to update browser with");
+        report_error!("Failed to get new url to update browser with");
+    }
+}
+
+fn safe_browser_navigation_url(url: Url) -> Option<Url> {
+    match url.scheme() {
+        "http" | "https" => Some(url),
+        _ => {
+            log::warn!("Skipping browser URL update for invalid or unsafe URL");
+            None
+        }
     }
 }
 
@@ -59,6 +75,6 @@ fn get_base_app_url() -> Option<Url> {
         new_url.set_query(None);
         return Some(new_url);
     }
-    log::error!("Failed to get the base url");
+    report_error!("Failed to get the base url");
     None
 }

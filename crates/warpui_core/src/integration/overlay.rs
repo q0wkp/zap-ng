@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use instant::Instant;
 
 pub const OVERLAY_LOG_KEY: &str = "overlay_log";
@@ -223,11 +228,11 @@ impl OverlayState {
         self.recent_keys
             .retain(|&(_, t)| timestamp.duration_since(t) < KEY_DISPLAY_DURATION);
 
-        if let Some(end_t) = self.drag_ended_at {
-            if timestamp.duration_since(end_t) >= DRAG_TRAIL_FADE_DURATION {
-                self.drag_trail.clear();
-                self.drag_ended_at = None;
-            }
+        if let Some(end_t) = self.drag_ended_at
+            && timestamp.duration_since(end_t) >= DRAG_TRAIL_FADE_DURATION
+        {
+            self.drag_trail.clear();
+            self.drag_ended_at = None;
         }
     }
 

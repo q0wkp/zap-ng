@@ -1,12 +1,19 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: dropped Windows from a platform attribute; renamed the Warp and Zap names to ZapNG.
+
 // Neither macOS nor wasm make use of the "load font from path" functionality,
 // and so there's a lot of unused code in here.  Instead of marking each of the
 // relevant functions with allow(dead_code), we'll do it at the module level
 // instead for simplicity.
 #![cfg_attr(any(target_os = "macos", target_family = "wasm"), allow(dead_code))]
 
-use owned_ttf_parser::{AsFaceRef, Face, FaceParsingError, OwnedFace};
 use std::fs::File;
 use std::path::PathBuf;
+
+use owned_ttf_parser::{AsFaceRef, Face, FaceParsingError, OwnedFace};
 
 /// A handle that wraps around a font face.
 pub struct FontHandle {
@@ -123,7 +130,7 @@ pub enum Error {
     },
 
     /// A font was properly loaded, but did not have a codepoint
-    /// for the letter m, indicating it would not work within Zap.
+    /// for the letter m, indicating it would not work within Warp.
     #[error("Font {path} does not have a valid codepoint for the letter m")]
     Validate { path: PathBuf },
 }

@@ -1,32 +1,36 @@
-use crate::{
-    ai::agent::SuggestedAgentModeWorkflow,
-    modal::{Modal, ModalEvent},
-    pane_group::PaneEvent,
-    server::ids::SyncId,
-    ui_components::blended_colors,
-    workflows::{
-        workflow_view::{WorkflowView, WorkflowViewEvent},
-        WorkflowSelectionSource, WorkflowSource, WorkflowType,
-    },
-    workspaces::user_workspaces::UserWorkspaces,
-    TelemetryEvent,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::collections::HashMap;
+use std::default::Default;
+use std::sync::Arc;
+
+use cloud_objects::ids::SyncId;
 use pathfinder_geometry::vector::vec2f;
-use std::{collections::HashMap, default::Default, sync::Arc};
-use warp_core::{send_telemetry_from_ctx, ui::appearance::Appearance};
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
+use warpui::elements::{
+    ChildAnchor, Empty, OffsetPositioning, PositionedElementAnchor, PositionedElementOffsetBounds,
+};
+use warpui::fonts::Weight;
+use warpui::keymap::FixedBinding;
+use warpui::presenter::ChildView;
+use warpui::ui_components::components::{Coords, UiComponentStyles};
 use warpui::{
-    elements::{
-        ChildAnchor, Empty, OffsetPositioning, PositionedElementAnchor,
-        PositionedElementOffsetBounds,
-    },
-    fonts::Weight,
-    keymap::FixedBinding,
-    presenter::ChildView,
-    ui_components::components::{Coords, UiComponentStyles},
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
 
-const SUGGESTED_PROMPT_MODAL_HEADER: &str = "Prompt";
+use crate::TelemetryEvent;
+use crate::ai::agent::SuggestedAgentModeWorkflow;
+use crate::modal::{Modal, ModalEvent};
+use crate::pane_group::PaneEvent;
+use crate::workflows::workflow_view::{WorkflowView, WorkflowViewEvent};
+use crate::workflows::{WorkflowSelectionSource, WorkflowSource, WorkflowType};
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 /// A modal component for displaying and managing suggested agent mode workflows.
 /// This component wraps a WorkflowView in a modal dialog with proper styling and
@@ -109,41 +113,37 @@ impl SuggestedAgentModeWorkflowModal {
         });
 
         let appearance = Appearance::as_ref(ctx);
-        let background = blended_colors::neutral_2(appearance.theme());
+        let background = internal_colors::neutral_2(appearance.theme());
 
         let modal = ctx.add_typed_action_view(|ctx| {
-            let mut modal = Modal::new(
-                Some(SUGGESTED_PROMPT_MODAL_HEADER.to_string()),
-                workflow_view_handle,
-                ctx,
-            )
-            .with_modal_style(UiComponentStyles {
-                width: Some(810.),
-                background: Some(background.into()),
-                ..Default::default()
-            })
-            .with_header_style(UiComponentStyles {
-                padding: Some(Coords {
-                    top: 8.,
-                    bottom: 0.,
-                    left: 24.,
-                    right: 24.,
-                }),
-                font_size: Some(16.),
-                font_weight: Some(Weight::Bold),
-                ..Default::default()
-            })
-            .with_body_style(UiComponentStyles {
-                padding: Some(Coords {
-                    top: 0.,
-                    bottom: 24.,
-                    left: 24.,
-                    right: 24.,
-                }),
-                ..Default::default()
-            })
-            .with_background_opacity(100)
-            .with_dismiss_on_click();
+            let mut modal = Modal::new(Some(crate::t!("drive-prompt")), workflow_view_handle, ctx)
+                .with_modal_style(UiComponentStyles {
+                    width: Some(810.),
+                    background: Some(background.into()),
+                    ..Default::default()
+                })
+                .with_header_style(UiComponentStyles {
+                    padding: Some(Coords {
+                        top: 8.,
+                        bottom: 0.,
+                        left: 24.,
+                        right: 24.,
+                    }),
+                    font_size: Some(16.),
+                    font_weight: Some(Weight::Bold),
+                    ..Default::default()
+                })
+                .with_body_style(UiComponentStyles {
+                    padding: Some(Coords {
+                        top: 0.,
+                        bottom: 24.,
+                        left: 24.,
+                        right: 24.,
+                    }),
+                    ..Default::default()
+                })
+                .with_background_opacity(100)
+                .with_dismiss_on_click();
             modal.set_offset_positioning(OffsetPositioning::offset_from_save_position_element(
                 format!(
                     "agent_mode_workflow_position_{}",
@@ -181,16 +181,15 @@ impl SuggestedAgentModeWorkflowModal {
             WorkflowViewEvent::CreatedWorkflow(created_workflow_id) => {
                 if let Some(SuggestedAgentModeWorkflowAndId { sync_id, workflow }) =
                     &self.workflow_and_id
+                    && sync_id == created_workflow_id
                 {
-                    if sync_id == created_workflow_id {
-                        ctx.emit(SuggestedAgentModeWorkflowModalEvent::WorkflowCreated);
-                        send_telemetry_from_ctx!(
-                            TelemetryEvent::AISuggestedAgentModeWorkflowAdded {
-                                logging_id: workflow.logging_id.clone(),
-                            },
-                            ctx
-                        );
-                    }
+                    ctx.emit(SuggestedAgentModeWorkflowModalEvent::WorkflowCreated);
+                    send_telemetry_from_ctx!(
+                        TelemetryEvent::AISuggestedAgentModeWorkflowAdded {
+                            logging_id: workflow.logging_id.clone(),
+                        },
+                        ctx
+                    );
                 }
                 self.close(ctx);
             }
@@ -233,7 +232,7 @@ impl View for SuggestedAgentModeWorkflowModal {
         if let Some(modal) = &self.modal {
             ChildView::new(modal).finish()
         } else {
-            // Zap:此 view 始终挂在 workspace 树里,默认 modal=None 是常态
+            // ZapNG:此 view 始终挂在 workspace 树里,默认 modal=None 是常态
             // (云端 ShowSuggestions 已禁用,chip 不会出现,modal 不会被填充)。
             // 不打 warn,避免每帧污染日志。
             Empty::new().finish()

@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Shared types for message bar rendering across terminal and agent views.
 pub mod attached_context;
 pub mod common;
@@ -7,10 +12,10 @@ use std::sync::Arc;
 
 use pathfinder_color::ColorU;
 use warp_core::ui::Icon;
+use warpui::EventContext;
 use warpui::assets::asset_cache::AssetSource;
 use warpui::elements::MouseStateHandle;
 use warpui::keymap::Keystroke;
-use warpui::EventContext;
 /// A trait for types that can produce a message based on some contextual arguments.
 ///
 /// The generic `Args` parameter allows each call site to define its own

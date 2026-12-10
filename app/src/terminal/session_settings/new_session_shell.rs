@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the WSL and MSYS2 shell options; renamed the Warp and Zap names to ZapNG.
+
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -42,10 +47,9 @@ impl NewSessionShell {
         if let Some(file_stem) = path
             .file_stem()
             .and_then(|s| s.to_str().map(|s| s.to_lowercase()))
+            && (file_stem.contains("powershell") || file_stem.contains("pwsh"))
         {
-            if file_stem.contains("powershell") || file_stem.contains("pwsh") {
-                return ShellFamily::PowerShell;
-            }
+            return ShellFamily::PowerShell;
         }
         ShellFamily::Posix
     }

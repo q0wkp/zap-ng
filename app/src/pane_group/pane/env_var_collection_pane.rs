@@ -1,23 +1,25 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use anyhow::Context;
+use cloud_objects::ids::SyncId;
 use warpui::{AppContext, ModelHandle, SingletonEntity, ViewContext, ViewHandle};
 
-use crate::{
-    app_state::{EnvVarCollectionPaneSnapshot, LeafContents},
-    drive::items::WarpDriveItemId,
-    env_vars::{
-        manager::{EnvVarCollectionManager, EnvVarCollectionSource},
-        view::env_var_collection::{EnvVarCollectionEvent, EnvVarCollectionView},
-        EnvVarCollectionType,
-    },
-    pane_group::focus_state::PaneFocusHandle,
-    server::ids::SyncId,
-    workspaces::user_workspaces::UserWorkspaces,
-};
-
+use super::view::PaneView;
 use super::{
-    view::PaneView, DetachType, PaneConfiguration, PaneContent, PaneGroup, PaneId, ShareableLink,
+    DetachType, PaneConfiguration, PaneContent, PaneGroup, PaneId, ShareableLink,
     ShareableLinkError,
 };
+use crate::app_state::{EnvVarCollectionPaneSnapshot, LeafContents};
+use crate::drive::items::WarpDriveItemId;
+use crate::env_vars::EnvVarCollectionType;
+use crate::env_vars::manager::{EnvVarCollectionManager, EnvVarCollectionSource};
+use crate::env_vars::view::env_var_collection::{EnvVarCollectionEvent, EnvVarCollectionView};
+use crate::pane_group::focus_state::PaneFocusHandle;
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 pub struct EnvVarCollectionPane {
     view: ViewHandle<PaneView<EnvVarCollectionView>>,
@@ -88,7 +90,7 @@ impl PaneContent for EnvVarCollectionPane {
             .env_var_collection_view(app)
             .as_ref(app)
             .env_var_collection_id(app);
-        LeafContents::EnvVarCollection(EnvVarCollectionPaneSnapshot::EnvVarCollectionObject {
+        LeafContents::EnvVarCollection(EnvVarCollectionPaneSnapshot::CloudEnvVarCollection {
             env_var_collection_id,
         })
     }

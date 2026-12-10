@@ -1,13 +1,17 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
 
-use warpui::{
-    current_render_window,
-    elements::HeadingFontSizeMultipliers,
-    fonts::{FamilyId, Weight},
-    Entity, ModelContext, SingletonEntity, WindowId,
-};
+use warpui_core::elements::HeadingFontSizeMultipliers;
+use warpui_core::fonts::{FamilyId, Weight};
+use warpui_core::{Entity, ModelContext, SingletonEntity, WindowId, current_render_window};
 
-use super::{builder::UiBuilder, theme::WarpTheme};
+use super::builder::UiBuilder;
+use super::theme::WarpTheme;
 
 /// The standard font size to use for headers (e.g.: in dialogs).
 const HEADER_FONT_SIZE: f32 = 18.;
@@ -139,9 +143,9 @@ impl Appearance {
 
     #[cfg(feature = "test-util")]
     pub fn mock() -> Self {
-        use warpui::color::ColorU;
+        use warpui_core::color::ColorU;
 
-        use crate::ui::theme::{mock_terminal_colors, Details, Fill};
+        use crate::ui::theme::{Details, Fill, mock_terminal_colors};
 
         let mock_theme = WarpTheme::new(
             Fill::Solid(ColorU::from_u32(0x000000ff)),
@@ -371,7 +375,10 @@ impl Appearance {
             return &self.ui_builder;
         }
         match current_render_window() {
-            Some(w) => self.ui_builder_overrides.get(&w).unwrap_or(&self.ui_builder),
+            Some(w) => self
+                .ui_builder_overrides
+                .get(&w)
+                .unwrap_or(&self.ui_builder),
             None => &self.ui_builder,
         }
     }

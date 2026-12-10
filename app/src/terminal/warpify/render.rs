@@ -1,10 +1,15 @@
-use crate::ai::blocklist::inline_action::inline_action_icons;
-use crate::ui_components::blended_colors;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the documentation addresses; renamed the Warp and Zap names to ZapNG.
+
 use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
 use pathfinder_color::ColorU;
 use pathfinder_geometry::rect::RectF;
 use pathfinder_geometry::vector::Vector2F;
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
 use warp_core::ui::theme::{Fill, WarpTheme};
 use warpui::elements::{
     Align, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, FormattedTextElement,
@@ -12,12 +17,12 @@ use warpui::elements::{
     Text,
 };
 use warpui::fonts::{FamilyId, Properties, Weight};
-use warpui::ui_components::components::UiComponent as _;
-use warpui::ui_components::components::UiComponentStyles;
+use warpui::ui_components::components::{UiComponent as _, UiComponentStyles};
 use warpui::{AppContext, Element, EventContext, PaintContext, SingletonEntity as _};
 
-use super::settings::WarpifySettings;
 use super::SubshellSource;
+use super::settings::WarpifySettings;
+use crate::ai::blocklist::inline_action::inline_action_icons;
 
 /// The flag font size varies with the monospace font width, but if it gets too big it will start
 /// to overlap with the prompt grid. This should eventually be fixed by growing the block height to
@@ -32,14 +37,12 @@ const WARP_DRIVE_ENV_VAR_COLLECTION_ICON_COLOR: u32 = 0xC464FFFF;
 const ICON_MARGIN: f32 = 4.;
 const TERMINAL_ICON: &str = "bundled/svg/terminal.svg";
 pub const HORIZONTAL_TEXT_MARGIN: f32 = 20.;
-pub const SSH_DOCS_URL: &str = "";
-pub const SUBSHELL_DOCS_URL: &str = "";
 
 /// Errored blocks have a red stripe, and subshells have a gray one.
 pub const LEFT_STRIPE_WIDTH: f32 = 5.;
 
 pub fn build_header_row(
-    text: &'static str,
+    text: impl Into<std::borrow::Cow<'static, str>>,
     icon: Icon,
     theme: &WarpTheme,
     appearance: &Appearance,
@@ -78,7 +81,7 @@ pub fn apply_spacing_styles(header_row: Container) -> Container {
 
 /// UI helper to render the header of an SSH rich content block.
 pub fn header_row(
-    text: &'static str,
+    text: impl Into<std::borrow::Cow<'static, str>>,
     icon: Icon,
     theme: &WarpTheme,
     appearance: &Appearance,
@@ -105,7 +108,7 @@ pub fn build_command_row(
         appearance.monospace_font_family(),
         appearance.monospace_font_size(),
     )
-    .with_color(blended_colors::text_main(theme, theme.background()))
+    .with_color(internal_colors::text_main(theme, theme.background()))
     .finish();
 
     let icon_size = appearance.monospace_font_size() + 2.;
@@ -138,7 +141,7 @@ pub fn build_description_row(
     let font_size = appearance.monospace_font_size();
     let font_family = appearance.monospace_font_family();
     let code_font_family = appearance.monospace_font_family();
-    let font_color = blended_colors::text_sub(theme, theme.background());
+    let font_color = internal_colors::text_sub(theme, theme.background());
 
     FormattedTextElement::new(
         text,
@@ -183,7 +186,7 @@ pub fn render_never_warpify_ssh_link(
     let link = appearance
         .ui_builder()
         .link(
-            "Never Warpify this host".into(),
+            crate::t!("terminal-warpify-never-this-host"),
             None,
             Some(Box::new({
                 let ssh_host = ssh_host.clone();

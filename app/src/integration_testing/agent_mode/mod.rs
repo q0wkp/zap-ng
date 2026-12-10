@@ -1,23 +1,29 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 mod assertions;
 pub mod llm_judge;
 mod step;
 mod user_defaults;
 mod util;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fs::File;
 use std::io::Write;
+use std::sync::Mutex;
 
-use crate::ai::agent::{AIAgentOutputStatus, FinishedAIAgentOutput};
-pub use crate::ai::blocklist::agent_view::AgentViewState;
-use crate::BlocklistAIHistoryModel;
-use crate::{ai::agent::AIAgentActionType, integration_testing::view_getters::terminal_view};
+use ai::agent::action::AIAgentActionType;
 pub use assertions::*;
 pub use step::*;
 pub use user_defaults::*;
 pub use util::*;
 use warpui::integration::PersistedDataMap;
-pub use warpui::integration::RUNTIME_TAG_FAILURE_REASON;
 use warpui::{App, SingletonEntity as _, WindowId};
+
+use crate::ai::agent::{AIAgentOutputStatus, FinishedAIAgentOutput};
+use crate::integration_testing::view_getters::terminal_view;
+use crate::{BlocklistAIHistoryModel, report_error};
 
 pub const TOTAL_REQUEST_COST_PREFIX: &str = "Total request cost: ";
 pub const TOTAL_EXCHANGES_PREFIX: &str = "Total number of exchanges: ";
@@ -29,6 +35,29 @@ pub const RUNTIME_TAG_TOKEN_USAGE_PREFIX: &str = "token_usage.";
 
 const CODE_DIFF_OUTPUT_FILE_ENV_VAR: &str = "CODE_DIFF_OUTPUT_FILE";
 
+/// Runtime tags recorded from inside test steps. Steps cannot reach the
+/// driver's persisted data map (only `on_finish` receives it), so tags
+/// recorded mid-run are staged here and merged by `drain_pending_runtime_tags`.
+static PENDING_RUNTIME_TAGS: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
+
+/// Buffers a runtime tag recorded from inside a test step (e.g. analytics for
+/// a conversation that will no longer be active at `on_finish` time).
+pub fn record_pending_runtime_tag(key: impl Into<String>, value: impl Into<String>) {
+    let mut tags = PENDING_RUNTIME_TAGS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    tags.insert(key.into(), value.into());
+}
+
+/// Merges (and clears) tags staged by `record_pending_runtime_tag` into the
+/// driver's persisted data. Call this from the eval's `on_finish`.
+pub fn drain_pending_runtime_tags(persisted_data: &mut PersistedDataMap) {
+    let mut tags = PENDING_RUNTIME_TAGS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    persisted_data.extend(std::mem::take(&mut *tags));
+}
+
 pub fn output_code_diff_with_base_commit(
     base_commit: &str,
     working_dir: &str,
@@ -37,7 +66,7 @@ pub fn output_code_diff_with_base_commit(
     use command::blocking::Command;
 
     let Some(mut output_file) = open_debug_file_from_env(CODE_DIFF_OUTPUT_FILE_ENV_VAR) else {
-        log::error!("Could not open debug file from env");
+        report_error!("Could not open debug file from env");
         return;
     };
     // Clear the test files from the diff, because we are not interested in seeing those.
@@ -66,7 +95,7 @@ pub fn output_code_diff_with_base_commit(
 pub fn output_code_diff_debug_info(app: &mut App, window_id: WindowId) {
     let terminal_view = terminal_view(app, window_id, 0, 0);
     let Some(current_dir) = terminal_view.read(app, |terminal_view, _| terminal_view.pwd()) else {
-        log::error!("Could not get current directory");
+        report_error!("Could not get current directory");
         return;
     };
     BlocklistAIHistoryModel::handle(app).update(app, |history_model, _| {
@@ -94,8 +123,9 @@ pub fn output_code_diff_debug_info(app: &mut App, window_id: WindowId) {
 
         let mut output_file = open_debug_file_from_env(CODE_DIFF_OUTPUT_FILE_ENV_VAR);
         if let Some(output_file) = &mut output_file {
-            use command::blocking::Command;
             use std::io::Write;
+
+            use command::blocking::Command;
             if edited_files.is_empty() {
                 writeln!(output_file, "No files were edited for this test")
                     .expect("Failed to write to code diff file");

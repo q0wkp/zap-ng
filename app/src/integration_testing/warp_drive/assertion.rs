@@ -1,6 +1,13 @@
-use crate::integration_testing::view_getters::workspace_view;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use warpui::async_assert;
 use warpui::integration::AssertionCallback;
+
+use crate::integration_testing::view_getters::workspace_view;
 
 pub fn assert_workflow_modal_is_open() -> AssertionCallback {
     Box::new(move |app, window_id| {
@@ -35,7 +42,7 @@ pub fn assert_warp_drive_is_open() -> AssertionCallback {
         workspace.read(app, |workspace, _| {
             async_assert!(
                 workspace.is_warp_drive_open(),
-                "Expected Zap Drive to be open, but it was closed"
+                "Expected ZapNG Drive to be open, but it was closed"
             )
         })
     })
@@ -48,7 +55,7 @@ pub fn assert_warp_drive_is_closed() -> AssertionCallback {
         workspace.read(app, |workspace, _| {
             async_assert!(
                 !workspace.is_warp_drive_open(),
-                "Expected Zap Drive to be closed, but it was open"
+                "Expected ZapNG Drive to be closed, but it was open"
             )
         })
     })

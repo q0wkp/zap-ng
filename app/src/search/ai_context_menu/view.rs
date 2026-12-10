@@ -1,5 +1,39 @@
-use crate::appearance::Appearance;
-use crate::debounce::debounce;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::collections::HashSet;
+use std::ops::Range;
+use std::time::Duration;
+
+use async_channel::Sender;
+use itertools::Itertools;
+#[cfg(not(target_family = "wasm"))]
+use repo_metadata::repositories::DetectedRepositories;
+use warp_core::r#async::debounce;
+use warp_core::ui::appearance::Appearance;
+use warp_features::FeatureFlag;
+use warp_search_core::data_source::{Query, QueryFilter, QueryResult};
+#[cfg(not(target_family = "wasm"))]
+use warp_search_core::mixer::AddAsyncSourceOptions;
+use warp_search_core::result_renderer::{QueryResultRenderer, QueryResultRendererStyles};
+use warpui::elements::{
+    AnchorPair, Border, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
+    Dismiss, Empty, Fill, Flex, Hoverable, Icon, MouseStateHandle, OffsetPositioning, OffsetType,
+    ParentElement, PositionedElementOffsetBounds, PositioningAxis, Radius, SavePosition,
+    ScrollStateHandle, Scrollable, ScrollableElement, ScrollbarWidth, Shrinkable, Stack, Text,
+    UniformList, UniformListState, XAxisAnchor, YAxisAnchor,
+};
+use warpui::platform::Cursor;
+use warpui::windowing::WindowManager;
+use warpui::{
+    AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
+    ViewHandle, WeakViewHandle,
+};
+
+use super::styles;
 use crate::drive::settings::WarpDriveSettings;
 #[cfg(not(target_family = "wasm"))]
 use crate::search::ai_context_menu::blocks::data_source::BlockDataSource;
@@ -12,8 +46,7 @@ use crate::search::ai_context_menu::diffset::data_source::DiffSetDataSource;
 use crate::search::ai_context_menu::files::data_source::{
     file_data_source_for_current_repo, file_data_source_for_pwd,
 };
-use crate::search::ai_context_menu::mixer::AIContextMenuMixer;
-use crate::search::ai_context_menu::mixer::AIContextMenuSearchableAction;
+use crate::search::ai_context_menu::mixer::{AIContextMenuMixer, AIContextMenuSearchableAction};
 #[cfg(not(target_family = "wasm"))]
 use crate::search::ai_context_menu::notebooks::data_source::NotebookDataSource;
 #[cfg(not(target_family = "wasm"))]
@@ -22,54 +55,10 @@ use crate::search::ai_context_menu::rules::data_source::RulesDataSource;
 use crate::search::ai_context_menu::skills::data_source::SkillsDataSource;
 #[cfg(not(target_family = "wasm"))]
 use crate::search::ai_context_menu::workflows::data_source::WorkflowDataSource;
-use crate::search::data_source::QueryResult;
-use crate::search::data_source::{Query, QueryFilter};
-#[cfg(not(target_family = "wasm"))]
-use crate::search::mixer::AddAsyncSourceOptions;
-use crate::search::result_renderer::{QueryResultRenderer, QueryResultRendererStyles};
 use crate::search::search_bar::{SearchBar, SearchBarEvent, SearchBarState, SearchResultOrdering};
 use crate::settings::InputSettings;
-use async_channel::Sender;
-use itertools::Itertools;
-use std::collections::HashSet;
-use std::ops::Range;
-use std::time::Duration;
-use warp_core::features::FeatureFlag;
-use warpui::elements::ConstrainedBox;
-use warpui::elements::CrossAxisAlignment;
-use warpui::elements::Empty;
-use warpui::elements::Fill;
-use warpui::elements::Hoverable;
-use warpui::elements::MouseStateHandle;
-use warpui::elements::ScrollStateHandle;
-use warpui::elements::Scrollable;
-use warpui::elements::ScrollableElement;
-use warpui::elements::ScrollbarWidth;
-use warpui::elements::UniformList;
-use warpui::elements::UniformListState;
-use warpui::elements::{
-    AnchorPair, Border, ChildView, Container, CornerRadius, Dismiss, Flex, Icon, OffsetPositioning,
-    OffsetType, ParentElement, PositionedElementOffsetBounds, PositioningAxis, Radius,
-    SavePosition, Shrinkable, Stack, Text, XAxisAnchor, YAxisAnchor,
-};
-
-use warpui::platform::Cursor;
-use warpui::windowing::WindowManager;
-use warpui::SingletonEntity;
-use warpui::View;
-use warpui::{
-    AppContext, Element, Entity, ModelHandle, TypedActionView, ViewContext, ViewHandle,
-    WeakViewHandle,
-};
-
 #[cfg(not(target_family = "wasm"))]
 use crate::workspace::ActiveSession;
-#[cfg(not(target_family = "wasm"))]
-use repo_metadata::repositories::DetectedRepositories;
-#[cfg(not(target_family = "wasm"))]
-use std::path::Path;
-
-use super::styles;
 
 const CORNER_RADIUS: f32 = 8.0;
 const DEFAULT_PALETTE_WIDTH: f32 = 320.0;
@@ -114,28 +103,36 @@ pub enum AIContextMenuCategory {
 }
 
 impl AIContextMenuCategory {
-    pub fn name(&self) -> &'static str {
+    pub fn name(&self) -> String {
         match self {
-            AIContextMenuCategory::CurrentFolderFiles => "Files and folders",
-            AIContextMenuCategory::RepoFiles => "Files and folders",
-            AIContextMenuCategory::Commands => "Commands",
-            AIContextMenuCategory::Blocks => "Blocks",
-            AIContextMenuCategory::Workflows => "Workflows",
-            AIContextMenuCategory::Notebooks => "Notebooks",
-            AIContextMenuCategory::Plans => "Plans",
-            AIContextMenuCategory::Diffs => "Diffs",
-            AIContextMenuCategory::Docs => "Docs",
-            AIContextMenuCategory::Tasks => "Past tasks",
-            AIContextMenuCategory::Rules => "Rules",
-            AIContextMenuCategory::Servers => "Servers and integrations",
-            AIContextMenuCategory::Terminal => "Terminal",
-            AIContextMenuCategory::Web => "Web",
-            AIContextMenuCategory::RecentDiff => "Most recent diff",
-            AIContextMenuCategory::RecentBlock => "Most recent block",
-            AIContextMenuCategory::Code => "Code",
-            AIContextMenuCategory::DiffSet => "Diff sets",
-            AIContextMenuCategory::Conversations => "Conversations",
-            AIContextMenuCategory::Skills => "Skills",
+            AIContextMenuCategory::CurrentFolderFiles => {
+                crate::t!("ai-context-menu-category-files-and-folders")
+            }
+            AIContextMenuCategory::RepoFiles => {
+                crate::t!("ai-context-menu-category-files-and-folders")
+            }
+            AIContextMenuCategory::Commands => crate::t!("ai-context-menu-category-commands"),
+            AIContextMenuCategory::Blocks => crate::t!("ai-context-menu-category-blocks"),
+            AIContextMenuCategory::Workflows => crate::t!("ai-context-menu-category-workflows"),
+            AIContextMenuCategory::Notebooks => crate::t!("ai-context-menu-category-notebooks"),
+            AIContextMenuCategory::Plans => crate::t!("ai-context-menu-category-plans"),
+            AIContextMenuCategory::Diffs => crate::t!("ai-context-menu-category-diffs"),
+            AIContextMenuCategory::Docs => crate::t!("ai-context-menu-category-docs"),
+            AIContextMenuCategory::Tasks => crate::t!("ai-context-menu-category-tasks"),
+            AIContextMenuCategory::Rules => crate::t!("ai-context-menu-category-rules"),
+            AIContextMenuCategory::Servers => crate::t!("ai-context-menu-category-servers"),
+            AIContextMenuCategory::Terminal => crate::t!("ai-context-menu-category-terminal"),
+            AIContextMenuCategory::Web => crate::t!("ai-context-menu-category-web"),
+            AIContextMenuCategory::RecentDiff => crate::t!("ai-context-menu-category-recent-diff"),
+            AIContextMenuCategory::RecentBlock => {
+                crate::t!("ai-context-menu-category-recent-block")
+            }
+            AIContextMenuCategory::Code => crate::t!("ai-context-menu-category-code"),
+            AIContextMenuCategory::DiffSet => crate::t!("ai-context-menu-category-diff-sets"),
+            AIContextMenuCategory::Conversations => {
+                crate::t!("ai-context-menu-category-conversations")
+            }
+            AIContextMenuCategory::Skills => crate::t!("ai-context-menu-category-skills"),
         }
     }
 
@@ -395,13 +392,13 @@ impl AIContextMenu {
             #[cfg(not(target_family = "wasm"))]
             {
                 let active_window_id = app.windows().state().active_window;
-                let active_dir = active_window_id
-                    .and_then(|window_id| ActiveSession::as_ref(app).path_if_local(window_id));
-                active_dir.is_some_and(|dir| {
-                    DetectedRepositories::as_ref(app)
-                        .get_root_for_path(Path::new(dir))
-                        .is_some()
-                })
+                active_window_id
+                    .and_then(|window_id| ActiveSession::as_ref(app).working_directory(window_id))
+                    .is_some_and(|dir| {
+                        DetectedRepositories::as_ref(app)
+                            .get_root_for_canonical_path(dir)
+                            .is_some()
+                    })
             }
         };
 
@@ -417,7 +414,7 @@ impl AIContextMenu {
                     categories.push(AIContextMenuCategory::CurrentFolderFiles);
                 }
             }
-            // Zap:原会根据 outline_codebase_symbols_for_at_context_menu 设置 push Code
+            // ZapNG:原会根据 outline_codebase_symbols_for_at_context_menu 设置 push Code
             // 分类,现 outline 下线,Code 分类不再出现。
             return categories;
         }
@@ -452,7 +449,7 @@ impl AIContextMenu {
                 categories.push(AIContextMenuCategory::Commands);
             }
             categories.push(AIContextMenuCategory::Blocks);
-            // Zap:Code 分类随 outline 下线同步推退,不再 push。
+            // ZapNG:Code 分类随 outline 下线同步推退,不再 push。
             if show_warp_drive && FeatureFlag::DriveObjectsAsContext.is_enabled() {
                 categories.push(AIContextMenuCategory::Workflows);
                 categories.push(AIContextMenuCategory::Notebooks);
@@ -474,7 +471,7 @@ impl AIContextMenu {
             categories
         } else if !is_shared_session_viewer {
             // Terminal mode: show Files category only.
-            // Zap:原这里还会按 outline_codebase_symbols_for_at_context_menu push Code
+            // ZapNG:原这里还会按 outline_codebase_symbols_for_at_context_menu push Code
             // 分类,现 outline 下线,Code 分类不再出现。
 
             if is_active_dir_in_git_repo {
@@ -595,7 +592,7 @@ impl AIContextMenu {
         // Get initial categories for proper initialization
         let initial_categories = Self::get_categories_for_mode(true, false, false, false, ctx); // Default to AI mode, not a viewer, not ambient agent, not CLI agent input
 
-        // Zap:原这里会创建 CodeSymbolCache(订阅 RepoOutlines) 以支持
+        // ZapNG:原这里会创建 CodeSymbolCache(订阅 RepoOutlines) 以支持
         // 代码符号搜索。该功能已随 outline 推退下线,这些订阅/创建代码
         // 一并删除。
 
@@ -867,7 +864,7 @@ impl AIContextMenu {
                     );
                 });
             }
-            // Zap:Code 分类随 outline 下线推退。该分类不会出现在 categories 中,
+            // ZapNG:Code 分类随 outline 下线推退。该分类不会出现在 categories 中,
             // 但 enum variant 保留以避免 match 大面积破坏;这里不会被命中。
             #[cfg(not(target_family = "wasm"))]
             NavigationState::Category(AIContextMenuCategory::Workflows) => {
@@ -1043,7 +1040,7 @@ impl AIContextMenu {
                         mixer.add_sync_source(block_data_source, [QueryFilter::Blocks]);
                     });
                 }
-                // Zap:Code 分类随 outline 下线推退;不会出现但保留 noop 分支
+                // ZapNG:Code 分类随 outline 下线推退;不会出现但保留 noop 分支
                 // 避免 match 错误。
                 AIContextMenuCategory::Code => {}
                 AIContextMenuCategory::Workflows => {
@@ -1324,7 +1321,7 @@ impl AIContextMenu {
         let theme = appearance.theme();
         Container::new(
             Text::new(
-                "Loading results...",
+                crate::t!("ai-context-menu-loading-results"),
                 appearance.ui_font_family(),
                 appearance.monospace_font_size(),
             )
@@ -1335,7 +1332,7 @@ impl AIContextMenu {
         .finish()
     }
 
-    // Zap:原 `render_code_symbols_indexing` 负责在代码符号索引中时渲染
+    // ZapNG:原 `render_code_symbols_indexing` 负责在代码符号索引中时渲染
     // “Code symbols indexing...” 提示。outline 下线后该渲染路径不会被调,
     // 函数一并删除。
 
@@ -1544,7 +1541,7 @@ impl AIContextMenu {
         fallback: Box<dyn Element>,
         app: &AppContext,
     ) -> Box<dyn Element> {
-        // Zap:原这里会检查 Code 分类下是否正在索引代码符号,如是则走
+        // ZapNG:原这里会检查 Code 分类下是否正在索引代码符号,如是则走
         // `render_code_symbols_indexing` 提示。outline 下线后该分类不会出现,完全删除。
         let _ = category;
 
@@ -1603,23 +1600,22 @@ impl View for AIContextMenu {
         stack.add_child(main_container);
 
         // Add details panel overlay if there's a selected result
-        if !matches!(self.state.navigation_state, NavigationState::MainMenu) {
-            if let (Some(selected_result_renderer), Some(details_panel_positioning)) = (
+        if !matches!(self.state.navigation_state, NavigationState::MainMenu)
+            && let (Some(selected_result_renderer), Some(details_panel_positioning)) = (
                 self.selected_result_renderer(app),
                 self.offset_positioning_for_details_panel(app),
-            ) {
-                if let Some(details) = selected_result_renderer.render_details(app) {
-                    // QueryResultRenderer already applies styling, padding, border, etc.
-                    // Just add some margin for spacing from the main menu
-                    stack.add_positioned_overlay_child(
-                        Container::new(details)
-                            .with_margin_bottom(DETAILS_PANEL_MARGIN)
-                            .with_margin_right(DETAILS_PANEL_MARGIN)
-                            .finish(),
-                        details_panel_positioning,
-                    );
-                }
-            }
+            )
+            && let Some(details) = selected_result_renderer.render_details(app)
+        {
+            // QueryResultRenderer already applies styling, padding, border, etc.
+            // Just add some margin for spacing from the main menu
+            stack.add_positioned_overlay_child(
+                Container::new(details)
+                    .with_margin_bottom(DETAILS_PANEL_MARGIN)
+                    .with_margin_right(DETAILS_PANEL_MARGIN)
+                    .finish(),
+                details_panel_positioning,
+            );
         }
 
         // Use proper keybinding handling instead of event handlers

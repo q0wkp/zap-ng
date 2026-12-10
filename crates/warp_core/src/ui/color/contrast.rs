@@ -1,6 +1,13 @@
-use warpui::color::ColorU;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::{blend::Blend, coloru_with_opacity, Rgb};
+use warpui_core::color::ColorU;
+
+use super::blend::Blend;
+use super::{Rgb, coloru_with_opacity};
 
 /// Offset to the relative luminance when computing the contrast ratio per the formula defined in
 /// the [W3C Spec](https://www.w3.org/TR/WCAG20-TECHS/G17.html). This offset is included to

@@ -1,59 +1,60 @@
-use crate::ui_components::blended_colors;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG; search also finds settings by the translated text they show.
+
 use core::fmt::{self, Display};
-use itertools::Itertools as _;
-use pathfinder_color::ColorU;
 use std::borrow::Cow;
 use std::collections::HashMap;
 
-use super::{
-    about_page::AboutPageView,
-    ai_page::{AISettingsPageAction, AISettingsPageView},
-    appearance_page::AppearanceSettingsPageView,
-    code_page::CodeSettingsPageView,
-    cloud_sync_page::CloudSyncPageView,
-    features_page::FeaturesPageView,
-    keybindings::KeybindingsView,
-    mcp_servers_page::MCPServersSettingsPageView,
-    network_page::NetworkPageView,
-    warp_drive_page::WarpDriveSettingsPageView,
-    warpify_page::WarpifyPageView,
-    SettingsSection,
-};
-use crate::{
-    appearance::Appearance,
-    settings::PreferencesSettings,
-    themes::theme::Fill,
-    ui_components::icons::Icon,
-    view_components::{Dropdown, SubmittableTextInput},
-};
+use ::settings::SyncToCloud;
+use itertools::Itertools as _;
+use pathfinder_color::ColorU;
 use settings::Setting;
-use warp_core::{
-    settings::SyncToCloud,
-    ui::{color::blend::Blend, theme::color::internal_colors},
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::color::blend::Blend;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::Fill;
+use warp_core::ui::theme::color::internal_colors;
+use warpui::elements::new_scrollable::{
+    ClippedAxisConfiguration, DualAxisConfig, SingleAxisConfig,
 };
-use warpui::{
-    elements::{
-        new_scrollable::{ClippedAxisConfiguration, DualAxisConfig, SingleAxisConfig},
-        Align, Border, ChildView, ClippedScrollStateHandle, ConstrainedBox, Container,
-        CornerRadius, CrossAxisAlignment, Element, Empty, Expanded, Flex, Hoverable,
-        MainAxisAlignment, MainAxisSize, MouseStateHandle, NewScrollable, ParentElement, Radius,
-        SavePosition, ScrollTarget, ScrollToPositionMode, Shrinkable, SizeConstraintCondition,
-        SizeConstraintSwitch, Text,
-    },
-    fonts::{Properties, Weight},
-    platform::Cursor,
-    ui_components::{
-        button::{Button, ButtonVariant},
-        components::{Coords, UiComponent, UiComponentStyles},
-    },
-    units::Pixels,
-    Action, AppContext, SingletonEntity, ViewContext, ViewHandle,
+use warpui::elements::{
+    Align, Border, ChildView, ClippedScrollStateHandle, ConstrainedBox, Container, CornerRadius,
+    CrossAxisAlignment, Element, Empty, Expanded, Flex, Hoverable, MainAxisAlignment, MainAxisSize,
+    MouseStateHandle, NewScrollable, ParentElement, Radius, SavePosition, ScrollTarget,
+    ScrollToPositionMode, Shrinkable, SizeConstraintCondition, SizeConstraintSwitch, Text,
 };
+use warpui::fonts::{Properties, Weight};
+use warpui::platform::Cursor;
+use warpui::ui_components::button::{Button, ButtonVariant};
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::units::Pixels;
+use warpui::{Action, AppContext, SingletonEntity, ViewContext, ViewHandle};
+
+use super::SettingsSection;
+use super::about_page::AboutPageView;
+use super::ai_page::{AISettingsPageAction, AISettingsPageView};
+use super::appearance_page::AppearanceSettingsPageView;
+use super::cloud_sync_page::CloudSyncPageView;
+use super::code_page::CodeSettingsPageView;
+use super::features_page::FeaturesPageView;
+use super::keybindings::KeybindingsView;
+use super::mcp_servers_page::MCPServersSettingsPageView;
+use super::network_page::NetworkPageView;
+use super::plugins_page::PluginsPageView;
+use super::scripting_page::ScriptingSettingsPageView;
+use super::ssh_profiles_page::SshProfilesPageView;
+use super::warp_drive_page::WarpDriveSettingsPageView;
+use super::warpify_page::WarpifyPageView;
+use crate::settings::CloudPreferencesSettings;
+use crate::view_components::{Dropdown, DropdownItemAction, SubmittableTextInput};
 
 pub const TOGGLE_BUTTON_RIGHT_PADDING: f32 = 5.;
 pub const HEADER_PADDING: f32 = 15.;
 pub const SUBHEADER_MARGIN_BOTTOM: f32 = 4.;
-pub const PAGE_TITLE_MARGIN_BOTTOM: f32 = 4.;
+pub const PAGE_TITLE_MARGIN_BOTTOM: f32 = HEADER_PADDING;
 pub(super) const PAGE_PADDING: f32 = 28.;
 const ALTERNATING_LIST_CLOSE_BUTTON_DIAMETER: f32 = 20.0;
 const ALTERNATING_LIST_ITEM_PADDING: f32 = 8.0;
@@ -100,19 +101,24 @@ pub enum SettingsPageViewHandle {
     Keybindings(ViewHandle<KeybindingsView>),
     About(ViewHandle<AboutPageView>),
     Code(ViewHandle<CodeSettingsPageView>),
-    // Zap Wave 3-1:`OzCloudAPIKeys` variant 随 `platform_page` 一同物理删。
-    // 云端 API key 管理 UI 完全代表 Zap Inc 云端账号,与 BYOP 无关。
-    // Zap Wave 6-8:`SharedBlocks` / `Referrals` variant 随 `ShowBlocksView` /
+    // ZapNG Wave 3-1:`OzCloudAPIKeys` variant 随 `platform_page` 一同物理删。
+    // 云端 API key 管理 UI 完全代表 ZapNG Inc 云端账号,与 BYOP 无关。
+    // ZapNG Wave 6-8:`SharedBlocks` / `Referrals` variant 随 `ShowBlocksView` /
     // `ReferralsPageView` 与对应 ServerApi client trait 物理删。
-    // Zap Wave 7-3:`CloudEnvironments` variant 随 ambient-agent UI 子系统物理删。
+    // ZapNG Wave 7-3:`CloudEnvironments` variant 随 ambient-agent UI 子系统物理删。
     Warpify(ViewHandle<WarpifyPageView>),
+    Scripting(ViewHandle<ScriptingSettingsPageView>),
     AI(ViewHandle<AISettingsPageView>),
     MCPServers(ViewHandle<MCPServersSettingsPageView>),
-    ZapDrive(ViewHandle<WarpDriveSettingsPageView>),
+    WarpDrive(ViewHandle<WarpDriveSettingsPageView>),
     /// 全局 HTTP 代理设置页。
     Network(ViewHandle<NetworkPageView>),
     /// 云同步设置页。
     CloudSync(ViewHandle<CloudSyncPageView>),
+    /// The plugin settings.
+    Plugins(ViewHandle<PluginsPageView>),
+    /// The SSH profiles and the options of SSH connections.
+    SshProfiles(ViewHandle<SshProfilesPageView>),
 }
 
 impl SettingsPageViewHandle {
@@ -124,15 +130,18 @@ impl SettingsPageViewHandle {
             Keybindings(view_handle) => ChildView::new(view_handle).finish(),
             About(view_handle) => ChildView::new(view_handle).finish(),
             Code(view_handle) => ChildView::new(view_handle).finish(),
-            // Zap Wave 3-1:`OzCloudAPIKeys` arm 随 `platform_page` 一同物理删。
-            // Zap Wave 6-8:`SharedBlocks` / `Referrals` arm 随 variant 物理删。
-            // Zap Wave 7-3:`CloudEnvironments` arm 随 ambient-agent UI 一同物理删。
+            // ZapNG Wave 3-1:`OzCloudAPIKeys` arm 随 `platform_page` 一同物理删。
+            // ZapNG Wave 6-8:`SharedBlocks` / `Referrals` arm 随 variant 物理删。
+            // ZapNG Wave 7-3:`CloudEnvironments` arm 随 ambient-agent UI 一同物理删。
             Warpify(view_handle) => ChildView::new(view_handle).finish(),
+            Scripting(view_handle) => ChildView::new(view_handle).finish(),
             AI(view_handle) => ChildView::new(view_handle).finish(),
             MCPServers(view_handle) => ChildView::new(view_handle).finish(),
-            ZapDrive(view_handle) => ChildView::new(view_handle).finish(),
+            WarpDrive(view_handle) => ChildView::new(view_handle).finish(),
             Network(view_handle) => ChildView::new(view_handle).finish(),
             CloudSync(view_handle) => ChildView::new(view_handle).finish(),
+            Plugins(view_handle) => ChildView::new(view_handle).finish(),
+            SshProfiles(view_handle) => ChildView::new(view_handle).finish(),
         }
     }
 }
@@ -193,7 +202,7 @@ impl SettingsPage {
 pub enum SettingsPageEvent {
     FocusModal,
     Pane(PaneEventWrapper),
-    // Zap Wave 7-3:`EnvironmentSetupModeSelectorToggled` /
+    // ZapNG Wave 7-3:`EnvironmentSetupModeSelectorToggled` /
     // `AgentAssistedEnvironmentModalToggled` 随 ambient-agent UI 子系统物理删。
 }
 
@@ -278,10 +287,14 @@ pub fn build_sub_header(
     let color = color_override.unwrap_or(appearance.theme().active_ui_text_color());
     Container::new(
         Align::new(
-            Text::new_inline(text_name, appearance.ui_font_family(), appearance.ui_font_heading_3())
-                .with_style(Properties::default().weight(Weight::Bold))
-                .with_color(color.into())
-                .finish(),
+            Text::new_inline(
+                text_name,
+                appearance.ui_font_family(),
+                appearance.ui_font_heading_3(),
+            )
+            .with_style(Properties::default().weight(Weight::Bold))
+            .with_color(color.into())
+            .finish(),
         )
         .left()
         .finish(),
@@ -299,9 +312,13 @@ pub fn render_sub_header_with_description(
             .with_child(build_sub_header(appearance, text_name, None).finish())
             .with_child(
                 Align::new(
-                    Text::new(description, appearance.ui_font_family(), appearance.ui_font_body())
-                        .with_color(appearance.theme().nonactive_ui_text_color().into())
-                        .finish(),
+                    Text::new(
+                        description,
+                        appearance.ui_font_family(),
+                        appearance.ui_font_body(),
+                    )
+                    .with_color(appearance.theme().nonactive_ui_text_color().into())
+                    .finish(),
                 )
                 .left()
                 .finish(),
@@ -321,10 +338,14 @@ pub fn render_sub_sub_header(
     let mut sub_sub_header = Flex::row().with_child(
         Container::new(
             Align::new(
-                Text::new_inline(text_name, appearance.ui_font_family(), appearance.ui_font_body())
-                    .with_style(Properties::default().weight(Weight::Semibold))
-                    .with_color(appearance.theme().active_ui_text_color().into())
-                    .finish(),
+                Text::new_inline(
+                    text_name,
+                    appearance.ui_font_family(),
+                    appearance.ui_font_body(),
+                )
+                .with_style(Properties::default().weight(Weight::Semibold))
+                .with_color(appearance.theme().active_ui_text_color().into())
+                .finish(),
             )
             .left()
             .finish(),
@@ -478,11 +499,7 @@ pub enum ToggleState {
 
 impl From<bool> for ToggleState {
     fn from(value: bool) -> Self {
-        if value {
-            Self::Enabled
-        } else {
-            Self::Disabled
-        }
+        if value { Self::Enabled } else { Self::Disabled }
     }
 }
 
@@ -520,7 +537,7 @@ impl LocalOnlyIconState {
         mouse_states: &mut HashMap<String, MouseStateHandle>,
         app: &AppContext,
     ) -> Self {
-        if !*PreferencesSettings::as_ref(app).settings_sync_enabled {
+        if !*CloudPreferencesSettings::as_ref(app).settings_sync_enabled {
             // Only show the local-only icon if settings sync is enabled.
             return Self::Hidden;
         }
@@ -645,8 +662,12 @@ pub fn render_body_item_label_internal<T: Clone + Action>(
             ToggleState::Disabled => appearance.theme().disabled_ui_text_color(),
         },
     };
-    let label_text = Text::new_inline(label_text, appearance.ui_font_family(), appearance.ui_font_body())
-        .with_color(label_color.into());
+    let label_text = Text::new_inline(
+        label_text,
+        appearance.ui_font_family(),
+        appearance.ui_font_body(),
+    )
+    .with_color(label_color.into());
     if let Some(icon) = label_icon {
         label.add_child(
             Container::new(
@@ -729,20 +750,22 @@ pub fn render_body_item_label_internal<T: Clone + Action>(
     }
 }
 
+fn render_title_text(text: &str, size: f32, appearance: &Appearance) -> Box<dyn Element> {
+    Align::new(
+        Text::new_inline(text.to_string(), appearance.ui_font_family(), size)
+            .with_style(Properties::default().weight(Weight::Bold))
+            .with_color(appearance.theme().active_ui_text_color().into())
+            .finish(),
+    )
+    .left()
+    .finish()
+}
+
 pub fn render_page_title(text: &str, appearance: &Appearance) -> Box<dyn Element> {
     let size = appearance.ui_font_size() * 23.0 / 12.0;
-    Container::new(
-        Align::new(
-            Text::new_inline(text.to_string(), appearance.ui_font_family(), size)
-                .with_style(Properties::default().weight(Weight::Bold))
-                .with_color(appearance.theme().active_ui_text_color().into())
-                .finish(),
-        )
-        .left()
-        .finish(),
-    )
-    .with_margin_bottom(PAGE_TITLE_MARGIN_BOTTOM)
-    .finish()
+    Container::new(render_title_text(text, size, appearance))
+        .with_margin_bottom(PAGE_TITLE_MARGIN_BOTTOM)
+        .finish()
 }
 
 /// Renders a toggle with a label on the left and a toggle on the right,
@@ -804,7 +827,7 @@ pub fn build_toggle_element(
             .ui_builder()
             .paragraph(description_text)
             .with_style(UiComponentStyles {
-                font_color: Some(blended_colors::text_sub(
+                font_color: Some(internal_colors::text_sub(
                     appearance.theme(),
                     appearance.theme().surface_1(),
                 )),
@@ -836,13 +859,17 @@ pub fn render_dropdown_item_label(
     color_override: Option<Fill>,
     appearance: &Appearance,
 ) -> Box<dyn Element> {
-    let label = Text::new(label_text, appearance.ui_font_family(), appearance.ui_font_body())
-        .with_color(
-            color_override
-                .unwrap_or(appearance.theme().active_ui_text_color())
-                .into(),
-        )
-        .finish();
+    let label = Text::new(
+        label_text,
+        appearance.ui_font_family(),
+        appearance.ui_font_body(),
+    )
+    .with_color(
+        color_override
+            .unwrap_or(appearance.theme().active_ui_text_color())
+            .into(),
+    )
+    .finish();
     let label = if let Some(secondary_text) = secondary_text {
         let warp_theme = appearance.theme();
         let secondary_text_child = appearance
@@ -891,7 +918,7 @@ pub fn render_dropdown_item_label(
     }
 }
 
-pub(crate) fn render_dropdown_item<T: Clone + Action>(
+pub(crate) fn render_dropdown_item<T: DropdownItemAction>(
     appearance: &Appearance,
     label: &str,
     secondary_text: Option<&str>,
@@ -950,16 +977,18 @@ pub(crate) fn render_settings_info_banner(
     .finish();
 
     let text = {
-        let mut children = vec![Container::new(
-            Text::new(
-                text.to_string(),
-                appearance.ui_font_family(),
-                appearance.ui_font_size(),
+        let mut children = vec![
+            Container::new(
+                Text::new(
+                    text.to_string(),
+                    appearance.ui_font_family(),
+                    appearance.ui_font_size(),
+                )
+                .with_color(appearance.theme().active_ui_text_color().into())
+                .finish(),
             )
-            .with_color(appearance.theme().active_ui_text_color().into())
             .finish(),
-        )
-        .finish()];
+        ];
 
         if let Some(subtext) = subtext {
             children.push(
@@ -1174,6 +1203,30 @@ where
     }
 }
 
+pub(super) struct PageTitle<V: warpui::View> {
+    text: &'static str,
+    /// An optional accessory that renders alongside it whenever the title itself renders.
+    pub(super) trailing_element: Option<TrailingElementRenderer<V>>,
+}
+
+impl<V: warpui::View> PageTitle<V> {
+    pub(super) fn new(text: &'static str) -> Self {
+        Self {
+            text,
+            trailing_element: None,
+        }
+    }
+
+    #[allow(dead_code)]
+    pub(super) fn with_trailing_element(
+        mut self,
+        render: impl Fn(&V, &Appearance, &AppContext) -> Box<dyn Element> + 'static,
+    ) -> Self {
+        self.trailing_element = Some(Box::new(render));
+        self
+    }
+}
+
 /// Structured contents of a settings tab page. This type breaks all the content into
 /// [`SettingsWidget`]s.
 pub(super) enum PageType<V: warpui::View> {
@@ -1190,26 +1243,29 @@ pub(super) enum PageType<V: warpui::View> {
         vertical_scroll_state: Option<ClippedScrollStateHandle>,
         horizontal_scroll_state: Option<ClippedScrollStateHandle>,
         min_page_width: f32,
+        shown_text: ShownTextIndex,
     },
     /// A page which is a series of [`SettingsWidget`]s that don't fall under sub-categories.
     Uncategorized {
         widgets: Vec<Box<dyn SettingsWidget<View = V>>>,
-        title: Option<&'static str>,
+        title: Option<PageTitle<V>>,
         filter: Vec<usize>,
         vertical_scroll_state: ClippedScrollStateHandle,
         horizontal_scroll_state: ClippedScrollStateHandle,
         highlighted_widget_id: Option<&'static str>,
         min_page_width: f32,
+        shown_text: ShownTextIndex,
     },
     /// A page which is a series of [`SettingsWidget`]s that fall under sub-categories.
     Categorized {
         categories: Vec<Category<V>>,
-        title: Option<&'static str>,
+        title: Option<PageTitle<V>>,
         filter: Vec<Vec<usize>>,
         vertical_scroll_state: ClippedScrollStateHandle,
         horizontal_scroll_state: ClippedScrollStateHandle,
         highlighted_widget_id: Option<&'static str>,
         min_page_width: f32,
+        shown_text: ShownTextIndex,
     },
 }
 
@@ -1256,6 +1312,69 @@ impl From<usize> for MatchData {
     }
 }
 
+/// Returns true if every whitespace-delimited word in `query` appears somewhere in `terms`
+/// (case-insensitive), or in the widget text the user sees, or in a synonym of the word.
+/// An empty query matches everything.
+pub(super) fn search_terms_match(
+    query: &str,
+    terms: &str,
+    shown: &str,
+    synonyms: &SearchSynonyms,
+) -> bool {
+    if query.is_empty() {
+        return true;
+    }
+    let terms_lower = terms.to_lowercase();
+    query.to_lowercase().split_whitespace().all(|word| {
+        terms_lower.contains(word)
+            || shown.contains(word)
+            || synonyms
+                .english_terms(word)
+                .any(|term| terms_lower.contains(term))
+    })
+}
+
+/// Combines `header` with `trailing_element`, in a space-between row, when the accessory is
+/// present. Otherwise returns `header` unchanged.
+fn render_header_with_trailing_element<V: warpui::View>(
+    header: Box<dyn Element>,
+    trailing_element: Option<&TrailingElementRenderer<V>>,
+    view: &V,
+    appearance: &Appearance,
+    app: &AppContext,
+) -> Box<dyn Element> {
+    let Some(trailing_element) = trailing_element else {
+        return header;
+    };
+    Flex::row()
+        .with_main_axis_size(MainAxisSize::Max)
+        .with_main_axis_alignment(MainAxisAlignment::SpaceBetween)
+        .with_child(Shrinkable::new(1., header).finish())
+        .with_child(trailing_element(view, appearance, app))
+        .finish()
+}
+
+/// Renders the page title with its optional trailing accessory (see
+/// [`PageTitle::with_trailing_element`]), preserving `render_page_title`'s margin.
+fn render_page_title_with_trailing<V: warpui::View>(
+    title: &PageTitle<V>,
+    view: &V,
+    appearance: &Appearance,
+    app: &AppContext,
+) -> Box<dyn Element> {
+    let size = appearance.ui_font_size() * 23.0 / 12.0;
+    let title_row = render_header_with_trailing_element(
+        render_title_text(title.text, size, appearance),
+        title.trailing_element.as_ref(),
+        view,
+        appearance,
+        app,
+    );
+    Container::new(title_row)
+        .with_margin_bottom(PAGE_TITLE_MARGIN_BOTTOM)
+        .finish()
+}
+
 impl<V: warpui::View> PageType<V> {
     /// A page where the contents cannot be separated for showing search results. If any part
     /// matches the search query, the whole page must show. The whole page is one big
@@ -1281,13 +1400,14 @@ impl<V: warpui::View> PageType<V> {
             vertical_scroll_state,
             horizontal_scroll_state,
             min_page_width: MIN_PAGE_WIDTH,
+            shown_text: Default::default(),
         }
     }
 
     /// A page which is a series of [`SettingsWidget`]s that don't fall under sub-categories.
     pub(super) fn new_uncategorized(
         widgets: Vec<Box<dyn SettingsWidget<View = V>>>,
-        title: Option<&'static str>,
+        title: Option<PageTitle<V>>,
     ) -> Self {
         Self::Uncategorized {
             filter: widgets.iter().enumerate().map(|(i, _)| i).collect(),
@@ -1297,13 +1417,14 @@ impl<V: warpui::View> PageType<V> {
             horizontal_scroll_state: Default::default(),
             highlighted_widget_id: Default::default(),
             min_page_width: MIN_PAGE_WIDTH,
+            shown_text: Default::default(),
         }
     }
 
     /// A page which is a series of [`SettingsWidget`]s that fall under sub-categories.
     pub(super) fn new_categorized(
         categories: Vec<Category<V>>,
-        title: Option<&'static str>,
+        title: Option<PageTitle<V>>,
     ) -> Self {
         Self::Categorized {
             filter: categories
@@ -1323,6 +1444,7 @@ impl<V: warpui::View> PageType<V> {
             horizontal_scroll_state: Default::default(),
             highlighted_widget_id: Default::default(),
             min_page_width: MIN_PAGE_WIDTH,
+            shown_text: Default::default(),
         }
     }
 
@@ -1389,26 +1511,105 @@ impl<V: warpui::View> PageType<V> {
         }
     }
 
+    /// Gathers the translated text each widget shows (its labels and descriptions, with the
+    /// names of its category and page), so that [`Self::update_filter`] also finds settings by
+    /// the names the user reads. Only done while a search is active and the interface is not in
+    /// English: English search keeps to the widgets' search terms. The text is gathered once per
+    /// search and dropped when the query is cleared.
+    pub(super) fn index_shown_text(
+        &self,
+        view: &V,
+        page_name: &str,
+        query: &str,
+        app: &AppContext,
+    ) {
+        let index = self.shown_text();
+        if query.is_empty() || crate::i18n::ui_language_is_english() {
+            index.0.replace(None);
+            return;
+        }
+        if index.0.borrow().is_some() {
+            return;
+        }
+        let appearance = Appearance::as_ref(app);
+        let page_title = self.title().unwrap_or_default();
+        let widget_text = |widget: &dyn SettingsWidget<View = V>, category: &str| {
+            let shown = if widget.should_render(app) {
+                crate::i18n::capture_translated_text(|| widget.render(view, appearance, app)).1
+            } else {
+                String::new()
+            };
+            format!("{page_name}\n{page_title}\n{category}\n{shown}").to_lowercase()
+        };
+        let groups = match self {
+            Self::Monolith { widget, .. } => vec![vec![widget_text(widget.as_ref(), "")]],
+            Self::Uncategorized { widgets, .. } => {
+                vec![
+                    widgets
+                        .iter()
+                        .map(|w| widget_text(w.as_ref(), ""))
+                        .collect(),
+                ]
+            }
+            Self::Categorized { categories, .. } => categories
+                .iter()
+                .map(|category| {
+                    category
+                        .widgets
+                        .iter()
+                        .map(|w| {
+                            widget_text(
+                                w.as_ref(),
+                                category.header.as_ref().map_or("", |h| h.title),
+                            )
+                        })
+                        .collect()
+                })
+                .collect(),
+        };
+        index.0.replace(Some(groups));
+    }
+
+    fn shown_text(&self) -> &ShownTextIndex {
+        match self {
+            Self::Monolith { shown_text, .. }
+            | Self::Uncategorized { shown_text, .. }
+            | Self::Categorized { shown_text, .. } => shown_text,
+        }
+    }
+
+    fn title(&self) -> Option<&'static str> {
+        match self {
+            Self::Monolith { title, .. } => *title,
+            Self::Uncategorized { title, .. } | Self::Categorized { title, .. } => {
+                title.as_ref().map(|title| title.text)
+            }
+        }
+    }
+
     /// Apply the search query by matching against all the widgets and storing the results.
     /// Uses all-words matching: every word in the query must appear somewhere in the
-    /// widget's search terms (but not necessarily contiguously).
+    /// widget's search terms or, outside English, in the text it shows (but not necessarily
+    /// contiguously). Words are matched as substrings, so Chinese needs no word boundaries.
     pub(super) fn update_filter(&mut self, query: &str, app: &AppContext) -> MatchData {
-        /// Returns true if every whitespace-delimited word in `query` appears
-        /// somewhere in `terms` (case-insensitive). An empty query matches everything.
-        fn search_terms_match(terms: &str, query: &str) -> bool {
-            if query.is_empty() {
-                return true;
-            }
-            let terms_lower = terms.to_lowercase();
-            query
-                .to_lowercase()
-                .split_whitespace()
-                .all(|word| terms_lower.contains(word))
-        }
+        let synonyms = SearchSynonyms::for_ui_language();
+        let shown_index = self.shown_text().0.borrow().clone();
+        let shown_text = |group: usize, index: usize| -> &str {
+            shown_index
+                .as_ref()
+                .and_then(|groups| groups.get(group))
+                .and_then(|widgets| widgets.get(index))
+                .map_or("", String::as_str)
+        };
         match self {
             Self::Monolith { widget, filter, .. } => {
-                *filter =
-                    widget.should_render(app) && search_terms_match(widget.search_terms(), query);
+                *filter = widget.should_render(app)
+                    && search_terms_match(
+                        query,
+                        widget.search_terms(),
+                        shown_text(0, 0),
+                        &synonyms,
+                    );
                 (*filter).into()
             }
             Self::Uncategorized {
@@ -1419,7 +1620,12 @@ impl<V: warpui::View> PageType<V> {
                     .enumerate()
                     .filter_map(|(i, widget)| {
                         (widget.should_render(app)
-                            && search_terms_match(widget.search_terms(), query))
+                            && search_terms_match(
+                                query,
+                                widget.search_terms(),
+                                shown_text(0, i),
+                                &synonyms,
+                            ))
                         .then_some(i)
                     })
                     .collect();
@@ -1434,14 +1640,20 @@ impl<V: warpui::View> PageType<V> {
             } => {
                 *filter = categories
                     .iter()
-                    .map(|category| {
+                    .enumerate()
+                    .map(|(group, category)| {
                         category
                             .widgets
                             .iter()
                             .enumerate()
                             .filter_map(|(i, widget)| {
                                 (widget.should_render(app)
-                                    && search_terms_match(widget.search_terms(), query))
+                                    && search_terms_match(
+                                        query,
+                                        widget.search_terms(),
+                                        shown_text(group, i),
+                                        &synonyms,
+                                    ))
                                 .then_some(i)
                             })
                             .collect_vec()
@@ -1536,7 +1748,7 @@ impl<V: warpui::View> PageType<V> {
                 ..
             } => FilteredPageType::Uncategorized {
                 widgets: filter.iter().map(|i| widgets[*i].as_ref()).collect(),
-                title: *title,
+                title: title.as_ref(),
                 vertical_scroll_state: vertical_scroll_state.clone(),
                 horizontal_scroll_state: horizontal_scroll_state.clone(),
                 highlighted_widget_id: *highlighted_widget_id,
@@ -1556,9 +1768,11 @@ impl<V: warpui::View> PageType<V> {
                     .filter(|(_, indices)| !indices.is_empty())
                     .map(|(i, indices)| {
                         let category = &categories[i];
+                        let header = category.header.as_ref();
                         FilteredCategory {
-                            title: category.title,
-                            subtitle: category.subtitle,
+                            title: header.map_or("", |h| h.title),
+                            subtitle: header.and_then(|h| h.subtitle),
+                            trailing_element: header.and_then(|h| h.trailing_element.as_ref()),
                             widgets: indices
                                 .iter()
                                 .map(|i| category.widgets[*i].as_ref())
@@ -1566,7 +1780,7 @@ impl<V: warpui::View> PageType<V> {
                         }
                     })
                     .collect(),
-                title: *title,
+                title: title.as_ref(),
                 vertical_scroll_state: vertical_scroll_state.clone(),
                 horizontal_scroll_state: horizontal_scroll_state.clone(),
                 highlighted_widget_id: *highlighted_widget_id,
@@ -1623,16 +1837,16 @@ impl<V: warpui::View> PageType<V> {
         let page = match self.get_filtered() {
             FilteredPageType::Monolith { widget, title, .. } => {
                 let mut page = Empty::new().finish();
-                if let Some(widget) = widget {
-                    if widget.should_render(app) {
-                        if let Some(title) = title {
-                            let col = Flex::column()
-                                .with_child(render_page_title(title, appearance))
-                                .with_child(widget.render_widget(view, false, appearance, app));
-                            page = col.finish();
-                        } else {
-                            page = widget.render_widget(view, false, appearance, app);
-                        }
+                if let Some(widget) = widget
+                    && widget.should_render(app)
+                {
+                    if let Some(title) = title {
+                        let col = Flex::column()
+                            .with_child(render_page_title(title, appearance))
+                            .with_child(widget.render_widget(view, false, appearance, app));
+                        page = col.finish();
+                    } else {
+                        page = widget.render_widget(view, false, appearance, app);
                     }
                 }
                 page
@@ -1645,7 +1859,9 @@ impl<V: warpui::View> PageType<V> {
             } => {
                 let mut page = Flex::column();
                 if let Some(title) = title {
-                    page.add_child(render_page_title(title, appearance));
+                    page.add_child(render_page_title_with_trailing(
+                        title, view, appearance, app,
+                    ));
                 }
                 for widget in widgets {
                     let highlighted =
@@ -1662,22 +1878,36 @@ impl<V: warpui::View> PageType<V> {
                 highlighted_widget_id,
                 ..
             } => {
+                let categories = categories_with_visible_content(categories, app);
+
                 let mut page = Flex::column();
                 if let Some(title) = title {
-                    page.add_child(render_page_title(title, appearance));
+                    page.add_child(render_page_title_with_trailing(
+                        title, view, appearance, app,
+                    ));
+                    // The title's own margin only separates it from what follows with
+                    // whitespace; categorized pages otherwise draw a rule between every
+                    // pair of sections, so match that here between the title and the
+                    // first category.
+                    if !categories.is_empty() {
+                        page.add_child(render_separator(appearance));
+                    }
                 }
                 let num_categories = categories.len();
                 for (i, category) in categories.into_iter().enumerate() {
                     if !category.title.is_empty() {
-                        if let Some(subtitle) = category.subtitle {
-                            page.add_child(render_sub_header_with_description(
-                                appearance,
-                                category.title,
-                                subtitle,
-                            ));
+                        let header = if let Some(subtitle) = category.subtitle {
+                            render_sub_header_with_description(appearance, category.title, subtitle)
                         } else {
-                            page.add_child(render_sub_header(appearance, category.title, None));
-                        }
+                            render_sub_header(appearance, category.title, None)
+                        };
+                        page.add_child(render_header_with_trailing_element(
+                            header,
+                            category.trailing_element,
+                            view,
+                            appearance,
+                            app,
+                        ));
                     }
                     for widget in &category.widgets {
                         let highlighted =
@@ -1780,12 +2010,11 @@ impl<V: warpui::View> PageType<V> {
     }
 
     pub fn render(&self, view: &V, app: &AppContext) -> Box<dyn Element> {
-        if let (Some(vertical_scroll_state), Some(horizontal_scroll_state)) =
-            self.get_scroll_states()
-        {
-            self.wrap_dual_scrollable(view, horizontal_scroll_state, vertical_scroll_state, app)
-        } else {
-            self.render_page(view, app)
+        match self.get_scroll_states() {
+            (Some(vertical_scroll_state), Some(horizontal_scroll_state)) => {
+                self.wrap_dual_scrollable(view, horizontal_scroll_state, vertical_scroll_state, app)
+            }
+            _ => self.render_page(view, app),
         }
     }
 }
@@ -1800,14 +2029,14 @@ pub(super) enum FilteredPageType<'a, V: warpui::View> {
     },
     Uncategorized {
         widgets: Vec<&'a dyn SettingsWidget<View = V>>,
-        title: Option<&'static str>,
+        title: Option<&'a PageTitle<V>>,
         vertical_scroll_state: ClippedScrollStateHandle,
         horizontal_scroll_state: ClippedScrollStateHandle,
         highlighted_widget_id: Option<&'static str>,
     },
     Categorized {
         categories: Vec<FilteredCategory<'a, V>>,
-        title: Option<&'static str>,
+        title: Option<&'a PageTitle<V>>,
         vertical_scroll_state: ClippedScrollStateHandle,
         horizontal_scroll_state: ClippedScrollStateHandle,
         highlighted_widget_id: Option<&'static str>,
@@ -1815,10 +2044,91 @@ pub(super) enum FilteredPageType<'a, V: warpui::View> {
 }
 
 /// A grouping of related [`SettingsWidget`]s that fall under the same sub-header.
-pub(super) struct Category<V: warpui::View> {
+/// The lowercased text each widget of a page shows, grouped like the page's widgets (one group
+/// for a page without categories). Filled by [`PageType::index_shown_text`].
+#[derive(Default)]
+pub(super) struct ShownTextIndex(std::cell::RefCell<Option<Vec<Vec<String>>>>);
+
+/// Words of the interface language that the settings' labels do not contain, each mapped to the
+/// English search terms it stands for (背景 finds the settings whose terms say "background").
+/// Read from the `settings-search-synonyms` entry: `word: term term; word: term`.
+pub(super) struct SearchSynonyms(Vec<(String, Vec<String>)>);
+
+impl SearchSynonyms {
+    pub(super) fn for_ui_language() -> Self {
+        if crate::i18n::ui_language_is_english() {
+            return Self(Vec::new());
+        }
+        Self::parse(&crate::t!("settings-search-synonyms"))
+    }
+
+    pub(super) fn parse(table: &str) -> Self {
+        Self(
+            table
+                .split([';', '；'])
+                .filter_map(|entry| {
+                    let (word, terms) = entry.split_once([':', '：'])?;
+                    let word = word.trim().to_lowercase();
+                    let terms = terms
+                        .split_whitespace()
+                        .map(str::to_lowercase)
+                        .collect::<Vec<_>>();
+                    (!word.is_empty() && !terms.is_empty()).then_some((word, terms))
+                })
+                .collect(),
+        )
+    }
+
+    /// The English terms for a query word: those of every listed word it begins, so that a
+    /// word still being typed finds its settings too.
+    pub(super) fn english_terms<'a>(
+        &'a self,
+        query_word: &'a str,
+    ) -> impl Iterator<Item = &'a str> {
+        self.0
+            .iter()
+            .filter(move |(word, _)| word.starts_with(query_word))
+            .flat_map(|(_, terms)| terms.iter().map(String::as_str))
+    }
+}
+
+/// A category header: title text with an optional subtitle and trailing accessory. Absent when
+/// the category draws no header row at all (e.g. Warpify's single-widget category, whose widget
+/// draws its own heading).
+pub(super) struct CategoryHeader<V: warpui::View> {
     title: &'static str,
     subtitle: Option<&'static str>,
+    trailing_element: Option<TrailingElementRenderer<V>>,
+}
+
+/// A grouping of related [`SettingsWidget`]s that fall under the same sub-header.
+pub(super) struct Category<V: warpui::View> {
+    header: Option<CategoryHeader<V>>,
     widgets: Vec<Box<dyn SettingsWidget<View = V>>>,
+}
+
+impl<V: warpui::View> CategoryHeader<V> {
+    pub(super) fn new(title: &'static str) -> Self {
+        Self {
+            title,
+            subtitle: None,
+            trailing_element: None,
+        }
+    }
+
+    pub(super) fn with_subtitle(mut self, subtitle: &'static str) -> Self {
+        self.subtitle = Some(subtitle);
+        self
+    }
+
+    #[allow(dead_code)]
+    pub(super) fn with_trailing_element(
+        mut self,
+        render: impl Fn(&V, &Appearance, &AppContext) -> Box<dyn Element> + 'static,
+    ) -> Self {
+        self.trailing_element = Some(Box::new(render));
+        self
+    }
 }
 
 impl<V: warpui::View> Category<V> {
@@ -1827,15 +2137,22 @@ impl<V: warpui::View> Category<V> {
         widgets: Vec<Box<dyn SettingsWidget<View = V>>>,
     ) -> Self {
         Self {
-            title,
-            subtitle: None,
+            header: (!title.is_empty()).then(|| CategoryHeader::new(title)),
             widgets,
         }
     }
 
-    pub(super) fn with_subtitle(mut self, subtitle: &'static str) -> Self {
-        self.subtitle = Some(subtitle);
-        self
+    /// A category whose header carries a subtitle and/or a trailing accessory (see
+    /// [`CategoryHeader`]).
+    #[allow(dead_code)]
+    pub(super) fn with_header(
+        header: CategoryHeader<V>,
+        widgets: Vec<Box<dyn SettingsWidget<View = V>>>,
+    ) -> Self {
+        Self {
+            header: Some(header),
+            widgets,
+        }
     }
 }
 
@@ -1843,7 +2160,23 @@ impl<V: warpui::View> Category<V> {
 pub(super) struct FilteredCategory<'a, V: warpui::View> {
     pub(super) title: &'static str,
     pub(super) subtitle: Option<&'static str>,
+    pub(super) trailing_element: Option<&'a TrailingElementRenderer<V>>,
     pub(super) widgets: Vec<&'a dyn SettingsWidget<View = V>>,
+}
+
+pub(super) fn categories_with_visible_content<'a, V: warpui::View>(
+    categories: Vec<FilteredCategory<'a, V>>,
+    app: &AppContext,
+) -> Vec<FilteredCategory<'a, V>> {
+    categories
+        .into_iter()
+        .filter(|category| {
+            category
+                .widgets
+                .iter()
+                .any(|widget| widget.should_render(app))
+        })
+        .collect()
 }
 
 /// Widgets are pieces of renderable settings modal content which can be associated with search
@@ -1896,6 +2229,12 @@ pub(super) trait SettingsWidget {
     ) -> Box<dyn Element>;
 }
 
+/// A closure that renders a compact accessory beside a page title or category header (e.g. a
+/// master switch). Unlike [`SettingsWidget`], it takes no part in search: it renders exactly
+/// when its header renders.
+pub(super) type TrailingElementRenderer<V> =
+    Box<dyn Fn(&V, &Appearance, &AppContext) -> Box<dyn Element>>;
+
 /// Builds a standardized button for resetting a setting to its default value.
 /// Callers should add an `on_click` handler and add the button to the UI below
 /// the setting.
@@ -1920,3 +2259,7 @@ pub(super) fn build_reset_button(
         })
         .with_text_label(crate::t!("settings-page-reset-to-default"))
 }
+
+#[cfg(test)]
+#[path = "settings_page_tests.rs"]
+mod tests;

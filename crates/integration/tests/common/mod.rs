@@ -1,8 +1,14 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows integration test runner; renamed the Warp and Zap names to ZapNG.
+
 use std::env;
 use std::process::Stdio;
-use warpui::integration::RERUN_EXIT_CODE;
 
 use command::blocking::Command;
+use warpui_core::integration::RERUN_EXIT_CODE;
 
 const MAX_TEST_RUNS: usize = 10;
 
@@ -24,9 +30,11 @@ pub fn run_integration_test(name: &str) -> Result<(), String> {
             k == "PATH"
                 // Propagate any Rust-related variables.
                 || k.starts_with("RUST_")
-                // Propagate any Zap-specific variables.
+                // Propagate any Warp-specific variables.
                 || k.starts_with("WARP_")
                 || k.starts_with("WARPUI_")
+                // Opt-in real-adapter tests read this even when they run through `cargo test`.
+                || k == "ZAP_NG_E2E_REAL_ACP_BIN"
                 // Propagate any wgpu-specific variables.
                 || k.starts_with("WGPU_")
                 // Make sure the test knows what X or Wayland server to use.

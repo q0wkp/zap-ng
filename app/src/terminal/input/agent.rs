@@ -1,34 +1,33 @@
-use super::{
-    common::{
-        add_command_xray_overlay, add_input_suggestions_overlays, add_voltron_overlay,
-        add_workflow_info_overlay, wrap_input_with_terminal_padding_and_focus_handler,
-    },
-    Input, InputAction, InputDropTargetData,
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use ::settings::Setting;
+use input_classifier::InputType;
+use warp_core::ui::appearance::Appearance;
+use warp_features::FeatureFlag;
+use warpui::elements::{
+    Border, Container, DropTarget, Element, Flex, Hoverable, ParentElement, SavePosition, Stack,
 };
-use crate::{
-    ai::blocklist::{
-        agent_view::{
-            agent_view_bg_fill,
-            shortcuts::{render_agent_shortcuts_view, AgentShortcutsViewContext},
-            AgentViewState,
-        },
-        InputType,
-    },
-    appearance::Appearance,
-    context_chips::spacing::{self},
-    features::FeatureFlag,
-    settings::InputModeSettings,
-    terminal::{settings::TerminalSettings, view::TerminalAction},
-    BlocklistAIHistoryModel,
+use warpui::presenter::ChildView;
+use warpui::{AppContext, SingletonEntity as _};
+
+use super::common::{
+    add_command_xray_overlay, add_input_suggestions_overlays, add_voltron_overlay,
+    add_workflow_info_overlay, wrap_input_with_terminal_padding_and_focus_handler,
 };
-use warp_core::settings::Setting;
-use warpui::{
-    elements::{
-        Border, Container, DropTarget, Element, Flex, Hoverable, ParentElement, SavePosition, Stack,
-    },
-    presenter::ChildView,
-    AppContext, SingletonEntity as _,
+use super::{Input, InputAction, InputDropTargetData};
+use crate::BlocklistAIHistoryModel;
+use crate::ai::blocklist::agent_view::AgentViewState;
+use crate::ai::blocklist::agent_view::shortcuts::{
+    AgentShortcutsViewContext, render_agent_shortcuts_view,
 };
+use crate::context_chips::spacing::{self};
+use crate::settings::InputModeSettings;
+use crate::terminal::settings::TerminalSettings;
+use crate::terminal::view::TerminalAction;
 
 impl Input {
     /// Renders the input when there is an active `AgentView`.
@@ -49,7 +48,7 @@ impl Input {
         let mut column = Flex::column();
 
         if let Some(banner) =
-            self.render_input_banner(appearance, app, input_mode, /*is_compact_mode=*/ false)
+            self.render_input_banner(app, input_mode, /*is_compact_mode=*/ false)
         {
             column.add_child(
                 Container::new(banner)
@@ -62,14 +61,13 @@ impl Input {
 
         if FeatureFlag::ImageAsContext.is_enabled()
             && matches!(ai_input_model.input_type(), InputType::AI)
+            && let Some(images) = self.render_attachment_chips(appearance)
         {
-            if let Some(images) = self.render_attachment_chips(appearance) {
-                column.add_child(
-                    Container::new(images)
-                        .with_margin_top(spacing::UDI_CHIP_MARGIN)
-                        .finish(),
-                );
-            }
+            column.add_child(
+                Container::new(images)
+                    .with_margin_top(spacing::UDI_CHIP_MARGIN)
+                    .finish(),
+            );
         }
 
         let terminal_spacing = TerminalSettings::as_ref(app)
@@ -97,15 +95,14 @@ impl Input {
         ));
 
         if let Some(selected_workflow_state) = self.workflows_state.selected_workflow_state.as_ref()
+            && selected_workflow_state.should_show_more_info_view
         {
-            if selected_workflow_state.should_show_more_info_view {
-                add_workflow_info_overlay(
-                    &mut stack,
-                    selected_workflow_state,
-                    self.size_info(app).pane_height_px().as_f32(),
-                    menu_positioning,
-                );
-            }
+            add_workflow_info_overlay(
+                &mut stack,
+                selected_workflow_state,
+                self.size_info(app).pane_height_px().as_f32(),
+                menu_positioning,
+            );
         }
 
         if self.is_voltron_open && self.is_pane_focused(app) {
@@ -147,7 +144,7 @@ impl Input {
             styles::default_border_color(appearance.theme())
         };
 
-        let mut input = Container::new(
+        let input = Container::new(
             Hoverable::new(self.hoverable_handle.clone(), |_| drop_target)
                 .on_hover(|is_hovered, ctx, _app, _position| {
                     ctx.dispatch_typed_action(InputAction::SetUDIHovered(is_hovered));
@@ -158,13 +155,8 @@ impl Input {
                 .finish(),
         )
         .with_border(Border::top(1.).with_border_color(border_color))
-        .with_padding_bottom(4.);
-
-        if self.agent_view_controller.as_ref(app).is_inline() {
-            input = input.with_background(agent_view_bg_fill(app));
-        }
-
-        let input = input.finish();
+        .with_padding_bottom(4.)
+        .finish();
 
         let mut column = Flex::column();
 
@@ -246,7 +238,13 @@ impl Input {
                 app,
             ));
         }
-        column.add_children([ChildView::new(&self.agent_status_view).finish(), input]);
+        column.add_child(ChildView::new(&self.agent_status_view).finish());
+        if let Some(panel) = self.queued_prompts_panel.as_ref()
+            && panel.as_ref(app).should_render(app)
+        {
+            column.add_child(ChildView::new(panel).finish());
+        }
+        column.add_child(input);
 
         let mut outer_stack = Stack::new().with_constrain_absolute_children();
         outer_stack.add_child(column.finish());
@@ -258,10 +256,9 @@ impl Input {
 pub mod styles {
     use pathfinder_color::ColorU;
     use warp_core::ui::theme::WarpTheme;
-
-    use crate::ui_components::blended_colors;
+    use warp_core::ui::theme::color::internal_colors;
 
     pub fn default_border_color(theme: &WarpTheme) -> ColorU {
-        blended_colors::neutral_2(theme)
+        internal_colors::neutral_2(theme)
     }
 }

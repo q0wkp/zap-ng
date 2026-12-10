@@ -1,4 +1,10 @@
-use settings::{macros::define_settings_group, Setting, SupportedPlatforms, SyncToCloud};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use settings::macros::define_settings_group;
+use settings::{Setting, SupportedPlatforms, SyncToCloud};
 
 // Debug mode settings.
 //
@@ -24,6 +30,7 @@ define_settings_group!(DebugSettings, settings: [
         default: false,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Never,
+        surface: settings::SettingSurfaces::GUI,
         private: true,
     },
     are_in_band_generators_for_all_sessions_enabled: AreInBandGeneratorsForAllSessionsEnabled {
@@ -31,6 +38,7 @@ define_settings_group!(DebugSettings, settings: [
         default: false,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Never,
+        surface: settings::SettingSurfaces::GUI,
         private: true,
     },
     force_disable_in_band_generators: ForceDisableInBandGenerators {
@@ -38,6 +46,7 @@ define_settings_group!(DebugSettings, settings: [
         default: false,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Never,
+        surface: settings::SettingSurfaces::GUI,
         private: true,
         storage_key: "DisableInBandCommands",
     },
@@ -46,6 +55,7 @@ define_settings_group!(DebugSettings, settings: [
         default: cfg!(feature = "recording_mode"),
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Never,
+        surface: settings::SettingSurfaces::GUI,
         private: true,
     },
     show_memory_stats: ShowMemoryStats {
@@ -53,6 +63,7 @@ define_settings_group!(DebugSettings, settings: [
         default: true,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Never,
+        surface: settings::SettingSurfaces::GUI,
         private: true,
     }
 ]);

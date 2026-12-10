@@ -1,14 +1,17 @@
-use warpui::{
-    async_assert, async_assert_eq,
-    integration::{AssertionCallback, AssertionWithDataCallback},
-    App, ViewHandle,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::{
-    integration_testing::{cloud_object::assert_metadata_revision, view_getters::workflow_view},
-    server::ids::SyncId,
-    workflows::{workflow_view::WorkflowView, WorkflowId, WorkflowObjectModel},
-};
+use cloud_object_models::{CloudWorkflowModel, WorkflowId};
+use cloud_objects::ids::SyncId;
+use warpui::integration::{AssertionCallback, AssertionWithDataCallback};
+use warpui::{App, ViewHandle, async_assert, async_assert_eq};
+
+use crate::integration_testing::cloud_object::assert_metadata_revision;
+use crate::integration_testing::view_getters::workflow_view;
+use crate::workflows::workflow_view::WorkflowView;
 
 /// Asserts metadata exists for the workflow with the given key and that the revision in that
 /// metadata matches the given expected revision.
@@ -16,7 +19,7 @@ pub fn assert_workflow_metadata_revision(
     id: impl AsRef<str>,
     expected_revision: i64,
 ) -> AssertionCallback {
-    assert_metadata_revision::<WorkflowId, WorkflowObjectModel>(id.as_ref(), expected_revision)
+    assert_metadata_revision::<WorkflowId, CloudWorkflowModel>(id.as_ref(), expected_revision)
 }
 
 /// Asserts that a pane has the given workflow open.

@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 mod cloud_object_naming_dialog;
 pub mod cloud_object_styling;
 pub mod drive_helpers;
@@ -12,27 +18,25 @@ pub mod settings;
 pub mod sharing;
 pub mod workflows;
 
-use std::{cmp::Ordering, fmt};
+use std::cmp::Ordering;
+use std::fmt;
 
+use cloud_object_models::CloudWorkflow;
+use cloud_objects::cloud_object::ObjectType;
+use cloud_objects::ids::ServerId;
 pub use index::DriveIndexVariant;
 pub use panel::{DrivePanel, DrivePanelEvent};
 use serde::{Deserialize, Serialize};
+use warp_core::ui::icons::Icon;
 use warp_core::user_preferences::GetUserPreferences as _;
 use warpui::AppContext;
 
-use crate::{
-    cloud_object::{
-        model::view::{ObjectStoreViewModel, UpdateTimestamp},
-        GenericStringObjectFormat, ObjectIdType, ObjectType, StoredObject,
-    },
-    server::ids::{HashedSqliteId, ObjectUid, ServerId, SyncId},
-    ui_components::icons::Icon,
-    workflows::WorkflowObject,
-};
+use crate::cloud_object::CloudObject;
+use crate::cloud_object::model::view::{CloudViewModel, UpdateTimestamp};
 
-type SortByComparator<'a> = dyn FnMut(&&dyn StoredObject, &&dyn StoredObject) -> Ordering + 'a;
+type SortByComparator<'a> = dyn FnMut(&&dyn CloudObject, &&dyn CloudObject) -> Ordering + 'a;
 
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum DriveObjectType {
     Workflow,
     AgentModeWorkflow,
@@ -87,151 +91,18 @@ impl fmt::Display for DriveObjectType {
 }
 
 #[derive(Debug, Clone, Eq, PartialEq, Default)]
-pub struct ZapDriveObjectSettings {
-    /// The folder that should be focused in the Zap Drive when the object is opened.
+pub struct OpenWarpDriveObjectSettings {
+    /// The folder that should be focused in the Warp Drive when the object is opened.
     pub focused_folder_id: Option<ServerId>,
     /// The email of the user to invite to the object, if the object is being opened via the request access flow.
     pub invitee_email: Option<String>,
 }
 
 #[derive(Debug, Clone, Eq, PartialEq)]
-pub struct ZapDriveObjectArgs {
+pub struct OpenWarpDriveObjectArgs {
     pub object_type: ObjectType,
     pub server_id: ServerId,
-    pub settings: ZapDriveObjectSettings,
-}
-
-/// Enum to use to pass down type and id between actions to avoid multiplying actions whenever we
-/// need to pass the object id etc.
-#[derive(Debug, Copy, Clone, Eq, PartialEq, Hash)]
-pub enum ObjectTypeAndId {
-    Notebook(SyncId),
-    Workflow(SyncId),
-    Folder(SyncId),
-    GenericStringObject {
-        object_type: GenericStringObjectFormat,
-        id: SyncId,
-    },
-}
-
-impl ObjectTypeAndId {
-    pub fn from_id_and_type(id: SyncId, object_type: ObjectType) -> Self {
-        match object_type {
-            ObjectType::Notebook => Self::Notebook(id),
-            ObjectType::Workflow => Self::Workflow(id),
-            ObjectType::Folder => Self::Folder(id),
-            ObjectType::GenericStringObject(format) => Self::GenericStringObject {
-                object_type: format,
-                id,
-            },
-        }
-    }
-
-    pub fn uid(self) -> ObjectUid {
-        match self {
-            Self::Notebook(id) => id.uid(),
-            Self::Workflow(id) => id.uid(),
-            Self::Folder(id) => id.uid(),
-            Self::GenericStringObject { id, .. } => id.uid(),
-        }
-    }
-
-    pub fn sync_id(self) -> SyncId {
-        match self {
-            Self::Notebook(id)
-            | Self::Workflow(id)
-            | Self::Folder(id)
-            | Self::GenericStringObject { id, .. } => id,
-        }
-    }
-
-    pub fn sqlite_uid_hash(self) -> HashedSqliteId {
-        match self {
-            ObjectTypeAndId::Notebook(id) => id.sqlite_uid_hash(ObjectIdType::Notebook),
-            ObjectTypeAndId::Workflow(id) => id.sqlite_uid_hash(ObjectIdType::Workflow),
-            ObjectTypeAndId::Folder(id) => id.sqlite_uid_hash(ObjectIdType::Folder),
-            ObjectTypeAndId::GenericStringObject { object_type: _, id } => {
-                id.sqlite_uid_hash(ObjectIdType::GenericStringObject)
-            }
-        }
-    }
-
-    pub fn object_id_type(&self) -> ObjectIdType {
-        match self {
-            ObjectTypeAndId::Notebook(_) => ObjectIdType::Notebook,
-            ObjectTypeAndId::Workflow(_) => ObjectIdType::Workflow,
-            ObjectTypeAndId::GenericStringObject { .. } => ObjectIdType::GenericStringObject,
-            ObjectTypeAndId::Folder(_) => ObjectIdType::Folder,
-        }
-    }
-
-    pub fn object_type(&self) -> ObjectType {
-        match self {
-            ObjectTypeAndId::Notebook(_) => ObjectType::Notebook,
-            ObjectTypeAndId::Workflow(_) => ObjectType::Workflow,
-            ObjectTypeAndId::Folder(_) => ObjectType::Folder,
-            ObjectTypeAndId::GenericStringObject { object_type, .. } => {
-                ObjectType::GenericStringObject(*object_type)
-            }
-        }
-    }
-
-    pub fn as_folder_id(self) -> Option<SyncId> {
-        match self {
-            ObjectTypeAndId::Notebook(_) => None,
-            ObjectTypeAndId::Workflow(_) => None,
-            ObjectTypeAndId::GenericStringObject { .. } => None,
-            ObjectTypeAndId::Folder(f) => Some(f),
-        }
-    }
-
-    pub fn as_notebook_id(self) -> Option<SyncId> {
-        match self {
-            ObjectTypeAndId::Notebook(id) => Some(id),
-            _ => None,
-        }
-    }
-
-    pub fn as_generic_string_object_id(self) -> Option<SyncId> {
-        match self {
-            ObjectTypeAndId::GenericStringObject { object_type: _, id } => Some(id),
-            _ => None,
-        }
-    }
-
-    pub fn has_server_id(self) -> bool {
-        matches!(
-            self,
-            ObjectTypeAndId::Notebook(SyncId::ServerId(_))
-                | ObjectTypeAndId::Workflow(SyncId::ServerId(_))
-                | ObjectTypeAndId::Folder(SyncId::ServerId(_))
-                | ObjectTypeAndId::GenericStringObject {
-                    id: SyncId::ServerId(_),
-                    ..
-                }
-        )
-    }
-
-    pub fn server_id(self) -> Option<ServerId> {
-        match self {
-            ObjectTypeAndId::Notebook(SyncId::ServerId(notebook_id)) => Some(notebook_id),
-            ObjectTypeAndId::Workflow(SyncId::ServerId(workflow_id)) => Some(workflow_id),
-            ObjectTypeAndId::Folder(SyncId::ServerId(folder_id)) => Some(folder_id),
-            ObjectTypeAndId::GenericStringObject {
-                id: SyncId::ServerId(json_object_id),
-                ..
-            } => Some(json_object_id),
-            _ => None,
-        }
-    }
-
-    pub fn drive_row_position_id(self) -> String {
-        format!("WarpDriveRow_{}", self.uid())
-    }
-
-    pub fn from_generic_string_object(object_type: GenericStringObjectFormat, id: SyncId) -> Self {
-        Self::GenericStringObject { object_type, id }
-    }
+    pub settings: OpenWarpDriveObjectSettings,
 }
 
 pub fn should_auto_open_welcome_folder(app: &mut AppContext) -> bool {
@@ -249,7 +120,7 @@ pub fn write_has_auto_opened_welcome_folder_to_user_defaults(app: &mut AppContex
         .write_value(settings::HAS_AUTO_OPENED_WELCOME_FOLDER, true.to_string());
 }
 
-/// Enum used for sorting elements in the Zap Drive Index (and potentially other places).
+/// Enum used for sorting elements in the Warp Drive Index (and potentially other places).
 /// In the future it can be used to add other options (like, by name or by author), and exposed to
 /// users in the index.
 #[derive(
@@ -266,7 +137,7 @@ pub fn write_has_auto_opened_welcome_folder_to_user_defaults(app: &mut AppContex
     settings_value::SettingsValue,
 )]
 #[schemars(
-    description = "Sort order for Zap Drive items.",
+    description = "Sort order for ZapNG Drive items.",
     rename_all = "snake_case"
 )]
 pub enum DriveSortOrder {
@@ -283,50 +154,46 @@ pub enum DriveSortOrder {
 
 impl DriveSortOrder {
     /// Returns the comparator that can be used for sorting items returned by
-    /// ObjectStoreModel::cloud_objects_in_space, for example (so more specifically, on the iterator of
-    /// type Iterator<Item = &'_ dyn StoredObject>)
+    /// CloudModel::cloud_objects_in_space, for example (so more specifically, on the iterator of
+    /// type Iterator<Item = &'_ dyn CloudObject>)
     pub fn sort_by<'a>(
         &self,
-        object_store_model: &'a ObjectStoreViewModel,
+        cloud_model: &'a CloudViewModel,
         update_timestamp: UpdateTimestamp,
         app: &'a AppContext,
     ) -> Box<SortByComparator<'a>> {
         match self {
             // Sorts newly-created objects to be at the top of the list
             Self::ByTimestamp => Box::new(
-                move |a: &&dyn StoredObject, b: &&dyn StoredObject| -> Ordering {
-                    object_store_model
+                move |a: &&dyn CloudObject, b: &&dyn CloudObject| -> Ordering {
+                    cloud_model
                         .object_sorting_timestamp(*a, update_timestamp, app)
-                        .cmp(&object_store_model.object_sorting_timestamp(
-                            *b,
-                            update_timestamp,
-                            app,
-                        ))
+                        .cmp(&cloud_model.object_sorting_timestamp(*b, update_timestamp, app))
                         .reverse()
                 },
             ),
             Self::AlphabeticalDescending => Box::new(
-                move |a: &&dyn StoredObject, b: &&dyn StoredObject| -> Ordering {
+                move |a: &&dyn CloudObject, b: &&dyn CloudObject| -> Ordering {
                     a.display_name()
                         .to_lowercase()
                         .cmp(&b.display_name().to_lowercase())
                 },
             ),
             Self::AlphabeticalAscending => Box::new(
-                move |a: &&dyn StoredObject, b: &&dyn StoredObject| -> Ordering {
+                move |a: &&dyn CloudObject, b: &&dyn CloudObject| -> Ordering {
                     b.display_name()
                         .to_lowercase()
                         .cmp(&a.display_name().to_lowercase())
                 },
             ),
             Self::ByObjectType => Box::new(
-                move |a: &&dyn StoredObject, b: &&dyn StoredObject| -> Ordering {
-                    let order = |obj: &&dyn StoredObject| match obj.object_type() {
+                move |a: &&dyn CloudObject, b: &&dyn CloudObject| -> Ordering {
+                    let order = |obj: &&dyn CloudObject| match obj.object_type() {
                         ObjectType::Folder => 0,
                         ObjectType::GenericStringObject(_) => 1,
                         ObjectType::Notebook => 2,
                         ObjectType::Workflow => {
-                            let Some(workflow) = obj.as_any().downcast_ref::<WorkflowObject>()
+                            let Some(workflow) = obj.as_any().downcast_ref::<CloudWorkflow>()
                             else {
                                 return 3;
                             };
@@ -351,13 +218,17 @@ impl DriveSortOrder {
     }
 
     /// Returns the text that is used to display the sorting option in the KnowledgeIndex's sorting menu
-    pub fn menu_text(&self, index_variant: DriveIndexVariant) -> &str {
+    pub fn menu_text(&self, index_variant: DriveIndexVariant) -> String {
         match (self, index_variant) {
-            (DriveSortOrder::ByTimestamp, DriveIndexVariant::MainIndex) => "Last updated",
-            (DriveSortOrder::ByTimestamp, DriveIndexVariant::Trash) => "Last trashed",
-            (DriveSortOrder::AlphabeticalDescending, _) => "A to Z",
-            (DriveSortOrder::AlphabeticalAscending, _) => "Z to A",
-            (DriveSortOrder::ByObjectType, _) => "Type",
+            (DriveSortOrder::ByTimestamp, DriveIndexVariant::MainIndex) => {
+                crate::t!("drive-sort-last-updated")
+            }
+            (DriveSortOrder::ByTimestamp, DriveIndexVariant::Trash) => {
+                crate::t!("drive-sort-last-trashed")
+            }
+            (DriveSortOrder::AlphabeticalDescending, _) => crate::t!("drive-sort-a-to-z"),
+            (DriveSortOrder::AlphabeticalAscending, _) => crate::t!("drive-sort-z-to-a"),
+            (DriveSortOrder::ByObjectType, _) => crate::t!("drive-sort-type"),
         }
     }
 }

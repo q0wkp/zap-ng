@@ -1,17 +1,21 @@
-use warpui::{elements::MouseStateHandle, AppContext, Element};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::{
-    appearance::Appearance,
-    cloud_object::{Space, StoredObjectMetadata},
-    themes::theme::Fill,
-    ui_components::icons::Icon,
-};
+use cloud_objects::cloud_object::CloudObjectMetadata;
+use cloud_objects::drive::CloudObjectTypeAndId;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::Fill;
+use warpui::elements::MouseStateHandle;
+use warpui::{AppContext, Element};
 
-use super::{
-    cloud_object_styling::warp_drive_icon_color,
-    index::{warp_drive_section_header_position_id, DriveIndexAction, DriveIndexSection},
-    DriveObjectType, ObjectTypeAndId,
-};
+use super::DriveObjectType;
+use super::cloud_object_styling::warp_drive_icon_color;
+use super::index::{DriveIndexAction, DriveIndexSection, warp_drive_section_header_position_id};
+use crate::cloud_object::Space;
 
 pub mod ai_fact;
 pub mod ai_fact_collection;
@@ -28,7 +32,7 @@ pub trait WarpDriveItem {
     /// The display name of the item. If the item is unnamed, this may return `None` - implementations
     /// should prefer this over `Some("")`, as it lets the index view use alternate styling.
     fn display_name(&self) -> Option<String>;
-    fn metadata(&self) -> Option<&StoredObjectMetadata>;
+    fn metadata(&self) -> Option<&CloudObjectMetadata>;
     fn object_type(&self) -> Option<DriveObjectType>;
     fn secondary_icon(&self, color: Option<Fill>) -> Option<Box<dyn Element>>; // The optional icon to the right of the name
     fn click_action(&self) -> Option<DriveIndexAction>;
@@ -71,13 +75,13 @@ impl WarpDriveItemId {
         }
     }
 }
-/// This uniquely identifies an item in Zap Drive index
-/// Includes spaces (which ObjectTypeAndId does not entail)
+/// This uniquely identifies an item in Warp Drive index
+/// Includes spaces (which CloudObjectTypeAndId does not entail)
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum WarpDriveItemId {
     AIFactCollection,
     MCPServerCollection,
-    Object(ObjectTypeAndId),
+    Object(CloudObjectTypeAndId),
     Space(Space),
     Trash,
 }

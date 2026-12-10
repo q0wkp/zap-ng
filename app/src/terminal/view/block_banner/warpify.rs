@@ -1,71 +1,31 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use pathfinder_color::ColorU;
-use warpui::{
-    elements::{
-        Align, ConstrainedBox, Container, CrossAxisAlignment, Flex, HighlightedHyperlink,
-        MouseStateHandle, ParentElement, Shrinkable,
-    },
-    fonts::Weight,
-    keymap::Keystroke,
-    ui_components::{
-        button::ButtonVariant,
-        components::{Coords, UiComponent, UiComponentStyles},
-    },
-    AppContext, Element,
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::Fill;
+use warp_core::ui::theme::color::internal_colors;
+use warpui::Element;
+use warpui::elements::{
+    Align, Container, CrossAxisAlignment, Flex, MouseStateHandle, ParentElement, Shrinkable,
 };
+use warpui::fonts::Weight;
+use warpui::keymap::Keystroke;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 
-use crate::{
-    appearance::Appearance,
-    terminal::{
-        ssh::warpify::warpify_description,
-        view::{RememberForWarpification, TerminalAction},
-    },
-    themes::theme::Fill,
-    ui_components::blended_colors,
-};
-
-use super::{render_block_banner, BLOCK_BANNER_DESCRIPTION_MAX_HEIGHT};
+use super::render_block_banner;
+use crate::terminal::view::{RememberForWarpification, TerminalAction};
 
 const CLOSE_BUTTON_DIAMETER: f32 = 20.0;
 const STANDARD_PADDING: f32 = 8.0;
 
-#[derive(Clone)]
-pub enum WarpificationMode {
-    Ssh {
-        command: String,
-        host: Option<String>,
-        hyperlink_index: HighlightedHyperlink,
-    },
-    Subshell {
-        command: String,
-    },
-}
-
-impl WarpificationMode {
-    pub fn ssh(command: String, host: Option<String>) -> Self {
-        Self::Ssh {
-            command,
-            host,
-            hyperlink_index: Default::default(),
-        }
-    }
-
-    pub fn has_host(&self) -> bool {
-        matches!(self, Self::Ssh { host: Some(_), .. })
-    }
-
-    pub fn subshell(command: String) -> Self {
-        Self::Subshell { command }
-    }
-}
-
-impl WarpificationMode {
-    pub fn is_ssh(&self) -> bool {
-        matches!(self, Self::Ssh { .. })
-    }
-}
-
 pub struct WarpifyBannerState {
-    pub mode: WarpificationMode,
+    /// The subshell command that triggered the banner.
+    pub command: String,
     pub height: f32,
     pub accept_button_mouse_state: MouseStateHandle,
     pub dont_ask_button_mouse_state: MouseStateHandle,
@@ -79,9 +39,9 @@ pub struct WarpifyBannerState {
 }
 
 impl WarpifyBannerState {
-    pub fn new(mode: WarpificationMode, initialize_warpify_keybinding: Option<Keystroke>) -> Self {
+    pub fn new(command: String, initialize_warpify_keybinding: Option<Keystroke>) -> Self {
         Self {
-            mode,
+            command,
             height: 0.0,
             initialize_warpify_keybinding,
             accept_button_mouse_state: Default::default(),
@@ -91,48 +51,19 @@ impl WarpifyBannerState {
         }
     }
 
-    pub fn is_ssh(&self) -> bool {
-        self.mode.is_ssh()
-    }
-
-    pub fn title(&self) -> &str {
-        match &self.mode {
-            WarpificationMode::Ssh { .. } => "Warpify SSH session",
-            WarpificationMode::Subshell { .. } => "Warpify subshell",
-        }
+    pub fn title(&self) -> String {
+        crate::t!("terminal-warpify-subshell")
     }
 
     pub fn action(&self) -> TerminalAction {
-        match &self.mode {
-            WarpificationMode::Ssh { .. } => TerminalAction::WarpifySSHSession,
-            WarpificationMode::Subshell { .. } => TerminalAction::TriggerSubshellBootstrap,
-        }
+        TerminalAction::TriggerSubshellBootstrap
     }
 
     fn remember_for_warpification(&self, should_remember: bool) -> RememberForWarpification {
-        match &self.mode {
-            WarpificationMode::Ssh { command, host, .. } => {
-                let Some(host) = host else {
-                    if should_remember {
-                        return RememberForWarpification::RememberSubshellCommand(
-                            command.to_owned(),
-                        );
-                    }
-                    return RememberForWarpification::DoNotRememberSSHHost;
-                };
-                if should_remember {
-                    RememberForWarpification::RememberSSHHost(host.to_owned())
-                } else {
-                    RememberForWarpification::DoNotRememberSSHHost
-                }
-            }
-            WarpificationMode::Subshell { command } => {
-                if should_remember {
-                    RememberForWarpification::RememberSubshellCommand(command.to_owned())
-                } else {
-                    RememberForWarpification::DoNotRememberSubshellCommand
-                }
-            }
+        if should_remember {
+            RememberForWarpification::RememberSubshellCommand(self.command.to_owned())
+        } else {
+            RememberForWarpification::DoNotRememberSubshellCommand
         }
     }
 }
@@ -143,7 +74,6 @@ impl WarpifyBannerState {
 pub fn render_warpification_banner(
     state: &WarpifyBannerState,
     appearance: &Appearance,
-    app: &AppContext,
 ) -> Box<dyn Element> {
     let yes_button = render_yes_button(
         state,
@@ -187,7 +117,7 @@ pub fn render_warpification_banner(
         })
         .finish();
 
-    let mut col = Flex::column()
+    let col = Flex::column()
         .with_child(
             Flex::row()
                 .with_child(Align::new(yes_button).finish())
@@ -201,26 +131,7 @@ pub fn render_warpification_banner(
         .with_cross_axis_alignment(CrossAxisAlignment::Start);
 
     render_block_banner(
-        |hover_state| {
-            if let WarpificationMode::Ssh {
-                hyperlink_index, ..
-            } = &state.mode
-            {
-                let description = Container::new(warpify_description(app, hyperlink_index))
-                    .with_uniform_margin(STANDARD_PADDING)
-                    .with_margin_top(4.)
-                    .finish();
-                let description = if hover_state.is_hovered() {
-                    description
-                } else {
-                    ConstrainedBox::new(description)
-                        .with_max_height(2. * BLOCK_BANNER_DESCRIPTION_MAX_HEIGHT)
-                        .finish()
-                };
-                col.add_child(description);
-            }
-            col.finish()
-        },
+        |_hover_state| col.finish(),
         state.hover_state.clone(),
         appearance.theme(),
     )
@@ -235,7 +146,7 @@ fn render_yes_button(
     let yes_button = match initialize_warpification_keybinding {
         Some(keystroke) => appearance
             .ui_builder()
-            .keyboard_shortcut_button(state.title().to_owned(), keystroke, mouse_state.clone())
+            .keyboard_shortcut_button(state.title(), keystroke, mouse_state.clone())
             .with_style(UiComponentStyles {
                 height: Some(36.),
                 padding: Some(Coords {
@@ -249,13 +160,13 @@ fn render_yes_button(
         None => appearance
             .ui_builder()
             .button(ButtonVariant::Basic, mouse_state.clone())
-            .with_text_label(state.title().to_owned())
+            .with_text_label(state.title())
             .with_style(UiComponentStyles {
                 background: Some(Fill::Solid(ColorU::transparent_black()).into()),
                 height: Some(36.),
                 font_size: Some(appearance.ui_font_subheading()),
                 font_weight: Some(Weight::Bold),
-                font_color: Some(blended_colors::text_main(
+                font_color: Some(internal_colors::text_main(
                     appearance.theme(),
                     appearance.theme().background(),
                 )),
@@ -266,7 +177,7 @@ fn render_yes_button(
             })
             .with_hovered_styles(UiComponentStyles {
                 background: Some(appearance.theme().surface_3().into()),
-                border_color: Some(blended_colors::accent(appearance.theme()).into()),
+                border_color: Some(internal_colors::accent(appearance.theme()).into()),
                 ..Default::default()
             }),
     };

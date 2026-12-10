@@ -1,9 +1,11 @@
-use crate::code::local_code_editor::LocalCodeEditorView;
-use crate::code_review::code_review_view::CodeReviewView;
-use crate::code_review::telemetry_event::CodeReviewTelemetryEvent;
-use crate::view_components::find::{FindDirection, FindEvent, FindModel};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
 use std::ops::Range;
+
 use string_offset::CharOffset;
 #[cfg(not(target_family = "wasm"))]
 use warp_core::channel::ChannelState;
@@ -13,10 +15,15 @@ use warp_editor::content::find::SearchConfig;
 #[cfg(not(target_family = "wasm"))]
 use warp_editor::search::Searcher;
 use warp_editor::search::{RestorableSearchResults, SelectedResult};
-use warpui::WeakViewHandle;
-use warpui::{
-    r#async::SpawnedFutureHandle, AppContext, Entity, EntityId, ModelContext, ViewHandle,
-};
+use warpui::r#async::SpawnedFutureHandle;
+use warpui::{AppContext, Entity, EntityId, ModelContext, ViewHandle, WeakViewHandle};
+
+use crate::code::local_code_editor::LocalCodeEditorView;
+use crate::code_review::code_review_view::CodeReviewView;
+use crate::code_review::telemetry_event::CodeReviewTelemetryEvent;
+#[cfg(not(target_family = "wasm"))]
+use crate::report_error;
+use crate::view_components::find::{FindDirection, FindEvent, FindModel};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SearchMatch {
@@ -226,7 +233,7 @@ impl CodeReviewFindModel {
         let view = self.weak_view_handle.upgrade(ctx);
         if view.is_none() {
             if ChannelState::enable_debug_features() {
-                log::error!(
+                report_error!(
                     "Failed to upgrade WeakViewHandle<CodeReviewView> in get_editor_searcher"
                 );
             }
@@ -241,8 +248,9 @@ impl CodeReviewFindModel {
 
         if editor_handle.is_none() {
             if ChannelState::enable_debug_features() {
-                log::error!(
-                    "Failed to find editor with id {editor_id:?} in CodeReviewView editor handles"
+                report_error!(
+                    "Failed to find editor in CodeReviewView editor handles",
+                    extra: { "editor_id" => ?editor_id }
                 );
             }
             return None;
@@ -266,21 +274,21 @@ impl CodeReviewFindModel {
         ctx: &mut ModelContext<Self>,
     ) {
         // Try to restore the previous selection if there was one
-        if let Some(selected) = self.selected_match.take() {
-            if let Some(searcher) = self.get_editor_searcher(selected.editor_id, ctx) {
-                let candidates = MultiEditorSearchMatches {
-                    editor_id: selected.editor_id,
-                    matches: all_matches.clone(),
-                };
+        if let Some(selected) = self.selected_match.take()
+            && let Some(searcher) = self.get_editor_searcher(selected.editor_id, ctx)
+        {
+            let candidates = MultiEditorSearchMatches {
+                editor_id: selected.editor_id,
+                matches: all_matches.clone(),
+            };
 
-                if let Some(restored_result) = searcher.update(ctx, |searcher, ctx| {
-                    searcher.restore_selected_result(selected.selected_result, candidates, ctx)
-                }) {
-                    self.selected_match = Some(MultiEditorSelectedResult {
-                        editor_id: selected.editor_id,
-                        selected_result: restored_result,
-                    });
-                }
+            if let Some(restored_result) = searcher.update(ctx, |searcher, ctx| {
+                searcher.restore_selected_result(selected.selected_result, candidates, ctx)
+            }) {
+                self.selected_match = Some(MultiEditorSelectedResult {
+                    editor_id: selected.editor_id,
+                    selected_result: restored_result,
+                });
             }
         }
 

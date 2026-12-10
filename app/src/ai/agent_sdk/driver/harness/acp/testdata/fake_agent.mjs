@@ -1,0 +1,319 @@
+#!/usr/bin/env node
+// A minimal Agent Client Protocol agent for exercising Warp's ACP harness without a model.
+// Speaks newline-delimited JSON-RPC 2.0 over stdio and replays a scripted turn:
+// thought chunk -> message chunks -> execute tool call (with a permission request) -> plan ->
+// client fs write + read round trip -> think tool call -> edit tool call with a diff -> final
+// message -> `end_turn`.
+//
+// Usage: node fake_agent.mjs [--delay-ms N] [--fail] [--session-id ID] [--resume] [--load]
+//                           [--replay] [--request-log PATH] [--steering] [--linger-on-close]
+//
+// The resume flags make the agent announce `sessionCapabilities.resume` / `loadSession` and
+// answer `session/resume` / `session/load`; `--replay` sends the loaded history as
+// `session/update` notifications before answering `session/load`. With `--request-log`, every
+// request the agent receives is appended to that file as one JSON object per line: a counted
+// `id`, the `method`, and its `params`, prompt text included. A test can therefore read exactly
+// what the client handed over, and which method a second process used to reopen the session.
+// The session id is stable when one is passed in, which is what lets a second process prove it
+// reopened the same session. `--linger-on-close` makes the agent ignore EOF on stdin and SIGINT
+// and keep running until it is killed, the way some real adapters leave a child process behind; a
+// test uses it to prove the app force-kills a bridge that does not leave on its own.
+import { appendFileSync } from "node:fs";
+import { createInterface } from "node:readline";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const args = process.argv.slice(2);
+function flagValue(name) {
+  const index = args.indexOf(name);
+  return index === -1 ? undefined : args[index + 1];
+}
+const delayMs = Number(flagValue("--delay-ms")) || 150;
+const shouldFail = args.includes("--fail");
+const resumeSupported = args.includes("--resume");
+const loadSupported = args.includes("--load");
+const replayOnLoad = args.includes("--replay");
+const steeringSupported = args.includes("--steering");
+const lingerOnClose = args.includes("--linger-on-close");
+if (lingerOnClose) {
+  // An adapter that handles Ctrl-C to cancel its turn rather than exiting.
+  process.on("SIGINT", () => process.stderr.write("ignoring SIGINT\n"));
+}
+const requestLog = flagValue("--request-log") ?? process.env.FAKE_ACP_REQUEST_LOG;
+const stableSessionId =
+  flagValue("--session-id") ?? process.env.FAKE_ACP_SESSION_ID ?? `sess_${Date.now()}`;
+
+let nextId = 1;
+let requestCount = 0;
+const pending = new Map();
+let sessionId = null;
+
+function logRequest(message) {
+  if (!requestLog) return;
+  requestCount += 1;
+  const record = {
+    id: requestCount,
+    method: message.method,
+    params: message.params ?? null,
+  };
+  appendFileSync(requestLog, `${JSON.stringify(record)}\n`);
+}
+
+function send(message) {
+  process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
+}
+
+function notify(method, params) {
+  send({ method, params });
+}
+
+function request(method, params) {
+  const id = nextId++;
+  return new Promise((resolve, reject) => {
+    pending.set(id, { resolve, reject });
+    send({ id, method, params });
+  });
+}
+
+function update(update) {
+  notify("session/update", { sessionId, update });
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function runTurn(prompt) {
+  const promptText = prompt
+    .map((block) => (block.type === "text" ? block.text : `[${block.type}]`))
+    .join("\n");
+
+  update({
+    sessionUpdate: "agent_thought_chunk",
+    content: { type: "text", text: "The user wants a quick demo; I'll run a command and summarize." },
+  });
+  await sleep(delayMs);
+
+  for (const chunk of ["Hello from the ", "fake ACP agent. ", `You said: "${promptText.slice(0, 60)}".\n`]) {
+    update({
+      sessionUpdate: "agent_message_chunk",
+      messageId: "msg-1",
+      content: { type: "text", text: chunk },
+    });
+    await sleep(delayMs);
+  }
+
+  update({
+    sessionUpdate: "plan",
+    entries: [
+      { content: "Inspect the working directory", priority: "high", status: "in_progress" },
+      { content: "Report back", priority: "medium", status: "pending" },
+    ],
+  });
+
+  const toolCallId = "call-1";
+  update({
+    sessionUpdate: "tool_call",
+    toolCallId,
+    title: "List files",
+    kind: "execute",
+    status: "pending",
+    rawInput: { command: "ls -1 | head -5" },
+  });
+
+  const permission = await request("session/request_permission", {
+    sessionId,
+    toolCall: {
+      toolCallId,
+      title: "List files",
+      kind: "execute",
+      rawInput: { command: "ls -1 | head -5" },
+    },
+    options: [
+      { optionId: "allow-once", name: "Allow once", kind: "allow_once" },
+      { optionId: "allow-always", name: "Always allow", kind: "allow_always" },
+      { optionId: "reject-once", name: "Reject", kind: "reject_once" },
+    ],
+  });
+  process.stderr.write(`permission outcome: ${JSON.stringify(permission.outcome)}\n`);
+
+  update({ sessionUpdate: "tool_call_update", toolCallId, status: "in_progress" });
+  await sleep(delayMs);
+  update({
+    sessionUpdate: "tool_call_update",
+    toolCallId,
+    status: shouldFail ? "failed" : "completed",
+    content: [
+      {
+        type: "content",
+        content: { type: "text", text: "README.md\nCargo.toml\napp\ncrates\nscript" },
+      },
+    ],
+  });
+
+  update({
+    sessionUpdate: "plan",
+    entries: [
+      { content: "Inspect the working directory", priority: "high", status: "completed" },
+      { content: "Report back", priority: "medium", status: "in_progress" },
+    ],
+  });
+  await sleep(delayMs);
+
+  // Exercise the client's file system methods the way a real agent's read/edit tools would.
+  const scratchPath = join(tmpdir(), `fake-acp-agent-${process.pid}.txt`);
+  await request("fs/write_text_file", { sessionId, path: scratchPath, content: "line 1\nline 2\nline 3\n" });
+  const read = await request("fs/read_text_file", { sessionId, path: scratchPath, line: 2, limit: 1 });
+  process.stderr.write(`fs round trip read back: ${JSON.stringify(read.content)}\n`);
+
+  // A `think` call is shown as reasoning; agents usually resend the whole thought on update.
+  update({
+    sessionUpdate: "tool_call",
+    toolCallId: "think-1",
+    title: "Thinking",
+    kind: "think",
+    status: "in_progress",
+    rawInput: { thought: "The scratch file is in place;" },
+  });
+  await sleep(delayMs);
+  update({
+    sessionUpdate: "tool_call_update",
+    toolCallId: "think-1",
+    status: "completed",
+    rawInput: { thought: "The scratch file is in place; I'll record what changed." },
+  });
+
+  // An `edit` call whose diff only arrives on completion, as adapters that apply first and
+  // report afterwards do.
+  update({
+    sessionUpdate: "tool_call",
+    toolCallId: "edit-1",
+    title: "Edit scratch file",
+    kind: "edit",
+    status: "in_progress",
+    rawInput: { path: scratchPath },
+  });
+  await sleep(delayMs);
+  update({
+    sessionUpdate: "tool_call_update",
+    toolCallId: "edit-1",
+    status: "completed",
+    content: [
+      { type: "diff", path: scratchPath, oldText: "line 2\n", newText: "line two\n" },
+    ],
+  });
+
+  update({
+    sessionUpdate: "agent_message_chunk",
+    messageId: "msg-2",
+    content: { type: "text", text: `Done. The directory looks like a Rust workspace (scratch read back: ${read.content}).` },
+  });
+  update({ sessionUpdate: "usage_update", used: 1234, size: 200000 });
+
+  return { stopReason: shouldFail ? "refusal" : "end_turn" };
+}
+
+async function handleRequest(message) {
+  logRequest(message);
+  switch (message.method) {
+    case "initialize":
+      return {
+        protocolVersion: 1,
+        agentCapabilities: {
+          loadSession: loadSupported,
+          promptCapabilities: { image: false },
+          sessionCapabilities: resumeSupported ? { resume: {} } : {},
+        },
+        _meta: { steering: { supported: steeringSupported } },
+        agentInfo: { name: "fake-acp-agent", title: "Fake ACP Agent", version: "0.1.0" },
+        authMethods: [],
+      };
+    case "session/new":
+      sessionId = stableSessionId;
+      return { sessionId };
+    case "session/resume": {
+      if (!resumeSupported) {
+        throw { code: -32601, message: "Method session/resume not supported" };
+      }
+      if (message.params?.sessionId !== stableSessionId) {
+        throw { code: -32002, message: `Unknown session ${message.params?.sessionId}` };
+      }
+      sessionId = stableSessionId;
+      return { configOptions: [] };
+    }
+    case "session/load": {
+      if (!loadSupported) {
+        throw { code: -32601, message: "Method session/load not supported" };
+      }
+      if (message.params?.sessionId !== stableSessionId) {
+        throw { code: -32002, message: `Unknown session ${message.params?.sessionId}` };
+      }
+      sessionId = stableSessionId;
+      if (replayOnLoad) {
+        // A real adapter replays the whole history as notifications before it answers.
+        notify("session/update", {
+          sessionId,
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            messageId: "replayed-1",
+            content: { type: "text", text: "an earlier answer from the replayed history" },
+          },
+        });
+        notify("session/update", {
+          sessionId,
+          update: {
+            sessionUpdate: "agent_thought_chunk",
+            content: { type: "text", text: "an earlier thought from the replayed history" },
+          },
+        });
+      }
+      return { configOptions: [] };
+    }
+    case "session/prompt":
+      return runTurn(message.params.prompt ?? []);
+    case "session/cancel":
+      return null;
+    default:
+      throw { code: -32601, message: `Method ${message.method} not found` };
+  }
+}
+
+const reader = createInterface({ input: process.stdin, crlfDelay: Infinity });
+reader.on("line", async (line) => {
+  if (!line.trim()) return;
+  let message;
+  try {
+    message = JSON.parse(line);
+  } catch (error) {
+    process.stderr.write(`bad json: ${error}\n`);
+    return;
+  }
+  if (message.method !== undefined && message.id !== undefined) {
+    try {
+      const result = await handleRequest(message);
+      send({ id: message.id, result });
+    } catch (error) {
+      send({ id: message.id, error: { code: error.code ?? -32603, message: String(error.message ?? error) } });
+    }
+  } else if (message.id !== undefined) {
+    const waiter = pending.get(message.id);
+    pending.delete(message.id);
+    if (!waiter) return;
+    if (message.error) waiter.reject(new Error(message.error.message));
+    else waiter.resolve(message.result);
+  } else if (message.method === "session/cancel") {
+    process.stderr.write("cancel requested\n");
+  }
+});
+reader.on("close", () => {
+  if (lingerOnClose) {
+    // Real adapters may leave a child behind and not exit when their protocol stream ends.
+    // Stay alive until the app's exit ladder kills the process. If the app itself goes away,
+    // the shell that is our parent goes too; do not outlive it as an orphan.
+    process.stderr.write("stdin closed; lingering\n");
+    const shellPid = process.ppid;
+    setInterval(() => {
+      if (process.ppid !== shellPid) process.exit(0);
+    }, 1000);
+    return;
+  }
+  process.exit(0);
+});

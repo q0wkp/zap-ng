@@ -1,15 +1,19 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use chrono::{Duration, Utc};
 use warp_cli::agent::Harness;
 
-use crate::ai::ambient_agents::task::{
-    AgentConfigSnapshot, HarnessConfig, RequestUsage, TaskCreatorInfo,
+use super::TombstoneDisplayData;
+use crate::ai::ambient_agents::task::{RequestUsage, TaskCreatorInfo};
+use crate::ai::ambient_agents::{
+    AgentConfigSnapshot, AmbientAgentTask, AmbientAgentTaskState, HarnessConfig,
 };
-use crate::ai::ambient_agents::{AmbientAgentTask, AmbientAgentTaskState};
 use crate::ai::artifacts::Artifact;
 use crate::ai::blocklist::format_credits;
 use crate::util::time_format::human_readable_precise_duration;
-
-use super::TombstoneDisplayData;
 
 const RUN_DURATION_SECONDS: i64 = 90;
 const INFERENCE_COST: f64 = 1.5;

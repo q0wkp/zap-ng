@@ -1,18 +1,25 @@
-use std::{collections::HashMap, sync::LazyLock};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::collections::HashMap;
+use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
-use warp_core::features::FeatureFlag;
-
-use crate::search::slash_command_menu::{static_commands::Argument, StaticCommand};
-use crate::t_static;
+use warp_features::FeatureFlag;
 
 use super::Availability;
+use crate::search::slash_command_menu::StaticCommand;
+use crate::search::slash_command_menu::static_commands::Argument;
+use crate::t_static;
 
 pub static AGENT: LazyLock<StaticCommand> = LazyLock::new(|| StaticCommand {
     name: "/agent",
     description: t_static!("slash-cmd-agent-desc"),
-    icon_path: "bundled/svg/oz.svg",
+    icon_path: "bundled/svg/warp-3.svg",
     availability: Availability::AI_ENABLED,
     auto_enter_ai_mode: false,
     argument: Some(Argument::optional().with_execute_on_selection()),
@@ -24,15 +31,6 @@ pub static ADD_MCP: LazyLock<StaticCommand> = LazyLock::new(|| StaticCommand {
     icon_path: "bundled/svg/dataflow.svg",
     availability: Availability::AI_ENABLED,
     auto_enter_ai_mode: false,
-    argument: None,
-});
-
-pub static PR_COMMENTS: LazyLock<StaticCommand> = LazyLock::new(|| StaticCommand {
-    name: "/pr-comments",
-    description: t_static!("slash-cmd-pr-comments-desc"),
-    icon_path: "bundled/svg/github.svg",
-    availability: Availability::REPOSITORY.union(Availability::AI_ENABLED),
-    auto_enter_ai_mode: true,
     argument: None,
 });
 
@@ -112,6 +110,19 @@ pub static RENAME_TAB: LazyLock<StaticCommand> = LazyLock::new(|| StaticCommand 
     availability: Availability::ALWAYS,
     auto_enter_ai_mode: false,
     argument: Some(Argument::required().with_hint_text(t_static!("slash-cmd-rename-tab-hint"))),
+});
+
+pub static RENAME_CONVERSATION: LazyLock<StaticCommand> = LazyLock::new(|| StaticCommand {
+    name: "/rename-conversation",
+    description: t_static!("slash-cmd-rename-conversation-desc"),
+    icon_path: "bundled/svg/pencil-line.svg",
+    availability: Availability::AGENT_VIEW
+        | Availability::ACTIVE_CONVERSATION
+        | Availability::AI_ENABLED,
+    auto_enter_ai_mode: false,
+    argument: Some(
+        Argument::required().with_hint_text(t_static!("slash-cmd-rename-conversation-hint")),
+    ),
 });
 
 pub static FORK: LazyLock<StaticCommand> = LazyLock::new(|| StaticCommand {
@@ -212,10 +223,21 @@ pub static NEW: LazyLock<StaticCommand> = LazyLock::new(|| StaticCommand {
 pub static MODEL: LazyLock<StaticCommand> = LazyLock::new(|| StaticCommand {
     name: "/model",
     description: t_static!("slash-cmd-model-desc"),
-    icon_path: "bundled/svg/oz.svg",
+    icon_path: "bundled/svg/warp-3.svg",
     availability: Availability::AGENT_VIEW | Availability::AI_ENABLED,
     auto_enter_ai_mode: true,
     argument: None,
+});
+
+pub const HARNESS_NAME: &str = "/harness";
+
+pub static HARNESS: LazyLock<StaticCommand> = LazyLock::new(|| StaticCommand {
+    name: HARNESS_NAME,
+    description: t_static!("slash-cmd-harness-desc"),
+    icon_path: "bundled/svg/warp-3.svg",
+    availability: Availability::AGENT_VIEW | Availability::AI_ENABLED,
+    auto_enter_ai_mode: true,
+    argument: Some(Argument::required().with_hint_text(t_static!("slash-cmd-harness-hint"))),
 });
 
 pub static PROFILE: LazyLock<StaticCommand> = LazyLock::new(|| StaticCommand {
@@ -277,7 +299,6 @@ pub static QUEUE: LazyLock<StaticCommand> = LazyLock::new(|| StaticCommand {
     icon_path: "bundled/svg/clock-plus.svg",
     availability: Availability::AGENT_VIEW
         | Availability::ACTIVE_CONVERSATION
-        | Availability::NO_LRC_CONTROL
         | Availability::AI_ENABLED,
     auto_enter_ai_mode: true,
     argument: Some(Argument::required().with_hint_text(t_static!("slash-cmd-queue-hint"))),
@@ -434,10 +455,12 @@ fn all_commands() -> Vec<StaticCommand> {
         AGENT.clone(),
         NEW.clone(),
         PLAN.clone(),
+        RENAME_CONVERSATION.clone(),
         RENAME_TAB.clone(),
         CONVERSATIONS.clone(),
         EXPORT_TO_CLIPBOARD.clone(),
         MODEL.clone(),
+        HARNESS.clone(),
     ];
 
     if FeatureFlag::LocalDockerSandbox.is_enabled() {
@@ -484,12 +507,6 @@ fn all_commands() -> Vec<StaticCommand> {
         commands.push(INVOKE_SKILL.clone());
     }
 
-    if FeatureFlag::PRCommentsSlashCommand.is_enabled()
-        && !FeatureFlag::PRCommentsSkill.is_enabled()
-    {
-        commands.push(PR_COMMENTS.clone());
-    }
-
     if FeatureFlag::InlineProfileSelector.is_enabled() {
         commands.push(PROFILE.clone());
     }
@@ -511,67 +528,5 @@ fn all_commands() -> Vec<StaticCommand> {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::collections::HashSet;
-
-    use super::*;
-
-    #[test]
-    fn command_names_are_unique() {
-        let names = COMMAND_REGISTRY.all_commands().map(|command| command.name);
-        let mut seen = HashSet::new();
-        for name in names {
-            assert!(seen.insert(name), "duplicate slash command name: {name}");
-        }
-    }
-
-    #[test]
-    fn rename_tab_command_requires_argument() {
-        // hint_text 走 i18n,初始化 loader 后取真实英文文案
-        crate::i18n::init(Some("en"));
-        let command = COMMAND_REGISTRY
-            .get_command_with_name(RENAME_TAB.name)
-            .expect("expected /rename-tab to be registered");
-        let argument = command
-            .argument
-            .as_ref()
-            .expect("expected /rename-tab to require an argument");
-
-        assert!(!argument.is_optional);
-        assert!(!argument.should_execute_on_selection);
-        assert_eq!(argument.hint_text, Some("<tab name>"));
-    }
-
-    #[test]
-    fn strip_command_prefix_no_match() {
-        let result = strip_command_prefix("just a normal query", "/plan");
-        assert_eq!(result, None);
-    }
-
-    #[test]
-    fn strip_command_prefix_empty() {
-        let result = strip_command_prefix("", "/plan");
-        assert_eq!(result, None);
-    }
-
-    #[test]
-    fn strip_command_prefix_no_trailing_space() {
-        // "/plan" alone (no trailing space) should NOT be stripped
-        let result = strip_command_prefix("/plan", "/plan");
-        assert_eq!(result, None);
-    }
-
-    #[test]
-    fn strip_command_prefix_trailing_space_only() {
-        // "/plan " with nothing after should strip to empty string
-        let result = strip_command_prefix("/plan ", "/plan");
-        assert_eq!(result, Some(String::new()));
-    }
-
-    #[test]
-    fn strip_command_prefix_substring_not_matched() {
-        // "/planning" should not match "/plan"
-        let result = strip_command_prefix("/planning something", "/plan");
-        assert_eq!(result, None);
-    }
-}
+#[path = "commands_tests.rs"]
+mod tests;

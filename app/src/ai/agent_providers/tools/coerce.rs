@@ -46,26 +46,24 @@ fn coerce_value(value: &mut Value, schema: &Value, changed: &mut bool) {
     match ty {
         "object" => {
             // 模型把整个 object 字符串化的情况:解一层后再继续。
-            if let Some(s) = value.as_str() {
-                if let Ok(parsed) = serde_json::from_str::<Value>(s) {
-                    if parsed.is_object() {
-                        *value = parsed;
-                        *changed = true;
-                    }
-                }
+            if let Some(s) = value.as_str()
+                && let Ok(parsed) = serde_json::from_str::<Value>(s)
+                && parsed.is_object()
+            {
+                *value = parsed;
+                *changed = true;
             }
             if let Some(props) = schema.get("properties") {
                 coerce_object(value, props, schema, changed);
             }
         }
         "array" => {
-            if let Some(s) = value.as_str() {
-                if let Ok(parsed) = serde_json::from_str::<Value>(s) {
-                    if parsed.is_array() {
-                        *value = parsed;
-                        *changed = true;
-                    }
-                }
+            if let Some(s) = value.as_str()
+                && let Ok(parsed) = serde_json::from_str::<Value>(s)
+                && parsed.is_array()
+            {
+                *value = parsed;
+                *changed = true;
             }
             if let (Some(arr), Some(items_schema)) = (value.as_array_mut(), schema.get("items")) {
                 for item in arr {
@@ -93,30 +91,30 @@ fn coerce_value(value: &mut Value, schema: &Value, changed: &mut bool) {
                 if let Ok(n) = s.parse::<i64>() {
                     *value = Value::Number(n.into());
                     *changed = true;
-                } else if let Ok(f) = s.parse::<f64>() {
-                    if f.fract() == 0.0 && f.is_finite() {
-                        if let Some(num) = Number::from_f64(f).and_then(|n| n.as_i64()) {
-                            *value = Value::Number(num.into());
-                            *changed = true;
-                        }
-                    }
-                }
-            } else if let Some(f) = value.as_f64() {
-                if f.fract() == 0.0 && f.is_finite() {
-                    let n = f as i64;
-                    *value = Value::Number(n.into());
+                } else if let Ok(f) = s.parse::<f64>()
+                    && f.fract() == 0.0
+                    && f.is_finite()
+                    && let Some(num) = Number::from_f64(f).and_then(|n| n.as_i64())
+                {
+                    *value = Value::Number(num.into());
                     *changed = true;
                 }
+            } else if let Some(f) = value.as_f64()
+                && f.fract() == 0.0
+                && f.is_finite()
+            {
+                let n = f as i64;
+                *value = Value::Number(n.into());
+                *changed = true;
             }
         }
         "number" => {
-            if let Some(s) = value.as_str() {
-                if let Ok(f) = s.parse::<f64>() {
-                    if let Some(num) = Number::from_f64(f) {
-                        *value = Value::Number(num);
-                        *changed = true;
-                    }
-                }
+            if let Some(s) = value.as_str()
+                && let Ok(f) = s.parse::<f64>()
+                && let Some(num) = Number::from_f64(f)
+            {
+                *value = Value::Number(num);
+                *changed = true;
             }
         }
         "string" => match value {
@@ -165,124 +163,5 @@ fn coerce_object(value: &mut Value, props: &Value, parent_schema: &Value, change
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    fn shell_schema() -> Value {
-        json!({
-            "type": "object",
-            "properties": {
-                "command": {"type": "string"},
-                "is_read_only": {"type": "boolean"},
-                "uses_pager": {"type": "boolean"},
-                "is_risky": {"type": "boolean"},
-                "wait_until_complete": {"type": "boolean"}
-            },
-            "required": ["command"]
-        })
-    }
-
-    #[test]
-    fn boolean_strings_coerced() {
-        let args =
-            r#"{"command":"echo b","is_read_only":"true","is_risky":"False","uses_pager":"0"}"#;
-        let out = coerce_args_against_schema(args, &shell_schema()).expect("coerced");
-        let v: Value = serde_json::from_str(&out).unwrap();
-        assert_eq!(v["is_read_only"], json!(true));
-        assert_eq!(v["is_risky"], json!(false));
-        assert_eq!(v["uses_pager"], json!(false));
-    }
-
-    #[test]
-    fn no_change_returns_none() {
-        let args = r#"{"command":"echo b","is_read_only":true}"#;
-        assert!(coerce_args_against_schema(args, &shell_schema()).is_none());
-    }
-
-    #[test]
-    fn malformed_json_returns_none() {
-        let args = r#"{not json"#;
-        assert!(coerce_args_against_schema(args, &shell_schema()).is_none());
-    }
-
-    fn grep_schema() -> Value {
-        json!({
-            "type": "object",
-            "properties": {
-                "queries": {"type": "array", "items": {"type": "string"}},
-                "path": {"type": "string"}
-            }
-        })
-    }
-
-    #[test]
-    fn array_string_coerced_to_array() {
-        let args = r#"{"queries":"[\"mod menu\",\"foo\"]","path":"app/src/lib.rs"}"#;
-        let out = coerce_args_against_schema(args, &grep_schema()).expect("coerced");
-        let v: Value = serde_json::from_str(&out).unwrap();
-        assert_eq!(v["queries"], json!(["mod menu", "foo"]));
-    }
-
-    #[test]
-    fn integer_string_coerced() {
-        let schema = json!({
-            "type": "object",
-            "properties": {"count": {"type": "integer"}}
-        });
-        let args = r#"{"count":"42"}"#;
-        let out = coerce_args_against_schema(args, &schema).expect("coerced");
-        let v: Value = serde_json::from_str(&out).unwrap();
-        assert_eq!(v["count"], json!(42));
-    }
-
-    #[test]
-    fn nested_array_items_coerced() {
-        let schema = json!({
-            "type": "object",
-            "properties": {
-                "items": {
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "properties": {"flag": {"type": "boolean"}}
-                    }
-                }
-            }
-        });
-        let args = r#"{"items":[{"flag":"true"},{"flag":"false"}]}"#;
-        let out = coerce_args_against_schema(args, &schema).expect("coerced");
-        let v: Value = serde_json::from_str(&out).unwrap();
-        assert_eq!(v["items"][0]["flag"], json!(true));
-        assert_eq!(v["items"][1]["flag"], json!(false));
-    }
-
-    #[test]
-    fn number_to_string_field() {
-        let schema = json!({
-            "type": "object",
-            "properties": {"path": {"type": "string"}}
-        });
-        let args = r#"{"path":42}"#;
-        let out = coerce_args_against_schema(args, &schema).expect("coerced");
-        let v: Value = serde_json::from_str(&out).unwrap();
-        assert_eq!(v["path"], json!("42"));
-    }
-
-    #[test]
-    fn stringified_object_coerced() {
-        let schema = json!({
-            "type": "object",
-            "properties": {
-                "config": {
-                    "type": "object",
-                    "properties": {"enabled": {"type": "boolean"}}
-                }
-            }
-        });
-        let args = r#"{"config":"{\"enabled\":\"true\"}"}"#;
-        let out = coerce_args_against_schema(args, &schema).expect("coerced");
-        let v: Value = serde_json::from_str(&out).unwrap();
-        assert_eq!(v["config"]["enabled"], json!(true));
-    }
-}
+#[path = "coerce_tests.rs"]
+mod tests;

@@ -1,78 +1,11 @@
-use std::path::PathBuf;
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use serde::{Deserialize, Serialize};
-use warp_core::HostId;
+// Re-export from warp_util so existing app-level imports continue to work.
 use warp_util::content_version::ContentVersion;
-use warp_util::standardized_path::StandardizedPath;
-
-/// Identifies a file on a remote host.
-///
-/// Pairs a [`HostId`] (to deduplicate across multiple SSH sessions to the
-/// same host) with the server-side [`StandardizedPath`].
-///
-/// 实现 `Serialize`/`Deserialize` 仅为让其能作为 `CodeSource` 的字段编译通过
-/// (`CodeSource` 整体派生 serde);远端文件 pane 实际不持久化。
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct RemotePath {
-    pub host_id: HostId,
-    pub path: StandardizedPath,
-}
-
-impl RemotePath {
-    #[cfg_attr(not(feature = "local_tty"), allow(dead_code))]
-    pub fn new(host_id: HostId, path: StandardizedPath) -> Self {
-        Self { host_id, path }
-    }
-
-    /// 远端文件名(取路径最后一段),用作 tab / pane header 标题。
-    pub fn file_name(&self) -> &str {
-        self.path
-            .as_str()
-            .rsplit('/')
-            .next()
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| self.path.as_str())
-    }
-}
-
-/// Uniquely identifies where a buffer's content lives.
-#[derive(Clone, Debug, Eq, PartialEq, Hash)]
-pub enum BufferLocation {
-    /// File on the local filesystem.
-    Local(PathBuf),
-    /// File on a remote host, identified by host + path.
-    Remote(RemotePath),
-}
-
-impl BufferLocation {
-    /// 本地路径(仅 `Local` 变体有);远端文件返回 `None`。
-    pub fn local_path(&self) -> Option<&std::path::Path> {
-        match self {
-            BufferLocation::Local(path) => Some(path.as_path()),
-            BufferLocation::Remote(_) => None,
-        }
-    }
-
-    /// 用于 tab / header 显示的文件名。
-    pub fn display_name(&self) -> String {
-        match self {
-            BufferLocation::Local(path) => path
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_else(|| path.display().to_string()),
-            BufferLocation::Remote(remote) => remote.file_name().to_string(),
-        }
-    }
-
-    /// 用于语言识别(后缀)的路径。远端文件用其远端路径构造一个
-    /// `PathBuf`(只取后缀,不做文件系统访问)。
-    pub fn language_path(&self) -> PathBuf {
-        match self {
-            BufferLocation::Local(path) => path.clone(),
-            BufferLocation::Remote(remote) => PathBuf::from(remote.path.as_str()),
-        }
-    }
-}
+pub use warp_util::remote_path::RemotePath;
 
 /// Tracks sync state between client and server for a single remote buffer.
 ///
@@ -135,32 +68,5 @@ impl SyncClock {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use warp_util::file_type::is_markdown_file;
-
-    fn remote(path: &str) -> BufferLocation {
-        BufferLocation::Remote(RemotePath::new(
-            HostId::new("test-host".to_string()),
-            StandardizedPath::try_new(path).unwrap(),
-        ))
-    }
-
-    #[test]
-    fn remote_markdown_detected_via_language_path() {
-        // 远端文件没有本地路径,Markdown 识别必须走 `language_path()`(只取后缀)。
-        assert!(is_markdown_file(
-            remote("/home/user/notes/README.md").language_path()
-        ));
-        assert!(is_markdown_file(
-            remote("/home/user/doc.markdown").language_path()
-        ));
-        assert!(is_markdown_file(remote("/srv/CHANGELOG").language_path()));
-        assert!(!is_markdown_file(
-            remote("/home/user/src/main.rs").language_path()
-        ));
-        assert!(!is_markdown_file(
-            remote("/home/user/data.json").language_path()
-        ));
-    }
-}
+#[path = "buffer_location_unit_tests.rs"]
+mod tests;

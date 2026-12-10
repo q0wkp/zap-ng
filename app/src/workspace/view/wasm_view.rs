@@ -1,23 +1,27 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! WASM-only view functions for the Workspace.
 
+use warp_core::ui::icons;
 use warpui::elements::{ChildView, Element};
 use warpui::{AppContext, SingletonEntity, ViewContext, ViewHandle};
 
-use crate::uri::browser_url_handler::parse_current_url;
-
 use super::PanelPosition;
-
+use crate::BlocklistAIHistoryModel;
 use crate::ai::agent_conversations_model::AgentConversationsModel;
 use crate::ai::conversation_details_panel::{
     ConversationDetailsData, ConversationDetailsPanel, ConversationDetailsPanelEvent,
 };
 use crate::terminal::TerminalView;
-use crate::ui_components::icons;
+use crate::uri::browser_url_handler::parse_current_url;
 use crate::view_components::action_button::{ActionButton, ButtonSize, NakedTheme, PrimaryTheme};
 use crate::wasm_nux_dialog::{WasmNUXDialog, WasmNUXDialogEvent};
 use crate::workspace::action::WorkspaceAction;
-use crate::workspace::view::{NotebookSource, ZapDriveObjectSettings, Workspace};
-use crate::BlocklistAIHistoryModel;
+use crate::workspace::view::{NotebookSource, OpenWarpDriveObjectSettings, Workspace};
 
 const TRANSCRIPT_PANEL_WIDTH: f32 = 280.0;
 
@@ -43,7 +47,7 @@ impl Workspace {
                     if let Some(url) = parse_current_url() {
                         ctx.dispatch_typed_action(WorkspaceAction::OpenLinkOnDesktop(url));
                     } else {
-                        log::warn!("Could not get URL for Open in Zap button");
+                        log::warn!("Could not get URL for Open in ZapNG button");
                     }
                 },
             )
@@ -83,7 +87,7 @@ impl Workspace {
             ConversationDetailsPanelEvent::OpenPlanNotebook { notebook_uid } => {
                 me.open_notebook(
                     &NotebookSource::Existing((*notebook_uid).into()),
-                    &ZapDriveObjectSettings::default(),
+                    &OpenWarpDriveObjectSettings::default(),
                     ctx,
                     true,
                 );

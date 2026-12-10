@@ -1,11 +1,16 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Tests for the per-line shaping cap applied before text is handed to the layout cache.
 //!
 //! These cover the cap's logic directly. Whether the shaped frame actually shrinks is not
 //! assertable here: the test platform's `layout_text` ignores its input and returns an empty
 //! frame, so any end-to-end assertion about shaped length would pass with the cap removed.
 
-use warpui::fonts::{FamilyId, Properties};
-use warpui::text_layout::{StyleAndFont, TextStyle};
+use warpui_core::fonts::{FamilyId, Properties};
+use warpui_core::text_layout::{StyleAndFont, TextStyle};
 
 use super::{MAX_LAYOUT_LINE_CHARS, clamp_style_runs_for_layout, truncate_text_for_layout};
 

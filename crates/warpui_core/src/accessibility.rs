@@ -1,10 +1,16 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! # What is accessibility?
 //! Accessibility (or a11y) is the umbrella term used to describe features that enable people with
 //! disabilities to use certain software. In our case: we focus on blind users and their day-to-day
 //! life with screen readers.
 //!
-//! ## How does a11y work in Zap?
-//! Because Zap uses its own rust UI framework (warpui), we don’t benefit from the built-in
+//! ## How does a11y work in Warp?
+//! Because Warp uses its own rust UI framework (warpui), we don’t benefit from the built-in
 //! VoiceOver integration and objc NSAccessibility APIs. This is both good and bad for our app and
 //! the UI framework.
 //!
@@ -45,9 +51,10 @@
 //!   keybinding to access it;
 //! - If there’s a video/GIF in the user docs, make sure that its content is also reflected in text.
 
-use crate::Action;
 use pathfinder_geometry::rect::RectF;
 use serde::{Deserialize, Serialize};
+
+use crate::Action;
 
 #[derive(Debug, Clone)]
 /// Main structure describing the content VoiceOver (or other screen reading software) will receive.
@@ -63,7 +70,7 @@ pub struct AccessibilityContent {
     /// (currently unused) The rectangle that describes where the given element is on the screen.
     /// System’s APIs then draw a frame around that element, making it super clear what object
     /// the description is referring to.
-    /// Frame support is a work-in-progress in Zap and right now this field is omitted and not set.
+    /// Frame support is a work-in-progress in Warp and right now this field is omitted and not set.
     pub frame: Option<RectF>,
     /// The role a given element has. Note that we use our own, WarpUI-defined roles (vs those that
     /// come from the NSAccessibility framework). The role describes the action/element/event role (

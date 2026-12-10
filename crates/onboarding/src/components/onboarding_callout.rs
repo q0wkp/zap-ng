@@ -1,26 +1,28 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::borrow::Cow;
 
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
-use ui_components::{
-    button, button::Button as ButtonComponent, Component, MouseEventHandler, Options as _,
+use ui_components::button::Button as ButtonComponent;
+use ui_components::{Component, MouseEventHandler, Options as _, button};
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::color::coloru_with_opacity;
+use warp_core::ui::color::contrast::relative_luminance;
+use warp_core::ui::theme::Fill;
+use warp_core::ui::theme::phenomenon::PhenomenonStyle;
+use warpui_core::elements::{
+    Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, DropShadow, Flex,
+    MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, Rect,
 };
-use warp_core::ui::{
-    appearance::Appearance,
-    color::{coloru_with_opacity, contrast::relative_luminance},
-    theme::{phenomenon::PhenomenonStyle, Fill},
-};
-use warpui::{
-    elements::{
-        Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, DropShadow, Flex,
-        MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, Rect,
-    },
-    fonts::Weight,
-    keymap::Keystroke,
-    prelude::*,
-    ui_components::checkbox::Checkbox as WarpCheckbox,
-    ui_components::components::{UiComponent as _, UiComponentStyles},
-};
+use warpui_core::fonts::Weight;
+use warpui_core::keymap::Keystroke;
+use warpui_core::prelude::*;
+use warpui_core::ui_components::checkbox::Checkbox as WarpCheckbox;
+use warpui_core::ui_components::components::{UiComponent as _, UiComponentStyles};
 
 const CALLOUT_WIDTH: f32 = 480.;
 const CALLOUT_BORDER_WIDTH: f32 = 1.;
@@ -95,7 +97,7 @@ pub struct Button {
 impl Button {
     pub fn next(handler: MouseEventHandler) -> Self {
         Self {
-            text: Cow::Borrowed("Next"),
+            text: Cow::Owned(crate::localization::localized("common-next", "Next")),
             keystroke: Some(Keystroke {
                 key: "enter".into(),
                 ..Default::default()

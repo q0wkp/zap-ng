@@ -1,28 +1,33 @@
-use pathfinder_geometry::rect::RectF;
-use serde::{Deserialize, Serialize};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: added the port forwarding panel as a left panel tab and the request inspector pane as a pane type that is not persisted; renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+
+use ai_types::{AIConversationId, AmbientAgentTaskId};
+use cloud_objects::ids::SyncId;
+use pathfinder_geometry::rect::RectF;
+use serde::{Deserialize, Serialize};
+use warp_core::ui::theme::AnsiColorIdentifier;
+use warp_terminal::shell::ShellLaunchData;
 use warpui::platform::FullscreenState;
+use warpui::{AppContext, SingletonEntity as _};
 
-use warpui::AppContext;
-
-use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent_conversations_model::AgentManagementFilters;
-use crate::ai::ambient_agents::AmbientAgentTaskId;
-use crate::ai::blocklist::InputConfig;
-use crate::ai::blocklist::SerializedBlockListItem;
+use crate::ai::blocklist::{InputConfig, SerializedBlockListItem};
 use crate::code::editor_management::CodeSource;
-use crate::drive::ZapDriveObjectSettings;
+use crate::drive::OpenWarpDriveObjectSettings;
 use crate::root_view::quake_mode_window_id;
-use crate::server::ids::SyncId;
 use crate::settings_view::SettingsSection;
 use crate::tab::SelectedTabColor;
-use crate::terminal::ShellLaunchData;
-use crate::themes::theme::{AnsiColorIdentifier, ThemeKind};
-use crate::workspace::view::left_panel::ToolPanelView;
+use crate::themes::theme::ThemeKind;
 use crate::workspace::WorkspaceRegistry;
-use warpui::SingletonEntity as _;
+use crate::workspace::tab_group::TabGroupId;
+use crate::workspace::view::left_panel::ToolPanelView;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AppState {
@@ -62,6 +67,18 @@ pub struct WindowSnapshot {
     /// The per-window theme override for this window, if the user set one via the
     /// theme chooser's "This window" scope. Re-applied on restore.
     pub theme_override: Option<ThemeKind>,
+    /// Tab groups defined in this window. Group order is implicit from
+    /// member tabs' positions, so no explicit ordering is persisted.
+    pub tab_groups: Vec<TabGroupSnapshot>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TabGroupSnapshot {
+    pub id: TabGroupId,
+    pub name: Option<String>,
+    pub color: SelectedTabColor,
+    pub collapsed: bool,
+    pub pinned: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -72,6 +89,10 @@ pub struct TabSnapshot {
     pub selected_color: SelectedTabColor,
     pub left_panel: Option<LeftPanelSnapshot>,
     pub right_panel: Option<RightPanelSnapshot>,
+    /// Tab group this tab belongs to, if any.
+    pub group_id: Option<TabGroupId>,
+    /// True when this tab is pinned to the front of the tab list.
+    pub pinned: bool,
 }
 
 impl TabSnapshot {
@@ -132,7 +153,7 @@ pub enum LeafContents {
     AIDocument(AIDocumentPaneSnapshot),
     Code(CodePaneSnapShot),
     EnvVarCollection(EnvVarCollectionPaneSnapshot),
-    // Zap Wave 7-3:`EnvironmentManagement` LeafContents variant 随 Ambient Agent UI
+    // ZapNG Wave 7-3:`EnvironmentManagement` LeafContents variant 随 Ambient Agent UI
     // 子系统物理删。
     Workflow(WorkflowPaneSnapshot),
     Settings(SettingsPaneSnapshot),
@@ -140,22 +161,12 @@ pub enum LeafContents {
     ExecutionProfileEditor,
     CodeReview(CodeReviewPaneSnapshot),
     AmbientAgent(AmbientAgentPaneSnapshot),
-    /// An entrypoint pane type to launch other pane types from a search palette. The default view
-    /// when creating a tab.
-    Welcome {
-        startup_directory: Option<PathBuf>,
-    },
     /// A new first-time user experience which prioritizes choosing a coding repository.
     GetStarted,
-    /// SSH 服务器编辑器 pane(openWarp 独有)。引用 `ssh_servers.node_id` 主键
-    /// 加载/保存。**不持久化** — 重启后用户从左侧 SSH 管理器树重新打开。
-    SshServer {
-        node_id: String,
-    },
-    /// SFTP 文件浏览器 pane。引用 `ssh_servers.node_id` 主键关联远端服务器。
-    /// **不持久化** — 重启后用户从左侧 SSH 管理器树重新打开。
+    /// The SFTP file browser of an SSH profile, named by the profile's id. **Not persisted**:
+    /// it lives on a connection, and is opened again from the profile.
     Sftp {
-        node_id: String,
+        profile_id: String,
     },
     /// The BYOP request inspector. **Not persisted**: what it captured lives only as long as
     /// the pane.
@@ -175,10 +186,7 @@ impl LeafContents {
     /// restoration to fail and the whole tab to disappear on restart.
     pub(crate) fn is_persisted(&self) -> bool {
         match self {
-            // Zap Wave 7-3:`EnvironmentManagement` arm 随 variant 一同物理删。
-            // SSH server editor:数据(host/user/...)持久化在 ssh_servers 表里,
-            // pane 本身只是 view,关掉再打开没差别。
-            LeafContents::SshServer { .. } => false,
+            // ZapNG Wave 7-3:`EnvironmentManagement` arm 随 variant 一同物理删。
             // SFTP 浏览器:远端文件系统依赖活跃 SSH 连接,pane 不可恢复。
             LeafContents::Sftp { .. } => false,
             // The request inspector holds only what it captured while open.
@@ -203,7 +211,6 @@ impl LeafContents {
             | LeafContents::ExecutionProfileEditor
             | LeafContents::CodeReview(_)
             | LeafContents::AmbientAgent(_)
-            | LeafContents::Welcome { .. }
             | LeafContents::GetStarted => true,
         }
     }
@@ -233,11 +240,14 @@ pub struct TerminalPaneSnapshot {
     /// The active conversation ID if the agent view was open in fullscreen mode.
     /// When `Some`, the agent view should be restored to fullscreen for this conversation.
     pub active_conversation_id: Option<AIConversationId>,
+    /// The SSH profile the pane is connected to, when its session was launched from one:
+    /// a restored pane connects to it again.
+    pub ssh_profile_launch: Option<crate::ssh_profiles::SshProfileLaunch>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum NotebookPaneSnapshot {
-    NotebookObject {
+    CloudNotebook {
         /// The ID of the notebook that was open in this pane. There are 3 possibilities:
         /// 1. The pane contains a newly-created notebook that has not been edited yet. It might not
         ///    have an ID yet (client or server), so this will be `None`.
@@ -247,7 +257,7 @@ pub enum NotebookPaneSnapshot {
         ///    server ID.
         notebook_id: Option<SyncId>,
         // Settings for the notebook pane when it's opened (such as a folder to focus upon opening)
-        settings: ZapDriveObjectSettings,
+        settings: OpenWarpDriveObjectSettings,
     },
     LocalFileNotebook {
         /// The path to the local file that was open in this pane. This may be `None` if
@@ -283,23 +293,23 @@ pub enum CodePaneSnapShot {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum WorkflowPaneSnapshot {
-    WorkflowObject {
+    CloudWorkflow {
         workflow_id: Option<SyncId>,
         // Settings for the workflow pane when it's opened (such as a folder to focus upon opening)
-        settings: ZapDriveObjectSettings,
+        settings: OpenWarpDriveObjectSettings,
     },
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum EnvVarCollectionPaneSnapshot {
-    // EnvVarCollectionObject snapshots operate under the same heuristics
-    // as NotebookPaneSnapshot::NotebookObject
-    EnvVarCollectionObject {
+    // CloudEnvVarCollection snapshots operate under the same heuristics
+    // as NotebookPaneSnapshot::CloudNotebook
+    CloudEnvVarCollection {
         env_var_collection_id: Option<SyncId>,
     },
 }
 
-// Zap Wave 7-3:`EnvironmentManagementPaneSnapshot` 随 LeafContents variant 一同物理删。
+// ZapNG Wave 7-3:`EnvironmentManagementPaneSnapshot` 随 LeafContents variant 一同物理删。
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum SettingsPaneSnapshot {
@@ -326,9 +336,10 @@ pub enum CodeReviewPaneSnapshot {
 pub enum LeftPanelDisplayedTab {
     FileTree,
     GlobalSearch,
-    ZapDrive,
+    WarpDrive,
     ConversationListView,
     SshManager,
+    PortForwards,
     ServerFileBrowser,
     SkillManager,
 }
@@ -338,9 +349,10 @@ impl From<ToolPanelView> for LeftPanelDisplayedTab {
         match view {
             ToolPanelView::ProjectExplorer => LeftPanelDisplayedTab::FileTree,
             ToolPanelView::GlobalSearch { .. } => LeftPanelDisplayedTab::GlobalSearch,
-            ToolPanelView::ZapDrive => LeftPanelDisplayedTab::ZapDrive,
+            ToolPanelView::WarpDrive => LeftPanelDisplayedTab::WarpDrive,
             ToolPanelView::ConversationListView => LeftPanelDisplayedTab::ConversationListView,
             ToolPanelView::SshManager => LeftPanelDisplayedTab::SshManager,
+            ToolPanelView::PortForwards => LeftPanelDisplayedTab::PortForwards,
             ToolPanelView::ServerFileBrowser => LeftPanelDisplayedTab::ServerFileBrowser,
             ToolPanelView::SkillManager => LeftPanelDisplayedTab::SkillManager,
         }
@@ -381,10 +393,10 @@ pub fn get_app_state(app: &AppContext) -> AppState {
 
     for (index, window_id) in app.window_ids().enumerate() {
         // Determine index of active window
-        if let Some(active_window_id) = active_window_id {
-            if active_window_id == window_id {
-                active_window_index = Some(index);
-            }
+        if let Some(active_window_id) = active_window_id
+            && active_window_id == window_id
+        {
+            active_window_index = Some(index);
         }
 
         if let Some(workspace) = WorkspaceRegistry::as_ref(app).get(window_id, app) {

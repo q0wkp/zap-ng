@@ -1,64 +1,62 @@
-use vec1::{vec1, Vec1};
-use warp_core::{features::FeatureFlag, ui::builder::AnimatedButtonOptions};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: pointed the docs button at ZapNG's docs and removed the Slack button; renamed the Warp and Zap names to ZapNG.
+
+use vec1::{Vec1, vec1};
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::builder::AnimatedButtonOptions;
+use warp_core::ui::icons;
+use warp_features::FeatureFlag;
+use warpui::elements::{
+    Align, Border, ConstrainedBox, Container, CrossAxisAlignment, Element, Flex, Icon,
+    MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, SavePosition, Shrinkable,
+};
+use warpui::fonts::Weight;
+use warpui::platform::Cursor;
+use warpui::presenter::ChildView;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::windowing::{StateEvent, WindowManager};
 use warpui::{
-    elements::{
-        Align, Border, ConstrainedBox, Container, CrossAxisAlignment, Element, Flex, Icon,
-        MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, SavePosition, Shrinkable,
-    },
-    fonts::Weight,
-    platform::Cursor,
-    presenter::ChildView,
-    ui_components::{
-        button::ButtonVariant,
-        components::{Coords, UiComponent, UiComponentStyles},
-    },
-    windowing::{StateEvent, WindowManager},
     AppContext, Entity, EntityId, FocusContext, ModelHandle, SingletonEntity, TypedActionView,
     View, ViewContext, ViewHandle, WindowId,
 };
 
-use super::{
-    keybindings_page::KeybindingsEvent,
-    section_views::{
-        FOOTER_ICON_SIZE, HEADER_FONT_SIZE, ICON_PADDING, KEYBOARD_ICON_SIZE, SCROLLBAR_OFFSET,
-        SECTION_SPACING,
-    },
-    KeybindingsView, ResourceCenterMainEvent, ResourceCenterMainView, TipsCompleted,
+use super::keybindings_page::KeybindingsEvent;
+use super::section_views::{
+    FOOTER_ICON_SIZE, HEADER_FONT_SIZE, ICON_PADDING, KEYBOARD_ICON_SIZE, SCROLLBAR_OFFSET,
+    SECTION_SPACING,
 };
-use crate::ui_components::{buttons::icon_button, window_focus_dimming::WindowFocusDimming};
-use crate::{
-    appearance::Appearance,
-    changelog_model::ChangelogModel,
-    ui_components::icons,
-    util::links,
-    workspace::{WorkspaceAction, PANEL_HEADER_HEIGHT},
-};
+use super::{KeybindingsView, ResourceCenterMainEvent, ResourceCenterMainView, TipsCompleted};
+use crate::changelog_model::ChangelogModel;
+use crate::ui_components::buttons::icon_button;
+use crate::ui_components::window_focus_dimming::WindowFocusDimming;
+use crate::util::links;
+use crate::workspace::{PANEL_HEADER_HEIGHT, WorkspaceAction};
 
 // Footer icons
 const DOCS_SVG_PATH: &str = "bundled/svg/gitbook-logo.svg";
-const SLACK_SVG_PATH: &str = "bundled/svg/slack-logo.svg";
 const FEEDBACK_SVG_PATH: &str = "bundled/svg/feedback.svg";
 
 #[derive(Debug, Clone, Copy)]
 pub enum ResourceCenterFooterItem {
     Docs,
-    Slack,
     Feedback,
 }
 
 impl ResourceCenterFooterItem {
-    pub fn ui_label(&self) -> &'static str {
+    pub fn ui_label(&self) -> String {
         match self {
-            ResourceCenterFooterItem::Docs => "Docs",
-            ResourceCenterFooterItem::Slack => "Slack",
-            ResourceCenterFooterItem::Feedback => "Feedback",
+            ResourceCenterFooterItem::Docs => crate::t!("resource-center-footer-docs"),
+            ResourceCenterFooterItem::Feedback => crate::t!("workspace-menu-feedback"),
         }
     }
 
     pub fn svg_path(&self) -> &'static str {
         match self {
             ResourceCenterFooterItem::Docs => DOCS_SVG_PATH,
-            ResourceCenterFooterItem::Slack => SLACK_SVG_PATH,
             ResourceCenterFooterItem::Feedback => FEEDBACK_SVG_PATH,
         }
     }
@@ -89,7 +87,6 @@ struct MouseStateHandles {
     close: MouseStateHandle,
     // Footer mouse state handles
     view_user_docs: MouseStateHandle,
-    join_slack: MouseStateHandle,
     share_feedback: MouseStateHandle,
 }
 
@@ -257,8 +254,7 @@ impl ResourceCenterView {
         ctx: &mut ViewContext<Self>,
     ) {
         match item {
-            ResourceCenterFooterItem::Docs => ctx.open_url(links::USER_DOCS_URL),
-            ResourceCenterFooterItem::Slack => ctx.open_url(links::SLACK_URL),
+            ResourceCenterFooterItem::Docs => ctx.open_url(&links::DocsLink::INDEX.url()),
             // Route feedback through the workspace action so the guided agent experience is
             // launched when AI is available, and the GitHub issue form is opened otherwise.
             ResourceCenterFooterItem::Feedback => {
@@ -270,7 +266,7 @@ impl ResourceCenterView {
     fn render_back_button(&self, appearance: &Appearance) -> Box<dyn Element> {
         icon_button(
             appearance,
-            crate::ui_components::icons::Icon::ChevronLeft,
+            warp_core::ui::icons::Icon::ChevronLeft,
             false,
             self.button_mouse_states.navigate_back.clone(),
         )
@@ -314,7 +310,7 @@ impl ResourceCenterView {
         SavePosition::new(
             icon_button(
                 appearance,
-                crate::ui_components::icons::Icon::X,
+                warp_core::ui::icons::Icon::X,
                 false,
                 self.button_mouse_states.close.clone(),
             )
@@ -338,7 +334,7 @@ impl ResourceCenterView {
                 if FeatureFlag::AvatarInTabBar.is_enabled() {
                     String::new()
                 } else {
-                    "Zap Essentials".to_string()
+                    crate::t!("resource-center-essentials-title")
                 }
             }
         };
@@ -417,7 +413,6 @@ impl ResourceCenterView {
     ) -> Box<dyn Element> {
         let mouse_state = match item {
             ResourceCenterFooterItem::Docs => self.button_mouse_states.view_user_docs.clone(),
-            ResourceCenterFooterItem::Slack => self.button_mouse_states.join_slack.clone(),
             ResourceCenterFooterItem::Feedback => self.button_mouse_states.share_feedback.clone(),
         };
 
@@ -434,7 +429,7 @@ impl ResourceCenterView {
         let button = appearance
             .ui_builder()
             .button(ButtonVariant::Text, mouse_state)
-            .with_text_label(item.ui_label().to_string())
+            .with_text_label(item.ui_label())
             .with_style(
                 UiComponentStyles::default().set_padding(Coords::default().left(SCROLLBAR_OFFSET)),
             )
@@ -454,13 +449,11 @@ impl ResourceCenterView {
 
     fn render_footer(&self, appearance: &Appearance) -> Box<dyn Element> {
         let docs_button = self.render_footer_button(ResourceCenterFooterItem::Docs, appearance);
-        let slack_button = self.render_footer_button(ResourceCenterFooterItem::Slack, appearance);
         let feedback_button =
             self.render_footer_button(ResourceCenterFooterItem::Feedback, appearance);
 
         let footer = Flex::row()
             .with_child(docs_button)
-            .with_child(slack_button)
             .with_child(feedback_button)
             .with_main_axis_size(MainAxisSize::Max)
             .with_main_axis_alignment(MainAxisAlignment::SpaceEvenly)

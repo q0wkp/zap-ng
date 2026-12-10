@@ -1,43 +1,45 @@
-use std::{sync::Arc, time::Duration};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::sync::Arc;
+use std::time::Duration;
+
+use ai_types::AIConversationId;
 use instant::Instant;
-
 use parking_lot::FairMutex;
 use warp_core::ui::appearance::Appearance;
+use warpui::r#async::SpawnedFutureHandle;
 use warpui::keymap::Keystroke;
-use warpui::AppContext;
-use warpui::{
-    r#async::SpawnedFutureHandle, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity,
-};
-
-use crate::terminal::input::message_bar::{Message, MessageItem};
-use crate::terminal::input::slash_commands::SlashCommandTrigger;
-use crate::util::bindings::keybinding_name_to_keystroke;
-use crate::{
-    ai::agent::conversation::AIConversationId,
-    terminal::{view::ambient_agent::AmbientAgentViewModel, TerminalModel},
-    BlocklistAIHistoryModel,
-};
+use warpui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 
 use super::{DismissalStrategy, EphemeralMessage, EphemeralMessageModel};
+use crate::BlocklistAIHistoryModel;
+use crate::terminal::TerminalModel;
+use crate::terminal::input::message_bar::{Message, MessageItem};
+use crate::terminal::input::slash_commands::SlashCommandTrigger;
+use crate::terminal::view::ambient_agent::AmbientAgentViewModel;
+use crate::util::bindings::keybinding_name_to_keystroke;
 
 /// Error returned when entering the agent view fails.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum EnterAgentViewError {
-    #[error("Already in agent mode.")]
+    #[error("{}", crate::t!("ai-agent-view-error-already-in-agent-view"))]
     AlreadyInAgentView,
-    #[error("Cannot enter agent mode while a command is running.")]
+    #[error("{}", crate::t!("ai-agent-view-error-enter-long-running-command"))]
     LongRunningCommand,
 }
 
 /// Error returned when exiting the agent view fails.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum ExitAgentViewError {
-    #[error("Cannot exit agent while command is running.")]
+    #[error("{}", crate::t!("ai-agent-view-error-exit-long-running-command"))]
     LongRunningCommand,
-    #[error("Cannot exit conversation as a viewer.")]
+    #[error("{}", crate::t!("ai-agent-view-error-exit-as-viewer"))]
     ConversationViewer,
-    #[error("Cannot exit agent.")]
+    #[error("{}", crate::t!("ai-agent-view-error-exit-ambient-agent"))]
     AmbientAgent,
 }
 
@@ -100,7 +102,7 @@ impl PendingConfirmation {
 ///
 /// Depending on the entrypoint, an `AgentView` block representing the entry may be inserted into
 /// the terminal blocklist.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AgentViewEntryOrigin {
     /// Entered agent view from user input (e.g. /agent or cmd-enter keypress).
     Input {
@@ -135,7 +137,7 @@ pub enum AgentViewEntryOrigin {
     AmbientAgent,
     /// Entered agent view by opening an existing non-Oz ambient agent run (live shared-session
     /// viewer or transcript viewer).
-    ExternalAmbientAgent,
+    ThirdPartyCloudAgent,
     /// Entered agent view via the CLI (e.g. `warp agent run`).
     Cli,
     /// Entered agent view by adding an image (drag-and-drop or paste).
@@ -145,8 +147,8 @@ pub enum AgentViewEntryOrigin {
         trigger: SlashCommandTrigger,
     },
     SlashInit,
-    /// Entered agent view by executing a slash command that requires agent mode.
-    Keybinding,
+    /// Entered agent view from the new-conversation keybinding.
+    Keybinding(Keystroke),
     /// Entered agent view by attaching context from the code review panel.
     CodeReviewContext,
     /// Entered agent view from codex integration modal.
@@ -176,6 +178,10 @@ pub enum AgentViewEntryOrigin {
 
     /// Entered agent view by clearing the buffer (Cmd+K) while already in agent view.
     ClearBuffer,
+
+    /// Entered agent view via the "Jump to Latest Agent Message" command, which
+    /// returns to the most recent conversation from the terminal.
+    JumpToLatestAgentMessage,
 
     // The variants below actually correspond to callsites where the selected conversation is
     // updated, but don't actually correspond to entering the agent view. They exist so we can
@@ -239,6 +245,13 @@ pub enum AgentViewState {
 }
 
 impl AgentViewState {
+    pub fn origin(&self) -> Option<AgentViewEntryOrigin> {
+        match self {
+            AgentViewState::Active { origin, .. } => Some(origin.clone()),
+            AgentViewState::Inactive => None,
+        }
+    }
+
     pub fn active_conversation_id(&self) -> Option<AIConversationId> {
         match self {
             AgentViewState::Active {
@@ -569,6 +582,26 @@ impl AgentViewController {
         keybinding_name: &str,
         ctx: &mut ModelContext<Self>,
     ) -> bool {
+        let Some(keystroke) = keybinding_name_to_keystroke(keybinding_name, ctx) else {
+            log::warn!(
+                "Expected keybinding for slash command {keybinding_name}, but none was found"
+            );
+            return true;
+        };
+
+        self.should_start_new_conversation_for_keystroke(keystroke, ctx)
+    }
+
+    /// Decides whether a keybinding-triggered new conversation should proceed immediately.
+    ///
+    /// We only require a second press when the user is already in an active, non-empty
+    /// conversation. This protects against accidental conversation resets from muscle-memory
+    /// keypresses, while preserving single-step behavior for explicit typed/slash-menu execution.
+    pub fn should_start_new_conversation_for_keystroke(
+        &mut self,
+        keystroke: Keystroke,
+        ctx: &mut ModelContext<Self>,
+    ) -> bool {
         enum Decision {
             StartNewConversation,
             ArmConfirmation {
@@ -594,13 +627,6 @@ impl AgentViewController {
             if conversation.is_empty() {
                 break 'decision Decision::StartNewConversation;
             }
-
-            let Some(keystroke) = keybinding_name_to_keystroke(keybinding_name, ctx) else {
-                log::warn!(
-                    "Expected keybinding for slash command {keybinding_name}, but none was found"
-                );
-                break 'decision Decision::StartNewConversation;
-            };
 
             let normalized_keystroke = keystroke.normalized();
             if self.is_new_conversation_keybinding_confirmation_active_for(
@@ -710,7 +736,7 @@ impl AgentViewController {
                 .active_block()
                 .is_active_and_long_running()
                 && !terminal_model.is_conversation_transcript_viewer()
-                && !matches!(origin, AgentViewEntryOrigin::ExternalAmbientAgent)
+                && !matches!(&origin, AgentViewEntryOrigin::ThirdPartyCloudAgent)
         };
 
         if is_long_running {
@@ -792,14 +818,20 @@ impl AgentViewController {
 
         self.agent_view_state = AgentViewState::Active {
             conversation_id,
-            origin,
+            origin: origin.clone(),
             display_mode,
             original_conversation_length: exchange_count,
         };
+
+        let is_cloud = matches!(
+            origin,
+            AgentViewEntryOrigin::AmbientAgent | AgentViewEntryOrigin::ThirdPartyCloudAgent
+        );
+
         self.terminal_model
             .lock()
             .block_list_mut()
-            .set_agent_view_state(self.agent_view_state.clone());
+            .enter_conversation_context(conversation_id, display_mode.is_inline(), is_cloud);
 
         if origin == AgentViewEntryOrigin::AmbientAgent {
             self.ambient_agent_view_model.update(ctx, |model, ctx| {
@@ -930,7 +962,7 @@ impl AgentViewController {
         self.terminal_model
             .lock()
             .block_list_mut()
-            .set_agent_view_state(self.agent_view_state.clone());
+            .exit_conversation_context();
 
         // Capture ambient agent status before resetting it
         let was_ambient_agent = self.ambient_agent_view_model.as_ref(ctx).is_ambient_agent();
@@ -949,6 +981,7 @@ impl AgentViewController {
             .map(|conversation| conversation.exchange_count())
             .unwrap_or(0);
 
+        let was_ambient_agent = origin == AgentViewEntryOrigin::AmbientAgent;
         ctx.emit(AgentViewControllerEvent::ExitedAgentView {
             conversation_id,
             origin,

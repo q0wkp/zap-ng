@@ -1,46 +1,55 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use ai::document::AIDocumentId;
+use cloud_object_models::{CloudAIFactModel, CloudEnvVarCollection, CloudNotebook, CloudWorkflow};
+use cloud_objects::cloud_object::{
+    CloudObjectEventEntrypoint, GenericStringObjectFormat, JsonObjectType, Owner,
+};
+use cloud_objects::drive::CloudObjectTypeAndId;
+use cloud_objects::ids::{ClientId, ServerId, SyncId};
 use futures::Future;
+use warpui::elements::{
+    Align, Flex, Hoverable, MouseStateHandle, ParentElement, SavePosition, Shrinkable,
+};
+use warpui::presenter::ChildView;
+use warpui::windowing::{StateEvent, WindowManager};
 use warpui::{
-    elements::{Align, Flex, Hoverable, MouseStateHandle, ParentElement, SavePosition, Shrinkable},
-    presenter::ChildView,
-    windowing::{StateEvent, WindowManager},
     AppContext, Element, Entity, FocusContext, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
 
-use crate::{
-    ai::{document::ai_document_model::AIDocumentId, facts::AIFactObjectModel},
-    cloud_object::{
-        model::{persistence::ObjectStoreModel, view::ObjectStoreViewModel},
-        update_manager::{InitiatedBy, UpdateManager},
-        GenericStringObjectFormat, JsonObjectType, Owner, Space, StoredObjectEventEntrypoint,
-    },
-    env_vars::{manager::EnvVarCollectionSource, EnvVarCollectionObject},
-    notebooks::{manager::NotebookSource, NotebookObject},
-    server::ids::{ClientId, ServerId, SyncId},
-    workflows::{manager::WorkflowOpenSource, WorkflowObject, WorkflowViewMode},
-    workspaces::user_workspaces::UserWorkspaces,
+use super::DriveObjectType;
+use super::drive_helpers::{
+    has_feature_gated_anonymous_user_reached_env_var_limit,
+    has_feature_gated_anonymous_user_reached_notebook_limit,
+    has_feature_gated_anonymous_user_reached_workflow_limit,
 };
-
-use super::{
-    drive_helpers::{
-        has_feature_gated_anonymous_user_reached_env_var_limit,
-        has_feature_gated_anonymous_user_reached_notebook_limit,
-        has_feature_gated_anonymous_user_reached_workflow_limit,
-    },
-    index::{DriveIndex, DriveIndexAction, DriveIndexEvent},
-    items::WarpDriveItemId,
-    DriveObjectType, ObjectTypeAndId,
-};
+use super::index::{DriveIndex, DriveIndexAction, DriveIndexEvent};
+use super::items::WarpDriveItemId;
+use crate::cloud_object::Space;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::cloud_object::model::view::CloudViewModel;
+use crate::env_vars::manager::EnvVarCollectionSource;
+use crate::notebooks::manager::NotebookSource;
+use crate::report_error;
+use crate::server::cloud_objects::update_manager::{InitiatedBy, UpdateManager};
+use crate::workflows::WorkflowViewMode;
+use crate::workflows::manager::WorkflowOpenSource;
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 pub const MIN_SIDEBAR_WIDTH: f32 = 250.;
 pub const MAX_SIDEBAR_WIDTH_RATIO: f32 = 0.75;
 
 pub const WARP_DRIVE_POSITION_ID: &str = "warp_drive";
 
-/// The sidebar that houses Zap Drive.
+/// The sidebar that houses Warp Drive.
 /// `DrivePanel` is different from `DriveIndex` in that it is responsible for
-/// how Zap Drive interacts with the workspace and the rest of the app, whereas
-/// `DriveIndex` is the main zap drive view and responsible for the internals of Zap Drive.
+/// how Warp Drive interacts with the workspace and the rest of the app, whereas
+/// `DriveIndex` is the main warp drive view and responsible for the internals of Warp Drive.
 pub struct DrivePanel {
     index_view: ViewHandle<DriveIndex>,
     mouse_state_handles: MouseStateHandles,
@@ -61,9 +70,9 @@ pub enum DrivePanelAction {
 
 #[derive(Clone, Debug)]
 pub enum DrivePanelEvent {
-    RunWorkflow(Box<WorkflowObject>),
+    RunWorkflow(Box<CloudWorkflow>),
     InvokeEnvironmentVariables {
-        env_var_collection: Box<EnvVarCollectionObject>,
+        env_var_collection: Box<CloudEnvVarCollection>,
         in_subshell: bool,
     },
     OpenSearch,
@@ -78,7 +87,7 @@ pub enum DrivePanelEvent {
         space: Space,
         initial_folder_id: Option<SyncId>,
     },
-    OpenWorkflowModalWithWorkflowObject(SyncId),
+    OpenWorkflowModalWithCloudWorkflow(SyncId),
     OpenNotebook(NotebookSource),
     OpenEnvVarCollection(EnvVarCollectionSource),
     OpenWorkflowInPane(WorkflowOpenSource, WorkflowViewMode),
@@ -123,7 +132,7 @@ impl DrivePanel {
         app: &AppContext,
     ) -> Option<Owner> {
         match initial_folder_id {
-            Some(folder_id) => ObjectStoreModel::as_ref(app)
+            Some(folder_id) => CloudModel::as_ref(app)
                 .get_folder(folder_id)
                 .map(|folder| folder.permissions.owner),
             None => UserWorkspaces::as_ref(app).space_to_owner(space, app),
@@ -146,7 +155,10 @@ impl DrivePanel {
                     }));
                 }
                 None => {
-                    log::error!("Cannot identify a notebook owner from {space:?}");
+                    report_error!(
+                        "Cannot identify a notebook owner",
+                        extra: { "space" => ?space }
+                    );
                 }
             },
             DriveIndexEvent::OpenImportModal {
@@ -158,7 +170,10 @@ impl DrivePanel {
                     initial_folder_id: *initial_folder_id,
                 }),
                 None => {
-                    log::error!("Cannot identify an import target from {space:?}");
+                    report_error!(
+                        "Cannot identify an import target",
+                        extra: { "space" => ?space }
+                    );
                 }
             },
             DriveIndexEvent::CreateFolder {
@@ -181,7 +196,10 @@ impl DrivePanel {
                     });
                 }
                 None => {
-                    log::error!("Cannot identify a folder owner from {space:?}");
+                    report_error!(
+                        "Cannot identify a folder owner",
+                        extra: { "space" => ?space }
+                    );
                 }
             },
             DriveIndexEvent::CreateEnvVarCollection {
@@ -197,7 +215,10 @@ impl DrivePanel {
                     },
                 )),
                 None => {
-                    log::error!("Cannot identify an env var owner from {space:?}");
+                    report_error!(
+                        "Cannot identify an env var owner",
+                        extra: { "space" => ?space }
+                    );
                 }
             },
             DriveIndexEvent::CreateWorkflow {
@@ -218,7 +239,10 @@ impl DrivePanel {
                     WorkflowViewMode::Create,
                 )),
                 None => {
-                    log::error!("Cannot identify a workflow owner from {space:?}");
+                    report_error!(
+                        "Cannot identify a workflow owner",
+                        extra: { "space" => ?space }
+                    );
                 }
             },
             DriveIndexEvent::OpenAIFactCollection => {
@@ -231,27 +255,27 @@ impl DrivePanel {
                 object_type_and_id,
                 open_mode,
             } => {
-                let object_store_model = ObjectStoreModel::as_ref(ctx);
-                let object = object_store_model.get_by_uid(&object_type_and_id.uid());
+                let cloud_model = CloudModel::as_ref(ctx);
+                let object = cloud_model.get_by_uid(&object_type_and_id.uid());
 
-                let workflow: Option<&WorkflowObject> = object.and_then(|object| object.into());
+                let workflow: Option<&CloudWorkflow> = object.and_then(|object| object.into());
                 if let Some(workflow) = workflow {
                     self.open_existing_workflow_in_pane(workflow.id, *open_mode, ctx);
                 }
             }
             DriveIndexEvent::OpenObject(object_type_and_id) => {
-                let object_store_model = ObjectStoreModel::as_ref(ctx);
-                let object = object_store_model.get_by_uid(&object_type_and_id.uid());
+                let cloud_model = CloudModel::as_ref(ctx);
+                let object = cloud_model.get_by_uid(&object_type_and_id.uid());
 
                 let notebook_id = object.and_then(|object| {
-                    let notebook: Option<&NotebookObject> = object.into();
+                    let notebook: Option<&CloudNotebook> = object.into();
                     notebook.map(|notebook| notebook.id)
                 });
 
-                let workflow: Option<&WorkflowObject> = object.and_then(|object| object.into());
+                let workflow: Option<&CloudWorkflow> = object.and_then(|object| object.into());
 
                 let env_var_collection_id = object.and_then(|object| {
-                    let env_var_collection: Option<&EnvVarCollectionObject> = object.into();
+                    let env_var_collection: Option<&CloudEnvVarCollection> = object.into();
                     env_var_collection.map(|env_var_collection| env_var_collection.id)
                 });
 
@@ -278,11 +302,11 @@ impl DrivePanel {
                 // No-op when no local filesystem.
             }
             DriveIndexEvent::RunObject(id) => {
-                let object_store_model = ObjectStoreModel::as_ref(ctx);
-                let object = object_store_model.get_by_uid(&id.uid());
+                let cloud_model = CloudModel::as_ref(ctx);
+                let object = cloud_model.get_by_uid(&id.uid());
                 if let Some(cloud_object) = object {
-                    let workflow: Option<&WorkflowObject> = cloud_object.into();
-                    let env_var_collection: Option<&EnvVarCollectionObject> = cloud_object.into();
+                    let workflow: Option<&CloudWorkflow> = cloud_object.into();
+                    let env_var_collection: Option<&CloudEnvVarCollection> = cloud_object.into();
                     if let Some(workflow) = workflow {
                         self.run_workflow(workflow.clone(), ctx);
                     } else if let Some(env_var_collection) = env_var_collection {
@@ -294,7 +318,7 @@ impl DrivePanel {
                 space,
                 initial_folder_id,
             } => self.open_workflow_modal_with_new(ctx, *space, *initial_folder_id),
-            DriveIndexEvent::OpenWorkflowModalWithWorkflowObject(workflow_id) => {
+            DriveIndexEvent::OpenWorkflowModalWithCloudWorkflow(workflow_id) => {
                 self.open_workflow_modal_with_existing(*workflow_id, ctx)
             }
             DriveIndexEvent::FocusWarpDrive => ctx.emit(DrivePanelEvent::FocusWarpDrive),
@@ -304,10 +328,10 @@ impl DrivePanel {
                     *team_uid,
                 )),
             DriveIndexEvent::InvokeEnvVarCollectionInSubshell(id) => {
-                let object_store_model = ObjectStoreModel::as_ref(ctx);
-                let object = object_store_model.get_by_uid(&id.uid());
+                let cloud_model = CloudModel::as_ref(ctx);
+                let object = cloud_model.get_by_uid(&id.uid());
                 if let Some(cloud_object) = object {
-                    let env_var_collection: Option<&EnvVarCollectionObject> = cloud_object.into();
+                    let env_var_collection: Option<&CloudEnvVarCollection> = cloud_object.into();
                     if let Some(env_var_collection) = env_var_collection {
                         self.invoke_environment_variables(env_var_collection.clone(), true, ctx);
                     }
@@ -322,10 +346,10 @@ impl DrivePanel {
                     let client_id = ClientId::default();
                     UpdateManager::handle(ctx).update(ctx, |update_manager, ctx| {
                         update_manager.create_object(
-                            AIFactObjectModel::new(fact.clone()),
+                            CloudAIFactModel::new(fact.clone()),
                             owner,
                             client_id,
-                            StoredObjectEventEntrypoint::Blocklist,
+                            CloudObjectEventEntrypoint::Blocklist,
                             true,
                             *initial_folder_id,
                             // When adding the initiated_by parameter to this function call, InitiatedBy::User was set as a default value.
@@ -336,7 +360,10 @@ impl DrivePanel {
                     });
                 }
                 None => {
-                    log::error!("Cannot identify an AI rule owner from {space:?}");
+                    report_error!(
+                        "Cannot identify an AI rule owner",
+                        extra: { "space" => ?space }
+                    );
                 }
             },
             DriveIndexEvent::AttachPlanAsContext(id) => {
@@ -347,18 +374,18 @@ impl DrivePanel {
 
     fn duplicate_object(
         &mut self,
-        object_type_and_id: &ObjectTypeAndId,
+        object_type_and_id: &CloudObjectTypeAndId,
         ctx: &mut ViewContext<Self>,
     ) {
         // Check if object being duplicated is in team space, if it is, then check
         // corresponding object limits for that team.
         if let Some(space) =
-            ObjectStoreViewModel::as_ref(ctx).object_space(&object_type_and_id.uid(), ctx)
+            CloudViewModel::as_ref(ctx).object_space(&object_type_and_id.uid(), ctx)
         {
             match space {
                 Space::Team { team_uid } => {
                     match object_type_and_id {
-                        ObjectTypeAndId::Notebook(_) => {
+                        CloudObjectTypeAndId::Notebook(_) => {
                             if !UserWorkspaces::has_capacity_for_shared_notebooks(team_uid, ctx, 1)
                             {
                                 // If team has reached the limit for notebooks, show the modal
@@ -372,7 +399,7 @@ impl DrivePanel {
                                 return;
                             }
                         }
-                        ObjectTypeAndId::Workflow(_) => {
+                        CloudObjectTypeAndId::Workflow(_) => {
                             if !UserWorkspaces::has_capacity_for_shared_workflows(team_uid, ctx, 1)
                             {
                                 // If team has reached the limit for workflows, show the modal
@@ -388,17 +415,17 @@ impl DrivePanel {
                     }
                 }
                 Space::Personal => match object_type_and_id {
-                    ObjectTypeAndId::Notebook(_) => {
+                    CloudObjectTypeAndId::Notebook(_) => {
                         if has_feature_gated_anonymous_user_reached_notebook_limit(ctx) {
                             return;
                         }
                     }
-                    ObjectTypeAndId::Workflow(_) => {
+                    CloudObjectTypeAndId::Workflow(_) => {
                         if has_feature_gated_anonymous_user_reached_workflow_limit(ctx) {
                             return;
                         }
                     }
-                    ObjectTypeAndId::GenericStringObject {
+                    CloudObjectTypeAndId::GenericStringObject {
                         object_type:
                             GenericStringObjectFormat::Json(JsonObjectType::EnvVarCollection),
                         id: _,
@@ -437,7 +464,7 @@ impl DrivePanel {
 
     pub fn move_object_to_team_owner(
         &mut self,
-        object_type_and_id: ObjectTypeAndId,
+        object_type_and_id: CloudObjectTypeAndId,
         space: Space,
         ctx: &mut ViewContext<Self>,
     ) {
@@ -456,14 +483,14 @@ impl DrivePanel {
         });
     }
 
-    pub fn run_workflow(&mut self, workflow: WorkflowObject, ctx: &mut ViewContext<Self>) {
+    pub fn run_workflow(&mut self, workflow: CloudWorkflow, ctx: &mut ViewContext<Self>) {
         ctx.emit(DrivePanelEvent::RunWorkflow(Box::new(workflow)));
         ctx.notify();
     }
 
     pub fn invoke_environment_variables(
         &mut self,
-        env_var_collection: EnvVarCollectionObject,
+        env_var_collection: CloudEnvVarCollection,
         in_subshell: bool,
         ctx: &mut ViewContext<Self>,
     ) {
@@ -511,7 +538,7 @@ impl DrivePanel {
         workflow_id: SyncId,
         ctx: &mut ViewContext<Self>,
     ) {
-        ctx.emit(DrivePanelEvent::OpenWorkflowModalWithWorkflowObject(
+        ctx.emit(DrivePanelEvent::OpenWorkflowModalWithCloudWorkflow(
             workflow_id,
         ));
         ctx.notify();
@@ -596,14 +623,14 @@ impl DrivePanel {
         })
     }
 
-    /// This functions scrolls the relevant Zap Drive item into view.
+    /// This functions scrolls the relevant Warp Drive item into view.
     pub fn scroll_item_into_view(&mut self, item_id: WarpDriveItemId, ctx: &mut ViewContext<Self>) {
         self.index_view.update(ctx, |index, ctx| {
             index.scroll_item_into_view(item_id, ctx);
         })
     }
 
-    /// This functions sets the index of a focused Zap Drive item.
+    /// This functions sets the index of a focused Warp Drive item.
     pub fn set_focused_index(&mut self, focused_index: Option<usize>, ctx: &mut ViewContext<Self>) {
         self.index_view.update(ctx, |index, ctx| {
             index.set_focused_index(focused_index, true, ctx);
@@ -620,7 +647,7 @@ impl DrivePanel {
     pub fn has_warp_drive_initialized_sections(
         &self,
         app: &AppContext,
-    ) -> impl Future<Output = ()> {
+    ) -> impl Future<Output = ()> + use<> {
         self.index_view.as_ref(app).has_initialized_sections()
     }
 
@@ -642,7 +669,7 @@ impl DrivePanel {
 
     pub fn undo_trash(
         &mut self,
-        object_type_and_id: &ObjectTypeAndId,
+        object_type_and_id: &CloudObjectTypeAndId,
         ctx: &mut ViewContext<Self>,
     ) {
         self.index_view.update(ctx, |index_view, ctx| {
@@ -714,5 +741,5 @@ pub(crate) mod styles {
 }
 
 #[cfg(test)]
-#[path = "panel_test.rs"]
+#[path = "panel_tests.rs"]
 mod tests;

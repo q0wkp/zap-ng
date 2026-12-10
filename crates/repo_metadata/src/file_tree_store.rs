@@ -1,11 +1,18 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 mod file_tree_state;
+
+use std::sync::Arc;
+
+use ignore::gitignore::Gitignore;
+use warp_util::standardized_path::StandardizedPath;
+use warpui_core::ModelHandle;
 
 use crate::file_tree_store::file_tree_state::FileTreeMapStore;
 use crate::{BuildTreeError, Entry, FileId, FileMetadata, Repository};
-use ignore::gitignore::Gitignore;
-use std::sync::Arc;
-use warp_util::standardized_path::StandardizedPath;
-use warpui::ModelHandle;
 
 #[derive(Debug, Clone)]
 pub struct FileTreeEntry {
@@ -45,12 +52,14 @@ impl FileTreeEntry {
         Arc::make_mut(&mut self.state_map).rename_path(path, new_path)
     }
 
-    pub fn load_at_path(
+    pub async fn load_at_path(
         &mut self,
         path: &StandardizedPath,
-        gitignores: &mut Vec<Gitignore>,
+        gitignores: &mut Vec<Arc<Gitignore>>,
     ) -> Result<(), BuildTreeError> {
-        Arc::make_mut(&mut self.state_map).load_at_path(path, gitignores)
+        Arc::make_mut(&mut self.state_map)
+            .load_at_path(path, gitignores)
+            .await
     }
 
     pub fn insert_entry_at_path(&mut self, path: Arc<StandardizedPath>, entry: Entry) {
@@ -60,7 +69,7 @@ impl FileTreeEntry {
     pub fn child_paths(
         &self,
         path: &StandardizedPath,
-    ) -> impl Iterator<Item = &Arc<StandardizedPath>> {
+    ) -> impl Iterator<Item = &Arc<StandardizedPath>> + use<'_> {
         self.state_map.children(path)
     }
 
@@ -233,7 +242,10 @@ impl FileTreeEntry {
                     if let Some(parent) = self.find_parent_directory(&dir.path) {
                         self.insert_child_state(&parent, state);
                     } else {
-                        log::warn!("Could not find parent directory for node during incremental update: {:?}", dir.path);
+                        log::warn!(
+                            "Could not find parent directory for node during incremental update: {:?}",
+                            dir.path
+                        );
                     }
                 }
                 RepoNodeMetadata::File(file) => {
@@ -251,7 +263,10 @@ impl FileTreeEntry {
                         if let Some(parent) = self.find_parent_directory(&file.path) {
                             self.insert_child_state(&parent, state);
                         } else {
-                            log::warn!("Could not find parent directory for node during incremental update: {:?}", file.path);
+                            log::warn!(
+                                "Could not find parent directory for node during incremental update: {:?}",
+                                file.path
+                            );
                         }
                     }
                 }
@@ -358,7 +373,7 @@ pub struct FileTreeState {
     /// The entry representing the file tree structure.
     pub entry: FileTreeEntry,
     /// Gitignore rules applicable to this repository.
-    pub gitignores: Arc<Vec<Gitignore>>,
+    pub gitignores: Arc<Vec<Arc<Gitignore>>>,
 
     /// Handle to the backing repository (None for lazily-loaded standalone paths).
     #[expect(unused)]
@@ -369,7 +384,7 @@ impl FileTreeState {
     /// Creates a new FileTreeState.
     pub fn new(
         entry: Entry,
-        gitignores: Vec<Gitignore>,
+        gitignores: Vec<Arc<Gitignore>>,
         repository: Option<ModelHandle<Repository>>,
     ) -> Self {
         Self {
