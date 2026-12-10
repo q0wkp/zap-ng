@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the Windows-only home directory check and one Windows-only test; added the tests of the session toolbar of a typed ssh and of the alias preview; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: removed the Windows-only home directory check and one Windows-only test; added the tests of the session toolbar of a typed ssh and of the alias preview; added the test of Tabby's color schemes; renamed the Warp and Zap names to ZapNG.
 
 use std::collections::HashMap;
 use std::env;
@@ -275,6 +275,7 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
     register_test!(test_ssh_profiles_ui);
     register_test!(test_ssh_profiles_ui_zh_cn);
     register_test!(test_zh_cn_tour);
+    register_test!(test_tabby_color_schemes);
     register_test!(test_typed_ssh_toolbar);
     register_test!(test_typed_ssh_zmx_tab_completions);
     register_test!(test_typed_ssh_zmx_switch);
