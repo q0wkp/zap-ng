@@ -27,7 +27,12 @@ Settings > Appearance > Themes lists the themes on two tabs. **ZapNG** holds the
 
 ## Fallback fonts
 
-Characters the terminal font lacks, such as Chinese, Japanese or Korean, are drawn with the first font of the fallback list that has them, and only then with the system's own fallback. To use JetBrains Mono with Sarasa Gothic, for example, choose JetBrains Mono as the terminal font and add Sarasa Mono SC under Settings > Appearance > Fallback fonts. Fonts can be added from the installed ones, moved up or down and removed; one that is not installed is marked so and skipped. The list is kept in `zap-ng.toml` as `appearance.text.fallback_font_names` and applies to the terminal's output, not to the input or the interface text.
+A font that lacks a character, such as Chinese, Japanese or Korean, hands it to a fallback list: the first font of the list that has the character draws it, and only when none has it does the system's own fallback. There are two lists, each under its font in Settings > Appearance:
+
+- **Fallback fonts**, under the terminal font, apply to everything set in the terminal font or the agent font: the terminal's output, the input and the agent's replies. They are kept in `zap-ng.toml` as `appearance.text.fallback_font_names`.
+- **UI fallback fonts**, under the UI font, apply to the interface text: menus, tabs, settings and the like. They are kept in `zap-ng.toml` as `appearance.text.ui_fallback_font_names`.
+
+To use JetBrains Mono with Sarasa Gothic, for example, choose JetBrains Mono as the terminal font and add Sarasa Mono SC to its fallback fonts; to see Chinese in the interface in Sarasa Gothic too, add Sarasa Gothic SC to the UI fallback fonts. Fonts are added from the installed ones, moved up or down and removed; one that is not installed is marked so and skipped. Changes apply at once.
 
 <a id="custom-themes"></a>
 
