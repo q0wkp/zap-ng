@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: gave the text layout the fonts' own glyphs for fallback families; renamed the Warp and Zap names to ZapNG.
 
 use std::any::Any;
 use std::collections::HashMap;
@@ -689,6 +689,13 @@ impl crate::platform::TextLayoutSystem for FontDB {
             alignment,
             first_line_head_indent,
         )
+    }
+
+    // ZapNG: the font's own glyphs, for the fallback families of the text layout.
+    fn has_glyph(&self, family: FamilyId, properties: Properties, ch: char) -> bool {
+        self.font(self.select_font(family, properties))
+            .glyph_for_char(ch)
+            .is_some()
     }
 }
 

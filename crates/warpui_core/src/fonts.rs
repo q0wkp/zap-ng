@@ -2,14 +2,16 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added ordered fallback families per family; renamed the Warp and Zap names to ZapNG.
 
 pub mod canvas;
 mod external_fallback;
 mod metrics;
 mod text_layout_system;
 
+use std::collections::HashMap;
 use std::hash::Hash;
+use std::ops::Range;
 
 use anyhow::{Error, Result};
 use dashmap::DashMap;
@@ -24,6 +26,7 @@ use serde::{Deserialize, Serialize};
 pub use text_layout_system::TextLayoutSystem;
 
 use crate::scene::GlyphKey;
+use crate::text_layout::StyleAndFont;
 use crate::{SingletonEntity, platform, rendering};
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Sequence, Serialize, Deserialize)]
@@ -231,6 +234,70 @@ pub struct Cache {
     #[cfg_attr(target_family = "wasm", allow(dead_code))]
     pending_system_fonts_senders: Vec<AvailableSystemFontsSender>,
     font_fallback_cache: FontFallbackCache,
+    family_fallbacks: FamilyFallbacks,
+}
+
+/// ZapNG: the families tried, in order, for the characters a family's font lacks, before the
+/// platform's own fallback. Text layout gives each such character a style run in the first of
+/// them that has it.
+#[derive(Default)]
+struct FamilyFallbacks {
+    lists: HashMap<FamilyId, Vec<FamilyId>>,
+    resolved: DashMap<(FamilyId, Properties, char), FamilyId>,
+}
+
+impl FamilyFallbacks {
+    /// `runs` with each character its family's font lacks moved to the first family of that
+    /// family's list that has it, or `None` when no run's family has a list.
+    fn split_runs(
+        &self,
+        text: &str,
+        runs: &[(Range<usize>, StyleAndFont)],
+        platform: &dyn platform::TextLayoutSystem,
+    ) -> Option<Vec<(Range<usize>, StyleAndFont)>> {
+        if !runs
+            .iter()
+            .any(|(_, style)| self.lists.contains_key(&style.font_family))
+        {
+            return None;
+        }
+        let chars = text.chars().collect::<Vec<_>>();
+        let mut split: Vec<(Range<usize>, StyleAndFont)> = Vec::with_capacity(runs.len());
+        for (range, style) in runs {
+            let Some(list) = self
+                .lists
+                .get(&style.font_family)
+                .filter(|_| !range.is_empty())
+            else {
+                split.push((range.clone(), *style));
+                continue;
+            };
+            for (index, &ch) in chars.iter().enumerate().take(range.end).skip(range.start) {
+                let key = (style.font_family, style.properties, ch);
+                let family = match self.resolved.get(&key) {
+                    Some(family) => *family,
+                    None => {
+                        let family = std::iter::once(style.font_family)
+                            .chain(list.iter().copied())
+                            .find(|family| platform.has_glyph(*family, style.properties, ch))
+                            .unwrap_or(style.font_family);
+                        *self.resolved.entry(key).or_insert(family)
+                    }
+                };
+                let style = StyleAndFont {
+                    font_family: family,
+                    ..*style
+                };
+                match split.last_mut() {
+                    Some((last, last_style)) if last.end == index && *last_style == style => {
+                        last.end = index + 1
+                    }
+                    _ => split.push((index..index + 1, style)),
+                }
+            }
+        }
+        Some(split)
+    }
 }
 
 #[derive(Default)]
@@ -266,7 +333,17 @@ impl Cache {
             available_system_fonts: Default::default(),
             pending_system_fonts_senders: Default::default(),
             font_fallback_cache: Default::default(),
+            family_fallbacks: Default::default(),
         }
+    }
+
+    /// ZapNG: sets, for each family, the families tried in order for the characters its font
+    /// lacks, replacing the lists set before.
+    pub fn set_family_fallbacks(&mut self, lists: HashMap<FamilyId, Vec<FamilyId>>) {
+        self.family_fallbacks = FamilyFallbacks {
+            lists,
+            resolved: Default::default(),
+        };
     }
 
     /// Returns the [`TextLayoutSystem`], which can be used to layout text either on the main thread
@@ -275,6 +352,7 @@ impl Cache {
         TextLayoutSystem {
             platform: self.font_db().text_layout_system(),
             cache: &self.font_fallback_cache,
+            family_fallbacks: &self.family_fallbacks,
         }
     }
 
@@ -579,3 +657,7 @@ impl MetricsExt for Metrics {
 #[cfg(test)]
 #[path = "fonts_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "fonts/zap_ng_family_fallbacks_tests.rs"]
+mod zap_ng_family_fallbacks_tests;

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the Windows font loader, the Windows CJK font warm-up and a Windows-only guard; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: gave the text layout the fonts' own glyphs for fallback families; removed the Windows font loader, the Windows CJK font warm-up and a Windows-only guard; renamed the Warp and Zap names to ZapNG.
 
 mod font_handle;
 mod str_index_map;
@@ -1507,6 +1507,12 @@ impl platform::TextLayoutSystem for TextLayoutSystem {
             &str_index_map,
             text,
         )
+    }
+
+    // ZapNG: the font's own glyphs, for the fallback families of the text layout.
+    fn has_glyph(&self, family: FamilyId, properties: Properties, ch: char) -> bool {
+        self.glyph_for_char(self.select_font(family, properties), ch)
+            .is_some()
     }
 }
 

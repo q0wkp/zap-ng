@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the Windows background blur setting and OS variant; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: let the text layout ask for a font's own glyphs; removed the Windows background blur setting and OS variant; renamed the Warp and Zap names to ZapNG.
 
 pub mod app;
 pub mod file_picker;
@@ -338,6 +338,12 @@ pub trait TextLayoutSystem: 'static + Send + Sync {
         alignment: TextAlignment,
         first_line_head_indent: Option<f32>,
     ) -> TextFrame;
+
+    /// ZapNG: whether the font `family` selects for `properties` has a glyph of its own for
+    /// `ch`. The default says it has, which leaves every character to the platform's fallback.
+    fn has_glyph(&self, _family: FamilyId, _properties: Properties, _ch: char) -> bool {
+        true
+    }
 }
 
 /// A trait for working with fonts.

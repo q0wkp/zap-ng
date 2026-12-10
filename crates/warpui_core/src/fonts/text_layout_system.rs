@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: split style runs by the fallback families; renamed the Warp and Zap names to ZapNG.
 
 use std::ops::Range;
 
-use crate::fonts::{FontFallbackCache, RequestedFallbackFontSource};
+use crate::fonts::{FamilyFallbacks, FontFallbackCache, RequestedFallbackFontSource};
 use crate::platform;
 use crate::platform::LineStyle;
 use crate::text_layout::{
@@ -17,9 +17,22 @@ use crate::text_layout::{
 pub struct TextLayoutSystem<'a> {
     pub(super) platform: &'a dyn platform::TextLayoutSystem,
     pub(super) cache: &'a FontFallbackCache,
+    pub(super) family_fallbacks: &'a FamilyFallbacks,
 }
 
 impl TextLayoutSystem<'_> {
+    /// ZapNG: `style_runs` with the characters a run's font lacks moved to the first of its
+    /// family's fallback families that has them ([`crate::fonts::Cache::set_family_fallbacks`]),
+    /// or `None` when no run's family has fallback families.
+    pub(crate) fn split_runs_by_fallback_families(
+        &self,
+        text: &str,
+        style_runs: &[(Range<usize>, StyleAndFont)],
+    ) -> Option<Vec<(Range<usize>, StyleAndFont)>> {
+        self.family_fallbacks
+            .split_runs(text, style_runs, self.platform)
+    }
+
     /// Checks if the application specified a fallback font for the given char.
     /// If yes, the UI framework will lazy load the fallback font and trigger
     /// a re-render of the window.
@@ -39,6 +52,8 @@ impl TextLayoutSystem<'_> {
         max_width: f32,
         clip_config: ClipConfig,
     ) -> Line {
+        let split_runs = self.split_runs_by_fallback_families(text, style_runs);
+        let style_runs = split_runs.as_deref().unwrap_or(style_runs);
         self.platform
             .layout_line(text, line_style, style_runs, max_width, clip_config)
     }
@@ -54,6 +69,8 @@ impl TextLayoutSystem<'_> {
         alignment: TextAlignment,
         first_line_head_indent: Option<f32>,
     ) -> TextFrame {
+        let split_runs = self.split_runs_by_fallback_families(text, style_runs);
+        let style_runs = split_runs.as_deref().unwrap_or(style_runs);
         self.platform.layout_text(
             text,
             line_style,

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: split style runs by the fallback families before the cache key; renamed the Warp and Zap names to ZapNG.
 
 use std::borrow::Borrow;
 use std::collections::HashMap;
@@ -160,6 +160,9 @@ impl LayoutCache {
         let styles = adjusted_styles
             .as_ref()
             .map_or(styles, |adjusted_styles| adjusted_styles.as_slice());
+        // ZapNG: the fallback families are part of the key.
+        let split_styles = text_layout_system.split_runs_by_fallback_families(text, styles);
+        let styles = split_styles.as_deref().unwrap_or(styles);
         let key = &CacheKeyRef {
             text,
             font_size: OrderedFloat(line_style.font_size),
@@ -226,6 +229,9 @@ impl LayoutCache {
             .map_or(style_runs, |adjusted_style_runs| {
                 adjusted_style_runs.as_slice()
             });
+        // ZapNG: the fallback families are part of the key.
+        let split_style_runs = text_layout_system.split_runs_by_fallback_families(text, style_runs);
+        let style_runs = split_style_runs.as_deref().unwrap_or(style_runs);
         let key = &CacheKeyRef {
             text,
             font_size: line_style.font_size.into(),
