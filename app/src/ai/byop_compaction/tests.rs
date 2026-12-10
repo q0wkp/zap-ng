@@ -513,6 +513,35 @@ fn agent_output(id: &str, task_id: &str, request_id: &str, seconds: i64) -> api:
     }
 }
 
+fn invoke_skill(id: &str, task_id: &str, request_id: &str, seconds: i64) -> api::Message {
+    let skill = ai::skills::ParsedSkill {
+        path: warp_util::local_or_remote_path::LocalOrRemotePath::Local(std::path::PathBuf::from(
+            "/repo/.agents/skills/demo/SKILL.md",
+        )),
+        name: "demo".to_string(),
+        description: "A demo skill.".to_string(),
+        content: "Run the checks and report.".to_string(),
+        line_range: None,
+        provider: ai::skills::SkillProvider::Agents,
+        scope: ai::skills::SkillScope::Project,
+    };
+    api::Message {
+        fetched_memories: vec![],
+        id: id.to_string(),
+        task_id: task_id.to_string(),
+        server_message_data: String::new(),
+        citations: vec![],
+        message: Some(api::message::Message::InvokeSkill(
+            api::message::InvokeSkill {
+                skill: Some(skill.into()),
+                user_query: None,
+            },
+        )),
+        request_id: request_id.to_string(),
+        timestamp: Some(ts(seconds)),
+    }
+}
+
 fn conversation_with_messages(messages: Vec<api::Message>) -> AIConversation {
     let task = api::Task {
         id: "root".to_string(),
@@ -724,4 +753,51 @@ fn a_summary_cut_never_splits_a_tool_call_from_its_result() {
     });
     assert_eq!(r.head_end, 1);
     assert_eq!(r.tail_start_id, Some(2));
+}
+
+/// A run started with a skill invocation has no UserQuery: the summary has to be anchored on
+/// the invocation, or it is keyed by an id no message has and never reaches later requests.
+#[test]
+fn commit_summarization_anchors_on_a_skill_invocation() {
+    let mut summary = agent_output("a2", "root", "r2", 3);
+    if let Some(api::message::Message::AgentOutput(a)) = summary.message.as_mut() {
+        a.text = "the summary".to_string();
+    }
+    let mut conversation = conversation_with_messages(vec![
+        invoke_skill("s1", "root", "r1", 1),
+        agent_output("a1", "root", "r1", 2),
+        summary,
+    ]);
+
+    assert!(commit_summarization(
+        &mut conversation,
+        false,
+        &source(&["s1", "a1"], &["s1", "a1"])
+    ));
+    let completed = conversation.compaction_state.completed().last().unwrap();
+    assert_eq!(completed.user_msg_id, "s1");
+    assert_eq!(completed.assistant_msg_id, "a2");
+    assert!(
+        conversation
+            .compaction_state
+            .hidden_message_ids()
+            .contains("s1")
+    );
+}
+
+#[test]
+fn skill_invocation_is_a_user_turn_for_compaction() {
+    use super::message_view::{build_tool_name_lookup, project};
+    use super::state::CompactionState;
+
+    let skill = invoke_skill("s1", "root", "r1", 1);
+    let output = agent_output("a1", "root", "r1", 2);
+    let messages = [&skill, &output];
+    let state = CompactionState::default();
+    let tool_names = build_tool_name_lookup(messages.iter().copied());
+    let views = project(&messages, &state, &tool_names);
+
+    assert!(views[0].role() == Role::User);
+    assert!(views[0].estimate_size() > 0);
+    assert_eq!(turns(&views).len(), 1);
 }
