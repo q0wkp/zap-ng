@@ -45,7 +45,7 @@ use futures::{FutureExt, future, pin_mut, select};
 use parking_lot::Mutex;
 use serde_json::Value;
 use uuid::Uuid;
-use warp_cli::agent::Harness;
+use warp_cli::agent::{Harness, HarnessTransport};
 use warp_core::channel::ChannelState;
 use warp_core::safe_warn;
 use warp_errors::report_error;
@@ -191,8 +191,8 @@ impl AcpHarness {
                 prepare_claude_environment_config(harness_working_dir, resolved_env_vars)?;
                 default_claude_sessions_to_manual_permission_mode()
             }
-            // MCP servers are handed to the agent in `session/new` rather than written into
-            // `config.toml`, so they are not registered twice.
+            // MCP servers are handed to the agent in `session/new`. The model must be pinned
+            // before resume because Codex checks the rollout model before ACP config options apply.
             Harness::Codex => prepare_codex_environment_config(
                 harness_working_dir,
                 system_prompt,
@@ -200,6 +200,7 @@ impl AcpHarness {
                 resolved_secrets,
                 &HashMap::new(),
                 third_party_harness_model_id,
+                HarnessTransport::Acp,
             ),
             Harness::Gemini => {
                 prepare_gemini_environment_config(harness_working_dir, system_prompt)
