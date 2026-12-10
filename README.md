@@ -54,7 +54,7 @@ The documentation is in [`docs/`](docs/README.md):
 |------|-------|
 | [Installation](docs/installation.md) | Systems, release files, updates |
 | [Getting started](docs/getting-started.md) | The first start and the first things to set up |
-| [Configuration](docs/configuration.md) | Settings files, custom themes, interface language, log files |
+| [Configuration](docs/configuration.md) | Settings files, themes, fallback fonts, interface language, log files |
 | [The terminal](docs/terminal.md) | Shells, tabs, image previews, notifications, launch configurations |
 | [Warpify](docs/warpify.md) | Shell integration in subshells and SSH sessions |
 | [SSH](docs/ssh.md) | SSH profiles and the SSH extension |

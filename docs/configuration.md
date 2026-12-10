@@ -21,11 +21,19 @@ Everything in the two files can also be set in the settings window. [Plugins](pl
 
 The interface is available in English, Chinese, Japanese and Russian. It follows the system's language until you choose one in Settings > Appearance; some texts change at once, and all of them after a restart.
 
+## Themes
+
+Settings > Appearance > Themes lists the themes on two tabs. **ZapNG** holds the built-in themes and your custom themes (below). **Tabby** holds the 193 terminal color schemes of the Tabby terminal; ZapNG makes a full theme of each, light schemes giving a light interface. The search finds themes on the tab shown.
+
+## Fallback fonts
+
+Characters the terminal font lacks, such as Chinese, Japanese or Korean, are drawn with the first font of the fallback list that has them, and only then with the system's own fallback. To use JetBrains Mono with Sarasa Gothic, for example, choose JetBrains Mono as the terminal font and add Sarasa Mono SC under Settings > Appearance > Fallback fonts. Fonts can be added from the installed ones, moved up or down and removed; one that is not installed is marked so and skipped. The list is kept in `zap-ng.toml` as `appearance.text.fallback_font_names` and applies to the terminal's output, not to the input or the interface text.
+
 <a id="custom-themes"></a>
 
 ## Custom themes
 
-A theme is a YAML file. Put it into the themes directory and restart ZapNG; the theme then appears in Settings > Appearance > Themes.
+A theme is a YAML file. Put it into the themes directory and restart ZapNG; the theme then appears in Settings > Appearance > Themes, on the ZapNG tab.
 
 | System | Themes directory |
 |--------|------------------|
