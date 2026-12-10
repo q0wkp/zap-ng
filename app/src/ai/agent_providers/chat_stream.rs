@@ -598,7 +598,7 @@ fn collect_linearized_task_messages(tasks: &[api::Task]) -> Vec<&api::Message> {
 
 /// The file a skill was loaded from. Bundled skills have none the model could read.
 fn skill_file_path(skill: &api::Skill) -> Option<&str> {
-    use api::skill_descriptor::{scope, SkillReference};
+    use api::skill_descriptor::{SkillReference, scope};
 
     let descriptor = skill.descriptor.as_ref()?;
     let is_bundled = matches!(
@@ -2057,7 +2057,10 @@ const FAILED_ARGS_LOG_CHARS: usize = 500;
 fn snippet_for_log(s: &str, max_chars: usize) -> String {
     use std::fmt::Write as _;
     if !byop_content_diag_enabled() {
-        return format!("<{} chars; ZAP_BYOP_DIAG=1 logs content>", s.chars().count());
+        return format!(
+            "<{} chars; ZAP_BYOP_DIAG=1 logs content>",
+            s.chars().count()
+        );
     }
 
     let mut out = String::new();
@@ -3589,8 +3592,8 @@ fn build_chat_options(
 }
 
 fn map_genai_error(err: genai::Error) -> OpenAiCompatibleError {
-    use genai::webc::Error as W;
     use genai::Error as G;
+    use genai::webc::Error as W;
 
     fn status_error(status: u16, canonical_reason: &str, body: &str) -> OpenAiCompatibleError {
         OpenAiCompatibleError::Status {
@@ -3622,20 +3625,17 @@ fn map_genai_error(err: genai::Error) -> OpenAiCompatibleError {
             Some(_) | None => OpenAiCompatibleError::Stream(format!("{err}")),
         },
 
-        G::WebAdapterCall {
-            ref webc_error, ..
-        }
-        | G::WebModelCall {
-            ref webc_error, ..
-        } => match webc_error {
-            W::ResponseFailedStatus { status, body, .. } => {
-                status_error(status.as_u16(), "", body)
+        G::WebAdapterCall { ref webc_error, .. } | G::WebModelCall { ref webc_error, .. } => {
+            match webc_error {
+                W::ResponseFailedStatus { status, body, .. } => {
+                    status_error(status.as_u16(), "", body)
+                }
+                W::ResponseFailedNotJson { .. }
+                | W::ResponseFailedInvalidJson { .. }
+                | W::JsonValueExt(_)
+                | W::Reqwest(_) => OpenAiCompatibleError::Stream(format!("{err}")),
             }
-            W::ResponseFailedNotJson { .. }
-            | W::ResponseFailedInvalidJson { .. }
-            | W::JsonValueExt(_)
-            | W::Reqwest(_) => OpenAiCompatibleError::Stream(format!("{err}")),
-        },
+        }
 
         // 服务端返回的 HTTP 错误状态
         G::HttpError {
@@ -3660,15 +3660,17 @@ fn map_genai_error(err: genai::Error) -> OpenAiCompatibleError {
 fn byop_api_error(context: &str, err: OpenAiCompatibleError) -> AIApiError {
     let message = err.to_string();
     if super::context_overflow::is_context_overflow(&message) {
-        return AIApiError::Other(super::context_overflow::ByopContextOverflowError::new(&message).into());
+        return AIApiError::Other(
+            super::context_overflow::ByopContextOverflowError::new(&message).into(),
+        );
     }
     match err {
         OpenAiCompatibleError::Status { status, body } => {
             match http::StatusCode::from_u16(status) {
                 Ok(status) => AIApiError::ErrorStatus(status, body),
-                Err(_) => AIApiError::Other(anyhow::anyhow!(
-                    "{context}: HTTP status {status}: {body}"
-                )),
+                Err(_) => {
+                    AIApiError::Other(anyhow::anyhow!("{context}: HTTP status {status}: {body}"))
+                }
             }
         }
         OpenAiCompatibleError::Stream(message) => AIApiError::Stream {
@@ -5633,6 +5635,7 @@ fn make_invoke_skill_message(
     user_query: Option<&str>,
 ) -> api::Message {
     api::Message {
+        fetched_memories: vec![],
         id: Uuid::new_v4().to_string(),
         task_id: task_id.to_owned(),
         server_message_data: String::new(),
@@ -6137,7 +6140,10 @@ mod cli_subagent_tools_tests {
     #[test]
     fn every_cli_agent_tool_is_a_registered_tool() {
         for name in CLI_SUBAGENT_TOOLS {
-            assert!(tools::lookup(name).is_some(), "{name} is not in the registry");
+            assert!(
+                tools::lookup(name).is_some(),
+                "{name} is not in the registry"
+            );
         }
     }
 
@@ -6208,7 +6214,9 @@ mod truncated_output_tests {
         ))));
         assert!(tool_call_arguments_are_incomplete(&call(json!(""))));
         // Complete arguments, parsed or still a string, are left to the tool to judge.
-        assert!(!tool_call_arguments_are_incomplete(&call(json!({"path": "a.rs"}))));
+        assert!(!tool_call_arguments_are_incomplete(&call(
+            json!({"path": "a.rs"})
+        )));
         assert!(!tool_call_arguments_are_incomplete(&call(json!(
             "{\"path\":\"a.rs\"}"
         ))));
@@ -6228,17 +6236,22 @@ mod truncated_output_tests {
             assert_eq!(result["received_args_bytes"], 8);
             assert!(result["hint"].as_str().unwrap().contains("smaller payload"));
             // The controller's auto-resume check looks for this exact text.
-            assert!(result
-                .to_string()
-                .contains(r#""error":"truncated_output""#));
+            assert!(result.to_string().contains(r#""error":"truncated_output""#));
         }
         assert_eq!(token_limit["reason"], "token_limit");
-        assert!(token_limit["detail"].as_str().unwrap().contains("token limit"));
+        assert!(
+            token_limit["detail"]
+                .as_str()
+                .unwrap()
+                .contains("token limit")
+        );
         assert_eq!(dropped["reason"], "stream_interrupted");
-        assert!(dropped["detail"]
-            .as_str()
-            .unwrap()
-            .contains("connection to the provider closed"));
+        assert!(
+            dropped["detail"]
+                .as_str()
+                .unwrap()
+                .contains("connection to the provider closed")
+        );
     }
 
     #[test]
@@ -6336,7 +6349,13 @@ mod provider_error_tests {
         };
         let mapped = api_error(interrupted);
         assert!(
-            matches!(&mapped, AIApiError::Stream { stream_type: "BYOP", .. }),
+            matches!(
+                &mapped,
+                AIApiError::Stream {
+                    stream_type: "BYOP",
+                    ..
+                }
+            ),
             "{mapped:?}"
         );
         assert!(mapped.is_retryable());
@@ -7304,7 +7323,9 @@ mod serializer_readiness_tests {
 
     fn demo_skill(scope: ai::skills::SkillScope) -> ai::skills::ParsedSkill {
         ai::skills::ParsedSkill {
-            path: std::path::PathBuf::from("/repo/.agents/skills/demo/SKILL.md"),
+            path: warp_util::local_or_remote_path::LocalOrRemotePath::Local(
+                std::path::PathBuf::from("/repo/.agents/skills/demo/SKILL.md"),
+            ),
             name: "demo".to_owned(),
             description: "A demo skill.".to_owned(),
             content: "Run scripts/check.sh and report.".to_owned(),

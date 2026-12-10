@@ -515,7 +515,9 @@ fn agent_output(id: &str, task_id: &str, request_id: &str, seconds: i64) -> api:
 
 fn invoke_skill(id: &str, task_id: &str, request_id: &str, seconds: i64) -> api::Message {
     let skill = ai::skills::ParsedSkill {
-        path: std::path::PathBuf::from("/repo/.agents/skills/demo/SKILL.md"),
+        path: warp_util::local_or_remote_path::LocalOrRemotePath::Local(std::path::PathBuf::from(
+            "/repo/.agents/skills/demo/SKILL.md",
+        )),
         name: "demo".to_string(),
         description: "A demo skill.".to_string(),
         content: "Run the checks and report.".to_string(),
@@ -524,6 +526,7 @@ fn invoke_skill(id: &str, task_id: &str, request_id: &str, seconds: i64) -> api:
         scope: ai::skills::SkillScope::Project,
     };
     api::Message {
+        fetched_memories: vec![],
         id: id.to_string(),
         task_id: task_id.to_string(),
         server_message_data: String::new(),
@@ -756,25 +759,30 @@ fn a_summary_cut_never_splits_a_tool_call_from_its_result() {
 /// the invocation, or it is keyed by an id no message has and never reaches later requests.
 #[test]
 fn commit_summarization_anchors_on_a_skill_invocation() {
+    let mut summary = agent_output("a2", "root", "r2", 3);
+    if let Some(api::message::Message::AgentOutput(a)) = summary.message.as_mut() {
+        a.text = "the summary".to_string();
+    }
     let mut conversation = conversation_with_messages(vec![
         invoke_skill("s1", "root", "r1", 1),
         agent_output("a1", "root", "r1", 2),
-        agent_output("a2", "root", "r2", 3),
+        summary,
     ]);
-    let cfg = CompactionConfig {
-        tail_turns: 1,
-        preserve_recent_tokens: Some(1_000),
-        ..Default::default()
-    };
 
-    assert!(commit_summarization(&mut conversation, false, &cfg));
+    assert!(commit_summarization(
+        &mut conversation,
+        false,
+        &source(&["s1", "a1"], &["s1", "a1"])
+    ));
     let completed = conversation.compaction_state.completed().last().unwrap();
     assert_eq!(completed.user_msg_id, "s1");
     assert_eq!(completed.assistant_msg_id, "a2");
-    assert!(conversation
-        .compaction_state
-        .hidden_message_ids()
-        .contains("s1"));
+    assert!(
+        conversation
+            .compaction_state
+            .hidden_message_ids()
+            .contains("s1")
+    );
 }
 
 #[test]
