@@ -6626,6 +6626,8 @@ mod provider_error_tests {
 
     #[test]
     fn other_failures_stay_generic() {
+        // The message wraps the error in a localized sentence.
+        crate::i18n::init(Some("en"));
         let mapped = api_error(genai::Error::Internal("boom".to_owned()));
         assert!(matches!(&mapped, AIApiError::Other(_)), "{mapped:?}");
         assert!(mapped.to_string().contains("boom"));
