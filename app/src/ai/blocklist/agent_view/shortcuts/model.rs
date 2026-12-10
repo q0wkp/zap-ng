@@ -1,12 +1,14 @@
-use warpui::{Entity, ModelContext, ModelHandle};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use warp_core::send_telemetry_from_ctx;
+use warpui::{Entity, ModelContext, ModelHandle};
 
-use crate::{
-    ai::blocklist::agent_view::{AgentViewController, AgentViewControllerEvent},
-    server::telemetry::TelemetryEvent,
-    terminal::input::buffer_model::InputBufferModel,
-};
+use crate::ai::blocklist::agent_view::{AgentViewController, AgentViewControllerEvent};
+use crate::server::telemetry::TelemetryEvent;
+use crate::terminal::input::buffer_model::InputBufferModel;
 
 /// Model responsible for managing state required to conditionally render the shortcuts view.
 pub struct AgentShortcutViewModel {
@@ -19,12 +21,12 @@ impl AgentShortcutViewModel {
         agent_view_controller: ModelHandle<AgentViewController>,
         ctx: &mut ModelContext<Self>,
     ) -> Self {
-        ctx.subscribe_to_model(&input_buffer_model, |me, event, ctx| {
+        ctx.subscribe_to_model(&input_buffer_model, |me, _, event, ctx| {
             if me.is_shortcut_view_open && !event.new_content.is_empty() {
                 me.hide_shortcut_view(ctx);
             }
         });
-        ctx.subscribe_to_model(&agent_view_controller, |me, event, ctx| {
+        ctx.subscribe_to_model(&agent_view_controller, |me, _, event, ctx| {
             if matches!(event, AgentViewControllerEvent::ExitedAgentView { .. }) {
                 me.hide_shortcut_view(ctx);
             }

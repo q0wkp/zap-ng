@@ -1,26 +1,34 @@
-use crate::appearance::Appearance;
-use crate::cloud_object::StoredObject;
-use crate::drive::cloud_object_styling::warp_drive_icon_color;
-use crate::drive::{DriveObjectType, ObjectTypeAndId};
-use crate::notebooks::NotebookObject;
-use crate::search::command_palette::mixer::CommandPaletteItemAction;
-use crate::search::command_palette::render_util::render_search_item_icon;
-use crate::search::command_palette::styles::SEARCH_ITEM_TEXT_PADDING;
-use crate::search::item::{IconLocation, SearchItem};
-use crate::search::notebooks::fuzzy_match::{
-    render_notebook_matched_content_with_highlight, FuzzyMatchNotebookResult,
-};
-use crate::search::result_renderer::ItemHighlightState;
-use crate::ui_components::icons::Icon;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use cloud_object_models::CloudNotebook;
+use cloud_objects::drive::CloudObjectTypeAndId;
 use ordered_float::OrderedFloat;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_search_core::item::{IconLocation, SearchItem};
+use warp_search_core::result_renderer::ItemHighlightState;
 use warpui::elements::{Container, Flex, Highlight, ParentElement, Text};
 use warpui::fonts::{Properties, Weight};
 use warpui::{AppContext, Element, SingletonEntity};
 
+use crate::cloud_object::CloudObject;
+use crate::drive::DriveObjectType;
+use crate::drive::cloud_object_styling::warp_drive_icon_color;
+use crate::search::command_palette::mixer::CommandPaletteItemAction;
+use crate::search::command_palette::render_util::render_search_item_icon;
+use crate::search::command_palette::styles::SEARCH_ITEM_TEXT_PADDING;
+use crate::search::notebooks::fuzzy_match::{
+    FuzzyMatchNotebookResult, render_notebook_matched_content_with_highlight,
+};
+
 /// Search item result for a cloud notebook.
 #[derive(Debug)]
 pub struct NotebookSearchItem {
-    pub notebook: NotebookObject,
+    pub notebook: CloudNotebook,
     pub match_result: FuzzyMatchNotebookResult,
 }
 
@@ -61,7 +69,7 @@ impl SearchItem for NotebookSearchItem {
     ) -> Box<dyn Element> {
         let appearance = Appearance::as_ref(app);
         let title = if self.notebook.model().title.is_empty() {
-            "Untitled".to_string()
+            crate::t!("common-untitled")
         } else {
             self.notebook.model().title.clone()
         };
@@ -136,11 +144,14 @@ impl SearchItem for NotebookSearchItem {
 
     fn execute_result(&self) -> Self::Action {
         CommandPaletteItemAction::ViewInWarpDrive {
-            id: ObjectTypeAndId::Notebook(self.notebook.id),
+            id: CloudObjectTypeAndId::Notebook(self.notebook.id),
         }
     }
 
     fn accessibility_label(&self) -> String {
-        format!("Notebook: {}", self.notebook.model().title)
+        crate::t!(
+            "search-a11y-notebook",
+            name = self.notebook.model().title.to_string()
+        )
     }
 }

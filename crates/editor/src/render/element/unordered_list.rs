@@ -1,20 +1,19 @@
-use crate::{
-    content::text::BufferBlockStyle,
-    extract_block,
-    render::model::{BlockItem, RenderState, RichTextStyles, bounds, viewport::ViewportItem},
-};
-use warpui::elements::ListIndentLevel;
-use warpui::{
-    Element, SizeConstraint,
-    elements::{Border, CornerRadius, Radius, Rect},
-    geometry::vector::vec2f,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::{
-    RenderableBlock,
-    paint::RenderContext,
-    placeholder::{self, BlockPlaceholder},
-};
+use warpui_core::elements::{Border, CornerRadius, ListIndentLevel, Radius, Rect};
+use warpui_core::geometry::vector::vec2f;
+use warpui_core::{Element, SizeConstraint};
+
+use super::RenderableBlock;
+use super::paint::RenderContext;
+use super::placeholder::{self, BlockPlaceholder};
+use crate::content::text::BufferBlockStyle;
+use crate::extract_block;
+use crate::render::model::viewport::ViewportItem;
+use crate::render::model::{BlockItem, RenderState, RichTextStyles, bounds};
 
 // Minimum size constraint for the bullet point. If the size is smaller than the constraint,
 // the svg won't render.
@@ -67,28 +66,38 @@ impl RenderableBlock for RenderableBulletList {
     fn layout(
         &mut self,
         model: &RenderState,
-        ctx: &mut warpui::LayoutContext,
-        app: &warpui::AppContext,
+        ctx: &mut warpui_core::LayoutContext,
+        app: &warpui_core::AppContext,
     ) {
         self.bullet_point.layout(
             SizeConstraint::strict(vec2f(self.bullet_size, self.bullet_size)),
             ctx,
             app,
         );
-        self.placeholder
-            .layout(&self.viewport_item, model, ctx, app, |block| {
+        self.placeholder.layout(
+            &self.viewport_item,
+            model,
+            ctx.text_layout_cache,
+            app,
+            |block| {
                 let indent_level = match block {
                     BlockItem::UnorderedList { indent_level, .. } => *indent_level,
                     _ => ListIndentLevel::One,
                 };
                 placeholder::Options {
-                    text: "List",
+                    text: crate::localization::localized_static("list-placeholder", "List"),
                     block_style: BufferBlockStyle::UnorderedList { indent_level },
                 }
-            })
+            },
+        )
     }
 
-    fn paint(&mut self, model: &RenderState, ctx: &mut RenderContext, app: &warpui::AppContext) {
+    fn paint(
+        &mut self,
+        model: &RenderState,
+        ctx: &mut RenderContext,
+        app: &warpui_core::AppContext,
+    ) {
         let content = model.content();
         let unordered_list = extract_block!(self.viewport_item, content, (block, BlockItem::UnorderedList{ paragraph: inner, ..}) => block.unordered_list(inner));
 

@@ -1,14 +1,21 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::sync::Arc;
 use std::time::Duration;
 
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use async_trait::async_trait;
-use futures::future::Either;
 use futures::StreamExt;
+use futures::future::Either;
 use instant::Instant;
 use warpui::r#async::Timer;
 
 use crate::ai::agent_events::{AgentEventStreamClient, AgentRunEvent};
+use crate::report_error;
 
 pub(crate) const DEFAULT_AGENT_EVENT_RECONNECT_BACKOFF_STEPS: &[u64] = &[1, 2, 5, 10];
 pub(crate) const DEFAULT_AGENT_EVENT_PROACTIVE_RECONNECT: Duration = Duration::from_secs(14 * 60);
@@ -337,9 +344,13 @@ fn log_stream_failure(
     failures_before_error_log: usize,
 ) {
     if agent_event_failures_exceeded_threshold(failures, failures_before_error_log) {
-        log::error!(
-            "Agent event stream failed {failures} consecutive times for {:?}, retrying in {backoff:?}: {err:#}",
-            run_ids
+        report_error!(
+            err,
+            extra: {
+                "failures" => %failures,
+                "run_ids" => ?run_ids,
+                "backoff" => ?backoff
+            }
         );
     } else {
         log::warn!(

@@ -1,23 +1,30 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use fuzzy_match::FuzzyMatchResult;
 use ordered_float::OrderedFloat;
-use warp_core::ui::theme::Fill;
 use warp_core::ui::Icon;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::Fill;
+use warp_search_core::item::SearchItem;
+use warp_search_core::result_renderer::ItemHighlightState;
 use warpui::elements::{ConstrainedBox, Container, Flex, Highlight, ParentElement as _, Text};
 use warpui::fonts::{Properties, Style, Weight};
 use warpui::prelude::CrossAxisAlignment;
 use warpui::text_layout::ClipConfig;
 use warpui::{AppContext, Element, SingletonEntity as _};
 
-use crate::ai::execution_profiles::profiles::ClientProfileId;
-use crate::appearance::Appearance;
-use crate::search::{ItemHighlightState, SearchItem};
+use crate::ai::execution_profiles::ExecutionProfileId;
 use crate::terminal::input::inline_menu::styles as inline_styles;
 use crate::terminal::input::profiles::data_source::SelectProfileMenuItem;
 
 #[derive(Debug, Clone)]
 enum ProfileSearchItemKind {
     Profile {
-        profile_id: ClientProfileId,
+        profile_id: ExecutionProfileId,
         profile_name: String,
         is_selected: bool,
     },
@@ -33,7 +40,7 @@ pub(super) struct ProfileSearchItem {
 
 impl ProfileSearchItem {
     pub fn new_profile_item(
-        profile_id: ClientProfileId,
+        profile_id: ExecutionProfileId,
         profile_name: String,
         is_selected: bool,
     ) -> Self {
@@ -116,13 +123,13 @@ impl SearchItem for ProfileSearchItem {
             .with_clip(ClipConfig::ellipsis());
 
         // Apply search highlighting to the label.
-        if let Some(match_result) = &self.match_result {
-            if !match_result.matched_indices.is_empty() {
-                label = label.with_single_highlight(
-                    Highlight::new().with_properties(Properties::default().weight(Weight::Bold)),
-                    match_result.matched_indices.clone(),
-                );
-            }
+        if let Some(match_result) = &self.match_result
+            && !match_result.matched_indices.is_empty()
+        {
+            label = label.with_single_highlight(
+                Highlight::new().with_properties(Properties::default().weight(Weight::Bold)),
+                match_result.matched_indices.clone(),
+            );
         }
 
         let mut row = Flex::row()
@@ -164,10 +171,10 @@ impl SearchItem for ProfileSearchItem {
     }
 
     fn accept_result(&self) -> Self::Action {
-        match self.kind {
-            ProfileSearchItemKind::Profile { profile_id, .. } => {
-                SelectProfileMenuItem::Profile { profile_id }
-            }
+        match &self.kind {
+            ProfileSearchItemKind::Profile { profile_id, .. } => SelectProfileMenuItem::Profile {
+                profile_id: profile_id.clone(),
+            },
             ProfileSearchItemKind::ManageProfiles => SelectProfileMenuItem::ManageProfiles,
         }
     }
@@ -179,7 +186,7 @@ impl SearchItem for ProfileSearchItem {
     fn accessibility_label(&self) -> String {
         match &self.kind {
             ProfileSearchItemKind::Profile { profile_name, .. } => {
-                format!("Profile: {profile_name}")
+                crate::t!("terminal-a11y-profile", name = profile_name.clone())
             }
             ProfileSearchItemKind::ManageProfiles => crate::t!("terminal-manage-profiles"),
         }

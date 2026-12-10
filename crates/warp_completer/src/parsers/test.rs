@@ -1,22 +1,18 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use itertools::Itertools;
 use warp_util::path::EscapeChar;
 
-use crate::{
-    parsers::{
-        classify_command,
-        hir::{CommandCallInfo, Flags, ShellCommand},
-        simple::parse_for_completions,
-        ClassifiedCommand,
-    },
-    signatures::testing::{
-        add_content_signature, create_test_command_registry, git_signature, test_signature,
-    },
-};
-
-#[cfg(not(feature = "v2"))]
-use crate::parsers::hir::{Flag, FlagType};
-
 use super::*;
+use crate::parsers::hir::{CommandCallInfo, Flag, FlagType, Flags, ShellCommand};
+use crate::parsers::simple::parse_for_completions;
+use crate::parsers::{ClassifiedCommand, classify_command};
+use crate::signatures::testing::{
+    add_content_signature, create_test_command_registry, git_signature, test_signature,
+};
 
 #[test]
 pub fn test_classify_command_classifies_known_command() {
@@ -81,11 +77,10 @@ fn classifies_dash_prefixed_tokens_after_end_of_options_as_positionals() {
     assert_eq!(command.args.flags, Some(Flags::new()));
     assert_eq!(
         command.args.positionals,
-        Some(vec![ParsedExpression::new(
-            Expression::Literal,
-            ParsedToken("-operand".to_owned())
-        )
-        .spanned(Span::from((7, 15)))])
+        Some(vec![
+            ParsedExpression::new(Expression::Literal, ParsedToken("-operand".to_owned()))
+                .spanned(Span::from((7, 15)))
+        ])
     );
 }
 
@@ -121,7 +116,6 @@ fn posix_noncompliant_commands_continue_parsing_flags_after_double_dash() {
 }
 
 /// TODO(CORE-2797)
-#[cfg(not(feature = "v2"))]
 #[test]
 pub fn test_classify_command_classifies_known_command_with_flags() {
     let registry = create_test_command_registry([test_signature()]);
@@ -189,7 +183,6 @@ pub fn test_classify_command_classifies_known_command_with_flags() {
 /// With exact option matching, `-r` correctly matches the `-r` switch (no arguments),
 /// so the parser advances past it and discovers the `one` subcommand. The command path
 /// becomes `"test -r one"` (the legacy parser's convention for subcommand paths).
-#[cfg(not(feature = "v2"))]
 #[test]
 pub fn test_classify_command_classifies_known_command_with_subcommand() {
     let registry = create_test_command_registry([test_signature()]);
@@ -463,7 +456,6 @@ fn test_classify_command_case_sensitive() {
 }
 
 /// TODO(CORE-2810)
-#[cfg(not(feature = "v2"))]
 #[test]
 fn test_classify_command_case_insensitive() {
     let registry = create_test_command_registry([test_signature()]);

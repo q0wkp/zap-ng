@@ -1,7 +1,10 @@
-use std::{
-    fmt::{self, Display, Formatter},
-    ops::{Add, AddAssign, Range, Sub, SubAssign},
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::fmt::{self, Display, Formatter};
+use std::ops::{Add, AddAssign, Range, Sub, SubAssign};
 
 use serde::{Deserialize, Serialize};
 

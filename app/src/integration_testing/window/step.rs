@@ -1,8 +1,13 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use pathfinder_geometry::rect::RectF;
-use warpui::{
-    async_assert_eq, integration::TestStep, platform::TerminationMode, windowing::WindowManager,
-    SingletonEntity,
-};
+use warpui::integration::TestStep;
+use warpui::platform::TerminationMode;
+use warpui::windowing::WindowManager;
+use warpui::{SingletonEntity, async_assert_eq};
 
 use crate::integration_testing::step::new_step_with_default_assertions;
 

@@ -1,16 +1,19 @@
-use warpui::{
-    elements::{MouseStateHandle, Text},
-    Element,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::appearance::Appearance;
-use crate::terminal::alias::AliasedCommand;
-use crate::terminal::view::TerminalAction;
+use warp_core::ui::appearance::Appearance;
+use warpui::Element;
+use warpui::elements::{MouseStateHandle, Text};
 
 use super::{
-    render_inline_block_list_banner, InlineBannerButtonState, InlineBannerCloseButton,
-    InlineBannerContent, InlineBannerStyle, InlineBannerTextButton, InlineBannerTextButtonVariant,
+    InlineBannerButtonState, InlineBannerCloseButton, InlineBannerContent, InlineBannerStyle,
+    InlineBannerTextButton, InlineBannerTextButtonVariant, render_inline_block_list_banner,
 };
+use crate::terminal::alias::AliasedCommand;
+use crate::terminal::view::TerminalAction;
 
 #[derive(Clone, Copy, Debug)]
 pub enum AliasExpansionBannerAction {
@@ -42,7 +45,7 @@ pub fn render_alias_expansion_banner(
     let accent_color = appearance.theme().accent().into_solid();
 
     let buttons = vec![InlineBannerTextButton {
-        text: "Enable alias expansion".to_owned(),
+        text: crate::t!("terminal-alias-expansion-enable"),
         text_color: active_ui_text_color.into_solid(),
         button_state: InlineBannerButtonState {
             on_click_event: TerminalAction::AliasExpansionBanner(
@@ -91,7 +94,7 @@ pub fn render_alias_expansion_banner(
         InlineBannerStyle::VeryLowPriority,
         appearance,
         InlineBannerContent {
-            title: "Zap can auto-expand aliases.".into(),
+            title: crate::t!("terminal-alias-expansion-title"),
             buttons,
             content: Some(content),
             close_button: Some(close_button),

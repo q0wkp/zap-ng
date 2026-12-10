@@ -1,25 +1,23 @@
-use settings::Setting as _;
-use warpui::{
-    async_assert, async_assert_eq,
-    integration::{AssertionCallback, AssertionOutcome},
-    units::{IntoPixels, Lines},
-    AppContext, SingletonEntity, WindowId,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::{
-    integration_testing::view_getters::single_terminal_view,
-    terminal::block_list_viewport::ViewportState,
+use settings::Setting as _;
+use warp_terminal::model::BlockIndex;
+use warpui::integration::{AssertionCallback, AssertionOutcome};
+use warpui::units::{IntoPixels, Lines};
+use warpui::{AppContext, SingletonEntity, WindowId, async_assert, async_assert_eq};
+
+use crate::integration_testing::terminal::util::ExpectedOutput;
+use crate::integration_testing::view_getters::{
+    single_terminal_view, single_terminal_view_for_tab,
 };
-use crate::{
-    integration_testing::{
-        terminal::util::ExpectedOutput, view_getters::single_terminal_view_for_tab,
-    },
-    terminal::view::BlockVisibilityMode,
-};
-use crate::{
-    settings::InputModeSettings,
-    terminal::{heights_approx_eq, model::terminal_model::BlockIndex, TerminalModel, TerminalView},
-};
+use crate::settings::InputModeSettings;
+use crate::terminal::block_list_viewport::ViewportState;
+use crate::terminal::view::BlockVisibilityMode;
+use crate::terminal::{TerminalModel, TerminalView, heights_approx_eq};
 
 /// Specifies a block position either directly by index, or by whether it's first or
 /// last

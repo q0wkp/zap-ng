@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //! "Fetch from API" for Ollama providers, through Ollama's native API.
 //!
 //! The OpenAI-compatible `/models` list carries model ids only, and Ollama serves it under
@@ -12,7 +15,7 @@ use futures::StreamExt;
 use http_client::Client;
 use serde::Deserialize;
 
-use super::openai_compatible::{normalize_base_url, OpenAiCompatibleError};
+use super::openai_compatible::{OpenAiCompatibleError, normalize_base_url};
 use crate::settings::AgentProviderApiType;
 
 /// How many `api/show` requests run at once. Ollama is usually one local process.

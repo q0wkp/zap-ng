@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows network listener, IME and scale-factor handling; renamed the Warp and Zap names to ZapNG.
+
 mod key_events;
 
 #[cfg(test)]
@@ -6,47 +12,39 @@ mod drag_drop_tests;
 use std::collections::HashMap;
 use std::mem::ManuallyDrop;
 
-#[cfg(any(target_os = "linux", target_os = "freebsd"))]
-use crate::notification::RequestPermissionsOutcome;
-
 use futures_util::future::LocalBoxFuture;
 use futures_util::stream::AbortHandle;
 use instant::{Duration, Instant};
 use pathfinder_geometry::rect::RectF;
-use pathfinder_geometry::vector::{vec2f, Vector2F};
-use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition};
-use winit::event::Ime as ImeEvent;
-use winit::event_loop::EventLoopProxy;
-use winit::keyboard::{self, KeyCode};
-use winit::window::WindowId as WinitWindowId;
-use winit::{
-    event::{ElementState, Event, MouseButton, StartCause, Touch, TouchPhase, WindowEvent},
-    event_loop::{ActiveEventLoop, ControlFlow},
-};
-
-use crate::actions::StandardAction;
-use crate::event::ModifiersState;
-use crate::platform::NotificationInfo;
-use crate::platform::OperatingSystem;
-use crate::platform::{
-    self,
-    app::{AppCallbackDispatcher, ApproveTerminateResult},
-    TerminationMode, WindowContext,
-};
-use crate::r#async::Timer;
-use crate::rendering::wgpu::renderer;
-use crate::windowing::winit::app::RequestPermissionsCallback;
-use crate::Event::{ClearMarkedText, SetMarkedText, TypedCharacters};
-use crate::{AppContext, WindowId};
-
+use pathfinder_geometry::vector::{Vector2F, vec2f};
+use warp_errors::report_error;
 #[cfg(target_family = "wasm")]
 use wasm_bindgen::JsCast;
-
-use super::app::ClipboardEvent;
-use super::window::DEFAULT_TITLEBAR_HEIGHT;
-use super::CustomEvent;
+use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition};
+use winit::event::{
+    ElementState, Event, Ime as ImeEvent, MouseButton, StartCause, Touch, TouchPhase, WindowEvent,
+};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoopProxy};
+use winit::keyboard::{self, KeyCode};
+use winit::window::WindowId as WinitWindowId;
 
 use self::key_events::{convert_keyboard_input_event, text_fallback_event_for_unconverted_key};
+use super::CustomEvent;
+use super::app::ClipboardEvent;
+use super::window::DEFAULT_TITLEBAR_HEIGHT;
+use crate::Event::{ClearMarkedText, SetMarkedText, TypedCharacters};
+use crate::actions::StandardAction;
+use crate::r#async::Timer;
+use crate::event::ModifiersState;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+use crate::notification::RequestPermissionsOutcome;
+use crate::platform::app::{
+    AppCallbackDispatcher, ApproveTerminateResult, TerminationRequestSource,
+};
+use crate::platform::{self, NotificationInfo, OperatingSystem, TerminationMode, WindowContext};
+use crate::rendering::wgpu::renderer;
+use crate::windowing::winit::app::RequestPermissionsCallback;
+use crate::{AppContext, WindowId};
 
 /// This is the time duration beyond which clicks get treated as separate single clicks instead of
 /// double-click, triple-click, etc.
@@ -75,7 +73,7 @@ const LONG_PRESS_DURATION: Duration = Duration::from_millis(500);
 const MOMENTUM_DECAY: f32 = 0.968; // Every interval, velocity is multiplied by this factor.
 const MOMENTUM_DECAY_INTERVAL: f32 = 0.008; // Time period (seconds) over which MOMENTUM_DECAY is applied
 const MOMENTUM_FRAME_INTERVAL: Duration = Duration::from_millis(8); //Controls how often the momentum scroll tick fires.
-                                                                    // Higher values means it fires less often (choppier)
+// Higher values means it fires less often (choppier)
 const MOMENTUM_THRESHOLD: f32 = 50.0; // Min-velocity to start momentum scroll, Android standards
 const MOMENTUM_MIN_VELOCITY: f32 = 1.0; // When velocity falls below this, scrolling stops. 1.0 is subpixel
 const MOMENTUM_MAX_VELOCITY: f32 = 2000.0; // Hard cap on momentum initial velocity (px/s)
@@ -615,7 +613,7 @@ impl EventLoop {
                         self.callbacks.for_window(window).window_resized(window);
                     }
                     Err(err) => {
-                        log::error!("Failed to open window: {err:#}");
+                        report_error!(err.context("Failed to open window"));
                         // Tell the app that the window is "closing".
                         self.callbacks.window_will_close(window_id);
                     }
@@ -934,7 +932,9 @@ impl EventLoop {
 
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         if crate::windowing::winit::linux::take_encountered_bad_match_from_dri3_fence_from_fd() {
-            log::warn!("Encountered a DRI3FenceFromFd error, forcing use of the NVIDIA GPU and recreating resources...");
+            log::warn!(
+                "Encountered a DRI3FenceFromFd error, forcing use of the NVIDIA GPU and recreating resources..."
+            );
             self.downrank_non_nvidia_vulkan_adapters = true;
 
             self.ui_app.update(|ctx| {
@@ -1037,10 +1037,11 @@ impl EventLoop {
 
                 let mut window_callbacks = self.callbacks.for_window(window.as_ref());
                 let result = window_callbacks.dispatch_event(event);
-                if !result.handled && !cmd_pressed {
-                    if let Some(chars) = chars {
-                        window_callbacks.dispatch_event(TypedCharacters { chars });
-                    }
+                if !result.handled
+                    && !cmd_pressed
+                    && let Some(chars) = chars
+                {
+                    window_callbacks.dispatch_event(TypedCharacters { chars });
                 }
             }
             ConvertedEvent::WindowMoved { new_position } => {
@@ -1230,16 +1231,15 @@ impl EventLoop {
                 }
 
                 // If the event is a modifier key, just by itself, we handle it specially, issuing
-                // the appropriate Zap-side event (ModifierKeyChanged).
+                // the appropriate Warp-side event (ModifierKeyChanged).
                 if let (None, keyboard::PhysicalKey::Code(keycode)) =
                     (&event.text, &event.physical_key)
+                    && let Ok(mapped_keycode) = try_from_winit_keycode(keycode)
                 {
-                    if let Ok(mapped_keycode) = try_from_winit_keycode(keycode) {
-                        return Some(ConvertedEvent::ModifierKeyChanged {
-                            key_code: mapped_keycode,
-                            state: event.state,
-                        });
-                    }
+                    return Some(ConvertedEvent::ModifierKeyChanged {
+                        key_code: mapped_keycode,
+                        state: event.state,
+                    });
                 }
 
                 let event_text = event.text.as_ref().map(|text| text.to_string());
@@ -1247,7 +1247,7 @@ impl EventLoop {
                 let is_unidentified_key =
                     matches!(event.logical_key, keyboard::Key::Unidentified(_));
                 let modifiers = window_state.modifiers;
-                let Some(warp_ui_event) =
+                let Some(zap_ng_ui_event) =
                     convert_keyboard_input_event(event, window_state, is_synthetic)
                 else {
                     // Fallback for WM_CHAR messages injected by non-IME input methods
@@ -1273,7 +1273,7 @@ impl EventLoop {
                 };
                 Some(ConvertedEvent::KeyDownWithTypedCharacters {
                     chars: event_text,
-                    event: warp_ui_event,
+                    event: zap_ng_ui_event,
                 })
             }
             WindowEvent::Resized(_) => Some(ConvertedEvent::Resize),
@@ -1447,14 +1447,13 @@ impl EventLoop {
 
         // Drop the renderer before we actually clean up the window, to ensure
         // that the window outlives the `wgpu` surface that references it.
-        if let Some(WindowState { window_id, .. }) = window_state {
-            if let Some(window) = self
+        if let Some(WindowState { window_id, .. }) = window_state
+            && let Some(window) = self
                 .ui_app
                 .read(|ctx| ctx.windows().platform_window(window_id))
-            {
-                downcast_window(window.as_ref())
-                    .drop_renderer(Box::new(window_target.owned_display_handle()));
-            }
+        {
+            downcast_window(window.as_ref())
+                .drop_renderer(Box::new(window_target.owned_display_handle()));
         }
 
         self.callbacks.window_will_close(window_id)
@@ -1471,7 +1470,11 @@ impl EventLoop {
             return ApproveTerminateResult::Terminate;
         }
 
-        let approve_terminate_result = self.callbacks.should_terminate_app();
+        // Winit doesn't tell us why termination was requested, so assume the
+        // user asked (system-initiated shutdown detection is macOS-only for now).
+        let approve_terminate_result = self
+            .callbacks
+            .should_terminate_app(TerminationRequestSource::User);
         if let ApproveTerminateResult::Terminate = approve_terminate_result {}
         approve_terminate_result
     }
@@ -1587,27 +1590,26 @@ impl EventLoop {
         let winit_window = downcast_window(window.as_ref());
         // There is some state on the [`winit::window::Window`] that needs to be kept
         // in sync with the cursor position in order for drag-resizing windows to work.
-        if let crate::Event::MouseMoved { .. } = event {
-            if !winit_window.is_decorated() {
-                winit_window.update_drag_resize_state(window_state.last_cursor_position);
-            }
+        if let crate::Event::MouseMoved { .. } = event
+            && !winit_window.is_decorated()
+        {
+            winit_window.update_drag_resize_state(window_state.last_cursor_position);
         }
 
         // Check if we should start a window drag-resize. If so, do that instead of
         // passing the event into warpui. Skip for touch events as drag_resize_window
         // doesn't work properly with touch input on Windows.
-        if let crate::event::Event::LeftMouseDown { .. } = event {
-            if !winit_window.is_decorated()
-                && winit_window.try_drag_resize()
-                && window_state.last_touch_purpose.is_none()
-            {
-                // If we initiated a drag via the method
-                // [`winit::window::Window::drag_resize_window`], we will not
-                // receive a MouseInput event when the button is release, so we
-                // pre-emptively set this back to None.
-                window_state.current_mouse_button_pressed = None;
-                return;
-            }
+        if let crate::event::Event::LeftMouseDown { .. } = event
+            && !winit_window.is_decorated()
+            && winit_window.try_drag_resize()
+            && window_state.last_touch_purpose.is_none()
+        {
+            // If we initiated a drag via the method
+            // [`winit::window::Window::drag_resize_window`], we will not
+            // receive a MouseInput event when the button is release, so we
+            // pre-emptively set this back to None.
+            window_state.current_mouse_button_pressed = None;
+            return;
         }
         let dispatch_result = self
             .callbacks
@@ -1616,31 +1618,31 @@ impl EventLoop {
 
         // If the app didn't handle the event, warpui might still want to do something
         // with it if it's a click within the "titlebar region" at the top.
-        if !dispatch_result.handled {
-            if let crate::event::Event::LeftMouseDown {
+        if !dispatch_result.handled
+            && let crate::event::Event::LeftMouseDown {
                 click_count,
                 position,
                 ..
             } = event
-            {
-                // The WASM "window" does not support dragging or maximization.
-                let titlebar_height = winit_window.titlebar_height();
-                if position.y() < titlebar_height && !cfg!(target_family = "wasm") {
-                    // Double-clicking the titlebar does maximize/restore.
-                    if click_count >= 2 {
-                        window.toggle_maximized();
-                    } else if window_state.last_touch_purpose.is_none()
-                        && !winit_window.is_maximized()
-                    {
-                        // Single-click drag moves the window. Skip for touch events as
-                        // drag_window doesn't work properly with touch input on Windows.
-                        // We won't receive MouseInput::Released after drag_window.
-                        // Also skip when maximized: calling drag_window on a maximized window
-                        // corrupts OS window state on Windows, causing the window to become
-                        // unable to move or resize after restore. See: issue #220
-                        match winit_window.drag_window() {
-                            Ok(_) => window_state.current_mouse_button_pressed = None,
-                            Err(err) => log::error!("error dragging window: {err:?}"),
+        {
+            // The WASM "window" does not support dragging or maximization.
+            let titlebar_height = winit_window.titlebar_height();
+            if position.y() < titlebar_height && !cfg!(target_family = "wasm") {
+                // Double-clicking the titlebar does maximize/restore.
+                if click_count >= 2 {
+                    window.toggle_maximized();
+                } else if window_state.last_touch_purpose.is_none() && !winit_window.is_maximized()
+                {
+                    // Single-click drag moves the window. Skip for touch events as
+                    // drag_window doesn't work properly with touch input on Windows.
+                    // We won't receive MouseInput::Released after drag_window.
+                    // Also skip when maximized: calling drag_window on a maximized window
+                    // corrupts OS window state on Windows, causing the window to become
+                    // unable to move or resize after restore. See: issue #220
+                    match winit_window.drag_window() {
+                        Ok(_) => window_state.current_mouse_button_pressed = None,
+                        Err(err) => {
+                            report_error!(anyhow::Error::new(err).context("error dragging window"))
                         }
                     }
                 }
@@ -1856,7 +1858,7 @@ impl EventLoop {
     /// when focused. The manager is only created on mobile devices.
     #[cfg(target_family = "wasm")]
     fn initialize_soft_keyboard(&mut self) {
-        use crate::platform::wasm::{is_mobile_device, SoftKeyboardInput, SoftKeyboardManager};
+        use crate::platform::wasm::{SoftKeyboardInput, SoftKeyboardManager, is_mobile_device};
 
         if !is_mobile_device() {
             log::info!("Not a mobile device, skipping soft keyboard initialization");
@@ -1872,7 +1874,9 @@ impl EventLoop {
         let on_input = Box::new(move |input: SoftKeyboardInput| {
             log::debug!("Soft keyboard callback received input: {:?}", input);
             if let Err(e) = proxy.send_event(CustomEvent::SoftKeyboardInput(input)) {
-                log::error!("Failed to send SoftKeyboardInput event: {:?}", e);
+                report_error!(
+                    anyhow::anyhow!("{e:?}").context("Failed to send SoftKeyboardInput event")
+                );
             }
         });
 
@@ -1882,7 +1886,10 @@ impl EventLoop {
                 self.soft_keyboard_manager = Some(manager);
             }
             Err(err) => {
-                log::error!("Failed to initialize soft keyboard manager: {:?}", err);
+                report_error!(
+                    anyhow::anyhow!("{err:?}")
+                        .context("Failed to initialize soft keyboard manager")
+                );
             }
         }
     }
@@ -1916,7 +1923,8 @@ impl EventLoop {
     /// synchronously during event processing may not work reliably on iOS Safari.
     #[cfg(target_family = "wasm")]
     fn refocus_canvas() {
-        use wasm_bindgen::{prelude::Closure, JsCast};
+        use wasm_bindgen::JsCast;
+        use wasm_bindgen::prelude::Closure;
 
         // Defer focus to next frame to ensure we're outside the current event processing.
         let callback = Closure::once(Box::new(|| {

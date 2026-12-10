@@ -1,11 +1,17 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Stream-based API for spawning and monitoring ambient agents.
 #![cfg_attr(target_family = "wasm", expect(dead_code))]
 
 use std::time::Duration;
 
+use ai_types::AmbientAgentTaskId;
 use futures::Stream;
 
-use super::AmbientAgentTaskId;
 use super::{AmbientAgentTask, AmbientAgentTaskState};
 use crate::ai::ambient_agents::{SpawnAgentRequest, TaskStatusMessage};
 
@@ -69,6 +75,6 @@ pub fn spawn_task(
     _timeout: Option<Duration>,
 ) -> impl Stream<Item = Result<AmbientAgentEvent, anyhow::Error>> {
     async_stream::stream! {
-        yield Err(anyhow::anyhow!("Agent spawning is disabled in Zap"));
+        yield Err(anyhow::anyhow!(crate::t!("ai-ambient-spawning-disabled")));
     }
 }

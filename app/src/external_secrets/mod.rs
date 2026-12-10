@@ -1,20 +1,27 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 // Most of this module is dead code on web as it is not possible to retrieve
 // external secrets from the browser.
 #![cfg_attr(target_family = "wasm", allow(dead_code, unused_variables))]
 
-use anyhow::anyhow;
 use core::fmt;
+use std::path::PathBuf;
+
+use anyhow::anyhow;
+use cloud_object_models::{ExternalSecret, LastPassSecret, OnePasswordSecret};
 use itertools::Itertools;
 use lazy_static::lazy_static;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::path::PathBuf;
-use warp_util::path::ShellFamily;
+use warp_core::ui::icons::Icon;
+use warp_terminal::shell::ShellType;
 
 #[cfg(all(not(target_family = "wasm"), feature = "local_tty"))]
 use crate::terminal::local_shell::execute_command;
-
-use crate::{terminal::shell::ShellType, ui_components::icons::Icon};
 
 lazy_static! {
     // Used as a delimeter to separate metadata (such as names and references)
@@ -49,40 +56,6 @@ const LASTPASS_INSTALLED_COMMAND: [&str; 2] = ["lpass", "-v"];
 
 const ONEPASSWORD_DOCS_LINK: &str = "https://developer.1password.com/docs/cli/get-started/";
 const LASTPASS_DOCS_LINK: &str = "https://github.com/lastpass/lastpass-cli";
-
-/// Represents a "completed" secret
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-pub enum ExternalSecret {
-    OnePassword(OnePasswordSecret),
-    LastPass(LastPassSecret),
-}
-
-impl ExternalSecret {
-    pub fn get_secret_extraction_command(&self, shell_family: ShellFamily) -> String {
-        let prefix = match shell_family {
-            ShellFamily::Posix => "\\",
-            ShellFamily::PowerShell => "",
-        };
-        match self {
-            ExternalSecret::OnePassword(secret) => {
-                format!(
-                    "{}op item get --fields credential --reveal {}",
-                    prefix, secret.reference
-                )
-            }
-            ExternalSecret::LastPass(secret) => {
-                format!("{}lpass show --password {}", prefix, secret.reference)
-            }
-        }
-    }
-
-    pub fn get_display_name(&self) -> String {
-        match self {
-            ExternalSecret::OnePassword(secret) => secret.name.clone(),
-            ExternalSecret::LastPass(secret) => secret.name.clone(),
-        }
-    }
-}
 
 /// Used to check if a secret manager is installed/fetch list of secrets
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -122,7 +95,7 @@ impl SecretManager {
                         ONE_PASSWORD_INSTALLED_COMMAND.join(" ").as_str(),
                     )
                     .await
-                    .is_ok()
+                    .is_ok();
                 }
                 SecretManager::LastPass => {
                     return execute_command(
@@ -132,7 +105,7 @@ impl SecretManager {
                         LASTPASS_INSTALLED_COMMAND.join(" ").as_str(),
                     )
                     .await
-                    .is_ok()
+                    .is_ok();
                 }
             }
         }
@@ -158,7 +131,7 @@ impl SecretManager {
                     )
                     .await
                     .ok()
-                    .and_then(|output| parse_onepassword_secrets(&output).ok())
+                    .and_then(|output| parse_onepassword_secrets(&output).ok());
                 }
                 SecretManager::LastPass => {
                     let lastpass_command: Vec<&str> = LASTPASS_LIST_SECRETS_COMMAND
@@ -217,14 +190,20 @@ impl SecretManager {
     ) -> ErrorMessageAndCommand {
         match error_type {
             SecretErrorType::NotInstalled => {
-                let message = format!("{} CLI is not installed", &self);
+                let message = crate::t!(
+                    "external-secrets-cli-not-installed",
+                    manager = self.to_string()
+                );
 
                 let (link, link_message) = (
                     match self {
                         SecretManager::OnePassword => Some(ONEPASSWORD_DOCS_LINK.to_owned()),
                         SecretManager::LastPass => Some(LASTPASS_DOCS_LINK.to_owned()),
                     },
-                    Some(format!("View {} CLI installation documentation", &self)),
+                    Some(crate::t!(
+                        "external-secrets-view-install-docs",
+                        manager = self.to_string()
+                    )),
                 );
 
                 ErrorMessageAndCommand {
@@ -237,21 +216,18 @@ impl SecretManager {
                 let (link, link_message) = match self {
                     SecretManager::OnePassword => (
                         Some(ONEPASSWORD_DOCS_LINK.to_owned()),
-                        Some("Integrate 1Password app with CLI".to_owned()),
+                        Some(crate::t!("external-secrets-integrate-onepassword")),
                     ),
                     SecretManager::LastPass => (None, None),
                 };
                 ErrorMessageAndCommand {
-                    message: format!(
-                        "{} didn't return secrets (likely not configured or authenticated)",
-                        &self
-                    ),
+                    message: crate::t!("external-secrets-fetch-failed", manager = self.to_string()),
                     link,
                     link_message,
                 }
             }
             SecretErrorType::InvalidPlatform => ErrorMessageAndCommand {
-                message: "Platform not supported".to_owned(),
+                message: crate::t!("external-secrets-platform-not-supported"),
                 link: None,
                 link_message: None,
             },
@@ -306,10 +282,10 @@ fn parse_onepassword_secrets(output: &str) -> anyhow::Result<Vec<ExternalSecret>
                 .and_then(|v| v.as_str())
                 .ok_or(anyhow!("Secret is missing id"))?;
 
-            Ok(ExternalSecret::OnePassword(OnePasswordSecret {
-                name: name.to_string(),
-                reference: reference.to_string(),
-            }))
+            Ok(ExternalSecret::OnePassword(OnePasswordSecret::new(
+                name.to_string(),
+                reference.to_string(),
+            )))
         })
         .collect::<Result<Vec<_>, anyhow::Error>>()?;
 
@@ -322,10 +298,10 @@ fn parse_lastpass_secrets(output: &str) -> anyhow::Result<Vec<ExternalSecret>> {
         .filter_map(|line| {
             let parts = line.split(*WARP_SECRET_DELIMITER).collect_vec();
             if parts.len() == 2 && !parts[0].is_empty() && !parts[1].is_empty() {
-                Some(ExternalSecret::LastPass(LastPassSecret {
-                    name: parts[0].to_owned(),
-                    reference: parts[1].to_owned(),
-                }))
+                Some(ExternalSecret::LastPass(LastPassSecret::new(
+                    parts[0].to_owned(),
+                    parts[1].to_owned(),
+                )))
             } else {
                 None
             }
@@ -337,16 +313,4 @@ fn parse_lastpass_secrets(output: &str) -> anyhow::Result<Vec<ExternalSecret>> {
     } else {
         Err(anyhow!("Failed to parse any secrets"))
     }
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-pub struct OnePasswordSecret {
-    name: String,
-    reference: String,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-pub struct LastPassSecret {
-    name: String,
-    reference: String,
 }

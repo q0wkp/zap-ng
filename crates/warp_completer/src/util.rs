@@ -1,9 +1,13 @@
-use crate::{
-    completer::{describe_given_token, CompletionContext},
-    meta::{HasSpan as _, Span, SpannedItem},
-    parsers::{simple::all_parsed_commands, LiteCommand},
-    ParsedCommandsSnapshot, ParsedTokenData, ParsedTokensSnapshot,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use crate::completer::{CompletionContext, describe_given_token};
+use crate::meta::{HasSpan as _, Span, SpannedItem};
+use crate::parsers::LiteCommand;
+use crate::parsers::simple::all_parsed_commands;
+use crate::{ParsedCommandsSnapshot, ParsedTokenData, ParsedTokensSnapshot};
 
 /// Parse the current commands in the editor's buffer and get descriptions
 /// for tokens within the commands. Note that this can be somewhat expensive,

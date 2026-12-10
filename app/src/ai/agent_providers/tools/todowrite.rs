@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! `todowrite` BYOP 工具 descriptor。
 //!
 //! 跟 webfetch / websearch 一样**不**映射到 protobuf executor variant —— 由
@@ -18,15 +23,15 @@
 //! `update_todo_list_from_todo_op` 会把第二条命中的项从 pending 移到 completed
 //! (`mark_todos_complete` 在 pending 里 lookup id),最终 `AIAgentTodoList` 状态:
 //! `completed_items = [completed]`、`pending_items = [pending + in_progress]`。
-//! Zap UI `in_progress_item()` 拿 `pending_items.first()`,所以 in_progress 的
+//! ZapNG UI `in_progress_item()` 拿 `pending_items.first()`,所以 in_progress 的
 //! todo 应该是 `todos` 数组里第一个 `status != completed/cancelled` 的项。
 //!
 //! 然后再合成一对 `Message::ToolCall`(carrier,tool=None) + `Message::ToolCallResult`
 //! 给上游模型 unblock。
 
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 use warp_multi_agent_api as api;
@@ -47,7 +52,7 @@ pub struct TodoArg {
     /// 解析时按未识别值兜底为 `pending`。
     #[serde(default)]
     pub status: String,
-    /// opencode 协议带 priority,Zap 数据模型不区分,这里收下但不用,
+    /// opencode 协议带 priority,ZapNG 数据模型不区分,这里收下但不用,
     /// 保留是为了让模型按 opencode 习惯发参数不报错。
     #[serde(default, rename = "priority")]
     pub _priority: Option<String>,
@@ -201,6 +206,7 @@ fn make_update_todos_message(
     operation: api::message::update_todos::Operation,
 ) -> api::Message {
     api::Message {
+        fetched_memories: vec![],
         id: Uuid::new_v4().to_string(),
         task_id: task_id.to_owned(),
         server_message_data: String::new(),
@@ -216,22 +222,5 @@ fn make_update_todos_message(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn intercepted_result_payloads_include_auto_resume_sentinel() {
-        let ok = success_result_to_json("todo list updated");
-        assert_eq!(ok["_byop_intercepted"], true);
-        assert_eq!(ok["status"], "ok");
-        let ok_string = serde_json::to_string(&ok).unwrap();
-        assert!(ok_string.contains(r#""_byop_intercepted":true"#));
-
-        let err = invalid_arguments_result_to_json("bad args".to_owned(), "{}");
-        assert_eq!(err["_byop_intercepted"], true);
-        assert_eq!(err["error"], "invalid_arguments");
-        assert_eq!(err["tool"], TOOL_NAME);
-        let err_string = serde_json::to_string(&err).unwrap();
-        assert!(err_string.contains(r#""_byop_intercepted":true"#));
-    }
-}
+#[path = "todowrite_tests.rs"]
+mod tests;

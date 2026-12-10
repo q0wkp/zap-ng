@@ -1,11 +1,18 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use warpui::color::ColorU;
 use warpui::elements::shimmering_text::{
     ShimmerConfig, ShimmeringTextElement, ShimmeringTextStateHandle,
 };
 use warpui::elements::{Align, ConstrainedBox, ParentElement, Rect, Stack};
 use warpui::fonts::FamilyId;
-use warpui::SingletonEntity as _;
-use warpui::{AppContext, Element, Entity, TypedActionView, View, ViewContext};
+use warpui::{
+    AppContext, Element, Entity, SingletonEntity as _, TypedActionView, View, ViewContext,
+};
 
 pub struct RootView {
     text: String,
@@ -33,7 +40,7 @@ impl RootView {
         let end = ColorU::new(255, 255, 255, 255);
 
         Self {
-            text: "Zap shimmer: 👩‍💻with ligatures — fi fl 🇺🇸".to_string(),
+            text: "ZapNG shimmer: 👩‍💻with ligatures — fi fl 🇺🇸".to_string(),
             font_family,
             font_size: 28.0,
             start,

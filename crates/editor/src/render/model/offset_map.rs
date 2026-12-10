@@ -1,8 +1,12 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::ops::{Add, Sub};
 
 use itertools::Itertools;
 use num_traits::SaturatingSub;
-
 use string_offset::CharOffset;
 
 use super::FrameOffset;
@@ -19,7 +23,7 @@ mod tests;
 /// certain character runs are interactive. Within those runs, there's a 1:1 mapping between
 /// `char`s in the content model and `char`s in the text frame. It translates in two directions:
 /// * From a [`CharOffset`] relative to the start of the content model block (a [`super::Paragraph`])
-///   to the character index in the [`warpui::text_layout::TextFrame`].
+///   to the character index in the [`warpui_core::text_layout::TextFrame`].
 /// * From a [`FrameOffset`] in the `TextFrame` to the closest `CharOffset` in the content model
 ///   block (for example, clicking within a placeholder should snap the cursor to a regular content
 ///   character).

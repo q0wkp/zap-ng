@@ -1,6 +1,12 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use core::fmt;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 
 use crate::ModelHandle;
@@ -11,6 +17,12 @@ use crate::ModelHandle;
 /// use them interchangeably in several places, e.g. in observations.
 #[derive(Copy, Clone, Debug, Hash, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct EntityId(usize);
+
+/// A hash map keyed by [`EntityId`].
+pub type EntityIdMap<V> = FxHashMap<EntityId, V>;
+
+/// A hash set of [`EntityId`]s.
+pub type EntityIdSet = FxHashSet<EntityId>;
 
 impl EntityId {
     /// Constructs a new globally-unique entity ID.

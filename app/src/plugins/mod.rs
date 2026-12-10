@@ -1,0 +1,530 @@
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+
+//! The application's side of plugins (`crates/zap_ng_plugin`): where they are found, what
+//! `zap-ng.toml` says about them, and the services the host can't provide by itself.
+//!
+//! Plugins shipped with ZapNG are in the bundled resources, the user's own in the `plugins`
+//! directory of the configuration directory in the home directory. `zap-ng.toml` can turn one on
+//! or off and configure it; the plugin settings turn one on or off too, and start what a plugin
+//! offers there (the `actions` of its manifest):
+//!
+//! ```toml
+//! [plugins.import-zap]
+//! enabled = false
+//!
+//! [plugins.import-zap.config]
+//! key = "value"
+//! ```
+
+mod zap_import;
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::{Context as _, Result, anyhow};
+use serde::{Deserialize, Serialize};
+use warp_core::channel::ChannelState;
+use warpui_extras::secure_storage;
+pub use zap_import::{
+    import_ssh_hosts, offer_zap_import, offer_zap_import_again, take_next_dialog, zap_gist_takeover,
+};
+use zap_ng_plugin::{HostDirs, HostServices, Plugin, PluginHost, discover, load_order};
+pub use zap_ng_plugin::{Origin, SkipReason};
+
+/// The file, in the plugins' working directory, of the calls to make on the next start.
+const DEFERRED_CALLS_FILE_NAME: &str = "deferred-calls.json";
+
+/// How long a call made at startup may take. Importing copies whole directories.
+const DEFERRED_CALL_TIMEOUT: Duration = Duration::from_secs(600);
+
+/// How long a call started from the plugin settings may take.
+const ACTION_TIMEOUT: Duration = Duration::from_secs(600);
+
+/// The directory holding one working directory per plugin.
+fn work_dir() -> PathBuf {
+    warp_core::paths::state_dir().join("plugins")
+}
+
+/// What `zap-ng.toml` says about plugins.
+#[derive(Default)]
+struct PluginSettings {
+    enabled: HashMap<String, bool>,
+    /// Each plugin's `config` table, as TOML text.
+    config: HashMap<String, String>,
+}
+
+impl PluginSettings {
+    fn read() -> Self {
+        let mut settings = Self::default();
+        let path = crate::settings::zap_ng_file::zap_ng_settings_file_path();
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            return settings;
+        };
+        let table: toml::Table = match text.parse() {
+            Ok(table) => table,
+            Err(error) => {
+                log::warn!(
+                    "Can't read the plugin settings of {}: {error}",
+                    path.display()
+                );
+                return settings;
+            }
+        };
+        let Some(plugins) = table.get("plugins").and_then(toml::Value::as_table) else {
+            return settings;
+        };
+        for (id, plugin) in plugins {
+            if let Some(enabled) = plugin.get("enabled").and_then(toml::Value::as_bool) {
+                settings.enabled.insert(id.clone(), enabled);
+            }
+            if let Some(config) = plugin.get("config").and_then(toml::Value::as_table) {
+                settings.config.insert(id.clone(), config.to_string());
+            }
+        }
+        settings
+    }
+}
+
+/// The keychain, for plugins that were given it.
+struct AppHostServices;
+
+impl AppHostServices {
+    /// Where the application named by a keychain service keeps secrets on Linux when there is
+    /// no secret service. Zap's is known; no other application's is.
+    fn fallback_dir(service: &str) -> Option<PathBuf> {
+        if !cfg!(any(target_os = "linux", target_os = "freebsd")) {
+            return None;
+        }
+        if service == ChannelState::data_domain() {
+            Some(warp_core::paths::state_dir())
+        } else if service == zap_import::ZAP_KEYCHAIN_SERVICE {
+            dirs::home_dir().map(|home| home.join(".local/state/zap"))
+        } else {
+            None
+        }
+    }
+}
+
+impl HostServices for AppHostServices {
+    fn read_secret(&self, service: &str, key: &str) -> Result<Option<String>, String> {
+        match secure_storage::open(service, Self::fallback_dir(service)).read_value(key) {
+            Ok(value) => Ok(Some(value)),
+            Err(secure_storage::Error::NotFound) => Ok(None),
+            Err(error) => Err(error.to_string()),
+        }
+    }
+
+    fn write_secret(&self, key: &str, value: &str) -> Result<(), String> {
+        let service = ChannelState::data_domain();
+        secure_storage::open(&service, Self::fallback_dir(&service))
+            .write_value(key, value)
+            .map_err(|error| error.to_string())
+    }
+}
+
+/// The plugins that are loaded, and the host that runs them.
+pub struct Plugins {
+    host: PluginHost,
+    plugins: Vec<Plugin>,
+    settings: PluginSettings,
+}
+
+/// The directory the user puts plugins into.
+pub fn user_plugins_dir() -> Option<PathBuf> {
+    warp_core::paths::warp_home_config_dir().map(|dir| dir.join("plugins"))
+}
+
+/// The plugins on this machine, bundled ones first, and the directories that look like a plugin
+/// but can't be used.
+fn find() -> (Vec<Plugin>, Vec<zap_ng_plugin::Rejected>) {
+    // Bundled plugins first: of two with the same id, the first one found is kept.
+    let sources = [
+        (
+            warp_core::paths::bundled_resources_dir()
+                .map(|dir| dir.join("bundled").join("plugins")),
+            Origin::Bundled,
+        ),
+        (user_plugins_dir(), Origin::User),
+    ];
+    let mut found = Vec::new();
+    let mut unusable = Vec::new();
+    for (dir, origin) in sources {
+        let Some(dir) = dir else { continue };
+        let (plugins, rejected) = discover(&dir, origin);
+        found.extend(plugins);
+        unusable.extend(rejected);
+    }
+    (found, unusable)
+}
+
+/// Something a plugin offers in the plugin settings, in the interface's language.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ActionInfo {
+    pub hook: String,
+    pub title: String,
+    pub description: String,
+}
+
+/// A plugin as the plugin settings show it, its texts in the interface's language.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PluginInfo {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub description: String,
+    pub origin: Origin,
+    /// Whether the plugin is turned on, by the user or else by its manifest.
+    pub enabled: bool,
+    /// Why the plugin is not loaded; `None` for a loaded one.
+    pub not_loaded: Option<SkipReason>,
+    pub actions: Vec<ActionInfo>,
+    pub settings: Vec<SettingInfo>,
+}
+
+/// Something of a plugin the user can turn on or off in the plugin settings, in the
+/// interface's language.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SettingInfo {
+    pub key: String,
+    pub title: String,
+    pub description: String,
+    /// What the user set, or else the manifest's default.
+    pub enabled: bool,
+}
+
+/// Whether the setting `key` is on in a plugin's `config` table, given as TOML text; `default`
+/// when the table doesn't say.
+fn setting_in(config: Option<&String>, key: &str, default: bool) -> bool {
+    config
+        .and_then(|config| config.parse::<toml::Table>().ok())
+        .and_then(|config| config.get(key)?.as_bool())
+        .unwrap_or(default)
+}
+
+/// Whether a setting of a plugin's manifest is on: what `zap-ng.toml` says, or else the
+/// manifest's default. `false` for a plugin or a setting that doesn't exist.
+pub fn setting_enabled(id: &str, key: &str) -> bool {
+    let (found, _) = find();
+    let Some(default) = found
+        .iter()
+        .find(|plugin| plugin.manifest.id == id)
+        .and_then(|plugin| {
+            plugin
+                .manifest
+                .settings
+                .iter()
+                .find(|setting| setting.key == key)
+        })
+        .map(|setting| setting.default)
+    else {
+        return false;
+    };
+    setting_in(PluginSettings::read().config.get(id), key, default)
+}
+
+/// A directory that looks like a plugin but can't be used.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnusablePlugin {
+    /// The directory, with the home directory written as `~`.
+    pub dir: String,
+    pub reason: String,
+}
+
+/// Describes `found` for the plugin settings: `settings` is what the user set, `languages` the
+/// interface's languages, the preferred one first.
+fn describe(
+    found: Vec<Plugin>,
+    settings: &PluginSettings,
+    languages: &[String],
+) -> Vec<PluginInfo> {
+    let enabled = &settings.enabled;
+    let (_, skipped) = load_order(found.clone(), enabled);
+    // Of two plugins with the same id only the first can be loaded, and the reason the second
+    // is not is listed under the id they share.
+    let mut seen = std::collections::HashSet::new();
+    found
+        .into_iter()
+        .map(|plugin| {
+            let first = seen.insert(plugin.manifest.id.clone());
+            let not_loaded = skipped
+                .iter()
+                .find(|skipped| {
+                    skipped.id == plugin.manifest.id
+                        && (skipped.reason == SkipReason::SameId) != first
+                })
+                .map(|skipped| skipped.reason.clone());
+            let manifest = plugin.manifest;
+            PluginInfo {
+                enabled: enabled
+                    .get(&manifest.id)
+                    .copied()
+                    .unwrap_or(manifest.enabled_by_default),
+                name: manifest.name.get(languages).to_owned(),
+                version: manifest.version,
+                description: manifest.description.get(languages).to_owned(),
+                origin: plugin.origin,
+                not_loaded,
+                actions: manifest
+                    .actions
+                    .iter()
+                    .map(|action| ActionInfo {
+                        hook: action.hook.clone(),
+                        title: action.title.get(languages).to_owned(),
+                        description: action.description.get(languages).to_owned(),
+                    })
+                    .collect(),
+                settings: manifest
+                    .settings
+                    .iter()
+                    .map(|setting| SettingInfo {
+                        key: setting.key.clone(),
+                        title: setting.title.get(languages).to_owned(),
+                        description: setting.description.get(languages).to_owned(),
+                        enabled: setting_in(
+                            settings.config.get(&manifest.id),
+                            &setting.key,
+                            setting.default,
+                        ),
+                    })
+                    .collect(),
+                id: manifest.id,
+            }
+        })
+        .collect()
+}
+
+/// The plugins on this machine and the directories that can't be used as one, for the plugin
+/// settings.
+pub fn list() -> (Vec<PluginInfo>, Vec<UnusablePlugin>) {
+    let (found, unusable) = find();
+    let languages: Vec<String> = crate::i18n::current_languages()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    let plugins = describe(found, &PluginSettings::read(), &languages);
+    let unusable = unusable
+        .into_iter()
+        .map(|rejected| UnusablePlugin {
+            dir: warp_core::paths::home_relative_path(&rejected.dir),
+            reason: rejected.reason,
+        })
+        .collect();
+    (plugins, unusable)
+}
+
+/// Sets a switch of a plugin in the text of `zap-ng.toml`, keeping the rest as it is:
+/// `[plugins.<id>] enabled`, or with a `setting` its `[plugins.<id>.config] <setting>`.
+fn with_value(text: &str, id: &str, setting: Option<&str>, value: bool) -> Result<String> {
+    let mut document: toml_edit::DocumentMut = text.parse()?;
+    // Only the innermost table is written, no empty `[plugins]` above it.
+    let implicit_table = || {
+        let mut table = toml_edit::Table::new();
+        table.set_implicit(true);
+        toml_edit::Item::Table(table)
+    };
+    let plugins = document
+        .entry("plugins")
+        .or_insert_with(implicit_table)
+        .as_table_mut()
+        .ok_or_else(|| anyhow!("plugins is not a table"))?;
+    let mut table = plugins
+        .entry(id)
+        .or_insert_with(|| match setting {
+            Some(_) => implicit_table(),
+            None => toml_edit::Item::Table(toml_edit::Table::new()),
+        })
+        .as_table_like_mut()
+        .ok_or_else(|| anyhow!("plugins.{id} is not a table"))?;
+    if setting.is_some() {
+        table = table
+            .entry("config")
+            .or_insert_with(|| toml_edit::Item::Table(toml_edit::Table::new()))
+            .as_table_like_mut()
+            .ok_or_else(|| anyhow!("plugins.{id}.config is not a table"))?;
+    }
+    let key = setting.unwrap_or("enabled");
+    match table.get_mut(key).and_then(toml_edit::Item::as_value_mut) {
+        // A comment after the value stays.
+        Some(existing) => {
+            let decor = existing.decor().clone();
+            *existing = value.into();
+            *existing.decor_mut() = decor;
+        }
+        None => {
+            table.insert(key, toml_edit::value(value));
+        }
+    }
+    Ok(document.to_string())
+}
+
+/// Writes a switch of a plugin to `zap-ng.toml`. The caller has the settings read again, since
+/// they hold that file in memory.
+fn write_value(id: &str, setting: Option<&str>, value: bool) -> Result<()> {
+    let path = crate::settings::zap_ng_file::zap_ng_settings_file_path();
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(error).with_context(|| format!("can't read {}", path.display())),
+    };
+    let text = with_value(&text, id, setting, value)
+        .with_context(|| format!("can't change {}", path.display()))?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .with_context(|| format!("can't create {}", parent.display()))?;
+    }
+    std::fs::write(&path, text).with_context(|| format!("can't write {}", path.display()))
+}
+
+/// Turns a plugin on or off in `zap-ng.toml`.
+pub fn set_enabled(id: &str, enabled: bool) -> Result<()> {
+    write_value(id, None, enabled)
+}
+
+/// Turns a setting of a plugin on or off in `zap-ng.toml`.
+pub fn set_setting(id: &str, key: &str, enabled: bool) -> Result<()> {
+    write_value(id, Some(key), enabled)
+}
+
+/// Calls a plugin for the hook of one of its actions, with an empty payload, and returns what
+/// it answered. Blocks until the plugin is done: to be called off the main thread.
+pub fn run_action(id: &str, hook: &str) -> Result<String> {
+    Plugins::load()?.call(id, hook, "", ACTION_TIMEOUT)
+}
+
+impl Plugins {
+    /// Finds the plugins and decides which are loaded. Nothing of a plugin runs yet.
+    pub fn load() -> Result<Self> {
+        let home = dirs::home_dir().ok_or_else(|| anyhow!("no home directory"))?;
+        let settings = PluginSettings::read();
+
+        let (found, unusable) = find();
+        for rejected in unusable {
+            log::warn!(
+                "Not a usable plugin: {}: {}",
+                rejected.dir.display(),
+                rejected.reason
+            );
+        }
+        let (plugins, skipped) = load_order(found, &settings.enabled);
+        for skipped in skipped {
+            log::info!("Plugin {} not loaded: {}", skipped.id, skipped.reason);
+        }
+
+        let host = PluginHost::new(
+            HostDirs {
+                home,
+                work: work_dir(),
+            },
+            Arc::new(AppHostServices),
+        )?;
+        Ok(Self {
+            host,
+            plugins,
+            settings,
+        })
+    }
+
+    /// Calls a loaded plugin for a hook its manifest subscribes to.
+    pub fn call(&self, id: &str, hook: &str, payload: &str, timeout: Duration) -> Result<String> {
+        let plugin = self
+            .plugins
+            .iter()
+            .find(|plugin| plugin.manifest.id == id)
+            .ok_or_else(|| anyhow!("the plugin {id} is not loaded"))?;
+        if !plugin
+            .manifest
+            .hooks
+            .iter()
+            .any(|subscribed| subscribed == hook)
+        {
+            return Err(anyhow!("the plugin {id} does not take the hook {hook}"));
+        }
+        let config = self.settings.config.get(id).map_or("", String::as_str);
+        self.host.call(plugin, hook, payload, config, timeout)
+    }
+}
+
+/// A call to make on the next start, before the application reads its settings and data.
+#[derive(Debug, Deserialize, Serialize)]
+struct DeferredCall {
+    plugin: String,
+    hook: String,
+    payload: String,
+}
+
+/// Leaves a call for the next start. A plugin that replaces the application's files, as an
+/// import does, can't run while the application has them open.
+fn defer_call(call: DeferredCall) -> Result<()> {
+    let dir = work_dir();
+    std::fs::create_dir_all(&dir).with_context(|| format!("can't create {}", dir.display()))?;
+    let path = dir.join(DEFERRED_CALLS_FILE_NAME);
+    let mut calls: Vec<DeferredCall> = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+    calls.push(call);
+    std::fs::write(&path, serde_json::to_string(&calls)?)
+        .with_context(|| format!("can't write {}", path.display()))
+}
+
+/// Makes the calls left for this start. To be called before the settings and the database are
+/// opened. A failed call is logged and not tried again.
+pub fn run_deferred_calls() {
+    let path = work_dir().join(DEFERRED_CALLS_FILE_NAME);
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return;
+    };
+    // Removed first, so that a call that fails, or never returns, is not made on every start.
+    if let Err(error) = std::fs::remove_file(&path) {
+        log::warn!("Can't remove {}: {error}", path.display());
+        return;
+    }
+    let calls: Vec<DeferredCall> = match serde_json::from_str(&text) {
+        Ok(calls) => calls,
+        Err(error) => {
+            log::warn!("Can't read the plugin calls left for this start: {error}");
+            return;
+        }
+    };
+    let plugins = match Plugins::load() {
+        Ok(plugins) => plugins,
+        Err(error) => {
+            log::warn!("Can't load the plugins: {error:#}");
+            return;
+        }
+    };
+    for call in calls {
+        match plugins.call(
+            &call.plugin,
+            &call.hook,
+            &call.payload,
+            DEFERRED_CALL_TIMEOUT,
+        ) {
+            Ok(answer) => {
+                log::info!("Plugin {} finished {}: {answer}", call.plugin, call.hook);
+                if call.plugin == zap_import::PLUGIN_ID && call.hook == "import" {
+                    zap_import::mark_imported();
+                    if zap_import::is_settings_update(&call.payload) {
+                        continue;
+                    }
+                    zap_import::mark_ssh_secrets_pending();
+                    zap_import::rename_database_values();
+                    let directories = plugins
+                        .call(&call.plugin, "detect", "", DEFERRED_CALL_TIMEOUT)
+                        .ok()
+                        .and_then(|found| serde_json::from_str::<Vec<String>>(&found).ok())
+                        .unwrap_or_default();
+                    zap_import::mark_removal_pending(&answer, &directories);
+                }
+            }
+            Err(error) => log::warn!("{error:#}"),
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "mod_tests.rs"]
+mod tests;

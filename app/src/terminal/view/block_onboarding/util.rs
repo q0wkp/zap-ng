@@ -1,25 +1,25 @@
-use crate::appearance::Appearance;
-use crate::editor::EditorView;
-use crate::ui_components::icons::Icon;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use pathfinder_color::ColorU;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::Fill;
-use warpui::elements::{Flex, ParentElement};
-use warpui::ui_components::components::Coords;
-use warpui::ui_components::text_input::TextInput;
-use warpui::{
-    elements::{
-        ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, MouseStateHandle, Radius,
-        Shrinkable,
-    },
-    fonts::Weight,
-    platform::Cursor,
-    ui_components::{
-        button::ButtonVariant,
-        components::{UiComponent, UiComponentStyles},
-    },
-    Action, AppContext, Element,
+use warpui::elements::{
+    ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, MouseStateHandle,
+    ParentElement, Radius, Shrinkable,
 };
-use warpui::{SingletonEntity, ViewHandle};
+use warpui::fonts::Weight;
+use warpui::platform::Cursor;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::ui_components::text_input::TextInput;
+use warpui::{Action, AppContext, Element, SingletonEntity, ViewHandle};
+
+use crate::editor::EditorView;
 
 pub const INPUT_BOX_FONT_SIZE: f32 = 14.;
 pub const TEAM_BLOCK_INITIAL_HEIGHT: f32 = 92.;

@@ -1,9 +1,15 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warpui::elements::{DraggableState, MouseStateHandle};
 
 use super::FileTreeItem;
 use crate::code::icon_from_file_path;
 use crate::ui_components::item_highlight::ImageOrIcon;
-use crate::{appearance::Appearance, ui_components::icons::Icon};
 
 impl FileTreeItem {
     pub(super) fn to_render_state(
@@ -22,7 +28,7 @@ impl FileTreeItem {
                     .path
                     .file_name()
                     .map(ToOwned::to_owned)
-                    .unwrap_or_else(|| String::from("File"));
+                    .unwrap_or_else(|| crate::t!("code-file-tree-file-fallback"));
 
                 let icon_from_file_path =
                     icon_from_file_path(metadata.path.as_str(), appearance).map(ImageOrIcon::Image);
@@ -47,7 +53,7 @@ impl FileTreeItem {
                     .path
                     .file_name()
                     .map(ToOwned::to_owned)
-                    .unwrap_or_else(|| String::from("Folder"));
+                    .unwrap_or_else(|| crate::t!("code-file-tree-folder-fallback"));
                 RenderState {
                     display_name,
                     icon: ImageOrIcon::Icon(Icon::Folder),

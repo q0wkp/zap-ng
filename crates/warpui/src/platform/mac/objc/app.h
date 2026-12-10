@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+
 #import <AppKit/AppKit.h>
 #import <Carbon/Carbon.h>
 #import <UserNotifications/UserNotifications.h>
@@ -11,6 +14,7 @@
     : NSObject <NSApplicationDelegate, NSMenuDelegate, UNUserNotificationCenterDelegate>
 
 @property(strong) NSMenu *dockMenu;
+- (BOOL)setDockIconVisible:(BOOL)visible;
 
 @end
 
@@ -32,7 +36,7 @@ void warp_app_active_window_changed(id app);
 void warp_app_notification_clicked(id app, double date, id data);
 void warp_app_open_urls(id app, id urls);
 void warp_app_os_appearance_changed(id app);
-BOOL warp_app_should_terminate_app(id app);
+BOOL warp_app_should_terminate_app(id app, BOOL systemInitiated);
 BOOL warp_app_should_close_window(id app, id window);
 BOOL warp_app_are_key_bindings_disabled_for_window(id app, id window);
 BOOL warp_app_has_binding_for_keystroke(id app, id event);

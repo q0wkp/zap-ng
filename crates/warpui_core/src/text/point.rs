@@ -1,7 +1,10 @@
-use std::{
-    cmp::Ordering,
-    ops::{Add, AddAssign, Sub},
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::cmp::Ordering;
+use std::ops::{Add, AddAssign, Sub};
 
 /// A point within a document. The exact coordinate system (whether or not rows
 /// are soft-wrapped, what the unit for characters is) is unspecified.

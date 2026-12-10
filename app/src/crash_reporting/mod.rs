@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: dropped the Windows-only code paths, including the antivirus info tags; renamed the Warp and Zap names to ZapNG.
+
 #[cfg(target_os = "linux")]
 mod local_minidump;
 
@@ -5,24 +11,24 @@ mod local_minidump;
 mod linux;
 
 use std::borrow::Cow;
+use std::collections::HashMap;
 
 use lazy_static::lazy_static;
-use warp_core::channel::Channel;
-use warpui::{r#async::block_on, AppContext, SingletonEntity};
-
-use crate::auth::{AuthStateProvider, UserUid};
-use crate::channel::ChannelState;
-use crate::features::FeatureFlag;
-use crate::settings::{PrivacySettings, PrivacySettingsChangedEvent};
+#[cfg(target_os = "linux")]
+pub use local_minidump::run_server as run_minidump_server;
 use parking_lot::RwLock;
 use regex::Regex;
-use std::collections::HashMap;
+use warp_core::channel::{Channel, ChannelState};
+use warp_features::FeatureFlag;
+use warpui::r#async::block_on;
 use warpui::rendering::GPUDeviceInfo;
 use warpui::windowing::state::ApplicationStage;
 use warpui::windowing::{self, StateEvent, WindowManager};
+use warpui::{AppContext, SingletonEntity};
 
-#[cfg(target_os = "linux")]
-pub use local_minidump::run_server as run_minidump_server;
+use crate::auth::AuthStateProvider;
+use crate::auth::user_uid::UserUid;
+use crate::settings::{PrivacySettings, PrivacySettingsChangedEvent};
 
 lazy_static! {
     /// A map from sensitive error messages to "scrubbed" error messages.
@@ -246,7 +252,7 @@ fn init_local_crash_reporting(
     _email: Option<String>,
     _ctx: &mut AppContext,
 ) {
-    log::info!("openWarp: crash reporting 使用本地 panic 日志,不向远端上报");
+    log::info!("ZapNG: crash reporting 使用本地 panic 日志,不向远端上报");
 
     use std::sync::Once;
     static PANIC_HOOK_INSTALLED: Once = Once::new();
@@ -288,17 +294,28 @@ pub fn uninit_crash_reporting() {
     local_minidump::uninit();
 }
 
+/// Turns local crash reporting on or off after startup, for a process whose
+/// preference comes from elsewhere than its own settings: the remote server
+/// daemon follows the preference of the client connected to it.
+pub(crate) fn set_enabled(enabled: bool, ctx: &mut AppContext) {
+    if !enabled {
+        uninit_crash_reporting();
+    } else if FeatureFlag::CrashReporting.is_enabled() {
+        init_local_crash_reporting(None, None, ctx);
+    }
+}
+
 /// 子进程派生前暂停本地崩溃报告状态的兼容入口。
 pub fn suspend_crash_reporting_for_child_spawn() {
-    log::info!("openWarp: macOS 原生 crash reporter 已剥离,跳过暂停");
+    log::info!("ZapNG: macOS 原生 crash reporter 已剥离,跳过暂停");
 }
 
 pub fn resume_crash_reporting_after_child_spawn() {
-    log::info!("openWarp: macOS 原生 crash reporter 已剥离,跳过恢复");
+    log::info!("ZapNG: macOS 原生 crash reporter 已剥离,跳过恢复");
 }
 
 pub fn crash() {
-    panic!("openWarp: crash() invoked for local panic-hook smoke test");
+    panic!("ZapNG: crash() invoked for local panic-hook smoke test");
 }
 
 /// 保留公开签名给登录状态回调使用,但本地 crash reporting 不写入用户身份。
@@ -308,12 +325,12 @@ fn release_version() -> &'static str {
     ChannelState::app_version().unwrap_or("<no tag>")
 }
 
-/// Sets the warp.client_type local crash metadata.
+/// Sets the zap-ng.client_type local crash metadata.
 pub fn set_client_type_tag(client_id: &str) {
     set_tag("warp.client_type", client_id);
 }
 
-/// Initializes the warp.virtual_env local crash metadata group.
+/// Initializes the zap-ng.virtual_env local crash metadata group.
 fn init_virtual_environment_tag(ctx: &mut AppContext) {
     let (tx, rx) = async_channel::unbounded();
 

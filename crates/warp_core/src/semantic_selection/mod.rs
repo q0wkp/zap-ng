@@ -1,15 +1,19 @@
-use std::{collections::HashSet, ops::Range};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::collections::HashSet;
+use std::ops::Range;
 
 use lazy_static::lazy_static;
 use regex::Regex;
-use settings::{macros::define_settings_group, Setting, SupportedPlatforms, SyncToCloud};
+use settings::macros::define_settings_group;
+use settings::{Setting, SupportedPlatforms, SyncToCloud};
 use string_offset::ByteOffset;
-use warpui::elements::SmartSelectFn;
-
-use warpui::text::{
-    word_boundaries::WordBoundariesPolicy,
-    words::{is_default_word_boundary, DEFAULT_WORD_BOUNDARY_CHARS},
-};
+use warpui_core::elements::SmartSelectFn;
+use warpui_core::text::word_boundaries::WordBoundariesPolicy;
+use warpui_core::text::words::{DEFAULT_WORD_BOUNDARY_CHARS, is_default_word_boundary};
 
 /// Upper limit for how many characters in either direction we'll search for patterns. Need to
 /// limit this to avoid running regex on absurdly long words
@@ -104,6 +108,7 @@ define_settings_group!(SemanticSelection, settings: [
         default: true,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Never,
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         storage_key: "SmartSelect",
         toml_path: "terminal.smart_select.enabled",
@@ -114,6 +119,7 @@ define_settings_group!(SemanticSelection, settings: [
         default: DEFAULT_WORD_CHAR_ALLOWLIST.to_owned(),
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Never,
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         storage_key: "WordCharAllowlist",
         toml_path: "terminal.smart_select.word_char_allowlist",
@@ -219,5 +225,5 @@ impl SemanticSelection {
 
 #[cfg(test)]
 #[cfg(feature = "test-util")]
-#[path = "mod_test.rs"]
+#[path = "mod_tests.rs"]
 mod tests;

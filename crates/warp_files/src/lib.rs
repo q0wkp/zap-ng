@@ -1,4 +1,9 @@
-use std::collections::HashSet;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::collections::{HashMap, HashSet};
 /// A model for operating on files.
 ///
 /// Allows opening and saving files in a single, central model.  Subscribers can watch for content
@@ -6,34 +11,28 @@ use std::collections::HashSet;
 use std::future::Future;
 use std::io;
 use std::ops::Range;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
-use std::{
-    collections::HashMap,
-    path::{Path, PathBuf},
-};
 
-use remote_server::client::RemoteServerClient;
-use remote_server::manager::RemoteServerManager;
-use warp_core::HostId;
-use warp_util::standardized_path::StandardizedPath;
-
-use futures::io::{AsyncBufReadExt, BufReader};
-use futures::StreamExt;
-
+use ::remote_server::manager::RemoteServerManager;
 use async_channel::Sender;
+use futures::channel::oneshot;
+use futures::future::BoxFuture;
+use futures::io::{AsyncBufReadExt, BufReader};
+use futures::{FutureExt, StreamExt};
 use notify_debouncer_full::notify::{RecursiveMode, WatchFilter};
-use repo_metadata::{
-    repositories::DetectedRepositories,
-    repository::{RepositorySubscriber, SubscriberId},
-    CanonicalizedPath, Repository, RepositoryUpdate,
-};
+use repo_metadata::repositories::DetectedRepositories;
+use repo_metadata::repository::{RepositorySubscriber, SubscriberId};
+use repo_metadata::{CanonicalizedPath, Repository, RepositoryUpdate, RepositoryWatchMode};
 use warp_util::content_version::ContentVersion;
-use warp_util::file::FileSaveError;
-use warp_util::file::{FileId, FileLoadError};
-use warpui::ModelHandle;
-use warpui::{r#async::SpawnedFutureHandle, AppContext, Entity, ModelContext, SingletonEntity};
+use warp_util::file::{FileId, FileLoadError, FileSaveError};
+use warp_util::host_id::HostId;
+use warp_util::standardized_path::StandardizedPath;
+use warpui_core::r#async::SpawnedFutureHandle;
+use warpui_core::{Entity, ModelContext, ModelHandle, SingletonEntity};
 use watcher::{BulkFilesystemWatcher, BulkFilesystemWatcherEvent};
 
 pub mod text_file_reader;
@@ -56,7 +55,7 @@ pub enum FileModelEvent {
     },
     FailedToSave {
         id: FileId,
-        error: Rc<FileSaveError>,
+        error: Arc<FileSaveError>,
     },
     FileUpdated {
         id: FileId,
@@ -65,6 +64,10 @@ pub enum FileModelEvent {
         new_version: ContentVersion,
     },
 }
+
+/// Resolves with the outcome of one dispatched file operation. For local operations, the sender is
+/// only dropped on app teardown, in which case the outcome is treated as success.
+pub type SaveFuture = BoxFuture<'static, Result<(), Arc<FileSaveError>>>;
 
 impl FileModelEvent {
     pub fn file_id(&self) -> FileId {
@@ -104,13 +107,14 @@ impl WatcherType {
 }
 
 /// Per-file backing store.
-/// Remote files dispatch through [`RemoteServerClient`] via [`RemoteServerManager`].
+/// Remote files dispatch host-scoped requests through a
+/// [`RemoteServerManager`] `HostRequestHandle`.
 enum FileBackend {
     Local(LocalFile),
     Remote {
-        /// Identifies the remote host. The actual client is looked up from
+        /// Identifies the remote host. A `HostRequestHandle` is resolved from
         /// [`RemoteServerManager`] at call time, which naturally handles
-        /// disconnect (lookup returns `Err`) without holding an `Arc` alive
+        /// disconnect (the request fails) without holding an `Arc` alive
         /// per file.
         host_id: HostId,
         /// Platform-aware path on the remote host.
@@ -144,6 +148,9 @@ impl FileBackend {
 #[derive(Default)]
 struct LocalFile {
     path: Option<PathBuf>,
+    /// Original registration path, kept separately from the canonical open/save path so deletes and
+    /// renames act on the requested directory entry rather than a symlink referent.
+    entry_path: Option<PathBuf>,
     version: Option<ContentVersion>,
     /// How this file is being watched for changes.
     watcher_type: WatcherType,
@@ -164,6 +171,7 @@ struct RepositorySubscription {
 
 impl LocalFile {
     fn new(path: PathBuf) -> Self {
+        let entry_path = path.clone();
         // If we cannot canonicalize the path, it could be because the file does not exist on disk yet.
         // In this case, keep its original input path.
         let canonicalized_path = CanonicalizedPath::try_from(&path)
@@ -171,6 +179,7 @@ impl LocalFile {
             .unwrap_or(path);
         Self {
             path: Some(canonicalized_path),
+            entry_path: Some(entry_path),
             version: None,
             watcher_type: WatcherType::None,
         }
@@ -328,7 +337,7 @@ impl FileModel {
         let watcher =
             ctx.add_model(|ctx| BulkFilesystemWatcher::new(Duration::from_millis(200), ctx));
 
-        ctx.subscribe_to_model(&watcher, |me, event, ctx| {
+        ctx.subscribe_to_model(&watcher, |me, _, event, ctx| {
             me.handle_watcher_event(event, ctx);
         });
 
@@ -370,10 +379,16 @@ impl FileModel {
             .and_then(|x| x.path.clone())
     }
 
+    fn entry_path(&self, file_id: FileId) -> Option<PathBuf> {
+        self.file_state
+            .get_local(file_id)
+            .and_then(|file| file.entry_path.clone())
+    }
+
     /// Register a remote file path and return a `FileId`.
     ///
     /// The returned `FileId` can be used with `save()` and `delete()` which
-    /// will dispatch to the remote backend via [`RemoteServerClient`].
+    /// will dispatch to the remote backend via `RemoteServerClient`.
     pub fn register_remote_file(&mut self, host_id: HostId, path: StandardizedPath) -> FileId {
         let file_id = FileId::new();
         self.file_state.insert_remote(file_id, host_id, path);
@@ -469,14 +484,10 @@ impl FileModel {
                         // Only register an individual watcher if not using a repo subscription,
                         // and only record it once it has actually been registered.
                         // Nested `if` rather than a let-chain: this crate is edition 2021.
-                        if watch_individually {
-                            if let Some(watch_path) = me.watch_path(file_id) {
-                                me.register_individual_watcher(&watch_path, ctx);
-                                if let Some(FileBackend::Local(file)) =
-                                    me.file_state.get_mut(file_id)
-                                {
-                                    file.watcher_type = WatcherType::Individual(watch_path);
-                                }
+                        if watch_individually && let Some(watch_path) = me.watch_path(file_id) {
+                            me.register_individual_watcher(&watch_path, ctx);
+                            if let Some(FileBackend::Local(file)) = me.file_state.get_mut(file_id) {
+                                file.watcher_type = WatcherType::Individual(watch_path);
                             }
                         }
 
@@ -675,10 +686,10 @@ impl FileModel {
 
     /// Ensures all parent directories of the given path exist, creating them if necessary.
     pub async fn ensure_parent_directories(path: &Path) -> Result<(), io::Error> {
-        if let Some(parent) = path.parent() {
-            if !parent.as_os_str().is_empty() {
-                async_fs::create_dir_all(parent).await?;
-            }
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            async_fs::create_dir_all(parent).await?;
         }
         Ok(())
     }
@@ -696,52 +707,52 @@ impl FileModel {
             let watcher_type = file.watcher_type;
 
             // Nested `if` rather than a let-chain: this crate is edition 2021.
-            if let Some(ref path) = path {
-                if !path_still_used {
-                    match watcher_type {
-                        // Unwatch exactly the directory that was registered for this file, and only
-                        // when no other individually-watched file is still using it.
-                        WatcherType::Individual(watch_path) => {
-                            let watch_path_still_used =
-                                self.file_state.local_values().any(|file| {
-                                    file.watcher_type.individual_watch_path()
-                                        == Some(watch_path.as_path())
-                                });
-                            if !watch_path_still_used {
-                                self.watcher.update(ctx, |watcher, _ctx| {
-                                    std::mem::drop(watcher.unregister_path(watch_path.as_path()));
-                                });
-                            }
+            if let Some(ref path) = path
+                && !path_still_used
+            {
+                match watcher_type {
+                    // Unwatch exactly the directory that was registered for this file, and only
+                    // when no other individually-watched file is still using it.
+                    WatcherType::Individual(watch_path) => {
+                        let watch_path_still_used = self.file_state.local_values().any(|file| {
+                            file.watcher_type.individual_watch_path() == Some(watch_path.as_path())
+                        });
+                        if !watch_path_still_used {
+                            self.watcher.update(ctx, |watcher, _ctx| {
+                                std::mem::drop(watcher.unregister_path(watch_path.as_path()));
+                            });
                         }
-                        WatcherType::Repository => {
-                            if let Some((repo_root, unused_repo)) =
-                                self.repo_path_mapping.remove(path)
-                            {
-                                if unused_repo {
-                                    self.unsubscribe_from_repo(&repo_root, ctx);
-                                }
-                            }
-                        }
-                        WatcherType::None => {}
                     }
+                    WatcherType::Repository => {
+                        if let Some((repo_root, unused_repo)) = self.repo_path_mapping.remove(path)
+                            && unused_repo
+                        {
+                            self.unsubscribe_from_repo(&repo_root, ctx);
+                        }
+                    }
+                    WatcherType::None => {}
                 }
             }
         }
         // Remote files have no watcher to clean up.
     }
 
+    /// Saves the file's content, returning a future that resolves with the
+    /// write outcome. `FileSaved` / `FailedToSave` events are still emitted
+    /// for subscribers; the future is a per-request completion signal.
     pub fn save(
         &mut self,
         file_id: FileId,
         content: String,
         version: ContentVersion,
         ctx: &mut ModelContext<Self>,
-    ) -> Result<(), FileSaveError> {
+    ) -> Result<SaveFuture, FileSaveError> {
         let backend = self
             .file_state
             .get(file_id)
             .ok_or(FileSaveError::NoFilePath(file_id))?;
 
+        let (tx, rx) = oneshot::channel();
         match backend {
             FileBackend::Local(_) => {
                 let file_path = self
@@ -764,8 +775,9 @@ impl FileModel {
                         })
                     },
                     move |me, write_result: Result<(), FileSaveError>, ctx| {
-                        match write_result {
-                            Ok(_) => {
+                        let result = write_result.map_err(Arc::new);
+                        match &result {
+                            Ok(()) => {
                                 me.set_version(file_id, version);
                                 ctx.emit(FileModelEvent::FileSaved {
                                     id: file_id,
@@ -774,46 +786,49 @@ impl FileModel {
                             }
                             Err(err) => ctx.emit(FileModelEvent::FailedToSave {
                                 id: file_id,
-                                error: Rc::new(err),
+                                error: err.clone(),
                             }),
                         };
+                        let _ = tx.send(result);
                     },
                 );
             }
             FileBackend::Remote { host_id, path } => {
-                let client = Self::resolve_remote_client(host_id, ctx)?;
+                let handle = RemoteServerManager::as_ref(ctx).host_request_handle(host_id);
                 let path = path.as_str().to_string();
-                let future = async move {
-                    client
-                        .write_file(path, content)
-                        .await
-                        .map_err(|e| e.to_string())
-                };
                 ctx.spawn(
-                    future,
-                    move |me, result: Result<(), String>, ctx| match result {
-                        Ok(()) => {
-                            me.set_version(file_id, version);
-                            ctx.emit(FileModelEvent::FileSaved {
+                    async move {
+                        handle
+                            .write_file(path, content)
+                            .await
+                            .map_err(|e| FileSaveError::RemoteError(e.to_string()))
+                    },
+                    move |me, write_result: Result<(), FileSaveError>, ctx| {
+                        let result = write_result.map_err(Arc::new);
+                        match &result {
+                            Ok(()) => {
+                                me.set_version(file_id, version);
+                                ctx.emit(FileModelEvent::FileSaved {
+                                    id: file_id,
+                                    version,
+                                })
+                            }
+                            Err(err) => ctx.emit(FileModelEvent::FailedToSave {
                                 id: file_id,
-                                version,
-                            });
-                        }
-                        Err(err) => {
-                            ctx.emit(FileModelEvent::FailedToSave {
-                                id: file_id,
-                                error: Rc::new(FileSaveError::RemoteError(err)),
-                            });
-                        }
+                                error: err.clone(),
+                            }),
+                        };
+                        let _ = tx.send(result);
                     },
                 );
             }
         }
 
-        Ok(())
+        Ok(async move { rx.await.unwrap_or(Ok(())) }.boxed())
     }
 
-    /// Renames a file and also saves its content.
+    /// Saves content before a native rename; a rename failure leaves the saved content at the source.
+    /// A same-path target is an ordinary save. Returns a future resolving with the operation outcome.
     // TODO: refactor this against [`FileModel::save`].
     pub fn rename_and_save(
         &mut self,
@@ -822,91 +837,151 @@ impl FileModel {
         content: String,
         version: ContentVersion,
         ctx: &mut ModelContext<Self>,
-    ) -> Result<(), FileSaveError> {
-        let file_path = self
-            .file_path(file_id)
+    ) -> Result<SaveFuture, FileSaveError> {
+        let backend = self
+            .file_state
+            .get(file_id)
             .ok_or(FileSaveError::NoFilePath(file_id))?;
-
-        ctx.spawn(
-            async move {
-                // Make sure the file we're renaming exists.
-                if let Err(err) = async_fs::metadata(&file_path).await {
-                    return Err(FileSaveError::IOError {
-                        error: err,
-                        path: file_path,
-                    });
-                }
-
-                // Make sure the components of the path we're moving to exists.
-                if let Err(err) = Self::ensure_parent_directories(&new_path).await {
-                    return Err(FileSaveError::IOError {
-                        error: err,
-                        path: new_path,
-                    });
-                }
-
-                // Write the updated contents to the old path first.
-                async_fs::write(&file_path, content).await.map_err(|err| {
-                    FileSaveError::IOError {
-                        error: err,
-                        path: file_path.clone(),
-                    }
-                })?;
-
-                // Now rename.
-                async_fs::rename(&file_path, &new_path)
-                    .await
-                    .map_err(|err| FileSaveError::IOError {
-                        error: err,
-                        path: file_path.clone(),
-                    })
-            },
-            move |me, write_result: Result<(), FileSaveError>, ctx| {
-                match write_result {
-                    Ok(_) => {
-                        me.set_version(file_id, version);
-                        ctx.emit(FileModelEvent::FileSaved {
+        if let FileBackend::Remote { host_id, path } = backend {
+            let new_path = new_path.to_str().ok_or_else(|| {
+                FileSaveError::RemoteError("Invalid UTF-8 move target".to_owned())
+            })?;
+            let new_path = StandardizedPath::try_new(new_path)
+                .map_err(|error| FileSaveError::RemoteError(error.to_string()))?;
+            if &new_path == path {
+                return self.save(file_id, content, version, ctx);
+            }
+            let client = Self::resolve_remote_client(host_id, ctx)?;
+            let path = path.to_string();
+            let new_path = new_path.to_string();
+            let (tx, rx) = oneshot::channel();
+            ctx.spawn(
+                async move { client.rename_file(path, new_path, content).await },
+                move |me, result, ctx| {
+                    let result = result
+                        .map_err(|error| Arc::new(FileSaveError::RemoteError(error.to_string())));
+                    match &result {
+                        Ok(()) => {
+                            me.set_version(file_id, version);
+                            ctx.emit(FileModelEvent::FileSaved {
+                                id: file_id,
+                                version,
+                            });
+                        }
+                        Err(error) => ctx.emit(FileModelEvent::FailedToSave {
                             id: file_id,
-                            version,
-                        })
+                            error: error.clone(),
+                        }),
                     }
-                    Err(err) => ctx.emit(FileModelEvent::FailedToSave {
-                        id: file_id,
-                        error: Rc::new(err),
-                    }),
-                };
-            },
-        );
+                    let _ = tx.send(result);
+                },
+            );
+            Ok(async move {
+                rx.await.unwrap_or_else(|_| {
+                    Err(Arc::new(FileSaveError::Other(
+                        "Remote move completion was cancelled".to_owned(),
+                    )))
+                })
+            }
+            .boxed())
+        } else {
+            let file_path = self
+                .entry_path(file_id)
+                .ok_or(FileSaveError::NoFilePath(file_id))?;
+            if new_path == file_path {
+                return self.save(file_id, content, version, ctx);
+            }
 
-        Ok(())
+            let (tx, rx) = oneshot::channel();
+            ctx.spawn(
+                async move {
+                    // Make sure the file we're renaming exists.
+                    if let Err(err) = async_fs::metadata(&file_path).await {
+                        return Err(FileSaveError::IOError {
+                            error: err,
+                            path: file_path,
+                        });
+                    }
+
+                    match same_file::is_same_file(&file_path, &new_path) {
+                        Ok(true) => {
+                            return Err(FileSaveError::Other(format!(
+                                "Cannot move {file_path:?} to {new_path:?}: both entries refer to the same file"
+                            )));
+                        }
+                        Ok(false) => {}
+                        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                        Err(error) => return Err(FileSaveError::IOError { error, path: new_path }),
+                    }
+
+                    // Make sure the components of the path we're moving to exists.
+                    if let Err(err) = Self::ensure_parent_directories(&new_path).await {
+                        return Err(FileSaveError::IOError {
+                            error: err,
+                            path: new_path,
+                        });
+                    }
+
+                    // Write the updated contents to the old path first.
+                    async_fs::write(&file_path, content).await.map_err(|err| {
+                        FileSaveError::IOError {
+                            error: err,
+                            path: file_path.clone(),
+                        }
+                    })?;
+
+                    // Now rename.
+                    async_fs::rename(&file_path, &new_path)
+                        .await
+                        .map_err(|error| FileSaveError::Other(format!(
+                            "Saved content at {file_path:?}, but failed to rename to {new_path:?}: {error}"
+                        )))
+                },
+                move |me, write_result: Result<(), FileSaveError>, ctx| {
+                    let result = write_result.map_err(Arc::new);
+                    match &result {
+                        Ok(()) => {
+                            me.set_version(file_id, version);
+                            ctx.emit(FileModelEvent::FileSaved {
+                                id: file_id,
+                                version,
+                            })
+                        }
+                        Err(err) => ctx.emit(FileModelEvent::FailedToSave {
+                            id: file_id,
+                            error: err.clone(),
+                        }),
+                    };
+                    let _ = tx.send(result);
+                },
+            );
+
+            Ok(async move { rx.await.unwrap_or(Ok(())) }.boxed())
+        }
     }
 
-    /// Deletes the specified file.
+    /// Deletes the specified file, returning a future that resolves with the
+    /// delete outcome.
     pub fn delete(
         &mut self,
         file_id: FileId,
         version: ContentVersion,
         ctx: &mut ModelContext<Self>,
-    ) -> Result<(), FileSaveError> {
+    ) -> Result<SaveFuture, FileSaveError> {
         let backend = self
             .file_state
             .get(file_id)
             .ok_or(FileSaveError::NoFilePath(file_id))?;
 
+        let (tx, rx) = oneshot::channel();
         match backend {
             FileBackend::Local(_) => {
                 let file_path = self
-                    .file_path(file_id)
+                    .entry_path(file_id)
                     .ok_or(FileSaveError::NoFilePath(file_id))?;
 
                 ctx.spawn(
                     async move {
-                        if let Err(err) = Self::ensure_parent_directories(&file_path).await {
-                            return Err(FileSaveError::IOError {
-                                error: err,
-                                path: file_path,
-                            });
-                        }
                         async_fs::remove_file(&file_path).await.map_err(|err| {
                             FileSaveError::IOError {
                                 error: err,
@@ -915,8 +990,9 @@ impl FileModel {
                         })
                     },
                     move |me, delete_result: Result<(), FileSaveError>, ctx| {
-                        match delete_result {
-                            Ok(_) => {
+                        let result = delete_result.map_err(Arc::new);
+                        match &result {
+                            Ok(()) => {
                                 me.set_version(file_id, version);
                                 ctx.emit(FileModelEvent::FileSaved {
                                     id: file_id,
@@ -925,46 +1001,51 @@ impl FileModel {
                             }
                             Err(err) => ctx.emit(FileModelEvent::FailedToSave {
                                 id: file_id,
-                                error: Rc::new(err),
+                                error: err.clone(),
                             }),
                         };
+                        let _ = tx.send(result);
                     },
                 );
             }
             FileBackend::Remote { host_id, path } => {
-                let client = Self::resolve_remote_client(host_id, ctx)?;
+                let handle = RemoteServerManager::as_ref(ctx).host_request_handle(host_id);
                 let path = path.as_str().to_string();
-                let future =
-                    async move { client.delete_file(path).await.map_err(|e| e.to_string()) };
                 ctx.spawn(
-                    future,
-                    move |me, result: Result<(), String>, ctx| match result {
-                        Ok(()) => {
-                            me.set_version(file_id, version);
-                            ctx.emit(FileModelEvent::FileSaved {
+                    async move {
+                        handle
+                            .delete_file(path)
+                            .await
+                            .map_err(|e| FileSaveError::RemoteError(e.to_string()))
+                    },
+                    move |me, delete_result: Result<(), FileSaveError>, ctx| {
+                        let result = delete_result.map_err(Arc::new);
+                        match &result {
+                            Ok(()) => {
+                                me.set_version(file_id, version);
+                                ctx.emit(FileModelEvent::FileSaved {
+                                    id: file_id,
+                                    version,
+                                })
+                            }
+                            Err(err) => ctx.emit(FileModelEvent::FailedToSave {
                                 id: file_id,
-                                version,
-                            });
-                        }
-                        Err(err) => {
-                            ctx.emit(FileModelEvent::FailedToSave {
-                                id: file_id,
-                                error: Rc::new(FileSaveError::RemoteError(err)),
-                            });
-                        }
+                                error: err.clone(),
+                            }),
+                        };
+                        let _ = tx.send(result);
                     },
                 );
             }
         }
 
-        Ok(())
+        Ok(async move { rx.await.unwrap_or(Ok(())) }.boxed())
     }
 
-    /// Look up the `RemoteServerClient` for a given host at call time.
     fn resolve_remote_client(
         host_id: &HostId,
-        ctx: &AppContext,
-    ) -> Result<std::sync::Arc<RemoteServerClient>, FileSaveError> {
+        ctx: &warpui_core::AppContext,
+    ) -> Result<std::sync::Arc<::remote_server::client::RemoteServerClient>, FileSaveError> {
         RemoteServerManager::as_ref(ctx)
             .client_for_host(host_id)
             .cloned()
@@ -999,7 +1080,7 @@ impl FileModel {
 
         // Try to find a repository for this path
         let repository =
-            DetectedRepositories::as_ref(ctx).get_watched_repo_for_path(file_path, ctx)?;
+            DetectedRepositories::as_ref(ctx).get_local_watched_repo_for_path(file_path, ctx)?;
 
         let repo_root = repository.as_ref(ctx).root_dir().to_local_path_lossy();
 
@@ -1007,6 +1088,7 @@ impl FileModel {
         let (repository_update_tx, repository_update_rx) = async_channel::unbounded();
         let start = repository.update(ctx, |repo, ctx| {
             repo.start_watching(
+                RepositoryWatchMode::FilesystemOnly,
                 Box::new(FileRepositorySubscriber {
                     repository_update_tx,
                 }),
@@ -1266,5 +1348,5 @@ impl RepositorySubscriber for FileRepositorySubscriber {
 }
 
 #[cfg(test)]
-#[path = "lib_test.rs"]
+#[path = "lib_tests.rs"]
 mod tests;

@@ -1,31 +1,31 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, OnceLock};
+
+use ai::api_keys::{ApiKeyManager, ApiKeyManagerEvent};
+use ai::llm_id::LLMId;
+use anyhow::Context as _;
 use parking_lot::FairMutex;
-use serde::{de, Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de};
 use settings::Setting as _;
-use std::{
-    collections::{HashMap, HashSet},
-    sync::{Arc, OnceLock},
-};
 use warp_core::ui::icons::Icon;
 use warp_core::user_preferences::GetUserPreferences;
 use warpui::{AppContext, Entity, EntityId, ModelContext, SingletonEntity};
 
-use crate::{
-    auth::{
-        AuthStateProvider, {AuthManager, AuthManagerEvent},
-    },
-    network::{NetworkStatus, NetworkStatusEvent, NetworkStatusKind},
-    workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent},
-};
-
 use super::execution_profiles::profiles::AIExecutionProfilesModel;
-
-pub use ai::LLMId;
+use crate::auth::{AuthManager, AuthManagerEvent, AuthStateProvider};
+use crate::network::{NetworkStatus, NetworkStatusEvent, NetworkStatusKind};
+use crate::report_error;
+use crate::workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent};
 
 /// Checks if a user's' API key is being used for the given provider.
 /// Returns `true` if BYO API key is enabled and a key exists for the provider.
 pub fn is_using_api_key_for_provider(provider: &LLMProvider, app: &AppContext) -> bool {
-    use ai::api_keys::ApiKeyManager;
-
     let api_keys = UserWorkspaces::as_ref(app)
         .is_byo_api_key_enabled()
         .then(|| ApiKeyManager::as_ref(app).keys().clone());
@@ -35,6 +35,34 @@ pub fn is_using_api_key_for_provider(provider: &LLMProvider, app: &AppContext) -
         LLMProvider::Anthropic => api_keys.is_some_and(|keys| keys.anthropic.is_some()),
         LLMProvider::Google => api_keys.is_some_and(|keys| keys.google.is_some()),
         _ => false,
+    }
+}
+
+pub fn should_show_bedrock_icon_for_model(llm: &LLMInfo, app: &AppContext) -> bool {
+    UserWorkspaces::as_ref(app).is_aws_bedrock_credentials_enabled(app)
+        && llm
+            .host_configs
+            .get(&LLMModelHost::AwsBedrock)
+            .is_some_and(|config| config.enabled)
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ModelIconFlags {
+    pub is_auto: bool,
+    pub is_using_bedrock: bool,
+}
+
+/// The leading icon shown next to a model in the model picker and model menus.
+///
+/// Auto models deliberately get the generic agent glyph rather than a host or
+/// provider logo.
+pub fn model_leading_icon(llm: &LLMInfo, flags: ModelIconFlags) -> Icon {
+    if flags.is_auto {
+        Icon::Oz
+    } else if flags.is_using_bedrock {
+        Icon::Aws
+    } else {
+        llm.provider.icon().unwrap_or(Icon::Oz)
     }
 }
 
@@ -61,17 +89,42 @@ pub enum DisableReason {
 
 impl DisableReason {
     /// Returns a user-facing tooltip explaining why the model is disabled.
-    pub fn tooltip_text(&self) -> &'static str {
+    pub fn tooltip_text(&self) -> String {
         match self {
-            DisableReason::AdminDisabled => "This model has been disabled by your team admin.",
-            DisableReason::OutOfRequests => "Please upgrade your plan to make more requests.",
-            DisableReason::ProviderOutage => {
-                "This model is temporarily unavailable due to a provider outage."
-            }
-            DisableReason::RequiresUpgrade => "Please upgrade your plan to access this model.",
-            DisableReason::Unavailable => "This model is unavailable.",
+            DisableReason::AdminDisabled => crate::t!("ai-llms-disabled-admin"),
+            DisableReason::OutOfRequests => crate::t!("ai-llms-disabled-out-of-requests"),
+            DisableReason::ProviderOutage => crate::t!("ai-llms-disabled-provider-outage"),
+            DisableReason::RequiresUpgrade => crate::t!("ai-llms-disabled-requires-upgrade"),
+            DisableReason::Unavailable => crate::t!("ai-llms-disabled-unavailable"),
         }
     }
+
+    /// Returns `true` when this disable reason means the user cannot use the model
+    /// and we should clear their stored preference.
+    ///
+    /// `RequiresUpgrade` is BYOK-aware: if the user has a BYO API key for the
+    /// model's provider (`has_byok_key = true`), the server will still accept
+    /// the request, so we keep the selection.
+    ///
+    /// `OutOfRequests` and `ProviderOutage` are transient and expected to
+    /// resolve without user action, so we preserve the selection.
+    fn should_clear_preference(&self, has_byok_key: bool) -> bool {
+        match self {
+            DisableReason::AdminDisabled | DisableReason::Unavailable => true,
+            DisableReason::RequiresUpgrade => !has_byok_key,
+            DisableReason::OutOfRequests | DisableReason::ProviderOutage => false,
+        }
+    }
+}
+
+/// Returns `true` when the model is usable for the current user: not disabled,
+/// or disabled for a reason that doesn't block requests (see
+/// [`DisableReason::should_clear_preference`]).
+fn is_usable_llm(info: &LLMInfo, app: &AppContext) -> bool {
+    let has_byok_key = is_using_api_key_for_provider(&info.provider, app);
+    info.disable_reason
+        .as_ref()
+        .is_none_or(|reason| !reason.should_clear_preference(has_byok_key))
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -97,8 +150,19 @@ impl LLMProvider {
             LLMProvider::OpenAI => Some(Icon::OpenAILogo),
             LLMProvider::Anthropic => Some(Icon::ClaudeLogo),
             LLMProvider::Google => Some(Icon::GeminiLogo),
-            LLMProvider::Xai => None,
+            LLMProvider::Xai => Some(Icon::GrokLogo),
             LLMProvider::Unknown => None,
+        }
+    }
+
+    /// Human-readable provider name for user-facing copy.
+    pub fn display_name(&self) -> &'static str {
+        match self {
+            LLMProvider::OpenAI => "OpenAI",
+            LLMProvider::Anthropic => "Anthropic",
+            LLMProvider::Google => "Google",
+            LLMProvider::Xai => "xAI",
+            LLMProvider::Unknown => "this provider",
         }
     }
 }
@@ -303,7 +367,7 @@ impl LLMInfo {
 /// The set of LLMs available for a feature.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AvailableLLMs {
-    /// The Zap "default" LLM.
+    /// The Warp "default" LLM.
     default_id: LLMId,
     choices: Vec<LLMInfo>,
 
@@ -332,10 +396,12 @@ impl AvailableLLMs {
             let fallback_default = choices
                 .first()
                 .ok_or_else(|| anyhow::anyhow!("Choices should not be empty"))?;
-            log::error!(
-                "Default LLM ID {} not present in choices, falling back to first choice {}",
-                default_id,
-                fallback_default.display_name
+            report_error!(
+                "Default LLM ID not present in choices, falling back to first choice",
+                extra: {
+                    "default_id" => %default_id,
+                    "fallback_choice" => %fallback_default.display_name
+                }
             );
             default_id = fallback_default.id.clone();
         }
@@ -351,9 +417,42 @@ impl AvailableLLMs {
         self.choices.iter().find(|info| info.id == *id)
     }
 
+    /// Returns the info for the given id only if the model is usable (present
+    /// and not effectively disabled for the current user).
+    fn usable_info_for_id(&self, id: &LLMId, app: &AppContext) -> Option<&LLMInfo> {
+        self.info_for_id(id).filter(|info| is_usable_llm(info, app))
+    }
+
+    /// Disable-aware default: the server default when usable, otherwise the
+    /// first usable choice. `None` when no server-provided choice is usable
+    /// (e.g. an admin disabled every hosted model).
+    fn usable_default_llm_info(&self, app: &AppContext) -> Option<&LLMInfo> {
+        self.usable_info_for_id(&self.default_id, app)
+            .or_else(|| self.choices.iter().find(|info| is_usable_llm(info, app)))
+    }
+
     fn default_llm_info(&self) -> &LLMInfo {
-        self.info_for_id(&self.default_id)
-            .expect("Default LLM ID must be present in choices")
+        if let Some(info) = self.info_for_id(&self.default_id) {
+            return info;
+        }
+
+        // `new()` enforces that `default_id` is one of `choices`, but
+        // deserialization bypasses `new()`, so a stale persisted cache or a
+        // server payload can produce an `AvailableLLMs` whose `default_id` is
+        // absent from `choices`. Rather than panic, mirror `new()` and fall
+        // back to the first choice.
+        let fallback = self
+            .choices
+            .first()
+            .expect("AvailableLLMs must have at least one choice");
+        report_error!(
+            "Default LLM ID not present in choices, falling back to first choice",
+            extra: {
+                "default_id" => %self.default_id,
+                "fallback_choice" => %fallback.display_name
+            }
+        );
+        fallback
     }
 
     #[cfg(feature = "integration_tests")]
@@ -544,19 +643,19 @@ impl LLMPreferences {
         // 监听 settings.agent_providers 变更 → 重建 byop 模型列表。
         ctx.subscribe_to_model(
             &crate::settings::AISettings::handle(ctx),
-            |me, _event, ctx| {
+            |me, _, _event, ctx| {
                 me.refresh_byop_models(ctx);
             },
         );
         // 监听 secrets 变更(API key 增删) → 重建,因为合法性依赖 api_key 是否存在。
         ctx.subscribe_to_model(
             &crate::ai::agent_providers::AgentProviderSecrets::handle(ctx),
-            |me, _event, ctx| {
+            |me, _, _event, ctx| {
                 me.refresh_byop_models(ctx);
             },
         );
 
-        ctx.subscribe_to_model(&NetworkStatus::handle(ctx), |me, event, ctx| {
+        ctx.subscribe_to_model(&NetworkStatus::handle(ctx), |me, _, event, ctx| {
             if let NetworkStatusEvent::NetworkStatusChanged {
                 new_status: NetworkStatusKind::Online,
             } = event
@@ -569,17 +668,26 @@ impl LLMPreferences {
         // available LLMs query to the general workspace metadata query which is polled
         // and hooked up to workspace changes. For that to work, each user would need to
         // have a personal workspace. This is a stop-gap.
-        ctx.subscribe_to_model(&AuthManager::handle(ctx), |me, event, ctx| {
+        ctx.subscribe_to_model(&AuthManager::handle(ctx), |me, _, event, ctx| {
             if let AuthManagerEvent::AuthComplete = event {
                 me.refresh_authed_models(ctx);
             }
         });
 
-        ctx.subscribe_to_model(&UserWorkspaces::handle(ctx), |me, event, ctx| {
+        ctx.subscribe_to_model(&UserWorkspaces::handle(ctx), |me, _, event, ctx| {
             if let UserWorkspacesEvent::TeamsChanged = event {
                 me.refresh_authed_models(ctx);
             }
         });
+
+        // Re-reconcile disabled model preferences when BYOK keys change, since
+        // RequiresUpgrade models may become usable or unusable.
+        ctx.subscribe_to_model(
+            &ApiKeyManager::handle(ctx),
+            |me, _, _event: &ApiKeyManagerEvent, ctx| {
+                me.reconcile_disabled_model_preferences(ctx);
+            },
+        );
 
         let base_llm_for_terminal_view = HashMap::new();
 
@@ -590,12 +698,11 @@ impl LLMPreferences {
             let s = AISettings::as_ref(&*ctx);
             let mut map = HashMap::new();
             for (key, effort) in s.byop_last_used_reasoning.iter() {
-                if let Some((api_type_str, model_id)) = key.split_once(':') {
-                    if let Some(api_type) =
+                if let Some((api_type_str, model_id)) = key.split_once(':')
+                    && let Some(api_type) =
                         crate::settings::AgentProviderApiType::from_debug_str(api_type_str)
-                    {
-                        map.insert((api_type, model_id.to_owned()), *effort);
-                    }
+                {
+                    map.insert((api_type, model_id.to_owned()), *effort);
                 }
             }
             map
@@ -640,10 +747,10 @@ impl LLMPreferences {
     ) -> &LLMInfo {
         if let Some(terminal_view_id) = terminal_view_id {
             let raw_override = self.base_llm_for_terminal_view.get(&terminal_view_id);
-            if let Some(llm_id) = raw_override {
-                if let Some(llm_info) = self.models_by_feature.agent_mode.info_for_id(llm_id) {
-                    return llm_info;
-                }
+            if let Some(llm_id) = raw_override
+                && let Some(llm_info) = self.models_by_feature.agent_mode.info_for_id(llm_id)
+            {
+                return llm_info;
             }
         }
 
@@ -665,7 +772,21 @@ impl LLMPreferences {
             .base_model
             .clone()
             .and_then(|id| self.models_by_feature.agent_mode.info_for_id(&id))
-            .unwrap_or_else(|| self.models_by_feature.agent_mode.default_llm_info())
+            .unwrap_or_else(|| self.fallback_llm_info(&self.models_by_feature.agent_mode, app))
+    }
+
+    /// Disable-aware fallback for when the user has no explicit (usable)
+    /// selection: the feature default when usable, else the first usable
+    /// server choice, else the (possibly disabled) server default as a last
+    /// resort.
+    fn fallback_llm_info<'a>(
+        &'a self,
+        available: &'a AvailableLLMs,
+        app: &AppContext,
+    ) -> &'a LLMInfo {
+        available
+            .usable_default_llm_info(app)
+            .unwrap_or_else(|| available.default_llm_info())
     }
 
     pub fn get_active_coding_model<'a>(
@@ -687,10 +808,10 @@ impl LLMPreferences {
     ) -> &'a LLMInfo {
         let profile = AIExecutionProfilesModel::as_ref(app).active_profile(terminal_view_id, app);
 
-        if let Some(id) = profile.data().title_model.clone() {
-            if let Some(info) = self.models_by_feature.agent_mode.info_for_id(&id) {
-                return info;
-            }
+        if let Some(id) = profile.data().title_model.clone()
+            && let Some(info) = self.models_by_feature.agent_mode.info_for_id(&id)
+        {
+            return info;
         }
 
         self.get_preferred_base_model(app, terminal_view_id)
@@ -716,10 +837,10 @@ impl LLMPreferences {
     ) -> &'a LLMInfo {
         let profile = AIExecutionProfilesModel::as_ref(app).active_profile(terminal_view_id, app);
 
-        if let Some(id) = profile.data().active_ai_model.clone() {
-            if let Some(info) = self.models_by_feature.agent_mode.info_for_id(&id) {
-                return info;
-            }
+        if let Some(id) = profile.data().active_ai_model.clone()
+            && let Some(info) = self.models_by_feature.agent_mode.info_for_id(&id)
+        {
+            return info;
         }
 
         self.get_preferred_base_model(app, terminal_view_id)
@@ -744,10 +865,10 @@ impl LLMPreferences {
     ) -> &'a LLMInfo {
         let profile = AIExecutionProfilesModel::as_ref(app).active_profile(terminal_view_id, app);
 
-        if let Some(id) = profile.data().next_command_model.clone() {
-            if let Some(info) = self.models_by_feature.agent_mode.info_for_id(&id) {
-                return info;
-            }
+        if let Some(id) = profile.data().next_command_model.clone()
+            && let Some(info) = self.models_by_feature.agent_mode.info_for_id(&id)
+        {
+            return info;
         }
 
         self.get_preferred_base_model(app, terminal_view_id)
@@ -775,7 +896,7 @@ impl LLMPreferences {
             .coding_model
             .clone()
             .and_then(|id| self.models_by_feature.coding.info_for_id(&id))
-            .unwrap_or_else(|| self.models_by_feature.coding.default_llm_info())
+            .unwrap_or_else(|| self.fallback_llm_info(&self.models_by_feature.coding, app))
     }
 
     /// Returns the set of LLMs available for Agent Mode use.
@@ -799,8 +920,15 @@ impl LLMPreferences {
     }
 
     /// Returns the set of LLMs available for CLI agent.
-    pub fn get_cli_agent_llm_choices(&self) -> impl Iterator<Item = &LLMInfo> {
-        self.get_cli_agent_available().choices.iter()
+    pub fn get_cli_agent_llm_choices(
+        &self,
+        _app: &AppContext,
+    ) -> impl Iterator<Item = &LLMInfo> + use<'_> {
+        // Don't show admin-disabled models in the dropdown
+        self.get_cli_agent_available()
+            .choices
+            .iter()
+            .filter(|llm| !matches!(llm.disable_reason, Some(DisableReason::AdminDisabled)))
     }
 
     /// Returns the `LLMInfo` for the CLI agent model.
@@ -817,12 +945,13 @@ impl LLMPreferences {
             .cli_agent_model
             .clone()
             .and_then(|id| available.info_for_id(&id))
-            .unwrap_or_else(|| available.default_llm_info())
+            .unwrap_or_else(|| self.fallback_llm_info(available, app))
     }
 
-    /// Returns the default CLI agent model as a fallback.
-    pub fn get_default_cli_agent_model(&self) -> &LLMInfo {
-        self.get_cli_agent_available().default_llm_info()
+    /// Returns the effective default CLI agent model as a fallback
+    /// (disable-aware, see [`Self::fallback_llm_info`]).
+    pub fn get_default_cli_agent_model(&self, app: &AppContext) -> &LLMInfo {
+        self.fallback_llm_info(self.get_cli_agent_available(), app)
     }
 
     /// Helper to get the AvailableLLMs for cli_agent, falling back to agent_mode.
@@ -852,12 +981,18 @@ impl LLMPreferences {
             .computer_use_model
             .clone()
             .and_then(|id| available.info_for_id(&id))
-            .unwrap_or_else(|| available.default_llm_info())
+            .unwrap_or_else(|| self.get_default_computer_use_model(app))
     }
 
-    /// Returns the default computer use model as a fallback.
-    pub fn get_default_computer_use_model(&self) -> &LLMInfo {
-        self.get_computer_use_available().default_llm_info()
+    /// Returns the effective default computer use model as a fallback: the
+    /// server default when usable, else the first usable choice, else the
+    /// (possibly disabled) server default. No custom-endpoint fallback here:
+    /// custom models aren't offered for computer use.
+    pub fn get_default_computer_use_model(&self, app: &AppContext) -> &LLMInfo {
+        let available = self.get_computer_use_available();
+        available
+            .usable_default_llm_info(app)
+            .unwrap_or_else(|| available.default_llm_info())
     }
 
     /// Helper to get the AvailableLLMs for computer_use.
@@ -875,14 +1010,16 @@ impl LLMPreferences {
         self.models_by_feature.info_for_id(id)
     }
 
-    /// Returns the default base model as a fallback.
-    pub fn get_default_base_model(&self) -> &LLMInfo {
-        self.models_by_feature.agent_mode.default_llm_info()
+    /// Returns the effective default base model as a fallback
+    /// (disable-aware, see [`Self::fallback_llm_info`]).
+    pub fn get_default_base_model(&self, app: &AppContext) -> &LLMInfo {
+        self.fallback_llm_info(&self.models_by_feature.agent_mode, app)
     }
 
-    /// Returns the default coding model as a fallback.
-    pub fn get_default_coding_model(&self) -> &LLMInfo {
-        self.models_by_feature.coding.default_llm_info()
+    /// Returns the effective default coding model as a fallback
+    /// (disable-aware, see [`Self::fallback_llm_info`]).
+    pub fn get_default_coding_model(&self, app: &AppContext) -> &LLMInfo {
+        self.fallback_llm_info(&self.models_by_feature.coding, app)
     }
 
     /// Returns the preferred Codex model, if set by the server.
@@ -937,7 +1074,7 @@ impl LLMPreferences {
 
         // 始终写 byop_last_used_model_id(即便 changed=false 也覆盖一遍,统一新 tab 行为)。
         // picker 显式切换 = 用户最强意图,新 tab/重启都应沿用。
-        use warp_core::errors::report_if_error;
+        use warp_errors::report_if_error;
         let llm_id_str = preferred_llm_id.as_str().to_owned();
         crate::settings::AISettings::handle(ctx).update(ctx, |settings, ctx| {
             if settings.byop_last_used_model_id.to_string() != llm_id_str {
@@ -968,7 +1105,7 @@ impl LLMPreferences {
             let profile = profiles.active_profile(terminal_view_id, ctx);
 
             if profile.data().coding_model != new_value {
-                profiles.set_coding_model(*profile.id(), new_value, ctx);
+                profiles.set_coding_model(profile.id(), new_value, ctx);
                 changed = true;
             }
         });
@@ -1003,14 +1140,13 @@ impl LLMPreferences {
     }
 
     pub fn mark_new_choices_popup_as_shown(&self, view_id: EntityId) {
-        if let Some(update) = self.last_update.as_ref() {
-            if matches!(
+        if let Some(update) = self.last_update.as_ref()
+            && matches!(
                 &*update.popup_visibility_state.lock(),
                 UpdatePopupVisibilityState::WaitingToBeShown
-            ) {
-                *update.popup_visibility_state.lock() =
-                    UpdatePopupVisibilityState::Visible(view_id);
-            }
+            )
+        {
+            *update.popup_visibility_state.lock() = UpdatePopupVisibilityState::Visible(view_id);
         }
     }
 
@@ -1063,79 +1199,24 @@ impl LLMPreferences {
 
         let old = std::mem::replace(&mut self.models_by_feature, update);
 
-        match serde_json::to_string(&self.models_by_feature) {
+        match serde_json::to_string(&self.models_by_feature)
+            .context("Failed to serialize LLMs for cache")
+        {
             Ok(serialized_update) => {
                 if let Err(e) = ctx
                     .private_user_preferences()
                     .write_value(MODELS_BY_FEATURE_CACHE_KEY, serialized_update)
+                    .context("Failed to cache LLMs")
                 {
-                    log::error!("Failed to cache LLMs: {e}");
+                    report_error!(e);
                 }
             }
             Err(e) => {
-                log::error!("Failed to serialize LLMs for cache: {e}");
+                report_error!(e);
             }
         }
 
-        // Clear any model selections where the model is no longer supported,
-        // and clear orphaned context window limits for non-configurable models.
-        let profiles_model = AIExecutionProfilesModel::handle(ctx);
-        profiles_model.update(ctx, |profiles, ctx| {
-            for profile_id in profiles.get_all_profile_ids() {
-                if let Some(profile) = profiles.get_profile_by_id(profile_id, ctx) {
-                    let profile_data = profile.data();
-                    let preferred_base_model = profile_data.base_model.clone();
-                    let effective_base_model_id = preferred_base_model
-                        .as_ref()
-                        .unwrap_or(&self.models_by_feature.agent_mode.default_id);
-                    let effective_base_model_info = self
-                        .models_by_feature
-                        .agent_mode
-                        .info_for_id(effective_base_model_id);
-                    let effective_base_model_missing = effective_base_model_info.is_none();
-                    let effective_base_model_is_configurable = effective_base_model_info
-                        .is_some_and(|info| info.context_window.is_configurable);
-                    let has_context_window_limit = profile_data.context_window_limit.is_some();
-
-                    if preferred_base_model.is_some() && effective_base_model_missing {
-                        profiles.set_base_model(profile_id, None, ctx);
-                    }
-                    if has_context_window_limit
-                        && (effective_base_model_missing || !effective_base_model_is_configurable)
-                    {
-                        profiles.set_context_window_limit(profile_id, None, ctx);
-                    }
-                    if let Some(preferred_llm_id) = &profile.data().coding_model {
-                        if self
-                            .models_by_feature
-                            .coding
-                            .info_for_id(preferred_llm_id)
-                            .is_none()
-                        {
-                            profiles.set_coding_model(profile_id, None, ctx);
-                        }
-                    }
-                    if let Some(preferred_llm_id) = &profile.data().cli_agent_model {
-                        if self
-                            .get_cli_agent_available()
-                            .info_for_id(preferred_llm_id)
-                            .is_none()
-                        {
-                            profiles.set_cli_agent_model(profile_id, None, ctx);
-                        }
-                    }
-                    if let Some(preferred_llm_id) = &profile.data().computer_use_model {
-                        if self
-                            .get_computer_use_available()
-                            .info_for_id(preferred_llm_id)
-                            .is_none()
-                        {
-                            profiles.set_computer_use_model(profile_id, None, ctx);
-                        }
-                    }
-                }
-            }
-        });
+        self.reconcile_disabled_model_preferences(ctx);
 
         let new_choices =
             get_new_agent_mode_choices(&old.agent_mode, &self.models_by_feature.agent_mode);
@@ -1154,6 +1235,108 @@ impl LLMPreferences {
         }
 
         ctx.emit(LLMPreferencesEvent::UpdatedAvailableLLMs);
+    }
+
+    /// Clear any model selections where the model is no longer supported
+    /// or effectively disabled, and clear orphaned context window limits
+    /// for non-configurable or unusable models.
+    ///
+    /// Called both when the model list is refreshed from the server and when
+    /// BYOK API keys change (since `RequiresUpgrade` usability is BYOK-aware).
+    ///
+    /// Note: model selections are only cleared when the model ID is *recognized*
+    /// on this device (present in the locally built model list). An unrecognized ID
+    /// is silently preserved so that cross-device profiles — where a custom
+    /// endpoint was configured on device A but not yet on device B — are not
+    /// erroneously reset and synced back to cloud, which would destroy the user's
+    /// settings on their primary device.
+    fn reconcile_disabled_model_preferences(&self, ctx: &mut ModelContext<Self>) {
+        let profiles_model = AIExecutionProfilesModel::handle(ctx);
+        profiles_model.update(ctx, |profiles, ctx| {
+            for profile_id in profiles.get_all_profile_ids() {
+                if let Some(profile) = profiles.get_profile_by_id(&profile_id, ctx) {
+                    let profile_data = profile.data();
+                    let preferred_base_model = profile_data.base_model.clone();
+                    let effective_base_model_id = preferred_base_model
+                        .as_ref()
+                        .unwrap_or(&self.models_by_feature.agent_mode.default_id);
+
+                    // Only reconcile a preferred model when this device recognizes its ID.
+                    // If the locally built model list does not know it, the ID likely belongs
+                    // to a custom endpoint configured on another device. Clearing it here
+                    // would sync the removal back to cloud and erase the user's setting on
+                    // every other device.
+                    let preferred_base_model_is_recognized = preferred_base_model.is_none()
+                        || self
+                            .models_by_feature
+                            .agent_mode
+                            .info_for_id(effective_base_model_id)
+                            .is_some();
+
+                    let effective_base_model_usable = self
+                        .models_by_feature
+                        .agent_mode
+                        .usable_info_for_id(effective_base_model_id, ctx);
+                    let effective_base_model_unusable = effective_base_model_usable.is_none();
+                    let effective_base_model_is_configurable = effective_base_model_usable
+                        .is_some_and(|info| info.context_window.is_configurable);
+                    let has_context_window_limit = profile_data.context_window_limit.is_some();
+
+                    if preferred_base_model.is_some()
+                        && preferred_base_model_is_recognized
+                        && effective_base_model_unusable
+                    {
+                        profiles.set_base_model(&profile_id, None, ctx);
+                    }
+                    if has_context_window_limit
+                        && preferred_base_model_is_recognized
+                        && (effective_base_model_unusable || !effective_base_model_is_configurable)
+                    {
+                        profiles.set_context_window_limit(&profile_id, None, ctx);
+                    }
+                    if let Some(preferred_llm_id) = &profile.data().coding_model {
+                        // Same guard: only clear recognized IDs.
+                        let is_recognized = self
+                            .models_by_feature
+                            .coding
+                            .info_for_id(preferred_llm_id)
+                            .is_some();
+                        if is_recognized
+                            && self
+                                .models_by_feature
+                                .coding
+                                .usable_info_for_id(preferred_llm_id, ctx)
+                                .is_none()
+                        {
+                            profiles.set_coding_model(&profile_id, None, ctx);
+                        }
+                    }
+                    if let Some(preferred_llm_id) = &profile.data().cli_agent_model {
+                        // Same guard: only clear recognized IDs.
+                        let is_recognized = self
+                            .get_cli_agent_available()
+                            .info_for_id(preferred_llm_id)
+                            .is_some();
+                        if is_recognized
+                            && self
+                                .get_cli_agent_available()
+                                .usable_info_for_id(preferred_llm_id, ctx)
+                                .is_none()
+                        {
+                            profiles.set_cli_agent_model(&profile_id, None, ctx);
+                        }
+                    }
+                    if let Some(preferred_llm_id) = &profile.data().computer_use_model
+                        && self
+                            .get_computer_use_available()
+                            .usable_info_for_id(preferred_llm_id, ctx)
+                            .is_none()
+                    {
+                        profiles.set_computer_use_model(&profile_id, None, ctx);
+                    }
+                }
+            }
+        });
     }
 
     pub fn vision_supported(&self, app: &AppContext, terminal_view_id: Option<EntityId>) -> bool {
@@ -1196,10 +1379,10 @@ impl LLMPreferences {
         api_type: crate::settings::AgentProviderApiType,
         model_id: &str,
     ) -> crate::settings::ReasoningEffortSetting {
-        if let Some(tv) = terminal_view_id {
-            if let Some(eff) = self.reasoning_effort_per_terminal.get(&tv) {
-                return *eff;
-            }
+        if let Some(tv) = terminal_view_id
+            && let Some(eff) = self.reasoning_effort_per_terminal.get(&tv)
+        {
+            return *eff;
         }
         if let Some(eff) = self
             .last_used_reasoning
@@ -1228,14 +1411,16 @@ impl LLMPreferences {
             .insert((api_type, model_id.to_owned()), effort);
 
         // 同步写 AISettings.byop_last_used_reasoning(per-(api_type, model))。
-        use warp_core::errors::report_if_error;
+        use warp_errors::report_if_error;
         let key = crate::settings::BYOPLastUsedReasoningMap::make_key(api_type, model_id);
         crate::settings::AISettings::handle(ctx).update(ctx, |settings, ctx| {
             let mut map = settings.byop_last_used_reasoning.value().0.clone();
             map.insert(key, effort);
-            report_if_error!(settings
-                .byop_last_used_reasoning
-                .set_value(crate::settings::BYOPLastUsedReasoningMap::new(map), ctx));
+            report_if_error!(
+                settings
+                    .byop_last_used_reasoning
+                    .set_value(crate::settings::BYOPLastUsedReasoningMap::new(map), ctx)
+            );
         });
 
         ctx.emit(LLMPreferencesEvent::UpdatedReasoningEffort);

@@ -1,16 +1,18 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use itertools::Itertools;
 use string_offset::ByteOffset;
-use warpui::platform::OperatingSystem;
+use warpui_core::platform::OperatingSystem;
 
-use crate::{
-    completer::suggest::MatchRequirement,
-    meta::{HasSpan, Span, Spanned},
-};
-use crate::{meta::SpannedItem, parsers::simple::command_at_cursor_position};
-
-use super::suggest::{suggestions, CompleterOptions, CompletionsFallbackStrategy, SuggestionType};
-use super::{context::CompletionContext, get_path_separators};
-use super::{Match, MatchStrategy};
+use super::context::CompletionContext;
+use super::suggest::{CompleterOptions, CompletionsFallbackStrategy, SuggestionType, suggestions};
+use super::{Match, MatchStrategy, get_path_separators};
+use crate::completer::suggest::MatchRequirement;
+use crate::meta::{HasSpan, Span, Spanned, SpannedItem};
+use crate::parsers::simple::command_at_cursor_position;
 
 #[derive(Debug, Eq, PartialEq, Clone)]
 pub struct Description {
@@ -257,6 +259,6 @@ fn floor_char_boundary(original_string: &str, idx: usize) -> usize {
     }
 }
 
-#[cfg(all(test, not(feature = "v2")))]
-#[path = "describe_test.rs"]
+#[cfg(test)]
+#[path = "describe_tests.rs"]
 mod tests;

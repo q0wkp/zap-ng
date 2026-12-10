@@ -1,20 +1,21 @@
-use warpui::{
-    elements::{
-        Align, Border, ConstrainedBox, Container, CornerRadius, Flex, Highlight, ParentElement,
-        Radius, Shrinkable, Text,
-    },
-    fonts::{Properties, Weight},
-    ui_components::{
-        components::{Coords, UiComponent, UiComponentStyles},
-        text::Span,
-    },
-    Element,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::appearance::Appearance;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::Fill;
+use warp_search_core::result_renderer::ItemHighlightState;
+use warpui::Element;
+use warpui::elements::{
+    Align, Border, ConstrainedBox, Container, CornerRadius, Flex, Highlight, ParentElement, Radius,
+    Shrinkable, Text,
+};
+use warpui::fonts::{Properties, Weight};
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::ui_components::text::Span;
+
 use crate::launch_configs::launch_config::LaunchConfig;
-use crate::search::result_renderer::ItemHighlightState;
-use crate::themes::theme::Fill;
 
 impl LaunchConfig {
     /// Renders a [`LaunchConfig`] using a [`StylesProvider`]. Any character indices of the launch
@@ -117,16 +118,8 @@ impl LaunchConfig {
     fn render_config_description(&self, appearance: &Appearance) -> Box<dyn Element> {
         let num_windows = self.windows.len();
         let num_tabs: usize = self.windows.iter().map(|window| window.tabs.len()).sum();
-        let mut windows_str = num_windows.to_string();
-        match num_windows {
-            1 => windows_str.push_str(" window "),
-            _ => windows_str.push_str(" windows"),
-        }
-        let mut tabs_str = num_tabs.to_string();
-        match num_tabs {
-            1 => tabs_str.push_str(" tab "),
-            _ => tabs_str.push_str(" tabs"),
-        }
+        let windows_str = crate::t!("search-launch-config-window-count", count = num_windows);
+        let tabs_str = crate::t!("search-launch-config-tab-count", count = num_tabs);
         Flex::row()
             .with_children(vec![
                 Self::render_string_with_pill_styling(windows_str, appearance),

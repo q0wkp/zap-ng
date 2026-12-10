@@ -1,30 +1,40 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 pub(crate) mod agent_input_footer;
 mod agent_message_bar;
 mod agent_view_block;
 pub mod child_agent_status_card;
 mod controller;
 pub(crate) mod conversation_navigation_links;
+mod conversation_selection;
 mod ephemeral_message_model;
+mod gui_input_mode_policy;
+mod harness_prompt_view;
 mod inline_agent_view_header;
 pub mod shortcuts;
 mod zero_state_block;
+
+use std::sync::LazyLock;
 
 pub use agent_input_footer::*;
 pub use agent_message_bar::*;
 pub use agent_view_block::*;
 pub use controller::*;
+pub(crate) use conversation_selection::AgentViewConversationSelection;
 pub use ephemeral_message_model::*;
+pub(crate) use gui_input_mode_policy::GuiInputModePolicy;
+pub use harness_prompt_view::*;
 pub use inline_agent_view_header::*;
-use warpui::fonts::Properties;
-pub use zero_state_block::*;
-
-use std::sync::LazyLock;
-
 use pathfinder_color::ColorU;
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::Fill;
-use warp_core::ui::{appearance::Appearance, color::blend::Blend};
+use warpui::fonts::Properties;
 use warpui::keymap::Keystroke;
-use warpui::{AppContext, SingletonEntity};
+pub use zero_state_block::*;
 
 use crate::view_components::action_button::ActionButtonTheme;
 
@@ -46,17 +56,6 @@ pub static ENTER_AGENT_VIEW_NEW_CONVERSATION_KEYSTROKE: LazyLock<Keystroke> = La
         }
     }
 });
-
-pub fn agent_view_bg_fill(app: &AppContext) -> Fill {
-    let appearance = Appearance::as_ref(app);
-    appearance.theme().surface_overlay_1()
-}
-
-pub fn agent_view_bg_color(app: &AppContext) -> ColorU {
-    agent_view_bg_fill(app)
-        .blend(&Appearance::as_ref(app).theme().background())
-        .into_solid()
-}
 
 pub struct AgentViewHeaderTheme;
 

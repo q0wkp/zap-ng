@@ -1,25 +1,29 @@
-use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::mpsc};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only background blur method; renamed the Warp and Zap names to ZapNG.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 
 use anyhow::Result;
 
-use crate::{
-    geometry::rect::RectF,
-    geometry::vector::{vec2f, Vector2F},
-    platform::{self, WindowOptions},
-    windowing::WindowCallbacks,
-    WindowId,
-};
-
-use super::event_loop::AppEvent;
+use super::event_loop::{AppEvent, EventSender};
+use crate::WindowId;
+use crate::geometry::rect::RectF;
+use crate::geometry::vector::{Vector2F, vec2f};
+use crate::platform::{self, WindowOptions};
+use crate::windowing::WindowCallbacks;
 
 pub struct WindowManager {
     windows: HashMap<WindowId, Rc<Window>>,
     active_window: RefCell<Option<WindowId>>,
-    event_sender: mpsc::Sender<AppEvent>,
+    event_sender: EventSender,
 }
 
 impl WindowManager {
-    pub(super) fn new(event_sender: mpsc::Sender<AppEvent>) -> Self {
+    pub(super) fn new(event_sender: EventSender) -> Self {
         Self {
             windows: HashMap::new(),
             active_window: RefCell::new(None),

@@ -1,22 +1,23 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! The "legacy" implementation of internal command parsing logic that depends on the legacy:
 //! command signature struct (`warp_command_signatures::Signature`).
 use itertools::Itertools;
 use warp_command_signatures::{DynamicCompletionData, IsArgumentOptional, Opt, Signature};
 
-use crate::{
-    completer::TopLevelCommandCaseSensitivity,
-    meta::{HasSpan, Span, Spanned, SpannedItem},
-    parsers::{
-        hir::Flags, parse_arg, parse_dollar_expr, ArgumentError, FlagArgumentsCardinality,
-        FlagSignature, ParsedExpression, ParsedToken,
-    },
-    signatures::CommandRegistry,
+use super::hir::{Command, Expression, ShellCommand};
+use super::{LiteCommand, ParseError, parse_unclassified_command};
+use crate::completer::TopLevelCommandCaseSensitivity;
+use crate::meta::{HasSpan, Span, Spanned, SpannedItem};
+use crate::parsers::hir::Flags;
+use crate::parsers::{
+    ArgumentError, FlagArgumentsCardinality, FlagSignature, ParsedExpression, ParsedToken,
+    parse_arg, parse_dollar_expr,
 };
-
-use super::{
-    hir::{Command, Expression, ShellCommand},
-    parse_unclassified_command, LiteCommand, ParseError,
-};
+use crate::signatures::CommandRegistry;
 
 #[derive(Clone, Copy)]
 /// A `Signature` (and its corresponding generator) contained at a given index.

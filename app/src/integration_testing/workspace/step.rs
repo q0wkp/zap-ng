@@ -1,11 +1,17 @@
-use warpui::{async_assert, integration::TestStep, SingletonEntity};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::{
-    integration_testing::view_getters::workspace_view, undo_close::UndoCloseStack,
-    workspace::Workspace,
-};
+use warpui::integration::TestStep;
+use warpui::{SingletonEntity, async_assert};
 
-/// Mock pressing a button on the Zap-native quit modal. Note that this modal is currently only
+use crate::integration_testing::view_getters::workspace_view;
+use crate::undo_close::UndoCloseStack;
+use crate::workspace::Workspace;
+
+/// Mock pressing a button on the Warp-native quit modal. Note that this modal is currently only
 /// used on Linux, not macOS.
 pub fn press_native_modal_button(button_index: usize) -> TestStep {
     TestStep::new("Press a native modal button")

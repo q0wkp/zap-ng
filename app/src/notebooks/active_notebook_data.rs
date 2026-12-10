@@ -1,32 +1,33 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use ai::document::AIDocumentId;
+use cloud_object_models::CloudNotebook;
+use cloud_objects::cloud_object::Owner;
+use cloud_objects::drive::sharing::SharingAccessLevel;
+use cloud_objects::ids::{ClientId, SyncId};
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 
-use crate::{
-    ai::document::ai_document_model::AIDocumentId,
-    cloud_object::{
-        breadcrumbs::ContainingObject,
-        model::{
-            persistence::{ObjectStoreEvent, ObjectStoreModel},
-            view::{Editor, EditorState, ObjectStoreViewModel},
-        },
-        Owner, Space, StoredObject,
-    },
-    drive::sharing::{ContentEditability, SharingAccessLevel},
-    notebooks::NotebookObject,
-    server::ids::{ClientId, SyncId},
-};
-
-use super::NotebookObjectModel;
+use super::CloudNotebookModel;
+use crate::cloud_object::breadcrumbs::ContainingObject;
+use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
+use crate::cloud_object::model::view::{CloudViewModel, Editor, EditorState};
+use crate::cloud_object::{CloudObject, Space};
+use crate::drive::sharing::ContentEditability;
 
 #[derive(Default, Clone)]
 pub enum ActiveNotebook {
     #[default]
     None,
-    // A notebook already stored in ObjectStoreModel, all relevant data should be queried
-    // from ObjectStoreModel directly
+    // A notebook already stored in CloudModel, all relevant data should be queried
+    // from CloudModel directly
     CommittedNotebook(SyncId),
     // A notebook that has been created and displayed in the view, but is not yet
-    // committed to ObjectStoreModel
-    NewNotebook(Box<NotebookObject>),
+    // committed to CloudModel
+    NewNotebook(Box<CloudNotebook>),
 }
 
 #[derive(PartialEq, Eq, Default, Clone, Copy, Debug)]
@@ -61,9 +62,9 @@ pub struct ActiveNotebookData {
 
 impl ActiveNotebookData {
     pub fn new(ctx: &mut ModelContext<Self>) -> Self {
-        let object_store_model = ObjectStoreModel::handle(ctx);
-        ctx.subscribe_to_model(&object_store_model, |me, event, ctx| {
-            me.handle_object_store_event(event, ctx);
+        let cloud_model = CloudModel::handle(ctx);
+        ctx.subscribe_to_model(&cloud_model, |me, _, event, ctx| {
+            me.handle_cloud_model_event(event, ctx);
         });
 
         Self {
@@ -71,28 +72,22 @@ impl ActiveNotebookData {
         }
     }
 
-    fn handle_object_store_event(
-        &mut self,
-        event: &ObjectStoreEvent,
-        ctx: &mut ModelContext<Self>,
-    ) {
+    fn handle_cloud_model_event(&mut self, event: &CloudModelEvent, ctx: &mut ModelContext<Self>) {
         match event {
-            ObjectStoreEvent::NotebookEditorChangedExternally { notebook_id } => {
+            CloudModelEvent::NotebookEditorChangedFromServer { notebook_id } => {
                 if self.is_active_notebook(*notebook_id) {
-                    if let Some(new_editor) = ObjectStoreViewModel::as_ref(ctx)
-                        .object_current_editor(&notebook_id.uid(), ctx)
+                    if let Some(new_editor) =
+                        CloudViewModel::as_ref(ctx).object_current_editor(&notebook_id.uid(), ctx)
+                        && self.mode == Mode::Editing
+                        && matches!(new_editor.state, EditorState::OtherUserActive)
                     {
-                        if self.mode == Mode::Editing
-                            && matches!(new_editor.state, EditorState::OtherUserActive)
-                        {
-                            self.mode = Mode::View;
-                            ctx.emit(ActiveNotebookDataEvent::ModeChangedFromServer);
-                        }
+                        self.mode = Mode::View;
+                        ctx.emit(ActiveNotebookDataEvent::ModeChangedFromServer);
                     }
                     ctx.notify();
                 }
             }
-            ObjectStoreEvent::ObjectMoved { type_and_id, .. } => {
+            CloudModelEvent::ObjectMoved { type_and_id, .. } => {
                 if let Some(notebook_id) = type_and_id.as_notebook_id() {
                     // Update breadcrumb when a notebook is moved, whether by the user or a
                     // teammate.
@@ -125,8 +120,8 @@ impl ActiveNotebookData {
         let new_id = ClientId::default();
 
         // Set the active notebook to be an uncommitted notebook
-        self.active_notebook = ActiveNotebook::NewNotebook(Box::new(NotebookObject::new_local(
-            NotebookObjectModel::default(),
+        self.active_notebook = ActiveNotebook::NewNotebook(Box::new(CloudNotebook::new_local(
+            CloudNotebookModel::default(),
             owner,
             initial_folder_id,
             new_id,
@@ -151,7 +146,7 @@ impl ActiveNotebookData {
     pub fn ai_document_id(&self, ctx: &AppContext) -> Option<AIDocumentId> {
         match &self.active_notebook {
             ActiveNotebook::None => None,
-            ActiveNotebook::CommittedNotebook(id) => ObjectStoreModel::as_ref(ctx)
+            ActiveNotebook::CommittedNotebook(id) => CloudModel::as_ref(ctx)
                 .get_notebook(id)
                 .and_then(|n| n.model().ai_document_id),
             ActiveNotebook::NewNotebook(notebook) => notebook.model().ai_document_id,
@@ -174,7 +169,7 @@ impl ActiveNotebookData {
     pub fn breadcrumbs(&self, ctx: &AppContext) -> Option<Vec<ContainingObject>> {
         let cloud_notebook = match &self.active_notebook {
             ActiveNotebook::None => None,
-            ActiveNotebook::CommittedNotebook(id) => ObjectStoreModel::as_ref(ctx).get_notebook(id),
+            ActiveNotebook::CommittedNotebook(id) => CloudModel::as_ref(ctx).get_notebook(id),
             ActiveNotebook::NewNotebook(notebook) => Some(notebook.as_ref()),
         };
 
@@ -185,7 +180,7 @@ impl ActiveNotebookData {
     pub fn space(&self, app: &AppContext) -> Option<Space> {
         match &self.active_notebook {
             ActiveNotebook::None => None,
-            ActiveNotebook::CommittedNotebook(id) => ObjectStoreModel::as_ref(app)
+            ActiveNotebook::CommittedNotebook(id) => CloudModel::as_ref(app)
                 .get_notebook(id)
                 .map(|notebook| notebook.space(app)),
             ActiveNotebook::NewNotebook(notebook) => Some(notebook.space(app)),
@@ -196,7 +191,7 @@ impl ActiveNotebookData {
     pub fn owner(&self, app: &AppContext) -> Option<Owner> {
         match &self.active_notebook {
             ActiveNotebook::None => None,
-            ActiveNotebook::CommittedNotebook(id) => ObjectStoreModel::as_ref(app)
+            ActiveNotebook::CommittedNotebook(id) => CloudModel::as_ref(app)
                 .get_notebook(id)
                 .map(|notebook| notebook.permissions.owner),
             ActiveNotebook::NewNotebook(notebook) => Some(notebook.permissions.owner),
@@ -218,7 +213,7 @@ impl ActiveNotebookData {
     /// all pending requests have returned.
     pub fn has_conflicts(&self, ctx: &AppContext) -> bool {
         self.id()
-            .and_then(|id| ObjectStoreModel::as_ref(ctx).get_by_uid(&id.uid()))
+            .and_then(|id| CloudModel::as_ref(ctx).get_by_uid(&id.uid()))
             .is_some_and(|object| {
                 object.has_conflicting_changes() && !object.metadata().has_pending_content_changes()
             })
@@ -232,7 +227,7 @@ impl ActiveNotebookData {
     /// if there is not currently an active notebook
     pub fn current_editor(&self, ctx: &AppContext) -> Option<Editor> {
         let id = self.id()?;
-        ObjectStoreViewModel::as_ref(ctx).object_current_editor(&id.uid(), ctx)
+        CloudViewModel::as_ref(ctx).object_current_editor(&id.uid(), ctx)
     }
 
     /// Checks if this notebook is trashed or deleted.
@@ -240,10 +235,10 @@ impl ActiveNotebookData {
         match &self.active_notebook {
             ActiveNotebook::None | ActiveNotebook::NewNotebook(_) => TrashStatus::Active,
             ActiveNotebook::CommittedNotebook(id) => {
-                let object_store_model = ObjectStoreModel::as_ref(ctx);
-                match object_store_model.get_notebook(id) {
+                let cloud_model = CloudModel::as_ref(ctx);
+                match cloud_model.get_notebook(id) {
                     Some(notebook) => {
-                        if notebook.is_trashed(object_store_model) {
+                        if notebook.is_trashed(cloud_model) {
                             TrashStatus::Trashed
                         } else {
                             TrashStatus::Active
@@ -259,7 +254,7 @@ impl ActiveNotebookData {
     pub fn access_level(&self, app: &AppContext) -> SharingAccessLevel {
         match &self.active_notebook {
             ActiveNotebook::CommittedNotebook(object_id) => {
-                ObjectStoreViewModel::as_ref(app).access_level(&object_id.uid(), app)
+                CloudViewModel::as_ref(app).access_level(&object_id.uid(), app)
             }
             ActiveNotebook::None | ActiveNotebook::NewNotebook(_) => SharingAccessLevel::Full,
         }
@@ -269,7 +264,7 @@ impl ActiveNotebookData {
     pub fn editability(&self, app: &AppContext) -> ContentEditability {
         match &self.active_notebook {
             ActiveNotebook::CommittedNotebook(object_id) => {
-                ObjectStoreViewModel::as_ref(app).object_editability(&object_id.uid(), app)
+                CloudViewModel::as_ref(app).object_editability(&object_id.uid(), app)
             }
             ActiveNotebook::None | ActiveNotebook::NewNotebook(_) => ContentEditability::Editable,
         }

@@ -1,22 +1,23 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::{HashMap, HashSet};
 
+use ::settings::macros::define_settings_group;
+use ::settings::{RespectUserSyncSetting, Setting, SupportedPlatforms, SyncToCloud};
 use anyhow::Error;
+use cloud_objects::drive::CloudObjectTypeAndId;
+use cloud_objects::ids::SyncId;
 use serde::{Deserialize, Serialize};
 use settings_value::SettingsValue;
-use warp_core::{
-    define_settings_group,
-    settings::{RespectUserSyncSetting, Setting, SupportedPlatforms, SyncToCloud},
-};
 use warpui::{AppContext, ModelContext, SingletonEntity};
 
-use crate::{
-    cloud_object::{
-        model::persistence::{ObjectStoreEvent, ObjectStoreModel},
-        StoredObject as _,
-    },
-    drive::ObjectTypeAndId,
-    server::ids::SyncId,
-};
+use crate::cloud_object::CloudObject as _;
+use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
+use crate::report_error;
 
 define_settings_group!(WorkflowAliases, settings: [
     aliases: Aliases {
@@ -24,13 +25,14 @@ define_settings_group!(WorkflowAliases, settings: [
         default: vec![],
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
         private: true,
         storage_key: "WorkflowAliases",
     }
 ]);
 
 #[derive(Debug, PartialEq, Serialize, Deserialize, Clone, schemars::JsonSchema, SettingsValue)]
-#[schemars(description = "A shortcut alias for a Zap Drive workflow.")]
+#[schemars(description = "A shortcut alias for a ZapNG Drive workflow.")]
 pub struct WorkflowAlias {
     #[schemars(description = "The alias text that triggers this workflow.")]
     pub alias: String,
@@ -45,17 +47,17 @@ pub struct WorkflowAlias {
 impl WorkflowAliases {
     /// Call once to subscribe to UpdateManager notifications that a workflow has been deleted.
     pub fn connect(&self, ctx: &mut ModelContext<Self>) {
-        ctx.subscribe_to_model(&ObjectStoreModel::handle(ctx), |me, event, ctx| {
+        ctx.subscribe_to_model(&CloudModel::handle(ctx), |me, _, event, ctx| {
             let result = match event {
-                ObjectStoreEvent::ObjectTrashed {
-                    type_and_id: ObjectTypeAndId::Workflow(server_id),
+                CloudModelEvent::ObjectTrashed {
+                    type_and_id: CloudObjectTypeAndId::Workflow(server_id),
                     ..
                 } => me.remove_aliases_for_workflow(*server_id, ctx),
                 _ => Result::Ok(()),
             };
 
             if let Err(e) = result {
-                log::error!("Error removing aliases for workflow: {e:?}");
+                report_error!(e.context("Error removing aliases for workflow"));
             }
         });
     }
@@ -66,10 +68,10 @@ impl WorkflowAliases {
 
     /// A mapping of all aliases, for autocomplete.
     pub fn autocomplete_data(&self, ctx: &AppContext) -> HashMap<String, String> {
-        let object_store_model = ObjectStoreModel::as_ref(ctx);
+        let cloud_model = CloudModel::as_ref(ctx);
         let mut alias_data = HashMap::with_capacity(self.aliases.len());
         for alias in self.aliases.iter() {
-            if let Some(backing_workflow) = object_store_model.get_workflow(&alias.workflow_id) {
+            if let Some(backing_workflow) = cloud_model.get_workflow(&alias.workflow_id) {
                 alias_data.insert(alias.alias.clone(), backing_workflow.display_name());
             }
         }
@@ -151,5 +153,5 @@ impl WorkflowAliases {
 }
 
 #[cfg(test)]
-#[path = "aliases_test.rs"]
+#[path = "aliases_tests.rs"]
 mod tests;

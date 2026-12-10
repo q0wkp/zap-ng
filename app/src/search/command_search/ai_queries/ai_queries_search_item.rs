@@ -1,31 +1,30 @@
-use crate::{
-    ai::blocklist::AIQueryHistoryOutputStatus,
-    terminal::rich_history::{render_row_with_icon_and_paragraph, DETAILS_PARAGRAPH_SPACING},
-    util::time_format::format_approx_duration_from_now,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use chrono::{DateTime, Local};
 use ordered_float::OrderedFloat;
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::builder::MIN_FONT_SIZE;
-use warpui::{
-    elements::{
-        Align, ConstrainedBox, Container, CrossAxisAlignment, Flex, Highlight, Icon,
-        MainAxisAlignment, MainAxisSize, ParentElement, Shrinkable, Text,
-    },
-    fonts::{Properties, Weight},
-    ui_components::components::{Coords, UiComponent, UiComponentStyles},
-    AppContext, Element, SingletonEntity,
+use warp_core::ui::icons::Icon as UiIcon;
+use warp_search_core::item::SearchItem;
+use warp_search_core::result_renderer::ItemHighlightState;
+use warpui::elements::{
+    Align, ConstrainedBox, Container, CrossAxisAlignment, Flex, Highlight, Icon, MainAxisAlignment,
+    MainAxisSize, ParentElement, Shrinkable, Text,
 };
+use warpui::fonts::{Properties, Weight};
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element, SingletonEntity};
 
-use crate::ui_components::icons::Icon as UiIcon;
-
-use crate::{
-    appearance::Appearance,
-    search::{
-        ai_queries::fuzzy_match::FuzzyMatchAIQueryResults,
-        command_search::searcher::CommandSearchItemAction, item::SearchItem,
-        result_renderer::ItemHighlightState,
-    },
+use crate::ai::blocklist::AIQueryHistoryOutputStatus;
+use crate::search::ai_queries::fuzzy_match::FuzzyMatchAIQueryResults;
+use crate::search::command_search::searcher::CommandSearchItemAction;
+use crate::terminal::rich_history::{
+    DETAILS_PARAGRAPH_SPACING, render_row_with_icon_and_paragraph,
 };
+use crate::util::time_format::format_approx_duration_from_now;
 
 /// Stores data needed to display an AI query search result item in Command Search.
 #[derive(Clone, Debug)]
@@ -157,9 +156,9 @@ impl SearchItem for AIQuerySearchResultItem {
         details_column.add_child(
             Container::new(
                 ui_builder
-                    .paragraph(format!(
-                        "Ran {}",
-                        format_approx_duration_from_now(self.start_time)
+                    .paragraph(crate::t!(
+                        "search-ai-query-ran-ago",
+                        time = format_approx_duration_from_now(self.start_time)
                     ))
                     .build()
                     .finish(),
@@ -184,6 +183,6 @@ impl SearchItem for AIQuerySearchResultItem {
     }
 
     fn accessibility_label(&self) -> String {
-        format!("AI query: {}", self.query_text)
+        crate::t!("search-a11y-ai-query", name = self.query_text.to_string())
     }
 }

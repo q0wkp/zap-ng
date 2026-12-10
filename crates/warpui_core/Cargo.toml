@@ -1,15 +1,29 @@
+# SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+# SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+# SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+# SPDX-License-Identifier: MIT AND AGPL-3.0-only
+# Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only dependencies; renamed the Warp and Zap names to ZapNG.
+
 [package]
-name = "warpui_core"
+name = "zap_ng_ui_core"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 authors.workspace = true
 publish.workspace = true
-license = "MIT"
+license = "MIT AND AGPL-3.0-only"
+
+[lib]
+# The code names this crate as Warp does; the package keeps the project's name.
+name = "warpui_core"
 
 [features]
 traces = []
+tui = ["dep:crossterm", "dep:unicode-segmentation", "dep:unicode-width"]
 # Feature enabled only when app is compiled for integration tests.
 integration_tests = ["dep:minimp4", "dep:openh264"]
+# When enabled, skip eager scene building from the window-invalidation callback
+# and rely on the normal platform redraw path instead; see core/app.rs.
+defer_scene_build = []
 # If enabled, writes named telemetry events to the info log.  Should never be
 # enabled in release builds without a PII audit of telemetry data.
 log_named_telemetry_events = []
@@ -19,6 +33,7 @@ settings_value = ["dep:settings_value"]
 test-util = []
 
 [dependencies]
+zap_ng_errors.workspace = true
 anyhow = "1.0"
 async-broadcast.workspace = true
 async-channel.workspace = true
@@ -29,6 +44,7 @@ bounded-vec-deque = "0.1"
 bytes.workspace = true
 cfg-if.workspace = true
 chrono = "0.4"
+crossterm = { version = "0.29.0", optional = true }
 dashmap.workspace = true
 derivative.workspace = true
 derive_more.workspace = true
@@ -75,8 +91,10 @@ thiserror.workspace = true
 titlecase = "1.0"
 tokio.workspace = true
 trait-set = "0.3.0"
+unicode-segmentation = { version = "1.11.0", optional = true }
+unicode-width = { workspace = true, optional = true }
 vec1.workspace = true
-warp_util.workspace = true
+zap_ng_util.workspace = true
 
 [dev-dependencies]
 command = { workspace = true, features = ["test-util"] }
@@ -86,7 +104,7 @@ ctor = "0.1.19"
 rust-embed.workspace = true
 simplelog.workspace = true
 # Enable the `test-util` feature for our own package when running tests.
-warpui_core = { path = ".", features = ["test-util"] }
+zap_ng_ui_core = { path = ".", features = ["test-util"] }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 async-io.workspace = true

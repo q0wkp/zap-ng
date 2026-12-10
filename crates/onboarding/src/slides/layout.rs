@@ -1,12 +1,17 @@
-use pathfinder_geometry::vector::{vec2f, Vector2F};
-use warpui::{
-    assets::asset_cache::AssetSource,
-    elements::{
-        Align, CacheOption, Clipped, ConstrainedBox, Container, CrossAxisAlignment, Empty,
-        Expanded, Flex, Image, MainAxisSize, ParentElement, Point, Shrinkable,
-        SizeConstraintCondition, SizeConstraintSwitch, Stack,
-    },
-    event::DispatchedEvent,
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use pathfinder_geometry::vector::{Vector2F, vec2f};
+use warpui_core::assets::asset_cache::AssetSource;
+use warpui_core::elements::{
+    Align, CacheOption, Clipped, ConstrainedBox, Container, CrossAxisAlignment, Empty, Expanded,
+    Flex, Image, MainAxisSize, ParentElement, Point, Shrinkable, SizeConstraintCondition,
+    SizeConstraintSwitch, Stack,
+};
+use warpui_core::event::DispatchedEvent;
+use warpui_core::{
     AfterLayoutContext, AppContext, Element, EventContext, LayoutContext, PaintContext,
     SizeConstraint,
 };

@@ -1,9 +1,16 @@
-use super::{Space, StoredObject};
-use crate::{
-    drive::{folders::FolderObject, items::WarpDriveItemId, ObjectTypeAndId},
-    ui_components::breadcrumb::Breadcrumb,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use cloud_object_models::CloudFolder;
+use cloud_objects::drive::CloudObjectTypeAndId;
 use warpui::AppContext;
+
+use super::{CloudObject, Space};
+use crate::drive::items::WarpDriveItemId;
+use crate::ui_components::breadcrumb::Breadcrumb;
 
 // Encapsulates an object that can contain other objects, and keeps
 // information necessary to show breadcrumbs.
@@ -23,11 +30,11 @@ impl Breadcrumb for ContainingObject {
     }
 }
 
-impl From<&FolderObject> for ContainingObject {
-    fn from(folder: &FolderObject) -> Self {
+impl From<&CloudFolder> for ContainingObject {
+    fn from(folder: &CloudFolder) -> Self {
         Self {
             name: folder.display_name().clone(),
-            kind: ContainingObjectKind::Object(ObjectTypeAndId::Folder(folder.id)),
+            kind: ContainingObjectKind::Object(CloudObjectTypeAndId::Folder(folder.id)),
         }
     }
 }
@@ -44,7 +51,7 @@ impl Space {
 #[derive(Clone, Copy, Debug)]
 pub enum ContainingObjectKind {
     Space(Space),
-    Object(ObjectTypeAndId),
+    Object(CloudObjectTypeAndId),
 }
 
 impl ContainingObjectKind {

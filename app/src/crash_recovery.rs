@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows crash-recovery paths (OpenGL and Vulkan fallbacks, process handle); renamed the Warp and Zap names to ZapNG.
+
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -6,10 +12,11 @@ use lazy_static::lazy_static;
 use parking_lot::RwLock;
 use warp_cli::RecoveryMechanism;
 use warp_core::channel::{Channel, ChannelState};
+use warp_errors::report_if_error;
 use warpui::{Entity, ModelContext, SingletonEntity, WindowId};
 use warpui_extras::user_preferences::UserPreferences;
 
-use crate::{report_if_error, settings};
+use crate::{report_error, settings};
 
 /// Keep in sync with [`warp_cli::AppArgs`].
 pub const RECOVERY_MECHANISM_ARG: &str = "crash-recovery-mechanism";
@@ -102,9 +109,9 @@ impl CrashRecoveryProcess {
                     .get(&window_id)
                     .expect("sequence of renders map cannot be empty")
             );
-            log::error!(
-                    "Failed to render a frame {NUM_DRAW_ERRORS_BEFORE_EXITING} times in a row; exiting..."
-                );
+            report_error!(
+                "Failed to render a frame {NUM_DRAW_ERRORS_BEFORE_EXITING} times in a row; exiting..."
+            );
 
             // 退出前停止本地崩溃报告进程,避免留下后台子进程。
             #[cfg(feature = "crash_reporting")]
@@ -151,7 +158,9 @@ impl CrashRecoveryProcess {
             // crash recovery child process and collect its exit status.
             self.kill();
 
-            log::info!("Successfully drew {NUM_SUCCESSFUL_DRAW_FRAMES_PER_WINDOW} frames; killing crash recovery child process");
+            log::info!(
+                "Successfully drew {NUM_SUCCESSFUL_DRAW_FRAMES_PER_WINDOW} frames; killing crash recovery child process"
+            );
         }
     }
 }
@@ -185,25 +194,28 @@ impl CrashRecovery {
         // If we want automated recovery from a crash in this process, spawn a
         // a child recovery process that uses the given crash recovery
         // mechanism.
-        if launch_mode.crash_recovery_enabled() {
-            if let Some(recovery_mechanism) = choose_crash_recovery_mechanism(user_preferences) {
-                let child_process = match spawn_recovery_process(recovery_mechanism) {
-                    Ok(child_process) => child_process,
-                    Err(err) => {
-                        log::error!("Failed to spawn crash recovery child process: {err:#}");
-                        return Self {
-                            child_process: Default::default(),
-                            should_notify_user_about_crash,
-                        };
-                    }
-                };
+        if launch_mode.crash_recovery_enabled()
+            && let Some(recovery_mechanism) = choose_crash_recovery_mechanism(user_preferences)
+        {
+            let child_process = match spawn_recovery_process(recovery_mechanism) {
+                Ok(child_process) => child_process,
+                Err(err) => {
+                    report_error!(
+                        anyhow::Error::new(err)
+                            .context("Failed to spawn crash recovery child process")
+                    );
+                    return Self {
+                        child_process: Default::default(),
+                        should_notify_user_about_crash,
+                    };
+                }
+            };
 
-                *IS_CRASH_RECOVERY_PROCESS_RUNNING.write() = true;
-                return Self {
-                    child_process: RefCell::new(Some(CrashRecoveryProcess::new(child_process))),
-                    should_notify_user_about_crash,
-                };
-            }
+            *IS_CRASH_RECOVERY_PROCESS_RUNNING.write() = true;
+            return Self {
+                child_process: RefCell::new(Some(CrashRecoveryProcess::new(child_process))),
+                should_notify_user_about_crash,
+            };
         }
 
         Self {

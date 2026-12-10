@@ -1,45 +1,49 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: added the active profile's prompt overrides to the request params made the secret-redaction flag crate-visible, and carried the compaction settings and model limit a BYOP request is sized against; renamed the Warp and Zap names to ZapNG.
+
 pub(crate) mod convert_conversation;
 mod convert_from;
 mod convert_to;
 
-pub use ai::agent::convert::ConvertToAPITypeError;
-use ai::api_keys::ApiKeyManager;
-pub use convert_from::{
-    user_inputs_from_messages, ConversionParams, ConvertAPIMessageToClientOutputMessage,
-    MaybeAIAgentOutputMessage, MessageToAIAgentOutputMessageError,
-};
-
-use futures_lite::Stream;
-use serde::Serialize;
 use std::path::Path;
 use std::pin::Pin;
 use std::sync::Arc;
+
+use ai::api_keys::ApiKeyManager;
+use ai::llm_id::LLMId;
+use ai_types::{AIConversationId, AmbientAgentTaskId};
+use cloud_object_models::{AIFact, CloudAIFactModel};
+use cloud_objects::ids::GenericStringObjectId;
+pub use convert_from::{
+    ConversionParams, ConvertAPIMessageToClientOutputMessage, MaybeAIAgentOutputMessage,
+    MessageToAIAgentOutputMessageError, user_inputs_from_messages,
+};
+#[cfg_attr(target_family = "wasm", allow(unused_imports))]
+pub(crate) use convert_to::{mcp_server_identity, serde_json_to_prost};
+use futures_lite::Stream;
+use mcp::TemplatableMCPServerInfo;
+use serde::Serialize;
 use warp_core::channel::ChannelState;
 use warp_core::execution_mode::AppExecutionMode;
-use warp_core::features::FeatureFlag;
-
-use crate::ai::agent::conversation::AIConversationId;
-use crate::ai::ambient_agents::AmbientAgentTaskId;
-use crate::{
-    ai::api_error::AIApiError,
-    ai::{blocklist::SessionContext, llms::LLMId},
-};
+use warp_core::user_preferences::GetUserPreferences;
+use warp_features::FeatureFlag;
+use warpui::{AppContext, EntityId, SingletonEntity as _};
 
 use super::{AIAgentInput, MCPContext, MCPServer, RequestMetadata, RunningCommand, Suggestions};
-use crate::ai::blocklist::{BlocklistAIPermissions, RequestInput};
+use crate::ai::api_error::AIApiError;
+use crate::ai::blocklist::{BlocklistAIPermissions, RequestInput, SessionContext};
+use crate::ai::execution_profiles::AIExecutionProfileAppExt;
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::execution_profiles::prompt_overrides::PromptOverrides;
-use crate::ai::facts::{AIFact, AIFactObjectModel};
-use crate::ai::mcp::templatable_manager::TemplatableMCPServerInfo;
 use crate::ai::mcp::TemplatableMCPServerManager;
-use crate::cloud_object::model::generic_string_model::GenericStringObjectId;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::cloud_object::StoredObject;
+use crate::cloud_object::CloudObject;
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::settings::AISettings;
 use crate::terminal::safe_mode_settings::get_secret_obfuscation_mode;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use warp_core::user_preferences::GetUserPreferences;
-use warpui::{AppContext, EntityId, SingletonEntity as _};
 
 /// Unique, server-generated conversation-scoped token to be roundtripped to the API when sending
 /// requests that follow-up within a given conversation.
@@ -56,7 +60,11 @@ impl ServerConversationToken {
     }
 
     pub fn debug_link(&self) -> String {
-        format!("{}://debug/maa/{}", ChannelState::url_scheme(), self.as_str())
+        format!(
+            "{}://debug/maa/{}",
+            ChannelState::url_scheme(),
+            self.as_str()
+        )
     }
 
     pub fn conversation_link(&self) -> String {
@@ -90,14 +98,14 @@ pub struct RequestParams {
     pub cli_agent_model: LLMId,
     pub computer_use_model: LLMId,
     pub is_memory_enabled: bool,
-    /// Zap BYOP 专用:用户在 设置 → Agents → Rules 创建的全局 Rules
-    /// (`AIFact::Memory`)的快照,在 `new()` 中从 `ObjectStoreModel` 一次性拉取
+    /// ZapNG BYOP 专用:用户在 设置 → Agents → Rules 创建的全局 Rules
+    /// (`AIFact::Memory`)的快照,在 `new()` 中从 `CloudModel` 一次性拉取
     /// 后随请求 plumb 到 `chat_stream::build_chat_request` → `prompt_renderer`,
     /// 由 `partials/user_rules.j2` 渲染进 system prompt。
     /// 仅在 `is_memory_enabled` 为 true 且未被 trash 时收集;为了 prompt cache
     /// 稳定性,按 `(name, content)` 字典序排序。
     pub user_rules: Vec<(Option<String>, String)>,
-    /// Zap BYOP: the active profile's prompt choices, read once in `new()` so that the
+    /// ZapNG BYOP: the active profile's prompt choices, read once in `new()` so that the
     /// system prompt and the title prompt of this request follow the same profile.
     pub prompt_overrides: PromptOverrides,
     pub warp_drive_context_enabled: bool,
@@ -116,36 +124,41 @@ pub struct RequestParams {
     pub ask_user_question_enabled: bool,
     pub research_agent_enabled: bool,
     pub supported_tools_override: Option<Vec<warp_multi_agent_api::ToolType>>,
-    /// Zap BYOP 专用:本地会话 id,只用于 request-readiness 诊断日志。
+    /// ZapNG BYOP 专用:本地会话 id,只用于 request-readiness 诊断日志。
     pub byop_conversation_id: Option<AIConversationId>,
-    /// Zap BYOP 专用:单次请求内的非持久诊断关联 id。
+    /// ZapNG BYOP 专用:单次请求内的非持久诊断关联 id。
     pub byop_readiness_attempt_id: Option<String>,
     /// The conversation ID of the parent agent that spawned this child agent, if any.
     pub parent_agent_id: Option<String>,
     /// The display name for this agent (e.g. "Agent 1"), assigned by the orchestrator.
     pub agent_name: Option<String>,
-    /// Zap BYOP 专用:发起本请求时,关联的 LRC(Long Running Command)block id。
+    /// ZapNG BYOP 专用:发起本请求时,关联的 LRC(Long Running Command)block id。
     /// tag-in 首轮和已进入 agent control 的 CLI subagent 后续轮都会填充,用于
     /// 让 BYOP prompt / tools 继续绑定到当前 PTY,避免模型另起 shell 操作同一个 TUI。
     pub lrc_command_id: Option<String>,
-    /// Zap BYOP 专用:LRC 当前快照。`UserQuery.running_command` 只覆盖用户输入轮,
+    /// ZapNG BYOP 专用:LRC 当前快照。`UserQuery.running_command` 只覆盖用户输入轮,
     /// auto-resume / tool result 后续轮需要通过这里继续携带最新 PTY 内容。
     pub lrc_running_command: Option<RunningCommand>,
-    /// Zap BYOP 本地会话压缩 sidecar 快照(controller 把 conversation.compaction_state.clone() 塞进来)。
+    /// ZapNG BYOP 本地会话压缩 sidecar 快照(controller 把 conversation.compaction_state.clone() 塞进来)。
     /// `chat_stream::build_chat_request` 据此:
     ///   1. 过滤 [`crate::ai::byop_compaction::state::CompactionState::hidden_message_ids`] 里的 messages
     ///   2. 在被隐去区间的位置插入"摘要 user/assistant 对"
     ///   3. 把 `tool_output_compacted_at` 不为空的 ToolCallResult 替换为占位符
-    ///   4. 在 `AIAgentInput::SummarizeConversation` 路径切 head + 拼 SUMMARY_TEMPLATE 作 user message
+    ///   4. 在 `AIAgentInput::SummarizeConversation` 路径切 head + 拼 dsh compaction instruction 作 user message
     ///
     /// 默认 `None` = 兼容路径(无压缩)。
     pub compaction_state: Option<crate::ai::byop_compaction::state::CompactionState>,
-    /// Zap BYOP repair sidecar 快照。serializer 只读使用,不在请求构造中反序列化持久化 JSON。
+    /// ZapNG BYOP: the compaction settings and the model's token limit this request is sized
+    /// against, filled in by the controller next to `compaction_state`, so that a summary
+    /// request and the commit of its summary cut the history at the same place.
+    pub compaction_config: Option<crate::ai::byop_compaction::CompactionConfig>,
+    pub compaction_limit: Option<crate::ai::byop_compaction::overflow::ModelLimit>,
+    /// ZapNG BYOP repair sidecar 快照。serializer 只读使用,不在请求构造中反序列化持久化 JSON。
     pub byop_repair_state: crate::ai::byop_readiness::RepairStateStatus,
-    /// Zap BYOP 专用:本轮是否需要模拟上游 CreateTask 流程来升级 optimistic CLI subtask。
+    /// ZapNG BYOP 专用:本轮是否需要模拟上游 CreateTask 流程来升级 optimistic CLI subtask。
     /// 只有用户刚 tag-in 的首轮需要;已存在 CLI subagent 的后续轮只复用 task,不能重复 spawn。
     pub lrc_should_spawn_subagent: bool,
-    /// Zap BYOP 专用:本轮响应应该写入的 task。普通对话是 root task;
+    /// ZapNG BYOP 专用:本轮响应应该写入的 task。普通对话是 root task;
     /// CLI subagent 后续轮则是对应 subtask。
     pub byop_target_task_id: Option<String>,
 }
@@ -159,12 +172,10 @@ pub struct RequestParams {
 ///
 /// 不在内部判断 `is_memory_enabled`,gate 由调用方控制;这样函数可作为纯
 /// 集合逻辑独立测试,不依赖 `AISettings` 等 singleton。
-pub(crate) fn collect_user_rules(
-    object_store_model: &ObjectStoreModel,
-) -> Vec<(Option<String>, String)> {
-    let mut rules: Vec<(Option<String>, String)> = object_store_model
-        .get_all_objects_of_type::<GenericStringObjectId, AIFactObjectModel>()
-        .filter(|ai_fact| !ai_fact.is_trashed(object_store_model))
+pub(crate) fn collect_user_rules(cloud_model: &CloudModel) -> Vec<(Option<String>, String)> {
+    let mut rules: Vec<(Option<String>, String)> = cloud_model
+        .get_all_objects_of_type::<GenericStringObjectId, CloudAIFactModel>()
+        .filter(|ai_fact| !ai_fact.is_trashed(cloud_model))
         .map(|ai_fact| match &ai_fact.model().string_model {
             AIFact::Memory(memory) => (memory.name.clone(), memory.content.clone()),
         })
@@ -238,6 +249,8 @@ impl RequestParams {
             lrc_command_id: None,
             lrc_running_command: None,
             compaction_state: None,
+            compaction_config: None,
+            compaction_limit: None,
             byop_repair_state: Default::default(),
             lrc_should_spawn_subagent: false,
         }
@@ -255,11 +268,11 @@ impl RequestParams {
         let is_memory_enabled = ai_settings.is_memory_enabled(app);
         let warp_drive_context_enabled = ai_settings.is_warp_drive_context_enabled(app);
 
-        // Zap BYOP 修复 Issue #116:gate 在 `is_memory_enabled`,具体收集逻辑
-        // 抽到 `collect_user_rules` 纯函数,只接 `&ObjectStoreModel` 入参以便测试,
+        // ZapNG BYOP 修复 Issue #116:gate 在 `is_memory_enabled`,具体收集逻辑
+        // 抽到 `collect_user_rules` 纯函数,只接 `&CloudModel` 入参以便测试,
         // 不依赖完整 AppContext singleton 集合。
         let user_rules = if is_memory_enabled {
-            collect_user_rules(ObjectStoreModel::as_ref(app))
+            collect_user_rules(CloudModel::as_ref(app))
         } else {
             Vec::new()
         };
@@ -371,14 +384,13 @@ impl RequestParams {
             && (FeatureFlag::LocalComputerUse.is_enabled() || is_ambient_agent);
         let ask_user_question_enabled = BlocklistAIPermissions::as_ref(app)
             .get_ask_user_question_setting(app, terminal_view_id)
-            != crate::ai::execution_profiles::AskUserQuestionPermission::Never;
+            != cloud_object_models::AskUserQuestionPermission::Never;
 
         let byop_target_task_id = if request_input.input_messages.len() == 1 {
             request_input
                 .input_messages
-                .keys()
-                .next()
-                .map(ToString::to_string)
+                .first()
+                .map(|(task_id, _)| task_id.to_string())
         } else {
             None
         };
@@ -387,20 +399,12 @@ impl RequestParams {
         // current `LLMContextWindow` instead of trusting whatever was stored
         // last. If the active model isn't configurable or has been removed
         // server-side, drop the override; otherwise clamp it to the model's
-        // current `[min, max]` range.
-        let context_window_limit = {
-            let profile_data = AIExecutionProfilesModel::as_ref(app)
-                .active_profile(terminal_view_id, app)
-                .data()
-                .clone();
-            profile_data
-                .configurable_context_window(app)
-                .and_then(|cw| {
-                    profile_data
-                        .context_window_limit
-                        .map(|v| v.clamp(cw.min, cw.max))
-                })
-        };
+        // current `[min, max]` range. This closes the window between an
+        // in-flight model metadata refresh and the next request.
+        let context_window_limit = AIExecutionProfilesModel::as_ref(app)
+            .active_profile(terminal_view_id, app)
+            .data()
+            .context_window_limit_for_request(app);
         let prompt_overrides = AIExecutionProfilesModel::as_ref(app)
             .active_profile(terminal_view_id, app)
             .data()
@@ -448,6 +452,8 @@ impl RequestParams {
             // BYOP-only:由 controller 在 dispatch 到 BYOP exec 前回填(setter 风格,
             // 避免穿过 ConversationRequestData / 非 BYOP 路径)。
             compaction_state: None,
+            compaction_config: None,
+            compaction_limit: None,
             byop_repair_state: Default::default(),
         }
     }

@@ -1,8 +1,17 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! A reusable component for displaying text with a copy button that shows
 //! checkmark feedback when clicked.
 
-use instant::Instant;
 use std::time::Duration;
+
+use instant::Instant;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warpui::color::ColorU;
 use warpui::elements::{
     ConstrainedBox, Container, CrossAxisAlignment, Element, Expanded, Flex, MouseStateHandle,
     ParentElement, Shrinkable, Text,
@@ -10,10 +19,6 @@ use warpui::elements::{
 use warpui::text_layout::ClipConfig;
 use warpui::ui_components::components::UiComponent;
 use warpui::{AppContext, SingletonEntity};
-
-use crate::appearance::Appearance;
-use crate::ui_components::icons::Icon;
-use warpui::color::ColorU;
 
 /// Duration to show the checkmark after copying.
 pub const COPY_FEEDBACK_DURATION: Duration = Duration::from_secs(2);

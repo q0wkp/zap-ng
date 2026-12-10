@@ -1,12 +1,15 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Contains the implementation of internal suggestion generation logic that's coupled to the
 //! legacy command signature struct (`crate::signatures::CommandSignature`).
 use std::collections::HashMap;
 
-use crate::completer::{
-    engine::{self, CompletionLocation},
-    suggest::SuggestionTypeName,
-    CompleterOptions, CompletionContext, LocationType, MatchedSuggestion,
-};
+use crate::completer::engine::{self, CompletionLocation};
+use crate::completer::suggest::SuggestionTypeName;
+use crate::completer::{CompleterOptions, CompletionContext, LocationType, MatchedSuggestion};
 use crate::parsers::{ClassifiedCommand, SignatureAtTokenIndex};
 
 /// Returns a map of `SuggestionType` to vectors of `MatchedSuggestion`s for `line`.

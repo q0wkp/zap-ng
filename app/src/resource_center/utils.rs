@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 // Hard coded constants to divide keybindings into their respective categories/sections.
 
 use warpui::keymap::Keystroke;
@@ -115,28 +121,23 @@ pub const FUNDAMENTALS_KEYBINDINGS: &[&str] = &[
 pub fn get_additional_keybindings() -> Vec<CommandBinding> {
     vec![
         CommandBinding::new(
-            "workspace:new_window".into(),
-            "Open New Window".into(),
-            Some(Keystroke::parse("cmd-n").expect("Valid keystroke")),
-        ),
-        CommandBinding::new(
             "workspace:hide_warp".into(),
-            "Hide Zap".into(),
+            crate::t!("resource-center-binding-hide-app"),
             Some(Keystroke::parse("cmd-h").expect("Valid keystroke")),
         ),
         CommandBinding::new(
             "workspace:hide_others".into(),
-            "Hide Others".into(),
+            crate::t!("resource-center-binding-hide-others"),
             Some(Keystroke::parse("alt-cmd-h").expect("Valid keystroke")),
         ),
         CommandBinding::new(
             "workspace:quit_warp".into(),
-            "Quit Zap".into(),
+            crate::t!("resource-center-binding-quit-app"),
             Some(Keystroke::parse("cmd-q").expect("Valid keystroke")),
         ),
         CommandBinding::new(
             "workspace:minimize".into(),
-            "Minimize".into(),
+            crate::t!("resource-center-binding-minimize"),
             Some(Keystroke::parse("cmd-m").expect("Valid keystroke")),
         ),
     ]

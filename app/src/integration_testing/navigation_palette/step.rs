@@ -1,9 +1,16 @@
-use warpui::{async_assert, integration::TestStep, ViewHandle};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use warpui::integration::TestStep;
+use warpui::{ViewHandle, async_assert};
 
 use crate::integration_testing::command_palette::assert_command_palette_is_open;
 use crate::integration_testing::navigation_palette::assert_navigation_mode_enabled_in_command_palette;
+use crate::integration_testing::step::new_step_with_default_assertions;
 use crate::util::bindings::cmd_or_ctrl_shift;
-use crate::{integration_testing::step::new_step_with_default_assertions, workspace::Workspace};
+use crate::workspace::Workspace;
 
 pub fn open_navigation_palette_step() -> TestStep {
     new_step_with_default_assertions("Open Navigation Palette")

@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use warp_command_signatures::{Argument, ArgumentType, GeneratorName, Template, TemplateType};
 
 use crate::meta::{HasSpan, Span, Spanned, SpannedItem};
@@ -134,10 +139,10 @@ impl Command {
         if command_call_info.ending_whitespace.is_some() {
             return ParsedToken::empty();
         }
-        if let Some(positionals) = &command_call_info.positionals {
-            if let Some(last) = positionals.last() {
-                return last.parsed_token.clone();
-            }
+        if let Some(positionals) = &command_call_info.positionals
+            && let Some(last) = positionals.last()
+        {
+            return last.parsed_token.clone();
         }
         command_call_info.command_name.parsed_token.clone()
     }

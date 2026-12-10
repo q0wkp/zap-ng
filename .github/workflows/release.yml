@@ -1,7 +1,13 @@
+# SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+# SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+# SPDX-License-Identifier: AGPL-3.0-only
+# Modified by Tianyu (Sky) Lu in 2026: rewrote the release workflow to build the macOS and Linux files of this project, name them by version, sign their SHA-256 files and notify q0wkp/pkgs, and dropped Windows; renamed the Warp and Zap names to ZapNG.
+
 # The release of prebuilt archives: pushing a version tag runs ci.yml, then builds the archives on
 # each system, and creates the GitHub release with them. This file holds all of the project's
 # releasing; what is marked Per project is this project's own. By hand: the same build commands,
-# sha256sum of each CLI archive into its .sha256, then gh release create with the archives.
+# sha256sum of each CLI archive, DMG and AppImage into its .sha256, signed into .sha256.asc, then
+# gh release create with them.
 name: Release
 
 on:
@@ -13,24 +19,46 @@ permissions:
   contents: read
 
 env:
-  # Per project: Zap's own channel, whose config is built in (app/src/bin/oss.rs); the others need
+  # Per project: ZapNG's own channel, whose config is built in (app/src/bin/oss.rs); the others need
   # Warp's private channel config.
   CHANNEL: oss
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Whether the tag is a pre-release: one that ends in -alpha, -beta, -rc, -pre, -preview or -dev,
+  # with or without a number after it (v1.2.0-rc.1, v1.2.0-rc1; in a sidestream fork
+  # v0.8.2-mod.2-rc.1, while v0.8.2-mod.2 is a release). A pre-release is built as a release is and gets a GitHub pre-release with its files,
+  # to download and try: it goes to no registry or package repository, and starts no other workflow.
+  kind:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      prerelease: ${{ steps.kind.outputs.prerelease }}
+    steps:
+      - id: kind
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if printf '%s\n' "$TAG" | grep -Eq -- '-(alpha|beta|rc|pre|preview|dev)\.?[0-9]*$'; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
   # Per project: no ci.yml, as in a fork whose tests run in build: the build below compiles every
   # file of the release from the tag, and a release goes out only when all of them build.
 
   # Builds the archives from the tag, with neither a secret nor a token that can write: building runs
   # the project's code and its dependencies'.
   build:
+    needs: kind
     strategy:
       fail-fast: false
       matrix:
         # Per project: the systems the release ships for, each with the name its files carry:
-        # zap-<version>-<name>.dmg and .tar.gz on macOS, .AppImage and .tar.gz on Linux, the version
-        # being the tag without its v, and github-release adds each .tar.gz's .sha256 and .sha256.sig. Zap's
+        # zap-ng-<version>-<name>.dmg and .tar.gz on macOS, .AppImage and .tar.gz on Linux, the version
+        # being the tag without its v, and github-release adds each file's .sha256 and .sha256.asc. ZapNG's
         # auto-update (app/src/autoupdate/github.rs), its remote server
         # (crates/remote_server/src/setup.rs) and q0wkp/pkgs look for these names. The deb,
         # rpm and Arch packages keep the names their package managers give them.
@@ -105,7 +133,7 @@ jobs:
           unzip -q -o "$RUNNER_TEMP/protoc.zip" -d "$RUNNER_TEMP/protoc"
           echo "PROTOC=$RUNNER_TEMP/protoc/bin/protoc" >> "$GITHUB_ENV"
           echo "$RUNNER_TEMP/protoc/bin" >> "$GITHUB_PATH"
-          # warpui compiles its shaders with metal, which Xcode 26 ships as a separate download.
+          # zap_ng_ui compiles its shaders with metal, which Xcode 26 ships as a separate download.
           xcodebuild -downloadComponent MetalToolchain
 
       - name: Add the Rust target
@@ -142,9 +170,9 @@ jobs:
         run: |
           version="${GIT_RELEASE_TAG#v}"
           mkdir -p dist
-          cp "$DMG_PATH" "dist/zap-$version-$NAME.dmg"
-          cp "$BINARY" zap-oss
-          tar czf "dist/zap-$version-$NAME.tar.gz" zap-oss -C "$(dirname "$RESOURCES")" resources
+          cp "$DMG_PATH" "dist/zap-ng-$version-$NAME.dmg"
+          cp "$BINARY" zap-ng
+          tar czf "dist/zap-ng-$version-$NAME.tar.gz" zap-ng -C "$(dirname "$RESOURCES")" resources
 
       - name: Build the AppImage and the deb package (Linux)
         id: app_linux
@@ -191,12 +219,12 @@ jobs:
           mkdir -p dist
           find "$PACKAGES_DIR" -maxdepth 1 -type f -exec cp {} dist/ \;
           # linuxdeploy names the AppImage after the app and the architecture.
-          mv dist/Zap-x86_64.AppImage "dist/zap-$version-$NAME.AppImage"
+          mv dist/ZapNG-x86_64.AppImage "dist/zap-ng-$version-$NAME.AppImage"
           ls -l dist
           # The CLI below is built with another profile, and both don't fit on the disk.
           rm -rf target/release-lto
 
-      # The CLI that Zap's remote server installs on other hosts: linked statically against musl
+      # The CLI that ZapNG's remote server installs on other hosts: linked statically against musl
       # with cargo zigbuild, so it runs on any x86_64 Linux whatever its libc.
       - name: Install zig and cargo-zigbuild (Linux)
         if: runner.os == 'Linux'
@@ -228,8 +256,8 @@ jobs:
           RESOURCES: ${{ steps.cli_linux.outputs.bundled_resources_dir }}
         run: |
           version="${GIT_RELEASE_TAG#v}"
-          cp "$BINARY" zap-oss
-          tar czf "dist/zap-$version-$NAME.tar.gz" zap-oss -C "$(dirname "$RESOURCES")" resources
+          cp "$BINARY" zap-ng
+          tar czf "dist/zap-ng-$version-$NAME.tar.gz" zap-ng -C "$(dirname "$RESOURCES")" resources
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -239,7 +267,7 @@ jobs:
 
   # Creates the release from the archives build made, and runs none of the project's code.
   github-release:
-    needs: build
+    needs: [kind, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -251,76 +279,84 @@ jobs:
           merge-multiple: true
           path: dist/
 
-      # The remote server installs a CLI archive on another host only once its SHA-256 matches
-      # the one in zap-<version>-<name>.tar.gz.sha256 (crates/remote_server/src/setup.rs), a line
-      # of sha256sum's output. Computed here, from the files the release gets.
-      - name: Write the SHA-256 of the CLI archives
+      # ZapNG installs a file of a release only once its SHA-256 matches the one in
+      # <file>.sha256, a line of sha256sum's output: the remote server a CLI archive on another host
+      # (crates/remote_server/src/setup.rs), the updater a DMG or an AppImage (app/src/autoupdate).
+      # Computed here, from the files the release gets.
+      - name: Write the SHA-256 of the archives, DMGs and AppImages
         working-directory: dist
         run: |
           version="${GITHUB_REF_NAME#v}"
           found=
-          for archive in zap-"$version"-*.tar.gz; do
+          for archive in zap-ng-"$version"-*.tar.gz zap-ng-"$version"-*.dmg zap-ng-"$version"-*.AppImage; do
             [ -f "$archive" ] || continue
             sha256sum "$archive" > "$archive.sha256"
             cat "$archive.sha256"
-            found=1
+            case $archive in *.tar.gz) found=1 ;; esac
           done
           if [ -z "$found" ]; then
-            echo "::error::no CLI archive zap-$version-*.tar.gz to write the SHA-256 of"
+            echo "::error::no CLI archive zap-ng-$version-*.tar.gz to write the SHA-256 of"
             exit 1
           fi
 
       # A .sha256 comes from where its archive does, so it only tells a damaged download from a
-      # whole one. Zap built from this tag installs the archive only when the .sha256 also has a
-      # signature, <archive>.sha256.sig (base64), by the key whose public half that Zap was built
-      # with, crates/remote_server/src/release_signing_key.pub at this tag. Each signature is
-      # checked against that file here, so a secret that doesn't match it fails the release
-      # instead of publishing archives no Zap would install.
+      # whole one. ZapNG installs the file only when the .sha256 also has a signature,
+      # <file>.sha256.asc (OpenPGP, armored), by the key whose public half ZapNG was built with,
+      # crates/remote_server/src/release_signing_key.pub: the remote server checks a CLI archive
+      # with the key of the ZapNG built from this tag, the updater a DMG or an AppImage with the
+      # key of the ZapNG it replaces. Each signature is checked against that file here, so a
+      # secret that doesn't match it fails the release instead of publishing files no ZapNG would
+      # install.
       - name: Sign the SHA-256 files
         working-directory: dist
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-          SIGNING_KEY: ${{ secrets.REMOTE_SERVER_SIGNING_KEY }}
+          SIGNING_KEY: ${{ secrets.PKGS_SIGNING_KEY }}
         run: |
           if [ -z "$SIGNING_KEY" ]; then
-            echo "::error::the secret REMOTE_SERVER_SIGNING_KEY, the Ed25519 private key in PEM, is not set"
+            echo "::error::the secret PKGS_SIGNING_KEY, the armored OpenPGP key that signs q0wkp/pkgs, is not set"
             exit 1
           fi
           umask 077
-          key_dir=$(mktemp -d)
-          trap 'rm -rf "$key_dir"' EXIT
-          printf '%s\n' "$SIGNING_KEY" > "$key_dir/private.pem"
-          gh api -H 'Accept: application/vnd.github.raw' \
+          GNUPGHOME=$(mktemp -d)
+          export GNUPGHOME
+          trap 'gpgconf --kill gpg-agent; rm -rf "$GNUPGHOME"' EXIT
+          printf '%s\n' "$SIGNING_KEY" | gpg --batch --quiet --import
+          # The client holds the 32 bytes of the Ed25519 public key; gpg prints them, after a 0x40
+          # byte, as the key's `pkey[1]`.
+          expected=$(gh api -H 'Accept: application/vnd.github.raw' \
             "repos/$GITHUB_REPOSITORY/contents/crates/remote_server/src/release_signing_key.pub?ref=$TAG" \
-            > "$key_dir/public.base64"
-          # The file holds the 32 bytes of the key; openssl reads them after this DER header.
-          {
-            printf '\060\052\060\005\006\003\053\145\160\003\041\000'
-            base64 -d "$key_dir/public.base64"
-          } | openssl pkey -pubin -inform DER -out "$key_dir/public.pem"
+            | base64 -d | od -An -tx1 | tr -d ' \n' | tr a-f A-F)
+          actual=$(gpg --batch --export | gpg --batch --list-packets --verbose \
+            | sed -n 's/^[[:space:]]*pkey\[1\]: 40\([0-9A-F]\{64\}\)$/\1/p' | head -n 1)
+          if [ -z "$actual" ] || [ "$actual" != "$expected" ]; then
+            echo "::error::PKGS_SIGNING_KEY is not the key in crates/remote_server/src/release_signing_key.pub"
+            exit 1
+          fi
 
           version="${GITHUB_REF_NAME#v}"
-          for checksum in zap-"$version"-*.tar.gz.sha256; do
-            openssl pkeyutl -sign -rawin -inkey "$key_dir/private.pem" -in "$checksum" -out "$key_dir/signature"
-            openssl pkeyutl -verify -rawin -pubin -inkey "$key_dir/public.pem" -in "$checksum" -sigfile "$key_dir/signature"
-            base64 -w0 "$key_dir/signature" > "$checksum.sig"
+          for checksum in zap-ng-"$version"-*.sha256; do
+            gpg --batch --quiet --armor --detach-sign --output "$checksum.asc" "$checksum"
+            gpg --batch --quiet --verify "$checksum.asc" "$checksum"
           done
 
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
+          PRERELEASE: ${{ needs.kind.outputs.prerelease }}
         run: |
-          gh release create "$TAG" dist/* -R "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --generate-notes
+          gh release create "$TAG" dist/* -R "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --generate-notes --prerelease="$PRERELEASE"
 
   # Asks q0wkp/pkgs to package this release, which nothing else does: its Sync workflow has no
   # schedule. The token is a fine-grained one of q0wkp's, for q0wkp/pkgs only, with Actions read and
   # write: it can start the workflow but not change the repository. Without it this job fails, so the
   # failed run's mail says the release is waiting.
   pkgs:
-    # After the job that creates the release, which this one reads.
-    needs: github-release
+    # After the job that creates the release, which this one reads. Not for a pre-release.
+    needs: [kind, github-release]
+    if: needs.kind.outputs.prerelease != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
@@ -333,4 +369,4 @@ jobs:
             echo "::error::PKGS_DISPATCH_TOKEN is not set: q0wkp/pkgs won't package this release until its Sync workflow is run by hand"
             exit 1
           fi
-          gh workflow run sync.yml -R q0wkp/pkgs -f packages="zap"
+          gh workflow run sync.yml -R q0wkp/pkgs -f packages="zap-ng"

@@ -1,7 +1,12 @@
+# SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+# SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+# SPDX-License-Identifier: AGPL-3.0-only
+# Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 [package]
 name = "syntax_tree"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 authors = ["Warp Team <dev@warp.dev>"]
 publish.workspace = true
 license.workspace = true
@@ -9,8 +14,8 @@ license.workspace = true
 [dependencies]
 rangemap.workspace = true
 arborium.workspace = true
-warpui.workspace = true
-warp_editor.workspace = true
+zap_ng_ui_core.workspace = true
+zap_ng_editor.workspace = true
 languages.workspace = true
 futures.workspace = true
 futures-lite.workspace = true
@@ -18,8 +23,8 @@ parking_lot.workspace = true
 log.workspace = true
 string-offset.workspace = true
 streaming-iterator = "0.1.9"
-warp_util.workspace = true
+zap_ng_util.workspace = true
 
 [dev-dependencies]
-warp_editor = { workspace = true, features = ["test-util"] }
-warpui = { workspace = true, features = ["test-util"] }
+zap_ng_editor = { workspace = true, features = ["test-util"] }
+zap_ng_ui = { workspace = true, features = ["test-util"] }

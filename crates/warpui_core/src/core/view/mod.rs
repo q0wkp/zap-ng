@@ -1,14 +1,20 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 mod context;
 mod handle;
+#[cfg(feature = "tui")]
+mod tui;
 
-use crate::{
-    accessibility::{AccessibilityContent, ActionAccessibilityContent},
-    keymap, Action, AppContext, CursorInfo, Element, Entity,
-};
-
-pub use self::{context::*, handle::*};
-
+pub use self::context::*;
+pub use self::handle::*;
+#[cfg(feature = "tui")]
+pub use self::tui::*;
 use super::EntityId;
+use crate::accessibility::{AccessibilityContent, ActionAccessibilityContent};
+use crate::{Action, AppContext, CursorInfo, Element, Entity, keymap};
 
 pub enum FocusContext {
     SelfFocused,
@@ -36,7 +42,7 @@ impl BlurContext {
 ///
 /// Conceptually, an implementation of [`View`] is analogous to a React
 /// component - a structure that holds instance state and can be asked to render
-/// itself, a process that produces a tree of rendering primitives (in [`warpui`](crate),
+/// itself, a process that produces a tree of rendering primitives (in [`warpui_core`](crate),
 /// these are structures that implement [`Element`]; in React, these are DOM
 /// elements).
 ///
@@ -107,6 +113,27 @@ pub trait View: Entity {
     ) {
     }
 
+    /// Returns the ids of child views this view directly owns via
+    /// [`ViewHandle`]s (including views held indirectly through models the
+    /// view owns), regardless of whether they are currently being rendered.
+    ///
+    /// This is the authoritative ownership graph used when transferring a
+    /// view subtree between windows (see
+    /// [`AppContext::transfer_view_tree_to_window`]). The default render-time
+    /// parent/child graph only captures views that were laid out in the most
+    /// recent frame and explicit typed-action children; a view that owns
+    /// children through a model (e.g. a navigation stack) or that holds child
+    /// handles that are not always rendered must override this so those
+    /// children are not orphaned when the owning view moves to another
+    /// window.
+    ///
+    /// Returned ids only need to be the view's *direct* children — the
+    /// transfer walk recurses, so each child's own `child_view_ids` (and its
+    /// structural/rendered descendants) are collected automatically.
+    fn child_view_ids(&self, _app: &AppContext) -> Vec<EntityId> {
+        Vec::new()
+    }
+
     /// Returns a representation of the current UI context for use in computing
     /// the set of valid actions/keyboard shortcuts.
     fn keymap_context(&self, _: &AppContext) -> keymap::Context {
@@ -154,7 +181,7 @@ pub trait TypedActionView {
     ///
     /// ### When and how to use it?
     /// This method should be implemented for all the meaningful Actions. For example, actions related to mouse movement are not meaningful, but action related to user copying the selected content - is.
-    /// If your Action enum has tons of actions, and only some of them are meaningful, you can use helper implementations from the `warpui::accessibility` (like `ActionAccessibilityContent::Default()` or `ActionAccessibility_content::from_debug()`).
+    /// If your Action enum has tons of actions, and only some of them are meaningful, you can use helper implementations from the `warpui_core::accessibility` (like `ActionAccessibilityContent::Default()` or `ActionAccessibility_content::from_debug()`).
     fn action_accessibility_contents(
         &mut self,
         _action: &Self::Action,

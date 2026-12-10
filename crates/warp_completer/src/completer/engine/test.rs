@@ -1,18 +1,22 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use itertools::Itertools;
+use string_offset::ByteOffset;
 use warp_util::path::EscapeChar;
 
 use super::LocationType;
-use crate::completer::testing::FakeCompletionContext;
 use crate::completer::CompletionContext;
+use crate::completer::testing::FakeCompletionContext;
 use crate::meta::{Span, SpannedItem};
-use crate::parsers::simple::command_at_cursor_position;
-use crate::parsers::ParsedToken;
-use crate::parsers::{classify_command, simple::parse_for_completions};
+use crate::parsers::simple::{command_at_cursor_position, parse_for_completions};
+use crate::parsers::{ParsedToken, classify_command};
+use crate::signatures::CommandRegistry;
 use crate::signatures::testing::{
     add_content_signature, create_test_command_registry, git_signature, test_signature,
 };
-use crate::signatures::CommandRegistry;
-use string_offset::ByteOffset;
 
 fn location(line: &str, registry: CommandRegistry, pos: usize) -> Vec<LocationType> {
     let ctx = FakeCompletionContext::new(registry);

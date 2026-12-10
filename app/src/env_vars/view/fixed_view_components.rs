@@ -1,28 +1,30 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use cloud_objects::drive::sharing::SharingAccessLevel;
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::Vector2F;
-use warp_core::features::FeatureFlag;
-use warpui::{
-    elements::{
-        Align, ConstrainedBox, Container, CrossAxisAlignment, Empty, Flex, MainAxisAlignment,
-        MainAxisSize, ParentElement, Rect, Shrinkable, Stack,
-    },
-    fonts::Weight,
-    ui_components::{
-        button::{ButtonVariant, TextAndIcon, TextAndIconAlignment},
-        components::{UiComponent, UiComponentStyles},
-    },
-    Element, ViewContext,
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_features::FeatureFlag;
+use warpui::elements::{
+    Align, ConstrainedBox, Container, CrossAxisAlignment, Empty, Flex, MainAxisAlignment,
+    MainAxisSize, ParentElement, Rect, Shrinkable, Stack,
 };
+use warpui::fonts::Weight;
+use warpui::ui_components::button::{ButtonVariant, TextAndIcon, TextAndIconAlignment};
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{Element, ViewContext};
 
-use crate::{
-    drive::sharing::{ContentEditability, SharingAccessLevel},
-    env_vars::{
-        active_env_var_collection_data::TrashStatus,
-        view::env_var_collection::{EnvVarCollectionAction, EnvVarCollectionView},
-    },
-    ui_components::{breadcrumb::BreadcrumbState, buttons::icon_button, icons::Icon},
-    AppContext, Appearance, SingletonEntity,
-};
+use crate::drive::sharing::ContentEditability;
+use crate::env_vars::active_env_var_collection_data::TrashStatus;
+use crate::env_vars::view::env_var_collection::{EnvVarCollectionAction, EnvVarCollectionView};
+use crate::ui_components::breadcrumb::BreadcrumbState;
+use crate::ui_components::buttons::icon_button;
+use crate::{AppContext, SingletonEntity};
 
 const VARIABLE_DIVIDER_HEIGHT: f32 = 2.;
 const BUTTON_HEIGHT: f32 = 32.;
@@ -59,9 +61,9 @@ impl EnvVarCollectionView {
         let mut stack = Stack::new();
 
         let text = if deleted {
-            "You no longer have access to these environment variables"
+            crate::t!("env-vars-no-longer-accessible")
         } else {
-            "Environment variables were moved to trash"
+            crate::t!("env-vars-moved-to-trash")
         };
         stack.add_child(
             Align::new(
@@ -240,7 +242,7 @@ impl EnvVarCollectionView {
             .with_text_and_icon_label(
                 TextAndIcon::new(
                     TextAndIconAlignment::TextFirst,
-                    "Load",
+                    crate::t!("env-vars-load"),
                     Icon::TerminalInput.to_warpui_icon(appearance.theme().active_ui_text_color()),
                     MainAxisSize::Min,
                     MainAxisAlignment::SpaceBetween,

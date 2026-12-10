@@ -1,5 +1,14 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use settings::Setting as _;
 use warp_core::ui::Icon;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
+use warp_errors::report_if_error;
 use warpui::elements::{
     ChildView, ConstrainedBox, Container, CrossAxisAlignment, Flex, MainAxisAlignment,
     MainAxisSize, MouseStateHandle, ParentElement, Shrinkable, SizeConstraintCondition,
@@ -11,15 +20,10 @@ use warpui::{
     ViewHandle,
 };
 
-use crate::report_if_error;
-use crate::Appearance;
-
-use crate::settings::{AISettings, AISettingsChangedEvent};
-use crate::ui_components::blended_colors;
-use crate::view_components::action_button::{ActionButton, ButtonSize, NakedTheme, PrimaryTheme};
-
 use super::inline_action_icons::icon_size;
 use crate::ai::blocklist::view_util::error_color;
+use crate::settings::{AISettings, AISettingsChangedEvent};
+use crate::view_components::action_button::{ActionButton, ButtonSize, NakedTheme, PrimaryTheme};
 
 #[derive(Clone, Debug)]
 pub enum AwsBedrockCredentialsErrorAction {
@@ -114,11 +118,14 @@ impl View for AwsBedrockCredentialsErrorView {
                 .with_cross_axis_alignment(CrossAxisAlignment::Center)
                 .with_child(
                     Text::new(
-                        format!("Running `{}`...", self.login_command),
+                        crate::t!(
+                            "ai-inline-action-aws-running-login",
+                            command = self.login_command.to_string()
+                        ),
                         appearance.ui_font_family(),
                         14.,
                     )
-                    .with_color(blended_colors::text_sub(theme, theme.surface_1()))
+                    .with_color(internal_colors::text_sub(theme, theme.surface_1()))
                     .with_selectable(false)
                     .finish(),
                 )
@@ -141,7 +148,7 @@ impl View for AwsBedrockCredentialsErrorView {
 
         let make_alert_text = || {
             Text::new(
-                "AWS credentials expired or missing",
+                crate::t!("ai-inline-action-aws-credentials-expired"),
                 appearance.ui_font_family(),
                 14.,
             )
@@ -152,15 +159,15 @@ impl View for AwsBedrockCredentialsErrorView {
 
         let make_detail_text = || {
             Text::new(
-                format!(
-                    "Failed to authenticate with AWS Bedrock when using {}. \
-                     Run `{}` to refresh credentials.",
-                    self.model_name, self.login_command
+                crate::t!(
+                    "ai-inline-action-aws-auth-failed",
+                    model_name = self.model_name.to_string(),
+                    command = self.login_command.to_string()
                 ),
                 appearance.ui_font_family(),
                 14.,
             )
-            .with_color(blended_colors::text_sub(theme, theme.surface_1()))
+            .with_color(internal_colors::text_sub(theme, theme.surface_1()))
             .with_selectable(false)
             .finish()
         };
@@ -190,11 +197,11 @@ impl View for AwsBedrockCredentialsErrorView {
             .finish();
 
             let checkbox_label = Text::new(
-                "Always run automatically",
+                crate::t!("ai-inline-action-aws-always-run-automatically"),
                 appearance.ui_font_family(),
                 appearance.monospace_font_size() - 1.,
             )
-            .with_color(blended_colors::text_sub(theme, theme.surface_1()))
+            .with_color(internal_colors::text_sub(theme, theme.surface_1()))
             .with_selectable(false)
             .finish();
 

@@ -1,67 +1,39 @@
-use std::cmp::Ordering;
-use std::collections::HashMap;
-use std::collections::HashSet;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::cmp::Ordering;
+use std::collections::{HashMap, HashSet};
+
+use cloud_object_models::{Argument, CloudWorkflow, Workflow};
+use cloud_objects::cloud_object::{CloudObjectEventEntrypoint, ObjectType, Owner, Revision};
+use cloud_objects::drive::CloudObjectTypeAndId;
+use cloud_objects::ids::{ClientId, ServerId, SyncId};
 use itertools::Itertools;
 use pathfinder_geometry::vector::vec2f;
 use string_offset::CharOffset;
-use warp_core::ui::theme::Fill;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::{self, ICON_DIMENSIONS, Icon};
+use warp_core::ui::theme::color::internal_colors;
+use warp_core::ui::theme::{AnsiColorIdentifier, Fill};
 use warp_editor::editor::NavigationKey;
-use warpui::elements::Clipped;
-use warpui::FocusContext;
-use warpui::{
-    clipboard::ClipboardContent,
-    elements::{
-        Align, Border, ChildAnchor, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox,
-        Container, CornerRadius, CrossAxisAlignment, Flex, MainAxisAlignment, MainAxisSize,
-        MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds,
-        Radius, ScrollbarWidth, Shrinkable, Stack,
-    },
-    fonts::{FamilyId, Weight},
-    platform::Cursor,
-    presenter::ChildView,
-    ui_components::{
-        button::{ButtonVariant, TextAndIcon, TextAndIconAlignment},
-        components::{Coords, UiComponent, UiComponentStyles},
-    },
-    AppContext, Element, Entity, SingletonEntity, TypedActionView, UpdateView, View, ViewContext,
-    ViewHandle,
+use warpui::clipboard::ClipboardContent;
+use warpui::elements::{
+    Align, Border, ChildAnchor, Clipped, ClippedScrollStateHandle, ClippedScrollable,
+    ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, MainAxisAlignment,
+    MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement,
+    ParentOffsetBounds, Radius, ScrollbarWidth, Shrinkable, Stack,
 };
-
-use crate::auth::UserUid;
-use crate::{
-    appearance::Appearance,
-    cloud_object::{
-        breadcrumbs::{ContainingObject, ContainingObjectKind},
-        model::persistence::{ObjectStoreEvent, ObjectStoreModel},
-        update_manager::UpdateManager,
-        ObjectType, Owner, Revision, StoredObject, StoredObjectEventEntrypoint,
-    },
-    drive::{
-        cloud_object_styling::warp_drive_icon_color, items::WarpDriveItemId, DriveObjectType,
-        ObjectTypeAndId,
-    },
-    editor::{
-        EditorOptions, EditorView, EnterAction, EnterSettings, Event as EditorEvent,
-        InteractionState, PlainTextEditorViewAction as EditorAction,
-        PropagateAndNoOpNavigationKeys, TextOptions, TextStyleOperation,
-    },
-    menu::{Event, Menu, MenuItem, MenuItemFields},
-    network::NetworkStatus,
-    server::ids::{ClientId, ServerId, SyncId},
-    themes::theme::AnsiColorIdentifier,
-    ui_components::{
-        blended_colors,
-        breadcrumb::{self, BreadcrumbState},
-        buttons::icon_button,
-        dialog::{dialog_styles, Dialog},
-        icons::{self, Icon, ICON_DIMENSIONS},
-        menu_button::{icon_button_with_context_menu, MenuDirection},
-    },
-    workflows::{
-        workflow::{Argument, Workflow},
-        WorkflowObject,
-    },
+use warpui::fonts::{FamilyId, Weight};
+use warpui::platform::Cursor;
+use warpui::presenter::ChildView;
+use warpui::ui_components::button::{ButtonVariant, TextAndIcon, TextAndIconAlignment};
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{
+    AppContext, Element, Entity, FocusContext, SingletonEntity, TypedActionView, UpdateView, View,
+    ViewContext, ViewHandle,
 };
 
 use super::arguments::ArgumentsState;
@@ -70,6 +42,26 @@ use super::workflow_arg_selector::{
     WorkflowArgSelector, WorkflowArgSelectorEvent, WorkflowArgSelectorStyles,
 };
 use super::workflow_arg_type_helpers::{self, ArgumentEditorRowIndex};
+use crate::auth::user_uid::UserUid;
+use crate::cloud_object::CloudObject;
+use crate::cloud_object::breadcrumbs::{ContainingObject, ContainingObjectKind};
+use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
+use crate::drive::DriveObjectType;
+use crate::drive::cloud_object_styling::warp_drive_icon_color;
+use crate::drive::items::WarpDriveItemId;
+use crate::editor::{
+    EditorOptions, EditorView, EnterAction, EnterSettings, Event as EditorEvent, InteractionState,
+    PlainTextEditorViewAction as EditorAction, PropagateAndNoOpNavigationKeys, TextOptions,
+    TextStyleOperation,
+};
+use crate::menu::{Event, Menu, MenuItem, MenuItemFields};
+use crate::network::NetworkStatus;
+use crate::report_error;
+use crate::server::cloud_objects::update_manager::UpdateManager;
+use crate::ui_components::breadcrumb::{self, BreadcrumbState};
+use crate::ui_components::buttons::icon_button;
+use crate::ui_components::dialog::{Dialog, dialog_styles};
+use crate::ui_components::menu_button::{MenuDirection, icon_button_with_context_menu};
 
 const BREADCRUMBS_VERTICAL_MARGIN: f32 = 6.;
 const MODAL_WIDTH: f32 = 900.;
@@ -96,8 +88,6 @@ const DIALOG_WIDTH: f32 = 460.;
 const AI_ASSIST_BUTTON_SIZE: f32 = 96.;
 const SCROLLBAR_WIDTH: ScrollbarWidth = ScrollbarWidth::Auto;
 
-const COMMAND_EDITOR_PLACEHOLDER_TEXT: &str =
-    "echo \"Hello {{your_name}}\" # insert arguments with curly braces\n# enter a single-line command or an entire shell script";
 const DEFAULT_ARGUMENT_PREFIX: &str = "argument";
 
 #[derive(Default)]
@@ -244,7 +234,7 @@ impl WorkflowModal {
             ctx,
             Some(CONTENT_EDITOR_FONT_SIZE),
             None,
-            Some(COMMAND_EDITOR_PLACEHOLDER_TEXT),
+            Some(&crate::t!("workflow-command-placeholder")),
             true,  /* vim_keybindings */
             false, /* single_line */
         );
@@ -253,9 +243,9 @@ impl WorkflowModal {
             me.handle_content_editor_event(event, ctx);
         });
 
-        let object_store_model = ObjectStoreModel::handle(ctx);
-        ctx.subscribe_to_model(&object_store_model, |me, _, event, ctx| {
-            me.handle_object_store_event(event, ctx);
+        let cloud_model = CloudModel::handle(ctx);
+        ctx.subscribe_to_model(&cloud_model, |me, _, event, ctx| {
+            me.handle_cloud_model_event(event, ctx);
         });
 
         let menu = ctx.add_typed_action_view(|_ctx| {
@@ -423,7 +413,7 @@ impl WorkflowModal {
     #[allow(dead_code)]
     fn populate(&mut self, workflow: Workflow, ctx: &mut ViewContext<Self>) {
         // Sanitize the arguments generated for the workflow by removing any illegal characters.
-        // Necessary since Zap AI command search sometimes provides arguments in an invalid argument format.
+        // Necessary since Warp AI command search sometimes provides arguments in an invalid argument format.
         let mut sanitized_content = workflow.content().to_string();
         let sanitized_arguments = workflow
             .arguments()
@@ -632,13 +622,13 @@ impl WorkflowModal {
     // Identical to logic in DriveIndexAction::CopyObjectToClipboard
     fn copy_object_to_clipboard(&mut self, ctx: &mut ViewContext<Self>) {
         if let Some(workflow_id) = self.workflow_id {
-            let object_store_model = ObjectStoreModel::as_ref(ctx);
-            let object = object_store_model.get_by_uid(&workflow_id.uid());
+            let cloud_model = CloudModel::as_ref(ctx);
+            let object = cloud_model.get_by_uid(&workflow_id.uid());
 
             if let Some(object) = object {
                 match object.object_type() {
                     ObjectType::Workflow => {
-                        let workflow: Option<&WorkflowObject> = object.into();
+                        let workflow: Option<&CloudWorkflow> = object.into();
                         if let Some(workflow) = workflow {
                             let content = workflow.model().data.content().to_owned();
                             ctx.clipboard().write(ClipboardContent::plain_text(content));
@@ -663,7 +653,7 @@ impl WorkflowModal {
 
             UpdateManager::handle(ctx).update(ctx, move |update_manager, ctx| {
                 update_manager.trash_object(
-                    ObjectTypeAndId::from_id_and_type(workflow_id, ObjectType::Workflow),
+                    CloudObjectTypeAndId::from_id_and_type(workflow_id, ObjectType::Workflow),
                     ctx,
                 );
             });
@@ -732,7 +722,7 @@ impl WorkflowModal {
         match (self.workflow_id, self.owner) {
             (Some(workflow_id), None) => {
                 UpdateManager::handle(ctx).update(ctx, |update_manager, ctx| {
-                    update_manager.update_workflow(workflow, workflow_id, self.revision_ts.clone(), ctx);
+                    update_manager.update_workflow(workflow, workflow_id, self.revision_ts, ctx);
                 });
                 ctx.emit(WorkflowModalEvent::UpdatedWorkflow(workflow_id));
             }
@@ -743,13 +733,15 @@ impl WorkflowModal {
                         owner,
                         self.initial_folder_id,
                         ClientId::default(),
-                        StoredObjectEventEntrypoint::Unknown,
+                        CloudObjectEventEntrypoint::Unknown,
                         true,
                         ctx,
                     );
                 });
             }
-            _ => log::error!("Only one of a workflow ID or space can be specified for saving workflows, but both or neither were specified instead")
+            _ => report_error!(
+                "Only one of a workflow ID or space can be specified for saving workflows, but both or neither were specified instead"
+            ),
         }
 
         self.close(true, ctx);
@@ -791,12 +783,12 @@ impl WorkflowModal {
     fn save_argument_objects(&self, ctx: &mut ViewContext<Self>) {
         let mut sent_requests: HashSet<SyncId> = HashSet::new();
         let owner = match (self.workflow_id, self.owner) {
-            (Some(workflow_id), None) => ObjectStoreModel::as_ref(ctx)
+            (Some(workflow_id), None) => CloudModel::as_ref(ctx)
                 .get_workflow(&workflow_id)
                 .map(|workflow| workflow.permissions.owner),
             (None, Some(owner)) => Some(owner),
             _ => {
-                log::error!("Only one of a workflow ID or space can be specified");
+                report_error!("Only one of a workflow ID or space can be specified");
                 None
             }
         };
@@ -808,14 +800,14 @@ impl WorkflowModal {
             if let Some(enum_data) = type_selector
                 .get_selected_enum()
                 .and_then(|id| self.all_workflow_enums.get(&id))
+                && enum_data.new_data.is_some()
+                && !sent_requests.contains(&enum_data.id)
             {
-                if enum_data.new_data.is_some() && !sent_requests.contains(&enum_data.id) {
-                    workflow_arg_type_helpers::save_enum(enum_data, owner, ctx);
+                workflow_arg_type_helpers::save_enum(enum_data, owner, ctx);
 
-                    // Make sure we aren't sending duplicate requests
-                    // We choose to do it this way so we don't end up creating/updating enums that aren't used
-                    sent_requests.insert(enum_data.id);
-                }
+                // Make sure we aren't sending duplicate requests
+                // We choose to do it this way so we don't end up creating/updating enums that aren't used
+                sent_requests.insert(enum_data.id);
             }
         });
     }
@@ -882,7 +874,7 @@ impl WorkflowModal {
     // every time either the object store or workflow ID changes.
     fn compute_breadcrumbs(&mut self, ctx: &mut ViewContext<Self>) {
         self.breadcrumbs = self.workflow_id.and_then(|workflow_id| {
-            ObjectStoreModel::as_ref(ctx)
+            CloudModel::as_ref(ctx)
                 .get_workflow(&workflow_id)
                 .map(|workflow| {
                     workflow
@@ -895,29 +887,30 @@ impl WorkflowModal {
         ctx.notify()
     }
 
-    fn handle_object_store_event(&mut self, event: &ObjectStoreEvent, ctx: &mut ViewContext<Self>) {
+    fn handle_cloud_model_event(&mut self, event: &CloudModelEvent, ctx: &mut ViewContext<Self>) {
         match event {
-            ObjectStoreEvent::ObjectMoved { type_and_id, .. }
-            | ObjectStoreEvent::ObjectPermissionsUpdated { type_and_id, .. } => {
+            CloudModelEvent::ObjectMoved { type_and_id, .. }
+            | CloudModelEvent::ObjectPermissionsUpdated { type_and_id, .. } => {
                 // Update breadcrumbs if a teammate has moved the workflow elsewhere, or if it's
                 // been shared.
                 if let Some(workflow_id) = self.workflow_id {
                     // Check that it's the currently active/open workflow
                     if *type_and_id
-                        == ObjectTypeAndId::from_id_and_type(workflow_id, ObjectType::Workflow)
+                        == CloudObjectTypeAndId::from_id_and_type(workflow_id, ObjectType::Workflow)
                     {
                         self.compute_breadcrumbs(ctx);
                     }
                 }
             }
-            ObjectStoreEvent::NotebookEditorChangedExternally { .. }
-            | ObjectStoreEvent::ObjectUpdated { .. }
-            | ObjectStoreEvent::ObjectTrashed { .. }
-            | ObjectStoreEvent::ObjectUntrashed { .. }
-            | ObjectStoreEvent::ObjectCreated { .. }
-            | ObjectStoreEvent::ObjectDeleted { .. }
-            | ObjectStoreEvent::ObjectForceExpanded { .. }
-            | ObjectStoreEvent::InitialLoadCompleted => {}
+            CloudModelEvent::NotebookEditorChangedFromServer { .. }
+            | CloudModelEvent::ObjectUpdated { .. }
+            | CloudModelEvent::ObjectTrashed { .. }
+            | CloudModelEvent::ObjectUntrashed { .. }
+            | CloudModelEvent::ObjectCreated { .. }
+            | CloudModelEvent::ObjectDeleted { .. }
+            | CloudModelEvent::ObjectForceExpanded { .. }
+            | CloudModelEvent::ObjectSynced { .. }
+            | CloudModelEvent::InitialLoadCompleted => {}
         }
     }
 
@@ -1621,8 +1614,8 @@ impl WorkflowModal {
         };
 
         let primary_hovered_and_clicked_styles = UiComponentStyles {
-            background: Some(blended_colors::accent_hover(appearance.theme()).into()),
-            border_color: Some(blended_colors::accent_hover(appearance.theme()).into()),
+            background: Some(internal_colors::accent_hover(appearance.theme()).into()),
+            border_color: Some(internal_colors::accent_hover(appearance.theme()).into()),
             ..primary_button_styles
         };
 
@@ -1934,5 +1927,5 @@ impl TypedActionView for WorkflowModal {
 }
 
 #[cfg(test)]
-#[path = "modal_test.rs"]
+#[path = "modal_tests.rs"]
 mod tests;

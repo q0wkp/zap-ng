@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 #![allow(warnings)]
 
 use std::cmp::Ordering;
@@ -5,40 +11,35 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
+use ai::diff_validation::DiffDelta;
+use ai::document::DEFAULT_PLANNING_DOCUMENT_TITLE;
 // TODO(vorporeal): Remove this re-export at some point.
-pub use ai::document::{AIDocumentId, AIDocumentVersion};
+use ai::document::{AIDocumentId, AIDocumentVersion};
+use ai_types::{AIAgentActionId, AIConversationId};
 use anyhow;
 use chrono::{DateTime, Local, Utc};
 use itertools::Itertools;
 use uuid::Uuid;
+use warp_core::ui::appearance::Appearance;
+use warp_editor::model::RichTextEditorModel;
+use warp_editor::render::model::RichTextStyles;
+use warpui::color::ColorU;
 use warpui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity, WindowId};
 
-use crate::ai::ai_document_view::DEFAULT_PLANNING_DOCUMENT_TITLE;
+use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::global_resource_handles::GlobalResourceHandlesProvider;
-use crate::persistence::ModelEvent;
-use crate::{
-    ai::{
-        agent::{conversation::AIConversationId, AIAgentActionId},
-        execution_profiles::profiles::AIExecutionProfilesModel,
-    },
-    appearance::Appearance,
-    notebooks::{
-        editor::{
-            model::{FileLinkResolutionContext, NotebooksEditorModel, RichTextEditorModelEvent},
-            rich_text_styles,
-        },
-        post_process_notebook,
-    },
-    settings::FontSettings,
-    terminal::{
-        model::session::{active_session::ActiveSession, Session},
-        TerminalView,
-    },
-    throttle::throttle,
+use crate::notebooks::editor::model::{
+    FileLinkResolutionContext, NotebooksEditorModel, RichTextEditorModelEvent,
 };
-use ai::diff_validation::DiffDelta;
-use warp_editor::{model::RichTextEditorModel, render::model::RichTextStyles};
-use warpui::color::ColorU;
+use crate::notebooks::editor::rich_text_styles;
+use crate::notebooks::file::MarkdownDisplayMode;
+use crate::persistence::ModelEvent;
+use crate::report_error;
+use crate::settings::FontSettings;
+use crate::terminal::TerminalView;
+use crate::terminal::model::session::Session;
+use crate::terminal::model::session::active_session::ActiveSession;
+use crate::throttle::throttle;
 
 /// The frequency at which we check for modifications and save the AI document to the server.
 /// Uses the same 2-second period as notebooks for consistency.
@@ -50,7 +51,7 @@ struct AIDocumentSaveRequest {
 
 /// The status of saving an AI Document.
 ///
-/// openWarp 中 plan 只写本地 SQLite,不写云端 Drive,因此
+/// ZapNG 中 plan 只写本地 SQLite,不写云端 Drive,因此
 /// 只保留 `Saved` / `NotSaved` 两种状态。
 pub enum AIDocumentSaveStatus {
     /// 已保存到本地 SQLite
@@ -139,6 +140,15 @@ pub enum AIDocumentUpdateSource {
     Restoration,
 }
 
+/// Whether a document's editor lays its content out up front or on first render.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LayoutTiming {
+    /// Lay out whenever the content changes.
+    Eager,
+    /// Defer layout to the first render, so content that is never opened is never font-shaped.
+    Lazy,
+}
+
 #[derive(Debug, Clone)]
 pub struct AIDocumentModel {
     documents: HashMap<AIDocumentId, AIDocument>,
@@ -187,11 +197,11 @@ impl AIDocumentModel {
         }
     }
 
-    /// 返回文档的本地保存状态。在 openWarp 下只要文档还存在内存中,
+    /// 返回文档的本地保存状态。在 ZapNG 下只要文档还存在内存中,
     /// 其 markdown 内容就已由 throttle save 通道写入 SQLite 了,
     /// 因此始终为 `Saved`。
     pub fn get_document_save_status(&self, id: &AIDocumentId) -> AIDocumentSaveStatus {
-        // openWarp 不使用云端同步；Plan 内容已自动写入本地 SQLite，
+        // ZapNG 不使用云端同步；Plan 内容已自动写入本地 SQLite，
         // 文档存在即视为已保存。
         if self.documents.contains_key(id) {
             AIDocumentSaveStatus::Saved
@@ -218,6 +228,7 @@ impl AIDocumentModel {
             conversation_id,
             file_link_resolution_context,
             Local::now(),
+            LayoutTiming::Eager,
             ctx,
         );
         id
@@ -225,7 +236,7 @@ impl AIDocumentModel {
 
     /// Create a document from an existing local AI document id and content.
     ///
-    /// openWarp 本地化:原 `create_document_from_notebook` 依赖云 notebook 提供
+    /// ZapNG 本地化:原 `create_document_from_notebook` 依赖云 notebook 提供
     /// title + sync_id;本地路径只需要 id + content,仅用于「会话恢复
     /// 时 plan 不在内存中」的占位重建。
     pub fn create_document_with_id(
@@ -245,6 +256,9 @@ impl AIDocumentModel {
             conversation_id,
             file_link_resolution_context,
             Local::now(),
+            // Agent-context hydration does not open a document view, so skip font shaping until
+            // a view actually renders it.
+            LayoutTiming::Lazy,
             ctx,
         );
     }
@@ -258,12 +272,14 @@ impl AIDocumentModel {
         conversation_id: AIConversationId,
         file_link_resolution_context: Option<FileLinkResolutionContext>,
         created_at: DateTime<Local>,
+        layout_timing: LayoutTiming,
         ctx: &mut ModelContext<Self>,
     ) {
-        let editor = Self::create_editor_model(content, file_link_resolution_context, ctx);
+        let editor =
+            Self::create_editor_model(content, file_link_resolution_context, layout_timing, ctx);
 
         // Subscribe to editor content changes
-        ctx.subscribe_to_model(&editor, move |me, event, ctx| {
+        ctx.subscribe_to_model(&editor, move |me, _, event, ctx| {
             me.handle_editor_event(&id, event, ctx);
         });
 
@@ -298,6 +314,8 @@ impl AIDocumentModel {
     ///
     /// This is keyed by (conversation_id, action_id, document_index) so that streaming updates
     /// for the same tool call map to the same document.
+    ///
+    /// `will_auto_open` is true when the caller is about to open this document's pane.
     pub fn get_or_create_streaming_document_for_create_documents(
         &mut self,
         conversation_id: AIConversationId,
@@ -306,6 +324,7 @@ impl AIDocumentModel {
         title: impl Into<String>,
         initial_content: impl Into<String>,
         file_link_resolution_context: Option<FileLinkResolutionContext>,
+        will_auto_open: bool,
         ctx: &mut ModelContext<Self>,
     ) -> (AIDocumentId, bool) {
         let key = (conversation_id, action_id.clone(), document_index);
@@ -322,6 +341,12 @@ impl AIDocumentModel {
             conversation_id,
             file_link_resolution_context,
             Local::now(),
+            // The caller auto-opens only the first newly created streaming document.
+            if will_auto_open {
+                LayoutTiming::Eager
+            } else {
+                LayoutTiming::Lazy
+            },
             ctx,
         );
         self.streaming_create_documents.insert(key, id);
@@ -346,7 +371,7 @@ impl AIDocumentModel {
         doc.title = new_title.to_owned();
         let editor_handle = doc.editor.clone();
         editor_handle.update(ctx, |editor, editor_ctx| {
-            editor.update_to_new_markdown(&post_process_notebook(new_content), editor_ctx);
+            editor.update_to_new_markdown(new_content, editor_ctx);
         });
 
         ctx.emit(AIDocumentModelEvent::DocumentUpdated {
@@ -571,6 +596,8 @@ impl AIDocumentModel {
                 AIConversationId::new(),
                 None,
                 Local::now(),
+                // Restored plans are often never opened; skip font shaping until first display.
+                LayoutTiming::Lazy,
                 ctx,
             );
             return;
@@ -584,10 +611,11 @@ impl AIDocumentModel {
             return;
         }
 
-        log::info!("Applying persisted SQLite content for document {id} (content differs from conversation restoration)");
+        log::info!(
+            "Applying persisted SQLite content for document {id} (content differs from conversation restoration)"
+        );
         doc.editor.update(ctx, |editor, editor_ctx| {
-            let processed = post_process_notebook(persisted_content);
-            editor.reset_with_markdown(&processed, editor_ctx);
+            editor.reset_with_markdown(persisted_content, editor_ctx);
         });
 
         // Mark as dirty so the updated plan is attached to the next agent query
@@ -626,6 +654,7 @@ impl AIDocumentModel {
     fn create_editor_model(
         content: impl Into<String>,
         file_link_resolution_context: Option<FileLinkResolutionContext>,
+        layout_timing: LayoutTiming,
         ctx: &mut ModelContext<Self>,
     ) -> ModelHandle<NotebooksEditorModel> {
         ctx.add_model(|ctx| {
@@ -635,14 +664,16 @@ impl AIDocumentModel {
             // Use the same rich text styles as notebooks for consistency
             let styles = rich_text_styles(appearance, font_settings);
 
-            let mut model = NotebooksEditorModel::new_unbound(styles, ctx);
+            let mut model = match layout_timing {
+                LayoutTiming::Eager => NotebooksEditorModel::new_unbound(styles, ctx),
+                LayoutTiming::Lazy => NotebooksEditorModel::new_unbound_lazy(styles, ctx),
+            };
+            model.set_default_mermaid_display_mode(MarkdownDisplayMode::Rendered, ctx);
             model.set_file_link_resolution_context(file_link_resolution_context);
 
             let content = content.into();
             if !content.is_empty() {
-                // Post-process the content to remove extra newlines
-                let processed_content = post_process_notebook(&content);
-                model.reset_with_markdown(&processed_content, ctx);
+                model.reset_with_markdown(&content, ctx);
             }
             model
         })
@@ -664,9 +695,11 @@ impl AIDocumentModel {
             .as_ref(ctx)
             .file_link_resolution_context()
             .cloned();
+        // Archived revisions are reachable only through version history, and are rarely opened.
         let editor = Self::create_editor_model(
             doc.editor.as_ref(ctx).markdown_unescaped(ctx),
             file_link_resolution_context,
+            LayoutTiming::Lazy,
             ctx,
         );
 
@@ -709,7 +742,7 @@ impl AIDocumentModel {
                 version,
                 source,
             });
-            // openWarp 本地化:不再向云 notebook 推送新版本内容,全走本地 SQLite。
+            // ZapNG 本地化:不再向云 notebook 推送新版本内容,全走本地 SQLite。
             Some(version)
         } else {
             None
@@ -734,10 +767,12 @@ impl AIDocumentModel {
             conversation_id,
             None,
             created_at,
+            // Conversation restore replays every revision, including ones never opened.
+            LayoutTiming::Lazy,
             ctx,
         );
 
-        // openWarp 本地化:plan 只存本地 SQLite,不再从云 notebook 反查 sync_id。
+        // ZapNG 本地化:plan 只存本地 SQLite,不再从云 notebook 反查 sync_id。
     }
 
     /// This is used for restoring EditDocuments results where we already have the final content.
@@ -753,8 +788,7 @@ impl AIDocumentModel {
         if let Some(doc) = self.create_new_document_version(id, ctx) {
             let content = new_content.into();
             doc.editor.update(ctx, |editor, editor_ctx| {
-                let processed_content = post_process_notebook(&content);
-                editor.reset_with_markdown(&processed_content, editor_ctx);
+                editor.reset_with_markdown(&content, editor_ctx);
             });
             doc.created_at = created_at;
             ctx.emit(AIDocumentModelEvent::DocumentUpdated {
@@ -798,7 +832,10 @@ impl AIDocumentModel {
         if let Err(e) = self.save_tx.try_send(AIDocumentSaveRequest {
             document_id: *document_id,
         }) {
-            log::error!("Error enqueueing content save for {}: {}", document_id, e);
+            report_error!(
+                anyhow::Error::new(e).context("Error enqueueing content save"),
+                extra: { "document_id" => %document_id }
+            );
         }
     }
 
@@ -814,7 +851,7 @@ impl AIDocumentModel {
             .copied()
             .unwrap_or(false)
         {
-            // openWarp 本地化:不再向云 notebook 推送内容,只写本地 SQLite。
+            // ZapNG 本地化:不再向云 notebook 推送内容,只写本地 SQLite。
             self.persist_content_to_sqlite(&request.document_id, ctx);
             self.content_dirty_flags.insert(request.document_id, false);
         }
@@ -840,7 +877,10 @@ impl AIDocumentModel {
             title: doc.title.clone(),
         };
         if let Err(err) = sender.try_send(event) {
-            log::error!("Error persisting AI document content for {id}: {err}");
+            report_error!(
+                anyhow::Error::new(err).context("Error persisting AI document content"),
+                extra: { "id" => %id }
+            );
         }
     }
 

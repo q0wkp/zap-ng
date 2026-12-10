@@ -1,0 +1,247 @@
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+
+use super::*;
+
+fn routes() -> Vec<(String, String)> {
+    [
+        ("agents.warp_agent.providers", "providers"),
+        ("network.proxy_url", "network.proxy.url"),
+        ("network.proxy_mode", "network.proxy.mode"),
+        ("appearance.language", "appearance.language"),
+        (
+            "updates.automatic_updates_enabled",
+            "updates.automatic_updates_enabled",
+        ),
+    ]
+    .map(|(from, to)| (from.to_owned(), to.to_owned()))
+    .to_vec()
+}
+
+const ZAP_SETTINGS: &str = r#"# my settings
+[appearance]
+language = "zh-CN"
+
+[appearance.themes]
+theme = "Dracula" # keep
+
+[network]
+proxy_url = "http://proxy:8080"
+proxy_mode = "manual"
+
+[agents.warp_agent]
+is_any_ai_enabled = true
+
+[[agents.warp_agent.providers]]
+id = "p1"
+name = "Local"
+
+[[agents.warp_agent.providers]]
+id = "p2"
+name = "Other"
+"#;
+
+#[test]
+fn routed_settings_move_and_the_rest_stays() {
+    let (settings, zap_ng, moved) = split_settings(ZAP_SETTINGS, "", &routes()).unwrap();
+    assert_eq!(moved, 4);
+
+    let settings: DocumentMut = settings.parse().unwrap();
+    assert_eq!(
+        settings["appearance"]["themes"]["theme"].as_str(),
+        Some("Dracula")
+    );
+    assert_eq!(
+        settings["agents"]["warp_agent"]["is_any_ai_enabled"].as_bool(),
+        Some(true)
+    );
+    assert!(settings["appearance"].get("language").is_none());
+    assert!(settings["agents"]["warp_agent"].get("providers").is_none());
+    // The table the move emptied is gone, comments on what stayed are kept.
+    assert!(settings.get("network").is_none());
+    assert!(settings.to_string().contains("# my settings"));
+    assert!(settings.to_string().contains("# keep"));
+
+    let zap_ng: DocumentMut = zap_ng.parse().unwrap();
+    assert_eq!(zap_ng["appearance"]["language"].as_str(), Some("zh-CN"));
+    assert_eq!(
+        zap_ng["network"]["proxy"]["url"].as_str(),
+        Some("http://proxy:8080")
+    );
+    assert_eq!(zap_ng["network"]["proxy"]["mode"].as_str(), Some("manual"));
+    let providers = zap_ng["providers"].as_array_of_tables().unwrap();
+    assert_eq!(providers.len(), 2);
+    assert_eq!(providers.get(1).unwrap()["name"].as_str(), Some("Other"));
+}
+
+#[test]
+fn what_zap_ng_toml_already_holds_is_kept() {
+    let existing =
+        "[plugins.import-zap]\nenabled = true\n\n[network.proxy]\nno_proxy = \"localhost\"\n";
+    let (_, zap_ng, moved) = split_settings(ZAP_SETTINGS, existing, &routes()).unwrap();
+    assert_eq!(moved, 4);
+    let zap_ng: DocumentMut = zap_ng.parse().unwrap();
+    assert_eq!(
+        zap_ng["plugins"]["import-zap"]["enabled"].as_bool(),
+        Some(true)
+    );
+    assert_eq!(
+        zap_ng["network"]["proxy"]["no_proxy"].as_str(),
+        Some("localhost")
+    );
+    assert_eq!(
+        zap_ng["network"]["proxy"]["url"].as_str(),
+        Some("http://proxy:8080")
+    );
+}
+
+#[test]
+fn settings_without_routed_ones_are_left_alone() {
+    let text = "[appearance.themes]\ntheme = \"Dark\"\n";
+    assert_eq!(
+        split_settings(text, "", &routes()).unwrap(),
+        (text.to_owned(), String::new(), 0)
+    );
+    assert!(split_settings("not [toml", "", &routes()).is_err());
+}
+
+fn values() -> Vec<(String, String, String)> {
+    vec![(
+        "code.editor.open_file_editor".to_owned(),
+        "zap".to_owned(),
+        "warp".to_owned(),
+    )]
+}
+
+#[test]
+fn a_value_zap_named_after_itself_gets_the_name_zap_ng_reads() {
+    let text = "[code.editor]\nopen_file_editor = \"zap\" # mine\nlayout = \"split_pane\"\n";
+    let (renamed_text, renamed) = rename_values(text, &values()).unwrap();
+    assert_eq!(renamed, 1);
+    assert_eq!(
+        renamed_text,
+        "[code.editor]\nopen_file_editor = \"warp\" # mine\nlayout = \"split_pane\"\n"
+    );
+
+    // Another value, another kind of value and a missing setting are left as they are.
+    for text in [
+        "[code.editor]\nopen_file_editor = \"system_default\"\n",
+        "[code.editor.open_file_editor]\nexternal_editor = \"zed\"\n",
+        "[code]\nother = \"zap\"\n",
+    ] {
+        assert_eq!(
+            rename_values(text, &values()).unwrap(),
+            (text.to_owned(), 0)
+        );
+    }
+    assert!(rename_values("not [toml", &values()).is_err());
+}
+
+#[test]
+fn the_directories_of_a_zap_install_are_copied() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    assert_eq!(detect(home), [""; 0]);
+
+    let write = |path: &str, text: &str| {
+        let path = home.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    write(".zap/prompts/system.j2", "prompt");
+    write(".zap/remote-server/zap-oss", "binary");
+    write(".config/zap/settings.toml", ZAP_SETTINGS);
+    write(".config/zap/user_preferences.json", "{}");
+    write(".local/state/zap/warp.sqlite", "db");
+    write(".local/state/zap/warp.sqlite-wal", "wal");
+    write(".local/state/zap/zap.log", "log");
+    write(".local/state/zap/logs/old.log", "log");
+    // What ZapNG created on its first start is replaced.
+    write(".local/state/zap-ng/warp.sqlite", "fresh");
+    write(
+        ".config/zap-ng/zap-ng.toml",
+        "[plugins.import-zap]\nenabled = true\n",
+    );
+
+    assert_eq!(detect(home), [".zap", ".config/zap", ".local/state/zap"]);
+    let report = import_files(home, &routes(), &values());
+    assert_eq!(report.errors, [""; 0]);
+    assert_eq!((report.files, report.settings_moved), (5, 4));
+
+    let read = |path: &str| std::fs::read_to_string(home.join(path)).unwrap();
+    assert_eq!(read(".zap-ng/prompts/system.j2"), "prompt");
+    assert_eq!(read(".local/state/zap-ng/warp.sqlite"), "db");
+    assert_eq!(read(".local/state/zap-ng/warp.sqlite-wal"), "wal");
+    assert_eq!(read(".config/zap-ng/user_preferences.json"), "{}");
+    assert!(!home.join(".zap-ng/remote-server").exists());
+    assert!(!home.join(".local/state/zap-ng/zap.log").exists());
+    assert!(!home.join(".local/state/zap-ng/logs").exists());
+
+    assert!(!read(".config/zap-ng/settings.toml").contains("proxy_url"));
+    let zap_ng = read(".config/zap-ng/zap-ng.toml");
+    assert!(
+        zap_ng.contains("[plugins.import-zap]") && zap_ng.contains("http://proxy:8080"),
+        "{zap_ng}"
+    );
+    // Zap's own files are as they were.
+    assert_eq!(read(".config/zap/settings.toml"), ZAP_SETTINGS);
+}
+
+#[test]
+fn the_time_zaps_settings_were_modified_is_that_of_the_newest_settings_file() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    assert_eq!(settings_modified(home), None);
+    std::fs::create_dir_all(home.join(".zap/themes")).unwrap();
+    std::fs::create_dir_all(home.join(".config/zap")).unwrap();
+    // Another file of the directory is no setting.
+    std::fs::write(home.join(".zap/themes/mine.yaml"), "a").unwrap();
+    assert_eq!(settings_modified(home), None);
+
+    let at = |seconds: u64| std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds);
+    for (file, seconds) in [
+        (".zap/settings.toml", 1_700_000_000),
+        (".config/zap/settings.toml", 1_800_000_000),
+    ] {
+        std::fs::write(home.join(file), ZAP_SETTINGS).unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(home.join(file))
+            .unwrap()
+            .set_modified(at(seconds))
+            .unwrap();
+    }
+    assert_eq!(settings_modified(home), Some(1_800_000_000));
+}
+
+#[test]
+fn importing_only_the_settings_leaves_the_other_files() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    std::fs::create_dir_all(home.join(".zap/themes")).unwrap();
+    std::fs::write(home.join(".zap/settings.toml"), ZAP_SETTINGS).unwrap();
+    std::fs::write(home.join(".zap/themes/mine.yaml"), "zap's").unwrap();
+    std::fs::create_dir_all(home.join(".zap-ng/themes")).unwrap();
+    std::fs::write(home.join(".zap-ng/settings.toml"), "old = true\n").unwrap();
+    std::fs::write(home.join(".zap-ng/themes/mine.yaml"), "zap-ng's").unwrap();
+    std::fs::write(
+        home.join(".zap-ng/zap-ng.toml"),
+        "[plugins.import-zap.config]\nask_to_update = false\n",
+    )
+    .unwrap();
+
+    let report = import_settings(home, &routes(), &values());
+    assert_eq!(report.errors, Vec::<String>::new());
+    assert_eq!(report.files, 1);
+    assert!(report.settings_moved > 0);
+
+    let settings = std::fs::read_to_string(home.join(".zap-ng/settings.toml")).unwrap();
+    assert!(settings.contains("Dracula") && !settings.contains("old = true"));
+    assert_eq!(
+        std::fs::read_to_string(home.join(".zap-ng/themes/mine.yaml")).unwrap(),
+        "zap-ng's"
+    );
+    // What zap-ng.toml held stays, beside the settings moved into it.
+    let zap_ng = std::fs::read_to_string(home.join(".zap-ng/zap-ng.toml")).unwrap();
+    assert!(zap_ng.contains("ask_to_update = false") && zap_ng.contains("proxy"));
+}

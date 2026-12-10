@@ -1,11 +1,14 @@
-use std::{
-    collections::HashSet,
-    env,
-    ffi::OsStr,
-    fs,
-    io::ErrorKind,
-    path::{Path, PathBuf},
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
+
+use std::collections::HashSet;
+use std::ffi::OsStr;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+use std::{env, fs};
 
 mod action_log;
 mod artifacts;
@@ -16,17 +19,18 @@ mod step;
 pub mod video_recorder;
 pub use action_log::ActionLog;
 pub use artifacts::ARTIFACTS_DIR_ENV_VAR;
-pub use driver::{Builder, SetupFn, TestDriver, RERUN_EXIT_CODE, RUNTIME_TAG_FAILURE_REASON};
+pub use driver::{Builder, RERUN_EXIT_CODE, RUNTIME_TAG_FAILURE_REASON, SetupFn, TestDriver};
 pub use overlay::OverlayLog;
 pub use step::{
     AssertionCallback, AssertionOutcome, AssertionWithDataCallback, IntegrationTestEvent,
     PersistedDataMap, StepData, StepDataMap, TestStep,
 };
-pub use video_recorder::{save_captured_frame_as_png, VideoRecorder};
+pub use video_recorder::{VideoRecorder, save_captured_frame_as_png};
+use warp_errors::report_error;
 
 #[macro_export]
 macro_rules! async_assert {
-    ($left:expr) => {
+    ($left:expr_2021) => {
         match (&$left) {
             (left_val) => {
                 if *left_val {
@@ -38,7 +42,7 @@ macro_rules! async_assert {
             }
         }
     };
-    ($left:expr, $($arg:tt)+) => {
+    ($left:expr_2021, $($arg:tt)+) => {
         match (&$left) {
             (left_val) => {
                 if *left_val {
@@ -56,7 +60,7 @@ macro_rules! async_assert {
 /// but allows for some on_finish behavior in the app before it panics.
 #[macro_export]
 macro_rules! integration_assert {
-    ($left:expr) => {
+    ($left:expr_2021) => {
         match (&$left) {
             (left_val) => {
                 if !*left_val {
@@ -66,7 +70,7 @@ macro_rules! integration_assert {
             }
         }
     };
-    ($left:expr, $($arg:tt)+) => {
+    ($left:expr_2021, $($arg:tt)+) => {
         match (&$left) {
             (left_val) => {
                 if !*left_val {
@@ -80,7 +84,7 @@ macro_rules! integration_assert {
 
 #[macro_export]
 macro_rules! async_assert_eq {
-    ($left:expr, $right:expr) => {
+    ($left:expr_2021, $right:expr_2021) => {
         match (&$left, &$right) {
             (left_val, right_val) => {
                 if *left_val == *right_val {
@@ -97,7 +101,7 @@ macro_rules! async_assert_eq {
             }
         }
     };
-    ($left:expr, $right:expr, $($arg:tt)+) => {
+    ($left:expr_2021, $right:expr_2021, $($arg:tt)+) => {
         match (&$left, &$right) {
             (left_val, right_val) => {
                 if *left_val == *right_val {
@@ -119,6 +123,10 @@ macro_rules! async_assert_eq {
 pub struct TestSetupUtils {
     env_vars: HashSet<String>,
     root_dir: RootDir,
+    /// Where the test's screenshots and other artifacts are written once the driver starts the
+    /// steps. A test's cleanup runs before the environment and the test directory are removed, so
+    /// it can copy the files that only exist there (the app's log, an adapter's request log) here.
+    artifacts_dir: Option<PathBuf>,
 }
 
 impl TestSetupUtils {
@@ -126,12 +134,22 @@ impl TestSetupUtils {
         TestSetupUtils {
             env_vars: HashSet::new(),
             root_dir,
+            artifacts_dir: None,
         }
     }
 
     /// Returns the $HOME dir for the test.
     pub fn test_dir(&self) -> PathBuf {
         self.root_dir.as_path().to_path_buf()
+    }
+
+    /// The directory the test's artifacts go in, once the driver has configured it.
+    pub fn artifacts_dir(&self) -> Option<&Path> {
+        self.artifacts_dir.as_deref()
+    }
+
+    pub(crate) fn set_artifacts_dir(&mut self, dir: PathBuf) {
+        self.artifacts_dir = Some(dir);
     }
 
     pub fn set_env<K, V>(&mut self, key: K, value: Option<V>)
@@ -147,12 +165,14 @@ impl TestSetupUtils {
                     key,
                     v.as_ref().to_string_lossy()
                 );
-                env::set_var(&key, v);
+                // TODO: Audit that the environment access only happens in single-threaded code.
+                unsafe { env::set_var(&key, v) };
                 self.env_vars.insert(key);
             }
             None => {
                 println!("Clearing env var {key}");
-                env::remove_var(key);
+                // TODO: Audit that the environment access only happens in single-threaded code.
+                unsafe { env::remove_var(key) };
             }
         };
     }
@@ -160,7 +180,8 @@ impl TestSetupUtils {
     pub fn cleanup_env(&mut self) {
         for key in &self.env_vars {
             println!("Clearing env var {key}");
-            env::remove_var(key);
+            // TODO: Audit that the environment access only happens in single-threaded code.
+            unsafe { env::remove_var(key) };
         }
         self.env_vars = HashSet::new();
     }
@@ -189,10 +210,10 @@ impl TestSetupUtils {
         }
 
         let res = fs::create_dir_all(test_dir);
-        if let Err(err_code) = res {
-            if err_code.kind() != ErrorKind::AlreadyExists {
-                panic!("Failed to create directory {test_dir:?}");
-            }
+        if let Err(err_code) = res
+            && err_code.kind() != ErrorKind::AlreadyExists
+        {
+            panic!("Failed to create directory {test_dir:?}");
         }
     }
 
@@ -218,7 +239,7 @@ impl TestSetupUtils {
 
     pub fn cleanup_dir(&mut self) {
         if let Err(err) = fs::remove_dir_all(self.root_dir.as_path()) {
-            log::error!("Could not cleanup directory {err:?}");
+            report_error!("Could not cleanup directory", extra: { "error" => ?err });
         }
     }
 }

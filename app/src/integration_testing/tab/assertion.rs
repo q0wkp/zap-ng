@@ -1,6 +1,13 @@
-use warpui::{async_assert, integration::AssertionCallback};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::integration_testing::{terminal::util::ExpectedOutput, view_getters::pane_group_view};
+use warpui::async_assert;
+use warpui::integration::AssertionCallback;
+
+use crate::integration_testing::terminal::util::ExpectedOutput;
+use crate::integration_testing::view_getters::pane_group_view;
 
 /// Asserts that the tab has a pane at the given index with the expected title.
 pub fn assert_pane_title(

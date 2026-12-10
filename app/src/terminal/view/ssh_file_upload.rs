@@ -1,24 +1,30 @@
-use std::{collections::HashMap, path::Path};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::collections::HashMap;
+use std::path::Path;
 
 use itertools::Itertools;
 use markdown_parser::{
     FormattedText, FormattedTextFragment, FormattedTextHeader, FormattedTextLine,
 };
 use warp_core::command::ExitCode;
-use warp_core::ui::{appearance::Appearance, color::blend::Blend as _};
-use warpui::{
-    elements::{
-        Border, Container, CornerRadius, CrossAxisAlignment, Flex, FormattedTextElement,
-        HighlightedHyperlink, MainAxisSize, MouseStateHandle, ParentElement, Radius,
-    },
-    ui_components::{button::ButtonVariant, components::UiComponent as _},
-    Element, Entity, SingletonEntity, TypedActionView, View, ViewContext,
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::color::blend::Blend as _;
+use warp_core::ui::icons::Icon;
+use warpui::elements::{
+    Border, Container, CornerRadius, CrossAxisAlignment, Flex, FormattedTextElement,
+    HighlightedHyperlink, MainAxisSize, MouseStateHandle, ParentElement, Radius,
 };
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::UiComponent as _;
+use warpui::{Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
 
-use crate::{
-    terminal::ssh::util::InteractiveSshCommand, ui_components::buttons::icon_button,
-    ui_components::icons::Icon,
-};
+use crate::terminal::ssh::util::InteractiveSshCommand;
+use crate::ui_components::buttons::icon_button;
 
 pub type FileUploadId = usize;
 
@@ -302,7 +308,7 @@ impl FileUpload {
         if let FileUploadStatus::AwaitingPassword = file.status {
             session_action_row.add_child(
                 FormattedTextElement::from_str(
-                    String::from("Waiting for password input"),
+                    crate::t!("terminal-upload-waiting-password"),
                     font_family,
                     font_size,
                 )
@@ -366,9 +372,15 @@ impl FileUpload {
     /// assembly.
     fn render_file_detail_text(&self, file: &FileUploadInfo) -> FormattedText {
         let status_string = match file.status {
-            FileUploadStatus::Started | FileUploadStatus::AwaitingPassword => "Uploading",
-            FileUploadStatus::Completed { successful: true } => "Uploaded",
-            FileUploadStatus::Completed { successful: false } => "Failed to upload",
+            FileUploadStatus::Started | FileUploadStatus::AwaitingPassword => {
+                crate::t!("terminal-upload-uploading")
+            }
+            FileUploadStatus::Completed { successful: true } => {
+                crate::t!("terminal-upload-uploaded")
+            }
+            FileUploadStatus::Completed { successful: false } => {
+                crate::t!("terminal-upload-failed")
+            }
         };
 
         let mut file_iter = file.local_file_paths.iter().peekable();
@@ -476,7 +488,9 @@ impl FileUpload {
                 appearance.theme().active_ui_text_color().into_solid(),
                 HighlightedHyperlink::default(),
             )
-            .with_heading_to_font_size_multipliers(appearance.heading_font_size_multipliers().clone())
+            .with_heading_to_font_size_multipliers(
+                appearance.heading_font_size_multipliers().clone(),
+            )
             .finish(),
         )
         .with_uniform_margin(4.)

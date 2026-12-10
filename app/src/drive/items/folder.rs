@@ -1,27 +1,32 @@
-use warp_core::features::FeatureFlag;
-use warpui::{elements::MouseStateHandle, AppContext, Element};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::{
-    appearance::Appearance,
-    cloud_object::StoredObjectMetadata,
-    drive::{
-        cloud_object_styling::warp_drive_icon_color, folders::FolderObject,
-        index::DriveIndexAction, DriveObjectType, ObjectTypeAndId,
-    },
-    themes::theme::Fill,
-    ui_components::icons::Icon,
-};
+use cloud_object_models::CloudFolder;
+use cloud_objects::cloud_object::CloudObjectMetadata;
+use cloud_objects::drive::CloudObjectTypeAndId;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::Fill;
+use warp_features::FeatureFlag;
+use warpui::elements::MouseStateHandle;
+use warpui::{AppContext, Element};
 
 use super::{WarpDriveItem, WarpDriveItemId};
+use crate::drive::DriveObjectType;
+use crate::drive::cloud_object_styling::warp_drive_icon_color;
+use crate::drive::index::DriveIndexAction;
 
 #[derive(Clone)]
 pub struct WarpDriveFolder {
-    id: ObjectTypeAndId,
-    folder: FolderObject,
+    id: CloudObjectTypeAndId,
+    folder: CloudFolder,
 }
 
 impl WarpDriveFolder {
-    pub fn new(id: ObjectTypeAndId, folder: FolderObject) -> Self {
+    pub fn new(id: CloudObjectTypeAndId, folder: CloudFolder) -> Self {
         Self { id, folder }
     }
 }
@@ -35,7 +40,7 @@ impl WarpDriveItem for WarpDriveFolder {
         }
     }
 
-    fn metadata(&self) -> Option<&StoredObjectMetadata> {
+    fn metadata(&self) -> Option<&CloudObjectMetadata> {
         Some(&self.folder.metadata)
     }
 

@@ -1,11 +1,17 @@
-use super::super::search_item::{FileSearchItem, FileSearchResult};
-use super::FileSearchModel;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
+
 use fuzzy_match::FuzzyMatchResult;
+use repo_metadata::RepoMetadataModel;
 #[cfg(feature = "local_fs")]
 use repo_metadata::local_model::GetContentsArgs;
 use repo_metadata::repositories::DetectedRepositories;
-use repo_metadata::RepoMetadataModel;
 use warpui::{App, SingletonEntity};
+
+use super::super::search_item::{FileSearchItem, FileSearchResult};
+use super::FileSearchModel;
 
 #[cfg(test)]
 mod file_search_model_tests {
@@ -269,8 +275,9 @@ mod file_search_item_tests {
 
 #[cfg(test)]
 mod strip_absolute_path_prefix_tests {
-    use super::*;
     use std::path::{Path, PathBuf};
+
+    use super::*;
 
     /// Builds an absolute path from the given components, rooted at `/`.
     fn abs_path(components: &[&str]) -> String {
@@ -411,7 +418,7 @@ mod integration_tests {
             "src/lib.rs",
             "src/components/button.tsx",
             "src/components/input.tsx",
-            "tests/integration_test.rs",
+            "tests/integration_tests.rs",
             "README.md",
         ];
 
@@ -447,7 +454,7 @@ mod integration_tests {
             "src/components/button.tsx",
             "src/components/input.tsx",
             "src/utils/button_helper.rs",
-            "tests/button_test.rs",
+            "tests/button_tests.rs",
         ];
 
         let query = "comp button";

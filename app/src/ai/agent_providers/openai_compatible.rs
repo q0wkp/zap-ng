@@ -3,9 +3,8 @@
 //! 等第二阶段做 multi-agent 调用时,这里会扩展为完整的
 //! Chat Completions + 工具调用 stream。
 
-use serde::Deserialize;
-
 use http_client::Client;
+use serde::Deserialize;
 
 /// `/models` 端点返回的单个模型条目。
 ///
@@ -26,25 +25,56 @@ struct ModelsResponse {
 }
 
 /// fetch 期间可能出现的错误。
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug)]
 pub enum OpenAiCompatibleError {
-    #[error("Invalid base URL: {0}")]
     InvalidBaseUrl(String),
-
-    #[error("HTTP error: {0}")]
-    Http(#[from] reqwest::Error),
-
-    #[error("HTTP status {status}: {body}")]
+    Http(reqwest::Error),
     Status { status: u16, body: String },
-
-    #[error("Failed to parse response: {0}")]
     Decode(String),
-
-    #[error("Network/streaming request failed: {0}")]
     Stream(String),
-
-    #[error("Call failed: {0}")]
     Other(String),
+}
+
+impl std::fmt::Display for OpenAiCompatibleError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let text = match self {
+            Self::InvalidBaseUrl(detail) => {
+                crate::t!(
+                    "ai-provider-error-invalid-base-url",
+                    detail = detail.as_str()
+                )
+            }
+            Self::Http(err) => crate::t!("ai-provider-error-http", detail = err.to_string()),
+            Self::Status { status, body } => crate::t!(
+                "ai-provider-error-status",
+                status = status.to_string(),
+                body = body.as_str()
+            ),
+            Self::Decode(detail) => {
+                crate::t!("ai-provider-error-decode", detail = detail.as_str())
+            }
+            Self::Stream(detail) => {
+                crate::t!("ai-provider-error-stream", detail = detail.as_str())
+            }
+            Self::Other(detail) => crate::t!("ai-provider-error-other", detail = detail.as_str()),
+        };
+        f.write_str(&text)
+    }
+}
+
+impl std::error::Error for OpenAiCompatibleError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Http(err) => Some(err),
+            _ => None,
+        }
+    }
+}
+
+impl From<reqwest::Error> for OpenAiCompatibleError {
+    fn from(err: reqwest::Error) -> Self {
+        Self::Http(err)
+    }
 }
 
 /// 把用户输入的 base_url 规范化成绝对 URL 形式,
@@ -52,13 +82,14 @@ pub enum OpenAiCompatibleError {
 pub(crate) fn normalize_base_url(input: &str) -> Result<String, OpenAiCompatibleError> {
     let trimmed = input.trim().trim_end_matches('/');
     if trimmed.is_empty() {
-        return Err(OpenAiCompatibleError::InvalidBaseUrl(
-            "The base URL cannot be empty".to_string(),
-        ));
+        return Err(OpenAiCompatibleError::InvalidBaseUrl(crate::t!(
+            "ai-provider-error-base-url-empty"
+        )));
     }
     if !(trimmed.starts_with("http://") || trimmed.starts_with("https://")) {
-        return Err(OpenAiCompatibleError::InvalidBaseUrl(format!(
-            "The base URL must start with http:// or https://: {trimmed}"
+        return Err(OpenAiCompatibleError::InvalidBaseUrl(crate::t!(
+            "ai-provider-error-base-url-scheme",
+            url = trimmed
         )));
     }
     Ok(trimmed.to_string())

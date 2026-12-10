@@ -1,14 +1,19 @@
-use crate::fonts::{canvas, RasterizedGlyph};
-use crate::rendering::atlas::{self, AllocatedRegion, TextureId};
-use crate::{fonts::SubpixelAlignment, rendering, scene::GlyphKey};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::collections::HashMap;
+
 use anyhow::Result;
 use ordered_float::OrderedFloat;
-use pathfinder_geometry::rect::RectI;
-use pathfinder_geometry::{
-    rect::RectF,
-    vector::{Vector2F, Vector2I},
-};
-use std::collections::HashMap;
+use pathfinder_geometry::rect::{RectF, RectI};
+use pathfinder_geometry::vector::{Vector2F, Vector2I};
+
+use crate::fonts::{RasterizedGlyph, SubpixelAlignment, canvas};
+use crate::rendering;
+use crate::rendering::atlas::{self, AllocatedRegion, TextureId};
+use crate::scene::GlyphKey;
 
 const ATLAS_SIZE: usize = 1024;
 

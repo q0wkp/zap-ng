@@ -1,13 +1,19 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 pub mod render;
 pub mod settings;
 pub mod success_block;
 pub mod trigger_state;
 
-use crate::terminal::model::terminal_model::SubshellInitializationInfo;
-use crate::terminal::shell::ShellType;
-use crate::ASSETS;
 use channel_versions::overrides::TargetOS;
+use warp_terminal::shell::ShellType;
 use warpui::AssetProvider;
+
+use crate::ASSETS;
+use crate::terminal::model::terminal_model::SubshellInitializationInfo;
 
 #[derive(Debug)]
 pub enum WarpificationSource {
@@ -42,7 +48,6 @@ pub fn subshell_bootstrap_success_block_bytes(
     subshell_initialization_info: &SubshellInitializationInfo,
     shell_type: ShellType,
     os: TargetOS,
-    disable_tmux: bool,
 ) -> (Vec<u8>, bool) {
     let from_env_var_collection = subshell_initialization_info
         .env_var_collection_name
@@ -77,14 +82,11 @@ pub fn subshell_bootstrap_success_block_bytes(
                     .trim_ascii_end()
                     .to_owned()
                     .to_vec(),
+                // The snippet first checks whether the RC file already has it, so that
+                // running it again doesn't append a second copy.
                 vec![
+                    rc_file_path.unwrap_or("<Your RC file>").to_owned(),
                     shell_type.name().to_owned(),
-                    if disable_tmux {
-                        ", \"tmux\": false"
-                    } else {
-                        ""
-                    }
-                    .to_owned(),
                     rc_file_path.unwrap_or("<Your RC file>").to_owned(),
                 ],
             )
@@ -114,8 +116,15 @@ fn replace_template_chars_with_arguments(
                 argument.into_bytes().into_iter(),
             );
         } else {
-            debug_assert!(false, "Number of arguments does not match number of template chars (%) in hardcoded subshell block bytes.");
+            debug_assert!(
+                false,
+                "Number of arguments does not match number of template chars (%) in hardcoded subshell block bytes."
+            );
         }
     }
     templated_bytes
 }
+
+#[cfg(test)]
+#[path = "mod_tests.rs"]
+mod tests;

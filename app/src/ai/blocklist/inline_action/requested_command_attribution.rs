@@ -1,18 +1,21 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Module to attribute AI-generated requested commands
-//! to known documents (e.g. Zap Drive objects).
+//! to known documents (e.g. Warp Drive objects).
 
-use warpui::AppContext;
-use warpui::SingletonEntity;
+use ai::agent::AIAgentCitation;
+use cloud_object_models::{CloudNotebookModel, EnvVarCollection, EnvVarValue};
+use markdown_parser::{FormattedTextLine, parse_markdown};
+use warp_terminal::shell::ShellType;
+use warpui::{AppContext, SingletonEntity};
 
-use crate::env_vars::EnvVarCollection;
-use crate::env_vars::EnvVarValue;
-use crate::notebooks::NotebookObjectModel;
-use crate::terminal::shell::ShellType;
-use crate::{
-    ai::agent::AIAgentCitation, cloud_object::model::persistence::ObjectStoreModel,
-    workflows::command_parser::command_matches_workflow,
-};
-use markdown_parser::{parse_markdown, FormattedTextLine};
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::env_vars::{EnvVarCollectionExt, EnvVarExt};
+use crate::workflows::command_parser::command_matches_workflow;
 
 /// Returns true iff the `command` is directly copied from the `document`.
 pub(crate) fn is_command_copied_from_document(
@@ -32,18 +35,18 @@ pub(crate) fn is_command_copied_from_document(
 }
 
 /// Returns true iff the `command` is directly copied from the
-/// Zap Drive object identified by `object_uid`.
+/// Warp Drive object identified by `object_uid`.
 fn is_command_copied_from_warp_drive_object(
     command: &str,
     object_uid: &str,
     shell_type: Option<ShellType>,
     ctx: &AppContext,
 ) -> bool {
-    if let Some(workflow) = ObjectStoreModel::as_ref(ctx).get_workflow_by_uid(object_uid) {
+    if let Some(workflow) = CloudModel::as_ref(ctx).get_workflow_by_uid(object_uid) {
         command_matches_workflow(command, &workflow.model().data)
-    } else if let Some(notebook) = ObjectStoreModel::as_ref(ctx).get_notebook_by_uid(object_uid) {
+    } else if let Some(notebook) = CloudModel::as_ref(ctx).get_notebook_by_uid(object_uid) {
         is_command_copied_from_notebook(command, notebook.model())
-    } else if let Some((env_var_collection, shell_type)) = ObjectStoreModel::as_ref(ctx)
+    } else if let Some((env_var_collection, shell_type)) = CloudModel::as_ref(ctx)
         .get_env_var_collection_by_uid(object_uid)
         .zip(shell_type)
     {
@@ -59,16 +62,16 @@ fn is_command_copied_from_warp_drive_object(
 
 /// Returns true iff the `command` was copied directly from one of the
 /// notebook's code blocks.
-fn is_command_copied_from_notebook(command: &str, notebook: &NotebookObjectModel) -> bool {
+fn is_command_copied_from_notebook(command: &str, notebook: &CloudNotebookModel) -> bool {
     let Ok(md) = parse_markdown(notebook.data.as_str()) else {
         return false;
     };
 
     for line in md.lines {
-        if let FormattedTextLine::CodeBlock(code) = line {
-            if command == code.code.trim() {
-                return true;
-            }
+        if let FormattedTextLine::CodeBlock(code) = line
+            && command == code.code.trim()
+        {
+            return true;
         }
     }
 
@@ -92,10 +95,10 @@ fn is_command_copied_from_env_var_collection(
 
     for var in &collection.vars {
         // Check if the env-var is defined as a command and matches the given command exactly.
-        if let EnvVarValue::Command(secret_command) = &var.value {
-            if secret_command.command == command {
-                return true;
-            }
+        if let EnvVarValue::Command(secret_command) = &var.value
+            && secret_command.command == command
+        {
+            return true;
         }
 
         // Check if the command is an initialization of the specific env-var.
@@ -109,5 +112,5 @@ fn is_command_copied_from_env_var_collection(
 }
 
 #[cfg(test)]
-#[path = "requested_command_attribution_test.rs"]
+#[path = "requested_command_attribution_tests.rs"]
 mod tests;

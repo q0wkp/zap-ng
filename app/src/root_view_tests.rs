@@ -1,9 +1,14 @@
-﻿use warp_core::user_preferences::GetUserPreferences as _;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use warp_core::user_preferences::GetUserPreferences as _;
 use warpui::{App, SingletonEntity};
 
-use super::{has_completed_local_onboarding, RootView, HAS_COMPLETED_ONBOARDING_KEY};
-use crate::auth::AuthManager;
-use crate::auth::AuthStateProvider;
+use super::{HAS_COMPLETED_ONBOARDING_KEY, RootView, has_completed_local_onboarding};
+use crate::auth::{AuthManager, AuthStateProvider};
 
 fn initialize_app(app: &mut App) {
     app.update(crate::settings::init_and_register_user_preferences);

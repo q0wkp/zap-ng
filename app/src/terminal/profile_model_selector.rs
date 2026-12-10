@@ -1,21 +1,28 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::sync::Arc;
+
 use ai::api_keys::{ApiKeyManager, ApiKeyManagerEvent};
 use indexmap::IndexMap;
 use instant::{Duration, Instant};
 use parking_lot::FairMutex;
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
-use std::sync::Arc;
+use warpui::elements::{
+    Border, ChildAnchor, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
+    DEFAULT_UI_LINE_HEIGHT_RATIO, DropShadow, Empty, Expanded, Flex, Hoverable, MainAxisAlignment,
+    MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement as _,
+    ParentOffsetBounds, Percentage, PositionedElementAnchor, PositionedElementOffsetBounds, Radius,
+    Rect, SavePosition, Stack, Text,
+};
+use warpui::platform::Cursor;
+use warpui::text_layout::ClipConfig;
+use warpui::ui_components::components::UiComponent;
 use warpui::{
-    elements::{
-        Border, ChildAnchor, ChildView, ConstrainedBox, Container, CornerRadius,
-        CrossAxisAlignment, DropShadow, Empty, Expanded, Flex, Hoverable, MainAxisAlignment,
-        MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement as _,
-        ParentOffsetBounds, Percentage, PositionedElementAnchor, PositionedElementOffsetBounds,
-        Radius, Rect, SavePosition, Stack, Text, DEFAULT_UI_LINE_HEIGHT_RATIO,
-    },
-    platform::Cursor,
-    text_layout::ClipConfig,
-    ui_components::components::UiComponent,
     AppContext, Element, Entity, EntityId, ModelHandle, SingletonEntity as _, TypedActionView,
     View, ViewContext, ViewHandle,
 };
@@ -23,47 +30,42 @@ use warpui::{
 const SIDECAR_HORIZONTAL_GAP: f32 = 8.;
 const SIDECAR_POSITION_ID: &str = "model_sidecar_panel";
 
-use crate::{
-    ai::{
-        blocklist::{
-            prompt::PromptIconButtonTheme, BlocklistAIController, BlocklistAIControllerEvent,
-            BlocklistAIInputEvent, BlocklistAIInputModel,
-        },
-        execution_profiles::{
-            model_menu_items::{available_model_menu_items, has_reasoning_variants, is_auto},
-            profiles::{AIExecutionProfilesModel, AIExecutionProfilesModelEvent, ClientProfileId},
-        },
-        llms::{
-            dedupe_model_display_names, is_using_api_key_for_provider, LLMId, LLMInfo,
-            LLMPreferences, LLMPreferencesEvent, LLMSpec,
-        },
-    },
-    appearance::Appearance,
-    cloud_object::model::generic_string_model::StringModel,
-    context_chips::{
-        display_chip::{udi_font_size, udi_icon_size},
-        spacing,
-    },
-    menu::{Event as MenuEvent, Menu, MenuItem, MenuItemFields},
-    settings_view::SettingsSection,
-    terminal::view::ambient_agent::AmbientAgentViewModel,
-    terminal::{
-        input::{MenuPositioning, MenuPositioningProvider},
-        TerminalModel,
-    },
-    ui_components::icons::Icon,
-    view_components::{
-        action_button::{ActionButton, ActionButtonTheme, ButtonSize, SecondaryTheme},
-        FeaturePopup, NewFeaturePopupEvent, NewFeaturePopupLabel,
-    },
-    workspace::WorkspaceAction,
-};
+use ai::llm_id::LLMId;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::color::{Opacity, coloru_with_opacity};
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::Fill;
+use warp_core::ui::theme::color::internal_colors;
+use warp_features::FeatureFlag;
 
-use warp_core::ui::theme::{color::internal_colors, Fill};
-use warp_core::{
-    features::FeatureFlag,
-    ui::color::{coloru_with_opacity, Opacity},
+use crate::ai::blocklist::prompt::PromptIconButtonTheme;
+use crate::ai::blocklist::{
+    BlocklistAIController, BlocklistAIControllerEvent, BlocklistAIInputEvent, BlocklistAIInputModel,
 };
+use crate::ai::execution_profiles::ExecutionProfileId;
+use crate::ai::execution_profiles::model_menu_items::{
+    available_model_menu_items, has_reasoning_variants, is_auto,
+};
+use crate::ai::execution_profiles::profiles::{
+    AIExecutionProfilesModel, AIExecutionProfilesModelEvent,
+};
+use crate::ai::llms::{
+    LLMInfo, LLMPreferences, LLMPreferencesEvent, LLMSpec, dedupe_model_display_names,
+    is_using_api_key_for_provider,
+};
+use crate::cloud_object::model::generic_string_model::StringModel;
+use crate::context_chips::display_chip::{udi_font_size, udi_icon_size};
+use crate::context_chips::spacing;
+use crate::menu::{Event as MenuEvent, Menu, MenuItem, MenuItemFields};
+use crate::settings_view::SettingsSection;
+use crate::terminal::TerminalModel;
+use crate::terminal::input::{MenuPositioning, MenuPositioningProvider};
+use crate::terminal::view::ambient_agent::AmbientAgentViewModel;
+use crate::view_components::action_button::{
+    ActionButton, ActionButtonTheme, ButtonSize, SecondaryTheme,
+};
+use crate::view_components::{FeaturePopup, NewFeaturePopupEvent, NewFeaturePopupLabel};
+use crate::workspace::WorkspaceAction;
 
 const MENU_WIDTH: f32 = 280.;
 const NEW_MODEL_CHOICES_POPUP_DELAY: Duration = Duration::from_millis(500);
@@ -187,7 +189,7 @@ pub enum ProfileModelSelectorEvent {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProfileModelSelectorAction {
-    SelectProfile(ClientProfileId),
+    SelectProfile(ExecutionProfileId),
     SelectModel(LLMId),
     SelectAutoModel,
     SelectReasoningModel(String),
@@ -336,11 +338,12 @@ impl ProfileModelSelector {
                     let has_overflow = deduped_names.len() > max_display;
                     let display_names = &deduped_names[..deduped_names.len().min(max_display)];
 
+                    let auto_label = crate::t!("terminal-model-auto-select-best");
                     let mut label = display_names
                         .iter()
                         .map(|name| {
                             if *name == "auto" {
-                                "auto-select the best model for the task"
+                                auto_label.as_str()
                             } else {
                                 name
                             }
@@ -352,7 +355,7 @@ impl ProfileModelSelector {
                     }
                     label
                 } else {
-                    "New models available".to_string()
+                    crate::t!("terminal-model-new-models-available")
                 }
             })))
         });
@@ -734,9 +737,9 @@ impl ProfileModelSelector {
         ];
 
         for profile_id in all_profile_ids {
-            if let Some(profile_info) = profiles_model.get_profile_by_id(profile_id, ctx) {
+            if let Some(profile_info) = profiles_model.get_profile_by_id(&profile_id, ctx) {
                 let profile = profile_info.data();
-                let is_active = *active_profile.id() == profile_id;
+                let is_active = active_profile.id() == &profile_id;
 
                 let mut fields = MenuItemFields::new(profile.display_name());
                 if is_active {
@@ -759,7 +762,8 @@ impl ProfileModelSelector {
 
         self.profile_dropdown.update(ctx, |menu, ctx| {
             menu.set_items(menu_items, ctx);
-            let active_action = ProfileModelSelectorAction::SelectProfile(*active_profile.id());
+            let active_action =
+                ProfileModelSelectorAction::SelectProfile(active_profile.id().clone());
             menu.set_selected_by_action(&active_action, ctx);
         });
     }
@@ -781,7 +785,7 @@ impl ProfileModelSelector {
                     .get_llm_info(&id)
                     .map(|info| info.id.clone())
             })
-            .unwrap_or_else(|| llm_preferences.get_default_base_model().id.clone());
+            .unwrap_or_else(|| llm_preferences.get_default_base_model(ctx).id.clone());
 
         let model_id_to_add_profile_default_label_to = Some(&profile_base_model_id);
 
@@ -1334,7 +1338,7 @@ impl ProfileModelSelector {
                     )))
                     .finish();
 
-                let tooltip_text = "Choose an AI execution profile".to_owned();
+                let tooltip_text = crate::t!("terminal-profile-choose-tooltip");
 
                 let tooltip = appearance.ui_builder().tool_tip(tooltip_text);
                 let mut stack = Stack::new();
@@ -1472,9 +1476,9 @@ impl ProfileModelSelector {
                     .finish();
 
                 let tooltip_text = if !has_edit_access {
-                    "Request edit access to change model".to_owned()
+                    crate::t!("terminal-model-request-edit-access")
                 } else {
-                    "Choose an agent model".to_owned()
+                    crate::t!("terminal-model-choose-tooltip")
                 };
 
                 let tooltip = appearance.ui_builder().tool_tip(tooltip_text);
@@ -1635,7 +1639,9 @@ impl ProfileModelSelector {
             Flex::row()
                 .with_main_axis_size(MainAxisSize::Max)
                 .with_cross_axis_alignment(CrossAxisAlignment::Center)
-                .with_child(self.render_model_spec_value_label("Cost".to_string(), app))
+                .with_child(
+                    self.render_model_spec_value_label(crate::t!("terminal-model-spec-cost"), app),
+                )
                 .with_child(
                     Expanded::new(
                         1.,
@@ -1646,7 +1652,7 @@ impl ProfileModelSelector {
                             .with_child(
                                 Container::new(
                                     Text::new(
-                                        "Billed to API".to_string(),
+                                        crate::t!("terminal-model-billed-to-api"),
                                         appearance.ui_font_family(),
                                         14.,
                                     )
@@ -1676,18 +1682,23 @@ impl ProfileModelSelector {
     ) -> Box<dyn Element> {
         let mut spec_values = vec![
             self.render_model_spec_value(
-                "Intelligence".to_string(),
+                crate::t!("terminal-model-spec-intelligence"),
                 spec.quality,
                 bg_bar_color,
                 app,
             ),
-            self.render_model_spec_value("Speed".to_string(), spec.speed, bg_bar_color, app),
+            self.render_model_spec_value(
+                crate::t!("terminal-model-spec-speed"),
+                spec.speed,
+                bg_bar_color,
+                app,
+            ),
         ];
         if is_using_api_key {
             spec_values.push(self.render_model_spec_api_key(app));
         } else {
             spec_values.push(self.render_model_spec_value(
-                "Cost".to_string(),
+                crate::t!("terminal-model-spec-cost"),
                 spec.cost,
                 bg_bar_color,
                 app,
@@ -1802,7 +1813,11 @@ impl TypedActionView for ProfileModelSelector {
         match action {
             ProfileModelSelectorAction::SelectProfile(profile_id) => {
                 AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles_model, ctx| {
-                    profiles_model.set_active_profile(self.terminal_view_id, *profile_id, ctx);
+                    profiles_model.set_active_profile(
+                        self.terminal_view_id,
+                        profile_id.clone(),
+                        ctx,
+                    );
                 });
 
                 // Remove any LLM override when switching profiles
@@ -1986,12 +2001,18 @@ impl View for ProfileModelSelector {
         let is_udi_enabled =
             crate::settings::InputSettings::as_ref(app).is_universal_developer_input_enabled(app);
 
-        if is_udi_enabled
-            || self
-                .input_model
-                .as_ref(app)
-                .last_ai_autodetection_ts()
-                .is_none_or(|ts| Instant::now().duration_since(ts) > NEW_MODEL_CHOICES_POPUP_DELAY)
+        // The popup overflows the viewport on wasm mobile.
+        let is_wasm_mobile = warpui::platform::is_mobile_device();
+
+        if !is_wasm_mobile
+            && (is_udi_enabled
+                || self
+                    .input_model
+                    .as_ref(app)
+                    .last_ai_autodetection_ts()
+                    .is_none_or(|ts| {
+                        Instant::now().duration_since(ts) > NEW_MODEL_CHOICES_POPUP_DELAY
+                    }))
         {
             let llm_preferences = LLMPreferences::as_ref(app);
             match (

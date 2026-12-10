@@ -1,54 +1,48 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
 
-use super::{
-    settings_page::{
-        render_sub_header, LocalOnlyIconState, MatchData, PageType, SettingsPageMeta,
-        SettingsPageViewHandle, SettingsWidget,
-    },
-    SettingsSection,
-};
-use crate::send_telemetry_from_ctx;
-use crate::{appearance::Appearance, themes};
-use crate::{
-    editor::EditorView, keyboard::write_custom_keybinding, util::bindings::CommandBinding,
-};
-use crate::{
-    editor::{
-        Event as EditorEvent, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions, TextOptions,
-    },
-    keyboard::UserDefinedKeybinding,
-};
-use crate::{search_bar::SearchBar, settings::PreferencesSettings};
-use crate::{
-    util::bindings::{
-        filter_bindings_including_keystroke, reset_keybinding_to_default, set_custom_keybinding,
-    },
-    TelemetryEvent,
-};
 use itertools::Itertools;
-
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::color::blend::Blend;
 use warp_core::ui::theme::color::internal_colors;
-use warpui::{elements::Wrap, units::Pixels};
+use warpui::elements::{
+    Align, Border, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox, Container,
+    CornerRadius, CrossAxisAlignment, DispatchEventResult, Empty, EventHandler, Fill, Flex,
+    Hoverable, MouseState, MouseStateHandle, ParentElement, Radius, SavePosition, ScrollbarWidth,
+    Shrinkable, Text, Wrap,
+};
+use warpui::fonts::Weight;
+use warpui::keymap::{DescriptionContext, Keystroke, Trigger};
+use warpui::presenter::ChildView;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::units::Pixels;
 use warpui::{
-    elements::{
-        Align, Border, ClippedScrollStateHandle, ClippedScrollable, Container, CornerRadius, Empty,
-        EventHandler, Fill, Flex, Hoverable, MouseState, MouseStateHandle, ParentElement, Radius,
-        SavePosition, ScrollbarWidth, Shrinkable,
-    },
-    fonts::Weight,
-    keymap::{Keystroke, Trigger},
-    ui_components::components::{Coords, UiComponent, UiComponentStyles},
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
-use warpui::{
-    elements::{ConstrainedBox, DispatchEventResult},
-    presenter::ChildView,
+
+use super::SettingsSection;
+use super::settings_page::{
+    LocalOnlyIconState, MatchData, PageType, SettingsPageMeta, SettingsPageViewHandle,
+    SettingsWidget, render_sub_header,
 };
-use warpui::{
-    elements::{CrossAxisAlignment, Text},
-    keymap::DescriptionContext,
+use crate::editor::{
+    EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions,
+    TextOptions,
 };
+use crate::keyboard::{UserDefinedKeybinding, write_custom_keybinding};
+use crate::search_bar::SearchBar;
+use crate::settings::CloudPreferencesSettings;
+use crate::util::bindings::{
+    CommandBinding, filter_bindings_including_keystroke, reset_keybinding_to_default,
+    set_custom_keybinding,
+};
+use crate::{TelemetryEvent, report_error};
 
 const FONT_DELTA: f32 = 2.;
 const CANCEL_SAVE_BUTTONS_SPACING: f32 = 4.0;
@@ -57,10 +51,6 @@ const ROW_INTERNAL_VERTICAL_PADDING: f32 = 8.0;
 const ROW_LEFT_MARGIN: f32 = 20.0;
 const ROW_HEIGHT: f32 = 28.;
 const EDIT_BUTTONS_BORDER_RADIUS: f32 = 4.0;
-
-// 保留给 `resource_center/keybindings_page.rs` 复用的占位文案;
-// 该文件单独 i18n 化时再迁移到 fluent。
-pub const SEARCH_PLACEHOLDER: &str = "Search by name or by keys (ex. \"cmd d\")";
 
 const KEYBINDINGS_PAGE_SHORTCUT: &str = "workspace:toggle_keybindings_page";
 
@@ -122,10 +112,10 @@ struct ConflictMap {
 
 impl ConflictMap {
     fn update(&mut self, old: &Option<Keystroke>, new: Option<Keystroke>) {
-        if let Some(old) = old {
-            if let Some(old_conflict_count) = self.map.get_mut(old) {
-                *old_conflict_count = old_conflict_count.saturating_sub(1);
-            }
+        if let Some(old) = old
+            && let Some(old_conflict_count) = self.map.get_mut(old)
+        {
+            *old_conflict_count = old_conflict_count.saturating_sub(1);
         }
 
         if let Some(new) = new {
@@ -299,7 +289,7 @@ impl KeybindingRow {
                 if has_conflicting_binding {
                     keyshortcut = keyshortcut.with_style(UiComponentStyles {
                         border_width: Some(2.),
-                        border_color: Some(themes::theme::Fill::warn().into()),
+                        border_color: Some(warp_core::ui::theme::Fill::warn().into()),
                         ..Default::default()
                     });
                 }
@@ -344,7 +334,7 @@ impl KeybindingRow {
     ) -> Box<dyn Element> {
         // The edit row background is accent @ 40% opacity blended onto the page background.
         // Compute the actual rendered color so WCAG contrast selection is accurate.
-        let edit_bg: themes::theme::Fill = appearance
+        let edit_bg: warp_core::ui::theme::Fill = appearance
             .theme()
             .background()
             .blend(&appearance.theme().accent().with_opacity(40));
@@ -426,9 +416,9 @@ impl KeybindingRow {
         &self,
         appearance: &Appearance,
         state: &MouseState,
-    ) -> themes::theme::Fill {
+    ) -> warp_core::ui::theme::Fill {
         // Compute contrast against the actual blended edit-row background (accent @ 40%).
-        let edit_bg: themes::theme::Fill = appearance
+        let edit_bg: warp_core::ui::theme::Fill = appearance
             .theme()
             .background()
             .blend(&appearance.theme().accent().with_opacity(40));
@@ -713,7 +703,7 @@ impl KeybindingsView {
                     ctx.notify();
                 }
                 None => {
-                    log::error!("Modifying row should exist");
+                    report_error!("Modifying row should exist");
                 }
             }
         }
@@ -745,7 +735,7 @@ impl KeybindingsView {
                     ctx.notify();
                 }
                 None => {
-                    log::error!("Modifying row should exist");
+                    report_error!("Modifying row should exist");
                 }
             }
         }
@@ -763,7 +753,7 @@ impl KeybindingsView {
                     keybinding_state.unsaved_binding = Some(key.clone());
                 }
                 None => {
-                    log::error!("Modifying row does not exist when it should");
+                    report_error!("Modifying row does not exist when it should");
                 }
             }
 
@@ -868,6 +858,8 @@ impl SettingsPageMeta for KeybindingsView {
     }
 
     fn update_filter(&mut self, query: &str, ctx: &mut ViewContext<Self>) -> MatchData {
+        self.page
+            .index_shown_text(self, &Self::section().to_string(), query, ctx);
         self.page.update_filter(query, ctx)
     }
 
@@ -949,7 +941,7 @@ fn render_columns(
 fn render_button(
     text: String,
     appearance: &Appearance,
-    line_color: themes::theme::Fill,
+    line_color: warp_core::ui::theme::Fill,
 ) -> Box<dyn Element> {
     Container::new(
         Text::new_inline(text, appearance.ui_font_family(), appearance.ui_font_size())
@@ -1154,7 +1146,8 @@ impl SettingsWidget for KeybindingsWidget {
         appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
-        let local_only_icon_state = if *PreferencesSettings::as_ref(app).settings_sync_enabled {
+        let local_only_icon_state = if *CloudPreferencesSettings::as_ref(app).settings_sync_enabled
+        {
             Some(LocalOnlyIconState::Visible {
                 mouse_state: self.local_only_icon_mouse_state.clone(),
                 custom_tooltip: Some(crate::t!("settings-keybindings-not-synced-tooltip")),

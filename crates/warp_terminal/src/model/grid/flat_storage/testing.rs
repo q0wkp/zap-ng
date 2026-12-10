@@ -1,8 +1,14 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use unicode_segmentation::UnicodeSegmentation as _;
 
-use crate::model::grid::{cell::Flags, row::Row};
-
-use super::{grapheme::Grapheme, FlatStorage};
+use super::FlatStorage;
+use super::grapheme::Grapheme;
+use crate::model::grid::cell::Flags;
+use crate::model::grid::row::Row;
 
 pub fn assert_rows_equal(actual: &[Row], expected: &[Row]) {
     assert_eq!(

@@ -1,20 +1,25 @@
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: kept the hover state of each breadcrumb segment in the view so it no longer re-renders endlessly; renamed the Warp and Zap names to ZapNG.
+
 //! 面包屑导航渲染组件
 //!
 //! 根据当前路径渲染可点击的面包屑导航，支持逐段导航到上级路径。
 //! author: logic
 //! date: 2026-05-26
 
-use std::path::{Component, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warpui::Element;
 use warpui::elements::{
     ConstrainedBox, Container, Hoverable, MouseStateHandle, SavePosition, Text,
 };
 use warpui::platform::Cursor;
-use warpui::Element;
 
 use crate::sftp_manager::browser::SftpBrowserAction;
-use crate::ui_components::icons::Icon;
 
 /// 渲染路径面包屑导航
 ///
@@ -25,7 +30,7 @@ use crate::ui_components::icons::Icon;
 /// a state made anew on every render reports a hover change each frame while the pointer is
 /// over the segment, which re-renders without end.
 pub fn render_breadcrumb(
-    current_path: &PathBuf,
+    current_path: &Path,
     segment_states: &[MouseStateHandle],
     appearance: &Appearance,
 ) -> Vec<Box<dyn Element>> {
@@ -57,14 +62,11 @@ pub fn render_breadcrumb(
 
         // 分隔符（第一段之后添加）
         if i > 0 {
-            let sep_icon = ConstrainedBox::new(
-                Icon::ChevronRight
-                    .to_warpui_icon(sub_color.into())
-                    .finish(),
-            )
-            .with_width(12.0)
-            .with_height(12.0)
-            .finish();
+            let sep_icon =
+                ConstrainedBox::new(Icon::ChevronRight.to_warpui_icon(sub_color).finish())
+                    .with_width(12.0)
+                    .with_height(12.0)
+                    .finish();
             elements.push(
                 Container::new(sep_icon)
                     .with_padding_left(2.0)

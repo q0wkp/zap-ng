@@ -1,15 +1,18 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use warpui::{AppContext, ModelHandle, SingletonEntity, ViewContext, ViewHandle};
 
-use crate::{
-    ai::ai_document_view::{AIDocumentEvent, AIDocumentView},
-    ai::document::ai_document_model::AIDocumentModel,
-    app_state::{AIDocumentPaneSnapshot, LeafContents},
-};
-
+use super::view::PaneView;
 use super::{
-    view::PaneView, DetachType, PaneConfiguration, PaneContent, PaneGroup, PaneId, ShareableLink,
+    DetachType, PaneConfiguration, PaneContent, PaneGroup, PaneId, ShareableLink,
     ShareableLinkError,
 };
+use crate::ai::ai_document_view::{AIDocumentEvent, AIDocumentView};
+use crate::ai::document::ai_document_model::AIDocumentModel;
+use crate::app_state::{AIDocumentPaneSnapshot, LeafContents};
 
 pub struct AIDocumentPane {
     view: ViewHandle<PaneView<AIDocumentView>>,

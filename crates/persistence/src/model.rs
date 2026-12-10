@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: added the zmx session name to the persisted terminal pane data; renamed the Warp and Zap names to ZapNG.
+
 //! These types are named after the database tables, and are used to represent specific queries.
 
 use std::collections::{HashMap, HashSet};
@@ -5,7 +11,8 @@ use std::collections::{HashMap, HashSet};
 use chrono::NaiveDateTime;
 use diesel::prelude::*;
 use serde::{Deserialize, Deserializer, Serialize};
-use warp_multi_agent_api::{self as api, response_event::stream_finished};
+use warp_multi_agent_api::response_event::stream_finished;
+use warp_multi_agent_api::{self as api};
 
 use super::schema::{
     active_mcp_servers, agent_conversations, agent_tasks, ai_document_panes, ai_memory_panes,
@@ -14,9 +21,9 @@ use super::schema::{
     generic_string_objects, ignored_suggestions, mcp_environment_variables,
     mcp_server_installations, mcp_server_panes, notebook_panes, notebooks, object_actions,
     object_metadata, object_permissions, pane_branches, pane_leaves, pane_nodes, panels,
-    project_rules, projects, server_experiments, settings_panes, ssh_nodes, ssh_onekey_credentials,
-    ssh_servers, sync_meta, tabs, team_members, team_settings, teams, terminal_panes,
-    user_profiles, welcome_panes, windows, workflow_panes, workflows, workspace_teams, workspaces,
+    project_rules, projects, server_experiments, settings_panes, sync_meta, tab_groups, tabs,
+    team_members, team_settings, teams, terminal_panes, user_profiles, windows, workflow_panes,
+    workflows, workspace_teams, workspaces,
 };
 
 #[derive(Insertable)]
@@ -318,6 +325,8 @@ pub struct Tab {
     pub window_id: i32,
     pub custom_title: Option<String>,
     pub color: Option<String>,
+    pub tab_group_id: Option<i32>,
+    pub pinned: bool,
 }
 
 #[derive(Insertable)]
@@ -326,6 +335,32 @@ pub struct NewTab {
     pub window_id: i32,
     pub custom_title: Option<String>,
     pub color: Option<String>,
+    pub tab_group_id: Option<i32>,
+    pub pinned: bool,
+}
+
+/// Persisted form of a tab group. `name` is optional — untitled groups omit
+/// it and the UI falls back to a default label.
+#[derive(Identifiable, Queryable, Associations)]
+#[diesel(belongs_to(Window))]
+#[diesel(table_name = tab_groups)]
+pub struct TabGroup {
+    pub id: i32,
+    pub window_id: i32,
+    pub name: Option<String>,
+    pub color: Option<String>,
+    pub collapsed: bool,
+    pub pinned: bool,
+}
+
+#[derive(Insertable)]
+#[diesel(table_name = tab_groups)]
+pub struct NewTabGroup {
+    pub window_id: i32,
+    pub name: Option<String>,
+    pub color: Option<String>,
+    pub collapsed: bool,
+    pub pinned: bool,
 }
 
 /// The panes data model includes pane_nodes, pane_leaves and pane_branches.
@@ -366,6 +401,8 @@ pub struct TerminalPane {
     pub conversation_ids: Option<String>,
     /// The active conversation ID if the agent view was open in fullscreen mode.
     pub active_conversation_id: Option<String>,
+    /// The SSH profile the pane's session was launched from, as TOML.
+    pub ssh_profile_launch: Option<String>,
 }
 
 #[derive(Identifiable, Queryable, Selectable)]
@@ -434,15 +471,6 @@ pub struct SettingsPane {
     pub id: i32,
     pub kind: String,
     pub current_page: String,
-}
-
-#[derive(Identifiable, Queryable, Selectable)]
-#[diesel(table_name = welcome_panes)]
-#[diesel(primary_key(id))]
-pub struct WelcomePane {
-    pub id: i32,
-    pub kind: String,
-    pub startup_directory: Option<String>,
 }
 
 /// Maps to the `ai_memory_panes` table
@@ -527,9 +555,6 @@ pub const CODE_REVIEW_PANE_KIND: &str = "code_review";
 /// The [`pane_leaves::kind`] value for execution profile editor panes.
 pub const EXECUTION_PROFILE_EDITOR_PANE_KIND: &str = "execution_profile_editor";
 
-/// The [`pane_leaves::kind`] value for the welcome pane.
-pub const WELCOME_PANE_KIND: &str = "welcome";
-
 /// The [`pane_leaves::kind`] value for the get-started pane.
 pub const GET_STARTED_PANE_KIND: &str = "get_started";
 
@@ -556,6 +581,8 @@ pub struct NewTerminalPane {
     pub conversation_ids: Option<String>,
     /// The active conversation ID if the agent view was open in fullscreen mode.
     pub active_conversation_id: Option<String>,
+    /// The SSH profile the pane's session was launched from, as TOML.
+    pub ssh_profile_launch: Option<String>,
 }
 
 #[derive(Insertable)]
@@ -621,13 +648,6 @@ pub struct NewAIFactPane {
 #[diesel(table_name = mcp_server_panes)]
 pub struct NewMCPServerPane {
     pub id: i32,
-}
-
-#[derive(Insertable)]
-#[diesel(table_name = welcome_panes)]
-pub struct NewWelcomePane {
-    pub id: i32,
-    pub startup_directory: Option<String>,
 }
 
 #[derive(Identifiable, Queryable, Selectable)]
@@ -722,7 +742,7 @@ pub struct Block {
     pub host: Option<String>,
     pub is_background: bool,
     pub rprompt: Option<String>,
-    /// JSON-serialized representation of the Zap prompt snapshot (Context Chips). Note that this
+    /// JSON-serialized representation of the Warp prompt snapshot (Context Chips). Note that this
     /// is different from PS1 and RPROMPT1
     pub prompt_snapshot: Option<String>,
     pub block_id: String,
@@ -780,13 +800,13 @@ pub struct UserProfile {
 
 #[derive(Insertable)]
 #[diesel(table_name = cloud_objects_refreshes)]
-pub struct NewObjectStoreRefresh {
+pub struct NewCloudObjectsRefresh {
     pub time_of_next_refresh: NaiveDateTime,
 }
 
 #[derive(Identifiable, Queryable)]
 #[diesel(table_name = cloud_objects_refreshes)]
-pub struct ObjectStoreRefresh {
+pub struct CloudObjectsRefresh {
     pub id: i32,
     pub time_of_next_refresh: NaiveDateTime,
 }
@@ -866,6 +886,12 @@ pub struct AgentConversationRecord {
     pub conversation_id: String,
     pub conversation_data: String,
     pub last_modified_at: NaiveDateTime,
+    /// Serialized [`AgentConversationSummary`], computed from the task
+    /// snapshot at write time so startup can list conversations without
+    /// loading or decoding `agent_tasks`. `None` on rows written before the
+    /// column existed; readers fall back to deriving from tasks (and
+    /// backfill the column).
+    pub summary: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Queryable, Selectable)]
@@ -910,48 +936,186 @@ pub struct AgentConversation {
 impl AgentConversation {
     /// Returns `true` if the conversation is restorable.
     ///
-    /// A conversation is restorable if:
-    /// - It contains a single task or fewer, OR
-    /// - It contains multiple tasks where every task other than the root task has a parent task ID.
+    /// See [`tasks_are_restorable`] for the exact rules.
     pub fn is_restorable(&self) -> bool {
-        if self.tasks.len() <= 1 {
-            return true;
-        }
+        tasks_are_restorable(self.tasks.iter())
+    }
+}
 
-        // Find the root task(s) - tasks with no parent_task_id or empty parent_task_id
-        let root_tasks: Vec<_> = self
-            .tasks
-            .iter()
-            .filter(|task| {
-                task.dependencies
-                    .as_ref()
-                    .map(|deps| deps.parent_task_id.is_empty())
-                    .unwrap_or(true)
-            })
-            .collect();
+/// Returns `true` if a conversation with the given task snapshot is
+/// restorable.
+///
+/// A conversation is restorable if:
+/// - It contains a single task or fewer, OR
+/// - It has exactly one parentless (root) task, OR
+/// - It has multiple parentless tasks but exactly one of them has
+///   non-empty `messages`. This permits restoring conversations whose
+///   persisted state was corrupted by the pre-QUALITY-774 optimistic-root
+///   writer bug, where a stub root row co-existed with the real server
+///   root row. `AIConversation::new_restored` deterministically picks
+///   the real root in that shape via its restore-side dedupe.
+///
+/// Non-root tasks need not be validated here: any task that does not
+/// match the parentless predicate has, by construction, a non-empty
+/// `parent_task_id`.
+pub fn tasks_are_restorable<'a>(tasks: impl IntoIterator<Item = &'a api::Task>) -> bool {
+    let tasks: Vec<&api::Task> = tasks.into_iter().collect();
+    if tasks.len() <= 1 {
+        return true;
+    }
 
-        // Must have exactly one root task
-        if root_tasks.len() != 1 {
-            return false;
-        }
-
-        // All non-root tasks must have a non-empty parent_task_id
-        self.tasks.iter().all(|task| {
-            // Root task is always valid
-            if task
-                .dependencies
+    // Find parentless (root) tasks - tasks with no dependencies or with an
+    // empty parent_task_id.
+    let root_tasks: Vec<_> = tasks
+        .iter()
+        .filter(|task| {
+            task.dependencies
                 .as_ref()
                 .map(|deps| deps.parent_task_id.is_empty())
                 .unwrap_or(true)
-            {
-                return true;
-            }
-
-            // Non-root tasks must have a non-empty parent_task_id
-            task.dependencies
-                .as_ref()
-                .is_some_and(|deps| !deps.parent_task_id.is_empty())
         })
+        .collect();
+
+    match root_tasks.len() {
+        // Malformed: no parentless task means no root to anchor restore on.
+        0 => false,
+        // Single root: the normal happy path.
+        1 => true,
+        // Multi-root: only permit the specific [stub + real] shape
+        // produced by the pre-QUALITY-774 optimistic-root writer bug,
+        // where exactly one parentless row carries the real conversation
+        // content. The restore-side dedupe in
+        // `AIConversation::new_restored` will pick that real root.
+        _ => root_tasks.iter().filter(|t| !t.messages.is_empty()).count() == 1,
+    }
+}
+
+/// Returns the working directory of the first message in the task that
+/// carries directory context, if any.
+pub fn api_task_initial_working_directory(task: &api::Task) -> Option<String> {
+    task.messages
+        .iter()
+        .find_map(|message| {
+            message.message.as_ref().and_then(|content| {
+                let context = match content {
+                    api::message::Message::UserQuery(user_query) => user_query.context.as_ref(),
+                    api::message::Message::ToolCallResult(tool_call_result) => {
+                        tool_call_result.context.as_ref()
+                    }
+                    api::message::Message::SystemQuery(system_query) => {
+                        system_query.context.as_ref()
+                    }
+                    _ => None,
+                };
+
+                context
+                    .and_then(|ctx| ctx.directory.as_ref())
+                    .map(|dir| dir.pwd.clone())
+            })
+        })
+        .filter(|pwd| !pwd.is_empty())
+}
+
+/// Task-derived conversation metadata, serialized into the `summary` column
+/// of `agent_conversations` at write time.
+///
+/// This lets startup build the conversation history list from
+/// `agent_conversations` rows alone, without loading or protobuf-decoding the
+/// (potentially very large) `agent_tasks` blobs.
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
+pub struct AgentConversationSummary {
+    /// The conversation's initial user query (or passive diff summary).
+    /// Empty when the conversation has no root task with a user query.
+    #[serde(default)]
+    pub initial_query: String,
+    /// Display title: the root task description, falling back to
+    /// `initial_query`.
+    #[serde(default)]
+    pub title: String,
+    /// The working directory of the first message carrying directory context.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub initial_working_directory: Option<String>,
+    /// Mirror of [`tasks_are_restorable`] over the persisted task snapshot.
+    pub is_restorable: bool,
+    /// True when the conversation only contains passive `AutoCodeDiff` system
+    /// queries and no user queries; such conversations are hidden from the
+    /// history list.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub is_unlisted_auto_code_diff: bool,
+}
+
+impl AgentConversationSummary {
+    /// Derives the summary from a conversation's full task snapshot.
+    pub fn from_tasks<'a>(tasks: impl IntoIterator<Item = &'a api::Task>) -> Self {
+        let tasks: Vec<&api::Task> = tasks.into_iter().collect();
+
+        let mut has_user_query = false;
+        let mut has_auto_code_diff = false;
+        for task in &tasks {
+            for message in &task.messages {
+                match &message.message {
+                    Some(api::message::Message::UserQuery(_)) => {
+                        has_user_query = true;
+                    }
+                    Some(api::message::Message::SystemQuery(sys)) => {
+                        if let Some(api::message::system_query::Type::AutoCodeDiff(_)) = &sys.r#type
+                        {
+                            has_auto_code_diff = true;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+
+        let root_task = tasks.iter().find(|task| task.dependencies.is_none());
+
+        // The first user query in the root task (or, for a passive code
+        // diff, the summary of the diff).
+        let initial_query = root_task
+            .map(|task| {
+                task.messages
+                    .iter()
+                    .find_map(|msg| match &msg.message {
+                        Some(api::message::Message::UserQuery(user_query)) => {
+                            Some(user_query.query.clone())
+                        }
+                        Some(api::message::Message::ToolCall(tool_call)) => {
+                            match tool_call.tool.as_ref()? {
+                                api::message::tool_call::Tool::ApplyFileDiffs(diff_suggestion) => {
+                                    Some(diff_suggestion.summary.clone())
+                                }
+                                _ => None,
+                            }
+                        }
+                        _ => None,
+                    })
+                    .unwrap_or_default()
+            })
+            .unwrap_or_default();
+
+        // The title is the root task description, falling back to
+        // `initial_query` when the description is empty.
+        let title = root_task
+            .map(|task| task.description.clone())
+            .filter(|desc| !desc.is_empty())
+            .unwrap_or_else(|| initial_query.clone());
+
+        let initial_working_directory = tasks
+            .iter()
+            .find_map(|task| api_task_initial_working_directory(task));
+
+        Self {
+            initial_query,
+            title,
+            initial_working_directory,
+            is_restorable: tasks_are_restorable(tasks.iter().copied()),
+            is_unlisted_auto_code_diff: has_auto_code_diff && !has_user_query,
+        }
     }
 }
 
@@ -1025,6 +1189,18 @@ pub struct AgentConversationData {
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct AIAgentActionId(pub String);
 
+impl From<AIAgentActionId> for ai_types::AIAgentActionId {
+    fn from(value: AIAgentActionId) -> Self {
+        Self::from(value.0)
+    }
+}
+
+impl From<ai_types::AIAgentActionId> for AIAgentActionId {
+    fn from(value: ai_types::AIAgentActionId) -> Self {
+        AIAgentActionId(String::from(value))
+    }
+}
+
 pub type TokenUsageCategory = String;
 
 pub const PRIMARY_AGENT_CATEGORY: &str = "primary_agent";
@@ -1072,10 +1248,10 @@ impl ModelTokenUsage {
             self.model_id.clone(),
             stream_finished::ModelTokenUsage {
                 model_id: self.model_id.clone(),
-                total_tokens,
+                total_tokens: u64::from(total_tokens),
                 token_usage_by_category: usage_by_category
                     .iter()
-                    .map(|(cat, tokens)| (cat.clone(), *tokens))
+                    .map(|(cat, tokens)| (cat.clone(), u64::from(*tokens)))
                     .collect(),
             },
         ))
@@ -1093,13 +1269,13 @@ impl ModelTokenUsage {
     pub fn to_proto_combined(&self) -> stream_finished::ModelTokenUsage {
         stream_finished::ModelTokenUsage {
             model_id: self.model_id.clone(),
-            total_tokens: self.warp_tokens + self.byok_tokens,
+            total_tokens: u64::from(self.warp_tokens) + u64::from(self.byok_tokens),
             token_usage_by_category: self
                 .warp_token_usage_by_category
                 .iter()
                 .chain(self.byok_token_usage_by_category.iter())
                 .fold(HashMap::new(), |mut acc, (cat, tokens)| {
-                    *acc.entry(cat.clone()).or_insert(0) += tokens;
+                    *acc.entry(cat.clone()).or_insert(0) += u64::from(*tokens);
                     acc
                 }),
         }
@@ -1308,131 +1484,8 @@ pub struct NewMCPServerInstallation {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::AgentConversationData;
-
-    #[test]
-    fn agent_conversation_data_roundtrips_last_event_sequence() {
-        let data = AgentConversationData {
-            server_conversation_token: None,
-            conversation_usage_metadata: None,
-            reverted_action_ids: None,
-            forked_from_server_conversation_token: None,
-            artifacts_json: None,
-            parent_agent_id: None,
-            agent_name: None,
-            parent_conversation_id: None,
-            run_id: None,
-            autoexecute_override: None,
-            last_event_sequence: Some(42),
-            compaction_state_json: None,
-            byop_repair_state_json: None,
-            cli_subagent_block_snapshots_json: None,
-        };
-        let json = serde_json::to_string(&data).expect("serialize");
-        let roundtripped: AgentConversationData = serde_json::from_str(&json).expect("deserialize");
-        assert_eq!(roundtripped.last_event_sequence, Some(42));
-    }
-
-    #[test]
-    fn agent_conversation_data_deserializes_legacy_payload_without_last_event_sequence() {
-        // Legacy rows persisted before this feature landed omit the field
-        // entirely. `#[serde(default)]` must accept them as `None`.
-        let legacy_json = r#"{"server_conversation_token":null}"#;
-        let data: AgentConversationData =
-            serde_json::from_str(legacy_json).expect("legacy rows must deserialize");
-        assert_eq!(data.last_event_sequence, None);
-        assert_eq!(data.byop_repair_state_json, None);
-        assert_eq!(data.cli_subagent_block_snapshots_json, None);
-    }
-
-    #[test]
-    fn agent_conversation_data_skips_serializing_none_last_event_sequence() {
-        let data = AgentConversationData {
-            server_conversation_token: None,
-            conversation_usage_metadata: None,
-            reverted_action_ids: None,
-            forked_from_server_conversation_token: None,
-            artifacts_json: None,
-            parent_agent_id: None,
-            agent_name: None,
-            parent_conversation_id: None,
-            run_id: None,
-            autoexecute_override: None,
-            last_event_sequence: None,
-            compaction_state_json: None,
-            byop_repair_state_json: None,
-            cli_subagent_block_snapshots_json: None,
-        };
-        let json = serde_json::to_string(&data).expect("serialize");
-        assert!(
-            !json.contains("last_event_sequence"),
-            "None should be skipped in serialized output: {json}"
-        );
-        assert!(
-            !json.contains("cli_subagent_block_snapshots_json"),
-            "None should be skipped in serialized output: {json}"
-        );
-    }
-
-    #[test]
-    fn agent_conversation_data_roundtrips_byop_repair_sidecar() {
-        let data = AgentConversationData {
-            server_conversation_token: None,
-            conversation_usage_metadata: None,
-            reverted_action_ids: None,
-            forked_from_server_conversation_token: None,
-            artifacts_json: None,
-            parent_agent_id: None,
-            agent_name: None,
-            parent_conversation_id: None,
-            run_id: None,
-            autoexecute_override: None,
-            last_event_sequence: None,
-            compaction_state_json: None,
-            byop_repair_state_json: Some(r#"{"version":1,"records":[]}"#.to_string()),
-            cli_subagent_block_snapshots_json: None,
-        };
-
-        let json = serde_json::to_string(&data).expect("serialize");
-        let roundtripped: AgentConversationData = serde_json::from_str(&json).expect("deserialize");
-
-        assert_eq!(
-            roundtripped.byop_repair_state_json.as_deref(),
-            Some(r#"{"version":1,"records":[]}"#)
-        );
-    }
-
-    #[test]
-    fn agent_conversation_data_roundtrips_cli_subagent_block_snapshots_sidecar() {
-        let data = AgentConversationData {
-            server_conversation_token: None,
-            conversation_usage_metadata: None,
-            reverted_action_ids: None,
-            forked_from_server_conversation_token: None,
-            artifacts_json: None,
-            parent_agent_id: None,
-            agent_name: None,
-            parent_conversation_id: None,
-            run_id: None,
-            autoexecute_override: None,
-            last_event_sequence: None,
-            compaction_state_json: None,
-            byop_repair_state_json: None,
-            cli_subagent_block_snapshots_json: Some(
-                r#"[{"task_id":"cli-task","block_id":"cli-block","block":{}}]"#.to_string(),
-            ),
-        };
-
-        let json = serde_json::to_string(&data).expect("serialize");
-        let roundtripped: AgentConversationData = serde_json::from_str(&json).expect("deserialize");
-
-        assert_eq!(
-            roundtripped.cli_subagent_block_snapshots_json,
-            data.cli_subagent_block_snapshots_json
-        );
-    }
-}
+#[path = "model_tests.rs"]
+mod tests;
 
 #[derive(Insertable)]
 #[diesel(table_name = panels)]
@@ -1449,96 +1502,6 @@ pub struct Panel {
     pub tab_id: i32,
     pub left_panel: Option<String>,
     pub right_panel: Option<String>,
-}
-
-// --- SSH Manager ---------------------------------------------------------
-// Tree of folders and servers in the left-panel SSH manager. `parent_id` is
-// nullable for root-level entries; `kind` is `'folder'` or `'server'`.
-// Server-only metadata lives in `ssh_servers`. Secrets (password/passphrase)
-// are NOT stored here — they go into the OS keychain keyed by `node_id`.
-// Shared OneKey credentials keep username/label in `ssh_onekey_credentials`;
-// their password also lives in the OS keychain keyed by credential id.
-
-#[derive(Identifiable, Queryable, Selectable, Clone, Debug)]
-#[diesel(table_name = ssh_nodes)]
-#[diesel(primary_key(id))]
-pub struct SshNodeRow {
-    pub id: String,
-    pub parent_id: Option<String>,
-    pub kind: String,
-    pub name: String,
-    pub sort_order: i32,
-    pub created_at: NaiveDateTime,
-    pub updated_at: NaiveDateTime,
-    /// 仅对 folder 有意义;server 永远是 false。
-    pub is_collapsed: bool,
-}
-
-#[derive(Insertable, AsChangeset, Clone, Debug)]
-#[diesel(table_name = ssh_nodes)]
-pub struct NewSshNode<'a> {
-    pub id: &'a str,
-    pub parent_id: Option<&'a str>,
-    pub kind: &'a str,
-    pub name: &'a str,
-    pub sort_order: i32,
-}
-
-#[derive(Identifiable, Queryable, Selectable, Clone, Debug)]
-#[diesel(table_name = ssh_onekey_credentials)]
-#[diesel(primary_key(id))]
-pub struct SshOneKeyCredentialRow {
-    pub id: String,
-    pub label: String,
-    pub username: String,
-    pub kind: String,
-    pub key_path: Option<String>,
-    pub created_at: NaiveDateTime,
-    pub updated_at: NaiveDateTime,
-}
-
-#[derive(Insertable, AsChangeset, Clone, Debug)]
-#[diesel(table_name = ssh_onekey_credentials)]
-pub struct NewSshOneKeyCredential<'a> {
-    pub id: &'a str,
-    pub label: &'a str,
-    pub username: &'a str,
-    pub kind: &'a str,
-    pub key_path: Option<&'a str>,
-}
-
-#[derive(Identifiable, Queryable, Selectable, Associations, Clone, Debug)]
-#[diesel(table_name = ssh_servers)]
-#[diesel(primary_key(node_id))]
-#[diesel(belongs_to(SshNodeRow, foreign_key = node_id))]
-#[diesel(belongs_to(SshOneKeyCredentialRow, foreign_key = credential_id))]
-pub struct SshServerRow {
-    pub node_id: String,
-    pub host: String,
-    pub port: i32,
-    pub username: String,
-    pub auth_type: String,
-    pub key_path: Option<String>,
-    pub startup_command: Option<String>,
-    pub notes: Option<String>,
-    pub last_connected_at: Option<NaiveDateTime>,
-    pub credential_id: Option<String>,
-    pub zmx_session: Option<String>,
-}
-
-#[derive(Insertable, AsChangeset, Clone, Debug)]
-#[diesel(table_name = ssh_servers)]
-pub struct NewSshServer<'a> {
-    pub node_id: &'a str,
-    pub host: &'a str,
-    pub port: i32,
-    pub username: &'a str,
-    pub auth_type: &'a str,
-    pub key_path: Option<&'a str>,
-    pub startup_command: Option<&'a str>,
-    pub notes: Option<&'a str>,
-    pub credential_id: Option<&'a str>,
-    pub zmx_session: Option<&'a str>,
 }
 
 // --- Sync Meta ---------------------------------------------------------

@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! SFTP 浏览器拖拽目标 Element，拦截 OS 级文件拖拽事件。
 //!
 //! 仿照 `terminal_size_element.rs` 实现，在 `dispatch_event` 中
@@ -9,10 +14,10 @@
 use std::any::Any;
 use std::path::PathBuf;
 
+use warpui::elements::Point;
+use warpui::event::DispatchedEvent;
+use warpui::geometry::vector::Vector2F;
 use warpui::{
-    elements::Point,
-    event::DispatchedEvent,
-    geometry::vector::Vector2F,
     AfterLayoutContext, AppContext, Element, Event, EventContext, LayoutContext, PaintContext,
     SizeConstraint,
 };
@@ -93,8 +98,7 @@ impl Element for SftpDropTargetElement {
                     }
                     Event::DragAndDropFiles { paths, location } => {
                         if self.mouse_position_is_in_bounds(*location) && !paths.is_empty() {
-                            let paths: Vec<PathBuf> =
-                                paths.iter().map(PathBuf::from).collect();
+                            let paths: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
                             ctx.dispatch_typed_action(SftpBrowserAction::DragAndDropFiles(paths));
                         }
                         return true;

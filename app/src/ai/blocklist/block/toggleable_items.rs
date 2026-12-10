@@ -1,19 +1,21 @@
-use crate::appearance::Appearance;
-use crate::ui_components::blended_colors;
-use warpui::{
-    elements::{
-        Border, Container, CornerRadius, CrossAxisAlignment, Expanded, Flex, Hoverable,
-        MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius,
-    },
-    keymap::{macros::*, FixedBinding, Keystroke},
-    platform::Cursor,
-    ui_components::{
-        components::{Coords, UiComponent, UiComponentStyles},
-        keyboard_shortcut::KeyboardShortcut,
-        text::Span,
-    },
-    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext,
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
+use warpui::elements::{
+    Border, Container, CornerRadius, CrossAxisAlignment, Expanded, Flex, Hoverable,
+    MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius,
 };
+use warpui::keymap::macros::*;
+use warpui::keymap::{FixedBinding, Keystroke};
+use warpui::platform::Cursor;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::ui_components::keyboard_shortcut::KeyboardShortcut;
+use warpui::ui_components::text::Span;
+use warpui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
 
 type ItemLabelFn<T> = Box<dyn Fn(&T, &AppContext) -> Span>;
 
@@ -134,7 +136,7 @@ impl<T: 'static> View for ToggleableItemsView<T> {
     fn render(&self, ctx: &AppContext) -> Box<dyn Element> {
         let appearance = Appearance::as_ref(ctx);
         let theme = appearance.theme();
-        let border_color = blended_colors::neutral_4(theme);
+        let border_color = internal_colors::neutral_4(theme);
 
         let mut outer_container =
             Flex::column().with_cross_axis_alignment(CrossAxisAlignment::Stretch);
@@ -167,7 +169,7 @@ impl<T: 'static> View for ToggleableItemsView<T> {
                 let hint_styles = UiComponentStyles {
                     font_family_id: Some(appearance.ui_font_family()),
                     font_size: Some(appearance.monospace_font_size() - 2.),
-                    font_color: Some(blended_colors::text_sub(theme, theme.surface_1())),
+                    font_color: Some(internal_colors::text_sub(theme, theme.surface_1())),
                     ..Default::default()
                 };
 
@@ -177,7 +179,7 @@ impl<T: 'static> View for ToggleableItemsView<T> {
                     .finish();
 
                 let hint_text = Span::new(
-                    "to toggle selection",
+                    crate::t!("ai-block-to-toggle-selection"),
                     UiComponentStyles {
                         margin: Some(Coords::default().left(6.)),
                         ..hint_styles

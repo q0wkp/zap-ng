@@ -1,19 +1,23 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
-use std::env;
-use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
+use std::{env, fs, io};
 
 use async_trait::async_trait;
 use serde_json::Value;
+use warp_terminal::shell::ShellType;
 
 use super::{
-    compare_versions, run_cli_command_logged, CliAgentPluginManager, PluginInstallError,
-    PluginInstructionStep, PluginInstructions,
+    CliAgentPluginManager, PluginInstallError, PluginInstructionStep, PluginInstructions,
+    compare_versions, run_cli_command_logged,
 };
 use crate::terminal::model::session::LocalCommandExecutor;
-use crate::terminal::shell::ShellType;
 
 const PLUGIN_KEY: &str = "warp@claude-code-warp";
 const MARKETPLACE_REPO: &str = "warpdotdev/claude-code-warp";
@@ -21,7 +25,7 @@ const MARKETPLACE_NAME: &str = "claude-code-warp";
 
 // Keep in sync with the plugin version in warpdotdev/claude-code-warp.
 // (See the Versioning section of that repo's README.)
-const MINIMUM_PLUGIN_VERSION: &str = "2.0.0";
+const MINIMUM_PLUGIN_VERSION: &str = "2.4.0";
 
 pub(super) struct ClaudeCodePluginManager {
     executor: LocalCommandExecutor,
@@ -110,7 +114,7 @@ impl CliAgentPluginManager for ClaudeCodePluginManager {
         if still_outdated {
             log.push_str("Post-update version check: plugin is still outdated\n");
             return Err(PluginInstallError {
-                message: "Plugin update did not take effect".to_owned(),
+                message: crate::t!("terminal-plugin-update-no-effect"),
                 log,
             });
         }
@@ -118,11 +122,15 @@ impl CliAgentPluginManager for ClaudeCodePluginManager {
     }
 
     fn install_success_message(&self) -> &'static str {
-        "Zap plugin installed. Please run /reload-plugins to activate."
+        static MESSAGE: std::sync::LazyLock<&'static str> =
+            std::sync::LazyLock::new(|| crate::t_static!("terminal-plugin-claude-installed"));
+        *MESSAGE
     }
 
     fn update_success_message(&self) -> &'static str {
-        "Zap plugin updated. Please run /reload-plugins to activate."
+        static MESSAGE: std::sync::LazyLock<&'static str> =
+            std::sync::LazyLock::new(|| crate::t_static!("terminal-plugin-claude-updated"));
+        *MESSAGE
     }
 
     fn install_instructions(&self) -> &'static PluginInstructions {
@@ -212,7 +220,7 @@ fn check_installed(claude_dir: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// Reads the installed version string for the Zap plugin, if present.
+/// Reads the installed version string for the Warp plugin, if present.
 fn installed_version(claude_dir: &Path) -> Option<String> {
     let plugins_path = claude_dir.join("plugins").join("installed_plugins.json");
     let contents = fs::read_to_string(plugins_path).ok()?;
@@ -227,10 +235,16 @@ fn installed_version(claude_dir: &Path) -> Option<String> {
         .map(|s| s.to_owned())
 }
 
-/// Checks `CLAUDE_HOME` env var first, falls back to `~/.claude`.
+/// Resolves the dir the Claude CLI reads/writes its state from.
+///
+/// Honors `CLAUDE_CONFIG_DIR` (respected by the Claude CLI, and set by the Oz
+/// worker to a per-task dir), falling back to `~/.claude`. Must match where
+/// `claude plugin install` writes, else install/verify checks read the wrong dir.
 fn claude_home_dir() -> io::Result<PathBuf> {
-    if let Ok(claude_home) = env::var("CLAUDE_HOME") {
-        return Ok(PathBuf::from(claude_home));
+    if let Ok(dir) = env::var("CLAUDE_CONFIG_DIR")
+        && !dir.is_empty()
+    {
+        return Ok(PathBuf::from(dir));
     }
     dirs::home_dir()
         .map(|home| home.join(".claude"))

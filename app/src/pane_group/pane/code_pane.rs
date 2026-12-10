@@ -1,18 +1,21 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+#[cfg(feature = "local_fs")]
+use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warp_util::path::LineAndColumnArg;
 use warpui::{AppContext, ModelHandle, SingletonEntity, View, ViewContext, ViewHandle};
-
-use crate::{
-    app_state::{CodePaneSnapShot, CodePaneTabSnapshot, LeafContents},
-    code::{
-        editor_management::{CodeEditorStatus, CodeManager, CodeSource},
-        view::{CodeView, CodeViewEvent},
-    },
-    pane_group::PaneGroup,
-};
 
 use super::{
     DetachType, PaneConfiguration, PaneContent, PaneId, PaneView, ShareableLink, ShareableLinkError,
 };
+use crate::app_state::{CodePaneSnapShot, CodePaneTabSnapshot, LeafContents};
+use crate::code::editor_management::{CodeEditorStatus, CodeManager, CodeSource};
+use crate::code::view::{CodeView, CodeViewEvent};
+use crate::pane_group::PaneGroup;
 
 pub struct CodePane {
     view: ViewHandle<PaneView<CodeView>>,
@@ -131,22 +134,25 @@ impl PaneContent for CodePane {
                         });
                     }
                 }
-                CodeViewEvent::FileOpened { file_path, .. } => {
-                    pane_group.active_file_model().update(ctx, |model, ctx| {
-                        model.active_file_changed(file_path.clone(), ctx);
-                    });
+                CodeViewEvent::FileOpened { location, .. } => {
+                    if let LocalOrRemotePath::Local(file_path) = &location {
+                        pane_group.active_file_model().update(ctx, |model, ctx| {
+                            model.active_file_changed(file_path.clone(), ctx);
+                        });
+                    }
 
                     // Track the opened file in the OpenedFilesModel
                     #[cfg(feature = "local_fs")]
                     {
-                        use crate::code::opened_files::OpenedFilesModel;
                         use repo_metadata::repositories::DetectedRepositories;
 
-                        if let Some(repo_path) =
-                            DetectedRepositories::as_ref(ctx).get_root_for_path(file_path)
+                        use crate::code::opened_files::OpenedFilesModel;
+
+                        if let Some(repo_root) =
+                            DetectedRepositories::as_ref(ctx).get_root_for_path(location)
                         {
                             OpenedFilesModel::handle(ctx).update(ctx, |opened_files, ctx| {
-                                opened_files.file_opened(repo_path, file_path.clone(), ctx);
+                                opened_files.file_opened(repo_root, location, ctx);
                             });
                         }
                     }

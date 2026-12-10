@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Utilities to help construct [`TerminalModel`]s and its
 //! constituents, like [`Block`]s and [`BlockList`]s for use
 //! in unit tests.
@@ -6,26 +11,35 @@
 //! is marked as no_run only  because it's currently not possible
 //! to reference `#[cfg(test)]` symbols from doctests.
 
-use std::{io::sink, sync::Arc};
+use std::collections::HashMap;
+use std::io::sink;
+use std::sync::Arc;
 
+use pathfinder_geometry::vector::Vector2F;
 use warp_core::command::ExitCode;
+use warp_terminal::SizeInfo;
+use warp_terminal::event_listener::ChannelEventListener;
+use warp_terminal::model::ansi::{
+    CommandFinishedValue, CompletionMetadata, Handler, PrecmdValue, PreexecValue, Processor,
+    PromptMetadata,
+};
+use warp_terminal::model::image_map::StoredImageMetadata;
+use warp_terminal::model::iterm_image::{ITermImage, ITermImageDimensionUnit, ITermImageMetadata};
+use warp_terminal::model::kitty::{
+    KittyAction, KittyImage, KittyImageMetadata, KittyPixelDataFormat, KittyPlacementData,
+    KittyTransmissionMedium, StoreAndDisplay, StoreOnly,
+};
+use warp_terminal::model::secrets::ObfuscateSecrets;
+use warp_terminal::model::{BlockId, BlockIndex};
 use warpui::r#async::executor::Background;
 
+use super::TerminalModel;
+use super::block::{Block, BlockSize};
+use super::blocks::BlockList;
+use super::bootstrap::BootstrapStage;
 use crate::ai::blocklist::SerializedBlockListItem;
-use crate::terminal::{
-    color::{self, Colors},
-    event_listener::ChannelEventListener,
-    BlockPadding, SizeInfo,
-};
-
-use super::{
-    ansi::{CommandFinishedValue, Handler, PrecmdValue, PreexecValue, Processor},
-    block::{Block, BlockId, BlockSize},
-    blocks::BlockList,
-    bootstrap::BootstrapStage,
-    terminal_model::BlockIndex,
-    ObfuscateSecrets, TerminalModel,
-};
+use crate::terminal::BlockPadding;
+use crate::terminal::color::{self, Colors};
 
 pub fn block_size() -> BlockSize {
     BlockSize {
@@ -34,6 +48,63 @@ pub fn block_size() -> BlockSize {
         max_block_scroll_limit: 1000,
         warp_prompt_height_lines: 0.6,
     }
+}
+
+pub fn test_iterm_image(image_id: u32) -> ITermImage {
+    ITermImage {
+        metadata: ITermImageMetadata {
+            id: image_id,
+            desired_width: Some((1, ITermImageDimensionUnit::Cell)),
+            desired_height: Some((1, ITermImageDimensionUnit::Cell)),
+            preserve_aspect_ratio: false,
+            name: "test.png".to_string(),
+            inline: true,
+            image_size: Vector2F::new(10.0, 10.0),
+        },
+        data: vec![0],
+    }
+}
+
+fn test_kitty_image_metadata() -> KittyImageMetadata {
+    KittyImageMetadata {
+        pixel_data_format: KittyPixelDataFormat::Rgba32Bit,
+        transmission_medium: KittyTransmissionMedium::Direct,
+        image_size: Vector2F::new(10.0, 10.0),
+        virtual_placements: Default::default(),
+    }
+}
+
+pub fn test_kitty_image_metadata_map(image_id: u32) -> HashMap<u32, StoredImageMetadata> {
+    HashMap::from([(
+        image_id,
+        StoredImageMetadata::Kitty(test_kitty_image_metadata()),
+    )])
+}
+
+pub fn test_kitty_store_and_display_action(image_id: u32, placement_id: u32) -> KittyAction {
+    KittyAction::StoreAndDisplay(StoreAndDisplay {
+        image: KittyImage {
+            metadata: test_kitty_image_metadata(),
+            data: vec![0],
+        },
+        placement_data: KittyPlacementData {
+            cols: Some(1),
+            rows: Some(1),
+            ..Default::default()
+        },
+        image_id,
+        placement_id,
+    })
+}
+
+pub fn test_kitty_store_only_action(image_id: u32) -> KittyAction {
+    KittyAction::StoreOnly(StoreOnly {
+        image: KittyImage {
+            metadata: test_kitty_image_metadata(),
+            data: vec![0],
+        },
+        image_id,
+    })
 }
 
 fn block_padding() -> BlockPadding {
@@ -64,7 +135,7 @@ fn block_padding() -> BlockPadding {
 ///
 /// ```no_run
 /// # use warp::terminal::event::{BlockType, Event};
-/// # use warp::terminal::event_listener::ChannelEventListener;
+/// # use warp_terminal::event_listener::ChannelEventListener;
 /// # use warp::terminal::model::block::SerializedBlock;
 /// # use warp::terminal::model::test_utils::TestBlockListBuilder;
 ///
@@ -129,8 +200,8 @@ impl<'a> TestBlockListBuilder<'a> {
             self.block_sizes,
             self.channel_event_proxy,
             Arc::new(Background::default()),
-            false, /* show_warp_bootstrap_input */
-            false, /* show_warp_bootstrap_input */
+            false, /* show_zap_ng_bootstrap_input */
+            false, /* show_zap_ng_bootstrap_input */
             false, /* show_memory_stats */
             self.honor_ps1,
             false, /* is_inverted */
@@ -214,7 +285,7 @@ impl TestBlockBuilder {
             self.event_proxy,
             Arc::new(Background::default()),
             self.bootstrap_stage,
-            false, /* show_warp_bootstrap_input */
+            false, /* show_zap_ng_bootstrap_input */
             false, /* show_in_band_command_blocks */
             false, /* show_memory_stats */
             self.block_index,
@@ -234,9 +305,9 @@ impl Default for TestBlockBuilder {
 
 pub fn create_test_block_with_grids(
     block_index: BlockIndex,
-    prompt_and_command_grid: super::blockgrid::BlockGrid,
-    rprompt_grid: super::blockgrid::BlockGrid,
-    output_grid: super::blockgrid::BlockGrid,
+    prompt_and_command_grid: warp_terminal::model::blockgrid::BlockGrid,
+    rprompt_grid: warp_terminal::model::blockgrid::BlockGrid,
+    output_grid: warp_terminal::model::blockgrid::BlockGrid,
     honor_ps1: bool,
 ) -> super::block::Block {
     let mut block = TestBlockBuilder::new()
@@ -306,30 +377,27 @@ impl TerminalModel {
         self.process_bytes(input.as_bytes());
         self.preexec(PreexecValue {
             command: std::str::from_utf8(input.as_bytes()).unwrap().to_owned(),
+            session_id: None,
         });
     }
 
     /// Simulates the completion of a block.
     /// Assumes that a block was running to begin with.
     pub fn finish_block(&mut self) {
-        self.command_finished(CommandFinishedValue {
+        let completion_metadata = CompletionMetadata {
             exit_code: ExitCode::from(0),
             next_block_id: BlockId::new(),
+        };
+        self.command_finished(CommandFinishedValue {
+            completion_metadata: completion_metadata.clone(),
+            session_id: None,
         });
-        self.precmd(PrecmdValue {
-            pwd: None,
-            git_head: None,
-            git_branch: None,
-            virtual_env: None,
-            conda_env: None,
-            node_version: None,
-            session_id: Some(0),
-            kube_config: None,
-            ps1: None,
-            honor_ps1: None,
-            rprompt: None,
-            ps1_is_encoded: Some(true),
-            is_after_in_band_command: false,
+        self.precmd_with_completion_metadata(PrecmdValue {
+            completion_metadata,
+            prompt_metadata: PromptMetadata {
+                session_id: Some(0),
+                ..Default::default()
+            },
         });
     }
 

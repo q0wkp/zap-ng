@@ -1,31 +1,30 @@
-use super::{
-    common::{
-        add_command_xray_overlay, add_input_suggestions_overlays, add_voltron_overlay,
-        add_workflow_info_overlay, should_show_terminal_input_message_bar,
-        wrap_input_with_terminal_padding_and_focus_handler,
-    },
-    Input, InputAction, InputDropTargetData,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::{
-    appearance::Appearance,
-    context_chips::spacing,
-    features::FeatureFlag,
-    settings::{AppEditorSettings, InputModeSettings},
-    terminal::{
-        block_list_settings::BlockListSettings, block_list_viewport::InputMode,
-        settings::TerminalSettings, view::TerminalAction,
-    },
+use ::settings::Setting;
+use warp_core::ui::appearance::Appearance;
+use warp_features::FeatureFlag;
+use warpui::elements::{
+    Border, Clipped, Container, DropTarget, Element, Flex, Hoverable, ParentElement, SavePosition,
+    Stack,
 };
-use warp_core::settings::Setting;
-use warpui::{
-    elements::{
-        Border, Clipped, Container, DropTarget, Element, Flex, Hoverable, ParentElement,
-        SavePosition, Stack,
-    },
-    presenter::ChildView,
-    AppContext, SingletonEntity,
+use warpui::presenter::ChildView;
+use warpui::{AppContext, SingletonEntity};
+
+use super::common::{
+    add_command_xray_overlay, add_input_suggestions_overlays, add_voltron_overlay,
+    add_workflow_info_overlay, should_show_terminal_input_message_bar,
+    wrap_input_with_terminal_padding_and_focus_handler,
 };
+use super::{Input, InputAction, InputDropTargetData};
+use crate::context_chips::spacing;
+use crate::settings::{AppEditorSettings, InputModeSettings};
+use crate::terminal::block_list_settings::BlockListSettings;
+use crate::terminal::block_list_viewport::InputMode;
+use crate::terminal::settings::TerminalSettings;
+use crate::terminal::view::TerminalAction;
 
 impl Input {
     /// Renders the terminal mode input when `FeatureFlag::AgentView` is enabled and there is no
@@ -47,14 +46,14 @@ impl Input {
 
         let mut column = Flex::column();
 
-        if matches!(input_mode, InputMode::PinnedToBottom | InputMode::Waterfall) {
-            if let Some(banner) = self.render_input_banner(appearance, app, input_mode, false) {
-                column.add_child(
-                    Container::new(banner)
-                        .with_margin_top(spacing::UDI_CHIP_MARGIN)
-                        .finish(),
-                );
-            }
+        if matches!(input_mode, InputMode::PinnedToBottom | InputMode::Waterfall)
+            && let Some(banner) = self.render_input_banner(app, input_mode, false)
+        {
+            column.add_child(
+                Container::new(banner)
+                    .with_margin_top(spacing::UDI_CHIP_MARGIN)
+                    .finish(),
+            );
         }
 
         let prompt_elements = self
@@ -91,14 +90,14 @@ impl Input {
             );
         }
 
-        if matches!(input_mode, InputMode::PinnedToTop) {
-            if let Some(banner) = self.render_input_banner(appearance, app, input_mode, false) {
-                column.add_child(
-                    Container::new(banner)
-                        .with_margin_bottom(spacing::UDI_CHIP_MARGIN)
-                        .finish(),
-                );
-            }
+        if matches!(input_mode, InputMode::PinnedToTop)
+            && let Some(banner) = self.render_input_banner(app, input_mode, false)
+        {
+            column.add_child(
+                Container::new(banner)
+                    .with_margin_bottom(spacing::UDI_CHIP_MARGIN)
+                    .finish(),
+            );
         }
 
         stack.add_child(wrap_input_with_terminal_padding_and_focus_handler(
@@ -110,15 +109,14 @@ impl Input {
         ));
 
         if let Some(selected_workflow_state) = self.workflows_state.selected_workflow_state.as_ref()
+            && selected_workflow_state.should_show_more_info_view
         {
-            if selected_workflow_state.should_show_more_info_view {
-                add_workflow_info_overlay(
-                    &mut stack,
-                    selected_workflow_state,
-                    self.size_info(app).pane_height_px().as_f32(),
-                    menu_positioning,
-                );
-            }
+            add_workflow_info_overlay(
+                &mut stack,
+                selected_workflow_state,
+                self.size_info(app).pane_height_px().as_f32(),
+                menu_positioning,
+            );
         }
 
         let is_focused = self.focus_handle.as_ref().is_none_or(|h| h.is_focused(app));

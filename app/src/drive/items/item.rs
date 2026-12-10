@@ -1,57 +1,50 @@
-use pathfinder_geometry::{rect::RectF, vector::Vector2F};
-use warpui::{
-    elements::{
-        AcceptedByDropTarget, Border, ChildAnchor, ConstrainedBox, Container, CornerRadius,
-        CrossAxisAlignment, Draggable, DraggableState, DropShadow, Empty, Flex, Hoverable,
-        MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement,
-        ParentOffsetBounds, Radius, SavePosition, Shrinkable, SizeConstraintCondition,
-        SizeConstraintSwitch, Stack,
-    },
-    fonts::Weight,
-    platform::Cursor,
-    presenter::PositionCache,
-    ui_components::{
-        components::{UiComponent, UiComponentStyles},
-        text::Span,
-    },
-    AppContext, Element, SingletonEntity, ViewHandle,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::{
-    cloud_object::{
-        model::{persistence::ObjectStoreModel, view::ObjectStoreViewModel},
-        Owner, StoredObject, StoredObjectMetadataExt,
-    },
-    drive::ObjectTypeAndId,
-    workspaces::{user_profiles::UserProfiles, user_workspaces::UserWorkspaces},
+use cloud_objects::cloud_object::Owner;
+use cloud_objects::drive::CloudObjectTypeAndId;
+use pathfinder_geometry::rect::RectF;
+use pathfinder_geometry::vector::Vector2F;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::{ICON_DIMENSIONS, Icon};
+use warp_core::ui::theme::color::internal_colors;
+use warpui::elements::{
+    AcceptedByDropTarget, Border, ChildAnchor, ConstrainedBox, Container, CornerRadius,
+    CrossAxisAlignment, Draggable, DraggableState, DropShadow, Empty, Flex, Hoverable,
+    MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement,
+    ParentOffsetBounds, Radius, SavePosition, Shrinkable, SizeConstraintCondition,
+    SizeConstraintSwitch, Stack,
 };
-
-use crate::workspace::header_toolbar_item::HeaderToolbarItemKind;
-use crate::workspace::tab_settings::TabSettings;
-use crate::{
-    appearance::Appearance,
-    cloud_object::Space,
-    drive::{
-        index::{
-            DriveIndexAction, AUTOSCROLL_DETECTION_DISTANCE, AUTOSCROLL_SPEED_MULTIPLIER,
-            DRIVE_INDEX_VIEW_POSITION_ID, FOLDER_DEPTH_INDENT, INDEX_CONTENT_MARGIN_LEFT,
-            ITEM_FONT_SIZE, ITEM_MARGIN_BOTTOM, ITEM_PADDING_HORIZONTAL, ITEM_PADDING_VERTICAL,
-        },
-        panel::WARP_DRIVE_POSITION_ID,
-    },
-    menu::Menu,
-    ui_components::{
-        blended_colors,
-        icons::{Icon, ICON_DIMENSIONS},
-        menu_button::{
-            highlight_icon_button_with_context_menu_drive, icon_button_with_context_menu_drive,
-            MenuDirection,
-        },
-    },
-};
-use crate::{cloud_object::StoredObjectLocation, drive::items::WarpDriveItem};
+use warpui::fonts::Weight;
+use warpui::platform::Cursor;
+use warpui::presenter::PositionCache;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::ui_components::text::Span;
+use warpui::{AppContext, Element, SingletonEntity, ViewHandle};
 
 use super::WarpDriveItemId;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::cloud_object::model::view::CloudViewModel;
+use crate::cloud_object::{CloudObject, CloudObjectLocation, CloudObjectMetadataExt, Space};
+use crate::drive::index::{
+    AUTOSCROLL_DETECTION_DISTANCE, AUTOSCROLL_SPEED_MULTIPLIER, DRIVE_INDEX_VIEW_POSITION_ID,
+    DriveIndexAction, FOLDER_DEPTH_INDENT, INDEX_CONTENT_MARGIN_LEFT, ITEM_FONT_SIZE,
+    ITEM_MARGIN_BOTTOM, ITEM_PADDING_HORIZONTAL, ITEM_PADDING_VERTICAL,
+};
+use crate::drive::items::WarpDriveItem;
+use crate::drive::panel::WARP_DRIVE_POSITION_ID;
+use crate::menu::Menu;
+use crate::ui_components::menu_button::{
+    MenuDirection, highlight_icon_button_with_context_menu_drive,
+    icon_button_with_context_menu_drive,
+};
+use crate::workspace::header_toolbar_item::HeaderToolbarItemKind;
+use crate::workspace::tab_settings::TabSettings;
+use crate::workspaces::user_profiles::UserProfiles;
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 pub(crate) fn tools_panel_menu_direction(app: &AppContext) -> MenuDirection {
     let config = TabSettings::as_ref(app)
@@ -102,7 +95,7 @@ impl WarpDriveItemStyles {
         WarpDriveItemStyles {
             item_height,
             default: UiComponentStyles::default()
-                .set_font_color(blended_colors::text_sub(theme, background))
+                .set_font_color(internal_colors::text_sub(theme, background))
                 .set_font_family_id(appearance.ui_builder().ui_font_family())
                 .set_font_size(ITEM_FONT_SIZE),
             dragged: UiComponentStyles::default()
@@ -116,7 +109,7 @@ impl WarpDriveItemStyles {
             hovered: UiComponentStyles::default()
                 .set_font_family_id(appearance.ui_builder().ui_font_family())
                 .set_font_size(ITEM_FONT_SIZE)
-                .set_font_color(blended_colors::text_main(theme, background))
+                .set_font_color(internal_colors::text_main(theme, background))
                 .set_background(
                     warp_core::ui::theme::color::internal_colors::fg_overlay_2(theme).into(),
                 ),
@@ -124,8 +117,8 @@ impl WarpDriveItemStyles {
     }
 }
 
-/// A UI wrapper around a row in zap drive that holds important UI state for the row and implements
-/// a unified look for all rows in zap drive, like padding and hover states.
+/// A UI wrapper around a row in warp drive that holds important UI state for the row and implements
+/// a unified look for all rows in warp drive, like padding and hover states.
 ///
 /// The item-specific information like icon, name, click_action, and preview modal are abstracted as much as
 /// possible into the WarpDriveType enum.
@@ -247,7 +240,7 @@ impl<'a> WarpDriveRow<'a> {
 
     #[allow(clippy::too_many_arguments)]
     pub fn new_from_cloud_object(
-        object: &dyn StoredObject,
+        object: &dyn CloudObject,
         item_states: ItemStates,
         space: Space,
         folder_depth: usize,
@@ -303,10 +296,11 @@ impl<'a> WarpDriveRow<'a> {
         app: &AppContext,
     ) -> Option<Box<dyn Element>> {
         self.item.preview(appearance).map(|content_preview| {
-            let mut stacked_preview_panels: Vec<Box<dyn Element>> =
-                vec![Container::new(content_preview)
+            let mut stacked_preview_panels: Vec<Box<dyn Element>> = vec![
+                Container::new(content_preview)
                     .with_uniform_padding(16.)
-                    .finish()];
+                    .finish(),
+            ];
 
             stacked_preview_panels.extend(self.render_shared_object_owner(appearance, app));
 
@@ -433,31 +427,27 @@ impl<'a> WarpDriveRow<'a> {
             return None;
         };
 
-        if ObjectStoreViewModel::as_ref(app).object_space(&object_id.uid(), app)
-            != Some(Space::Shared)
-        {
+        if CloudViewModel::as_ref(app).object_space(&object_id.uid(), app) != Some(Space::Shared) {
             return None;
         }
 
-        let owner = ObjectStoreModel::as_ref(app)
+        let owner = CloudModel::as_ref(app)
             .get_by_uid(&object_id.uid())?
             .permissions()
             .owner;
 
-        let mut owner_label = "From ".to_string();
-        match owner {
-            Owner::User { user_uid } => {
-                match UserProfiles::as_ref(app).displayable_identifier_for_uid(user_uid) {
-                    Some(user) => owner_label.push_str(&user),
-                    None => owner_label.push_str("unknown user"),
-                }
-            }
-            Owner::Team { team_uid, .. } => owner_label.push_str(
-                UserWorkspaces::as_ref(app)
-                    .team_from_uid(team_uid)
-                    .map_or("unknown team", |team| &team.name),
-            ),
-        }
+        let owner_name = match owner {
+            Owner::User { user_uid } => UserProfiles::as_ref(app)
+                .displayable_identifier_for_uid(user_uid)
+                .unwrap_or_else(|| crate::t!("drive-item-unknown-user")),
+            Owner::Team { team_uid, .. } => UserWorkspaces::as_ref(app)
+                .team_from_uid(team_uid)
+                .map_or_else(
+                    || crate::t!("drive-item-unknown-team"),
+                    |team| team.name.clone(),
+                ),
+        };
+        let owner_label = crate::t!("drive-item-from-owner", owner = owner_name);
 
         let background = appearance.theme().surface_1();
         let text_color = appearance.theme().sub_text_color(background);
@@ -582,7 +572,7 @@ impl<'a> WarpDriveRow<'a> {
             };
 
             let icon_color = style.font_color.unwrap_or_else(|| {
-                blended_colors::text_sub(
+                internal_colors::text_sub(
                     self.appearance.theme(),
                     self.appearance.theme().background(),
                 )
@@ -611,7 +601,9 @@ impl<'a> WarpDriveRow<'a> {
     fn render_icon(&self, style: UiComponentStyles) -> Box<dyn Element> {
         let icon_to_render = match self.item.warp_drive_id() {
             // This sets the icon color of folders correctly in color contrast cases, e.g. being dragged or focused
-            WarpDriveItemId::Object(ObjectTypeAndId::Folder(_)) if style == self.styles.dragged => {
+            WarpDriveItemId::Object(CloudObjectTypeAndId::Folder(_))
+                if style == self.styles.dragged =>
+            {
                 self.item
                     .icon(self.appearance, Some(style.font_color.unwrap().into()))
             }
@@ -634,7 +626,7 @@ impl<'a> WarpDriveRow<'a> {
 
     fn render_secondary_icon(&self, style: UiComponentStyles) -> Box<dyn Element> {
         let icon_to_render = match self.item.warp_drive_id() {
-            WarpDriveItemId::Object(ObjectTypeAndId::Folder(_)) => self
+            WarpDriveItemId::Object(CloudObjectTypeAndId::Folder(_)) => self
                 .item
                 .secondary_icon(Some(style.font_color.unwrap().into())),
             _ => self.item.secondary_icon(None),
@@ -658,7 +650,7 @@ impl<'a> WarpDriveRow<'a> {
         Span::new(
             self.item
                 .display_name()
-                .unwrap_or_else(|| "Untitled".to_string()),
+                .unwrap_or_else(|| crate::t!("common-untitled")),
             style,
         )
         .build()
@@ -715,7 +707,7 @@ impl<'a> WarpDriveRow<'a> {
     }
 }
 
-/// Generate a callback for calculating the Drag bounds within Zap Drive
+/// Generate a callback for calculating the Drag bounds within Warp Drive
 fn drag_bounds_callback() -> impl Fn(&PositionCache, Vector2F) -> Option<RectF> {
     move |position_cache, window: Vector2F| {
         let drive_index = position_cache.get_position(WARP_DRIVE_POSITION_ID)?;
@@ -835,12 +827,12 @@ impl UiComponent for WarpDriveRow<'_> {
                             .with_drag_bounds_callback(drag_bounds_callback())
                             .with_accepted_by_drop_target_fn(move |drop_data, app| {
                                 let Some(location) =
-                                    drop_data.as_any().downcast_ref::<StoredObjectLocation>()
+                                    drop_data.as_any().downcast_ref::<CloudObjectLocation>()
                                 else {
                                     return AcceptedByDropTarget::No;
                                 };
-                                let object_store_model = ObjectStoreModel::handle(app);
-                                if object_store_model.as_ref(app).can_move_object_to_location(
+                                let cloud_model = CloudModel::handle(app);
+                                if cloud_model.as_ref(app).can_move_object_to_location(
                                     &item.uid(),
                                     *location,
                                     app,
@@ -852,7 +844,7 @@ impl UiComponent for WarpDriveRow<'_> {
                             })
                             .on_drop(move |ctx, _, _, data| {
                                 if let Some(location) = data.and_then(|data| {
-                                    data.as_any().downcast_ref::<StoredObjectLocation>()
+                                    data.as_any().downcast_ref::<CloudObjectLocation>()
                                 }) {
                                     ctx.dispatch_typed_action(DriveIndexAction::DropIndexItem {
                                         object_type_and_id: item,
@@ -863,7 +855,7 @@ impl UiComponent for WarpDriveRow<'_> {
                             .on_drag(move |ctx, _, dragged_item, data| {
                                 // First, check if we are over a drop target for styling
                                 if let Some(location) = data.and_then(|data| {
-                                    data.as_any().downcast_ref::<StoredObjectLocation>()
+                                    data.as_any().downcast_ref::<CloudObjectLocation>()
                                 }) {
                                     ctx.dispatch_typed_action(
                                         DriveIndexAction::UpdateCurrentDropTarget {

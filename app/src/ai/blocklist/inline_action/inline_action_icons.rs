@@ -1,7 +1,12 @@
-use crate::ui_components::blended_colors;
-use crate::ui_components::icons::Icon;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::AnsiColorIdentifier;
+use warp_core::ui::theme::color::internal_colors;
 use warpui::{AppContext, SingletonEntity};
 
 /// Returns the size for icons in the AI block, scaled to the user's current font size.
@@ -30,13 +35,13 @@ pub fn red_x_icon(appearance: &Appearance) -> warpui::elements::Icon {
 pub fn cancelled_icon(appearance: &Appearance) -> warpui::elements::Icon {
     warpui::elements::Icon::new(
         Icon::Cancelled.into(),
-        blended_colors::neutral_6(appearance.theme()),
+        internal_colors::neutral_6(appearance.theme()),
     )
 }
 
 pub fn reverted_icon(appearance: &Appearance) -> warpui::elements::Icon {
     warpui::elements::Icon::new(
         Icon::ReverseLeft.into(),
-        blended_colors::neutral_6(appearance.theme()),
+        internal_colors::neutral_6(appearance.theme()),
     )
 }

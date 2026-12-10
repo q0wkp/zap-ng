@@ -1,38 +1,52 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only WSL path tests; renamed the Warp and Zap names to ZapNG.
+
 mod data_source;
+mod mixer;
 mod search_item;
 mod view;
-
-pub use data_source::*;
-pub use view::*;
 
 #[cfg(feature = "local_fs")]
 use std::path::PathBuf;
 
 use ai::skills::SkillReference;
-use warp_core::features::FeatureFlag;
+use ai_types::AIConversationId;
+use cloud_objects::cloud_object::ObjectType;
+use cloud_objects::ids::SyncId;
+pub use data_source::*;
+pub use mixer::{SlashCommandMixer, build_slash_command_mixer, slash_command_query};
+pub use view::{CloseReason, InlineSlashCommandView, SlashCommandsEvent};
 use warp_core::send_telemetry_from_ctx;
 use warp_core::ui::appearance::Appearance;
+use warp_features::FeatureFlag;
 #[cfg(feature = "local_fs")]
-use warp_util::path::{CleanPathResult, LineAndColumnArg};
+use warp_util::path::{CleanPathResult, LineAndColumnArg, expand_session_home};
 use warpui::clipboard::ClipboardContent;
-use warpui::{SingletonEntity, ViewContext};
+use warpui::{AppContext, SingletonEntity, ViewContext};
 
+use crate::TelemetryEvent;
 use crate::ai::blocklist::agent_view::{
-    AgentViewEntryOrigin, DismissalStrategy, EphemeralMessage, ENTER_OR_EXIT_CONFIRMATION_WINDOW,
+    AgentViewEntryOrigin, DismissalStrategy, ENTER_OR_EXIT_CONFIRMATION_WINDOW, EphemeralMessage,
 };
-use crate::ai::blocklist::drive_object_attachment_for_reference;
-use crate::ai::blocklist::{BlocklistAIHistoryModel, SlashCommandRequest};
-use crate::cloud_object::{model::persistence::ObjectStoreModel, ObjectType};
+use crate::ai::blocklist::{
+    BlocklistAIHistoryModel, PendingAttachment, QueuedQuery, QueuedQueryId, QueuedQueryModel,
+    QueuedQueryOrigin, SlashCommandRequest, drive_object_attachment_for_reference,
+};
+use crate::ai::conversation_rename::rename_conversation;
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::code_review::telemetry_event::CodeReviewPaneEntrypoint;
-use crate::search::slash_command_menu::static_commands::commands::{self, COMMAND_REGISTRY};
 use crate::search::slash_command_menu::static_commands::Availability;
+use crate::search::slash_command_menu::static_commands::commands::{self, COMMAND_REGISTRY};
 use crate::search::slash_command_menu::{SlashCommandId, StaticCommand};
-use crate::server::ids::SyncId;
 use crate::server::telemetry::SlashCommandAcceptedDetails;
 use crate::settings::AISettings;
 use crate::terminal::input::decorations::InputBackgroundJobOptions;
 use crate::terminal::input::inline_menu::{InlineMenuAction, InlineMenuType};
 use crate::terminal::input::message_bar::Message;
+use crate::terminal::input::models::InlineModelSelectorTab;
 use crate::terminal::input::slash_command_model::{
     SlashCommandEntryState, UpdatedSlashCommandModel,
 };
@@ -43,10 +57,10 @@ use crate::terminal::input::{
 use crate::terminal::model::session::Session;
 use crate::terminal::view::TerminalAction;
 use crate::view_components::DismissibleToast;
+use crate::workflows::command_parser::compute_workflow_display_data;
 use crate::workspace::{ForkedConversationDestination, ToastStack, WorkspaceAction};
-use crate::TelemetryEvent;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AcceptSlashCommandOrSavedPrompt {
     SlashCommand {
         id: SlashCommandId,
@@ -62,6 +76,116 @@ pub enum AcceptSlashCommandOrSavedPrompt {
 }
 impl InlineMenuAction for AcceptSlashCommandOrSavedPrompt {
     const MENU_TYPE: InlineMenuType = InlineMenuType::SlashCommands;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SlashCommandSelectionBehavior {
+    InsertCommandText(String),
+    Execute,
+}
+
+/// Shared menu-selection policy for static slash commands.
+///
+/// GUI and TUI both first decide whether accepting a menu row should insert the
+/// slash command text for further argument entry, or execute the command
+/// immediately. Surface-specific execution remains in `Input::execute_slash_command`
+/// for GUI and in `TuiTerminalSessionView::execute_tui_slash_command` for TUI.
+pub fn slash_command_selection_behavior(command: &StaticCommand) -> SlashCommandSelectionBehavior {
+    if command
+        .argument
+        .as_ref()
+        .is_some_and(|argument| !argument.should_execute_on_selection)
+    {
+        SlashCommandSelectionBehavior::InsertCommandText(format!("{} ", command.name))
+    } else {
+        SlashCommandSelectionBehavior::Execute
+    }
+}
+
+/// Whether an already-open slash command menu should close after the input becomes an exact
+/// static-command or skill match.
+///
+/// This preserves the GUI's existing behavior: exact input stays visible while multiple prior
+/// results remain, but a unique match or the start of argument entry closes the menu.
+pub fn should_close_slash_command_menu_for_exact_match(
+    result_count: usize,
+    argument_started: bool,
+) -> bool {
+    result_count < 2 || argument_started
+}
+
+/// Static slash commands that the TUI can execute.
+///
+/// Converting a registry command to this enum centralizes the supported-command policy and lets
+/// the TUI execution path match every supported command exhaustively.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TuiSlashCommand {
+    Agent,
+    New,
+    Compact,
+    Plan,
+    CreateNewProject,
+    ExportToClipboard,
+    ExportToFile,
+}
+
+impl TuiSlashCommand {
+    /// Classifies a registry command when the TUI supports it.
+    pub fn from_static_command(command: &StaticCommand) -> Option<Self> {
+        match command.name {
+            name if name == commands::AGENT.name => Some(Self::Agent),
+            name if name == commands::NEW.name => Some(Self::New),
+            name if name == commands::COMPACT.name => Some(Self::Compact),
+            name if name == commands::PLAN.name => Some(Self::Plan),
+            name if name == commands::CREATE_NEW_PROJECT.name => Some(Self::CreateNewProject),
+            name if name == commands::EXPORT_TO_CLIPBOARD.name => Some(Self::ExportToClipboard),
+            name if name == commands::EXPORT_TO_FILE.name => Some(Self::ExportToFile),
+            _ => None,
+        }
+    }
+}
+
+/// Returns whether TUI can execute or otherwise handle the static slash command today.
+///
+/// GUI-only actions such as opening settings panes or inline menus should stay hidden until the
+/// TUI has equivalent flows.
+pub fn slash_command_is_supported_in_tui(command: &StaticCommand) -> bool {
+    TuiSlashCommand::from_static_command(command).is_some()
+}
+
+/// Records a static slash command accepted from either the GUI or TUI surface.
+pub fn record_static_slash_command_accepted(
+    command_name: &str,
+    is_in_agent_view: bool,
+    ctx: &mut AppContext,
+) {
+    send_telemetry_from_ctx!(
+        TelemetryEvent::SlashCommandAccepted {
+            command_details: SlashCommandAcceptedDetails::StaticCommand {
+                command_name: command_name.to_owned(),
+            },
+            is_in_agent_view,
+        },
+        ctx
+    );
+}
+
+/// Records a saved prompt accepted from either the GUI or TUI slash menu.
+pub fn record_saved_prompt_accepted(is_in_agent_view: bool, ctx: &mut AppContext) {
+    send_telemetry_from_ctx!(
+        TelemetryEvent::SlashCommandAccepted {
+            command_details: SlashCommandAcceptedDetails::SavedPrompt,
+            is_in_agent_view,
+        },
+        ctx
+    );
+}
+
+pub fn saved_prompt_text_for_id(id: &SyncId, ctx: &AppContext) -> Option<String> {
+    let workflow = CloudModel::as_ref(ctx).get_workflow(id)?;
+    workflow.model().data.is_agent_mode_workflow().then(|| {
+        compute_workflow_display_data(&workflow.model().data).command_with_replaced_arguments
+    })
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
@@ -111,12 +235,15 @@ fn open_file_command_path(
     // The argument may contain shell-escaped characters (e.g. `\ ` for spaces) from auto-suggest.
     // Unescape them so the path matches the actual filesystem entry.
     let unescaped_path = session.shell_family().unescape(&parsed_path.path);
-    // Expand `~` to the user's home directory.
-    let expanded_path = shellexpand::tilde(&unescaped_path);
+    let expanded_path = expand_session_home(
+        &unescaped_path,
+        session.home_dir(),
+        session.path_separators().all,
+    );
 
     let shell_path = session
         .convert_directory_to_typed_path_buf(current_dir.to_owned())
-        .join(session.convert_directory_to_typed_path_buf(expanded_path.into_owned()))
+        .join(expanded_path)
         .normalize();
     let file_path = session
         .maybe_convert_to_native_path(&shell_path.to_path())
@@ -129,40 +256,51 @@ fn open_file_command_path(
 }
 
 impl Input {
+    fn is_slash_command_available(&self, command: &StaticCommand, ctx: &AppContext) -> bool {
+        self.slash_command_data_source
+            .as_ref(ctx)
+            .command_is_active(command, ctx)
+    }
+
     pub(super) fn select_slash_command(
         &mut self,
         command: &StaticCommand,
         trigger: SlashCommandTrigger,
         ctx: &mut ViewContext<Self>,
     ) {
-        if command.argument.as_ref().is_none() {
-            self.execute_slash_command(
-                command, None, trigger, /*is_queued_prompt*/ false, ctx,
-            );
-        } else if command
-            .argument
-            .as_ref()
-            .is_some_and(|arg| arg.should_execute_on_selection)
-        {
-            // TODO (zachbai): this is a hack for Oz launch. Caller
-            // should probably be invoking `execute_slash_command` in this case.
-            let argument = if !self.suggestions_mode_model.as_ref(ctx).is_slash_commands() {
-                let trimmed = self.buffer_text(ctx).trim().to_owned();
-                (!trimmed.is_empty()).then_some(trimmed)
-            } else {
-                None
-            };
-            self.execute_slash_command(
-                command,
-                argument.as_ref(),
-                trigger,
-                /*is_queued_prompt*/ false,
-                ctx,
-            );
-        } else {
-            self.editor.update(ctx, |editor, ctx| {
-                editor.set_buffer_text(&format!("{} ", command.name), ctx);
-            });
+        if !self.is_slash_command_available(command, ctx) {
+            return;
+        }
+        match slash_command_selection_behavior(command) {
+            SlashCommandSelectionBehavior::Execute => {
+                // TODO (zachbai): this is a hack for Oz launch. Caller
+                // should probably be invoking `execute_slash_command` in this case.
+                let argument = if command
+                    .argument
+                    .as_ref()
+                    .is_some_and(|arg| arg.should_execute_on_selection)
+                    && !self.suggestions_mode_model.as_ref(ctx).is_slash_commands()
+                {
+                    let trimmed = self.buffer_text(ctx).trim().to_owned();
+                    (!trimmed.is_empty()).then_some(trimmed)
+                } else {
+                    None
+                };
+                self.execute_slash_command(
+                    command,
+                    argument.as_ref(),
+                    trigger,
+                    /*is_queued_prompt*/ false,
+                    None,
+                    None,
+                    ctx,
+                );
+            }
+            SlashCommandSelectionBehavior::InsertCommandText(text) => {
+                self.editor.update(ctx, |editor, ctx| {
+                    editor.set_buffer_text(&text, ctx);
+                });
+            }
         }
     }
 
@@ -188,7 +326,7 @@ impl Input {
         }
 
         match self.slash_command_model.as_ref(ctx).state().clone() {
-            SlashCommandEntryState::None | SlashCommandEntryState::DisabledUntilEmptyBuffer => {
+            SlashCommandEntryState::None => {
                 if self.suggestions_mode_model.as_ref(ctx).is_slash_commands() {
                     self.close_slash_commands_menu(ctx);
                 }
@@ -207,12 +345,12 @@ impl Input {
                 // a valid command in the input) OR if the user has started typing arguments, hide
                 // the menu.
                 if self.suggestions_mode_model.as_ref(ctx).is_slash_commands()
-                    && (self
-                        .inline_slash_commands_view
-                        .as_ref(ctx)
-                        .result_count(ctx)
-                        < 2
-                        || detected_command.argument.is_some())
+                    && should_close_slash_command_menu_for_exact_match(
+                        self.inline_slash_commands_view
+                            .as_ref(ctx)
+                            .result_count(ctx),
+                        detected_command.argument.is_some(),
+                    )
                 {
                     self.close_slash_commands_menu(ctx);
                 }
@@ -230,18 +368,18 @@ impl Input {
                         .is_some_and(|argument| argument.is_empty())
                     && self.suggestions_mode_model.as_ref(ctx).is_closed()
                 {
-                    self.open_completion_suggestions(CompletionsTrigger::Keybinding, ctx);
+                    self.open_completion_suggestions(CompletionsTrigger::SlashCommandAutoOpen, ctx);
                 }
             }
             SlashCommandEntryState::SkillCommand(detected_skill) => {
                 // Hide the menu once the user has started typing the prompt
                 if self.suggestions_mode_model.as_ref(ctx).is_slash_commands()
-                    && (self
-                        .inline_slash_commands_view
-                        .as_ref(ctx)
-                        .result_count(ctx)
-                        < 2
-                        || detected_skill.argument.is_some())
+                    && should_close_slash_command_menu_for_exact_match(
+                        self.inline_slash_commands_view
+                            .as_ref(ctx)
+                            .result_count(ctx),
+                        detected_skill.argument.is_some(),
+                    )
                 {
                     self.close_slash_commands_menu(ctx);
                 }
@@ -271,19 +409,13 @@ impl Input {
                 ctx.notify();
             }
             SlashCommandsEvent::SelectedSavedPrompt { id } => {
-                let Some(workflow) = ObjectStoreModel::as_ref(ctx).get_workflow(id).cloned() else {
+                let Some(workflow) = CloudModel::as_ref(ctx).get_workflow(id).cloned() else {
                     log::warn!("Tried to execute workflow for id {id:?} but it does not exist");
                     return;
                 };
                 let is_in_agent_view = FeatureFlag::AgentView.is_enabled()
                     && self.agent_view_controller.as_ref(ctx).is_fullscreen();
-                send_telemetry_from_ctx!(
-                    TelemetryEvent::SlashCommandAccepted {
-                        command_details: SlashCommandAcceptedDetails::SavedPrompt,
-                        is_in_agent_view,
-                    },
-                    ctx
-                );
+                record_saved_prompt_accepted(is_in_agent_view, ctx);
 
                 self.close_slash_commands_menu(ctx);
                 self.clear_buffer_and_reset_undo_stack(ctx);
@@ -341,12 +473,15 @@ impl Input {
     /// the agent was busy.
     ///
     /// Returns `true` if execution was 'handled' (whether or not it resulted in success or failure).
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn execute_slash_command(
         &mut self,
         command: &StaticCommand,
         argument: Option<&String>,
         trigger: SlashCommandTrigger,
         is_queued_prompt: bool,
+        queued_conversation_id: Option<AIConversationId>,
+        queued_query_id: Option<QueuedQueryId>,
         ctx: &mut ViewContext<Self>,
     ) -> bool {
         fn show_error_toast(message: String, ctx: &mut ViewContext<Input>) {
@@ -368,18 +503,16 @@ impl Input {
 
         // Handle the slash command action based on its kind
         match command.name {
-            add_mcp if command.name == commands::ADD_MCP.name => {
+            _ if command.name == commands::ADD_MCP.name => {
                 ctx.dispatch_typed_action(&TerminalAction::OpenAddMCPPane);
             }
-            add_prompt if command.name == commands::ADD_PROMPT.name => {
+            _ if command.name == commands::ADD_PROMPT.name => {
                 ctx.dispatch_typed_action(&TerminalAction::OpenAddPromptPane);
             }
-            add_rule if command.name == commands::ADD_RULE.name => {
+            _ if command.name == commands::ADD_RULE.name => {
                 ctx.dispatch_typed_action(&TerminalAction::OpenAddRulePane);
             }
-            agent_or_new
-                if command.name == commands::NEW.name || command.name == commands::AGENT.name =>
-            {
+            _ if command.name == commands::NEW.name || command.name == commands::AGENT.name => {
                 if !self
                     .ai_context_model
                     .as_ref(ctx)
@@ -387,9 +520,9 @@ impl Input {
                 {
                     self.ephemeral_message_model.update(ctx, |model, ctx| {
                         let appearance = Appearance::handle(ctx).as_ref(ctx);
-                        let message = Message::from_text(
-                            "cannot start new conversation while terminal command is running",
-                        )
+                        let message = Message::from_text(crate::t!(
+                            "terminal-slash-cannot-start-while-running"
+                        ))
                         .with_text_color(appearance.theme().ansi_fg_red());
                         model.show_ephemeral_message(
                             EphemeralMessage::new(
@@ -432,35 +565,48 @@ impl Input {
                     origin: AgentViewEntryOrigin::SlashCommand { trigger },
                 });
             }
-            create_docker_sandbox if command.name == commands::CREATE_DOCKER_SANDBOX.name => {
+            _ if command.name == commands::CREATE_DOCKER_SANDBOX.name => {
                 ctx.emit(Event::CreateDockerSandbox);
             }
-            conversations if command.name == commands::CONVERSATIONS.name => {
+            _ if command.name == commands::CONVERSATIONS.name => {
                 if FeatureFlag::AgentView.is_enabled() {
                     self.open_conversation_menu(ctx);
                 } else {
                     ctx.dispatch_typed_action(&TerminalAction::OpenConversationsPalette);
                 }
             }
-            rename_tab if command.name == commands::RENAME_TAB.name => {
+            _ if command.name == commands::RENAME_TAB.name => {
                 let Some(name) = argument
                     .map(|name| name.trim())
                     .filter(|name| !name.is_empty())
                 else {
-                    show_error_toast(
-                        "Please provide a tab name after /rename-tab".to_owned(),
-                        ctx,
-                    );
+                    show_error_toast(crate::t!("terminal-slash-rename-tab-needs-name"), ctx);
                     return true;
                 };
 
                 ctx.dispatch_typed_action(&WorkspaceAction::SetActiveTabName(name.to_owned()));
             }
-            create_project if command.name == commands::CREATE_NEW_PROJECT.name => {
+            _ if command.name == commands::RENAME_CONVERSATION.name => {
+                let Some(conversation_id) = self
+                    .ai_context_model
+                    .as_ref(ctx)
+                    .selected_conversation_id(ctx)
+                else {
+                    show_error_toast(
+                        crate::t!(
+                            "terminal-slash-requires-active-conversation",
+                            command = "/rename-conversation"
+                        ),
+                        ctx,
+                    );
+                    return true;
+                };
+                rename_conversation(conversation_id, argument.cloned().unwrap_or_default(), ctx);
+            }
+            _ if command.name == commands::CREATE_NEW_PROJECT.name => {
                 if argument.is_none_or(|args| args.is_empty()) {
                     show_error_toast(
-                        "Please describe the project you want to create after /create-new-project"
-                            .to_owned(),
+                        crate::t!("terminal-slash-create-project-needs-description"),
                         ctx,
                     );
                     return true;
@@ -469,7 +615,7 @@ impl Input {
                 let args = argument.expect("args are Some()");
                 self.initiate_create_new_project(args.to_owned(), ctx);
             }
-            edit if command.name == commands::EDIT.name => {
+            _ if command.name == commands::EDIT.name => {
                 #[cfg(feature = "local_fs")]
                 match argument {
                     Some(args) if !args.is_empty() => {
@@ -485,10 +631,9 @@ impl Input {
                             let window_id = ctx.window_id();
                             ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
                                 toast_stack.add_ephemeral_toast(
-                                    DismissibleToast::error(
-                                        "The /open-file command is only available for local sessions"
-                                            .to_owned(),
-                                    ),
+                                    DismissibleToast::error(crate::t!(
+                                        "terminal-slash-open-file-local-only"
+                                    )),
                                     window_id,
                                     ctx,
                                 );
@@ -521,15 +666,17 @@ impl Input {
                             }
                             Ok(_) => {
                                 show_error_toast(
-                                    "The /open-file command only works for files, not directories"
-                                        .to_owned(),
+                                    crate::t!("terminal-slash-open-file-not-directory"),
                                     ctx,
                                 );
                                 return true;
                             }
                             Err(_) => {
                                 show_error_toast(
-                                    format!("File not found: {}", file_path.display()),
+                                    crate::t!(
+                                        "terminal-slash-file-not-found",
+                                        path = file_path.display().to_string()
+                                    ),
                                     ctx,
                                 );
                                 return true;
@@ -546,20 +693,17 @@ impl Input {
                 }
                 #[cfg(not(feature = "local_fs"))]
                 {
-                    show_error_toast(
-                        "The /open-file command is not supported in this build".to_owned(),
-                        ctx,
-                    );
+                    show_error_toast(crate::t!("terminal-slash-open-file-unsupported"), ctx);
                     return true;
                 }
             }
-            export_to_clipboard if command.name == commands::EXPORT_TO_CLIPBOARD.name => {
+            _ if command.name == commands::EXPORT_TO_CLIPBOARD.name => {
                 let history = BlocklistAIHistoryModel::handle(ctx);
                 let Some(conversation) = history
                     .as_ref(ctx)
                     .active_conversation(self.terminal_view_id)
                 else {
-                    show_error_toast("No active conversation to export".to_owned(), ctx);
+                    show_error_toast(crate::t!("terminal-slash-no-conversation-to-export"), ctx);
                     return true;
                 };
 
@@ -572,13 +716,13 @@ impl Input {
                 // Show a toast to confirm the export
                 let window_id = ctx.window_id();
                 ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-                    let toast = DismissibleToast::default(String::from(
-                        "Conversation exported to clipboard",
+                    let toast = DismissibleToast::default(crate::t!(
+                        "terminal-slash-exported-to-clipboard"
                     ));
                     toast_stack.add_ephemeral_toast(toast, window_id, ctx);
                 });
             }
-            export_to_file if command.name == commands::EXPORT_TO_FILE.name => {
+            _ if command.name == commands::EXPORT_TO_FILE.name => {
                 #[cfg(not(target_family = "wasm"))]
                 {
                     self.export_conversation_to_file(
@@ -588,109 +732,146 @@ impl Input {
                 }
                 #[cfg(target_family = "wasm")]
                 {
-                    show_error_toast(
-                        "Export conversation to file unsupported in web".to_owned(),
-                        ctx,
-                    );
+                    show_error_toast(crate::t!("terminal-slash-export-file-unsupported-web"), ctx);
                     return true;
                 }
             }
-            changelog if command.name == commands::CHANGELOG.name => {
+            _ if command.name == commands::CHANGELOG.name => {
                 if !FeatureFlag::Changelog.is_enabled() {
                     return false;
                 }
                 ctx.dispatch_typed_action(&WorkspaceAction::ViewLatestChangelog);
             }
-            open_code_review if command.name == commands::OPEN_CODE_REVIEW.name => {
+            _ if command.name == commands::OPEN_CODE_REVIEW.name => {
                 ctx.dispatch_typed_action(&TerminalAction::ToggleCodeReviewPane {
                     entrypoint: CodeReviewPaneEntrypoint::SlashCommand,
                 });
             }
-            open_mcp_servers if command.name == commands::OPEN_MCP_SERVERS.name => {
+            _ if command.name == commands::OPEN_MCP_SERVERS.name => {
                 ctx.dispatch_typed_action(&TerminalAction::OpenViewMCPPane);
             }
-            open_settings_file if command.name == commands::OPEN_SETTINGS_FILE.name => {
+            _ if command.name == commands::OPEN_SETTINGS_FILE.name => {
                 if !FeatureFlag::SettingsFile.is_enabled() || !cfg!(feature = "local_fs") {
                     return false;
                 }
                 ctx.dispatch_typed_action(&WorkspaceAction::OpenSettingsFile);
             }
-            open_project_rules if command.name == commands::OPEN_PROJECT_RULES.name => {
+            _ if command.name == commands::OPEN_PROJECT_RULES.name => {
                 ctx.dispatch_typed_action(&TerminalAction::OpenProjectRulesPane);
             }
-            open_rules if command.name == commands::OPEN_RULES.name => {
+            _ if command.name == commands::OPEN_RULES.name => {
                 ctx.dispatch_typed_action(&TerminalAction::OpenRulesPane);
             }
-            edit_skill if command.name == commands::EDIT_SKILL.name => {
+            _ if command.name == commands::EDIT_SKILL.name => {
                 if !FeatureFlag::ListSkills.is_enabled() {
                     return false;
                 }
                 // Open the skill selector menu - user will select a skill from the inline menu
                 self.open_skill_selector(ctx);
             }
-            invoke_skill if command.name == commands::INVOKE_SKILL.name => {
+            _ if command.name == commands::INVOKE_SKILL.name => {
                 if !FeatureFlag::ListSkills.is_enabled() {
                     return false;
                 }
                 // Open the skill selector menu for invocation - skill command will be inserted into buffer
                 self.open_invoke_skill_selector(ctx);
             }
-            models if command.name == commands::MODEL.name => {
-                self.open_model_selector(ctx);
+            _ if command.name == commands::HARNESS.name => {
+                let Some(conversation_id) = self
+                    .ai_context_model
+                    .as_ref(ctx)
+                    .selected_conversation_id(ctx)
+                else {
+                    show_error_toast(
+                        crate::t!(
+                            "terminal-slash-requires-active-conversation",
+                            command = "/harness"
+                        ),
+                        ctx,
+                    );
+                    return true;
+                };
+                let Some(argument) = argument.map(|argument| argument.trim()) else {
+                    self.agent_input_footer.update(ctx, |footer, ctx| {
+                        footer.open_harness_selector(ctx);
+                    });
+                    return true;
+                };
+                if argument.is_empty() {
+                    self.agent_input_footer.update(ctx, |footer, ctx| {
+                        footer.open_harness_selector(ctx);
+                    });
+                    return true;
+                }
+                let Some(choice) = crate::ai::agent_harness::AgentHarnessChoice::parse(argument)
+                else {
+                    show_error_toast(crate::t!("agent-harness-command-invalid"), ctx);
+                    return true;
+                };
+                crate::ai::agent_harness::AgentHarnessModel::handle(ctx)
+                    .update(ctx, |model, ctx| model.select(conversation_id, choice, ctx));
             }
-            profiles if command.name == commands::PROFILE.name => {
+            _ if command.name == commands::MODEL.name => {
+                if trigger.is_keybinding() {
+                    // A keybinding may carry a pre-existing prompt in the buffer; open
+                    // like the model chip so the prompt is parked for search and
+                    // restored when a model is selected (or the selector is dismissed).
+                    self.open_model_selector_and_snapshot_prompt(
+                        InlineModelSelectorTab::BaseAgent,
+                        ctx,
+                    );
+                } else {
+                    // Typed `/model`: the buffer holds the consumable command text.
+                    // Just switch into the model selector; `set_mode` snapshots the
+                    // buffer so it's restored on dismiss but cleared on selection.
+                    self.suggestions_mode_model.update(ctx, |model, ctx| {
+                        model.set_mode(InputSuggestionsMode::ModelSelector, ctx);
+                    });
+                    ctx.notify();
+                }
+            }
+            _ if command.name == commands::PROFILE.name => {
                 if !FeatureFlag::InlineProfileSelector.is_enabled() {
                     return false;
                 }
 
                 self.open_profile_selector(ctx);
             }
-            prompts if command.name == commands::PROMPTS.name => {
+            _ if command.name == commands::PROMPTS.name => {
                 if FeatureFlag::AgentView.is_enabled() {
                     self.open_prompts_menu(ctx);
                 } else {
                     return false;
                 }
             }
-            rewind if command.name == commands::REWIND.name => {
+            _ if command.name == commands::REWIND.name => {
                 self.open_rewind_menu(ctx);
             }
-            pr_comments if command.name == commands::PR_COMMENTS.name => {
-                if !FeatureFlag::PRCommentsSlashCommand.is_enabled() {
-                    return false;
-                }
-
-                let Some(repo_path) = self
-                    .active_session_path_if_local(ctx)
-                    .map(|path| path.to_path_buf())
-                    .map(|path| path.to_string_lossy().to_string())
-                else {
-                    log::error!("Expected a valid working directory since /pr-comments is only available from the terminal");
-                    return false;
-                };
-
-                self.ai_controller.update(ctx, move |controller, ctx| {
-                    controller.send_slash_command_request(
-                        SlashCommandRequest::FetchReviewComments { repo_path },
-                        ctx,
-                    )
-                });
-            }
-            fork if command.name == commands::FORK.name => {
+            _ if command.name == commands::FORK.name => {
                 let Some(conversation_id) = self
                     .ai_context_model
                     .as_ref(ctx)
                     .selected_conversation_id(ctx)
                 else {
-                    show_error_toast("/fork requires an active conversation".to_owned(), ctx);
+                    show_error_toast(
+                        crate::t!(
+                            "terminal-slash-requires-active-conversation",
+                            command = "/fork"
+                        ),
+                        ctx,
+                    );
                     return true;
                 };
 
-                let destination = if trigger.is_cmd_or_ctrl_enter() {
-                    ForkedConversationDestination::NewTab
-                } else {
-                    ForkedConversationDestination::SplitPane
-                };
+                let destination =
+                    ForkedConversationDestination::for_fork_trigger(trigger.is_cmd_or_ctrl_enter());
+
+                // Move any pending attachments out of the source input so they travel with the
+                // initial prompt into the forked pane and no longer linger on the original input.
+                // Only drain them when a non-empty prompt will actually be sent; the fork drops
+                // attachments when there is no initial prompt, which would silently discard them.
+                let initial_attachments =
+                    self.maybe_take_attachments_for_initial_prompt(argument, ctx);
 
                 ctx.dispatch_typed_action(&WorkspaceAction::ForkAIConversation {
                     conversation_id,
@@ -698,31 +879,32 @@ impl Input {
                     summarize_after_fork: false,
                     summarization_prompt: None,
                     initial_prompt: argument.cloned(),
+                    initial_attachments,
                     destination,
                 });
             }
-            fork_from if command.name == commands::FORK_FROM.name => {
+            _ if command.name == commands::FORK_FROM.name => {
                 self.open_user_query_menu(UserQueryMenuAction::ForkFrom, ctx);
                 return true;
             }
-            fork_and_compact if command.name == commands::FORK_AND_COMPACT.name => {
+            _ if command.name == commands::FORK_AND_COMPACT.name => {
                 let Some(conversation_id) = self
                     .ai_context_model
                     .as_ref(ctx)
                     .selected_conversation_id(ctx)
                 else {
                     show_error_toast(
-                        "/fork-and-compact requires an active conversation".to_owned(),
+                        crate::t!(
+                            "terminal-slash-requires-active-conversation",
+                            command = "/fork-and-compact"
+                        ),
                         ctx,
                     );
                     return true;
                 };
 
-                let destination = if trigger.is_cmd_or_ctrl_enter() {
-                    ForkedConversationDestination::SplitPane
-                } else {
-                    ForkedConversationDestination::CurrentPane
-                };
+                let destination =
+                    ForkedConversationDestination::for_fork_trigger(trigger.is_cmd_or_ctrl_enter());
 
                 ctx.dispatch_typed_action(&WorkspaceAction::ForkAIConversation {
                     conversation_id,
@@ -730,72 +912,120 @@ impl Input {
                     summarize_after_fork: true,
                     summarization_prompt: None,
                     initial_prompt: argument.cloned(),
+                    initial_attachments: vec![],
                     destination,
                 });
             }
-            compact_and if command.name == commands::COMPACT_AND.name => {
-                if self
-                    .ai_context_model
-                    .as_ref(ctx)
-                    .selected_conversation_id(ctx)
-                    .is_none()
-                {
-                    show_error_toast(
-                        "/compact-and requires an active conversation".to_owned(),
-                        ctx,
-                    );
-                    return true;
+            _ if command.name == commands::COMPACT_AND.name => {
+                let conversation_id = if is_queued_prompt {
+                    let Some(conversation_id) = queued_conversation_id else {
+                        log::error!("Queued /compact-and missing conversation id");
+                        return true;
+                    };
+                    conversation_id
+                } else {
+                    let Some(conversation_id) = self
+                        .ai_context_model
+                        .as_ref(ctx)
+                        .selected_conversation_id(ctx)
+                    else {
+                        show_error_toast(
+                            crate::t!(
+                                "terminal-slash-requires-active-conversation",
+                                command = "/compact-and"
+                            ),
+                            ctx,
+                        );
+                        return true;
+                    };
+                    conversation_id
                 };
 
-                // menu 路径无参数时 argument 是 Some(""),规范化为 None,避免摘要后
-                // 触发一次空 user query 浪费 token。
-                let initial_prompt = argument.cloned().filter(|p: &String| !p.is_empty());
-                ctx.dispatch_typed_action(&WorkspaceAction::SummarizeAIConversation {
-                    prompt: None,
-                    initial_prompt,
-                });
+                if is_queued_prompt {
+                    let Some(queued_query_id) = queued_query_id else {
+                        log::error!("Queued /compact-and missing queued query id");
+                        return true;
+                    };
+                    self.execute_queued_compact_and(
+                        conversation_id,
+                        queued_query_id,
+                        argument.cloned(),
+                        ctx,
+                    );
+                } else {
+                    // menu 路径无参数时 argument 是 Some(""),规范化为 None,避免摘要后
+                    // 触发一次空 user query 浪费 token。
+                    let initial_prompt = argument.cloned().filter(|p: &String| !p.is_empty());
+                    ctx.dispatch_typed_action(&WorkspaceAction::SummarizeAIConversation {
+                        prompt: None,
+                        initial_prompt,
+                    });
+                }
             }
-            queue if command.name == commands::QUEUE.name => {
+            _ if command.name == commands::QUEUE.name => {
                 let Some(conversation_id) = self
                     .ai_context_model
                     .as_ref(ctx)
                     .selected_conversation_id(ctx)
                 else {
-                    show_error_toast("/queue requires an active conversation".to_owned(), ctx);
+                    show_error_toast(
+                        crate::t!(
+                            "terminal-slash-requires-active-conversation",
+                            command = "/queue"
+                        ),
+                        ctx,
+                    );
                     return true;
                 };
 
                 let Some(prompt) = argument.filter(|a| !a.is_empty()).cloned() else {
-                    show_error_toast("/queue requires a prompt argument".to_owned(), ctx);
+                    show_error_toast(crate::t!("terminal-slash-queue-requires-prompt"), ctx);
                     return true;
                 };
 
                 let history = BlocklistAIHistoryModel::handle(ctx);
-                let is_in_progress = history
+                // An empty conversation defaults to `InProgress` even though nothing is
+                // running, so exclude it here to auto-send rather than queue.
+                let should_queue = history
                     .as_ref(ctx)
                     .conversation(&conversation_id)
-                    .is_some_and(|c| c.status().is_in_progress() || c.status().is_blocked());
+                    .is_some_and(|c| {
+                        !c.is_empty() && (c.status().is_in_progress() || c.status().is_blocked())
+                    });
 
-                if is_in_progress {
-                    ctx.dispatch_typed_action(&WorkspaceAction::QueuePromptForConversation {
-                        prompt,
+                if should_queue {
+                    let attachments = self.ai_context_model.update(ctx, |context_model, ctx| {
+                        context_model.take_pending_attachments(ctx)
+                    });
+                    QueuedQueryModel::handle(ctx).update(ctx, |model, ctx| {
+                        model.append(
+                            conversation_id,
+                            QueuedQuery::new_with_attachments(
+                                prompt,
+                                QueuedQueryOrigin::QueueSlashCommand,
+                                attachments,
+                            ),
+                            ctx,
+                        );
                     });
                 } else {
-                    self.submit_queued_prompt(prompt, ctx);
+                    // Not in progress: submit immediately as a regular (non-queued) user query so
+                    // the live staging is sent and reset, rather than treated as a queued-row fire.
+                    self.submit_user_query_now(prompt, ctx);
                 }
             }
-            open_repo if command.name == commands::OPEN_REPO.name => {
+            _ if command.name == commands::OPEN_REPO.name => {
                 if !FeatureFlag::InlineRepoMenu.is_enabled() {
                     return false;
                 }
                 self.open_repos_menu(ctx);
             }
-            compact if command.name == commands::COMPACT.name => {
-                // Zap:`/compact` 与 `/compact-and` 共用本地会话压缩链路 —
+            _ if command.name == commands::COMPACT.name => {
+                // ZapNG:`/compact` 与 `/compact-and` 共用本地会话压缩链路 —
                 // dispatch `WorkspaceAction::SummarizeAIConversation`,initial_prompt: None
                 // 表示"压缩完不发后续 prompt",仅做摘要静默落到 conversation。
                 // 自定义指令(`/compact <指令>`)进 prompt 字段,在 BYOP build_chat_request
-                // 路径下会拼到 SUMMARY_TEMPLATE 后面作为 plugin_context。
+                // 路径下会拼到 dsh compaction instruction 后面作为 plugin_context。
                 //
                 // 非 BYOP 路径下,`SummarizeConversation { prompt }` 仍走 server protobuf
                 // (`api::request::input::SummarizeConversation`),server 端处理摘要 —
@@ -806,7 +1036,13 @@ impl Input {
                     .selected_conversation_id(ctx)
                     .is_none()
                 {
-                    show_error_toast("/compact requires an active conversation".to_owned(), ctx);
+                    show_error_toast(
+                        crate::t!(
+                            "terminal-slash-requires-active-conversation",
+                            command = "/compact"
+                        ),
+                        ctx,
+                    );
                     return true;
                 };
                 // menu 路径无参数时 argument 是 Some(""),规范化为 None,
@@ -817,9 +1053,7 @@ impl Input {
                     initial_prompt: None,
                 });
             }
-            command_that_just_sends_ai_request_with_prefix
-                if command.name == commands::INIT.name || command.name == commands::PLAN.name =>
-            {
+            _ if slash_command_is_submitted_as_prompt(command) => {
                 // These slash commands just send AI requests with the slash command text as a
                 // prefix, and special handling is done downstream as an implementation detail
                 // of handling user queries with specific slash command prefixes.
@@ -862,15 +1096,7 @@ impl Input {
 
         let is_in_agent_view = FeatureFlag::AgentView.is_enabled()
             && self.agent_view_controller.as_ref(ctx).is_active();
-        send_telemetry_from_ctx!(
-            TelemetryEvent::SlashCommandAccepted {
-                command_details: SlashCommandAcceptedDetails::StaticCommand {
-                    command_name: command.name.to_owned(),
-                },
-                is_in_agent_view,
-            },
-            ctx
-        );
+        record_static_slash_command_accepted(command.name, is_in_agent_view, ctx);
         true
     }
 
@@ -897,24 +1123,25 @@ impl Input {
             SlashCommandEntryState::SlashCommand(detected_command) => {
                 let command = detected_command.command.clone();
                 let argument = detected_command.argument.clone();
+                if !self.is_slash_command_available(&command, ctx) {
+                    return false;
+                }
                 self.execute_slash_command(
                     &command,
                     argument.as_ref(),
                     SlashCommandTrigger::cmd_or_ctrl_enter(),
                     /*is_queued_prompt*/ false,
+                    None,
+                    None,
                     ctx,
                 )
             }
             SlashCommandEntryState::SkillCommand(detected_skill) => {
                 let reference = detected_skill.reference.clone();
                 let user_query = detected_skill.argument.clone();
-                self.execute_skill_command(
-                    reference, user_query, /*is_queued_prompt*/ false, ctx,
-                )
+                self.execute_skill_command(reference, user_query, None, None, ctx)
             }
-            SlashCommandEntryState::None
-            | SlashCommandEntryState::Composing { .. }
-            | SlashCommandEntryState::DisabledUntilEmptyBuffer => false,
+            SlashCommandEntryState::None | SlashCommandEntryState::Composing { .. } => false,
         }
     }
 
@@ -947,24 +1174,101 @@ impl Input {
             SlashCommandEntryState::SlashCommand(detected_command) => {
                 let command = detected_command.command.clone();
                 let argument = detected_command.argument.clone();
+                if !self.is_slash_command_available(&command, ctx) {
+                    return false;
+                }
                 self.execute_slash_command(
                     &command,
                     argument.as_ref(),
                     SlashCommandTrigger::input(),
                     /*is_queued_prompt*/ false,
+                    None,
+                    None,
                     ctx,
                 )
             }
             SlashCommandEntryState::SkillCommand(detected_skill) => {
                 let reference = detected_skill.reference.clone();
                 let user_query = detected_skill.argument.clone();
-                self.execute_skill_command(
-                    reference, user_query, /*is_queued_prompt*/ false, ctx,
-                )
+                self.execute_skill_command(reference, user_query, None, None, ctx)
             }
-            SlashCommandEntryState::None
-            | SlashCommandEntryState::Composing { .. }
-            | SlashCommandEntryState::DisabledUntilEmptyBuffer => false,
+            SlashCommandEntryState::None | SlashCommandEntryState::Composing { .. } => false,
         }
     }
+
+    /// Drains pending attachments from the input's context model, but only when `argument`
+    /// contains a non-empty prompt. Forked conversations drop attachments when there is no
+    /// initial prompt to send, so draining them unconditionally would silently discard them;
+    /// leaving them staged in the source input instead loses nothing.
+    fn maybe_take_attachments_for_initial_prompt(
+        &mut self,
+        argument: Option<&String>,
+        ctx: &mut ViewContext<Self>,
+    ) -> Vec<PendingAttachment> {
+        if argument.is_none_or(|argument| argument.trim().is_empty()) {
+            return Vec::new();
+        }
+        self.ai_context_model.update(ctx, |context_model, ctx| {
+            context_model.take_pending_attachments(ctx)
+        })
+    }
+
+    /// Sends a queued `/compact-and` summary and stores its follow-up on the original conversation.
+    pub(super) fn execute_queued_compact_and(
+        &mut self,
+        conversation_id: AIConversationId,
+        queued_query_id: QueuedQueryId,
+        initial_prompt: Option<String>,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        let followup_attachments = QueuedQueryModel::as_ref(ctx)
+            .attachments_for(conversation_id, queued_query_id)
+            .to_vec();
+        self.ai_controller.update(ctx, move |controller, ctx| {
+            controller.send_queued_slash_command_request(
+                SlashCommandRequest::Summarize {
+                    prompt: None,
+                    overflow: false,
+                },
+                queued_query_id,
+                Some(conversation_id),
+                ctx,
+            );
+        });
+
+        let Some(initial_prompt) = initial_prompt.filter(|prompt| !prompt.trim().is_empty()) else {
+            return;
+        };
+        QueuedQueryModel::handle(ctx).update(ctx, |model, ctx| {
+            model.append(
+                conversation_id,
+                QueuedQuery::new_with_attachments(
+                    initial_prompt,
+                    QueuedQueryOrigin::CompactAndSlashCommand,
+                    followup_attachments,
+                ),
+                ctx,
+            )
+        });
+    }
 }
+
+/// Whether executing the static slash `command` submits its text to the conversation as an AI
+/// prompt (handled downstream like a normal user query) rather than performing an immediate
+/// local action.
+///
+/// This is the single source of truth for the "reiterated as a prompt vs handled immediately"
+/// distinction: only `/init`, `/compact`, and `/plan` are sent as prompts (mirroring the
+/// `command_that_just_sends_ai_request_with_prefix` arm in [`Input::execute_slash_command`]).
+/// Every other slash command emits an immediate action (forking, switching model, opening a
+/// menu, etc.), so callers gating prompt queuing or shared-session forwarding should treat those
+/// as "run now".
+pub fn slash_command_is_submitted_as_prompt(command: &StaticCommand) -> bool {
+    command.name == commands::INIT.name
+        || command.name == commands::COMPACT.name
+        || command.name == commands::PLAN.name
+}
+
+#[cfg(test)]
+#[path = "mod_tests.rs"]
+mod tests;

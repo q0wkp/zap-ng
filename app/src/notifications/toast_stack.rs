@@ -1,8 +1,16 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::time::Duration;
 
 use pathfinder_geometry::vector::vec2f;
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::color::blend::Blend;
 use warp_core::ui::theme::color::internal_colors;
+use warpui::r#async::{SpawnedFutureHandle, Timer};
 use warpui::elements::{
     Border, ChildAnchor, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
     DispatchEventResult, Element, EventHandler, Flex, Hoverable, MouseStateHandle,
@@ -11,23 +19,21 @@ use warpui::elements::{
 };
 use warpui::keymap::Keystroke;
 use warpui::platform::Cursor;
-use warpui::r#async::{SpawnedFutureHandle, Timer};
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::ui_components::keyboard_shortcut::KeyboardShortcut;
 use warpui::{AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle};
 
 use crate::ai::artifacts::{Artifact, ArtifactButtonsRow, ArtifactButtonsRowEvent};
-use crate::appearance::Appearance;
 use crate::notifications::item_rendering::{
-    create_notification_artifact_buttons_view, handle_notification_artifact_buttons_event,
-    render_notification_item_content, NotificationRenderContext, OnExpandClick,
+    NotificationRenderContext, OnExpandClick, create_notification_artifact_buttons_view,
+    handle_notification_artifact_buttons_event, render_notification_item_content,
 };
 use crate::notifications::model::{NotificationsEvent, NotificationsModel};
 use crate::notifications::{NotificationId, NotificationItem};
 use crate::terminal::session_settings::SessionSettings;
 use crate::util::bindings::keybinding_name_to_keystroke;
-use crate::workspace::view::JUMP_TO_LATEST_TOAST_BINDING_NAME;
 use crate::workspace::WorkspaceAction;
+use crate::workspace::view::JUMP_TO_LATEST_TOAST_BINDING_NAME;
 
 const CLOSE_BUTTON_SIZE: f32 = 20.;
 
@@ -190,10 +196,10 @@ impl AgentNotificationToastStack {
 
     /// Pauses the auto-dismiss timer for a toast (e.g. while the user is hovering over it).
     fn cancel_dismissal_timeout(&mut self, id: &NotificationId) {
-        if let Some(entry) = self.toasts.iter_mut().find(|e| e.notification_id == *id) {
-            if let Some(handle) = entry.abort_handle.take() {
-                handle.abort();
-            }
+        if let Some(entry) = self.toasts.iter_mut().find(|e| e.notification_id == *id)
+            && let Some(handle) = entry.abort_handle.take()
+        {
+            handle.abort();
         }
     }
 
@@ -458,7 +464,7 @@ fn render_keybinding_hint(keystroke: Keystroke, appearance: &Appearance) -> Box<
 
     let hint_text = appearance
         .ui_builder()
-        .wrappable_text("Open conversation".to_string(), false)
+        .wrappable_text(crate::t!("notifications-open-conversation"), false)
         .with_style(UiComponentStyles {
             font_size: Some(12.),
             font_color: Some(theme.disabled_text_color(theme.surface_2()).into()),

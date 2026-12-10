@@ -1,12 +1,17 @@
-use super::*;
-use crate::fonts::{collect_glyph_indices, init_fonts, Properties};
-use crate::platform::FontDB as _;
-use crate::{
-    elements::DEFAULT_UI_LINE_HEIGHT_RATIO,
-    text_layout::{TextStyle, DEFAULT_TOP_BOTTOM_RATIO},
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use anyhow::Result;
 use itertools::Itertools;
+
+use super::*;
+use crate::elements::DEFAULT_UI_LINE_HEIGHT_RATIO;
+use crate::fonts::{Properties, collect_glyph_indices, init_fonts};
+use crate::platform::FontDB as _;
+use crate::text_layout::{DEFAULT_TOP_BOTTOM_RATIO, TextStyle};
 
 const FONT_SIZE: f32 = 16.;
 const FRAME_WIDTH: f32 = 80.;
@@ -542,10 +547,12 @@ fn test_layout_text_first_line_indent_large_bidirectional() -> Result<()> {
 
     // The first line is left entirely blank since no glyphs fit on it.
     assert_eq!(overflow_indent_frame.lines().len(), 5);
-    assert!(collect_glyph_indices(&overflow_indent_frame)
-        .first()
-        .unwrap()
-        .is_empty(),);
+    assert!(
+        collect_glyph_indices(&overflow_indent_frame)
+            .first()
+            .unwrap()
+            .is_empty(),
+    );
     assert!(first_line_bounded(
         &overflow_indent_frame,
         FRAME_WIDTH + 5.,
@@ -567,10 +574,12 @@ fn test_layout_text_first_line_indent_large_bidirectional() -> Result<()> {
 
     // The first line is left entirely blank since no glyphs fit on it.
     assert_eq!(big_indent_frame.lines().len(), 5);
-    assert!(collect_glyph_indices(&big_indent_frame)
-        .first()
-        .unwrap()
-        .is_empty(),);
+    assert!(
+        collect_glyph_indices(&big_indent_frame)
+            .first()
+            .unwrap()
+            .is_empty(),
+    );
     assert!(first_line_bounded(
         &big_indent_frame,
         FRAME_WIDTH - 0.1,

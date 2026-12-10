@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::future::Future;
 use std::pin::Pin;
 use std::time::Duration;
@@ -9,42 +15,41 @@ use async_stream::stream;
 use bytes::Bytes;
 use futures::{Stream, StreamExt};
 use http::HeaderValue;
+pub use http::header::AUTHORIZATION;
 use http::header::HeaderName;
-pub use http::{HeaderMap, StatusCode, header::AUTHORIZATION};
+pub use http::{HeaderMap, StatusCode};
 use reqwest::IntoUrl;
 use reqwest_eventsource::RequestBuilderExt;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use warp_core::{
-    channel::{Channel, ChannelState},
-    execution_mode,
-    operating_system_info::OperatingSystemInfo,
-    report_error,
-};
+use warp_core::channel::{Channel, ChannelState};
+use warp_core::execution_mode;
+use warp_core::operating_system_info::OperatingSystemInfo;
+use warp_errors::report_error;
 
 pub mod proxy;
 pub use proxy::{ProxyConfig, ProxyMode, current_proxy_config, set_global_proxy_config};
 
 pub mod headers {
-    /// Custom Zap header indicating the version of the Zap app.
-    pub const CLIENT_RELEASE_VERSION_HEADER_KEY: &str = "X-Zap-Client-Version";
+    /// Custom Warp header indicating the version of the Warp app.
+    pub const CLIENT_RELEASE_VERSION_HEADER_KEY: &str = "X-ZapNG-Client-Version";
 
-    /// Custom Zap header indicating the OS category the request was sent from.
-    pub(crate) const WARP_OS_CATEGORY: &str = "X-Zap-OS-Category";
-    /// Custom Zap header indicating the OS name the request was sent from. On Linux this is the
+    /// Custom Warp header indicating the OS category the request was sent from.
+    pub(crate) const WARP_OS_CATEGORY: &str = "X-ZapNG-OS-Category";
+    /// Custom Warp header indicating the OS name the request was sent from. On Linux this is the
     /// name of the distribution. On all other platforms it should be equivalent to
     /// `WARP_OS_CATEGORY`.
-    pub(crate) const WARP_OS_NAME: &str = "X-Zap-OS-Name";
-    /// Custom Zap header indicating the version of the operating system. On Linux this is the
+    pub(crate) const WARP_OS_NAME: &str = "X-ZapNG-OS-Name";
+    /// Custom Warp header indicating the version of the operating system. On Linux this is the
     /// version of the distribution, not the Linux kernel version.
-    pub(crate) const WARP_OS_VERSION: &str = "X-Zap-OS-Version";
+    pub(crate) const WARP_OS_VERSION: &str = "X-ZapNG-OS-Version";
 
-    /// Custom Zap header indicating the linux kernel version. This is only sent from Linux.
-    pub(crate) const WARP_OS_LINUX_KERNEL_VERSION: &str = "X-Zap-OS-Linux-Kernel-Version";
+    /// Custom Warp header indicating the linux kernel version. This is only sent from Linux.
+    pub(crate) const WARP_OS_LINUX_KERNEL_VERSION: &str = "X-ZapNG-OS-Linux-Kernel-Version";
 
-    /// Custom Zap header indicating the client role. We don't use the User-Agent header
+    /// Custom Warp header indicating the client role. We don't use the User-Agent header
     /// because it can't be set from WASM.
-    pub(crate) const WARP_CLIENT_ID: &str = "X-Zap-Client-ID";
+    pub(crate) const WARP_CLIENT_ID: &str = "X-ZapNG-Client-ID";
 }
 
 /// The environment variable containing extra HTTP headers to attach to requests.
@@ -155,9 +160,7 @@ impl Client {
         let client_builder = reqwest::ClientBuilder::new()
             // Don't load any SSL/TLS certificates, as doing so can be slow and we should
             // never be making real requests in tests.
-            .tls_built_in_native_certs(false)
-            .tls_built_in_root_certs(false)
-            .tls_built_in_webpki_certs(false)
+            .tls_certs_only([])
             // Disable proxy usage in tests, as loading system proxy configuration can be
             // slow.
             .no_proxy();
@@ -234,7 +237,7 @@ impl Client {
         )
     }
 
-    /// 判断 request 是否应携带 Zap-specific headers。只有 same-origin 请求才携带自定义 header。
+    /// 判断 request 是否应携带 ZapNG-specific headers。只有 same-origin 请求才携带自定义 header。
     #[cfg(target_family = "wasm")]
     fn include_warp_http_headers<U: IntoUrl + Clone>(url: U) -> bool {
         url.into_url().is_ok_and(|url| {
@@ -575,7 +578,7 @@ impl<'a> RequestBuilder<'a> {
 }
 
 /// An error returned from `Response::error_for_status` that includes response headers.
-/// This allows callers to inspect headers (like X-Zap-Error-Code) when handling errors.
+/// This allows callers to inspect headers (like X-Warp-Error-Code) when handling errors.
 #[derive(Debug)]
 pub struct ResponseError {
     pub source: reqwest::Error,

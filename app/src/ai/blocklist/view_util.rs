@@ -1,34 +1,27 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! This module contains common utilities for rendering Blocklist AI UI.
 use std::sync::LazyLock;
 
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
 use warp_core::ui::appearance::Appearance;
-use warpui::{
-    elements::{
-        ConstrainedBox, Container, CrossAxisAlignment, Flex, MainAxisAlignment, MainAxisSize,
-        MouseStateHandle, ParentElement,
-    },
-    fonts::Weight,
-    ui_components::{
-        button::ButtonVariant,
-        components::{UiComponent, UiComponentStyles},
-        text::Span,
-    },
-    AppContext, Element, EntityId, EventContext, SingletonEntity,
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::{AnsiColorIdentifier, Fill, WarpTheme};
+use warpui::elements::{
+    ChildAnchor, ConstrainedBox, Container, CrossAxisAlignment, Flex, Hoverable, MainAxisAlignment,
+    MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement,
+    ParentOffsetBounds, Stack,
 };
-
-use crate::{
-    themes::theme::{AnsiColorIdentifier, Fill, WarpTheme},
-    ui_components::icons::Icon,
-};
-
-use warpui::elements::ChildAnchor;
-use warpui::elements::Hoverable;
-use warpui::elements::OffsetPositioning;
-use warpui::elements::ParentAnchor;
-use warpui::elements::ParentOffsetBounds;
-use warpui::elements::Stack;
+use warpui::fonts::Weight;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::ui_components::text::Span;
+use warpui::{AppContext, Element, EntityId, EventContext, SingletonEntity};
 
 const PROVIDER_BUTTON_ICON_SIZE: f32 = 14.;
 const PROVIDER_BUTTON_ICON_TEXT_GAP: f32 = 8.;
@@ -149,19 +142,19 @@ pub fn get_ai_block_overflow_menu_element_position_id(view_id: EntityId) -> Stri
 }
 
 /// Formats credit count to display as whole numbers when the value is effectively a whole number,
-/// otherwise displays with one decimal place.
+/// otherwise displays with one decimal place. A non-zero amount below the displayed precision is
+/// shown as `<0.1 credits` rather than rounding to zero, which would read as no cost.
 /// Returns a formatted string with proper pluralization ("credit" vs "credits").
 pub fn format_credits(credits: f32) -> String {
+    if credits > 0.0 && credits < 0.1 {
+        return "<0.1 credits".to_string();
+    }
     // If the first part of the decimal is 0, we just display the whole number.
     if credits.fract() < 0.1 {
         let whole = credits.trunc() as i32;
-        if whole == 1 {
-            format!("{whole} credit")
-        } else {
-            format!("{whole} credits")
-        }
+        crate::t!("ai-block-credits-whole", count = whole)
     } else {
-        format!("{credits:.1} credits")
+        crate::t!("ai-block-credits-decimal", amount = format!("{credits:.1}"))
     }
 }
 
@@ -179,10 +172,12 @@ where
 {
     let theme = appearance.theme();
     let font_color = theme.foreground().into_solid();
-    let mut label_children = vec![ConstrainedBox::new(icon.to_warpui_icon(color).finish())
-        .with_width(PROVIDER_BUTTON_ICON_SIZE)
-        .with_height(PROVIDER_BUTTON_ICON_SIZE)
-        .finish()];
+    let mut label_children = vec![
+        ConstrainedBox::new(icon.to_warpui_icon(color).finish())
+            .with_width(PROVIDER_BUTTON_ICON_SIZE)
+            .with_height(PROVIDER_BUTTON_ICON_SIZE)
+            .finish(),
+    ];
     label_children.push(
         Container::new(
             Span::new(
@@ -222,3 +217,7 @@ where
         })
         .finish()
 }
+
+#[cfg(test)]
+#[path = "view_util_tests.rs"]
+mod tests;

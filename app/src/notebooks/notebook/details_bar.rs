@@ -1,36 +1,35 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Components for the notebook header.
 
-use warp_core::features::FeatureFlag;
-use warpui::{
-    elements::{
-        Container, CrossAxisAlignment, Flex, Highlight, MainAxisAlignment, MainAxisSize,
-        MouseStateHandle, ParentElement, Shrinkable,
-    },
-    platform::Cursor,
-    ui_components::components::{UiComponent, UiComponentStyles},
-    AppContext, Element, SingletonEntity,
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_features::FeatureFlag;
+use warpui::elements::{
+    Container, CrossAxisAlignment, Flex, Highlight, MainAxisAlignment, MainAxisSize,
+    MouseStateHandle, ParentElement, Shrinkable,
 };
+use warpui::platform::Cursor;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element, SingletonEntity};
 
-use crate::{
-    appearance::Appearance,
-    cloud_object::{
-        breadcrumbs::ContainingObject,
-        model::view::{Editor, EditorState},
-    },
-    drive::sharing::ContentEditability,
-    notebooks::{active_notebook_data::Mode, styles},
-    ui_components::{
-        breadcrumb::{render_breadcrumbs, BreadcrumbState},
-        buttons::{accent_icon_button, icon_button},
-        icons::Icon,
-    },
-    workspaces::user_profiles::UserProfiles,
-};
-
-use super::{super::active_notebook_data::ActiveNotebookData, NotebookAction, EDIT_BUTTON_MARGIN};
+use super::super::active_notebook_data::ActiveNotebookData;
+use super::{EDIT_BUTTON_MARGIN, NotebookAction};
+use crate::cloud_object::breadcrumbs::ContainingObject;
+use crate::cloud_object::model::view::{Editor, EditorState};
+use crate::drive::sharing::ContentEditability;
+use crate::notebooks::active_notebook_data::Mode;
+use crate::notebooks::styles;
+use crate::ui_components::breadcrumb::{BreadcrumbState, render_breadcrumbs};
+use crate::ui_components::buttons::{accent_icon_button, icon_button};
+use crate::workspaces::user_profiles::UserProfiles;
 
 /// Component to show details about a notebook:
-/// * Interactive breadcrumbs for its location within Zap Drive
+/// * Interactive breadcrumbs for its location within Warp Drive
 /// * The current editor of the notebook
 /// * Grab-the-baton UI controls
 pub struct DetailsBar {
@@ -142,7 +141,7 @@ impl DetailsBar {
                     .finish()
             });
         } else {
-            // openWarp UX: 给 "铅笔" 切换按钮加 tooltip,避免用户(特别是首次使用)
+            // ZapNG UX: 给 "铅笔" 切换按钮加 tooltip,避免用户(特别是首次使用)
             // 不知道这个图标能点、点了会发生什么。Tooltip 按当前 mode
             // 表达「点击后会发生的动作」,而不是重复旁边的状态文字。
             let tooltip_text = match mode {
@@ -199,7 +198,10 @@ impl DetailsBar {
                 let editor = editor_display_name(editor.email.as_deref(), app);
                 appearance
                     .ui_builder()
-                    .span(format!("{editor} is editing"))
+                    .span(crate::t!(
+                        "notebook-user-is-editing",
+                        editor = editor.to_string()
+                    ))
                     .with_style(base_text_styles)
                     .with_highlights(
                         (0..editor.chars().count()).collect(),
@@ -220,7 +222,7 @@ fn editor_display_name(email: Option<&str>, app: &AppContext) -> String {
         Some(email) => UserProfiles::as_ref(app)
             .displayable_identifier_for_email(email)
             .unwrap_or_else(|| email.to_string()),
-        None => "Other user".to_string(),
+        None => crate::t!("notebook-other-user"),
     }
 }
 

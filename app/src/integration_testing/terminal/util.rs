@@ -1,23 +1,26 @@
-use command::blocking::Command;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the WSL and MSYS2 shell starters from the integration test helper; renamed the Warp and Zap names to ZapNG.
+
 use std::borrow::Cow;
 use std::iter;
 use std::path::{Path, PathBuf};
-use warp_core::command::ExitCode;
 
-use rand::Rng;
-use rand::{distributions::Alphanumeric, thread_rng};
+use command::blocking::Command;
+use rand::distributions::Alphanumeric;
+use rand::{Rng, thread_rng};
 use regex::Regex;
-
-use crate::terminal::shell::ShellType;
-use crate::terminal::{
-    local_tty::shell::{DirectShellStarter, ShellStarter, ShellStarterSource},
-    shell,
-};
+use warp_core::command::ExitCode;
+use warp_terminal::local_tty::shell::{DirectShellStarter, ShellStarter, ShellStarterSource};
+use warp_terminal::shell;
+use warp_terminal::shell::ShellType;
 
 /// Returns the shell starter along with the version of the shell about to be run.
 pub fn current_shell_starter_and_version() -> (DirectShellStarter, String) {
     let shell_starter_source =
-        ShellStarter::init(Default::default()).expect("Could not create a shell starter source");
+        ShellStarter::init(crate::terminal::available_shells::AvailableShell::default())
+            .expect("Could not create a shell starter source");
     let starter = match shell_starter_source {
         ShellStarterSource::Override(starter) => match starter {
             ShellStarter::Direct(direct_shell_starter) => direct_shell_starter,

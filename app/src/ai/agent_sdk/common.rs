@@ -1,18 +1,23 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Common utilities for agent SDK commands.
 
 use std::future::Future;
 
+use ai::llm_id::LLMId;
+use cloud_objects::cloud_object::Owner;
 use futures::TryFutureExt;
-
 use warpui::r#async::FutureExt;
 use warpui::{AppContext, SingletonEntity as _};
 
 use crate::ai::agent_sdk::driver::WARP_DRIVE_SYNC_TIMEOUT;
-
-use crate::ai::llms::{LLMId, LLMPreferences};
+use crate::ai::llms::LLMPreferences;
 use crate::auth::AuthStateProvider;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::cloud_object::Owner;
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 
 pub fn validate_agent_mode_base_model_id(
@@ -80,18 +85,18 @@ pub fn resolve_owner(team_flag: bool, user_flag: bool, ctx: &AppContext) -> anyh
 /// This keeps workspace state fresh before operations that depend on team membership.
 pub fn refresh_workspace_metadata<C>(
     _ctx: &mut C,
-) -> impl Future<Output = anyhow::Result<()>> + Send + 'static {
+) -> impl Future<Output = anyhow::Result<()>> + Send + 'static + use<C> {
     async { Ok(()) }
 }
 
-/// Refresh Zap Drive before executing an operation.
+/// Refresh Warp Drive before executing an operation.
 pub fn refresh_warp_drive(
     ctx: &AppContext,
-) -> impl Future<Output = anyhow::Result<()>> + Send + 'static {
-    ObjectStoreModel::as_ref(ctx)
+) -> impl Future<Output = anyhow::Result<()>> + Send + 'static + use<> {
+    CloudModel::as_ref(ctx)
         .initial_load_complete()
         .with_timeout(WARP_DRIVE_SYNC_TIMEOUT)
-        .map_err(|_| anyhow::anyhow!("Timed out waiting for Zap Drive to sync"))
+        .map_err(|_| anyhow::anyhow!("Timed out waiting for ZapNG Drive to sync"))
 }
 
 /// Format an object owner for display in the CLI.

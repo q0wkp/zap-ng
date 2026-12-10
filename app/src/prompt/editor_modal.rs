@@ -1,13 +1,29 @@
-use itertools::Itertools;
-use warp_core::ui::theme::Fill;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use itertools::Itertools;
 use pathfinder_geometry::vector::vec2f;
 use serde::Serialize;
+use settings::Setting as _;
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::{Appearance, AppearanceEvent};
+use warp_core::ui::theme::Fill;
+use warp_errors::report_if_error;
+use warp_terminal::SizeInfo;
+use warp_terminal::model::blockgrid::BlockGrid;
+use warp_terminal::model::secrets::ObfuscateSecrets;
+use warpui::elements::{
+    Align, Border, ChildAnchor, ChildView, Clipped, ConstrainedBox, Container, CornerRadius,
+    CrossAxisAlignment, Empty, Flex, Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle,
+    OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius, Stack,
+};
 use warpui::keymap::FixedBinding;
 use warpui::platform::Cursor;
 use warpui::ui_components::button::ButtonVariant;
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-
 use warpui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
@@ -16,26 +32,13 @@ use crate::chip_configurator::{ChipConfigurator, ChipConfiguratorAction, ChipCon
 use crate::context_chips::prompt::{Prompt, PromptConfiguration, PromptSelection};
 use crate::context_chips::renderer::Renderer as ContextChipRenderer;
 use crate::context_chips::{
-    available_chips, ChipAvailability, ChipRuntimeCapabilities, ContextChipKind,
+    ChipAvailability, ChipRuntimeCapabilities, ContextChipKind, available_chips,
 };
-
 use crate::server::telemetry::{PromptChoice, TelemetryEvent};
 use crate::settings::{FontSettings, WarpPromptSeparator};
 use crate::terminal::blockgrid_element::BlockGridElement;
-use crate::terminal::SizeInfo;
-use settings::Setting as _;
-
-use crate::terminal::model::blockgrid::BlockGrid;
-use crate::terminal::model::ObfuscateSecrets;
 use crate::terminal::session_settings::SessionSettings;
 use crate::view_components::{Dropdown, DropdownItem};
-use crate::Appearance;
-use crate::{report_if_error, send_telemetry_from_ctx};
-use warpui::elements::{
-    Align, Border, ChildAnchor, ChildView, Clipped, ConstrainedBox, Container, CornerRadius,
-    CrossAxisAlignment, Empty, Flex, Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle,
-    OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius, Stack,
-};
 
 const MODAL_WIDTH: f32 = 700.;
 const BORDER_WIDTH: f32 = 1.;
@@ -106,10 +109,10 @@ pub struct EditorModal {
     /// used for saving changes.
     same_line_prompt_enabled: bool,
 
-    /// Dropdown to select the separator for the Zap prompt, in the case of
-    /// same line prompt. This separator is added at the end of the Zap prompt.
+    /// Dropdown to select the separator for the Warp prompt, in the case of
+    /// same line prompt. This separator is added at the end of the Warp prompt.
     warp_prompt_separator_dropdown: ViewHandle<Dropdown<EditorModalAction>>,
-    /// The separator currently selected for the Zap prompt.
+    /// The separator currently selected for the Warp prompt.
     warp_prompt_separator: WarpPromptSeparator,
 
     /// True if there was any change while the modal was open.
@@ -121,7 +124,7 @@ pub struct EditorModal {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PromptType {
     PS1,
-    Zap,
+    Warp,
     WarpDefault,
 }
 
@@ -131,7 +134,7 @@ impl PromptType {
         if matches!(*session_settings.saved_prompt, PromptSelection::Default) {
             PromptType::WarpDefault
         } else {
-            PromptType::Zap
+            PromptType::Warp
         }
     }
 
@@ -145,7 +148,7 @@ impl PromptType {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum EditorModalAction {
     Cancel,
     Save,
@@ -168,7 +171,7 @@ impl EditorModal {
 
         let warp_prompt_separator = match SessionSettings::as_ref(ctx).saved_prompt.value() {
             PromptSelection::CustomChipSelection(config) => config.separator(),
-            // If the "default Zap prompt" i.e. no context chips, is selected, then default to no Zap prompt separator.
+            // If the "default Warp prompt" i.e. no context chips, is selected, then default to no Warp prompt separator.
             _ => WarpPromptSeparator::None,
         };
         let warp_prompt_separator_label = warp_prompt_separator.dropdown_item_label().to_owned();
@@ -213,6 +216,25 @@ impl EditorModal {
             dropdown.set_items(items, ctx);
             dropdown.set_selected_by_name(warp_prompt_separator_label, ctx);
             dropdown
+        });
+
+        // Context-chip colors are theme-derived, so rebuild the chips when the
+        // theme changes to keep an open editor in sync (preserving the current
+        // used-chip selection).
+        ctx.subscribe_to_model(&Appearance::handle(ctx), |me, _, event, ctx| {
+            if matches!(event, AppearanceEvent::ThemeChanged)
+                && me.chip_configurator.current_dragging_state.is_none()
+                && me.chip_configurator.has_items()
+            {
+                let used_chips = me
+                    .chip_configurator
+                    .used_chips
+                    .iter()
+                    .filter_map(|r| r.chip_kind().cloned())
+                    .collect();
+                me.update_used_chips(used_chips, ctx);
+                ctx.notify();
+            }
         });
 
         Self {
@@ -285,9 +307,9 @@ impl EditorModal {
         ctx.notify();
     }
 
-    /// Updates the state of the Zap prompt separator dropdown to be enabled/disabled based on the current state of the modal.
+    /// Updates the state of the Warp prompt separator dropdown to be enabled/disabled based on the current state of the modal.
     fn update_warp_separator_dropdown_state(&mut self, ctx: &mut ViewContext<Self>) {
-        // If we are using the Zap prompt and SLP is enabled, then we enable the dropdown. Otherwise, disable it.
+        // If we are using the Warp prompt and SLP is enabled, then we enable the dropdown. Otherwise, disable it.
         if self.prompt_type != PromptType::PS1 && self.same_line_prompt_enabled {
             self.warp_prompt_separator_dropdown
                 .update(ctx, |dropdown, ctx| {
@@ -305,7 +327,7 @@ impl EditorModal {
         if self.is_dirty {
             match self.prompt_type {
                 PromptType::PS1 => {
-                    // TODO: we need to stop the Zap prompt generators from running at this point
+                    // TODO: we need to stop the Warp prompt generators from running at this point
                     SessionSettings::handle(ctx).update(ctx, |settings, ctx| {
                         report_if_error!(settings.honor_ps1.set_value(true, ctx));
                     });
@@ -315,7 +337,7 @@ impl EditorModal {
                         report_if_error!(prompt.reset(ctx));
                     });
                 }
-                PromptType::Zap => {
+                PromptType::Warp => {
                     let new_setup = self
                         .chip_configurator
                         .used_chips
@@ -349,7 +371,7 @@ impl EditorModal {
             let prompt_info = match self.prompt_type {
                 PromptType::PS1 => PromptChoice::PS1,
                 PromptType::WarpDefault => PromptChoice::Default,
-                PromptType::Zap => PromptChoice::Custom {
+                PromptType::Warp => PromptChoice::Custom {
                     builtin_chips: self
                         .chip_configurator
                         .used_chips
@@ -396,21 +418,21 @@ impl TypedActionView for EditorModal {
                 let mutated = self.chip_configurator.handle_action(chip_action, ctx);
                 if mutated {
                     self.is_dirty = true;
-                    self.prompt_type = PromptType::Zap;
+                    self.prompt_type = PromptType::Warp;
                 }
                 ctx.notify();
             }
             Self::Action::UsePS1 => {
                 self.is_dirty = true;
                 self.prompt_type = PromptType::PS1;
-                // Disable the Zap separator dropdown (only applies to Zap prompt).
+                // Disable the Warp separator dropdown (only applies to Warp prompt).
                 self.update_warp_separator_dropdown_state(ctx);
                 ctx.notify();
             }
             Self::Action::UseWarpPrompt => {
                 self.is_dirty = true;
                 self.prompt_type = PromptType::warp_prompt_from_settings(ctx);
-                // Enable the Zap separator dropdown, if SLP is on.
+                // Enable the Warp separator dropdown, if SLP is on.
                 self.update_warp_separator_dropdown_state(ctx);
                 ctx.notify();
             }
@@ -421,7 +443,7 @@ impl TypedActionView for EditorModal {
                 let default_prompt = PromptConfiguration::default_prompt();
                 self.same_line_prompt_enabled = default_prompt.same_line_prompt_enabled();
                 self.warp_prompt_separator = default_prompt.separator();
-                // Disable the Zap separator dropdown, since SLP is off for the default Zap prompt.
+                // Disable the Warp separator dropdown, since SLP is off for the default Warp prompt.
                 self.update_warp_separator_dropdown_state(ctx);
                 let restored_chips = default_prompt.chip_kinds();
                 self.update_used_chips(restored_chips, ctx);
@@ -431,9 +453,9 @@ impl TypedActionView for EditorModal {
                 self.is_dirty = true;
                 self.same_line_prompt_enabled = !self.same_line_prompt_enabled;
 
-                // In case we had previously picked default Zap prompt, but now the user toggled
+                // In case we had previously picked default Warp prompt, but now the user toggled
                 // same line prompt - it's no longer the default prompt.
-                self.prompt_type = PromptType::Zap;
+                self.prompt_type = PromptType::Warp;
 
                 self.update_warp_separator_dropdown_state(ctx);
                 ctx.notify();
@@ -587,7 +609,7 @@ impl EditorModal {
         }
     }
 
-    // TODO: consider supporting SLP with the new Zap prompt.
+    // TODO: consider supporting SLP with the new Warp prompt.
     #[allow(dead_code)]
     fn render_same_line_prompt_section(&self, appearance: &Appearance) -> Box<dyn Element> {
         let label = appearance
@@ -684,7 +706,7 @@ impl EditorModal {
 
         self.render_prompt_section(
             appearance,
-            matches!(self.prompt_type, PromptType::Zap | PromptType::WarpDefault),
+            matches!(self.prompt_type, PromptType::Warp | PromptType::WarpDefault),
             header_row,
             None,
             body,
@@ -787,9 +809,9 @@ impl EditorModal {
 
         // We disable the save button in a couple of cases:
         // - there are no changes
-        // - the Zap prompt is used but there are no chips selected
+        // - the Warp prompt is used but there are no chips selected
         let save_disabled = !self.is_dirty
-            || (matches!(self.prompt_type, PromptType::Zap)
+            || (matches!(self.prompt_type, PromptType::Warp)
                 && self.chip_configurator.used_chips.is_empty());
         let save_button = self.render_primary_button(
             crate::t!("prompt-editor-save-changes"),

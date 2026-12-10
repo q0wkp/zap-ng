@@ -1,12 +1,18 @@
-use warpui::{elements::MouseStateHandle, Element};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::{appearance::Appearance, terminal::view::TerminalAction};
+use warp_core::ui::appearance::Appearance;
+use warpui::Element;
+use warpui::elements::MouseStateHandle;
 
 use super::{
-    render_inline_block_list_banner, InlineBannerButtonState, InlineBannerCloseButton,
-    InlineBannerContent, InlineBannerIcon, InlineBannerStyle, InlineBannerTextButton,
-    InlineBannerTextButtonVariant,
+    InlineBannerButtonState, InlineBannerCloseButton, InlineBannerContent, InlineBannerIcon,
+    InlineBannerStyle, InlineBannerTextButton, InlineBannerTextButtonVariant,
+    render_inline_block_list_banner,
 };
+use crate::terminal::view::TerminalAction;
 
 const AWS_CLI_INSTALL_DOCS_URL: &str =
     "https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html";
@@ -45,7 +51,7 @@ pub fn render_aws_cli_not_installed_banner(
 ) -> Box<dyn Element> {
     let active_ui_text_color = appearance.theme().active_ui_text_color().into_solid();
     let buttons = vec![InlineBannerTextButton {
-        text: "Learn More".to_owned(),
+        text: crate::t!("common-learn-more"),
         text_color: active_ui_text_color,
         button_state: InlineBannerButtonState {
             on_click_event: TerminalAction::AwsCliNotInstalledBanner(
@@ -66,7 +72,7 @@ pub fn render_aws_cli_not_installed_banner(
     });
 
     let description_text = warpui::elements::Text::new(
-        "The AWS CLI is required to authenticate with your organization's AWS Bedrock. Install it to continue.",
+        crate::t!("terminal-aws-cli-required"),
         appearance.ui_font_family(),
         appearance.monospace_font_size() - 2.,
     )
@@ -77,12 +83,12 @@ pub fn render_aws_cli_not_installed_banner(
         InlineBannerStyle::Recommendation,
         appearance,
         InlineBannerContent {
-            title: "AWS CLI Not Installed".to_string(),
+            title: crate::t!("terminal-aws-cli-not-installed-title"),
             content: Some(vec![description_text]),
             buttons,
             close_button: Some(close_button),
             header_icon: Some(InlineBannerIcon {
-                asset_path: crate::ui_components::icons::Icon::AlertTriangle.into(),
+                asset_path: warp_core::ui::icons::Icon::AlertTriangle.into(),
                 aspect_ratio: 1.0,
                 color_override: None,
             }),

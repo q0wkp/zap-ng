@@ -1,25 +1,32 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
 
-use crate::Builder;
 use settings::Setting as _;
-use warp::{
-    integration_testing::{
-        self,
-        command_search::{assert_command_search_is_open, assert_history_filter_is_active},
-        input::assert_workflow_info_box_is_open,
-        step::new_step_with_default_assertions,
-        terminal::{assert_input_editor_contents, wait_until_bootstrapped_single_pane_for_tab},
-        view_getters::single_input_view,
-    },
-    search::command_search::settings::ShowGlobalWorkflowsInUniversalSearch,
-    sqlite_testing::set_user_and_hostname_for_commands,
-    terminal::{input::Input, model::session::get_local_hostname, shell::ShellType},
+use warp::integration_testing::command_search::{
+    assert_command_search_is_open, assert_history_filter_is_active,
 };
-use warpui::{async_assert, ViewHandle};
+use warp::integration_testing::input::assert_workflow_info_box_is_open;
+use warp::integration_testing::step::new_step_with_default_assertions;
+use warp::integration_testing::terminal::{
+    assert_input_editor_contents, wait_until_bootstrapped_single_pane_for_tab,
+};
+use warp::integration_testing::view_getters::single_input_view;
+use warp::integration_testing::{self};
+use warp::search::command_search::settings::ShowGlobalWorkflowsInUniversalSearch;
+use warp::sqlite_testing::set_user_and_hostname_for_commands;
+use warp::terminal::input::Input;
+use warp_terminal::model::session::get_local_hostname;
+use warp_terminal::shell::ShellType;
+use warpui_core::{ViewHandle, async_assert};
 
+use super::{TEST_ONLY_ASSETS, new_builder};
+use crate::Builder;
 use crate::util::{get_local_user, write_histfiles_for_test};
-
-use super::{new_builder, TEST_ONLY_ASSETS};
 
 /// The `history_with_metadata.sqlite` table looks like the following:
 ///
@@ -72,11 +79,12 @@ pub fn test_up_arrow_history() -> Builder {
                 let input_view: &ViewHandle<Input> = views.first().unwrap();
                 input_view.read(app, |view, ctx| {
                     // The history menu should be visible.
-                    assert!(view
-                        .suggestions_mode_model()
-                        .as_ref(ctx)
-                        .mode()
-                        .is_visible());
+                    assert!(
+                        view.suggestions_mode_model()
+                            .as_ref(ctx)
+                            .mode()
+                            .is_visible()
+                    );
 
                     // The cursor should be on the last row.
                     assert!(view.editor().as_ref(ctx).single_cursor_on_last_row(ctx));
@@ -99,11 +107,12 @@ pub fn test_up_arrow_history() -> Builder {
                 let input_view: &ViewHandle<Input> = views.first().unwrap();
                 input_view.read(app, |view, ctx| {
                     // The history menu should be visible.
-                    assert!(view
-                        .suggestions_mode_model()
-                        .as_ref(ctx)
-                        .mode()
-                        .is_visible());
+                    assert!(
+                        view.suggestions_mode_model()
+                            .as_ref(ctx)
+                            .mode()
+                            .is_visible()
+                    );
 
                     // The cursor should be on the first row.
                     assert!(view.editor().as_ref(ctx).single_cursor_on_first_row(ctx));
@@ -157,11 +166,12 @@ pub fn test_up_arrow_history_enters_shift_tab_for_workflow() -> Builder {
                 let input_view = single_input_view(app, window_id);
                 input_view.read(app, |view, ctx| {
                     // The history menu should be visible.
-                    async_assert!(view
-                        .suggestions_mode_model()
-                        .as_ref(ctx)
-                        .mode()
-                        .is_visible())
+                    async_assert!(
+                        view.suggestions_mode_model()
+                            .as_ref(ctx)
+                            .mode()
+                            .is_visible()
+                    )
                 })
             })
             .add_named_assertion(
@@ -297,7 +307,7 @@ pub fn test_command_search_loads_history_from_nondefault_histfile_path() -> Buil
 /// histfile commands, effectively "enriching" them with metadata.
 ///
 /// Basically, if a user manually deletes a command from their shell histfile, it should not show
-/// up in Zap -- so we effectively do a "left join" on commands from the histfile with commands
+/// up in Warp -- so we effectively do a "left join" on commands from the histfile with commands
 /// loaded from sqlite.
 pub fn test_histfile_left_joined_with_persisted_history() -> Builder {
     new_builder()

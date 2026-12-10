@@ -1,22 +1,22 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::borrow::Cow;
 use std::sync::Arc;
 
 use itertools::Itertools;
 
-use crate::elements::{Icon, DEFAULT_UI_LINE_HEIGHT_RATIO};
-use crate::{
-    elements::{
-        Align, ConstrainedBox, Container, CrossAxisAlignment, Element, Flex, MinSize, ParentElement,
-    },
-    keymap::Keystroke,
-    platform::OperatingSystem,
-    scene::Border,
+use super::components::{UiComponent, UiComponentStyles};
+use super::text::Span;
+use crate::elements::{
+    Align, ConstrainedBox, Container, CrossAxisAlignment, DEFAULT_UI_LINE_HEIGHT_RATIO, Element,
+    Flex, Icon, MinSize, ParentElement,
 };
-
-use super::{
-    components::{UiComponent, UiComponentStyles},
-    text::Span,
-};
+use crate::keymap::Keystroke;
+use crate::platform::OperatingSystem;
+use crate::scene::Border;
 
 type IconForKeystrokeFn = Arc<dyn Fn(&str) -> Option<Icon>>;
 

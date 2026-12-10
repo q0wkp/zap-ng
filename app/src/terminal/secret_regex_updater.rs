@@ -1,6 +1,13 @@
-use crate::settings::{CustomSecretRegex, PrivacySettings, PrivacySettingsChangedEvent};
-use crate::terminal::model::set_user_and_enterprise_secret_regexes;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use secret_redaction::set_user_and_enterprise_secret_regexes;
 use warpui::{Entity, ModelContext, SingletonEntity};
+
+use crate::settings::{CustomSecretRegex, PrivacySettings, PrivacySettingsChangedEvent};
 
 /// Dummy singleton model that is used to update the current set of custom regexes within the
 /// terminal model. We do this via a singleton model since we only want to do this once any time
@@ -14,7 +21,7 @@ impl CustomSecretRegexUpdater {
         updater.update_custom_secret_regex_list(ctx);
 
         let privacy_settings = PrivacySettings::handle(ctx);
-        ctx.subscribe_to_model(&privacy_settings, |me, evt, ctx| {
+        ctx.subscribe_to_model(&privacy_settings, |me, _, evt, ctx| {
             if let PrivacySettingsChangedEvent::CustomSecretRegexList { .. } = evt {
                 me.update_custom_secret_regex_list(ctx);
             }
@@ -38,7 +45,7 @@ impl CustomSecretRegexUpdater {
 
         set_user_and_enterprise_secret_regexes(user_secrets, enterprise_secrets);
 
-        // Zap(Wave1-S4):原 telemetry-side `update_telemetry_secrets_regex` 调用
+        // ZapNG(Wave1-S4):原 telemetry-side `update_telemetry_secrets_regex` 调用
         // 已随 `server/telemetry/secret_redaction.rs` 整体删除。安全模式的视觉模糊
         // 走 `set_user_and_enterprise_secret_regexes` 已完整覆盖;telemetry-side
         // defence-in-depth 的 redact 因不再有任何外发路径而失去意义。

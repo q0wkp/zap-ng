@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! This module contains traits and trait implementations for exposing helper methods for accessing
 //! proto fields.
 use warp_multi_agent_api as api;
@@ -129,15 +135,15 @@ impl ToolExt for api::message::tool_call::Tool {
             Tool::SuggestPrompt(_) => "suggest_prompt",
             Tool::OpenCodeReview(_) => "open_code_review",
             Tool::InitProject(_) => "init_project",
-            Tool::StartAgent(_) => "start_agent",
-            // Keep the logical tool name stable across the v1/v2 schema split so analytics,
-            // history, and UI handling continue to treat both as the same tool.
-            Tool::StartAgentV2(_) => "start_agent",
             Tool::Server(_) => "server",
             Tool::Subagent(_) => "subagent",
             Tool::AskUserQuestion(_) => "ask_user_question",
             Tool::SendMessageToAgent(_) => "send_message_to_agent",
             Tool::TransferShellCommandControlToUser(_) => "transfer_shell_command_control",
+            Tool::RunAgents(_) => "run_agents",
+            Tool::WaitForEvents(_) => "wait_for_events",
+            Tool::StartRecording(_) => "start_recording",
+            Tool::StopRecording(_) => "stop_recording",
         }
     }
 }

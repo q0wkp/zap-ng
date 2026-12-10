@@ -1,12 +1,19 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use warp_core::ui::appearance::Appearance;
 use warpui::elements::shimmering_text::ShimmeringTextStateHandle;
 use warpui::elements::{Container, CrossAxisAlignment, Element, Flex, ParentElement, Text};
 use warpui::{AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext};
 
 use super::search_results_common::{
-    render_collapsible_search_results, CollapsibleSearchResultsState,
+    CollapsibleSearchResultsState, render_collapsible_search_results,
 };
 use crate::ai::agent::WebFetchStatus;
+use crate::ai::agent::icons::failed_icon;
 use crate::ai::blocklist::block::view_impl::WithContentItemSpacing;
 use crate::ui_components::spinner::SpinnerStateHandle;
 
@@ -43,9 +50,9 @@ impl WebFetchView {
         let _ = Appearance::as_ref(app);
         // 个性化进行时,对齐 opencode "Fetching from the web..."。
         let text = if urls.len() == 1 {
-            "Fetching from the web...".to_string()
+            crate::t!("ai-inline-action-fetching-from-web")
         } else {
-            format!("Fetching {} web pages...", urls.len())
+            crate::t!("ai-inline-action-fetching-web-pages", count = urls.len())
         };
 
         super::search_results_common::render_loading_header_animated(
@@ -63,9 +70,13 @@ impl WebFetchView {
     ) -> Box<dyn Element> {
         let successful_count = pages.iter().filter(|(_, _, success)| *success).count();
         let title_text = if successful_count == pages.len() {
-            format!("Fetched {} web pages", pages.len())
+            crate::t!("ai-inline-action-fetched-web-pages", count = pages.len())
         } else {
-            format!("Fetched {} of {} web pages", successful_count, pages.len())
+            crate::t!(
+                "ai-inline-action-fetched-some-web-pages",
+                fetched = successful_count,
+                count = pages.len()
+            )
         };
 
         let body = if self.collapsible.is_expanded {
@@ -76,8 +87,7 @@ impl WebFetchView {
 
         render_collapsible_search_results(
             title_text,
-            pages.len(),
-            "URLs",
+            crate::t!("ai-inline-action-url-count", count = pages.len()),
             &self.collapsible,
             body,
             |ctx| {
@@ -132,7 +142,7 @@ impl WebFetchView {
 
         if pages.is_empty() {
             let no_results = Text::new_inline(
-                "No URLs fetched".to_string(),
+                crate::t!("ai-inline-action-no-urls-fetched"),
                 appearance.ui_font_family(),
                 appearance.monospace_font_size(),
             )
@@ -183,10 +193,14 @@ impl View for WebFetchView {
                 .with_agent_output_item_spacing(app)
                 .finish(),
             WebFetchStatus::Error => {
-                // Render as if fetch completed with no results
-                self.render_success(&[], app)
-                    .with_agent_output_item_spacing(app)
-                    .finish()
+                let appearance = Appearance::as_ref(app);
+                super::search_results_common::render_status_header(
+                    crate::t!("ai-inline-action-web-fetch-failed"),
+                    failed_icon(appearance),
+                    app,
+                )
+                .with_agent_output_item_spacing(app)
+                .finish()
             }
         }
     }

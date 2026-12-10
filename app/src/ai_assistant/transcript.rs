@@ -1,54 +1,52 @@
-use markdown_parser::markdown_parser::RUNNABLE_BLOCK_MARKDOWN_LANG;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::sync::LazyLock;
+
 use markdown_parser::CodeBlockText;
+use markdown_parser::markdown_parser::RUNNABLE_BLOCK_MARKDOWN_LANG;
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::builder::AnimatedButtonOptions;
+use warp_core::ui::theme::color::internal_colors;
 use warpui::clipboard::ClipboardContent;
-use warpui::elements::{DispatchEventResult, Stack};
-use warpui::units::Pixels;
+use warpui::elements::{
+    Align, Border, ChildAnchor, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox,
+    Container, CornerRadius, CrossAxisAlignment, DispatchEventResult, EventHandler, Expanded, Fill,
+    Flex, FormattedTextElement, HyperlinkUrl, Icon, MainAxisAlignment, MainAxisSize,
+    MouseStateHandle, ParentAnchor, ParentElement, Radius, SavePosition, ScrollbarWidth,
+    Shrinkable, Stack, Text, Wrap,
+};
+use warpui::keymap::Keystroke;
+use warpui::platform::Cursor;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::units::{IntoPixels, Pixels};
 use warpui::{
-    elements::{
-        Align, Border, ChildAnchor, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox,
-        Container, CornerRadius, CrossAxisAlignment, EventHandler, Fill, Flex,
-        FormattedTextElement, HyperlinkUrl, Icon, MainAxisAlignment, MainAxisSize,
-        MouseStateHandle, ParentAnchor, ParentElement, Radius, SavePosition, ScrollbarWidth,
-        Expanded, Shrinkable, Text, Wrap,
-    },
-    keymap::Keystroke,
-    platform::Cursor,
-    ui_components::components::{UiComponent, UiComponentStyles},
-    units::IntoPixels,
-    AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
-    WeakViewHandle,
+    AppContext, BlurContext, Element, Entity, FocusContext, ModelHandle, SingletonEntity,
+    TypedActionView, View, ViewContext, WeakViewHandle,
 };
-use warpui::{BlurContext, FocusContext};
 
+use super::AI_ASSISTANT_SVG_PATH;
+use super::panel::{HEADER_HEIGHT, HEXAGON_ALERT_SVG_PATH};
+use super::requests::{RequestStatus, Requests};
+use super::utils::{
+    AssistantTranscriptPart, CodeBlockIndex, FormattedTranscriptMessage, MarkdownSegment,
+    TranscriptPartSubType, code_block_position_id, markdown_segments_from_text,
+    render_prepared_response_button, render_request_limit_info, save_as_workflow_position_id,
+};
+use crate::server::telemetry::{SaveAsWorkflowModalSource, TelemetryEvent, WarpAIActionType};
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use crate::{
-    appearance::Appearance,
-    send_telemetry_from_ctx,
-    server::telemetry::{SaveAsWorkflowModalSource, TelemetryEvent, WarpAIActionType},
-    ui_components::blended_colors,
-};
-
-use super::panel::HEADER_HEIGHT;
-use super::{
-    panel::HEXAGON_ALERT_SVG_PATH,
-    requests::{RequestStatus, Requests},
-    utils::{
-        code_block_position_id, markdown_segments_from_text, render_prepared_response_button,
-        render_request_limit_info, save_as_workflow_position_id, AssistantTranscriptPart,
-        CodeBlockIndex, FormattedTranscriptMessage, MarkdownSegment, TranscriptPartSubType,
-    },
-    AI_ASSISTANT_SVG_PATH,
-};
 
 const TRANSCRIPT_POSITION_ID: &str = "ai_assistant::transcript";
 
 const TERMINAL_INPUT_SVG_PATH: &str = "bundled/svg/terminal-input.svg";
 const USER_ICON_SVG_PATH: &str = "bundled/svg/user.svg";
 const SAVE_WORKFLOW_ICON_PATH: &str = "bundled/svg/workflow.svg";
-
 
 const PANEL_LEFT_MARGIN: f32 = 15.;
 const DETAILS_BOTTOM_MARGIN: f32 = 12.;
@@ -57,13 +55,18 @@ const COPY_BUTTON_SIZE: f32 = 14.;
 const TERMINAL_INPUT_BUTTON_SIZE: f32 = 20.;
 const SAVE_AS_WORKFLOW_BUTTON_SIZE: f32 = 20.;
 
-const HOW_DO_I_FIX_PROMPT: &str = "How do I fix this?";
-const SHOW_EXAMPLES_PROMPT: &str = "Show examples.";
-const WHAT_TO_DO_NEXT_PROMPT: &str = "What should I do next?";
-const IN_FLIGHT_REQUEST_TEXT: &str = "Generating answer...";
-const ACCURACY_NOTICE_TEXT: &str = "AI responses can be inaccurate.";
-const MISSING_CONTEXT_NOTICE_TEXT: &str =
-    "Zap AI might forget earlier answers as conversations get long.";
+static HOW_DO_I_FIX_PROMPT: LazyLock<&'static str> =
+    LazyLock::new(|| crate::t_static!("ai-assistant-prompt-how-to-fix"));
+static SHOW_EXAMPLES_PROMPT: LazyLock<&'static str> =
+    LazyLock::new(|| crate::t_static!("ai-assistant-prompt-show-examples"));
+static WHAT_TO_DO_NEXT_PROMPT: LazyLock<&'static str> =
+    LazyLock::new(|| crate::t_static!("ai-assistant-prompt-what-next"));
+static IN_FLIGHT_REQUEST_TEXT: LazyLock<&'static str> =
+    LazyLock::new(|| crate::t_static!("ai-assistant-generating"));
+static ACCURACY_NOTICE_TEXT: LazyLock<&'static str> =
+    LazyLock::new(|| crate::t_static!("ai-assistant-accuracy-notice"));
+static MISSING_CONTEXT_NOTICE_TEXT: LazyLock<&'static str> =
+    LazyLock::new(|| crate::t_static!("ai-assistant-missing-context-notice"));
 
 lazy_static::lazy_static! {
     static ref SCROLL_BUFFER_OFFSET_PX: Pixels = (10.).into_pixels();
@@ -434,7 +437,7 @@ impl Transcript {
             .finish();
 
         buttons.add_child(appearance.ui_builder().tool_tip_on_element(
-            "Copy code to clipboard [Cmd + C]".to_string(),
+            crate::t!("ai-assistant-tooltip-copy-code"),
             mouse_state_handles.copy_button_tooltip.clone(),
             copy_button,
             ParentAnchor::TopRight,
@@ -469,7 +472,7 @@ impl Transcript {
 
             buttons.add_child(
                 Container::new(appearance.ui_builder().tool_tip_on_element(
-                    "Insert code into terminal input [Cmd + Enter]".to_string(),
+                    crate::t!("ai-assistant-tooltip-insert-code"),
                     mouse_state_handles.play_button_tooltip.clone(),
                     insert_button,
                     ParentAnchor::TopRight,
@@ -504,7 +507,7 @@ impl Transcript {
             buttons.add_child(
                 SavePosition::new(
                     Container::new(appearance.ui_builder().tool_tip_on_element(
-                        "Save as workflow [Cmd + S]".to_string(),
+                        crate::t!("ai-assistant-tooltip-save-workflow"),
                         mouse_state_handles.save_as_workflow_button_tooltip.clone(),
                         save_as_workflow_button,
                         ParentAnchor::TopRight,
@@ -566,7 +569,7 @@ impl Transcript {
                     .finish();
 
                 appearance.ui_builder().tool_tip_on_element(
-                    "Copy answer to clipboard".to_string(),
+                    crate::t!("ai-assistant-tooltip-copy-answer"),
                     tooltip_handle,
                     copy_button,
                     ParentAnchor::TopRight,
@@ -634,7 +637,9 @@ impl Transcript {
                         theme.main_text_color(theme.surface_2()).into_solid(),
                         highlighted_hyperlink.clone(),
                     )
-                    .with_heading_to_font_size_multipliers(appearance.heading_font_size_multipliers().clone())
+                    .with_heading_to_font_size_multipliers(
+                        appearance.heading_font_size_multipliers().clone(),
+                    )
                     .with_inline_code_properties(
                         Some(theme.nonactive_ui_text_color().into()),
                         Some(inline_code_bg_color),
@@ -801,7 +806,7 @@ impl Transcript {
                 self.mouse_state_handles.what_to_do_next_button.clone(),
                 None,
                 Some(8.),
-                WHAT_TO_DO_NEXT_PROMPT,
+                *WHAT_TO_DO_NEXT_PROMPT,
             ))
             .with_child(
                 Container::new(render_prepared_response_button(
@@ -809,7 +814,7 @@ impl Transcript {
                     self.mouse_state_handles.show_examples_button.clone(),
                     None,
                     Some(8.),
-                    SHOW_EXAMPLES_PROMPT,
+                    *SHOW_EXAMPLES_PROMPT,
                 ))
                 .with_margin_left(10.)
                 .with_margin_right(10.)
@@ -820,7 +825,7 @@ impl Transcript {
                 self.mouse_state_handles.how_do_i_fix_button.clone(),
                 None,
                 Some(8.),
-                HOW_DO_I_FIX_PROMPT,
+                *HOW_DO_I_FIX_PROMPT,
             ))
             .finish()
     }
@@ -835,7 +840,7 @@ impl Transcript {
                     appearance.ui_font_family(),
                     appearance.ui_font_overline(),
                 )
-                .with_color(blended_colors::text_sub(
+                .with_color(internal_colors::text_sub(
                     appearance.theme(),
                     appearance.theme().background(),
                 ))
@@ -870,7 +875,7 @@ impl View for Transcript {
             let in_flight_request_markdown = markdown_segments_from_text(
                 transcript_part_index,
                 TranscriptPartSubType::Answer,
-                IN_FLIGHT_REQUEST_TEXT,
+                *IN_FLIGHT_REQUEST_TEXT,
             );
             blocks.add_child(self.render_assistant_answer(
                 transcript_part_index,
@@ -879,7 +884,7 @@ impl View for Transcript {
                     copy_all_tooltip_and_button_mouse_handles: None,
                     formatted_message: FormattedTranscriptMessage {
                         markdown: in_flight_request_markdown,
-                        raw: IN_FLIGHT_REQUEST_TEXT.to_owned(),
+                        raw: (*IN_FLIGHT_REQUEST_TEXT).to_string(),
                     },
                 },
                 appearance,
@@ -920,7 +925,7 @@ impl View for Transcript {
 
             blocks.add_child(
                 Container::new(
-                    self.render_warning_message(ACCURACY_NOTICE_TEXT.to_string(), appearance),
+                    self.render_warning_message((*ACCURACY_NOTICE_TEXT).to_string(), appearance),
                 )
                 .with_margin_top(DETAILS_BOTTOM_MARGIN)
                 .with_margin_bottom(if current_transcript_summarized {
@@ -934,7 +939,7 @@ impl View for Transcript {
             if current_transcript_summarized {
                 blocks.add_child(
                     Container::new(self.render_warning_message(
-                        MISSING_CONTEXT_NOTICE_TEXT.to_string(),
+                        (*MISSING_CONTEXT_NOTICE_TEXT).to_string(),
                         appearance,
                     ))
                     .with_margin_bottom(DETAILS_BOTTOM_MARGIN)

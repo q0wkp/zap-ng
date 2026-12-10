@@ -1,27 +1,33 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows GPU adapter workarounds and feature-based adapter ranking; renamed the Warp and Zap names to ZapNG.
+
 pub mod quad;
 pub mod uniforms;
 
 use std::cell::RefCell;
 use std::collections::HashSet;
-use std::sync::{
-    atomic::{AtomicBool, Ordering},
-    Arc,
-};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::rendering::OnGPUDeviceSelected;
-use crate::windowing;
-use crate::{r#async::block_on, rendering::GPUPowerPreference};
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use itertools::Itertools;
 use lazy_static::lazy_static;
 use pathfinder_geometry::vector::Vector2F;
 use thiserror::Error;
 use version_compare::Version;
+use warp_errors::report_error;
 use warpui_core::rendering::{GPUBackend, GPUDeviceInfo, GPUDeviceType};
 use wgpu::{
     Adapter, Backend, CompositeAlphaMode, CurrentSurfaceTexture, Device, DeviceType, PresentMode,
     Queue, Surface, SurfaceConfiguration,
 };
+
+use crate::r#async::block_on;
+use crate::rendering::{GPUPowerPreference, OnGPUDeviceSelected};
+use crate::windowing;
 
 /// A mostly-arbitrary value to use as the height/width of a surface when
 /// creating a default surface configuration.
@@ -37,7 +43,7 @@ lazy_static! {
     /// of Mesa's llvmpipe software renderer.
     ///
     /// While lavapipe is theoretically Vulkan 1.3 compatible starting in version
-    /// 22.1.2, in practice, Zap windows don't render properly until 24.0.2.
+    /// 22.1.2, in practice, Warp windows don't render properly until 24.0.2.
     static ref MIN_SUPPORTED_LAVAPIPE_VERSION: Version<'static> = Version::from("24.0.2")
         .expect("should not fail to parse version");
 
@@ -118,7 +124,9 @@ impl Resources {
             let device_lost_clone = device_lost.clone();
             device.set_device_lost_callback(move |device_lost_reason, message| {
                 device_lost_clone.store(true, Ordering::SeqCst);
-                log::warn!("The current device is lost. Reason: {device_lost_reason:?}. Message: {message}")
+                log::warn!(
+                    "The current device is lost. Reason: {device_lost_reason:?}. Message: {message}"
+                )
             });
 
             Ok(Self {
@@ -268,6 +276,7 @@ async fn select_adapter(
                 power_preference,
                 force_fallback_adapter: false,
                 compatible_surface: Some(surface),
+                apply_limit_buckets: true,
             };
 
             let adapter = instance.request_adapter(&request_adapter_options).await.ok()?;
@@ -327,7 +336,7 @@ pub(super) fn sort_adapters(
     gpu_power_preference: &GPUPowerPreference,
     windowing_system: Option<windowing::System>,
     downrank_non_nvidia_vulkan_adapters: bool,
-) -> impl Iterator<Item = wgpu::Adapter> {
+) -> impl Iterator<Item = wgpu::Adapter> + use<> {
     adapters
         .into_iter()
         // Sort adapters by backend priority.
@@ -369,7 +378,9 @@ fn is_supported_adapter(adapter: &wgpu::Adapter, surface: &wgpu::Surface) -> boo
     } else {
         format!(" ({})", info.driver_info)
     };
-    log::info!("{device_type:?}: {device_name}\n\tBackend: {backend:?}\n\tDriver: {driver}{driver_info}\n\tCan present: {can_present}\n\tSupported texture format: {supported_texture_format:?}\n\tSupported alpha mode: {supported_alpha_modes:?}");
+    log::info!(
+        "{device_type:?}: {device_name}\n\tBackend: {backend:?}\n\tDriver: {driver}{driver_info}\n\tCan present: {can_present}\n\tSupported texture format: {supported_texture_format:?}\n\tSupported alpha mode: {supported_alpha_modes:?}"
+    );
 
     can_present && supported_texture_format.is_some()
 }
@@ -392,10 +403,9 @@ fn is_older_nvidia_adapter(adapter_info: &wgpu::AdapterInfo) -> bool {
 
     let Some(version) = Version::from(&adapter_info.driver_info) else {
         // Log an error so we know this occurred and can improve the logic as-needed.
-        log::error!(
-            "Unable to parse Vulkan-backed Nvidia adapter version {:?}; de-prioritizing out of an \
-            abundance of caution.",
-            adapter_info.driver_info
+        report_error!(
+            "Unable to parse Vulkan-backed Nvidia adapter version; de-prioritizing",
+            extra: { "driver_info" => ?adapter_info.driver_info }
         );
         return true;
     };
@@ -404,13 +414,32 @@ fn is_older_nvidia_adapter(adapter_info: &wgpu::AdapterInfo) -> bool {
 }
 
 /// Returns whether or not the provided adapter is an unsupported Intel UHD Mesa driver version for
-/// warpui to render properly. Currently, we limit this to "Intel UHD Graphics 620", but we do have
-/// some suspicion that more Intel UHD devices are affected, e.g. PLAT-599 has a "Intel(R) UHD
-/// Graphics (TGL GT1)" user seeing the exact same issue.
+/// warpui to render properly. Affected adapters include:
+/// - `Intel(R) HD Graphics 620` (KBL GT2) — flickering (PLAT-744)
+/// - `Intel(R) UHD Graphics (ICL GT1)` — stuck at "Starting zsh..." on Mesa 21.2.6 (GH #14325)
+/// - `Intel(R) UHD Graphics (TGL GT1)` — window flashing/flicker on older Mesa (PLAT-599, GH #4533)
+/// - `Intel(R) Xe Graphics (TGL GT2)` — frozen window; every `get_current_texture` call returns a
+///   validation error on Mesa 21.2.6 (GH #14577)
+///
+/// See the Mesa 21.3.6 changelog for the upstream fix:
+/// <https://docs.mesa3d.org/relnotes/21.3.6.html#:~:text=Flickering%20Intel%20Uhd%20620%20Graphics>
 fn is_older_vulkan_intel_uhd_adapter(adapter_info: &wgpu::AdapterInfo) -> bool {
     if adapter_info.backend != wgpu::Backend::Vulkan
         || adapter_info.device_type != wgpu::DeviceType::IntegratedGpu
-        || !adapter_info.name.contains("Intel(R) HD Graphics 620")
+    {
+        return false;
+    }
+
+    let affected_names = [
+        "Intel(R) HD Graphics 620",
+        "Intel(R) UHD Graphics (ICL GT1)",
+        "Intel(R) UHD Graphics (TGL GT1)",
+        "Intel(R) Xe Graphics (TGL GT2)",
+    ];
+
+    if !affected_names
+        .iter()
+        .any(|name| adapter_info.name.contains(name))
     {
         return false;
     }
@@ -419,6 +448,20 @@ fn is_older_vulkan_intel_uhd_adapter(adapter_info: &wgpu::AdapterInfo) -> bool {
         &adapter_info.driver_info,
         &MIN_SUPPORTED_INTEL_UHD_VERSION,
     )
+}
+
+/// Returns whether the adapter is the Broadcom V3D Vulkan driver (V3DV).
+///
+/// The V3D Vulkan driver on Raspberry Pi and similar ARM SBCs have panics and flickering issues.
+/// The logs have warnings about these drivers missing the `FULL_DRAW_INDEX_UINT32` downlevel flag
+/// but if it's unclear if that is the actual cause. See:
+/// https://github.com/warpdotdev/warp/issues/10618
+/// https://github.com/warpdotdev/warp/issues/4879
+fn is_v3d_vulkan_adapter(adapter_info: &wgpu::AdapterInfo) -> bool {
+    cfg!(target_os = "linux")
+        && adapter_info.backend == wgpu::Backend::Vulkan
+        && adapter_info.driver.contains("V3DV")
+        && adapter_info.name.starts_with("V3D 4.2.14.")
 }
 
 /// Checks whether the provided adapter info describes a lavapipe
@@ -435,8 +478,9 @@ fn is_older_lavapipe_adapter(adapter_info: &wgpu::AdapterInfo) -> bool {
 fn mesa_driver_version_is_below_minimum(info_str: &str, min_version: &Version) -> bool {
     let &[name, version, ..] = info_str.splitn(3, ' ').collect_vec().as_slice() else {
         // Log an error so we know this occurred and can improve the logic as-needed.
-        log::error!(
-            "Encountered Mesa driver info {info_str:?} with an unexpected format! (too few parts)"
+        report_error!(
+            "Encountered Mesa driver info with an unexpected format (too few parts)",
+            extra: { "info" => ?info_str }
         );
         return false;
     };
@@ -444,8 +488,9 @@ fn mesa_driver_version_is_below_minimum(info_str: &str, min_version: &Version) -
     // Perform an extra check that we parsed the driver info string properly.
     if name.trim() != "Mesa" {
         // Log an error so we know this occurred and can improve the logic as-needed.
-        log::error!(
-            "Encountered Mesa driver info {info_str:?} with an unexpected format! (name != Mesa)"
+        report_error!(
+            "Encountered Mesa driver info with an unexpected format (name != Mesa)",
+            extra: { "info" => ?info_str }
         );
         return false;
     }
@@ -457,8 +502,9 @@ fn mesa_driver_version_is_below_minimum(info_str: &str, min_version: &Version) -
     };
     let Some(version) = Version::from_manifest(version, &manifest) else {
         // Log an error so we know this occurred and can improve the logic as-needed.
-        log::error!(
-            "Unable to parse Mesa version {version:?}; de-prioritizing out of an abundance of caution."
+        report_error!(
+            "Unable to parse Mesa version; de-prioritizing",
+            extra: { "version" => ?version }
         );
         return true;
     };
@@ -569,7 +615,14 @@ fn adapter_stability_sort_func(
         && adapter_info.backend == Backend::Vulkan
         && !is_vulkan_nvidia_adapter(&adapter_info)
     {
-        log::info!("Deprioritizing non-NVIDIA Vulkan adapter (the PRIME performance profile is likely enabled)");
+        log::info!(
+            "Deprioritizing non-NVIDIA Vulkan adapter (the PRIME performance profile is likely enabled)"
+        );
+        return AdapterSupport::Unsupported;
+    }
+
+    if is_v3d_vulkan_adapter(&adapter_info) {
+        log::warn!("Deprioritizing Vulkan-backed V3D adapter");
         return AdapterSupport::Unsupported;
     }
 
@@ -608,7 +661,7 @@ enum AdapterSupport {
     Supported = 0,
     /// The adapter is somewhat usable, but there have been some problems.
     SupportedWithIssues = 1,
-    /// The adapter is basically not viable. Warpui will either crash or not render.
+    /// The adapter is basically not viable. ZapNGUi will either crash or not render.
     Unsupported = 2,
 }
 
@@ -619,7 +672,7 @@ enum AdapterSupport {
 /// https://github.com/gfx-rs/wgpu/blob/v0.18/wgpu-core/src/instance.rs#L953-L954
 fn power_preference_adapter_sort_func(
     pref: &GPUPowerPreference,
-) -> impl FnMut(&wgpu::Adapter) -> usize {
+) -> impl FnMut(&wgpu::Adapter) -> usize + use<> {
     match pref {
         GPUPowerPreference::LowPower => {
             |adapter: &wgpu::Adapter| match adapter.get_info().device_type {
@@ -711,7 +764,7 @@ fn get_surface_texture(
 ) -> Result<wgpu::SurfaceTexture, GetSurfaceTextureError> {
     let error = match surface.get_current_texture() {
         CurrentSurfaceTexture::Success(texture) | CurrentSurfaceTexture::Suboptimal(texture) => {
-            return Ok(texture)
+            return Ok(texture);
         }
         CurrentSurfaceTexture::Timeout => GetSurfaceTextureError::Timeout,
         CurrentSurfaceTexture::Occluded => GetSurfaceTextureError::Occluded,

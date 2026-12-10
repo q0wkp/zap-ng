@@ -1,22 +1,21 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use cloud_object_models::ExternalSecret;
 use ordered_float::OrderedFloat;
-use warpui::{
-    elements::{ConstrainedBox, Container, Highlight, Text},
-    fonts::{Properties, Weight},
-    AppContext, Element, SingletonEntity,
-};
+use warp_core::ui::appearance::Appearance;
+use warp_search_core::item::{IconLocation, SearchItem};
+use warp_search_core::result_renderer::ItemHighlightState;
+use warpui::elements::{ConstrainedBox, Container, Highlight, Text};
+use warpui::fonts::{Properties, Weight};
+use warpui::{AppContext, Element, SingletonEntity};
 
-use crate::search::item::SearchItem;
-use crate::search::result_renderer::ItemHighlightState;
-use crate::{
-    appearance::Appearance,
-    external_secrets::{ExternalSecret, ExternalSecretManager},
-    search::{external_secrets::view::styles, item::IconLocation},
-};
-
-use super::{
-    external_secret_fuzzy_match::FuzzyMatchExternalSecretResult,
-    searcher::ExternalSecretSearchItemAction,
-};
+use super::external_secret_fuzzy_match::FuzzyMatchExternalSecretResult;
+use super::searcher::ExternalSecretSearchItemAction;
+use crate::external_secrets::ExternalSecretManager;
+use crate::search::external_secrets::view::styles;
 
 const ICON_SIZE: f32 = 16.;
 
@@ -101,6 +100,9 @@ impl SearchItem for ExternalSecretSearchItem {
     }
 
     fn accessibility_label(&self) -> String {
-        format!("Secret: {}", &self.external_secret.get_display_name())
+        crate::t!(
+            "search-a11y-secret",
+            name = self.external_secret.get_display_name().to_string()
+        )
     }
 }

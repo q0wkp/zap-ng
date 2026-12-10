@@ -1,49 +1,44 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use cloud_object_models::ArgumentType;
+use cloud_objects::ids::SyncId;
 use itertools::Itertools;
-use std::{collections::HashMap, rc::Rc};
 use strum::IntoEnumIterator;
-use warp_core::ui::{appearance::Appearance, theme::Fill};
+use strum_macros::{EnumIter, IntoStaticStr};
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::{self, Icon};
+use warp_core::ui::theme::Fill;
 use warp_editor::editor::NavigationKey;
+use warpui::elements::{
+    Align, Border, ChildAnchor, ChildView, ClippedScrollStateHandle, ClippedScrollable,
+    ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Dismiss, Empty, EventHandler,
+    Flex, Hoverable, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor,
+    ParentElement, ParentOffsetBounds, Radius, ScrollbarWidth, Shrinkable, Stack, Text,
+};
+use warpui::fonts::FamilyId;
+use warpui::geometry::vector::vec2f;
+use warpui::platform::Cursor;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::ui_components::text::Span;
+use warpui::ui_components::toggle_menu::{ToggleMenuItem, ToggleMenuStateHandle};
 use warpui::{
-    elements::{
-        Align, Border, ChildAnchor, ChildView, ClippedScrollStateHandle, ClippedScrollable,
-        ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Dismiss, Empty, EventHandler,
-        Flex, Hoverable, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentElement, Radius,
-        ScrollbarWidth, Shrinkable, Stack, Text,
-    },
-    geometry::vector::vec2f,
-    ui_components::{
-        components::{Coords, UiComponent, UiComponentStyles},
-        text::Span,
-        toggle_menu::{ToggleMenuItem, ToggleMenuStateHandle},
-    },
     AppContext, Element, Entity, FocusContext, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
 
-use crate::{
-    editor::{
-        EditorOptions, EditorView, EnterSettings, Event as EditorEvent, InteractionState,
-        PropagateAndNoOpNavigationKeys, TextOptions,
-    },
-    server::ids::SyncId,
-    ui_components::{
-        buttons::{highlight, icon_button},
-        icons::{self, Icon},
-    },
-    workflows::workflow::ArgumentType,
-};
-
-use warpui::platform::Cursor;
-
-use warpui::{
-    elements::{ParentAnchor, ParentOffsetBounds},
-    fonts::FamilyId,
-};
-
-use crate::editor::EnterAction;
-use strum_macros::{EnumIter, IntoStaticStr};
-
 use super::enum_creation_dialog::WorkflowEnumData;
+use crate::editor::{
+    EditorOptions, EditorView, EnterAction, EnterSettings, Event as EditorEvent, InteractionState,
+    PropagateAndNoOpNavigationKeys, TextOptions,
+};
+use crate::ui_components::buttons::{highlight, icon_button};
 
 const ARGUMENT_EDITOR_FONT_SIZE: f32 = 14.;
 const DROPDOWN_PADDING: f32 = 8.;

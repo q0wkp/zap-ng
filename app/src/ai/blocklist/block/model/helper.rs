@@ -1,18 +1,20 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: added lookup of the collapsed marker that stands for a BYOP compaction summary message; renamed the Warp and Zap names to ZapNG.
+
+use ai::agent::action::AIAgentActionType;
+use ai_types::AIAgentActionId;
 use warpui::{AppContext, EntityId, ModelHandle, SingletonEntity};
 
-use crate::{
-    ai::{
-        agent::{
-            conversation::AIConversation, AIAgentAction, AIAgentActionId, AIAgentActionType,
-            AIAgentInput, AIAgentOutputMessageType, MessageId, SummarizationType,
-        },
-        blocklist::BlocklistAIActionModel,
-        byop_compaction::summary_marker::SummaryMarker,
-    },
-    BlocklistAIHistoryModel,
-};
-
 use super::AIBlockModel;
+use crate::BlocklistAIHistoryModel;
+use crate::ai::agent::conversation::AIConversation;
+use crate::ai::agent::{
+    AIAgentAction, AIAgentInput, AIAgentOutputMessageType, MessageId, SummarizationType,
+};
+use crate::ai::blocklist::BlocklistAIActionModel;
+use crate::ai::byop_compaction::summary_marker::SummaryMarker;
 
 // Helper methods for accessing data on an impl of `AIBlockModel`.
 //
@@ -28,7 +30,7 @@ pub trait AIBlockModelHelper {
 
     fn contains_update_document_action(&self, app: &AppContext) -> bool;
 
-    fn is_latest_non_passive_exchange_in_root_task(&self, app: &AppContext) -> bool;
+    fn is_latest_visible_exchange_in_root_task(&self, app: &AppContext) -> bool;
 
     fn is_latest_exchange_in_terminal_pane(
         &self,
@@ -77,43 +79,45 @@ impl<T: ?Sized + AIBlockModel> AIBlockModelHelper for T {
     }
 
     fn contains_create_document_action(&self, app: &AppContext) -> bool {
-        if let Some(output) = self.status(app).output_to_render() {
-            let output = output.get();
-            output.messages.iter().any(|m| {
-                matches!(
-                    m.message,
-                    AIAgentOutputMessageType::Action(AIAgentAction {
-                        action: AIAgentActionType::CreateDocuments { .. },
-                        ..
-                    })
-                )
-            })
-        } else {
-            false
+        match self.status(app).output_to_render() {
+            Some(output) => {
+                let output = output.get();
+                output.messages.iter().any(|m| {
+                    matches!(
+                        m.message,
+                        AIAgentOutputMessageType::Action(AIAgentAction {
+                            action: AIAgentActionType::CreateDocuments { .. },
+                            ..
+                        })
+                    )
+                })
+            }
+            _ => false,
         }
     }
 
     fn contains_update_document_action(&self, app: &AppContext) -> bool {
-        if let Some(output) = self.status(app).output_to_render() {
-            let output = output.get();
-            output.messages.iter().any(|m| {
-                matches!(
-                    m.message,
-                    AIAgentOutputMessageType::Action(AIAgentAction {
-                        action: AIAgentActionType::EditDocuments { .. },
-                        ..
-                    })
-                )
-            })
-        } else {
-            false
+        match self.status(app).output_to_render() {
+            Some(output) => {
+                let output = output.get();
+                output.messages.iter().any(|m| {
+                    matches!(
+                        m.message,
+                        AIAgentOutputMessageType::Action(AIAgentAction {
+                            action: AIAgentActionType::EditDocuments { .. },
+                            ..
+                        })
+                    )
+                })
+            }
+            _ => false,
         }
     }
 
-    fn is_latest_non_passive_exchange_in_root_task(&self, app: &AppContext) -> bool {
+    fn is_latest_visible_exchange_in_root_task(&self, app: &AppContext) -> bool {
         self.conversation(app).is_some_and(|conversation| {
             match (
-                conversation.last_non_passive_exchange(),
+                conversation.latest_visible_exchange(),
                 self.exchange_id(app),
             ) {
                 (Some(latest_exchange), Some(id)) => latest_exchange.id == id,
@@ -181,10 +185,10 @@ impl<T: ?Sized + AIBlockModel> AIBlockModelHelper for T {
         let output = self.status(app).output_to_render()?;
         let output = output.get();
         output.messages.iter().find_map(|message| {
-            if let AIAgentOutputMessageType::Action(action) = &message.message {
-                if let Some(status) = action_model.as_ref(app).get_action_status(&action.id) {
-                    return status.is_blocked().then_some(action.clone());
-                }
+            if let AIAgentOutputMessageType::Action(action) = &message.message
+                && let Some(status) = action_model.as_ref(app).get_action_status(&action.id)
+            {
+                return status.is_blocked().then_some(action.clone());
             }
             None
         })

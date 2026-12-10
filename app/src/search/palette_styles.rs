@@ -1,7 +1,12 @@
-use warp_core::ui::appearance::Appearance;
-use warpui::elements::{Border, CornerRadius, DropShadow, Radius, ScrollbarWidth};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::search::result_renderer::QueryResultRendererStyles;
+use warp_core::ui::appearance::Appearance;
+use warp_search_core::result_renderer::QueryResultRendererStyles;
+use warpui::elements::{Border, CornerRadius, DropShadow, Radius, ScrollbarWidth};
 
 pub const SCROLLBAR_WIDTH: ScrollbarWidth = ScrollbarWidth::Auto;
 
@@ -17,7 +22,7 @@ pub const MULTILINE_RESULT_EXTRA_VERTICAL_PADDING: f32 = 2.;
 ///
 /// Figma reference: "Palette Menu Item" (node-id=6241:68275) is 28px tall with 4px vertical
 /// padding, leaving 20px for inner content.
-/// https://www.figma.com/design/YjhPAtwuMsy6QnldxfL1DH/Open-files-in-Zap?node-id=6241-68275&m=dev
+/// https://www.figma.com/design/YjhPAtwuMsy6QnldxfL1DH/Open-files-in-Warp?node-id=6241-68275&m=dev
 const COMMAND_PALETTE_BASE_ROW_HEIGHT: f32 = 28.;
 
 pub const PALETTE_HEIGHT: f32 = 464.;

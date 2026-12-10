@@ -1,18 +1,18 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::borrow::Cow;
 
-use warp_core::ui::{
-    appearance::Appearance,
-    theme::{color::internal_colors, Fill},
-};
-use warpui::{
-    color::ColorU,
-    elements::{CornerRadius, Radius},
-    fonts::Weight,
-    ui_components::{
-        components::{UiComponent as _, UiComponentStyles},
-        text::Span,
-    },
-};
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::Fill;
+use warp_core::ui::theme::color::internal_colors;
+use warpui::color::ColorU;
+use warpui::elements::{CornerRadius, Radius};
+use warpui::fonts::Weight;
+use warpui::ui_components::components::{UiComponent as _, UiComponentStyles};
+use warpui::ui_components::text::Span;
 
 /// The padding around ACL items in the sharing dialog.
 pub const ACL_ITEM_PADDING: f32 = 16.;

@@ -1,11 +1,16 @@
-use crate::notification::NotificationSendError;
-use crate::notification::RequestPermissionsOutcome;
-use crate::platform::NotificationInfo;
-use crate::windowing::winit::app::RequestPermissionsCallback;
-use crate::windowing::winit::CustomEvent;
-use crate::WindowId;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use wasm_bindgen_futures::JsFuture;
 use winit::event_loop::EventLoopProxy;
+
+use crate::WindowId;
+use crate::notification::{NotificationSendError, RequestPermissionsOutcome};
+use crate::platform::NotificationInfo;
+use crate::windowing::winit::CustomEvent;
+use crate::windowing::winit::app::RequestPermissionsCallback;
 
 pub async fn send_notification(
     notification_info: NotificationInfo,

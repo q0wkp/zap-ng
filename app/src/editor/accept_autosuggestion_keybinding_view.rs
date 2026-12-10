@@ -1,38 +1,37 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! This module contains the code for the editable accept autosuggestion keybinding
 //! shown inline in the input.
-use crate::appearance::Appearance;
-use crate::editor::ACCEPT_AUTOSUGGESTION_KEYBINDING_NAME;
-use crate::menu::{Menu, MenuItemFields};
-use crate::settings_view::keybindings::{KeybindingChangedEvent, KeybindingChangedNotifier};
-use crate::terminal::input::OPEN_COMPLETIONS_KEYBINDING_NAME;
-use crate::ui_components::blended_colors;
-use crate::ui_components::icons::Icon;
-use crate::util::bindings::{
-    keybinding_name_to_keystroke, reset_keybinding_to_default, set_custom_keybinding,
-};
-use crate::workspace::WorkspaceAction;
 use lazy_static::lazy_static;
 use pathfinder_geometry::vector::vec2f;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::Fill;
-use warpui::elements::{Border, ChildView, Flex, ParentElement};
+use warp_core::ui::theme::color::internal_colors;
 use warpui::elements::{
-    ConstrainedBox, Container, CrossAxisAlignment, Radius, DEFAULT_UI_LINE_HEIGHT_RATIO,
+    Border, ChildAnchor, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
+    DEFAULT_UI_LINE_HEIGHT_RATIO, Element, Flex, Hoverable, MouseStateHandle, OffsetPositioning,
+    ParentAnchor, ParentElement, ParentOffsetBounds, Radius, Stack,
 };
 use warpui::keymap::Keystroke;
 use warpui::platform::Cursor;
 use warpui::ui_components::components::{UiComponent, UiComponentStyles};
 use warpui::ui_components::keyboard_shortcut::KeyboardShortcut;
-use warpui::ViewContext;
-use warpui::{
-    elements::{
-        ChildAnchor, CornerRadius, Element, Hoverable, MouseStateHandle, OffsetPositioning,
-        ParentAnchor, ParentOffsetBounds, Stack,
-    },
-    AppContext, SingletonEntity,
-};
-use warpui::{Entity, TypedActionView, View, ViewHandle};
+use warpui::{AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle};
 
 use super::EditorElement;
+use crate::editor::ACCEPT_AUTOSUGGESTION_KEYBINDING_NAME;
+use crate::menu::{Menu, MenuItemFields};
+use crate::settings_view::keybindings::{KeybindingChangedEvent, KeybindingChangedNotifier};
+use crate::terminal::input::OPEN_COMPLETIONS_KEYBINDING_NAME;
+use crate::util::bindings::{
+    keybinding_name_to_keystroke, reset_keybinding_to_default, set_custom_keybinding,
+};
+use crate::workspace::WorkspaceAction;
 
 pub const AUTOSUGGESTION_HINT_MINIMUM_HEIGHT: f32 = 12.;
 
@@ -72,7 +71,7 @@ impl AcceptAutosuggestionKeybinding {
         let select_keybinding_menu = ctx.add_typed_action_view(|ctx| {
             Menu::new().with_border(
                 Border::all(1.)
-                    .with_border_color(blended_colors::neutral_4(Appearance::as_ref(ctx).theme())),
+                    .with_border_color(internal_colors::neutral_4(Appearance::as_ref(ctx).theme())),
             )
         });
         let right_arrow = Keystroke::parse("right").expect("can parse keystroke");
@@ -158,7 +157,7 @@ impl AcceptAutosuggestionKeybinding {
                     menu.set_selected_by_name(accept_autosuggestion_keybinding_displayed, ctx);
                 // If the keybinding is not one of our default options, select the "Custom..." item.
                 if !found {
-                    menu.set_selected_by_name("Custom...", ctx);
+                    menu.set_selected_by_name(crate::t!("editor-custom-keybinding"), ctx);
                 }
             } else {
                 // If the keybinding is not set, we show right arrow which always works.
@@ -222,7 +221,9 @@ impl TypedActionView for AcceptAutosuggestionKeybinding {
             }
             AcceptAutosuggestionKeybindingAction::OpenSettingsForCustomKeybinding => ctx
                 .dispatch_typed_action(&WorkspaceAction::ConfigureKeybindingSettings {
-                    keybinding_name: Some("Accept Autosuggestion".to_owned()),
+                    keybinding_name: Some(crate::t!(
+                        "keybinding-desc-editor-accept-autosuggestion"
+                    )),
                 }),
             AcceptAutosuggestionKeybindingAction::OpenMenu => {
                 self.is_menu_open = true;
@@ -250,7 +251,7 @@ impl View for AcceptAutosuggestionKeybinding {
         let height =
             EditorElement::cursor_height(appearance.monospace_font_size(), line_height_ratio)
                 .max(AUTOSUGGESTION_HINT_MINIMUM_HEIGHT);
-        let disabled_color = blended_colors::semantic_text_disabled(appearance.theme());
+        let disabled_color = internal_colors::semantic_text_disabled(appearance.theme());
         // If there's no keybinding set, right arrow always works.
         let keystroke = self
             .accept_autosuggestion_keybinding
@@ -279,11 +280,11 @@ impl View for AcceptAutosuggestionKeybinding {
             let (font_color, background_color) = if is_menu_open || state.is_hovered() {
                 (
                     appearance.theme().background().into(),
-                    Some(blended_colors::semantic_text_disabled(appearance.theme())),
+                    Some(internal_colors::semantic_text_disabled(appearance.theme())),
                 )
             } else {
                 (
-                    blended_colors::semantic_text_disabled(appearance.theme()),
+                    internal_colors::semantic_text_disabled(appearance.theme()),
                     None,
                 )
             };

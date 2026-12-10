@@ -1,12 +1,15 @@
-use crate::pane_group::SettingsPane;
-use crate::{
-    pane_group::{PaneContent, PaneId},
-    PaneViewLocator,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
+
 use warpui::{Entity, EntityId, ModelContext, SingletonEntity, ViewHandle, WindowId};
 
 use super::SettingsView;
+use crate::PaneViewLocator;
+use crate::pane_group::{PaneContent, PaneId, SettingsPane};
 struct SettingsPaneData {
     locator: Option<PaneViewLocator>,
     settings_view: ViewHandle<SettingsView>,

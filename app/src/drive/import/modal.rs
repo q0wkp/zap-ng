@@ -1,29 +1,32 @@
-use crate::{
-    appearance::Appearance,
-    cloud_object::{model::persistence::ObjectStoreModel, Owner, StoredObject},
-    server::ids::SyncId,
-    themes::theme::WarpTheme,
-    workspaces::user_workspaces::UserWorkspaces,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use cloud_objects::cloud_object::Owner;
+use cloud_objects::ids::SyncId;
 use pathfinder_geometry::vector::vec2f;
-use warp_core::ui::theme::Fill;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::{Fill, WarpTheme};
+use warpui::elements::{
+    Align, Border, ChildAnchor, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox,
+    Container, CornerRadius, CrossAxisAlignment, Flex, Highlight, MouseStateHandle,
+    OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius, ScrollbarWidth,
+    Shrinkable, Stack, Text,
+};
+use warpui::platform::{FilePickerConfiguration, FileType};
+use warpui::presenter::ChildView;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
 use warpui::{
-    elements::{
-        Align, Border, ChildAnchor, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox,
-        Container, CornerRadius, CrossAxisAlignment, Flex, Highlight, MouseStateHandle,
-        OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius, ScrollbarWidth,
-        Shrinkable, Stack, Text,
-    },
-    platform::{FilePickerConfiguration, FileType},
-    presenter::ChildView,
-    ui_components::{
-        button::ButtonVariant,
-        components::{UiComponent, UiComponentStyles},
-    },
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
 
 use super::modal_body::{ImportModalBody, ImportModalBodyAction, ImportModalBodyEvent};
+use crate::cloud_object::CloudObject;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 const CLOSE_BUTTON_SIZE: f32 = 24.;
 const MODAL_CORNER_RADIUS: f32 = 8.;
@@ -153,7 +156,7 @@ impl ImportModal {
         let (text, highlight_start) = match self
             .folder_id
             .as_ref()
-            .and_then(|folder_id| ObjectStoreModel::as_ref(app).get_folder(folder_id))
+            .and_then(|folder_id| CloudModel::as_ref(app).get_folder(folder_id))
         {
             Some(folder) => {
                 let breadcrumbs = folder.breadcrumbs(app);

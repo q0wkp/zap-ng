@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use warpui::{Entity, ModelContext, ViewHandle};
 
 use crate::ai::blocklist::inline_action::code_diff_view::{CodeDiffView, CodeDiffViewEvent};
@@ -11,7 +16,7 @@ pub struct CodeDiffPaneModel {}
 impl CodeDiffPaneModel {
     pub fn new(view: ViewHandle<CodeDiffView>, ctx: &mut ModelContext<Self>) -> Self {
         // Subscribe to the CodeDiffView events
-        ctx.subscribe_to_view(&view, |_model, event, ctx| ctx.emit(event.clone()));
+        ctx.subscribe_to_view(&view, |_model, _, event, ctx| ctx.emit(event.clone()));
 
         Self {}
     }

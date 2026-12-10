@@ -1,52 +1,61 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: rendered kitty images placed through unicode placeholders; renamed the Warp and Zap names to ZapNG.
+
+mod box_drawing;
 mod cell_glyph_cache;
 mod cell_type;
-
-use crate::appearance::Appearance;
-use crate::terminal::grid_size_util::calculate_grid_baseline_position;
-use crate::terminal::model::ansi::{Color, CursorShape, CursorStyle};
-use crate::terminal::model::cell::{Cell, Flags};
-use crate::terminal::{color, SizeInfo};
-
-use crate::terminal::model::grid::Dimensions;
-use crate::terminal::model::index::Point;
-use crate::terminal::model::selection::SelectionPoint;
-use crate::terminal::model::{ObfuscateSecrets, SecretHandle};
-
-use crate::themes::theme::WarpTheme;
-use crate::util::color::{ContrastingColor, MinimumAllowedContrast};
+mod kitty_placeholder;
 
 use core::mem;
+use std::cmp::Ordering;
+use std::collections::HashMap;
+use std::ops::{Range, RangeInclusive};
+use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
+
 use lazy_static::lazy_static;
 use num_traits::Float as _;
-use std::cmp::Ordering;
-use std::ops::Range;
-use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
-use std::{collections::HashMap, ops::RangeInclusive};
 use unicode_width::UnicodeWidthChar;
-use warp_core::features::FeatureFlag;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::color::ContrastingColor;
+use warp_core::ui::color::contrast::MinimumAllowedContrast;
+use warp_core::ui::theme::WarpTheme;
+use warp_features::FeatureFlag;
+use warp_terminal::SizeInfo;
+use warp_terminal::model::RangeInModel;
+use warp_terminal::model::ansi::{Color, CursorShape, CursorStyle};
+use warp_terminal::model::cell::{Cell, Flags};
+use warp_terminal::model::char_or_str::CharOrStr;
+use warp_terminal::model::grid::grid_handler::{ContainsPoint, GridHandler, Link};
+use warp_terminal::model::grid::{Dimensions, RespectDisplayedOutput};
+use warp_terminal::model::image_map::{ImagePlacementData, StoredImageMetadata};
+use warp_terminal::model::index::Point;
+use warp_terminal::model::secrets::{ObfuscateSecrets, SecretHandle};
+use warp_terminal::model::selection::SelectionPoint;
 use warpui::assets::asset_cache::{AssetCache, AssetSource, AssetState};
 use warpui::color::ColorU;
-use warpui::elements::{Border, CornerRadius, Fill, Radius, DEFAULT_UI_LINE_HEIGHT_RATIO};
+use warpui::elements::{Border, CornerRadius, DEFAULT_UI_LINE_HEIGHT_RATIO, Fill, Radius};
 use warpui::fonts::{Cache as FontCache, FamilyId, FontId, Properties, Style, Weight};
 use warpui::geometry::rect::RectF;
-use warpui::geometry::vector::{vec2f, Vector2F};
+use warpui::geometry::vector::{Vector2F, vec2f};
 use warpui::image_cache::{AnimatedImageBehavior, CacheOption, FitType, Image, ImageCache};
 use warpui::platform::LineStyle;
-use warpui::text_layout::{Line, StyleAndFont, TextStyle, DEFAULT_TOP_BOTTOM_RATIO};
+use warpui::text_layout::{DEFAULT_TOP_BOTTOM_RATIO, Line, StyleAndFont, TextStyle};
 use warpui::units::{IntoLines as _, Lines, Pixels};
 use warpui::{AppContext, Element, EntityId, PaintContext, Scene, SingletonEntity};
 
 pub use self::cell_glyph_cache::CellGlyphCache;
 use self::cell_type::{CellType, IsFocused, Secret};
-
+use self::kitty_placeholder::PlaceholderRuns;
 use super::block_filter::{BLOCK_FILTER_DOTTED_LINE_DASH, BLOCK_FILTER_DOTTED_LINE_WIDTH};
 use super::blockgrid_renderer::GridRenderParams;
-use super::model::char_or_str::CharOrStr;
-use super::model::grid::grid_handler::{ContainsPoint, GridHandler, Link};
-use super::model::grid::RespectDisplayedOutput;
-use super::model::image_map::{ImagePlacementData, StoredImageMetadata};
-use super::model::terminal_model::RangeInModel;
+use crate::report_error;
 use crate::settings::EnforceMinimumContrast;
+use crate::terminal::color;
+use crate::terminal::grid_size_util::calculate_grid_baseline_position;
+use crate::terminal::model::kitty_placeholder::PLACEHOLDER as KITTY_PLACEHOLDER;
 
 // The scale factor of the cursor relative to the cursor width.
 const CURSOR_THICKNESS_SCALE_FACTOR: f32 = 0.15;
@@ -105,7 +114,7 @@ impl ColorSampler {
     pub fn most_common(&self) -> Option<ColorU> {
         self.counts
             .iter()
-            .max_by_key(|(_, &count)| count)
+            .max_by_key(|&(_, &count)| count)
             .map(|(&color, _)| color)
     }
 
@@ -172,6 +181,10 @@ struct NativeGlyph {
 /// Describes a specific type of glyph that we are able to render natively.
 #[derive(Debug)]
 enum NativeGlyphType {
+    /// A solid box-drawing line glyph (a supported subset of U+2500..=U+257F),
+    /// rendered as cell-filling, non-overlapping rects so adjacent cells tile
+    /// with no seam.
+    BoxDrawing(char),
     UpperHalfBlock,
     PowerlineLeftHardDivider,
     PowerlineRightHardDivider,
@@ -632,6 +645,8 @@ fn render_grid_without_ligatures<'a>(
         }
     }
 
+    let mut kitty_placeholder_runs = PlaceholderRuns::default();
+
     for (offset, row_idx) in visible_rows.enumerate() {
         let offset_row = start_row + offset;
 
@@ -640,12 +655,16 @@ fn render_grid_without_ligatures<'a>(
             // the desync persists across paints.
             if !OUT_OF_BOUNDS_ROW_REPORTED_NO_LIGATURES.swap(true, AtomicOrdering::Relaxed) {
                 let total_rows = grid.total_rows();
-                log::error!(
-                    "grid_renderer should not try to render an out-of-bounds row \
-                     (row_idx={row_idx} total_rows={total_rows} \
-                     start_row={start_row} end_row={end_row} \
-                     used_displayed_output_rows={used_displayed_output_rows} \
-                     use_ligature_rendering=false)"
+                report_error!(
+                    "grid_renderer should not try to render an out-of-bounds row",
+                    extra: {
+                        "row_idx" => %row_idx,
+                        "total_rows" => %total_rows,
+                        "start_row" => %start_row,
+                        "end_row" => %end_row,
+                        "used_displayed_output_rows" => %used_displayed_output_rows,
+                        "use_ligature_rendering" => false
+                    }
                 );
             }
             continue;
@@ -656,7 +675,7 @@ fn render_grid_without_ligatures<'a>(
 
             // Skip the cursor cell when CLI agent rich input is open
             // AND the agent draws its own cursor (SHOW_CURSOR is off).
-            // When Zap draws the cursor (SHOW_CURSOR on), we keep the cell
+            // When Warp draws the cursor (SHOW_CURSOR on), we keep the cell
             // and only suppress the draw_cursor call.
             if hide_cursor_cell
                 && visible_cursor_shape.is_none()
@@ -771,6 +790,10 @@ fn render_grid_without_ligatures<'a>(
                 continue;
             }
 
+            if cell.c == KITTY_PLACEHOLDER {
+                kitty_placeholder_runs.push(cell, offset_row, col);
+            }
+
             // Cell is empty, we should flush the background if there's any and continue
             if cell.is_empty() {
                 if let Some(sampler) = bg_color_sampler.as_deref_mut() {
@@ -804,21 +827,20 @@ fn render_grid_without_ligatures<'a>(
                 has_seen_cell_in_link = true;
             }
 
-            if obfuscate_secrets.should_redact_secret() {
-                if let Some((handle, secret)) =
+            if obfuscate_secrets.should_redact_secret()
+                && let Some((handle, secret)) =
                     grid.secret_at_displayed_point(Point::new(offset_row, col))
-                {
-                    let range = secret.range();
-                    if row_idx == range.start().row && col == range.start().col {
-                        first_cell_in_secret = FirstCellInSecret::Yes { handle };
-                    }
-                    cell_type.secret = Some(Secret {
-                        hovered: hovered_secret_range
-                            .as_ref()
-                            .is_some_and(|r| r.contains(&Point::new(row_idx, col))),
-                        is_obfuscated: secret.is_obfuscated(),
-                    });
+            {
+                let range = secret.range();
+                if row_idx == range.start().row && col == range.start().col {
+                    first_cell_in_secret = FirstCellInSecret::Yes { handle };
                 }
+                cell_type.secret = Some(Secret {
+                    hovered: hovered_secret_range
+                        .as_ref()
+                        .is_some_and(|r| r.contains(&Point::new(row_idx, col))),
+                    is_obfuscated: secret.is_obfuscated(),
+                });
             }
 
             // Don't apply cursor contrast colouring when hide_cursor_cell
@@ -900,6 +922,8 @@ fn render_grid_without_ligatures<'a>(
             .draw_rect_without_hit_recording(RectF::new(data.origin, data.size))
             .with_background(Fill::Solid(data.color));
     }
+
+    kitty_placeholder_runs.render(image_metadata, cell_size, grid_origin, ctx, app);
 }
 
 #[inline]
@@ -1148,6 +1172,8 @@ fn render_grid_with_ligatures<'a>(
         }
     }
 
+    let mut kitty_placeholder_runs = PlaceholderRuns::default();
+
     for (offset, row_idx) in visible_rows.enumerate() {
         let offset_row = start_row + offset;
         let mut string_builder = AttributedStringBuilder::new(
@@ -1163,12 +1189,16 @@ fn render_grid_with_ligatures<'a>(
             // the desync persists across paints.
             if !OUT_OF_BOUNDS_ROW_REPORTED_LIGATURES.swap(true, AtomicOrdering::Relaxed) {
                 let total_rows = grid.total_rows();
-                log::error!(
-                    "grid_renderer should not try to render an out-of-bounds row \
-                     (row_idx={row_idx} total_rows={total_rows} \
-                     start_row={start_row} end_row={end_row} \
-                     used_displayed_output_rows={used_displayed_output_rows} \
-                     use_ligature_rendering=true)"
+                report_error!(
+                    "grid_renderer should not try to render an out-of-bounds row",
+                    extra: {
+                        "row_idx" => %row_idx,
+                        "total_rows" => %total_rows,
+                        "start_row" => %start_row,
+                        "end_row" => %end_row,
+                        "used_displayed_output_rows" => %used_displayed_output_rows,
+                        "use_ligature_rendering" => true
+                    }
                 );
             }
             continue;
@@ -1211,7 +1241,7 @@ fn render_grid_with_ligatures<'a>(
 
             // Skip the cursor cell when CLI agent rich input is open
             // AND the agent draws its own cursor (SHOW_CURSOR is off).
-            // When Zap draws the cursor (SHOW_CURSOR on), we keep the cell
+            // When Warp draws the cursor (SHOW_CURSOR on), we keep the cell
             // and only suppress the draw_cursor call.
             if hide_cursor_cell
                 && visible_cursor_shape.is_none()
@@ -1328,6 +1358,10 @@ fn render_grid_with_ligatures<'a>(
                 continue;
             }
 
+            if cell.c == KITTY_PLACEHOLDER {
+                kitty_placeholder_runs.push(cell, offset_row, col);
+            }
+
             if cell.is_empty() {
                 if let Some(sampler) = bg_color_sampler.as_deref_mut() {
                     // If the cell is empty, that means the bg is is `NamedBackground.`
@@ -1363,21 +1397,20 @@ fn render_grid_with_ligatures<'a>(
                 has_seen_cell_in_link = true;
             }
 
-            if obfuscate_secrets.should_redact_secret() {
-                if let Some((handle, secret)) =
+            if obfuscate_secrets.should_redact_secret()
+                && let Some((handle, secret)) =
                     grid.secret_at_displayed_point(Point::new(offset_row, col))
-                {
-                    let range = secret.range();
-                    if row_idx == range.start().row && col == range.start().col {
-                        first_cell_in_secret = FirstCellInSecret::Yes { handle };
-                    }
-                    cell_type.secret = Some(Secret {
-                        hovered: hovered_secret_range
-                            .as_ref()
-                            .is_some_and(|r| r.contains(&Point::new(row_idx, col))),
-                        is_obfuscated: secret.is_obfuscated(),
-                    });
+            {
+                let range = secret.range();
+                if row_idx == range.start().row && col == range.start().col {
+                    first_cell_in_secret = FirstCellInSecret::Yes { handle };
                 }
+                cell_type.secret = Some(Secret {
+                    hovered: hovered_secret_range
+                        .as_ref()
+                        .is_some_and(|r| r.contains(&Point::new(row_idx, col))),
+                    is_obfuscated: secret.is_obfuscated(),
+                });
             }
 
             // Don't apply cursor contrast colouring when hide_cursor_cell
@@ -1474,6 +1507,9 @@ fn render_grid_with_ligatures<'a>(
                     // to properly align the contents. We don't want the text layout engine to
                     // attempt the same thing, so we replace it with a placeholder
                     string_builder.append_placeholder(col);
+                } else if cell.c == KITTY_PLACEHOLDER {
+                    // The cell shows a part of an image, which is drawn after the text.
+                    string_builder.append_placeholder(col);
                 } else {
                     string_builder.append_content(cell.content_for_display(), col);
                 }
@@ -1541,6 +1577,8 @@ fn render_grid_with_ligatures<'a>(
             .draw_rect_without_hit_recording(RectF::new(data.origin, data.size))
             .with_background(Fill::Solid(data.color));
     }
+
+    kitty_placeholder_runs.render(image_metadata, cell_size, grid_origin, ctx, app);
 }
 
 fn paint_line(
@@ -1749,6 +1787,11 @@ fn render_cell_glyph(
         cell_size
     };
 
+    // A Kitty placeholder cell shows a part of an image, which is drawn after the text.
+    if cell.c == KITTY_PLACEHOLDER {
+        return;
+    }
+
     let mut cell_content = cell.content_for_display();
 
     if let Some(secret_content) = handle_secret_redaction(
@@ -1946,6 +1989,14 @@ fn render_image(
 /// if it should be rendered with a font glyph.
 fn native_glyph_for_cell(cell: &Cell) -> Option<NativeGlyphType> {
     let glyph_type = match cell.c {
+        // Supported solid box-drawing lines render as cell-filling rects so
+        // adjacent cells tile seamlessly. Other box-drawing glyphs use the font.
+        c @ '\u{2500}'..='\u{257F}'
+            if FeatureFlag::BoxDrawingGlyphs.is_enabled() && box_drawing::is_supported(c) =>
+        {
+            NativeGlyphType::BoxDrawing(c)
+        }
+
         // Unicode upper half block (U+2580).
         '▀' => NativeGlyphType::UpperHalfBlock,
         // Unicode bottom-aligned fractional block characters (U+2581 - U+2588).
@@ -2075,6 +2126,36 @@ fn render_native_glyph(native_glyph: NativeGlyph, ctx: &mut PaintContext, app: &
         glyph_type,
     } = native_glyph;
     let svg_data = match glyph_type {
+        NativeGlyphType::BoxDrawing(c) => {
+            let scale_factor = ctx.scene.scale_factor();
+            let metrics = box_drawing::StrokeMetrics::new(
+                cell_bounds.width() * scale_factor,
+                cell_bounds.height() * scale_factor,
+            );
+            // Snap the cell box to the integer device-pixel grid so adjacent
+            // cells share exact edges and the strokes tile with no seam.
+            let left = (cell_bounds.origin().x() * scale_factor).round();
+            let right = ((cell_bounds.origin().x() + cell_bounds.width()) * scale_factor).round();
+            let top = (cell_bounds.origin().y() * scale_factor).round();
+            let bottom = ((cell_bounds.origin().y() + cell_bounds.height()) * scale_factor).round();
+            for cell_rect in box_drawing::rects(c, right - left, bottom - top, metrics) {
+                let origin = cell_rect.origin();
+                let rect = RectF::new(
+                    vec2f(
+                        (left + origin.x()) / scale_factor,
+                        (top + origin.y()) / scale_factor,
+                    ),
+                    vec2f(
+                        cell_rect.width() / scale_factor,
+                        cell_rect.height() / scale_factor,
+                    ),
+                );
+                ctx.scene
+                    .draw_rect_without_hit_recording(rect)
+                    .with_background(Fill::Solid(foreground_color));
+            }
+            None
+        }
         NativeGlyphType::UpperHalfBlock => {
             let rect = RectF::new(
                 cell_bounds.origin(),
@@ -2916,5 +2997,5 @@ fn render_dotted_line(
 }
 
 #[cfg(test)]
-#[path = "grid_renderer_test.rs"]
+#[path = "grid_renderer_tests.rs"]
 pub mod tests;

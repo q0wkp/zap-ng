@@ -1,3 +1,8 @@
+# SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+# SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+# SPDX-License-Identifier: AGPL-3.0-only
+# Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 [package]
 name = "asset_cache"
 version = "0.0.0"
@@ -7,13 +12,15 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+zap_ng_errors.workspace = true
 anyhow.workspace = true
 async-compat.workspace = true
 async-fs.workspace = true
+base64.workspace = true
 bytes.workspace = true
 cfg-if.workspace = true
 futures.workspace = true
 log.workspace = true
 reqwest.workspace = true
 url.workspace = true
-warpui_core.workspace = true
+zap_ng_ui_core.workspace = true

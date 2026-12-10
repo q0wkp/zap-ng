@@ -1,23 +1,26 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Module providing utility functions to retrieve the colors used within our ui system and
 //! designs.
 //! These colors can be further understood here:
 //! https://docs.google.com/document/d/1YMovEoXsPRziPk99a4i9LZNEKGm_rjEyzhcHsFkT3ac/edit.
 
+use getset::Getters;
+use serde::{Deserialize, Serialize};
+use warpui_core::color::ColorU;
+
 use self::internal_colors::{
     accent_overlay_2, fg_overlay_1, fg_overlay_2, fg_overlay_3, neutral_1, neutral_2, neutral_3,
     neutral_4,
 };
-
 use super::{AnsiColor, AnsiColorIdentifier, Fill, TerminalColors, WarpTheme};
-
-use crate::ui::color::{
-    blend::Blend,
-    contrast::{pick_best_foreground_color, MinimumAllowedContrast},
-    Opacity,
-};
-use getset::Getters;
-use serde::{Deserialize, Serialize};
-use warpui::color::ColorU;
+use crate::ui::color::Opacity;
+use crate::ui::color::blend::Blend;
+use crate::ui::color::contrast::{MinimumAllowedContrast, pick_best_foreground_color};
 
 const BLOCK_SELECTION_OPACITY: Opacity = 10;
 
@@ -112,10 +115,10 @@ impl WarpTheme {
     /// Doesn't allow gradients because these surfaces will often be too small
     /// for the gradients to look appealing.
     pub fn surface_3(&self) -> Fill {
-        if let Some(ref ui) = self.ui_colors {
-            if let Some(color) = ui.surface_3 {
-                return Fill::Solid(color);
-            }
+        if let Some(ref ui) = self.ui_colors
+            && let Some(color) = ui.surface_3
+        {
+            return Fill::Solid(color);
         }
         Fill::Solid(neutral_3(self))
     }
@@ -125,10 +128,10 @@ impl WarpTheme {
     /// Doesn't allow gradients because these surfaces will often be too small
     /// for the gradients to look appealing.
     pub fn surface_2(&self) -> Fill {
-        if let Some(ref ui) = self.ui_colors {
-            if let Some(color) = ui.surface_2 {
-                return Fill::Solid(color);
-            }
+        if let Some(ref ui) = self.ui_colors
+            && let Some(color) = ui.surface_2
+        {
+            return Fill::Solid(color);
         }
         Fill::Solid(neutral_2(self))
     }
@@ -138,10 +141,10 @@ impl WarpTheme {
     /// Doesn't allow gradients because these surfaces will often be too small
     /// for the gradients to look appealing.
     pub fn surface_1(&self) -> Fill {
-        if let Some(ref ui) = self.ui_colors {
-            if let Some(color) = ui.surface_1 {
-                return Fill::Solid(color);
-            }
+        if let Some(ref ui) = self.ui_colors
+            && let Some(color) = ui.surface_1
+        {
+            return Fill::Solid(color);
         }
         Fill::Solid(neutral_1(self))
     }
@@ -167,10 +170,10 @@ impl WarpTheme {
     }
 
     pub fn outline(&self) -> Fill {
-        if let Some(ref ui) = self.ui_colors {
-            if let Some(color) = ui.border {
-                return Fill::Solid(color);
-            }
+        if let Some(ref ui) = self.ui_colors
+            && let Some(color) = ui.border
+        {
+            return Fill::Solid(color);
         }
         fg_overlay_2(self)
     }
@@ -270,10 +273,10 @@ impl WarpTheme {
     }
 
     pub fn split_pane_border_color(&self) -> Fill {
-        if let Some(ref ui) = self.ui_colors {
-            if let Some(color) = ui.split_pane_border {
-                return Fill::Solid(color);
-            }
+        if let Some(ref ui) = self.ui_colors
+            && let Some(color) = ui.split_pane_border
+        {
+            return Fill::Solid(color);
         }
         fg_overlay_3(self)
     }
@@ -310,10 +313,10 @@ impl WarpTheme {
     }
 
     pub fn block_selection_color(&self) -> Fill {
-        if let Some(ref ui) = self.ui_colors {
-            if let Some(color) = ui.selection {
-                return Fill::Solid(color);
-            }
+        if let Some(ref ui) = self.ui_colors
+            && let Some(color) = ui.selection
+        {
+            return Fill::Solid(color);
         }
         accent_overlay_2(self)
     }
@@ -459,7 +462,7 @@ impl WarpTheme {
 /// Internal color system tokens, defined in "Colors" [Figma project](https://www.figma.com/design/dnvTdLbfFaosFSP00F30S0/Colors).
 /// Should not be used directly outside of reusable components. Use color methods on `WarpTheme` instead.
 pub mod internal_colors {
-    use warpui::color::ColorU;
+    use warpui_core::color::ColorU;
 
     use super::{Fill, WarpTheme};
     use crate::ui::color::blend::Blend;

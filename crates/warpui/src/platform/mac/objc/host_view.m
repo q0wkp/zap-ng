@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 #import "host_view.h"
 
 #import <Metal/Metal.h>
@@ -17,7 +23,7 @@ id warp_get_accessibility_contents(WarpHostView *);
 void warp_marked_text_updated(WarpHostView *, NSString *, NSRange);
 void warp_marked_text_cleared(WarpHostView *);
 
-@implementation NSPasteboard (Warp)
+@implementation NSPasteboard (ZapNG)
 
 - (NSArray *)getFilePaths {
     NSMutableArray *paths = [NSMutableArray array];
@@ -153,6 +159,10 @@ void warp_marked_text_cleared(WarpHostView *);
 - (void)setAsyncCallback:(BOOL)shouldAsync {
     asyncCallback = shouldAsync;
 }
+- (void)setPresentsWithTransaction:(BOOL)presentsWithTransaction {
+    CAMetalLayer *layer = (CAMetalLayer *)self.layer;
+    layer.presentsWithTransaction = presentsWithTransaction;
+}
 
 - (void)keyDown:(NSEvent *)event {
     [self keyDownImpl:event];
@@ -206,7 +216,7 @@ void warp_marked_text_cleared(WarpHostView *);
 
 - (BOOL)acceptsFirstMouse:(NSEvent *)event {
     // We want to receive mouseDown events even if the window is not key
-    // and we explicity fire the event here so that Warp can handle it.
+    // and we explicity fire the event here so that ZapNG can handle it.
     if (self.readyForWarp) warp_handle_first_mouse_event(self, event);
 
     // We return NO though so that the event is not fired twice (returning YES
@@ -218,7 +228,7 @@ void warp_marked_text_cleared(WarpHostView *);
     if (self.readyForWarp) {
         BOOL eventHandled = warp_handle_view_event(self, event, NO);
         if (self->titlebarDragEnabled && !eventHandled && [self mouseInTitleBar:event]) {
-            // If Warp doesn't do anything with the event, indicated by returning `false`, and
+            // If ZapNG doesn't do anything with the event, indicated by returning `false`, and
             // if the drag starts in the titlebar, begin dragging the window
             [self.window performWindowDragWithEvent:event];
         }
@@ -275,7 +285,7 @@ void warp_marked_text_cleared(WarpHostView *);
     layer.allowsNextDrawableTimeout = NO;
     layer.autoresizingMask = kCALayerWidthSizable | kCALayerHeightSizable;
     layer.needsDisplayOnBoundsChange = YES;
-    layer.presentsWithTransaction = YES;
+    layer.presentsWithTransaction = NO;
     layer.delegate = self;
     layer.opaque = NO;
     return layer;

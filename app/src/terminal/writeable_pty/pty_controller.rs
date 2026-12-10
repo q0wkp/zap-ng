@@ -1,42 +1,50 @@
-use std::{borrow::Cow, collections::VecDeque, sync::Arc};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: dropped the Windows-only permanent bootstrap file, WSL bootstrap and carriage-return handling; renamed the Warp and Zap names to ZapNG.
 
+use std::borrow::Cow;
+use std::collections::VecDeque;
+use std::sync::Arc;
+
+use ai::agent::action::AIAgentPtyWriteMode;
 use async_channel::{Receiver, Sender};
 use parking_lot::FairMutex;
 use thiserror::Error;
+use warp_completer::meta::Span;
+#[cfg(feature = "local_fs")]
+use warp_errors::report_error;
+use warp_terminal::bootstrap::script_for_shell;
+use warp_terminal::model::ansi::Handler;
+use warp_terminal::model::completions::ShellCompletion;
+use warp_terminal::model::escape_sequences;
+use warp_terminal::shell::ShellType;
+use warp_terminal::writeable_pty::Message;
 use warp_util::path::ShellFamily;
 use warpui::r#async::block_on;
 use warpui::{Entity, ModelContext, ModelHandle, SingletonEntity};
 
-use crate::ai::agent::AIAgentPtyWriteMode;
+use crate::SessionSettings;
 use crate::terminal::input::CommandExecutionSource;
-use crate::terminal::model::completions::ShellCompletion;
+use crate::terminal::line_editor_status::{LineEditorStatus, LineEditorStatusEvent};
+use crate::terminal::model::StartCommandOutcome;
 use crate::terminal::model::session::{
-    ExecutorCommandEvent, InBandCommandCancelledEvent, Sessions,
+    ExecutorCommandEvent, InBandCommandCancelledEvent, SessionInfo, Sessions,
 };
-use crate::terminal::model::tmux::commands::TmuxCommand;
-use crate::terminal::model_events::AnsiHandlerEvent;
+use crate::terminal::model_events::{AnsiHandlerEvent, ModelEvent, ModelEventDispatcher};
 use crate::terminal::view::LINEFEED_REGEX;
 #[cfg(not(target_family = "wasm"))]
 use crate::terminal::writeable_pty::bootstrap_file::TempBootstrapFile;
-use crate::terminal::{
-    bootstrap,
-    line_editor_status::{LineEditorStatus, LineEditorStatusEvent},
-    model::{ansi::Handler, escape_sequences, session::SessionInfo},
-    model_events::{ModelEvent, ModelEventDispatcher},
-    shell::ShellType,
-    SizeUpdate, TerminalModel,
-};
-use crate::SessionSettings;
-
-use super::Message;
+use crate::terminal::{SizeUpdate, TerminalModel, bootstrap};
 
 /// Byte sequence to emulate the user pressing ENTER, used to execute a command in the shell.
 const COMMAND_ENTER: &[u8] = &[escape_sequences::C0::CR, escape_sequences::C0::LF];
 /// Used to let the shell know we are switching to the PS1 prompt via a bindkey \ep. This will
-/// restore the PS1 from the saved PS1 value (we had unset the PS1 for Zap prompt).
+/// restore the PS1 from the saved PS1 value (we had unset the PS1 for Warp prompt).
 const SWITCH_TO_PS1_ESCAPE_SEQUENCE: &[u8] = &[escape_sequences::C0::ESC, b'p'];
-/// Used to let the shell know we are switching to the Zap prompt via a bindkey \ew. This will
-/// unset the PS1 to ensure we don't have a double prompt (PS1 and Zap prompt).
+/// Used to let the shell know we are switching to the Warp prompt via a bindkey \ew. This will
+/// unset the PS1 to ensure we don't have a double prompt (PS1 and Warp prompt).
 const SWITCH_TO_WARP_PROMPT_ESCAPE_SEQUENCE: &[u8] = &[escape_sequences::C0::ESC, b'w'];
 
 /// Represents a single call to write bytes to the PTY asynchronously.
@@ -48,7 +56,7 @@ enum PtyWrite {
         /// command.
         in_band_command_id: Option<String>,
         /// If 'some', the given callback is called right before the bytes are written to the PTY.
-        before_write_fn: Option<Box<dyn Fn() + Send + 'static>>,
+        before_write_fn: Option<Box<dyn Fn() -> StartCommandOutcome + Send + 'static>>,
     },
     Bytes {
         /// The bytes to be written.
@@ -60,31 +68,11 @@ enum PtyWrite {
         /// The `mode` for the agent's write.
         mode: AIAgentPtyWriteMode,
     },
-    TmuxCommand(TmuxCommand),
-    RunNativeShellCompletions(NativeShellCompletionsState),
-}
-
-enum NativeShellCompletionsState {
-    AwaitingPrompt {
-        buffer_text: String,
-        results_tx: async_channel::Sender<Vec<ShellCompletion>>,
+    RunNativeShellCompletions {
+        command: String,
+        shell_type: ShellType,
+        results_tx: async_channel::Sender<(Vec<ShellCompletion>, Option<Span>)>,
     },
-    AwaitingResults {
-        results_tx: async_channel::Sender<Vec<ShellCompletion>>,
-    },
-}
-
-impl NativeShellCompletionsState {
-    fn is_awaiting_prompt(&self) -> bool {
-        matches!(self, Self::AwaitingPrompt { .. })
-    }
-}
-
-enum TmuxControlMode {
-    /// Tmux control mode is started, but we don't have the primary pane yet.
-    Pending { buffer: Vec<u8> },
-    /// Tmux control mode is active.
-    Active { primary_pane: u32 },
 }
 
 /// Controller for writes to the PTY.
@@ -106,8 +94,8 @@ pub struct PtyController<T: EventLoopSender> {
     /// complete, it will be dropped to clean up the temporary file.
     #[cfg(not(target_family = "wasm"))]
     bootstrap_file: Option<TempBootstrapFile>,
-    tmux_control_mode: Option<TmuxControlMode>,
-    in_flight_native_completions_state: Option<NativeShellCompletionsState>,
+    in_flight_native_completions_results_tx:
+        Option<async_channel::Sender<(Vec<ShellCompletion>, Option<Span>)>>,
 }
 
 impl<T: EventLoopSender> PtyController<T> {
@@ -120,7 +108,7 @@ impl<T: EventLoopSender> PtyController<T> {
         terminal_model: Arc<FairMutex<TerminalModel>>,
         ctx: &mut ModelContext<Self>,
     ) -> Self {
-        ctx.subscribe_to_model(&model_event_dispatcher, |me, event, ctx| match event {
+        ctx.subscribe_to_model(&model_event_dispatcher, |me, _, event, ctx| match event {
             ModelEvent::Handler(AnsiHandlerEvent::UserCommandFinished) => {
                 me.is_user_command_executing = false;
             }
@@ -138,19 +126,8 @@ impl<T: EventLoopSender> PtyController<T> {
             ModelEvent::Handler(AnsiHandlerEvent::UnsetBracketedPaste) => {
                 me.is_bracketed_paste_enabled = false;
             }
-            ModelEvent::Handler(AnsiHandlerEvent::StartTmuxControlMode) => {
-                me.tmux_control_mode = Some(TmuxControlMode::Pending {
-                    buffer: Default::default(),
-                });
-            }
-            ModelEvent::Handler(AnsiHandlerEvent::RunTmuxCommand(command)) => {
-                me.send_write_to_event_loop(PtyWrite::TmuxCommand(command.to_owned()), ctx);
-            }
-            ModelEvent::Handler(AnsiHandlerEvent::EndTmuxControlMode) => {
-                me.tmux_control_mode = None;
-            }
             ModelEvent::HonorPS1OutOfSync => {
-                // We force re-sync the PS1 state of Zap settings with the shell's environment variable, $WARP_HONOR_PS1, via
+                // We force re-sync the PS1 state of Warp settings with the shell's environment variable, $WARP_HONOR_PS1, via
                 // a bindkey (which triggers a shell function).
                 let honor_ps1 = *SessionSettings::as_ref(ctx).honor_ps1;
                 if honor_ps1 {
@@ -159,58 +136,17 @@ impl<T: EventLoopSender> PtyController<T> {
                     me.send_switch_to_warp_prompt_bindkey(ctx);
                 }
             }
-            ModelEvent::Handler(AnsiHandlerEvent::TmuxControlModeReady { primary_pane }) => {
-                let previous_control_mode_state = me.tmux_control_mode.replace(TmuxControlMode::Active {
-                        primary_pane: *primary_pane,
-                    });
-                if let Some(TmuxControlMode::Pending { buffer }) = previous_control_mode_state {
-                    me.send_write_to_event_loop(
-                        PtyWrite::Bytes {
-                            bytes: Cow::Owned(buffer),
-                        },
-                        ctx,
-                    );
-                }
-            }
-            ModelEvent::CompletionsFinished(data) => {
-                let Some(NativeShellCompletionsState::AwaitingResults { results_tx }) = me.in_flight_native_completions_state.take() else {
+            ModelEvent::CompletionsFinished(data, replacement_span) => {
+                let Some(results_tx) = me.in_flight_native_completions_results_tx.take() else {
                     log::warn!("Received CompletionsFinished event but didn't have a channel to send results over!");
                     return;
                 };
-                let _ = block_on(results_tx.send(data.clone()));
-            }
-            ModelEvent::SendCompletionsPrompt => {
-                let Some(NativeShellCompletionsState::AwaitingPrompt {
-                    buffer_text,
-                    results_tx,
-                }) = me.in_flight_native_completions_state.take() else {
-                    log::warn!("Received SendCompletionsPrompt event but didn't have a prompt to send!");
-                    return;
-                };
-                me.in_flight_native_completions_state = Some(NativeShellCompletionsState::AwaitingResults { results_tx });
-
-                let mut bytes = buffer_text.into_bytes();
-                // We use the EOT character to signal the end of the prompt.
-                bytes.push(escape_sequences::C0::EOT);
-
-                // We send the write directly to the event loop without
-                // queueing, as we currently have exclusive control over pty
-                // writes.
-                me.send_write_to_event_loop(
-                    PtyWrite::Bytes {
-                        bytes: bytes.into(),
-                    },
-                    ctx,
-                );
-
-                // Now that we've provided the prompt, we can start executing
-                // other queued writes.
-                me.execute_next_queued_write(ctx);
+                let _ = block_on(results_tx.send((data.clone(), *replacement_span)));
             }
             _ => (),
         });
 
-        ctx.subscribe_to_model(&line_editor_status, |me, event, ctx| {
+        ctx.subscribe_to_model(&line_editor_status, |me, _, event, ctx| {
             if let LineEditorStatusEvent::Active = event {
                 let input_reporting_seq = me
                     .model_event_dispatcher
@@ -242,9 +178,6 @@ impl<T: EventLoopSender> PtyController<T> {
                 ExecutorCommandEvent::CancelCommand { id } => {
                     me.cancel_in_band_command(id.as_str());
                 }
-                ExecutorCommandEvent::ExecuteTmuxCommand(command) => {
-                    me.send_write_to_event_loop(PtyWrite::TmuxCommand(command), ctx);
-                }
             },
             |_, _| (),
         );
@@ -260,8 +193,7 @@ impl<T: EventLoopSender> PtyController<T> {
             is_bracketed_paste_enabled: false,
             #[cfg(not(target_family = "wasm"))]
             bootstrap_file: None,
-            tmux_control_mode: None,
-            in_flight_native_completions_state: None,
+            in_flight_native_completions_results_tx: None,
         }
     }
 
@@ -290,7 +222,7 @@ impl<T: EventLoopSender> PtyController<T> {
         }
     }
 
-    /// Sends bindkey to notify shell process to switch to Zap prompt logic for prompt
+    /// Sends bindkey to notify shell process to switch to Warp prompt logic for prompt
     /// with the combined prompt/command grid (we unset the PS1, but save the value for potential
     /// future restoration).
     pub fn send_switch_to_warp_prompt_bindkey(&mut self, ctx: &mut ModelContext<Self>) {
@@ -347,15 +279,22 @@ impl<T: EventLoopSender> PtyController<T> {
         }
 
         let terminal_model = self.terminal_model.clone();
+        let callback_command_id = command_id.clone();
         self.pending_writes.push_back(PtyWrite::Command {
             command: command.to_owned(),
             shell_type,
             in_band_command_id: Some(command_id),
             before_write_fn: Some(Box::new(move || {
                 let mut terminal_model = terminal_model.lock();
-                terminal_model
-                    .block_list_mut()
-                    .start_active_block_for_in_band_command();
+                let outcome = terminal_model.start_in_band_command_execution();
+                if !outcome.is_accepted()
+                    && let Err(err) = block_on(cancel_tx.send(InBandCommandCancelledEvent {
+                        command_id: callback_command_id.clone(),
+                    }))
+                {
+                    log::warn!("Pty Controller failed to cancel rejected in band command: {err:?}");
+                }
+                outcome
             })),
         });
 
@@ -366,9 +305,6 @@ impl<T: EventLoopSender> PtyController<T> {
     /// enqueue writes for later.
     fn can_write_to_pty(&self, ctx: &mut ModelContext<Self>) -> bool {
         self.line_editor_status.as_ref(ctx).is_line_editor_active()
-            // If we're in the middle of a native completions request, we should not send any more
-            // writes to the shell until we've sent the string to complete.
-            && !self.in_flight_native_completions_state.as_ref().is_some_and(|state| state.is_awaiting_prompt())
     }
 
     /// Executes the next queued `PtyWrite`, if able.
@@ -382,7 +318,10 @@ impl<T: EventLoopSender> PtyController<T> {
         }
 
         if let Some(write) = self.pending_writes.pop_front() {
-            let is_command = matches!(write, PtyWrite::Command { .. });
+            let is_command = matches!(
+                &write,
+                PtyWrite::Command { .. } | PtyWrite::RunNativeShellCompletions { .. }
+            );
             let did_write = self.send_write_to_event_loop(write, ctx);
             if !is_command || !did_write {
                 self.execute_next_queued_write(ctx);
@@ -398,7 +337,7 @@ impl<T: EventLoopSender> PtyController<T> {
     ) {
         let shell_type = pending_session_info.shell.shell_type();
 
-        let bootstrap = bootstrap::script_for_shell(shell_type, &crate::ASSETS);
+        let bootstrap = script_for_shell(shell_type, &crate::ASSETS);
         self.write_bootstrap_script_to_shell(pending_session_info, ctx, shell_type, bootstrap);
     }
 
@@ -428,21 +367,24 @@ impl<T: EventLoopSender> PtyController<T> {
             // reduces the amount of reformatting that Fish tries to do and so improves
             // bootstrap speed. We need to add an explicit leading space, since Fish
             // automatically trims the input when performing a bracketed paste.
-            if let Some(file) = create_bootstrap_file(&bootstrap, shell_type) {
-                if let Some(path) = file.path_as_bytes() {
-                    self.source_bootstrap_script(path, shell_type, ctx);
-                } else {
-                    self.write_terminating_bootstrap_bytes(ctx);
-                    log::error!("Could not convert bootstrap script file path to str");
-                }
+            match create_bootstrap_file(&bootstrap, shell_type) {
+                Some(file) => {
+                    if let Some(path) = file.path_as_bytes() {
+                        self.source_bootstrap_script(path, shell_type, ctx);
+                    } else {
+                        self.write_terminating_bootstrap_bytes(ctx);
+                        report_error!("Could not convert bootstrap script file path to str");
+                    }
 
-                self.bootstrap_file = Some(file);
-            } else {
-                self.write_bytes(&b" "[..], ctx);
-                self.write_bytes(escape_sequences::BRACKETED_PASTE_START, ctx);
-                self.write_bytes(bootstrap, ctx);
-                self.write_bytes(escape_sequences::BRACKETED_PASTE_END, ctx);
-                self.write_terminating_bootstrap_bytes(ctx);
+                    self.bootstrap_file = Some(file);
+                }
+                _ => {
+                    self.write_bytes(&b" "[..], ctx);
+                    self.write_bytes(escape_sequences::BRACKETED_PASTE_START, ctx);
+                    self.write_bytes(bootstrap, ctx);
+                    self.write_bytes(escape_sequences::BRACKETED_PASTE_END, ctx);
+                    self.write_terminating_bootstrap_bytes(ctx);
+                }
             }
         } else if bootstrap::is_container_subshell(pending_session_info) {
             // Write in 4KB chunks with 50ms delays to avoid overwhelming
@@ -529,12 +471,12 @@ impl<T: EventLoopSender> PtyController<T> {
         shell_type: ShellType,
         source: CommandExecutionSource,
         ctx: &mut ModelContext<Self>,
-    ) {
+    ) -> StartCommandOutcome {
         {
             let mut model = self.terminal_model.lock();
 
             // Explicitly start the block now that the command is executed.
-            match source {
+            let outcome = match source {
                 CommandExecutionSource::AI { metadata } => {
                     model.start_command_execution_with_ai_metadata(metadata)
                 }
@@ -543,10 +485,15 @@ impl<T: EventLoopSender> PtyController<T> {
                     ai_metadata,
                     ..
                 } => model.start_command_execution_for_shared_session(participant_id, ai_metadata),
-                CommandExecutionSource::User => model.start_command_execution(),
+                CommandExecutionSource::User | CommandExecutionSource::QueuedCommand => {
+                    model.start_command_execution()
+                }
                 CommandExecutionSource::EnvVarCollection { metadata } => {
                     model.start_command_execution_from_env_var_collection(metadata)
                 }
+            };
+            if !outcome.is_accepted() {
+                return outcome;
             }
 
             // Ensure that the `TerminalModel` doesn't interpret any of the PTY output from the
@@ -572,6 +519,7 @@ impl<T: EventLoopSender> PtyController<T> {
         } else {
             self.pending_writes.push_back(write);
         }
+        StartCommandOutcome::Accepted
     }
 
     /// Synchronously writes the EOT (End-of-Transmission) char to the PTY.
@@ -584,6 +532,12 @@ impl<T: EventLoopSender> PtyController<T> {
         // TODO: reconsider this behavior since the output was not the result of a command, and given the function name
         // is start_command_execution and no command was executed.
         self.terminal_model.lock().start_command_execution();
+    }
+
+    /// Interrupts the foreground PTY process.
+    #[cfg(not(target_family = "wasm"))]
+    pub fn write_interrupt(&mut self, ctx: &mut ModelContext<Self>) {
+        self.write_bytes(&[escape_sequences::C0::ETX][..], ctx);
     }
 
     /// Resizes the PTY's size (i.e. its notion of the number of columns and rows in the screen) via
@@ -643,72 +597,62 @@ impl<T: EventLoopSender> PtyController<T> {
     /// If the write corresponds to a command, this also calls
     /// [`LineEditorStatus::did_execute_command()`].
     fn send_write_to_event_loop(&mut self, write: PtyWrite, ctx: &mut ModelContext<Self>) -> bool {
-        let (bytes_to_write, is_for_command, on_write_fn, raw_tmux_command, shell_type_for_split) =
-            match write {
-                PtyWrite::Command {
-                    command,
+        let (bytes_to_write, is_for_command, on_write_fn, shell_type_for_split) = match write {
+            PtyWrite::Command {
+                command,
+                shell_type,
+                before_write_fn: on_write_fn,
+                ..
+            } => (
+                Cow::Owned(bytes_to_execute_command(
+                    command.as_str(),
                     shell_type,
-                    before_write_fn: on_write_fn,
-                    ..
-                } => (
+                    self.is_bracketed_paste_enabled,
+                )),
+                true,
+                on_write_fn,
+                Some(shell_type),
+            ),
+            PtyWrite::AgentInput { bytes, mode } => {
+                let decorated_bytes =
+                    mode.decorate_bytes(bytes.into_owned(), self.is_bracketed_paste_enabled);
+                (decorated_bytes.into(), false, None, None)
+            }
+            PtyWrite::Bytes { bytes } => (bytes, false, None, None),
+            PtyWrite::RunNativeShellCompletions {
+                command,
+                shell_type,
+                results_tx,
+            } => {
+                self.in_flight_native_completions_results_tx = Some(results_tx);
+
+                let terminal_model = self.terminal_model.clone();
+                (
                     Cow::Owned(bytes_to_execute_command(
                         command.as_str(),
                         shell_type,
                         self.is_bracketed_paste_enabled,
                     )),
                     true,
-                    on_write_fn,
-                    false,
+                    Some(
+                        Box::new(move || terminal_model.lock().start_in_band_command_execution())
+                            as Box<dyn Fn() -> StartCommandOutcome + Send + 'static>,
+                    ),
                     Some(shell_type),
-                ),
-                PtyWrite::AgentInput { bytes, mode } => {
-                    let decorated_bytes =
-                        mode.decorate_bytes(bytes.into_owned(), self.is_bracketed_paste_enabled);
-                    (decorated_bytes.into(), false, None, false, None)
-                }
-                PtyWrite::Bytes { bytes } => (bytes, false, None, false, None),
-                PtyWrite::TmuxCommand(command) => {
-                    let command = command.get_command_string();
-                    debug_assert!(
-                        command.ends_with('\n'),
-                        "Tmux commands must end in a newlines so they are executed"
-                    );
-                    debug_assert!(
-                        self.tmux_control_mode.is_some(),
-                        "Received tmux command outside of control mode."
-                    );
-                    (command.into_bytes().into(), false, None, true, None)
-                }
-                PtyWrite::RunNativeShellCompletions(state) => {
-                    self.in_flight_native_completions_state = Some(state);
-
-                    // Send a ^Y control code to trigger the right bindkey.  We
-                    // then wait for an OSC-based signal from the shell before we
-                    // send the text that needs to be completed.
-                    let bytes = vec![0x19_u8];
-                    (bytes.into(), false, None, false, None)
-                }
-            };
+                )
+            }
+        };
 
         // The terminal hangs if we send 0 bytes through.
         if bytes_to_write.is_empty() {
             return false;
         }
 
-        let bytes_to_write = match &mut self.tmux_control_mode {
-            None => bytes_to_write,
-            Some(_) if raw_tmux_command => bytes_to_write,
-            Some(TmuxControlMode::Pending { buffer }) => {
-                buffer.extend_from_slice(&bytes_to_write);
-                return true;
-            }
-            Some(TmuxControlMode::Active { primary_pane }) => {
-                crate::terminal::model::tmux::format_input(*primary_pane, &bytes_to_write)
-                    .as_bytes()
-                    .to_owned()
-                    .into()
-            }
-        };
+        if let Some(on_write_fn) = on_write_fn
+            && !on_write_fn().is_accepted()
+        {
+            return false;
+        }
 
         if is_for_command {
             self.line_editor_status
@@ -717,29 +661,18 @@ impl<T: EventLoopSender> PtyController<T> {
                 });
         }
 
-        // The `warp` crate is edition 2021, which does not allow let chains, so this is written as
+        // The `zap-ng` crate is edition 2021, which does not allow let chains, so this is written as
         // a nested `if let` instead of upstream's single `if let ... && let ...` chain.
-        if let Some(shell_type) = shell_type_for_split {
-            if let Some((kill_buffer, rest)) = split_kill_buffer_write(&bytes_to_write, shell_type)
-            {
-                // PowerShell's kill-buffer chord is an ESC-prefixed sequence that PSReadLine can fail
-                // to disambiguate when it arrives in the same read as the command text; send the
-                // chord as its own PTY write. `on_write_fn` belongs to the command half of the
-                // write, so run it before dispatching it.
-                if let Some(on_write_fn) = on_write_fn {
-                    on_write_fn();
-                }
-                self.send_message_to_event_loop(
-                    Message::Input(Cow::Owned(kill_buffer.to_vec())),
-                    ctx,
-                );
-                self.send_message_to_event_loop(Message::Input(Cow::Owned(rest.to_vec())), ctx);
-                return true;
-            }
-        }
-
-        if let Some(on_write_fn) = on_write_fn {
-            on_write_fn();
+        if let Some(shell_type) = shell_type_for_split
+            && let Some((kill_buffer, rest)) = split_kill_buffer_write(&bytes_to_write, shell_type)
+        {
+            // PowerShell's kill-buffer chord is an ESC-prefixed sequence that PSReadLine can fail
+            // to disambiguate when it arrives in the same read as the command text; send the
+            // chord as its own PTY write. `on_write_fn` belongs to the command half of the
+            // write, so it is run before dispatching it.
+            self.send_message_to_event_loop(Message::Input(Cow::Owned(kill_buffer.to_vec())), ctx);
+            self.send_message_to_event_loop(Message::Input(Cow::Owned(rest.to_vec())), ctx);
+            return true;
         }
 
         self.send_message_to_event_loop(Message::Input(bytes_to_write), ctx);
@@ -763,21 +696,33 @@ impl<T: EventLoopSender> PtyController<T> {
     pub fn run_native_shell_completions(
         &mut self,
         buffer_text: String,
-        results_tx: async_channel::Sender<Vec<ShellCompletion>>,
+        results_tx: async_channel::Sender<(Vec<ShellCompletion>, Option<Span>)>,
         ctx: &mut ModelContext<Self>,
     ) {
+        let Some(shell_type) = self
+            .model_event_dispatcher
+            .as_ref(ctx)
+            .active_session_id()
+            .and_then(|id| self.sessions.as_ref(ctx).get(id))
+            .map(|session| session.shell().shell_type())
+        else {
+            let _ = results_tx.try_send((Vec::new(), None));
+            return;
+        };
+        let command =
+            shell_type.native_completions_generator_command(&hex::encode(buffer_text.as_bytes()));
+
         // Make sure we only have a single pending native shell completions
         // request at a time by dropping any existing ones from the queue.
         self.pending_writes
-            .retain(|write| !matches!(write, PtyWrite::RunNativeShellCompletions(_)));
+            .retain(|write| !matches!(write, PtyWrite::RunNativeShellCompletions { .. }));
 
         self.pending_writes
-            .push_back(PtyWrite::RunNativeShellCompletions(
-                NativeShellCompletionsState::AwaitingPrompt {
-                    buffer_text,
-                    results_tx,
-                },
-            ));
+            .push_back(PtyWrite::RunNativeShellCompletions {
+                command,
+                shell_type,
+                results_tx,
+            });
         self.execute_next_queued_write(ctx);
     }
 }
@@ -824,7 +769,6 @@ fn bytes_to_execute_command(
 ) -> Vec<u8> {
     let mut command_bytes = shell_type.kill_buffer_bytes().to_vec();
     let command = match ShellFamily::from(shell_type) {
-        ShellFamily::Posix if cfg!(windows) => LINEFEED_REGEX.replace_all(command, "\n"),
         ShellFamily::PowerShell => LINEFEED_REGEX.replace_all(command, "\r"),
         _ => Cow::Borrowed(command),
     };
@@ -883,6 +827,9 @@ fn wrap_bytes_in_bracketed_paste(bytes: impl IntoIterator<Item = u8>) -> impl It
 #[cfg(test)]
 #[path = "pty_controller_command_bytes_tests.rs"]
 mod command_bytes_tests;
+#[cfg(test)]
+#[path = "pty_controller_lifecycle_tests.rs"]
+mod lifecycle_tests;
 
 #[derive(Error, Debug)]
 pub enum EventLoopSendError {

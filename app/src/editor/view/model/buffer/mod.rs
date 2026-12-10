@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 mod anchor;
 mod deferred_ops;
 mod subword_boundaries;
@@ -7,6 +13,30 @@ mod text;
 mod time;
 mod undo;
 
+use std::cmp::{self};
+use std::collections::{BTreeSet, HashMap};
+use std::iter::{self, Iterator};
+use std::ops::{AddAssign, Range};
+use std::rc::Rc;
+use std::str;
+
+use anyhow::{Result, anyhow};
+use itertools::Itertools;
+use lazy_static::lazy_static;
+#[cfg(test)]
+use rand::prelude::*;
+use serde::{Deserialize, Serialize};
+use string_offset::{ByteOffset, CharOffset};
+use sum_tree::{self, Cursor, FilterCursor, SeekBias, SumTree};
+use time::{Global, Lamport};
+use undo::{LocalUndoStack, UndoHistory};
+use vec1::{Vec1, vec1};
+use warpui::color::ColorU;
+use warpui::text::point::Point;
+use warpui::text::words::is_default_word_boundary;
+use warpui::text::{BufferIndex, TextBuffer};
+use warpui::text_layout::TextStyle;
+use warpui::{Entity, ModelContext};
 /// The public interfaces that we expose to the model.
 /// This should be a very limited set of APIs and should
 /// not expose the internal details of the buffer.
@@ -19,36 +49,10 @@ pub use {
 };
 
 use super::selections::{
-    AsSelection, MarkedTextState, RemoteSelection, RemoteSelections, Selection,
+    AsSelection, LocalSelections, MarkedTextState, RemoteSelection, RemoteSelections, Selection,
 };
-use super::EditorSnapshot;
-use super::{selections::LocalSelections, LocalSelection};
+use super::{EditorSnapshot, LocalSelection};
 use crate::editor::{CursorColors, PlainTextEditorViewAction};
-use anyhow::{anyhow, Result};
-use itertools::Itertools;
-use lazy_static::lazy_static;
-use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
-use std::rc::Rc;
-use std::{
-    cmp::{self},
-    collections::HashMap,
-    iter::{self, Iterator},
-    ops::{AddAssign, Range},
-    str,
-};
-use string_offset::{ByteOffset, CharOffset};
-use sum_tree::{self, Cursor, FilterCursor, SeekBias, SumTree};
-use time::{Global, Lamport};
-use undo::{LocalUndoStack, UndoHistory};
-use vec1::{vec1, Vec1};
-use warpui::color::ColorU;
-use warpui::text::{point::Point, words::is_default_word_boundary, BufferIndex, TextBuffer};
-use warpui::text_layout::TextStyle;
-use warpui::{Entity, ModelContext};
-
-#[cfg(test)]
-use rand::prelude::*;
 
 #[cfg_attr(test, derive(Clone))]
 pub struct Buffer {
@@ -1328,10 +1332,10 @@ impl Buffer {
     pub(super) fn undo(&mut self, ctx: &mut ModelContext<Self>) {
         self.start_undo_redo_batch();
 
-        if let Some((ops, selections)) = self.local_undo_stack.undo() {
-            if let Err(e) = self.local_undo_or_redo(ops, selections) {
-                log::warn!("Failed to perform local undo: {e}");
-            }
+        if let Some((ops, selections)) = self.local_undo_stack.undo()
+            && let Err(e) = self.local_undo_or_redo(ops, selections)
+        {
+            log::warn!("Failed to perform local undo: {e}");
         }
 
         self.end_batch(ctx);
@@ -1340,10 +1344,10 @@ impl Buffer {
     pub(super) fn redo(&mut self, ctx: &mut ModelContext<Self>) {
         self.start_undo_redo_batch();
 
-        if let Some((ops, selections)) = self.local_undo_stack.redo() {
-            if let Err(e) = self.local_undo_or_redo(ops, selections) {
-                log::warn!("Failed to perform local redo: {e}");
-            }
+        if let Some((ops, selections)) = self.local_undo_stack.redo()
+            && let Err(e) = self.local_undo_or_redo(ops, selections)
+        {
+            log::warn!("Failed to perform local redo: {e}");
         }
 
         self.end_batch(ctx);
@@ -1544,8 +1548,9 @@ impl Buffer {
 
     #[cfg(test)]
     pub(super) fn selections_for_replica(&self, replica: ReplicaId) -> Vec<Range<CharOffset>> {
-        use crate::editor::RangeExt;
         use itertools::Either;
+
+        use crate::editor::RangeExt;
 
         let selections = if replica == self.replica_id() {
             Either::Left(
@@ -2277,10 +2282,10 @@ impl Buffer {
                 // If the range we are currently evaluating starts after the end of the fragment
                 // that the cursor is parked at, we should seek to the next splice's start range
                 // and push all the fragments in between into the new tree (they are untouched).
-                if let Some(cur_range) = cur_range.as_ref() {
-                    if cur_range.start > chars_to_fragment_end {
-                        new_fragments.push_tree(cursor.slice(&cur_range.start, SeekBias::Right));
-                    }
+                if let Some(cur_range) = cur_range.as_ref()
+                    && cur_range.start > chars_to_fragment_end
+                {
+                    new_fragments.push_tree(cursor.slice(&cur_range.start, SeekBias::Right));
                 }
             }
         }
@@ -2479,10 +2484,10 @@ impl Buffer {
                 // If the range we are currently evaluating starts after the end of the fragment
                 // that the cursor is parked at, we should seek to the next splice's start range
                 // and push all the fragments in between into the new tree.
-                if let Some(cur_range) = cur_range.as_ref() {
-                    if cur_range.start > chars_to_fragment_end {
-                        new_fragments.push_tree(cursor.slice(&cur_range.start, SeekBias::Right));
-                    }
+                if let Some(cur_range) = cur_range.as_ref()
+                    && cur_range.start > chars_to_fragment_end
+                {
+                    new_fragments.push_tree(cursor.slice(&cur_range.start, SeekBias::Right));
                 }
             }
         }
@@ -3892,5 +3897,5 @@ pub enum RangesWhenEditing {
 }
 
 #[cfg(test)]
-#[path = "mod_test.rs"]
+#[path = "mod_tests.rs"]
 mod tests;

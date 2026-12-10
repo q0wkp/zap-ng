@@ -1,11 +1,17 @@
-mod glibc;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: made the install verify the release's signed SHA-256 of the CLI tarball, detect earlier installs and download from this project's releases; renamed the Warp and Zap names to ZapNG.
 
-pub use glibc::{GlibcVersion, RemoteLibc};
+mod glibc;
 
 use std::time::Duration;
 
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
+pub use glibc::{GlibcVersion, RemoteLibc};
 use warp_core::channel::{Channel, ChannelState};
+pub const REMOTE_SERVER_ARTIFACT_VERSION_UNPINNED: &str = "unversioned";
 
 /// State machine for the remote server install → launch → initialize flow.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,6 +69,18 @@ impl RemoteServerSetupState {
     }
 }
 
+impl From<&crate::transport::Error> for RemoteServerSetupState {
+    fn from(error: &crate::transport::Error) -> Self {
+        if let Some(reason) = UnsupportedReason::from_transport_error(error) {
+            Self::Unsupported { reason }
+        } else {
+            Self::Failed {
+                error: error.to_string(),
+            }
+        }
+    }
+}
+
 /// Outcome of [`crate::transport::RemoteTransport::run_preinstall_check`].
 ///
 /// The script runs over the existing SSH socket before any install UI
@@ -100,9 +118,47 @@ pub enum UnsupportedReason {
     NonGlibc {
         name: String,
     },
+    UnsupportedOs {
+        os: String,
+    },
+    UnsupportedArch {
+        arch: String,
+    },
+}
+
+impl UnsupportedReason {
+    pub fn from_transport_error(error: &crate::transport::Error) -> Option<Self> {
+        match error {
+            crate::transport::Error::UnsupportedOs { os } => {
+                Some(Self::UnsupportedOs { os: os.clone() })
+            }
+            crate::transport::Error::UnsupportedArch { arch } => {
+                Some(Self::UnsupportedArch { arch: arch.clone() })
+            }
+            crate::transport::Error::TimedOut
+            | crate::transport::Error::ScriptFailed { .. }
+            | crate::transport::Error::Other(_) => None,
+        }
+    }
+
+    pub fn as_telemetry_reason(&self) -> &'static str {
+        match self {
+            Self::GlibcTooOld { .. } => "glibc_too_old",
+            Self::NonGlibc { .. } => "non_glibc",
+            Self::UnsupportedOs { .. } => "unsupported_os",
+            Self::UnsupportedArch { .. } => "unsupported_arch",
+        }
+    }
 }
 
 impl PreinstallCheckResult {
+    pub fn unsupported(reason: UnsupportedReason) -> Self {
+        Self {
+            status: PreinstallStatus::Unsupported { reason },
+            libc: RemoteLibc::Unknown,
+            raw: String::new(),
+        }
+    }
     /// Whether the host is supported. Both `Supported` and `Unknown`
     /// return true — only positive detection of an incompatible libc
     /// triggers the silent fall-back.
@@ -224,31 +280,43 @@ impl RemoteArch {
 ///
 /// The expected format is `<os> <arch>`, e.g. `Linux x86_64` or `Darwin arm64`.
 /// Takes the last line to skip any shell initialization output.
-pub fn parse_uname_output(output: &str) -> Result<RemotePlatform> {
+pub fn parse_uname_output(
+    output: &str,
+) -> std::result::Result<RemotePlatform, crate::transport::Error> {
+    use crate::transport::Error;
+
     let line = output
         .lines()
         .last()
-        .ok_or_else(|| anyhow!("empty uname output"))?
-        .trim();
+        .ok_or_else(|| Error::Other(anyhow!("empty uname output")))
+        .map(str::trim)?;
 
     let mut parts = line.split_whitespace();
     let os_str = parts
         .next()
-        .ok_or_else(|| anyhow!("missing OS in uname output: {line}"))?;
+        .ok_or_else(|| Error::Other(anyhow!("missing OS in uname output: {line}")))?;
     let arch_str = parts
         .next()
-        .ok_or_else(|| anyhow!("missing arch in uname output: {line}"))?;
+        .ok_or_else(|| Error::Other(anyhow!("missing arch in uname output: {line}")))?;
 
     let os = match os_str {
         "Linux" => RemoteOs::Linux,
         "Darwin" => RemoteOs::MacOs,
-        other => return Err(anyhow!("unsupported OS: {other}")),
+        other => {
+            return Err(Error::UnsupportedOs {
+                os: other.to_string(),
+            });
+        }
     };
 
     let arch = match arch_str {
-        "x86_64" => RemoteArch::X86_64,
-        "aarch64" | "arm64" | "armv8l" => RemoteArch::Aarch64,
-        other => return Err(anyhow!("unsupported arch: {other}")),
+        "x86_64" | "amd64" => RemoteArch::X86_64,
+        "aarch64" | "arm64" => RemoteArch::Aarch64,
+        other => {
+            return Err(Error::UnsupportedArch {
+                arch: other.to_string(),
+            });
+        }
     };
 
     Ok(RemotePlatform { os, arch })
@@ -261,46 +329,195 @@ pub fn parse_uname_output(output: &str) -> Result<RemotePlatform> {
 /// - dev:         `~/.warp-dev/remote-server`
 /// - local:       `~/.warp-local/remote-server`
 /// - integration: `~/.warp-dev/remote-server`
-/// - warp-oss:    `~/.zap/remote-server`
+/// - warp-oss:    `~/.zap-ng/remote-server`
 pub fn remote_server_dir() -> String {
     let warp_dir = match ChannelState::channel() {
         Channel::Stable => ".warp",
         Channel::Preview => ".warp-preview",
         Channel::Dev | Channel::Integration => ".warp-dev",
         Channel::Local => ".warp-local",
-        Channel::Oss => ".zap",
+        Channel::Oss => ".zap-ng",
     };
     format!("~/{warp_dir}/remote-server")
 }
 
-/// 返回可安全放入路径的 remote-server identity key 目录名。
+/// Returns a short, deterministic directory name for a remote-server
+/// identity key, used for the daemon socket and PID file paths.
 ///
-/// identity key 不是密钥,但可能包含路径中不安全或有歧义的字节。
-/// 保留 ASCII 字母数字以及 `-` / `_`,其他 UTF-8 字节做百分号编码。
+/// Hashes the key to 8 hex chars so the socket path stays within the
+/// `sun_path` limit across all channels.
 pub fn remote_server_identity_dir_name(identity_key: &str) -> String {
+    use std::hash::{Hash, Hasher};
+
     if identity_key.is_empty() {
         return "empty".to_string();
     }
 
-    let mut encoded = String::with_capacity(identity_key.len());
-    for byte in identity_key.bytes() {
-        match byte {
-            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' => {
-                encoded.push(byte as char);
-            }
-            _ => encoded.push_str(&format!("%{byte:02X}")),
-        }
-    }
-    encoded
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    identity_key.hash(&mut hasher);
+    format!("{:016x}", hasher.finish())[..8].to_string()
 }
 
-/// 返回按 identity 隔离的远端目录,用于 daemon socket 和 PID 文件。
+/// Returns the identity-scoped remote directory used for the daemon socket
+/// and PID file.  Uses the hashed identity dir name so the full socket
+/// path fits within `sun_path`.
 pub fn remote_server_daemon_dir(identity_key: &str) -> String {
     format!(
         "{}/{}",
         remote_server_dir(),
         remote_server_identity_dir_name(identity_key)
     )
+}
+
+/// Returns a short, deterministic 8-hex-char hash of the app version string.
+///
+/// Used to version-discriminate daemon socket and PID files without
+/// embedding the full version string in the filename, which would push
+/// the Unix domain socket path over the `sun_path` limit (107 bytes on
+/// Linux, 103 on macOS) for users with moderately long identity keys or
+/// home directory paths.
+pub fn version_hash() -> Option<String> {
+    use std::hash::{Hash, Hasher};
+
+    let version = ChannelState::app_version()?;
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    version.hash(&mut hasher);
+    Some(format!("{:016x}", hasher.finish())[..8].to_string())
+}
+
+/// Returns the daemon socket filename, versioned with a short hash when
+/// a release tag is baked in.
+///
+/// - With `GIT_RELEASE_TAG`:    `server-{hash8}.sock`  (e.g. `server-a1b2c3d4.sock`)
+/// - Without (plain cargo run): `server.sock`
+pub fn daemon_socket_name() -> String {
+    match version_hash() {
+        Some(hash) => format!("server-{hash}.sock"),
+        None => "server.sock".to_string(),
+    }
+}
+
+/// Returns the daemon PID filename, versioned with a short hash when a
+/// release tag is baked in.
+///
+/// - With `GIT_RELEASE_TAG`:    `server-{hash8}.pid`
+/// - Without (plain cargo run): `server.pid`
+pub fn daemon_pid_name() -> String {
+    match version_hash() {
+        Some(hash) => format!("server-{hash}.pid"),
+        None => "server.pid".to_string(),
+    }
+}
+
+/// Which program serves a remote host: ZapNG's own, which ZapNG installs, or Warp's official
+/// one, which Warp installed there and ZapNG can talk to for what the two protocols share.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ServerFlavor {
+    /// ZapNG's own server.
+    #[default]
+    Zapify,
+    /// Warp's official server. It does not know the requests ZapNG added.
+    Warpify,
+}
+
+/// The directory Warp's stable release installs its server into, and the prefix of the
+/// versioned binaries there.
+const OFFICIAL_SERVER_DIR: &str = "~/.warp/remote-server";
+const OFFICIAL_BINARY_PREFIX: &str = "oz-";
+
+/// The shell command that prints the newest binary of Warp's official server on the remote
+/// host that runs, and exits 0; exits 1 when there is none. Nothing of that install is changed.
+pub fn official_server_find_command() -> String {
+    // The directory stays unquoted so that the remote shell expands its `~`.
+    format!(
+        "for f in $(ls -t {OFFICIAL_SERVER_DIR}/{OFFICIAL_BINARY_PREFIX}* 2>/dev/null); do \
+         if [ -f \"$f\" ] && [ -x \"$f\" ] && \"$f\" --version >/dev/null 2>&1; then \
+         printf '%s\\n' \"$f\"; exit 0; fi; done; exit 1"
+    )
+}
+
+/// The path [`official_server_find_command`] printed, if it is one that can be put into a
+/// shell command as it is: a file of Warp's server directory named as its binaries are, made
+/// of characters that mean nothing to a shell.
+pub fn parse_official_server_path(stdout: &str) -> Option<String> {
+    parse_server_path(stdout, "/.warp/remote-server", |name| {
+        name.starts_with(OFFICIAL_BINARY_PREFIX) && name.len() > OFFICIAL_BINARY_PREFIX.len()
+    })
+}
+
+/// The shell command that prints the newest binary of ZapNG's own server on the remote host
+/// that runs, whatever its version, and exits 0; exits 1 when there is none. Nothing on the
+/// host is changed.
+pub fn installed_server_find_command() -> String {
+    // The directory stays unquoted so that the remote shell expands its `~`.
+    let dir = remote_server_dir();
+    let name = binary_name();
+    format!(
+        "for f in $(ls -t {dir}/{name} {dir}/{name}-* 2>/dev/null); do \
+         if [ -f \"$f\" ] && [ -x \"$f\" ] && \"$f\" --version >/dev/null 2>&1; then \
+         printf '%s\\n' \"$f\"; exit 0; fi; done; exit 1"
+    )
+}
+
+/// The path [`installed_server_find_command`] printed, if it is one that can be put into a
+/// shell command as it is: a file of ZapNG's server directory named as its binaries are, made
+/// of characters that mean nothing to a shell.
+pub fn parse_installed_server_path(stdout: &str) -> Option<String> {
+    let dir = remote_server_dir();
+    let dir = dir.trim_start_matches('~');
+    let binary = binary_name();
+    parse_server_path(stdout, dir, |name| {
+        name == binary
+            || name
+                .strip_prefix(binary)
+                .and_then(|rest| rest.strip_prefix('-'))
+                .is_some_and(|version| !version.is_empty())
+    })
+}
+
+/// The first line of `stdout`, if it is an absolute path in a directory ending in `dir_suffix`
+/// whose file name `name_fits`, made of characters that mean nothing to a shell.
+fn parse_server_path(
+    stdout: &str,
+    dir_suffix: &str,
+    name_fits: impl Fn(&str) -> bool,
+) -> Option<String> {
+    let path = stdout.lines().next()?.trim();
+    let (dir, name) = path.rsplit_once('/')?;
+    let plain = |text: &str| {
+        text.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/'))
+    };
+    (dir.ends_with(dir_suffix) && dir.starts_with('/') && name_fits(name) && plain(path))
+        .then(|| path.to_owned())
+}
+
+/// The directory the original Zap, the program ZapNG grew out of, installs its SSH extension
+/// into, and the name its binaries there start with (`zap-oss`, `zap-oss-<version>`).
+const LEGACY_ZAP_SERVER_DIR: &str = "~/.zap/remote-server";
+const LEGACY_ZAP_BINARY_PREFIX: &str = "zap-oss";
+
+/// The shell command that tells whether the remote host has the SSH extension of the original
+/// Zap: it exits 0 when its directory holds one of its binaries, 1 otherwise. Nothing on the
+/// host is changed.
+pub fn legacy_zap_server_check_command() -> String {
+    // The directory stays unquoted so that the remote shell expands its `~`.
+    format!(
+        "for f in {LEGACY_ZAP_SERVER_DIR}/{LEGACY_ZAP_BINARY_PREFIX} \
+         {LEGACY_ZAP_SERVER_DIR}/{LEGACY_ZAP_BINARY_PREFIX}-*; do \
+         if [ -f \"$f\" ]; then exit 0; fi; done; exit 1"
+    )
+}
+
+const LEGACY_ZAP_UNINSTALL_SCRIPT_TEMPLATE: &str = include_str!("uninstall_legacy_zap_server.sh");
+
+/// The script that removes the SSH extension of the original Zap from the remote host: it
+/// stops the daemons of that install and deletes its directory. ZapNG's protocol is not the
+/// original Zap's, so the two extensions are not kept on a host side by side.
+pub fn legacy_zap_server_uninstall_script() -> String {
+    LEGACY_ZAP_UNINSTALL_SCRIPT_TEMPLATE
+        .replace("{legacy_dir}", LEGACY_ZAP_SERVER_DIR)
+        .replace("{legacy_binary_prefix}", LEGACY_ZAP_BINARY_PREFIX)
 }
 
 /// 返回远端 remote-server 二进制文件名。
@@ -311,7 +528,7 @@ pub fn binary_name() -> &'static str {
 /// 返回当前 channel 和客户端版本对应的远端二进制完整路径。
 ///
 /// Local 构建保留无版本后缀路径,以便 `script/deploy_remote_server`
-/// 覆盖同一个开发 slot。Zap release 构建带 `GIT_RELEASE_TAG`
+/// 覆盖同一个开发 slot。ZapNG release 构建带 `GIT_RELEASE_TAG`
 /// 时使用版本后缀,这样新版本会自然触发重新安装;源码本地构建没有
 /// release tag,仍使用无后缀路径。
 pub fn remote_server_binary() -> String {
@@ -337,7 +554,7 @@ pub fn binary_check_command() -> String {
 
 /// Name of the tarball the SCP fallback uploads into [`remote_server_dir`]
 /// for the install script to extract.
-pub const SCP_UPLOAD_TARBALL_NAME: &str = "zap-upload.tar.gz";
+pub const SCP_UPLOAD_TARBALL_NAME: &str = "zap-ng-upload.tar.gz";
 
 /// Returns the shell command that checks whether an earlier install set up
 /// the remote, so that a missing binary is installed as an update instead of
@@ -358,12 +575,46 @@ pub fn previous_install_check_command() -> String {
     )
 }
 
+/// Returns the shell command to remove the current remote-server binary.
+///
+/// The global bundled resources directory is deliberately left in place:
+/// the next install overwrites it, and an older daemon that is still
+/// running parsed its skills at startup.
+pub fn remote_server_removal_command() -> String {
+    format!("rm -f {}", remote_server_binary())
+}
+
 /// 返回用于版本化安装路径的版本号。优先使用编译时注入的
 /// `GIT_RELEASE_TAG`;没有 release tag 时回退到 `CARGO_PKG_VERSION`,
 /// 让需要版本化路径的 channel 保持确定性,并在缺少对应 release 资产时
 /// 清晰失败,而不是误用无版本路径。
 fn pinned_version() -> &'static str {
     ChannelState::app_version().unwrap_or(env!("CARGO_PKG_VERSION"))
+}
+
+/// Returns the version key used to identify remote-server download artifacts.
+///
+/// This must match the versioning used by [`download_tarball_url`] and
+/// [`install_script`], so versioned download URLs do not reuse stale tarballs
+/// from a previous client version.
+pub fn remote_server_artifact_version() -> &'static str {
+    match ChannelState::channel() {
+        Channel::Local | Channel::Oss => REMOTE_SERVER_ARTIFACT_VERSION_UNPINNED,
+        Channel::Stable | Channel::Preview | Channel::Dev | Channel::Integration => {
+            pinned_version()
+        }
+    }
+}
+
+/// Name of the global, version-independent resources directory inside
+/// [`remote_server_dir`], populated by the install script from the
+/// artifact's `resources/` tree (bundled skills, settings schema).
+pub const BUNDLED_RESOURCES_DIR_NAME: &str = "bundled_resources";
+
+/// Returns the global, version-independent directory where the install
+/// script places the artifact's `resources/` tree.
+pub fn remote_server_bundled_resources_dir() -> String {
+    format!("{}/{}", remote_server_dir(), BUNDLED_RESOURCES_DIR_NAME)
 }
 
 /// 安装脚本模板独立放在 `.sh` 文件里方便维护。
@@ -376,12 +627,15 @@ const INSTALL_SCRIPT_TEMPLATE: &str = include_str!("install_remote_server.sh");
 /// `expected_sha256` is the SHA-256 the downloaded tarball must have, which the client read from
 /// the release's signed SHA-256 file ([`signed_sha256`]). Without it the script downloads that
 /// file itself, unsigned.
-pub fn install_script(staging_tarball_path: Option<&str>, expected_sha256: Option<&str>) -> String {
-    install_script_for(
-        ChannelState::app_version(),
-        staging_tarball_path,
-        expected_sha256,
-    )
+///
+/// It installs the remote server of the release `release_tag`, or of the newest release when that
+/// is `None`.
+pub fn install_script(
+    release_tag: Option<&str>,
+    staging_tarball_path: Option<&str>,
+    expected_sha256: Option<&str>,
+) -> String {
+    install_script_for(release_tag, staging_tarball_path, expected_sha256)
 }
 
 /// The install script of a build made from the release `tag`, or from no release: the script then
@@ -403,15 +657,25 @@ fn install_script_for(
         .replace("{install_dir}", &remote_server_dir())
         .replace("{binary_name}", binary_name())
         .replace("{version_suffix}", &version_suffix)
+        .replace("{bundled_resources_dir_name}", BUNDLED_RESOURCES_DIR_NAME)
         .replace("{staging_tarball_path}", staging_tarball_path.unwrap_or(""))
 }
 
 /// The URL of the CLI tarball that the release `tag` has for `os` and `arch`, named
-/// `zap-<version>-<os>-<arch>.tar.gz` by .github/workflows/release.yml, the version being the tag
+/// `zap-ng-<version>-<os>-<arch>.tar.gz` by .github/workflows/release.yml, the version being the tag
 /// without its `v`.
 fn release_tarball_url(tag: &str, os: &str, arch: &str) -> String {
     let version = tag.strip_prefix('v').unwrap_or(tag);
-    format!("https://github.com/q0wkp/zap/releases/download/{tag}/zap-{version}-{os}-{arch}.tar.gz")
+    format!(
+        "https://github.com/q0wkp/zap-ng/releases/download/{tag}/zap-ng-{version}-{os}-{arch}.tar.gz"
+    )
+}
+
+/// The release tag in a URL of a release's file, `.../releases/download/<tag>/<file>`.
+pub fn release_tag_in_download_url(url: &str) -> Option<&str> {
+    let (_, rest) = url.split_once("/releases/download/")?;
+    let (tag, _) = rest.split_once('/')?;
+    (!tag.is_empty()).then_some(tag)
 }
 
 /// The URL of the SHA-256 file that a release publishes beside the CLI tarball at `tarball_url`:
@@ -430,15 +694,15 @@ pub fn parse_checksum_file(contents: &str) -> Option<String> {
 }
 
 /// The URL of the signature that a release publishes beside the SHA-256 file at `checksum_url`:
-/// that file's name with `.sig` appended, as .github/workflows/release.yml writes it.
+/// that file's name with `.asc` appended, as .github/workflows/release.yml writes it.
 pub fn signature_url(checksum_url: &str) -> String {
-    format!("{checksum_url}.sig")
+    format!("{checksum_url}.asc")
 }
 
-/// The Ed25519 public key, in base64, of the key that releases sign their SHA-256 files with. The
-/// private half is the release workflow's secret REMOTE_SERVER_SIGNING_KEY. A release's own
-/// client is the only one that checks its signature, so the pair can be replaced between two
-/// releases.
+/// The Ed25519 public key, in base64, of the OpenPGP key that releases sign their SHA-256 files
+/// with: the key that signs the packages of q0wkp/pkgs, whose secret half is the release
+/// workflow's secret PKGS_SIGNING_KEY. A release's own client is the only one that checks its
+/// signature, so the key can be replaced between two releases.
 #[cfg(not(target_family = "wasm"))]
 const RELEASE_SIGNING_PUBLIC_KEY: &str = include_str!("release_signing_key.pub");
 
@@ -470,17 +734,19 @@ fn sha256_signed_with(
     signature_file: &str,
     tarball_url: &str,
 ) -> Result<String> {
-    use base64::prelude::{Engine as _, BASE64_STANDARD};
-    use ring::signature::{UnparsedPublicKey, ED25519};
+    use base64::prelude::{BASE64_STANDARD, Engine as _};
+    use ring::signature::{ED25519, UnparsedPublicKey};
 
     let public_key = BASE64_STANDARD
         .decode(public_key.trim())
         .map_err(|error| anyhow!("the release signing key is not base64: {error}"))?;
-    let signature = BASE64_STANDARD
-        .decode(signature_file.trim())
-        .map_err(|error| anyhow!("the signature of {tarball_url}.sha256 is not base64: {error}"))?;
+    let signature = OpenPgpSignature::parse(signature_file)
+        .map_err(|error| anyhow!("the signature of {tarball_url}.sha256 can't be read: {error}"))?;
     UnparsedPublicKey::new(&ED25519, public_key)
-        .verify(checksum_file.as_bytes(), &signature)
+        .verify(
+            signature.digest_of(checksum_file.as_bytes()).as_ref(),
+            &signature.signature,
+        )
         .map_err(|_| {
             anyhow!("the SHA-256 file of {tarball_url} does not carry the release's signature")
         })?;
@@ -503,6 +769,147 @@ fn sha256_signed_with(
         .ok_or_else(|| anyhow!("the SHA-256 file of {tarball_url} holds no SHA-256"))
 }
 
+/// An ASCII-armored detached OpenPGP signature as `gpg --armor --detach-sign` writes one with an
+/// Ed25519 key: a version 4 signature packet over a binary document (RFC 4880, section 5.2.3,
+/// with the EdDSA algorithm of RFC 9580, section 9.1). Nothing else is accepted.
+#[cfg(not(target_family = "wasm"))]
+struct OpenPgpSignature {
+    /// The packet's fields that are hashed after the document, with the trailer that ends them.
+    hashed_trailer: Vec<u8>,
+    digest: &'static ring::digest::Algorithm,
+    /// The signature's two halves, R and S, 32 bytes each.
+    signature: [u8; 64],
+}
+
+#[cfg(not(target_family = "wasm"))]
+impl OpenPgpSignature {
+    const SIGNATURE_PACKET: u8 = 2;
+    const BINARY_DOCUMENT: u8 = 0;
+    const EDDSA: u8 = 22;
+    const SHA256: u8 = 8;
+    const SHA512: u8 = 10;
+
+    fn parse(armored: &str) -> Result<Self> {
+        use base64::prelude::{BASE64_STANDARD, Engine as _};
+
+        // The armor is a header line, optional `Key: Value` lines, a blank line, the data in
+        // base64, a checksum line starting with `=` and a footer line.
+        let mut lines = armored.lines().map(str::trim);
+        if lines.next() != Some("-----BEGIN PGP SIGNATURE-----") {
+            return Err(anyhow!("it is not an armored OpenPGP signature"));
+        }
+        let data: String = lines
+            .skip_while(|line| !line.is_empty())
+            .take_while(|line| !line.starts_with('=') && !line.starts_with("-----"))
+            .collect();
+        let packet = BASE64_STANDARD
+            .decode(data)
+            .map_err(|error| anyhow!("its base64 is damaged: {error}"))?;
+
+        let body = Self::packet_body(&packet)?;
+        let malformed = || anyhow!("its signature packet is cut short");
+        let [
+            version,
+            kind,
+            key_algorithm,
+            hash_algorithm,
+            hashed_high,
+            hashed_low,
+            ..,
+        ] = *body
+        else {
+            return Err(malformed());
+        };
+        if version != 4 || kind != Self::BINARY_DOCUMENT || key_algorithm != Self::EDDSA {
+            return Err(anyhow!(
+                "it is not a version 4 EdDSA signature of a binary document"
+            ));
+        }
+        let digest = match hash_algorithm {
+            Self::SHA256 => &ring::digest::SHA256,
+            Self::SHA512 => &ring::digest::SHA512,
+            other => return Err(anyhow!("it uses the unsupported hash algorithm {other}")),
+        };
+        let hashed_end = 6 + usize::from(u16::from_be_bytes([hashed_high, hashed_low]));
+        let hashed = body.get(..hashed_end).ok_or_else(malformed)?;
+        let [unhashed_high, unhashed_low] =
+            *body.get(hashed_end..hashed_end + 2).ok_or_else(malformed)?
+        else {
+            return Err(malformed());
+        };
+        // After the unhashed subpackets come two bytes of the digest, then R and S.
+        let numbers_start =
+            hashed_end + 2 + usize::from(u16::from_be_bytes([unhashed_high, unhashed_low])) + 2;
+        let mut numbers = body.get(numbers_start..).ok_or_else(malformed)?;
+        let mut signature = [0; 64];
+        for half in signature.chunks_exact_mut(32) {
+            let [bits_high, bits_low, rest @ ..] = numbers else {
+                return Err(malformed());
+            };
+            // A multiprecision integer drops its leading zero bytes.
+            let length = usize::from(u16::from_be_bytes([*bits_high, *bits_low])).div_ceil(8);
+            let (number, rest) = rest.split_at_checked(length).ok_or_else(malformed)?;
+            if length > 32 {
+                return Err(anyhow!("it is not an Ed25519 signature"));
+            }
+            half[32 - length..].copy_from_slice(number);
+            numbers = rest;
+        }
+
+        let mut hashed_trailer = hashed.to_vec();
+        hashed_trailer.extend([4, 0xff]);
+        hashed_trailer.extend(u32::try_from(hashed.len())?.to_be_bytes());
+        Ok(Self {
+            hashed_trailer,
+            digest,
+            signature,
+        })
+    }
+
+    /// The body of the signature packet that `packet` starts with, in either header format.
+    fn packet_body(packet: &[u8]) -> Result<&[u8]> {
+        let malformed = || anyhow!("its packet header is damaged");
+        let (&tag, rest) = packet.split_first().ok_or_else(malformed)?;
+        let (kind, length_bytes) = if tag & 0xc0 == 0xc0 {
+            // New format: the length is one byte below 192, two bytes below 224.
+            let first = *rest.first().ok_or_else(malformed)?;
+            (tag & 0x3f, if first < 192 { 1 } else { 2 })
+        } else if tag & 0x80 == 0x80 {
+            // Old format: the tag's low two bits give the length's size.
+            let length_bytes = match tag & 3 {
+                0 => 1,
+                1 => 2,
+                2 => 4,
+                _ => return Err(malformed()),
+            };
+            ((tag >> 2) & 0xf, length_bytes)
+        } else {
+            return Err(malformed());
+        };
+        if kind != Self::SIGNATURE_PACKET {
+            return Err(anyhow!("it does not start with a signature packet"));
+        }
+        let (length, body) = rest.split_at_checked(length_bytes).ok_or_else(malformed)?;
+        let length = if tag & 0xc0 == 0xc0 && length_bytes == 2 {
+            ((usize::from(length[0]) - 192) << 8) + usize::from(length[1]) + 192
+        } else {
+            length
+                .iter()
+                .fold(0, |length, &byte| (length << 8) | usize::from(byte))
+        };
+        body.get(..length).ok_or_else(malformed)
+    }
+
+    /// What the key signed for `document`: the digest of the document followed by the packet's
+    /// hashed fields.
+    fn digest_of(&self, document: &[u8]) -> ring::digest::Digest {
+        let mut context = ring::digest::Context::new(self.digest);
+        context.update(document);
+        context.update(&self.hashed_trailer);
+        context.finish()
+    }
+}
+
 /// Checks that the file at `path` has the SHA-256 that `checksum_file`, the contents of the
 /// release's SHA-256 file, holds. The error says which file it was, by `name`.
 pub fn verify_sha256(path: &std::path::Path, checksum_file: &str, name: &str) -> Result<()> {
@@ -523,7 +930,7 @@ pub fn verify_sha256(path: &std::path::Path, checksum_file: &str, name: &str) ->
 }
 
 /// The page that redirects to the newest release's page, `.../releases/tag/<tag>`.
-pub const LATEST_RELEASE_URL: &str = "https://github.com/q0wkp/zap/releases/latest";
+pub const LATEST_RELEASE_URL: &str = "https://github.com/q0wkp/zap-ng/releases/latest";
 
 /// The tag of the release whose page `url` is, `.../releases/tag/<tag>`.
 pub fn release_tag_in_url(url: &str) -> Option<&str> {
@@ -552,7 +959,7 @@ pub fn download_tarball_url(tag: &str, platform: &RemotePlatform) -> String {
     release_tarball_url(tag, platform.os.as_str(), platform.arch.as_str())
 }
 
-/// Zap fork:开发模式(DEBUG 源码构建,无 release tag)下,
+/// ZapNG fork:开发模式(DEBUG 源码构建,无 release tag)下,
 /// SSH transport 不再从 GitHub 下载陈旧的发行版,而是本地交叉编译
 /// 当前 `warp` 二进制并上传。下面这些常量集中描述该交叉编译产物,
 /// 与 `script/deploy_remote_server` 保持一致(同 profile / 同 features /
@@ -594,10 +1001,10 @@ pub fn is_dev_source_build() -> bool {
 pub const CHECK_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// 常规远端安装脚本超时。
-pub const INSTALL_TIMEOUT: Duration = Duration::from_secs(60);
+pub const INSTALL_TIMEOUT: Duration = Duration::from_secs(180);
 
 /// SCP fallback 包含本地下载、上传和远端解压,给它更宽松的超时。
-pub const SCP_INSTALL_TIMEOUT: Duration = Duration::from_secs(120);
+pub const SCP_INSTALL_TIMEOUT: Duration = Duration::from_secs(240);
 
 /// 开发模式交叉编译可能要从头编译整个 crate 图,给它一个很宽松的超时。
 pub const DEV_CROSS_COMPILE_TIMEOUT: Duration = Duration::from_secs(900);

@@ -1,4 +1,4 @@
-use crate::workflows::workflow::Workflow;
+use cloud_object_models::Workflow;
 
 use super::FuzzyMatchWorkflowResult;
 

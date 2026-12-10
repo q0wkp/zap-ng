@@ -1,19 +1,25 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use uuid::Uuid;
+use warp_core::send_telemetry_from_app_ctx;
+use warpui::r#async::SpawnedFutureHandle;
 use warpui::{
-    r#async::SpawnedFutureHandle, AppContext, ClosedWindowData, Entity, EntityId, ModelContext,
-    ModelHandle, SingletonEntity, ViewHandle, WeakViewHandle, WindowId,
+    AppContext, ClosedWindowData, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity,
+    ViewHandle, WeakViewHandle, WindowId,
 };
 
-use crate::{
-    ai::blocklist::BlocklistAIHistoryModel,
-    pane_group::{PaneGroup, PaneId},
-    send_telemetry_from_app_ctx,
-    server::telemetry::{TelemetryEvent, UndoCloseItemType},
-    tab::TabData,
-    workspace::Workspace,
-};
-
-use super::{settings::UndoCloseSettingsChangedEvent, UndoCloseSettings};
+use super::UndoCloseSettings;
+use super::settings::UndoCloseSettingsChangedEvent;
+use crate::ai::blocklist::BlocklistAIHistoryModel;
+use crate::pane_group::{PaneGroup, PaneId};
+use crate::report_error;
+use crate::server::telemetry::{TelemetryEvent, UndoCloseItemType};
+use crate::tab::TabData;
+use crate::workspace::Workspace;
 
 /// A unique identifier for an item in the undo close stack.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
@@ -126,7 +132,8 @@ impl ClosedItem {
 
             for terminal_view_id in terminal_view_ids {
                 history_model.update(ctx, |history_model, _| {
-                    history_model.mark_conversations_historical_for_terminal_view(terminal_view_id);
+                    history_model
+                        .mark_conversations_historical_for_terminal_surface(terminal_view_id);
                 });
             }
         }
@@ -160,7 +167,7 @@ pub struct UndoCloseStack {
 impl UndoCloseStack {
     /// Constructs a new undo close stack.
     pub fn new(ctx: &mut ModelContext<Self>) -> Self {
-        ctx.subscribe_to_model(&UndoCloseSettings::handle(ctx), |me, event, ctx| {
+        ctx.subscribe_to_model(&UndoCloseSettings::handle(ctx), |me, _, event, ctx| {
             me.handle_settings_event(event, ctx);
         });
 
@@ -370,9 +377,9 @@ impl UndoCloseStack {
                 }
                 // Log errors if the expired item was not found or multiple items were found
                 if me.stack.len() == initial_len {
-                    log::error!("Undo close expiry task did not find item in stack!");
+                    report_error!("Undo close expiry task did not find item in stack!");
                 } else if me.stack.len() < initial_len - 1 {
-                    log::error!("Undo close expiry task found multiple matching items in stack!");
+                    report_error!("Undo close expiry task found multiple matching items in stack!");
                 } else {
                     log::debug!("Removed expired item from undo stack");
                 }

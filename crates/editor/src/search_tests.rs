@@ -1,13 +1,17 @@
-use warpui::{App, ModelHandle};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::content::{
-    buffer::{AutoScrollBehavior, Buffer, BufferEditAction, BufferSelectAction, EditOrigin},
-    find::{Match, SearchResults},
-    selection_model::BufferSelectionModel,
-    text::IndentBehavior,
-};
+use warpui_core::{App, ModelHandle};
 
 use super::Searcher;
+use crate::content::buffer::{
+    AutoScrollBehavior, Buffer, BufferEditAction, BufferSelectAction, EditOrigin,
+};
+use crate::content::find::{Match, SearchResults};
+use crate::content::selection_model::BufferSelectionModel;
+use crate::content::text::IndentBehavior;
 
 #[test]
 fn test_literal_search() {

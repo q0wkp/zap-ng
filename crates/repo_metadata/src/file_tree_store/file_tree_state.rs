@@ -1,11 +1,17 @@
-use crate::file_tree_store::FileTreeEntry;
-use crate::file_tree_store::{FileTreeDirectoryEntryState, FileTreeEntryState};
-use crate::{BuildTreeError, DirectoryEntry, Entry};
-use ignore::gitignore::Gitignore;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::{HashMap, HashSet};
 use std::iter;
 use std::sync::Arc;
+
+use ignore::gitignore::Gitignore;
 use warp_util::standardized_path::StandardizedPath;
+
+use crate::file_tree_store::{FileTreeDirectoryEntryState, FileTreeEntry, FileTreeEntryState};
+use crate::{BuildTreeError, DirectoryEntry, Entry};
 
 #[derive(Debug, Clone)]
 pub(super) struct FileTreeMapStore {
@@ -119,7 +125,7 @@ impl FileTreeMapStore {
     pub fn children(
         &self,
         path: &StandardizedPath,
-    ) -> impl Iterator<Item = &Arc<StandardizedPath>> {
+    ) -> impl Iterator<Item = &Arc<StandardizedPath>> + use<'_> {
         if self
             .state_map
             .get(path)
@@ -182,10 +188,10 @@ impl FileTreeMapStore {
         Some(child_path)
     }
 
-    pub fn load_at_path(
+    pub async fn load_at_path(
         &mut self,
         path: &StandardizedPath,
-        gitignores: &mut Vec<Gitignore>,
+        gitignores: &mut Vec<Arc<Gitignore>>,
     ) -> Result<(), BuildTreeError> {
         let child_path: Arc<StandardizedPath> = Arc::new(path.clone());
         let mut entry = Entry::Directory(DirectoryEntry {
@@ -195,7 +201,7 @@ impl FileTreeMapStore {
             loaded: true,
         });
 
-        entry.load(gitignores)?;
+        entry.load(gitignores).await?;
         self.insert_entry_at_path(child_path, entry);
         Ok(())
     }

@@ -1,11 +1,15 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use cloud_object_models::UserProfileWithUID;
 use warpui::{App, SingletonEntity};
 
-use crate::{
-    auth::UserUid,
-    workspaces::user_profiles::{UserProfileWithUID, UserProfiles},
-};
-
 use super::editor_display_name;
+use crate::auth::user_uid::UserUid;
+use crate::workspaces::user_profiles::UserProfiles;
 
 fn initialize_app(app: &mut App) {
     app.update(crate::settings::init_and_register_user_preferences);
@@ -14,18 +18,19 @@ fn initialize_app(app: &mut App) {
 
 #[test]
 fn test_editor_display_name() {
+    crate::i18n::init(Some("en"));
     App::test((), |mut app| async move {
         initialize_app(&mut app);
         UserProfiles::handle(&app).update(&mut app, |profiles, _ctx| {
             profiles.insert_profiles(&vec![
                 UserProfileWithUID {
-                    local_user_uid: UserUid::new("abc123"),
+                    firebase_uid: UserUid::new("abc123"),
                     display_name: Some("The Editor".to_string()),
                     email: "editor@warp.dev".to_string(),
                     photo_url: "http://example.com/profile.jpg".to_string(),
                 },
                 UserProfileWithUID {
-                    local_user_uid: UserUid::new("def456"),
+                    firebase_uid: UserUid::new("def456"),
                     display_name: None,
                     email: "anon@warp.dev".to_string(),
                     photo_url: "http://example.com/profile.jpg".to_string(),

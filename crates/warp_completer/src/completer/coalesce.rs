@@ -1,11 +1,15 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! This module contains logic to sort the final vector of suggestions based on priority.
 use std::collections::HashMap;
 
 use itertools::Itertools;
 
-use crate::completer::suggest::SuggestionTypeName;
-
 use super::suggest::{MatchedSuggestion, Priority};
+use crate::completer::suggest::SuggestionTypeName;
 
 /// Given a map of computed, unordered suggestion vectors keyed by `SuggestionType`, returns a
 /// single vector of suggestions in order.

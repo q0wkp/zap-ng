@@ -1,16 +1,22 @@
-use crate::{
-    settings::{
-        AISettings, AISettingsChangedEvent, InputSettings, InputSettingsChangedEvent,
-        WarpPromptSeparator,
-    },
-    terminal::session_settings::{SessionSettings, SessionSettingsChangedEvent},
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-pub use super::ContextChipKind;
 use itertools::Itertools;
 use serde::{Deserialize, Serialize};
 use settings::Setting as _;
-use warpui::{Entity, GetSingletonModelHandle, ModelContext, SingletonEntity, UpdateModel};
+use warpui::{
+    Entity, GetSingletonModelHandle, ModelContext, ModelHandle, SingletonEntity, UpdateModel,
+};
+
+pub use super::ContextChipKind;
+use crate::settings::{
+    AISettings, AISettingsChangedEvent, InputSettings, InputSettingsChangedEvent,
+    WarpPromptSeparator,
+};
+use crate::terminal::session_settings::{SessionSettings, SessionSettingsChangedEvent};
 
 #[cfg(test)]
 #[path = "prompt_tests.rs"]
@@ -97,7 +103,7 @@ pub struct PromptConfiguration {
 
     #[schemars(description = "Whether the prompt is displayed on the same line as the input.")]
     same_line_prompt_enabled: bool,
-    /// The separator to use as a trailing character at the end of Zap prompt, if any.
+    /// The separator to use as a trailing character at the end of Warp prompt, if any.
     #[schemars(description = "Trailing separator character for the prompt.")]
     separator: WarpPromptSeparator,
 }
@@ -196,7 +202,7 @@ impl Prompt {
         })
     }
 
-    /// Reset to the default Zap prompt.
+    /// Reset to the default Warp prompt.
     pub fn reset<C: UpdateModel + GetSingletonModelHandle>(
         &mut self,
         ctx: &mut C,
@@ -246,12 +252,12 @@ impl Prompt {
         }
     }
 
-    /// Whether same line prompt is enabled for Zap prompt.
+    /// Whether same line prompt is enabled for Warp prompt.
     pub fn same_line_prompt_enabled(&self) -> bool {
         self.config.same_line_prompt_enabled
     }
 
-    /// The separator to be used for the Zap prompt.
+    /// The separator to be used for the Warp prompt.
     pub fn separator(&self) -> WarpPromptSeparator {
         self.config.separator
     }
@@ -264,6 +270,7 @@ impl Prompt {
     /// Updates the in-memory prompt configuration to reflect a settings change.
     fn handle_session_settings_change(
         &mut self,
+        _: ModelHandle<SessionSettings>,
         event: &SessionSettingsChangedEvent,
         ctx: &mut ModelContext<Self>,
     ) {
@@ -280,6 +287,7 @@ impl Prompt {
 
     fn handle_input_settings_change(
         &mut self,
+        _: ModelHandle<InputSettings>,
         event: &InputSettingsChangedEvent,
         ctx: &mut ModelContext<Self>,
     ) {
@@ -292,6 +300,7 @@ impl Prompt {
     /// Updates the in-memory prompt configuration to reflect an AI settings change.
     fn handle_ai_settings_change(
         &mut self,
+        _: ModelHandle<AISettings>,
         event: &AISettingsChangedEvent,
         ctx: &mut ModelContext<Self>,
     ) {
@@ -317,14 +326,14 @@ impl Entity for Prompt {
 impl SingletonEntity for Prompt {}
 
 impl PromptConfiguration {
-    /// The default Zap prompt, synthesized from legacy prompt settings.
+    /// The default Warp prompt, synthesized from legacy prompt settings.
     /// The order of chips is important and would affect a lot of users if rearranged.
     pub fn default_prompt() -> Self {
         Self::default_prompt_with_pr_chip_suppressed(false)
     }
 
     pub fn default_prompt_with_pr_chip_suppressed(suppress_pr_chip: bool) -> Self {
-        use crate::features::FeatureFlag;
+        use warp_features::FeatureFlag;
 
         let mut chips = vec![
             ContextChipKind::CondaEnvironment,

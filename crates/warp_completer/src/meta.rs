@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::cmp::Ordering;
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Ord, PartialOrd, Hash)]
@@ -94,10 +99,18 @@ impl Span {
         self.end
     }
 
-    pub fn slice<'a>(&self, source: &'a str) -> &'a str {
+    /// Returns this span with both ends pulled inside `source` and floored to char boundaries, so
+    /// the result is always safe to index `source` with. This is the range [`Self::slice`] cuts.
+    pub fn clamped_to(&self, source: &str) -> Span {
         let len = source.len();
         let start = floor_char_boundary(source, self.start.min(len));
         let end = floor_char_boundary(source, self.end.min(len)).max(start);
+
+        Span { start, end }
+    }
+
+    pub fn slice<'a>(&self, source: &'a str) -> &'a str {
+        let Span { start, end } = self.clamped_to(source);
 
         &source[start..end]
     }
@@ -232,5 +245,5 @@ where
 }
 
 #[cfg(test)]
-#[path = "meta_test.rs"]
+#[path = "meta_tests.rs"]
 mod tests;

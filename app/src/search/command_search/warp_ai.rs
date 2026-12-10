@@ -1,28 +1,26 @@
-use crate::{
-    ai_assistant::AI_ASSISTANT_LOGO_COLOR,
-    appearance::Appearance,
-    features::FeatureFlag,
-    search::{
-        command_search::searcher::CommandSearchItemAction,
-        data_source::{Query, QueryResult},
-        item::SearchItem,
-        mixer::{DataSourceRunErrorWrapper, SyncDataSource},
-        result_renderer::ItemHighlightState,
-    },
-    themes::theme::Blend,
-    ui_components::icons::Icon as UIIcon,
-    util::color::{ContrastingColor, MinimumAllowedContrast},
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use ordered_float::OrderedFloat;
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::builder;
-use warpui::{
-    elements::{ConstrainedBox, Container, Text},
-    AppContext, Element, SingletonEntity,
-};
+use warp_core::ui::color::ContrastingColor;
+use warp_core::ui::color::blend::Blend;
+use warp_core::ui::color::contrast::MinimumAllowedContrast;
+use warp_core::ui::icons::Icon as UIIcon;
+use warp_features::FeatureFlag;
+use warp_search_core::data_source::{Query, QueryResult};
+use warp_search_core::item::SearchItem;
+use warp_search_core::mixer::{DataSourceRunErrorWrapper, SyncDataSource};
+use warp_search_core::result_renderer::ItemHighlightState;
+use warpui::elements::{ConstrainedBox, Container, Text};
+use warpui::{AppContext, Element, SingletonEntity};
 
-const OPEN_WARP_AI_ITEM_BODY_TEXT: &str = "Ask Zap AI for command suggestions";
-const TRANSLATE_WITH_WARP_AI_ITEM_BODY_TEXT: &str = "Translate into shell command using Zap AI";
+use crate::ai_assistant::AI_ASSISTANT_LOGO_COLOR;
+use crate::search::command_search::searcher::CommandSearchItemAction;
 
 #[derive(Clone, Debug)]
 pub enum WarpAISearchItem {
@@ -34,10 +32,10 @@ pub enum WarpAISearchItem {
 }
 
 impl WarpAISearchItem {
-    fn item_body_text(&self) -> &'static str {
+    fn item_body_text(&self) -> String {
         match self {
-            WarpAISearchItem::Translate => TRANSLATE_WITH_WARP_AI_ITEM_BODY_TEXT,
-            WarpAISearchItem::Open => OPEN_WARP_AI_ITEM_BODY_TEXT,
+            WarpAISearchItem::Translate => crate::t!("search-command-search-ai-translate"),
+            WarpAISearchItem::Open => crate::t!("search-command-search-ai-open"),
         }
     }
 }
@@ -50,7 +48,7 @@ impl SearchItem for WarpAISearchItem {
         highlight_state: ItemHighlightState,
         appearance: &Appearance,
     ) -> Box<dyn Element> {
-        // Since the Zap AI logo color is hardcoded, let's find the best
+        // Since the Warp AI logo color is hardcoded, let's find the best
         // contrasting color depending on the user's theme and the item's selected state.
         let command_search_background = appearance.theme().surface_1();
         let item_background_color = match highlight_state.container_background_fill(appearance) {
@@ -113,23 +111,26 @@ impl SearchItem for WarpAISearchItem {
     fn accept_result(&self) -> CommandSearchItemAction {
         match self {
             WarpAISearchItem::Translate => CommandSearchItemAction::TranslateUsingWarpAI,
-            WarpAISearchItem::Open => CommandSearchItemAction::ZapAI,
+            WarpAISearchItem::Open => CommandSearchItemAction::WarpAI,
         }
     }
 
     fn execute_result(&self) -> CommandSearchItemAction {
         match self {
             WarpAISearchItem::Translate => CommandSearchItemAction::TranslateUsingWarpAI,
-            WarpAISearchItem::Open => CommandSearchItemAction::ZapAI,
+            WarpAISearchItem::Open => CommandSearchItemAction::WarpAI,
         }
     }
 
     fn accessibility_label(&self) -> String {
-        format!("Zap AI: {}", self.item_body_text())
+        crate::t!(
+            "search-command-search-ai-a11y-label",
+            text = self.item_body_text()
+        )
     }
 }
 
-/// Zap 只保留同步入口:打开 BYOP Agent 或把自然语言写回输入框。
+/// ZapNG 只保留同步入口:打开 BYOP Agent 或把自然语言写回输入框。
 /// 云端“自然语言生成命令”异步源已删除。
 pub struct WarpAIDataSource;
 
@@ -157,7 +158,8 @@ impl SyncDataSource for WarpAIDataSource {
 }
 
 mod styles {
-    use crate::appearance::Appearance;
+
+    use warp_core::ui::appearance::Appearance;
 
     /// Returns the icon size to be used for the 'sparkle' icon in the AI command search result.
     /// The icon appeaars smaller than its size would indicate, so make a bit larger than icons

@@ -1,10 +1,15 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
 use warpui::elements::{Border, ChildView, Container};
 use warpui::{AppContext, Element, Entity, SingletonEntity, View, ViewHandle};
 
 use crate::ai::blocklist::inline_action::code_diff_view::CodeDiffView;
 use crate::ai::blocklist::inline_action::inline_action_header::INLINE_ACTION_HORIZONTAL_PADDING;
-use crate::appearance::Appearance;
-use crate::ui_components::blended_colors;
 
 /// A lightweight wrapper view that renders a [`CodeDiffView`] with the same
 /// container styling (border, padding, background) that the AI block applies
@@ -32,7 +37,7 @@ impl View for PassiveCodeDiff {
         Container::new(ChildView::new(&self.diff_view).finish())
             .with_border(Border::all(1.).with_border_fill(theme.surface_2()))
             .with_horizontal_padding(INLINE_ACTION_HORIZONTAL_PADDING)
-            .with_background_color(blended_colors::fg_overlay_2(theme).into())
+            .with_background_color(internal_colors::fg_overlay_2(theme).into())
             .finish()
     }
 }

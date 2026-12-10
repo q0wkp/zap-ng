@@ -1,11 +1,14 @@
-use std::collections::HashMap;
-
-use crate::{
-    elements::ChildView, AppContext, Element, Entity, EntityId, TypedActionView, View, ViewContext,
-    ViewHandle, WindowId,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use super::view_tree_debug_view::ViewTreeDebugView;
+use crate::elements::ChildView;
+use crate::{
+    AppContext, Element, Entity, EntityId, EntityIdMap, TypedActionView, View, ViewContext,
+    ViewHandle, WindowId,
+};
 
 /// A root view for a window that provides debugging tools for the UI framework.
 pub(crate) struct DebugRootView {
@@ -19,7 +22,7 @@ impl TypedActionView for DebugRootView {
 impl DebugRootView {
     pub fn new(
         target_window_id: WindowId,
-        view_parent_map: HashMap<EntityId, EntityId>,
+        view_parent_map: EntityIdMap<EntityId>,
         root_view_id: EntityId,
         ctx: &mut ViewContext<Self>,
     ) -> Self {

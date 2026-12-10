@@ -1,17 +1,23 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: dropped the Windows-only code; renamed the Warp and Zap names to ZapNG.
+
 use std::sync::Arc;
 
-use warp_core::{features::FeatureFlag, settings::Setting};
+use ::settings::Setting;
+use warp_errors::report_if_error;
+use warp_features::FeatureFlag;
 use warpui::{Entity, ModelContext, SingletonEntity};
 
-use crate::settings::{AISettings, ThinkingDisplayMode};
-use crate::{
-    auth::AuthState,
-    report_if_error,
-    settings::input::InputBoxType,
-    settings::{InputSettings, PrivacySettings, ThemeSettings},
-    terminal::session_settings::SessionSettings,
-    themes::theme::ThemeKind,
+use crate::auth::AuthState;
+use crate::settings::input::InputBoxType;
+use crate::settings::{
+    AISettings, InputSettings, PrivacySettings, ThemeSettings, ThinkingDisplayMode,
 };
+use crate::terminal::session_settings::SessionSettings;
+use crate::themes::theme::ThemeKind;
 
 pub struct SettingsInitializer;
 
@@ -54,10 +60,12 @@ impl SettingsInitializer {
                 if !settings.input_box_type.is_value_explicitly_set()
                     && *settings.input_box_type.value() == InputBoxType::Classic
                 {
-                    log::debug!("Setting default input type to Zap prompt for new user");
-                    report_if_error!(settings
-                        .input_box_type
-                        .set_value(InputBoxType::Universal, ctx));
+                    log::debug!("Setting default input type to ZapNG prompt for new user");
+                    report_if_error!(
+                        settings
+                            .input_box_type
+                            .set_value(InputBoxType::Universal, ctx)
+                    );
                     ctx.notify();
                     return true;
                 }
@@ -99,9 +107,11 @@ impl SettingsInitializer {
                 let is_existing_user = auth_state.is_onboarded() == Some(true);
                 let was_global_autodetection_enabled_for_existing_user =
                     *ai_settings.ai_autodetection_enabled_internal && is_existing_user;
-                report_if_error!(ai_settings
-                    .nld_in_terminal_enabled_internal
-                    .set_value(was_global_autodetection_enabled_for_existing_user, ctx));
+                report_if_error!(
+                    ai_settings
+                        .nld_in_terminal_enabled_internal
+                        .set_value(was_global_autodetection_enabled_for_existing_user, ctx)
+                );
             });
         }
 
@@ -145,9 +155,11 @@ impl SettingsInitializer {
                     == Some(true);
 
                 if old_value_was_true {
-                    report_if_error!(ai_settings
-                        .thinking_display_mode
-                        .set_value(ThinkingDisplayMode::AlwaysShow, ctx));
+                    report_if_error!(
+                        ai_settings
+                            .thinking_display_mode
+                            .set_value(ThinkingDisplayMode::AlwaysShow, ctx)
+                    );
                 }
 
                 // Clean up the old key.
@@ -163,5 +175,5 @@ impl Entity for SettingsInitializer {
     type Event = ();
 }
 
-/// Mark PreferencesSyncer as global application state.
+/// Mark CloudPreferencesSyncer as global application state.
 impl SingletonEntity for SettingsInitializer {}

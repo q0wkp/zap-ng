@@ -1,20 +1,23 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use ai::agent::action::AIAgentActionType;
+#[cfg(not(target_family = "wasm"))]
+use ai::agent::action_result::{AIAgentActionResultType, ReadMCPResourceResult};
+use futures::FutureExt;
+use futures::future::BoxFuture;
+#[cfg(not(target_family = "wasm"))]
+use warpui::SingletonEntity;
+use warpui::{Entity, EntityId, ModelContext, ModelHandle};
+
 use super::{ActionExecution, AnyActionExecution, ExecuteActionInput, PreprocessActionInput};
+use crate::ai::agent::AIAgentAction;
+use crate::ai::blocklist::BlocklistAIPermissions;
 #[cfg(not(target_family = "wasm"))]
 use crate::ai::mcp::TemplatableMCPServerManager;
 use crate::terminal::model::session::active_session::ActiveSession;
-use futures::{future::BoxFuture, FutureExt};
-use warpui::{Entity, EntityId, ModelContext, ModelHandle};
-
-#[cfg(not(target_family = "wasm"))]
-use crate::ai::{
-    agent::{AIAgentActionResultType, ReadMCPResourceResult},
-    blocklist::{
-        action_model::{AIAgentAction, AIAgentActionType},
-        BlocklistAIPermissions,
-    },
-};
-#[cfg(not(target_family = "wasm"))]
-use warpui::SingletonEntity;
 
 pub struct ReadMCPResourceExecutor {
     _active_session: ModelHandle<ActiveSession>,
@@ -77,7 +80,7 @@ impl ReadMCPResourceExecutor {
         &mut self,
         input: ExecuteActionInput,
         ctx: &mut ModelContext<Self>,
-    ) -> impl Into<AnyActionExecution> {
+    ) -> impl Into<AnyActionExecution> + use<> {
         #[cfg(target_family = "wasm")]
         {
             ActionExecution::<()>::InvalidAction
@@ -128,7 +131,7 @@ impl ReadMCPResourceExecutor {
             ActionExecution::new_async(
                 async move {
                     reconnecting_peer
-                        .read_resource(rmcp::model::ReadResourceRequestParam { uri })
+                        .read_resource(rmcp::model::ReadResourceRequestParams::new(uri))
                         .await
                 },
                 |res, _ctx| handle_read_resource_result(res),

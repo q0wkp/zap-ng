@@ -1,62 +1,59 @@
-use itertools::Itertools;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::collections::HashSet;
+use std::ops::Range;
+use std::sync::Arc;
+use std::time::Duration;
+
+use ai_types::WarpAiExecutionContext;
 use async_channel::Sender;
+use itertools::Itertools;
+use lazy_static::lazy_static;
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::Vector2F;
-
-use crate::search::mixer::AddAsyncSourceOptions;
-use lazy_static::lazy_static;
-use std::{collections::HashSet, ops::Range, sync::Arc, time::Duration};
-use warp_core::features::FeatureFlag;
+use warp_core::ui::appearance::Appearance;
+use warp_core::{SessionId, send_telemetry_from_ctx};
+use warp_features::FeatureFlag;
+use warp_search_core::data_source::QueryFilter;
+use warp_search_core::mixer::AddAsyncSourceOptions;
+use warp_search_core::result_renderer::{QueryResultRenderer, QueryResultRendererStyles};
+use warpui::accessibility::{AccessibilityContent, WarpA11yRole};
+use warpui::elements::{
+    Align, AnchorPair, Border, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
+    Dismiss, Fill, Flex, OffsetPositioning, OffsetType, ParentElement, ParentOffsetBounds,
+    PositionedElementOffsetBounds, PositioningAxis, Radius, Resizable, ResizableStateHandle,
+    SavePosition, ScrollStateHandle, Scrollable, ScrollableElement, Shrinkable, Stack, UniformList,
+    UniformListState, XAxisAnchor, YAxisAnchor, resizable_state_handle,
+};
+use warpui::presenter::ChildView;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
 use warpui::{
-    accessibility::{AccessibilityContent, WarpA11yRole},
-    elements::{
-        resizable_state_handle, Align, AnchorPair, Border, ConstrainedBox, Container, CornerRadius,
-        CrossAxisAlignment, Dismiss, Fill, Flex, OffsetPositioning, OffsetType, ParentElement,
-        ParentOffsetBounds, PositionedElementOffsetBounds, PositioningAxis, Radius, Resizable,
-        ResizableStateHandle, SavePosition, ScrollStateHandle, Scrollable, ScrollableElement,
-        Shrinkable, Stack, UniformList, UniformListState, XAxisAnchor, YAxisAnchor,
-    },
-    presenter::ChildView,
-    ui_components::components::{UiComponent, UiComponentStyles},
     AppContext, Element, Entity, FocusContext, ModelHandle, SingletonEntity, TypedActionView, View,
     ViewContext, ViewHandle, WeakViewHandle,
 };
 
-use crate::{
-    ai_assistant::execution_context::WarpAiExecutionContext,
-    appearance::Appearance,
-    auth::{AuthState, AuthStateProvider},
-    completer::SessionContext,
-    drive::settings::WarpDriveSettings,
-    search::{
-        command_search::searcher::{CommandSearchItemAction, CommandSearchMixer},
-        result_renderer::{QueryResultRenderer, QueryResultRendererStyles},
-        search_bar::{SearchBar, SearchBarEvent, SearchBarState, SearchResultOrdering},
-        QueryFilter,
-    },
-    send_telemetry_from_ctx,
-    server::telemetry::TelemetryEvent,
-    settings::AISettings,
-    terminal::{
-        input::MenuPositioning,
-        model::session::SessionId,
-        resizable_data::{ModalType, ResizableData, DEFAULT_UNIVERSAL_SEARCH_WIDTH},
-        History, HistoryEvent,
-    },
-};
+use super::ai_queries::AIQueriesDataSource;
+use super::env_var_collections::EnvVarCollectionDataSource;
+use super::history::history_data_source_for_session;
+use super::warp_ai::WarpAIDataSource;
+use super::workflows::{WorkflowsDataSource, stored_workflows_data_source};
+use super::zero_state::{CommandSearchZeroStateEvent, CommandSearchZeroStateView};
+use crate::auth::{AuthState, AuthStateProvider};
+use crate::completer::SessionContext;
+use crate::drive::settings::WarpDriveSettings;
+use crate::report_error;
+use crate::search::command_search::searcher::{CommandSearchItemAction, CommandSearchMixer};
+use crate::search::search_bar::{SearchBar, SearchBarEvent, SearchBarState, SearchResultOrdering};
+use crate::server::telemetry::TelemetryEvent;
+use crate::settings::AISettings;
+use crate::terminal::input::MenuPositioning;
+use crate::terminal::resizable_data::{DEFAULT_UNIVERSAL_SEARCH_WIDTH, ModalType, ResizableData};
+use crate::terminal::{History, HistoryEvent};
 
-use super::{
-    ai_queries::AIQueriesDataSource,
-    env_var_collections::EnvVarCollectionDataSource,
-    history::history_data_source_for_session,
-    notebooks::notebooks_data_source,
-    warp_ai::WarpAIDataSource,
-    workflows::{stored_workflows_data_source, WorkflowsDataSource},
-    zero_state::{CommandSearchZeroStateEvent, CommandSearchZeroStateView},
-};
-
-const DEFAULT_PLACEHOLDER_TEXT: &str = "Search your history, workflows, and more";
 const PANEL_POSITION_ID: &str = "CommandSearchViewPanel";
 const DETAILS_PANEL_MARGIN: f32 = 4.;
 const MIN_WIDTH_RATIO: f32 = 0.25;
@@ -141,7 +138,7 @@ impl CommandSearchView {
             SearchBar::new(
                 mixer.clone(),
                 search_bar_state.clone(),
-                DEFAULT_PLACEHOLDER_TEXT,
+                crate::t!("search-command-search-placeholder"),
                 |result_index, result| {
                     QueryResultRenderer::new(
                         result,
@@ -185,7 +182,7 @@ impl CommandSearchView {
             .as_ref(ctx)
             .get_handle(ctx.window_id(), ModalType::UniversalSearchWidth)
             .unwrap_or_else(|| {
-                log::error!("Couldn't retrieve universal search resizable state handle.");
+                report_error!("Couldn't retrieve universal search resizable state handle.");
                 resizable_state_handle(DEFAULT_UNIVERSAL_SEARCH_WIDTH)
             });
 
@@ -250,17 +247,6 @@ impl CommandSearchView {
                     ctx,
                 );
 
-                mixer.add_async_source(
-                    notebooks_data_source(),
-                    HashSet::from([QueryFilter::Notebooks]),
-                    AddAsyncSourceOptions {
-                        debounce_interval: Some(Duration::from_millis(50)),
-                        run_in_zero_state: true,
-                        run_when_unfiltered: true,
-                    },
-                    ctx,
-                );
-
                 // EnvVarCollectionDataSource stays synchronous because each match target is
                 // structurally short (title, variable name, description). The per-item fuzzy
                 // match cost is negligible, so offloading to an async task would add complexity
@@ -280,9 +266,7 @@ impl CommandSearchView {
             }
 
             if History::as_ref(ctx).is_queryable(&session_id) {
-                let source = History::handle(ctx).read(ctx, |history_model, app| {
-                    history_data_source_for_session(session_id, history_model, app)
-                });
+                let source = history_data_source_for_session(session_id);
                 mixer.add_async_source(
                     source,
                     HashSet::from([QueryFilter::History]),
@@ -294,15 +278,12 @@ impl CommandSearchView {
                     ctx,
                 );
             } else {
-                ctx.subscribe_to_model(&History::handle(ctx), move |mixer, history_event, ctx| {
-                    match history_event {
+                ctx.subscribe_to_model(
+                    &History::handle(ctx),
+                    move |mixer, _, history_event, ctx| match history_event {
                         HistoryEvent::Initialized(id) => {
                             if id == &session_id {
-                                let source = history_data_source_for_session(
-                                    session_id,
-                                    History::as_ref(ctx),
-                                    ctx,
-                                );
+                                let source = history_data_source_for_session(session_id);
                                 mixer.add_async_source(
                                     source,
                                     HashSet::from([QueryFilter::History]),
@@ -316,8 +297,8 @@ impl CommandSearchView {
                                 ctx.notify();
                             }
                         }
-                    }
-                });
+                    },
+                );
             }
         })
     }
@@ -354,10 +335,10 @@ impl CommandSearchView {
         visible_results_range: Range<usize>,
         ctx: &mut ViewContext<Self>,
     ) {
-        if let Some(current_visible_results_range) = &self.state.visible_results_range {
-            if current_visible_results_range == &visible_results_range {
-                return;
-            }
+        if let Some(current_visible_results_range) = &self.state.visible_results_range
+            && current_visible_results_range == &visible_results_range
+        {
+            return;
         }
         self.state.visible_results_range = Some(visible_results_range);
         ctx.notify();
@@ -379,10 +360,7 @@ impl CommandSearchView {
 
     fn close(&self, ctx: &mut ViewContext<Self>) {
         let query = self.search_bar.as_ref(ctx).query(ctx);
-        let filter = self
-            .search_bar_state
-            .as_ref(ctx)
-            .active_visible_query_filter();
+        let filter = self.search_bar_state.as_ref(ctx).active_query_filter();
         ctx.emit(CommandSearchEvent::Close { query, filter });
     }
 
@@ -434,14 +412,7 @@ impl CommandSearchView {
                 self.state.list_state.scroll_to(*index);
                 ctx.notify();
             }
-            SearchBarEvent::QueryFilterChanged { new_filter } => {
-                send_telemetry_from_ctx!(
-                    TelemetryEvent::CommandSearchFilterChanged {
-                        new_filter: *new_filter
-                    },
-                    ctx
-                );
-            }
+            SearchBarEvent::QueryFilterChanged { .. } => {}
             SearchBarEvent::SelectionUpdateInZeroState { .. } => {}
             SearchBarEvent::EnterInZeroState { .. } => {}
         }
@@ -458,15 +429,13 @@ impl CommandSearchView {
         ctx: &mut ViewContext<Self>,
     ) {
         self.search_bar.update(ctx, |search_bar, ctx| {
-            search_bar.set_visible_query_filter(filter_and_atom_text, ctx);
+            search_bar.set_query_filter(filter_and_atom_text, ctx);
         });
     }
 
     /// Returns the active query filters
     fn active_query_filter(&self, app: &AppContext) -> Option<QueryFilter> {
-        self.search_bar_state
-            .as_ref(app)
-            .active_visible_query_filter()
+        self.search_bar_state.as_ref(app).active_query_filter()
     }
 
     /// Emits the `ItemSelected` event containing the passed `CommandSearchEventPayload` and closes
@@ -484,8 +453,7 @@ impl CommandSearchView {
 
                 AcceptHistory(_)
                 | AcceptWorkflow(_)
-                | AcceptNotebook(_)
-                | ZapAI
+                | WarpAI
                 | AcceptEnvVarCollection(_)
                 | TranslateUsingWarpAI
                 | AcceptAIQuery(_) => false,
@@ -493,13 +461,13 @@ impl CommandSearchView {
 
             let (a11y_content, a11y_help_content) = if was_immediately_executed {
                 (
-                    "Result executed".to_owned(),
-                    "Press Cmd-Up to navigate to the command's output.".to_owned(),
+                    crate::t!("search-command-search-a11y-result-executed"),
+                    crate::t!("search-command-search-a11y-result-executed-help"),
                 )
             } else {
                 (
-                    "Result accepted.".to_owned(),
-                    "You can edit the command here before pressing Enter to execute it.".to_owned(),
+                    crate::t!("search-command-search-a11y-result-accepted"),
+                    crate::t!("search-command-search-a11y-result-accepted-help"),
                 )
             };
             ctx.emit_a11y_content(AccessibilityContent::new(
@@ -519,10 +487,7 @@ impl CommandSearchView {
                 TelemetryEvent::CommandSearchResultAccepted {
                     result_index,
                     result_type: (&result_action).into(),
-                    query_filter: self
-                        .search_bar_state
-                        .as_ref(ctx)
-                        .active_visible_query_filter(),
+                    query_filter: self.search_bar_state.as_ref(ctx).active_query_filter(),
                     buffer_length: self.search_bar.as_ref(ctx).query(ctx).len(),
                     was_immediately_executed,
                 },
@@ -584,8 +549,7 @@ impl CommandSearchView {
     ) -> Box<dyn Element> {
         if is_ratelimit_error {
             self.render_error_header_text(
-                "Request limit reached. Please configure a BYOP provider or try again later."
-                    .to_string(),
+                crate::t!("search-command-search-request-limit"),
                 appearance,
             )
         } else {
@@ -852,8 +816,8 @@ impl View for CommandSearchView {
 
     fn accessibility_contents(&self, _ctx: &AppContext) -> Option<AccessibilityContent> {
         Some(AccessibilityContent::new(
-            "Command Search".to_owned(),
-            "Search your history, workflows, and more.  Use the Up and Down arrows to browse search results after typing.  Press Enter to accept a selected result, inserting it into the terminal input.  Press Escape to close.".to_owned(),
+            crate::t!("search-command-search-title"),
+            crate::t!("search-command-search-a11y-help"),
             WarpA11yRole::MenuRole,
         ))
     }
@@ -862,7 +826,7 @@ impl View for CommandSearchView {
         let appearance = Appearance::as_ref(app);
         let mixer = self.mixer.as_ref(app);
 
-        let should_show_zero_state = self.search_bar_state.as_ref(app).should_show_zero_state();
+        let should_show_zero_state = self.search_bar.as_ref(app).should_show_zero_state(app);
         let panel_contents_body = if should_show_zero_state {
             ChildView::new(&self.zero_state_handle).finish()
         } else if mixer.is_loading() && mixer.are_results_empty() {
@@ -935,21 +899,20 @@ impl View for CommandSearchView {
             ),
         );
 
-        if !should_show_zero_state {
-            if let (Some(selected_result_renderer), Some(details_panel_positioning)) = (
+        if !should_show_zero_state
+            && let (Some(selected_result_renderer), Some(details_panel_positioning)) = (
                 self.selected_result_renderer(app),
                 self.offset_positioning_for_details_panel(app),
-            ) {
-                if let Some(details) = selected_result_renderer.render_details(app) {
-                    stack.add_positioned_overlay_child(
-                        Container::new(details)
-                            .with_margin_bottom(DETAILS_PANEL_MARGIN)
-                            .with_margin_right(DETAILS_PANEL_MARGIN)
-                            .finish(),
-                        details_panel_positioning,
-                    );
-                }
-            }
+            )
+            && let Some(details) = selected_result_renderer.render_details(app)
+        {
+            stack.add_positioned_overlay_child(
+                Container::new(details)
+                    .with_margin_bottom(DETAILS_PANEL_MARGIN)
+                    .with_margin_right(DETAILS_PANEL_MARGIN)
+                    .finish(),
+                details_panel_positioning,
+            );
         }
 
         Dismiss::new(Container::new(stack.finish()).with_margin_top(36.).finish())
@@ -970,9 +933,9 @@ impl CommandSearchView {
 pub mod styles {
     use lazy_static::lazy_static;
     use pathfinder_color::ColorU;
+    use warp_core::ui::appearance::Appearance;
+    use warp_core::ui::theme::Fill;
     use warpui::elements::{Border, DropShadow, ScrollbarWidth};
-
-    use crate::{appearance::Appearance, themes::theme::Fill};
 
     pub const CORNER_RADIUS: f32 = 8.;
     pub const VIEW_WIDTH: f32 = 700.;
@@ -1009,5 +972,5 @@ pub mod styles {
 }
 
 #[cfg(test)]
-#[path = "view_test.rs"]
+#[path = "view_tests.rs"]
 mod tests;

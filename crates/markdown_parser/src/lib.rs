@@ -1,7 +1,14 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::any::Any;
+use std::collections::VecDeque;
+use std::fmt;
+use std::fmt::Debug;
 use std::ops::Range;
 use std::sync::Arc;
-use std::{collections::VecDeque, fmt, fmt::Debug};
 
 pub mod html_parser;
 pub mod markdown_parser;
@@ -16,11 +23,11 @@ use serde_yaml::Mapping;
 use weight::CustomWeight;
 
 /// Trait for an "action" that can be dispatched via a hyperlink click handler.
-/// This purposefully shadows the `Action` trait from `warpui`.
+/// This purposefully shadows the `Action` trait from `warpui_core`.
 ///
-/// Since `warpui` depends on this crate, we can't depend on the `warpui::Action` trait directly.
+/// Since `warpui_core` depends on this crate, we can't depend on the `warpui_core::Action` trait directly.
 /// Instead, we create a new trait with a blanket implementation that implicitly results
-/// in any `warpui::Action` implementing this `Action`.
+/// in any `warpui_core::Action` implementing this `Action`.
 pub trait Action: Any + Debug + Send + Sync {
     fn as_any(&self) -> &dyn Any;
 }

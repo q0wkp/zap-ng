@@ -1,25 +1,29 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
 
+use cloud_object_models::{ArgumentType, EnumVariants};
+use cloud_objects::ids::SyncId;
 use warp_core::ui::appearance::Appearance;
 use warp_editor::editor::NavigationKey;
+use warpui::elements::ChildView;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::{
-    elements::ChildView,
-    ui_components::components::{Coords, UiComponent, UiComponentStyles},
     AppContext, Element, Entity, FocusContext, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
 
-use crate::{
-    cloud_object::model::persistence::ObjectStoreModel,
-    drive::workflows::enum_creation_dialog::WorkflowEnumData,
-    editor::{
-        EditOrigin, EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys,
-        SingleLineEditorOptions, TextOptions,
-    },
-    server::ids::SyncId,
-    view_components::{Dropdown, DropdownItem},
-    workflows::{workflow::ArgumentType, workflow_enum::EnumVariants},
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::drive::workflows::enum_creation_dialog::WorkflowEnumData;
+use crate::editor::{
+    EditOrigin, EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys,
+    SingleLineEditorOptions, TextOptions,
 };
+use crate::view_components::{Dropdown, DropdownItem};
 
 /// Width of the argument editor in alias mode.
 pub const ALIAS_ARGUMENT_EDITOR_WIDTH: f32 = 300.;
@@ -117,7 +121,7 @@ impl AliasArgumentSelector {
                 self.argument_type = AliasArgumentType::Text;
             }
             ArgumentType::Enum { enum_id } => {
-                let object_store_model = ObjectStoreModel::as_ref(ctx);
+                let cloud_model = CloudModel::as_ref(ctx);
 
                 // Get the variants from the unsaved enum data, if it exists.
                 // Otherwise, pull it from the object store.
@@ -125,11 +129,9 @@ impl AliasArgumentSelector {
                     .get(enum_id)
                     .and_then(|workflow_enum| workflow_enum.new_data.clone())
                     .or_else(|| {
-                        object_store_model
-                            .get_workflow_enum(enum_id)
-                            .map(|workflow_enum| {
-                                workflow_enum.model().string_model.variants.clone()
-                            })
+                        cloud_model.get_workflow_enum(enum_id).map(|workflow_enum| {
+                            workflow_enum.model().string_model.variants.clone()
+                        })
                     });
 
                 match enum_variants {

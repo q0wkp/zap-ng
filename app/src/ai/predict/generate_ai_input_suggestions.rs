@@ -1,19 +1,24 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! This module contains all auxiliary code for hitting the GenerateAIInputSuggestions endpoint in
 //! warp-server that serves Agent Predict.
 
 mod api;
 
-pub use api::*;
+use std::sync::Arc;
 
+use ai_types::WarpAiExecutionContext;
+pub use api::*;
 use chrono::NaiveDateTime;
 use itertools::Itertools;
 use parking_lot::FairMutex;
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
 
-use crate::ai_assistant::execution_context::WarpAiExecutionContext;
-use crate::terminal::model::block::BlockState;
 use crate::terminal::TerminalModel;
+use crate::terminal::model::block::BlockState;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CommandContext {
@@ -36,8 +41,8 @@ pub struct ContextMessageInput {
 /// to predict the next command.
 #[derive(Clone)]
 pub struct HistoryContext {
-    pub previous_commands: Vec<crate::persistence::model::Command>,
-    pub next_command: crate::persistence::model::Command,
+    pub previous_commands: Vec<persistence::model::Command>,
+    pub next_command: persistence::model::Command,
 }
 
 /// Context needed for a Next Command suggestion that remains constant regardless of what
@@ -58,8 +63,8 @@ struct CommandWithContext {
     pub start_ts: Option<NaiveDateTime>,
 }
 
-impl From<&crate::persistence::model::Command> for CommandWithContext {
-    fn from(command: &crate::persistence::model::Command) -> Self {
+impl From<&persistence::model::Command> for CommandWithContext {
+    fn from(command: &persistence::model::Command) -> Self {
         CommandWithContext {
             command: command.command.clone(),
             pwd: command.pwd.clone(),
@@ -169,7 +174,7 @@ pub fn convert_context_messages_to_strings(
 
 /// Merges history contexts that might be overlapping into a string of commands.
 /// History contexts should be sorted from oldest to newest.
-/// See generate_ai_input_suggestions_test.rs for an example.
+/// See generate_ai_input_suggestions_tests.rs for an example.
 fn merge_history_contexts_to_string(history_contexts: Vec<HistoryContext>) -> String {
     if history_contexts.is_empty() {
         return "".to_string();
@@ -209,5 +214,5 @@ pub fn create_generate_ai_input_suggestions_request(
 }
 
 #[cfg(test)]
-#[path = "generate_ai_input_suggestions_test.rs"]
+#[path = "generate_ai_input_suggestions_tests.rs"]
 mod tests;

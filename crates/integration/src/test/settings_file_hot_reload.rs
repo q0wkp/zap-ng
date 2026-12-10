@@ -1,22 +1,26 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Integration test for the settings file hot-reload pipeline.
 //!
 //! Verifies that changes to `settings.toml` on disk are picked up by the
 //! filesystem watcher and pushed into the in-memory setting models, on every
-//! platform where Zap watches `config_local_dir()`.
+//! platform where Warp watches `config_local_dir()`.
+
+use std::time::Duration;
 
 use settings::Setting as _;
-use std::time::Duration;
-use warp::{
-    features::FeatureFlag,
-    integration_testing::{
-        step::new_step_with_default_assertions,
-        terminal::wait_until_bootstrapped_single_pane_for_tab,
-    },
-    settings::FontSettings,
-};
-use warpui::{async_assert_eq, integration::TestStep, SingletonEntity};
+use warp::integration_testing::step::new_step_with_default_assertions;
+use warp::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
+use warp::settings::FontSettings;
+use warp_features::FeatureFlag;
+use warpui_core::integration::TestStep;
+use warpui_core::{SingletonEntity, async_assert_eq};
 
-use super::{new_builder, Builder};
+use super::{Builder, new_builder};
 
 /// Helper: returns the path to the TOML settings file.
 fn toml_file_path() -> std::path::PathBuf {

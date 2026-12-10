@@ -1,19 +1,21 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::sync::Arc;
 
+use markdown_parser::markdown_parser::TABLE_BLOCK_MARKDOWN_LANG;
 use markdown_parser::{compute_formatted_text_delta, parse_markdown};
 use serde_yaml::Value;
 use string_offset::CharOffset;
 use vec1::Vec1;
-use warpui::{App, ReadModel};
-
-use crate::content::{
-    buffer::{
-        Buffer, BufferEditAction, EditOrigin, StyledBlockBoundaryBehavior, tests::TestEmbeddedItem,
-    },
-    text::{IndentBehavior, TABLE_BLOCK_MARKDOWN_LANG},
-};
+use warpui_core::{App, ReadModel};
 
 use super::MarkdownStyle;
+use crate::content::buffer::tests::TestEmbeddedItem;
+use crate::content::buffer::{Buffer, BufferEditAction, EditOrigin, StyledBlockBoundaryBehavior};
+use crate::content::text::IndentBehavior;
 
 #[test]
 fn test_export_normalizes_code_languages() {
@@ -60,7 +62,7 @@ print_endline "Hello, World!"
 #[test]
 fn test_mermaid_markdown_round_trip() {
     App::test((), |mut app| async move {
-        let _flag = warp_core::features::FeatureFlag::MarkdownMermaid.override_enabled(true);
+        let _flag = warp_features::FeatureFlag::MarkdownMermaid.override_enabled(true);
         let markdown = "```mermaid\ngraph TD\nA --> B\n```\n";
         let (buffer, _selection) = Buffer::mock_from_markdown(
             markdown,
@@ -157,7 +159,7 @@ fn test_table_html_serialization() {
 #[test]
 fn test_gfm_table_html_serialization() {
     App::test((), |mut app| async move {
-        let _flag = warp_core::features::FeatureFlag::MarkdownTables.override_enabled(true);
+        let _flag = warp_features::FeatureFlag::MarkdownTables.override_enabled(true);
         let markdown = "\
 | header 1 | header 2 |\n\
 | --- | --- |\n\
@@ -261,6 +263,36 @@ fn test_apply_formatted_text_delta_append() {
         // We add a trailing newline
         assert_eq!(exported.trim_end(), new_markdown_2);
         assert_eq!(new_formatted_2, formatted_in_buffer);
+    });
+}
+
+#[test]
+fn test_apply_formatted_text_delta_replaces_content_with_empty_document() {
+    App::test((), |mut app| async move {
+        let old_markdown = "hello world\n";
+        let (buffer, selection) = Buffer::mock_from_markdown(
+            old_markdown,
+            None,
+            Box::new(|_, _| IndentBehavior::Ignore),
+            &mut app,
+        );
+
+        let old_formatted = app.read_model(&buffer, |buffer, _| {
+            buffer.range_to_formatted_text(
+                CharOffset::from(1)..buffer.max_charoffset(),
+                StyledBlockBoundaryBehavior::Inclusive,
+            )
+        });
+        let delta = compute_formatted_text_delta(old_formatted, parse_markdown("").unwrap());
+
+        buffer.update(&mut app, |buffer, ctx| {
+            buffer.apply_formatted_text_delta(&delta, selection, ctx);
+        });
+
+        assert_eq!(
+            app.read_model(&buffer, |buffer, _| buffer.markdown_unescaped()),
+            ""
+        );
     });
 }
 

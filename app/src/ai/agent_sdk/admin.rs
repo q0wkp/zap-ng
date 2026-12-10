@@ -1,12 +1,18 @@
-//! General-purpose administrative commands in the Zap CLI.
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+//! General-purpose administrative commands in the Warp CLI.
 
 use anyhow::{Context, Result};
 use serde::Serialize;
 use warp_cli::agent::OutputFormat;
-use warpui::{platform::TerminationMode, AppContext, SingletonEntity};
+use warpui::platform::TerminationMode;
+use warpui::{AppContext, SingletonEntity};
 
-use crate::auth::AuthStateProvider;
-use crate::auth::PrincipalType;
+use crate::auth::{AuthStateProvider, PrincipalType};
 use crate::workspaces::user_workspaces::UserWorkspaces;
 
 #[derive(Serialize)]

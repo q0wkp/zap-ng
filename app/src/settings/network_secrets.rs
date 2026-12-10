@@ -1,8 +1,13 @@
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! `ProxyCredentials`:把代理 Basic Auth 的密码保存到 OS 密钥库(见 Issue #72)。
 //!
 //! 仅存密码;用户名、URL 等非敏感字段仍在 `NetworkSettings` 的 settings.toml 里。
 //! 设计形态与 `crate::ai::agent_providers::AgentProviderSecrets` 一致:基于
-//! `warpui_extras::secure_storage`(macOS Keychain / Windows DPAPI / Linux Keyring)。
+//! `zap_ng_ui_extras::secure_storage`(macOS Keychain / Windows DPAPI / Linux Keyring)。
 //!
 //! 注意:代理只有一个全局 password,因此存储里就一个 key、value 是原始 password
 //! 字符串(不再走 JSON map)。
@@ -60,10 +65,10 @@ impl ProxyCredentials {
         if self.password.is_empty() {
             // 空字符串语义为"无密码";delete 失败也接受,只 log。
             // 避免 let-chain(app crate 是 Rust 2021),分两步判断。
-            if let Err(e) = ctx.secure_storage().remove_value(SECURE_STORAGE_KEY) {
-                if !matches!(e, secure_storage::Error::NotFound) {
-                    log::error!("Failed to remove proxy password: {e:#}");
-                }
+            if let Err(e) = ctx.secure_storage().remove_value(SECURE_STORAGE_KEY)
+                && !matches!(e, secure_storage::Error::NotFound)
+            {
+                log::error!("Failed to remove proxy password: {e:#}");
             }
             return;
         }

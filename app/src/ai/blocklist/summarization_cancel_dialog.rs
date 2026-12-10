@@ -1,23 +1,22 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use pathfinder_geometry::vector::vec2f;
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::Fill;
-use warpui::{
-    elements::{Align, Container, CrossAxisAlignment, Dismiss, Flex, ParentElement, Stack},
-    keymap::FixedBinding,
-    platform::Cursor,
-    ui_components::{
-        button::ButtonVariant,
-        components::{BorderStyle, Coords, UiComponent, UiComponentStyles},
-    },
-    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext,
-};
-
-use crate::appearance::Appearance;
-use crate::ui_components::{
-    buttons,
-    dialog::{dialog_styles, Dialog},
-};
-
+use warpui::elements::{Align, Container, CrossAxisAlignment, Dismiss, Flex, ParentElement, Stack};
 use warpui::fonts::Weight;
+use warpui::keymap::FixedBinding;
+use warpui::platform::Cursor;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{BorderStyle, Coords, UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
+
+use crate::ui_components::buttons;
+use crate::ui_components::dialog::{Dialog, dialog_styles};
 
 pub fn init(app: &mut AppContext) {
     use warpui::keymap::macros::*;
@@ -170,8 +169,8 @@ impl View for SummarizationCancelDialog {
 
         // Build dialog content
         let dialog_core = Dialog::new(
-            "Cancel summarization?".to_string(),
-            Some("Summarization is already running. If you cancel now, the request may still incur cost, any progress so far will be lost, and restarting will take longer.\n\nAre you sure you want to cancel?".to_string()),
+            crate::t!("ai-summarization-cancel-title"),
+            Some(crate::t!("ai-summarization-cancel-body")),
             UiComponentStyles {
                 padding: Some(Coords::uniform(24.)),
                 ..dialog_styles

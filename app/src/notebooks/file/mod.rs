@@ -1,77 +1,77 @@
-use std::{
-    mem,
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::mem;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use pathfinder_geometry::vector::vec2f;
-use warp_util::path::user_friendly_path;
-#[cfg(feature = "local_fs")]
-use warpui::clipboard::ClipboardContent;
-use warpui::{
-    accessibility::{AccessibilityContent, WarpA11yRole},
-    elements::{
-        Align, Container, CrossAxisAlignment, DispatchEventResult, Empty, EventHandler, Flex,
-        MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, SavePosition, Shrinkable,
-        Stack, Text,
-    },
-    keymap::EditableBinding,
-    presenter::ChildView,
-    ui_components::{
-        button::{ButtonVariant, TextAndIcon, TextAndIconAlignment},
-        components::{UiComponent, UiComponentStyles},
-    },
-    AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
-    ViewHandle,
-};
-
-#[cfg(feature = "local_fs")]
-use crate::notebooks::post_process_notebook;
-use crate::{
-    appearance::Appearance,
-    cmd_or_ctrl_shift,
-    editor::InteractionState,
-    menu::{MenuItem, MenuItemFields},
-    notebooks::editor::{model::NotebooksEditorModel, rich_text_styles},
-    pane_group::{
-        focus_state::PaneFocusHandle,
-        pane::view,
-        pane::view::header::components::{
-            render_pane_header_buttons, render_pane_header_title_text, render_three_column_header,
-            CenteredHeaderEdgeWidth,
-        },
-        BackingView, PaneConfiguration, PaneEvent,
-    },
-    safe_warn, send_telemetry_from_ctx,
-    server::telemetry::{NotebookActionEvent, NotebookTelemetryMetadata, TelemetryEvent},
-    settings::FontSettings,
-    terminal::model::session::Session,
-    ui_components::icons::Icon,
-    view_components::{MarkdownToggleEvent, MarkdownToggleView},
-    workflows::{WorkflowSource, WorkflowType},
-    workspace::ActiveSession,
-};
-
-use super::{
-    context_menu::{show_rich_editor_context_menu, ContextMenuAction, ContextMenuState},
-    editor::view::{EditorViewEvent, RichTextEditorConfig, RichTextEditorView},
-    link::{NotebookLinks, SessionSource},
-    styles,
-    telemetry::NotebookTelemetryAction,
-    NotebookLocation,
-};
-#[cfg(feature = "local_fs")]
-use crate::code::editor_management::CodeSource;
-#[cfg(feature = "local_fs")]
-use crate::util::openable_file_type::FileTarget;
-use warp_core::ui::icons::ICON_DIMENSIONS;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::{ICON_DIMENSIONS, Icon};
+use warp_core::{safe_warn, send_telemetry_from_ctx};
 use warp_editor::model::CoreEditorModel;
+use warp_features::FeatureFlag;
 #[cfg(feature = "local_fs")]
 use warp_files::{FileModel, FileModelEvent};
 #[cfg(feature = "local_fs")]
 use warp_util::file::FileId;
+use warp_util::file_type::{is_jupyter_notebook_file, is_markdown_file};
+use warp_util::local_or_remote_path::LocalOrRemotePath;
+use warp_util::path::user_friendly_path;
+use warpui::accessibility::{AccessibilityContent, WarpA11yRole};
+#[cfg(feature = "local_fs")]
+use warpui::clipboard::ClipboardContent;
+use warpui::elements::{
+    Align, Container, CrossAxisAlignment, DispatchEventResult, Empty, EventHandler, Flex,
+    MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, SavePosition, Shrinkable,
+    Stack, Text,
+};
+use warpui::keymap::EditableBinding;
+use warpui::presenter::ChildView;
+use warpui::ui_components::button::{ButtonVariant, TextAndIcon, TextAndIconAlignment};
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{
+    AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
+    ViewHandle,
+};
 
-pub use crate::util::openable_file_type::is_markdown_file;
+use super::context_menu::{ContextMenuAction, ContextMenuState, show_rich_editor_context_menu};
+use super::editor::view::{EditorViewEvent, RichTextEditorConfig, RichTextEditorView};
+use super::link::{NotebookLinks, SessionSource};
+use super::telemetry::NotebookTelemetryAction;
+use super::{NotebookLocation, styles};
+use crate::cmd_or_ctrl_shift;
+use crate::code::buffer_location::RemotePath;
+#[cfg(feature = "local_fs")]
+use crate::code::editor_management::CodeSource;
+use crate::editor::InteractionState;
+use crate::menu::{MenuItem, MenuItemFields};
+use crate::notebooks::editor::model::NotebooksEditorModel;
+use crate::notebooks::editor::rich_text_styles;
+use crate::pane_group::focus_state::PaneFocusHandle;
+use crate::pane_group::pane::view;
+use crate::pane_group::pane::view::header::components::{
+    CenteredHeaderEdgeWidth, render_pane_header_buttons, render_pane_header_title_text,
+    render_three_column_header,
+};
+use crate::pane_group::{BackingView, PaneConfiguration, PaneEvent};
+use crate::server::telemetry::{NotebookActionEvent, NotebookTelemetryMetadata, TelemetryEvent};
+use crate::settings::FontSettings;
+use crate::terminal::model::session::Session;
+#[cfg(feature = "local_fs")]
+use crate::util::openable_file_type::FileTarget;
+// `renders_in_warp_notebook_viewer` is only consumed by non-wasm views
+// (`code::view` resolves to `view.rs` off-wasm and to `wasm.rs` on-wasm, and the
+// tooltips helper is `local_fs`-gated). Gate the re-export to match, otherwise it
+// is flagged as an unused import on the wasm build where those consumers are absent.
+#[cfg(not(target_family = "wasm"))]
+pub use crate::util::openable_file_type::renders_in_warp_notebook_viewer;
+use crate::view_components::{MarkdownToggleEvent, MarkdownToggleView};
+use crate::workflows::{WorkflowSource, WorkflowType};
+use crate::workspace::ActiveSession;
 
 /// Display mode for markdown files shown via the header segmented control.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,7 +80,7 @@ pub enum MarkdownDisplayMode {
     Raw,
 }
 
-/// View for a read-only notebook backed by a file, rather than Zap Drive.
+/// View for a read-only notebook backed by a file, rather than Warp Drive.
 pub struct FileNotebookView {
     /// The location of the open file. This is cached for displaying the title and breadcrumbs.
     location: Option<FileLocation>,
@@ -105,6 +105,11 @@ pub struct FileNotebookView {
     /// This is preserved so we can restore it when toggling between raw and rendered Markdown.
     #[cfg(feature = "local_fs")]
     code_source: Option<CodeSource>,
+    /// Persistent hover state for the header title tooltip.
+    header_title_mouse_state: MouseStateHandle,
+    /// Vertical scroll fraction (`0..=1`) to restore once the file content is first loaded,
+    /// captured before a markdown raw->rendered toggle. Consumed on the first `set_content`.
+    pending_scroll_fraction: Option<f32>,
 }
 
 #[derive(Debug, Clone)]
@@ -144,6 +149,7 @@ pub enum FileNotebookAction {
     OpenAsCode,
     ContextMenu(ContextMenuAction),
     ToggleMarkdownDisplayMode(MarkdownDisplayMode),
+    ToggleMaximized,
 }
 
 impl From<ContextMenuAction> for FileNotebookAction {
@@ -153,33 +159,36 @@ impl From<ContextMenuAction> for FileNotebookAction {
 }
 
 /// Information about the notebook's backing file.
-// TODO: This should probably build on the `warp_files` abstractions.
 #[derive(Debug, Clone)]
 enum SourceFile {
-    Local {
-        /// The full path to the open file - for now, _only_ local files are supported.
-        ///
-        /// See [this comment](https://docs.google.com/document/d/18h7VzSAl6r5a94CovShlpPSahYqECX9WZliLjUqUsko/edit?disco=AAAA5Y1THuk);
-        /// we cannot use [`PathBuf`] to represent non-local paths.
-        local_path: PathBuf,
+    /// A file identified by a local or remote path.
+    FileBased {
+        path: LocalOrRemotePath,
+        /// The session context for this file. Only meaningful for local paths;
+        /// remote paths carry their own host information.
         session: Option<Arc<Session>>,
     },
-    Static {
-        title: String,
-    },
+    /// Static content provided inline (not backed by a file on disk).
+    Static { title: String },
 }
 
 impl SourceFile {
-    fn local_path(&self) -> Option<&Path> {
+    /// Returns the path for this source, if it is file-based.
+    fn path(&self) -> Option<&LocalOrRemotePath> {
         match self {
-            SourceFile::Local { local_path, .. } => Some(local_path.as_path()),
+            SourceFile::FileBased { path, .. } => Some(path),
             SourceFile::Static { .. } => None,
         }
     }
 
+    /// Returns the local path, if this is a local file-based source.
+    fn local_path(&self) -> Option<&Path> {
+        self.path().and_then(|p| p.to_local_path())
+    }
+
     fn display_name(&self) -> String {
         match self {
-            SourceFile::Local { local_path, .. } => local_path.display().to_string(),
+            SourceFile::FileBased { path, .. } => path.display_path(),
             SourceFile::Static { title } => title.clone(),
         }
     }
@@ -194,6 +203,11 @@ enum FileState {
 }
 
 impl FileState {
+    /// Returns the path for the open file, if it is file-based.
+    fn path(&self) -> Option<&LocalOrRemotePath> {
+        self.source().and_then(|src| src.path())
+    }
+
     /// The path to the open file, if it exists and is local.
     fn local_path(&self) -> Option<&Path> {
         self.source().and_then(|src| src.local_path())
@@ -213,6 +227,32 @@ impl FileState {
     }
 }
 
+/// Keymap context set by a pane that can switch between the rendered and raw views of its file,
+/// so the toggle shortcut is only available where the Rendered/Raw control is shown.
+pub const MARKDOWN_DISPLAY_MODE_TOGGLE_CONTEXT: &str = "MarkdownDisplayModeToggle";
+
+// The rendered and raw views are separate panes with their own actions, so each registers its own
+// direction of the toggle. Sharing the name and description gives them a single, jointly
+// rebindable entry in settings.
+pub const TOGGLE_MARKDOWN_DISPLAY_MODE_BINDING_NAME: &str = "markdown:toggle_display_mode";
+pub fn toggle_markdown_display_mode_binding_description() -> String {
+    crate::t!("keybinding-desc-toggle-markdown-display-mode")
+}
+
+/// Binds the toggle to a keystroke for tests and returns it. The toggle has no default
+/// shortcut: on macOS cmd-e opens the SSH profile selector.
+#[cfg(test)]
+pub fn bind_markdown_display_mode_toggle_for_test(
+    ctx: &mut AppContext,
+) -> warpui::keymap::Keystroke {
+    let keystroke = warpui::keymap::Keystroke::parse("cmd-alt-m").expect("valid keystroke");
+    ctx.set_custom_trigger(
+        TOGGLE_MARKDOWN_DISPLAY_MODE_BINDING_NAME.to_owned(),
+        warpui::keymap::Trigger::Keystrokes(vec![keystroke.clone()]),
+    );
+    keystroke
+}
+
 pub fn init(app: &mut AppContext) {
     use warpui::keymap::macros::*;
 
@@ -230,6 +270,14 @@ pub fn init(app: &mut AppContext) {
             FileNotebookAction::ReloadFile,
         )
         .with_context_predicate(id!("FileNotebookView")),
+        EditableBinding::new(
+            TOGGLE_MARKDOWN_DISPLAY_MODE_BINDING_NAME,
+            toggle_markdown_display_mode_binding_description(),
+            FileNotebookAction::ToggleMarkdownDisplayMode(MarkdownDisplayMode::Raw),
+        )
+        .with_context_predicate(
+            id!("FileNotebookView") & id!(MARKDOWN_DISPLAY_MODE_TOGGLE_CONTEXT),
+        ),
     ])
 }
 
@@ -244,7 +292,9 @@ impl FileNotebookView {
 
         let editor_model = ctx.add_model(|ctx| {
             let styles = rich_text_styles(Appearance::as_ref(ctx), FontSettings::as_ref(ctx));
-            NotebooksEditorModel::new(styles, window_id, ctx)
+            let mut model = NotebooksEditorModel::new(styles, window_id, ctx);
+            model.set_default_mermaid_display_mode(MarkdownDisplayMode::Rendered, ctx);
+            model
         });
         let editor = ctx.add_typed_action_view(|ctx| {
             let mut view = RichTextEditorView::new(
@@ -294,6 +344,8 @@ impl FileNotebookView {
             display_mode_segmented_control,
             #[cfg(feature = "local_fs")]
             code_source: None,
+            header_title_mouse_state: Default::default(),
+            pending_scroll_fraction: None,
         }
     }
 
@@ -304,6 +356,32 @@ impl FileNotebookView {
         self.code_source = source;
     }
 
+    #[cfg(feature = "local_fs")]
+    pub fn code_source(&self) -> Option<&CodeSource> {
+        self.code_source.as_ref()
+    }
+
+    /// Set the scroll fraction to restore once the file content is first loaded. Used to preserve
+    /// scroll position when toggling markdown from raw to rendered.
+    #[cfg_attr(not(feature = "local_fs"), expect(dead_code))]
+    pub(crate) fn set_pending_scroll_fraction(&mut self, scroll_fraction: Option<f32>) {
+        self.pending_scroll_fraction = scroll_fraction;
+    }
+
+    /// The current vertical scroll fraction of the rendered editor, in `0..=1`.
+    #[cfg_attr(not(feature = "local_fs"), expect(dead_code))]
+    fn scroll_fraction(&self, ctx: &AppContext) -> Option<f32> {
+        Some(
+            self.editor
+                .as_ref(ctx)
+                .model()
+                .as_ref(ctx)
+                .render_state()
+                .as_ref(ctx)
+                .scroll_fraction(),
+        )
+    }
+
     pub fn title(&self) -> String {
         // Prefer the location name that's been resolved against a Session, but if that's not
         // available yet, fall back to the raw file path.
@@ -311,7 +389,7 @@ impl FileNotebookView {
             .as_ref()
             .map(|location| location.name.clone())
             .or_else(|| self.file_state.display_name())
-            .unwrap_or_else(|| "Untitled".to_string())
+            .unwrap_or_else(|| crate::t!("common-untitled"))
     }
 
     pub fn focus(&self, ctx: &mut ViewContext<Self>) {
@@ -322,14 +400,34 @@ impl FileNotebookView {
         ctx.focus(&self.editor);
     }
 
-    /// Reset the rich text contents based on the given Markdown content.
+    /// Reset the rich text contents based on the given file content.
+    ///
+    /// For now we put jupyternotebook under a feature flag, will remove once launch
     pub fn set_content(&mut self, content: &str, ctx: &mut ViewContext<Self>) {
         let doc_path = self.file_state.local_path().map(|p| p.to_path_buf());
+        let render_as_ipynb =
+            FeatureFlag::JupyterNotebookRendering.is_enabled() && self.is_jupyter_notebook_file();
+        let scroll_fraction = self.pending_scroll_fraction.take();
         self.editor.update(ctx, |editor, ctx| {
-            editor.reset_with_markdown(content, ctx);
+            if render_as_ipynb {
+                editor.reset_with_ipynb(content, ctx);
+            } else {
+                editor.reset_with_markdown(content, ctx);
+            }
             // Set the document path for resolving relative image paths
             editor.model().update(ctx, |model, ctx| {
                 model.set_document_path(doc_path, ctx);
+                // Restore scroll captured before a raw->rendered toggle. Deferred through the
+                // layout pipeline so it applies after the new content is laid out. The version is
+                // read here (after the reset above advanced it) rather than at dequeue: the reset's
+                // BufferEdit reaches the layout channel via a deferred subscription, so it can be
+                // enqueued after our ScrollToFraction.
+                if let Some(fraction) = scroll_fraction {
+                    let version = model.buffer_version(ctx);
+                    model.render_state().update(ctx, |render_state, _ctx| {
+                        render_state.scroll_to_fraction(fraction, version);
+                    });
+                }
             });
         });
     }
@@ -368,6 +466,36 @@ impl FileNotebookView {
         ctx.notify();
     }
 
+    /// Open a file from a local or remote path.
+    ///
+    /// For local paths, uses `FileModel` to load and watch for changes.
+    /// The `session` is used to resolve display names and link context for
+    /// local paths. If `None` for a local path, the view falls back to the
+    /// active local session when one becomes available. For remote paths the
+    /// session is ignored because the `RemotePath` already carries host info.
+    /// For remote paths, fetches content via the remote server.
+    pub fn open(
+        &mut self,
+        path: LocalOrRemotePath,
+        session: Option<Arc<Session>>,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        match path {
+            LocalOrRemotePath::Local(local_path) => {
+                // For local paths, try to resolve a local session if none was provided.
+                let session = session.or_else(|| {
+                    ActiveSession::as_ref(ctx)
+                        .session(ctx.window_id())
+                        .filter(|s| s.is_local())
+                });
+                self.open_local(local_path, session, ctx);
+            }
+            LocalOrRemotePath::Remote(remote_path) => {
+                self.open_remote(remote_path, ctx);
+            }
+        }
+    }
+
     /// Asynchronously open a local file, watching for local file changes.
     pub fn open_local(
         &mut self,
@@ -388,8 +516,8 @@ impl FileNotebookView {
             });
         }
 
-        self.file_state = FileState::Loading(SourceFile::Local {
-            local_path: local_path.clone(),
+        self.file_state = FileState::Loading(SourceFile::FileBased {
+            path: LocalOrRemotePath::Local(local_path.clone()),
             session: session.clone(),
         });
 
@@ -412,8 +540,7 @@ impl FileNotebookView {
                     }
                     match event {
                         FileModelEvent::FileLoaded { content, .. } => {
-                            let cleaned = post_process_notebook(content);
-                            me.set_content(&cleaned, ctx);
+                            me.set_content(content, ctx);
                             send_telemetry_from_ctx!(
                                 TelemetryEvent::OpenNotebook(me.open_telemetry_metadata(ctx)),
                                 ctx
@@ -422,8 +549,8 @@ impl FileNotebookView {
                             // Record the canonical path instead of the input path when available.
                             if let Some(canonical_path) = file_model.as_ref(ctx).file_path(file_id)
                             {
-                                me.file_state = FileState::Loaded(SourceFile::Local {
-                                    local_path: canonical_path,
+                                me.file_state = FileState::Loaded(SourceFile::FileBased {
+                                    path: LocalOrRemotePath::Local(canonical_path),
                                     session: session.clone(),
                                 });
                             }
@@ -454,8 +581,7 @@ impl FileNotebookView {
                             ctx.notify();
                         }
                         FileModelEvent::FileUpdated { content, .. } => {
-                            let cleaned = post_process_notebook(content);
-                            me.set_content(&cleaned, ctx);
+                            me.set_content(content, ctx);
                         }
                         FileModelEvent::FileSaved { .. } | FileModelEvent::FailedToSave { .. } => {}
                     }
@@ -470,8 +596,8 @@ impl FileNotebookView {
                 safe: ("Local filesystem access is not available in this build"),
                 full: ("Local filesystem access is not available in this build (feature \"local_fs\" disabled)")
             );
-            self.file_state = FileState::Error(SourceFile::Local {
-                local_path,
+            self.file_state = FileState::Error(SourceFile::FileBased {
+                path: LocalOrRemotePath::Local(local_path),
                 session,
             });
             ctx.notify();
@@ -538,30 +664,136 @@ impl FileNotebookView {
     fn reload_file(&mut self, ctx: &mut ViewContext<Self>) {
         // We can take the file state here because either it's (a) already NoFile or (b) about to
         // be replaced with a loading state.
-        let (local_path, session) = match mem::replace(&mut self.file_state, FileState::NoFile) {
+        let (path, session) = match mem::replace(&mut self.file_state, FileState::NoFile) {
             FileState::NoFile => return,
             FileState::Loading(source) | FileState::Error(source) | FileState::Loaded(source) => {
                 match source {
-                    SourceFile::Local {
-                        local_path,
-                        session,
-                    } => (local_path, session),
+                    SourceFile::FileBased { path, session } => (path, session),
                     SourceFile::Static { .. } => return,
                 }
             }
         };
-        self.open_local(local_path, session, ctx);
+        self.open(path, session, ctx);
+    }
+
+    /// Open a remote file by fetching its content from the remote server.
+    fn open_remote(&mut self, remote_path: RemotePath, ctx: &mut ViewContext<Self>) {
+        let path_str = remote_path.path.as_str().to_string();
+        let display_name = remote_path
+            .path
+            .file_name()
+            .unwrap_or(path_str.as_str())
+            .to_string();
+
+        self.pane_configuration.update(ctx, |pane_config, ctx| {
+            pane_config.set_title(display_name, ctx);
+        });
+
+        let lor_path = LocalOrRemotePath::Remote(remote_path.clone());
+        self.file_state = FileState::Loading(SourceFile::FileBased {
+            path: lor_path,
+            session: None,
+        });
+
+        let host_id = remote_path.host_id.clone();
+        let manager = ::remote_server::manager::RemoteServerManager::handle(ctx);
+
+        // Subscribe to host connect/disconnect events so the disconnection
+        // banner appears/disappears when the remote session state changes.
+        let watched_host_id = host_id.clone();
+        ctx.subscribe_to_model(&manager, move |_me, _handle, event, ctx| {
+            use ::remote_server::manager::RemoteServerManagerEvent;
+            match event {
+                RemoteServerManagerEvent::HostDisconnected { host_id }
+                | RemoteServerManagerEvent::HostConnected { host_id }
+                    if *host_id == watched_host_id =>
+                {
+                    ctx.notify();
+                }
+                _ => {}
+            }
+        });
+        let request = ::remote_server::proto::ReadFileContextRequest {
+            files: vec![::remote_server::proto::ReadFileContextFile {
+                path: path_str,
+                line_ranges: vec![],
+            }],
+            max_file_bytes: None,
+            max_batch_bytes: None,
+        };
+
+        let handle = manager.as_ref(ctx).host_request_handle(&host_id);
+        ctx.spawn(
+            async move { handle.read_file_context(request).await },
+            move |me, result, ctx| match result {
+                Ok(response) => {
+                    if let Some(file_ctx) = response.file_contexts.first() {
+                        let text = match &file_ctx.content {
+                            Some(
+                                ::remote_server::proto::file_context_proto::Content::TextContent(
+                                    text,
+                                ),
+                            ) => text.as_str(),
+                            _ => "",
+                        };
+                        me.set_content(text, ctx);
+                        me.file_state = match mem::replace(&mut me.file_state, FileState::NoFile) {
+                            FileState::Loading(source) => FileState::Loaded(source),
+                            other => other,
+                        };
+                        me.pane_configuration.update(ctx, |pane_config, ctx| {
+                            pane_config.refresh_pane_header_overflow_menu_items(ctx);
+                        });
+                        ctx.notify();
+                        ctx.emit(FileNotebookEvent::FileLoaded);
+                    } else if let Some(failed) = response.failed_files.first() {
+                        let error_msg = failed
+                            .error
+                            .as_ref()
+                            .map(|e| e.message.as_str())
+                            .unwrap_or("unknown error");
+                        safe_warn!(
+                            safe: ("Failed to read remote markdown file"),
+                            full: ("Failed to read remote markdown file: {error_msg}")
+                        );
+                        me.file_state = match mem::replace(&mut me.file_state, FileState::NoFile) {
+                            FileState::Loading(source) => FileState::Error(source),
+                            other => other,
+                        };
+                        ctx.notify();
+                    }
+                }
+                Err(err) => {
+                    safe_warn!(
+                        safe: ("Remote server error reading markdown file"),
+                        full: ("Remote server error reading markdown file: {err}")
+                    );
+                    me.file_state = match mem::replace(&mut me.file_state, FileState::NoFile) {
+                        FileState::Loading(source) => FileState::Error(source),
+                        other => other,
+                    };
+                    ctx.notify();
+                }
+            },
+        );
     }
 
     #[cfg(feature = "local_fs")]
     fn open_as_code(&mut self, ctx: &mut ViewContext<Self>) {
-        if let Some(path) = self.local_path() {
+        if let Some(path) = self.file_state.path().cloned() {
             // Emit an event to the pane group to handle the replacement
+            let scroll_fraction = self.scroll_fraction(ctx).map(ordered_float::OrderedFloat);
             ctx.emit(FileNotebookEvent::Pane(PaneEvent::ReplaceWithCodePane {
-                path: path.clone(),
+                path,
                 source: self.code_source.clone(),
+                scroll_fraction,
             }));
         }
+    }
+
+    /// The path to the currently-open file (local or remote), if any.
+    pub fn path(&self) -> Option<&LocalOrRemotePath> {
+        self.file_state.path()
     }
 
     /// The path to the currently-open file, if it is local.
@@ -578,17 +810,25 @@ impl FileNotebookView {
         self.links.clone()
     }
 
-    #[cfg(feature = "local_fs")]
     fn is_markdown_file(&self) -> bool {
         self.file_state
-            .local_path()
-            .map(is_markdown_file)
+            .path()
+            .map(|p| is_markdown_file(Path::new(&p.display_path())))
             .unwrap_or(false)
     }
 
-    #[cfg(not(feature = "local_fs"))]
-    fn is_markdown_file(&self) -> bool {
-        false
+    fn is_jupyter_notebook_file(&self) -> bool {
+        self.file_state
+            .path()
+            .map(|p| is_jupyter_notebook_file(Path::new(&p.display_path())))
+            .unwrap_or(false)
+    }
+
+    /// We show raw/rendered toggle for Jupyter notebook and markdown
+    fn shows_markdown_toggle(&self) -> bool {
+        self.is_markdown_file()
+            || (FeatureFlag::JupyterNotebookRendering.is_enabled()
+                && self.is_jupyter_notebook_file())
     }
 
     fn update_editor_display_mode(&mut self, ctx: &mut ViewContext<Self>) {
@@ -615,9 +855,9 @@ impl FileNotebookView {
             EditorViewEvent::Focused => ctx.emit(FileNotebookEvent::Pane(PaneEvent::FocusSelf)),
             EditorViewEvent::RunWorkflow(workflow) => {
                 let workflow_type = workflow.named_workflow(|| {
-                    self.location
-                        .as_ref()
-                        .map(|location| format!("Command from {}", location.name))
+                    self.location.as_ref().map(|location| {
+                        crate::t!("notebook-command-from", name = location.name.clone())
+                    })
                 });
                 let source = workflow.source.unwrap_or(WorkflowSource::Notebook {
                     notebook_id: None,
@@ -679,11 +919,11 @@ impl FileNotebookView {
             let Some(path) = self.local_path() else {
                 return;
             };
-            if let Some(active_session) = handle.as_ref(ctx).session(ctx.window_id()) {
-                if active_session.is_local() {
-                    self.set_context(&path, active_session, ctx);
-                    ctx.unsubscribe_to_model(&handle);
-                }
+            if let Some(active_session) = handle.as_ref(ctx).session(ctx.window_id())
+                && active_session.is_local()
+            {
+                self.set_context(&path, active_session, ctx);
+                ctx.unsubscribe_to_model(&handle);
             }
         }
     }
@@ -827,6 +1067,14 @@ impl View for FileNotebookView {
         "FileNotebookView"
     }
 
+    fn keymap_context(&self, _app: &AppContext) -> warpui::keymap::Context {
+        let mut context = Self::default_keymap_context();
+        if self.shows_markdown_toggle() {
+            context.set.insert(MARKDOWN_DISPLAY_MODE_TOGGLE_CONTEXT);
+        }
+        context
+    }
+
     fn accessibility_contents(&self, _ctx: &AppContext) -> Option<AccessibilityContent> {
         Some(AccessibilityContent::new_without_help(
             format!("{} notebook", self.title()),
@@ -855,7 +1103,7 @@ impl View for FileNotebookView {
                     ctx.dispatch_typed_action(FileNotebookAction::Focus);
                     DispatchEventResult::StopPropagation
                 })
-                .on_right_mouse_down(move |ctx, _, position| {
+                .on_right_mouse_down(move |ctx, _, position, _| {
                     show_rich_editor_context_menu::<FileNotebookAction>(
                         ctx,
                         position,
@@ -885,24 +1133,35 @@ impl TypedActionView for FileNotebookView {
             FileNotebookAction::ReloadFile => self.reload_file(ctx),
             #[cfg(feature = "local_fs")]
             FileNotebookAction::CopyFilePath => {
-                if let Some(path) = self.local_path() {
+                if let Some(path) = self.file_state.path() {
                     ctx.clipboard()
-                        .write(ClipboardContent::plain_text(path.display().to_string()));
+                        .write(ClipboardContent::plain_text(path.display_path()));
                 }
             }
             #[cfg(feature = "local_fs")]
             FileNotebookAction::OpenInEditor => {
-                if let Some(path) = self.local_path() {
+                if self.is_jupyter_notebook_file() {
+                    self.open_as_code(ctx);
+                } else if let Some(local_path) = self.local_path() {
                     use crate::util::file::external_editor::EditorSettings;
                     use crate::util::openable_file_type::resolve_file_target;
                     // Resolve target and emit event - workspace will handle all cases
                     let settings = EditorSettings::as_ref(ctx);
-                    let target = resolve_file_target(&path, settings, None);
+                    let target = resolve_file_target(&local_path, settings, None);
                     ctx.emit(FileNotebookEvent::OpenFileWithTarget {
-                        path,
+                        path: local_path,
                         target,
                         line_col: None,
                     });
+                } else if let Some(path) = self.file_state.path().cloned() {
+                    // For remote files, open as a code editor pane.
+                    let scroll_fraction =
+                        self.scroll_fraction(ctx).map(ordered_float::OrderedFloat);
+                    ctx.emit(FileNotebookEvent::Pane(PaneEvent::ReplaceWithCodePane {
+                        path,
+                        source: None,
+                        scroll_fraction,
+                    }));
                 }
             }
             #[cfg(feature = "local_fs")]
@@ -910,6 +1169,8 @@ impl TypedActionView for FileNotebookView {
             FileNotebookAction::ContextMenu(action) => {
                 if matches!(action, ContextMenuAction::Open(_)) {
                     self.send_telemetry_action(NotebookTelemetryAction::OpenContextMenu, ctx);
+                    let copy_file_path = self.file_state.path().map(|p| p.display_path());
+                    self.context_menu.set_copy_file_path(copy_file_path);
                 }
                 self.context_menu.handle_action(action, ctx);
             }
@@ -928,15 +1189,24 @@ impl TypedActionView for FileNotebookView {
                     MarkdownDisplayMode::Raw => {
                         #[cfg(feature = "local_fs")]
                         {
-                            if let Some(path) = self.local_path() {
+                            if let Some(path) = self.file_state.path().cloned() {
+                                let scroll_fraction =
+                                    self.scroll_fraction(ctx).map(ordered_float::OrderedFloat);
                                 ctx.emit(FileNotebookEvent::Pane(PaneEvent::ReplaceWithCodePane {
                                     path,
                                     source: self.code_source.clone(),
+                                    scroll_fraction,
                                 }));
                             }
                         }
                     }
                 }
+            }
+            FileNotebookAction::ToggleMaximized => {
+                ctx.emit(FileNotebookEvent::Pane(PaneEvent::ToggleMaximized));
+                self.pane_configuration.update(ctx, |pane_config, ctx| {
+                    pane_config.refresh_pane_header_overflow_menu_items(ctx);
+                });
             }
         }
     }
@@ -957,14 +1227,22 @@ impl BackingView for FileNotebookView {
 
     fn pane_header_overflow_menu_items(
         &self,
-        _ctx: &AppContext,
+        ctx: &AppContext,
     ) -> Vec<MenuItem<FileNotebookAction>> {
-        let mut actions = vec![];
-        if let Some(SourceFile::Local {
-            local_path: _local_path,
-            ..
-        }) = self.file_state.source()
-        {
+        // Mirror the toggle that `CodeView` (the Raw markdown mode) exposes, so the Rendered
+        // markdown pane's overflow menu offers the same "Maximize pane" / "Minimize pane" entry.
+        let is_maximized = self
+            .focus_handle
+            .as_ref()
+            .is_some_and(|h| h.is_maximized(ctx));
+        let mut actions = vec![
+            MenuItemFields::toggle_pane_action(is_maximized)
+                .with_on_select_action(FileNotebookAction::ToggleMaximized)
+                .into_item(),
+        ];
+
+        if let Some(SourceFile::FileBased { .. }) = self.file_state.source() {
+            actions.push(MenuItem::Separator);
             actions.push(
                 MenuItemFields::new(crate::t!("notebook-refresh-file"))
                     .with_on_select_action(FileNotebookAction::ReloadFile)
@@ -1010,8 +1288,8 @@ impl BackingView for FileNotebookView {
     ) -> view::HeaderContent {
         let title = self.pane_configuration.as_ref(app).title().to_owned();
 
-        if self.is_markdown_file() {
-            // For markdown files we use a custom header
+        if self.shows_markdown_toggle() {
+            // For markdown files (and rendered Jupyter notebooks) we use a custom header
             // so that the title stays centered identically in both rendered and raw (CodeView) modes.
             let appearance = Appearance::as_ref(app);
             let is_pane_dragging = ctx.draggable_state.is_dragging();
@@ -1045,10 +1323,44 @@ impl BackingView for FileNotebookView {
                 warpui::text_layout::ClipConfig::start(),
             );
 
+            // Wrap the title in a hoverable tooltip showing the full file path.
+            let title_element: Box<dyn Element> =
+                if let Some(display_path) = self.file_state.path().map(|p| p.display_path()) {
+                    use pathfinder_geometry::vector::vec2f;
+                    use warpui::elements::{
+                        ChildAnchor, Hoverable, OffsetPositioning, ParentAnchor,
+                        ParentOffsetBounds, Stack,
+                    };
+                    Hoverable::new(self.header_title_mouse_state.clone(), move |hover_state| {
+                        let mut stack = Stack::new();
+                        stack.add_child(title_text);
+                        if hover_state.is_hovered() {
+                            let tooltip = appearance
+                                .ui_builder()
+                                .tool_tip(display_path.clone())
+                                .build()
+                                .finish();
+                            stack.add_positioned_overlay_child(
+                                tooltip,
+                                OffsetPositioning::offset_from_parent(
+                                    vec2f(0., 4.),
+                                    ParentOffsetBounds::Unbounded,
+                                    ParentAnchor::BottomMiddle,
+                                    ChildAnchor::TopMiddle,
+                                ),
+                            );
+                        }
+                        stack.finish()
+                    })
+                    .finish()
+                } else {
+                    title_text
+                };
+
             view::HeaderContent::Custom {
                 element: render_three_column_header(
                     Empty::new().finish(),
-                    title_text,
+                    title_element,
                     right_row.finish(),
                     CenteredHeaderEdgeWidth {
                         min: buttons_width,
@@ -1101,7 +1413,7 @@ impl FileLocation {
         let name = path
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "Unnamed".to_string());
+            .unwrap_or_else(|| crate::t!("notebook-file-unnamed"));
 
         Self { breadcrumbs, name }
     }

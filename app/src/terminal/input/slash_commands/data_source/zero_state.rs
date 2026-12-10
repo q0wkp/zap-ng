@@ -1,31 +1,34 @@
-use itertools::Itertools;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use warp_search_core::data_source::{Query, QueryResult};
+use warp_search_core::mixer::{DataSourceRunErrorWrapper, SyncDataSource};
 use warpui::{Entity, ModelHandle};
 
-use crate::search::data_source::{Query, QueryResult};
-use crate::search::mixer::DataSourceRunErrorWrapper;
-use crate::search::slash_command_menu::static_commands::commands;
-use crate::search::SyncDataSource;
 use crate::terminal::input::slash_commands::{
-    AcceptSlashCommandOrSavedPrompt, InlineItem, SlashCommandDataSource,
+    AcceptSlashCommandOrSavedPrompt, GuiSlashCommandDataSource, InlineItem, SlashCommandDataSource,
 };
 
-pub struct ZeroStateDataSource {
-    slash_command_data_source: ModelHandle<SlashCommandDataSource>,
+pub struct GuiZeroStateDataSource {
+    slash_command_data_source: ModelHandle<GuiSlashCommandDataSource>,
 }
 
-impl ZeroStateDataSource {
-    pub fn new(slash_command_data_source: &ModelHandle<SlashCommandDataSource>) -> Self {
+impl GuiZeroStateDataSource {
+    pub fn new(slash_command_data_source: &ModelHandle<GuiSlashCommandDataSource>) -> Self {
         Self {
             slash_command_data_source: slash_command_data_source.clone(),
         }
     }
 }
 
-impl Entity for ZeroStateDataSource {
+impl Entity for GuiZeroStateDataSource {
     type Event = ();
 }
 
-impl SyncDataSource for ZeroStateDataSource {
+impl SyncDataSource for GuiZeroStateDataSource {
     type Action = AcceptSlashCommandOrSavedPrompt;
 
     fn run_query(
@@ -37,52 +40,14 @@ impl SyncDataSource for ZeroStateDataSource {
             return Ok(vec![]);
         }
 
-        // This is kind of a convoluted way to explicitly order these commands after all others.
-        //
-        // DataSource implementations must return highest priority items last (results sorted in
-        // ascending order of priority).
-        //
-        // The results construction below basically orders all active commands, sorted
-        // alphabetically, except for the commands in this vec, which are explicitly appended
-        // to all the other alphabetically sorted commands, in this order.
-        let prioritized_commands = vec![
-            &*commands::EDIT,
-            &*commands::CONVERSATIONS,
-            &*commands::PROMPTS,
-            &*commands::PLAN,
-            &*commands::AGENT,
-        ];
-
-        let mut active_prioritized_commands = vec![];
-        let mut results = vec![];
-
-        for (active_command_id, active_command) in self
+        let results = self
             .slash_command_data_source
             .as_ref(app)
-            .active_commands()
-            .sorted_by_key(|(_, command)| std::cmp::Reverse(&command.name))
-        {
-            if prioritized_commands
-                .iter()
-                .any(|prioritized_command| prioritized_command.name == active_command.name)
-            {
-                active_prioritized_commands.push((active_command_id, active_command));
-            } else {
-                results.push(
-                    InlineItem::from_slash_command(active_command_id, active_command, app).into(),
-                );
-            }
-        }
+            .ordered_zero_state_commands(app);
 
-        for prioritized_command in prioritized_commands {
-            if let Some((id, command)) = active_prioritized_commands
-                .iter()
-                .find(|(_, active_command)| active_command.name == prioritized_command.name)
-            {
-                results.push(InlineItem::from_slash_command(id, command, app).into());
-            }
-        }
-
-        Ok(results)
+        Ok(results
+            .into_iter()
+            .map(|item: InlineItem| item.into())
+            .collect())
     }
 }

@@ -1,15 +1,26 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::sync::Arc;
 
 use pathfinder_geometry::vector::{Vector2F, vec2f};
-use warp_core::ui::{Icon, appearance::Appearance};
-use warpui::{
-    assets::asset_cache::AssetSource,
-    elements::{CacheOption, Dismiss, DispatchEventResult, EventHandler, Image, Shrinkable},
-    keymap::Keystroke,
-    prelude::{stack::*, *},
+use warp_core::ui::Icon;
+use warp_core::ui::appearance::Appearance;
+use warp_features::FeatureFlag;
+use warpui_core::assets::asset_cache::AssetSource;
+use warpui_core::elements::{
+    CacheOption, Dismiss, DispatchEventResult, EventHandler, Image, Shrinkable,
 };
+use warpui_core::keymap::Keystroke;
+use warpui_core::prelude::stack::*;
+use warpui_core::prelude::*;
 
 use crate::{Component, Options as _, button};
+
+mod viewport;
+use viewport::{ImageViewport, ViewportState};
 
 /// Padding between the scrim edge and the image.
 const SCRIM_PADDING: f32 = 48.;
@@ -62,6 +73,17 @@ pub struct Lightbox {
     close_button: button::Button,
     prev_button: button::Button,
     next_button: button::Button,
+    zoom_in_button: button::Button,
+    zoom_out_button: button::Button,
+    fit_button: button::Button,
+    viewport: ViewportState,
+}
+
+impl Lightbox {
+    /// Restores the fitted image and clears both scroll positions.
+    pub fn reset_viewport(&self) {
+        self.viewport.reset();
+    }
 }
 
 pub struct Params<'a> {
@@ -99,6 +121,12 @@ pub struct Options {
     /// Handler to invoke when the user navigates between images.
     /// If `None`, navigation buttons are not shown.
     pub on_navigate: Option<NavigateHandler>,
+
+    /// Text shown when there are no images to display.
+    pub no_images_text: String,
+
+    /// Text shown while an image is loading.
+    pub loading_text: String,
 }
 
 impl crate::Options for Options {
@@ -106,6 +134,8 @@ impl crate::Options for Options {
         Self {
             dismiss_keystroke: None,
             on_navigate: None,
+            no_images_text: "No images".to_string(),
+            loading_text: "Loading...".to_string(),
         }
     }
 }
@@ -118,6 +148,9 @@ impl Component for Lightbox {
         let on_dismiss = params.on_dismiss;
         let image_count = params.images.len();
         let current_index = params.current_index;
+        let no_images_text = params.options.no_images_text.clone();
+        let loading_text = params.options.loading_text.clone();
+        let zoom_enabled = FeatureFlag::LightboxZoom.is_enabled();
 
         // Extract current image data via direct indexing.
         let current_image = params.images.get(current_index);
@@ -130,7 +163,7 @@ impl Component for Lightbox {
             appearance,
             button::Params {
                 content: button::Content::Icon(Icon::X),
-                theme: &button::themes::Secondary,
+                theme: &ButtonTheme,
                 options: button::Options {
                     size: button::Size::Small,
                     on_click: Some(Box::new(move |ctx, app, _| {
@@ -148,28 +181,41 @@ impl Component for Lightbox {
             match (current_source, params.current_image_native_size) {
                 // Image source resolved AND native size known → render the image.
                 (Some(LightboxImageSource::Resolved { asset_source }), Some(native_size)) => {
-                    let image = ConstrainedBox::new(
-                        Image::new(asset_source.clone(), CacheOption::Original)
-                            .contain()
-                            .before_load(Align::new(loading_element(appearance)).finish())
-                            .finish(),
-                    )
-                    .with_max_width(native_size.x())
-                    .with_max_height(native_size.y())
-                    .finish();
-
-                    EventHandler::new(image)
-                        .on_left_mouse_down(|_, _, _| DispatchEventResult::StopPropagation)
+                    if zoom_enabled {
+                        ImageViewport::new(
+                            appearance,
+                            asset_source.clone(),
+                            native_size,
+                            self.viewport.clone(),
+                        )
                         .finish()
+                    } else {
+                        let image = ConstrainedBox::new(
+                            Image::new(asset_source.clone(), CacheOption::Original)
+                                .contain()
+                                .layout_using_paint_bounds()
+                                .before_load(
+                                    Align::new(loading_element(&loading_text, appearance)).finish(),
+                                )
+                                .finish(),
+                        )
+                        .with_max_width(native_size.x())
+                        .with_max_height(native_size.y())
+                        .finish();
+
+                        EventHandler::new(image)
+                            .on_left_mouse_down(|_, _, _| DispatchEventResult::StopPropagation)
+                            .finish()
+                    }
                 }
                 // No images provided at all.
                 _ if image_count == 0 => {
-                    Text::new("No images", appearance.ui_font_family(), text_size)
+                    Text::new(no_images_text, appearance.ui_font_family(), text_size)
                         .with_color(ColorU::white())
                         .finish()
                 }
                 // Still loading (either metadata or image bytes).
-                _ => loading_element(appearance),
+                _ => loading_element(&loading_text, appearance),
             };
 
         // Show the description only when the image is fully loaded (native size known).
@@ -204,6 +250,43 @@ impl Component for Lightbox {
 
         // Stack the scrim, close button, and optional navigation arrows.
         let mut content = Stack::new().with_child(scrim);
+        if zoom_enabled && params.current_image_native_size.is_some() {
+            let mut controls = Flex::row().with_spacing(8.);
+            for (button, label, factor) in [
+                (&self.zoom_out_button, "−", Some(0.8)),
+                (&self.fit_button, "Fit", None),
+                (&self.zoom_in_button, "+", Some(1.25)),
+            ] {
+                let viewport = self.viewport.clone();
+                controls.add_child(button.render(
+                    appearance,
+                    button::Params {
+                        content: button::Content::Label(label.into()),
+                        theme: &ButtonTheme,
+                        options: button::Options {
+                            on_click: Some(Box::new(move |ctx, _, _| {
+                                if let Some(factor) = factor {
+                                    viewport.zoom_by(factor);
+                                } else {
+                                    viewport.reset();
+                                }
+                                ctx.notify();
+                            })),
+                            ..button::Options::default(appearance)
+                        },
+                    },
+                ));
+            }
+            content.add_positioned_child(
+                controls.finish(),
+                OffsetPositioning::offset_from_parent(
+                    vec2f(0., -12.),
+                    ParentOffsetBounds::Unbounded,
+                    ParentAnchor::BottomMiddle,
+                    ChildAnchor::BottomMiddle,
+                ),
+            );
+        }
         content.add_positioned_child(
             close_button,
             OffsetPositioning::offset_from_parent(
@@ -225,7 +308,7 @@ impl Component for Lightbox {
                     appearance,
                     button::Params {
                         content: button::Content::Icon(Icon::ChevronLeft),
-                        theme: &button::themes::Secondary,
+                        theme: &ButtonTheme,
                         options: button::Options {
                             size: button::Size::Small,
                             on_click: Some(Box::new(move |ctx, app, _| {
@@ -253,7 +336,7 @@ impl Component for Lightbox {
                     appearance,
                     button::Params {
                         content: button::Content::Icon(Icon::ChevronRight),
-                        theme: &button::themes::Secondary,
+                        theme: &ButtonTheme,
                         options: button::Options {
                             size: button::Size::Small,
                             on_click: Some(Box::new(move |ctx, app, _| {
@@ -281,9 +364,9 @@ impl Component for Lightbox {
 
 /// Builds the shared "Loading..." text element used in both the `Loading` state
 /// and as the `before_load` fallback while the `AssetCache` fetches image bytes.
-fn loading_element(appearance: &Appearance) -> Box<dyn Element> {
+fn loading_element(text: &str, appearance: &Appearance) -> Box<dyn Element> {
     Text::new(
-        "Loading...",
+        text.to_string(),
         appearance.ui_font_family(),
         lightbox_text_size(appearance),
     )
@@ -293,4 +376,39 @@ fn loading_element(appearance: &Appearance) -> Box<dyn Element> {
 
 fn lightbox_text_size(appearance: &Appearance) -> f32 {
     appearance.ui_font_size() + LIGHTBOX_TEXT_SIZE_DELTA
+}
+
+/// A custom button theme for lightbox buttons to force colors to match
+/// a Dark theme button, as these buttons always appear on top of a near-black
+/// scrim, independent of application theme.
+struct ButtonTheme;
+
+impl button::Theme for ButtonTheme {
+    fn background(
+        &self,
+        button_state: button::State,
+        _appearance: &Appearance,
+    ) -> Option<warp_core::ui::theme::Fill> {
+        match button_state {
+            button::State::Default => None,
+            button::State::Hovered => Some(warp_core::ui::theme::Fill::white().with_opacity(10)),
+            button::State::Pressed => Some(warp_core::ui::theme::Fill::white().with_opacity(15)),
+        }
+    }
+
+    fn text_color(
+        &self,
+        _background: Option<warp_core::ui::theme::Fill>,
+        _appearance: &Appearance,
+    ) -> ColorU {
+        ColorU::new(255, 255, 255, 255)
+    }
+
+    fn border(&self, _appearance: &Appearance) -> Option<ColorU> {
+        Some(ColorU::new(51, 51, 51, 255))
+    }
+
+    fn keyboard_shortcut_background(&self, _appearance: &Appearance) -> Option<ColorU> {
+        Some(ColorU::new(38, 38, 38, 255))
+    }
 }

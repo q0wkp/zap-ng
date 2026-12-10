@@ -1,6 +1,12 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use warpui::{AppContext, Entity, ModelContext, ModelHandle};
+
 use super::pane::{PaneId, TerminalPaneId};
 use super::{PaneState, SplitPaneState};
-use warpui::{AppContext, Entity, ModelContext, ModelHandle};
 
 /// Centralized focus state for a pane group.
 /// This model tracks which pane is focused, which session is active,

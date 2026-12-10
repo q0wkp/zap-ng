@@ -1,9 +1,18 @@
-use crate::code_review::diff_state::DiffMode;
-use crate::server::telemetry::CLIAgentType;
-use crate::view_components::find::FindDirection;
-use serde::Serialize;
-use serde_with::SerializeDisplay;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::fmt::Display;
+use std::time::Duration;
+
+use serde::{Serialize, Serializer};
+use serde_with::SerializeDisplay;
+
+use crate::code_review::diff_state::{BackendOrigin, DiffMode, DiffOperation};
+use crate::terminal::CLIAgent;
+use crate::view_components::find::FindDirection;
 
 /// Entry points for opening the code review pane.
 #[derive(Clone, Copy, Debug, SerializeDisplay, Default)]
@@ -72,7 +81,7 @@ pub enum CodeReviewContextDestination {
     /// Written directly to the terminal PTY for an active CLI agent.
     #[serde(rename = "pty")]
     Pty,
-    /// Inserted into the Zap AI input buffer as plain text.
+    /// Inserted into the Warp AI input buffer as plain text.
     #[serde(rename = "agent_input")]
     AgentInput,
     /// Registered as an AI attachment and referenced from the input.
@@ -81,7 +90,7 @@ pub enum CodeReviewContextDestination {
     /// Inserted into the active command buffer while a command is running.
     #[serde(rename = "active_command_buffer")]
     ActiveCommandBuffer,
-    /// Submitted as an inline code review request through the Zap AI path.
+    /// Submitted as an inline code review request through the Warp AI path.
     #[serde(rename = "agent_review")]
     AgentReview,
     /// Inserted into CLI agent rich input.
@@ -121,7 +130,8 @@ pub enum CodeReviewTelemetryEvent {
         entrypoint: CodeReviewPaneEntrypoint,
         is_code_mode_v2: bool,
         /// The CLI agent type if opened from a CLI agent footer (e.g., Claude Code).
-        cli_agent: Option<CLIAgentType>,
+        #[serde(serialize_with = "serialize_optional_cli_agent_telemetry_name")]
+        cli_agent: Option<CLIAgent>,
     },
     /// Emitted when a user adds content to AI context from code review.
     AddToContext {
@@ -141,9 +151,37 @@ pub enum CodeReviewTelemetryEvent {
         mode: DiffMode,
     },
     /// Failure when we are calculating the diff metadata.
-    CalculateDiffMetadataFailed { error: String },
-    /// Failure when we are loading the actual diff content.
-    LoadDiffFailed { error: String },
+    LoadMetadataFailed {
+        backend_origin: BackendOrigin,
+        mode: DiffMode,
+        error: String,
+    },
+    /// Failure when we are loading the actual diff content. Shared across
+    /// file-invalidation, full diff load, and remote diff paths; the
+    /// `operation` field distinguishes which one produced the failure.
+    LoadDiffFailed {
+        backend_origin: BackendOrigin,
+        operation: DiffOperation,
+        mode: DiffMode,
+        error: String,
+        /// Time elapsed between when the tracked diff load was requested and
+        /// when this failure was observed. `None` if no tracked load was in
+        /// flight (e.g. a background invalidation error).
+        load_duration: Option<Duration>,
+    },
+    /// Emitted when a full diff load completes successfully.
+    DiffLoadCompleted {
+        is_local: Option<bool>,
+        mode: DiffMode,
+        file_count: usize,
+        files_changed: usize,
+        total_additions: usize,
+        total_deletions: usize,
+        /// Time elapsed between when the diff load was requested and when the
+        /// diffs were ready. `None` if the load was not initiated through a
+        /// tracked entry point (e.g. background refresh).
+        load_duration: Option<Duration>,
+    },
     /// Emitted when the code review find bar is opened or closed.
     FindBarToggled {
         /// Whether the find bar is now open.
@@ -211,4 +249,13 @@ pub enum CodeReviewTelemetryEvent {
         /// Number of outdated imported comments after relocation.
         outdated_count: usize,
     },
+}
+
+fn serialize_optional_cli_agent_telemetry_name<S: Serializer>(
+    agent: &Option<CLIAgent>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    agent
+        .map(|agent| agent.telemetry_name())
+        .serialize(serializer)
 }

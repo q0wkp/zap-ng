@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Commit mode for [`GitDialog`]. Drafts a commit message via AI on open,
 //! then on confirm runs `run_commit` and optionally chains `run_push` /
 //! `create_pr` per the selected intent.
@@ -5,67 +11,40 @@
 use std::path::Path;
 
 use warp_core::ui::appearance::Appearance;
-use warpui::{
-    elements::{
-        ChildView, ClippedScrollStateHandle, Container, CornerRadius, CrossAxisAlignment, Element,
-        Flex, MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, Text,
-    },
-    ui_components::{
-        components::{UiComponent, UiComponentStyles},
-        switch::SwitchStateHandle,
-    },
-    AppContext, SingletonEntity, ViewContext, ViewHandle,
+use warp_core::ui::icons::Icon;
+use warpui::elements::{
+    ChildView, ClippedScrollStateHandle, Container, CornerRadius, CrossAxisAlignment, Element,
+    Flex, MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, Text,
 };
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::ui_components::switch::SwitchStateHandle;
+use warpui::{AppContext, SingletonEntity, ViewContext, ViewHandle};
 
-use crate::{
-    code_review::git_dialog::{
-        interactive_path_future, pr::show_pr_created_toast, render_branch_section,
-        render_file_changes_box, show_toast, user_facing_git_error, GitDialog, GitDialogAction,
-        GitDialogEvent, GitDialogMode,
-    },
-    editor::{
-        EditorOptions, EditorView, Event as EditorEvent, InteractionState,
-        PropagateAndNoOpNavigationKeys, TextOptions,
-    },
-    ui_components::icons::Icon,
-    util::git::{
-        create_pr, get_file_change_entries, run_commit, run_push, FileChangeEntry, PrInfo,
-    },
-    view_components::action_button::{ActionButton, ButtonSize, SecondaryTheme},
+use crate::code_review::diff_state::CommitChainMode;
+use crate::code_review::git_dialog::pr::show_pr_created_toast;
+use crate::code_review::git_dialog::{
+    GitDialog, GitDialogAction, GitDialogEvent, GitDialogMode, render_branch_section,
+    render_file_changes_box, show_toast, user_facing_git_error,
 };
-
-/// What should happen after a successful commit.
-#[allow(clippy::enum_variant_names)] // `Commit` prefix is intentional: describes the always-present first stage.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CommitIntent {
-    CommitOnly,
-    CommitAndPush,
-    CommitAndCreatePr,
-}
-
-/// What actually happened when a commit confirm ran to completion. Keeps
-/// the "which stages ran" information separate from the user's selected
-/// intent so the callback can't drift out of sync with the async body.
-enum CommitOutcome {
-    Committed,
-    Pushed,
-    PrCreated(PrInfo),
-}
+use crate::editor::{
+    EditorOptions, EditorView, Event as EditorEvent, InteractionState,
+    PropagateAndNoOpNavigationKeys, TextOptions,
+};
+use crate::report_error;
+use crate::util::git::{FileChangeEntry, PrInfo, get_file_change_entries};
+use crate::view_components::action_button::{ActionButton, ButtonSize, SecondaryTheme};
 
 /// Commit-specific sub-actions, dispatched wrapped in `GitDialogAction::Commit`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum CommitSubAction {
-    SetIntent(CommitIntent),
+    SetIntent(CommitChainMode),
     ToggleIncludeUnstaged,
     ToggleChangesExpanded,
 }
 
 const EDITOR_MIN_HEIGHT: f32 = 72.;
-/// Loading-state label while the commit / chain runs. Static because the shared
-/// button API currently stores borrowed labels.
-const LOADING_LABEL: &str = "Committing\u{2026}";
 pub struct CommitState {
-    intent: CommitIntent,
+    pub(super) intent: CommitChainMode,
     include_unstaged: bool,
     file_changes: Vec<FileChangeEntry>,
     changes_expanded: bool,
@@ -83,21 +62,27 @@ pub struct CommitState {
 }
 
 pub(super) fn new_state(
-    repo_path: &Path,
+    local_repo_path: Option<&Path>,
     allow_create_pr: bool,
     has_upstream: bool,
     ctx: &mut ViewContext<GitDialog>,
 ) -> CommitState {
     // Dialog always opens with the plain commit intent; the user picks
     // something else via the segmented intent selector inside the dialog.
-    let intent = CommitIntent::CommitOnly;
+    let intent = CommitChainMode::CommitOnly;
     // `CommitAndPush` always runs `git push --set-upstream`, so it works
     // whether or not the branch already has an upstream — but the label
     // and icon flip to communicate the user-visible difference.
     let (push_label, push_icon) = if has_upstream {
-        ("Commit and push", Icon::ArrowUp)
+        (
+            crate::t!("code-review-git-dialog-commit-and-push"),
+            Icon::ArrowUp,
+        )
     } else {
-        ("Commit and publish", Icon::UploadCloud)
+        (
+            crate::t!("code-review-git-dialog-commit-and-publish"),
+            Icon::UploadCloud,
+        )
     };
     // If AI autogen is on, the dialog opens with "Generating\u{2026}" and a
     // background request fills the editor when it resolves. Otherwise, we
@@ -114,7 +99,7 @@ pub(super) fn new_state(
             soft_wrap: true,
             autogrow: true,
             propagate_and_no_op_vertical_navigation_keys: PropagateAndNoOpNavigationKeys::Always,
-            supports_vim_mode: false,
+            supports_vim_mode: true,
             single_line: false,
             ..Default::default()
         };
@@ -135,7 +120,7 @@ pub(super) fn new_state(
             .with_icon(Icon::GitCommit)
             .on_click(|ctx| {
                 ctx.dispatch_typed_action(GitDialogAction::Commit(CommitSubAction::SetIntent(
-                    CommitIntent::CommitOnly,
+                    CommitChainMode::CommitOnly,
                 )))
             })
     });
@@ -146,7 +131,7 @@ pub(super) fn new_state(
             .with_icon(push_icon)
             .on_click(|ctx| {
                 ctx.dispatch_typed_action(GitDialogAction::Commit(CommitSubAction::SetIntent(
-                    CommitIntent::CommitAndPush,
+                    CommitChainMode::CommitAndPush,
                 )))
             })
     });
@@ -162,7 +147,7 @@ pub(super) fn new_state(
             .with_icon(Icon::Github)
             .on_click(|ctx| {
                 ctx.dispatch_typed_action(GitDialogAction::Commit(CommitSubAction::SetIntent(
-                    CommitIntent::CommitAndCreatePr,
+                    CommitChainMode::CommitAndCreatePr,
                 )))
             })
         }))
@@ -171,25 +156,25 @@ pub(super) fn new_state(
     };
 
     let include_unstaged = true;
-    let repo_path_for_load = repo_path.to_path_buf();
-    ctx.spawn(
-        async move { get_file_change_entries(&repo_path_for_load, include_unstaged).await },
-        move |me, result, ctx| {
-            let GitDialogMode::Commit(state) = &mut me.mode else {
-                return;
-            };
-            match result {
-                Ok(entries) => {
-                    state.file_changes = entries;
+    // Local repos load the changes list from the working tree here; remote
+    // repos source the Changes box from synced metadata.
+    if let Some(repo_path) = local_repo_path {
+        let repo_path_for_load = repo_path.to_path_buf();
+        ctx.spawn(
+            async move { get_file_change_entries(&repo_path_for_load, include_unstaged).await },
+            move |me, result, ctx| {
+                let GitDialogMode::Commit(state) = &mut me.mode else {
+                    return;
+                };
+                match result {
+                    Ok(entries) => state.file_changes = entries,
+                    Err(err) => log::warn!("Failed to load file changes: {err}"),
                 }
-                Err(err) => {
-                    log::warn!("Failed to load file changes: {err}");
-                }
-            };
-            me.refresh_confirm_enabled(ctx);
-            ctx.notify();
-        },
-    );
+                me.refresh_confirm_enabled(ctx);
+                ctx.notify();
+            },
+        );
+    }
 
     let state = CommitState {
         intent,
@@ -213,21 +198,57 @@ pub(super) fn on_focus(state: &CommitState, ctx: &mut ViewContext<GitDialog>) {
 }
 
 pub(super) fn is_ready_to_confirm(state: &CommitState, app: &AppContext) -> bool {
-    // Confirm requires at least one file change and a non-empty commit
-    // message. While open-time autogen is in flight the editor is still
-    // empty, so this keeps the button disabled until the draft lands (or the
-    // user types something).
-    !state.file_changes.is_empty() && commit_message(state, app).is_some()
+    // Confirm requires committable changes and a non-empty commit message.
+    // While open-time autogen is in flight the editor is still empty, so this
+    // keeps the button disabled until the draft lands (or the user types
+    // something).
+    has_committable_changes(state) && commit_message(state, app).is_some()
+}
+
+/// Whether there's at least one change to commit — the guard that keeps
+/// Confirm disabled when there's nothing to commit.
+///
+/// Gates on `file_changes`, which already reflects the active "include
+/// unstaged" scope: local re-reads the working tree on toggle, while remote
+/// shows the full synced set (it can't re-scope client-side). The daemon-side
+/// `run_commit` is the authoritative backstop that rejects an empty commit —
+/// e.g. "exclude unstaged" with nothing staged — surfacing it as an error
+/// toast rather than a phantom success.
+fn has_committable_changes(state: &CommitState) -> bool {
+    !state.file_changes.is_empty()
 }
 
 /// Returns a tooltip to show on the disabled Confirm button when the
 /// user needs to take action, or `None` when no tooltip is needed.
-pub(super) fn confirm_tooltip(state: &CommitState, app: &AppContext) -> Option<&'static str> {
-    if !state.file_changes.is_empty() && commit_message(state, app).is_none() {
-        Some("Enter a commit message")
-    } else {
-        None
+pub(super) fn confirm_tooltip(state: &CommitState, app: &AppContext) -> Option<String> {
+    // Only nudge for a missing message; an empty Changes box is self-evident,
+    // and gating a tooltip on it would also flash during the open-time load.
+    if has_committable_changes(state) && commit_message(state, app).is_none() {
+        return Some(crate::t!("code-review-git-dialog-enter-commit-message"));
     }
+    None
+}
+
+/// Sources the commit Changes box from synced metadata (`against_head.files`).
+/// Remote repos can't read the working tree, so the list comes from metadata
+/// instead of `get_file_change_entries`. No-op for local repos, which load it
+/// from the working tree in `new_state` (and re-scope it on the unstaged
+/// toggle). Safe to call on open and on every metadata refresh.
+pub(super) fn refresh_remote_file_changes(me: &mut GitDialog, ctx: &mut ViewContext<GitDialog>) {
+    if !me.repo_location().is_remote() {
+        return;
+    }
+    let entries = me.diff_state_model().read(ctx, |model, ctx| {
+        model.uncommitted_file_entries(ctx).to_vec()
+    });
+    {
+        let GitDialogMode::Commit(state) = me.mode_mut() else {
+            return;
+        };
+        state.file_changes = entries;
+    }
+    me.refresh_confirm_enabled(ctx);
+    ctx.notify();
 }
 
 pub(super) fn handle_sub_action(
@@ -253,7 +274,13 @@ pub(super) fn handle_sub_action(
             if let GitDialogMode::Commit(state) = me.mode_mut() {
                 state.include_unstaged = !state.include_unstaged;
             }
+            // Local re-reads the working tree scoped to the new toggle (its
+            // spawn callback re-evaluates Confirm when it lands). Remote can't
+            // re-scope its synced list, so it keeps showing the full set; the
+            // daemon-side commit is the backstop that rejects an empty staged
+            // set when unstaged is excluded.
             reload_file_changes(me, ctx);
+            me.refresh_confirm_enabled(ctx);
             ctx.notify();
         }
         CommitSubAction::ToggleChangesExpanded => {
@@ -278,58 +305,54 @@ pub(super) fn start_confirm(me: &mut GitDialog, ctx: &mut ViewContext<GitDialog>
     let intent = state.intent;
     let include_unstaged = state.include_unstaged;
     let message_editor = state.message_editor.clone();
-    let repo_path = me.repo_path().clone();
     let branch_name = me.branch_name().to_string();
+    // When the chain includes create-PR, AI-generate the PR title/body when the
+    // user has it enabled (ignored for commit-only / commit-and-push).
+    let autogenerate_pr_content = false;
 
-    me.set_loading(LOADING_LABEL, ctx);
+    me.set_loading(crate::t!("code-review-committing-loading"), ctx);
 
     // Lock the commit message editor while the async op is in flight.
     message_editor.update(ctx, |editor, ctx| {
         editor.set_interaction_state(InteractionState::Disabled, ctx);
     });
 
-    let path_future = interactive_path_future(ctx);
+    me.diff_state_model().update(ctx, |m, ctx| {
+        m.git_commit_chain(
+            intent,
+            message,
+            include_unstaged,
+            branch_name,
+            autogenerate_pr_content,
+            ctx,
+        );
+    });
+}
 
-    ctx.spawn(
-        async move {
-            let path_env = path_future.await;
-            let path_env_ref = path_env.as_deref();
-            run_commit(&repo_path, &message, include_unstaged, path_env_ref).await?;
-            let outcome = match intent {
-                CommitIntent::CommitOnly => CommitOutcome::Committed,
-                CommitIntent::CommitAndPush => {
-                    run_push(&repo_path, &branch_name, path_env_ref).await?;
-                    CommitOutcome::Pushed
-                }
-                CommitIntent::CommitAndCreatePr => {
-                    run_push(&repo_path, &branch_name, path_env_ref).await?;
-                    let pr = create_pr(&repo_path, None, None, path_env_ref).await?;
-                    CommitOutcome::PrCreated(pr)
-                }
+/// Shared commit-chain completion for both backends: toast + telemetry + close.
+/// `Ok(Some)` means create-PR ran; `Ok(None)` is a plain commit / commit-and-push.
+pub(super) fn finish_commit_chain(
+    _me: &GitDialog,
+    intent: CommitChainMode,
+    result: Result<Option<PrInfo>, String>,
+    ctx: &mut ViewContext<GitDialog>,
+) {
+    match &result {
+        Ok(Some(pr)) => show_pr_created_toast(pr, ctx),
+        Ok(None) => {
+            let msg = if matches!(intent, CommitChainMode::CommitOnly) {
+                crate::t!("code-review-git-dialog-committed-toast")
+            } else {
+                crate::t!("code-review-git-dialog-committed-and-pushed-toast")
             };
-            anyhow::Ok(outcome)
-        },
-        move |_me, result, ctx| {
-            match result {
-                Ok(CommitOutcome::Committed) => {
-                    show_toast("Changes successfully committed.", ctx);
-                }
-                Ok(CommitOutcome::Pushed) => {
-                    show_toast("Changes committed and pushed.", ctx);
-                }
-                Ok(CommitOutcome::PrCreated(pr)) => {
-                    show_pr_created_toast(&pr, ctx);
-                }
-                Err(err) => {
-                    log::error!("Commit failed: {err}");
-                    show_toast(user_facing_git_error(&err.to_string()), ctx);
-                }
-            }
-            // Success or failure, the dialog is done and the parent should
-            // close it and refresh.
-            ctx.emit(GitDialogEvent::Completed);
-        },
-    );
+            show_toast(msg, ctx);
+        }
+        Err(err) => {
+            report_error!("Commit failed", extra: { "error" => %err });
+            show_toast(user_facing_git_error(err), ctx);
+        }
+    }
+    ctx.emit(GitDialogEvent::Completed);
 }
 
 fn handle_editor_event(me: &mut GitDialog, event: &EditorEvent, ctx: &mut ViewContext<GitDialog>) {
@@ -349,20 +372,22 @@ fn handle_editor_event(me: &mut GitDialog, event: &EditorEvent, ctx: &mut ViewCo
 
 fn apply_intent_selector(state: &CommitState, ctx: &mut ViewContext<GitDialog>) {
     state.commit_button.update(ctx, |b, ctx| {
-        b.set_active(state.intent == CommitIntent::CommitOnly, ctx);
+        b.set_active(state.intent == CommitChainMode::CommitOnly, ctx);
     });
     state.commit_and_push_button.update(ctx, |b, ctx| {
-        b.set_active(state.intent == CommitIntent::CommitAndPush, ctx);
+        b.set_active(state.intent == CommitChainMode::CommitAndPush, ctx);
     });
     if let Some(button) = &state.commit_and_create_pr_button {
         button.update(ctx, |b, ctx| {
-            b.set_active(state.intent == CommitIntent::CommitAndCreatePr, ctx);
+            b.set_active(state.intent == CommitChainMode::CommitAndCreatePr, ctx);
         });
     }
 }
 
 fn reload_file_changes(me: &mut GitDialog, ctx: &mut ViewContext<GitDialog>) {
-    let repo_path = me.repo_path().clone();
+    let Some(repo_path) = me.repo_location().to_local_path().map(Path::to_path_buf) else {
+        return;
+    };
     let include_unstaged = match me.mode() {
         GitDialogMode::Commit(state) => state.include_unstaged,
         _ => return,
@@ -432,7 +457,7 @@ fn render_changes_section(state: &CommitState, appearance: &Appearance) -> Box<d
     let sub_color = theme.sub_text_color(theme.surface_1()).into_solid();
 
     let changes_label = Text::new(
-        "Changes",
+        crate::t!("code-review-git-dialog-changes-label"),
         appearance.ui_font_family(),
         appearance.ui_font_size(),
     )
@@ -440,7 +465,7 @@ fn render_changes_section(state: &CommitState, appearance: &Appearance) -> Box<d
     .finish();
 
     let include_label = Text::new(
-        "Include unstaged",
+        crate::t!("code-review-git-dialog-include-unstaged"),
         appearance.ui_font_family(),
         appearance.ui_font_size(),
     )

@@ -1,7 +1,15 @@
-use crate::terminal::model::session::Session;
-use smol_str::SmolStr;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::sync::Arc;
+
+use smol_str::SmolStr;
 use warp_completer::parsers::simple::all_parsed_commands;
+
+use crate::terminal::model::session::Session;
 
 /// Contains information about an aliased command.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -12,7 +20,7 @@ pub struct AliasedCommand {
     pub alias_value: String,
 }
 
-/// Returns whether the alias can be expanded by Zap given its value.
+/// Returns whether the alias can be expanded by Warp given its value.
 ///
 /// We don't expand on any alias that starts with itself, as it leads to
 /// cases where the alias is expanded twice: once as the user types in the

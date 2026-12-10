@@ -1,16 +1,19 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::sync::Arc;
 
+pub use lightbox::LightboxImage;
 use pathfinder_geometry::vector::Vector2F;
-use ui_components::{lightbox, Component as _};
+use ui_components::{Component as _, lightbox};
+use warp_core::ui::appearance::Appearance;
 use warpui::assets::asset_cache::{AssetCache, AssetSource, AssetState};
 use warpui::image_cache::ImageType;
 use warpui::keymap::{FixedBinding, Keystroke};
 use warpui::prelude::*;
 use warpui::{AppContext, BlurContext, Element, Entity, SingletonEntity, View, ViewContext};
-
-use crate::appearance::Appearance;
-
-pub use lightbox::LightboxImage;
 
 pub fn init(app: &mut AppContext) {
     use warpui::keymap::macros::*;
@@ -86,6 +89,7 @@ impl LightboxView {
             .min(params.images.len().saturating_sub(1));
         self.params = params;
         self.current_index = initial_index;
+        self.lightbox.reset_viewport();
         self.start_asset_loads(ctx);
     }
 
@@ -119,12 +123,11 @@ impl LightboxView {
         let asset_cache = AssetCache::as_ref(ctx);
         if let AssetState::Loading { handle } =
             asset_cache.load_asset::<ImageType>(asset_source.clone())
+            && let Some(future) = handle.when_loaded(asset_cache)
         {
-            if let Some(future) = handle.when_loaded(asset_cache) {
-                ctx.spawn(future, |_me, (), ctx| {
-                    ctx.notify();
-                });
-            }
+            ctx.spawn(future, |_me, (), ctx| {
+                ctx.notify();
+            });
         }
     }
 }
@@ -183,6 +186,8 @@ impl View for LightboxView {
                             ctx.dispatch_typed_action(LightboxViewAction::NavigateNext);
                         }
                     })),
+                    no_images_text: crate::t!("workspace-lightbox-no-images"),
+                    loading_text: crate::t!("common-loading"),
                 },
             },
         )
@@ -200,12 +205,14 @@ impl TypedActionView for LightboxView {
             LightboxViewAction::NavigatePrevious => {
                 if self.current_index > 0 {
                     self.current_index -= 1;
+                    self.lightbox.reset_viewport();
                     ctx.notify();
                 }
             }
             LightboxViewAction::NavigateNext => {
                 if self.current_index + 1 < self.params.images.len() {
                     self.current_index += 1;
+                    self.lightbox.reset_viewport();
                     ctx.notify();
                 }
             }

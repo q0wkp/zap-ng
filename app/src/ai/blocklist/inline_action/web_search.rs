@@ -1,12 +1,19 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use warp_core::ui::appearance::Appearance;
 use warpui::elements::shimmering_text::ShimmeringTextStateHandle;
 use warpui::elements::{Container, CrossAxisAlignment, Element, Flex, ParentElement, Text};
 use warpui::{AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext};
 
 use super::search_results_common::{
-    render_collapsible_search_results, CollapsibleSearchResultsState,
+    CollapsibleSearchResultsState, render_collapsible_search_results,
 };
 use crate::ai::agent::WebSearchStatus;
+use crate::ai::agent::icons::failed_icon;
 use crate::ai::blocklist::block::view_impl::WithContentItemSpacing;
 use crate::ui_components::spinner::SpinnerStateHandle;
 
@@ -38,16 +45,30 @@ impl WebSearchView {
     }
 
     pub fn set_status(&mut self, status: &WebSearchStatus) {
-        self.status = status.clone();
+        // The proto error status carries no query; preserve the prior one for the header.
+        self.status = match status {
+            WebSearchStatus::Error { query } if query.is_empty() => WebSearchStatus::Error {
+                query: self.current_query(),
+            },
+            other => other.clone(),
+        };
+    }
+
+    fn current_query(&self) -> String {
+        match &self.status {
+            WebSearchStatus::Searching { query } => query.clone().unwrap_or_default(),
+            WebSearchStatus::Success { query, .. } => query.clone(),
+            WebSearchStatus::Error { query } => query.clone(),
+        }
     }
 
     fn render_loading(&self, query: &Option<String>, app: &AppContext) -> Box<dyn Element> {
         // 个性化进行时短语,对齐 opencode "Searching web..."。
         let _ = Appearance::as_ref(app);
         let text = if let Some(q) = query {
-            format!("Searching the web for \"{q}\"...")
+            crate::t!("ai-inline-action-searching-web-for", query = q.clone())
         } else {
-            "Searching the web...".to_string()
+            crate::t!("ai-block-loading-searching-web")
         };
 
         super::search_results_common::render_loading_header_animated(
@@ -65,9 +86,12 @@ impl WebSearchView {
         app: &AppContext,
     ) -> Box<dyn Element> {
         let title_text = if query.is_empty() {
-            "Searched the web".to_string()
+            crate::t!("ai-inline-action-searched-web")
         } else {
-            format!("Searched the web for \"{query}\"")
+            crate::t!(
+                "ai-inline-action-searched-web-for",
+                query = query.to_string()
+            )
         };
 
         let body = if self.collapsible.is_expanded {
@@ -78,8 +102,7 @@ impl WebSearchView {
 
         render_collapsible_search_results(
             title_text,
-            pages.len(),
-            "URLs",
+            crate::t!("ai-inline-action-url-count", count = pages.len()),
             &self.collapsible,
             body,
             |ctx| {
@@ -118,7 +141,7 @@ impl WebSearchView {
 
         if pages.is_empty() {
             let no_results = Text::new_inline(
-                "No URLs found".to_string(),
+                crate::t!("ai-inline-action-no-urls-found"),
                 appearance.ui_font_family(),
                 appearance.monospace_font_size(),
             )
@@ -169,11 +192,22 @@ impl View for WebSearchView {
                 .with_agent_output_item_spacing(app)
                 .finish(),
             WebSearchStatus::Error { query } => {
-                // For now, render as if search completed with no results
-                // TODO(advait): Add proper error rendering
-                self.render_success(query, &[], app)
-                    .with_agent_output_item_spacing(app)
-                    .finish()
+                let appearance = Appearance::as_ref(app);
+                let text = if query.is_empty() {
+                    crate::t!("ai-inline-action-web-search-failed")
+                } else {
+                    crate::t!(
+                        "ai-inline-action-web-search-failed-for",
+                        query = query.clone()
+                    )
+                };
+                super::search_results_common::render_status_header(
+                    text,
+                    failed_icon(appearance),
+                    app,
+                )
+                .with_agent_output_item_spacing(app)
+                .finish()
             }
         }
     }

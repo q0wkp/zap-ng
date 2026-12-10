@@ -1,9 +1,15 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::ops::Range;
 
 use string_offset::CharOffset;
-use warpui::text::TextBuffer;
+use warpui_core::text::TextBuffer;
 
-use crate::{vim::WordType, word_iterator::CharacterKind};
+use crate::vim::WordType;
+use crate::word_iterator::CharacterKind;
 
 /// Vim's "inner word" text object, e.g. `diw`. This includes the series of either word chars,
 /// symbols, or whitespace around the cursor.

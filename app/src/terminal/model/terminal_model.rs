@@ -1,96 +1,95 @@
-use crate::ai::ambient_agents::AmbientAgentTaskId;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: added Kitty graphics delete specifiers, unicode-placeholder placements and protocol-format replies, wrapped-URL detection, zmx session and foreground tracking (kept while the shell inside the session runs its commands) and marking the shell ZapNG warpified inside it, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
+
+use std::cmp::{max, min};
+use std::collections::{HashMap, HashSet};
+use std::ops::{Range, RangeInclusive};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use ai_types::AmbientAgentTaskId;
+use async_channel::Sender;
+use base64::Engine;
+use itertools::Either;
+use serde::Serialize;
+use warp_completer::meta::Span;
+use warp_core::SessionId;
+use warp_core::command::ExitCode;
+use warp_core::semantic_selection::SemanticSelection;
+use warp_errors::report_error;
+use warp_features::FeatureFlag;
+use warp_terminal::event::{
+    ExecutedExecutorCommandEvent, ExitReason, validate_and_decode_in_band_command_output_to_bytes,
+};
+use warp_terminal::event_listener::ChannelEventListener;
+use warp_terminal::model::ansi::{
+    BootstrappedValue, ClearValue, CommandFinishedValue, CompletionMetadata, ExitShellValue,
+    ExternalShellWidgetSelectionValue, FinishUpdateValue, Handler, HookSessionId, InitShellValue,
+    InitSubshellValue, InputBufferValue, Mode, PendingHook, PreInteractiveSSHSessionValue,
+    PrecmdValue, PreexecValue, PromptMetadata, SSHValue, SourcedRcFileForWarpValue,
+};
+use warp_terminal::model::block_filter::BlockFilterQuery;
+use warp_terminal::model::blockgrid::BlockGrid;
+use warp_terminal::model::completions::{ShellCompletion, ShellCompletionUpdate};
+use warp_terminal::model::escape_sequences::ModeProvider;
+use warp_terminal::model::grid::IndexRegion;
+use warp_terminal::model::grid::grid_handler::{
+    ContainsPoint, FragmentBoundary, GridHandler, Link, PossiblePath, TermMode,
+};
+use warp_terminal::model::image_map::StoredImageMetadata;
+use warp_terminal::model::index::{Point, VisibleRow};
+use warp_terminal::model::iterm_image::{ITermImage, ITermImageMetadata};
+use warp_terminal::model::kitty::{
+    DeletionType, InvalidControlData, KittyAction, KittyChunk, KittyMessage, KittyPlacementAction,
+    KittyReplyIds, KittyResponse, PendingKittyMessage, VirtualPlacement, create_kitty_error_reply,
+    create_kitty_ok_reply,
+};
+use warp_terminal::model::secrets::{
+    ObfuscateSecrets, RespectObfuscatedSecrets, Secret, SecretAndHandle, SecretHandle,
+};
+use warp_terminal::model::selection::ScrollDelta;
+use warp_terminal::model::{
+    BlockId, BlockIndex, KeyboardModes, KeyboardModesApplyBehavior, RangeInModel, ansi,
+};
+use warp_terminal::shell::{ShellLaunchData, ShellName, ShellType};
+use warpui::AppContext;
+use warpui::assets::asset_cache::Asset;
+use warpui::r#async::executor::Background;
+use warpui::image_cache::ImageType;
+
+use super::super::{AltScreen, BlockList};
+use super::block::{
+    AgentInteractionMetadata, Block, BlockMetadata, BlockSize, BlockState, BlocklistEnvVarMetadata,
+    SerializedBlock,
+};
+use super::blocks::ActiveBlockCompletion;
+use super::lifecycle::{
+    BlockLifecycleCoordinator, CommandStartKind, IgnoreReason, LifecycleAction, LifecycleInput,
+    LifecycleSnapshot, LifecycleTransition, PreexecObservation, StartCommandOutcome,
+};
+use super::session::{BootstrapSessionType, InBandCommandOutputReceiver};
 use crate::ai::blocklist::SerializedBlockListItem;
 use crate::terminal::available_shells::AvailableShell;
 use crate::terminal::block_list_element::GridType;
 use crate::terminal::event::{
-    BootstrappedEvent, Event, ExecutedExecutorCommandEvent, InitSshEvent, InitSubshellEvent,
-    SourcedRcFileInSubshellEvent, SshLoginStatus, TerminalMode,
+    BootstrappedEvent, Event, InitSubshellEvent, SourcedRcFileInSubshellEvent, SshLoginStatus,
+    TerminalMode,
 };
-use crate::terminal::event_listener::ChannelEventListener;
-use crate::terminal::model::ansi;
-use crate::terminal::model::bootstrap::BootstrapStage;
-use crate::terminal::model::completions::{
-    ShellCompletion, ShellCompletionUpdate, ShellData as CompletionsShellData,
-};
-use crate::terminal::model::escape_sequences::ModeProvider;
-use crate::terminal::model::index::VisibleRow;
-use crate::terminal::model::iterm_image::{ITermImage, ITermImageMetadata};
-use crate::terminal::shared_session::{ai_agent::encode_agent_response_event, SharedSessionStatus};
-use crate::terminal::ssh::util::{InteractiveSshCommand, SshLoginState};
-use crate::terminal::{block_filter::BlockFilterQuery, model::ansi::Handler};
-use crate::terminal::{color, ssh, BlockPadding, ShellHost, SizeUpdate, SizeUpdateReason};
-use crate::terminal::{ShellLaunchData, ShellLaunchState};
-use crate::util::AsciiDebug;
-
 pub use crate::terminal::history::HistoryEntry;
-
-use super::ansi::{
-    FinishUpdateValue, InputBufferValue, Mode, PendingHook, TmuxInstallFailedInfo,
-    WarpificationUnavailableReason,
-};
-use super::block::{
-    AgentInteractionMetadata, Block, BlockId, BlockMetadata, BlockSize, BlocklistEnvVarMetadata,
-    SerializedBlock,
-};
-use super::blockgrid::BlockGrid;
-use super::grid::grid_handler::{
-    ContainsPoint, FragmentBoundary, GridHandler, Link, PossiblePath, TermMode,
-};
-use super::image_map::StoredImageMetadata;
-use super::index::Point;
-use super::kitty::{
-    create_kitty_error_reply, create_kitty_ok_reply, DeletionType, KittyAction, KittyChunk,
-    KittyMessage, KittyResponse, PendingKittyMessage,
-};
-use super::secrets::{RespectObfuscatedSecrets, SecretAndHandle};
-use super::selection::ScrollDelta;
-use super::session::{BootstrapSessionType, InBandCommandOutputReceiver, SessionId};
-use super::tmux::commands::TmuxCommand;
-use super::{
-    super::{AltScreen, BlockList},
-    ansi::BootstrappedValue,
-};
-use super::{tmux, Secret, SecretHandle};
-use crate::terminal::model::ansi::{
-    ClearValue, CommandFinishedValue, ExitShellValue, InitShellValue, InitSshValue,
-    InitSubshellValue, PreInteractiveSSHSessionValue, PrecmdValue, PreexecValue, SSHValue,
-    SourcedRcFileForWarpValue,
-};
-use crate::terminal::model::grid::IndexRegion;
+use crate::terminal::model::bootstrap::BootstrapStage;
 use crate::terminal::model::session::SessionInfo;
-use crate::terminal::shell::{ShellName, ShellType};
-use crate::terminal::zmx;
-
-use crate::terminal::model::secrets::ObfuscateSecrets;
-use crate::terminal::shared_session::protocol::SessionSourceType;
-use warp_core::report_error;
-#[cfg(not(target_family = "wasm"))]
-use warpui::util::save_as_file;
-
+use crate::terminal::shared_session::SharedSessionStatus;
+use crate::terminal::shared_session::ai_agent::encode_agent_response_event;
 use crate::terminal::shared_session::protocol::{
-    AICommandMetadata, OrderedTerminalEventType, ParticipantId,
+    AICommandMetadata, OrderedTerminalEventType, ParticipantId, SessionSourceType,
 };
-use async_channel::Sender;
-use base64::Engine;
-use hex::FromHexError;
-use instant::Instant;
-use itertools::{Either, Itertools};
-use serde::Serialize;
-use std::cmp::{max, min};
-use std::collections::HashMap;
-use std::num::ParseIntError;
-use std::ops::{Range, RangeInclusive};
-use std::path::PathBuf;
-use std::str::FromStr;
-use std::sync::Arc;
-use warp_core::features::FeatureFlag;
-use warp_core::semantic_selection::SemanticSelection;
-pub use warp_terminal::model::BlockIndex;
-use warp_terminal::model::{KeyboardModes, KeyboardModesApplyBehavior};
-use warpui::assets::asset_cache::Asset;
-use warpui::image_cache::ImageType;
-use warpui::r#async::executor::Background;
-use warpui::AppContext;
+use crate::terminal::ssh::util::{InteractiveSshCommand, SshLoginState};
+use crate::terminal::{
+    BlockPadding, ShellHost, ShellLaunchState, SizeUpdate, SizeUpdateReason, color, ssh, zmx,
+};
 
 /// Max size of the window title stack.
 const TITLE_STACK_MAX_DEPTH: usize = 4096;
@@ -158,10 +157,6 @@ pub enum FindOption {
 pub enum WithinModel<T> {
     AltScreen(T),
     BlockList(WithinBlock<T>),
-}
-
-pub trait RangeInModel {
-    fn range(&self) -> RangeInclusive<Point>;
 }
 
 impl<T> WithinModel<T> {
@@ -328,11 +323,13 @@ enum IsReceivingInBandCommandOutput {
 
 /// Represents whether or not bytes read from the PTY should be considered completions output.
 enum IsReceivingCompletionsOutput {
-    /// We're currently expecting completions data to come over the PTY.
-    /// The exact data we're expecting depends on the [`CompletionsShellData`] type.
-    Yes { pending: CompletionsShellData },
+    Yes {
+        /// The typed completion results received so far, in receipt order.
+        output: Vec<ShellCompletion>,
+        /// The shell's own notion of the range of the buffer these completions replace.
+        replacement_span: Option<Span>,
+    },
 
-    /// PTY output should be handled normally.
     No,
 }
 
@@ -380,77 +377,6 @@ pub struct SubshellSuccessBlockInfo {
     pub session_type: BootstrapSessionType,
 }
 
-#[derive(Debug, Default, Clone, Copy, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TmuxInstallationState {
-    /// This means tmux was installed by Zap in this session, successfully or unsuccessfully.
-    /// It also means we had root access and used a package manager to install tmux and all
-    /// dependencies.
-    InstalledByWarpRootInThisSession,
-    /// This means tmux was installed by Zap in this session, successfully or unsuccessfully.
-    InstalledByWarpInThisSession,
-    InstalledByWarpInPriorSession,
-    /// This means that warp did not install it locally. It was either installed by the user
-    /// or it was installed by warp in a prior session using the package manager.
-    InstalledByUser,
-    /// This means we never tried to install tmux in this session.
-    #[default]
-    NotInstalled,
-}
-
-impl FromStr for TmuxInstallationState {
-    type Err = anyhow::Error;
-
-    fn from_str(input: &str) -> Result<Self, Self::Err> {
-        match input {
-            "installed_by_warp_root_in_this_session" => {
-                Ok(TmuxInstallationState::InstalledByWarpRootInThisSession)
-            }
-            "installed_by_warp_in_this_session" => {
-                Ok(TmuxInstallationState::InstalledByWarpInThisSession)
-            }
-            "warp" | "installed_by_warp_in_prior_session" => {
-                Ok(TmuxInstallationState::InstalledByWarpInPriorSession)
-            }
-            "user" | "installed_by_user" => Ok(TmuxInstallationState::InstalledByUser),
-            "not_installed" => Ok(TmuxInstallationState::NotInstalled),
-            _ => Err(anyhow::anyhow!("Invalid TmuxInstallationState")),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct WarpInitiatedTmuxControlMode {
-    pub start_time: Instant,
-    pub tmux_installation: Option<TmuxInstallationState>,
-}
-
-impl WarpInitiatedTmuxControlMode {
-    pub fn new(tmux_installation: Option<TmuxInstallationState>) -> Self {
-        Self {
-            start_time: Instant::now(),
-            tmux_installation,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum TmuxControlModeContext {
-    UserInitiated,
-    WarpInitiatedForSsh(WarpInitiatedTmuxControlMode),
-}
-
-impl TmuxControlModeContext {
-    pub fn tmux_installation(&self) -> Option<TmuxInstallationState> {
-        match self {
-            TmuxControlModeContext::UserInitiated => None,
-            TmuxControlModeContext::WarpInitiatedForSsh(warp_initiated) => {
-                warp_initiated.tmux_installation
-            }
-        }
-    }
-}
-
 pub struct TerminalModel {
     /// For fullscreen programs like vim.
     alt_screen: AltScreen,
@@ -461,6 +387,7 @@ pub struct TerminalModel {
     /// List of blocks. All blocks are immutable except for the current block.
     /// Always non-empty (includes an invisible block).
     block_list: BlockList,
+    lifecycle_coordinator: BlockLifecycleCoordinator,
     /// Whether the blocklist has been cleared in the lifetime of this terminal model.
     pub blocklist_has_been_cleared: bool,
 
@@ -487,15 +414,7 @@ pub struct TerminalModel {
     /// The pending `SSHValue`, if any, of the active session. This is a temporary value that's
     /// stored between when an SSH connection is initiated (the `SSH` hook executed on the local
     /// machine) and when the remote shell sends the `InitShell` DCS.
-    pending_legacy_ssh_session: Option<SSHValue>,
-
-    /// This variable allows us to differentiate between warp-initiated and user-initiated invocations of
-    /// control mode. Whenever we attempt to warpify an ssh session, we track the context of when warp initiated
-    /// control mode, indicating that we expect the shell to enter control mode. We reset to None whenever
-    /// the active block finishes. If we enter control mode and option is None, then we know it's user-initiated.
-    pending_warp_initiated_control_mode: Option<WarpInitiatedTmuxControlMode>,
-
-    tmux_control_mode_context: Option<TmuxControlModeContext>,
+    pending_ssh_wrapper_session: Option<SSHValue>,
 
     /// The path of the shell binary used for the pending shell session, if any. This is
     /// temporarily stored between the spawning of the child shell process and bootstrap completion.
@@ -547,16 +466,32 @@ pub struct TerminalModel {
     /// This is only `Some()` in between receiving the SourcedRcFile DCS and the next InitShell
     /// DCS, where it is consumed into `self.pending_session_info`.
     did_receive_rc_file_dcs: Option<bool>,
+
+    /// ZapNG has written the bootstrap into the shell of a zmx session, and the subshell it
+    /// starts is that one.
+    zmx_bootstrap_pending: bool,
     env_var_collection_name: Option<String>,
 
     /// Whether or not the underlying shell process has terminated.
     handled_exit: bool,
 
-    /// The foreground process a zmx session reported for the active block, if any.
+    /// The foreground process zmx last reported for the session the terminal is attached to.
     zmx_foreground: Option<String>,
 
-    /// The zmx session the active block is attached to, as zmx last reported it, if any.
+    /// The zmx session the terminal is attached to, as zmx last reported it, if any.
     zmx_session: Option<String>,
+
+    /// The id zmx gave the terminal's own client of [`Self::zmx_session`], where zmx reports
+    /// one.
+    zmx_client: Option<String>,
+
+    /// The shell session whose `zmx attach` block is attached to [`Self::zmx_session`]. Once the
+    /// shell inside the zmx session is warpified, its own commands finish blocks of another
+    /// session, and the attachment ends only when this session's block does.
+    zmx_attaching_session: Option<SessionId>,
+
+    /// The zmx session whose shell was warpified, while the terminal stays attached.
+    zmx_warpified_session: Option<String>,
 
     /// The shell type of the login shell for this session.
     shell_launch_state: ShellLaunchState,
@@ -572,7 +507,7 @@ pub struct TerminalModel {
 
     /// Whether this terminal model was created as a ambient-agent dummy session
     /// (no local shell process, deferred shared-session viewer backing).
-    is_dummy_ambient_agent_session: bool,
+    is_dummy_cloud_mode_session: bool,
 
     /// If Some, this terminal is displaying a read-only conversation transcript.
     /// Tracks both the loading state and the type of conversation being viewed.
@@ -598,8 +533,6 @@ pub struct TerminalModel {
     /// until the replay is complete.
     is_receiving_agent_conversation_replay: bool,
 
-    tmux_background_outputs: HashMap<u32, Vec<u8>>,
-
     /// When some, the TerminalModel emits the event [Event::DetectedEndOfSshLogin]. This
     /// event is emitted either as the initial check or the confirmation check.
     notify_on_end_of_ssh_login: Option<SshLogin>,
@@ -609,6 +542,37 @@ pub struct TerminalModel {
     /// Next ID to use for images where the ID is not explicitly specified
     /// by the Kitty protocol
     pub next_kitty_image_id: u32,
+
+    /// The newest image transmitted with each Kitty image number (`I`), which is the image a
+    /// later command with that number means.
+    kitty_image_ids_by_number: HashMap<u32, u32>,
+
+    /// Set of session IDs that were generated client-side and injected into
+    /// bootstrap init scripts. Used to validate DCS hook integrity: hooks
+    /// carrying an unrecognized session_id are rejected.
+    registered_session_ids: HashSet<SessionId>,
+
+    /// The shell process backing this terminal, once it has been spawned.
+    /// Cleared on exit so that nothing reads a descriptor the pty has closed.
+    shell_process_info: Option<ShellProcessInfo>,
+}
+
+/// Identifies the shell process behind a terminal, for subsystems that need to
+/// inspect the processes it is running.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShellProcessInfo {
+    /// Pid of the shell itself. The command it is running is somewhere in its
+    /// process tree.
+    pub pid: u32,
+
+    /// Descriptor for the pty leader, used to ask which process group is in the
+    /// foreground.
+    ///
+    /// The pty owns this descriptor, so it is only valid while the pty is alive.
+    /// It is cleared when the shell exits, but readers must still treat any
+    /// failure as "unknown" rather than trusting a possibly recycled descriptor.
+    #[cfg(unix)]
+    pub pty_leader_fd: Option<std::os::fd::RawFd>,
 }
 
 #[derive(Clone, Debug)]
@@ -642,6 +606,10 @@ pub struct SubshellInitializationInfo {
     /// The subshell was triggered from an EVC invocation
     pub env_var_collection_name: Option<String>,
 
+    /// The subshell is the shell inside a zmx session, which ZapNG warpifies by itself whenever
+    /// a terminal attaches to the session, with no snippet in the RC file.
+    pub warpified_for_zmx: bool,
+
     /// If the subshell is from an SSH command, store the connection details.
     /// Note that these details come from parsing the ssh command, not from retrieving
     /// any actual state on the remote host.
@@ -671,7 +639,7 @@ impl SelectedBlockRange {
     pub fn range(
         &self,
         sort_direction: Option<BlockSortDirection>,
-    ) -> impl Iterator<Item = BlockIndex> {
+    ) -> impl Iterator<Item = BlockIndex> + use<> {
         let range = self.start().0..=self.end().0;
         // Note we need the heap allocation through the box because we
         // can't return .rev() and not .rev() iterators without it.
@@ -695,7 +663,7 @@ impl SelectedBlockRange {
     pub fn intersection(
         &self,
         other: &RangeInclusive<BlockIndex>,
-    ) -> impl Iterator<Item = BlockIndex> {
+    ) -> impl Iterator<Item = BlockIndex> + use<> {
         (max(self.start().0, other.start().0)..=min(self.end().0, other.end().0))
             .map(BlockIndex::from)
     }
@@ -1012,7 +980,7 @@ impl SelectedBlocks {
 pub enum TerminalInputState {
     /// Alt-screen on which programs like vim run is visible.
     AltScreen,
-    /// Zap Input View is visible.
+    /// Warp Input View is visible.
     InputEditor,
     /// Block-list is visible but input will go to the running command.
     LongRunningCommand,
@@ -1044,7 +1012,7 @@ impl TerminalModel {
         is_inverted: bool,
         session_startup_path: Option<PathBuf>,
     ) -> Self {
-        use super::session::get_local_hostname;
+        use warp_terminal::model::session::get_local_hostname;
 
         let mut terminal_model = Self::new(
             restored_blocks,
@@ -1067,23 +1035,37 @@ impl TerminalModel {
             },
         );
 
+        let session_id = 123.into();
+        terminal_model.register_session_id(session_id);
+
         // We need to set the hostname to the local hostname to ensure that we
         // treat the session as a local one, not a remote one.  (See the
         // implementation of `SessionInfo::determine_session_type()` for more
         // details.)
         let hostname = get_local_hostname().unwrap_or_else(|_| "localhost".to_string());
         terminal_model.init_shell(InitShellValue {
-            session_id: 123.into(),
+            session_id,
             shell: "zsh".to_owned(),
             hostname,
             ..Default::default()
         });
         terminal_model.bootstrapped(BootstrappedValue {
+            session_id: Some(session_id.as_u64()),
             shell: "zsh".to_string(),
             ..Default::default()
         });
-        terminal_model.command_finished(Default::default());
-        terminal_model.precmd(Default::default());
+        let completion_metadata = ansi::CompletionMetadata::default();
+        terminal_model.command_finished(CommandFinishedValue {
+            completion_metadata: completion_metadata.clone(),
+            session_id: Some(session_id.as_u64()),
+        });
+        terminal_model.precmd_with_completion_metadata(PrecmdValue {
+            completion_metadata,
+            prompt_metadata: PromptMetadata {
+                session_id: Some(session_id.as_u64()),
+                ..Default::default()
+            },
+        });
         terminal_model
     }
 
@@ -1104,7 +1086,7 @@ impl TerminalModel {
         session_startup_path: Option<PathBuf>,
         shell_state: ShellLaunchState,
         shared_session_status: SharedSessionStatus,
-        is_dummy_ambient_agent_session: bool,
+        is_dummy_cloud_mode_session: bool,
     ) -> Self {
         let alt_screen = AltScreen::new(
             sizes.size,
@@ -1130,6 +1112,7 @@ impl TerminalModel {
             alt_screen,
             is_input_dirty: false,
             block_list,
+            lifecycle_coordinator: BlockLifecycleCoordinator::default(),
             blocklist_has_been_cleared: false,
             alt_screen_active: false,
             title_stack: Vec::new(),
@@ -1138,7 +1121,7 @@ impl TerminalModel {
             colors,
             override_colors: color::OverrideList::empty(),
             event_proxy,
-            pending_legacy_ssh_session: None,
+            pending_ssh_wrapper_session: None,
             pending_shell_launch_data: None,
             active_shell_launch_data: None,
             pending_session_info: None,
@@ -1149,27 +1132,31 @@ impl TerminalModel {
             is_receiving_iterm_image_data: IsReceivingITermImageData::No,
             is_receiving_kitty_image_data: IsReceivingKittyActionData::No,
             did_receive_rc_file_dcs: None,
+            zmx_bootstrap_pending: false,
             handled_exit: false,
             zmx_foreground: None,
             zmx_session: None,
+            zmx_client: None,
+            zmx_attaching_session: None,
+            zmx_warpified_session: None,
             env_var_collection_name: None,
             shell_launch_state: shell_state,
             obfuscate_secrets,
             shared_session_status,
             shared_session_source_type: None,
-            is_dummy_ambient_agent_session,
+            is_dummy_cloud_mode_session,
             conversation_transcript_viewer_status: None,
             ordered_terminal_events_for_shared_session_tx: None,
             write_to_pty_events_for_shared_session_tx: None,
             is_receiving_agent_conversation_replay: false,
-            tmux_background_outputs: HashMap::new(),
-            tmux_control_mode_context: None,
-            pending_warp_initiated_control_mode: None,
             notify_on_end_of_ssh_login: None,
             is_receiving_hook: IsReceivingHook::No,
             image_id_to_metadata: HashMap::new(),
             // Start mid-way through the u32 range to avoid collisions
             next_kitty_image_id: 2147483647,
+            kitty_image_ids_by_number: HashMap::new(),
+            registered_session_ids: HashSet::new(),
+            shell_process_info: None,
         }
     }
 
@@ -1213,7 +1200,7 @@ impl TerminalModel {
 
     /// Creates a terminal model for a ambient-agent pane before it has connected to a shared session.
     #[allow(clippy::too_many_arguments)]
-    pub fn new_for_ambient_agent_shared_session_viewer(
+    pub fn new_for_cloud_mode_shared_session_viewer(
         sizes: BlockSize,
         colors: color::List,
         event_proxy: ChannelEventListener,
@@ -1251,7 +1238,7 @@ impl TerminalModel {
         honor_ps1: bool,
         is_inverted: bool,
         obfuscate_secrets: ObfuscateSecrets,
-        is_dummy_ambient_agent_session: bool,
+        is_dummy_cloud_mode_session: bool,
     ) -> Self {
         Self::new_internal(
             None,
@@ -1274,7 +1261,7 @@ impl TerminalModel {
                 shell_type: ShellType::Zsh,
             },
             SharedSessionStatus::ViewPending,
-            is_dummy_ambient_agent_session,
+            is_dummy_cloud_mode_session,
         )
     }
 
@@ -1334,10 +1321,10 @@ impl TerminalModel {
             return;
         }
 
-        if let Some(tx) = &self.write_to_pty_events_for_shared_session_tx {
-            if let Err(e) = tx.try_send(bytes) {
-                log::warn!("Failed to send write to pty events: {e}");
-            }
+        if let Some(tx) = &self.write_to_pty_events_for_shared_session_tx
+            && let Err(e) = tx.try_send(bytes)
+        {
+            log::warn!("Failed to send write to pty events: {e}");
         }
     }
 
@@ -1381,29 +1368,24 @@ impl TerminalModel {
     }
 
     pub fn send_agent_conversation_replay_started_for_shared_session(&mut self) {
-        if self.shared_session_status().is_sharer() {
-            if let Some(tx) = &self.ordered_terminal_events_for_shared_session_tx {
-                if let Err(e) =
-                    tx.try_send(OrderedTerminalEventType::AgentConversationReplayStarted)
-                {
-                    log::warn!(
-                        "Failed to send OrderedTerminalEventType::AgentConversationReplayStarted: {e}"
-                    );
-                }
-            }
+        if self.shared_session_status().is_sharer()
+            && let Some(tx) = &self.ordered_terminal_events_for_shared_session_tx
+            && let Err(e) = tx.try_send(OrderedTerminalEventType::AgentConversationReplayStarted)
+        {
+            log::warn!(
+                "Failed to send OrderedTerminalEventType::AgentConversationReplayStarted: {e}"
+            );
         }
     }
 
     pub fn send_agent_conversation_replay_ended_for_shared_session(&mut self) {
-        if self.shared_session_status().is_sharer() {
-            if let Some(tx) = &self.ordered_terminal_events_for_shared_session_tx {
-                if let Err(e) = tx.try_send(OrderedTerminalEventType::AgentConversationReplayEnded)
-                {
-                    log::warn!(
-                        "Failed to send OrderedTerminalEventType::AgentConversationReplayEnded: {e}"
-                    );
-                }
-            }
+        if self.shared_session_status().is_sharer()
+            && let Some(tx) = &self.ordered_terminal_events_for_shared_session_tx
+            && let Err(e) = tx.try_send(OrderedTerminalEventType::AgentConversationReplayEnded)
+        {
+            log::warn!(
+                "Failed to send OrderedTerminalEventType::AgentConversationReplayEnded: {e}"
+            );
         }
     }
 
@@ -1428,8 +1410,8 @@ impl TerminalModel {
         self.shared_session_source_type.clone()
     }
 
-    pub fn is_dummy_ambient_agent_session(&self) -> bool {
-        self.is_dummy_ambient_agent_session
+    pub fn is_dummy_cloud_mode_session(&self) -> bool {
+        self.is_dummy_cloud_mode_session
     }
 
     pub fn is_shared_ambient_agent_session(&self) -> bool {
@@ -1465,6 +1447,7 @@ impl TerminalModel {
 
         self.block_list_mut()
             .load_shared_session_scrollback(scrollback);
+        self.lifecycle_coordinator.reset_unknown();
 
         // The scrollback contains the prompt for the active block, and the terminal view needs to be notified to render it.
         self.event_proxy.send_wakeup_event();
@@ -1475,6 +1458,7 @@ impl TerminalModel {
 
         self.block_list_mut()
             .append_followup_shared_session_scrollback(scrollback);
+        self.lifecycle_coordinator.reset_unknown();
 
         self.event_proxy.send_wakeup_event();
     }
@@ -1506,15 +1490,21 @@ impl TerminalModel {
         if self.handled_exit {
             return;
         }
+        log::debug!("Terminal model exiting: reason={reason:?}");
+        let transition = self.plan_lifecycle_transition(LifecycleInput::Exit, None, None, None);
 
         self.handled_exit = true;
+        // The pty is going away, so its descriptor must not be read again: the
+        // OS is free to hand the same number to an unrelated file.
+        self.shell_process_info = None;
         // Forcibly exit the alt screen so that we can show the user the
         // banner informing them that the shell process exited.
         self.exit_alt_screen(true);
         // Mark the active block as finished, as there is no way it could
         // possibly receive more output from the shell.
         self.block_list.active_block_mut().finish(0);
-        self.event_proxy.send_terminal_event(Event::Exit { reason });
+        self.event_proxy.send_app_event(Event::Exit { reason });
+        self.commit_lifecycle_transition(&transition);
     }
 
     pub fn is_read_only(&self) -> bool {
@@ -1624,7 +1614,7 @@ impl TerminalModel {
     }
 
     pub fn has_pending_ssh_session(&self) -> bool {
-        self.pending_legacy_ssh_session.is_some()
+        self.pending_ssh_wrapper_session.is_some()
     }
 
     pub fn pending_shell_type(&self) -> Option<ShellType> {
@@ -1670,18 +1660,21 @@ impl TerminalModel {
     /// from the input editor when it sends user bytes to the pty (usually the
     /// next command to run, but also ctrl-d). Once we've written to the pty on
     /// the user's behalf, we consider the active block started.
-    pub fn start_command_execution(&mut self) {
-        self.block_list.start_active_block();
+    pub fn start_command_execution(&mut self) -> StartCommandOutcome {
+        self.start_command_execution_for_kind(CommandStartKind::UserOrQueued)
     }
 
     pub fn start_command_execution_from_env_var_collection(
         &mut self,
         env_var_metadata: BlocklistEnvVarMetadata,
-    ) {
-        self.start_command_execution();
-        self.block_list
-            .active_block_mut()
-            .set_env_var_metadata(env_var_metadata);
+    ) -> StartCommandOutcome {
+        let outcome = self.start_command_execution_for_kind(CommandStartKind::UserOrQueued);
+        if outcome.is_accepted() {
+            self.block_list
+                .active_block_mut()
+                .set_env_var_metadata(env_var_metadata);
+        }
+        outcome
     }
 
     /// Starts the execution for a command in a shared session (sharer or viewer).
@@ -1689,8 +1682,11 @@ impl TerminalModel {
         &mut self,
         participant_id: ParticipantId,
         agent_metadata: Option<AgentInteractionMetadata>,
-    ) {
-        self.start_command_execution();
+    ) -> StartCommandOutcome {
+        let outcome = self.start_command_execution_for_kind(CommandStartKind::SharedSession);
+        if !outcome.is_accepted() {
+            return outcome;
+        }
 
         // If this command has AI metadata, attach it to the active block.
         if let Some(ai_metadata) = &agent_metadata {
@@ -1703,14 +1699,15 @@ impl TerminalModel {
 
         // If this is a sharer, send an event to indicate the start of the command execution
         // along with the identity of the participant that ran the command.
-        if let Some(tx) = &self.ordered_terminal_events_for_shared_session_tx {
-            if let Err(e) = tx.try_send(OrderedTerminalEventType::CommandExecutionStarted {
+        if let Some(tx) = &self.ordered_terminal_events_for_shared_session_tx
+            && let Err(e) = tx.try_send(OrderedTerminalEventType::CommandExecutionStarted {
                 participant_id,
                 ai_metadata: agent_metadata.as_ref().map(Self::ai_metadata_to_protocol),
-            }) {
-                log::warn!("Failed to send OrderedTerminalEventType::CommandExecutionStarted: {e}");
-            }
+            })
+        {
+            log::warn!("Failed to send OrderedTerminalEventType::CommandExecutionStarted: {e}");
         }
+        outcome
     }
 
     /// Starts the command execution (per `Self::start_command_execution`) and additionally sets
@@ -1718,11 +1715,98 @@ impl TerminalModel {
     pub fn start_command_execution_with_ai_metadata(
         &mut self,
         agent_metadata: AgentInteractionMetadata,
-    ) {
-        self.start_command_execution();
-        self.block_list
-            .active_block_mut()
-            .set_agent_interaction_mode(agent_metadata);
+    ) -> StartCommandOutcome {
+        let outcome = self.start_command_execution_for_kind(CommandStartKind::UserOrQueued);
+        if outcome.is_accepted() {
+            self.block_list
+                .active_block_mut()
+                .set_agent_interaction_mode(agent_metadata);
+        }
+        outcome
+    }
+
+    pub(in crate::terminal) fn start_in_band_command_execution(&mut self) -> StartCommandOutcome {
+        self.start_command_execution_for_kind(CommandStartKind::InBand)
+    }
+
+    fn start_command_execution_for_kind(&mut self, kind: CommandStartKind) -> StartCommandOutcome {
+        let transition =
+            self.plan_lifecycle_transition(LifecycleInput::StartCommand(kind), None, None, None);
+        let outcome = match transition.action {
+            LifecycleAction::StartActiveBlock => {
+                match kind {
+                    CommandStartKind::UserOrQueued | CommandStartKind::SharedSession => {
+                        self.block_list.start_active_block()
+                    }
+                    CommandStartKind::InBand => {
+                        self.block_list.start_active_block_for_in_band_command()
+                    }
+                }
+                StartCommandOutcome::Accepted
+            }
+            LifecycleAction::Ignore(IgnoreReason::CoalescedStart) => StartCommandOutcome::Coalesced,
+            LifecycleAction::Ignore(IgnoreReason::RejectedExecuting) => {
+                StartCommandOutcome::RejectedExecuting
+            }
+            LifecycleAction::Ignore(IgnoreReason::IgnoredTerminated) => {
+                StartCommandOutcome::IgnoredTerminated
+            }
+            action => {
+                log::error!("Unexpected lifecycle action for command start: {action:?}");
+                StartCommandOutcome::RejectedExecuting
+            }
+        };
+        self.commit_lifecycle_transition(&transition);
+        outcome
+    }
+
+    fn lifecycle_snapshot(
+        &self,
+        supplied_next_block_id: Option<&BlockId>,
+        supplied_exit_code: Option<ExitCode>,
+        hook_session_id: Option<u64>,
+    ) -> LifecycleSnapshot {
+        let active_block = self.block_list.active_block();
+        let completion_mismatch = supplied_next_block_id == Some(active_block.id())
+            && supplied_exit_code
+                .zip(self.block_list.previous_command_exit_code())
+                .is_some_and(|(supplied, recorded)| supplied != recorded);
+        LifecycleSnapshot {
+            active_block_id: active_block.id().to_string(),
+            active_session_id: active_block.session_id().map(|id| id.as_u64()),
+            supplied_next_block_id: supplied_next_block_id.map(ToString::to_string),
+            hook_session_id,
+            block_state: active_block.state(),
+            started: active_block.started(),
+            finished: active_block.finished(),
+            received_precmd: active_block.has_received_precmd(),
+            is_in_band: active_block.is_in_band_command_block(),
+            is_bootstrapped: active_block.is_bootstrapped(),
+            is_bootstrap_done: self.block_list.is_bootstrapping_precmd_done(),
+            is_alt_screen_active: self.alt_screen_active,
+            completion_mismatch,
+        }
+    }
+
+    fn plan_lifecycle_transition(
+        &mut self,
+        input: LifecycleInput,
+        supplied_next_block_id: Option<&BlockId>,
+        supplied_exit_code: Option<ExitCode>,
+        hook_session_id: Option<u64>,
+    ) -> LifecycleTransition {
+        let snapshot =
+            self.lifecycle_snapshot(supplied_next_block_id, supplied_exit_code, hook_session_id);
+        self.lifecycle_coordinator.plan(&snapshot, input)
+    }
+
+    fn commit_lifecycle_transition(&mut self, transition: &LifecycleTransition) {
+        if let Some(record) = transition.recovery_record.clone() {
+            log::debug!("Terminal lifecycle transition diagnostic: {record:?}");
+            self.event_proxy
+                .send_app_event(Event::LifecycleRecovery(record));
+        }
+        self.lifecycle_coordinator.commit(transition);
     }
 
     // Starts active block as a background block. Used in Alacritty integration tests to
@@ -1797,6 +1881,9 @@ impl TerminalModel {
     /// case a double-encode of the url when we attempt to open it (see CORE-1573).
     /// Here, we pull the text at the given range, and then trim whitespace
     /// (including zero-width spaces) from the end before returning the url.
+    ///
+    /// A link that a program wrapped itself spans line breaks (see
+    /// `GridHandler::url_at_point`), which are not part of the url either.
     pub fn link_at_range<T: RangeInModel>(
         &self,
         item: &WithinModel<T>,
@@ -1804,14 +1891,14 @@ impl TerminalModel {
     ) -> String {
         let text = self.string_at_range(item, respect_obfuscated_secrets);
         text.trim_matches(['\u{200B}', ' ', '\n', '\r', '\t'])
-            .to_owned()
+            .replace(['\n', '\r'], "")
     }
 
     /// Return all possible file paths containing the grid point ordered from longest to shortest.
     pub fn possible_file_paths_at_point(
         &self,
         point: WithinModel<Point>,
-    ) -> impl Iterator<Item = WithinModel<PossiblePath>> {
+    ) -> impl Iterator<Item = WithinModel<PossiblePath>> + use<> {
         match point {
             WithinModel::AltScreen(inner_point) => Either::Left(
                 self.alt_screen
@@ -1836,6 +1923,24 @@ impl TerminalModel {
                 .block_list
                 .url_at_point(inner_point)
                 .map(WithinModel::BlockList),
+        }
+    }
+
+    /// OSC 8 hyperlink span at `point`, paired with its URI. Routes to alt
+    /// screen or block list depending on which surface the point lives on.
+    pub fn hyperlink_at_point(
+        &self,
+        point: &WithinModel<Point>,
+    ) -> Option<(WithinModel<Link>, String)> {
+        match point {
+            WithinModel::AltScreen(inner_point) => {
+                let (link, uri) = self.alt_screen.hyperlink_at_point(inner_point)?;
+                Some((WithinModel::AltScreen(link), uri))
+            }
+            WithinModel::BlockList(inner_point) => {
+                let (link, uri) = self.block_list.hyperlink_at_point(inner_point)?;
+                Some((WithinModel::BlockList(link), uri))
+            }
         }
     }
 
@@ -1878,14 +1983,66 @@ impl TerminalModel {
         &mut self.alt_screen
     }
 
-    /// The foreground process a zmx session reported for the active block, if any.
+    /// The foreground process a zmx session reported for the active block, if any: only while
+    /// the active block is the one that runs `zmx attach`, not a block of the shell inside it.
     pub fn zmx_foreground(&self) -> Option<&str> {
-        self.zmx_foreground.as_deref()
+        let active_session = self.block_list().active_block().session_id();
+        let in_attaching_block =
+            self.zmx_attaching_session.is_none() || active_session == self.zmx_attaching_session;
+        self.zmx_foreground
+            .as_deref()
+            .filter(|_| in_attaching_block)
+    }
+
+    /// The shell in the foreground of the zmx session that the active block attached to, when it
+    /// is one that can be warpified there and the block has not been warpified yet, or zmx has
+    /// since switched the terminal to another session.
+    pub fn zmx_shell_to_warpify(&self) -> Option<ShellType> {
+        let session = self.zmx_session.as_deref()?;
+        let shell_type = zmx::warpifiable_shell(self.zmx_foreground.as_deref()?)?;
+        let active_block = self.block_list().active_block();
+        let attach_block_running = self.zmx_attaching_session.is_some()
+            && active_block.session_id() == self.zmx_attaching_session
+            && active_block.is_executing();
+        let switched = self
+            .zmx_warpified_session
+            .as_deref()
+            .is_some_and(|warpified| warpified != session);
+        ((attach_block_running && self.zmx_warpified_session.is_none()) || switched)
+            .then_some(shell_type)
+    }
+
+    /// The zmx session the terminal is attached to and the shell zmx last reported in its
+    /// foreground, when that is one ZapNG warpifies there.
+    pub fn zmx_shell_in_foreground(&self) -> Option<(&str, ShellType)> {
+        let shell_type = zmx::warpifiable_shell(self.zmx_foreground.as_deref()?)?;
+        Some((self.zmx_session.as_deref()?, shell_type))
+    }
+
+    /// Notes that the shell of the zmx session the terminal is attached to is being warpified.
+    pub fn set_zmx_session_warpified(&mut self) {
+        self.zmx_warpified_session = self.zmx_session.clone();
+    }
+
+    /// Notes that the bootstrap is being written into the shell of the zmx session, so that the
+    /// subshell it starts is known as that shell.
+    pub fn expect_zmx_bootstrap(&mut self) {
+        self.zmx_bootstrap_pending = true;
     }
 
     /// The zmx session the active block is attached to, as zmx last reported it, if any.
     pub fn zmx_session(&self) -> Option<&str> {
         self.zmx_session.as_deref()
+    }
+
+    /// The id of the terminal's own client of its zmx session, where zmx reported one.
+    pub fn zmx_client(&self) -> Option<&str> {
+        self.zmx_client.as_deref()
+    }
+
+    /// The shell session whose `zmx attach` block is attached to the zmx session, if any.
+    pub fn zmx_attaching_session(&self) -> Option<SessionId> {
+        self.zmx_attaching_session
     }
 
     pub fn is_alt_screen_active(&self) -> bool {
@@ -1901,13 +2058,23 @@ impl TerminalModel {
         self.active_shell_launch_data.as_ref()
     }
 
+    /// The shell process backing this terminal, or `None` before it has spawned
+    /// or after it has exited.
+    pub fn shell_process_info(&self) -> Option<&ShellProcessInfo> {
+        self.shell_process_info.as_ref()
+    }
+
+    pub fn set_shell_process_info(&mut self, shell_process_info: ShellProcessInfo) {
+        self.shell_process_info = Some(shell_process_info);
+    }
+
     pub fn set_login_shell_spawned(&mut self, shell_type: ShellType) {
         self.shell_launch_state = self
             .shell_launch_state
             .clone()
             .spawned_with_shell_type(shell_type);
         self.event_proxy
-            .send_terminal_event(Event::ShellSpawned(shell_type));
+            .send_app_event(Event::ShellSpawned(shell_type));
         // Ensure the title is invalidated
         self.set_title(None);
     }
@@ -1980,21 +2147,15 @@ impl TerminalModel {
         if size_update.rows_or_columns_changed() {
             let num_rows = size_update.new_size.rows();
             let num_cols = size_update.new_size.columns();
-            if let Some(tx) = &self.ordered_terminal_events_for_shared_session_tx {
-                if let Err(e) = tx.try_send(OrderedTerminalEventType::Resize {
+            if let Some(tx) = &self.ordered_terminal_events_for_shared_session_tx
+                && let Err(e) = tx.try_send(OrderedTerminalEventType::Resize {
                     window_size: crate::terminal::shared_session::protocol::WindowSize {
                         num_rows,
                         num_cols,
                     },
-                }) {
-                    log::warn!("Failed to send OrderedTerminalEventType::Resize: {e}");
-                }
-            }
-
-            if self.tmux_control_mode_context.is_some() {
-                self.emit_handler_event(HandlerEvent::RunTmuxCommand(
-                    TmuxCommand::UpdateClientSize { num_rows, num_cols },
-                ));
+                })
+            {
+                log::warn!("Failed to send OrderedTerminalEventType::Resize: {e}");
             }
         }
     }
@@ -2057,7 +2218,7 @@ impl TerminalModel {
         self.alt_screen_active = true;
 
         self.event_proxy
-            .send_terminal_event(Event::TerminalModeSwapped(TerminalMode::AltScreen));
+            .send_app_event(Event::TerminalModeSwapped(TerminalMode::AltScreen));
     }
 
     /// Deactivate the alternate screen, switching back to the block list and
@@ -2081,7 +2242,7 @@ impl TerminalModel {
         }
 
         self.event_proxy
-            .send_terminal_event(Event::TerminalModeSwapped(TerminalMode::BlockList));
+            .send_app_event(Event::TerminalModeSwapped(TerminalMode::BlockList));
     }
 
     #[cfg(test)]
@@ -2138,7 +2299,11 @@ impl TerminalModel {
     fn restored_block_commands(&self) -> Vec<HistoryEntry> {
         let mut commands = Vec::new();
         for block in self.block_list.blocks() {
-            if block.is_restored() && !block.is_background() {
+            if block.is_restored()
+                && !block.is_background()
+                && !block.is_in_band_command_block()
+                && block.state() != BlockState::DoneWithNoExecution
+            {
                 let entry = HistoryEntry::for_restored_block(block.command_to_string(), block);
                 commands.push(entry);
             }
@@ -2167,13 +2332,13 @@ impl TerminalModel {
     fn send_title_event(&mut self, title: Option<String>) {
         let title = title.unwrap_or(self.shell_launch_state().display_name().into());
         let title_event = Event::Title(title);
-        self.event_proxy.send_terminal_event(title_event);
+        self.event_proxy.send_app_event(title_event);
     }
 
     pub fn set_custom_title(&mut self, custom_title: Option<String>) {
         self.custom_title.clone_from(&custom_title);
         // If the custom title set by the user is None, we "reset" to whatever the title was set by
-        // the shell / Zap itself.
+        // the shell / Warp itself.
         self.send_title_event(match custom_title {
             Some(_) => custom_title,
             None => self.title.clone(),
@@ -2198,32 +2363,94 @@ impl TerminalModel {
     }
 
     fn emit_handler_event(&mut self, event: HandlerEvent) {
-        self.event_proxy.send_handler_event(event);
+        self.event_proxy.send_app_event(Event::Handler(event));
+    }
+
+    /// Applies the normal command-completion pipeline and its once-per-command side effects.
+    fn complete_command(&mut self, data: CompletionMetadata, hook_session_id: HookSessionId) {
+        let attachment_ended = match (self.zmx_attaching_session, hook_session_id) {
+            (Some(attaching), Some(finished)) => attaching.as_u64() == finished,
+            _ => true,
+        };
+        if attachment_ended {
+            let was_attached = self.zmx_session.is_some();
+            self.zmx_foreground = None;
+            self.zmx_session = None;
+            self.zmx_client = None;
+            self.zmx_attaching_session = None;
+            self.zmx_warpified_session = None;
+            if was_attached {
+                // Tells the views that the terminal has left the session.
+                self.event_proxy.send_app_event(Event::ZmxSessionReported);
+            }
+        }
+
+        // If we ssh from a doesn't-understand-bracketed-paste shell into one
+        // that enables it, then get disconnected, we'll be stuck in a state
+        // of bracketed paste being enabled, but the local shell doesn't know
+        // how to turn it off (and will never do so).  We forcibly unset the
+        // mode to avoid getting stuck in this state.
+        self.unset_mode(Mode::BracketedPaste);
+
+        // Similar to bracketed paste, above, make sure we quit out of the
+        // alt screen if we're currently in it.  This prevents issues where we
+        // remain in the alt screen after disconnect when we should return to
+        // the blocklist (for the local shell).
+        self.exit_alt_screen(true);
+
+        let block_id = data.next_block_id.to_string();
+        self.block_list
+            .ensure_active_block_executing_for_completion();
+        let is_for_in_band_command = self.block_list().active_block().is_in_band_command_block();
+        let finished_block_bootstrap_stage = self.block_list().active_block().bootstrap_stage();
+        let active_block_completion = self.block_list.complete_active_block_and_advance(data);
+
+        if active_block_completion == ActiveBlockCompletion::NewlyFinished {
+            if let Some(tx) = &self.ordered_terminal_events_for_shared_session_tx
+                && let Err(e) = tx.try_send(OrderedTerminalEventType::CommandExecutionFinished {
+                    next_block_id: block_id.into(),
+                })
+            {
+                log::warn!("Failed to send OrderedTerminalEventType::CommandFinished: {e}");
+            }
+
+            self.emit_handler_event(HandlerEvent::CommandFinished {
+                command_type: if is_for_in_band_command {
+                    CommandType::InBandCommand
+                } else if finished_block_bootstrap_stage == BootstrapStage::PostBootstrapPrecmd {
+                    CommandType::User
+                } else {
+                    CommandType::Bootstrap
+                },
+            });
+        }
+    }
+
+    /// Applies prompt metadata through the normal once-per-block path.
+    fn apply_precmd_to_fresh_block(&mut self, data: PromptMetadata) {
+        self.ignore_bootstrapping_messages = false;
+        let session_id = data.session_id;
+        let mut env_vars = HashMap::new();
+        if let Some(kube_config) = data.kube_config.clone() {
+            env_vars.insert("KUBECONFIG".to_string(), kube_config);
+        }
+        let handled_after_inband = data.was_sent_after_in_band_command();
+        self.block_list.apply_precmd_to_active(data);
+
+        self.emit_handler_event(HandlerEvent::Precmd {
+            session_id: session_id.map(|id| id.into()),
+            handled_after_inband,
+            env_vars,
+        });
+    }
+
+    fn apply_preexec(&mut self, data: PreexecValue) {
+        self.block_list.apply_preexec_to_active(data);
+        self.emit_handler_event(HandlerEvent::Preexec);
     }
 
     pub fn set_env_var_collection_name(&mut self, value: Option<String>) {
         self.env_var_collection_name = value;
-    }
-
-    pub fn set_pending_warp_initiated_control_mode(&mut self) {
-        let tmux_installation = self
-            .tmux_control_mode_context
-            .and_then(|context| context.tmux_installation());
-        self.pending_warp_initiated_control_mode =
-            Some(WarpInitiatedTmuxControlMode::new(tmux_installation));
-    }
-
-    pub fn set_pending_warp_initiated_control_mode_with_install_tmux(&mut self, with_root: bool) {
-        self.pending_warp_initiated_control_mode =
-            Some(WarpInitiatedTmuxControlMode::new(Some(if with_root {
-                TmuxInstallationState::InstalledByWarpRootInThisSession
-            } else {
-                TmuxInstallationState::InstalledByWarpInThisSession
-            })));
-    }
-
-    pub fn clear_pending_warp_initiated_control_mode(&mut self) {
-        self.pending_warp_initiated_control_mode = None;
     }
 
     /// Informs the terminal model to start watching for ssh output that indicates the session
@@ -2274,9 +2501,7 @@ impl TerminalModel {
         match ssh::util::check_ssh_login_state(&block_output) {
             SshLoginState::LastLogin | SshLoginState::PromptDetected => {
                 self.event_proxy
-                    .send_terminal_event(Event::DetectedEndOfSshLogin(
-                        SshLoginStatus::ReadyToWarpify,
-                    ));
+                    .send_app_event(Event::DetectedEndOfSshLogin(SshLoginStatus::ReadyToWarpify));
 
                 ssh_login_state.notification_state = SshLoginNotificationState::Completed;
             }
@@ -2285,7 +2510,7 @@ impl TerminalModel {
                 if is_initial_check {
                     if ssh_login_state.notification_state == SshLoginNotificationState::Monitoring {
                         self.event_proxy
-                            .send_terminal_event(Event::DetectedEndOfSshLogin(
+                            .send_app_event(Event::DetectedEndOfSshLogin(
                                 SshLoginStatus::RecheckBeforeWarpifying,
                             ));
 
@@ -2295,7 +2520,7 @@ impl TerminalModel {
                     }
                 } else {
                     self.event_proxy
-                        .send_terminal_event(Event::DetectedEndOfSshLogin(
+                        .send_app_event(Event::DetectedEndOfSshLogin(
                             SshLoginStatus::ReadyToWarpify,
                         ));
 
@@ -2319,28 +2544,13 @@ impl TerminalModel {
     pub fn is_ssh_block(&self) -> bool {
         self.notify_on_end_of_ssh_login.is_some()
     }
-
-    pub fn tmux_control_mode_active(&self) -> bool {
-        self.tmux_control_mode_context.is_some()
-    }
-
-    pub fn is_pending_warp_initiated_control_mode(&self) -> bool {
-        self.pending_warp_initiated_control_mode.is_some()
-    }
-
-    pub fn is_warpified_ssh(&self) -> bool {
-        matches!(
-            self.tmux_control_mode_context,
-            Some(TmuxControlModeContext::WarpInitiatedForSsh { .. })
-        )
-    }
 }
 
 /// Used in the ansi::Handler implementation for TerminalModel below. Performs
 /// the provided method call on the active handler, either the block_list or the
 /// alt_screen if it is active.
 macro_rules! delegate {
-    ($self:ident.$method:ident( $( $arg:expr ),* )) => {
+    ($self:ident.$method:ident( $( $arg:expr_2021 ),* )) => {
         if $self.alt_screen_active {
             $self.alt_screen.$method($( $arg ),*)
         } else {
@@ -2350,6 +2560,141 @@ macro_rules! delegate {
 }
 
 impl TerminalModel {
+    /// Applies a Kitty delete command: removes the placements it selects and, for the uppercase
+    /// form of a specifier, frees the selected images that are left without a placement.
+    fn delete_kitty_images(&mut self, deletion_type: &DeletionType, delete_placements_only: bool) {
+        let mut image_ids = HashSet::new();
+        match deletion_type {
+            // A cell is one of the screen the client draws on, which is the active grid.
+            DeletionType::AtCursor
+            | DeletionType::AtCell { .. }
+            | DeletionType::InColumn(_)
+            | DeletionType::InRow(_) => {
+                let grid = if self.alt_screen_active {
+                    self.alt_screen.grid_handler_mut()
+                } else {
+                    self.block_list_mut().active_block_mut().grid_handler_mut()
+                };
+                image_ids.extend(grid.delete_kitty_placements(deletion_type));
+            }
+            DeletionType::DeleteAll
+            | DeletionType::DeleteById(_)
+            | DeletionType::WithZIndex(_)
+            | DeletionType::InIdRange { .. } => {
+                self.delete_kitty_virtual_placements(deletion_type);
+
+                if self.alt_screen_active {
+                    image_ids.extend(
+                        self.alt_screen
+                            .grid_handler_mut()
+                            .delete_kitty_placements(deletion_type),
+                    );
+                } else {
+                    for block in self.block_list_mut().blocks_mut() {
+                        image_ids.extend(
+                            block
+                                .grid_handler_mut()
+                                .delete_kitty_placements(deletion_type),
+                        );
+                    }
+                }
+            }
+        }
+
+        if delete_placements_only {
+            return;
+        }
+
+        // The images a command names are freed whether or not they had a placement to lose.
+        match deletion_type {
+            DeletionType::DeleteAll => image_ids.extend(self.image_id_to_metadata.keys()),
+            DeletionType::DeleteById(delete_by_id) => {
+                image_ids.insert(delete_by_id.image_id);
+            }
+            DeletionType::InIdRange { first, last } => image_ids.extend(
+                self.image_id_to_metadata
+                    .keys()
+                    .filter(|image_id| (*first..=*last).contains(image_id)),
+            ),
+            DeletionType::AtCursor
+            | DeletionType::AtCell { .. }
+            | DeletionType::InColumn(_)
+            | DeletionType::InRow(_)
+            | DeletionType::WithZIndex(_) => {}
+        }
+
+        for image_id in image_ids {
+            let is_kitty_image = matches!(
+                self.image_id_to_metadata.get(&image_id),
+                Some(StoredImageMetadata::Kitty(_))
+            );
+            if is_kitty_image && !self.is_image_placed(image_id) {
+                self.image_id_to_metadata.remove(&image_id);
+            }
+        }
+    }
+
+    /// Removes the virtual placements a Kitty delete command selects. They have no cell or
+    /// z-index of their own, so only the commands that name images reach them.
+    fn delete_kitty_virtual_placements(&mut self, deletion_type: &DeletionType) {
+        for (image_id, metadata) in &mut self.image_id_to_metadata {
+            let StoredImageMetadata::Kitty(metadata) = metadata else {
+                continue;
+            };
+
+            match deletion_type {
+                DeletionType::DeleteAll => metadata.virtual_placements.clear(),
+                DeletionType::DeleteById(delete_by_id) => {
+                    if delete_by_id.image_id != *image_id {
+                        continue;
+                    }
+                    match delete_by_id.placement_id {
+                        Some(placement_id) => {
+                            metadata.virtual_placements.remove(&placement_id);
+                        }
+                        None => metadata.virtual_placements.clear(),
+                    }
+                }
+                DeletionType::InIdRange { first, last } => {
+                    if (*first..=*last).contains(image_id) {
+                        metadata.virtual_placements.clear();
+                    }
+                }
+                DeletionType::AtCursor
+                | DeletionType::AtCell { .. }
+                | DeletionType::InColumn(_)
+                | DeletionType::InRow(_)
+                | DeletionType::WithZIndex(_) => {}
+            }
+        }
+    }
+
+    /// Whether the image with the given id is still shown: in a grid, or through placeholder
+    /// cells.
+    fn is_image_placed(&self, image_id: u32) -> bool {
+        let has_virtual_placement = matches!(
+            self.image_id_to_metadata.get(&image_id),
+            Some(StoredImageMetadata::Kitty(metadata)) if !metadata.virtual_placements.is_empty()
+        );
+
+        has_virtual_placement
+            || self
+                .alt_screen
+                .grid_handler()
+                .has_placement_of_image(image_id)
+            || self
+                .block_list
+                .blocks()
+                .iter()
+                .any(|block| block.grid_handler().has_placement_of_image(image_id))
+    }
+
+    /// Registers a client-generated session ID so that DCS hooks carrying
+    /// this ID will be accepted by the integrity check.
+    pub fn register_session_id(&mut self, session_id: SessionId) {
+        self.registered_session_ids.insert(session_id);
+    }
+
     pub fn needs_bracketed_paste(&mut self) -> bool {
         delegate!(self.needs_bracketed_paste())
     }
@@ -2400,16 +2745,17 @@ pub enum HandlerEvent {
     UnsetMode {
         mode: Mode,
     },
-    StartTmuxControlMode,
-    TmuxControlModeReady {
-        primary_pane: u32,
-        context: Option<TmuxControlModeContext>,
-    },
-    EndTmuxControlMode,
-    RunTmuxCommand(TmuxCommand),
 }
 
 impl ansi::Handler for TerminalModel {
+    fn is_registered_session(&self, session_id: SessionId) -> bool {
+        self.registered_session_ids.contains(&session_id)
+    }
+
+    fn should_validate_dcs_hook_session_id(&self) -> bool {
+        !self.shared_session_status().is_viewer()
+    }
+
     fn set_title(&mut self, title: Option<String>) {
         // Don't set the tab title if the title event is for a running in-band command.
         if self.block_list().is_writing_or_executing_in_band_command() {
@@ -2435,6 +2781,10 @@ impl ansi::Handler for TerminalModel {
         delegate!(self.set_cursor_shape(shape));
     }
 
+    fn set_hyperlink(&mut self, hyperlink: Option<warp_terminal::model::ansi::Hyperlink>) {
+        delegate!(self.set_hyperlink(hyperlink));
+    }
+
     fn input(&mut self, c: char) {
         // TODO: we should figure out what it means to be simultaneously expecting
         // in-band command output and completions data, which is technically possible
@@ -2447,12 +2797,6 @@ impl ansi::Handler for TerminalModel {
                 output.input(c);
                 return;
             }
-        } else if let IsReceivingCompletionsOutput::Yes {
-            pending: CompletionsShellData::Raw { output },
-        } = &mut self.is_receiving_completions_output
-        {
-            output.push(c);
-            return;
         }
 
         delegate!(self.input(c))
@@ -2770,66 +3114,100 @@ impl ansi::Handler for TerminalModel {
     }
 
     fn command_finished(&mut self, data: CommandFinishedValue) {
-        self.zmx_foreground = None;
-        self.zmx_session = None;
-
-        // If we ssh from a doesn't-understand-bracketed-paste shell into one
-        // that enables it, then get disconnected, we'll be stuck in a state
-        // of bracketed paste being enabled, but the local shell doesn't know
-        // how to turn it off (and will never do so).  We forcibly unset the
-        // mode to avoid getting stuck in this state.
-        self.unset_mode(Mode::BracketedPaste);
-
-        // Similar to bracketed paste, above, make sure we quit out of the
-        // alt screen if we're currently in it.  This prevents issues where we
-        // remain in the alt screen after disconnect when we should return to
-        // the blocklist (for the local shell).
-        self.exit_alt_screen(true);
-
-        let block_id = data.next_block_id.to_string();
-        let is_for_in_band_command = self.block_list().active_block().is_in_band_command_block();
-        let finished_block_bootstrap_stage = self.block_list().active_block().bootstrap_stage();
-        delegate!(self.command_finished(data));
-
-        if let Some(tx) = &self.ordered_terminal_events_for_shared_session_tx {
-            if let Err(e) = tx.try_send(OrderedTerminalEventType::CommandExecutionFinished {
-                next_block_id: block_id.into(),
-            }) {
-                log::warn!("Failed to send OrderedTerminalEventType::CommandFinished: {e}");
-            }
+        let disposition = self
+            .block_list
+            .classify_next_block_id(&data.completion_metadata.next_block_id);
+        let transition = self.plan_lifecycle_transition(
+            LifecycleInput::CommandFinished(disposition),
+            Some(&data.completion_metadata.next_block_id),
+            Some(data.completion_metadata.exit_code),
+            data.session_id,
+        );
+        if matches!(transition.action, LifecycleAction::AcceptCommandFinished) {
+            self.complete_command(data.completion_metadata, data.session_id);
         }
-
-        self.emit_handler_event(HandlerEvent::CommandFinished {
-            command_type: if is_for_in_band_command {
-                CommandType::InBandCommand
-            } else if finished_block_bootstrap_stage == BootstrapStage::PostBootstrapPrecmd {
-                CommandType::User
-            } else {
-                CommandType::Bootstrap
-            },
-        });
+        self.commit_lifecycle_transition(&transition);
     }
 
-    fn precmd(&mut self, data: PrecmdValue) {
-        self.ignore_bootstrapping_messages = false;
-        let session_id = data.session_id;
-        let mut env_vars = HashMap::new();
-        if let Some(kube_config) = data.kube_config.clone() {
-            env_vars.insert("KUBECONFIG".to_string(), kube_config);
+    fn set_current_working_directory(&mut self, path: String) {
+        // OSC 7 is honor-system: the parser only accepts payloads whose host
+        // matches our local hostname, but a wrapper SSH session streams the
+        // remote shell's bytes through this same Performer, so a remote box
+        // with a coincident hostname could still slip through. Drop the
+        // update entirely while we know we're inside an SSH-launching block.
+        if self.is_ssh_block() {
+            log::debug!("Ignoring OSC 7 CWD update inside SSH session: {path:?}");
+            return;
         }
-        let handled_after_inband = data.was_sent_after_in_band_command();
-        delegate!(self.precmd(data));
+        // Always route OSC 7 to the block list, not through `delegate!` —
+        // the alt-screen handler has no `set_current_working_directory`
+        // override, so a TUI program running on the alt screen (vim, htop,
+        // etc.) would silently swallow updates emitted by tools it
+        // launches. The shell's CWD belongs on the block list regardless
+        // of what's currently rendered on screen.
+        self.block_list.set_current_working_directory(path);
+    }
 
-        self.emit_handler_event(HandlerEvent::Precmd {
-            session_id: session_id.map(|id| id.into()),
-            handled_after_inband,
-            env_vars,
-        });
+    fn precmd_with_completion_metadata(&mut self, data: PrecmdValue) {
+        let disposition = self
+            .block_list
+            .classify_next_block_id(&data.completion_metadata.next_block_id);
+        let transition = self.plan_lifecycle_transition(
+            LifecycleInput::PrecmdWithCompletionMetadata(disposition),
+            Some(&data.completion_metadata.next_block_id),
+            Some(data.completion_metadata.exit_code),
+            data.prompt_metadata.session_id,
+        );
+        match transition.action {
+            LifecycleAction::ApplyPrecmd => self.apply_precmd_to_fresh_block(data.prompt_metadata),
+            LifecycleAction::ReconcileCompletionThenApplyPrecmd => {
+                self.complete_command(data.completion_metadata, data.prompt_metadata.session_id);
+                self.apply_precmd_to_fresh_block(data.prompt_metadata);
+            }
+            LifecycleAction::StartActiveBlock
+            | LifecycleAction::ApplyPreexec
+            | LifecycleAction::AcceptCommandFinished
+            | LifecycleAction::BeginEpoch
+            | LifecycleAction::Terminate
+            | LifecycleAction::Ignore(_) => {}
+        }
+        self.commit_lifecycle_transition(&transition);
+    }
+
+    fn prompt_only_precmd(&mut self, data: PromptMetadata) {
+        let transition = self.plan_lifecycle_transition(
+            LifecycleInput::PromptOnlyPrecmd,
+            None,
+            None,
+            data.session_id,
+        );
+        if matches!(transition.action, LifecycleAction::ApplyPrecmd) {
+            self.apply_precmd_to_fresh_block(data);
+        }
+        self.commit_lifecycle_transition(&transition);
     }
 
     fn preexec(&mut self, data: PreexecValue) {
-        delegate!(self.preexec(data));
-        self.emit_handler_event(HandlerEvent::Preexec);
+        let active_block = self.block_list.active_block();
+        let observation = if active_block.state() == BlockState::Executing {
+            if active_block.command_to_string() == data.command.as_str() {
+                PreexecObservation::RepeatedSameCommand
+            } else {
+                PreexecObservation::RepeatedDifferentCommand
+            }
+        } else {
+            PreexecObservation::First
+        };
+        let transition = self.plan_lifecycle_transition(
+            LifecycleInput::Preexec(observation),
+            None,
+            None,
+            data.session_id,
+        );
+        if matches!(transition.action, LifecycleAction::ApplyPreexec) {
+            self.apply_preexec(data);
+        }
+        self.commit_lifecycle_transition(&transition);
     }
 
     fn bootstrapped(&mut self, value: BootstrappedValue) {
@@ -2841,7 +3219,7 @@ impl ansi::Handler for TerminalModel {
                 // Not being able to read the value should not cause a full-app crash. Instead,
                 // bootstrapping should fail in the same way that it would if the DCS message
                 // were otherwise corrupted.
-                log::error!("Received bootstrap message with no pending session info.");
+                report_error!("Received bootstrap message with no pending session info.");
                 return;
             }
         };
@@ -2851,8 +3229,8 @@ impl ansi::Handler for TerminalModel {
             _ => None,
         };
 
-        let fully_populated_session_info = pending_session_info
-            .merge_from_bootstrapped_value(value, self.tmux_control_mode_context.is_some());
+        let fully_populated_session_info =
+            pending_session_info.merge_from_bootstrapped_value(value);
 
         self.block_list
             .early_output_mut()
@@ -2874,15 +3252,32 @@ impl ansi::Handler for TerminalModel {
 
     fn pre_interactive_ssh_session(&mut self, _value: PreInteractiveSSHSessionValue) {
         self.event_proxy
-            .send_terminal_event(Event::PreInteractiveSSHSession);
+            .send_app_event(Event::PreInteractiveSSHSession);
     }
 
     fn ssh(&mut self, value: SSHValue) {
         if !self.ignore_bootstrapping_messages {
             let remote_shell = value.remote_shell.clone();
-            self.pending_legacy_ssh_session = Some(value);
-            self.event_proxy
-                .send_terminal_event(Event::SSH(remote_shell));
+            let Some(remote_session_id) = value.remote_session_id.map(SessionId::from) else {
+                log::warn!("Rejected SSH hook without remote_session_id");
+                return;
+            };
+            // The value `0` is the legacy/default session ID, not a client-generated
+            // integrity token.
+            if remote_session_id.as_u64() == 0 {
+                log::warn!("Rejected SSH hook with zero remote_session_id");
+                return;
+            }
+            self.register_session_id(remote_session_id);
+            if value.external_control_master {
+                log::info!(
+                    "SSH wrapper attached to an external ControlMaster at {}; \
+                     Warp will not tear it down on session exit",
+                    value.socket_path.display()
+                );
+            }
+            self.pending_ssh_wrapper_session = Some(value);
+            self.event_proxy.send_app_event(Event::SSH(remote_shell));
         }
     }
 
@@ -2891,17 +3286,29 @@ impl ansi::Handler for TerminalModel {
             "Received ExitShell hook from shell for session_id: {:?}",
             data.session_id
         );
-        self.event_proxy.send_terminal_event(Event::ExitShell {
+        self.event_proxy.send_app_event(Event::ExitShell {
             session_id: data.session_id,
         });
     }
 
     fn init_shell(&mut self, data: InitShellValue) {
         if !self.ignore_bootstrapping_messages {
+            let hook_session_id = Some(data.session_id.as_u64());
+            let transition = self.plan_lifecycle_transition(
+                LifecycleInput::InitShell,
+                None,
+                None,
+                hook_session_id,
+            );
+            if !matches!(transition.action, LifecycleAction::BeginEpoch) {
+                self.commit_lifecycle_transition(&transition);
+                return;
+            }
             let subshell_info = if data.is_subshell {
                 let was_triggered_by_rc_file_snippet =
                     self.did_receive_rc_file_dcs.take().unwrap_or(false);
                 let env_var_collection_name = self.env_var_collection_name.take();
+                let warpified_for_zmx = std::mem::take(&mut self.zmx_bootstrap_pending);
                 let spawning_command = self.block_list().active_block().command_to_string();
 
                 let ssh_connection_info =
@@ -2911,6 +3318,7 @@ impl ansi::Handler for TerminalModel {
                     spawning_command,
                     was_triggered_by_rc_file_snippet,
                     env_var_collection_name,
+                    warpified_for_zmx,
                     ssh_connection_info,
                 })
             } else {
@@ -2923,7 +3331,7 @@ impl ansi::Handler for TerminalModel {
             // Like a subshell's, the command that started an SSH wrapper session is the one in
             // the active block, which is still the spawning session's block.
             let ssh_wrapper_command = self
-                .pending_legacy_ssh_session
+                .pending_ssh_wrapper_session
                 .is_some()
                 .then(|| self.block_list().active_block().command_to_string());
 
@@ -2932,11 +3340,7 @@ impl ansi::Handler for TerminalModel {
                 data,
                 subshell_info,
                 self.pending_shell_launch_data.take(),
-                self.pending_legacy_ssh_session.take(),
-                matches!(
-                    self.tmux_control_mode_context,
-                    Some(TmuxControlModeContext::WarpInitiatedForSsh { .. })
-                ),
+                self.pending_ssh_wrapper_session.take(),
                 self.block_list().active_block().session_id(),
             );
             pending_session_info.ssh_wrapper_command = ssh_wrapper_command;
@@ -2949,6 +3353,7 @@ impl ansi::Handler for TerminalModel {
             self.emit_handler_event(HandlerEvent::InitShell {
                 pending_session_info: Box::new(pending_session_info),
             });
+            self.commit_lifecycle_transition(&transition);
         }
     }
 
@@ -2960,29 +3365,24 @@ impl ansi::Handler for TerminalModel {
         delegate!(self.input_buffer(data));
     }
 
+    fn external_shell_widget_selection(&mut self, data: ExternalShellWidgetSelectionValue) {
+        self.event_proxy
+            .send_app_event(Event::ExternalShellWidgetSelection(data));
+    }
+
     fn init_subshell(&mut self, data: InitSubshellValue) {
-        let is_tmux_ssh = self.pending_warp_initiated_control_mode.is_some();
-        let shell_type = ShellType::from_name(data.shell.as_str());
-        if let Some(shell_type) = shell_type {
-            self.event_proxy
-                .send_terminal_event(Event::InitSubshell(InitSubshellEvent {
-                    shell_type,
-                    uname: data.uname,
-                }));
-        } else {
-            log::error!(
-                "Received invalid shell name in init_subshell: {} | is_tmux_ssh: {}",
-                data.shell,
-                is_tmux_ssh
-            );
-            if is_tmux_ssh {
+        match ShellType::from_name(data.shell.as_str()) {
+            Some(shell_type) => {
                 self.event_proxy
-                    .send_terminal_event(Event::RemoteWarpificationIsUnavailable(
-                        WarpificationUnavailableReason::UnsupportedShell {
-                            shell_name: data.shell,
-                        },
-                    ))
+                    .send_app_event(Event::InitSubshell(InitSubshellEvent {
+                        shell_type,
+                        uname: data.uname,
+                    }))
             }
+            None => report_error!(
+                "Received invalid shell name in init_subshell",
+                extra: { "shell" => %data.shell }
+            ),
         }
     }
 
@@ -2995,67 +3395,25 @@ impl ansi::Handler for TerminalModel {
             match shell_type {
                 Some(shell_type) => {
                     self.event_proxy
-                        .send_terminal_event(Event::SourcedRcFileInSubshell(
+                        .send_app_event(Event::SourcedRcFileInSubshell(
                             SourcedRcFileInSubshellEvent {
                                 shell_type,
                                 uname: data.uname,
-                                tmux: data.tmux,
                             },
                         ))
                 }
                 None => {
-                    log::error!(
-                        "Received invalid shell name in SourcedRCFileForWarpValue: {}",
-                        data.shell
+                    report_error!(
+                        "Received invalid shell name in SourcedRCFileForWarpValue",
+                        extra: { "shell" => %data.shell }
                     );
                 }
             }
         }
     }
 
-    fn init_ssh(&mut self, data: InitSshValue) {
-        let shell_type = ShellType::from_name(data.shell.as_str());
-        match shell_type {
-            Some(shell_type @ (ShellType::Bash | ShellType::Zsh | ShellType::Fish)) => self
-                .event_proxy
-                .send_terminal_event(Event::InitSsh(InitSshEvent {
-                    shell_type,
-                    uname: data.uname,
-                })),
-            _ => self
-                .event_proxy
-                .send_terminal_event(Event::RemoteWarpificationIsUnavailable(
-                    WarpificationUnavailableReason::UnsupportedShell {
-                        shell_name: data.shell,
-                    },
-                )),
-        }
-    }
-
     fn finish_update(&mut self, data: FinishUpdateValue) {
-        self.event_proxy
-            .send_terminal_event(Event::FinishUpdate(data));
-    }
-
-    fn remote_warpification_is_unavailable(&mut self, data: WarpificationUnavailableReason) {
-        self.event_proxy
-            .send_terminal_event(Event::RemoteWarpificationIsUnavailable(data));
-    }
-
-    fn notify_ssh_tmux_is_installed(&mut self, tmux_installation: TmuxInstallationState) {
-        if let Some(ref mut warp_initiated_for_ssh) = self.pending_warp_initiated_control_mode {
-            warp_initiated_for_ssh.tmux_installation = Some(tmux_installation);
-        }
-        self.event_proxy
-            .send_terminal_event(Event::SshTmuxInstaller(tmux_installation));
-    }
-
-    fn tmux_install_failed(&mut self, data: TmuxInstallFailedInfo) {
-        self.event_proxy
-            .send_terminal_event(Event::TmuxInstallFailed {
-                line: data.line,
-                command: data.command,
-            });
+        self.event_proxy.send_app_event(Event::FinishUpdate(data));
     }
 
     fn start_in_band_command_output(&mut self) {
@@ -3072,7 +3430,7 @@ impl ansi::Handler for TerminalModel {
         };
     }
 
-    fn end_in_band_command_output(&mut self, _from_osc_sequence: bool) {
+    fn end_in_band_command_output(&mut self, from_osc_sequence: bool) {
         match &mut self.is_receiving_in_band_command_output {
             IsReceivingInBandCommandOutput::Yes { output } => {
                 match validate_and_decode_in_band_command_output_to_bytes(output.as_str()) {
@@ -3084,7 +3442,7 @@ impl ansi::Handler for TerminalModel {
                                     event.command_id
                                 );
                                 self.event_proxy
-                                    .send_terminal_event(Event::ExecutedInBandCommand(event));
+                                    .send_app_event(Event::ExecutedInBandCommand(event));
                             }
                             Err(e) => {
                                 log::warn!("Failed to parse generator output: {e:#}");
@@ -3097,9 +3455,12 @@ impl ansi::Handler for TerminalModel {
                 };
                 self.is_receiving_in_band_command_output = IsReceivingInBandCommandOutput::No;
             }
-            IsReceivingInBandCommandOutput::No => {
-                log::warn!("Received 'end_in_band_command_output' while not expecting to read in-band command output.");
+            IsReceivingInBandCommandOutput::No if from_osc_sequence => {
+                log::warn!(
+                    "Received an in-band command output end OSC while not expecting in-band command output."
+                );
             }
+            IsReceivingInBandCommandOutput::No => {}
         }
     }
 
@@ -3107,14 +3468,13 @@ impl ansi::Handler for TerminalModel {
         if let Some(SshLogin {
             notification_state, ..
         }) = &self.notify_on_end_of_ssh_login
-        {
-            if matches!(
+            && matches!(
                 notification_state,
                 SshLoginNotificationState::Monitoring
                     | SshLoginNotificationState::SentInitialNotification
-            ) {
-                self.check_for_end_of_ssh_login(false);
-            }
+            )
+        {
+            self.check_for_end_of_ssh_login(false);
         }
 
         let bytes = input.bytes();
@@ -3127,14 +3487,14 @@ impl ansi::Handler for TerminalModel {
         // both when the frame is flushed and when we initially process the raw bytes (the ordering of the two
         // depends on whether we receive the start and end markers in the same batch of bytes). We only want to send
         // the raw bytes to viewers, not the flushed frame - they'll handle the synchronized output framing themselves.
-        if !input.is_synchronized_output_frame() && self.shared_session_status().is_sharer() {
-            if let Some(tx) = &self.ordered_terminal_events_for_shared_session_tx {
-                if let Err(e) = tx.try_send(OrderedTerminalEventType::PtyBytesRead {
-                    bytes: bytes.to_owned(),
-                }) {
-                    log::warn!("Failed to send OrderedTerminalEventType::PtyBytesRead: {e}");
-                }
-            }
+        if !input.is_synchronized_output_frame()
+            && self.shared_session_status().is_sharer()
+            && let Some(tx) = &self.ordered_terminal_events_for_shared_session_tx
+            && let Err(e) = tx.try_send(OrderedTerminalEventType::PtyBytesRead {
+                bytes: bytes.to_owned(),
+            })
+        {
+            log::warn!("Failed to send OrderedTerminalEventType::PtyBytesRead: {e}");
         }
 
         delegate!(self.on_finish_byte_processing(input))
@@ -3144,78 +3504,11 @@ impl ansi::Handler for TerminalModel {
         delegate!(self.on_reset_grid());
     }
 
-    fn tmux_control_mode_event(&mut self, event: tmux::ControlModeEvent) {
-        match event {
-            tmux::ControlModeEvent::BackgroundPaneOutput { pane, byte } => {
-                let output = self.tmux_background_outputs.entry(pane).or_default();
-                output.push(byte);
-                if byte == b'\n' && output.ends_with(b"$$$\r\n") {
-                    match tmux::parse_generator_output(output) {
-                        Some(command_event) => {
-                            self.event_proxy
-                                .send_terminal_event(Event::ExecutedInBandCommand(command_event));
-                        }
-                        None => {
-                            log::warn!(
-                                "Could not parse tmux generator output: {:?}",
-                                AsciiDebug(output)
-                            );
-                        }
-                    }
-                    self.tmux_background_outputs.remove(&pane);
-                }
-            }
-            tmux::ControlModeEvent::Starting => {
-                if let Some(warp_initiated_for_ssh) = self.pending_warp_initiated_control_mode {
-                    self.tmux_control_mode_context = Some(
-                        TmuxControlModeContext::WarpInitiatedForSsh(warp_initiated_for_ssh),
-                    );
-                } else {
-                    self.tmux_control_mode_context = Some(TmuxControlModeContext::UserInitiated);
-                }
-                self.emit_handler_event(HandlerEvent::StartTmuxControlMode);
-
-                self.emit_handler_event(HandlerEvent::RunTmuxCommand(
-                    TmuxCommand::GetPrimaryWindowPane,
-                ));
-
-                let size = self.block_list.size();
-                let num_rows = size.rows();
-                let num_cols = size.columns();
-
-                if self.tmux_control_mode_context != Some(TmuxControlModeContext::UserInitiated) {
-                    // We don't want to intentionally disable persistence when the user runs tmux control
-                    // mode on their own.
-                    self.emit_handler_event(HandlerEvent::RunTmuxCommand(
-                        TmuxCommand::SetDestroyUnattached,
-                    ));
-
-                    self.emit_handler_event(HandlerEvent::RunTmuxCommand(
-                        TmuxCommand::SetWindowSizeToSmallest,
-                    ));
-                }
-
-                self.emit_handler_event(HandlerEvent::RunTmuxCommand(
-                    TmuxCommand::UpdateClientSize { num_cols, num_rows },
-                ));
-            }
-            tmux::ControlModeEvent::Exited => {
-                self.tmux_control_mode_context = None;
-                self.emit_handler_event(HandlerEvent::EndTmuxControlMode);
-            }
-            tmux::ControlModeEvent::ControlModeReady { primary_pane, .. } => {
-                self.emit_handler_event(HandlerEvent::TmuxControlModeReady {
-                    primary_pane,
-                    context: self.tmux_control_mode_context,
-                });
-                self.event_proxy
-                    .send_terminal_event(Event::TmuxControlModeReady { primary_pane });
-            }
-        }
-    }
-
-    fn start_completions_output(&mut self, data: CompletionsShellData) {
-        self.is_receiving_completions_output = IsReceivingCompletionsOutput::Yes { pending: data };
+    fn start_completions_output(&mut self) {
+        self.is_receiving_completions_output = IsReceivingCompletionsOutput::Yes {
+            output: Vec::new(),
+            replacement_span: None,
+        };
     }
 
     fn end_completions_output(&mut self) {
@@ -3223,9 +3516,12 @@ impl ansi::Handler for TerminalModel {
             &mut self.is_receiving_completions_output,
             IsReceivingCompletionsOutput::No,
         ) {
-            IsReceivingCompletionsOutput::Yes { pending } => {
+            IsReceivingCompletionsOutput::Yes {
+                output,
+                replacement_span,
+            } => {
                 self.event_proxy
-                    .send_terminal_event(Event::CompletionsFinished(pending.into()));
+                    .send_app_event(Event::CompletionsFinished(output, replacement_span));
             }
             IsReceivingCompletionsOutput::No => {
                 log::warn!("Tried to unexpectedly end completions output.")
@@ -3233,19 +3529,23 @@ impl ansi::Handler for TerminalModel {
         }
     }
 
-    fn on_completion_result_received(&mut self, completion_result: ShellCompletion) {
+    fn on_completion_replacement_span_received(&mut self, start: usize, length: usize) {
         match &mut self.is_receiving_completions_output {
             IsReceivingCompletionsOutput::Yes {
-                pending: CompletionsShellData::IncrementallyTyped { output },
+                replacement_span, ..
             } => {
-                output.push(completion_result);
+                *replacement_span = Some(Span::new(start, start.saturating_add(length)));
             }
-            IsReceivingCompletionsOutput::Yes {
-                pending: CompletionsShellData::Raw { .. },
-            } => {
-                log::warn!(
-                    "Received typed completion result but expected to be in raw completions mode"
-                );
+            IsReceivingCompletionsOutput::No => {
+                log::warn!("Unexpectedly received a completions replacement span");
+            }
+        }
+    }
+
+    fn on_completion_result_received(&mut self, completion_result: ShellCompletion) {
+        match &mut self.is_receiving_completions_output {
+            IsReceivingCompletionsOutput::Yes { output, .. } => {
+                output.push(completion_result);
             }
             IsReceivingCompletionsOutput::No => {
                 log::warn!("Unexpectedly received completion result");
@@ -3255,31 +3555,19 @@ impl ansi::Handler for TerminalModel {
 
     fn update_last_completion_result(&mut self, completion_update: ShellCompletionUpdate) {
         match &mut self.is_receiving_completions_output {
-            IsReceivingCompletionsOutput::Yes {
-                pending: CompletionsShellData::IncrementallyTyped { output },
-            } => {
+            IsReceivingCompletionsOutput::Yes { output, .. } => {
                 if let Some(last_item) = output.last_mut() {
                     last_item.update(completion_update);
                 } else {
-                    log::warn!("Received update last completion result OSC before any completion results have been received");
+                    log::warn!(
+                        "Received update last completion result OSC before any completion results have been received"
+                    );
                 }
-            }
-            IsReceivingCompletionsOutput::Yes {
-                pending: CompletionsShellData::Raw { .. },
-            } => {
-                log::warn!(
-                    "Received typed completion result but expected to be in raw completions mode"
-                );
             }
             IsReceivingCompletionsOutput::No => {
                 log::warn!("Unexpectedly received completion result");
             }
         }
-    }
-
-    fn send_completions_prompt(&mut self) {
-        self.event_proxy
-            .send_terminal_event(Event::SendCompletionsPrompt);
     }
 
     fn start_iterm_image_receiving(&mut self, metadata: ITermImageMetadata) {
@@ -3305,16 +3593,9 @@ impl ansi::Handler for TerminalModel {
                 pending.data = decoded_bytes;
 
                 if !pending.metadata.inline {
-                    #[cfg(not(target_family = "wasm"))]
-                    if let Some(cwd) = self
-                        .active_block_metadata()
-                        .current_working_directory()
-                        .map(|cwd| cwd.to_string())
-                    {
-                        let mut path = PathBuf::from(cwd);
-                        path.push(pending.metadata.name);
-                        let _ = save_as_file(&pending.data[..], path);
-                    }
+                    log::warn!(
+                        "Ignoring non-inline iTerm file payload; automatic local file writes are disabled."
+                    );
                     return;
                 }
 
@@ -3330,7 +3611,9 @@ impl ansi::Handler for TerminalModel {
                 self.handle_completed_iterm_image(pending);
             }
             IsReceivingITermImageData::No => {
-                log::warn!("Received 'end_iterm_image_receiving' while not expecting to read iTerm image chunks.")
+                log::warn!(
+                    "Received 'end_iterm_image_receiving' while not expecting to read iTerm image chunks."
+                )
             }
         }
     }
@@ -3397,14 +3680,47 @@ impl ansi::Handler for TerminalModel {
         );
 
         let IsReceivingKittyActionData::Yes { mut pending } = is_receiving_kitty_image_data else {
-            log::warn!("Received 'end_kitty_action_receiving' while not expecting to read kitty image chunks.");
+            log::warn!(
+                "Received 'end_kitty_action_receiving' while not expecting to read kitty image chunks."
+            );
             return;
         };
 
         let message_id = pending.control_data.image_id;
+        let image_number = pending.control_data.image_number;
+        let placement_id = pending.control_data.placement_id;
         let verbosity = pending.control_data.verbosity;
 
-        if message_id.is_none() {
+        // A command names its image by id or by number, never by both.
+        if let (Some(image_id), Some(_)) = (message_id, image_number) {
+            if verbosity.send_error() {
+                let _ = writer.write_all(&create_kitty_error_reply(
+                    KittyReplyIds {
+                        image_id,
+                        image_number,
+                        placement_id,
+                    },
+                    InvalidControlData::IdAndNumberGiven.into(),
+                ));
+            }
+            return;
+        }
+
+        // A command that displays or deletes an image by its number means the newest image
+        // transmitted with that number.
+        let numbered_image_id = match pending.control_data.placement_action {
+            KittyPlacementAction::DisplayStoredImage | KittyPlacementAction::Delete => image_number
+                .and_then(|image_number| self.kitty_image_ids_by_number.get(&image_number))
+                .copied(),
+            KittyPlacementAction::StoreOnly
+            | KittyPlacementAction::StoreAndDisplay
+            | KittyPlacementAction::QuerySupport
+            | KittyPlacementAction::Unknown => None,
+        };
+
+        if let Some(numbered_image_id) = numbered_image_id {
+            pending.control_data.image_id = Some(numbered_image_id);
+        } else if message_id.is_none() {
             pending.control_data.image_id = Some(self.next_kitty_image_id);
             self.next_kitty_image_id = self.next_kitty_image_id.wrapping_add(1);
             // 0 is an invalid ID for kitty images
@@ -3413,20 +3729,45 @@ impl ansi::Handler for TerminalModel {
             }
         }
 
+        // A command is answered if it named its image, by id or by number. One that left the id
+        // to the terminal learns it from the answer.
+        let reply_ids = match (message_id, image_number) {
+            (Some(image_id), _) => Some(KittyReplyIds {
+                image_id,
+                image_number: None,
+                placement_id,
+            }),
+            (None, Some(_)) => pending.control_data.image_id.map(|image_id| KittyReplyIds {
+                image_id,
+                image_number,
+                placement_id,
+            }),
+            (None, None) => None,
+        };
+
         let message = match KittyMessage::try_from(pending) {
             Ok(message) => message,
             Err(err) => {
                 log::warn!("{err:?}");
-                if let Some(message_id) = message_id {
-                    if verbosity.send_error() {
-                        let _ = writer.write_all(&create_kitty_error_reply(message_id, err.into()));
-                    }
+                if let Some(reply_ids) = reply_ids
+                    && verbosity.send_error()
+                {
+                    let _ = writer.write_all(&create_kitty_error_reply(reply_ids, err.into()));
                 }
                 return;
             }
         };
 
         match KittyAction::try_from(message) {
+            // A query changes nothing in a grid, so it is answered here: a client that probes for
+            // support must get its answer even where the active grid takes no image.
+            Ok(KittyAction::QuerySupport(_)) => {
+                if let Some(reply_ids) = reply_ids
+                    && verbosity.send_ok()
+                {
+                    let _ = writer.write_all(&create_kitty_ok_reply(reply_ids));
+                }
+            }
             Ok(action) => {
                 match &action {
                     KittyAction::StoreOnly(action) => {
@@ -3434,77 +3775,64 @@ impl ansi::Handler for TerminalModel {
                             action.image_id,
                             StoredImageMetadata::Kitty(action.image.metadata.clone()),
                         );
+                        if let Some(image_number) = image_number {
+                            self.kitty_image_ids_by_number
+                                .insert(image_number, action.image_id);
+                        }
                     }
                     KittyAction::StoreAndDisplay(action) => {
-                        self.image_id_to_metadata.insert(
-                            action.image_id,
-                            StoredImageMetadata::Kitty(action.image.metadata.clone()),
-                        );
+                        let mut metadata = action.image.metadata.clone();
+                        if action.placement_data.unicode_placeholder {
+                            metadata.virtual_placements.insert(
+                                placement_id.unwrap_or(0),
+                                VirtualPlacement {
+                                    cols: action.placement_data.cols,
+                                    rows: action.placement_data.rows,
+                                },
+                            );
+                        }
+                        self.image_id_to_metadata
+                            .insert(action.image_id, StoredImageMetadata::Kitty(metadata));
+                        if let Some(image_number) = image_number {
+                            self.kitty_image_ids_by_number
+                                .insert(image_number, action.image_id);
+                        }
                     }
-                    KittyAction::DisplayStoredImage(_) => {}
+                    KittyAction::DisplayStoredImage(action) => {
+                        if action.placement_data.unicode_placeholder
+                            && let Some(StoredImageMetadata::Kitty(metadata)) =
+                                self.image_id_to_metadata.get_mut(&action.image_id)
+                        {
+                            metadata.virtual_placements.insert(
+                                placement_id.unwrap_or(0),
+                                VirtualPlacement {
+                                    cols: action.placement_data.cols,
+                                    rows: action.placement_data.rows,
+                                },
+                            );
+                        }
+                    }
                     KittyAction::QuerySupport(_) => {}
                     KittyAction::Delete {
                         delete_placements_only,
                         deletion_type,
-                    } => match deletion_type {
-                        DeletionType::DeleteAll => {
-                            if !delete_placements_only {
-                                self.image_id_to_metadata.clear();
-                            }
-
-                            if self.alt_screen_active {
-                                self.alt_screen.grid_handler_mut().evict_all_images();
-                            } else {
-                                for block in self.block_list_mut().blocks_mut() {
-                                    block.grid_handler_mut().evict_all_images();
-                                }
-                            }
-                        }
-                        DeletionType::DeleteById(delete_by_id) => {
-                            if !delete_placements_only {
-                                self.image_id_to_metadata.remove(&delete_by_id.image_id);
-                            }
-
-                            if self.alt_screen_active {
-                                if let Some(placement_id) = delete_by_id.placement_id {
-                                    self.alt_screen
-                                        .grid_handler_mut()
-                                        .evict_placement(delete_by_id.image_id, placement_id);
-                                } else {
-                                    self.alt_screen
-                                        .grid_handler_mut()
-                                        .evict_image(delete_by_id.image_id);
-                                }
-                            } else {
-                                for block in self.block_list_mut().blocks_mut() {
-                                    if let Some(placement_id) = delete_by_id.placement_id {
-                                        block
-                                            .grid_handler_mut()
-                                            .evict_placement(delete_by_id.image_id, placement_id);
-                                    } else {
-                                        block.grid_handler_mut().evict_image(delete_by_id.image_id);
-                                    }
-                                }
-                            }
-                        }
-                    },
+                    } => self.delete_kitty_images(deletion_type, *delete_placements_only),
                 }
 
                 match self.handle_completed_kitty_action(action.clone(), &mut HashMap::new()) {
                     Some(Ok(_)) => {
-                        if let Some(message_id) = message_id {
-                            if verbosity.send_ok() {
-                                let _ = writer.write_all(&create_kitty_ok_reply(message_id));
-                            }
+                        if let Some(reply_ids) = reply_ids
+                            && verbosity.send_ok()
+                        {
+                            let _ = writer.write_all(&create_kitty_ok_reply(reply_ids));
                         }
                     }
                     Some(Err(err)) => {
                         log::warn!("{err:?}");
-                        if let Some(message_id) = message_id {
-                            if verbosity.send_error() {
-                                let _ =
-                                    writer.write_all(&create_kitty_error_reply(message_id, err));
-                            }
+                        if let Some(reply_ids) = reply_ids
+                            && verbosity.send_error()
+                        {
+                            let _ = writer.write_all(&create_kitty_error_reply(reply_ids, err));
                         }
                     }
                     None => {}
@@ -3512,10 +3840,10 @@ impl ansi::Handler for TerminalModel {
             }
             Err(err) => {
                 log::warn!("{err:?}");
-                if let Some(message_id) = message_id {
-                    if verbosity.send_error() {
-                        let _ = writer.write_all(&create_kitty_error_reply(message_id, err));
-                    }
+                if let Some(reply_ids) = reply_ids
+                    && verbosity.send_error()
+                {
+                    let _ = writer.write_all(&create_kitty_error_reply(reply_ids, err));
                 }
             }
         };
@@ -3546,21 +3874,28 @@ impl ansi::Handler for TerminalModel {
     }
 
     fn set_user_var(&mut self, name: String, value: String) {
+        let is_zmx_var = name == zmx::FOREGROUND_USER_VAR || name == zmx::SESSION_USER_VAR;
+        if is_zmx_var && self.zmx_attaching_session.is_none() {
+            self.zmx_attaching_session = self.block_list().active_block().session_id();
+        }
         if name == zmx::FOREGROUND_USER_VAR {
             self.zmx_foreground = Some(value);
             self.event_proxy
-                .send_terminal_event(Event::ZmxForegroundReported);
+                .send_app_event(Event::ZmxForegroundReported);
         } else if name == zmx::SESSION_USER_VAR {
             self.zmx_session = Some(value);
-            self.event_proxy
-                .send_terminal_event(Event::ZmxSessionReported);
+            // A zmx that reports its clients does so right after; another leaves none.
+            self.zmx_client = None;
+            self.event_proxy.send_app_event(Event::ZmxSessionReported);
+        } else if name == zmx::CLIENT_USER_VAR && self.zmx_session.is_some() {
+            self.zmx_client = Some(value);
         }
     }
 
     fn pluggable_notification(&mut self, title: Option<String>, body: String) {
         if FeatureFlag::PluggableNotifications.is_enabled() {
             self.event_proxy
-                .send_terminal_event(Event::PluggableNotification { title, body });
+                .send_app_event(Event::PluggableNotification { title, body });
         }
     }
 
@@ -3591,67 +3926,6 @@ impl ModeProvider for TerminalModel {
     }
 }
 
-/// Validates and decodes in-band command output sent via `warp_send_generator_output_osc_message`.
-/// Upon success, returns the string content of the generator output. The OSC payload is expected
-/// to conform to the following format:
-///
-///   <content_length>;<content>
-///
-/// where `content_length` is the length (number of bytes) in `content`.  If the
-/// payload does not conform to this format or if expected content length does not
-/// match the actual content length, returns an error.
-fn validate_and_decode_in_band_command_output_to_bytes(
-    raw_payload: &str,
-) -> Result<Vec<u8>, InBandCommandOutputDecodingError> {
-    let components = raw_payload.splitn(2, ';').collect_vec();
-    if components.len() != 2 {
-        return Err(InBandCommandOutputDecodingError::NoContentLengthHeader);
-    }
-
-    let expected_content_length = components[0]
-        .parse::<usize>()
-        .map_err(InBandCommandOutputDecodingError::ContentLengthHeaderCorrupted)?;
-    let payload: &str = components[1].trim();
-    let actual_content_length = payload.len();
-    if actual_content_length != expected_content_length {
-        return Err(InBandCommandOutputDecodingError::ContentLengthMismatch {
-            actual_length: actual_content_length,
-            expected_length: expected_content_length,
-        });
-    }
-
-    hex::decode(payload).map_err(InBandCommandOutputDecodingError::HexDecodingFailure)
-}
-
-#[derive(thiserror::Error, Debug)]
-enum InBandCommandOutputDecodingError {
-    #[error("Missing content length header.")]
-    NoContentLengthHeader,
-    #[error("DCS content length header is corrupted: {0:?}")]
-    ContentLengthHeaderCorrupted(ParseIntError),
-    #[error("Content length header does not match length of received content. Actual: {actual_length}, expected: {expected_length}")]
-    ContentLengthMismatch {
-        actual_length: usize,
-        expected_length: usize,
-    },
-    #[error("Failed to hex-decode the DCS payload: {0:?}")]
-    HexDecodingFailure(FromHexError),
-}
-
-#[derive(Debug, Copy, Clone)]
-pub enum ExitReason {
-    /// The shell process exited naturally
-    ShellProcessExited,
-    /// PTY spawn failed
-    PtySpawnFailed,
-    /// PTY connection was lost/disconnected
-    PtyDisconnected,
-    /// Process was killed/terminated
-    ProcessKilled,
-    /// Shell could not be found/determined
-    ShellNotFound,
-}
-
 #[cfg(test)]
-#[path = "terminal_model_test.rs"]
+#[path = "terminal_model_tests.rs"]
 pub(crate) mod tests;

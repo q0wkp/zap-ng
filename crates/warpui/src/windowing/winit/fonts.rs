@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows font loader, the Windows CJK font warm-up and a Windows-only guard; renamed the Warp and Zap names to ZapNG.
+
 mod font_handle;
 mod str_index_map;
 #[cfg(not(feature = "fontkit-rasterizer"))]
@@ -7,50 +13,41 @@ mod text_layout;
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod linux;
 
-use warpui_core::fonts::{Style, Weight};
-
 use std::any::Any;
 use std::collections::HashMap;
 use std::ops::{DerefMut, Range};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
-use anyhow::{anyhow, bail, Result};
+use anyhow::{Result, anyhow, bail};
 use bimap::BiMap;
-use pathfinder_geometry::{
-    rect::{RectF, RectI},
-    vector::Vector2F,
-};
-use resvg::usvg::fontdb;
-use resvg::usvg::fontdb::Query;
-use vec1::Vec1;
-
 use cosmic_text::{
     Align, Attrs, AttrsList, BidiParagraphs, LayoutGlyph, LayoutLine, ShapeLine, Shaping, Wrap,
 };
-use dashmap::{mapref::entry::Entry, DashMap};
+use dashmap::DashMap;
+use dashmap::mapref::entry::Entry;
 use fontdb::Source;
 use itertools::Itertools;
 use lazy_static::lazy_static;
 use parking_lot::RwLock;
-use pathfinder_geometry::vector::{vec2f, vec2i, Vector2I};
+use pathfinder_geometry::rect::{RectF, RectI};
+use pathfinder_geometry::vector::{Vector2F, Vector2I, vec2f, vec2i};
+use resvg::usvg::fontdb;
+use resvg::usvg::fontdb::Query;
+use vec1::Vec1;
+use warpui_core::fonts::{Style, Weight};
 
 use self::font_handle::{FontData, FontHandle};
 use self::str_index_map::StrIndexMap;
 use self::text_layout::{RunBuilder, TextStylesMap};
-use crate::fonts::Metrics;
-use crate::platform::{self};
-use crate::text_layout::{CaretPosition, TextAlignment};
-use crate::{
-    fonts::{
-        canvas::RasterFormat, FamilyId, FontId, GlyphId, Properties, RasterizedGlyph,
-        SubpixelAlignment,
-    },
-    platform::LineStyle,
-    rendering::GlyphConfig,
-    text_layout::{ClipConfig, Line, StyleAndFont, TextFrame},
+use crate::fonts::canvas::RasterFormat;
+use crate::fonts::{
+    FamilyId, FontId, GlyphId, Metrics, Properties, RasterizedGlyph, SubpixelAlignment,
 };
+use crate::platform::{self, LineStyle};
+use crate::rendering::GlyphConfig;
+use crate::text_layout::{CaretPosition, ClipConfig, Line, StyleAndFont, TextAlignment, TextFrame};
 
 lazy_static! {
     /// Global cache of per-face bit7 glyph corruption check results.
@@ -253,22 +250,24 @@ struct FontFamily {
 
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod loader {
+    use anyhow::Result;
+    use warp_errors::report_error;
+
     use super::*;
     use crate::windowing::winit::fonts::linux::{Error, FontconfigLoader};
-    use anyhow::Result;
 
     pub fn load_all_system_fonts() -> LoadedSystemFonts {
         let manager = match FontconfigLoader::new() {
             Ok(x) => x,
             Err(e) => {
-                log::error!("Failed to load system fonts: {e:?}");
+                report_error!(anyhow::Error::new(e).context("Failed to load system fonts"));
                 return LoadedSystemFonts(vec![]);
             }
         };
         let handles = match manager.get_all_families() {
             Ok(x) => x,
             Err(e) => {
-                log::error!("Failed to load system fonts: {e:?}");
+                report_error!(anyhow::Error::new(e).context("Failed to load system fonts"));
                 return LoadedSystemFonts(vec![]);
             }
         };
@@ -327,7 +326,7 @@ mod loader {
     }
 }
 
-// We use font-kit's family handle to load fonts that come with Zap as
+// We use font-kit's family handle to load fonts that come with Warp as
 // these binaries are already in memory and won't increase our memory load.
 fn load_font_family_from_bytes(name: &str, font_bytes: Vec<Vec<u8>>) -> Result<FontFamily> {
     use owned_ttf_parser::OwnedFace;
@@ -501,7 +500,7 @@ impl Default for TextLayoutSystem {
 /// mmap 支撑的字体文件数据本身不会被重新读取。
 ///
 /// 这是可接受的,因为 UI locale 切换很少发生(目前由 Settings → Language 和
-/// "restart Zap" 提示驱动),用户已经预期会有一次中断。如果之后需要热重载低延迟,
+/// "restart ZapNG" 提示驱动),用户已经预期会有一次中断。如果之后需要热重载低延迟,
 /// 钩子在 `app::i18n::set_locale`。
 fn rebuild_font_system_for_locale(
     store: &std::sync::Arc<RwLock<cosmic_text::FontSystem>>,
@@ -618,22 +617,30 @@ impl TextLayoutSystem {
                         let internal_font_id = *internal_font_id;
                         let panic_font_data =
                             self.read_font_face_panic_data(font_id, Some(internal_font_id));
-                        let panic_message = match self.font_store.read().db().face_source(internal_font_id)
-                    {
-                        None => {
-                            format!("does not have an internal font source for id {internal_font_id}")
-                        }
-                        Some((source, idx)) => format!(
-                            "was unable to load font source ({source:?}, {idx}) for id {internal_font_id}"
-                        )
-                    };
+                        let panic_message = match self
+                            .font_store
+                            .read()
+                            .db()
+                            .face_source(internal_font_id)
+                        {
+                            None => {
+                                format!(
+                                    "does not have an internal font source for id {internal_font_id}"
+                                )
+                            }
+                            Some((source, idx)) => format!(
+                                "was unable to load font source ({source:?}, {idx}) for id {internal_font_id}"
+                            ),
+                        };
                         log::warn!(
                             "Tried to load font data {panic_font_data}, but {panic_message}"
                         );
                     }
                     None => {
                         let panic_font_data = self.read_font_face_panic_data(font_id, None);
-                        log::warn!("Tried to load font data {panic_font_data}, but no corresponding internal id exists");
+                        log::warn!(
+                            "Tried to load font data {panic_font_data}, but no corresponding internal id exists"
+                        );
                     }
                 };
                 panic!("Tried to load font data. No font source");
@@ -890,12 +897,9 @@ impl TextLayoutSystem {
 
                 if let Some(font_id) = font_id {
                     self.font_selections.retain(|_, v| *v != font_id);
-                    #[cfg(not(target_os = "windows"))]
-                    {
-                        self.fallback_fonts.remove(&font_id);
-                        for mut entry in self.fallback_fonts.iter_mut() {
-                            entry.value_mut().retain(|id| *id != font_id);
-                        }
+                    self.fallback_fonts.remove(&font_id);
+                    for mut entry in self.fallback_fonts.iter_mut() {
+                        entry.value_mut().retain(|id| *id != font_id);
                     }
                     self.loaded_fonts.retain(|_, v| *v != font_id);
                     let mut families = self.families.write();
@@ -1072,10 +1076,10 @@ impl TextLayoutSystem {
             }
 
             // A glyph_id of 0 implies that no glyph was found for this character.
-            if glyph.glyph_id == 0 {
-                if let Some(ch) = Self::char_for_glyph(&glyph, text, paragraph_byte_offset) {
-                    chars_with_missing_glyphs.push(ch);
-                }
+            if glyph.glyph_id == 0
+                && let Some(ch) = Self::char_for_glyph(&glyph, text, paragraph_byte_offset)
+            {
+                chars_with_missing_glyphs.push(ch);
             }
 
             run_builder.push_glyph(glyph, |id| {

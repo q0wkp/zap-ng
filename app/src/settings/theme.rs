@@ -1,9 +1,15 @@
-use warpui::{platform::SystemTheme, AppContext};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: made Adeberry the default theme; renamed the Warp and Zap names to ZapNG.
+
+use settings::macros::define_settings_group;
+use settings::{RespectUserSyncSetting, Setting, SupportedPlatforms, SyncToCloud};
+use warpui::AppContext;
+use warpui::platform::SystemTheme;
 
 use crate::themes::theme::{RespectSystemTheme, SelectedSystemThemes, ThemeKind};
-use settings::{
-    macros::define_settings_group, RespectUserSyncSetting, Setting, SupportedPlatforms, SyncToCloud,
-};
 
 // Settings group for themes related settings.
 // Note that we store just the information needed to derive the current
@@ -14,11 +20,10 @@ use settings::{
 define_settings_group!(ThemeSettings, settings: [
     theme_kind: Theme {
         type: ThemeKind,
-        // Note that for new users, we now override this default value in SettingsInitializer
-        // to set the default theme to Phenomenon.
-        default: ThemeKind::default(),
+        default: ThemeKind::Adeberry,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "appearance.themes.theme",
         max_table_depth: 0,
@@ -29,6 +34,7 @@ define_settings_group!(ThemeSettings, settings: [
         default: false,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         storage_key: "SystemTheme",
         toml_path: "appearance.themes.system_theme",
@@ -39,6 +45,7 @@ define_settings_group!(ThemeSettings, settings: [
         default: SelectedSystemThemes::default(),
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         storage_key: "SelectedSystemThemes",
         toml_path: "appearance.themes.selected_system_themes",
@@ -49,9 +56,15 @@ define_settings_group!(ThemeSettings, settings: [
 
 impl Theme {
     fn current_value_is_syncable(&self) -> bool {
-        let current_value = self.value();
-        // Custom themes reference local files, so they remain local-only.
-        !matches!(current_value, ThemeKind::Custom(_))
+        self.value().is_custom_theme_reference_syncable()
+    }
+}
+
+impl SystemThemes {
+    fn current_value_is_syncable(&self) -> bool {
+        let selected = self.value();
+        selected.light.is_custom_theme_reference_syncable()
+            && selected.dark.is_custom_theme_reference_syncable()
     }
 }
 
@@ -81,3 +94,7 @@ pub fn derived_theme_kind(theme_settings: &ThemeSettings, system_theme: SystemTh
 pub fn active_theme_kind(theme_settings: &ThemeSettings, app: &AppContext) -> ThemeKind {
     derived_theme_kind(theme_settings, app.system_theme())
 }
+
+#[cfg(test)]
+#[path = "theme_tests.rs"]
+mod tests;

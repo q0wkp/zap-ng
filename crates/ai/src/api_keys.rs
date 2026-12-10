@@ -1,8 +1,16 @@
-pub use crate::aws_credentials::{AwsCredentials, AwsCredentialsState};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use serde::{Deserialize, Serialize};
+use warp_errors::report_error;
 use warp_multi_agent_api as api;
-use warpui::{Entity, ModelContext, SingletonEntity};
+use warpui_core::{Entity, ModelContext, SingletonEntity};
 use warpui_extras::secure_storage::{self, AppContextExt};
+
+pub use crate::aws_credentials::{AwsCredentials, AwsCredentialsState};
 
 const SECURE_STORAGE_KEY: &str = "AiApiKeys";
 
@@ -15,7 +23,7 @@ pub enum ApiKeyManagerEvent {
 /// User-provided API keys for AI providers.
 ///
 /// These are used for "Bring Your Own API Key" functionality, allowing
-/// users to use their own API keys instead of Zap's.
+/// users to use their own API keys instead of Warp's.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ApiKeys {
     pub google: Option<String>,
@@ -169,6 +177,10 @@ impl ApiKeyManager {
                 open_router,
                 allow_use_of_warp_credits: false,
                 aws_credentials,
+                google_cloud_credentials: None,
+                grok_oauth_access_token: String::new(),
+                chatgpt_delegated_access_token: String::new(),
+                skip_chatgpt_subscription: false,
             })
         }
     }
@@ -178,21 +190,22 @@ impl ApiKeyManager {
             Ok(json) => json,
             Err(e) => {
                 if !matches!(e, secure_storage::Error::NotFound) {
-                    log::error!("Failed to read API keys from secure storage: {e:#}");
+                    report_error!(
+                        anyhow::Error::new(e)
+                            .context("Failed to read API keys from secure storage")
+                    );
                 }
                 return ApiKeys::default();
             }
         };
 
-        let keys = match serde_json::from_str(&key_json) {
+        match serde_json::from_str(&key_json) {
             Ok(keys) => keys,
             Err(e) => {
-                log::error!("Failed to deserialize API keys: {e:#}");
+                report_error!(anyhow::Error::new(e).context("Failed to deserialize API keys"));
                 ApiKeys::default()
             }
-        };
-
-        keys
+        }
     }
 
     fn write_keys_to_secure_storage(&mut self, ctx: &mut ModelContext<Self>) {
@@ -201,13 +214,15 @@ impl ApiKeyManager {
         let json = match serde_json::to_string(&keys) {
             Ok(json) => json,
             Err(e) => {
-                log::error!("Failed to serialize API keys: {e:#}");
+                report_error!(anyhow::Error::new(e).context("Failed to serialize API keys"));
                 return;
             }
         };
 
         if let Err(e) = ctx.secure_storage().write_value(SECURE_STORAGE_KEY, &json) {
-            log::error!("Failed to write API keys to secure storage: {e:#}");
+            report_error!(
+                anyhow::Error::new(e).context("Failed to write API keys to secure storage")
+            );
         }
     }
 }

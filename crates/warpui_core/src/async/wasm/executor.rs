@@ -1,10 +1,17 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::sync::Arc;
 
-use futures::{future::LocalBoxFuture, Future, FutureExt};
+use futures::future::LocalBoxFuture;
+use futures::{Future, FutureExt};
 use futures_util::future::{AbortHandle, Abortable};
 use wasm_bindgen_futures::spawn_local;
 
-use crate::{platform, r#async::executor::Error};
+use crate::r#async::executor::Error;
+use crate::platform;
 
 /// A handle to a task that will run on the main thread.
 pub struct ForegroundTask;

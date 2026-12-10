@@ -1,130 +1,123 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: aborted a cancelled voice session's pending recording and transcription callbacks, showed the zmx session last among the controls, and removed the WSL and MSYS2 shell cases; renamed the Warp and Zap names to ZapNG.
+
 pub(super) mod chips;
 pub mod editor;
-// Zap Wave 7-3:`environment_selector` was removed with the hosted-mode footer.
+mod harness_selector;
+// ZapNG Wave 7-3:`environment_selector` was removed with the hosted-mode footer.
 mod reasoning_depth_selector;
 pub mod toolbar_item;
 
-use crate::{
-    ai::{
-        blocklist::{
-            history_model::{BlocklistAIHistoryEvent, BlocklistAIHistoryModel},
-            prompt::prompt_alert::PromptAlertView,
-            usage::icon_for_context_window_usage,
-            BlocklistAIInputModel,
-        },
-        execution_profiles::profiles::AIExecutionProfilesModel,
-        AIRequestUsageModel,
-    },
-    appearance::Appearance,
-    completer::SessionContext,
-    context_chips::{
-        self,
-        display_chip::{DisplayChip, DisplayChipConfig},
-        prompt_type::PromptType,
-        ContextChipKind,
-    },
-    features::FeatureFlag,
-    network::NetworkStatus,
-    send_telemetry_from_ctx,
-    server::telemetry::{PluginChipTelemetryKind, TelemetryEvent},
-    settings::{AISettings, AISettingsChangedEvent},
-    settings_view::SettingsSection,
-    terminal::{
-        cli_agent_sessions::{
-            listener::session_supports_rich_status, CLIAgentInputState, CLIAgentSessionsModel,
-            CLIAgentSessionsModelEvent,
-        },
-        input::{models::InlineModelSelectorTab, MenuPositioningProvider},
-        model_events::ModelEvent,
-        profile_model_selector::{ProfileModelSelector, ProfileModelSelectorEvent},
-        session_settings::{SessionSettings, SessionSettingsChangedEvent, ToolbarChipSelection},
-        shared_session::SharedSessionStatus,
-        view::ambient_agent::{AmbientAgentViewModel, ModelSelector},
-        view::init::OPEN_CLI_AGENT_RICH_INPUT_KEYBINDING,
-        view::TerminalAction,
-        CLIAgent, TerminalModel,
-    },
-    ui_components::{icon_with_status::render_cli_agent_logo, icons::Icon},
-    view_components::{
-        action_button::{
-            ActionButton, ActionButtonTheme, AdjoinedSide, ButtonSize, KeystrokeSource, NakedTheme,
-            TooltipAlignment,
-        },
-        DismissibleToast,
-    },
-    workspace::{view::TOGGLE_PROJECT_EXPLORER_BINDING_NAME, ToastStack},
-    workspaces::user_workspaces::UserWorkspaces,
-};
-use toolbar_item::AgentToolbarItemKind;
-// Zap Wave 7-3:`warp_cli::agent::Harness` import was removed with the hosted-mode footer.
-
-use std::sync::Arc;
-
-#[cfg(not(target_family = "wasm"))]
-use crate::terminal::local_shell::LocalShellState;
-#[cfg(not(target_family = "wasm"))]
-use crate::terminal::ShellLaunchData;
-#[cfg(feature = "voice_input")]
-use crate::voice::transcriber::TranscribeError;
-use ai::document::{AIDocumentId, AIDocumentVersion};
-use parking_lot::FairMutex;
-use pathfinder_color::ColorU;
-use pathfinder_geometry::vector::{vec2f, Vector2F};
-use settings::Setting;
-use settings::ToggleableSetting;
-#[cfg(not(target_family = "wasm"))]
 use std::env;
 #[cfg(not(target_family = "wasm"))]
 use std::path::PathBuf;
+// ZapNG Wave 7-3:`zap_ng_cli::agent::Harness` import was removed with the hosted-mode footer.
+use std::sync::Arc;
 #[cfg(not(target_family = "wasm"))]
 use std::time::Duration;
+
+use ai::document::{AIDocumentId, AIDocumentVersion};
+use parking_lot::FairMutex;
+use pathfinder_color::ColorU;
+use pathfinder_geometry::vector::Vector2F;
+#[cfg(feature = "voice_input")]
+use settings::Setting;
+use settings::ToggleableSetting;
 #[cfg(not(target_family = "wasm"))]
 use tokio::fs;
+use toolbar_item::AgentToolbarItemKind;
 #[cfg(feature = "voice_input")]
 use voice_input::{StartListeningError, VoiceSessionResult};
-
-use warp_core::{
-    report_if_error,
-    ui::{
-        color::{blend::Blend, contrast::MinimumAllowedContrast, ContrastingColor},
-        theme::{color::internal_colors, Fill},
-    },
-};
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::color::ContrastingColor;
+use warp_core::ui::color::blend::Blend;
+use warp_core::ui::color::contrast::MinimumAllowedContrast;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::Fill;
+use warp_core::ui::theme::color::internal_colors;
+use warp_errors::report_if_error;
+use warp_features::FeatureFlag;
+#[cfg(not(target_family = "wasm"))]
+use warp_terminal::shell::ShellLaunchData;
 #[cfg(feature = "voice_input")]
 use warpui::r#async::SpawnedFutureHandle;
+#[cfg(not(target_family = "wasm"))]
+use warpui::r#async::Timer;
+use warpui::elements::{
+    ChildView, Clipped, ConstrainedBox, Container, CrossAxisAlignment, DispatchEventResult,
+    Element, EventHandler, Flex, MainAxisAlignment, MainAxisSize, ParentElement, Shrinkable, Wrap,
+    WrapFill, WrapFillEntireRun,
+};
 use warpui::{
-    elements::{
-        Border, ChildAnchor, ChildView, Clipped, ConstrainedBox, Container, CornerRadius,
-        CrossAxisAlignment, DispatchEventResult, Element, EventHandler, Expanded, Flex,
-        MainAxisAlignment, MainAxisSize, OffsetPositioning, ParentElement, PositionedElementAnchor,
-        PositionedElementOffsetBounds, Radius, Shrinkable, Stack, Text, Wrap, WrapFill,
-        WrapFillEntireRun, DEFAULT_UI_LINE_HEIGHT_RATIO,
-    },
     AppContext, Entity, EntityId, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
 
-#[cfg(not(target_family = "wasm"))]
-use warpui::r#async::Timer;
-
-// Zap Wave 7-3:`EnvironmentSelector` / `EnvironmentSelectorEvent` re-export was removed
+// ZapNG Wave 7-3:`EnvironmentSelector` / `EnvironmentSelectorEvent` re-export was removed
 // with the hosted-mode footer.
+use self::harness_selector::{HarnessSelector, HarnessSelectorEvent};
 pub(crate) use self::reasoning_depth_selector::{
     ReasoningDepthSelector, ReasoningDepthSelectorEvent,
 };
+use crate::ai::AIRequestUsageModel;
+use crate::ai::blocklist::BlocklistAIInputModel;
+use crate::ai::blocklist::history_model::{BlocklistAIHistoryEvent, BlocklistAIHistoryModel};
+use crate::ai::blocklist::prompt::prompt_alert::PromptAlertView;
+use crate::ai::blocklist::usage::icon_for_context_window_usage;
+use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
+use crate::completer::SessionContext;
+use crate::context_chips::display_chip::{DisplayChip, DisplayChipConfig, PromptChipShellCommand};
+use crate::context_chips::prompt_type::PromptType;
+use crate::context_chips::{self, ContextChipKind};
+use crate::network::NetworkStatus;
+#[cfg(not(target_family = "wasm"))]
+use crate::report_error;
 #[cfg(not(target_family = "wasm"))]
 use crate::server::telemetry::PluginChipTelemetryAction;
+use crate::server::telemetry::{PluginChipTelemetryKind, TelemetryEvent};
+use crate::settings::{AISettings, AISettingsChangedEvent, CodeSettings, CodeSettingsChangedEvent};
+use crate::settings_view::SettingsSection;
 #[cfg(not(target_family = "wasm"))]
 use crate::terminal::cli_agent_sessions::plugin_manager::{
-    compare_versions, plugin_manager_for, plugin_manager_for_with_shell, CliAgentPluginManager,
-    PluginInstallError, PluginModalKind,
+    CliAgentPluginManager, PluginInstallError, PluginModalKind, compare_versions,
+    plugin_manager_for, plugin_manager_for_with_shell,
 };
+use crate::terminal::cli_agent_sessions::{
+    CLIAgentInputState, CLIAgentSessionsModel, CLIAgentSessionsModelEvent,
+};
+use crate::terminal::input::MenuPositioningProvider;
+use crate::terminal::input::models::InlineModelSelectorTab;
+#[cfg(not(target_family = "wasm"))]
+use crate::terminal::local_shell::LocalShellState;
+use crate::terminal::profile_model_selector::{ProfileModelSelector, ProfileModelSelectorEvent};
+use crate::terminal::session_settings::{
+    SessionSettings, SessionSettingsChangedEvent, ToolbarChipSelection,
+};
+use crate::terminal::shared_session::SharedSessionStatus;
+use crate::terminal::view::ambient_agent::{AmbientAgentViewModel, ModelSelector};
+use crate::terminal::view::init::{ATTACH_FILE_KEYBINDING, OPEN_CLI_AGENT_RICH_INPUT_KEYBINDING};
+use crate::terminal::view::{TerminalAction, zmx_chip};
+use crate::terminal::{CLIAgent, TerminalModel};
+use crate::ui_components::icon_with_status::render_cli_agent_logo;
+use crate::view_components::DismissibleToast;
 #[cfg(not(target_family = "wasm"))]
 use crate::view_components::ToastLink;
+use crate::view_components::action_button::{
+    ActionButton, ActionButtonTheme, AdjoinedSide, ButtonSize, KeystrokeSource, TooltipAlignment,
+};
+#[cfg(feature = "voice_input")]
+use crate::voice::transcriber::TranscribeError;
+use crate::workspace::ToastStack;
 #[cfg(not(target_family = "wasm"))]
 use crate::workspace::WorkspaceAction;
+use crate::workspace::view::TOGGLE_PROJECT_EXPLORER_BINDING_NAME;
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
-// Zap Wave 7-3: removed the hosted-mode footer gap constant with the old footer.
+// ZapNG Wave 7-3: removed the hosted-mode footer gap constant with the old footer.
 
 /// Voice input state for the CLI agent footer. Unlike the editor-based voice
 /// flow (which goes through Input → EditorView), this state is self-contained
@@ -185,8 +178,8 @@ pub struct AgentInputFooter {
     file_button: ViewHandle<ActionButton>,
     context_window_button: ViewHandle<ActionButton>,
     model_selector: ViewHandle<ProfileModelSelector>,
-    ftu_callout_close_button: ViewHandle<ActionButton>,
-    // Zap Wave 7-3:`environment_selector` field was removed with the hosted-mode footer.
+    harness_selector: ViewHandle<HarnessSelector>,
+    // ZapNG Wave 7-3:`environment_selector` field was removed with the hosted-mode footer.
     reasoning_depth_selector: ViewHandle<ReasoningDepthSelector>,
     prompt_alert: ViewHandle<PromptAlertView>,
     ambient_agent_view_model: ModelHandle<AmbientAgentViewModel>,
@@ -198,10 +191,13 @@ pub struct AgentInputFooter {
     display_chip_config: DisplayChipConfig,
 
     terminal_model: Arc<FairMutex<TerminalModel>>,
-    render_ftu_callout: bool,
+    zmx_chip_mouse: warpui::elements::MouseStateHandle,
+
+    /// Opens the file explorer side panel. Available in both footers, but only
+    /// present in the CLI agent toolbar by default.
+    file_explorer_button: ViewHandle<ActionButton>,
 
     // CLI agent-specific buttons (rendered when a CLI agent session is active).
-    file_explorer_button: ViewHandle<ActionButton>,
     rich_input_button: ViewHandle<ActionButton>,
     settings_button: ViewHandle<ActionButton>,
     install_plugin_button: ViewHandle<ActionButton>,
@@ -222,6 +218,8 @@ pub struct AgentInputFooter {
     // CLI agent voice input state (self-contained, bypasses editor voice flow).
     #[cfg(feature = "voice_input")]
     cli_voice_input_state: CLIVoiceInputState,
+    #[cfg(feature = "voice_input")]
+    cli_recording_handle: Option<SpawnedFutureHandle>,
     #[cfg(feature = "voice_input")]
     cli_transcription_handle: Option<SpawnedFutureHandle>,
     v2_model_selector: Option<ViewHandle<ModelSelector>>,
@@ -319,6 +317,7 @@ impl AgentInputFooter {
             ActionButton::new("", AgentInputButtonTheme)
                 .with_icon(Icon::Plus)
                 .with_tooltip(crate::t!("terminal-attach-file-tooltip"))
+                .with_tooltip_keybinding(ATTACH_FILE_KEYBINDING)
                 .with_size(button_size)
                 .with_tooltip_alignment(TooltipAlignment::Left)
                 .on_click(|ctx| {
@@ -357,6 +356,7 @@ impl AgentInputFooter {
                     ctx.dispatch_typed_action(AgentInputFooterAction::ToggleFileExplorer);
                 })
         });
+        // CLI agent-specific buttons (only rendered when a CLI agent session is active).
         let rich_input_button = ctx.add_typed_action_view(|ctx| {
             ActionButton::new(crate::t!("ai-footer-rich-input"), AgentInputButtonTheme)
                 .with_icon(Icon::TextInput)
@@ -474,12 +474,12 @@ impl AgentInputFooter {
                     me.plugin_chip_ready = false;
                 }
 
-                // When a listener connects for an agent with rich status,
-                // the plugin is verified installed — hide the chip.
-                // (Codex always has a listener but no actual plugin to install.)
+                // When a structured plugin connects, the plugin is verified
+                // installed — hide the chip. Codex's OSC 9 fallback is not a
+                // structured plugin, so its chip stays until the plugin connects.
                 if CLIAgentSessionsModel::as_ref(ctx)
                     .session(me.terminal_view_id)
-                    .is_some_and(|s| s.listener.is_some() && session_supports_rich_status(s))
+                    .is_some_and(|s| s.supports_rich_status())
                 {
                     me.plugin_chip_ready = false;
                 }
@@ -487,31 +487,31 @@ impl AgentInputFooter {
                 // When a session starts, update the install chip label and
                 // start a debounce timer for non-auto-install agents.
                 #[cfg(not(target_family = "wasm"))]
-                if let CLIAgentSessionsModelEvent::Started { .. } = event {
-                    if let Some(agent) = me.cli_agent(ctx) {
-                        let label = format!("Enable {} notifications", agent.display_name());
-                        me.install_plugin_button.update(ctx, |button, ctx| {
-                            button.set_label(label, ctx);
-                        });
-                        if let Some(manager) = plugin_manager_for(agent) {
-                            if !manager.can_auto_install() {
-                                ctx.spawn(
-                                    Timer::after(PLUGIN_CHIP_DEBOUNCE),
-                                    |me, _, ctx: &mut ViewContext<Self>| {
-                                        let suppress = CLIAgentSessionsModel::as_ref(ctx)
-                                            .session(me.terminal_view_id)
-                                            .is_some_and(|s| {
-                                                s.listener.is_some()
-                                                    && session_supports_rich_status(s)
-                                            });
-                                        if !suppress {
-                                            me.plugin_chip_ready = true;
-                                            ctx.notify();
-                                        }
-                                    },
-                                );
-                            }
-                        }
+                if let CLIAgentSessionsModelEvent::Started { .. } = event
+                    && let Some(agent) = me.cli_agent(ctx)
+                {
+                    let label = crate::t!(
+                        "ai-footer-enable-agent-notifications",
+                        agent = agent.display_name().to_string()
+                    );
+                    me.install_plugin_button.update(ctx, |button, ctx| {
+                        button.set_label(label, ctx);
+                    });
+                    if let Some(manager) = plugin_manager_for(agent)
+                        && !manager.can_auto_install()
+                    {
+                        ctx.spawn(
+                            Timer::after(PLUGIN_CHIP_DEBOUNCE),
+                            |me, _, ctx: &mut ViewContext<Self>| {
+                                let suppress = CLIAgentSessionsModel::as_ref(ctx)
+                                    .session(me.terminal_view_id)
+                                    .is_some_and(|s| s.supports_rich_status());
+                                if !suppress {
+                                    me.plugin_chip_ready = true;
+                                    ctx.notify();
+                                }
+                            },
+                        );
                     }
                 }
 
@@ -550,7 +550,7 @@ impl AgentInputFooter {
 
         let context_window_button = ctx.add_typed_action_view(|_ctx| {
             ActionButton::new("", AgentInputButtonTheme)
-                .with_icon(Icon::ConversationContext0)
+                .with_icon(Icon::ContextRemaining100)
                 .with_tooltip(crate::t!("ai-footer-context-window-usage-tooltip"))
                 .with_size(button_size)
                 .with_tooltip_alignment(TooltipAlignment::Left)
@@ -574,7 +574,15 @@ impl AgentInputFooter {
             me.handle_profile_model_selector_event(event, ctx);
         });
 
-        // Zap Wave 7-3:`EnvironmentSelector` 初始化 + 订阅 + ambient_agent
+        let harness_selector = ctx.add_typed_action_view(|ctx| {
+            HarnessSelector::new(menu_positioning_provider.clone(), terminal_view_id, ctx)
+        });
+        ctx.subscribe_to_view(&harness_selector, |_, _, event, ctx| {
+            let HarnessSelectorEvent::MenuVisibilityChanged { open } = event;
+            ctx.emit(AgentInputFooterEvent::HarnessSelectorMenuVisibilityChanged { open: *open });
+        });
+
+        // ZapNG Wave 7-3:`EnvironmentSelector` 初始化 + 订阅 + ambient_agent
         // Status rerender subscription was removed with the hosted-mode footer.
 
         let reasoning_depth_selector = ctx.add_typed_action_view(|ctx| {
@@ -602,9 +610,11 @@ impl AgentInputFooter {
                 ctx.notify()
             }
         });
-        ctx.subscribe_to_model(&display_chip_config.model_events, |me, _, event, ctx| {
-            if let ModelEvent::AgentTaggedInChanged { .. } = event {
-                me.update_ftu_callout_render_state(ctx);
+        // The File explorer item's availability follows this setting, so the footer has to
+        // repaint when it is toggled rather than waiting for an unrelated re-render.
+        ctx.subscribe_to_model(&CodeSettings::handle(ctx), |_, _, event, ctx| {
+            if matches!(event, CodeSettingsChangedEvent::ShowProjectExplorer { .. }) {
+                ctx.notify()
             }
         });
 
@@ -616,7 +626,8 @@ impl AgentInputFooter {
                     ctx.notify();
                 }
                 SessionSettingsChangedEvent::AgentToolbarChipSelectionSetting { .. }
-                | SessionSettingsChangedEvent::CLIAgentToolbarChipSelectionSetting { .. } => {
+                | SessionSettingsChangedEvent::CLIAgentToolbarChipSelectionSetting { .. }
+                | SessionSettingsChangedEvent::GithubPrChipDefaultValidation { .. } => {
                     me.update_display_chips(&prompt_for_session_settings, ctx);
                     ctx.notify();
                 }
@@ -632,18 +643,17 @@ impl AgentInputFooter {
             &BlocklistAIHistoryModel::handle(ctx),
             |me, _, event, ctx| {
                 if event
-                    .terminal_view_id()
+                    .terminal_surface_id()
                     .is_some_and(|id| id != me.terminal_view_id)
                 {
                     return;
                 }
-                me.update_ftu_callout_render_state(ctx);
 
                 match event {
                     BlocklistAIHistoryEvent::StartedNewConversation { .. }
                     | BlocklistAIHistoryEvent::SetActiveConversation { .. }
                     | BlocklistAIHistoryEvent::ClearedActiveConversation { .. }
-                    | BlocklistAIHistoryEvent::ClearedConversationsInTerminalView { .. }
+                    | BlocklistAIHistoryEvent::ClearedConversationsForTerminalSurface { .. }
                     | BlocklistAIHistoryEvent::RemoveConversation { .. }
                     | BlocklistAIHistoryEvent::UpdatedAutoexecuteOverride { .. } => {
                         me.sync_fast_forward_button(ctx);
@@ -694,12 +704,13 @@ impl AgentInputFooter {
             plugin_chip_ready: false,
             context_window_button,
             model_selector: profile_model_selector_full,
-            // Zap Wave 7-3:`environment_selector` field init was removed with hosted-mode UI.
+            harness_selector,
+            // ZapNG Wave 7-3:`environment_selector` field init was removed with hosted-mode UI.
             // 子系统物理删。
             reasoning_depth_selector,
             prompt_alert,
             terminal_model,
-            render_ftu_callout: false,
+            zmx_chip_mouse: Default::default(),
             left_display_chips: vec![],
             right_display_chips: vec![],
             cli_display_chips: vec![],
@@ -708,21 +719,14 @@ impl AgentInputFooter {
             #[cfg(feature = "voice_input")]
             cli_voice_input_state: CLIVoiceInputState::default(),
             #[cfg(feature = "voice_input")]
+            cli_recording_handle: None,
+            #[cfg(feature = "voice_input")]
             cli_transcription_handle: None,
-            ftu_callout_close_button: ctx.add_typed_action_view(|_ctx| {
-                ActionButton::new("", NakedTheme)
-                    .with_icon(Icon::X)
-                    .with_size(ButtonSize::XSmall)
-                    .on_click(|ctx| {
-                        ctx.dispatch_typed_action(AgentInputFooterAction::DismissFtuModelCallout);
-                    })
-            }),
             v2_model_selector,
         };
         me.sync_fast_forward_button(ctx);
         me.update_context_window_button(ctx);
         me.update_display_chips(&prompt, ctx);
-        me.update_ftu_callout_render_state(ctx);
         me
     }
 
@@ -737,13 +741,20 @@ impl AgentInputFooter {
         ctx.notify();
     }
 
+    /// Opens the harness selector's menu; `/harness` with no argument completes the names this
+    /// way instead of inventing a second inline menu.
+    pub fn open_harness_selector(&mut self, ctx: &mut ViewContext<Self>) {
+        self.harness_selector
+            .update(ctx, |selector, ctx| selector.open(ctx));
+    }
+
     pub fn is_v2_model_selector_open(&self, app: &AppContext) -> bool {
         self.v2_model_selector
             .as_ref()
             .is_some_and(|s| s.as_ref(app).is_menu_open())
     }
 
-    // Zap Wave 7-3: hosted-mode footer rendering was removed.
+    // ZapNG Wave 7-3: hosted-mode footer rendering was removed.
 
     fn all_display_chips(&self) -> impl Iterator<Item = &ViewHandle<DisplayChip>> {
         self.left_display_chips
@@ -779,6 +790,14 @@ impl AgentInputFooter {
         CLIAgentSessionsModel::as_ref(app)
             .session(self.terminal_view_id)
             .is_some()
+    }
+
+    pub(crate) fn select_file(&mut self, ctx: &mut ViewContext<Self>) {
+        if self.is_cli_agent_session_active(ctx) {
+            self.select_cli_file(ctx);
+        } else {
+            ctx.emit(AgentInputFooterEvent::SelectFile);
+        }
     }
 
     fn select_cli_file(&mut self, ctx: &mut ViewContext<Self>) {
@@ -838,10 +857,9 @@ impl AgentInputFooter {
             let manager = plugin_manager_for(session.agent)?;
             let min_version = manager.minimum_plugin_version();
             let chip_key = plugin_chip_key(session.agent.command_prefix(), &session.remote_host);
-
-            // If the plugin is connected (listener present) and this agent supports
+            // If a structured plugin is connected and this agent supports
             // version-based updates, check the reported version.
-            if session.listener.is_some() && manager.supports_update() {
+            if session.supports_rich_status() && manager.supports_update() {
                 let needs_update = match &session.plugin_version {
                     // No version reported = pre-versioning plugin, definitely outdated.
                     None => true,
@@ -910,10 +928,10 @@ impl AgentInputFooter {
         }
 
         #[cfg(not(target_family = "wasm"))]
-        if let Some(manager) = plugin_manager_for(session.agent) {
-            if !manager.can_auto_install() {
-                return true;
-            }
+        if let Some(manager) = plugin_manager_for(session.agent)
+            && !manager.can_auto_install()
+        {
+            return true;
         }
         if session.is_remote() {
             return true;
@@ -1008,7 +1026,7 @@ impl AgentInputFooter {
             // executor so it runs inside the container and targets the
             // container's shell / package layout. A common use case will be
             // running a 3p harness (e.g. Claude Code) inside a sandbox and
-            // needing the Zap plugin to integrate with it.
+            // needing the Warp plugin to integrate with it.
             Some(ShellLaunchData::DockerSandbox { .. }) => return false,
         };
 
@@ -1041,7 +1059,7 @@ impl AgentInputFooter {
                 else {
                     return Err((
                         PluginInstallError {
-                            message: "No plugin manager available".to_owned(),
+                            message: crate::t!("ai-footer-no-plugin-manager"),
                             log: String::new(),
                         },
                         None,
@@ -1062,7 +1080,7 @@ impl AgentInputFooter {
                 if result.is_ok() {
                     send_telemetry_from_ctx!(
                         TelemetryEvent::CLIAgentPluginOperationSucceeded {
-                            cli_agent: agent.into(),
+                            cli_agent: agent,
                             operation: operation_kind,
                         },
                         ctx
@@ -1071,7 +1089,7 @@ impl AgentInputFooter {
                 } else {
                     send_telemetry_from_ctx!(
                         TelemetryEvent::CLIAgentPluginOperationFailed {
-                            cli_agent: agent.into(),
+                            cli_agent: agent,
                             operation: operation_kind,
                         },
                         ctx
@@ -1088,12 +1106,16 @@ impl AgentInputFooter {
                             CLIAgentSessionsModel::handle(ctx).update(ctx, |model, _| {
                                 model.record_plugin_auto_failure(agent, remote_host);
                             });
-                            log::error!(
-                                "Failed plugin operation for {agent:?}: {err}\n{log}",
-                                log = err.log,
+                            log::error!("Failed plugin operation log: {}", err.log);
+                            report_error!(
+                                anyhow::anyhow!("{err}").context("Failed plugin operation"),
+                                extra: { "agent" => ?agent }
                             );
-                            let mut toast =
-                                DismissibleToast::error(format!("{error_label}: {err}"));
+                            let mut toast = DismissibleToast::error(crate::t!(
+                                "ai-footer-plugin-operation-error",
+                                label = error_label.clone(),
+                                error = err.to_string()
+                            ));
                             if let Some(log_path) = log_path {
                                 toast = toast.with_link(
                                     ToastLink::new(crate::t!("ai-footer-see-logs-for-details"))
@@ -1181,9 +1203,9 @@ impl AgentInputFooter {
             AgentToolbarItemKind::ContextChip(chip_kind) => {
                 self.cli_display_chip(chip_kind.clone(), app)
             }
-            AgentToolbarItemKind::FileExplorer => {
-                Some(ChildView::new(&self.file_explorer_button).finish())
-            }
+            AgentToolbarItemKind::FileExplorer => item
+                .is_available(app)
+                .then(|| ChildView::new(&self.file_explorer_button).finish()),
             AgentToolbarItemKind::RichInput => FeatureFlag::CLIAgentRichInput
                 .is_enabled()
                 .then(|| ChildView::new(&self.rich_input_button).finish()),
@@ -1218,7 +1240,7 @@ impl AgentInputFooter {
         // the lock before calling into helpers like `should_use_manual_mode`
         // and `render_cli_toolbar_item`, which may re-lock the same model and
         // would deadlock since the lock is non-reentrant.
-        let (background_color, shared_status) = {
+        let (background_color, shared_status, zmx_chip) = {
             let terminal_model = self.terminal_model.lock();
             let background_color = if terminal_model.is_alt_screen_active() {
                 terminal_model
@@ -1229,7 +1251,9 @@ impl AgentInputFooter {
                 appearance.theme().surface_1().into_solid()
             };
             let shared_status = terminal_model.shared_session_status().clone();
-            (background_color, shared_status)
+            let zmx_chip =
+                zmx_chip::for_terminal(&terminal_model, &self.zmx_chip_mouse, appearance);
+            (background_color, shared_status, zmx_chip)
         };
 
         let session_settings = SessionSettings::as_ref(app);
@@ -1309,6 +1333,10 @@ impl AgentInputFooter {
                 right_buttons.add_child(element);
             }
         }
+        // The zmx session the agent runs in, last of all the controls.
+        if let Some(zmx_chip) = zmx_chip {
+            right_buttons.add_child(zmx_chip);
+        }
 
         let content = Wrap::row()
             .with_main_axis_size(MainAxisSize::Max)
@@ -1319,7 +1347,7 @@ impl AgentInputFooter {
             .with_run_spacing(context_chips::spacing::UDI_ROW_RUN_SPACING)
             .finish();
         let content = EventHandler::new(content)
-            .on_right_mouse_down(|ctx, _, position| {
+            .on_right_mouse_down(|ctx, _, position, _| {
                 ctx.dispatch_typed_action(AgentInputFooterAction::ShowContextMenu { position });
                 DispatchEventResult::StopPropagation
             })
@@ -1329,7 +1357,7 @@ impl AgentInputFooter {
     }
 
     pub fn has_open_chip_menu(&self, app: &AppContext) -> bool {
-        // Zap Wave 7-3:`environment_selector` is_menu_open() check was removed with hosted-mode UI.
+        // ZapNG Wave 7-3:`environment_selector` is_menu_open() check was removed with hosted-mode UI.
         // 子系统物理删。
         self.all_display_chips()
             .any(|chip| chip.as_ref(app).display_chip_kind().has_open_menu())
@@ -1337,36 +1365,6 @@ impl AgentInputFooter {
 
     pub fn is_model_selector_open(&self, app: &AppContext) -> bool {
         self.model_selector.as_ref(app).is_open()
-    }
-
-    fn update_ftu_callout_render_state(&mut self, ctx: &mut ViewContext<Self>) {
-        let ftu_dismissed = *AISettings::as_ref(ctx).ftu_model_callout_dismissed;
-        if !self.render_ftu_callout && ftu_dismissed {
-            return;
-        }
-
-        let showing_ftu_model_picker = FeatureFlag::InlineMenuHeaders.is_enabled()
-            && self
-                .terminal_model
-                .lock()
-                .block_list()
-                .active_block()
-                .is_agent_in_control_or_tagged_in();
-        if showing_ftu_model_picker && !ftu_dismissed {
-            if !self.render_ftu_callout {
-                self.render_ftu_callout = true;
-                ctx.notify();
-            }
-            AISettings::handle(ctx).update(ctx, |settings, ctx| {
-                // This setting actually indicates whether we've shown the ftu callout at all,
-                // but it originally tracked whether the user manually dismissed the callout and
-                // we don't want to resurface the callout to folks who have already dismissed.
-                let _ = settings.ftu_model_callout_dismissed.set_value(true, ctx);
-            });
-        } else if !showing_ftu_model_picker && self.render_ftu_callout {
-            self.render_ftu_callout = false;
-            ctx.notify();
-        }
     }
 
     fn handle_profile_model_selector_event(
@@ -1386,11 +1384,6 @@ impl AgentInputFooter {
                 ctx.emit(AgentInputFooterEvent::OpenSettings(*section));
             }
             ProfileModelSelectorEvent::ToggleInlineModelSelector => {
-                if self.render_ftu_callout {
-                    self.render_ftu_callout = false;
-                    ctx.notify();
-                }
-
                 let initial_tab = if self
                     .terminal_model
                     .lock()
@@ -1420,24 +1413,22 @@ impl AgentInputFooter {
             return;
         }
 
-        if matches!(self.cli_voice_input_state, CLIVoiceInputState::Listening) {
-            voice_input::VoiceInput::handle(ctx).update(ctx, |voice_input, _| {
+        // Abort the callbacks first, so that neither the recording (which may already be
+        // converting to WAV) nor the transcription can deliver a result for this session.
+        if let Some(handle) = self.cli_recording_handle.take() {
+            handle.abort();
+        }
+        if let Some(handle) = self.cli_transcription_handle.take() {
+            handle.abort();
+        }
+        voice_input::VoiceInput::handle(ctx).update(ctx, |voice_input, _| {
+            if voice_input.is_listening() {
                 voice_input.abort_listening();
-            });
-        }
-
-        if matches!(self.cli_voice_input_state, CLIVoiceInputState::Transcribing) {
-            if let Some(handle) = self.cli_transcription_handle.take() {
-                handle.abort();
             }
-
-            voice_input::VoiceInput::handle(ctx).update(ctx, |voice, _| {
-                voice.set_transcribing_active(false);
-            });
-        }
+            voice_input.set_transcribing_active(false);
+        });
 
         self.cli_voice_input_state = CLIVoiceInputState::Stopped;
-        self.cli_transcription_handle = None;
         self.update_cli_mic_button_state(ctx);
     }
 
@@ -1470,7 +1461,7 @@ impl AgentInputFooter {
 
         match &self.cli_voice_input_state {
             CLIVoiceInputState::Stopped => {
-                // Zap(Phase 3c A1):删除 `AIRequestUsageModel::can_request_voice`
+                // ZapNG(Phase 3c A1):删除 `AIRequestUsageModel::can_request_voice`
                 // 额度闸。本地化后语音输入不受云端额度限制，统一可发送。
 
                 let session_result = voice_input::VoiceInput::handle(ctx)
@@ -1485,9 +1476,7 @@ impl AgentInputFooter {
 
                         if let Some(agent) = self.cli_agent(ctx) {
                             send_telemetry_from_ctx!(
-                                TelemetryEvent::CLIAgentToolbarVoiceInputUsed {
-                                    cli_agent: agent.into(),
-                                },
+                                TelemetryEvent::CLIAgentToolbarVoiceInputUsed { cli_agent: agent },
                                 ctx
                             );
                         }
@@ -1496,23 +1485,28 @@ impl AgentInputFooter {
                             self.maybe_show_first_time_cli_voice_toast(ctx);
                         }
 
-                        ctx.spawn(
+                        self.cli_recording_handle = Some(ctx.spawn(
                             async move { session.await_result().await },
                             Self::handle_cli_voice_session_result,
-                        );
+                        ));
                     }
                     Err(StartListeningError::AccessDenied) => {
                         self.show_cli_microphone_access_toast(ctx);
                     }
                     Err(e) => {
-                        log::error!("Failed to start CLI voice input: {e:?}");
+                        report_error!(
+                            anyhow::Error::new(e).context("Failed to start CLI voice input")
+                        );
                     }
                 }
             }
             CLIVoiceInputState::Listening => {
                 voice_input::VoiceInput::handle(ctx).update(ctx, |voice_input, ctx| {
-                    if let Err(e) = voice_input.stop_listening(ctx) {
-                        log::error!("Failed to stop CLI voice input: {e:?}");
+                    if let Err(e) = anyhow::Context::context(
+                        voice_input.stop_listening(ctx),
+                        "Failed to stop CLI voice input",
+                    ) {
+                        report_error!(e);
                     }
                 });
             }
@@ -1530,6 +1524,7 @@ impl AgentInputFooter {
         ctx: &mut ViewContext<Self>,
     ) {
         use crate::editor::VoiceTranscriber;
+        self.cli_recording_handle = None;
 
         match result {
             VoiceSessionResult::Audio {
@@ -1579,7 +1574,7 @@ impl AgentInputFooter {
                             transcribed_text,
                         ));
                     } else {
-                        ctx.emit(AgentInputFooterEvent::WriteToPty(transcribed_text));
+                        ctx.emit(AgentInputFooterEvent::InsertIntoCLIPty(transcribed_text));
                     }
                 }
             }
@@ -1588,7 +1583,9 @@ impl AgentInputFooter {
                     self.show_cli_voice_error_toast(crate::t!("voice-input-limit-reached"), ctx);
                 }
                 _ => {
-                    log::error!("Failed to transcribe CLI voice input: {e:?}");
+                    report_error!(
+                        anyhow::Error::new(e).context("Failed to transcribe CLI voice input")
+                    );
                     self.show_cli_voice_error_toast(
                         crate::t!("voice-input-transcription-failed"),
                         ctx,
@@ -1632,9 +1629,7 @@ impl AgentInputFooter {
     fn show_cli_microphone_access_toast(&self, ctx: &mut ViewContext<Self>) {
         let window_id = ctx.window_id();
         ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-            let toast = DismissibleToast::error(String::from(crate::t!(
-                "voice-input-microphone-access-error"
-            )));
+            let toast = DismissibleToast::error(crate::t!("voice-input-microphone-access-error"));
             toast_stack.add_ephemeral_toast(toast, window_id, ctx);
         });
     }
@@ -1645,9 +1640,9 @@ impl AgentInputFooter {
         AISettings::handle(ctx).update(ctx, |settings, ctx| {
             if let Some(toggle_key) = settings.maybe_setup_first_time_voice(ctx) {
                 ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-                    let toast = DismissibleToast::success(format!(
-                        "Voice input is enabled. You can also press and hold the `{}` key to activate voice input (configure in Settings > AI > Voice)",
-                        toggle_key.display_name()
+                    let toast = DismissibleToast::success(crate::t!(
+                        "ai-footer-voice-input-enabled-toast",
+                        key = toggle_key.display_name().to_string()
                     ));
                     toast_stack.add_ephemeral_toast(toast, window_id, ctx);
                 });
@@ -1691,7 +1686,7 @@ impl AgentInputFooter {
             // — keep the button's initial neutral tooltip rather than show "100% remaining".
             if usage == 0.0 {
                 self.context_window_button.update(ctx, |button, ctx| {
-                    button.set_icon(Some(Icon::ConversationContext0), ctx);
+                    button.set_icon(Some(Icon::ContextRemaining100), ctx);
                     button.set_tooltip(
                         Some(crate::t!("ai-footer-context-window-usage-tooltip")),
                         ctx,
@@ -1701,7 +1696,7 @@ impl AgentInputFooter {
             }
             let icon = icon_for_context_window_usage(usage);
             let remaining_pct = ((1.0 - usage) * 100.0).round() as i32;
-            let tooltip = format!("{remaining_pct}% context remaining");
+            let tooltip = crate::t!("ai-footer-context-remaining", percent = remaining_pct);
 
             self.context_window_button.update(ctx, |button, ctx| {
                 button.set_icon(Some(icon), ctx);
@@ -1776,10 +1771,11 @@ impl AgentInputFooter {
             AgentToolbarItemKind::FastForwardToggle => FeatureFlag::FastForwardAutoexecuteButton
                 .is_enabled()
                 .then(|| ChildView::new(&self.fast_forward_button).finish()),
+            AgentToolbarItemKind::FileExplorer => item
+                .is_available(app)
+                .then(|| ChildView::new(&self.file_explorer_button).finish()),
             // Handled by the available_in() guard above; included for exhaustiveness.
-            AgentToolbarItemKind::FileExplorer
-            | AgentToolbarItemKind::RichInput
-            | AgentToolbarItemKind::Settings => None,
+            AgentToolbarItemKind::RichInput | AgentToolbarItemKind::Settings => None,
         }
     }
 
@@ -1822,7 +1818,7 @@ impl View for AgentInputFooter {
     }
 
     fn render(&self, app: &warpui::AppContext) -> Box<dyn warpui::Element> {
-        // Zap Wave 7-3: hosted-mode footer rendering was removed.
+        // ZapNG Wave 7-3: hosted-mode footer rendering was removed.
         // When a CLI agent session is active, render the CLI agent toolbar instead.
         if self.is_cli_agent_session_active(app) {
             return self.render_cli_mode_footer(app);
@@ -1839,7 +1835,7 @@ impl View for AgentInputFooter {
             .with_run_spacing(4.)
             .with_spacing(4.);
 
-        // Zap Wave 7-3: removed environment-selector ambient-agent chip injection.
+        // ZapNG Wave 7-3: removed environment-selector ambient-agent chip injection.
 
         let terminal_model = self.terminal_model.lock();
         let shared_status = terminal_model.shared_session_status();
@@ -1871,6 +1867,16 @@ impl View for AgentInputFooter {
                 }
             }
         }
+        right_buttons.add_child(ChildView::new(&self.harness_selector).finish());
+
+        // The zmx session the terminal is in, last of all the controls.
+        if let Some(zmx_chip) = zmx_chip::for_terminal(
+            &terminal_model,
+            &self.zmx_chip_mouse,
+            Appearance::as_ref(app),
+        ) {
+            right_buttons.add_child(zmx_chip);
+        }
 
         let content = Wrap::row()
             .with_main_axis_size(MainAxisSize::Max)
@@ -1881,7 +1887,7 @@ impl View for AgentInputFooter {
             .with_run_spacing(context_chips::spacing::UDI_ROW_RUN_SPACING)
             .finish();
         let content = EventHandler::new(content)
-            .on_right_mouse_down(|ctx, _, position| {
+            .on_right_mouse_down(|ctx, _, position, _| {
                 ctx.dispatch_typed_action(AgentInputFooterAction::ShowContextMenu { position });
                 DispatchEventResult::StopPropagation
             })
@@ -1892,118 +1898,8 @@ impl View for AgentInputFooter {
             container = container.with_padding_right(16.);
         }
 
-        // If the model chip has switched to show the ftu model options
-        // (and this is the first time this has happened)
-        // we show a little callout explaining the change.
-        let showing_ftu_model_picker = FeatureFlag::InlineMenuHeaders.is_enabled()
-            && terminal_model
-                .block_list()
-                .active_block()
-                .is_agent_in_control_or_tagged_in();
-        if showing_ftu_model_picker && self.render_ftu_callout {
-            let mut stack = Stack::new();
-            stack.add_child(container.finish());
-            stack.add_positioned_overlay_child(
-                render_ftu_callout(&self.ftu_callout_close_button, app),
-                OffsetPositioning::offset_from_save_position_element(
-                    "profile_model_selector_model_button",
-                    vec2f(8., -8.),
-                    PositionedElementOffsetBounds::WindowByPosition,
-                    PositionedElementAnchor::TopRight,
-                    ChildAnchor::BottomRight,
-                ),
-            );
-            stack.finish()
-        } else {
-            container.finish()
-        }
+        container.finish()
     }
-}
-
-/// Render a message bubble calling out that the model has switched now that we're in FTU mode.
-/// This callout is dismissable and does not re-appear once you've dismissed it once.
-fn render_ftu_callout(
-    close_button: &ViewHandle<ActionButton>,
-    app: &AppContext,
-) -> Box<dyn Element> {
-    let appearance = Appearance::as_ref(app);
-    let theme = appearance.theme();
-    let background = theme.background().blend(&theme.accent().with_opacity(50));
-    let text_color = internal_colors::text_main(theme, background.into_solid());
-
-    let callout_box = ConstrainedBox::new(
-        Container::new(
-            Flex::row()
-                .with_cross_axis_alignment(CrossAxisAlignment::Start)
-                .with_spacing(8.)
-                .with_child(
-                    Expanded::new(
-                        1.,
-                        Text::new(
-                            "Now using Full Terminal Agent's default model.",
-                            appearance.ui_font_family(),
-                            appearance.monospace_font_size() - 2.,
-                        )
-                        .with_color(text_color)
-                        .with_line_height_ratio(DEFAULT_UI_LINE_HEIGHT_RATIO)
-                        .with_selectable(false)
-                        .finish(),
-                    )
-                    .finish(),
-                )
-                .with_child(
-                    Container::new(ChildView::new(close_button).finish())
-                        .with_margin_top(-3.)
-                        .finish(),
-                )
-                .finish(),
-        )
-        .with_vertical_padding(12.)
-        .with_horizontal_padding(16.)
-        .with_background(background)
-        .with_border(Border::all(1.).with_border_fill(theme.accent()))
-        .with_corner_radius(CornerRadius::with_all(Radius::Pixels(8.)))
-        .finish(),
-    )
-    .with_width(348.)
-    .finish();
-
-    // The way that we render the little triangle in the bottom of the message bubble
-    // is by rendering two triangle icons (a filled triangle and an outlined triangle) and then
-    // stacking them on top of each other below the message bubble. I don't think there's a simpler
-    // way to do this with our UI framework.
-    let triangle_stack = Stack::new()
-        .with_child(
-            ConstrainedBox::new(
-                Icon::CalloutTriangleBorderDown
-                    .to_warpui_icon(Fill::Solid(theme.accent().into_solid()))
-                    .finish(),
-            )
-            .with_width(24.)
-            .with_height(24.)
-            .finish(),
-        )
-        .with_child(
-            ConstrainedBox::new(
-                Icon::CalloutTriangleFillDown
-                    .to_warpui_icon(background)
-                    .finish(),
-            )
-            .with_width(24.)
-            .with_height(24.)
-            .finish(),
-        );
-
-    Flex::column()
-        .with_main_axis_size(MainAxisSize::Min)
-        .with_child(callout_box)
-        .with_child(
-            Container::new(triangle_stack.finish())
-                .with_margin_left(300.)
-                .with_margin_top(-3.)
-                .finish(),
-        )
-        .finish()
 }
 
 #[derive(Debug, Clone)]
@@ -2016,7 +1912,6 @@ pub enum AgentInputFooterAction {
     ToggleFileExplorer,
     ToggleRichInput,
     ToggleAutodetectionSetting,
-    DismissFtuModelCallout,
     InstallPlugin,
     UpdatePlugin,
     OpenPluginInstallInstructionsPane,
@@ -2046,21 +1941,12 @@ impl TypedActionView for AgentInputFooter {
                 }
             }
             AgentInputFooterAction::SelectFile => {
-                // Fork based on CLI agent session: in CLI mode, open a file
-                // picker and insert/write the path; in normal mode, use the
-                // standard AI file attachment flow.
-                if self.is_cli_agent_session_active(ctx) {
-                    self.select_cli_file(ctx);
-                } else {
-                    ctx.emit(AgentInputFooterEvent::SelectFile);
-                }
+                self.select_file(ctx);
             }
             AgentInputFooterAction::InsertFilePath(path) => {
                 if let Some(agent) = self.cli_agent(ctx) {
                     send_telemetry_from_ctx!(
-                        TelemetryEvent::CLIAgentToolbarImageAttached {
-                            cli_agent: agent.into(),
-                        },
+                        TelemetryEvent::CLIAgentToolbarImageAttached { cli_agent: agent },
                         ctx
                     );
                 }
@@ -2079,9 +1965,9 @@ impl TypedActionView for AgentInputFooter {
                 }
             }
             AgentInputFooterAction::ToggleFileExplorer => {
-                if let Some(agent) = self.cli_agent(ctx) {
-                    ctx.emit(AgentInputFooterEvent::ToggleFileExplorer(agent));
-                }
+                ctx.emit(AgentInputFooterEvent::ToggleFileExplorer(
+                    self.cli_agent(ctx),
+                ));
             }
             AgentInputFooterAction::ToggleRichInput => {
                 if self.has_active_cli_agent_input_session(ctx) {
@@ -2093,16 +1979,12 @@ impl TypedActionView for AgentInputFooter {
             AgentInputFooterAction::ToggleAutodetectionSetting => {
                 let ai_settings = AISettings::handle(ctx);
                 ai_settings.update(ctx, |settings, ctx| {
-                    report_if_error!(settings
-                        .ai_autodetection_enabled_internal
-                        .toggle_and_save_value(ctx));
+                    report_if_error!(
+                        settings
+                            .ai_autodetection_enabled_internal
+                            .toggle_and_save_value(ctx)
+                    );
                 });
-            }
-            AgentInputFooterAction::DismissFtuModelCallout => {
-                if self.render_ftu_callout {
-                    self.render_ftu_callout = false;
-                    ctx.notify();
-                }
             }
             AgentInputFooterAction::InstallPlugin => {
                 #[cfg(not(target_family = "wasm"))]
@@ -2110,7 +1992,7 @@ impl TypedActionView for AgentInputFooter {
                     if let Some(agent) = self.cli_agent(ctx) {
                         send_telemetry_from_ctx!(
                             TelemetryEvent::CLIAgentPluginChipClicked {
-                                cli_agent: agent.into(),
+                                cli_agent: agent,
                                 action: PluginChipTelemetryAction::Install,
                             },
                             ctx
@@ -2127,7 +2009,7 @@ impl TypedActionView for AgentInputFooter {
                     if let Some(agent) = self.cli_agent(ctx) {
                         send_telemetry_from_ctx!(
                             TelemetryEvent::CLIAgentPluginChipClicked {
-                                cli_agent: agent.into(),
+                                cli_agent: agent,
                                 action: PluginChipTelemetryAction::Update,
                             },
                             ctx
@@ -2143,7 +2025,7 @@ impl TypedActionView for AgentInputFooter {
                 if let Some(agent) = self.cli_agent(ctx) {
                     send_telemetry_from_ctx!(
                         TelemetryEvent::CLIAgentPluginChipClicked {
-                            cli_agent: agent.into(),
+                            cli_agent: agent,
                             action: PluginChipTelemetryAction::InstallInstructions,
                         },
                         ctx
@@ -2159,7 +2041,7 @@ impl TypedActionView for AgentInputFooter {
                 if let Some(agent) = self.cli_agent(ctx) {
                     send_telemetry_from_ctx!(
                         TelemetryEvent::CLIAgentPluginChipClicked {
-                            cli_agent: agent.into(),
+                            cli_agent: agent,
                             action: PluginChipTelemetryAction::UpdateInstructions,
                         },
                         ctx
@@ -2173,16 +2055,16 @@ impl TypedActionView for AgentInputFooter {
             AgentInputFooterAction::DismissPluginChip => {
                 let chip_kind = self.plugin_chip_kind(ctx);
                 let is_update = matches!(chip_kind, Some(PluginChipKind::Update));
-                if let Some(agent) = self.cli_agent(ctx) {
-                    if let Some(kind) = chip_kind {
-                        send_telemetry_from_ctx!(
-                            TelemetryEvent::CLIAgentPluginChipDismissed {
-                                cli_agent: agent.into(),
-                                chip_kind: kind.into(),
-                            },
-                            ctx
-                        );
-                    }
+                if let Some(agent) = self.cli_agent(ctx)
+                    && let Some(kind) = chip_kind
+                {
+                    send_telemetry_from_ctx!(
+                        TelemetryEvent::CLIAgentPluginChipDismissed {
+                            cli_agent: agent,
+                            chip_kind: kind.into(),
+                        },
+                        ctx
+                    );
                 }
                 let session = CLIAgentSessionsModel::as_ref(ctx)
                     .session(self.terminal_view_id)
@@ -2227,18 +2109,26 @@ pub enum AgentInputFooterEvent {
     ToggleVoiceInput(voice_input::VoiceInputToggledFrom),
     SelectFile,
     WriteToPty(String),
+    /// Insert text into the CLI agent's PTY input using its paste strategy.
+    InsertIntoCLIPty(String),
     /// Insert text into the CLI agent rich input.
     InsertIntoCLIRichInput(String),
     ToggleCodeReviewPane(CLIAgent),
-    ToggleFileExplorer(CLIAgent),
+    /// Toggle the file explorer side panel. `None` when no CLI agent session is
+    /// attached to this pane.
+    ToggleFileExplorer(Option<CLIAgent>),
     OpenRichInput,
     HideRichInput,
     ToggledChipMenu {
         open: bool,
     },
-    TryExecuteChipCommand(String),
+    TryExecuteChipCommand(PromptChipShellCommand),
     ModelSelectorOpened,
     ModelSelectorClosed,
+    /// The footer's agent selector opened or closed its menu.
+    HarnessSelectorMenuVisibilityChanged {
+        open: bool,
+    },
     ToggleInlineModelSelector {
         initial_tab: InlineModelSelectorTab,
     },
@@ -2251,7 +2141,7 @@ pub enum AgentInputFooterEvent {
     ShowContextMenu {
         position: Vector2F,
     },
-    // Zap Wave 7-3:`OpenEnvironmentManagementPane` event was removed with hosted-mode UI.
+    // ZapNG Wave 7-3:`OpenEnvironmentManagementPane` event was removed with hosted-mode UI.
     // 物理删。
     PluginInstalled(CLIAgent),
     #[cfg(not(target_family = "wasm"))]
@@ -2351,7 +2241,7 @@ impl ActionButtonTheme for ActiveMicButtonTheme {
     }
 }
 
-/// Green-accented theme for the "Install Zap plugin" chip.
+/// Green-accented theme for the "Install Warp plugin" chip.
 struct InstallPluginButtonTheme;
 
 impl ActionButtonTheme for InstallPluginButtonTheme {
@@ -2384,6 +2274,40 @@ impl ActionButtonTheme for InstallPluginButtonTheme {
     }
 }
 
+#[cfg(any(test, feature = "integration_tests"))]
+impl AgentInputFooter {
+    /// Opens the footer's agent menu, as clicking the selector does.
+    pub fn test_open_harness_menu(&mut self, ctx: &mut ViewContext<Self>) {
+        self.harness_selector
+            .update(ctx, |selector, ctx| selector.open(ctx));
+    }
+
+    /// Picks an agent from the footer's menu, as selecting a row does.
+    pub fn test_choose_harness(
+        &mut self,
+        choice: crate::ai::agent_harness::AgentHarnessChoice,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        self.harness_selector.update(ctx, |selector, ctx| {
+            selector.handle_action(
+                &self::harness_selector::HarnessSelectorAction::SelectHarness(choice),
+                ctx,
+            );
+        });
+    }
+
+    pub fn test_harness_menu_open(&self, app: &warpui::AppContext) -> bool {
+        self.harness_selector
+            .read(app, |selector, _| selector.is_menu_open())
+    }
+
+    /// The label the footer's agent selector shows.
+    pub fn test_harness_label(&self, app: &warpui::AppContext) -> String {
+        self.harness_selector
+            .read(app, |selector, app| selector.test_label(app))
+    }
+}
+
 /// Writes the detailed plugin installation log to a temp file.
 /// Returns the log file path on success, or `None` if writing failed.
 #[cfg(not(target_family = "wasm"))]
@@ -2391,7 +2315,7 @@ async fn write_install_log(agent: CLIAgent, err: &PluginInstallError) -> Option<
     let log_path = env::temp_dir().join("warp-plugin-install.log");
     let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S UTC");
     let contents = format!(
-        "Zap plugin installation — {agent:?}\n\
+        "ZapNG plugin installation — {agent:?}\n\
          {now}\n\
          \n\
          {log}",

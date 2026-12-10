@@ -1,23 +1,17 @@
-use crate::app_state::{get_app_state, AppState};
-use crate::appearance::Appearance;
-use crate::editor::{
-    EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions,
-};
-use crate::launch_configs::launch_config::LaunchConfig;
-use crate::send_telemetry_from_ctx;
-use crate::server::telemetry::TelemetryEvent;
-use crate::user_config::launch_configs_dir;
-#[cfg(feature = "local_fs")]
-use crate::user_config::{util::file_name_to_human_readable_name, WarpConfig};
-use crate::util::bindings::keybinding_name_to_display_string;
-#[cfg(feature = "local_fs")]
-use crate::util::openable_file_type::FileTarget;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: pointed the documentation link at ZapNG's docs; renamed the Warp and Zap names to ZapNG.
+
 use markdown_parser::{
     FormattedText, FormattedTextFragment, FormattedTextInline, FormattedTextLine,
 };
 use pathfinder_geometry::vector::vec2f;
 use serde::{Deserialize, Serialize};
 use warp_core::paths::home_relative_path;
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::Fill;
 use warpui::accessibility::{AccessibilityContent, WarpA11yRole};
 use warpui::elements::{
@@ -32,6 +26,19 @@ use warpui::{
     AppContext, Entity, FocusContext, ModelHandle, SingletonEntity, TypedActionView, View,
     ViewContext, ViewHandle,
 };
+
+use crate::app_state::{AppState, get_app_state};
+use crate::editor::{
+    EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions,
+};
+use crate::launch_configs::launch_config::LaunchConfig;
+use crate::server::telemetry::TelemetryEvent;
+use crate::user_config::launch_configs_dir;
+#[cfg(feature = "local_fs")]
+use crate::user_config::{WarpConfig, util::file_name_to_human_readable_name};
+use crate::util::bindings::keybinding_name_to_display_string;
+#[cfg(feature = "local_fs")]
+use crate::util::openable_file_type::FileTarget;
 
 const MODAL_WIDTH: f32 = 660.;
 const SIDE_PADDING: f32 = 16.;
@@ -239,19 +246,19 @@ impl LaunchConfigSaveModal {
         use crate::util::file::external_editor::EditorSettings;
         use crate::util::openable_file_type::resolve_file_target;
 
-        if let SaveState::Success = &self.save_state {
-            if let Some(file_name) = &self.file_name {
-                let file_path = launch_configs_dir().join(file_name);
-                // Resolve target and emit event - workspace will handle all cases
-                let settings = EditorSettings::as_ref(ctx);
-                let target = resolve_file_target(&file_path, settings, None);
-                ctx.emit(LaunchConfigModalEvent::OpenFileWithTarget {
-                    path: file_path,
-                    target,
-                    line_col: None,
-                });
-                send_telemetry_from_ctx!(TelemetryEvent::OpenLaunchConfigFile, ctx);
-            }
+        if let SaveState::Success = &self.save_state
+            && let Some(file_name) = &self.file_name
+        {
+            let file_path = launch_configs_dir().join(file_name);
+            // Resolve target and emit event - workspace will handle all cases
+            let settings = EditorSettings::as_ref(ctx);
+            let target = resolve_file_target(&file_path, settings, None);
+            ctx.emit(LaunchConfigModalEvent::OpenFileWithTarget {
+                path: file_path,
+                target,
+                line_col: None,
+            });
+            send_telemetry_from_ctx!(TelemetryEvent::OpenLaunchConfigFile, ctx);
         }
     }
 
@@ -326,11 +333,7 @@ impl LaunchConfigSaveModal {
                 ..Default::default()
             });
 
-        if disabled {
-            button.disabled()
-        } else {
-            button
-        }
+        if disabled { button.disabled() } else { button }
     }
 
     fn render_save_config_button(
@@ -423,7 +426,9 @@ impl LaunchConfigSaveModal {
                 appearance.theme().active_ui_text_color().into(),
                 Default::default(),
             )
-            .with_heading_to_font_size_multipliers(appearance.heading_font_size_multipliers().clone())
+            .with_heading_to_font_size_multipliers(
+                appearance.heading_font_size_multipliers().clone(),
+            )
             .finish(),
         )
         .with_padding_left(SIDE_PADDING)
@@ -528,10 +533,7 @@ impl LaunchConfigSaveModal {
                     .ui_builder()
                     .link(
                         crate::t!("launch-config-link-to-documentation"),
-                        Some(
-                            ""
-                                .to_string(),
-                        ),
+                        Some(crate::util::links::DocsLink::LAUNCH_CONFIGURATIONS.url()),
                         None,
                         self.mouse_states.documentation_link_state.clone(),
                     )
@@ -687,7 +689,7 @@ impl TypedActionView for LaunchConfigSaveModal {
         // TODO(vorporeal): We should figure out a better way to handle the
         // interactions with the filesystem here, whether it's compiling out
         // the save modal more completely or doing something else.  Perhaps
-        // this will become moot when we put launch configs in Zap Drive.
+        // this will become moot when we put launch configs in Warp Drive.
         let action = match action {
             ActionRequest::Action(action) => action.clone(),
             ActionRequest::Enter => LaunchConfigSaveAction::from_state(&self.save_state),

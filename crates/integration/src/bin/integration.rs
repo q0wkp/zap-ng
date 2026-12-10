@@ -1,14 +1,21 @@
-use std::{collections::HashMap, env};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only home directory check and one Windows-only test; added the tests of the session toolbar of a typed ssh and of the alias preview; renamed the Warp and Zap names to ZapNG.
+
+use std::collections::HashMap;
+use std::env;
 
 use anyhow::Result;
 use clap::Parser;
-use integration::test::*;
 use integration::Builder;
+use integration::test::*;
 use warp_cli::WorkerCommand;
-use warp_core::channel::{Channel, ChannelConfig, ChannelState};
 use warp_core::AppId;
+use warp_core::channel::{Channel, ChannelConfig, ChannelState};
 
-/// The Zap integration test runner.
+/// The Warp integration test runner.
 #[derive(Debug, Default, Parser, Clone)]
 #[command(name = "warp-integration-test")]
 #[clap(args_conflicts_with_subcommands = true)]
@@ -30,7 +37,7 @@ pub fn main() -> Result<()> {
                 "dev",
                 "warp",
                 if cfg!(target_os = "macos") {
-                    "Zap-Integration"
+                    "ZapNG-Integration"
                 } else {
                     "WarpIntegration"
                 },
@@ -51,10 +58,16 @@ pub fn main() -> Result<()> {
                 // GUI application), do so.  This must occur before init_logging, as the
                 // terminal server sets up its own logger, and attempting to set a second
                 // logger leads to a panic.
-                warp::terminal::local_tty::server::run_terminal_server(args);
+                warp::terminal::local_tty::run_terminal_server(args);
                 return Ok(());
             }
-            // This is a catch-all to handle the plugin host, which the integration test crate doesn't have a feature flag for.
+            #[cfg(not(target_family = "wasm"))]
+            WorkerCommand::AcpBridge { launch_file } => {
+                // An external agent run drives its ACP agent through this same executable, so
+                // the test binary must host the bridge worker just as the app entry point does.
+                warp::run_acp_bridge_worker(launch_file)?;
+                return Ok(());
+            }
             #[allow(unreachable_patterns)]
             other => panic!("Worker not supported in integration tests: {other:?}"),
         }
@@ -191,12 +204,20 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
     register_test!(test_warp_auto_title_disabled);
     register_test!(test_warp_honors_user_title_bash);
     register_test!(test_warp_honors_user_title_zsh);
+    register_test!(test_osc7_updates_current_working_directory);
     register_test!(test_input_focused_after_executing_command);
     register_test!(test_new_session_focuses_input);
     register_test!(test_executable_completions);
     register_test!(test_function_completions);
     register_test!(test_builtin_completions);
     register_test!(test_keyword_completions);
+    register_test!(test_native_shell_completions_menu);
+    register_test!(test_zsh_native_completions_without_compinit_use_filepaths);
+    register_test!(test_command_runs_cleanly_after_native_shell_completion);
+    register_test!(test_native_shell_completions_used_when_no_bundled_spec);
+    register_test!(test_native_shell_completions_skipped_when_a_bundled_spec_answers);
+    register_test!(test_native_shell_completions_reach_a_spec_command_native_only);
+    register_test!(test_native_shell_completions_powershell_member_access);
     register_test!(test_with_launch_config);
     register_test!(test_command_xray_hover);
     register_test!(test_command_xray_for_partial_command);
@@ -235,21 +256,37 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
     register_test!(test_with_launch_config_with_active_tab_index);
     register_test!(test_with_launch_config_with_active_pane);
     register_test!(test_with_launch_config_with_no_active_pane);
+    register_test!(test_launch_config_restores_tab_groups);
+    register_test!(test_launch_config_restores_tab_groups_into_active_window);
+    register_test!(test_launch_config_restores_pinned_tab_group_into_pinned_prefix);
+    register_test!(test_launch_config_restore_keeps_existing_group_contiguous);
     register_test!(test_find_query_not_evaluated_on_terminal_mode_change);
     register_test!(test_bash_bootstraps_with_prompt_command_array);
     register_test!(test_bash_bootstraps_with_prompt_command_array_that_sets_ps1);
     register_test!(test_zsh_bootstraps_with_nounset_option);
     register_test!(test_pwsh_vi_edit_mode_does_not_corrupt_commands);
     register_test!(test_zsh_cursor_mode_vi_bindings_do_not_corrupt_commands);
-    register_test!(test_legacy_ssh_into_bash);
-    register_test!(test_legacy_ssh_into_zsh);
-    register_test!(test_tmux_ssh_into_bash);
-    register_test!(test_tmux_ssh_into_zsh);
+    register_test!(test_ssh_wrapper_into_bash);
+    register_test!(test_ssh_wrapper_into_zsh);
     register_test!(test_ssh_into_fish);
     register_test!(test_ssh_into_sh);
     register_test!(test_ssh_into_ash);
     register_test!(test_ssh_with_shell_override);
-    register_test!(test_ssh_server_group_dropdown);
+    register_test!(test_ssh_profiles_ui);
+    register_test!(test_ssh_profiles_ui_zh_cn);
+    register_test!(test_zh_cn_tour);
+    register_test!(test_typed_ssh_toolbar);
+    register_test!(test_typed_ssh_zmx_tab_completions);
+    register_test!(test_typed_ssh_zmx_switch);
+    register_test!(test_app_port_forwards);
+
+    // Remote server integration tests
+    register_test!(test_remote_server_connect_bash);
+    register_test!(test_remote_server_connect_zsh);
+    register_test!(test_remote_server_navigate_to_repo);
+    register_test!(test_remote_server_completions);
+    register_test!(test_remote_server_file_operations);
+    register_test!(test_remote_server_lazy_load_directory);
     register_test!(test_custom_open_completions_menu_binding);
     register_test!(test_color_overrides_in_prompt_dont_crash);
     register_test!(test_copy_prompt_from_block_honor_ps1_disabled);
@@ -267,6 +304,9 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
     register_test!(test_open_input_context_menu);
     register_test!(test_copy_all_from_input_context_menu);
     register_test!(test_cut_paste_from_input_context_menu);
+    register_test!(test_inline_model_selector_restores_prompt_on_dismissal);
+    register_test!(test_inline_model_selector_restores_prompt_on_model_selection);
+    register_test!(test_inline_model_selector_restores_prompt_on_chip_toggle_close);
     register_test!(test_paste_and_type_characters_before_bootstrap);
     register_test!(test_code_review_scroll_anchor_preserved_when_inserting_above);
     register_test!(test_code_review_scroll_anchor_unchanged_when_inserting_below);
@@ -274,6 +314,7 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
     register_test!(test_code_review_scroll_preserved_deleted_range);
     register_test!(test_code_review_scroll_preserved_header_range);
     register_test!(test_code_review_scroll_preserved_footer_range);
+    register_test!(test_code_review_double_click_fully_expands_hidden_section);
     register_test!(test_alt_screen_context_menu_with_sgr_with_mouse_reporting);
     register_test!(test_alt_screen_context_menu_with_sgr_without_mouse_reporting);
     register_test!(test_alt_screen_context_menu_without_sgr_with_mouse_reporting);
@@ -292,6 +333,7 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
     register_test!(test_can_bootstrap_local_bash_subshell);
     register_test!(test_can_bootstrap_local_fish_subshell);
     register_test!(test_can_bootstrap_local_zsh_subshell);
+    register_test!(test_tab_opens_completions_in_warpified_subshell);
     register_test!(test_can_bootstrap_remote_bash_subshell);
     register_test!(test_can_bootstrap_remote_zsh_subshell);
 
@@ -310,7 +352,7 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
     register_test!(test_history_command_is_linked_to_local_workflow);
     register_test!(test_up_arrow_history_enters_shift_tab_for_workflow);
 
-    // Zap(本地化,Phase 5):websocket 集成测试随 Listener 物理删除。
+    // ZapNG(本地化,Phase 5):websocket 集成测试随 Listener 物理删除。
 
     register_test!(test_secret_is_obfuscated_on_copy);
     register_test!(test_secret_tooltip_shows_on_click);
@@ -320,17 +362,30 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
     register_test!(test_secret_case_sensitivity);
     register_test!(test_secrets_are_always_redacted_in_ai_inputs);
 
+    // OSC 8 hyperlink tests (GH6393)
+    register_test!(test_osc8_open_close_renders_visible_text);
+    register_test!(test_osc8_copy_block_yields_visible_text_only);
+    register_test!(test_osc8_open_link_action_opens_url);
+    register_test!(test_osc8_file_scheme_opens_url);
+    register_test!(test_osc8_no_regression_on_url_autodetect);
+
     register_test!(test_context_chips_prompt_at_bootstrap);
 
+    register_test!(test_cycle_active_tab_color_with_keybinding);
     register_test!(test_active_session_follows_focus);
+    register_test!(test_tab_context_menu_copies_metadata);
+    register_test!(test_vertical_tab_context_menu_copies_metadata);
+    register_test!(test_vertical_pane_context_menu_copies_metadata);
 
     register_test!(test_focus_panes_on_hover);
 
     register_test!(test_close_tab_with_long_running_process);
+    register_test!(test_quick_click_on_tab_close_button_asks);
     register_test!(test_reorder_tabs_with_drag);
     register_test!(test_detach_tab_to_new_window_with_drag);
     register_test!(test_attach_tab_to_other_window_and_continue_drag);
     register_test!(test_single_tab_handoff_continues_drag);
+    register_test!(test_multi_tab_drag_back_to_source_and_out_again);
 
     register_test!(test_restore_single_closed_pane);
     register_test!(test_restore_multiple_closed_panes);
@@ -342,7 +397,7 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
     register_test!(test_close_notebook_tab);
     register_test!(test_open_in_warp_banner);
     register_test!(test_close_notebook_window);
-    register_test!(test_backspace_inside_rendered_mermaid_block_is_atomic);
+    register_test!(test_backspace_inside_raw_mermaid_block_edits_text_without_removing_block);
 
     // Workflow tests
     register_test!(test_open_workflow_in_pane);
@@ -364,6 +419,8 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
     register_test!(test_latest_buffer_operations);
 
     register_test!(test_pass_control_sequences_to_long_running_block);
+    register_test!(test_execution_profiles_load_from_settings_file);
+    register_test!(test_execution_profile_model_persists_and_hot_reloads_settings_file);
     register_test!(test_settings_file_migration_from_native_store);
     register_test!(test_settings_file_hot_reload_applies_new_values);
 
@@ -372,8 +429,37 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
     register_test!(test_settings_error_banner_on_reload_with_invalid_toml);
     register_test!(test_settings_error_banner_on_reload_with_invalid_value);
 
+    // Choosing and switching the agent
+    register_test!(test_agent_choice_default_agent_setting);
+    register_test!(test_agent_choice_ask_every_time_picker_new_conversation);
+    register_test!(test_agent_choice_other_defaults_never_ask);
+    register_test!(test_agent_choice_switch_from_footer_and_harness);
+    register_test!(test_agent_choice_queued_prompt_carries_switch);
+    register_test!(test_agent_choice_handover_after_tool_call);
+    register_test!(test_agent_choice_handover_after_compaction);
+    register_test!(test_agent_choice_switch_back_resumes_session);
+    register_test!(test_agent_choice_over_budget_handover_compacts_first);
+    register_test!(test_agent_choice_switch_back_keeps_native_prefix);
+    register_test!(test_agent_choice_switch_ends_previous_run);
+    register_test!(test_agent_choice_failed_start_restores_prompt);
+    register_test!(test_agent_choice_no_adapter_names_npm_package);
+    register_test!(test_agent_choice_real_codex);
+    register_test!(test_agent_choice_real_claude);
+
+    // Settings sidebar navigation and search
+    register_test!(test_settings_mouse_navigation_through_umbrella);
+    register_test!(test_settings_keyboard_navigation_up_into_collapsed_umbrella);
+    register_test!(test_settings_keyboard_navigation_after_manual_collapse);
+    register_test!(test_settings_search_filters_top_level_pages);
+    register_test!(test_settings_search_filters_subpages);
+    register_test!(test_settings_search_subpage_still_renders_content);
+    register_test!(test_settings_search_clear_restores_umbrella_state);
+    register_test!(test_settings_search_preserved_on_sidebar_click);
+    register_test!(test_settings_agent_mcp_servers_renders_standalone_page);
+
     register_test!(test_middle_click_paste);
 
+    register_test!(test_copy_selection_within_ai_block);
     register_test!(test_selection_first_to_last_through_ai_simple);
     register_test!(test_copy_on_select_first_to_last_through_ai_simple);
     register_test!(test_selection_first_to_last_through_ai_semantic);
@@ -418,11 +504,17 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
     register_test!(test_file_tree_non_openable_files);
     register_test!(test_file_tree_nested_file_opening);
 
+    // Copy current path command-palette action
+    register_test!(test_copy_current_path_copies_terminal_pwd);
+    register_test!(test_copy_current_path_copies_code_editor_file_path);
+
     // Go to Line tests
     register_test!(test_goto_line_dialog_open_close);
     register_test!(test_goto_line_jumps_to_line);
     register_test!(test_goto_line_with_column);
     register_test!(test_goto_line_clamps_out_of_range);
+    register_test!(test_code_editor_line_numbers_default_to_absolute);
+    register_test!(test_code_editor_relative_line_numbers_follow_cursor);
 
     // SFTP browser popup tests
     register_test!(test_sftp_pane_opens_in_workspace);
@@ -445,6 +537,10 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
     register_test!(test_sftp_keyboard_delete);
     register_test!(test_sftp_keyboard_escape_close_dialog);
 
+    // AI document tests
+    register_test!(test_copy_ai_document_as_markdown_from_overflow_menu);
+    register_test!(test_restored_ai_document_populates_code_block_after_first_layout);
+
     // Keyboard protocol tests
     register_test!(test_keyboard_protocol_disabled_shift_enter);
     register_test!(test_keyboard_protocol_enabled_shift_enter);
@@ -458,6 +554,13 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
 
     // Video recording test (manual only)
     register_test!(test_video_recording);
+    register_test!(test_alias_preview);
+
+    // Rich Input Ctrl+Enter submit toggle (issue #11588)
+    // Full-stack wiring guard: toggle ON → Enter inserts newline, Ctrl+Enter submits.
+    register_test!(test_rich_input_toggle_on_enter_inserts_newline_and_ctrl_enter_submits);
+    // Regression: Enter must accept inline menus (not insert newline) when toggle=true (PR #11723)
+    register_test!(test_rich_input_enter_accepts_menu_item_when_toggle_is_true);
 
     tests
 }

@@ -1,32 +1,36 @@
-use crate::appearance::Appearance;
-use crate::send_telemetry_from_ctx;
-use crate::server::telemetry::TelemetryEvent;
-use crate::settings::{active_theme_kind, ThemeSettings};
-use crate::themes::theme::{ThemeKind, WarpTheme};
-use crate::user_config;
-use crate::user_config::util::from_yaml;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::default::Default;
 use std::fs;
 use std::fs::remove_file;
+
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::WarpTheme;
 use warpui::assets::asset_cache::AssetSource;
 use warpui::elements::{
     Container, CornerRadius, CrossAxisAlignment, Flex, MainAxisSize, MouseStateHandle,
     ParentElement, Radius, SavePosition, Shrinkable, Text,
 };
 use warpui::fonts::Weight;
+use warpui::platform::Cursor;
 use warpui::ui_components::button::ButtonVariant;
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use warpui::{
-    platform::Cursor, AppContext, Element, Entity, SingletonEntity, TypedActionView, View,
-    ViewContext,
-};
+use warpui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
+
+use crate::server::telemetry::TelemetryEvent;
+use crate::settings::{ThemeSettings, active_theme_kind};
+use crate::themes::theme::ThemeKind;
+use crate::user_config;
+use crate::user_config::util::from_yaml;
 
 const BUTTON_PADDING: f32 = 12.;
 const BUTTON_BORDER_RADIUS: f32 = 4.;
 const BORDER_WIDTH: f32 = 1.;
-
-const MODAL_SUBHEADER: &str = "This will permanently delete the theme.";
-const DELETE_BUTTON_TEXT: &str = "Delete theme";
 
 #[derive(Default)]
 struct MouseStateHandles {
@@ -73,35 +77,38 @@ impl ThemeDeletionBody {
         let mut errored = true;
         let dir = user_config::themes_dir();
         // Check if the theme directory exists
-        if fs::metadata(&dir).is_ok() {
-            if let Some(ThemeKind::Custom(custom_theme)) = &self.theme_kind {
-                if let Ok(theme_from_yaml) = from_yaml::<WarpTheme>(custom_theme.path()) {
-                    // If theme has an image
-                    if let Some(image) = theme_from_yaml.background_image() {
-                        // Only delete the image if it is in the ./warp/themes directory.
-                        // We don't want to delete images from other parts of the user's filesystem.
-                        if let AssetSource::LocalFile { path, .. } = image.source() {
-                            let image_path_in_themes_dir = dir.join(path.as_str());
-                            let _ = remove_file(image_path_in_themes_dir);
-                        } else {
-                            log::warn!("Attempted to delete a custom theme image with an unexpected image source");
-                        }
+        if fs::metadata(&dir).is_ok()
+            && let Some(ThemeKind::Custom(custom_theme)) = &self.theme_kind
+            && let Ok(theme_from_yaml) = from_yaml::<WarpTheme>(custom_theme.path())
+        {
+            // If theme has an image
+            if let Some(image) = theme_from_yaml.background_image() {
+                // Only delete the image if it is in the ./warp/themes directory.
+                // We don't want to delete images from other parts of the user's filesystem.
+                match image.source() {
+                    AssetSource::LocalFile { path, .. } => {
+                        let image_path_in_themes_dir = dir.join(path.as_str());
+                        let _ = remove_file(image_path_in_themes_dir);
                     }
-
-                    // Even if image can't be deleted, delete the theme .yaml file
-                    if remove_file(custom_theme.path()).is_ok() {
-                        let current_theme = active_theme_kind(ThemeSettings::as_ref(ctx), ctx);
-                        if matches!(current_theme, ThemeKind::Custom(theme) if &theme == custom_theme)
-                        {
-                            // Reset theme to Dark if we are deleting the current theme
-                            ctx.emit(ThemeDeletionBodyEvent::DeleteCurrentTheme)
-                        }
-                        errored = false;
-                        send_telemetry_from_ctx!(TelemetryEvent::DeleteCustomTheme, ctx);
-                        self.close(ctx);
-                        ctx.notify();
+                    _ => {
+                        log::warn!(
+                            "Attempted to delete a custom theme image with an unexpected image source"
+                        );
                     }
                 }
+            }
+
+            // Even if image can't be deleted, delete the theme .yaml file
+            if remove_file(custom_theme.path()).is_ok() {
+                let current_theme = active_theme_kind(ThemeSettings::as_ref(ctx), ctx);
+                if matches!(current_theme, ThemeKind::Custom(theme) if &theme == custom_theme) {
+                    // Reset theme to Dark if we are deleting the current theme
+                    ctx.emit(ThemeDeletionBodyEvent::DeleteCurrentTheme)
+                }
+                errored = false;
+                send_telemetry_from_ctx!(TelemetryEvent::DeleteCustomTheme, ctx);
+                self.close(ctx);
+                ctx.notify();
             }
         }
         if errored {
@@ -206,15 +213,19 @@ impl View for ThemeDeletionBody {
                 Some(create_hovered_styles),
                 Some(disabled_styles),
             )
-            .with_centered_text_label(DELETE_BUTTON_TEXT.into());
+            .with_centered_text_label(crate::t!("themes-deletion-button"));
 
         Flex::column()
             .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
             .with_child(
                 Container::new(
-                    Text::new_inline(MODAL_SUBHEADER, appearance.ui_font_family(), 14.)
-                        .with_color(appearance.theme().active_ui_text_color().into())
-                        .finish(),
+                    Text::new_inline(
+                        crate::t!("themes-deletion-subheader"),
+                        appearance.ui_font_family(),
+                        14.,
+                    )
+                    .with_color(appearance.theme().active_ui_text_color().into())
+                    .finish(),
                 )
                 .finish(),
             )

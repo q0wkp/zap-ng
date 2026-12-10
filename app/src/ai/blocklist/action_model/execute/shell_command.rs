@@ -1,45 +1,53 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: moved the pager-off wrapper into its own function and put its closing token on a line of its own where a comment or here-document needs it; renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use ai::agent::action::{AIAgentActionType, AIAgentPtyWriteMode, ShellCommandDelay};
+use ai::agent::action_result::{
+    AIAgentActionResultType, LrcActivity, ReadShellCommandOutputResult, RequestCommandOutputResult,
+    ShellCommandError, TransferShellCommandControlToUserResult,
+    WriteToLongRunningShellCommandResult,
+};
+use ai_types::AIAgentActionId;
 use bytes::Bytes;
+use chrono::{DateTime, Local};
+use cloud_object_models::WriteToPtyPermission;
 use futures::channel::oneshot;
 use futures::future::BoxFuture;
-use futures::{select, FutureExt};
+use futures::{FutureExt, select};
 use futures_lite::pin;
 use itertools::Itertools;
 use parking_lot::FairMutex;
 use warp_core::command::ExitCode;
 use warp_core::execution_mode::AppExecutionMode;
+use warp_core::send_telemetry_from_ctx;
+use warp_features::FeatureFlag;
+use warp_terminal::model::BlockId;
+use warp_terminal::shell::ShellType;
 use warp_util::path::ShellFamily;
 use warpui::r#async::{Spawnable, Timer};
 use warpui::{Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 
-use crate::ai::agent::{
-    AIAgentActionId, AIAgentActionType, AIAgentPtyWriteMode, ReadShellCommandOutputResult,
-    RequestCommandOutputResult, ShellCommandDelay, ShellCommandError,
-    TransferShellCommandControlToUserResult, WriteToLongRunningShellCommandResult,
-};
-use crate::ai::blocklist::permissions::CommandExecutionPermission;
+use super::lrc_activity::{LrcActivityMonitor, SAMPLE_INTERVAL};
+use super::{ActionExecution, AnyActionExecution, ExecuteActionInput, PreprocessActionInput};
+use crate::TelemetryEvent;
 use crate::ai::blocklist::BlocklistAIPermissions;
-use crate::ai::execution_profiles::WriteToPtyPermission;
+use crate::ai::blocklist::permissions::CommandExecutionPermission;
+use crate::terminal::TerminalModel;
 use crate::terminal::event::BlockMetadataReceivedEvent;
 use crate::terminal::model::block::{
-    formatted_terminal_contents_for_input, Block, BlockId, CURSOR_MARKER,
+    Block, BlockState, CURSOR_MARKER, formatted_terminal_contents_for_input,
 };
-use crate::terminal::shell::ShellType;
+use crate::terminal::model::session::SessionType;
+use crate::terminal::model::session::active_session::ActiveSession;
+use crate::terminal::model_events::{ModelEvent, ModelEventDispatcher};
 use crate::terminal::ssh::util::parse_interactive_ssh_command;
-use crate::{
-    ai::agent::AIAgentActionResultType,
-    terminal::{
-        model::session::active_session::ActiveSession,
-        model_events::{ModelEvent, ModelEventDispatcher},
-        TerminalModel,
-    },
-};
-use crate::{send_telemetry_from_ctx, TelemetryEvent};
-
-use super::{ActionExecution, AnyActionExecution, ExecuteActionInput, PreprocessActionInput};
 
 /// Text returned to the agent for `run_shell_command` / related tools.
 ///
@@ -83,6 +91,9 @@ pub struct ShellCommandExecutor {
     terminal_view_id: EntityId,
     /// Sender to notify when user hands control back to agent after TransferShellCommandControlToUser.
     control_handback_sender: Option<oneshot::Sender<()>>,
+    /// Liveness signals for the long-running commands this agent is monitoring.
+    /// Shared with the snapshot futures, which have no `ModelContext`.
+    activity_monitor: Arc<LrcActivityMonitor>,
 }
 
 impl ShellCommandExecutor {
@@ -117,10 +128,59 @@ impl ShellCommandExecutor {
             force_refresh_senders: HashMap::new(),
             terminal_view_id,
             control_handback_sender: None,
+            activity_monitor: Arc::new(LrcActivityMonitor::new()),
         }
     }
 
-    fn handle_terminal_model_event(&mut self, event: &ModelEvent, _ctx: &mut ModelContext<Self>) {
+    /// Begins collecting liveness signals for the command this action will
+    /// snapshot, starting the sampler if it is not already running.
+    ///
+    /// Returns a guard that must be held for the lifetime of the action.
+    /// Sampling is deliberately scoped to actions that can produce a snapshot,
+    /// so ordinary terminal use never pays for it.
+    fn begin_monitoring(&mut self, ctx: &mut ModelContext<Self>) -> LrcMonitoringGuard {
+        // Process signals describe this machine, so they say nothing about a
+        // command running on another host. Remote sessions report no activity.
+        let is_local = matches!(
+            self.active_session.as_ref(ctx).session_type(ctx),
+            Some(SessionType::Local)
+        );
+        self.activity_monitor
+            .set_monitoring_enabled(is_local && lrc_activity_signals_supported());
+
+        let guard = LrcMonitoringGuard {
+            monitor: self.activity_monitor.clone(),
+        };
+        if self.activity_monitor.arm() {
+            self.sample_activity(ctx);
+        }
+        guard
+    }
+
+    /// Takes one activity sample, rescheduling itself until no monitored
+    /// command and no in-flight action remain.
+    fn sample_activity(&mut self, ctx: &mut ModelContext<Self>) {
+        let monitor = self.activity_monitor.clone();
+        let terminal_model = self.terminal_model.clone();
+        ctx.spawn(
+            async move {
+                Timer::after(SAMPLE_INTERVAL).await;
+                monitor.sample(&terminal_model)
+            },
+            move |me, keep_sampling, ctx| {
+                if keep_sampling {
+                    me.sample_activity(ctx);
+                }
+            },
+        );
+    }
+
+    fn handle_terminal_model_event(
+        &mut self,
+        _: ModelHandle<ModelEventDispatcher>,
+        event: &ModelEvent,
+        _ctx: &mut ModelContext<Self>,
+    ) {
         // We wait for precmd for the block _after_ the requested command's block so that
         // downstream checks for current working directory are fresh. The precmd hook is when
         // the shell relays current working directory to warp.
@@ -180,12 +240,9 @@ impl ShellCommandExecutor {
                         ctx
                     );
                 } else if let CommandExecutionPermission::Denied(reason) = autoexecution_permission
+                    && AppExecutionMode::as_ref(ctx).is_autonomous()
                 {
-                    if AppExecutionMode::as_ref(ctx).is_autonomous() {
-                        log::warn!(
-                            "Command denied during autonomous execution, reason: {reason:?}"
-                        );
-                    }
+                    log::warn!("Command denied during autonomous execution, reason: {reason:?}");
                 }
                 autoexecution_permission.is_allowed()
             }
@@ -254,7 +311,7 @@ impl ShellCommandExecutor {
     ///
     /// 即便上述都失效,`action_result_future` 的 `MAX_UNTIL_COMPLETION_DURATION` 兜底
     /// 会保证 agent 不会**永久**挂起。
-    fn turn_off_pager_for_command(&self, command: &String, ctx: &mut ModelContext<Self>) -> String {
+    fn turn_off_pager_for_command(&self, command: &str, ctx: &mut ModelContext<Self>) -> String {
         wrap_command_without_pager(self.active_session.as_ref(ctx).shell_type(ctx), command)
     }
 
@@ -262,7 +319,7 @@ impl ShellCommandExecutor {
         &mut self,
         input: ExecuteActionInput,
         ctx: &mut ModelContext<Self>,
-    ) -> impl Into<AnyActionExecution> {
+    ) -> impl Into<AnyActionExecution> + use<> {
         let model = self.terminal_model.lock();
 
         // Determine the action we want to take based on the input.
@@ -276,6 +333,17 @@ impl ShellCommandExecutor {
                 wait_until_completion,
                 ..
             } => {
+                // If another conversation has taken over the agent view since this command
+                // was requested, cancel instead of executing.
+                let is_displaced_by_other_conversation = model
+                    .block_list()
+                    .active_conversation_id()
+                    .is_some_and(|active_id| active_id != input.conversation_id);
+                if is_displaced_by_other_conversation {
+                    return ActionExecution::Sync(AIAgentActionResultType::RequestCommandOutput(
+                        RequestCommandOutputResult::CancelledBeforeExecution,
+                    ));
+                }
                 if model
                     .block_list()
                     .active_block()
@@ -283,10 +351,13 @@ impl ShellCommandExecutor {
                 {
                     // If there is an active block, we can't execute another command.
                     return ActionExecution::Sync(AIAgentActionResultType::RequestCommandOutput(
-                        RequestCommandOutputResult::CancelledBeforeExecution,
+                        RequestCommandOutputResult::TerminalBusy {
+                            command: command.clone(),
+                            block_id: model.block_list().active_block().id().clone(),
+                        },
                     ));
                 }
-                // Zap:同步等待型命令(wait_until_completion=true)无条件禁用 pager。
+                // ZapNG:同步等待型命令(wait_until_completion=true)无条件禁用 pager。
                 //
                 // 模型自报的 `uses_pager` 不可靠 —— deepseek-v4-flash 等小模型几乎不会主动标,
                 // 一旦命中 `git diff`/`git log`/`man` 等隐式 pager 就会卡在 less 提示符,
@@ -317,6 +388,7 @@ impl ShellCommandExecutor {
                     self.action_result_future(
                         block_selector.clone(),
                         action_result_delay_for_requested_command(*wait_until_completion),
+                        ctx,
                     ),
                     move |result, ctx| {
                         // Remove the senders from the maps.
@@ -348,12 +420,16 @@ impl ShellCommandExecutor {
                 if block.finished() {
                     let output: String = agent_shell_command_block_output(block);
                     let exit_code = block.exit_code();
+                    let start_ts = block.start_ts().cloned();
+                    let completed_ts = block.completed_ts().cloned();
                     return ActionExecution::Sync(
                         AIAgentActionResultType::WriteToLongRunningShellCommand(
                             WriteToLongRunningShellCommandResult::CommandFinished {
                                 block_id: block.id().clone(),
                                 output,
                                 exit_code,
+                                start_ts,
+                                completed_ts,
                             },
                         ),
                     );
@@ -377,6 +453,7 @@ impl ShellCommandExecutor {
                     self.action_result_future(
                         block_selector.clone(),
                         ActionResultDelay::Duration(Duration::from_millis(200)),
+                        ctx,
                     ),
                     move |result, ctx| {
                         // Remove the senders from the maps.
@@ -401,12 +478,16 @@ impl ShellCommandExecutor {
                     let command = block.command_with_secrets_unobfuscated(false);
                     let output: String = block.output_with_secrets_unobfuscated();
                     let exit_code = block.exit_code();
+                    let start_ts = block.start_ts().cloned();
+                    let completed_ts = block.completed_ts().cloned();
                     return ActionExecution::Sync(AIAgentActionResultType::ReadShellCommandOutput(
                         ReadShellCommandOutputResult::CommandFinished {
                             command,
                             block_id: block_id.clone(),
                             output,
                             exit_code,
+                            start_ts,
+                            completed_ts,
                         },
                     ));
                 }
@@ -422,7 +503,7 @@ impl ShellCommandExecutor {
 
                 let block_selector = BlockSelector::Id(block_id.clone());
                 ActionExecution::new_async(
-                    self.action_result_future(block_selector.clone(), delay),
+                    self.action_result_future(block_selector.clone(), delay, ctx),
                     move |result, ctx| {
                         // Remove the senders from the maps.
                         if let Some(handle) = handle.upgrade(ctx) {
@@ -469,10 +550,13 @@ impl ShellCommandExecutor {
                     .insert(block_selector.clone(), block_finished_tx);
 
                 // Build the future that captures terminal model and block data.
+                let monitoring = self.begin_monitoring(ctx);
+                let monitor = self.activity_monitor.clone();
                 let transfer_future = {
                     let terminal_model = self.terminal_model.clone();
                     let block_id = block_id.clone();
                     async move {
+                        let _monitoring = monitoring;
                         pin!(handback_rx);
                         pin!(block_finished_rx);
 
@@ -496,16 +580,30 @@ impl ShellCommandExecutor {
                                 match model.block_list().block_with_id(&block_id) {
                                     Some(block) => {
                                         if block.finished() {
+                                            monitor.forget(block.id());
                                             ActionResult::CommandFinished {
                                                 block_id: block.id().clone(),
                                                 output: agent_shell_command_block_output(block),
                                                 exit_code: block.exit_code(),
+                                                start_ts: block.start_ts().cloned(),
+                                                completed_ts: block.completed_ts().cloned(),
                                             }
                                         } else {
                                             let grid_contents = if model.is_alt_screen_active() {
                                                 formatted_terminal_contents_for_input(
                                                     model.alt_screen().grid_handler(),
                                                     None,
+                                                    CURSOR_MARKER,
+                                                )
+                                            } else if block.state() == BlockState::BeforeExecution {
+                                                // Preexec has not fired yet — the shell is either
+                                                // echoing the command or waiting at a continuation
+                                                // prompt (e.g. `dquote>` from unbalanced quotes).
+                                                // In this state all PTY output is routed to the
+                                                // command/header grid, not the output grid.
+                                                formatted_terminal_contents_for_input(
+                                                    block.prompt_and_command_grid().grid_handler(),
+                                                    Some(1000),
                                                     CURSOR_MARKER,
                                                 )
                                             } else {
@@ -521,6 +619,7 @@ impl ShellCommandExecutor {
                                                 cursor: CURSOR_MARKER,
                                                 is_alt_screen_active: model.is_alt_screen_active(),
                                                 is_preempted: false,
+                                                activity: monitor.report(block.id()),
                                             }
                                         }
                                     }
@@ -561,7 +660,13 @@ impl ShellCommandExecutor {
         &mut self,
         block_selector: BlockSelector,
         delay: ActionResultDelay,
-    ) -> impl Spawnable<Output = ActionResult> {
+        ctx: &mut ModelContext<Self>,
+    ) -> impl Spawnable<Output = ActionResult> + use<> {
+        // Held for the lifetime of the future so liveness sampling runs for as
+        // long as this action might report a snapshot.
+        let monitoring = self.begin_monitoring(ctx);
+        let monitor = self.activity_monitor.clone();
+
         // Create a channel to notify us when we receive block metadata.
         let (block_metadata_received_tx, block_metadata_received_rx) = oneshot::channel();
         self.block_finished_senders
@@ -577,6 +682,7 @@ impl ShellCommandExecutor {
         let terminal_model = self.terminal_model.clone();
 
         async move {
+            let _monitoring = monitoring;
             pin!(block_metadata_received_rx);
             pin!(force_refresh_rx);
 
@@ -645,19 +751,35 @@ impl ShellCommandExecutor {
             // At this point, we've either received block metadata or we've timed out.
             // Check the current state of the block and produce a result accordingly.
             let model = terminal_model.lock();
-            let result = match block_selector.get_block(&model) {
+
+            match block_selector.get_block(&model) {
                 Some(block) => {
                     if block.finished() {
+                        monitor.forget(block.id());
                         ActionResult::CommandFinished {
                             block_id: block.id().clone(),
                             output: agent_shell_command_block_output(block),
                             exit_code: block.exit_code(),
+                            start_ts: block.start_ts().cloned(),
+                            completed_ts: block.completed_ts().cloned(),
                         }
                     } else {
                         let grid_contents = if model.is_alt_screen_active() {
                             formatted_terminal_contents_for_input(
                                 model.alt_screen().grid_handler(),
                                 None,
+                                CURSOR_MARKER,
+                            )
+                        } else if block.state() == BlockState::BeforeExecution {
+                            // Preexec has not fired yet — the shell is either echoing the command
+                            // or waiting at a continuation prompt (e.g. `dquote>` from unbalanced
+                            // quotes). In this state all PTY output is routed to the command/header
+                            // grid rather than the output grid, so read from there so the agent
+                            // can observe the stuck state.
+                            formatted_terminal_contents_for_input(
+                                block.prompt_and_command_grid().grid_handler(),
+                                // TODO(vorporeal): This is probably too large.
+                                Some(1000),
                                 CURSOR_MARKER,
                             )
                         } else {
@@ -674,13 +796,12 @@ impl ShellCommandExecutor {
                             cursor: CURSOR_MARKER,
                             is_alt_screen_active: model.is_alt_screen_active(),
                             is_preempted,
+                            activity: monitor.report(block.id()),
                         }
                     }
                 }
                 None => ActionResult::BlockNotFound,
-            };
-
-            result
+            }
         }
     }
 
@@ -725,10 +846,10 @@ impl ShellCommandExecutor {
             .cloned();
         drop(terminal_model);
 
-        if let Some(selector) = matching_selector {
-            if let Some(sender) = self.force_refresh_senders.remove(&selector) {
-                let _ = sender.send(());
-            }
+        if let Some(selector) = matching_selector
+            && let Some(sender) = self.force_refresh_senders.remove(&selector)
+        {
+            let _ = sender.send(());
         }
     }
 
@@ -831,7 +952,7 @@ fn effective_read_shell_command_delay(
 }
 
 /// 判断 `command` 是否会启动一个**永不主动退出**的交互会话。命中规则:
-/// - 被 Zap generator wrapper 包裹的命令,递归判断内部命令。
+/// - 被 ZapNG generator wrapper 包裹的命令,递归判断内部命令。
 /// - 裸 `ssh ...`(走 `parse_interactive_ssh_command`,会正确排除 `-T` / `-W`
 ///   等非交互形式)。
 /// - 带路径或带 `.exe` 的 ssh(改写为裸 `ssh` 后再判)。
@@ -856,12 +977,12 @@ fn command_starts_non_terminating_session(command: &str) -> bool {
         })
 }
 
-/// 解开 Zap 自身的 generator wrapper,把里面真正要跑的命令抽出来。
+/// 解开 ZapNG 自身的 generator wrapper,把里面真正要跑的命令抽出来。
 ///
 /// wrapper 协议形如:`<wrapper> <generator_id> '<inner_command>' [extra flags...]`
 /// 其中:
 /// - `<wrapper>` 是 `warp_run_generator_command`(POSIX shell)或
-///   `Zap-Run-GeneratorCommand`(PowerShell,大小写不敏感)。
+///   `ZapNG-Run-GeneratorCommand`(PowerShell,大小写不敏感)。
 /// - `<generator_id>` 是数字 id,这里不解析,直接跳过。
 /// - `<inner_command>` 是被单引号包裹的真实命令字符串,也就是我们要返回的内容。
 ///
@@ -870,7 +991,7 @@ fn command_starts_non_terminating_session(command: &str) -> bool {
 fn in_band_generator_command(command: &str) -> Option<String> {
     let tokens = shell_words::split(command.trim_start()).ok()?;
     if tokens.len() >= 3
-        && (tokens[0].eq_ignore_ascii_case("Zap-Run-GeneratorCommand")
+        && (tokens[0].eq_ignore_ascii_case("ZapNG-Run-GeneratorCommand")
             || tokens[0] == "warp_run_generator_command")
     {
         Some(tokens[2].clone())
@@ -992,17 +1113,22 @@ fn action_result_for_requested_command(
             block_id,
             output,
             exit_code,
+            start_ts,
+            completed_ts,
         } => AIAgentActionResultType::RequestCommandOutput(RequestCommandOutputResult::Completed {
             command,
             block_id,
             output,
             exit_code,
+            start_ts,
+            completed_ts,
         }),
         ActionResult::LongRunningCommandSnapshot {
             block_id,
             grid_contents,
             cursor,
             is_alt_screen_active,
+            activity,
             ..
         } => AIAgentActionResultType::RequestCommandOutput(
             RequestCommandOutputResult::LongRunningCommandSnapshot {
@@ -1011,6 +1137,7 @@ fn action_result_for_requested_command(
                 grid_contents,
                 cursor: cursor.to_owned(),
                 is_alt_screen_active,
+                activity,
             },
         ),
         ActionResult::BlockNotFound | ActionResult::Cancelled => {
@@ -1030,11 +1157,15 @@ fn action_result_for_write_to_long_running_shell_command(
             block_id,
             output,
             exit_code,
+            start_ts,
+            completed_ts,
         } => AIAgentActionResultType::WriteToLongRunningShellCommand(
             WriteToLongRunningShellCommandResult::CommandFinished {
                 block_id,
                 output,
                 exit_code,
+                start_ts,
+                completed_ts,
             },
         ),
         ActionResult::LongRunningCommandSnapshot {
@@ -1043,6 +1174,7 @@ fn action_result_for_write_to_long_running_shell_command(
             cursor,
             is_alt_screen_active,
             is_preempted,
+            activity,
         } => AIAgentActionResultType::WriteToLongRunningShellCommand(
             WriteToLongRunningShellCommandResult::Snapshot {
                 block_id,
@@ -1050,6 +1182,7 @@ fn action_result_for_write_to_long_running_shell_command(
                 cursor: cursor.to_owned(),
                 is_alt_screen_active,
                 is_preempted,
+                activity,
             },
         ),
         ActionResult::Cancelled => AIAgentActionResultType::WriteToLongRunningShellCommand(
@@ -1071,12 +1204,16 @@ fn action_result_for_read_shell_command_output(
             output,
             exit_code,
             block_id,
+            start_ts,
+            completed_ts,
         } => AIAgentActionResultType::ReadShellCommandOutput(
             ReadShellCommandOutputResult::CommandFinished {
                 command,
                 block_id,
                 output,
                 exit_code,
+                start_ts,
+                completed_ts,
             },
         ),
         ActionResult::LongRunningCommandSnapshot {
@@ -1085,6 +1222,7 @@ fn action_result_for_read_shell_command_output(
             cursor,
             is_alt_screen_active,
             is_preempted,
+            activity,
         } => AIAgentActionResultType::ReadShellCommandOutput(
             ReadShellCommandOutputResult::LongRunningCommandSnapshot {
                 command,
@@ -1093,6 +1231,7 @@ fn action_result_for_read_shell_command_output(
                 cursor: cursor.to_owned(),
                 is_alt_screen_active,
                 is_preempted,
+                activity,
             },
         ),
         ActionResult::Cancelled => {
@@ -1113,11 +1252,15 @@ fn action_result_for_transfer_shell_command_control_to_user(
             block_id,
             output,
             exit_code,
+            start_ts,
+            completed_ts,
         } => AIAgentActionResultType::TransferShellCommandControlToUser(
             TransferShellCommandControlToUserResult::CommandFinished {
                 block_id,
                 output,
                 exit_code,
+                start_ts,
+                completed_ts,
             },
         ),
         ActionResult::LongRunningCommandSnapshot {
@@ -1126,6 +1269,7 @@ fn action_result_for_transfer_shell_command_control_to_user(
             cursor,
             is_alt_screen_active,
             is_preempted,
+            activity,
         } => AIAgentActionResultType::TransferShellCommandControlToUser(
             TransferShellCommandControlToUserResult::Snapshot {
                 block_id,
@@ -1133,6 +1277,7 @@ fn action_result_for_transfer_shell_command_control_to_user(
                 cursor: cursor.to_owned(),
                 is_alt_screen_active,
                 is_preempted,
+                activity,
             },
         ),
         ActionResult::Cancelled => AIAgentActionResultType::TransferShellCommandControlToUser(
@@ -1181,6 +1326,8 @@ enum ActionResult {
         block_id: BlockId,
         output: String,
         exit_code: ExitCode,
+        start_ts: Option<DateTime<Local>>,
+        completed_ts: Option<DateTime<Local>>,
     },
     LongRunningCommandSnapshot {
         block_id: BlockId,
@@ -1188,6 +1335,9 @@ enum ActionResult {
         cursor: &'static str,
         is_alt_screen_active: bool,
         is_preempted: bool,
+        /// Evidence that the command is still doing work, for snapshots where
+        /// the grid alone cannot distinguish silence from a hang.
+        activity: Option<LrcActivity>,
     },
     Cancelled,
     BlockNotFound,
@@ -1230,6 +1380,25 @@ fn wrap_command_without_pager(shell_type: Option<ShellType>, command: &str) -> S
     }
 }
 
+/// Whether liveness signals are trustworthy enough to collect on this platform.
+///
+/// Windows cannot narrow the process tree to the foreground job, and wasm has
+/// no local process table to read at all.
+fn lrc_activity_signals_supported() -> bool {
+    !cfg!(target_family = "wasm") && FeatureFlag::LrcActivitySignal.is_enabled()
+}
+
+/// Keeps liveness sampling armed for as long as an action that might report a
+/// snapshot is in flight.
+struct LrcMonitoringGuard {
+    monitor: Arc<LrcActivityMonitor>,
+}
+
+impl Drop for LrcMonitoringGuard {
+    fn drop(&mut self) {
+        self.monitor.disarm();
+    }
+}
 #[cfg(test)]
 #[path = "shell_command_tests.rs"]
 mod tests;

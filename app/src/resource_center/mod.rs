@@ -1,13 +1,17 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashSet;
 
-use settings::Setting as _;
-
-use crate::{
-    report_if_error, terminal::general_settings::GeneralSettings,
-    util::bindings::trigger_to_keystroke,
-};
-
 use chrono::{DateTime, FixedOffset};
+use settings::Setting as _;
+use warp_errors::report_if_error;
+
+use crate::terminal::general_settings::GeneralSettings;
+use crate::util::bindings::trigger_to_keystroke;
 
 mod main_page;
 pub mod utils;
@@ -20,7 +24,8 @@ pub mod sections;
 mod view;
 use serde::{Deserialize, Serialize};
 pub use view::{ResourceCenterAction, ResourceCenterEvent, ResourceCenterPage, ResourceCenterView};
-use warpui::{keymap::Keystroke, AppContext, Entity, SingletonEntity};
+use warpui::keymap::Keystroke;
+use warpui::{AppContext, Entity, SingletonEntity};
 
 use self::section_views::feature_section::FeatureSection;
 
@@ -90,9 +95,9 @@ pub enum TipAction {
     AiCommandSearch,
     SaveNewLaunchConfig,
     WarpAI,
-    // This toggles Zap Drive rather than opening it. This enum can't directly be
+    // This toggles Warp Drive rather than opening it. This enum can't directly be
     // renamed because we serialize it into the welcome tips.
-    ZapDrive,
+    OpenWarpDrive,
     Changelog,
     // Note that this item has been deprecated from the UI and is not in any section.
     // We are leaving it in this enum to ensure that we don't re-use `Workflows` as a
@@ -112,7 +117,7 @@ impl TipAction {
             TipAction::ThemePicker => "workspace:show_theme_chooser",
             TipAction::SaveNewLaunchConfig => "workspace:open_launch_config_save_modal",
             TipAction::WarpAI => "workspace:toggle_ai_assistant",
-            TipAction::ZapDrive => "workspace:toggle_left_panel",
+            TipAction::OpenWarpDrive => "workspace:toggle_left_panel",
             // Slash commands are also registered as editable bindings, so callers can look them up here
             // the same way they do regular app actions.
             TipAction::Changelog => "/changelog",
@@ -234,14 +239,18 @@ pub fn mark_feature_used_and_write_to_user_defaults(
 ) {
     if tips_completed.mark_feature_used(feature) {
         GeneralSettings::handle(ctx).update(ctx, |general_settings, ctx| {
-            report_if_error!(general_settings
-                .welcome_tips_features_used
-                .set_value(tips_completed.features_used.clone(), ctx));
+            report_if_error!(
+                general_settings
+                    .welcome_tips_features_used
+                    .set_value(tips_completed.features_used.clone(), ctx)
+            );
 
             if tips_completed.skipped_or_completed {
-                report_if_error!(general_settings
-                    .welcome_tips_skipped_or_completed
-                    .set_value(true, ctx));
+                report_if_error!(
+                    general_settings
+                        .welcome_tips_skipped_or_completed
+                        .set_value(true, ctx)
+                );
             }
         });
     }
@@ -254,9 +263,11 @@ pub fn skip_tips_and_write_to_user_defaults(
 ) {
     tips_completed.skipped_or_completed = true;
     GeneralSettings::handle(ctx).update(ctx, |general_settings, ctx| {
-        report_if_error!(general_settings
-            .welcome_tips_skipped_or_completed
-            .set_value(true, ctx));
+        report_if_error!(
+            general_settings
+                .welcome_tips_skipped_or_completed
+                .set_value(true, ctx)
+        );
     });
 }
 
@@ -267,9 +278,11 @@ pub fn complete_tips_and_write_to_user_defaults(
 ) {
     tips_completed.skipped_or_completed = true;
     GeneralSettings::handle(ctx).update(ctx, |general_settings, ctx| {
-        report_if_error!(general_settings
-            .welcome_tips_skipped_or_completed
-            .set_value(true, ctx));
+        report_if_error!(
+            general_settings
+                .welcome_tips_skipped_or_completed
+                .set_value(true, ctx)
+        );
     });
 }
 
@@ -287,10 +300,11 @@ impl TipsCompleted {
         let is_new_value = self.features_used.insert(feature);
 
         // Check if all gamified tips are completed
-        if let Some(total_tips) = self.gamified_tips_count {
-            if is_new_value && self.features_used.len() == total_tips {
-                self.skipped_or_completed = true;
-            }
+        if let Some(total_tips) = self.gamified_tips_count
+            && is_new_value
+            && self.features_used.len() == total_tips
+        {
+            self.skipped_or_completed = true;
         }
 
         is_new_value

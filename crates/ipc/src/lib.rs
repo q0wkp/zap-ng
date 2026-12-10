@@ -1,14 +1,18 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: updated the docs to drop Windows named pipes; renamed the Warp and Zap names to ZapNG.
+
 //! This crate provides an ipmlementation of a basic IPC request/response protocol.
 //!
 //! Users may instantiate a server that implements any number of [`Service`]s as well as
 //! corresponding typed "clients" ([`ServiceCaller`]s) which provide a typed interface to call the
 //! services across process boundaries.
 //!
-//! This is intended to initially be used to support communication between the Zap app and
-//! third-party plugins running in a separate "plugin host" process, but is designed generically to
-//! be extended to other use cases (such as the terminal server).  Where possible,
-//! transport-specific details are abstracted out to eventually support the same protocol on top of
-//! the WebWorkers `MessagePort` API in the browser for Zap on Web.
+//! This is used for communication between Warp processes, such as the terminal server. Where
+//! possible, transport-specific details are abstracted out to eventually support the same protocol
+//! on top of the WebWorkers `MessagePort` API in the browser for Warp on Web.
 //!
 //! On native platforms, this is implemented on top of the `interprocess` crate, which uses
 //! Unix Domain Sockets as the underlying transport.
@@ -54,7 +58,7 @@ mod platform;
 pub use client::{Client, ClientError};
 pub use protocol::ConnectionAddress;
 pub use server::{Server, ServerBuilder};
-pub use service::{service_caller, Service, ServiceCaller, ServiceImpl};
+pub use service::{Service, ServiceCaller, ServiceImpl, service_caller};
 
 #[cfg(test)]
 pub mod testing;

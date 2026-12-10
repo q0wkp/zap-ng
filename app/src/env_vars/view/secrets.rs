@@ -1,34 +1,33 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use cloud_object_models::EnvVarValue;
 use pathfinder_geometry::vector::vec2f;
-use warp_core::{features::FeatureFlag, ui::appearance::Appearance};
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_features::FeatureFlag;
 #[cfg(not(target_family = "wasm"))]
 use warpui::SingletonEntity;
-use warpui::{
-    elements::{
-        ChildAnchor, ChildView, Clipped, ConstrainedBox, Container, Empty, Fill, MainAxisAlignment,
-        MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement,
-        ParentOffsetBounds, Shrinkable, Stack,
-    },
-    fonts::Weight,
-    ui_components::{
-        button::{ButtonVariant, TextAndIcon, TextAndIconAlignment},
-        components::{UiComponent, UiComponentStyles},
-    },
-    Element, ViewContext,
+use warpui::elements::{
+    ChildAnchor, ChildView, Clipped, ConstrainedBox, Container, Empty, Fill, MainAxisAlignment,
+    MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement,
+    ParentOffsetBounds, Shrinkable, Stack,
 };
+use warpui::fonts::Weight;
+use warpui::ui_components::button::{ButtonVariant, TextAndIcon, TextAndIconAlignment};
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::{Element, ViewContext};
 
 use super::env_var_collection::{
-    EnvVarCollectionAction, EnvVarCollectionView, VariableRowIndex, CORE_MAX_WIDTH, ROW_SPACING,
+    CORE_MAX_WIDTH, EnvVarCollectionAction, EnvVarCollectionView, ROW_SPACING, VariableRowIndex,
 };
-
-use crate::{
-    drive::sharing::ContentEditability,
-    env_vars::{active_env_var_collection_data::SavingStatus, EnvVarValue},
-    external_secrets::{ExternalSecretManager, SecretManager},
-    search::external_secrets::{
-        searcher::ExternalSecretSearchItemAction, view::ExternalSecretsMenuEvent,
-    },
-    ui_components::icons::Icon,
-};
+use crate::drive::sharing::ContentEditability;
+use crate::env_vars::active_env_var_collection_data::SavingStatus;
+use crate::external_secrets::{ExternalSecretManager, SecretManager};
+use crate::search::external_secrets::searcher::ExternalSecretSearchItemAction;
+use crate::search::external_secrets::view::ExternalSecretsMenuEvent;
 #[cfg(all(not(target_family = "wasm"), feature = "local_tty"))]
 use crate::{
     terminal::local_shell::LocalShellState,

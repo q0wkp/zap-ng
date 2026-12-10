@@ -1,41 +1,41 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Implementation for the omnibar - a floating menu for editor interactions
 //! like formatting and changing block types.
 
 use itertools::Itertools;
-use pathfinder_geometry::{rect::RectF, vector::Vector2F};
-use warp_editor::{
-    content::text::{
-        BlockType as ContentBlockType, BufferBlockStyle, BufferTextStyle, TextStyles,
-        TextStylesWithMetadata,
-    },
-    model::RichTextEditorModel,
-    render::model::RenderState,
+use pathfinder_geometry::rect::RectF;
+use pathfinder_geometry::vector::Vector2F;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_editor::content::text::{
+    BlockType as ContentBlockType, BufferBlockStyle, BufferTextStyle, TextStyles,
+    TextStylesWithMetadata,
 };
+use warp_editor::model::RichTextEditorModel;
+use warp_editor::render::model::RenderState;
+use warpui::accessibility::{AccessibilityContent, ActionAccessibilityContent, WarpA11yRole};
+use warpui::elements::{
+    AnchorPair, Border, ConstrainedBox, Container, CornerRadius, DropShadow, Flex, MainAxisSize,
+    MouseStateHandle, OffsetPositioning, OffsetType, ParentElement, Point,
+    PositionedElementOffsetBounds, PositioningAxis, Radius, Rect, XAxisAnchor, YAxisAnchor,
+};
+use warpui::presenter::ChildView;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::{
-    accessibility::{AccessibilityContent, ActionAccessibilityContent, WarpA11yRole},
-    elements::{
-        AnchorPair, Border, ConstrainedBox, Container, CornerRadius, DropShadow, Flex,
-        MainAxisSize, MouseStateHandle, OffsetPositioning, OffsetType, ParentElement, Point,
-        PositionedElementOffsetBounds, PositioningAxis, Radius, Rect, XAxisAnchor, YAxisAnchor,
-    },
-    presenter::ChildView,
-    ui_components::components::{Coords, UiComponent, UiComponentStyles},
     AppContext, Element, Entity, ModelHandle, SingletonEntity, SizeConstraint, TypedActionView,
     View, ViewContext, ViewHandle,
 };
 
-use crate::{
-    appearance::Appearance,
-    menu::MenuVariant,
-    ui_components::{buttons::icon_button, icons::Icon},
-    view_components::{CompactDropdown, CompactDropdownEvent, CompactDropdownItem},
-};
-
-use super::{
-    model::{NotebooksEditorModel, RichTextEditorModelEvent},
-    view::EditorViewAction,
-    BlockType,
-};
+use super::BlockType;
+use super::model::{NotebooksEditorModel, RichTextEditorModelEvent};
+use super::view::EditorViewAction;
+use crate::menu::MenuVariant;
+use crate::ui_components::buttons::icon_button;
+use crate::view_components::{CompactDropdown, CompactDropdownEvent, CompactDropdownItem};
 
 const OMNIBAR_HEIGHT: f32 = 32.;
 const OMNIBAR_PADDING: f32 = 4.;
@@ -228,7 +228,7 @@ impl Omnibar {
     fn reset_conversion_menu(&self, block_type: BlockType, ctx: &mut ViewContext<Self>) {
         let block_name = block_type.label();
         self.block_conversion_dropdown.update(ctx, |dropdown, ctx| {
-            dropdown.set_selected_by_name(block_name, ctx);
+            dropdown.set_selected_by_name(&block_name, ctx);
         });
     }
 
@@ -377,7 +377,7 @@ impl View for Omnibar {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum OmnibarAction {
     /// Toggle bold styling on the selected text.
     BoldSelection,
@@ -446,14 +446,20 @@ impl TypedActionView for Omnibar {
                 .style_toggle_a11y(BufferTextStyle::InlineCode),
             OmnibarAction::ConvertBlock(style) => {
                 ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
-                    format!("Convert to {}", BlockType::from(style).label()),
+                    crate::t!(
+                        "notebook-a11y-convert-to",
+                        block = BlockType::from(style).label()
+                    ),
                     WarpA11yRole::UserAction,
                 ))
             }
             OmnibarAction::OpenLinkEditor => ActionAccessibilityContent::from_debug(),
-            OmnibarAction::UnstyleLink => ActionAccessibilityContent::Custom(
-                AccessibilityContent::new_without_help("Remove link", WarpA11yRole::UserAction),
-            ),
+            OmnibarAction::UnstyleLink => {
+                ActionAccessibilityContent::Custom(AccessibilityContent::new_without_help(
+                    crate::t!("notebook-a11y-remove-link"),
+                    WarpA11yRole::UserAction,
+                ))
+            }
         }
     }
 }

@@ -1,13 +1,19 @@
-use std::sync::mpsc::SyncSender;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::sync::Arc;
+use std::sync::mpsc::SyncSender;
 
 use parking_lot::FairMutex;
 use warpui::{AppContext, ModelHandle, SingletonEntity};
 
-use crate::persistence::StartedCommandMetadata;
-use crate::terminal::{view::ExecuteCommandEvent, TerminalModel};
-use crate::terminal::{History, HistoryEntry};
-use crate::{persistence::ModelEvent, terminal::model::session::Sessions};
+use crate::persistence::{ModelEvent, StartedCommandMetadata};
+use crate::terminal::model::session::Sessions;
+use crate::terminal::model::session::command_executor::is_in_band_command;
+use crate::terminal::view::ExecuteCommandEvent;
+use crate::terminal::{History, HistoryEntry, TerminalModel};
 
 pub fn update_command_history(
     event: &ExecuteCommandEvent,
@@ -16,6 +22,10 @@ pub fn update_command_history(
     sessions: &ModelHandle<Sessions>,
     ctx: &mut AppContext,
 ) {
+    if is_in_band_command(&event.command) {
+        return;
+    }
+
     let model = model.lock();
     let active_block = model.block_list().active_block();
     let session_id = event.session_id;
@@ -68,7 +78,7 @@ pub fn update_command_history(
             .spawn(async move {
                 // Sending over a sync sender can block the current thread, so we do this async.
                 if let Err(e) = sender_clone.send(insert_command_event) {
-                    log::error!("Error sending ModelEvent: {e:?}");
+                    log::warn!("Error sending ModelEvent: {e:#}");
                 }
             })
             .detach();

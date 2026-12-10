@@ -1,18 +1,21 @@
-use ai::diff_validation::DiffDelta;
-use futures::{future::BoxFuture, FutureExt};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: added an error message for a search block that matches more than one place; renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
+
+use ai::agent::action::{AIAgentActionType, EditDocumentsRequest};
+use ai::agent::action_result::{DocumentContext, EditDocumentsResult};
+use ai::diff_validation::DiffDelta;
+use ai::document::AIDocumentId;
+use futures::FutureExt;
+use futures::future::BoxFuture;
 use warpui::{Entity, ModelContext, SingletonEntity};
 
-use crate::ai::{
-    agent::{
-        AIAgentAction, AIAgentActionType, DocumentContext, EditDocumentsRequest,
-        EditDocumentsResult,
-    },
-    document::ai_document_model::{AIDocumentId, AIDocumentModel, AIDocumentUpdateSource},
-};
-use crate::notebooks::post_process_notebook;
-
 use super::{ActionExecution, AnyActionExecution, ExecuteActionInput, PreprocessActionInput};
+use crate::ai::agent::AIAgentAction;
+use crate::ai::document::ai_document_model::{AIDocumentModel, AIDocumentUpdateSource};
 
 pub struct EditDocumentsExecutor;
 
@@ -34,7 +37,7 @@ impl EditDocumentsExecutor {
         &mut self,
         input: ExecuteActionInput,
         ctx: &mut ModelContext<Self>,
-    ) -> impl Into<AnyActionExecution> {
+    ) -> impl Into<AnyActionExecution> + use<> {
         let ExecuteActionInput { action, .. } = input;
         let AIAgentAction {
             action: AIAgentActionType::EditDocuments(EditDocumentsRequest { diffs }),
@@ -66,8 +69,8 @@ impl EditDocumentsExecutor {
 
             // Apply the diff using fuzzy matching logic
             let search_replace = ai::diff_validation::SearchAndReplace {
-                search: post_process_notebook(&diff.search),
-                replace: post_process_notebook(&diff.replace),
+                search: diff.search.clone(),
+                replace: diff.replace.clone(),
             };
 
             let content_name = format!("document_{}", diff.document_id);

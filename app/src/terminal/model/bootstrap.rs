@@ -1,14 +1,21 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 /// Stages during the course of bootstrapping the shell.  
+use crate::report_error;
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum BootstrapStage {
-    /// Zap is re-parsing historical blocks for this session. We haven't yet started
+    /// Warp is re-parsing historical blocks for this session. We haven't yet started
     /// bootstrapping.
     RestoreBlocks,
-    /// Zap is writing the bootstrap script into the running shell.
+    /// Warp is writing the bootstrap script into the running shell.
     WarpInput,
     /// Execution of any shell startup scripts such as .rc or .profile files.
     ScriptExecution,
-    /// Model is fully bootstrapped (i.e the `Bootstrap` message was successfully received by Zap).   
+    /// Model is fully bootstrapped (i.e the `Bootstrap` message was successfully received by Warp).   
     Bootstrapped,
     /// Model is fully bootstrapped and we've received the precmd that results from bootstrapping itself
     PostBootstrapPrecmd,
@@ -20,12 +27,12 @@ impl BootstrapStage {
             BootstrapStage::RestoreBlocks => BootstrapStage::WarpInput,
             BootstrapStage::WarpInput => BootstrapStage::ScriptExecution,
             BootstrapStage::ScriptExecution => {
-                log::error!("calling next_stage on a block that should be bootstrapped");
+                report_error!("calling next_stage on a block that should be bootstrapped");
                 BootstrapStage::ScriptExecution
             }
             BootstrapStage::Bootstrapped => BootstrapStage::PostBootstrapPrecmd,
             BootstrapStage::PostBootstrapPrecmd => {
-                log::error!(
+                report_error!(
                     "calling next_stage on an already bootstrapped block that has seen precmd"
                 );
                 BootstrapStage::PostBootstrapPrecmd

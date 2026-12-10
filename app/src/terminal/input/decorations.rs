@@ -1,27 +1,28 @@
-//! Zap input editor logic related to decorating the input's text, such as
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+//! Warp input editor logic related to decorating the input's text, such as
 //! applying syntax highlighting and error underlining.
 
-use std::{collections::HashMap, ops::Range};
+use std::collections::HashMap;
+use std::ops::Range;
 
 use settings::Setting as _;
 use string_offset::{ByteOffset, CharOffset};
-use warp_core::features::FeatureFlag;
+use warp_completer::completer::SuggestionTypeName;
+use warp_completer::util::parse_current_commands_and_tokens;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::{AnsiColorIdentifier, AnsiColors};
+use warp_features::FeatureFlag;
 use warpui::{AppContext, SingletonEntity, ViewContext};
 
-use crate::{
-    appearance::Appearance,
-    completer::{EmptyCompletionContext, SessionContext},
-    editor::TextStyleOperation,
-    settings::InputSettings,
-    themes::theme::{AnsiColorIdentifier, AnsiColors},
-};
-
 use super::Input;
-
-pub use warp_completer::{
-    completer::SuggestionTypeName, util::parse_current_commands_and_tokens, ParsedTokenData,
-    ParsedTokensSnapshot,
-};
+use crate::completer::{EmptyCompletionContext, SessionContext};
+use crate::editor::TextStyleOperation;
+use crate::settings::InputSettings;
 
 /// Options to enable/disable command decoration and/or AI input background tasks spawned on input
 /// edits.

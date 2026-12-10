@@ -1,8 +1,15 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use crate::terminal::color::List;
 use crate::terminal::event::UserBlockCompleted;
-use crate::terminal::event_listener::ChannelEventListener;
+
+use warp_terminal::event_listener::ChannelEventListener;
 use crate::terminal::model::block::{BlockSize, SerializedBlock};
-use crate::terminal::shell::ShellType;
+
+use warp_terminal::shell::ShellType;
 use crate::terminal::BlockPadding;
 use crate::theme::WarpTheme;
 

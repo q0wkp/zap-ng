@@ -1,20 +1,24 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Shared tooltip UI components for file path and link tooltips
 
 #[cfg(feature = "local_fs")]
 use std::path::Path;
 
-use warpui::{
-    elements::{
-        Border, Container, CornerRadius, Flex, MouseStateHandle, ParentElement, Radius, Text,
-    },
-    ui_components::components::{Coords, UiComponent, UiComponentStyles},
-    AppContext, Element, EventContext, SingletonEntity,
+use secret_redaction::SecretLevel;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
+use warpui::elements::{
+    Border, Container, CornerRadius, Flex, MouseStateHandle, ParentElement, Radius, Text,
 };
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element, EventContext, SingletonEntity};
 
-use crate::{
-    appearance::Appearance, settings::PrivacySettings, terminal::model::secrets::SecretLevel,
-    ui_components::blended_colors,
-};
+use crate::settings::PrivacySettings;
 
 /// A link to be shown in a tooltip
 pub struct TooltipLink<OnClick> {
@@ -137,18 +141,18 @@ where
                 redaction,
                 TooltipRedaction::SecretNotSentToLLMMessaging { .. }
             ) {
-                "This wasn't included in the AI conversation."
+                crate::t!("util-tooltip-secret-not-sent")
             } else {
-                "This won't be included in any AI conversations or shared blocks."
+                crate::t!("util-tooltip-secret-will-not-be-sent")
             };
 
             // Generate the appropriate message based on secret level
             let secret_message = match secret_level {
                 Some(SecretLevel::Enterprise) => {
-                    "Pattern matched your organization's secret redaction regex list."
+                    crate::t!("util-tooltip-secret-matched-org")
                 }
-                Some(SecretLevel::User) => "Pattern matched your secret redaction regex list.",
-                None => "Pattern matched the secret redaction regex list.",
+                Some(SecretLevel::User) => crate::t!("util-tooltip-secret-matched-user"),
+                None => crate::t!("util-tooltip-secret-matched-default"),
             };
 
             tooltip.add_child(
@@ -207,7 +211,7 @@ where
                     .with_style(UiComponentStyles {
                         font_size: Some(12.),
                         margin: Some(Coords::default().top(4.)),
-                        font_color: Some(blended_colors::text_disabled(
+                        font_color: Some(internal_colors::text_disabled(
                             appearance.theme(),
                             background_color,
                         )),
@@ -236,28 +240,29 @@ where
         .finish()
 }
 
-/// Returns whether "Open in Zap" should be offered for the given file path.
+/// Returns whether "Open in Warp" should be offered for the given file path.
 ///
 /// This checks:
-/// - Whether Zap is already the default editor (skip if so)
-/// - Whether this file is openable in Zap (skips binary files and directories)
-/// - Whether Zap is an OS-level default editor (skips Markdown files)
+/// - Whether Warp is already the default editor (skip if so)
+/// - Whether this file is openable in Warp (skips binary files and directories)
+/// - Whether the file renders in Warp's notebook viewer, which is reached via a
+///   different affordance (skips Markdown and, when enabled, Jupyter notebooks)
 #[cfg(feature = "local_fs")]
 pub fn should_show_open_in_warp_link(path: &Path, app: &AppContext) -> bool {
-    use crate::{
-        code::view::is_binary_file,
-        notebooks::file::is_markdown_file,
-        util::file::external_editor::{settings::EditorChoice, EditorSettings},
-    };
+    use warp_util::file_type::is_binary_file;
     use warpui::SingletonEntity;
+
+    use crate::notebooks::file::renders_in_warp_notebook_viewer;
+    use crate::util::file::external_editor::EditorSettings;
+    use crate::util::file::external_editor::settings::EditorChoice;
 
     let settings = EditorSettings::as_ref(app);
 
-    if matches!(*settings.open_file_editor, EditorChoice::Zap) {
+    if matches!(*settings.open_file_editor, EditorChoice::Warp) {
         return false;
     }
 
-    !is_markdown_file(path) && !is_binary_file(path) && !path.is_dir()
+    !renders_in_warp_notebook_viewer(path) && !is_binary_file(path) && !path.is_dir()
 }
 
 #[cfg(not(feature = "local_fs"))]

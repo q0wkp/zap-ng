@@ -1,14 +1,21 @@
-use crate::notebooks::manager::NotebookManager;
-use crate::notebooks::NotebookObject;
-use crate::search::result_renderer::ItemHighlightState;
-use crate::server::ids::SyncId;
-use crate::{appearance::Appearance, cloud_object::StoredObject};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use cloud_object_models::CloudNotebook;
+use cloud_objects::ids::SyncId;
 use fuzzy_match::FuzzyMatchResult;
 use ordered_float::OrderedFloat;
-use warpui::{
-    elements::{Highlight, Text},
-    AppContext, SingletonEntity,
-};
+use warp_core::ui::appearance::Appearance;
+use warp_search_core::result_renderer::ItemHighlightState;
+use warpui::elements::{Highlight, Text};
+use warpui::{AppContext, SingletonEntity};
+
+use crate::cloud_object::CloudObject;
+use crate::notebooks::manager::NotebookManager;
+use crate::report_error;
 
 #[derive(Clone, Debug)]
 /// Result of fuzzy matching a [`Notebook`].
@@ -71,7 +78,7 @@ impl FuzzyMatchNotebookResult {
     /// Attempts to fuzzy match the `notebook`. Returns `None` if the `notebook` was not matched.
     pub fn try_match(
         query: &str,
-        notebook: &NotebookObject,
+        notebook: &CloudNotebook,
         app: &AppContext,
     ) -> Option<FuzzyMatchNotebookResult> {
         let name_match_result =
@@ -132,7 +139,7 @@ impl FuzzyMatchNotebookResult {
             // This branch should never be executed because a notebooks search result should
             // always have some match with the query, otherwise it should not appear as a
             // result.
-            log::error!("Notebook has neither a name nor content match result.");
+            report_error!("Notebook has neither a name nor content match result.");
             OrderedFloat(f64::MIN)
         } else {
             OrderedFloat(weighted_sum)

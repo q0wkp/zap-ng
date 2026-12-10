@@ -1,18 +1,19 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use cloud_object_models::{Argument, Workflow};
 use itertools::Itertools;
 use serde::{Deserialize, Serialize};
+use warp_core::send_telemetry_from_ctx;
 use warpui::ViewContext;
 
-use crate::{
-    ai::agent_providers::active_ai::workflow_metadata,
-    send_telemetry_from_ctx,
-    server::telemetry::TelemetryEvent,
-    workflows::workflow::{Argument, Workflow},
-};
-
-use super::{
-    arguments::ArgumentsState,
-    modal::{AiAssistState, WorkflowModal, WorkflowModalEvent},
-};
+use super::arguments::ArgumentsState;
+use super::modal::{AiAssistState, WorkflowModal, WorkflowModalEvent};
+use crate::ai::agent_providers::active_ai::workflow_metadata;
+use crate::server::telemetry::TelemetryEvent;
 
 #[derive(Copy, Clone, Debug, Serialize, Deserialize)]
 pub enum GeneratedCommandMetadataError {

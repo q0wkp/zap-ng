@@ -1,7 +1,15 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::path::Path;
 use std::sync::Arc;
 
+use ai_types::{AIConversationId, AmbientAgentTaskId};
 use anyhow::{Context, Result};
 use async_trait::async_trait;
 use parking_lot::Mutex;
@@ -10,18 +18,18 @@ use serde_json::{Map, Value};
 use tempfile::NamedTempFile;
 use warp_cli::agent::Harness;
 use warp_managed_secrets::ManagedSecretValue;
+use warp_terminal::model::BlockId;
 use warpui::{ModelHandle, ModelSpawner};
-
-use crate::ai::agent::conversation::AIConversationId;
-use crate::ai::agent_events::AgentEventStreamClient;
-use crate::ai::ambient_agents::AmbientAgentTaskId;
-use crate::terminal::model::block::BlockId;
-use crate::terminal::CLIAgent;
 
 use super::super::terminal::{CommandHandle, TerminalDriver};
 use super::super::{AgentDriver, AgentDriverError};
 use super::json_utils::{read_json_file_or_default, write_json_file};
-use super::{write_temp_file, HarnessRunner, SavePoint, ThirdPartyHarness};
+use super::{
+    HarnessRunner, ResolvedMCPServers, SavePoint, ThirdPartyHarness, install_docs_url,
+    write_temp_file,
+};
+use crate::ai::agent_events::AgentEventStreamClient;
+use crate::terminal::CLIAgent;
 
 pub(crate) struct GeminiHarness;
 
@@ -40,21 +48,7 @@ impl ThirdPartyHarness for GeminiHarness {
     }
 
     fn install_docs_url(&self) -> Option<&'static str> {
-        Some("https://geminicli.com/")
-    }
-
-    fn prepare_environment_config(
-        &self,
-        working_dir: &Path,
-        system_prompt: Option<&str>,
-        _secrets: &HashMap<String, ManagedSecretValue>,
-    ) -> Result<(), AgentDriverError> {
-        prepare_gemini_environment_config(working_dir, system_prompt).map_err(|error| {
-            AgentDriverError::HarnessConfigSetupFailed {
-                harness: self.cli_agent().command_prefix().to_owned(),
-                error,
-            }
-        })
+        install_docs_url(self.harness())
     }
 
     fn build_runner(
@@ -63,10 +57,25 @@ impl ThirdPartyHarness for GeminiHarness {
         system_prompt: Option<&str>,
         _resumption_prompt: Option<&str>,
         working_dir: &Path,
+        _resume_record: Option<&crate::persistence::HarnessSessionRecord>,
+        _resume_requested: bool,
+        _conversation_id: Option<ai_types::AIConversationId>,
         _task_id: Option<AmbientAgentTaskId>,
         _agent_event_stream_client: Arc<dyn AgentEventStreamClient>,
         terminal_driver: ModelHandle<TerminalDriver>,
+        _resolved_env_vars: &HashMap<OsString, OsString>,
+        _resolved_secrets: &HashMap<String, ManagedSecretValue>,
+        _resolved_mcp_servers: &ResolvedMCPServers,
+        _third_party_harness_model_id: Option<&str>,
     ) -> Result<Box<dyn HarnessRunner>, AgentDriverError> {
+        // Prepare the environment config files.
+        prepare_gemini_environment_config(working_dir, system_prompt).map_err(|error| {
+            AgentDriverError::HarnessConfigSetupFailed {
+                harness: self.cli_agent().command_prefix().to_owned(),
+                error,
+            }
+        })?;
+
         Ok(Box::new(GeminiHarnessRunner::new(
             self.cli_agent().command_prefix(),
             prompt,
@@ -95,6 +104,8 @@ enum GeminiRunnerState {
 
 struct GeminiHarnessRunner {
     command: String,
+    /// The CLI name used to invoke Gemini.
+    cli_name: String,
     /// Held so the temp file is cleaned up when the runner is dropped.
     _temp_prompt_file: NamedTempFile,
     terminal_driver: ModelHandle<TerminalDriver>,
@@ -109,11 +120,12 @@ impl GeminiHarnessRunner {
         _working_dir: &Path,
         terminal_driver: ModelHandle<TerminalDriver>,
     ) -> Result<Self, AgentDriverError> {
-        let temp_file = write_temp_file("oz_prompt_", prompt)?;
+        let temp_file = write_temp_file("oz_prompt_", prompt, ".txt")?;
         let prompt_path = temp_file.path().display().to_string();
 
         Ok(Self {
             command: gemini_command(cli_command, &prompt_path),
+            cli_name: cli_command.to_string(),
             _temp_prompt_file: temp_file,
             terminal_driver,
             state: Mutex::new(GeminiRunnerState::Preexec),
@@ -124,6 +136,10 @@ impl GeminiHarnessRunner {
 #[cfg_attr(not(target_family = "wasm"), async_trait)]
 #[cfg_attr(target_family = "wasm", async_trait(?Send))]
 impl HarnessRunner for GeminiHarnessRunner {
+    fn harness_name(&self) -> &str {
+        &self.cli_name
+    }
+
     async fn start(
         &self,
         foreground: &ModelSpawner<AgentDriver>,
@@ -186,12 +202,12 @@ impl HarnessRunner for GeminiHarnessRunner {
         };
 
         let _ = (foreground, conversation_id, block_id);
-        log::debug!("Skipping Gemini block snapshot export in Zap");
+        log::debug!("Skipping Gemini block snapshot export in ZapNG");
         Ok(())
     }
 }
 
-fn prepare_gemini_environment_config(
+pub(super) fn prepare_gemini_environment_config(
     working_dir: &Path,
     system_prompt: Option<&str>,
 ) -> Result<()> {

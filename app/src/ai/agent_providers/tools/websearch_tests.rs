@@ -1,7 +1,8 @@
 //! `web_runtime::run_websearch` 单测(mockito,无外网)。
 
-use super::*;
 use mockito::{Matcher, Server};
+
+use super::*;
 
 fn build_client() -> reqwest::Client {
     reqwest::Client::builder().build().expect("client")
@@ -234,16 +235,14 @@ async fn real_exa_anonymous_search() {
 // 描述文档 / opencode 字节级对齐 + {{year}} 占位回归
 // ---------------------------------------------------------------------------
 
-/// websearch.md 必须包含 `{{year}}` 占位 — `chat_stream::build_tools_array`
-/// 在 build 时会替换成当前年份(对齐 opencode `websearch.ts:30-32`)。删占位
-/// 会让模型用训练数据里的旧年份做时间敏感搜索。
+/// The description must not carry a year or a placeholder: tool definitions stay
+/// byte-identical through a conversation and across checkouts. The model reads the current
+/// date from the appended runtime context instead.
 #[test]
-fn websearch_description_contains_year_placeholder() {
+fn websearch_description_has_no_runtime_value() {
     use super::super::websearch::WEBSEARCH;
-    assert!(
-        WEBSEARCH.description.contains("{{year}}"),
-        "websearch description 必须含 {{{{year}}}} 占位,build 时会替换"
-    );
+    assert!(!WEBSEARCH.description.contains("{{year}}"));
+    assert!(!WEBSEARCH.description.contains("2026"));
 }
 
 /// 锁住 websearch.md 与 opencode `packages/opencode/src/tool/websearch.txt`
@@ -263,8 +262,7 @@ fn websearch_description_matches_opencode_verbatim() {
                     \x20\x20- Configurable context length for optimal LLM integration\n\
                     \x20\x20- Domain filtering and advanced search options available\n\
                     \n\
-                    The current year is {{year}}. You MUST use this year when searching for recent information or current events\n\
-                    - Example: If the current year is 2026 and the user asks for \"latest AI news\", search for \"AI news 2026\", NOT \"AI news 2025\"\n";
+                    Use the current date from the runtime context to decide which year is current, and include that year in searches for recent information or current events.\n";
     assert_eq!(WEBSEARCH.description, expected);
 }
 

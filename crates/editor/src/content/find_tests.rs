@@ -1,34 +1,38 @@
-use std::{iter, pin::pin, sync::Once};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: restored the sample text of two find tests whose offsets the rename had shifted; renamed the Warp and Zap names to ZapNG.
+
+use std::iter;
+use std::pin::pin;
+use std::sync::Once;
 
 use futures_lite::future;
 use itertools::Itertools;
 use rangemap::RangeSet;
-use sum_tree::SumTree;
-use warpui::App;
-
-use crate::content::{
-    buffer::Buffer,
-    cursor::BufferSumTree,
-    text::{BufferBlockStyle, BufferText, IndentBehavior},
-};
 use string_offset::CharOffset;
+use sum_tree::SumTree;
+use warpui_core::App;
 
 use super::{Engine, Match, SearchConfig};
+use crate::content::buffer::Buffer;
+use crate::content::cursor::BufferSumTree;
+use crate::content::text::{BufferBlockStyle, BufferText, IndentBehavior};
 
 #[test]
 fn test_search_cjk_literal() {
     // CJK literal search
     App::test((), |mut app| async move {
         let (buffer, _selection) = Buffer::mock_from_markdown(
-            "Zap 是基于 Zap 的社区分支，保留账户与同步能力。",
+            "ZapNG 是基于 Warp 的社区分支，保留账户与同步能力。",
             None,
             Box::new(|_, _| IndentBehavior::Ignore),
             &mut app,
         );
         buffer.read(&app, |buffer, _| {
             // The buffer always starts with a block marker at char 0, so the text begins at
-            // offset 1: `账户` lands at 21..23 (verified against the engine). This expectation
-            // was stale after the OpenWarp→Zap rename shortened the fixture string.
+            // offset 1: `账户` lands at 24..26 (verified against the engine).
             assert_matches(
                 buffer,
                 &SearchConfig {
@@ -38,7 +42,7 @@ fn test_search_cjk_literal() {
                     skip_hidden: false,
                     hidden_ranges: None,
                 },
-                [(21, 23, "账户")],
+                [(24, 26, "账户")],
             );
         });
     });

@@ -1,4 +1,7 @@
-//! Prompt templates the user keeps in Zap's config directory.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+
+//! Prompt templates the user keeps in ZapNG's config directory.
 //!
 //! A profile can point a prompt slot at a file in [`custom_prompts_dir`] (`prompts/` in the
 //! home config directory, next to `skills/`). The file is a minijinja template rendered in a
@@ -12,7 +15,7 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use anyhow::{bail, Context as _};
+use anyhow::{Context as _, bail};
 use minijinja::{Environment, Error, ErrorKind, Value};
 
 /// The name prefix under which custom files are visible to the template environment.

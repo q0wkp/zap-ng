@@ -1,0 +1,680 @@
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+
+//! The steps that follow an `ssh` typed into the terminal's local shell: it connects to an
+//! sshd the test runs on this computer, as the user running the test, on a port of its own,
+//! with keys made for the test. Nothing of the user's ssh configuration is read or changed.
+
+use std::net::TcpListener;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::OnceLock;
+use std::time::Duration;
+
+use command::blocking::Command;
+use warpui::integration::TestStep;
+use warpui::{App, SingletonEntity, WindowId, async_assert};
+use zap_ng_ssh_manager::profiles::{ForwardType, ForwardedPort, SessionState, TypedKind};
+
+use super::step::{first_view, press, shot, toolbar};
+use crate::integration_testing::input::{input_contains_string, tab_completions_menu_is_open};
+use crate::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
+use crate::integration_testing::view_getters::single_input_view_for_tab;
+use crate::sftp_manager::SftpBrowserView;
+use crate::ssh_profiles::session_toolbar::SshSessionToolbarAction;
+use crate::ssh_profiles::zmx_sessions::ZmxListing;
+use crate::ssh_profiles::{SshSessionToolbar, SshSessions, ZmxSessions};
+use crate::terminal::TerminalView;
+
+/// Where the test's sshd keeps its keys and configuration, and the port it listens on.
+struct LocalSshd {
+    directory: PathBuf,
+    port: u16,
+}
+
+static LOCAL_SSHD: OnceLock<LocalSshd> = OnceLock::new();
+
+const SSHD: &str = "/usr/sbin/sshd";
+
+/// A port nothing listens on now.
+pub(super) fn free_port() -> u16 {
+    TcpListener::bind("127.0.0.1:0")
+        .and_then(|listener| listener.local_addr())
+        .map(|address| address.port())
+        .expect("a free port")
+}
+
+fn keygen(path: &Path) {
+    let status = Command::new("ssh-keygen")
+        .args(["-q", "-t", "ed25519", "-N", "", "-C", "zap-ng-test", "-f"])
+        .arg(path)
+        .stdin(Stdio::null())
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::inherit())
+        .status()
+        .expect("ssh-keygen runs");
+    assert!(status.success(), "ssh-keygen made {}", path.display());
+}
+
+/// Starts an sshd in `directory` that lets in the user running the test with a key made for
+/// it, on 127.0.0.1 alone. It runs before the test's steps are made, since they name its
+/// port and key.
+pub fn start_local_sshd(directory: &Path) {
+    let directory = directory.to_path_buf();
+    std::fs::create_dir_all(&directory).expect("the sshd's directory can be made");
+    keygen(&directory.join("host"));
+    keygen(&directory.join("client"));
+    std::fs::copy(
+        directory.join("client.pub"),
+        directory.join("authorized_keys"),
+    )
+    .expect("the client's key can be authorized");
+    let port = free_port();
+    // ZMX_DIR reaches every session, so that the zmx commands ZapNG runs outside the terminal
+    // find the test's zmx sessions as the shell in it does.
+    let config = format!(
+        "Port {port}\nListenAddress 127.0.0.1\nHostKey {dir}/host\n\
+         AuthorizedKeysFile {dir}/authorized_keys\nPidFile {dir}/sshd.pid\nUsePAM no\n\
+         StrictModes no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\n\
+         Subsystem sftp /usr/libexec/sftp-server\nSetEnv ZMX_DIR={dir}/zmx\n",
+        dir = directory.display()
+    );
+    std::fs::write(directory.join("sshd_config"), config).expect("the sshd's configuration");
+    // Without -D, sshd goes into the background once it listens.
+    let status = Command::new(SSHD)
+        .arg("-f")
+        .arg(directory.join("sshd_config"))
+        .arg("-E")
+        .arg(directory.join("sshd.log"))
+        .stdin(Stdio::null())
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::inherit())
+        .status()
+        .expect("sshd runs");
+    assert!(status.success(), "sshd started");
+    let _ = LOCAL_SSHD.set(LocalSshd { directory, port });
+}
+
+/// Stops the sshd [`start_local_sshd`] started, and removes its directory.
+pub fn stop_local_sshd() {
+    let Some(sshd) = LOCAL_SSHD.get() else {
+        return;
+    };
+    if let Ok(pid) = std::fs::read_to_string(sshd.directory.join("sshd.pid")) {
+        let _ = Command::new("kill")
+            .arg(pid.trim())
+            .stdin(Stdio::null())
+            .stdout(Stdio::inherit())
+            .stderr(Stdio::inherit())
+            .status();
+    }
+    let _ = std::fs::remove_dir_all(&sshd.directory);
+}
+
+/// The port the test's sshd listens on.
+pub(super) fn sshd_port() -> u16 {
+    LOCAL_SSHD.get().expect("the test's sshd runs").port
+}
+
+/// Whether this computer has an sshd the test can start.
+pub fn can_start_local_sshd() -> bool {
+    Path::new(SSHD).is_file()
+}
+
+/// The `ssh` the user types: to the test's sshd, with its key and none of the user's
+/// configuration, with `extra` options before the destination and `after` it.
+pub(super) fn typed_command(extra: &str, after: &str) -> String {
+    let sshd = LOCAL_SSHD.get().expect("the test's sshd runs");
+    format!(
+        "ssh -F /dev/null -i {} -p {} -o StrictHostKeyChecking=no \
+         -o UserKnownHostsFile=/dev/null {extra}127.0.0.1{after}",
+        sshd.directory.join("client").display(),
+        sshd.port
+    )
+}
+
+/// The session of the first terminal, as `read` sees it.
+fn with_session<T>(
+    app: &mut App,
+    window_id: WindowId,
+    read: impl FnOnce(Option<&crate::ssh_profiles::session::TrackedSession>) -> T,
+) -> T {
+    let terminal = first_view::<TerminalView>(app, window_id);
+    app.read(|ctx| {
+        let session = terminal.and_then(|terminal| SshSessions::as_ref(ctx).session(terminal.id()));
+        read(session)
+    })
+}
+
+/// The socket of the toolbar's own connection to the host of the typed session.
+fn master_socket(app: &mut App, window_id: WindowId) -> Option<PathBuf> {
+    with_session(app, window_id, |session| {
+        session.map(|session| PathBuf::from(&session.connection().control_path))
+    })
+}
+
+/// Prints the lines of the app's log about ssh, and the test sshd's log, when a step times out:
+/// the test's directory, which holds them, is removed afterwards.
+pub(super) fn print_logs(_: &mut App, _: WindowId) -> warpui::integration::AssertionOutcome {
+    if let Ok(path) = warp_logging::log_file_path() {
+        let log = std::fs::read_to_string(&path).unwrap_or_default();
+        eprintln!("--- the app's log about ssh ({}):", path.display());
+        for line in log
+            .lines()
+            .filter(|line| line.to_lowercase().contains("ssh"))
+        {
+            eprintln!("{line}");
+        }
+    }
+    if let Some(sshd) = LOCAL_SSHD.get() {
+        let log = std::fs::read_to_string(sshd.directory.join("sshd.log")).unwrap_or_default();
+        eprintln!("--- the test sshd's log:\n{log}");
+    }
+    // The step still fails: this only says why.
+    warpui::integration::AssertionOutcome::failure("the step timed out".to_string())
+}
+
+/// The forward the test adds: a local port to the sshd itself.
+fn test_forward() -> ForwardedPort {
+    let sshd = LOCAL_SSHD.get().expect("the test's sshd runs");
+    ForwardedPort {
+        kind: ForwardType::Local,
+        host: "127.0.0.1".to_string(),
+        port: free_port(),
+        target_address: "127.0.0.1".to_string(),
+        target_port: sshd.port,
+        description: String::new(),
+    }
+}
+
+/// Types `line` into the local shell and waits until the toolbar follows the ssh it runs,
+/// as open and of the kind `kind`.
+fn run_and_wait_open(line: String, kind: TypedKind) -> Vec<TestStep> {
+    vec![
+        // An SFTP pane opened before has the focus.
+        TestStep::new("Focus the terminal").with_action(|app, window_id, _| {
+            if let Some(terminal) = first_view::<TerminalView>(app, window_id) {
+                terminal.update(app, |_, ctx| ctx.focus_self());
+            }
+        }),
+        TestStep::new(&format!("Type '{line}'"))
+            .with_input_string(&line, None)
+            .set_post_step_pause(Duration::from_millis(300)),
+        press(&["enter"]),
+        TestStep::new("Wait for the typed session to open")
+            .set_timeout(Duration::from_secs(30))
+            .set_on_failure_handler("print the logs", print_logs)
+            .add_named_assertion("the toolbar follows the ssh", move |app, window_id| {
+                let seen = with_session(app, window_id, |session| {
+                    session.map(|session| (session.typed_kind(), session.state()))
+                });
+                async_assert!(
+                    seen == Some((Some(kind), SessionState::Open)),
+                    "Expected the ssh to be followed as open, found {seen:?}"
+                )
+            })
+            .add_named_assertion("the toolbar is there", |app, window_id| {
+                async_assert!(
+                    first_view::<SshSessionToolbar>(app, window_id).is_some(),
+                    "Expected the terminal to have the session toolbar"
+                )
+            })
+            .set_post_step_pause(Duration::from_secs(1)),
+    ]
+}
+
+/// Ends the remote shell or program with `exit_line` (or ssh itself, with Ctrl-C) and waits until the toolbar lets the
+/// session go.
+fn exit_and_wait_ended(exit_line: &'static str) -> Vec<TestStep> {
+    vec![
+        TestStep::new(&format!("Type '{exit_line}' in the remote shell"))
+            .with_action(move |app, window_id, _| {
+                if let Some(terminal) = first_view::<TerminalView>(app, window_id) {
+                    terminal.update(app, |view, ctx| {
+                        view.write_to_pty(format!("{exit_line}\r").into_bytes(), ctx)
+                    });
+                }
+            })
+            .set_post_step_pause(Duration::from_millis(300)),
+        TestStep::new("Wait for the typed session to end")
+            .set_timeout(Duration::from_secs(30))
+            .set_on_failure_handler("print the logs", print_logs)
+            .add_named_assertion("the session is no longer followed", |app, window_id| {
+                let followed = with_session(app, window_id, |session| session.is_some());
+                async_assert!(!followed, "Expected the ended ssh to be let go")
+            })
+            .set_post_step_pause(Duration::from_secs(1)),
+    ]
+}
+
+/// Types the `ssh` into the local shell and follows it: the toolbar appears and shows the
+/// session open; its zmx list and a forwarded port go over a connection of its own, which
+/// it makes; SFTP connects with the ssh's options; and once the remote shell exits, the
+/// toolbar and that connection are gone. Then the same for an ssh that is not the whole
+/// command line, and for one that runs a remote program in a terminal.
+pub fn typed_ssh_steps(tag: &str) -> Vec<TestStep> {
+    let forward = test_forward();
+    let added = forward.clone();
+    let mut steps = vec![
+        // The local shell has to be ready: before, the line goes nowhere.
+        wait_until_bootstrapped_single_pane_for_tab(0),
+    ];
+    steps.extend(run_and_wait_open(typed_command("", ""), TypedKind::Shell));
+    steps.extend([
+        shot(tag, "typed-01-toolbar-open"),
+        toolbar("Open the zmx sessions", SshSessionToolbarAction::ToggleZmx),
+        TestStep::new("Wait for the host's zmx sessions")
+            .set_timeout(Duration::from_secs(30))
+            .set_on_failure_handler("print the logs", print_logs)
+            .add_named_assertion("the listing reached the host", |app, window_id| {
+                let toolbar = first_view::<SshSessionToolbar>(app, window_id);
+                let listing = app.read(|ctx| {
+                    let host = toolbar?.as_ref(ctx).zmx_host_for_test(ctx)?;
+                    let state = ZmxSessions::as_ref(ctx).state(&host)?;
+                    (!state.refreshing).then(|| state.listing.clone())
+                });
+                // The host may have no zmx: that it said so shows the command reached it.
+                let reached = match &listing {
+                    Some(ZmxListing::Loaded(_)) => true,
+                    Some(ZmxListing::Failed(error)) => {
+                        *error == crate::t!("ssh-profiles-zmx-not-installed")
+                    }
+                    _ => false,
+                };
+                async_assert!(
+                    reached,
+                    "Expected the zmx listing to reach the host: {listing:?}"
+                )
+            })
+            .add_named_assertion("the toolbar's connection listens", |app, window_id| {
+                let socket = master_socket(app, window_id);
+                async_assert!(
+                    socket.as_ref().is_some_and(|socket| socket.exists()),
+                    "Expected the toolbar's own connection at {socket:?}"
+                )
+            })
+            .set_post_step_pause(Duration::from_millis(500)),
+        shot(tag, "typed-02-zmx"),
+        toolbar("Close the zmx sessions", SshSessionToolbarAction::CloseZmx),
+        TestStep::new("Forward a port")
+            .with_action(move |app, window_id, _| {
+                let Some(terminal) = first_view::<TerminalView>(app, window_id) else {
+                    return;
+                };
+                let forward = forward.clone();
+                let sessions = app.read(SshSessions::handle);
+                sessions.update(app, |sessions, ctx| {
+                    sessions.add_forward(terminal.id(), forward, ctx);
+                });
+            })
+            .set_post_step_pause(Duration::from_millis(300)),
+        TestStep::new("Wait for the port to be forwarded")
+            .set_timeout(Duration::from_secs(30))
+            .set_on_failure_handler("print the logs", print_logs)
+            .add_named_assertion("the forward is listed", move |app, window_id| {
+                let terminal = first_view::<TerminalView>(app, window_id);
+                let listed = app.read(|ctx| {
+                    terminal.is_some_and(|terminal| {
+                        SshSessions::as_ref(ctx)
+                            .forwards(terminal.id())
+                            .contains(&added)
+                    })
+                });
+                async_assert!(listed, "Expected the forward over the toolbar's connection")
+            }),
+        toolbar("Open the ports", SshSessionToolbarAction::TogglePorts),
+        shot(tag, "typed-03-ports"),
+        toolbar("Close the ports", SshSessionToolbarAction::ClosePorts),
+        // The test's key, port and options reach the host only from the typed command.
+        toolbar("Open SFTP", SshSessionToolbarAction::OpenSftp),
+        TestStep::new("Wait for SFTP to connect")
+            .set_timeout(Duration::from_secs(30))
+            .set_on_failure_handler("print the logs", print_logs)
+            .add_named_assertion("SFTP connected", |app, window_id| {
+                let pane = first_view::<SftpBrowserView>(app, window_id);
+                let state = app.read(|ctx| {
+                    pane.map(|pane| format!("{:?}", pane.as_ref(ctx).connection_state()))
+                });
+                async_assert!(
+                    state.as_deref() == Some("Connected"),
+                    "Expected SFTP to connect with the ssh's options, found {state:?}"
+                )
+            })
+            .set_post_step_pause(Duration::from_secs(1)),
+        shot(tag, "typed-04-sftp"),
+    ]);
+    steps.extend(exit_and_wait_ended("exit"));
+    steps.push(shot(tag, "typed-05-ended"));
+    // An ssh behind another command: found among the running processes.
+    steps.extend(run_and_wait_open(
+        format!("cd ~ && {}", typed_command("", "")),
+        TypedKind::Shell,
+    ));
+    steps.push(shot(tag, "typed-06-chained-open"));
+    steps.extend(exit_and_wait_ended("exit"));
+    // A remote program in a terminal.
+    steps.extend(run_and_wait_open(
+        typed_command("-t ", " /bin/sh -i"),
+        TypedKind::Command,
+    ));
+    steps.push(shot(tag, "typed-07-command-open"));
+    steps.extend(exit_and_wait_ended("exit"));
+    // A connection with no remote terminal: logged in once it runs without asking.
+    steps.extend(run_and_wait_open(
+        typed_command("-T ", ""),
+        TypedKind::NoTerminal,
+    ));
+    steps.push(shot(tag, "typed-08-no-terminal-open"));
+    steps.extend(exit_and_wait_ended("exit"));
+    // Forwards only: no remote command at all, ended with Ctrl-C.
+    steps.extend(run_and_wait_open(
+        typed_command("-N ", ""),
+        TypedKind::ForwardsOnly,
+    ));
+    steps.push(shot(tag, "typed-09-forwards-only-open"));
+    steps.extend(exit_and_wait_ended("\u{3}"));
+    steps
+}
+
+/// The zmx the test runs on the host: the first `zmx` on the test's own PATH.
+pub fn test_zmx() -> Option<PathBuf> {
+    std::env::var_os("PATH")
+        .into_iter()
+        .flat_map(|path| std::env::split_paths(&path).collect::<Vec<_>>())
+        .map(|directory| directory.join("zmx"))
+        .find(|candidate| candidate.is_file())
+}
+
+/// The directory the test's zmx keeps its sessions in, apart from the user's own.
+fn test_zmx_dir() -> PathBuf {
+    LOCAL_SSHD
+        .get()
+        .expect("the test's sshd runs")
+        .directory
+        .join("zmx")
+}
+
+/// The zmx session the test attaches to.
+const TEST_ZMX_SESSION: &str = "zap-ng-test";
+
+/// The zmx session the switch test moves the terminal to.
+const TEST_ZMX_TARGET: &str = "zap-ng-test-2";
+
+/// The other zmx client the switch test attaches to the test's session.
+static OTHER_ZMX_CLIENT: std::sync::Mutex<Option<std::process::Child>> =
+    std::sync::Mutex::new(None);
+
+/// Ends the test's zmx sessions, whose servers would otherwise outlive the test, and the other
+/// client the switch test started.
+pub fn kill_test_zmx_session() {
+    if let Some(mut child) = OTHER_ZMX_CLIENT.lock().ok().and_then(|mut c| c.take()) {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    let (Some(zmx), Some(_)) = (test_zmx(), LOCAL_SSHD.get()) else {
+        return;
+    };
+    let _ = Command::new(zmx)
+        .args(["kill", TEST_ZMX_SESSION, TEST_ZMX_TARGET])
+        .env("ZMX_DIR", test_zmx_dir())
+        .env("ZMX_SESSION_PREFIX", "")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
+/// The number of clients zmx lists for the test's session `name`.
+fn test_zmx_clients(name: &str) -> Option<u32> {
+    let output = Command::new(test_zmx()?)
+        .arg("list")
+        .env("ZMX_DIR", test_zmx_dir())
+        .env("ZMX_SESSION_PREFIX", "")
+        .env_remove("ZMX_SESSION")
+        .stdin(Stdio::null())
+        .output()
+        .ok()?;
+    let listing = String::from_utf8_lossy(&output.stdout);
+    let line = listing
+        .lines()
+        .find(|line| line.contains(&format!("name={name}\t")))?;
+    line.split('\t')
+        .find_map(|field| field.strip_prefix("clients="))
+        .and_then(|count| count.parse().ok())
+}
+
+/// The zmx session the terminal reports being attached to.
+fn reported_zmx_session(app: &mut App, window_id: WindowId) -> Option<String> {
+    let terminal = first_view::<TerminalView>(app, window_id)?;
+    app.read(|ctx| {
+        terminal
+            .as_ref(ctx)
+            .model
+            .lock()
+            .zmx_session()
+            .map(str::to_owned)
+    })
+}
+
+/// Types the `ssh`, attaches to a zmx session in the remote shell and waits until ZapNG has
+/// warpified the shell inside it.
+fn attach_test_zmx_steps(tag: &str) -> Vec<TestStep> {
+    let zmx = test_zmx().expect("the test finds zmx");
+    // As a user's shell has it: zmx on the PATH, so that a switch can run it by name.
+    let bin = zmx.parent().expect("zmx is in a directory");
+    let attach = format!(
+        "export ZMX_DIR={} PATH={}:$PATH; ZMX_SESSION_PREFIX= zmx attach {TEST_ZMX_SESSION}\r",
+        test_zmx_dir().display(),
+        bin.display()
+    );
+    let mut steps = vec![wait_until_bootstrapped_single_pane_for_tab(0)];
+    steps.extend(run_and_wait_open(typed_command("", ""), TypedKind::Shell));
+    steps.extend([
+        TestStep::new("Attach to a zmx session in the remote shell")
+            .with_action(move |app, window_id, _| {
+                if let Some(terminal) = first_view::<TerminalView>(app, window_id) {
+                    let attach = attach.clone();
+                    terminal.update(app, |view, ctx| view.write_to_pty(attach.into_bytes(), ctx));
+                }
+            })
+            .set_post_step_pause(Duration::from_millis(300)),
+        TestStep::new("Let zmx start").set_post_step_pause(Duration::from_secs(5)),
+        shot(tag, "zmx-00-attached"),
+        TestStep::new("Wait for the shell in the zmx session to be warpified")
+            .set_timeout(Duration::from_secs(30))
+            .set_on_failure_handler("print the zmx state", |app, window_id| {
+                let terminal = first_view::<TerminalView>(app, window_id);
+                let state = app.read(|ctx| {
+                    terminal.map(|terminal| {
+                        let model = terminal.as_ref(ctx).model.lock();
+                        let active = model.block_list().active_block();
+                        format!(
+                            "session {:?}, foreground {:?}, bootstrapped {}, active block's \
+                             session {:?}, attaching session {:?}, command {:?}",
+                            model.zmx_session(),
+                            model.zmx_foreground(),
+                            model.block_list().is_bootstrapped(),
+                            active.session_id(),
+                            model.zmx_attaching_session(),
+                            active.command_to_string(),
+                        )
+                    })
+                });
+                eprintln!("--- zmx state: {state:?}");
+                print_logs(app, window_id)
+            })
+            .add_named_assertion("the zmx shell is warpified", |app, window_id| {
+                let terminal = first_view::<TerminalView>(app, window_id);
+                let state = app.read(|ctx| {
+                    terminal.map(|terminal| {
+                        let model = terminal.as_ref(ctx).model.lock();
+                        let active = model.block_list().active_block();
+                        (
+                            model.zmx_session().map(str::to_owned),
+                            model.block_list().is_bootstrapped(),
+                            active.session_id().is_some()
+                                && active.session_id() != model.zmx_attaching_session(),
+                        )
+                    })
+                });
+                async_assert!(
+                    state == Some((Some(TEST_ZMX_SESSION.to_owned()), true, true)),
+                    "Expected the shell in the zmx session to be warpified, found {state:?}"
+                )
+            })
+            .set_post_step_pause(Duration::from_secs(1)),
+        shot(tag, "zmx-01-warpified"),
+    ]);
+    steps
+}
+
+/// Types the `ssh`, attaches to a zmx session in the remote shell and waits until ZapNG has
+/// warpified the shell inside it; then Tab after `cd ` in the input opens the completions
+/// menu and inserts nothing.
+pub fn typed_zmx_tab_steps(tag: &str) -> Vec<TestStep> {
+    let mut steps = attach_test_zmx_steps(tag);
+    steps.extend([
+        TestStep::new("Focus the input").with_action(|app, window_id, _| {
+            let input = single_input_view_for_tab(app, window_id, 0);
+            input.update(app, |_, ctx| ctx.focus_self());
+        }),
+        TestStep::new("Type cd")
+            .with_typed_characters(&["cd "])
+            .set_post_step_pause(Duration::from_millis(300))
+            .add_named_assertion("the input holds cd", input_contains_string(0, "cd ".into())),
+        TestStep::new("Press Tab")
+            .with_keystrokes(&["tab"])
+            .set_timeout(Duration::from_secs(10))
+            .add_named_assertion(
+                "the completions menu is open",
+                tab_completions_menu_is_open(0, true),
+            )
+            .add_named_assertion(
+                "Tab inserted nothing",
+                input_contains_string(0, "cd ".into()),
+            )
+            .set_on_failure_handler("print the logs", print_logs),
+        shot(tag, "zmx-02-tab"),
+    ]);
+    steps
+}
+
+/// Starts a second zmx client on the test's session, in a terminal of its own, that types a
+/// key: it becomes the session's leader, as a terminal left attached elsewhere is.
+fn start_other_zmx_client() {
+    let zmx = test_zmx().expect("the test finds zmx");
+    let script = r#"
+import os, pty, select, subprocess, sys, time
+master, slave = pty.openpty()
+env = {k: v for k, v in os.environ.items() if k != "ZMX_SESSION"}
+p = subprocess.Popen(sys.argv[1:], stdin=slave, stdout=slave, stderr=slave, env=env)
+time.sleep(2)
+os.write(master, b"\x05")
+while p.poll() is None:
+    if select.select([master], [], [], 0.2)[0]:
+        os.read(master, 65536)
+"#;
+    let child = Command::new("python3")
+        .args(["-c", script])
+        .arg(&zmx)
+        .args(["attach", TEST_ZMX_SESSION])
+        .env("ZMX_DIR", test_zmx_dir())
+        .env("ZMX_SESSION_PREFIX", "")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("python3 runs");
+    *OTHER_ZMX_CLIENT.lock().expect("the client's lock") = Some(child);
+}
+
+/// With a second client attached to the test's zmx session and leading it, switching the
+/// terminal to another session from its zmx menu moves the terminal, not the other client.
+pub fn typed_zmx_switch_steps(tag: &str) -> Vec<TestStep> {
+    let mut steps = attach_test_zmx_steps(tag);
+    steps.extend([
+        TestStep::new("Attach a second client that leads the session")
+            .with_action(|_, _, _| start_other_zmx_client())
+            .set_timeout(Duration::from_secs(15))
+            .add_named_assertion("the session has two clients", |_, _| {
+                let clients = test_zmx_clients(TEST_ZMX_SESSION);
+                async_assert!(
+                    clients == Some(2),
+                    "Expected two clients, found {clients:?}"
+                )
+            })
+            .set_post_step_pause(Duration::from_secs(3)),
+        // A zmx that names the terminal's client switches it by its id, an older one by
+        // detaching and attaching again.
+        TestStep::new("Say which way the switch goes").with_action(|app, window_id, _| {
+            let client = first_view::<TerminalView>(app, window_id)
+                .and_then(|terminal| app.read(|ctx| terminal.as_ref(ctx).zmx_client()));
+            eprintln!("--- switching the zmx client {client:?}");
+        }),
+        toolbar(
+            "Switch to another session from the zmx menu",
+            SshSessionToolbarAction::SwitchZmx(TEST_ZMX_TARGET.to_owned()),
+        )
+        .set_timeout(Duration::from_secs(30))
+        .add_named_assertion("the terminal is in the other session", |app, window_id| {
+            let session = reported_zmx_session(app, window_id);
+            async_assert!(
+                session.as_deref() == Some(TEST_ZMX_TARGET),
+                "Expected the terminal in {TEST_ZMX_TARGET}, found {session:?}"
+            )
+        })
+        .add_named_assertion("zmx moved the client by its id", |app, window_id| {
+            // Detaching and attaching again, the fallback, types the attach into the shell.
+            let typed = first_view::<TerminalView>(app, window_id).is_some_and(|terminal| {
+                app.read(|ctx| {
+                    let model = terminal.as_ref(ctx).model.lock();
+                    model.block_list().blocks().iter().any(|block| {
+                        block
+                            .command_to_string()
+                            .contains(&format!("attach {TEST_ZMX_TARGET}"))
+                    })
+                })
+            });
+            let client = first_view::<TerminalView>(app, window_id)
+                .and_then(|terminal| app.read(|ctx| terminal.as_ref(ctx).zmx_client()));
+            async_assert!(
+                client.is_none() || !typed,
+                "Expected zmx to move the client {client:?} without typing an attach"
+            )
+        })
+        .add_named_assertion("the other client stayed", |_, _| {
+            let clients = test_zmx_clients(TEST_ZMX_SESSION);
+            async_assert!(
+                clients == Some(1),
+                "Expected one client left, found {clients:?}"
+            )
+        })
+        .set_on_failure_handler("print the switch state", |app, window_id| {
+            let session = reported_zmx_session(app, window_id);
+            let terminal = first_view::<TerminalView>(app, window_id);
+            let state = app.read(|ctx| {
+                terminal.map(|terminal| {
+                    let view = terminal.as_ref(ctx);
+                    let pending = view.has_pending_command_or_awaiting_completion(ctx);
+                    let input = view.input().as_ref(ctx).buffer_text(ctx);
+                    let model = view.model.lock();
+                    let active = model.block_list().active_block();
+                    format!(
+                        "pending {pending}, input {input:?}, active block {:?} finished {}",
+                        active.command_to_string(),
+                        active.finished(),
+                    )
+                })
+            });
+            eprintln!(
+                "--- zmx switch state: session {session:?}, clients {:?} and {:?}, {state:?}",
+                test_zmx_clients(TEST_ZMX_SESSION),
+                test_zmx_clients(TEST_ZMX_TARGET),
+            );
+            print_logs(app, window_id)
+        })
+        .set_post_step_pause(Duration::from_secs(1)),
+        shot(tag, "zmx-03-switched"),
+    ]);
+    steps
+}

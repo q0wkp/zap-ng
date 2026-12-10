@@ -1,16 +1,31 @@
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! BYOP 请求发送前的工具调用就绪性分类。
 //!
 //! 这个模块只处理已经投影出来的安全元数据,不读取原始 prompt、工具参数或工具输出,
 //! 也不修改 controller、serializer 或 conversation 状态。
 
-use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
+use serde::{Deserialize, Serialize};
+
 pub const REPAIR_STATE_VERSION: u32 = 1;
-pub const BLOCKED_BYOP_REQUEST_MESSAGE: &str =
-    "Can't continue this conversation: an earlier tool result is missing or corrupted in this conversation's history, so Zap can't safely send the request to your provider. Start a new conversation or fork from an earlier point to continue.";
+pub const BLOCKED_BYOP_REQUEST_MESSAGE: &str = "Can't continue this conversation: an earlier tool result is missing or corrupted in this conversation's history, so ZapNG can't safely send the request to your provider. Start a new conversation or fork from an earlier point to continue.";
 pub const PENDING_BYOP_TOOL_RESULTS_MESSAGE: &str =
     "Waiting for a running tool to finish before sending your next request.";
+
+/// The user-facing text of [`BLOCKED_BYOP_REQUEST_MESSAGE`] in the interface's language.
+pub fn blocked_byop_request_message() -> String {
+    crate::t!("ai-byop-readiness-blocked")
+}
+
+/// The user-facing text of [`PENDING_BYOP_TOOL_RESULTS_MESSAGE`] in the interface's language.
+pub fn pending_byop_tool_results_message() -> String {
+    crate::t!("ai-byop-readiness-pending")
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ReadinessTriggerLayer {
@@ -72,7 +87,7 @@ impl<'a> ReadinessDiagnosticContext<'a> {
 }
 
 #[derive(Debug, thiserror::Error)]
-#[error("{BLOCKED_BYOP_REQUEST_MESSAGE}")]
+#[error("{}", blocked_byop_request_message())]
 pub struct BlockedByopReadinessError {
     category: ReadinessCategory,
 }
@@ -88,7 +103,7 @@ impl BlockedByopReadinessError {
 }
 
 #[derive(Debug, thiserror::Error)]
-#[error("{PENDING_BYOP_TOOL_RESULTS_MESSAGE}")]
+#[error("{}", pending_byop_tool_results_message())]
 pub struct PendingByopToolResultsError {
     tool_call_count: usize,
 }
@@ -888,13 +903,11 @@ pub fn normalize_projection(mut items: Vec<ProjectionItem>) -> Vec<ProjectionIte
                 active_group = Some(InferenceGroup::new(task_id, message_id, tool_calls));
             }
             ProjectionItemKind::ToolResult(result) => {
-                if result.assistant_tool_call_message_id.is_none() {
-                    if let Some(group) = &active_group {
-                        if let Some(assistant_message_id) = group.infer_assistant_message_id(result)
-                        {
-                            result.assistant_tool_call_message_id = Some(assistant_message_id);
-                        }
-                    }
+                if result.assistant_tool_call_message_id.is_none()
+                    && let Some(group) = &active_group
+                    && let Some(assistant_message_id) = group.infer_assistant_message_id(result)
+                {
+                    result.assistant_tool_call_message_id = Some(assistant_message_id);
                 }
             }
             ProjectionItemKind::UserBoundary
@@ -1276,5 +1289,5 @@ impl<'a> Classifier<'a> {
 }
 
 #[cfg(test)]
-#[path = "mod_test.rs"]
+#[path = "mod_tests.rs"]
 mod tests;

@@ -1,11 +1,15 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::fs;
 use std::path::PathBuf;
 
-use warpui::integration::{AssertionOutcome, TestStep};
-
-use crate::Builder;
+use warpui_core::integration::{AssertionOutcome, TestStep};
 
 use super::wait_until_bootstrapped_single_pane_for_tab;
+use crate::Builder;
 
 /// Returns the current `$HOME` as a [`PathBuf`].
 /// In integration tests, `HOME` is overridden to a hermetic temp directory.

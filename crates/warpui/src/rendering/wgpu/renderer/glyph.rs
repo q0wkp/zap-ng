@@ -1,15 +1,15 @@
-use crate::fonts::SubpixelAlignment;
-use crate::rendering::atlas::TextureId;
-use crate::rendering::wgpu::renderer::WGPUContext;
-use crate::rendering::wgpu::texture_with_bind_group::TextureWithBindGroup;
-use crate::rendering::wgpu::{resources, shader_types};
-use crate::rendering::{GlyphCache, GlyphConfig};
-use crate::scene::{GlyphFade, Layer};
-use crate::Scene;
-use pathfinder_geometry::rect::RectF;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::sync::{atomic::AtomicBool, Arc};
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
+use pathfinder_geometry::rect::RectF;
 use wgpu::util::BufferInitDescriptor;
 use wgpu::{
     BindGroupLayout, BufferUsages, ColorTargetState, Device, FilterMode, RenderPass,
@@ -17,6 +17,14 @@ use wgpu::{
 };
 
 use super::util::create_buffer_init;
+use crate::Scene;
+use crate::fonts::SubpixelAlignment;
+use crate::rendering::atlas::TextureId;
+use crate::rendering::wgpu::renderer::WGPUContext;
+use crate::rendering::wgpu::texture_with_bind_group::TextureWithBindGroup;
+use crate::rendering::wgpu::{resources, shader_types};
+use crate::rendering::{GlyphCache, GlyphConfig};
+use crate::scene::{GlyphFade, Layer};
 
 pub(super) struct Pipeline {
     glyph_cache: GlyphCache<TextureWithBindGroup>,
@@ -96,8 +104,8 @@ impl Pipeline {
                 module: &shader,
                 entry_point: Some("vs_main"),
                 buffers: &[
-                    shader_types::Vertex::desc(),
-                    shaders::GlyphInstanceData::desc(),
+                    Some(shader_types::Vertex::desc()),
+                    Some(shaders::GlyphInstanceData::desc()),
                 ],
                 compilation_options: Default::default(),
             },
@@ -112,7 +120,7 @@ impl Pipeline {
             multisample: wgpu::MultisampleState::default(),
             multiview_mask: None,
             // Don't use a pipeline cache. Most desktop GPU drivers have their own internal caches,
-            // so we are unlikely to get much value out of this for the platforms Zap supports.
+            // so we are unlikely to get much value out of this for the platforms Warp supports.
             cache: None,
         });
 
@@ -292,9 +300,10 @@ impl Pipeline {
 }
 
 mod shaders {
-    use crate::rendering::wgpu::shader_types::{ColorF, Vector4F};
     use pathfinder_color::ColorU;
     use pathfinder_geometry::rect::RectF;
+
+    use crate::rendering::wgpu::shader_types::{ColorF, Vector4F};
 
     #[repr(C)]
     #[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]

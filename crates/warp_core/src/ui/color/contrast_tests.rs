@@ -1,6 +1,12 @@
-use super::*;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use rand::prelude::StdRng;
 use rand::{Rng, SeedableRng};
+
+use super::*;
 
 #[test]
 fn foreground_color_with_minimum_contrast_foreground_already_meets_minimum() {
@@ -116,9 +122,9 @@ fn compute_foreground_color_with_minimum_contrast_random() {
 
     for seed in 0..1000 {
         let mut rng = StdRng::seed_from_u64(seed);
-        let foreground_color = ColorU::from_u32(rng.gen());
+        let foreground_color = ColorU::from_u32(rng.r#gen());
 
-        let background_color = ColorU::from_u32(rng.gen());
+        let background_color = ColorU::from_u32(rng.r#gen());
 
         let suggested_color = foreground_color_with_minimum_contrast(
             foreground_color,

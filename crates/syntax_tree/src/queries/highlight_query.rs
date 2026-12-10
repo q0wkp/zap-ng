@@ -1,14 +1,22 @@
-use std::{cell::RefCell, collections::HashMap, iter, ops::Range, sync::Arc};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::iter;
+use std::ops::Range;
+use std::sync::Arc;
 
 use arborium::tree_sitter::{Node, Parser, Query, QueryCursor, TextProvider, Tree};
 use rangemap::RangeMap;
 use streaming_iterator::StreamingIterator;
 use string_offset::{ByteOffset, CharOffset};
-use warp_editor::content::{
-    buffer::{Buffer, ToBufferByteOffset, ToBufferCharOffset},
-    text::Bytes,
-};
-use warpui::color::ColorU;
+use warp_editor::content::buffer::{Buffer, ToBufferByteOffset, ToBufferCharOffset};
+use warp_editor::content::text::Bytes;
+use warpui_core::color::ColorU;
 
 thread_local! {
     static INJECTION_PARSER: RefCell<Parser> = RefCell::new(Parser::new());
@@ -137,10 +145,10 @@ impl HighlightQuery {
                         ByteOffset::from(cap.node.start_byte()),
                         ByteOffset::from(cap.node.end_byte()),
                     );
-                    if let Ok(value) = std::str::from_utf8(&bytes) {
-                        if !value.is_empty() {
-                            lang_name = Some(value.to_string());
-                        }
+                    if let Ok(value) = std::str::from_utf8(&bytes)
+                        && !value.is_empty()
+                    {
+                        lang_name = Some(value.to_string());
                     }
                 }
             }
@@ -263,6 +271,13 @@ fn collect_buffer_bytes(buffer: &Buffer, start: ByteOffset, end: ByteOffset) -> 
 }
 
 fn convert_capture_name_to_color(name: &str, color_map: &ColorMap) -> Option<ColorU> {
+    match name {
+        "text.title" => return Some(color_map.keyword_color),
+        "text.literal" => return Some(color_map.string_color),
+        "text.uri" => return Some(color_map.function_color),
+        "text.reference" => return Some(color_map.property_color),
+        _ => {}
+    }
     match name.split('.').next() {
         Some("keyword") => Some(color_map.keyword_color),
         Some("function") => Some(color_map.function_color),
@@ -272,6 +287,7 @@ fn convert_capture_name_to_color(name: &str, color_map: &ColorMap) -> Option<Col
         Some("comment") => Some(color_map.comment_color),
         Some("property") => Some(color_map.property_color),
         Some("tag") => Some(color_map.tag_color),
+        Some("punctuation") => Some(color_map.comment_color),
         _ => None,
     }
 }

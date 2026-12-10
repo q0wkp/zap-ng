@@ -1,32 +1,33 @@
-use settings::Setting;
-use warp_core::ui::{appearance::Appearance, Icon};
-use warpui::prelude::Empty;
-use warpui::AppContext;
-use warpui::{
-    elements::{
-        ConstrainedBox, Container, CrossAxisAlignment, Flex, Hoverable, MainAxisSize,
-        MouseStateHandle, ParentElement, Shrinkable, Text,
-    },
-    fonts::Properties,
-    platform::Cursor,
-    prelude::{CornerRadius, Radius},
-    text_layout::ClipConfig,
-    Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
-    WeakModelHandle,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::ai::blocklist::agent_view::{render_block_container, AgentViewEntryOrigin};
-use crate::terminal::view::ambient_agent::AmbientAgentViewModel;
-use crate::{
-    pane_group::pane::{PaneConfiguration, PaneConfigurationEvent, PaneStack},
-    terminal::{BlockListSettings, TerminalManager, TerminalView},
-    ui_components::blended_colors,
+use settings::Setting;
+use warp_core::ui::Icon;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
+use warpui::elements::{
+    ConstrainedBox, Container, CrossAxisAlignment, Flex, Hoverable, MainAxisSize, MouseStateHandle,
+    ParentElement, Shrinkable, Text,
+};
+use warpui::fonts::Properties;
+use warpui::platform::Cursor;
+use warpui::prelude::Empty;
+use warpui::text_layout::ClipConfig;
+use warpui::{
+    AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
+    ViewHandle, WeakModelHandle,
 };
 
 use super::super::{AmbientAgentViewModelEvent, Status};
-
-/// Icon size for the status indicator
-const STATUS_ICON_SIZE: f32 = 16.;
+use crate::ai::blocklist::agent_view::{AgentViewEntryOrigin, render_block_container};
+use crate::pane_group::pane::{PaneConfiguration, PaneConfigurationEvent, PaneStack};
+use crate::terminal::view::ambient_agent::AmbientAgentViewModel;
+use crate::terminal::{BlockListSettings, TerminalManager, TerminalView};
+use crate::ui_components::agent_icon::terminal_view_agent_icon_variant;
+use crate::ui_components::icon_with_status::{IconWithStatusVariant, render_icon_with_status};
 
 #[derive(Default)]
 struct StateHandles {
@@ -103,7 +104,7 @@ impl AmbientAgentEntryBlock {
         ai_context_model
             .selected_conversation(app)
             .and_then(|c| c.title())
-            .unwrap_or_else(|| "New agent".to_owned())
+            .unwrap_or_else(|| crate::t!("ambient-agent-entry-new-agent"))
     }
 
     fn ambient_agent_view_model<'a>(&self, app: &'a AppContext) -> &'a AmbientAgentViewModel {
@@ -114,54 +115,17 @@ impl AmbientAgentEntryBlock {
     }
 
     /// Gets the detail text to display based on the ambient agent status.
-    fn detail_text(&self, app: &AppContext) -> Option<&'static str> {
+    fn detail_text(&self, app: &AppContext) -> Option<String> {
         match self.ambient_agent_view_model(app).status() {
             Status::NotAmbientAgent | Status::Setup | Status::Composing => None,
-            Status::WaitingForSession { .. } => Some("Starting environment..."),
-            Status::AgentRunning => Some("Agent is working on task"),
-            Status::Failed { .. } => Some("Agent failed"),
-            Status::NeedsGithubAuth { .. } => Some("Authentication required"),
-            Status::Cancelled { .. } => Some("Cancelled"),
+            Status::WaitingForSession { .. } => {
+                Some(crate::t!("ambient-agent-entry-starting-environment"))
+            }
+            Status::AgentRunning => Some(crate::t!("ambient-agent-entry-working")),
+            Status::Failed { .. } => Some(crate::t!("ambient-agent-failed")),
+            Status::NeedsGithubAuth { .. } => Some(crate::t!("ambient-agent-entry-auth-required")),
+            Status::Cancelled { .. } => Some(crate::t!("ambient-agent-entry-cancelled")),
         }
-    }
-
-    /// Renders the status icon based on the ambient agent status.
-    fn render_status_icon(
-        &self,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn warpui::Element> {
-        let theme = appearance.theme();
-
-        let view_model = self.ambient_agent_view_model(app);
-        let (icon, color) = if view_model.is_failed() {
-            (Icon::AlertTriangle, theme.ui_error_color())
-        } else if view_model.is_needs_github_auth() {
-            (Icon::Info, blended_colors::accent(theme).into_solid())
-        } else if view_model.is_cancelled() {
-            (
-                Icon::Cancelled,
-                theme.disabled_text_color(theme.background()).into_solid(),
-            )
-        } else if view_model.is_waiting_for_session() {
-            (Icon::ClockLoader, theme.ansi_fg_magenta())
-        } else {
-            (
-                Icon::AmbientAgentMode,
-                theme.main_text_color(theme.background()).into_solid(),
-            )
-        };
-
-        Container::new(
-            ConstrainedBox::new(icon.to_warpui_icon(color.into()).finish())
-                .with_width(STATUS_ICON_SIZE)
-                .with_height(STATUS_ICON_SIZE)
-                .finish(),
-        )
-        .with_uniform_padding(2.)
-        .with_corner_radius(CornerRadius::with_all(Radius::Pixels(4.)))
-        .with_margin_right(8.)
-        .finish()
     }
 }
 
@@ -208,7 +172,7 @@ impl View for AmbientAgentEntryBlock {
                         appearance.ui_font_family(),
                         appearance.ui_font_size(),
                     )
-                    .with_color(blended_colors::text_sub(theme, theme.background()))
+                    .with_color(internal_colors::text_sub(theme, theme.background()))
                     .soft_wrap(false)
                     .with_clip(ClipConfig::ellipsis())
                     .finish(),
@@ -217,10 +181,17 @@ impl View for AmbientAgentEntryBlock {
             );
         }
 
+        let icon_variant = terminal_view_agent_icon_variant(self.terminal_view.as_ref(app), app)
+            .unwrap_or(IconWithStatusVariant::OzAgent {
+                status: None,
+                is_ambient: true,
+            });
+        let agent_icon = render_icon_with_status(icon_variant, 24., 0., theme, theme.background());
+
         let row = Flex::row()
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
             .with_main_axis_size(MainAxisSize::Max)
-            .with_child(self.render_status_icon(appearance, app))
+            .with_child(Container::new(agent_icon).with_margin_right(8.).finish())
             .with_child(Shrinkable::new(1., title_row.finish()).finish())
             .with_child(
                 Container::new(Empty::new().finish())
@@ -243,9 +214,9 @@ impl View for AmbientAgentEntryBlock {
 
         Hoverable::new(self.state_handles.block.clone(), move |hoverable_state| {
             let background = if hoverable_state.is_hovered() {
-                blended_colors::fg_overlay_2(appearance.theme())
+                internal_colors::fg_overlay_2(appearance.theme())
             } else {
-                blended_colors::fg_overlay_1(appearance.theme())
+                internal_colors::fg_overlay_1(appearance.theme())
             };
             render_block_container(
                 AgentViewEntryOrigin::AmbientAgent,

@@ -1,4 +1,10 @@
-//! This module defines a set of macros used to reference assets in Zap.
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+//! This module defines a set of macros used to reference assets in Warp.
 //!
 //! The three types of assets are:
 //! - Bundled: These are always included in the app bundle. These files are located in `app/assets/bundled`.
@@ -22,15 +28,14 @@
 extern crate quote;
 extern crate proc_macro;
 
+use std::env;
+use std::path::{Path, PathBuf};
+
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
 use sha2::Digest;
-use std::{
-    env,
-    path::{Path, PathBuf},
-};
-use syn::{parse::Parse, Token};
-use syn::{parse_macro_input, LitStr};
+use syn::parse::Parse;
+use syn::{LitStr, Token, parse_macro_input};
 use warp_util::assets::{ASSETS_DIR, ASYNC_ASSETS_DIR, BUNDLED_ASSETS_DIR, REMOTE_ASSETS_DIR};
 
 struct MacroArgs {
@@ -73,7 +78,7 @@ fn construct_bundled_asset(asset_name: &str, asset_dir: &str) -> Result<TokenStr
     if full_asset_path(asset_name, asset_dir).exists() {
         let full_location = format!("{asset_dir}/{asset_name}");
         Ok(quote! {
-            ::warpui::assets::asset_cache::AssetSource::Bundled {
+            ::warpui_core::assets::asset_cache::AssetSource::Bundled {
                 path: #full_location .into(),
             }
         })

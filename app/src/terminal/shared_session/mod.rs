@@ -1,19 +1,24 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use byte_unit::Byte;
 use instant::Duration;
 use serde::{Deserialize, Serialize};
-use warpui::{id, keymap::ContextPredicate, AppContext};
+use warpui::keymap::ContextPredicate;
+use warpui::{AppContext, id};
 
 use crate::editor::{InteractionState, ReplicaId};
 
 pub mod protocol;
 pub use protocol::ParticipantId;
-
 use protocol::{Role, Scrollback, ScrollbackBlock, SessionSourceType};
+use warp_terminal::model::BlockIndex;
 
-use super::{
-    model::{block::SerializedBlock, terminal_model::BlockIndex},
-    GridType, TerminalModel,
-};
+use super::{GridType, TerminalModel};
+use crate::terminal::model::block::SerializedBlock;
 
 pub mod ai_agent;
 pub mod participant_avatar_view;
@@ -21,7 +26,7 @@ pub mod presence_manager;
 pub mod render_util;
 pub(crate) mod selections;
 pub mod settings;
-// Zap:删除 share_modal(云端 shared session 弹窗)
+// ZapNG:删除 share_modal(云端 shared session 弹窗)
 pub mod viewer;
 
 #[cfg(test)]
@@ -196,7 +201,7 @@ impl SharedSessionScrollbackType {
             .iter()
             .skip(first_block_index.into())
             .filter(|block| {
-                block.is_scrollback_block_for_shared_session(model.block_list().agent_view_state())
+                block.is_scrollback_block_for_shared_session(model.block_list().transcript_scope())
             })
             .filter_map(|block| {
                 let serialized_block: SerializedBlock = block.into();
@@ -224,7 +229,7 @@ impl SharedSessionScrollbackType {
                 .skip(block_index.into())
                 .find(|block| {
                     block.is_scrollback_block_for_shared_session(
-                        model.block_list().agent_view_state(),
+                        model.block_list().transcript_scope(),
                     )
                 })
                 .map_or(model.block_list().active_block_index(), |block| {
@@ -240,8 +245,9 @@ impl SharedSessionScrollbackType {
 
 #[cfg(not(test))]
 pub fn max_session_size(ctx: &AppContext) -> Byte {
-    use crate::workspaces::user_workspaces::UserWorkspaces;
     use warpui::SingletonEntity;
+
+    use crate::workspaces::user_workspaces::UserWorkspaces;
 
     UserWorkspaces::as_ref(ctx)
         .current_team()
@@ -362,5 +368,5 @@ pub(crate) fn decode_scrollback(scrollback: &Scrollback) -> Vec<SerializedBlock>
 }
 
 #[cfg(test)]
-#[path = "mod_test.rs"]
+#[path = "mod_tests.rs"]
 mod tests;

@@ -1,40 +1,33 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::fmt::Display;
 use std::sync::Arc;
 
 use anyhow::Result;
 use regex::Regex;
-use warp_core::features::FeatureFlag;
-use warp_core::report_if_error;
-use warp_core::user_preferences::GetUserPreferences as _;
+use secret_redaction::RegexDisplayInfo;
+use serde::{Deserialize, Serialize};
+use settings::macros::{define_settings_group, maybe_define_setting, register_settings_events};
+use settings::{RespectUserSyncSetting, Setting, SupportedPlatforms, SyncToCloud};
+use warp_errors::{report_error, report_if_error};
+use warp_features::FeatureFlag;
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity, UpdateModel};
 
 use crate::ai::blocklist::telemetry_banner::should_collect_ai_ugc_telemetry;
-use crate::auth::AuthState;
-use crate::auth::AuthStateProvider;
-use crate::auth::SyncedUserSettings;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::report_error;
-// Zap Wave 3-1:`AuthClient` trait + `MockAuthClient` 随 server_api/auth.rs
+use crate::auth::{AuthState, AuthStateProvider, SyncedUserSettings};
+use crate::cloud_object::model::persistence::CloudModel;
+// ZapNG Wave 3-1:`AuthClient` trait + `MockAuthClient` 随 server_api/auth.rs
 // 整件物理删,`SyncedUserSettings` 迁到 `crate::auth`。
-// Zap Wave 3-1:`ServerApiProvider` 不再被本文件使用 ——
+// ZapNG Wave 3-1:`ServerApiProvider` 不再被本文件使用 ——
 // `auth_client = ServerApiProvider::as_ref(ctx).get_auth_client()` 的所有调用点
 // 随 AuthClient trait 一同物理删。
 use crate::terminal::safe_mode_settings::SafeModeSettings;
-
-use settings::{
-    macros::{define_settings_group, maybe_define_setting, register_settings_events},
-    RespectUserSyncSetting, Setting, SupportedPlatforms, SyncToCloud,
-};
-
-use serde::{Deserialize, Serialize};
-
-// Zap(本地化,Phase 5):`PreferencesSyncer` 已物理删除。
+// ZapNG(本地化,Phase 5):`CloudPreferencesSyncer` 已物理删除。
 use crate::workspaces::workspace::EnterpriseSecretRegex;
-
-pub trait RegexDisplayInfo {
-    fn pattern(&self) -> &str;
-    fn name(&self) -> Option<&str>;
-}
 
 pub const TELEMETRY_ENABLED_DEFAULTS_KEY: &str = "TelemetryEnabled";
 pub const CRASH_REPORTING_ENABLED_DEFAULTS_KEY: &str = "CrashReportingEnabled";
@@ -93,8 +86,8 @@ impl PartialEq for CustomSecretRegex {
 
 impl settings_value::SettingsValue for CustomSecretRegex {}
 
-// openWarp 闭源遥测剥离:三个隐私开关默认值 true → false。原 Zap 默认开是商业产品的
-// "选择退出"模式;Zap 已物理切断遥测、崩溃上报、云端对话存储三条外发链路,
+// ZapNG 闭源遥测剥离:三个隐私开关默认值 true → false。原 ZapNG 默认开是商业产品的
+// "选择退出"模式;ZapNG 已物理切断遥测、崩溃上报、云端对话存储三条外发链路,
 // 默认开关只会在新用户面前显示 ON 但实际不外发,造成认知割裂。改为默认 OFF。
 define_settings_group!(WarpDrivePrivacySettings, settings: [
     is_telemetry_enabled: IsTelemetryEnabled {
@@ -102,6 +95,7 @@ define_settings_group!(WarpDrivePrivacySettings, settings: [
         default: false,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::No),
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         storage_key: "TelemetryEnabled",
         toml_path: "privacy.telemetry_enabled",
@@ -112,6 +106,7 @@ define_settings_group!(WarpDrivePrivacySettings, settings: [
         default: false,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::No),
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         storage_key: "CrashReportingEnabled",
         toml_path: "privacy.crash_reporting_enabled",
@@ -124,6 +119,7 @@ maybe_define_setting!(CustomSecretRegexList, group: PrivacySettings, {
     default: Vec::new(),
     supported_platforms: SupportedPlatforms::ALL,
     sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::No),
+    surface: settings::SettingSurfaces::GUI,
     private: false,
     toml_path: "privacy.custom_secret_regex_list",
     description: "Custom regex patterns for detecting and redacting secrets.",
@@ -134,6 +130,7 @@ maybe_define_setting!(HasInitializedDefaultSecretRegexes, group: PrivacySettings
     default: false,
     supported_platforms: SupportedPlatforms::ALL,
     sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::No),
+    surface: settings::SettingSurfaces::GUI,
     private: true,
 });
 
@@ -141,9 +138,9 @@ maybe_define_setting!(HasInitializedDefaultSecretRegexes, group: PrivacySettings
 /// reporting and/or telemetry).
 pub struct PrivacySettings {
     auth_state: Arc<AuthState>,
-    // Zap Wave 3-1:`auth_client: Arc<dyn AuthClient>` 字段随 AuthClient trait
+    // ZapNG Wave 3-1:`auth_client: Arc<dyn AuthClient>` 字段随 AuthClient trait
     // 一同物理删。原用于在 telemetry / crash reporting 设置变动时向服务端
-    // 同步,Zap 已不再同步任何服务端设置。
+    // 同步,ZapNG 已不再同步任何服务端设置。
     pub is_telemetry_enabled: bool,
     pub is_crash_reporting_enabled: bool,
     pub has_initialized_default_secret_regexes: HasInitializedDefaultSecretRegexes,
@@ -232,52 +229,33 @@ impl PrivacySettings {
     fn new(ctx: &mut ModelContext<Self>) -> Self {
         let auth_state = AuthStateProvider::as_ref(ctx).get().clone();
 
-        // openWarp 闭源遥测剥离:user_preferences 缺值时也默认 false,与 setting macro 默认一致。
-        let is_telemetry_enabled: bool = ctx
-            .private_user_preferences()
-            .read_value(TELEMETRY_ENABLED_DEFAULTS_KEY)
-            .unwrap_or_default()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or(false);
-
-        let is_crash_reporting_enabled: bool = ctx
-            .private_user_preferences()
-            .read_value(CRASH_REPORTING_ENABLED_DEFAULTS_KEY)
-            .unwrap_or_default()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or(false);
-
-        // Make sure the user-preferences stores match what's in memory.
-        // Needed for zap drive preferences to work and no harm in doing in general.
-        let _ = ctx.private_user_preferences().write_value(
-            TELEMETRY_ENABLED_DEFAULTS_KEY,
-            serde_json::to_string(&is_telemetry_enabled)
-                .expect("is_telemetry_enabled is a boolean."),
-        );
-        let _ = ctx.private_user_preferences().write_value(
-            CRASH_REPORTING_ENABLED_DEFAULTS_KEY,
-            serde_json::to_string(&is_crash_reporting_enabled)
-                .expect("is_crash_reporting_enabled is a boolean."),
-        );
+        // Initialize from `WarpDrivePrivacySettings`, which is the source of truth for these
+        // booleans.
+        let warp_drive_privacy = WarpDrivePrivacySettings::as_ref(ctx);
+        let is_telemetry_enabled = *warp_drive_privacy.is_telemetry_enabled.value();
+        let is_crash_reporting_enabled = *warp_drive_privacy.is_crash_reporting_enabled.value();
 
         // Listen for changes to the object store and update ourselves when they happen.
-        ctx.subscribe_to_model(&WarpDrivePrivacySettings::handle(ctx), |me, event, ctx| {
-            let privacy_settings = WarpDrivePrivacySettings::as_ref(ctx);
-            match event {
-                WarpDrivePrivacySettingsChangedEvent::IsTelemetryEnabled { .. } => {
-                    me.set_is_telemetry_enabled(
-                        *privacy_settings.is_telemetry_enabled.value(),
-                        ctx,
-                    );
+        ctx.subscribe_to_model(
+            &WarpDrivePrivacySettings::handle(ctx),
+            |me, _, event, ctx| {
+                let privacy_settings = WarpDrivePrivacySettings::as_ref(ctx);
+                match event {
+                    WarpDrivePrivacySettingsChangedEvent::IsTelemetryEnabled { .. } => {
+                        me.set_is_telemetry_enabled(
+                            *privacy_settings.is_telemetry_enabled.value(),
+                            ctx,
+                        );
+                    }
+                    WarpDrivePrivacySettingsChangedEvent::IsCrashReportingEnabled { .. } => {
+                        me.set_is_crash_reporting_enabled(
+                            *privacy_settings.is_crash_reporting_enabled.value(),
+                            ctx,
+                        );
+                    }
                 }
-                WarpDrivePrivacySettingsChangedEvent::IsCrashReportingEnabled { .. } => {
-                    me.set_is_crash_reporting_enabled(
-                        *privacy_settings.is_crash_reporting_enabled.value(),
-                        ctx,
-                    );
-                }
-            }
-        });
+            },
+        );
 
         let user_secret_regex_list: CustomSecretRegexList =
             CustomSecretRegexList::new_from_storage(ctx);
@@ -327,16 +305,19 @@ impl PrivacySettings {
             // Convert EnterpriseSecretRegex to CustomSecretRegex for internal use
             let mut enterprise_secrets = Vec::new();
             for enterprise_regex in enterprise_regexes {
-                if let Ok(regex) = Regex::new(&enterprise_regex.pattern) {
-                    enterprise_secrets.push(CustomSecretRegex {
-                        pattern: regex,
-                        name: enterprise_regex.name,
-                    });
-                } else {
-                    log::error!(
-                        "Invalid enterprise secret regex pattern: {}",
-                        enterprise_regex.pattern
-                    );
+                match Regex::new(&enterprise_regex.pattern) {
+                    Ok(regex) => {
+                        enterprise_secrets.push(CustomSecretRegex {
+                            pattern: regex,
+                            name: enterprise_regex.name,
+                        });
+                    }
+                    _ => {
+                        report_error!(
+                            "Invalid enterprise secret regex pattern",
+                            extra: { "pattern" => %enterprise_regex.pattern }
+                        );
+                    }
                 }
             }
             self.enterprise_secret_regex_list = enterprise_secrets;
@@ -363,8 +344,8 @@ impl PrivacySettings {
 
     /// Fetch the user's privacy settings from the server if any or update the server settings.
     pub fn fetch_or_update_settings(&self, _ctx: &mut ModelContext<Self>) {
-        // Zap Wave 3-1:原调 `auth_client.get_user_settings().await` 随 AuthClient
-        // 整 trait 物理删。Zap 本地化后隱私设置仅本地保存,入口 no-op。
+        // ZapNG Wave 3-1:原调 `auth_client.get_user_settings().await` 随 AuthClient
+        // 整 trait 物理删。ZapNG 本地化后隱私设置仅本地保存,入口 no-op。
     }
 
     /// Initializes state from the [`SyncedUserSettings`] fetched from the server, if any.
@@ -478,8 +459,8 @@ impl PrivacySettings {
             });
 
             if self.auth_state.is_logged_in() {
-                // Zap Wave 3-1:原调 `auth_client.set_is_crash_reporting_enabled(new_value)`
-                // 随 AuthClient 一同物理删。Zap 本地仅更新本地状态。
+                // ZapNG Wave 3-1:原调 `auth_client.set_is_crash_reporting_enabled(new_value)`
+                // 随 AuthClient 一同物理删。ZapNG 本地仅更新本地状态。
                 log::debug!(
                     "set_is_crash_reporting_enabled 远端同步已本地化,new_value={new_value}"
                 );
@@ -512,7 +493,7 @@ impl PrivacySettings {
             });
 
             if self.auth_state.is_logged_in() {
-                // Zap Wave 3-1:同上。
+                // ZapNG Wave 3-1:同上。
                 log::debug!("set_is_telemetry_enabled 远端同步已本地化,new_value={new_value}");
             }
             ctx.emit(PrivacySettingsChangedEvent::UpdateIsTelemetryEnabled {
@@ -531,7 +512,7 @@ impl PrivacySettings {
             .set_value(new_user_secret_regex_list, ctx)
             .is_err()
         {
-            log::error!("Custom Secret Regex List failed to serialize")
+            report_error!("Custom Secret Regex List failed to serialize")
         }
     }
 
@@ -543,17 +524,23 @@ impl PrivacySettings {
         let num_existing_regexes = new_user_secret_regex_list.len();
 
         // Add all the default regexes if they don't already exist
-        for default_regex in crate::terminal::model::secrets::regexes::DEFAULT_REGEXES_WITH_NAMES {
-            if let Ok(regex) = Regex::new(default_regex.pattern) {
-                let custom_regex = CustomSecretRegex {
-                    pattern: regex,
-                    name: Some(default_regex.name.to_string()),
-                };
-                if !new_user_secret_regex_list.contains(&custom_regex) {
-                    new_user_secret_regex_list.push(custom_regex);
+        for default_regex in secret_redaction::regexes::DEFAULT_REGEXES_WITH_NAMES {
+            match Regex::new(default_regex.pattern) {
+                Ok(regex) => {
+                    let custom_regex = CustomSecretRegex {
+                        pattern: regex,
+                        name: Some(default_regex.name.to_string()),
+                    };
+                    if !new_user_secret_regex_list.contains(&custom_regex) {
+                        new_user_secret_regex_list.push(custom_regex);
+                    }
                 }
-            } else {
-                log::error!("Failed to compile default regex: {}", default_regex.pattern);
+                _ => {
+                    report_error!(
+                        "Failed to compile default regex",
+                        extra: { "pattern" => %default_regex.pattern }
+                    );
+                }
             }
         }
 
@@ -566,7 +553,7 @@ impl PrivacySettings {
             .set_value(new_user_secret_regex_list, ctx)
             .is_err()
         {
-            log::error!("Failed to serialize default regexes to custom secret regex list")
+            report_error!("Failed to serialize default regexes to custom secret regex list")
         }
 
         ctx.notify();
@@ -579,7 +566,7 @@ impl PrivacySettings {
             .set_value(true, ctx)
             .is_err()
         {
-            log::error!("Failed to disable default regex trigger");
+            report_error!("Failed to disable default regex trigger");
         }
     }
 
@@ -596,36 +583,36 @@ impl PrivacySettings {
                 .set_value(true, ctx)
                 .is_err()
             {
-                log::error!("Failed to set has_initialized_default_secret_regexes flag");
+                report_error!("Failed to set has_initialized_default_secret_regexes flag");
             }
         }
     }
 
-    /// openWarp 闭源遥测剥离 P3:隐私设置不再同步到上游云端 settings。
-    /// 剥离后纯本地落盘(调用方仍会写 settings.toml + warp_drive 本地缓存),无外发。
+    /// ZapNG 闭源遥测剥离 P3:隐私设置不再同步到上游云端 settings。
+    /// 剥离后纯本地落盘(调用方仍会写 settings.toml + zap_ng_drive 本地缓存),无外发。
     fn update_server_with_local_settings(&self, _ctx: &mut ModelContext<Self>) {}
 
-    /// We wait until zap drive prefs have loaded and then either
+    /// We wait until warp drive prefs have loaded and then either
     /// 1) use them as the data store for is_telemetry_enabled and is_crash_reporting_enabled, if those
-    ///    values are set in zap drive, or
-    /// 2) update the zap drive prefs to match the values from the legacy user_settings endpoint so
-    ///    that we can use zap drive prefs going forward.
+    ///    values are set in warp drive, or
+    /// 2) update the warp drive prefs to match the values from the legacy user_settings endpoint so
+    ///    that we can use warp drive prefs going forward.
     pub fn maybe_sync_with_warp_drive_prefs(&mut self, ctx: &mut ModelContext<Self>) {
-        // Wait for cloud objects to load, and, if telemetry & crash reporting are synced to zap drive
-        // initialize from the zap drive values.
+        // Wait for cloud objects to load, and, if telemetry & crash reporting are synced to warp drive
+        // initialize from the warp drive values.
         ctx.spawn(
-            ObjectStoreModel::as_ref(ctx).initial_load_complete(),
+            CloudModel::as_ref(ctx).initial_load_complete(),
             Self::handle_warp_drive_objects_loaded,
         );
     }
 
     fn handle_warp_drive_objects_loaded(&mut self, _: (), ctx: &mut ModelContext<Self>) {
         self.initialize_default_regexes_once(ctx);
-        // Check if the zap drive preferences are set. If they are, and telemetry and crash reporting
-        // are set as zap drive prefs, then use those.  Otherwise, update the zap drive prefs to match
-        // the values from the legacy user_settings endpoint so that we can use zap drive prefs going forward.
-        let object_store_model = ObjectStoreModel::as_ref(ctx);
-        let cloud_prefs = object_store_model.get_all_preferences_by_storage_key();
+        // Check if the warp drive preferences are set. If they are, and telemetry and crash reporting
+        // are set as warp drive prefs, then use those.  Otherwise, update the warp drive prefs to match
+        // the values from the legacy user_settings endpoint so that we can use warp drive prefs going forward.
+        let cloud_model = CloudModel::as_ref(ctx);
+        let cloud_prefs = cloud_model.get_all_cloud_preferences_by_storage_key();
         let cloud_telemetry_value =
             cloud_prefs
                 .get(IsTelemetryEnabled::storage_key())
@@ -649,7 +636,7 @@ impl PrivacySettings {
         match (cloud_telemetry_value, cloud_crash_reporting_value) {
             (Some(is_telemetry_enabled), Some(is_crash_reporting_enabled)) => {
                 log::info!(
-                    "Zap Drive privacy preferences are set, using those for telemetry={is_telemetry_enabled}, \
+                    "ZapNG Drive privacy preferences are set, using those for telemetry={is_telemetry_enabled}, \
                     crash_reporting={is_crash_reporting_enabled}"
                 );
                 self.set_is_telemetry_enabled(is_telemetry_enabled, ctx);
@@ -657,20 +644,24 @@ impl PrivacySettings {
             }
             _ => {
                 log::info!(
-                    "Zap Drive privacy preferences are not set, syncing local PrivacySettings values to \
+                    "ZapNG Drive privacy preferences are not set, syncing local PrivacySettings values to \
                     WarpDrivePrivacySettings and cloud. telemetry={}, crash_reporting={}",
                     self.is_telemetry_enabled,
                     self.is_crash_reporting_enabled
                 );
                 WarpDrivePrivacySettings::handle(ctx).update(ctx, |settings, ctx| {
-                    report_if_error!(settings
-                        .is_telemetry_enabled
-                        .set_value(self.is_telemetry_enabled, ctx));
-                    report_if_error!(settings
-                        .is_crash_reporting_enabled
-                        .set_value(self.is_crash_reporting_enabled, ctx));
+                    report_if_error!(
+                        settings
+                            .is_telemetry_enabled
+                            .set_value(self.is_telemetry_enabled, ctx)
+                    );
+                    report_if_error!(
+                        settings
+                            .is_crash_reporting_enabled
+                            .set_value(self.is_crash_reporting_enabled, ctx)
+                    );
                 });
-                // Zap(本地化,Phase 5):原 `PreferencesSyncer::maybe_sync_local_prefs_to_cloud`
+                // ZapNG(本地化,Phase 5):原 `CloudPreferencesSyncer::maybe_sync_local_prefs_to_cloud`
                 // 同步本地隐私设置到云端,随同步器物理删除。本地设置仅写入 sqlite。
             }
         }

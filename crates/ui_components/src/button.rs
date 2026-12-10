@@ -1,17 +1,18 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 mod params;
 pub mod themes;
 
-use warp_core::ui::{
-    appearance::Appearance,
-    color::{ContrastingColor as _, contrast::MinimumAllowedContrast},
-};
-use warpui::{
-    elements::{MouseState, MouseStateHandle},
-    prelude::*,
-};
-
 pub use params::*;
 pub use themes::Theme;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::color::ContrastingColor as _;
+use warp_core::ui::color::contrast::MinimumAllowedContrast;
+use warpui_core::elements::{MouseState, MouseStateHandle};
+use warpui_core::prelude::*;
 
 use crate::{keyboard_shortcut, tooltip};
 

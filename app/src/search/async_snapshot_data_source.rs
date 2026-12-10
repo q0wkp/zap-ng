@@ -1,9 +1,14 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::sync::Arc;
 
+use warp_search_core::data_source::{Query, QueryResult};
+use warp_search_core::mixer::{AsyncDataSource, DataSourceRunErrorWrapper};
 use warpui::{Action, AppContext};
-
-use crate::search::data_source::{Query, QueryResult};
-use crate::search::mixer::{AsyncDataSource, BoxFuture, DataSourceRunErrorWrapper};
+use warpui_core::r#async::BoxFuture;
 
 type SnapshotFn<S> = dyn Fn(&Query, &AppContext) -> S + Send + Sync;
 
@@ -36,10 +41,13 @@ where
 {
     pub fn new(
         snapshot_fn: impl Fn(&Query, &AppContext) -> S + Send + Sync + 'static,
-        match_fn: impl Fn(S) -> BoxFuture<'static, Result<Vec<QueryResult<A>>, DataSourceRunErrorWrapper>>
-            + Send
-            + Sync
-            + 'static,
+        match_fn: impl Fn(
+            S,
+        )
+            -> BoxFuture<'static, Result<Vec<QueryResult<A>>, DataSourceRunErrorWrapper>>
+        + Send
+        + Sync
+        + 'static,
     ) -> Self {
         Self {
             snapshot_fn: Arc::new(snapshot_fn),

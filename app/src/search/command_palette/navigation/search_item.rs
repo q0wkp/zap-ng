@@ -1,16 +1,22 @@
-use crate::appearance::Appearance;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use ordered_float::OrderedFloat;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_search_core::item::IconLocation;
+use warp_search_core::result_renderer::ItemHighlightState;
+use warpui::elements::Container;
+use warpui::{AppContext, Element, SingletonEntity};
+
 use crate::pane_group::PaneId;
 use crate::search::command_palette::mixer::CommandPaletteItemAction;
 use crate::search::command_palette::navigation::render::render_navigation_session;
 use crate::search::command_palette::navigation::search::MatchedSession;
 use crate::search::command_palette::render_util::render_search_item_icon;
-use crate::search::item::IconLocation;
-use crate::search::result_renderer::ItemHighlightState;
 use crate::session_management::SessionNavigationData;
-use crate::ui_components::icons::Icon;
-use ordered_float::OrderedFloat;
-use warpui::elements::Container;
-use warpui::{AppContext, Element, SingletonEntity};
 
 /// Search item to render a session within the command palette.
 pub struct SearchItem {
@@ -33,7 +39,7 @@ impl SearchItem {
     }
 }
 
-impl crate::search::item::SearchItem for SearchItem {
+impl warp_search_core::item::SearchItem for SearchItem {
     type Action = CommandPaletteItemAction;
 
     fn is_multiline(&self) -> bool {
@@ -101,10 +107,11 @@ impl crate::search::item::SearchItem for SearchItem {
     }
 
     fn accessibility_label(&self) -> String {
-        format!(
-            "Selected {}. {}.",
-            self.navigation_data().prompt(),
-            self.navigation_data()
+        crate::t!(
+            "search-a11y-session-selected",
+            prompt = self.navigation_data().prompt().to_string(),
+            context = self
+                .navigation_data()
                 .command_context()
                 .a11y_description()
                 .unwrap_or_default()
@@ -112,6 +119,6 @@ impl crate::search::item::SearchItem for SearchItem {
     }
 
     fn accessibility_help_message(&self) -> Option<String> {
-        Some("Press enter to navigate to this session.".into())
+        Some(crate::t!("search-a11y-press-enter-to-navigate-session"))
     }
 }

@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! "Network" 设置页:全局 HTTP 代理配置(见 Issue #72)。
 //!
 //! 设计原则:每个输入框始终显示当前已保存值,可直接编辑(包括清空),用旁边的
@@ -5,31 +10,28 @@
 //! 下输入框禁用 + 显示提示;Custom 模式才可编辑。
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
+use instant::Instant;
 use settings::Setting;
-use warpui::{
-    elements::{
-        Align, ConstrainedBox, Container, CrossAxisAlignment, Element, Flex, MainAxisAlignment,
-        MainAxisSize, MouseStateHandle, ParentElement, Text,
-    },
-    fonts::{Properties, Weight},
-    ui_components::{
-        button::ButtonVariant,
-        components::{Coords, UiComponent, UiComponentStyles},
-    },
-    AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
+use warp_core::ui::appearance::Appearance;
+use warp_errors::report_if_error;
+use warpui::elements::{
+    Align, ConstrainedBox, Container, CrossAxisAlignment, Element, Flex, MainAxisAlignment,
+    MainAxisSize, MouseStateHandle, ParentElement, Text,
 };
+use warpui::fonts::{Properties, Weight};
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle};
 
-use super::settings_page::{
-    render_body_item, render_page_title, render_sub_header_with_description, AdditionalInfo,
-    LocalOnlyIconState, MatchData, PageType, SettingsPageEvent, SettingsPageMeta,
-    SettingsPageViewHandle, SettingsWidget, ToggleState,
-};
 use super::SettingsSection;
-use crate::appearance::Appearance;
+use super::settings_page::{
+    AdditionalInfo, LocalOnlyIconState, MatchData, PageType, SettingsPageEvent, SettingsPageMeta,
+    SettingsPageViewHandle, SettingsWidget, ToggleState, render_body_item, render_page_title,
+    render_sub_header_with_description,
+};
 use crate::editor::{EditorView, InteractionState, SingleLineEditorOptions, TextOptions};
-use crate::report_if_error;
 use crate::settings::network::{NetworkSettings, ProxyMode};
 use crate::settings::network_secrets::ProxyCredentials;
 use crate::view_components::dropdown::{Dropdown, DropdownItem};
@@ -58,7 +60,7 @@ fn read_system_proxy_env() -> (String, String, String) {
     (read("HTTPS_PROXY"), read("HTTP_PROXY"), read("NO_PROXY"))
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum NetworkPageAction {
     /// dropdown 选择了某个 ProxyMode 项,持久化到 settings。
     SetProxyMode(ProxyMode),
@@ -79,7 +81,7 @@ pub enum NetworkPageAction {
 }
 
 /// 本次测试选择的探测方式。供结果文案选择合适的描述。
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 enum TestKind {
     /// TCP 探测代理 host:port(验证代理本身可达,适合企业内网 / VPN 代理)。
     /// 用于 Custom 模式与能从环境变量探测到系统代理的 System 模式。
@@ -90,7 +92,7 @@ enum TestKind {
 }
 
 /// 测试结果(从 async 任务返回给 main 线程的 handle_action)。
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TestOutcome {
     kind: TestKind,
     result: Result<u128, String>,
@@ -194,7 +196,7 @@ impl NetworkPageView {
         );
 
         let mut me = Self {
-            page: PageType::new_monolith(NetworkPageWidget::default(), None, false),
+            page: PageType::new_monolith(NetworkPageWidget, None, false),
             mode_dropdown,
             url_editor,
             username_editor,
@@ -380,6 +382,8 @@ impl SettingsPageMeta for NetworkPageView {
     }
 
     fn update_filter(&mut self, query: &str, ctx: &mut ViewContext<Self>) -> MatchData {
+        self.page
+            .index_shown_text(self, &Self::section().to_string(), query, ctx);
         self.page.update_filter(query, ctx)
     }
 
@@ -415,7 +419,7 @@ fn spawn_test_connection(
                     async move {
                         TestOutcome {
                             kind: TestKind::Tcp,
-                            result: Err("invalid proxy URL".to_string()),
+                            result: Err(crate::t!("settings-network-test-invalid-proxy-url")),
                         }
                     },
                     |me, outcome, ctx| {
@@ -464,7 +468,10 @@ fn spawn_tcp_probe(
             let outcome_result = match result {
                 Ok(Ok(_stream)) => Ok(start.elapsed().as_millis()),
                 Ok(Err(e)) => Err(format!("{e}")),
-                Err(_) => Err(format!("timeout after {}s", timeout.as_secs())),
+                Err(_) => Err(crate::t!(
+                    "settings-network-test-timeout",
+                    seconds = timeout.as_secs()
+                )),
             };
             TestOutcome {
                 kind: TestKind::Tcp,

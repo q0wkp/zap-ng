@@ -1,30 +1,35 @@
-use crate::ai::blocklist::BlocklistAIPermissions;
-use crate::ai::execution_profiles::profiles::{
-    AIExecutionProfilesModel, AIExecutionProfilesModelEvent, ClientProfileId,
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::path::PathBuf;
+
+use cloud_object_models::{ActionPermission, AskUserQuestionPermission, WriteToPtyPermission};
+use uuid::Uuid;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_features::FeatureFlag;
+use warpui::elements::{
+    ConstrainedBox, Container, CrossAxisAlignment, Flex, MainAxisAlignment, MainAxisSize,
+    ParentElement, Shrinkable, Text, Wrap,
 };
-use crate::ai::execution_profiles::{
-    ActionPermission, AskUserQuestionPermission, WriteToPtyPermission,
+use warpui::fonts::{Properties, Weight};
+use warpui::{
+    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
+};
+
+use crate::TemplatableMCPServerManager;
+use crate::ai::blocklist::BlocklistAIPermissions;
+use crate::ai::execution_profiles::ExecutionProfileId;
+use crate::ai::execution_profiles::profiles::{
+    AIExecutionProfilesModel, AIExecutionProfilesModelEvent,
 };
 use crate::ai::llms::LLMPreferences;
-use crate::appearance::Appearance;
 use crate::cloud_object::model::generic_string_model::StringModel;
 use crate::settings::AISettings;
-use crate::ui_components::icons::Icon;
 use crate::view_components::action_button::{ActionButton, ButtonSize, SecondaryTheme};
-use crate::TemplatableMCPServerManager;
-use std::path::PathBuf;
-use uuid::Uuid;
-use warp_core::features::FeatureFlag;
-use warpui::elements::ParentElement;
-use warpui::SingletonEntity;
-use warpui::{
-    elements::{
-        ConstrainedBox, Container, CrossAxisAlignment, Flex, MainAxisAlignment, MainAxisSize,
-        Shrinkable, Text, Wrap,
-    },
-    fonts::{Properties, Weight},
-    AppContext, Element, Entity, TypedActionView, View, ViewContext, ViewHandle,
-};
 
 #[derive(Debug, Clone)]
 pub enum ExecutionProfileViewAction {
@@ -36,14 +41,14 @@ pub enum ExecutionProfileViewEvent {
 }
 
 pub struct ExecutionProfileView {
-    profile_id: ClientProfileId,
+    profile_id: ExecutionProfileId,
     edit_button: ViewHandle<ActionButton>,
 }
 
 impl ExecutionProfileView {
-    pub fn new(profile_id: ClientProfileId, ctx: &mut ViewContext<Self>) -> Self {
+    pub fn new(profile_id: ExecutionProfileId, ctx: &mut ViewContext<Self>) -> Self {
         ctx.subscribe_to_model(&AIExecutionProfilesModel::handle(ctx), |me, _, event, ctx| {
-            if matches!(event, AIExecutionProfilesModelEvent::ProfileUpdated(profile_id) if *profile_id == me.profile_id) {
+            if matches!(event, AIExecutionProfilesModelEvent::ProfileUpdated(profile_id) if profile_id == &me.profile_id) {
                 ctx.notify();
             }
         });
@@ -100,7 +105,7 @@ impl View for ExecutionProfileView {
         let is_any_ai_enabled = AISettings::as_ref(app).is_any_ai_enabled(app);
 
         let permissions = BlocklistAIPermissions::as_ref(app);
-        let profile = permissions.permissions_profile_for_id(app, self.profile_id);
+        let profile = permissions.permissions_profile_for_id(app, &self.profile_id);
 
         let llm_preferences = LLMPreferences::as_ref(app);
 
@@ -111,7 +116,7 @@ impl View for ExecutionProfileView {
             .map(|info| info.display_name.clone())
             .unwrap_or_else(|| {
                 llm_preferences
-                    .get_default_base_model()
+                    .get_default_base_model(app)
                     .display_name
                     .clone()
             });
@@ -121,7 +126,12 @@ impl View for ExecutionProfileView {
             .as_ref()
             .and_then(|id| llm_preferences.get_llm_info(id))
             .map(|info| info.display_name.clone())
-            .unwrap_or_else(|| crate::t!("settings-exec-profile-auto"));
+            .unwrap_or_else(|| {
+                llm_preferences
+                    .get_default_cli_agent_model(app)
+                    .display_name
+                    .clone()
+            });
 
         // title 模型 fallback 到 base 的显示名,与 base 一致表示"未独立设置"。
         let title_model = profile
@@ -131,7 +141,7 @@ impl View for ExecutionProfileView {
             .map(|info| info.display_name.clone())
             .unwrap_or_else(|| {
                 llm_preferences
-                    .get_default_base_model()
+                    .get_default_base_model(app)
                     .display_name
                     .clone()
             });
@@ -144,7 +154,7 @@ impl View for ExecutionProfileView {
             .map(|info| info.display_name.clone())
             .unwrap_or_else(|| {
                 llm_preferences
-                    .get_default_base_model()
+                    .get_default_base_model(app)
                     .display_name
                     .clone()
             });
@@ -157,7 +167,7 @@ impl View for ExecutionProfileView {
             .map(|info| info.display_name.clone())
             .unwrap_or_else(|| {
                 llm_preferences
-                    .get_default_base_model()
+                    .get_default_base_model(app)
                     .display_name
                     .clone()
             });
@@ -167,7 +177,12 @@ impl View for ExecutionProfileView {
             .as_ref()
             .and_then(|id| llm_preferences.get_llm_info(id))
             .map(|info| info.display_name.clone())
-            .unwrap_or_else(|| crate::t!("settings-exec-profile-auto"));
+            .unwrap_or_else(|| {
+                llm_preferences
+                    .get_default_computer_use_model(app)
+                    .display_name
+                    .clone()
+            });
 
         Container::new(
             Flex::column()
@@ -177,14 +192,18 @@ impl View for ExecutionProfileView {
                         .with_main_axis_alignment(MainAxisAlignment::SpaceBetween)
                         .with_cross_axis_alignment(CrossAxisAlignment::Center)
                         .with_child(
-                            Text::new(profile.display_name(), appearance.ui_font_family(), appearance.ui_font_subheading())
-                                .with_style(Properties::default().weight(Weight::Medium))
-                                .with_color(if is_any_ai_enabled {
-                                    appearance.theme().active_ui_text_color().into()
-                                } else {
-                                    appearance.theme().disabled_ui_text_color().into()
-                                })
-                                .finish(),
+                            Text::new(
+                                profile.display_name(),
+                                appearance.ui_font_family(),
+                                appearance.ui_font_subheading(),
+                            )
+                            .with_style(Properties::default().weight(Weight::Medium))
+                            .with_color(if is_any_ai_enabled {
+                                appearance.theme().active_ui_text_color().into()
+                            } else {
+                                appearance.theme().disabled_ui_text_color().into()
+                            })
+                            .finish(),
                         )
                         .with_child(self.edit_button.as_ref(app).render(app))
                         .finish(),
@@ -499,13 +518,17 @@ where
                 .map(|item| {
                     Container::new(
                         Container::new(
-                            Text::new(item, appearance.ui_font_family(), appearance.ui_font_footnote())
-                                .with_color(if is_ai_enabled {
-                                    appearance.theme().active_ui_text_color().into()
-                                } else {
-                                    appearance.theme().disabled_ui_text_color().into()
-                                })
-                                .finish(),
+                            Text::new(
+                                item,
+                                appearance.ui_font_family(),
+                                appearance.ui_font_footnote(),
+                            )
+                            .with_color(if is_ai_enabled {
+                                appearance.theme().active_ui_text_color().into()
+                            } else {
+                                appearance.theme().disabled_ui_text_color().into()
+                            })
+                            .finish(),
                         )
                         .with_background(appearance.theme().surface_2())
                         .with_border(
@@ -558,16 +581,20 @@ fn render_allowlist_denylist_row(
             )
             .with_child(
                 Container::new(
-                    Text::new(label, appearance.ui_font_family(), appearance.ui_font_body())
-                        .with_color(if is_ai_enabled {
-                            appearance
-                                .theme()
-                                .sub_text_color(appearance.theme().surface_1())
-                                .into()
-                        } else {
-                            appearance.theme().disabled_ui_text_color().into()
-                        })
-                        .finish(),
+                    Text::new(
+                        label,
+                        appearance.ui_font_family(),
+                        appearance.ui_font_body(),
+                    )
+                    .with_color(if is_ai_enabled {
+                        appearance
+                            .theme()
+                            .sub_text_color(appearance.theme().surface_1())
+                            .into()
+                    } else {
+                        appearance.theme().disabled_ui_text_color().into()
+                    })
+                    .finish(),
                 )
                 .with_margin_right(8.)
                 .finish(),
@@ -597,7 +624,7 @@ fn render_pathbuf_allowlist_row(
 fn render_command_predicate_row(
     icon: Icon,
     label: String,
-    items: &[crate::settings::AgentModeCommandExecutionPredicate],
+    items: &[cloud_object_models::AgentModeCommandExecutionPredicate],
     appearance: &Appearance,
     is_ai_enabled: bool,
 ) -> Box<dyn Element> {
@@ -661,28 +688,36 @@ fn render_model_line_with_icon(
             )
             .with_child(
                 Container::new(
-                    Text::new(label, appearance.ui_font_family(), appearance.ui_font_body())
-                        .with_color(if is_ai_enabled {
-                            appearance
-                                .theme()
-                                .sub_text_color(appearance.theme().surface_1())
-                                .into()
-                        } else {
-                            appearance.theme().disabled_ui_text_color().into()
-                        })
-                        .finish(),
+                    Text::new(
+                        label,
+                        appearance.ui_font_family(),
+                        appearance.ui_font_body(),
+                    )
+                    .with_color(if is_ai_enabled {
+                        appearance
+                            .theme()
+                            .sub_text_color(appearance.theme().surface_1())
+                            .into()
+                    } else {
+                        appearance.theme().disabled_ui_text_color().into()
+                    })
+                    .finish(),
                 )
                 .with_margin_right(8.)
                 .finish(),
             )
             .with_child(
-                Text::new(model_name, appearance.ui_font_family(), appearance.ui_font_body())
-                    .with_color(if is_ai_enabled {
-                        appearance.theme().active_ui_text_color().into()
-                    } else {
-                        appearance.theme().disabled_ui_text_color().into()
-                    })
-                    .finish(),
+                Text::new(
+                    model_name,
+                    appearance.ui_font_family(),
+                    appearance.ui_font_body(),
+                )
+                .with_color(if is_ai_enabled {
+                    appearance.theme().active_ui_text_color().into()
+                } else {
+                    appearance.theme().disabled_ui_text_color().into()
+                })
+                .finish(),
             )
             .finish(),
     )
@@ -722,28 +757,36 @@ fn render_permission_line_with_icon(
         )
         .with_child(
             Container::new(
-                Text::new(label, appearance.ui_font_family(), appearance.ui_font_body())
-                    .with_color(if is_ai_enabled {
-                        appearance
-                            .theme()
-                            .sub_text_color(appearance.theme().surface_1())
-                            .into()
-                    } else {
-                        appearance.theme().disabled_ui_text_color().into()
-                    })
-                    .finish(),
+                Text::new(
+                    label,
+                    appearance.ui_font_family(),
+                    appearance.ui_font_body(),
+                )
+                .with_color(if is_ai_enabled {
+                    appearance
+                        .theme()
+                        .sub_text_color(appearance.theme().surface_1())
+                        .into()
+                } else {
+                    appearance.theme().disabled_ui_text_color().into()
+                })
+                .finish(),
             )
             .with_margin_right(8.)
             .finish(),
         )
         .with_child(
-            Text::new(permission_text, appearance.ui_font_family(), appearance.ui_font_body())
-                .with_color(if is_ai_enabled {
-                    appearance.theme().active_ui_text_color().into()
-                } else {
-                    appearance.theme().disabled_ui_text_color().into()
-                })
-                .finish(),
+            Text::new(
+                permission_text,
+                appearance.ui_font_family(),
+                appearance.ui_font_body(),
+            )
+            .with_color(if is_ai_enabled {
+                appearance.theme().active_ui_text_color().into()
+            } else {
+                appearance.theme().disabled_ui_text_color().into()
+            })
+            .finish(),
         )
         .finish()
 }
@@ -785,19 +828,19 @@ fn render_write_to_pty_permission_line_with_icon(
 fn render_computer_use_permission_line_with_icon(
     icon: Icon,
     label: impl Into<String>,
-    permission: &crate::ai::execution_profiles::ComputerUsePermission,
+    permission: &cloud_object_models::ComputerUsePermission,
     appearance: &Appearance,
     is_ai_enabled: bool,
 ) -> Box<dyn Element> {
     let permission_text = match permission {
-        crate::ai::execution_profiles::ComputerUsePermission::Never
-        | crate::ai::execution_profiles::ComputerUsePermission::Unknown => {
+        cloud_object_models::ComputerUsePermission::Never
+        | cloud_object_models::ComputerUsePermission::Unknown => {
             crate::t!("settings-exec-profile-perm-never")
         }
-        crate::ai::execution_profiles::ComputerUsePermission::AlwaysAsk => {
+        cloud_object_models::ComputerUsePermission::AlwaysAsk => {
             crate::t!("settings-exec-profile-perm-always-ask")
         }
-        crate::ai::execution_profiles::ComputerUsePermission::AlwaysAllow => {
+        cloud_object_models::ComputerUsePermission::AlwaysAllow => {
             crate::t!("settings-exec-profile-perm-always-allow")
         }
     };
@@ -837,7 +880,7 @@ fn render_bool_permission_line_with_icon(
 }
 
 fn render_directory_allowlist(
-    profile: &crate::ai::execution_profiles::AIExecutionProfile,
+    profile: &cloud_object_models::AIExecutionProfile,
     appearance: &Appearance,
     is_ai_enabled: bool,
 ) -> Box<dyn Element> {
@@ -851,7 +894,7 @@ fn render_directory_allowlist(
 }
 
 fn render_command_allowlist(
-    profile: &crate::ai::execution_profiles::AIExecutionProfile,
+    profile: &cloud_object_models::AIExecutionProfile,
     appearance: &Appearance,
     is_ai_enabled: bool,
 ) -> Box<dyn Element> {
@@ -865,7 +908,7 @@ fn render_command_allowlist(
 }
 
 fn render_command_denylist(
-    profile: &crate::ai::execution_profiles::AIExecutionProfile,
+    profile: &cloud_object_models::AIExecutionProfile,
     appearance: &Appearance,
     is_ai_enabled: bool,
 ) -> Box<dyn Element> {
@@ -879,7 +922,7 @@ fn render_command_denylist(
 }
 
 fn render_mcp_allowlist(
-    profile: &crate::ai::execution_profiles::AIExecutionProfile,
+    profile: &cloud_object_models::AIExecutionProfile,
     appearance: &Appearance,
     app: &AppContext,
     is_ai_enabled: bool,
@@ -895,7 +938,7 @@ fn render_mcp_allowlist(
 }
 
 fn render_mcp_denylist(
-    profile: &crate::ai::execution_profiles::AIExecutionProfile,
+    profile: &cloud_object_models::AIExecutionProfile,
     appearance: &Appearance,
     app: &AppContext,
     is_ai_enabled: bool,

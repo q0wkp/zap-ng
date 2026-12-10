@@ -1,9 +1,15 @@
-use crate::terminal::view::TerminalView;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::terminal::shared_session::protocol::WindowSize;
-use warpui::{elements::MouseStateHandle, ViewContext};
+use warpui::ViewContext;
+use warpui::elements::MouseStateHandle;
 
 use super::adapter::Participant;
+use crate::terminal::shared_session::protocol::WindowSize;
+use crate::terminal::view::TerminalView;
 
 pub struct Viewer {
     pub sharer: Option<Participant>,

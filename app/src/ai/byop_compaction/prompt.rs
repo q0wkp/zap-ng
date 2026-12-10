@@ -1,43 +1,66 @@
-//! 摘要 prompt — 字节级拷自 opencode `packages/opencode/src/session/compaction.ts:40-75, 121-132`。
+//! The summary request's final instruction and the checkpoint frame.
 //!
-//! 不要"优化"模板文字 — 这是与 opencode 互可移植的契约,任何修改都需要双向同步。
+//! Both texts are copied verbatim from dsh-compaction-basic (`README.md`, "Auxiliary summarizer
+//! request" and "Conversation checkpoint preamble"). dsh is MIT licensed; the texts are used
+//! under that license. Do not "improve" them: they are part of the cache-stable contract, and a
+//! wording change costs the cached instruction prefix.
 
-/// 直接对应 `compaction.ts:40-75 SUMMARY_TEMPLATE`。
-pub const SUMMARY_TEMPLATE: &str = "Output exactly the Markdown structure shown inside <template> and keep the section order unchanged. Do not include the <template> tags in your response.\n<template>\n## Goal\n- [single-sentence task summary]\n\n## Constraints & Preferences\n- [user constraints, preferences, specs, or \"(none)\"]\n\n## Progress\n### Done\n- [completed work or \"(none)\"]\n\n### In Progress\n- [current work or \"(none)\"]\n\n### Blocked\n- [blockers or \"(none)\"]\n\n## Key Decisions\n- [decision and why, or \"(none)\"]\n\n## Next Steps\n- [ordered next actions or \"(none)\"]\n\n## Critical Context\n- [important technical facts, errors, open questions, or \"(none)\"]\n\n## Relevant Files\n- [file or directory path: why it matters, or \"(none)\"]\n</template>\n\nRules:\n- Keep every section, even when empty.\n- Use terse bullets, not prose paragraphs.\n- Preserve exact file paths, commands, error strings, and identifiers when known.\n- Do not mention the summary process or that context was compacted.";
+/// The checkpoint preamble that introduces a summary in the conversation.
+pub const CHECKPOINT_PREAMBLE: &str = "This is an automatically generated checkpoint condensing an earlier span of the conversation to free up context. Treat the captured context as established background and build on it without restating it. Continue the task directly from the messages that follow, without acknowledging this checkpoint.";
 
-/// 拼最终 user prompt — 对齐 `compaction.ts:121-132 buildPrompt`。
-///
-/// `previous_summary = Some(...)` → 走"更新"分支,把已有摘要作为 `<previous-summary>` 锚;
-/// `None` → 走"全新"分支。`context` 来自 plugin hook(本地实装暂为空 vec)。
-pub fn build_prompt(previous_summary: Option<&str>, context: &[String]) -> String {
-    let anchor = match previous_summary {
-        Some(prev) => format!(
-            "Update the anchored summary below using the conversation history above.\n\
-             Preserve still-true details, remove stale details, and merge in the new facts.\n\
-             <previous-summary>\n{prev}\n</previous-summary>"
+/// The instruction appended as the final user message of a summary request.
+pub const COMPACTION_INSTRUCTION: &str = r#"You are now acting as a compaction engine for this AI coding assistant. Condense the conversation ABOVE into a structured checkpoint that lets another model resume the work with no loss of essential context.
+
+Output EXACTLY the Markdown structure below: keep every section, in order. Use terse bullets, not prose paragraphs. Write "(none)" for an empty section — never drop a section.
+
+## Primary Request and Intent
+- [the user's original and evolving goals; quote verbatim where the exact wording matters]
+
+## Key Technical Concepts
+- [technologies, frameworks, patterns, and conventions in play]
+
+## Files and Code
+- [exact path: why it matters, key changes or snippets]
+
+## Errors and Fixes
+- [error: how it was resolved, plus any related user feedback]
+
+## Pending Jobs
+- [explicitly requested work not yet completed]
+
+## Current Work
+- [precisely what was in progress at this checkpoint]
+
+## Next Step
+- [the single next action, directly in line with the most recent request, or "(none)"]
+
+## Critical Context
+- [decisions and their rationale, constraints, user preferences, open questions, data needed to continue]
+
+Rules:
+- Write concise English engineering prose. Preserve exact file paths, commands, error strings, identifiers, numeric values, function signatures, and syntax fragments.
+- Capture user feedback and explicit instructions faithfully, especially corrections.
+- Do NOT mention this summarization request or that the context was compacted.
+- Output only the checkpoint text: do not call any tool or take any other action.
+- If the conversation already contains a <compacted-summary> block, it is a PRIOR checkpoint. Do not copy it forward verbatim: preserve still-true facts, drop stale ones, and merge newer information into a single consolidated summary under the same structure."#;
+
+/// The instruction, with an optional user-supplied `/compact <instructions>` argument appended
+/// after it. The template itself never changes.
+pub fn build_prompt(extra_instructions: Option<&str>) -> String {
+    match extra_instructions.filter(|extra| !extra.trim().is_empty()) {
+        Some(extra) => format!(
+            "{COMPACTION_INSTRUCTION}\n\nAdditional instructions from the user:\n{}",
+            extra.trim()
         ),
-        None => "Create a new anchored summary from the conversation history above.".to_string(),
-    };
-    let mut parts: Vec<String> = Vec::with_capacity(2 + context.len());
-    parts.push(anchor);
-    parts.push(SUMMARY_TEMPLATE.to_string());
-    parts.extend(context.iter().cloned());
-    parts.join("\n\n")
+        None => COMPACTION_INSTRUCTION.to_owned(),
+    }
 }
 
-/// `replay=false` + `auto=true` 路径下合成 user "Continue..." synthetic message —
-/// 字节级对齐 `compaction.ts:533-537`。
-///
-/// `overflow=true` 时前面会拼一段额外的 "previous request exceeded ... attachments were too large" 解释。
-pub fn build_continue_message(overflow: bool) -> String {
-    let prefix = if overflow {
-        "The previous request exceeded the provider's size limit due to large media attachments. \
-         The conversation was compacted and media files were removed from context. \
-         If the user was asking about attached images or files, explain that the attachments were too large to process and suggest they try again with smaller or fewer files.\n\n"
-    } else {
-        ""
-    };
+/// Frame a summary the way dsh does: the checkpoint preamble, then the summary inside
+/// `<compacted-summary>` tags. This replaces the oldest balanced span of the history.
+pub fn frame_checkpoint(summary: &str) -> String {
     format!(
-        "{prefix}Continue if you have next steps, or stop and ask for clarification if you are unsure how to proceed."
+        "{CHECKPOINT_PREAMBLE}\n\n<compacted-summary>\n{}\n</compacted-summary>",
+        summary.trim()
     )
 }

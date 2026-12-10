@@ -1,47 +1,53 @@
-use fuzzy_match::{match_indices_case_insensitive, FuzzyMatchResult};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use ai::llm_id::LLMId;
+use fuzzy_match::{FuzzyMatchResult, match_indices_case_insensitive};
 use itertools::Itertools;
 use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
 use ordered_float::OrderedFloat;
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::icons::Icon;
-use warp_core::ui::theme::color::internal_colors;
 use warp_core::ui::theme::Fill;
+use warp_core::ui::theme::color::internal_colors;
+use warp_features::FeatureFlag;
+use warp_search_core::data_source::{Query, QueryFilter, QueryResult};
+use warp_search_core::item::SearchItem;
+use warp_search_core::mixer::{DataSourceRunErrorWrapper, SyncDataSource};
+use warp_search_core::result_renderer::ItemHighlightState;
 use warpui::elements::{
     ConstrainedBox, Container, CornerRadius, FormattedTextElement, Highlight, HighlightedHyperlink,
     MouseStateHandle, Radius, Text,
 };
 use warpui::fonts::{Properties, Style, Weight};
-use warpui::platform::Cursor;
+use warpui::keymap::Keystroke;
+use warpui::platform::{Cursor, OperatingSystem};
 use warpui::text_layout::ClipConfig;
 use warpui::ui_components::button::ButtonVariant;
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::{AppContext, Element, Entity, EntityId, SingletonEntity as _};
 
-use crate::ai::agent_providers::{llm_id as byop_llm_id, lookup_byop};
-use crate::ai::llms::{
-    is_using_api_key_for_provider, DisableReason, LLMId, LLMInfo, LLMPreferences, LLMProvider,
-    LLMSpec,
+use super::model_spec_scores::{
+    CostRow, CostRowTooltip, ModelSpecScoresLayout, render_byop_spec_scores,
+    render_model_spec_header, render_model_spec_scores,
 };
-use crate::features::FeatureFlag;
-use crate::search::data_source::{Query, QueryFilter, QueryResult};
-use crate::search::mixer::DataSourceRunErrorWrapper;
-use crate::search::result_renderer::ItemHighlightState;
-use crate::search::{SearchItem, SyncDataSource};
+use crate::ai::agent_providers::{llm_id as byop_llm_id, lookup_byop};
+use crate::ai::execution_profiles::model_menu_items::is_auto;
+use crate::ai::llms::{
+    DisableReason, LLMInfo, LLMPreferences, LLMProvider, LLMSpec, ModelIconFlags,
+    is_using_api_key_for_provider, model_leading_icon, should_show_bedrock_icon_for_model,
+};
 use crate::settings_view::SettingsSection;
 use crate::terminal::input::inline_menu::{
-    default_navigation_message_items, InlineMenuAction, InlineMenuMessageArgs, InlineMenuType,
+    DetailsRenderConfig, InlineMenuAction, InlineMenuMessageArgs, InlineMenuType,
+    default_navigation_message_items, styles as inline_styles,
 };
-use crate::terminal::input::inline_menu::{styles as inline_styles, DetailsRenderConfig};
 use crate::terminal::input::message_bar::{Message, MessageItem};
 use crate::workspace::WorkspaceAction;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use warpui::keymap::Keystroke;
-use warpui::platform::OperatingSystem;
-
-use super::model_spec_scores::{
-    render_byop_spec_scores, render_model_spec_header, render_model_spec_scores, CostRow,
-    ModelSpecScoresLayout,
-};
 
 #[derive(Clone, Debug)]
 pub struct AcceptModel {
@@ -129,6 +135,71 @@ fn model_specs_width(app: &AppContext) -> f32 {
         appearance.monospace_font_size(),
     ) * 34.
 }
+/// Frontend-neutral model picker result shared by GUI and TUI surfaces.
+#[derive(Clone, Debug)]
+pub struct ModelPickerChoice {
+    pub llm: LLMInfo,
+    pub disable_reason: Option<DisableReason>,
+    pub name_match_result: Option<FuzzyMatchResult>,
+    pub score: OrderedFloat<f64>,
+}
+
+impl ModelPickerChoice {
+    pub fn is_selectable(&self) -> bool {
+        self.disable_reason.is_none()
+    }
+
+    fn priority_tier(&self) -> u8 {
+        if self.is_selectable() { 0 } else { 1 }
+    }
+}
+
+/// Applies the GUI model picker's ordering, fuzzy filtering, and effective disabled state.
+pub fn query_model_picker_choices<'a>(
+    _llm_preferences: &LLMPreferences,
+    choices: impl IntoIterator<Item = &'a LLMInfo>,
+    query_text: &str,
+    app: &AppContext,
+) -> Vec<ModelPickerChoice> {
+    let choices: Vec<&LLMInfo> = choices.into_iter().collect();
+    let query_text = query_text.trim().to_lowercase();
+    let mut results = choices
+        .into_iter()
+        .filter_map(|llm| {
+            let name_match_result = if query_text.is_empty() {
+                None
+            } else {
+                let result = match_indices_case_insensitive(
+                    llm.display_name.to_lowercase().as_str(),
+                    query_text.as_str(),
+                )?;
+                if query_text.len() > 1 && result.score < 10 {
+                    return None;
+                }
+                Some(result)
+            };
+            let disable_reason = if llm.disable_reason == Some(DisableReason::RequiresUpgrade)
+                && is_using_api_key_for_provider(&llm.provider, app)
+            {
+                None
+            } else {
+                llm.disable_reason.clone()
+            };
+            Some(ModelPickerChoice {
+                llm: llm.clone(),
+                disable_reason,
+                score: OrderedFloat(
+                    name_match_result
+                        .as_ref()
+                        .map_or(f64::MIN, |result| result.score as f64),
+                ),
+                name_match_result,
+            })
+        })
+        .collect::<Vec<_>>();
+    results.sort_by_key(|choice| (choice.priority_tier(), choice.score));
+    results
+}
 
 pub struct ModelSelectorDataSource {
     terminal_view_id: EntityId,
@@ -164,42 +235,18 @@ impl SyncDataSource for ModelSelectorDataSource {
         };
 
         let choices: Vec<&LLMInfo> = if is_full_terminal {
-            llm_preferences.get_cli_agent_llm_choices().collect_vec()
+            llm_preferences.get_cli_agent_llm_choices(app).collect_vec()
         } else {
             llm_preferences
                 .get_base_llm_choices_for_agent_mode()
                 .collect_vec()
         };
-
-        let query_text = query.text.trim().to_lowercase();
-
-        if query_text.is_empty() {
-            return Ok(choices
+        Ok(
+            query_model_picker_choices(llm_preferences, choices, &query.text, app)
                 .into_iter()
-                .map(|llm| QueryResult::from(ModelSearchItem::new(llm, &active_llm_id, app)))
-                .collect());
-        }
-
-        Ok(choices
-            .into_iter()
-            .filter_map(|llm| {
-                let match_result = match_indices_case_insensitive(
-                    llm.display_name.to_lowercase().as_str(),
-                    query_text.as_str(),
-                )?;
-
-                // Avoid spamming results with extremely weak matches.
-                if query_text.len() > 1 && match_result.score < 10 {
-                    return None;
-                }
-
-                Some(QueryResult::from(
-                    ModelSearchItem::new(llm, &active_llm_id, app)
-                        .with_name_match_result(Some(match_result.clone()))
-                        .with_score(OrderedFloat(match_result.score as f64)),
-                ))
-            })
-            .collect())
+                .map(|choice| QueryResult::from(ModelSearchItem::new(choice, &active_llm_id, app)))
+                .collect(),
+        )
     }
 }
 
@@ -212,52 +259,53 @@ struct ModelSearchItem {
     id: LLMId,
     provider: LLMProvider,
     spec: Option<LLMSpec>,
-    provider_icon: Option<Icon>,
+    leading_icon: Icon,
+    credential_icon: Option<Icon>,
     display_text: String,
     is_selected: bool,
     disable_reason: Option<DisableReason>,
+    is_auto: bool,
+    is_using_bedrock: bool,
     name_match_result: Option<FuzzyMatchResult>,
     score: OrderedFloat<f64>,
     manage_api_key_mouse_state: MouseStateHandle,
+    cost_row_tooltip_mouse_state: MouseStateHandle,
     reasoning_level: Option<String>,
     discount_percentage: Option<f32>,
 }
 
 impl ModelSearchItem {
-    fn new(llm: &LLMInfo, active_llm_id: &LLMId, app: &AppContext) -> Self {
-        // If the model requires an upgrade but the user already has a BYOK key
-        // for this provider, treat it as enabled by clearing the disable reason.
-        let disable_reason = if llm.disable_reason == Some(DisableReason::RequiresUpgrade)
-            && is_using_api_key_for_provider(&llm.provider, app)
-        {
-            None
-        } else {
-            llm.disable_reason.clone()
-        };
+    fn new(choice: ModelPickerChoice, active_llm_id: &LLMId, app: &AppContext) -> Self {
+        let llm = &choice.llm;
+        let is_auto = is_auto(llm);
+        let is_using_bedrock = should_show_bedrock_icon_for_model(llm, app);
+        let is_using_api_key = is_using_api_key_for_provider(&llm.provider, app);
+        let leading_icon = model_leading_icon(
+            llm,
+            ModelIconFlags {
+                is_auto,
+                is_using_bedrock,
+            },
+        );
+        let credential_icon = (!is_using_bedrock && is_using_api_key).then_some(Icon::Key);
         Self {
             id: llm.id.clone(),
             provider: llm.provider.clone(),
             spec: llm.spec.clone(),
-            provider_icon: llm.provider.icon(),
+            leading_icon,
+            credential_icon,
             display_text: llm.display_name.clone(),
             is_selected: &llm.id == active_llm_id,
-            disable_reason,
-            name_match_result: None,
-            score: OrderedFloat(f64::MIN),
+            disable_reason: choice.disable_reason,
+            is_auto,
+            is_using_bedrock,
+            name_match_result: choice.name_match_result,
+            score: choice.score,
             manage_api_key_mouse_state: Default::default(),
+            cost_row_tooltip_mouse_state: Default::default(),
             reasoning_level: llm.reasoning_level(),
             discount_percentage: llm.discount_percentage,
         }
-    }
-
-    fn with_name_match_result(mut self, result: Option<FuzzyMatchResult>) -> Self {
-        self.name_match_result = result;
-        self
-    }
-
-    fn with_score(mut self, score: OrderedFloat<f64>) -> Self {
-        self.score = score;
-        self
     }
 }
 
@@ -267,16 +315,12 @@ impl SearchItem for ModelSearchItem {
     fn render_icon(
         &self,
         _highlight_state: ItemHighlightState,
-        appearance: &crate::appearance::Appearance,
+        appearance: &warp_core::ui::appearance::Appearance,
     ) -> Box<dyn Element> {
         let icon_size = inline_styles::font_size(appearance);
         let icon_color = inline_styles::icon_color(appearance);
 
-        let icon = self
-            .provider_icon
-            .unwrap_or(Icon::Oz)
-            .to_warpui_icon(icon_color)
-            .finish();
+        let icon = self.leading_icon.to_warpui_icon(icon_color).finish();
 
         Container::new(
             ConstrainedBox::new(icon)
@@ -296,7 +340,7 @@ impl SearchItem for ModelSearchItem {
         use warpui::elements::{Flex, ParentElement as _};
         use warpui::prelude::CrossAxisAlignment;
 
-        let appearance = crate::appearance::Appearance::as_ref(app);
+        let appearance = warp_core::ui::appearance::Appearance::as_ref(app);
         let theme = appearance.theme();
 
         let font_size = inline_styles::font_size(appearance);
@@ -319,26 +363,29 @@ impl SearchItem for ModelSearchItem {
         .with_color(name_text_color.into())
         .with_clip(ClipConfig::ellipsis());
 
-        if let Some(name_match) = &self.name_match_result {
-            if !name_match.matched_indices.is_empty() {
-                text = text.with_single_highlight(
-                    Highlight::new().with_properties(Properties::default().weight(Weight::Bold)),
-                    name_match.matched_indices.clone(),
-                );
-            }
+        if let Some(name_match) = &self.name_match_result
+            && !name_match.matched_indices.is_empty()
+        {
+            text = text.with_single_highlight(
+                Highlight::new().with_properties(Properties::default().weight(Weight::Bold)),
+                name_match.matched_indices.clone(),
+            );
         }
 
         let mut row = Flex::row()
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
             .with_child(text.finish());
-
-        if is_using_api_key_for_provider(&self.provider, app) {
-            let key_icon =
-                ConstrainedBox::new(Icon::Key.to_warpui_icon(secondary_text_color).finish())
+        if let Some(icon) = self.credential_icon {
+            let credential_icon =
+                ConstrainedBox::new(icon.to_warpui_icon(secondary_text_color).finish())
                     .with_width(font_size)
                     .with_height(font_size)
                     .finish();
-            row = row.with_child(Container::new(key_icon).with_margin_left(6.).finish());
+            row = row.with_child(
+                Container::new(credential_icon)
+                    .with_margin_left(6.)
+                    .finish(),
+            );
         }
 
         if self.is_selected {
@@ -381,12 +428,12 @@ impl SearchItem for ModelSearchItem {
 
         if should_show_discount_chip(
             self.discount_percentage,
-            is_using_api_key_for_provider(&self.provider, app),
+            is_using_api_key_for_provider(&self.provider, app) || self.is_using_bedrock,
         ) {
             let discount_percentage = self.discount_percentage.unwrap_or(0.);
             let chip = Container::new(
                 Text::new_inline(
-                    format!("{}% off!", discount_percentage.round() as u32),
+                    format!("{}% off", discount_percentage.round() as u32),
                     appearance.ui_font_family(),
                     font_size,
                 )
@@ -408,7 +455,7 @@ impl SearchItem for ModelSearchItem {
     fn item_background(
         &self,
         highlight_state: ItemHighlightState,
-        appearance: &crate::appearance::Appearance,
+        appearance: &warp_core::ui::appearance::Appearance,
     ) -> Option<Fill> {
         inline_styles::item_background(highlight_state, appearance)
     }
@@ -416,7 +463,7 @@ impl SearchItem for ModelSearchItem {
     fn render_details(&self, app: &AppContext) -> Option<Box<dyn Element>> {
         use warpui::elements::{Flex, ParentElement as _};
 
-        let appearance = crate::appearance::Appearance::as_ref(app);
+        let appearance = warp_core::ui::appearance::Appearance::as_ref(app);
         let theme = appearance.theme();
 
         let (title, description) = if self.reasoning_level.is_some() {
@@ -432,65 +479,15 @@ impl SearchItem for ModelSearchItem {
         };
         let header = render_model_spec_header(&title, &description, app);
 
-        // BYOP 走专用 score 渲染:Context / Output (bar 用 log2 归一化) + Cost = BilledToApi。
-        // 视觉与默认 Zap 面板完全一致,只是行的语义不同。
-        if byop_llm_id::is_byop(&self.id) {
-            if let Some((provider, _api_key, model_id)) = lookup_byop(app, &self.id) {
-                let model_entry = provider.models.iter().find(|m| m.id == model_id);
-                let context_window = model_entry.map(|m| m.context_window).filter(|n| *n > 0);
-                let max_output_tokens = model_entry.map(|m| m.max_output_tokens).filter(|n| *n > 0);
+        // BYOP 走专用 score 渲染:Context / Output (bar 用 log2 归一化) + Cost = Billed to API。
+        // 视觉与默认 ZapNG 面板完全一致,只是行的语义不同。
+        if byop_llm_id::is_byop(&self.id)
+            && let Some((provider, _api_key, model_id)) = lookup_byop(app, &self.id)
+        {
+            let model_entry = provider.models.iter().find(|m| m.id == model_id);
+            let context_window = model_entry.map(|m| m.context_window).filter(|n| *n > 0);
+            let max_output_tokens = model_entry.map(|m| m.max_output_tokens).filter(|n| *n > 0);
 
-                let manage_button = appearance
-                    .ui_builder()
-                    .button(
-                        ButtonVariant::Outlined,
-                        self.manage_api_key_mouse_state.clone(),
-                    )
-                    .with_text_label(crate::t!("common-manage"))
-                    .with_style(UiComponentStyles {
-                        height: Some(24.),
-                        padding: Some(Coords {
-                            top: 2.,
-                            bottom: 2.,
-                            left: 4.,
-                            right: 4.,
-                        }),
-                        ..Default::default()
-                    })
-                    .with_cursor(Some(Cursor::PointingHand))
-                    .build()
-                    .on_click(|ctx, _, _| {
-                        ctx.dispatch_typed_action(WorkspaceAction::ShowSettingsPageWithSearch {
-                            search_query: "agent provider".to_string(),
-                            section: Some(SettingsSection::WarpAgent),
-                        });
-                    })
-                    .finish();
-
-                let scores = render_byop_spec_scores(
-                    context_window,
-                    max_output_tokens,
-                    Container::new(manage_button).finish(),
-                    ModelSpecScoresLayout {
-                        bg_bar_color: internal_colors::neutral_3(theme),
-                    },
-                    app,
-                );
-
-                let column = Flex::column()
-                    .with_child(Container::new(header).with_margin_bottom(12.).finish())
-                    .with_child(scores);
-
-                return Some(
-                    ConstrainedBox::new(column.finish())
-                        .with_width(model_specs_width(app))
-                        .finish(),
-                );
-            }
-        }
-
-        let is_using_api_key = is_using_api_key_for_provider(&self.provider, app);
-        let cost_row = if is_using_api_key {
             let manage_button = appearance
                 .ui_builder()
                 .button(
@@ -512,13 +509,83 @@ impl SearchItem for ModelSearchItem {
                 .build()
                 .on_click(|ctx, _, _| {
                     ctx.dispatch_typed_action(WorkspaceAction::ShowSettingsPageWithSearch {
-                        search_query: "api".to_string(),
+                        search_query: "agent provider".to_string(),
                         section: Some(SettingsSection::WarpAgent),
                     });
                 })
                 .finish();
 
-            CostRow::BilledToApi {
+            let scores = render_byop_spec_scores(
+                context_window,
+                max_output_tokens,
+                Container::new(manage_button).finish(),
+                ModelSpecScoresLayout {
+                    bg_bar_color: internal_colors::neutral_3(theme),
+                },
+                app,
+            );
+
+            let column = Flex::column()
+                .with_child(Container::new(header).with_margin_bottom(12.).finish())
+                .with_child(scores);
+
+            return Some(
+                ConstrainedBox::new(column.finish())
+                    .with_width(model_specs_width(app))
+                    .finish(),
+            );
+        }
+
+        let is_using_api_key = is_using_api_key_for_provider(&self.provider, app);
+        let cost_row = if self.is_using_bedrock || is_using_api_key {
+            let search_query = if self.is_using_bedrock {
+                "bedrock"
+            } else {
+                "api"
+            }
+            .to_string();
+            let manage_button = appearance
+                .ui_builder()
+                .button(
+                    ButtonVariant::Outlined,
+                    self.manage_api_key_mouse_state.clone(),
+                )
+                .with_text_label(crate::t!("common-manage"))
+                .with_style(UiComponentStyles {
+                    height: Some(24.),
+                    padding: Some(Coords {
+                        top: 2.,
+                        bottom: 2.,
+                        left: 4.,
+                        right: 4.,
+                    }),
+                    ..Default::default()
+                })
+                .with_cursor(Some(Cursor::PointingHand))
+                .build()
+                .on_click(move |ctx, _, _| {
+                    ctx.dispatch_typed_action(WorkspaceAction::ShowSettingsPageWithSearch {
+                        search_query: search_query.clone(),
+                        section: Some(SettingsSection::WarpAgent),
+                    });
+                })
+                .finish();
+            CostRow::BilledToProvider {
+                label: if self.is_using_bedrock && self.is_auto {
+                    crate::t!("terminal-model-inference-may-use-bedrock")
+                } else if self.is_using_bedrock {
+                    crate::t!("terminal-model-inference-via-bedrock")
+                } else {
+                    crate::t!("terminal-model-inference-via-api-key")
+                },
+                tooltip: if self.is_using_bedrock && self.is_auto {
+                    Some(CostRowTooltip {
+                        text: crate::t!("terminal-model-auto-bedrock-tooltip"),
+                        mouse_state: self.cost_row_tooltip_mouse_state.clone(),
+                    })
+                } else {
+                    None
+                },
                 manage_button: Container::new(manage_button).finish(),
             }
         } else {
@@ -556,11 +623,12 @@ impl SearchItem for ModelSearchItem {
 
             let text_fragments = if byok_available {
                 vec![
-                    FormattedTextFragment::plain_text(format!(
-                        "{display_name} can be used by adding your own key. "
+                    FormattedTextFragment::plain_text(crate::t!(
+                        "terminal-model-byok-available",
+                        model = display_name.clone()
                     )),
                     FormattedTextFragment::hyperlink_action(
-                        "Bring your own key",
+                        crate::t!("terminal-model-bring-your-own-key"),
                         WorkspaceAction::ShowSettingsPageWithSearch {
                             search_query: "api".to_string(),
                             section: Some(SettingsSection::WarpAgent),
@@ -568,8 +636,9 @@ impl SearchItem for ModelSearchItem {
                     ),
                 ]
             } else {
-                vec![FormattedTextFragment::plain_text(format!(
-                    "{display_name} is not available in the current local configuration."
+                vec![FormattedTextFragment::plain_text(crate::t!(
+                    "terminal-model-unavailable-locally",
+                    model = display_name.clone()
                 ))]
             };
 
@@ -581,7 +650,9 @@ impl SearchItem for ModelSearchItem {
                 theme.disabled_ui_text_color().into_solid(),
                 HighlightedHyperlink::default(),
             )
-            .with_heading_to_font_size_multipliers(appearance.heading_font_size_multipliers().clone())
+            .with_heading_to_font_size_multipliers(
+                appearance.heading_font_size_multipliers().clone(),
+            )
             .with_hyperlink_font_color(theme.accent().into_solid())
             .register_default_click_handlers_with_action_support(|hyperlink_lens, event, ctx| {
                 match hyperlink_lens {
@@ -609,11 +680,7 @@ impl SearchItem for ModelSearchItem {
     }
 
     fn priority_tier(&self) -> u8 {
-        if self.is_disabled() {
-            1
-        } else {
-            0
-        }
+        if self.is_disabled() { 1 } else { 0 }
     }
 
     fn score(&self) -> OrderedFloat<f64> {
@@ -641,19 +708,19 @@ impl SearchItem for ModelSearchItem {
     }
 
     fn accessibility_label(&self) -> String {
-        let mut label = format!("Model: {}", self.display_text);
+        let mut label = crate::t!("terminal-a11y-model", name = self.display_text.clone());
         if self.is_selected {
-            label.push_str(" (selected)");
+            label.push_str(&crate::t!("terminal-a11y-selected-suffix"));
         }
         if self.is_disabled() {
-            label.push_str(" (disabled)");
+            label.push_str(&crate::t!("terminal-a11y-disabled-suffix"));
         }
         label
     }
 }
 
 /// Returns true when a promo discount chip should be shown for a model.
-/// Discounts only apply when the user is billing through Zap credits,
+/// Discounts only apply when the user is billing through Warp credits,
 /// so we suppress the chip when the user is routing through their own API key.
 fn should_show_discount_chip(discount_percentage: Option<f32>, is_using_byok: bool) -> bool {
     discount_percentage.is_some_and(|p| p > 0.) && !is_using_byok

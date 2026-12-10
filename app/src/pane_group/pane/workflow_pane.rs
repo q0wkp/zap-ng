@@ -1,22 +1,28 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use anyhow::Context;
+use cloud_objects::ids::SyncId;
+use url::Url;
+use warpui::{AppContext, ModelHandle, SingletonEntity, ViewContext, ViewHandle};
+
 use super::{
     DetachType, PaneConfiguration, PaneContent, PaneGroup, PaneId, PaneView, ShareableLink,
     ShareableLinkError,
 };
-use crate::{
-    app_state::{LeafContents, WorkflowPaneSnapshot},
-    drive::{items::WarpDriveItemId, ZapDriveObjectSettings},
-    server::ids::SyncId,
-    workflows::{
-        manager::{WorkflowManager, WorkflowOpenSource},
-        workflow_view::{WorkflowView, WorkflowViewEvent},
-        WorkflowSelectionSource, WorkflowSource, WorkflowType, WorkflowViewMode,
-    },
-    workspaces::user_workspaces::UserWorkspaces,
-};
-use anyhow::Context;
-use std::{collections::HashMap, sync::Arc};
-use url::Url;
-use warpui::{AppContext, ModelHandle, SingletonEntity, ViewContext, ViewHandle};
+use crate::app_state::{LeafContents, WorkflowPaneSnapshot};
+use crate::drive::OpenWarpDriveObjectSettings;
+use crate::drive::items::WarpDriveItemId;
+use crate::workflows::manager::{WorkflowManager, WorkflowOpenSource};
+use crate::workflows::workflow_view::{WorkflowView, WorkflowViewEvent};
+use crate::workflows::{WorkflowSelectionSource, WorkflowSource, WorkflowType, WorkflowViewMode};
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 pub struct WorkflowPane {
     view: ViewHandle<PaneView<WorkflowView>>,
@@ -39,7 +45,7 @@ impl WorkflowPane {
 
     pub fn restore(
         workflow_id: Option<SyncId>,
-        settings: ZapDriveObjectSettings,
+        settings: OpenWarpDriveObjectSettings,
         ctx: &mut ViewContext<PaneGroup>,
     ) -> anyhow::Result<Self> {
         let window_id = ctx.window_id();
@@ -130,9 +136,9 @@ impl PaneContent for WorkflowPane {
     /// Snapshot this pane for session restoration.
     fn snapshot(&self, app: &AppContext) -> LeafContents {
         let workflow_id = self.get_view(app).as_ref(app).workflow_id();
-        LeafContents::Workflow(WorkflowPaneSnapshot::WorkflowObject {
+        LeafContents::Workflow(WorkflowPaneSnapshot::CloudWorkflow {
             workflow_id: Some(workflow_id),
-            settings: ZapDriveObjectSettings::default(),
+            settings: OpenWarpDriveObjectSettings::default(),
         })
     }
 

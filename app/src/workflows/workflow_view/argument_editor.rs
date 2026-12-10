@@ -1,44 +1,44 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::cmp::Ordering;
 
+use cloud_object_models::Workflow;
 use itertools::Itertools;
 use pathfinder_color::ColorU;
-use warp_core::{features::FeatureFlag, ui::appearance::Appearance};
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warp_editor::editor::NavigationKey;
-use warpui::{
-    elements::{
-        ChildView, ConstrainedBox, Container, CrossAxisAlignment, Fill, Flex, MainAxisAlignment,
-        MainAxisSize, ParentElement, Shrinkable,
-    },
-    text_layout::TextStyle,
-    ui_components::{
-        button::ButtonVariant,
-        components::{Coords, UiComponent, UiComponentStyles},
-    },
-    AppContext, Element, SingletonEntity as _, ViewContext, ViewHandle,
+use warp_features::FeatureFlag;
+use warpui::elements::{
+    ChildView, ConstrainedBox, Container, CrossAxisAlignment, Fill, Flex, MainAxisAlignment,
+    MainAxisSize, ParentElement, Shrinkable,
 };
-
-use crate::{
-    drive::workflows::{
-        workflow_arg_selector::{WorkflowArgSelector, WorkflowArgSelectorStyles},
-        workflow_arg_type_helpers::{self, ArgumentTypeEditor},
-    },
-    editor::{
-        EditOrigin, EditorView, Event as EditorEvent, InteractionState,
-        PlainTextEditorViewAction as EditorAction,
-    },
-    pane_group::PaneEvent,
-    ui_components::{buttons::icon_button, icons::Icon},
-    workflows::workflow::Workflow,
-    workspace::WorkspaceAction,
-};
+use warpui::text_layout::TextStyle;
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::{AppContext, Element, SingletonEntity as _, ViewContext, ViewHandle};
 
 use super::alias_argument_selector::{AliasArgumentSelector, AliasArgumentSelectorEvent};
-
 use super::{
-    WorkflowAction, WorkflowView, WorkflowViewEvent, BUTTON_BORDER_RADIUS, EDITOR_FONT_SIZE,
-    HORIZONTAL_TEXT_INPUT_PADDING, SECTION_SPACING, VERTICAL_TEXT_INPUT_PADDING,
-    WORKFLOW_PARAMETER_HIGHLIGHT_COLOR,
+    BUTTON_BORDER_RADIUS, EDITOR_FONT_SIZE, HORIZONTAL_TEXT_INPUT_PADDING, SECTION_SPACING,
+    VERTICAL_TEXT_INPUT_PADDING, WORKFLOW_PARAMETER_HIGHLIGHT_COLOR, WorkflowAction, WorkflowView,
+    WorkflowViewEvent,
 };
+use crate::drive::workflows::workflow_arg_selector::{
+    WorkflowArgSelector, WorkflowArgSelectorStyles,
+};
+use crate::drive::workflows::workflow_arg_type_helpers::{self, ArgumentTypeEditor};
+use crate::editor::{
+    EditOrigin, EditorView, Event as EditorEvent, InteractionState,
+    PlainTextEditorViewAction as EditorAction,
+};
+use crate::pane_group::PaneEvent;
+use crate::ui_components::buttons::icon_button;
+use crate::workspace::WorkspaceAction;
 
 const ARGUMENT_INPUT_HEIGHT: f32 = 30.;
 const ARGUMENT_LABEL_HEIGHT: f32 = 20.;

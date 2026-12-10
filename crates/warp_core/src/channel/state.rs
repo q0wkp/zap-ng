@@ -1,17 +1,22 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::borrow::Cow;
+use std::collections::HashSet;
+
 use lazy_static::lazy_static;
 use parking_lot::Mutex;
-use std::{borrow::Cow, collections::HashSet};
 use url::{Origin, Url};
-
-#[cfg(not(feature = "test-util"))]
-use crate::channel::config::DISABLED_HTTP_SENTINEL;
-use crate::AppId;
-use crate::{
-    channel::config::{ChannelConfig, McpOAuthProviderConfig},
-    features::FeatureFlag,
-};
+use warp_features::FeatureFlag;
 
 use super::Channel;
+use crate::AppId;
+#[cfg(not(feature = "test-util"))]
+use crate::channel::config::DISABLED_HTTP_SENTINEL;
+use crate::channel::config::{ChannelConfig, McpOAuthProviderConfig};
 
 lazy_static! {
     static ref CHANNEL_STATE: Mutex<ChannelState> = Mutex::new(ChannelState::init());
@@ -37,7 +42,7 @@ pub struct ChannelState {
 impl ChannelState {
     pub fn init() -> Self {
         let channel = Channel::Oss;
-        let app_id = AppId::new("dev", "zap", "Zap");
+        let app_id = AppId::new("dev", "q0wkp", "zapng");
         Self {
             channel,
             additional_features: Default::default(),
@@ -89,7 +94,7 @@ impl ChannelState {
     /// Returns a profile name for isolating user data. This should be used to
     /// sandbox how user data is stored.
     ///
-    /// This is a debugging tool for isolating development instances of Zap, and is not
+    /// This is a debugging tool for isolating development instances of Warp, and is not
     /// supported in release builds.
     pub fn data_profile() -> Option<String> {
         if cfg!(debug_assertions) {
@@ -237,6 +242,19 @@ impl ChannelState {
             .cloned()
     }
 
+    /// The product's name as shown to the user. The OSS app ID ends in a lowercase name, which
+    /// is not fit for display.
+    pub fn product_name() -> String {
+        match Self::channel() {
+            Channel::Oss => "ZapNG".to_owned(),
+            Channel::Stable
+            | Channel::Preview
+            | Channel::Dev
+            | Channel::Integration
+            | Channel::Local => Self::app_id().application_name().to_owned(),
+        }
+    }
+
     pub fn url_scheme() -> &'static str {
         match Self::channel() {
             Channel::Stable => "warp",
@@ -245,12 +263,12 @@ impl ChannelState {
             // Dummy value--integration tests shouldn't support URL schemes.
             Channel::Integration => "warpintegration",
             Channel::Local => "warplocal",
-            Channel::Oss => "zap",
+            Channel::Oss => "zap-ng",
         }
     }
 }
 
-/// Zap Wave 5-5：`derive_http_origin_from_ws_url` 随 `rtc_http_url()` 一同物理删。
+/// ZapNG Wave 5-5：`derive_http_origin_from_ws_url` 随 `rtc_http_url()` 一同物理删。
 
 #[cfg(all(test, not(feature = "test-util")))]
 #[path = "state_tests.rs"]
@@ -264,28 +282,17 @@ fn app_id_from_bundle() -> Option<AppId> {
     // We skip this for tests, as the call to `mainBundle` can take 30+ms,
     // which is a significant portion of the total test runtime.
     #[cfg(all(target_os = "macos", not(feature = "test-util")))]
-    #[allow(deprecated)]
-    unsafe {
-        use cocoa::{
-            base::{id, nil},
-            foundation::NSBundle,
-        };
-        use objc::{msg_send, sel, sel_impl};
-        use warpui::platform::mac::utils::nsstring_as_str;
+    {
+        use objc2_foundation::NSBundle;
 
-        let bundle = id::mainBundle();
-        if bundle != nil {
-            let nsstring: id = msg_send![bundle, bundleIdentifier];
-            if nsstring != nil {
-                let app_id = nsstring_as_str(nsstring)
-                    .expect("bundle IDs should always be valid UTF-8 strings");
-
-                if !app_id.is_empty() {
-                    return Some(
-                        AppId::parse(app_id)
-                            .expect("macOS bundle identifier has an unexpected format"),
-                    );
-                }
+        let bundle = NSBundle::mainBundle();
+        if let Some(bundle_identifier) = bundle.bundleIdentifier() {
+            let app_id = bundle_identifier.to_string();
+            if !app_id.is_empty() {
+                return Some(
+                    AppId::parse(&app_id)
+                        .expect("macOS bundle identifier has an unexpected format"),
+                );
             }
         }
     }

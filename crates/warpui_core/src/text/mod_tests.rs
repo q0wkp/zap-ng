@@ -1,10 +1,10 @@
-use super::{
-    count_chars_up_to_byte,
-    point::Point,
-    {char_slice, BufferIndex, TextBuffer},
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::str_to_byte_vec;
+use super::point::Point;
+use super::{BufferIndex, TextBuffer, char_slice, count_chars_up_to_byte, str_to_byte_vec};
 
 #[test]
 fn test_str_to_byte_vec() {

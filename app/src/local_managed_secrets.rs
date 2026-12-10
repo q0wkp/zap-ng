@@ -1,12 +1,17 @@
-//! Zap 本地 managed-secrets client。
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+//! ZapNG 本地 managed-secrets client。
 //!
-//! Zap 上游这里原本通过 server_api 调云端接口维护团队/用户托管密钥。
-//! Zap 保留 `warp_managed_secrets` crate 供本地功能复用,但所有云端托管密钥
+//! ZapNG 上游这里原本通过 server_api 调云端接口维护团队/用户托管密钥。
+//! ZapNG 保留 `zap_ng_managed_secrets` crate 供本地功能复用,但所有云端托管密钥
 //! 动作都不可达:查询返回空集合,写动作和 OIDC token 颁发返回 disabled 错误。
 
 use std::collections::HashMap;
 
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use async_trait::async_trait;
 use warp_managed_secrets::client::{
     ManagedSecretConfigs, ManagedSecretsClient, SecretOwner, TaskIdentityToken,
@@ -33,11 +38,11 @@ impl ManagedSecretsClient for DisabledManagedSecretsClient {
         _encrypted_value: String,
         _description: Option<String>,
     ) -> Result<ManagedSecret> {
-        Err(anyhow!("Cloud managed secrets disabled in Zap"))
+        Err(anyhow!("Cloud managed secrets disabled in ZapNG"))
     }
 
     async fn delete_managed_secret(&self, _owner: SecretOwner, _name: String) -> Result<()> {
-        Err(anyhow!("Cloud managed secrets disabled in Zap"))
+        Err(anyhow!("Cloud managed secrets disabled in ZapNG"))
     }
 
     async fn update_managed_secret(
@@ -47,7 +52,7 @@ impl ManagedSecretsClient for DisabledManagedSecretsClient {
         _encrypted_value: Option<String>,
         _description: Option<String>,
     ) -> Result<ManagedSecret> {
-        Err(anyhow!("Cloud managed secrets disabled in Zap"))
+        Err(anyhow!("Cloud managed secrets disabled in ZapNG"))
     }
 
     async fn list_secrets(&self) -> Result<Vec<ManagedSecret>> {
@@ -65,6 +70,6 @@ impl ManagedSecretsClient for DisabledManagedSecretsClient {
         &self,
         _options: warp_managed_secrets::client::IdentityTokenOptions,
     ) -> Result<TaskIdentityToken> {
-        Err(anyhow!("Task identity token issuance disabled in Zap"))
+        Err(anyhow!("Task identity token issuance disabled in ZapNG"))
     }
 }

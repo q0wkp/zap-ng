@@ -1,10 +1,18 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use cloud_object_models::{CloudWorkflow, CloudWorkflowModel, WorkflowId};
 use serde::{Deserialize, Serialize};
 use warp_core::context_flag::ContextFlag;
-use warp_core::features::FeatureFlag;
+use warp_features::FeatureFlag;
 use warpui::{AppContext, SingletonEntity};
 
 pub mod categories;
-use workflow::Workflow;
+
+use cloud_object_models::Workflow;
 
 pub mod aliases;
 pub mod command_parser;
@@ -12,22 +20,31 @@ pub mod export_workflow;
 pub mod info_box;
 pub mod local_workflows;
 pub mod manager;
-pub mod workflow;
 pub mod workflow_enum;
 pub mod workflow_view;
 
-use crate::appearance::Appearance;
-use crate::cloud_object::model::view::ObjectStoreViewModel;
-use crate::cloud_object::{GenericStoredObject, ObjectType, StoredObjectModel};
+use std::sync::Arc;
 
-use crate::cloud_object::SerializedModel;
-use crate::drive::items::workflow::WarpDriveWorkflow;
-use crate::drive::items::WarpDriveItem;
-use crate::drive::ObjectTypeAndId;
-use crate::notebooks::{NotebookId, NotebookLocation};
-use crate::persistence::ModelEvent;
-use crate::server::ids::{ServerId, SyncId};
+use anyhow::Result;
+use async_trait::async_trait;
 pub use categories::{CategoriesView, CategoriesViewEvent, WorkflowsViewAction};
+use cloud_object_models::NotebookId;
+use cloud_objects::cloud_object::{
+    CloudObjectEventEntrypoint, CreateCloudObjectResult, CreateObjectRequest, GenericServerObject,
+    ObjectType, Revision, SerializedModel, UpdateCloudObjectResult,
+};
+use cloud_objects::drive::CloudObjectTypeAndId;
+use cloud_objects::ids::{ServerId, SyncId};
+use warp_core::ui::appearance::Appearance;
+
+use crate::cloud_object::CloudModelType;
+use crate::cloud_object::model::view::CloudViewModel;
+use crate::drive::items::WarpDriveItem;
+use crate::drive::items::workflow::WarpDriveWorkflow;
+use crate::notebooks::NotebookLocation;
+use crate::persistence::ModelEvent;
+use crate::server::cloud_objects::update_manager::InitiatedBy;
+use crate::server::sync_queue::QueueItem;
 
 pub fn init(app: &mut AppContext) {
     categories::init(app);
@@ -50,14 +67,14 @@ pub enum WorkflowSource {
         location: NotebookLocation,
     },
 
-    /// A hardcoded workflow type that allows Zap to surface features as Workflows (e.g.
+    /// A hardcoded workflow type that allows Warp to surface features as Workflows (e.g.
     /// a command to see our network log)
     App,
 }
 
 #[derive(Copy, Clone, Debug, Deserialize, Serialize, Eq, PartialEq, Hash, PartialOrd)]
 pub enum WorkflowSelectionSource {
-    ZapDrive,
+    WarpDrive,
     CommandPalette,
     UniversalSearch,
     Voltron,
@@ -71,7 +88,7 @@ pub enum WorkflowSelectionSource {
     Alias,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorkflowViewMode {
     View,
     Edit,
@@ -85,7 +102,7 @@ impl WorkflowViewMode {
     pub fn supported_edit_mode(workflow_id: Option<SyncId>, app: &AppContext) -> Self {
         let can_edit = workflow_id
             .map(|id| {
-                ObjectStoreViewModel::as_ref(app)
+                CloudViewModel::as_ref(app)
                     .object_editability(&id.uid(), app)
                     .can_edit()
             })
@@ -105,7 +122,7 @@ impl WorkflowViewMode {
     pub fn supported_view_mode(workflow_id: Option<SyncId>, app: &AppContext) -> Self {
         let can_edit = workflow_id
             .map(|id| {
-                ObjectStoreViewModel::as_ref(app)
+                CloudViewModel::as_ref(app)
                     .object_editability(&id.uid(), app)
                     .can_edit()
             })
@@ -128,10 +145,6 @@ impl WorkflowViewMode {
     }
 }
 
-#[derive(Clone, Debug, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
-pub struct WorkflowId(ServerId);
-crate::server_id_traits! { WorkflowId, "Workflow" }
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum AIWorkflowOrigin {
     CommandSearch,
@@ -145,8 +158,8 @@ pub enum WorkflowType {
     /// Saved workflows sourced from local, global, project, app collections, saved locally.
     Local(Workflow),
     /// Saved workflows from the local object store.
-    Cloud(Box<WorkflowObject>),
-    /// Ephemeral/transient workflows created from Zap AI output
+    Cloud(Box<CloudWorkflow>),
+    /// Ephemeral/transient workflows created from Warp AI output
     AIGenerated {
         workflow: Workflow,
         origin: AIWorkflowOrigin,
@@ -177,9 +190,9 @@ impl WorkflowType {
 
     /// The object type and ID for the object containing this workflow, if there is
     /// one. This is currently only supported for object-backed workflows, not workflows within notebooks.
-    pub fn object_id(&self) -> Option<ObjectTypeAndId> {
+    pub fn object_id(&self) -> Option<CloudObjectTypeAndId> {
         match self {
-            WorkflowType::Cloud(workflow) => Some(ObjectTypeAndId::Workflow(workflow.id)),
+            WorkflowType::Cloud(workflow) => Some(CloudObjectTypeAndId::Workflow(workflow.id)),
             _ => None,
         }
     }
@@ -193,7 +206,7 @@ impl WorkflowType {
 
     pub fn server_id(&self) -> Option<WorkflowId> {
         match self.object_id() {
-            Some(ObjectTypeAndId::Workflow(id)) => id.into_server().map(Into::into),
+            Some(CloudObjectTypeAndId::Workflow(id)) => id.into_server().map(Into::into),
             _ => None,
         }
     }
@@ -204,23 +217,12 @@ impl WorkflowType {
     }
 }
 
-/// The model for a `WorkflowObject`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct WorkflowObjectModel {
-    pub data: Workflow,
-}
+/// `CloudWorkflow` is an object-store backed workflow.
 
-impl WorkflowObjectModel {
-    pub fn new(workflow: Workflow) -> Self {
-        Self { data: workflow }
-    }
-}
-
-/// `WorkflowObject` is an object-store backed workflow.
-pub type WorkflowObject = GenericStoredObject<WorkflowId, WorkflowObjectModel>;
-
-impl StoredObjectModel for WorkflowObjectModel {
-    type StoredObjectType = WorkflowObject;
+#[cfg_attr(not(target_family = "wasm"), async_trait)]
+#[cfg_attr(target_family = "wasm", async_trait(?Send))]
+impl CloudModelType for CloudWorkflowModel {
+    type CloudObjectType = CloudWorkflow;
     type IdType = WorkflowId;
 
     fn model_type_name(&self) -> &'static str {
@@ -235,8 +237,8 @@ impl StoredObjectModel for WorkflowObjectModel {
         ObjectType::Workflow
     }
 
-    fn object_type_and_id(&self, id: SyncId) -> ObjectTypeAndId {
-        ObjectTypeAndId::Workflow(id)
+    fn object_type_and_id(&self, id: SyncId) -> CloudObjectTypeAndId {
+        CloudObjectTypeAndId::Workflow(id)
     }
 
     fn display_name(&self) -> String {
@@ -247,14 +249,48 @@ impl StoredObjectModel for WorkflowObjectModel {
         self.data.set_name(name);
     }
 
-    fn upsert_event(&self, workflow: &WorkflowObject) -> ModelEvent {
+    fn upsert_event(&self, workflow: &CloudWorkflow) -> ModelEvent {
         ModelEvent::UpsertWorkflow {
             workflow: workflow.clone(),
         }
     }
 
-    fn bulk_upsert_event(objects: &[WorkflowObject]) -> ModelEvent {
+    fn bulk_upsert_event(objects: &[CloudWorkflow]) -> ModelEvent {
         ModelEvent::UpsertWorkflows(objects.to_vec())
+    }
+
+    fn create_object_queue_item(
+        &self,
+        workflow: &CloudWorkflow,
+        entrypoint: CloudObjectEventEntrypoint,
+        initiated_by: InitiatedBy,
+    ) -> Option<QueueItem> {
+        if let SyncId::ClientId(client_id) = workflow.id {
+            return Some(QueueItem::CreateWorkflow {
+                object_type: self.object_type(),
+                owner: workflow.permissions.owner,
+                model: Arc::new(workflow.model().clone()),
+                initial_folder_id: workflow.metadata.folder_id,
+                entrypoint,
+                id: client_id,
+                initiated_by,
+            });
+        }
+        None
+    }
+
+    fn update_object_queue_item(
+        &self,
+        revision_ts: Option<Revision>,
+        workflow: &CloudWorkflow,
+    ) -> QueueItem {
+        QueueItem::UpdateWorkflow {
+            // Note that this is intentionally a deep clone of the model because we are grabbing
+            // a snapshot to update at a moment in time.
+            model: workflow.model().clone().into(),
+            id: workflow.id,
+            revision: revision_ts.or(workflow.metadata.revision),
+        }
     }
 
     fn should_update_after_server_conflict(&self) -> bool {
@@ -267,6 +303,28 @@ impl StoredObjectModel for WorkflowObjectModel {
         )
     }
 
+    async fn send_create_request(
+        object_client: Arc<dyn cloud_object_client::ObjectClient>,
+        request: CreateObjectRequest,
+    ) -> Result<CreateCloudObjectResult> {
+        object_client.create_workflow(request).await
+    }
+
+    async fn send_update_request(
+        &self,
+        object_client: Arc<dyn cloud_object_client::ObjectClient>,
+        server_id: ServerId,
+        revision: Option<Revision>,
+    ) -> Result<UpdateCloudObjectResult<GenericServerObject<WorkflowId, Self>>> {
+        object_client
+            .update_workflow(
+                server_id.into(),
+                serde_json::to_string(&self.data)?.into(),
+                revision,
+            )
+            .await
+    }
+
     fn renders_in_warp_drive(&self) -> bool {
         true
     }
@@ -275,7 +333,7 @@ impl StoredObjectModel for WorkflowObjectModel {
         &self,
         id: SyncId,
         _appearance: &Appearance,
-        workflow: &WorkflowObject,
+        workflow: &CloudWorkflow,
     ) -> Option<Box<dyn WarpDriveItem>> {
         Some(Box::new(WarpDriveWorkflow::new(
             self.object_type_and_id(id),
@@ -287,31 +345,3 @@ impl StoredObjectModel for WorkflowObjectModel {
         true
     }
 }
-
-impl PartialEq<Workflow> for WorkflowObject {
-    fn eq(&self, other: &Workflow) -> bool {
-        self.model().data == *other
-    }
-}
-
-impl PartialEq<WorkflowObject> for WorkflowObject {
-    fn eq(&self, other: &WorkflowObject) -> bool {
-        self.model().data == other.model().data && self.id == other.id
-    }
-}
-
-impl From<WorkflowObject> for Workflow {
-    fn from(workflow: WorkflowObject) -> Self {
-        workflow.model().data.clone()
-    }
-}
-
-impl From<&WorkflowObject> for Workflow {
-    fn from(workflow: &WorkflowObject) -> Self {
-        workflow.model().data.to_owned()
-    }
-}
-
-#[cfg(test)]
-#[path = "mod_test.rs"]
-mod tests;

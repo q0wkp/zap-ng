@@ -1,21 +1,29 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use cloud_object_models::CloudMCPServer;
+use cloud_objects::cloud_object::CloudObjectMetadata;
+use cloud_objects::drive::CloudObjectTypeAndId;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::Fill;
+use warpui::elements::MouseStateHandle;
+use warpui::{AppContext, Element};
+
 use super::{WarpDriveItem, WarpDriveItemId};
-use crate::{
-    ai::mcp::MCPServerObject,
-    appearance::Appearance,
-    cloud_object::StoredObjectMetadata,
-    drive::{index::DriveIndexAction, DriveObjectType, ObjectTypeAndId},
-    themes::theme::Fill,
-};
-use warpui::{elements::MouseStateHandle, AppContext, Element};
+use crate::drive::DriveObjectType;
+use crate::drive::index::DriveIndexAction;
 
 #[derive(Clone)]
 pub struct WarpDriveMCPServer {
-    id: ObjectTypeAndId,
-    mcp_server: MCPServerObject,
+    id: CloudObjectTypeAndId,
+    mcp_server: CloudMCPServer,
 }
 
 impl WarpDriveMCPServer {
-    pub fn new(id: ObjectTypeAndId, mcp_server: MCPServerObject) -> Self {
+    pub fn new(id: CloudObjectTypeAndId, mcp_server: CloudMCPServer) -> Self {
         Self { id, mcp_server }
     }
 }
@@ -24,7 +32,7 @@ impl WarpDriveItem for WarpDriveMCPServer {
     fn display_name(&self) -> Option<String> {
         Some(self.mcp_server.model().string_model.name.clone())
     }
-    fn metadata(&self) -> Option<&StoredObjectMetadata> {
+    fn metadata(&self) -> Option<&CloudObjectMetadata> {
         Some(&self.mcp_server.metadata)
     }
 

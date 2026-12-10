@@ -1,10 +1,19 @@
+# SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+# SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+# SPDX-License-Identifier: AGPL-3.0-only
+# Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 [package]
-name = "warp_files"
+name = "zap_ng_files"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 authors = ["Warp Team <dev@warp.dev>"]
 publish.workspace = true
 license.workspace = true
+
+[lib]
+# The code names this crate as Warp does; the package keeps the project's name.
+name = "warp_files"
 
 [dependencies]
 anyhow = "1.0"
@@ -12,14 +21,15 @@ async-channel.workspace = true
 async-fs.workspace = true
 futures.workspace = true
 thiserror.workspace = true
-warpui.workspace = true
+zap_ng_ui_core.workspace = true
 remote_server.workspace = true
-warp_core.workspace = true
-warp_util.workspace = true
+zap_ng_core.workspace = true
+zap_ng_util.workspace = true
 watcher.workspace = true
 notify-debouncer-full.workspace = true
 repo_metadata.workspace = true
 log.workspace = true
+same-file = "1.0"
 
 [features]
 test-util = []

@@ -1,15 +1,18 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Types for declarative pane header content.
 //!
 //! This module provides the infrastructure for backing views to declaratively
 //! specify their header content without worrying about draggable behavior.
 
 use warp_core::ui::theme::Fill;
-use warpui::{
-    elements::{DraggableState, MouseStateHandle},
-    fonts::Properties,
-    text_layout::ClipConfig,
-    AppContext, Element,
-};
+use warpui::elements::{DraggableState, MouseStateHandle};
+use warpui::fonts::Properties;
+use warpui::text_layout::ClipConfig;
+use warpui::{AppContext, Element};
 
 /// Closure that renders sharing controls (share button, view-only indicator) for a pane header.
 /// Accepts optional icon color and button size overrides.

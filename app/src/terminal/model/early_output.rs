@@ -1,19 +1,28 @@
-use std::collections::VecDeque;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::collections::{HashMap, VecDeque};
 use std::mem;
 
 use pathfinder_color::ColorU;
 use string_offset::CharOffset;
+use warp_core::safe_debug;
+use warp_terminal::event_listener::ChannelEventListener;
+use warp_terminal::model::image_map::StoredImageMetadata;
+use warp_terminal::model::iterm_image::ITermImage;
+use warp_terminal::model::kitty::{KittyAction, KittyResponse};
+use warp_terminal::model::selection::ScrollDelta;
+use warp_terminal::model::{KeyboardModes, KeyboardModesApplyBehavior, ansi};
 
-use crate::safe_debug;
-use crate::terminal::view::CONTROL_MASTER_ERROR_REGEX;
-use crate::terminal::{event::Event as TerminalEvent, event_listener::ChannelEventListener};
-
-use super::ansi;
 use super::block::Block;
 use super::blocks::BlockList;
-use super::selection::ScrollDelta;
 use super::session::SessionInfo;
-use warp_terminal::model::{KeyboardModes, KeyboardModesApplyBehavior};
+use crate::report_error;
+use crate::terminal::event::Event as TerminalEvent;
+use crate::terminal::view::CONTROL_MASTER_ERROR_REGEX;
 
 #[cfg(test)]
 #[path = "early_output_tests.rs"]
@@ -22,17 +31,17 @@ mod tests;
 /// The approach we're using to detect user typeahead.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum TypeaheadMode {
-    /// The shell reports its input buffer to Zap, and we use that for typeahead.
+    /// The shell reports its input buffer to Warp, and we use that for typeahead.
     ShellReported,
-    /// Zap matches user input against characters echoed to the PTY to estimate typeahead.
+    /// Warp matches user input against characters echoed to the PTY to estimate typeahead.
     /// This is only used on bash 3.2 and should be removed if we stop supporting
     /// such old bash versions.
     InputMatching,
 }
 
-/// Model for "early" terminal output. Early output is output that Zap receives
+/// Model for "early" terminal output. Early output is output that Warp receives
 /// from the PTY while no block is running. In concrete terms, it's output received
-/// after a `BlockFinished` hook but before Zap has written the next command from
+/// after a `BlockFinished` hook but before Warp has written the next command from
 /// the input editor to the PTY.
 ///
 /// This output belongs to one of two categories:
@@ -157,8 +166,7 @@ impl EarlyOutput {
                 );
             }
 
-            self.event_proxy
-                .send_terminal_event(TerminalEvent::Typeahead);
+            self.event_proxy.send_app_event(TerminalEvent::Typeahead);
         }
         is_typeahead
     }
@@ -207,20 +215,20 @@ impl EarlyOutput {
             // For most user-entered commands, we know when to switch from background
             // output to the active block's command grid because the input editor
             // marks the block as started right before it sends the command to the pty.
-            // When the command doesn't come from Zap, however, the active block isn't
+            // When the command doesn't come from Warp, however, the active block isn't
             // started until we receive the preexec hook. At this point, the shell has
-            // already written the command to the pty, resulting in Zap treating it as
+            // already written the command to the pty, resulting in Warp treating it as
             // background output.
             // We can't correctly identify the command in advance when this happens, so
             // instead we fix the block list afterwards.
-            if !block_list.active_block().started() {
-                if let Some(background_block) = block_list.remove_background_block() {
-                    log::debug!("Repairing command from background block");
-                    block_list
-                        .active_block_mut()
-                        .copy_command_grid(background_block.output_grid());
-                    block_list.update_active_block_height();
-                }
+            if !block_list.active_block().started()
+                && let Some(background_block) = block_list.remove_background_block()
+            {
+                log::debug!("Repairing command from background block");
+                block_list
+                    .active_block_mut()
+                    .copy_command_grid(background_block.output_grid());
+                block_list.update_active_block_height();
             }
         }
     }
@@ -266,21 +274,26 @@ impl EarlyOutputHandler<'_> {
             }
         }
 
-        if let Some(mut block) = self.inner().pending_background_block.take() {
-            debug_assert!(
-                !block.started(),
-                "Started background blocks should be in the block list"
-            );
-            let retval = f(&mut block);
-            store_pending_block(self.block_list, block);
-            retval
-        } else if let Some(block) = self.block_list.background_block_mut() {
-            f(block)
-        } else {
-            let mut block = self.block_list.create_pending_background_block();
-            let retval = f(&mut block);
-            store_pending_block(self.block_list, block);
-            retval
+        match self.inner().pending_background_block.take() {
+            Some(mut block) => {
+                debug_assert!(
+                    !block.started(),
+                    "Started background blocks should be in the block list"
+                );
+                let retval = f(&mut block);
+                store_pending_block(self.block_list, block);
+                retval
+            }
+            _ => {
+                if let Some(block) = self.block_list.background_block_mut() {
+                    f(block)
+                } else {
+                    let mut block = self.block_list.create_pending_background_block();
+                    let retval = f(&mut block);
+                    store_pending_block(self.block_list, block);
+                    retval
+                }
+            }
         }
     }
 }
@@ -288,7 +301,7 @@ impl EarlyOutputHandler<'_> {
 /// Delegate for `EarlyOutput` that will eventually delegate the method to the
 /// background block/grid
 macro_rules! delegate {
-    ($self:ident.$method:ident( $( $arg:expr ),* )) => {
+    ($self:ident.$method:ident( $( $arg:expr_2021 ),* )) => {
         $self.with_background_output(|block| {
             block.$method($( $arg ),*)
         })
@@ -346,7 +359,7 @@ impl ansi::Handler for EarlyOutputHandler<'_> {
                     me.typeahead
                 );
             }
-            me.event_proxy.send_terminal_event(TerminalEvent::Typeahead);
+            me.event_proxy.send_app_event(TerminalEvent::Typeahead);
             safe_debug!(
                 safe: ("Received shell input buffer for typeahead"),
                 full: ("Received shell input buffer for typeahead: {:?}", me.typeahead)
@@ -390,7 +403,7 @@ impl ansi::Handler for EarlyOutputHandler<'_> {
                 if CONTROL_MASTER_ERROR_REGEX.is_match(&last_line) {
                     self.inner()
                         .event_proxy
-                        .send_terminal_event(TerminalEvent::SSHControlMasterError);
+                        .send_app_event(TerminalEvent::SSHControlMasterError);
                 }
             }
 
@@ -420,8 +433,16 @@ impl ansi::Handler for EarlyOutputHandler<'_> {
         );
     }
 
-    fn precmd(&mut self, _data: ansi::PrecmdValue) {
-        panic!("Called EarlyOutput::precmd handler method instead of Block::precmd");
+    fn precmd_with_completion_metadata(&mut self, _data: ansi::PrecmdValue) {
+        panic!(
+            "Called EarlyOutput::precmd_with_completion_metadata handler method instead of Block::precmd_with_completion_metadata"
+        );
+    }
+
+    fn prompt_only_precmd(&mut self, _data: ansi::PromptMetadata) {
+        panic!(
+            "Called EarlyOutput::prompt_only_precmd handler method instead of Block::prompt_only_precmd"
+        );
     }
 
     /*
@@ -436,11 +457,11 @@ impl ansi::Handler for EarlyOutputHandler<'_> {
         delegate!(self.set_cursor_shape(shape));
     }
 
-    fn goto(&mut self, row: super::index::VisibleRow, col: usize) {
+    fn goto(&mut self, row: warp_terminal::model::index::VisibleRow, col: usize) {
         delegate!(self.goto(row, col));
     }
 
-    fn goto_line(&mut self, row: super::index::VisibleRow) {
+    fn goto_line(&mut self, row: warp_terminal::model::index::VisibleRow) {
         delegate!(self.goto_line(row));
     }
 
@@ -647,7 +668,7 @@ impl ansi::Handler for EarlyOutputHandler<'_> {
     }
 
     fn prompt_marker(&mut self, _marker: ansi::PromptMarker) {
-        log::error!(
+        report_error!(
             "Received prompt_marker in EarlyOutput, but it should be sent to the active block by the blocklist"
         );
     }
@@ -670,5 +691,34 @@ impl ansi::Handler for EarlyOutputHandler<'_> {
 
     fn query_keyboard_enhancement_flags<W: std::io::Write>(&mut self, writer: &mut W) {
         delegate!(self.query_keyboard_enhancement_flags(writer));
+    }
+
+    fn handle_completed_iterm_image(&mut self, image: ITermImage) {
+        let session_id = self.block_list.active_block().session_id();
+        self.with_background_output(|block| {
+            let had_visible_content = block.output_grid().has_visible_content();
+            block.handle_completed_iterm_image(image);
+            if !had_visible_content && block.output_grid().has_visible_content() && !block.started()
+            {
+                block.start_background(session_id);
+            }
+        });
+    }
+
+    fn handle_completed_kitty_action(
+        &mut self,
+        action: KittyAction,
+        metadata: &mut HashMap<u32, StoredImageMetadata>,
+    ) -> Option<KittyResponse> {
+        let session_id = self.block_list.active_block().session_id();
+        self.with_background_output(|block| {
+            let had_visible_content = block.output_grid().has_visible_content();
+            let retval = block.handle_completed_kitty_action(action, metadata);
+            if !had_visible_content && block.output_grid().has_visible_content() && !block.started()
+            {
+                block.start_background(session_id);
+            }
+            retval
+        })
     }
 }

@@ -1,23 +1,28 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::path::PathBuf;
 
 use pathfinder_geometry::vector::vec2f;
+use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::Fill;
+use warpui::elements::{
+    Align, ChildAnchor, ChildView, Container, OffsetPositioning, ParentAnchor, ParentOffsetBounds,
+    Stack,
+};
+use warpui::keymap::{FixedBinding, Keystroke};
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
 use warpui::{
-    elements::{
-        Align, ChildAnchor, ChildView, Container, OffsetPositioning, ParentAnchor,
-        ParentOffsetBounds, Stack,
-    },
-    keymap::{FixedBinding, Keystroke},
-    ui_components::components::{UiComponent, UiComponentStyles},
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
 
-use crate::{
-    appearance::Appearance,
-    ui_components::dialog::{dialog_styles, Dialog},
-    view_components::action_button::{
-        ActionButton, DangerPrimaryTheme, KeystrokeSource, NakedTheme,
-    },
+use crate::report_error;
+use crate::ui_components::dialog::{Dialog, dialog_styles};
+use crate::view_components::action_button::{
+    ActionButton, DangerPrimaryTheme, KeystrokeSource, NakedTheme,
 };
 
 pub(crate) fn init(app: &mut AppContext) {
@@ -109,13 +114,11 @@ impl View for RemoveTabConfigConfirmationDialog {
             .with_margin_right(12.)
             .finish();
 
-        let title = format!("Remove '{}'?", self.config_name);
+        let title = crate::t!("tab-configs-remove-title", name = self.config_name.clone());
 
         let dialog = Dialog::new(
             title,
-            Some(
-                "This tab config will be permanently deleted. This action cannot be undone.".into(),
-            ),
+            Some(crate::t!("tab-configs-remove-body")),
             UiComponentStyles {
                 width: Some(DIALOG_WIDTH),
                 ..dialog_styles(appearance)
@@ -155,7 +158,7 @@ impl TypedActionView for RemoveTabConfigConfirmationDialog {
         match action {
             RemoveTabConfigConfirmationAction::Confirm => {
                 let Some(path) = self.config_path.clone() else {
-                    log::error!("Remove confirm button pressed with no config path");
+                    report_error!("Remove confirm button pressed with no config path");
                     return;
                 };
                 ctx.emit(RemoveTabConfigConfirmationEvent::Confirm { path });

@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+# SPDX-License-Identifier: AGPL-3.0-only
+
+#
+# Hands the text and source file types that macOS opens with ZapNG back to an editor.
+#
+# Earlier ZapNG builds declared some hundred text and source types (yaml, json, py, Markdown, plain text and
+# the rest), and on a Mac where no other app claimed one more specifically, macOS made ZapNG its default
+# application. This script registers the installed ZapNG again, so macOS reads what it declares now, then
+# sets every one of those types still opened by ZapNG to the editor: the one given with --to, otherwise the
+# first installed of VSCodium, Visual Studio Code, Cursor, Zed, Sublime Text, BBEdit and TextEdit.
+# Folders, shell scripts and executables stay with ZapNG.
+#
+# Usage:
+#   script/macos/reset_file_associations [--to <BUNDLE_ID>] [--dry-run]
+#
+# Without the repository:
+#   curl -fsSL https://raw.githubusercontent.com/q0wkp/zap-ng/main/script/macos/reset_file_associations | bash
+#
+# --to <BUNDLE_ID>  the editor to use, by bundle identifier (com.vscodium, com.apple.TextEdit).
+# --dry-run         prints what would change and changes nothing.
+
+set -euo pipefail
+
+to=""
+dry_run=0
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --to) to="${2:?--to needs a bundle identifier}"; shift 2 ;;
+        --dry-run) dry_run=1; shift ;;
+        -h|--help) echo "Usage: reset_file_associations [--to <BUNDLE_ID>] [--dry-run]"; exit 0 ;;
+        *) echo "reset_file_associations: unknown argument $1" >&2; exit 2 ;;
+    esac
+done
+
+if [[ $(uname -s) != Darwin ]]; then
+    echo "reset_file_associations: this is for macOS" >&2
+    exit 1
+fi
+
+lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+apps=$(mdfind 'kMDItemContentType == "com.apple.application-bundle" && kMDItemFSName == "ZapNG*.app"c' 2>/dev/null || true)
+if [[ $dry_run -eq 0 && -n $apps ]]; then
+    while IFS= read -r app; do
+        "$lsregister" -f "$app"
+    done <<<"$apps"
+fi
+
+ZAPNG_TO="$to" ZAPNG_DRY_RUN="$dry_run" osascript -l JavaScript - <<'EOF'
+ObjC.import("CoreServices");
+ObjC.import("AppKit");
+ObjC.import("stdlib");
+
+const env = $.NSProcessInfo.processInfo.environment;
+const getenv = (k) => { const v = env.objectForKey(k); return v.isNil() ? "" : ObjC.unwrap(v); };
+const out = (s) => $.NSFileHandle.fileHandleWithStandardOutput.writeData($(s + "\n").dataUsingEncoding($.NSUTF8StringEncoding));
+const unwrap = (ref) => ref ? ObjC.unwrap(ObjC.castRefToObject(ref)) : "";
+const ws = $.NSWorkspace.sharedWorkspace;
+const appPath = (id) => { const u = ws.URLForApplicationWithBundleIdentifier(id); return u.isNil() ? "" : ObjC.unwrap(u.path); };
+
+// The types earlier builds declared, by UTI and by extension.
+const utis = ["public.plain-text", "public.source-code", "public.markdown", "net.daringfireball.markdown",
+  "com.unknown.md", "net.ia.markdown", "public.data"];
+const exts = ("c h cc cpp cxx c++ hpp hxx hh h++ m mm cs csx css dart dockerfile containerfile go htm html xhtml " +
+  "java jav js mjs cjs json jsx less lua makefile mk cmake php pl pm py pyi r rb gemspec rs rst sass scss sql " +
+  "swift ts tsx txt vue xml xaml dtd plist yaml yml eyaml eyml toml cfg conf config csv diff env gradle groovy " +
+  "ini log properties svg tex cls lock bat cmd ps1 psd1 psm1 sh bash zsh fish bashrc bash_profile zshrc zshenv " +
+  "profile gitignore gitconfig gitattributes editorconfig hbs handlebars erb tf tfvars proto graphql gql wgsl " +
+  "zig kt kts scala ex exs erl clj cljs coffee fs fsi fsx ml mli vb pug jade ipynb md markdown").split(" ");
+for (const e of exts) {
+  const t = unwrap($.UTTypeCreatePreferredIdentifierForTag($.kUTTagClassFilenameExtension, $(e), $()));
+  if (t && !t.startsWith("dyn.") && !utis.includes(t)) utis.push(t);
+}
+
+const isZapNG = (id) => /ZapNG[^/]*\.app$/i.test(appPath(id)) || /^dev\.q0wkp\.zapng/i.test(id);
+const owned = utis.filter((t) => { const d = unwrap($.LSCopyDefaultRoleHandlerForContentType($(t), $.kLSRolesAll)); return d && isZapNG(d); });
+if (owned.length === 0) { out("No text or source file type opens with ZapNG; nothing to change."); $.exit(0); }
+
+let to = getenv("ZAPNG_TO");
+if (!to) {
+  to = ["com.vscodium", "com.microsoft.VSCode", "com.todesktop.230313mzl4w4u92", "dev.zed.Zed",
+    "com.sublimetext.4", "com.barebones.bbedit", "com.apple.TextEdit"].find((id) => appPath(id)) || "";
+}
+if (!to || !appPath(to)) { out(`No editor found${to ? " for " + to : ""}; give one with --to <BUNDLE_ID>.`); $.exit(1); }
+
+const dry = getenv("ZAPNG_DRY_RUN") === "1";
+let failed = 0;
+for (const t of owned) {
+  if (dry) { out(`would open ${t} with ${to}`); continue; }
+  const r = $.LSSetDefaultRoleHandlerForContentType($(t), $.kLSRolesAll, $(to));
+  if (r === 0) out(`${t} -> ${to}`); else { out(`${t}: failed (${r})`); failed++; }
+}
+out(`${dry ? "Would change" : "Changed"} ${owned.length - failed} of ${owned.length} file types to ${appPath(to)}.`);
+if (failed) $.exit(1);
+EOF

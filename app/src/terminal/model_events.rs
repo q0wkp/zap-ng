@@ -1,38 +1,31 @@
-use crate::server::telemetry::ImageProtocol;
-use crate::terminal::model::session::Sessions;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: added events reporting a zmx session's name and its foreground process; renamed the Warp and Zap names to ZapNG.
 
-use crate::terminal::event::{
-    AfterBlockCompletedEvent, BlockCompletedEvent, BlockMetadataReceivedEvent, Event,
-    ExecutedExecutorCommandEvent, InitSshEvent, InitSubshellEvent, SourcedRcFileInSubshellEvent,
-    TerminalMode,
-};
-
-use crate::terminal::ClipboardType;
-use async_channel::Receiver;
-use instant::Instant;
 use std::sync::Arc;
 
-use crate::remote_server::manager::RemoteServerManager;
-use warpui::SingletonEntity;
-use warpui::{Entity, ModelContext, ModelHandle};
+use ::remote_server::manager::RemoteServerManager;
+use async_channel::Receiver;
+use warp_core::SessionId;
+use warp_features::FeatureFlag;
+use warp_terminal::event::{ExecutedExecutorCommandEvent, ExitReason};
+use warp_terminal::model::ansi::{ExternalShellWidgetSelectionValue, FinishUpdateValue};
+use warp_terminal::model::completions::ShellCompletion;
+use warp_terminal::model::{BlockId, ansi};
+use warp_terminal::shell::ShellType;
+use warp_terminal::{ClipboardType, ImageProtocol};
+use warpui::{Entity, ModelContext, ModelHandle, SingletonEntity};
 
-use super::event::SshLoginStatus;
-use super::model::ansi::{FinishUpdateValue, WarpificationUnavailableReason};
-use super::model::block::BlockId;
-use super::model::completions::ShellCompletion;
-use super::model::terminal_model::{ExitReason, TmuxControlModeContext, TmuxInstallationState};
-use super::model::tmux::commands::TmuxCommand;
-use super::{
-    event::BootstrappedEvent,
-    model::{
-        ansi,
-        session::{IsLegacySSHSession, SessionId, SessionInfo},
-        terminal_model::{CommandType, HandlerEvent},
-    },
+use super::event::{BootstrappedEvent, SshLoginStatus};
+use crate::terminal::event::{
+    AfterBlockCompletedEvent, BlockCompletedEvent, BlockMetadataReceivedEvent,
+    BlockWorkingDirectoryUpdatedEvent, Event, InitSubshellEvent, SourcedRcFileInSubshellEvent,
+    TerminalMode,
 };
-use crate::features::FeatureFlag;
-use crate::terminal::shell::ShellType;
-use crate::{send_telemetry_from_ctx, TelemetryEvent};
+use crate::terminal::model::session::{IsSSHWrapperSession, SessionInfo, Sessions};
+use crate::terminal::model::terminal_model::{CommandType, HandlerEvent};
 
 /// Model that dispatches events that have been emitted by the [`crate::terminal::TerminalModel`],
 /// allowing other models/views to subscribe to `TerminalModel` events like it would any other
@@ -85,11 +78,11 @@ impl ModelEventDispatcher {
                 self.sessions.update(ctx, |sessions, ctx| {
                     sessions.register_pending_session(pending_session_info.as_ref(), ctx);
                 });
-                let is_legacy_ssh = matches!(
-                    pending_session_info.is_legacy_ssh_session,
-                    IsLegacySSHSession::Yes { .. }
+                let is_ssh_wrapper_session = matches!(
+                    pending_session_info.is_ssh_wrapper_session,
+                    IsSSHWrapperSession::Yes { .. }
                 );
-                if FeatureFlag::SshRemoteServer.is_enabled() && is_legacy_ssh {
+                if FeatureFlag::SshRemoteServer.is_enabled() && is_ssh_wrapper_session {
                     ModelEvent::SshInitShell {
                         pending_session_info,
                     }
@@ -178,39 +171,9 @@ impl ModelEventDispatcher {
             Event::Handler(HandlerEvent::UnsetMode {
                 mode: ansi::Mode::BracketedPaste,
             }) => ModelEvent::Handler(AnsiHandlerEvent::UnsetBracketedPaste),
-            Event::Handler(HandlerEvent::StartTmuxControlMode) => {
-                ModelEvent::Handler(AnsiHandlerEvent::StartTmuxControlMode)
+            Event::CompletionsFinished(res, replacement_span) => {
+                ModelEvent::CompletionsFinished(res, replacement_span)
             }
-            Event::Handler(HandlerEvent::EndTmuxControlMode) => {
-                ModelEvent::Handler(AnsiHandlerEvent::EndTmuxControlMode)
-            }
-            Event::Handler(HandlerEvent::TmuxControlModeReady {
-                primary_pane,
-                context,
-            }) => {
-                {
-                    if let Some(TmuxControlModeContext::WarpInitiatedForSsh(control_mode)) = context
-                    {
-                        let duration_ms = Instant::now()
-                            .duration_since(control_mode.start_time)
-                            .as_millis()
-                            // Clip large durations to u64::MAX
-                            .min(u64::MAX as u128) as u64;
-                        send_telemetry_from_ctx!(
-                            TelemetryEvent::SshTmuxWarpificationSuccess {
-                                duration_ms,
-                                tmux_installation: control_mode.tmux_installation,
-                            },
-                            ctx
-                        );
-                    }
-                }
-                ModelEvent::Handler(AnsiHandlerEvent::TmuxControlModeReady { primary_pane })
-            }
-            Event::Handler(HandlerEvent::RunTmuxCommand(command)) => {
-                ModelEvent::Handler(AnsiHandlerEvent::RunTmuxCommand(command))
-            }
-            Event::CompletionsFinished(res) => ModelEvent::CompletionsFinished(res),
             Event::MouseCursorDirty => ModelEvent::MouseCursorDirty,
             Event::Title(title) => ModelEvent::Title(title),
             Event::VisibleBootstrapBlock => ModelEvent::VisibleBootstrapBlock,
@@ -232,6 +195,9 @@ impl ModelEventDispatcher {
             Event::BlockMetadataReceived(block_metadata_received_event) => {
                 ModelEvent::BlockMetadataReceived(block_metadata_received_event)
             }
+            Event::BlockWorkingDirectoryUpdated(block_working_directory_updated_event) => {
+                ModelEvent::BlockWorkingDirectoryUpdated(block_working_directory_updated_event)
+            }
             Event::BackgroundBlockStarted => ModelEvent::BackgroundBlockStarted,
             Event::ClipboardStore(clipboard_type, text) => {
                 ModelEvent::ClipboardStore(clipboard_type, text)
@@ -243,20 +209,8 @@ impl ModelEventDispatcher {
                 ModelEvent::CursorBlinkingChange(is_blinking)
             }
             Event::TerminalClear => ModelEvent::TerminalClear,
-            Event::TmuxControlModeReady { primary_pane } => {
-                ModelEvent::TmuxControlModeReady { primary_pane }
-            }
             Event::DetectedEndOfSshLogin(check_type) => {
                 ModelEvent::DetectedEndOfSshLogin(check_type)
-            }
-            Event::RemoteWarpificationIsUnavailable(reason) => {
-                ModelEvent::RemoteWarpificationIsUnavailable(reason)
-            }
-            Event::SshTmuxInstaller(tmux_installation) => {
-                ModelEvent::SshTmuxInstaller(tmux_installation)
-            }
-            Event::TmuxInstallFailed { line, command } => {
-                ModelEvent::TmuxInstallFailed { line, command }
             }
             Event::Bell => ModelEvent::Bell,
             Event::Exit { reason } => ModelEvent::Exit { reason },
@@ -275,14 +229,15 @@ impl ModelEventDispatcher {
             Event::SourcedRcFileInSubshell(sourced_rc_file_in_subshell_event) => {
                 ModelEvent::SourcedRcFileInSubshell(sourced_rc_file_in_subshell_event)
             }
-            Event::InitSsh(init_ssh_event) => ModelEvent::InitSsh(init_ssh_event),
             Event::PromptUpdated => ModelEvent::PromptUpdated,
             Event::HonorPS1OutOfSync => ModelEvent::HonorPS1OutOfSync,
             Event::Typeahead => ModelEvent::Typeahead,
             Event::FinishUpdate(data) => ModelEvent::FinishUpdate(data),
+            Event::ExternalShellWidgetSelection(data) => {
+                ModelEvent::ExternalShellWidgetSelection(data)
+            }
             Event::TextSelectionChanged => ModelEvent::SelectedTextChanged,
             Event::ShellSpawned(shell_type) => ModelEvent::ShellSpawned(shell_type),
-            Event::SendCompletionsPrompt => ModelEvent::SendCompletionsPrompt,
             Event::ImageReceived {
                 image_id,
                 image_data,
@@ -293,15 +248,20 @@ impl ModelEventDispatcher {
                 image_protocol,
             },
             Event::BootstrapPrecmdDone => ModelEvent::BootstrapPrecmdDone,
-            Event::AgentTaggedInChanged { is_tagged_in } => {
-                ModelEvent::AgentTaggedInChanged { is_tagged_in }
-            }
+            Event::AgentTaggedInChanged {
+                block_id,
+                is_tagged_in,
+            } => ModelEvent::AgentTaggedInChanged {
+                block_id,
+                is_tagged_in,
+            },
             Event::PluggableNotification { title, body } => {
                 ModelEvent::PluggableNotification { title, body }
             }
             Event::ZmxForegroundReported => ModelEvent::ZmxForegroundReported,
             Event::ZmxSessionReported => ModelEvent::ZmxSessionReported,
             Event::ExitShell { session_id } => ModelEvent::ExitShell { session_id },
+            Event::LifecycleRecovery(_) => return,
             _ => return,
         };
 
@@ -310,9 +270,16 @@ impl ModelEventDispatcher {
 
     /// Finalizes session initialization by calling `Sessions::initialize_bootstrapped_session`.
     ///
-    /// For legacy SSH sessions with the `SshRemoteServer` flag, this also
+    /// For SSH wrapper sessions with the `SshRemoteServer` flag, this also
     /// sends the `SessionBootstrapped` notification to the remote server via
     /// the manager.
+    ///
+    /// The `SessionBootstrapped` notification is sent **before** initializing
+    /// the session so the daemon creates the `LocalCommandExecutor` before any
+    /// subscriber (e.g. `TerminalView::handle_session_bootstrapped`) can queue
+    /// a `RunCommand` request. Without this ordering, a race exists where the
+    /// daemon receives `RunCommand` before the executor is ready, producing
+    /// "No executor for RunCommand, session was never initialized" errors.
     fn complete_bootstrapped_session(
         &mut self,
         event: BootstrappedEvent,
@@ -325,15 +292,30 @@ impl ModelEventDispatcher {
             rcfiles_duration_seconds,
         } = event;
 
-        let (is_legacy_ssh, session_id, shell_type_name, shell_path) = (
+        let (is_ssh_wrapper_session, session_id, shell_type_name, shell_path) = (
             matches!(
-                session_info.is_legacy_ssh_session,
-                IsLegacySSHSession::Yes { .. }
+                session_info.is_ssh_wrapper_session,
+                IsSSHWrapperSession::Yes { .. }
             ),
             session_info.session_id,
             session_info.shell.shell_type().name().to_owned(),
             session_info.shell.shell_path().clone(),
         );
+
+        // Send the SessionBootstrapped notification to the daemon BEFORE
+        // initializing the session. `initialize_bootstrapped_session` emits
+        // `SessionsEvent::SessionBootstrapped`, which causes subscribers to
+        // immediately queue `RunCommand` requests (e.g. `load_external_commands`).
+        // The daemon must have the executor ready before those requests arrive.
+        if FeatureFlag::SshRemoteServer.is_enabled() && is_ssh_wrapper_session {
+            RemoteServerManager::handle(ctx).update(ctx, |mgr, _ctx| {
+                mgr.notify_session_bootstrapped(
+                    session_id,
+                    &shell_type_name,
+                    shell_path.as_deref(),
+                );
+            });
+        }
 
         self.sessions.update(ctx, |sessions, ctx| {
             sessions.initialize_bootstrapped_session(
@@ -344,25 +326,23 @@ impl ModelEventDispatcher {
                 ctx,
             );
         });
-
-        if FeatureFlag::SshRemoteServer.is_enabled() && is_legacy_ssh {
-            RemoteServerManager::handle(ctx).update(ctx, |mgr, _ctx| {
-                mgr.notify_session_bootstrapped(
-                    session_id,
-                    &shell_type_name,
-                    shell_path.as_deref(),
-                );
-            });
-        }
     }
 
     /// Emits an event so `TerminalView` can render the remote server block.
     pub fn request_remote_server_block(
         &mut self,
         session_id: SessionId,
+        host: String,
+        official_available: bool,
+        legacy_zap_installed: bool,
         ctx: &mut ModelContext<Self>,
     ) {
-        ctx.emit(ModelEvent::RemoteServerBlockRequested { session_id });
+        ctx.emit(ModelEvent::RemoteServerBlockRequested {
+            session_id,
+            host,
+            official_available,
+            legacy_zap_installed,
+        });
     }
 }
 
@@ -392,6 +372,9 @@ pub enum ModelEvent {
     },
     /// Sent when a new block is created.
     BlockMetadataReceived(BlockMetadataReceivedEvent),
+    /// Sent when an existing block's working directory has been updated
+    /// outside of the precmd path (e.g. via an OSC 7 escape sequence).
+    BlockWorkingDirectoryUpdated(BlockWorkingDirectoryUpdatedEvent),
     /// Sent after a background block is started and added to the block list.
     BackgroundBlockStarted,
     ClipboardStore(ClipboardType, String),
@@ -416,27 +399,17 @@ pub enum ModelEvent {
     SSHControlMasterError,
     TerminalModeSwapped(TerminalMode),
     ExecutedInBandCommand(ExecutedExecutorCommandEvent),
-    TmuxControlModeReady {
-        primary_pane: u32,
-    },
     /// Sent when a line of output from an interactive ssh session indicates login is complete.
     /// A line such as "Last login: Wed Oct 30" for example indicates login is complete. This is
     /// useful for detecting when an ssh session becomes ready for warpification.
     DetectedEndOfSshLogin(SshLoginStatus),
-    RemoteWarpificationIsUnavailable(WarpificationUnavailableReason),
-    SshTmuxInstaller(TmuxInstallationState),
-    TmuxInstallFailed {
-        line: String,
-        command: String,
-    },
     InitSubshell(InitSubshellEvent),
     /// Emitted when the user's RC file has been executed in a subshell.
     SourcedRcFileInSubshell(SourcedRcFileInSubshellEvent),
-    InitSsh(InitSshEvent),
     /// Emitted when the active block's prompt has been updated.
     PromptUpdated,
-    /// Emitted when the honor_ps1 state of the shell is out-of-sync with Zap's settings.
-    /// This can happen in cases such as when the user changes between PS1 and Zap prompt inside
+    /// Emitted when the honor_ps1 state of the shell is out-of-sync with Warp's settings.
+    /// This can happen in cases such as when the user changes between PS1 and Warp prompt inside
     /// of an SSH session (the bindkeys are sent to the SSH session but not the local session, so
     /// they are out-of-sync when the user exits SSH).
     HonorPS1OutOfSync,
@@ -454,10 +427,10 @@ pub enum ModelEvent {
     /// inaccessible to views/models.
     Handler(AnsiHandlerEvent),
     FinishUpdate(FinishUpdateValue),
+    ExternalShellWidgetSelection(ExternalShellWidgetSelectionValue),
     SelectedTextChanged,
     ShellSpawned(ShellType),
-    CompletionsFinished(Vec<ShellCompletion>),
-    SendCompletionsPrompt,
+    CompletionsFinished(Vec<ShellCompletion>, Option<warp_completer::meta::Span>),
     ImageReceived {
         image_id: u32,
         image_data: Vec<u8>,
@@ -465,6 +438,7 @@ pub enum ModelEvent {
     },
     BootstrapPrecmdDone,
     AgentTaggedInChanged {
+        block_id: BlockId,
         is_tagged_in: bool,
     },
     /// A pluggable notification triggered via OSC 9 or OSC 777 escape sequences.
@@ -474,7 +448,8 @@ pub enum ModelEvent {
     },
     /// A zmx session reported its foreground process on attach.
     ZmxForegroundReported,
-    /// A zmx session reported its name: a client attached, or was switched to it.
+    /// A zmx session reported its name (a client attached, or was switched to it), or the
+    /// terminal left the session it was attached to.
     ZmxSessionReported,
     /// Emitted when an SSH session's `InitShell` is intercepted by the
     /// `SshRemoteServer` feature flag. `RemoteServerController` subscribes to
@@ -486,6 +461,13 @@ pub enum ModelEvent {
     /// when the remote-server binary is missing and the user must choose.
     RemoteServerBlockRequested {
         session_id: SessionId,
+        /// The host, as its choice is remembered: `user@hostname`.
+        host: String,
+        /// Whether the host has Warp's official SSH extension, which can be used instead.
+        official_available: bool,
+        /// Whether the host has the SSH extension of the original Zap, which installing
+        /// ZapNG's removes.
+        legacy_zap_installed: bool,
     },
     /// Emitted right before the remote shell for a session exits. Used to
     /// tear down per-session resources (e.g. the remote-server-proxy ssh
@@ -514,12 +496,6 @@ pub enum AnsiHandlerEvent {
     EndRPrompt,
     SetBracketedPaste,
     UnsetBracketedPaste,
-    StartTmuxControlMode,
-    TmuxControlModeReady {
-        primary_pane: u32,
-    },
-    EndTmuxControlMode,
-    RunTmuxCommand(TmuxCommand),
 }
 
 impl Entity for ModelEventDispatcher {

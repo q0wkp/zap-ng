@@ -1,17 +1,18 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: limited the paste binding tests to Linux after Windows support was dropped; renamed the Warp and Zap names to ZapNG.
+
+use warpui::App;
+use warpui::keymap::{EditableBinding, Keystroke, Trigger};
 use warpui::platform::OperatingSystem;
-use warpui::{
-    keymap::{EditableBinding, Keystroke, Trigger},
-    App,
-};
 
-use crate::{
-    terminal,
-    util::bindings::{keybinding_name_to_display_string, trigger_to_keystroke},
-    workspace::WorkspaceAction,
-};
-
+use crate::terminal;
 #[cfg(target_os = "linux")]
-use crate::util::bindings::{custom_tag_to_keystroke, CustomAction};
+use crate::util::bindings::{CustomAction, custom_tag_to_keystroke};
+use crate::util::bindings::{keybinding_name_to_display_string, trigger_to_keystroke};
+use crate::workspace::WorkspaceAction;
 
 #[test]
 fn test_keybinding_name_to_display_string() {
@@ -81,6 +82,52 @@ fn test_keybinding_name_to_display_string() {
 }
 
 #[test]
+fn test_toggle_maximize_pane_binding_is_editable() {
+    App::test((), |mut app| async move {
+        app.update(crate::pane_group::init);
+
+        app.update(|ctx| {
+            use crate::pane_group::TOGGLE_MAXIMIZE_PANE_BINDING_NAME;
+
+            // The toggle-maximize-pane action is registered as an editable binding so
+            // it can be assigned a shortcut in Settings → Keyboard shortcuts.
+            assert!(
+                ctx.editable_bindings()
+                    .any(|binding| binding.name == TOGGLE_MAXIMIZE_PANE_BINDING_NAME),
+                "{TOGGLE_MAXIMIZE_PANE_BINDING_NAME} should be registered as an editable binding"
+            );
+
+            // It ships with a mac-only default shortcut (cmd-shift-enter) via its custom
+            // action; other platforms have no default until the user assigns one. Either
+            // way, whatever resolves here is what the pane header menu item surfaces.
+            let default = keybinding_name_to_display_string(TOGGLE_MAXIMIZE_PANE_BINDING_NAME, ctx);
+            if OperatingSystem::get().is_mac() {
+                assert_eq!(Some("⇧⌘⏎"), default.as_deref());
+            } else {
+                assert_eq!(None, default);
+            }
+
+            // A reassigned shortcut resolves to its display string on every platform.
+            ctx.set_custom_trigger(
+                TOGGLE_MAXIMIZE_PANE_BINDING_NAME.to_owned(),
+                Trigger::Keystrokes(vec![Keystroke::parse("cmd-shift-M").unwrap()]),
+            );
+
+            let displayed_keybinding = if OperatingSystem::get().is_mac() {
+                "⇧⌘M"
+            } else {
+                "Shift Logo M"
+            };
+            assert_eq!(
+                Some(displayed_keybinding),
+                keybinding_name_to_display_string(TOGGLE_MAXIMIZE_PANE_BINDING_NAME, ctx)
+                    .as_deref()
+            );
+        });
+    });
+}
+
+#[test]
 fn test_terminal_page_scroll_bindings_are_editable() {
     App::test((), |mut app| async move {
         app.update(terminal::init);
@@ -112,4 +159,35 @@ fn test_windows_paste_custom_action_binds_to_plain_ctrl_v() {
         custom_tag_to_keystroke(CustomAction::WindowsPaste.into()),
         Some(expected)
     );
+}
+
+#[test]
+fn test_markdown_display_mode_toggle_is_rebound_in_both_directions() {
+    use crate::notebooks::file::TOGGLE_MARKDOWN_DISPLAY_MODE_BINDING_NAME;
+
+    App::test((), |mut app| async move {
+        app.update(crate::code::view::init);
+        app.update(crate::notebooks::file::init);
+
+        app.update(|ctx| {
+            let toggle_keystrokes = |ctx: &warpui::AppContext| {
+                ctx.editable_bindings()
+                    .filter(|binding| binding.name == TOGGLE_MARKDOWN_DISPLAY_MODE_BINDING_NAME)
+                    .map(|binding| trigger_to_keystroke(binding.trigger))
+                    .collect::<Vec<_>>()
+            };
+
+            // The rendered and raw panes each register one direction of the toggle, with no
+            // default shortcut.
+            assert_eq!(vec![None, None], toggle_keystrokes(ctx));
+
+            ctx.set_custom_trigger(
+                TOGGLE_MARKDOWN_DISPLAY_MODE_BINDING_NAME.to_owned(),
+                Trigger::Keystrokes(vec![Keystroke::parse("cmd-shift-M").unwrap()]),
+            );
+
+            let custom = Keystroke::parse("cmd-shift-M").ok();
+            assert_eq!(vec![custom.clone(), custom], toggle_keystrokes(ctx));
+        });
+    });
 }

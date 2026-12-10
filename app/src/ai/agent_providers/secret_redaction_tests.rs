@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+
 use std::path::Path;
 
 use genai::chat::{
@@ -7,11 +10,11 @@ use serde_json::json;
 use serial_test::serial;
 
 use super::{redact_chat_request, redact_json_strings};
-use crate::ai::agent_providers::oneshot::{build_oneshot_request, OneshotConfig, OneshotOptions};
+use crate::ai::agent_providers::oneshot::{OneshotConfig, OneshotOptions, build_oneshot_request};
 use crate::settings::{AgentProviderApiType, ReasoningEffortSetting};
 
 /// A value the custom regex set by [`SecretPattern`] detects.
-pub(in crate::ai::agent_providers) const SECRET: &str = "zap-test-secret-314159";
+pub(in crate::ai::agent_providers) const SECRET: &str = "zap-ng-test-secret-314159";
 
 /// [`SECRET`] as redaction leaves it.
 fn masked() -> String {
@@ -20,23 +23,24 @@ fn masked() -> String {
 
 /// Sets a custom secret regex that detects [`SECRET`] for as long as it lives, and clears the
 /// regexes again when dropped, so that tests run afterwards see the default (empty) set.
-/// Tests that use it are `#[serial]`, since the regex set is global.
-pub(in crate::ai::agent_providers) struct SecretPattern;
+/// Tests that use it are `#[serial]`, since the regex set is global, and it holds the lock that
+/// keeps the other tests that set the regexes out meanwhile.
+pub(in crate::ai::agent_providers) struct SecretPattern(
+    #[allow(dead_code)] parking_lot::MutexGuard<'static, ()>,
+);
 
 impl SecretPattern {
     pub(in crate::ai::agent_providers) fn set() -> Self {
-        let regex = regex::Regex::new(r"zap-test-secret-[0-9]{6}").expect("valid regex");
-        crate::terminal::model::set_user_and_enterprise_secret_regexes(
-            [&regex],
-            std::iter::empty(),
-        );
-        SecretPattern
+        let guard = warp_terminal::model::secrets::lock_secret_regexes_for_test();
+        let regex = regex::Regex::new(r"zap-ng-test-secret-[0-9]{6}").expect("valid regex");
+        secret_redaction::set_user_and_enterprise_secret_regexes([&regex], std::iter::empty());
+        SecretPattern(guard)
     }
 }
 
 impl Drop for SecretPattern {
     fn drop(&mut self) {
-        crate::terminal::model::set_user_and_enterprise_secret_regexes(
+        secret_redaction::set_user_and_enterprise_secret_regexes(
             std::iter::empty(),
             std::iter::empty(),
         );
@@ -72,12 +76,14 @@ fn request_with_secret_everywhere() -> ChatRequest {
         ChatMessage::assistant(format!("summary of earlier turns: {SECRET}")),
     ])
     .with_system(format!("rules: never print {SECRET}"))
-    .with_tools(vec![Tool::new("mcp_tool")
-        .with_description(format!("calls a server with {SECRET}"))
-        .with_schema(json!({
-            "type": "object",
-            "properties": { "key": { "type": "string", "default": SECRET } },
-        }))])
+    .with_tools(vec![
+        Tool::new("mcp_tool")
+            .with_description(format!("calls a server with {SECRET}"))
+            .with_schema(json!({
+                "type": "object",
+                "properties": { "key": { "type": "string", "default": SECRET } },
+            })),
+    ])
 }
 
 #[test]
@@ -173,6 +179,7 @@ fn one_shot_requests_are_masked_only_when_redaction_is_on() {
 ///   by `dispatch_byop_web_tool`).
 /// - `models_dev.rs`, `openai_compatible.rs`: model catalogue and model list lookups, which send
 ///   no user content.
+/// - `ollama.rs`: Ollama's model list and one model's details, which send only the model's name.
 ///
 /// A new outbound call fails `no_outbound_call_is_left_unlisted` until it is listed here, after
 /// its content has been routed through `secret_redaction`.
@@ -182,6 +189,7 @@ const OUTBOUND_CALLS: &[(&str, &str, usize)] = &[
     ("ai/agent_providers/oneshot.rs", ".exec_chat_stream(", 1),
     ("ai/agent_providers/tools/web_runtime.rs", ".send()", 2),
     ("ai/agent_providers/models_dev.rs", ".send()", 1),
+    ("ai/agent_providers/ollama.rs", ".send()", 2),
     ("ai/agent_providers/openai_compatible.rs", ".send()", 1),
 ];
 
@@ -207,7 +215,7 @@ fn collect_rust_sources(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
                 .file_name()
                 .and_then(|n| n.to_str())
                 .unwrap_or_default();
-            if !name.ends_with("_tests.rs") && !name.ends_with("_test.rs") {
+            if !name.ends_with("_tests.rs") && !name.ends_with("_tests.rs") {
                 out.push(path);
             }
         }

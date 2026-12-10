@@ -1,26 +1,32 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::sync::Arc;
 
+use cloud_object_models::CloudWorkflowModel;
+use cloud_objects::ids::SyncId;
 use futures_lite::future::yield_now;
 use ordered_float::OrderedFloat;
 use warp_core::ui::appearance::Appearance;
+use warp_search_core::data_source::{Query, QueryResult};
+use warp_search_core::mixer::DataSourceRunErrorWrapper;
 use warpui::fonts::FamilyId;
 use warpui::{AppContext, SingletonEntity};
+use warpui_core::r#async::BoxFuture;
 
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::cloud_object::StoredObject;
-use crate::search::async_snapshot_data_source::AsyncSnapshotDataSource;
-use crate::search::data_source::{Query, QueryResult};
-use crate::search::mixer::{BoxFuture, DataSourceRunErrorWrapper};
+use crate::cloud_object::CloudObject;
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::search::FuzzyMatchWorkflowResult;
-use crate::server::ids::SyncId;
+use crate::search::async_snapshot_data_source::AsyncSnapshotDataSource;
 use crate::settings::AISettings;
-use crate::workflows::WorkflowObjectModel;
-
-use super::{AcceptSlashCommandOrSavedPrompt, InlineItem};
+use crate::terminal::input::slash_commands::{AcceptSlashCommandOrSavedPrompt, InlineItem};
 
 pub(super) struct SavedPromptCandidate {
     pub(super) id: SyncId,
-    pub(super) model: Arc<WorkflowObjectModel>,
+    pub(super) model: Arc<CloudWorkflowModel>,
     pub(super) breadcrumbs: String,
 }
 
@@ -40,14 +46,14 @@ pub(crate) struct SavedPromptsSnapshot {
 /// We use fuzzy search rather than Tantivy full-text search. Switching to Tantivy would avoid
 /// cloning all workflow data on each query, but would require exposing the Tantivy reader for
 /// off-thread use.
-pub(crate) fn saved_prompts_data_source(
-) -> AsyncSnapshotDataSource<SavedPromptsSnapshot, AcceptSlashCommandOrSavedPrompt> {
+pub(crate) fn saved_prompts_data_source()
+-> AsyncSnapshotDataSource<SavedPromptsSnapshot, AcceptSlashCommandOrSavedPrompt> {
     AsyncSnapshotDataSource::new(
         |query: &Query, app: &AppContext| {
             let ai_enabled = AISettings::as_ref(app).is_any_ai_enabled(app);
             // Skip the workflow scan entirely when AI is off; the match step will return empty.
             let candidates: Vec<SavedPromptCandidate> = if ai_enabled {
-                ObjectStoreModel::as_ref(app)
+                CloudModel::as_ref(app)
                     .get_all_active_workflows()
                     .filter(|cw| cw.model().data.is_agent_mode_workflow())
                     .map(|cw| SavedPromptCandidate {
@@ -114,6 +120,7 @@ pub(crate) fn fuzzy_match_saved_prompts(
                             name_match_result,
                             description_match_result: None,
                             score: OrderedFloat(100.0),
+                            compact_layout: false,
                         };
                         results.push(QueryResult::from(item));
                     }
@@ -142,6 +149,7 @@ pub(crate) fn fuzzy_match_saved_prompts(
                             font_family: snapshot.font_family,
                             name_match_result: match_result.name_match_result,
                             description_match_result: match_result.content_match_result,
+                            compact_layout: false,
                             score,
                         };
                         results.push(QueryResult::from(item));

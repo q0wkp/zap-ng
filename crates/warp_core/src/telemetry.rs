@@ -1,4 +1,10 @@
-// Zap: telemetry sending has been physically removed. These macros remain as
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+// ZapNG: telemetry sending has been physically removed. These macros remain as
 // compatibility shims for call sites that still describe local UI/business events. They
 // type-check the event expression in an unreachable branch without evaluating it, so
 // telemetry-only payload construction has no runtime cost while callers keep their existing
@@ -7,7 +13,7 @@
 
 #[macro_export]
 macro_rules! send_telemetry_from_ctx {
-    ($event:expr, $ctx:expr) => {{
+    ($event:expr_2021, $ctx:expr_2021) => {{
         if false {
             let _ = &$event;
         }
@@ -17,7 +23,7 @@ macro_rules! send_telemetry_from_ctx {
 
 #[macro_export]
 macro_rules! send_telemetry_from_app_ctx {
-    ($event:expr, $app_ctx:expr) => {{
+    ($event:expr_2021, $app_ctx:expr_2021) => {{
         if false {
             let _ = &$event;
         }
@@ -27,7 +33,7 @@ macro_rules! send_telemetry_from_app_ctx {
 
 #[macro_export]
 macro_rules! send_telemetry_sync_from_ctx {
-    ($event:expr, $ctx:expr) => {{
+    ($event:expr_2021, $ctx:expr_2021) => {{
         if false {
             let _ = &$event;
         }
@@ -37,7 +43,7 @@ macro_rules! send_telemetry_sync_from_ctx {
 
 #[macro_export]
 macro_rules! send_telemetry_sync_from_app_ctx {
-    ($event:expr, $app_ctx:expr) => {{
+    ($event:expr_2021, $app_ctx:expr_2021) => {{
         if false {
             let _ = &$event;
         }
@@ -47,7 +53,7 @@ macro_rules! send_telemetry_sync_from_app_ctx {
 
 #[macro_export]
 macro_rules! send_telemetry_on_executor {
-    ($auth_state:expr, $event:expr, $executor:expr) => {{
+    ($auth_state:expr_2021, $event:expr_2021, $executor:expr_2021) => {{
         if false {
             let _ = &$event;
         }

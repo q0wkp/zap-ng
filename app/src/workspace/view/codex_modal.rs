@@ -1,11 +1,16 @@
-use crate::ui_components::blended_colors;
-use crate::ui_components::icons::Icon;
-use crate::view_components::action_button::{ActionButton, ActionButtonTheme};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use asset_macro::bundled_or_fetched_asset;
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::Fill;
+use warp_core::ui::theme::color::internal_colors;
 use warpui::elements::{
     Align, Border, CacheOption, ChildAnchor, ConstrainedBox, Container, CornerRadius,
     CrossAxisAlignment, DropShadow, Flex, FormattedTextElement, Image, MainAxisAlignment,
@@ -19,6 +24,8 @@ use warpui::ui_components::components::UiComponent;
 use warpui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
+
+use crate::view_components::action_button::{ActionButton, ActionButtonTheme};
 
 /// White button theme for the Codex modal CTA.
 struct WhiteButtonTheme;
@@ -109,39 +116,38 @@ impl CodexModal {
 
         // Title
         let title = FormattedTextElement::from_str(
-            "Use Codex models in Zap",
+            crate::t!("workspace-codex-modal-title"),
             appearance.ui_font_family(),
             24.,
         )
-        .with_color(blended_colors::text_main(
+        .with_color(internal_colors::text_main(
             theme,
-            blended_colors::neutral_1(theme),
+            internal_colors::neutral_1(theme),
         ))
         .with_weight(Weight::Bold)
         .finish();
 
         // Description - first paragraph
         let description_1 = FormattedTextElement::from_str(
-            "Codex is OpenAI's most advanced agentic coding model for real-world engineering.",
+            crate::t!("workspace-codex-modal-description-1"),
             appearance.ui_font_family(),
             14.,
         )
-        .with_color(blended_colors::text_sub(
+        .with_color(internal_colors::text_sub(
             theme,
-            blended_colors::neutral_1(theme),
+            internal_colors::neutral_1(theme),
         ))
         .finish();
 
         // Description - second paragraph
         let description_2 = FormattedTextElement::from_str(
-            "Use Codex directly in Oz and leverage \
-            features like in-app code review, agent session sharing and file editing.",
+            crate::t!("workspace-codex-modal-description-2"),
             appearance.ui_font_family(),
             14.,
         )
-        .with_color(blended_colors::text_sub(
+        .with_color(internal_colors::text_sub(
             theme,
-            blended_colors::neutral_1(theme),
+            internal_colors::neutral_1(theme),
         ))
         .finish();
 
@@ -167,7 +173,7 @@ impl CodexModal {
                 .with_child(ChildView::new(&self.cta_button).finish())
                 .finish(),
         )
-        .with_background_color(blended_colors::neutral_1(theme))
+        .with_background_color(internal_colors::neutral_1(theme))
         .with_corner_radius(CornerRadius::with_left(Radius::Pixels(10.)))
         .with_uniform_padding(24.)
         .finish()

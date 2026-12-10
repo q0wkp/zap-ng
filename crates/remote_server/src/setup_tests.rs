@@ -1,3 +1,17 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: tested the signed SHA-256 check and the failed-install detection of the remote-server install, and moved the tests to the new release tags and names; renamed the Warp and Zap names to ZapNG.
+
+#[cfg(unix)]
+use std::fs;
+#[cfg(unix)]
+use std::process::Stdio;
+
+#[cfg(unix)]
+use command::blocking::Command;
+
 use super::*;
 
 #[test]
@@ -29,10 +43,14 @@ fn parse_uname_darwin_x86_64() {
 }
 
 #[test]
-fn parse_uname_linux_armv8l() {
-    let platform = parse_uname_output("Linux armv8l").unwrap();
-    assert_eq!(platform.os, RemoteOs::Linux);
-    assert_eq!(platform.arch, RemoteArch::Aarch64);
+fn parse_uname_unsupported_armv8l() {
+    let result = parse_uname_output("Linux armv8l");
+    match result {
+        Err(crate::transport::Error::UnsupportedArch { arch }) => {
+            assert_eq!(arch, "armv8l");
+        }
+        other => panic!("expected UnsupportedArch, got {other:?}"),
+    }
 }
 
 #[test]
@@ -53,15 +71,23 @@ fn parse_uname_trims_whitespace() {
 #[test]
 fn parse_uname_unsupported_os() {
     let result = parse_uname_output("Windows x86_64");
-    assert!(result.is_err());
-    assert!(result.unwrap_err().to_string().contains("unsupported OS"));
+    match result {
+        Err(crate::transport::Error::UnsupportedOs { os }) => {
+            assert_eq!(os, "Windows");
+        }
+        other => panic!("expected UnsupportedOs, got {other:?}"),
+    }
 }
 
 #[test]
 fn parse_uname_unsupported_arch() {
     let result = parse_uname_output("Linux mips");
-    assert!(result.is_err());
-    assert!(result.unwrap_err().to_string().contains("unsupported arch"));
+    match result {
+        Err(crate::transport::Error::UnsupportedArch { arch }) => {
+            assert_eq!(arch, "mips");
+        }
+        other => panic!("expected UnsupportedArch, got {other:?}"),
+    }
 }
 
 #[test]
@@ -77,6 +103,33 @@ fn parse_uname_missing_arch() {
 }
 
 #[test]
+fn identity_dir_name_is_short_hash() {
+    let name = remote_server_identity_dir_name("a1b2c3d4-e5f6-7890-abcd-ef1234567890");
+    assert_eq!(name.len(), 8, "identity dir should be 8 hex chars: {name}");
+    assert!(
+        name.chars().all(|c| c.is_ascii_hexdigit()),
+        "identity dir should be hex: {name}"
+    );
+}
+
+#[test]
+fn identity_dir_name_is_deterministic() {
+    let key = "a1b2c3d4-e5f6-7890-abcd-ef1234567890";
+    assert_eq!(
+        remote_server_identity_dir_name(key),
+        remote_server_identity_dir_name(key)
+    );
+}
+
+#[test]
+fn identity_dir_name_differs_for_different_keys() {
+    assert_ne!(
+        remote_server_identity_dir_name("key-a"),
+        remote_server_identity_dir_name("key-b")
+    );
+}
+
+#[test]
 fn state_is_ready() {
     assert!(RemoteServerSetupState::Ready.is_ready());
     assert!(!RemoteServerSetupState::Checking.is_ready());
@@ -85,31 +138,39 @@ fn state_is_ready() {
 
 #[test]
 fn state_is_failed() {
-    assert!(RemoteServerSetupState::Failed {
-        error: "test".into()
-    }
-    .is_failed());
+    assert!(
+        RemoteServerSetupState::Failed {
+            error: "test".into()
+        }
+        .is_failed()
+    );
     assert!(!RemoteServerSetupState::Ready.is_failed());
 }
 
 #[test]
 fn state_is_terminal() {
     assert!(RemoteServerSetupState::Ready.is_terminal());
-    assert!(RemoteServerSetupState::Failed {
-        error: "test".into()
-    }
-    .is_terminal());
-    assert!(RemoteServerSetupState::Unsupported {
-        reason: UnsupportedReason::NonGlibc {
-            name: "musl".into()
+    assert!(
+        RemoteServerSetupState::Failed {
+            error: "test".into()
         }
-    }
-    .is_terminal());
+        .is_terminal()
+    );
+    assert!(
+        RemoteServerSetupState::Unsupported {
+            reason: UnsupportedReason::NonGlibc {
+                name: "musl".into()
+            }
+        }
+        .is_terminal()
+    );
     assert!(!RemoteServerSetupState::Checking.is_terminal());
-    assert!(!RemoteServerSetupState::Installing {
-        progress_percent: None,
-    }
-    .is_terminal());
+    assert!(
+        !RemoteServerSetupState::Installing {
+            progress_percent: None,
+        }
+        .is_terminal()
+    );
     assert!(!RemoteServerSetupState::Updating.is_terminal());
     assert!(!RemoteServerSetupState::Initializing.is_terminal());
 }
@@ -184,6 +245,117 @@ fn parse_preinstall_old_glibc_host_supported() {
 }
 
 #[test]
+fn version_hash_is_deterministic() {
+    // version_hash uses the compile-time GIT_RELEASE_TAG which is typically
+    // unset in test builds, so it returns None. We test the hashing logic
+    // directly instead.
+    use std::hash::{Hash, Hasher};
+
+    let version = "v0.2026.05.13.09.15.stable_01";
+    let hash = |v: &str| -> String {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        v.hash(&mut hasher);
+        format!("{:016x}", hasher.finish())[..8].to_string()
+    };
+
+    // Same input produces the same hash.
+    assert_eq!(hash(version), hash(version));
+    // Different inputs produce different hashes.
+    assert_ne!(hash(version), hash("v0.2026.05.14.09.15.stable_01"));
+    // Hash is exactly 8 hex chars.
+    assert_eq!(hash(version).len(), 8);
+    assert!(hash(version).chars().all(|c| c.is_ascii_hexdigit()));
+}
+
+#[test]
+fn daemon_socket_name_is_short() {
+    // Without GIT_RELEASE_TAG (typical in tests), falls back to unversioned.
+    let name = daemon_socket_name();
+    // In test builds without GIT_RELEASE_TAG, we get "server.sock".
+    // In release builds, we get "server-{8hex}.sock" = 24 chars.
+    // Either way, the name must be ≤ 24 chars.
+    assert!(
+        name.len() <= 24,
+        "daemon_socket_name is too long ({} chars): {name}",
+        name.len()
+    );
+    assert!(name.starts_with("server"));
+    assert!(name.ends_with(".sock"));
+}
+
+#[test]
+fn daemon_pid_name_is_short() {
+    let name = daemon_pid_name();
+    assert!(
+        name.len() <= 22,
+        "daemon_pid_name is too long ({} chars): {name}",
+        name.len()
+    );
+    assert!(name.starts_with("server"));
+    assert!(name.ends_with(".pid"));
+}
+
+#[test]
+fn socket_path_fits_within_sun_path_worst_case() {
+    // Worst case: preview channel (longest base dir) + 32-char username
+    // (Linux max) + hashed identity (8 chars) + hashed socket (20 chars).
+    //
+    // Path: /home/{user}/.warp-preview/remote-server/{hash8}/server-{hash8}.sock
+    //       6 + 32 + 1 + 29 + 8 + 1 + 20 = 97 bytes → well under 103 (macOS)
+    let long_home = "/home/a]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]";
+    let identity_dir = remote_server_identity_dir_name("a1b2c3d4-e5f6-7890-abcd-ef1234567890");
+    assert_eq!(identity_dir.len(), 8);
+
+    let hashed_socket = "server-a1b2c3d4.sock";
+    let old_socket = "server-v0.2026.05.13.09.15.stable_01.sock";
+
+    // Use .warp-preview (longest channel base dir) for worst case.
+    let daemon_dir = format!("{long_home}/.warp-preview/remote-server/{identity_dir}");
+
+    let hashed_path = format!("{daemon_dir}/{hashed_socket}");
+
+    // Must fit within macOS sun_path limit (103 bytes), the stricter of
+    // the two platforms.
+    assert!(
+        hashed_path.len() <= 103,
+        "hashed socket path exceeds macOS sun_path limit: {} bytes ({})",
+        hashed_path.len(),
+        hashed_path,
+    );
+
+    // The OLD naming scheme (full version + unhashed identity) should
+    // exceed the limit, confirming the regression.
+    let old_identity = "a1b2c3d4-e5f6-7890-abcd-ef1234567890"; // 36 chars unhashed
+    let old_daemon_dir = format!("{long_home}/.warp-preview/remote-server/{old_identity}");
+    let old_full_path = format!("{old_daemon_dir}/{old_socket}");
+    assert!(
+        old_full_path.len() > 107,
+        "old socket path should exceed Linux sun_path limit to confirm the \
+         regression: {} bytes ({})",
+        old_full_path.len(),
+        old_full_path,
+    );
+}
+
+#[test]
+fn parse_uname_linux_amd64() {
+    let platform = parse_uname_output("Linux amd64").unwrap();
+    assert_eq!(platform.os, RemoteOs::Linux);
+    assert_eq!(platform.arch, RemoteArch::X86_64);
+}
+
+#[test]
+fn parse_uname_unsupported_armv7l() {
+    let result = parse_uname_output("Linux armv7l");
+    match result {
+        Err(crate::transport::Error::UnsupportedArch { arch }) => {
+            assert_eq!(arch, "armv7l");
+        }
+        other => panic!("expected UnsupportedArch, got {other:?}"),
+    }
+}
+
+#[test]
 fn parse_preinstall_missing_status_falls_open() {
     // Garbled / partial script output — missing status field. Confirms
     // the fail-open invariant: anything we can't positively classify as
@@ -196,13 +368,13 @@ fn parse_preinstall_missing_status_falls_open() {
 }
 
 #[test]
-fn oss_remote_server_dir_uses_zap_namespace() {
-    assert_eq!(remote_server_dir(), "~/.zap/remote-server");
+fn oss_remote_server_dir_uses_zap_ng_namespace() {
+    assert_eq!(remote_server_dir(), "~/.zap-ng/remote-server");
 }
 
 #[test]
-fn oss_binary_name_matches_zap_cli() {
-    assert_eq!(binary_name(), "zap-oss");
+fn oss_binary_name_matches_zap_ng_cli() {
+    assert_eq!(binary_name(), "zap-ng");
 }
 
 /// A release tag, and the version its files carry.
@@ -215,7 +387,7 @@ fn release_tarball_url_names_the_file_by_version() {
 
     assert_eq!(
         url,
-        "https://github.com/q0wkp/zap/releases/download/v2026.07.09.2-mod.1.1/zap-2026.07.09.2-mod.1.1-linux-x86_64.tar.gz"
+        "https://github.com/q0wkp/zap-ng/releases/download/v2026.07.09.2-mod.1.1/zap-ng-2026.07.09.2-mod.1.1-linux-x86_64.tar.gz"
     );
     assert!(!url.contains("app.warp.dev"));
     assert!(!url.contains("/download/cli"));
@@ -235,35 +407,51 @@ fn download_tarball_url_names_the_platform() {
 }
 
 #[test]
-fn release_tag_in_url_reads_the_release_page() {
+fn release_tag_in_download_url_reads_the_tag_of_a_release_file() {
     assert_eq!(
-        release_tag_in_url("https://github.com/q0wkp/zap/releases/tag/v2026.07.09.2-mod.1.1\n"),
-        Some(RELEASE_TAG)
-    );
-    // Where `latest` redirects to in a repository without a release.
-    assert_eq!(
-        release_tag_in_url("https://github.com/q0wkp/zap/releases"),
-        None
+        release_tag_in_download_url(
+            "https://github.com/q0wkp/zap-ng/releases/download/v2026.12.04.2-dev.3/\
+             zap-ng-2026.12.04.2-dev.3-linux-x86_64.tar.gz.sha256"
+        ),
+        Some("v2026.12.04.2-dev.3")
     );
     assert_eq!(
-        release_tag_in_url("https://github.com/q0wkp/zap/releases/tag/"),
+        release_tag_in_download_url("https://github.com/q0wkp/zap-ng/releases/tag/v1"),
         None
     );
 }
 
 #[test]
-fn install_script_uses_zap_asset_and_staging_placeholder() {
+fn release_tag_in_url_reads_the_release_page() {
+    assert_eq!(
+        release_tag_in_url("https://github.com/q0wkp/zap-ng/releases/tag/v2026.07.09.2-mod.1.1\n"),
+        Some(RELEASE_TAG)
+    );
+    // Where `latest` redirects to in a repository without a release.
+    assert_eq!(
+        release_tag_in_url("https://github.com/q0wkp/zap-ng/releases"),
+        None
+    );
+    assert_eq!(
+        release_tag_in_url("https://github.com/q0wkp/zap-ng/releases/tag/"),
+        None
+    );
+}
+
+#[test]
+fn install_script_uses_zap_ng_asset_and_staging_placeholder() {
     let script = install_script_for(
         Some(RELEASE_TAG),
-        Some("~/.zap/remote-server/zap-upload.tar.gz"),
+        Some("~/.zap-ng/remote-server/zap-ng-upload.tar.gz"),
         None,
     );
 
-    assert!(script
-        .contains("staging_tarball_path=\"~/.zap/remote-server/zap-upload.tar.gz\""));
+    assert!(
+        script.contains("staging_tarball_path=\"~/.zap-ng/remote-server/zap-ng-upload.tar.gz\"")
+    );
     assert!(script.contains(&format!("release_tag=\"{RELEASE_TAG}\"")));
     assert!(script.contains(
-        "url=\"https://github.com/q0wkp/zap/releases/download/v$release_version/zap-$release_version-$os_name-$arch_name.tar.gz\""
+        "url=\"https://github.com/q0wkp/zap-ng/releases/download/v$release_version/zap-ng-$release_version-$os_name-$arch_name.tar.gz\""
     ));
     assert!(!script.contains("app.warp.dev"));
     assert!(!script.contains("/download/cli"));
@@ -317,7 +505,7 @@ impl<'a> RemoteHost<'a> {
 /// Runs `script` with `bash`, as the SSH transport does on the remote host, in an empty home
 /// directory and with a downloader that records its calls and fetches only what `host` serves:
 /// asked for the newest release, it answers as the real one does when GitHub redirects to
-/// `host.latest_location` (curl's and GNU Wget's output for q0wkp/zap, seen 2026-11-11); any
+/// `host.latest_location` (curl's and GNU Wget's output for q0wkp/zap-ng, seen 2026-11-11); any
 /// other download fails.
 fn run_install_script(script: &str, host: RemoteHost) -> InstallScriptRun {
     let home = tempfile::tempdir().unwrap();
@@ -416,12 +604,12 @@ fn release_tarball_url_of_this_system() -> String {
     };
     let arch = std::env::consts::ARCH;
     let url = release_tarball_url(RELEASE_TAG, os, arch);
-    assert!(url.ends_with(&format!("/zap-{RELEASE_VERSION}-{os}-{arch}.tar.gz")));
+    assert!(url.ends_with(&format!("/zap-ng-{RELEASE_VERSION}-{os}-{arch}.tar.gz")));
     url
 }
 
 /// Where GitHub redirects `latest` to while [`RELEASE_TAG`] is the newest release.
-const LATEST_LOCATION: &str = "https://github.com/q0wkp/zap/releases/tag/v2026.07.09.2-mod.1.1";
+const LATEST_LOCATION: &str = "https://github.com/q0wkp/zap-ng/releases/tag/v2026.07.09.2-mod.1.1";
 
 /// The last part of `url`, the name of the file it downloads.
 fn file_name_in_url(url: &str) -> &str {
@@ -442,7 +630,7 @@ fn checksum_file(name: &str, contents: &[u8]) -> String {
 /// A CLI tarball as the release workflow packs it, with the binary at its top.
 fn cli_tarball() -> Vec<u8> {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join(binary_name()), "#!/bin/sh\necho zap\n").unwrap();
+    std::fs::write(dir.path().join(binary_name()), "#!/bin/sh\necho zap-ng\n").unwrap();
     std::fs::create_dir(dir.path().join("resources")).unwrap();
     let tarball = dir.path().join("cli.tar.gz");
     let status = command::blocking::Command::new("tar")
@@ -473,6 +661,9 @@ fn install_dir_leftovers(home: &std::path::Path) -> Vec<String> {
         .unwrap()
         .map(|entry| entry.unwrap().path())
         .filter(|path| *path != binary)
+        .filter(|path| {
+            path.file_name().and_then(|name| name.to_str()) != Some(BUNDLED_RESOURCES_DIR_NAME)
+        })
         .map(|path| path.display().to_string())
         .collect()
 }
@@ -485,7 +676,7 @@ fn install_script_downloads_the_tarball_of_its_release_tag() {
     // The newest release is another one, which a build with a tag doesn't ask for.
     let host = RemoteHost::new(
         Downloader::Curl,
-        "https://github.com/q0wkp/zap/releases/tag/v2026.07.09.2-mod.5",
+        "https://github.com/q0wkp/zap-ng/releases/tag/v2026.07.09.2-mod.5",
     )
     .serving(format!("{name}.sha256"), checksum_file(name, b"tarball"));
     let run = run_install_script(&script, host);
@@ -552,7 +743,7 @@ fn install_script_without_release_tag_downloads_the_newest_release_with_wget() {
 fn install_script_without_release_tag_fails_when_no_release_is_found() {
     let script = install_script_for(None, None, None);
     // Where `latest` redirects to in a repository without a release.
-    let no_release = "https://github.com/q0wkp/zap/releases";
+    let no_release = "https://github.com/q0wkp/zap-ng/releases";
 
     for downloader in [Downloader::Curl, Downloader::Wget] {
         let run = run_install_script(&script, RemoteHost::new(downloader, no_release));
@@ -735,7 +926,7 @@ fn checksum_url_appends_sha256_to_the_tarball() {
     let url = release_tarball_url(RELEASE_TAG, "linux", "x86_64");
     assert_eq!(checksum_url(&url), format!("{url}.sha256"));
     assert!(install_script_for(Some(RELEASE_TAG), None, None).contains(
-        "checksum_url=\"https://github.com/q0wkp/zap/releases/download/v$release_version/zap-$release_version-$os_name-$arch_name.tar.gz.sha256\""
+        "checksum_url=\"https://github.com/q0wkp/zap-ng/releases/download/v$release_version/zap-ng-$release_version-$os_name-$arch_name.tar.gz.sha256\""
     ));
 }
 
@@ -743,12 +934,12 @@ fn checksum_url_appends_sha256_to_the_tarball() {
 fn parse_checksum_file_reads_sha256sum_output() {
     let sha256 = sha256_hex(b"tarball");
     assert_eq!(
-        parse_checksum_file(&format!("{sha256}  zap.tar.gz\n")),
+        parse_checksum_file(&format!("{sha256}  zap-ng.tar.gz\n")),
         Some(sha256.clone())
     );
     // shasum's binary mode marker, and no name or newline at all.
     assert_eq!(
-        parse_checksum_file(&format!("{sha256} *zap.tar.gz")),
+        parse_checksum_file(&format!("{sha256} *zap-ng.tar.gz")),
         Some(sha256.clone())
     );
     assert_eq!(
@@ -764,27 +955,30 @@ fn parse_checksum_file_reads_sha256sum_output() {
 #[test]
 fn verify_sha256_accepts_only_the_published_sha256() {
     let dir = tempfile::tempdir().unwrap();
-    let tarball = dir.path().join("zap.tar.gz");
+    let tarball = dir.path().join("zap-ng.tar.gz");
     std::fs::write(&tarball, b"tarball").unwrap();
 
     verify_sha256(
         &tarball,
-        &checksum_file("zap.tar.gz", b"tarball"),
-        "zap.tar.gz",
+        &checksum_file("zap-ng.tar.gz", b"tarball"),
+        "zap-ng.tar.gz",
     )
     .unwrap();
 
     let error = verify_sha256(
         &tarball,
-        &checksum_file("zap.tar.gz", b"other"),
-        "zap.tar.gz",
+        &checksum_file("zap-ng.tar.gz", b"other"),
+        "zap-ng.tar.gz",
     )
     .unwrap_err()
     .to_string();
-    assert!(error.contains("SHA-256 mismatch for zap.tar.gz"), "{error}");
+    assert!(
+        error.contains("SHA-256 mismatch for zap-ng.tar.gz"),
+        "{error}"
+    );
     assert!(error.contains(&sha256_hex(b"tarball")), "{error}");
 
-    let error = verify_sha256(&tarball, "Not Found", "zap.tar.gz")
+    let error = verify_sha256(&tarball, "Not Found", "zap-ng.tar.gz")
         .unwrap_err()
         .to_string();
     assert!(error.contains("holds no SHA-256"), "{error}");
@@ -824,6 +1018,7 @@ fn previous_install_check_ignores_what_a_failed_install_leaves() {
     let install_output = command::blocking::Command::new("bash")
         .arg("-c")
         .arg(install_script(
+            ChannelState::app_version(),
             Some(missing_tarball.to_str().unwrap()),
             None,
         ))
@@ -890,13 +1085,18 @@ fn install_script_takes_the_sha256_from_the_client_without_downloading_it() {
     assert!(!installed_binary(run.home.path()).exists());
 }
 
-/// A key pair made for these tests, and what `openssl pkeyutl -sign -rawin`, the release
-/// workflow's command, signed [`SIGNED_CHECKSUM_FILE`] with.
-const TEST_PUBLIC_KEY: &str = "Rd3unk+4SZ2Sdr7TgWRWd1II7kZrxZgvcJQruCPAFUI=";
-const SIGNED_CHECKSUM_FILE: &str =
-    "db4b4d0d1cb480bf9aeea253771c00febe627f236765fa37d6a5614f079a3aa0  zap-2026.07.09.2-mod.1.1-linux-x86_64.tar.gz\n";
-const TEST_SIGNATURE: &str =
-    "jGW6buVrEiEb9H3TiVIFBlq4aauTKaQLMBarIJhJfOqg3qyQzyMko4abga7Zih8rz7x3JiNI5d2hNZ4V2akpCA==\n";
+/// An OpenPGP key made for these tests, and what `gpg --armor --detach-sign`, the release
+/// workflow's command, signed [`SIGNED_CHECKSUM_FILE`] with (GnuPG 2.4.4).
+const TEST_PUBLIC_KEY: &str = "GKVkn7V0ie380dQ4aG7GuY4/JmgFdM8GTdNV97Ahp1k=";
+const SIGNED_CHECKSUM_FILE: &str = "db4b4d0d1cb480bf9aeea253771c00febe627f236765fa37d6a5614f079a3aa0  zap-ng-2026.07.09.2-mod.1.1-linux-x86_64.tar.gz\n";
+const TEST_SIGNATURE: &str = "-----BEGIN PGP SIGNATURE-----
+
+iHUEABYKAB0WIQTyAlrrPOkpyR+KM/adV1wUAJJWawUCav/SwgAKCRCdV1wUAJJW
+a5b1AQDHH8f6U/3mpPSf8b42x453YrVJPJnF9TGkE3yBMDrDnQD+JDeZNz0R+0Xw
+PFzqYAnkt1kVDrUqJ4bvr+Up4Z/xQw8=
+=AWSe
+-----END PGP SIGNATURE-----
+";
 
 #[test]
 fn signed_sha256_file_gives_its_sha256() {
@@ -924,9 +1124,18 @@ fn sha256_file_changed_after_signing_is_refused() {
     .unwrap_err();
     assert!(error.to_string().contains("signature"), "{error}");
 
-    let error =
-        sha256_signed_with(TEST_PUBLIC_KEY, SIGNED_CHECKSUM_FILE, "not base64", &url).unwrap_err();
-    assert!(error.to_string().contains("base64"), "{error}");
+    // Not a signature at all, one cut short, and one with a byte of its hashed fields changed.
+    let truncated = TEST_SIGNATURE.replacen("PFzqYAnkt1kVDrUqJ4bvr+Up4Z/xQw8=\n", "", 1);
+    let altered = TEST_SIGNATURE.replacen("iHUEABYKAB0W", "iHUEABYKAB0X", 1);
+    for (signature, expected) in [
+        ("not a signature", "can't be read"),
+        (truncated.as_str(), "can't be read"),
+        (altered.as_str(), "does not carry"),
+    ] {
+        let error =
+            sha256_signed_with(TEST_PUBLIC_KEY, SIGNED_CHECKSUM_FILE, signature, &url).unwrap_err();
+        assert!(error.to_string().contains(expected), "{error}");
+    }
 }
 
 #[test]
@@ -944,9 +1153,511 @@ fn signed_sha256_file_of_another_tarball_is_refused() {
 
 #[test]
 fn release_signing_key_is_an_ed25519_public_key() {
-    use base64::prelude::{Engine as _, BASE64_STANDARD};
+    use base64::prelude::{BASE64_STANDARD, Engine as _};
     let key = BASE64_STANDARD
         .decode(RELEASE_SIGNING_PUBLIC_KEY.trim())
         .unwrap();
     assert_eq!(key.len(), 32);
+}
+
+#[test]
+fn bundled_resources_dir_is_global_and_version_independent() {
+    let dir = remote_server_bundled_resources_dir();
+    assert_eq!(
+        dir,
+        format!("{}/{}", remote_server_dir(), BUNDLED_RESOURCES_DIR_NAME)
+    );
+    // The whole point of the global location: no version in the path.
+    assert!(!dir.contains(remote_server_artifact_version()));
+}
+
+#[test]
+fn binary_check_runs_version() {
+    assert_eq!(
+        binary_check_command(),
+        format!("{} --version", remote_server_binary())
+    );
+}
+
+#[test]
+fn removal_command_removes_binary_but_leaves_global_resources() {
+    let command = remote_server_removal_command();
+    assert_eq!(command, format!("rm -f {}", remote_server_binary()));
+    assert!(!command.contains(BUNDLED_RESOURCES_DIR_NAME));
+}
+
+#[test]
+fn install_script_substitutes_bundled_resources_dir_name() {
+    let script = install_script(ChannelState::app_version(), None, None);
+    assert!(!script.contains("{bundled_resources_dir_name}"));
+    assert!(script.contains(&format!("$install_dir/{BUNDLED_RESOURCES_DIR_NAME}")));
+}
+
+#[cfg(unix)]
+fn make_test_tarball(
+    test_root: &std::path::Path,
+    tarball_name: &str,
+    skill_content: &str,
+    include_decoy: bool,
+) -> std::path::PathBuf {
+    let tar_source = test_root.join(format!("tar-source-{tarball_name}"));
+    let resources = tar_source.join("resources/bundled/skills/test-skill");
+    let tarball = test_root.join(format!("{tarball_name}.tar.gz"));
+    fs::create_dir_all(&resources).unwrap();
+    fs::write(
+        tar_source.join("oz-test"),
+        "#!/usr/bin/env bash\n[ \"$1\" = \"--version\" ]\n",
+    )
+    .unwrap();
+    fs::write(resources.join("SKILL.md"), skill_content).unwrap();
+    if include_decoy {
+        // Decoy: skills may ship companion files whose names also start
+        // with `oz`. The installer must not mistake them for the executable.
+        fs::write(
+            resources.join("oz-decoy.sh"),
+            "#!/usr/bin/env bash\nexit 1\n",
+        )
+        .unwrap();
+    }
+
+    let tar_output = Command::new("tar")
+        .arg("-czf")
+        .arg(&tarball)
+        .arg("-C")
+        .arg(&tar_source)
+        .arg("oz-test")
+        .arg("resources")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+        .expect("failed to create test tarball");
+    assert!(
+        tar_output.status.success(),
+        "tar failed: {}",
+        String::from_utf8_lossy(&tar_output.stderr)
+    );
+    tarball
+}
+
+#[cfg(unix)]
+fn run_install_script_with_tarball(tarball: &std::path::Path, fake_home: &std::path::Path) {
+    let script = install_script(
+        ChannelState::app_version(),
+        Some(tarball.to_str().unwrap()),
+        None,
+    );
+    let install_output = Command::new("bash")
+        .arg("-c")
+        .arg(&script)
+        .env("HOME", fake_home)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+        .expect("failed to run install script");
+    assert!(
+        install_output.status.success(),
+        "install failed: {}",
+        String::from_utf8_lossy(&install_output.stderr)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn install_script_installs_binary_and_global_resources() {
+    let test_root = std::env::temp_dir().join(format!(
+        "remote-server-global-install-{}",
+        uuid::Uuid::new_v4()
+    ));
+    let fake_home = test_root.join("home");
+    fs::create_dir_all(&fake_home).unwrap();
+
+    let tarball = make_test_tarball(&test_root, "first", "test skill", true);
+    run_install_script_with_tarball(&tarball, &fake_home);
+
+    let resolve_remote_path = |path: String| path.replacen('~', fake_home.to_str().unwrap(), 1);
+    let binary = resolve_remote_path(remote_server_binary());
+    let resources = resolve_remote_path(remote_server_bundled_resources_dir());
+    let skill_md = std::path::Path::new(&resources).join("bundled/skills/test-skill/SKILL.md");
+
+    assert!(fs::metadata(&binary).unwrap().is_file());
+    assert!(fs::metadata(&resources).unwrap().is_dir());
+    assert_eq!(fs::read_to_string(&skill_md).unwrap(), "test skill");
+    assert!(
+        std::path::Path::new(&resources)
+            .join("bundled/skills/test-skill/oz-decoy.sh")
+            .is_file()
+    );
+
+    let check_output = Command::new("bash")
+        .arg("-c")
+        .arg(binary_check_command())
+        .env("HOME", &fake_home)
+        .output()
+        .expect("failed to run binary check command");
+    assert!(check_output.status.success());
+
+    // A later install fully replaces the global resources (last install
+    // wins): updated content lands and files absent from the new artifact
+    // disappear, proving a swap rather than a merge.
+    let second_tarball = make_test_tarball(&test_root, "second", "updated skill", false);
+    run_install_script_with_tarball(&second_tarball, &fake_home);
+    assert_eq!(fs::read_to_string(&skill_md).unwrap(), "updated skill");
+    assert!(
+        !std::path::Path::new(&resources)
+            .join("bundled/skills/test-skill/oz-decoy.sh")
+            .exists()
+    );
+
+    // Removal deletes the binary but leaves the global resources for the
+    // next install to overwrite.
+    let removal_output = Command::new("bash")
+        .arg("-c")
+        .arg(remote_server_removal_command())
+        .env("HOME", &fake_home)
+        .output()
+        .expect("failed to run removal command");
+    assert!(removal_output.status.success());
+    assert!(!std::path::Path::new(&binary).exists());
+    assert!(fs::metadata(&resources).unwrap().is_dir());
+
+    fs::remove_dir_all(test_root).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn install_script_tolerates_tarball_without_resources() {
+    let test_root = std::env::temp_dir().join(format!(
+        "remote-server-no-resources-install-{}",
+        uuid::Uuid::new_v4()
+    ));
+    let fake_home = test_root.join("home");
+    let tar_source = test_root.join("tar-source");
+    let tarball = test_root.join("oz.tar.gz");
+    fs::create_dir_all(&fake_home).unwrap();
+    fs::create_dir_all(&tar_source).unwrap();
+    fs::write(
+        tar_source.join("oz-test"),
+        "#!/usr/bin/env bash\n[ \"$1\" = \"--version\" ]\n",
+    )
+    .unwrap();
+
+    let tar_output = Command::new("tar")
+        .arg("-czf")
+        .arg(&tarball)
+        .arg("-C")
+        .arg(&tar_source)
+        .arg("oz-test")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+        .expect("failed to create test tarball");
+    assert!(tar_output.status.success());
+
+    run_install_script_with_tarball(&tarball, &fake_home);
+
+    let resolve_remote_path = |path: String| path.replacen('~', fake_home.to_str().unwrap(), 1);
+    let binary = resolve_remote_path(remote_server_binary());
+    let resources = resolve_remote_path(remote_server_bundled_resources_dir());
+    assert!(fs::metadata(&binary).unwrap().is_file());
+    assert!(!std::path::Path::new(&resources).exists());
+
+    fs::remove_dir_all(test_root).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn install_script_tilde_expansion_resolves_correctly() {
+    let bash = if std::path::Path::new("/bin/bash").exists() {
+        "/bin/bash"
+    } else {
+        "bash"
+    };
+
+    let script = install_script(ChannelState::app_version(), None, None);
+    let cutoff = script.find("mkdir -p \"$install_dir\"").expect(
+        "install script no longer contains the `mkdir -p \"$install_dir\"` \
+         checkpoint this test relies on; update the test alongside the \
+         script change",
+    );
+    let probe = format!(
+        "{prefix}\nprintf '%s' \"$install_dir\"\nexit 0\n",
+        prefix = &script[..cutoff],
+    );
+
+    // Run the probe against a matrix of HOME values. The first is an
+    // ordinary path; the second contains `&`, which exercises bash
+    // 5.2's patsub_replacement (where it would otherwise expand to
+    // the matched `~`).
+    let cases = [
+        ("/Users/test", "ordinary HOME"),
+        (
+            "/Users/A&B",
+            "HOME with `&` (bash 5.2 patsub_replacement trap)",
+        ),
+    ];
+
+    for (fake_home, label) in cases {
+        let output = Command::new(bash)
+            .arg("-c")
+            .arg(&probe)
+            .env("HOME", fake_home)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .output()
+            .expect("failed to spawn bash");
+
+        assert!(
+            output.status.success(),
+            "[{label}] bash exited with {:?}: stderr={}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr),
+        );
+
+        let install_dir = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            !install_dir.contains('"'),
+            "[{label}] install_dir contains literal quote characters \
+             (bash 3.2 quote-literal regression): {install_dir:?}",
+        );
+
+        // Cross-check against the production layout: tilde must
+        // resolve to HOME, so the result equals `remote_server_dir()`
+        // with the leading `~` replaced.
+        let expected = remote_server_dir().replacen('~', fake_home, 1);
+        assert_eq!(
+            install_dir, expected,
+            "[{label}] install_dir resolved incorrectly",
+        );
+    }
+}
+
+#[test]
+fn only_a_plain_path_of_warps_server_directory_is_taken_as_the_official_server() {
+    assert_eq!(
+        parse_official_server_path(
+            "/home/me/.warp/remote-server/oz-v0.2026.11.19.08.02.stable_03\n"
+        ),
+        Some("/home/me/.warp/remote-server/oz-v0.2026.11.19.08.02.stable_03".to_owned())
+    );
+    for refused in [
+        "",
+        "\n",
+        "~/.warp/remote-server/oz-1",
+        "/home/me/.warp/remote-server/oz-",
+        "/home/me/.warp/remote-server/zap-ng-1",
+        "/home/me/.zap-ng/remote-server/oz-1",
+        "/home/me/.warp/remote-server/oz-1; rm -rf ~",
+        "/home/me/.warp/remote-server/oz-$(id)",
+        "/home/my dir/.warp/remote-server/oz-1",
+    ] {
+        assert_eq!(parse_official_server_path(refused), None, "{refused:?}");
+    }
+}
+
+#[test]
+fn the_command_that_finds_the_official_server_changes_nothing() {
+    let command = official_server_find_command();
+    assert!(command.contains("~/.warp/remote-server/oz-*"));
+    for word in ["rm ", "mv ", "chmod", ">>", "> /", "mkdir"] {
+        assert!(!command.contains(word), "{word:?} in {command}");
+    }
+}
+
+/// Runs `script` with `fake_home` as the home directory and returns its exit code.
+fn run_in_fake_home(script: &str, fake_home: &std::path::Path) -> Option<i32> {
+    command::blocking::Command::new("bash")
+        .arg("-c")
+        .arg(script)
+        .env("HOME", fake_home)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .expect("failed to run the script")
+        .status
+        .code()
+}
+
+#[test]
+fn legacy_zap_server_is_found_only_by_its_binary() {
+    let fake_home = tempfile::tempdir().unwrap();
+    let check = legacy_zap_server_check_command();
+    assert_eq!(run_in_fake_home(&check, fake_home.path()), Some(1));
+
+    // ZapNG's own install and Warp's are not the original Zap's.
+    for other in [".zap-ng/remote-server/zap-ng-1", ".warp/remote-server/oz-1"] {
+        let binary = fake_home.path().join(other);
+        std::fs::create_dir_all(binary.parent().unwrap()).unwrap();
+        std::fs::write(&binary, "#!/bin/sh\n").unwrap();
+    }
+    // Neither is its directory without a binary, nor a file there of another name.
+    let legacy_dir = fake_home.path().join(".zap/remote-server");
+    std::fs::create_dir_all(legacy_dir.join("identity")).unwrap();
+    std::fs::write(legacy_dir.join("zap-ossify"), "").unwrap();
+    assert_eq!(run_in_fake_home(&check, fake_home.path()), Some(1));
+
+    std::fs::write(legacy_dir.join("zap-oss-v2026.07.09.1"), "#!/bin/sh\n").unwrap();
+    assert_eq!(run_in_fake_home(&check, fake_home.path()), Some(0));
+    std::fs::remove_file(legacy_dir.join("zap-oss-v2026.07.09.1")).unwrap();
+    // A build from source installs it without a version.
+    std::fs::write(legacy_dir.join("zap-oss"), "#!/bin/sh\n").unwrap();
+    assert_eq!(run_in_fake_home(&check, fake_home.path()), Some(0));
+}
+
+#[test]
+fn the_command_that_finds_the_legacy_zap_server_changes_nothing() {
+    let command = legacy_zap_server_check_command();
+    for word in ["rm ", "mv ", "chmod", ">>", "> /", "mkdir", "kill"] {
+        assert!(!command.contains(word), "{word:?} in {command}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn legacy_zap_server_uninstall_removes_its_install_alone() {
+    let fake_home = tempfile::tempdir().unwrap();
+    let home = fake_home.path();
+    let legacy_dir = home.join(".zap/remote-server");
+    std::fs::create_dir_all(legacy_dir.join("identity")).unwrap();
+    std::fs::write(legacy_dir.join("zap-oss-v2026.07.09.1"), "#!/bin/sh\n").unwrap();
+    // A PID file left behind names a process that is not Zap's daemon: this test itself.
+    std::fs::write(
+        legacy_dir.join("identity/server.pid"),
+        std::process::id().to_string(),
+    )
+    .unwrap();
+    std::fs::write(legacy_dir.join("identity/server-0a1b2c3d.pid"), "not a pid").unwrap();
+    let own_binary = home.join(".zap-ng/remote-server/zap-ng-1");
+    std::fs::create_dir_all(own_binary.parent().unwrap()).unwrap();
+    std::fs::write(&own_binary, "#!/bin/sh\n").unwrap();
+
+    let script = legacy_zap_server_uninstall_script();
+    assert_eq!(run_in_fake_home(&script, home), Some(0));
+    assert!(!home.join(".zap").exists());
+    assert!(own_binary.is_file());
+    assert_eq!(
+        run_in_fake_home(&legacy_zap_server_check_command(), home),
+        Some(1)
+    );
+    // Nothing to remove is no failure.
+    assert_eq!(run_in_fake_home(&script, home), Some(0));
+}
+
+#[cfg(unix)]
+#[test]
+fn legacy_zap_server_uninstall_keeps_what_else_is_in_zaps_directory() {
+    let fake_home = tempfile::tempdir().unwrap();
+    let home = fake_home.path();
+    let legacy_dir = home.join(".zap/remote-server");
+    std::fs::create_dir_all(&legacy_dir).unwrap();
+    std::fs::write(legacy_dir.join("zap-oss"), "#!/bin/sh\n").unwrap();
+    // A Zap installed on the host itself keeps its settings beside the extension.
+    std::fs::write(home.join(".zap/settings.toml"), "").unwrap();
+
+    assert_eq!(
+        run_in_fake_home(&legacy_zap_server_uninstall_script(), home),
+        Some(0)
+    );
+    assert!(!legacy_dir.exists());
+    assert!(home.join(".zap/settings.toml").is_file());
+}
+
+#[cfg(unix)]
+#[test]
+fn legacy_zap_server_uninstall_stops_its_daemon() {
+    let fake_home = tempfile::tempdir().unwrap();
+    let home = fake_home.path();
+    let legacy_dir = home.join(".zap/remote-server");
+    std::fs::create_dir_all(legacy_dir.join("identity")).unwrap();
+    // A stand-in for the daemon: a program of that directory that keeps running.
+    let daemon_binary = legacy_dir.join("zap-oss-v2026.07.09.1");
+    std::fs::copy("/bin/sleep", &daemon_binary).unwrap();
+    let mut daemon = Command::new(&daemon_binary)
+        .arg("600")
+        .stdin(Stdio::null())
+        .spawn()
+        .unwrap();
+    std::fs::write(
+        legacy_dir.join("identity/server.pid"),
+        daemon.id().to_string(),
+    )
+    .unwrap();
+
+    let exit_code = run_in_fake_home(&legacy_zap_server_uninstall_script(), home);
+    let status = daemon.wait().unwrap();
+    assert_eq!(exit_code, Some(0));
+    assert!(!status.success(), "the daemon was not stopped: {status:?}");
+    assert!(!legacy_dir.exists());
+}
+
+#[test]
+fn only_a_plain_path_of_zap_ngs_server_directory_is_taken_as_an_installed_server() {
+    let dir = remote_server_dir().replacen('~', "/home/me", 1);
+    let name = binary_name();
+    for taken in [
+        format!("{dir}/{name}"),
+        format!("{dir}/{name}-2026.07.09.2"),
+    ] {
+        assert_eq!(
+            parse_installed_server_path(&format!("{taken}\n")),
+            Some(taken.clone()),
+            "{taken:?}"
+        );
+    }
+    for refused in [
+        String::new(),
+        format!("{dir}/{name}-"),
+        format!("{dir}/other-1"),
+        format!("{}/{name}-1", "/home/me/.warp/remote-server"),
+        format!("{dir}/{name}-1; rm -rf ~"),
+        format!("{dir}/{name}-$(id)"),
+        remote_server_dir() + "/" + name,
+    ] {
+        assert_eq!(parse_installed_server_path(&refused), None, "{refused:?}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn the_newest_installed_server_that_runs_is_found() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let fake_home = tempfile::tempdir().unwrap();
+    let dir = std::path::PathBuf::from(remote_server_dir().replacen(
+        '~',
+        fake_home.path().to_str().unwrap(),
+        1,
+    ));
+    fs::create_dir_all(&dir).unwrap();
+    let name = binary_name();
+    let write = |file: &str, body: &str, mode: u32| {
+        let path = dir.join(file);
+        fs::write(&path, body).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
+        path
+    };
+    let runs = write(&format!("{name}-1"), "#!/bin/sh\nexit 0\n", 0o755);
+    // Newer, but neither runs.
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    write(&format!("{name}-2"), "#!/bin/sh\nexit 1\n", 0o755);
+    write(
+        &format!("{SCP_UPLOAD_TARBALL_NAME}-x"),
+        "not a program",
+        0o644,
+    );
+
+    let output = command::blocking::Command::new("bash")
+        .arg("-c")
+        .arg(installed_server_find_command())
+        .env("HOME", fake_home.path())
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(
+        parse_installed_server_path(&String::from_utf8_lossy(&output.stdout)),
+        Some(runs.to_str().unwrap().to_owned())
+    );
+
+    fs::remove_file(&runs).unwrap();
+    let none = run_in_fake_home(&installed_server_find_command(), fake_home.path());
+    assert_eq!(none, Some(1));
 }

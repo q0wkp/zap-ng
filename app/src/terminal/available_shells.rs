@@ -1,3 +1,9 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the WSL and MSYS2 shell configurations; renamed the Warp and Zap names to ZapNG.
+
 use std::borrow::Cow;
 #[cfg(feature = "local_tty")]
 use std::collections::{HashMap, HashSet};
@@ -8,18 +14,14 @@ use std::sync::Arc;
 
 #[cfg(feature = "local_tty")]
 use settings::Setting as _;
+use warp_terminal::shell::{ShellLaunchData, ShellType};
+#[cfg(feature = "local_tty")]
+use warp_util::path::file_exists_and_is_executable;
 #[cfg(feature = "local_tty")]
 use warpui::{AppContext, ModelContext};
 use warpui::{Entity, SingletonEntity};
 
-#[cfg(feature = "local_tty")]
-use crate::util::path::file_exists_and_is_executable;
-
-use super::{
-    session_settings::{NewSessionShell, StartupShell},
-    shell::ShellType,
-    ShellLaunchData,
-};
+use super::session_settings::{NewSessionShell, StartupShell};
 
 #[derive(Debug, PartialEq, Eq, Hash)]
 struct LocalConfig {
@@ -28,12 +30,19 @@ struct LocalConfig {
     shell_type: ShellType,
 }
 
+#[cfg(feature = "local_tty")]
+impl warp_terminal::local_tty::shell::AvailableShell for AvailableShell {
+    fn get_valid_shell_path_and_type(&self) -> Option<ShellLaunchData> {
+        AvailableShell::get_valid_shell_path_and_type(self)
+    }
+}
+
 impl TryFrom<StartupShell> for LocalConfig {
     type Error = ();
 
     #[cfg(feature = "local_tty")]
     fn try_from(value: StartupShell) -> Result<Self, Self::Error> {
-        use crate::terminal::local_tty::shell::supported_shell_path_and_type;
+        use warp_terminal::local_tty::shell::supported_shell_path_and_type;
 
         let command = value.shell_command().ok_or(())?;
         let (path, shell_type) = supported_shell_path_and_type(command).ok_or(())?;
@@ -106,7 +115,7 @@ impl AvailableShell {
 
     pub fn short_name(&self) -> Cow<'_, str> {
         match self.state.as_ref() {
-            Config::SystemDefault => Cow::from("Default"),
+            Config::SystemDefault => Cow::from(crate::t!("terminal-shell-default")),
             Config::KnownLocal(LocalConfig { command, .. }) => match command.as_str() {
                 "bash" => Cow::from("Bash"),
                 "zsh" => Cow::from("Zsh"),
@@ -115,21 +124,24 @@ impl AvailableShell {
                 "powershell" | "powershell.exe" => Cow::from("Windows PowerShell"),
                 _ => Cow::from(command),
             },
-            Config::Custom(_) => Cow::from("Custom"),
-            Config::DockerSandbox { .. } => Cow::from("Docker Sandbox"),
+            Config::Custom(_) => Cow::from(crate::t!("terminal-shell-custom")),
+            Config::DockerSandbox { .. } => Cow::from(crate::t!("terminal-shell-docker-sandbox")),
         }
     }
 
     pub fn details(&self) -> Cow<'_, str> {
         match self.state.as_ref() {
-            Config::SystemDefault => Cow::from("System default shell"),
+            Config::SystemDefault => Cow::from(crate::t!("terminal-shell-system-default")),
             Config::KnownLocal(LocalConfig {
                 executable_path, ..
             }) => Cow::from(format!("{}", executable_path.display())),
             Config::Custom(LocalConfig {
                 executable_path, ..
-            }) => Cow::from(format!("Custom: {}", executable_path.display())),
-            Config::DockerSandbox { .. } => Cow::from("Docker Sandbox"),
+            }) => Cow::from(crate::t!(
+                "terminal-shell-custom-path",
+                path = executable_path.display().to_string()
+            )),
+            Config::DockerSandbox { .. } => Cow::from(crate::t!("terminal-shell-docker-sandbox")),
         }
     }
 
@@ -151,12 +163,14 @@ impl AvailableShell {
     /// the executable.
     fn long_name(&self) -> String {
         match &self.state.as_ref() {
-            Config::SystemDefault => "Default".to_string(),
+            Config::SystemDefault => crate::t!("terminal-shell-default"),
             Config::KnownLocal(LocalConfig {
                 executable_path, ..
             }) => format!("{} ({})", self.short_name(), executable_path.display()),
-            Config::Custom(LocalConfig { command, .. }) => format!("Custom ({command})"),
-            Config::DockerSandbox { .. } => "Docker Sandbox".to_string(),
+            Config::Custom(LocalConfig { command, .. }) => {
+                crate::t!("terminal-shell-custom-command", command = command.clone())
+            }
+            Config::DockerSandbox { .. } => crate::t!("terminal-shell-docker-sandbox"),
         }
     }
 
@@ -327,7 +341,7 @@ impl TryFrom<&str> for AvailableShell {
     type Error = ();
 
     fn try_from(value: &str) -> Result<Self, Self::Error> {
-        use crate::terminal::local_tty::shell::supported_shell_path_and_type;
+        use warp_terminal::local_tty::shell::supported_shell_path_and_type;
         let (path, shell_type) = supported_shell_path_and_type(value).ok_or(())?;
         let command = path
             .file_name()
@@ -500,8 +514,9 @@ impl AvailableShells {
         value: AvailableShell,
         ctx: &mut ModelContext<Self>,
     ) -> anyhow::Result<()> {
+        use warp_features::FeatureFlag;
+
         use super::session_settings::SessionSettings;
-        use warp_core::features::FeatureFlag;
         SessionSettings::handle(ctx).update(ctx, |settings, ctx| {
             if FeatureFlag::ShellSelector.is_enabled() {
                 settings
@@ -519,7 +534,7 @@ impl AvailableShells {
         paths_to_search: &[PathBuf],
         fallback_path: Option<&Path>,
     ) -> Vec<AvailableShell> {
-        use warp_core::features::FeatureFlag;
+        use warp_features::FeatureFlag;
 
         if !FeatureFlag::ShellSelector.is_enabled() {
             return vec![
@@ -628,10 +643,10 @@ impl AvailableShells {
                 let Ok(path) = dunce::canonicalize(line) else {
                     continue;
                 };
-                if let Some(file_name) = path.file_name().and_then(|name| name.to_str()) {
-                    if let Some(set) = shells.get_mut(file_name) {
-                        set.insert(path);
-                    }
+                if let Some(file_name) = path.file_name().and_then(|name| name.to_str())
+                    && let Some(set) = shells.get_mut(file_name)
+                {
+                    set.insert(path);
                 }
             }
         }
@@ -673,12 +688,11 @@ impl AvailableShells {
                             executable_path,
                             ..
                         }) = shell.state.as_ref()
+                            && shell_command == command
                         {
-                            if shell_command == command {
-                                return Some(NewSessionShell::Executable(
-                                    executable_path.display().to_string(),
-                                ));
-                            }
+                            return Some(NewSessionShell::Executable(
+                                executable_path.display().to_string(),
+                            ));
                         }
                     }
                     None
@@ -702,7 +716,7 @@ impl AvailableShells {
     /// already discovered. Because that discovery supplements the process
     /// `PATH` with well-known install locations (such as `/opt/homebrew/bin`
     /// on macOS), this lookup can find shells that a plain `PATH` search via
-    /// [`AvailableShell::try_from`] would miss when Zap is launched outside
+    /// [`AvailableShell::try_from`] would miss when Warp is launched outside
     /// an interactive shell.
     ///
     /// Comparison is case-sensitive.
@@ -733,5 +747,5 @@ pub fn register(app: &mut impl warpui::AddSingletonModel) {
 }
 
 #[cfg(test)]
-#[path = "available_shells_test.rs"]
+#[path = "available_shells_tests.rs"]
 mod tests;

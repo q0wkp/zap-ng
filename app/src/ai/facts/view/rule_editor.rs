@@ -1,31 +1,37 @@
-use crate::cloud_object::model::generic_string_model::GenericStringObjectId;
-use crate::cloud_object::model::persistence::ObjectStoreModel;
-use crate::cloud_object::{Revision, StoredObject};
-use crate::editor::{
-    EditorOptions, EditorView, EnterAction, EnterSettings, Event as EditorEvent,
-    PropagateAndNoOpNavigationKeys, SingleLineEditorOptions, TextOptions,
-};
-use crate::server::ids::SyncId;
-use crate::ui_components::buttons::icon_button;
-use crate::view_components::action_button::{ActionButton, DangerSecondaryTheme, PrimaryTheme};
-use warp_core::ui::{appearance::Appearance, theme::color::internal_colors};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use cloud_object_models::{AIFact, AIMemory, CloudAIFact, CloudAIFactModel};
+use cloud_objects::cloud_object::Revision;
+use cloud_objects::ids::{GenericStringObjectId, SyncId};
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::color::internal_colors;
 use warp_editor::editor::NavigationKey;
-use warpui::elements::{Clipped, ConstrainedBox};
+use warpui::elements::{
+    Border, ChildView, Clipped, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox,
+    Container, CornerRadius, CrossAxisAlignment, Flex, MainAxisAlignment, MainAxisSize,
+    MouseStateHandle, ParentElement, Radius, ScrollbarWidth,
+};
+use warpui::platform::Cursor;
+use warpui::ui_components::components::UiComponent;
 use warpui::{
-    elements::{
-        Border, ChildView, ClippedScrollStateHandle, ClippedScrollable, Container, CornerRadius,
-        CrossAxisAlignment, Flex, MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement,
-        Radius, ScrollbarWidth,
-    },
-    platform::Cursor,
-    ui_components::components::UiComponent,
     AppContext, Element, Entity, FocusContext, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
 
 use super::style;
-use crate::ai::facts::{AIFact, AIFactObject, AIFactObjectModel, AIMemory};
-use crate::ui_components::icons::Icon;
+use crate::cloud_object::CloudObject;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::editor::{
+    EditorOptions, EditorView, EnterAction, EnterSettings, Event as EditorEvent,
+    PropagateAndNoOpNavigationKeys, SingleLineEditorOptions, TextOptions,
+};
+use crate::ui_components::buttons::icon_button;
+use crate::view_components::action_button::{ActionButton, DangerSecondaryTheme, PrimaryTheme};
 
 #[derive(Debug, Clone, Copy)]
 enum EditorType {
@@ -59,7 +65,7 @@ pub enum RuleEditorViewAction {
 }
 pub struct RuleEditorView {
     // Is None if we are adding a new rule, otherwise it is the existing rule we are editing.
-    ai_fact: Option<AIFactObject>,
+    ai_fact: Option<CloudAIFact>,
 
     current_editor: EditorType,
     name_editor: ViewHandle<EditorView>,
@@ -73,7 +79,7 @@ pub struct RuleEditorView {
 
 impl RuleEditorView {
     pub fn new(ctx: &mut ViewContext<Self>) -> Self {
-        // Zap(本地化,Phase 2d-1):原 NetworkStatus 订阅用于在线/离线状态变化时重绘
+        // ZapNG(本地化,Phase 2d-1):原 NetworkStatus 订阅用于在线/离线状态变化时重绘
         // (联动 `is_delete_allowed` 谓词),本地化后该谓词永为真,订阅为死代码,移除。
         let appearance = Appearance::as_ref(ctx);
         let font_family = appearance.ui_font_family();
@@ -107,7 +113,7 @@ impl RuleEditorView {
                     autogrow: true,
                     propagate_and_no_op_vertical_navigation_keys:
                         PropagateAndNoOpNavigationKeys::Always,
-                    supports_vim_mode: false,
+                    supports_vim_mode: true,
                     single_line: false,
                     enter_settings: EnterSettings {
                         shift_enter: EnterAction::InsertNewLineIfMultiLine,
@@ -160,8 +166,8 @@ impl RuleEditorView {
     pub fn set_ai_rule(&mut self, sync_id: Option<SyncId>, ctx: &mut ViewContext<Self>) {
         if let Some(sync_id) = sync_id {
             // Get the AIFact from the object store
-            let Some(ai_fact) = ObjectStoreModel::as_ref(ctx)
-                .get_object_of_type::<GenericStringObjectId, AIFactObjectModel>(&sync_id)
+            let Some(ai_fact) = CloudModel::as_ref(ctx)
+                .get_object_of_type::<GenericStringObjectId, CloudAIFactModel>(&sync_id)
             else {
                 return;
             };
@@ -251,9 +257,9 @@ impl RuleEditorView {
 
     fn render_header(&self, appearance: &Appearance) -> Box<dyn Element> {
         let title = if self.ai_fact.is_none() {
-            "Add Rule"
+            crate::t!("ai-rules-editor-add-title")
         } else {
-            "Edit Rule"
+            crate::t!("ai-rules-editor-edit-title")
         };
         Container::new(
             Flex::row()
@@ -377,7 +383,7 @@ impl View for RuleEditorView {
             .with_child(self.render_header(appearance))
             .with_child(self.render_form(appearance));
 
-        // Zap(本地化,Phase 2d-1):原 `is_delete_allowed` 依赖网络在线+server_id,
+        // ZapNG(本地化,Phase 2d-1):原 `is_delete_allowed` 依赖网络在线+server_id,
         // 本地化后只要在编辑已有规则就可删除,谓词取消。
         if self.ai_fact.is_some() {
             col.add_child(ChildView::new(&self.delete_button).finish());
@@ -403,7 +409,7 @@ impl TypedActionView for RuleEditorView {
                         name,
                         content,
                         sync_id: ai_fact.sync_id(),
-                        revision_ts: ai_fact.metadata().revision.clone(),
+                        revision_ts: ai_fact.metadata().revision,
                     });
                 } else {
                     // Using AIMemory with is_autogenerated set to false to represent a manually created rule

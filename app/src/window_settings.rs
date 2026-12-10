@@ -1,6 +1,10 @@
-use settings::{
-    macros::define_settings_group, RespectUserSyncSetting, SupportedPlatforms, SyncToCloud,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only code paths.
+
+use settings::macros::define_settings_group;
+use settings::{RespectUserSyncSetting, SupportedPlatforms, SyncToCloud};
 
 define_settings_group!(WindowSettings, settings: [
     background_blur_radius: BackgroundBlurRadius {
@@ -8,6 +12,7 @@ define_settings_group!(WindowSettings, settings: [
         default: 1,
         supported_platforms: SupportedPlatforms::MAC,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         storage_key: "OverrideBlur",
         toml_path: "appearance.window.override_blur",
@@ -18,6 +23,7 @@ define_settings_group!(WindowSettings, settings: [
         default: 100,
         supported_platforms: SupportedPlatforms::DESKTOP,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         storage_key: "OverrideOpacity",
         toml_path: "appearance.window.override_opacity",
@@ -28,6 +34,7 @@ define_settings_group!(WindowSettings, settings: [
         default: false,
         supported_platforms: SupportedPlatforms::DESKTOP,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "appearance.window.open_windows_at_custom_size",
         description: "Whether to open new windows at a custom size instead of the default.",
@@ -37,6 +44,7 @@ define_settings_group!(WindowSettings, settings: [
         default: 80,
         supported_platforms: SupportedPlatforms::DESKTOP,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "appearance.window.new_windows_num_columns",
         description: "The number of columns for new windows when using a custom size.",
@@ -46,6 +54,7 @@ define_settings_group!(WindowSettings, settings: [
         default: 40,
         supported_platforms: SupportedPlatforms::DESKTOP,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "appearance.window.new_windows_num_rows",
         description: "The number of rows for new windows when using a custom size.",
@@ -55,6 +64,7 @@ define_settings_group!(WindowSettings, settings: [
         default: true,
         supported_platforms: SupportedPlatforms::DESKTOP,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "appearance.window.left_panel_visibility_across_tabs",
         description: "Whether the left panel visibility is shared across all tabs.",
@@ -64,6 +74,7 @@ define_settings_group!(WindowSettings, settings: [
         default: 100,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Never,
+        surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "appearance.window.zoom_level",
         description: "The zoom level for the window, as a percentage.",

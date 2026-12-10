@@ -1,20 +1,20 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
 
-use chrono::DateTime;
+#[cfg(feature = "local_fs")]
+use cloud_object_models::{JSONMCPServer, JSONTransportType};
+use cloud_object_models::{JsonTemplate, TemplatableMCPServer, TemplateVariable};
 use handlebars::{get_arguments, render_template};
-
 #[cfg(feature = "local_fs")]
 use serde::Deserialize;
 
-#[cfg(feature = "local_fs")]
-use crate::ai::mcp::{JSONMCPServer, JSONTransportType};
-
-use crate::{
-    ai::mcp::{
-        templatable::{JsonTemplate, TemplatableMCPServer, TemplateVariable},
-        templatable_installation::{TemplatableMCPServerInstallation, VariableType, VariableValue},
-    },
-    server::datetime_ext::DateTimeExt,
+use crate::ai::mcp::templatable_installation::{
+    TemplatableMCPServerInstallation, VariableType, VariableValue,
 };
 
 /// Normalize MCP JSON input to ensure it has a server name wrapper.
@@ -73,7 +73,7 @@ enum CodexServerEntry {
         #[serde(default)]
         env_vars: Vec<String>,
         /// Working directory for the server process.
-        /// Mapped to `working_directory` in Zap JSON.
+        /// Mapped to `working_directory` in Warp JSON.
         cwd: Option<String>,
     },
     /// A remote server reached over streamable HTTP.
@@ -241,6 +241,7 @@ impl ParsedTemplatableMCPServerResult {
     /// Unlike [`from_user_json`], this only recognises servers under a known
     /// wrapper key (`mcpServers`, `servers`, etc.) and will **not** fall back to
     /// treating every top-level key as a server name.
+    #[cfg(not(target_family = "wasm"))]
     pub fn from_config_file_json(json: &str) -> serde_json::Result<Vec<Self>> {
         let json = json.trim();
         let json = if json.starts_with('{') {
@@ -329,7 +330,7 @@ impl ParsedTemplatableMCPServerResult {
                 json: normalized_json,
                 variables,
             },
-            version: DateTime::now().timestamp(),
+            version: chrono::Local::now().timestamp(),
             gallery_data: None,
         };
 

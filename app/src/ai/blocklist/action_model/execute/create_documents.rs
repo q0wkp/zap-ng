@@ -1,21 +1,24 @@
-use futures::{future::BoxFuture, FutureExt};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use ai::agent::action::{AIAgentActionType, CreateDocumentsRequest};
+use ai::agent::action_result::{CreateDocumentsResult, DocumentContext};
+use ai::document::AIDocumentVersion;
+use ai_types::AIConversationId;
+use futures::FutureExt;
+use futures::future::BoxFuture;
 use warpui::{Entity, ModelContext, ModelHandle, SingletonEntity};
 
-use crate::{
-    ai::{
-        agent::{
-            conversation::AIConversationId, AIAgentAction, AIAgentActionType,
-            CreateDocumentsRequest, CreateDocumentsResult, DocumentContext,
-        },
-        artifacts::Artifact,
-        blocklist::BlocklistAIHistoryModel,
-        document::ai_document_model::{AIDocumentModel, AIDocumentVersion},
-    },
-    notebooks::editor::model::FileLinkResolutionContext,
-    terminal::model::session::active_session::ActiveSession,
-};
-
 use super::{ActionExecution, AnyActionExecution, ExecuteActionInput, PreprocessActionInput};
+use crate::ai::agent::AIAgentAction;
+use crate::ai::artifacts::Artifact;
+use crate::ai::blocklist::BlocklistAIHistoryModel;
+use crate::ai::document::ai_document_model::AIDocumentModel;
+use crate::notebooks::editor::model::FileLinkResolutionContext;
+use crate::terminal::model::session::active_session::ActiveSession;
 
 pub struct CreateDocumentsExecutor {
     active_session: ModelHandle<ActiveSession>,
@@ -47,7 +50,7 @@ impl CreateDocumentsExecutor {
         input: ExecuteActionInput,
         conversation_id: AIConversationId,
         ctx: &mut ModelContext<Self>,
-    ) -> impl Into<AnyActionExecution> {
+    ) -> impl Into<AnyActionExecution> + use<> {
         let ExecuteActionInput { action, .. } = input;
         let AIAgentAction {
             id: action_id,
@@ -104,7 +107,7 @@ impl CreateDocumentsExecutor {
                 // Add plan artifact to the conversation.
                 let artifact = Artifact::Plan {
                     document_uid: id.to_string(),
-                    notebook_uid: None, // openWarp 不同步到云 notebook,始终为 None;本地打开走 document_uid
+                    notebook_uid: None, // ZapNG 不同步到云 notebook,始终为 None;本地打开走 document_uid
                     title: Some(document.title.clone()),
                 };
                 let terminal_view_id = self.terminal_view_id;
@@ -136,7 +139,7 @@ impl CreateDocumentsExecutor {
             model.clear_streaming_documents_for_action(&conversation_id, action_id, ctx);
         });
 
-        // openWarp 不再把 plan 推送到 Zap Drive；plan 内容已通过
+        // ZapNG 不再把 plan 推送到 ZapNG Drive；plan 内容已通过
         // AIDocumentModel::enqueue_save 写入本地 SQLite ai_document_panes 表,
         // 用户在右侧 pane 中可直接查看与编辑。
 

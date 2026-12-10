@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+# SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+# SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+# SPDX-License-Identifier: AGPL-3.0-only
+# Modified by Tianyu (Sky) Lu in 2026: replaced dashes in the version, since an RPM version cannot contain them; renamed the Warp and Zap names to ZapNG.
+
 #
 # Builds a .rpm package as part of the bundling process.
 #
@@ -19,11 +25,11 @@ set -e
 if [ "$RELEASE_CHANNEL" = "oss" ]; then
   CHANNEL_SUFFIX=""
   if [ "$ARTIFACT" = "app" ]; then
-    PACKAGE_NAME="zap"
+    PACKAGE_NAME="zap-ng"
   else
-    PACKAGE_NAME="zap-cli"
+    PACKAGE_NAME="zap-ng-cli"
   fi
-  REPO_NAME="zap"
+  REPO_NAME="zap-ng"
   OPT_DIR="/opt/$PACKAGE_NAME"
 elif [ "$ARTIFACT" = "cli" ]; then
   CHANNEL_SUFFIX="${BINARY_NAME#oz}"
@@ -104,9 +110,9 @@ fakeroot rpmbuild -v -bb "$RPMBUILD_DIR/SPEC/warp.spec" --target="$ARCH" --defin
 RPM_NAME="$PACKAGE_NAME-$VERSION-$RELEASE.$ARCH.rpm"
 cp "$RPMBUILD_DIR/RPMS/$ARCH/$RPM_NAME" "$OUT_DIR"
 
-# Zap 不使用上游 Zap 的 RPM 签名 key；GitHub 构建只产出未签名本地包。
+# ZapNG 不使用上游 ZapNG 的 RPM 签名 key；GitHub 构建只产出未签名本地包。
 if [ "${GITHUB_ACTIONS}" == "true" ]; then
-  echo "Skipping upstream Zap RPM signing for Zap."
+  echo "Skipping upstream ZapNG RPM signing for ZapNG."
 fi
 
 echo "Successfully built .rpm package at $OUT_DIR/$RPM_NAME!"

@@ -1,13 +1,15 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 // Re-export a couple winit types and modules as the concrete implementations
 // for the linux platform.
+use super::AsInnerMut;
+use super::app::AppBackend;
+use crate::AppContext;
 pub use crate::windowing::winit::app::App;
-
-use crate::{
-    windowing::{self, WindowingSystem},
-    AppContext,
-};
-
-use super::{app::AppBackend, AsInnerMut};
+use crate::windowing::{self, WindowingSystem};
 
 /// An extension trait defining additional configurability for
 /// applications when running on Linux.
@@ -27,14 +29,14 @@ impl AppBuilderExt for super::AppBuilder {
     fn set_window_class(&mut self, window_class: String) {
         match self.as_inner_mut() {
             AppBackend::CurrentPlatform(app) => app.set_window_class(window_class),
-            AppBackend::Headless(_) => (),
+            AppBackend::Windowless(_) => (),
         }
     }
 
     fn force_x11(&mut self, force_x11: bool) {
         match self.as_inner_mut() {
             AppBackend::CurrentPlatform(app) => app.force_x11(force_x11),
-            AppBackend::Headless(_) => (),
+            AppBackend::Windowless(_) => (),
         }
     }
 }

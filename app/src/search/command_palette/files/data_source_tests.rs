@@ -1,13 +1,18 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 #![cfg(feature = "local_fs")]
 use std::collections::HashSet;
 
-use repo_metadata::repositories::DetectedRepositories;
 use repo_metadata::RepoMetadataModel;
+use repo_metadata::repositories::DetectedRepositories;
+use warp_search_core::data_source::{Query, QueryFilter};
 use warpui::App;
 
 use super::*;
 use crate::code::opened_files::OpenedFilesModel;
-use crate::search::data_source::{Query, QueryFilter};
 use crate::search::files::model::FileSearchModel;
 use crate::search::files::search_item::FileSearchResult;
 

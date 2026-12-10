@@ -1,17 +1,22 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: added the multi-line command confirmation dialog state, and dropped the window argument the terminal background helpers needed only for Windows; removed the launch modal from the open-modal check; renamed the Warp and Zap names to ZapNG.
+
 use std::cell::RefCell;
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
-use warpui::{
-    elements::MouseStateHandle, AppContext, EntityId, SingletonEntity, ViewContext, ViewHandle,
-    WindowId,
-};
+use warp_core::ui::appearance::Appearance;
+use warpui::elements::MouseStateHandle;
+use warpui::{AppContext, EntityId, SingletonEntity, ViewContext, ViewHandle, WindowId};
 
-use super::OneTimeModalModel;
+use crate::pane_group::PaneId;
+use crate::terminal::TerminalView;
 use crate::window_settings::WindowSettings;
-use crate::{
-    appearance::Appearance, pane_group::PaneId, terminal::TerminalView, workspace::Workspace,
-};
+use crate::workspace::Workspace;
+use crate::workspace::tab_group::TabGroupId;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 /// What composes a pane (i.e. the pane group and the pane itself).
@@ -34,8 +39,6 @@ pub(super) struct WorkspaceMouseStates {
     pub(super) left_panel_icon: MouseStateHandle,
     pub(super) settings_icon: MouseStateHandle,
     pub(super) dismiss_banner_button: MouseStateHandle,
-    pub(super) sign_in_button: MouseStateHandle,
-    pub(super) sign_up_button: MouseStateHandle,
     pub(super) offline_icon: MouseStateHandle,
     pub(super) avatar_icon: MouseStateHandle,
     pub(super) header_dimming: MouseStateHandle,
@@ -68,21 +71,13 @@ impl WelcomeTipsViewState {
     }
 
     pub fn close_popup(&mut self) {
-        if let WelcomeTipsViewState::Available {
-            ref mut is_popup_open,
-            ..
-        } = self
-        {
+        if let WelcomeTipsViewState::Available { is_popup_open, .. } = self {
             *is_popup_open = false;
         }
     }
 
     pub fn toggle_popup(&mut self) {
-        if let WelcomeTipsViewState::Available {
-            ref mut is_popup_open,
-            ..
-        } = self
-        {
+        if let WelcomeTipsViewState::Available { is_popup_open, .. } = self {
             *is_popup_open = !*is_popup_open;
         }
     }
@@ -121,6 +116,8 @@ pub struct WorkspaceState {
     pub is_notification_mailbox_open: bool,
     pub is_agent_management_view_open: bool,
     pub is_codex_modal_open: bool,
+    pub is_ssh_profile_selector_open: bool,
+    pub is_ssh_profile_editor_open: bool,
     pub is_tab_config_params_modal_open: bool,
     pub is_session_config_modal_open: bool,
     pub is_new_worktree_modal_open: bool,
@@ -129,6 +126,8 @@ pub struct WorkspaceState {
     pub is_transcript_details_panel_open: bool,
     tab_being_renamed: Option<usize>, // The index of the tab being renamed
     pane_being_renamed: Option<PaneViewLocator>,
+    /// The tab group whose header is currently being renamed inline.
+    tab_group_being_renamed: Option<TabGroupId>,
 }
 
 impl WorkspaceState {
@@ -140,12 +139,13 @@ impl WorkspaceState {
             || self.is_warp_drive_open
     }
 
-    pub fn is_any_non_palette_modal_open(&self, app: &AppContext) -> bool {
+    pub fn is_any_non_palette_modal_open(&self, _app: &AppContext) -> bool {
         self.is_theme_creator_modal_open
             || self.is_theme_deletion_modal_open
             || self.is_changelog_modal_open
             || self.tab_being_renamed.is_some()
             || self.pane_being_renamed.is_some()
+            || self.tab_group_being_renamed.is_some()
             || self.is_launch_config_save_modal_open
             || self.is_command_search_open
             || self.is_prompt_editor_open
@@ -156,14 +156,12 @@ impl WorkspaceState {
             || self.is_suggested_rule_modal_open
             || self.is_suggested_agent_mode_workflow_modal_open
             || self.is_codex_modal_open
+            || self.is_ssh_profile_selector_open
+            || self.is_ssh_profile_editor_open
             || self.is_tab_config_params_modal_open
             || self.is_session_config_modal_open
             || self.is_new_worktree_modal_open
             || self.is_remove_tab_config_dialog_open
-            || {
-                let one_time_modal = OneTimeModalModel::as_ref(app);
-                one_time_modal.is_zap_launch_modal_open()
-            }
     }
 
     /// Returns whether any modal (sitting over terminal views) is open.
@@ -181,6 +179,7 @@ impl WorkspaceState {
         self.is_changelog_modal_open = false;
         self.tab_being_renamed = None;
         self.pane_being_renamed = None;
+        self.tab_group_being_renamed = None;
         self.is_launch_config_save_modal_open = false;
         self.is_command_search_open = false;
         self.is_workflow_modal_open = false;
@@ -193,6 +192,8 @@ impl WorkspaceState {
         self.is_suggested_rule_modal_open = false;
         self.is_suggested_agent_mode_workflow_modal_open = false;
         self.is_codex_modal_open = false;
+        self.is_ssh_profile_selector_open = false;
+        self.is_ssh_profile_editor_open = false;
         self.is_tab_config_params_modal_open = false;
         self.is_session_config_modal_open = false;
         self.is_new_worktree_modal_open = false;
@@ -219,6 +220,7 @@ impl WorkspaceState {
     pub fn set_tab_being_renamed(&mut self, index: usize) {
         self.tab_being_renamed = Some(index);
         self.pane_being_renamed = None;
+        self.tab_group_being_renamed = None;
     }
 
     pub fn clear_tab_being_renamed(&mut self) {
@@ -240,6 +242,7 @@ impl WorkspaceState {
     pub fn set_pane_being_renamed(&mut self, pane: PaneViewLocator) {
         self.pane_being_renamed = Some(pane);
         self.tab_being_renamed = None;
+        self.tab_group_being_renamed = None;
     }
 
     pub fn clear_pane_being_renamed(&mut self) {
@@ -248,6 +251,28 @@ impl WorkspaceState {
 
     pub fn pane_being_renamed(&self) -> Option<PaneViewLocator> {
         self.pane_being_renamed
+    }
+
+    pub fn is_tab_group_being_renamed(&self, group_id: TabGroupId) -> bool {
+        self.tab_group_being_renamed == Some(group_id)
+    }
+
+    pub fn is_any_tab_group_being_renamed(&self) -> bool {
+        self.tab_group_being_renamed.is_some()
+    }
+
+    pub fn set_tab_group_being_renamed(&mut self, group_id: TabGroupId) {
+        self.tab_group_being_renamed = Some(group_id);
+        self.tab_being_renamed = None;
+        self.pane_being_renamed = None;
+    }
+
+    pub fn clear_tab_group_being_renamed(&mut self) {
+        self.tab_group_being_renamed = None;
+    }
+
+    pub fn tab_group_being_renamed(&self) -> Option<TabGroupId> {
+        self.tab_group_being_renamed
     }
 }
 
@@ -275,7 +300,7 @@ pub enum TerminalSessionFallbackBehavior {
 /// Given a [`WindowId`], see if its [`Workspace`] contains an active [`TerminalView`] and return
 /// that.
 ///
-/// Note that "active" is not the same as "focused" in Zap's pane management.
+/// Note that "active" is not the same as "focused" in Warp's pane management.
 pub fn active_terminal_in_window<T, F>(
     window_id: WindowId,
     ctx: &mut AppContext,
@@ -360,11 +385,12 @@ fn get_terminal_background_opacity(app: &AppContext) -> u8 {
     let theme = Appearance::as_ref(app).theme();
     let background_opacity = *WindowSettings::as_ref(app).background_opacity;
 
-    if let Some(img) = theme.background_image() {
-        let opacity_ratio = background_opacity as f32 / 100.;
-        // Scale the overlay opacity with the background opacity ratio.
-        (((100 - img.opacity) as f32) * opacity_ratio) as u8
-    } else {
-        background_opacity
+    match theme.background_image() {
+        Some(img) => {
+            let opacity_ratio = background_opacity as f32 / 100.;
+            // Scale the overlay opacity with the background opacity ratio.
+            (((100 - img.opacity) as f32) * opacity_ratio) as u8
+        }
+        _ => background_opacity,
     }
 }

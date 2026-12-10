@@ -1,4 +1,7 @@
-use crate::terminal::model::{blocks::BlockList, index::Point, terminal_model::WithinBlock};
+use warp_terminal::model::index::Point;
+
+use crate::terminal::model::blocks::BlockList;
+use crate::terminal::model::terminal_model::WithinBlock;
 use crate::terminal::shared_session::protocol::{BlockPoint, Point as SessionSharingPoint};
 
 fn point_from_session_sharing(point: SessionSharingPoint) -> Point {
@@ -67,5 +70,5 @@ impl WithinBlock<Point> {
 }
 
 #[cfg(test)]
-#[path = "selections_test.rs"]
+#[path = "selections_tests.rs"]
 mod tests;

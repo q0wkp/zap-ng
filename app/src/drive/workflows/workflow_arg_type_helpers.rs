@@ -1,24 +1,22 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
 
+use cloud_object_models::{Argument, ArgumentType, WorkflowEnum};
+use cloud_objects::cloud_object::{CloudObjectEventEntrypoint, Owner};
+use cloud_objects::ids::SyncId;
 use warpui::{AppContext, SingletonEntity, ViewHandle};
 
-use crate::{
-    cloud_object::{
-        model::persistence::ObjectStoreModel, update_manager::UpdateManager, Owner,
-        StoredObjectEventEntrypoint,
-    },
-    editor::EditorView,
-    server::ids::SyncId,
-    workflows::{
-        workflow::{Argument, ArgumentType},
-        workflow_enum::WorkflowEnum,
-    },
-};
-
-use super::{
-    enum_creation_dialog::{EnumCreationDialog, WorkflowEnumData},
-    workflow_arg_selector::WorkflowArgSelector,
-};
+use super::enum_creation_dialog::{EnumCreationDialog, WorkflowEnumData};
+use super::workflow_arg_selector::WorkflowArgSelector;
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::editor::EditorView;
+use crate::report_error;
+use crate::server::cloud_objects::update_manager::UpdateManager;
 
 #[derive(Debug, Clone)]
 pub struct ArgumentEditorRowIndex(pub usize);
@@ -44,8 +42,8 @@ pub fn load_workflow_enums_with_owner<V>(
 where
     V: warpui::View,
 {
-    let object_store_model = ObjectStoreModel::as_ref(ctx);
-    object_store_model
+    let cloud_model = CloudModel::as_ref(ctx);
+    cloud_model
         .workflow_enums_with_owner(owner, ctx)
         .filter(|workflow_enum| workflow_enum.model().string_model.is_shared)
         .map(|workflow_enum| {
@@ -54,7 +52,7 @@ where
                 name: workflow_enum.model().string_model.name.clone(),
                 id: enum_id,
                 is_shared: workflow_enum.model().string_model.is_shared,
-                revision_ts: workflow_enum.metadata.revision.clone(),
+                revision_ts: workflow_enum.metadata.revision,
                 new_data: None,
             };
             (enum_id, enum_data)
@@ -80,9 +78,9 @@ pub fn load_argument_into_selector(
             selector.insert_enum_into_menu(enum_id, enum_data.name.clone(), ctx);
         } else {
             // Grab the revision_ts, enum name, and shared status from the object store
-            let object_store_model = ObjectStoreModel::as_ref(ctx);
-            let workflow_enum_model = object_store_model.get_workflow_enum(&enum_id);
-            let revision_ts = workflow_enum_model.and_then(|model| model.metadata.revision.clone());
+            let cloud_model = CloudModel::as_ref(ctx);
+            let workflow_enum_model = cloud_model.get_workflow_enum(&enum_id);
+            let revision_ts = workflow_enum_model.and_then(|model| model.metadata.revision);
             let enum_data = workflow_enum_model.map(|workflow_enum| {
                 let workflow_enum = &workflow_enum.model().string_model;
                 (workflow_enum.name.clone(), workflow_enum.is_shared)
@@ -179,7 +177,7 @@ pub fn save_enum<V>(
                         workflow_enum,
                         owner,
                         client_id,
-                        StoredObjectEventEntrypoint::Unknown,
+                        CloudObjectEventEntrypoint::Unknown,
                         true,
                         ctx,
                     );
@@ -192,7 +190,7 @@ pub fn save_enum<V>(
                 update_manager.update_workflow_enum(
                     workflow_enum,
                     enum_data.id,
-                    enum_data.revision_ts.clone(),
+                    enum_data.revision_ts,
                     ctx,
                 );
             })
@@ -315,12 +313,12 @@ where
         // We don't have the variants for this enum
         Some(WorkflowEnumData { .. }) => {
             enum_creation_dialog.update(ctx, |dialog, ctx| {
-                dialog.load_from_object_store_model(*id, ctx);
+                dialog.load_from_cloud_model(*id, ctx);
             });
             true
         }
         _ => {
-            log::error!("Attempting to select an enum that cannot be found");
+            report_error!("Attempting to select an enum that cannot be found");
             false
         }
     }

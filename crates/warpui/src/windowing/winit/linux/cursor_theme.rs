@@ -1,4 +1,11 @@
-use std::{env, path::PathBuf};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::env;
+use std::path::PathBuf;
+
 use tini::Ini;
 
 static CURSOR_DIR_NAME: &'static &str = &"cursors";
@@ -26,7 +33,8 @@ pub fn ensure_cursor_theme() {
         // the default theme, so we do not need to mess with the
         // env var here.
         if theme != *DEFAULT_THEME {
-            env::set_var(ENV_CURSOR_THEME, theme);
+            // TODO: Audit that the environment access only happens in single-threaded code.
+            unsafe { env::set_var(ENV_CURSOR_THEME, theme) };
         }
     }
 }

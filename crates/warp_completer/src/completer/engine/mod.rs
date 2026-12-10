@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 mod argument;
 mod command;
 mod flag;
@@ -10,26 +15,16 @@ pub use flag::complete as flag_suggestions;
 pub use path::{EngineDirEntry, EngineFileType};
 pub use variable::suggestions as variable_suggestions;
 
-cfg_if::cfg_if! {
-    if #[cfg(feature = "v2")] {
-        mod v2;
-        use v2::argument_name_at_index_for_command;
-    } else {
-        mod legacy;
-        use legacy::argument_name_at_index_for_command;
-    }
-}
+mod legacy;
+use legacy::argument_name_at_index_for_command;
 
-use crate::{
-    completer::{CompletionContext, TopLevelCommandCaseSensitivity},
-    meta::{HasSpan, Span, Spanned, SpannedItem},
-    parsers::{
-        hir::{Command, Expression, ExternalCommand, FlagType, ShellCommand},
-        ArgumentError, ClassifiedCommand, ParseError, ParseErrorReason, ParsedExpression,
-        ParsedToken,
-    },
-    signatures::CommandRegistry,
+use crate::completer::{CompletionContext, TopLevelCommandCaseSensitivity};
+use crate::meta::{HasSpan, Span, Spanned, SpannedItem};
+use crate::parsers::hir::{Command, Expression, ExternalCommand, FlagType, ShellCommand};
+use crate::parsers::{
+    ArgumentError, ClassifiedCommand, ParseError, ParseErrorReason, ParsedExpression, ParsedToken,
 };
+use crate::signatures::CommandRegistry;
 
 pub type CompletionLocation = Spanned<LocationType>;
 
@@ -79,33 +74,41 @@ impl<'s> Flatten<'s> {
     fn expression(&self, e: &Spanned<ParsedExpression>) -> Vec<CompletionLocation> {
         match e.item.expression() {
             Expression::Command => {
-                vec![LocationType::Command {
-                    is_recognized: true,
-                    parsed_token: e.item.value().to_owned(),
-                }
-                .spanned(e.span)]
+                vec![
+                    LocationType::Command {
+                        is_recognized: true,
+                        parsed_token: e.item.value().to_owned(),
+                    }
+                    .spanned(e.span),
+                ]
             }
             Expression::Literal => {
-                vec![LocationType::Argument {
-                    command_name: self.command.clone(),
-                    argument_name: self.flag.clone(),
-                    parsed_token: e.item.value().clone(),
-                }
-                .spanned(e.span)]
+                vec![
+                    LocationType::Argument {
+                        command_name: self.command.clone(),
+                        argument_name: self.flag.clone(),
+                        parsed_token: e.item.value().clone(),
+                    }
+                    .spanned(e.span),
+                ]
             }
             Expression::ValidatableArgument(_) => {
-                vec![LocationType::Argument {
-                    command_name: self.command.clone(),
-                    argument_name: self.flag.clone(),
-                    parsed_token: e.item.value().to_owned(),
-                }
-                .spanned(e.span)]
+                vec![
+                    LocationType::Argument {
+                        command_name: self.command.clone(),
+                        argument_name: self.flag.clone(),
+                        parsed_token: e.item.value().to_owned(),
+                    }
+                    .spanned(e.span),
+                ]
             }
             Expression::Unknown => Vec::new(),
-            Expression::Variable => vec![LocationType::Variable {
-                parsed_token: e.item.value().to_owned(),
-            }
-            .spanned(e.span)],
+            Expression::Variable => vec![
+                LocationType::Variable {
+                    parsed_token: e.item.value().to_owned(),
+                }
+                .spanned(e.span),
+            ],
         }
     }
 
@@ -388,11 +391,13 @@ pub fn completion_location(
         // If there's no command--treat the completion location as a single foreign command to
         // surface top level commands.
         None => {
-            return vec![LocationType::Command {
-                is_recognized: false,
-                parsed_token: ParsedToken::empty(),
-            }
-            .spanned(Span::default())]
+            return vec![
+                LocationType::Command {
+                    is_recognized: false,
+                    parsed_token: ParsedToken::empty(),
+                }
+                .spanned(Span::default()),
+            ];
         }
     };
     let options_terminated = match command {
@@ -409,11 +414,13 @@ pub fn completion_location(
     let locations = completion_engine.completion_locations(command, ctx.command_case_sensitivity());
 
     if locations.is_empty() {
-        vec![LocationType::Command {
-            is_recognized: false,
-            parsed_token: ParsedToken::empty(),
-        }
-        .spanned(Span::default())]
+        vec![
+            LocationType::Command {
+                is_recognized: false,
+                parsed_token: ParsedToken::empty(),
+            }
+            .spanned(Span::default()),
+        ]
     } else {
         let mut command = None;
         let mut prev = None;
@@ -462,11 +469,13 @@ pub fn completion_location(
             // is after some character that would imply we're in the command position.
             let start = prev.span.end();
             if line[start..].contains(BEFORE_COMMAND_CHARS) {
-                vec![LocationType::Command {
-                    is_recognized: true,
-                    parsed_token: ParsedToken::empty(),
-                }
-                .spanned(Span::new(line.len(), line.len()))]
+                vec![
+                    LocationType::Command {
+                        is_recognized: true,
+                        parsed_token: ParsedToken::empty(),
+                    }
+                    .spanned(Span::new(line.len(), line.len())),
+                ]
             } else if let Some(command) = command {
                 let arg_location = LocationType::Argument {
                     command_name: command.clone(),
@@ -491,16 +500,17 @@ pub fn completion_location(
             }
         } else {
             // Cursor is before any possible completion location, so must be a command
-            vec![LocationType::Command {
-                is_recognized: true,
-                parsed_token: ParsedToken::empty(),
-            }
-            .spanned(Span::new(line.len(), line.len()))]
+            vec![
+                LocationType::Command {
+                    is_recognized: true,
+                    parsed_token: ParsedToken::empty(),
+                }
+                .spanned(Span::new(line.len(), line.len())),
+            ]
         }
     }
 }
 
-#[cfg(not(feature = "v2"))]
 #[cfg(test)]
 #[path = "test.rs"]
 mod tests;

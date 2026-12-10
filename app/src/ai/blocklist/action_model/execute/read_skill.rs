@@ -1,29 +1,37 @@
-use super::{ActionExecution, AnyActionExecution, ExecuteActionInput, PreprocessActionInput};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed a comment about the Windows and WSL limitation; renamed the Warp and Zap names to ZapNG.
+
+use std::path::Path;
+
+use ai::agent::action::{AIAgentActionType, ReadSkillRequest};
 #[cfg(feature = "local_fs")]
-use crate::ai::agent::AIAgentActionResultType;
-use crate::ai::skills::{SkillManager, SkillTelemetryEvent};
-#[cfg(feature = "local_fs")]
-use crate::ai::skills::extract_skill_parent_directory;
-use crate::send_telemetry_from_ctx;
-use ai::agent::action_result::AnyFileContent;
+use ai::agent::action_result::AIAgentActionResultType;
+use ai::agent::action_result::{AnyFileContent, FileContext, ReadSkillResult};
 use ai::skills::SkillReference;
 #[cfg(feature = "local_fs")]
 use ai::skills::parse_skill;
-use std::path::Path;
-use warpui::{ModelContext, SingletonEntity};
-
-use crate::ai::agent::AIAgentActionType;
-use crate::ai::agent::ReadSkillRequest;
-use crate::ai::agent::ReadSkillResult;
-use ai::agent::action_result::FileContext;
 use futures::future::{BoxFuture, FutureExt};
-use warpui::Entity;
+use warp_core::send_telemetry_from_ctx;
+use warp_util::local_or_remote_path::LocalOrRemotePath;
+use warpui::{Entity, ModelContext, ModelHandle, SingletonEntity};
 
-pub struct ReadSkillExecutor;
+use super::{ActionExecution, AnyActionExecution, ExecuteActionInput, PreprocessActionInput};
+use crate::ai::blocklist::controller::SessionContext;
+#[cfg(feature = "local_fs")]
+use crate::ai::skills::extract_skill_parent_directory;
+use crate::ai::skills::{ActiveSkillLookupError, SkillManager, SkillTelemetryEvent};
+use crate::terminal::model::session::active_session::ActiveSession;
+
+pub struct ReadSkillExecutor {
+    active_session: ModelHandle<ActiveSession>,
+}
 
 impl ReadSkillExecutor {
-    pub fn new() -> Self {
-        Self
+    pub fn new(active_session: ModelHandle<ActiveSession>) -> Self {
+        Self { active_session }
     }
 
     pub(super) fn should_autoexecute(
@@ -39,38 +47,24 @@ impl ReadSkillExecutor {
         &mut self,
         input: ExecuteActionInput,
         ctx: &mut ModelContext<Self>,
-    ) -> impl Into<AnyActionExecution> {
+    ) -> impl Into<AnyActionExecution> + use<> {
         let ExecuteActionInput { action, .. } = input;
         let AIAgentActionType::ReadSkill(ReadSkillRequest { skill: skill_ref }) = &action.action
         else {
             return ActionExecution::InvalidAction;
         };
 
+        // Resolve from the catalog selected by the active session's host, so
+        // remote sessions read the host-rendered bundled skill.
+        let path_origin =
+            SessionContext::from_session(self.active_session.as_ref(ctx), ctx).skill_path_origin();
         let manager = SkillManager::as_ref(ctx);
 
         // Cache hit:proto 的 `SkillReference::Path(p)` 在这一步只在 p 恰好就是
         // 索引中真实 SKILL.md 绝对路径时命中。
-        if let Some(skill) = manager.skill_by_reference(skill_ref) {
-            send_telemetry_from_ctx!(
-                SkillTelemetryEvent::Read {
-                    reference: skill_ref.clone(),
-                    name: Some(skill.name.clone()),
-                    scope: Some(skill.scope),
-                    provider: Some(skill.provider),
-                    error: false,
-                },
-                ctx
-            );
-            return success_execution(skill);
-        }
-
-        // BYOP `read_skill` 工具的实参是 skill **name**,被 `from_args` 装进
-        // `SkillReference::SkillPath(name)` 槽位(避免 proto schema 变更)。
-        // 这里在 cache miss 时按 name 反查真实 SKILL.md 路径,覆盖 Skill 管理器
-        // 能看到的所有 skill(文件 skill + bundled skill)。
-        if let SkillReference::Path(p) = skill_ref {
-            if let Some(candidate_name) = name_candidate(p) {
-                if let Some(skill) = manager.find_skill_by_name(candidate_name) {
+        let lookup_error =
+            match manager.active_skill_by_reference_with_origin(skill_ref, &path_origin, ctx) {
+                Ok(skill) => {
                     send_telemetry_from_ctx!(
                         SkillTelemetryEvent::Read {
                             reference: skill_ref.clone(),
@@ -83,7 +77,56 @@ impl ReadSkillExecutor {
                     );
                     return success_execution(skill);
                 }
+                Err(error) => error,
+            };
+        // The selected host has no bundled-skill catalog at all: refuse rather
+        // than fall back to a local or on-disk skill.
+        if matches!(
+            lookup_error,
+            ActiveSkillLookupError::BundledSkillsUnavailable
+        ) {
+            send_telemetry_from_ctx!(
+                SkillTelemetryEvent::Read {
+                    reference: skill_ref.clone(),
+                    name: None,
+                    scope: None,
+                    provider: None,
+                    error: true,
+                },
+                ctx
+            );
+            return ActionExecution::Sync(ReadSkillResult::Error(lookup_error.to_string()).into());
+        }
+
+        // BYOP `read_skill` 工具的实参是 skill **name**,被 `from_args` 装进
+        // `SkillReference::SkillPath(name)` 槽位(避免 proto schema 变更)。
+        // 这里在 cache miss 时按 name 反查真实 SKILL.md 路径,覆盖 Skill 管理器
+        // 能看到的所有 skill(文件 skill + bundled skill)。
+        if let SkillReference::Path(p) = skill_ref
+            && let Some(candidate_name) = name_candidate(p)
+            && let Some(skill) = manager.find_skill_by_name(candidate_name)
+        {
+            // Named lookups must not bypass a disabled bundled skill.
+            let reference = manager.reference_for_skill_path(&skill.path);
+            if manager
+                .active_skill_by_reference_with_origin(&reference, &path_origin, ctx)
+                .is_err()
+            {
+                return ActionExecution::Sync(
+                    ReadSkillResult::Error(format!("Skill not found: {:?}", skill_ref)).into(),
+                );
             }
+            send_telemetry_from_ctx!(
+                SkillTelemetryEvent::Read {
+                    reference: skill_ref.clone(),
+                    name: Some(skill.name.clone()),
+                    scope: Some(skill.scope),
+                    provider: Some(skill.provider),
+                    error: false,
+                },
+                ctx
+            );
+            return success_execution(skill);
         }
 
         // Cache miss 兜底:对于 `SkillReference::Path` 形式的引用,
@@ -102,31 +145,27 @@ impl ReadSkillExecutor {
         // WASM 等无 fs 构建里 `extract_skill_parent_directory` / `parse_skill`
         // 不存在,自然也无从读盘。
         #[cfg(feature = "local_fs")]
-        if let SkillReference::Path(path) = skill_ref {
-            if extract_skill_parent_directory(path).is_ok() {
-                let path = path.clone();
-                let skill_ref_for_async = skill_ref.clone();
-                return ActionExecution::new_async(
-                    async move { parse_skill(&path) },
-                    move |parsed, _app| match parsed {
-                        Ok(skill) => AIAgentActionResultType::ReadSkill(
-                            ReadSkillResult::Success {
-                                content: FileContext::new(
-                                    skill.path.to_string_lossy().into_owned(),
-                                    AnyFileContent::StringContent(skill.content.clone()),
-                                    skill.line_range.clone(),
-                                    None,
-                                ),
-                            },
+        if let SkillReference::Path(skill_path) = skill_ref
+            && extract_skill_parent_directory(skill_path).is_ok()
+            && let Some(path) = skill_path.to_local_path().map(Path::to_path_buf)
+        {
+            let skill_ref_for_async = skill_ref.clone();
+            return ActionExecution::new_async(
+                async move { parse_skill(&path) },
+                move |parsed, _app| match parsed {
+                    Ok(skill) => AIAgentActionResultType::ReadSkill(ReadSkillResult::Success {
+                        content: FileContext::new(
+                            skill.path.display_path(),
+                            AnyFileContent::StringContent(skill.content.clone()),
+                            skill.line_range.clone(),
+                            None,
                         ),
-                        Err(err) => AIAgentActionResultType::ReadSkill(
-                            ReadSkillResult::Error(format!(
-                                "Skill not found: {skill_ref_for_async:?} ({err})"
-                            )),
-                        ),
-                    },
-                );
-            }
+                    }),
+                    Err(err) => AIAgentActionResultType::ReadSkill(ReadSkillResult::Error(
+                        format!("Skill not found: {skill_ref_for_async:?} ({err})"),
+                    )),
+                },
+            );
         }
 
         send_telemetry_from_ctx!(
@@ -157,9 +196,11 @@ impl ReadSkillExecutor {
 ///
 /// 抽出 helper 是为了让 `ActionExecution<T>` 的泛型 `T` 在 `success_execution`
 /// 和 `new_async` 两条路径里推导到相同类型(否则 Rust 会要求函数显式声明返回类型)。
-fn success_execution(skill: &ai::skills::ParsedSkill) -> ActionExecution<anyhow::Result<ai::skills::ParsedSkill>> {
+fn success_execution(
+    skill: &ai::skills::ParsedSkill,
+) -> ActionExecution<anyhow::Result<ai::skills::ParsedSkill>> {
     let content = FileContext::new(
-        skill.path.to_string_lossy().into_owned(),
+        skill.path.display_path(),
         AnyFileContent::StringContent(skill.content.clone()),
         skill.line_range.clone(),
         None,
@@ -172,7 +213,8 @@ fn success_execution(skill: &ai::skills::ParsedSkill) -> ActionExecution<anyhow:
 /// 真实 SKILL.md 路径包含路径分隔符(`/` 或 `\`)或是绝对路径,而 BYOP
 /// 工具调用的 name(如 `"build-feature"`)是纯字符串。把这两类区分开,
 /// 避免把 `/home/.../SKILL.md` 误解为 name 而错过文件系统 fallback。
-fn name_candidate(p: &Path) -> Option<&str> {
+fn name_candidate(p: &LocalOrRemotePath) -> Option<&str> {
+    let p = p.to_local_path()?;
     if p.is_absolute() {
         return None;
     }

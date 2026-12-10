@@ -1,58 +1,57 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use pathfinder_color::ColorU;
 use settings::Setting as _;
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons;
+use warp_core::ui::theme::WarpTheme;
 use warp_editor::editor::NavigationKey;
+use warp_errors::report_if_error;
+use warpui::accessibility::{AccessibilityContent, WarpA11yRole};
+use warpui::elements::{
+    Align, ChildAnchor, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
+    DispatchEventResult, Element, Empty, EventHandler, Fill, Flex, Hoverable, Icon,
+    MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor,
+    ParentElement, ParentOffsetBounds, Radius, Rect, SavePosition, ScrollStateHandle, Scrollable,
+    ScrollableElement, ScrollbarWidth, Shrinkable, Stack, Text, UniformList, UniformListState,
+};
+use warpui::fonts::{FamilyId, Weight};
+use warpui::geometry::vector::vec2f;
+use warpui::keymap::FixedBinding;
+use warpui::platform::{Cursor, SystemTheme};
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
+use warpui::windowing::{StateEvent, WindowManager};
 use warpui::{
-    accessibility::{AccessibilityContent, WarpA11yRole},
-    elements::{
-        Align, ChildAnchor, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
-        DispatchEventResult, Element, Empty, EventHandler, Fill, Flex, Hoverable, Icon,
-        MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor,
-        ParentElement, ParentOffsetBounds, Radius, Rect, SavePosition, ScrollStateHandle,
-        Scrollable, ScrollableElement, ScrollbarWidth, Shrinkable, Stack, Text, UniformList,
-        UniformListState,
-    },
-    fonts::{FamilyId, Weight},
-    geometry::vector::vec2f,
-    keymap::FixedBinding,
-    platform::{Cursor, SystemTheme},
-    ui_components::components::{UiComponent, UiComponentStyles},
-    windowing::{StateEvent, WindowManager},
     AppContext, Entity, FocusContext, ModelHandle, SingletonEntity, Tracked, TypedActionView,
     UpdateModel, View, ViewContext, ViewHandle,
 };
 
-use crate::resource_center::{mark_feature_used_and_write_to_user_defaults, Tip, TipAction};
-use crate::ui_components::tab_selector::{render_tab_selector, SettingsTab};
-use crate::themes::theme::{RespectSystemTheme, ThemeKind, WarpTheme};
-use crate::util::traffic_lights::traffic_light_data;
-use crate::workspace::PANEL_HEADER_HEIGHT;
-use crate::{
-    appearance::Appearance,
-    editor::{
-        Event as EditorEvent, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions, TextOptions,
-    },
-    report_if_error,
-    settings::{respect_system_theme, ThemeSettings},
-    themes::theme::SelectedSystemThemes,
-    user_config::{load_theme_configs, themes_dir, WarpConfig, WarpConfigUpdateEvent},
-    util::traffic_lights::{TrafficLightData, TrafficLightSide},
-    window_settings::WindowSettings,
-};
-use crate::{appearance::AppearanceManager, send_telemetry_from_ctx};
-use crate::{editor::EditorView, resource_center::TipsCompleted};
-use crate::{
-    server::telemetry::TelemetryEvent, ui_components::window_focus_dimming::WindowFocusDimming,
-};
-use crate::{
-    themes::theme::WarpThemeConfig,
-    ui_components::buttons::{close_button, icon_button},
-    ui_components::icons,
-};
-
 use super::theme;
+use crate::appearance::AppearanceManager;
+use crate::editor::{
+    EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions,
+    TextOptions,
+};
+use crate::resource_center::{
+    Tip, TipAction, TipsCompleted, mark_feature_used_and_write_to_user_defaults,
+};
+use crate::server::telemetry::TelemetryEvent;
+use crate::settings::{ThemeSettings, respect_system_theme};
+use crate::themes::theme::{RespectSystemTheme, SelectedSystemThemes, ThemeKind, WarpThemeConfig};
+use crate::ui_components::buttons::{close_button, icon_button};
+use crate::ui_components::tab_selector::{SettingsTab, render_tab_selector};
+use crate::ui_components::window_focus_dimming::WindowFocusDimming;
+use crate::user_config::{WarpConfig, WarpConfigUpdateEvent, load_theme_configs, themes_dir};
+use crate::util::traffic_lights::{TrafficLightData, TrafficLightSide, traffic_light_data};
+use crate::window_settings::WindowSettings;
+use crate::workspace::PANEL_HEADER_HEIGHT;
 
 // All units in px
-const THEME_CHOOSER_TITLE: &str = "Themes";
 const CLOSE_BUTTON_MARGIN_RIGHT: f32 = 6.;
 const THEME_NAME_FONT_SIZE: f32 = 14.;
 const TITLE_MARGIN: f32 = 12.;
@@ -96,22 +95,17 @@ pub enum ThemeScope {
 }
 
 impl ThemeScope {
-    const ALL_WINDOWS_LABEL: &'static str = "All windows";
-    const THIS_WINDOW_LABEL: &'static str = "This window";
-
-    fn label(self) -> &'static str {
+    fn label(self) -> String {
         match self {
-            ThemeScope::AllWindows => Self::ALL_WINDOWS_LABEL,
-            ThemeScope::ThisWindow => Self::THIS_WINDOW_LABEL,
+            ThemeScope::AllWindows => crate::t!("themes-chooser-scope-all-windows"),
+            ThemeScope::ThisWindow => crate::t!("themes-chooser-scope-this-window"),
         }
     }
 
     fn from_label(label: &str) -> Option<Self> {
-        match label {
-            Self::ALL_WINDOWS_LABEL => Some(ThemeScope::AllWindows),
-            Self::THIS_WINDOW_LABEL => Some(ThemeScope::ThisWindow),
-            _ => None,
-        }
+        [ThemeScope::AllWindows, ThemeScope::ThisWindow]
+            .into_iter()
+            .find(|scope| scope.label() == label)
     }
 }
 
@@ -215,7 +209,7 @@ pub fn init(app: &mut AppContext) {
 }
 
 fn theme_chooser_items(theme_config: &WarpThemeConfig) -> Vec<ThemeChooserItem> {
-    // Zap 去中心化:不再有 referral 概念,所有主题(包括两个原 referral-gated
+    // ZapNG 去中心化:不再有 referral 概念,所有主题(包括两个原 referral-gated
     // 主题)对本地用户始终可见。
     let mut theme_items: Vec<ThemeChooserItem> = theme_config
         .theme_items()
@@ -463,9 +457,11 @@ impl ThemeChooser {
         match self.mode {
             ThemeChooserMode::SystemAgnostic => {
                 theme_settings.update(ctx, |theme_settings, ctx| {
-                    report_if_error!(theme_settings
-                        .theme_kind
-                        .set_value(selected_kind.clone(), ctx,));
+                    report_if_error!(
+                        theme_settings
+                            .theme_kind
+                            .set_value(selected_kind.clone(), ctx,)
+                    );
                 });
             }
             ThemeChooserMode::SystemLight => {
@@ -703,7 +699,7 @@ impl ThemeChooser {
                     Align::new(
                         appearance
                             .ui_builder()
-                            .span(THEME_CHOOSER_TITLE.to_string())
+                            .span(crate::t!("settings-appearance-category-themes"))
                             .with_style(UiComponentStyles {
                                 font_family_id: Some(appearance.ui_font_family()),
                                 font_size: Some(appearance.ui_font_heading_3()),
@@ -767,7 +763,7 @@ impl ThemeChooser {
 
         let selector = render_tab_selector(
             tabs,
-            self.scope.label(),
+            &self.scope.label(),
             |label, ctx| {
                 if let Some(scope) = ThemeScope::from_label(label) {
                     ctx.dispatch_typed_action(ThemeChooserAction::SetScope(scope));
@@ -940,9 +936,9 @@ impl View for ThemeChooser {
 
     fn accessibility_contents(&self, _: &AppContext) -> Option<AccessibilityContent> {
         Some(AccessibilityContent::new(
-                "Theme chooser. Unfortunately, theme chooser window isn't compatible with screen readers yet.",
-                "Press escape to close.",
-                WarpA11yRole::WindowRole,
+            crate::t!("themes-chooser-a11y-description"),
+            crate::t!("themes-chooser-a11y-help"),
+            WarpA11yRole::WindowRole,
         ))
     }
 

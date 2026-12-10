@@ -1,18 +1,25 @@
+# SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+# SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+# SPDX-License-Identifier: AGPL-3.0-only
+# Modified by Tianyu (Sky) Lu in 2026: enabled the test-util feature of the core crate for the crate's own tests; renamed the Warp and Zap names to ZapNG.
+
 [package]
-name = "warp_completer"
+name = "zap_ng_completer"
 authors = ["Warp Team <dev@warp.dev>"]
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 description = "Warp completions engine"
 publish.workspace = true
 license.workspace = true
+
+[lib]
+# The code names this crate as Warp does; the package keeps the project's name.
+name = "warp_completer"
 
 [dependencies]
 async-recursion.workspace = true
 async-trait.workspace = true
 anyhow.workspace = true
-bincode.workspace = true
-cfg-if.workspace = true
 clap.workspace = true
 derive-new = "0.5.8"
 dirs.workspace = true
@@ -30,11 +37,11 @@ shellexpand.workspace = true
 smol_str.workspace = true
 string-offset.workspace = true
 thiserror.workspace = true
-warp_cli.workspace = true
-warp_core.workspace = true
-warp_js = { workspace = true, optional = true }
-warpui.workspace = true
-warp_util.workspace = true
+zap_ng_cli.workspace = true
+zap_ng_core.workspace = true
+zap_ng_features.workspace = true
+zap_ng_ui_core.workspace = true
+zap_ng_util.workspace = true
 typed-path.workspace = true
 
 [target.'cfg(target_family = "wasm")'.dependencies]
@@ -43,7 +50,6 @@ warp-command-signatures = {workspace = true}
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 command = { path = "../command" }
-rquickjs = { workspace = true, optional = true }
 warp-command-signatures = {workspace = true, features = ["embed-signatures"]}
 
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
@@ -52,14 +58,11 @@ command = { path = "../command", features = ["test-util"] }
 [dev-dependencies]
 anyhow.workspace = true
 # Enable the `test-util` feature for our own package when running tests.
-warp_completer = { path = ".", features = ["test-util"] }
-# warp_cli checks feature flags while building its clap command, which panics in debug builds unless flags are
+zap_ng_completer = { path = ".", features = ["test-util"] }
+# zap_ng_cli checks feature flags while building its clap command, which panics in debug builds unless flags are
 # initialized or test-util is on.
-warp_core = { workspace = true, features = ["test-util"] }
+zap_ng_core = { workspace = true, features = ["test-util"] }
 
 [features]
-# Enables the completions-on-js implementation of the completion engine.
-# Note that this feature is only compatible with non-wasm targets.
-v2 = ["dep:warp_js", "dep:rquickjs"]
 # Enables utilities for testing.
-test-util = ["warp_js?/test-util"]
+test-util = []

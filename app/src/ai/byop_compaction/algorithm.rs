@@ -1,12 +1,12 @@
-//! 压缩核心算法 — 1:1 移植 opencode `compaction.ts:141-341`(turns / select / splitTurn / prune)。
+//! 压缩核心算法 — 跟随 dsh-compaction-basic 的按单位切分、按 token 预算保留尾部。
 //!
 //! 与 warp 的具体消息类型解耦:对外通过 [`MessageRef`] trait 抽象,
 //! 真实实现见 `super::message_view`。
 use std::hash::Hash;
 
-use super::consts::{PRUNE_MINIMUM, PRUNE_PROTECT, PRUNE_PROTECTED_TOOLS};
-use super::overflow::{usable, ModelLimit};
 use super::CompactionConfig;
+use super::consts::{TRIM_HEAD_CHARS, TRIM_MARKER, TRIM_TAIL_CHARS, TRIM_THRESHOLD_CHARS};
+use super::overflow::{ModelLimit, retain_tokens};
 
 /// 消息的角色 — 用于 turn 检测与 select。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,15 +16,15 @@ pub enum Role {
     Tool,
 }
 
-/// 单条 tool 输出的元信息(prune 决策需要)。
+/// 单条 tool 输出的元信息(trim 决策需要)。
 #[derive(Debug, Clone)]
 pub struct ToolOutputRef<CallId> {
     pub call_id: CallId,
     pub tool_name: String,
-    /// 估算 token 数(对齐 opencode `Token.estimate(part.state.output)`)。
+    /// 文本的 Unicode code point 数。
     pub output_size: usize,
     pub completed: bool,
-    /// 已被 prune 标记 `compacted`,继续遍历时遇到要 break。
+    /// 已被 trim 标记,继续遍历时遇到要 break。
     pub already_compacted: bool,
 }
 
@@ -36,17 +36,27 @@ pub trait MessageRef {
     fn id(&self) -> Self::Id;
     fn role(&self) -> Role;
 
-    /// user message 是否承载了一次 compaction 触发标记(opencode `parts.some(p => p.type === "compaction")`)。
+    /// user message 是否承载了一次 compaction 触发标记。
     fn is_compaction_marker(&self) -> bool;
 
-    /// assistant message 是否是摘要本身(opencode `info.summary === true`)。
+    /// assistant message 是否是摘要本身。
     fn is_summary(&self) -> bool;
 
     /// 单条消息的 token 估算 — 实现可用 `serde_json` + `super::token::estimate`。
     fn estimate_size(&self) -> usize;
 
-    /// 这条消息内的所有 tool outputs(prune 用)。assistant message 才会有。
+    /// 这条消息内的所有 tool outputs(trim 用)。assistant message 才会有。
     fn tool_outputs(&self) -> Vec<ToolOutputRef<Self::CallId>>;
+
+    /// The ids of the tool calls this message carries, for keeping a summary cut balanced.
+    fn tool_call_ids(&self) -> Vec<Self::CallId> {
+        Vec::new()
+    }
+
+    /// The call id of the tool result this message carries, for the same balance check.
+    fn tool_result_call_id(&self) -> Option<Self::CallId> {
+        None
+    }
 }
 
 /// `compaction.ts:76-80` 类型对应。
@@ -71,7 +81,7 @@ pub struct SelectResult<Id> {
     pub tail_start_id: Option<Id>,
 }
 
-/// `compaction.ts:141-157`。
+/// A turn is one user message and everything after it up to the next user message.
 pub fn turns<M: MessageRef>(messages: &[M]) -> Vec<Turn<M::Id>> {
     let mut result: Vec<Turn<M::Id>> = Vec::new();
     let n = messages.len();
@@ -97,7 +107,7 @@ pub fn turns<M: MessageRef>(messages: &[M]) -> Vec<Turn<M::Id>> {
     result
 }
 
-/// `compaction.ts:159-182` splitTurn — 在 turn 内部找第一个能塞进 budget 的切点。
+/// 在 turn 内部找第一个能塞进 budget 的切点。
 fn split_turn<M, EstFn>(
     messages: &[M],
     turn: &Turn<M::Id>,
@@ -129,10 +139,11 @@ where
     None
 }
 
-/// `compaction.ts:244-293` select — 切出 head/tail。
+/// Select the oldest balanced span to summarize, keeping the newest `retain` tokens verbatim.
 ///
-/// `estimate_slice` 对应 opencode `estimate({ messages: slice, model })`。
-/// 调用方传入因为它要决定如何把 message 列表序列化(JSON)再用 `Token.estimate`。
+/// The retained tail is a share of the window (`retain_ratio` of `W - O`), not a number of
+/// turns: turns are kept whole while they fit, and the newest turn is split at a message
+/// boundary when it alone is larger than the budget.
 pub fn select<M, EstFn>(
     messages: &[M],
     cfg: &CompactionConfig,
@@ -143,15 +154,7 @@ where
     M: MessageRef,
     EstFn: Fn(&[M]) -> usize,
 {
-    let limit = cfg.tail_turns;
-    if limit == 0 {
-        return SelectResult {
-            head_end: messages.len(),
-            tail_start_id: None,
-        };
-    }
-    let usable_tokens = usable(cfg, model);
-    let budget = cfg.preserve_recent_budget(usable_tokens);
+    let budget = retain_tokens(cfg, model);
     let all = turns(messages);
     if all.is_empty() {
         return SelectResult {
@@ -159,18 +162,11 @@ where
             tail_start_id: None,
         };
     }
-    let recent_start = all.len().saturating_sub(limit);
-    let recent: Vec<&Turn<M::Id>> = all[recent_start..].iter().collect();
-    let sizes: Vec<usize> = recent
-        .iter()
-        .map(|t| estimate_slice(&messages[t.start..t.end]))
-        .collect();
 
     let mut total: usize = 0;
     let mut keep: Option<Tail<M::Id>> = None;
-    for i in (0..recent.len()).rev() {
-        let turn = recent[i];
-        let size = sizes[i];
+    for turn in all.iter().rev() {
+        let size = estimate_slice(&messages[turn.start..turn.end]);
         if total + size <= budget {
             total += size;
             keep = Some(Tail {
@@ -180,11 +176,10 @@ where
             continue;
         }
         let remaining = budget.saturating_sub(total);
-        let split = split_turn(messages, turn, remaining, &estimate_slice);
-        if split.is_some() {
-            keep = split;
+        if let Some(split) = split_turn(messages, turn, remaining, &estimate_slice) {
+            keep = Some(split);
         }
-        // 注意 opencode 的实现:首次 size 超 budget 就 break,无论 splitTurn 是否找到都不再尝试更早 turn。
+        // The first turn that does not fit ends the retained tail.
         break;
     }
 
@@ -197,58 +192,99 @@ where
             head_end: messages.len(),
             tail_start_id: None,
         },
-        Some(t) => SelectResult {
-            head_end: t.start,
-            tail_start_id: Some(t.id),
-        },
+        Some(t) => {
+            let head_end = balance_head_end(messages, t.start);
+            if head_end == 0 {
+                SelectResult {
+                    head_end: messages.len(),
+                    tail_start_id: None,
+                }
+            } else {
+                let tail_start_id = messages.get(head_end).map(MessageRef::id).or(Some(t.id));
+                SelectResult {
+                    head_end,
+                    tail_start_id,
+                }
+            }
+        }
     }
 }
 
-/// `compaction.ts:297-341` prune 决策 — 返回应被标记 `compacted` 的 (message_id, tool_call_id) 对。
-///
-/// 调用方据此写入 `CompactionState.markers`(实际 protobuf message 不动)。
-pub fn prune_decisions<M: MessageRef>(messages: &[M]) -> Vec<(M::Id, M::CallId)> {
-    let mut total: usize = 0;
-    let mut pruned: usize = 0;
-    let mut to_prune: Vec<(M::Id, M::CallId)> = Vec::new();
-    let mut user_turns_seen: usize = 0;
-
-    'outer: for msg in messages.iter().rev() {
-        if msg.role() == Role::User {
-            user_turns_seen += 1;
+/// Move a summary cut back until no tool call crosses it: a tool call in the summarized head and
+/// its result in the retained tail (or the reverse) would leave an unbalanced unit. dsh snaps
+/// region edges to a tool-pairing-balanced boundary for the same reason.
+fn balance_head_end<M: MessageRef>(messages: &[M], head_end: usize) -> usize {
+    let mut cut = head_end;
+    loop {
+        if cut == 0 || cut >= messages.len() {
+            return cut;
         }
-        // 至少保留最近 2 个 user turn 不动(opencode `if (turns < 2) continue`)。
-        if user_turns_seen < 2 {
+        // The tail starts with a result whose call is in the head.
+        if let Some(call_id) = messages[cut].tool_result_call_id()
+            && let Some(position) = (0..cut)
+                .rev()
+                .find(|&index| messages[index].tool_call_ids().contains(&call_id))
+        {
+            cut = position;
             continue;
         }
-        // 已是摘要边界 — 不再往前看。
-        if msg.role() == Role::Assistant && msg.is_summary() {
-            break 'outer;
+        // The head ends with a call whose result is in the tail.
+        let last_call_ids = messages[cut - 1].tool_call_ids();
+        let crosses = !last_call_ids.is_empty()
+            && (cut..messages.len()).any(|index| {
+                messages[index]
+                    .tool_result_call_id()
+                    .is_some_and(|id| last_call_ids.contains(&id))
+            });
+        if crosses {
+            cut -= 1;
+            continue;
         }
-        let outputs = msg.tool_outputs();
-        for tp in outputs.into_iter().rev() {
-            if !tp.completed {
-                continue;
-            }
-            if PRUNE_PROTECTED_TOOLS.contains(&tp.tool_name.as_str()) {
-                continue;
-            }
-            if tp.already_compacted {
-                break 'outer;
-            }
-            let estimate = tp.output_size;
-            total += estimate;
-            if total <= PRUNE_PROTECT {
-                continue;
-            }
-            pruned += estimate;
-            to_prune.push((msg.id(), tp.call_id));
-        }
+        return cut;
     }
+}
 
-    if pruned > PRUNE_MINIMUM {
-        to_prune
-    } else {
-        Vec::new()
+/// Which messages carry a tool output large enough to trim. Tool results already trimmed are
+/// skipped, and the scan stops at a summary boundary: output the checkpoint already replaced is
+/// not trimmed again.
+pub fn trim_decisions<M: MessageRef>(messages: &[M]) -> Vec<M::Id> {
+    let mut out = Vec::new();
+    for msg in messages.iter().rev() {
+        if msg.role() == Role::Assistant && msg.is_summary() {
+            break;
+        }
+        let mut boundary = false;
+        for tool in msg.tool_outputs().into_iter().rev() {
+            if tool.already_compacted {
+                boundary = true;
+                break;
+            }
+            if !tool.completed || tool.output_size <= TRIM_THRESHOLD_CHARS {
+                continue;
+            }
+            out.push(msg.id());
+        }
+        if boundary {
+            break;
+        }
     }
+    out
+}
+
+/// The head, a "middle pruned" marker, and the tail of `text`. Slices by Unicode code point, so a
+/// surrogate pair is never split. Text already within the threshold is returned unchanged.
+pub fn trim_text(text: &str) -> String {
+    if text.chars().count() <= TRIM_THRESHOLD_CHARS {
+        return text.to_owned();
+    }
+    let head: String = text.chars().take(TRIM_HEAD_CHARS).collect();
+    let tail: String = text
+        .chars()
+        .rev()
+        .take(TRIM_TAIL_CHARS)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    format!("{head}{TRIM_MARKER}{tail}")
 }

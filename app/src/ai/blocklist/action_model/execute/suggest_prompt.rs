@@ -1,17 +1,20 @@
-use futures::{channel::oneshot, future::BoxFuture, FutureExt};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use ai::agent::action::{AIAgentActionType, SuggestPromptRequest};
+use ai::agent::action_result::{AIAgentActionResultType, SuggestPromptResult};
+use ai_types::{AIAgentActionId, AIConversationId};
+use futures::FutureExt;
+use futures::channel::oneshot;
+use futures::future::BoxFuture;
 use warpui::{Entity, ModelContext};
 
-use crate::{
-    ai::{
-        agent::{
-            conversation::AIConversationId, AIAgentAction, AIAgentActionId, AIAgentActionType,
-            SuggestPromptRequest, SuggestPromptResult,
-        },
-        blocklist::action_model::execute::{
-            ActionExecution, AnyActionExecution, ExecuteActionInput, PreprocessActionInput,
-        },
-    },
-    AIAgentActionResultType,
+use crate::ai::agent::AIAgentAction;
+use crate::ai::blocklist::action_model::execute::{
+    ActionExecution, AnyActionExecution, ExecuteActionInput, PreprocessActionInput,
 };
 
 pub struct PromptSuggestionExecutor {
@@ -43,7 +46,7 @@ impl PromptSuggestionExecutor {
         &mut self,
         input: ExecuteActionInput,
         ctx: &mut ModelContext<Self>,
-    ) -> impl Into<AnyActionExecution> {
+    ) -> impl Into<AnyActionExecution> + use<> {
         let AIAgentAction {
             action: AIAgentActionType::SuggestPrompt(request),
             ..
@@ -52,7 +55,7 @@ impl PromptSuggestionExecutor {
             return ActionExecution::InvalidAction;
         };
 
-        // Zap:无条件 emit(原版 gate 在 PromptSuggestionsViaMAA cargo feature 下,
+        // ZapNG:无条件 emit(原版 gate 在 PromptSuggestionsViaMAA cargo feature 下,
         // OSS 默认不开 → chip 永远不显示 → oneshot 永挂)。BYOP 场景模型主动调
         // suggest_prompt 时,需要 view 层订阅本 event 把 chip 显示给用户,接受后
         // 调 complete_suggest_prompt_action 关 channel。详见

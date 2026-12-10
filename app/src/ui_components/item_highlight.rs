@@ -1,13 +1,19 @@
-use crate::ui_components::blended_colors;
-use crate::{appearance::Appearance, ui_components::icons::Icon};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use pathfinder_color::ColorU;
-use warp_core::ui::theme::color::internal_colors;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::Fill;
-use warpui::elements::{CornerRadius, MouseState, Radius};
+use warp_core::ui::theme::color::internal_colors;
 use warpui::Element;
+use warpui::elements::{CornerRadius, MouseState, Radius};
 
 /// Shared item highlight state for left-panel style lists (file tree, global search results,
-/// zap drive rows, etc.).
+/// warp drive rows, etc.).
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub(crate) enum ItemHighlightState {
     None,
@@ -29,11 +35,11 @@ impl ItemHighlightState {
     pub fn text_and_icon_color(&self, appearance: &Appearance) -> ColorU {
         match self {
             ItemHighlightState::None => {
-                blended_colors::text_sub(appearance.theme(), appearance.theme().background())
+                internal_colors::text_sub(appearance.theme(), appearance.theme().background())
             }
             ItemHighlightState::Selected => appearance.theme().foreground().into(),
             ItemHighlightState::Hovered => {
-                blended_colors::text_main(appearance.theme(), appearance.theme().background())
+                internal_colors::text_main(appearance.theme(), appearance.theme().background())
             }
         }
     }

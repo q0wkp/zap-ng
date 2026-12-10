@@ -1,11 +1,16 @@
-use std::{collections::VecDeque, time::Duration};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::collections::VecDeque;
+use std::time::Duration;
 
 use instant::Instant;
 use warp_util::content_version::ContentVersion;
 
-use crate::render::model::RenderedSelectionSet;
-
 use super::core::{CoreEditorAction, ReplacementRange};
+use crate::render::model::RenderedSelectionSet;
 
 /// Threshold to separate two non-atomic undo items.
 const UNDO_REDO_TIMER: Duration = Duration::from_millis(500);
@@ -338,5 +343,5 @@ impl UndoStack {
 }
 
 #[cfg(test)]
-#[path = "undo_test.rs"]
+#[path = "undo_tests.rs"]
 pub mod tests;

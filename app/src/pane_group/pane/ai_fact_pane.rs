@@ -1,14 +1,18 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use warpui::{AppContext, ModelHandle, SingletonEntity, View, ViewContext, ViewHandle};
 
-use crate::{
-    ai::facts::{AIFactManager, AIFactView, AIFactViewEvent},
-    app_state::{AIFactPaneSnapshot, LeafContents},
-};
-
+use super::view::PaneView;
 use super::{
-    view::PaneView, DetachType, PaneConfiguration, PaneContent, PaneGroup, PaneId, ShareableLink,
+    DetachType, PaneConfiguration, PaneContent, PaneGroup, PaneId, ShareableLink,
     ShareableLinkError,
 };
+use crate::ai::facts::view::AIFactView;
+use crate::ai::facts::{AIFactManager, AIFactViewEvent};
+use crate::app_state::{AIFactPaneSnapshot, LeafContents};
 
 pub struct AIFactPane {
     view: ViewHandle<PaneView<AIFactView>>,

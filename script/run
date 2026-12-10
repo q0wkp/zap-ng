@@ -1,8 +1,14 @@
 #!/bin/bash
+# SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+# SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+# SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+# SPDX-License-Identifier: AGPL-3.0-only
+# Modified by Tianyu (Sky) Lu in 2026: dropped the Windows (MinGW, MSYS) branch; renamed the Warp and Zap names to ZapNG.
+
 #
-# Cross-platform entrypoint for running a local Zap build.
+# Cross-platform entrypoint for running a local ZapNG build.
 #
-# On macOS this delegates to `./script/macos/run`, which builds and runs Zap
+# On macOS this delegates to `./script/macos/run`, which builds and runs ZapNG
 # as a real `.app` bundle (with code signing, plist updates, etc.). On Linux
 # it invokes `cargo run` directly for the appropriate binary.
 #
@@ -27,7 +33,7 @@ if command -v warp-channel-config &>/dev/null; then
     WARP_BIN_NAME="warp"
     WARP_CHANNEL="local"
 else
-    WARP_BIN_NAME="zap-oss"
+    WARP_BIN_NAME="zap-ng"
     WARP_CHANNEL="oss"
 fi
 

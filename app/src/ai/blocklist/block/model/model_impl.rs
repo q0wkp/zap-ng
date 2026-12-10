@@ -1,25 +1,28 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::marker::PhantomData;
 
-use anyhow::{anyhow, Result};
-use chrono::{Local, TimeDelta};
+use ai::llm_id::LLMId;
+use ai_types::AIConversationId;
+use anyhow::{Result, anyhow};
+use chrono::{DateTime, Local, TimeDelta};
 use history_model::{BlocklistAIHistoryEvent, BlocklistAIHistoryModel};
 use warpui::{AppContext, SingletonEntity, View, ViewContext};
 
-use crate::terminal::shared_session::ParticipantId;
-
-use crate::ai::{
-    agent::{
-        conversation::AIConversationId, AIAgentExchange, AIAgentExchangeId, AIAgentInput,
-        AIAgentOutputStatus, FinishedAIAgentOutput, ServerOutputId, Shared,
-    },
-    blocklist::{
-        history_model,
-        model::{AIRequestType, PassiveRequestType},
-    },
-    llms::LLMId,
-};
-
 use super::{AIBlockModel, AIBlockOutputStatus, OutputStatusUpdateCallback};
+use crate::ai::agent::{
+    AIAgentExchange, AIAgentExchangeId, AIAgentInput, AIAgentOutputStatus, FinishedAIAgentOutput,
+    ServerOutputId, Shared,
+};
+use crate::ai::blocklist::history_model;
+use crate::ai::blocklist::model::{AIRequestType, PassiveRequestType};
+use crate::report_error;
+use crate::terminal::shared_session::ParticipantId;
+use crate::util::time_format::is_trustworthy_message_timestamp;
 
 /// Standard [`AIBlock`] impl for live outputs corresponding to an `OutputStream`.
 pub struct AIBlockModelImpl<V> {
@@ -145,10 +148,17 @@ where
         match exchange {
             Ok(exchange) => Some(Local::now().signed_duration_since(exchange.start_time)),
             Err(err) => {
-                log::error!("Failed to get time since request start. {err}");
+                report_error!(err.context("Failed to get time since request start"));
                 None
             }
         }
+    }
+
+    fn query_sent_at(&self, app: &AppContext) -> Option<DateTime<Local>> {
+        self.exchange(app)
+            .ok()
+            .map(|exchange| exchange.start_time)
+            .filter(is_trustworthy_message_timestamp)
     }
 
     fn base_model<'a>(&'a self, app: &'a AppContext) -> Option<&'a LLMId> {
@@ -156,7 +166,7 @@ where
         match exchange {
             Ok(exchange) => Some(&exchange.model_id),
             Err(err) => {
-                log::error!("Failed to get base model. {err}");
+                report_error!(err.context("Failed to get base model"));
                 None
             }
         }

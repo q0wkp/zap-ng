@@ -1,6 +1,7 @@
+use cloud_object_models::{
+    CloudEnvVarCollection, CloudEnvVarCollectionModel, EnvVar, EnvVarCollection, EnvVarValue,
+};
 use itertools::Itertools;
-use serde::{Deserialize, Serialize};
-use view::command_dialog::EnvVarSecretCommand;
 use warp_util::path::ShellFamily;
 
 pub mod active_env_var_collection_data;
@@ -8,78 +9,40 @@ pub mod env_var_collection_block;
 pub mod manager;
 pub mod view;
 
-use crate::{
-    cloud_object::{
-        model::{
-            generic_string_model::{GenericStringModel, GenericStringObjectId, StringModel},
-            json_model::{JsonModel, JsonSerializer},
-        },
-        GenericStoredObject, GenericStringObjectFormat, GenericStringObjectUniqueKey,
-        JsonObjectType,
-    },
-    drive::items::{env_var_collection::WarpDriveEnvVarCollection, WarpDriveItem},
-    external_secrets::ExternalSecret,
-    server::ids::SyncId,
-    terminal::shell::ShellType,
-    Appearance, ObjectTypeAndId,
+use cloud_objects::cloud_object::{
+    GenericStringObjectFormat, GenericStringObjectUniqueKey, JsonObjectType, Revision,
 };
+use cloud_objects::drive::CloudObjectTypeAndId;
+use cloud_objects::ids::SyncId;
+use warp_core::ui::appearance::Appearance;
+use warp_terminal::shell::ShellType;
+
+use crate::cloud_object::model::generic_string_model::StringModel;
+use crate::cloud_object::model::json_model::JsonModel;
+use crate::drive::items::WarpDriveItem;
+use crate::drive::items::env_var_collection::WarpDriveEnvVarCollection;
+use crate::server::sync_queue::QueueItem;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum EnvVarCollectionType {
     /// Saved env vars backed by the local object store.
-    Object(Box<EnvVarCollectionObject>),
+    Object(Box<CloudEnvVarCollection>),
 }
 
 impl EnvVarCollectionType {
-    pub fn as_env_var_collection_object(&self) -> &EnvVarCollectionObject {
+    pub fn as_cloud_env_var_collection(&self) -> &CloudEnvVarCollection {
         match self {
-            EnvVarCollectionType::Object(env_var_object) => env_var_object,
+            EnvVarCollectionType::Object(cloud_env_var) => cloud_env_var,
         }
     }
 }
 
-pub type EnvVarCollectionObject =
-    GenericStoredObject<GenericStringObjectId, EnvVarCollectionObjectModel>;
-pub type EnvVarCollectionObjectModel = GenericStringModel<EnvVarCollection, JsonSerializer>;
-
-/// Defines the data model for a single environment variable
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
-pub struct EnvVar {
-    // Variable name
-    pub name: String,
-    // Variable value
-    pub value: EnvVarValue,
-    // Description of variable
-    pub description: Option<String>,
+pub trait EnvVarExt {
+    fn get_initialization_string(&self, shell_type: ShellType) -> String;
 }
 
-/// Defines the various forms a value can take
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-pub enum EnvVarValue {
-    // Represents a string variable, i.e. PORT=4000
-    Constant(String),
-    // Represents a computed secret, i.e. gcloud print auth token
-    Command(EnvVarSecretCommand),
-    // Represents a secret from an external secret manager
-    Secret(ExternalSecret),
-}
-
-impl Default for EnvVarValue {
-    fn default() -> Self {
-        EnvVarValue::Constant(String::new())
-    }
-}
-
-impl EnvVar {
-    pub fn new(name: String, value: String, description: Option<String>) -> Self {
-        Self {
-            name,
-            value: EnvVarValue::Constant(value),
-            description,
-        }
-    }
-
-    pub fn get_initialization_string(&self, shell_type: ShellType) -> String {
+impl EnvVarExt for EnvVar {
+    fn get_initialization_string(&self, shell_type: ShellType) -> String {
         let shell_family = ShellFamily::from(shell_type);
         let name = shell_family.escape(&self.name);
         let value = get_init_command_for_env_var(&self.value, shell_family);
@@ -111,42 +74,28 @@ fn get_init_command_for_env_var(value: &EnvVarValue, shell_family: ShellFamily) 
     }
 }
 
-/// Defines the data model for a saved collection of environment variables.
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
-pub struct EnvVarCollection {
-    // Collection title
-    pub title: Option<String>,
-    // Description of collection
-    pub description: Option<String>,
-    // Environment variables associated with this collection
-    pub vars: Vec<EnvVar>,
+pub trait EnvVarCollectionExt {
+    fn export_variables_for_shell(&self, shell_type: ShellType) -> String;
 }
 
-impl EnvVarCollection {
-    #[allow(dead_code)]
-    pub fn new(title: Option<String>, description: Option<String>, vars: Vec<EnvVar>) -> Self {
-        Self {
-            title,
-            description,
-            vars,
-        }
-    }
-
-    fn key_value_iter(&self) -> impl Iterator<Item = (&str, &EnvVarValue)> {
-        self.vars.iter().map(|var| (var.name.as_str(), &var.value))
-    }
-
-    pub fn export_variables(&self, delimiter: &str, shell_family: ShellFamily) -> String {
-        serialize_variables_internal(self.key_value_iter(), "", "=", "", delimiter, shell_family)
-    }
-
-    pub fn export_variables_for_shell(&self, shell_type: ShellType) -> String {
+impl EnvVarCollectionExt for EnvVarCollection {
+    fn export_variables_for_shell(&self, shell_type: ShellType) -> String {
         serialize_variables_for_shell(self.key_value_iter(), shell_type)
     }
 }
 
+trait EnvVarCollectionKeyValueIter {
+    fn key_value_iter(&self) -> impl Iterator<Item = (&str, &EnvVarValue)>;
+}
+
+impl EnvVarCollectionKeyValueIter for EnvVarCollection {
+    fn key_value_iter(&self) -> impl Iterator<Item = (&str, &EnvVarValue)> {
+        self.vars.iter().map(|var| (var.name.as_str(), &var.value))
+    }
+}
+
 impl StringModel for EnvVarCollection {
-    type StoredObjectType = EnvVarCollectionObject;
+    type CloudObjectType = CloudEnvVarCollection;
 
     fn model_type_name(&self) -> &'static str {
         "Environment variables"
@@ -169,6 +118,18 @@ impl StringModel for EnvVarCollection {
             None
         } else {
             Some(name.to_owned())
+        }
+    }
+
+    fn update_object_queue_item(
+        &self,
+        revision_ts: Option<Revision>,
+        object: &CloudEnvVarCollection,
+    ) -> QueueItem {
+        QueueItem::UpdateEnvVarCollection {
+            model: object.model().clone().into(),
+            id: object.id,
+            revision: revision_ts.or(object.metadata.revision),
         }
     }
 
@@ -200,10 +161,10 @@ impl StringModel for EnvVarCollection {
         &self,
         id: SyncId,
         _appearance: &Appearance,
-        env_var_collection: &EnvVarCollectionObject,
+        env_var_collection: &CloudEnvVarCollection,
     ) -> Option<Box<dyn WarpDriveItem>> {
         Some(Box::new(WarpDriveEnvVarCollection::new(
-            ObjectTypeAndId::GenericStringObject {
+            CloudObjectTypeAndId::GenericStringObject {
                 object_type: GenericStringObjectFormat::Json(JsonObjectType::EnvVarCollection),
                 id,
             },
@@ -218,18 +179,12 @@ impl JsonModel for EnvVarCollection {
     }
 }
 
-impl PartialEq<EnvVarCollectionObject> for EnvVarCollectionObject {
-    fn eq(&self, other: &EnvVarCollectionObject) -> bool {
-        self.model().string_model == other.model().string_model && self.id == other.id
-    }
-}
-
 pub fn serialize_variables_for_shell<'s, I: IntoIterator<Item = (&'s str, &'s EnvVarValue)>>(
     pairs: I,
     shell_type: ShellType,
 ) -> String {
     match shell_type {
-        // Zap doesn't support newlines in fish so we can't use env syntax
+        // Warp doesn't support newlines in fish so we can't use env syntax
         ShellType::Fish => {
             serialize_variables_internal(pairs, "set -x ", " ", ";", " ", shell_type.into())
         }

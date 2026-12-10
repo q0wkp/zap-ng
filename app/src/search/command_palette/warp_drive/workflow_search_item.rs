@@ -1,25 +1,33 @@
-use crate::appearance::Appearance;
-use crate::cloud_object::StoredObject;
-use crate::drive::cloud_object_styling::warp_drive_icon_color;
-use crate::drive::{DriveObjectType, ObjectTypeAndId};
-use crate::search::command_palette::mixer::CommandPaletteItemAction;
-use crate::search::command_palette::render_util::render_search_item_icon;
-use crate::search::command_palette::styles::SEARCH_ITEM_TEXT_PADDING;
-use crate::search::item::{IconLocation, SearchItem};
-use crate::search::result_renderer::ItemHighlightState;
-use crate::search::workflows::fuzzy_match::FuzzyMatchWorkflowResult;
-use crate::ui_components::icons::Icon;
-use crate::workflows::WorkflowObject;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use cloud_object_models::CloudWorkflow;
+use cloud_objects::drive::CloudObjectTypeAndId;
 use ordered_float::OrderedFloat;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_search_core::item::{IconLocation, SearchItem};
+use warp_search_core::result_renderer::ItemHighlightState;
 use warpui::elements::{Clipped, Container, Flex, Highlight, ParentElement, Shrinkable, Text};
 use warpui::fonts::{Properties, Weight};
 use warpui::{AppContext, Element, SingletonEntity};
+
+use crate::cloud_object::CloudObject;
+use crate::drive::DriveObjectType;
+use crate::drive::cloud_object_styling::warp_drive_icon_color;
+use crate::search::command_palette::mixer::CommandPaletteItemAction;
+use crate::search::command_palette::render_util::render_search_item_icon;
+use crate::search::command_palette::styles::SEARCH_ITEM_TEXT_PADDING;
+use crate::search::workflows::fuzzy_match::FuzzyMatchWorkflowResult;
 
 /// Search item result for a cloud workflow.
 #[derive(Debug)]
 pub struct WorkflowSearchItem {
     pub match_result: FuzzyMatchWorkflowResult,
-    pub workflow: WorkflowObject,
+    pub workflow: CloudWorkflow,
 }
 
 impl SearchItem for WorkflowSearchItem {
@@ -143,11 +151,14 @@ impl SearchItem for WorkflowSearchItem {
 
     fn execute_result(&self) -> Self::Action {
         CommandPaletteItemAction::ViewInWarpDrive {
-            id: ObjectTypeAndId::Workflow(self.workflow.id),
+            id: CloudObjectTypeAndId::Workflow(self.workflow.id),
         }
     }
 
     fn accessibility_label(&self) -> String {
-        format!("Workflow: {}", self.workflow.model().data.name())
+        crate::t!(
+            "search-a11y-workflow",
+            name = self.workflow.model().data.name().to_string()
+        )
     }
 }

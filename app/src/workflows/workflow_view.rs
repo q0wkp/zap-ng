@@ -1,113 +1,103 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+use ::settings::Setting;
 use alias_bar::{AliasBar, AliasBarEvent};
 use argument_editor::{ArgumentEditorRow, DEFAULT_ARGUMENT_PREFIX};
+use cloud_object_models::{Argument, CloudWorkflow, Workflow};
+use cloud_objects::cloud_object::{CloudObjectEventEntrypoint, ObjectType, Owner, Revision};
+use cloud_objects::drive::CloudObjectTypeAndId;
+use cloud_objects::drive::sharing::SharingAccessLevel;
+use cloud_objects::ids::{ClientId, ServerId, SyncId};
 use env_var_selector::{EnvVarSelector, EnvVarSelectorEvent};
 use itertools::Itertools;
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
-use std::{
-    collections::{HashMap, HashSet},
-    sync::Arc,
-};
+use secret_redaction::find_secrets_in_text;
 use string_offset::CharOffset;
 use syntax_highlightable::SyntaxHighlightable;
 use url::Url;
-
-use crate::{
-    ai::blocklist::secret_redaction::find_secrets_in_text,
-    appearance::Appearance,
-    auth::{AuthState, AuthStateProvider},
-    cloud_object::{
-        breadcrumbs::ContainingObject,
-        model::{
-            persistence::{ObjectStoreEvent, ObjectStoreModel},
-            view::ObjectStoreViewModel,
-        },
-        update_manager::{
-            FetchSingleObjectOption, ObjectOperation, OperationSuccessType, UpdateManager,
-            UpdateManagerEvent,
-        },
-        ObjectType, Owner, Revision, Space, StoredObject, StoredObjectEventEntrypoint,
-    },
-    drive::{
-        cloud_object_styling::warp_drive_icon_color,
-        drive_helpers::has_feature_gated_anonymous_user_reached_workflow_limit,
-        items::WarpDriveItemId,
-        sharing::{ContentEditability, SharingAccessLevel},
-        workflows::{
-            ai_assist::GeneratedCommandMetadataError,
-            arguments::ArgumentsState,
-            enum_creation_dialog::{EnumCreationDialog, EnumCreationDialogEvent, WorkflowEnumData},
-            workflow_arg_selector::{WorkflowArgSelector, WorkflowArgSelectorEvent},
-            workflow_arg_type_helpers::{self, ArgumentEditorRowIndex},
-        },
-        DriveObjectType, ObjectTypeAndId, ZapDriveObjectSettings,
-    },
-    editor::{
-        EditorOptions, EditorView, EnterAction, EnterSettings, Event as EditorEvent,
-        InteractionState, PlainTextEditorViewAction as EditorAction,
-        PropagateAndNoOpNavigationKeys, SingleLineEditorOptions, TextOptions, TextStyleOperation,
-    },
-    menu::{MenuItem, MenuItemFields},
-    network::NetworkStatus,
-    pane_group::{
-        focus_state::PaneFocusHandle, pane::view, BackingView, PaneConfiguration, PaneEvent,
-    },
-    send_telemetry_from_ctx,
-    server::{
-        ids::{ClientId, ServerId, SyncId},
-        telemetry::{ObjectTelemetryMetadata, TelemetryEvent, TelemetryObjectType},
-    },
-    settings::{
-        app_installation_detection::{UserAppInstallDetectionSettings, UserAppInstallStatus},
-        AISettings,
-    },
-    terminal::safe_mode_settings::get_secret_obfuscation_mode,
-    ui_components::{
-        breadcrumb::{render_breadcrumbs, BreadcrumbState},
-        buttons::{accent_icon_button, icon_button},
-        dialog::{dialog_styles, Dialog},
-        icons::Icon,
-    },
-    util::bindings::CustomAction,
-    view_components::{DismissibleToast, ToastType},
-    workflows::{
-        workflow::{Argument, Workflow},
-        WorkflowObject,
-    },
-    workspace::ToastStack,
-    FeatureFlag,
-};
-
-use warp_core::{context_flag::ContextFlag, settings::Setting, ui::theme::AnsiColorIdentifier};
+use warp_core::context_flag::ContextFlag;
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::AnsiColorIdentifier;
 use warp_editor::editor::NavigationKey;
+use warpui::clipboard::ClipboardContent;
+use warpui::elements::{
+    Align, Border, ChildAnchor, ChildView, Clipped, ClippedScrollStateHandle, ClippedScrollable,
+    ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty, Flex, Hoverable,
+    MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor,
+    ParentElement, ParentOffsetBounds, Radius, Rect, ScrollbarWidth, Shrinkable, Stack,
+};
+use warpui::fonts::{FamilyId, Weight};
+use warpui::keymap::EditableBinding;
+use warpui::platform::Cursor;
+use warpui::text_layout::TextStyle;
+use warpui::ui_components::button::{Button, ButtonVariant, TextAndIcon, TextAndIconAlignment};
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::{
-    clipboard::ClipboardContent,
-    elements::{
-        Align, Border, ChildAnchor, ChildView, Clipped, ClippedScrollStateHandle,
-        ClippedScrollable, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty,
-        Flex, Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning,
-        ParentAnchor, ParentElement, ParentOffsetBounds, Radius, Rect, ScrollbarWidth, Shrinkable,
-        Stack,
-    },
-    fonts::{FamilyId, Weight},
-    keymap::EditableBinding,
-    platform::Cursor,
-    text_layout::TextStyle,
-    ui_components::{
-        button::{Button, ButtonVariant, TextAndIcon, TextAndIconAlignment},
-        components::{Coords, UiComponent, UiComponentStyles},
-    },
     AppContext, Element, Entity, FocusContext, ModelHandle, SingletonEntity, TypedActionView, View,
     ViewContext, ViewHandle, WindowId,
 };
 
-use super::{
-    aliases::WorkflowAliases, command_parser::WorkflowCommandDisplayData, WorkflowObjectModel,
-    WorkflowSource, WorkflowType, WorkflowViewMode,
+use super::aliases::WorkflowAliases;
+use super::command_parser::WorkflowCommandDisplayData;
+use super::{CloudWorkflowModel, WorkflowSource, WorkflowType, WorkflowViewMode};
+use crate::auth::{AuthState, AuthStateProvider};
+use crate::cloud_object::breadcrumbs::ContainingObject;
+use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
+use crate::cloud_object::model::view::CloudViewModel;
+use crate::cloud_object::{CloudObject, Space};
+use crate::drive::cloud_object_styling::warp_drive_icon_color;
+use crate::drive::drive_helpers::has_feature_gated_anonymous_user_reached_workflow_limit;
+use crate::drive::items::WarpDriveItemId;
+use crate::drive::sharing::ContentEditability;
+use crate::drive::workflows::ai_assist::GeneratedCommandMetadataError;
+use crate::drive::workflows::arguments::ArgumentsState;
+use crate::drive::workflows::enum_creation_dialog::{
+    EnumCreationDialog, EnumCreationDialogEvent, WorkflowEnumData,
 };
-
+use crate::drive::workflows::workflow_arg_selector::{
+    WorkflowArgSelector, WorkflowArgSelectorEvent,
+};
+use crate::drive::workflows::workflow_arg_type_helpers::{self, ArgumentEditorRowIndex};
+use crate::drive::{DriveObjectType, OpenWarpDriveObjectSettings};
+use crate::editor::{
+    EditorOptions, EditorView, EnterAction, EnterSettings, Event as EditorEvent, InteractionState,
+    PlainTextEditorViewAction as EditorAction, PropagateAndNoOpNavigationKeys,
+    SingleLineEditorOptions, TextOptions, TextStyleOperation,
+};
+use crate::menu::{MenuItem, MenuItemFields};
+use crate::network::NetworkStatus;
+use crate::pane_group::focus_state::PaneFocusHandle;
+use crate::pane_group::pane::view;
+use crate::pane_group::{BackingView, PaneConfiguration, PaneEvent};
+use crate::server::cloud_objects::update_manager::{
+    FetchSingleObjectOption, ObjectOperation, OperationSuccessType, UpdateManager,
+    UpdateManagerEvent,
+};
+use crate::server::telemetry::{ObjectTelemetryMetadata, TelemetryEvent, TelemetryObjectType};
+use crate::settings::AISettings;
+use crate::settings::app_installation_detection::{
+    UserAppInstallDetectionSettings, UserAppInstallStatus,
+};
+use crate::terminal::safe_mode_settings::get_secret_obfuscation_mode;
+use crate::ui_components::breadcrumb::{BreadcrumbState, render_breadcrumbs};
+use crate::ui_components::buttons::{accent_icon_button, icon_button};
+use crate::ui_components::dialog::{Dialog, dialog_styles};
 #[cfg(target_family = "wasm")]
 use crate::uri::web_intent_parser::open_url_on_desktop;
+use crate::util::bindings::CustomAction;
+use crate::view_components::{DismissibleToast, ToastType};
+use crate::workspace::ToastStack;
+use crate::{FeatureFlag, report_error};
 
 mod alias_argument_selector;
 mod alias_bar;
@@ -141,7 +131,7 @@ const WORKFLOW_PARAMETER_HIGHLIGHT_COLOR: u32 = 0x42C0FA4D;
 const MAX_ELEMENT_WIDTH: f32 = 800.;
 
 const SCROLLBAR_WIDTH: ScrollbarWidth = ScrollbarWidth::Auto;
-const COMMAND_PLACEHOLDER_TEXT: &str = "echo \"Hello {{your_name}}\" # insert arguments with curly braces\n# enter a single-line command or an entire shell script";
+
 const DESCRIPTION_MARGIN_TOP: f32 = 10.;
 
 const CORE_HORIZONATAL_MARGIN: f32 = 24.;
@@ -160,24 +150,15 @@ const COMMAND_MARGIN_TOP: f32 = 20.;
 const VERTICAL_TEXT_INPUT_PADDING: f32 = 5.;
 const HORIZONTAL_TEXT_INPUT_PADDING: f32 = 10.;
 
-
 pub(super) const EDITOR_FONT_SIZE: f32 = 14.;
 const BUTTON_PADDING: f32 = 12.;
 const BUTTON_BORDER_RADIUS: f32 = 4.;
 const BUTTON_HEIGHT: f32 = 32.;
 
 const AI_ASSIST_BUTTON_SIZE: f32 = 92.;
-const AI_ASSIST_BUTTON_TEXT: &str = "Autofill";
-const AI_ASSIST_LOADING_TEXT: &str = "Loading";
 
-const ALIAS_HELP_TEXT: &str = "Aliases allow you to create short strings to execute workflows. Each alias can have different argument values and environment variables, and aliases are personal to you.";
-
-const RUN_ON_DESKTOP_BUTTON_TEXT: &str = "Run in Zap";
 const RUN_ON_DESKTOP_BUTTON_WIDTH: f32 = 108.;
 
-const UNSAVED_CHANGES_TEXT: &str = "You have unsaved changes.";
-const KEEP_EDITING_TEXT: &str = "Keep editing";
-const DISCARD_CHANGES_TEXT: &str = "Discard changes";
 const DIALOG_WIDTH: f32 = 460.;
 const MODAL_HORIZONTAL_MARGIN: f32 = 28.;
 
@@ -377,7 +358,7 @@ impl WorkflowView {
             ctx,
             Some(steps_font_size),
             Some(monospace_font_family),
-            Some(COMMAND_PLACEHOLDER_TEXT),
+            Some(crate::t!("workflow-command-placeholder")),
             true,
             false,
             true,
@@ -387,7 +368,7 @@ impl WorkflowView {
             ctx,
             Some(steps_font_size),
             Some(monospace_font_family),
-            Some(COMMAND_PLACEHOLDER_TEXT),
+            Some(crate::t!("workflow-command-placeholder")),
             true,
             false,
             true,
@@ -517,10 +498,9 @@ impl WorkflowView {
     }
 
     fn subscribe_to_model_updates(&self, ctx: &mut ViewContext<Self>) {
-        ctx.subscribe_to_model(
-            &ObjectStoreModel::handle(ctx),
-            move |workflow, _, event, ctx| workflow.handle_object_store_event(event, ctx),
-        );
+        ctx.subscribe_to_model(&CloudModel::handle(ctx), move |workflow, _, event, ctx| {
+            workflow.handle_cloud_model_event(event, ctx)
+        });
 
         let update_manager = UpdateManager::handle(ctx);
         ctx.subscribe_to_model(&update_manager, |me, _, event, ctx| {
@@ -528,19 +508,19 @@ impl WorkflowView {
         });
     }
 
-    fn handle_object_store_event(&mut self, event: &ObjectStoreEvent, ctx: &mut ViewContext<Self>) {
+    fn handle_cloud_model_event(&mut self, event: &CloudModelEvent, ctx: &mut ViewContext<Self>) {
         match event {
-            ObjectStoreEvent::ObjectUpdated {
-                type_and_id: ObjectTypeAndId::Workflow(sync_id),
+            CloudModelEvent::ObjectUpdated {
+                type_and_id: CloudObjectTypeAndId::Workflow(sync_id),
                 source: _,
             } => {
                 if self.workflow_id() == *sync_id && !self.is_editable() {
                     self.reset(ctx);
                 }
             }
-            ObjectStoreEvent::ObjectTrashed { .. }
-            | ObjectStoreEvent::ObjectDeleted { .. }
-            | ObjectStoreEvent::ObjectUntrashed { .. } => ctx.notify(),
+            CloudModelEvent::ObjectTrashed { .. }
+            | CloudModelEvent::ObjectDeleted { .. }
+            | CloudModelEvent::ObjectUntrashed { .. } => ctx.notify(),
             _ => (),
         }
     }
@@ -556,51 +536,47 @@ impl WorkflowView {
 
         if let (ObjectOperation::Create { .. }, OperationSuccessType::Success) =
             (&result.operation, &result.success_type)
+            && self.workflow_id.into_client() == result.client_id
         {
-            if self.workflow_id.into_client() == result.client_id {
-                let server_id = result
-                    .server_id
-                    .expect("Expect server id on success creation");
+            let server_id = result
+                .server_id
+                .expect("Expect server id on success creation");
 
-                // The aliases were created with the old client sync id.  Update them to the new server id.
-                WorkflowAliases::handle(ctx).update(ctx, |aliases, ctx| {
-                    if let Result::Err(e) =
-                        aliases.update_workflow_id(self.workflow_id, server_id.into(), ctx)
-                    {
-                        log::error!("Failed to update aliases after workflow creation: {e:?}");
-                    }
-                });
-
-                if let Some(workflow) =
-                    ObjectStoreModel::as_ref(ctx).get_workflow_by_uid(&server_id.uid())
+            // The aliases were created with the old client sync id.  Update them to the new server id.
+            WorkflowAliases::handle(ctx).update(ctx, |aliases, ctx| {
+                if let Result::Err(e) =
+                    aliases.update_workflow_id(self.workflow_id, server_id.into(), ctx)
                 {
-                    self.load(
-                        workflow.clone(),
-                        &ZapDriveObjectSettings::default(),
-                        self.workflow_view_mode,
-                        ctx,
-                    );
+                    report_error!(e.context("Failed to update aliases after workflow creation"));
                 }
-                ctx.notify();
+            });
+
+            if let Some(workflow) = CloudModel::as_ref(ctx).get_workflow_by_uid(&server_id.uid()) {
+                self.load(
+                    workflow.clone(),
+                    &OpenWarpDriveObjectSettings::default(),
+                    self.workflow_view_mode,
+                    ctx,
+                );
             }
+            ctx.notify();
         }
 
         if let (ObjectOperation::Update, OperationSuccessType::Success) =
             (&result.operation, &result.success_type)
+            && let Some(workflow) = self.get_cloud_workflow(ctx)
         {
-            if let Some(workflow) = self.get_cloud_workflow(ctx) {
-                // This makes sure we get the correct updated revision_ts. So our subsequent
-                // updates don't fail
-                if self.workflow_id.into_client() == result.client_id
-                    || self.workflow_id.uid() == result.server_id.unwrap_or_default().uid()
-                {
-                    self.load(
-                        workflow,
-                        &ZapDriveObjectSettings::default(),
-                        self.workflow_view_mode,
-                        ctx,
-                    );
-                }
+            // This makes sure we get the correct updated revision_ts. So our subsequent
+            // updates don't fail
+            if self.workflow_id.into_client() == result.client_id
+                || self.workflow_id.uid() == result.server_id.unwrap_or_default().uid()
+            {
+                self.load(
+                    workflow,
+                    &OpenWarpDriveObjectSettings::default(),
+                    self.workflow_view_mode,
+                    ctx,
+                );
             }
         }
     }
@@ -614,7 +590,7 @@ impl WorkflowView {
         if let Some(workflow) = workflow {
             self.load(
                 workflow,
-                &ZapDriveObjectSettings::default(),
+                &OpenWarpDriveObjectSettings::default(),
                 self.workflow_view_mode,
                 ctx,
             );
@@ -624,30 +600,24 @@ impl WorkflowView {
     pub fn wait_for_initial_load_then_load(
         &mut self,
         workflow_id: SyncId,
-        settings: &ZapDriveObjectSettings,
+        settings: &OpenWarpDriveObjectSettings,
         mode: WorkflowViewMode,
         window_id: WindowId,
         ctx: &mut ViewContext<Self>,
     ) {
         let initial_load_complete =
-            crate::cloud_object::model::persistence::ObjectStoreModel::as_ref(ctx)
+            crate::cloud_object::model::persistence::CloudModel::as_ref(ctx)
                 .initial_load_complete();
         // TODO @ianhodge CLD-2002: it could be nice to have a loading screen here while we wait for the load
         let settings = settings.clone();
         ctx.spawn(initial_load_complete, move |me, _, ctx| {
-            let workflow = ObjectStoreModel::as_ref(ctx)
-                .get_workflow(&workflow_id)
-                .cloned();
-            // If either the focused folder or the workflow can't be found in ObjectStoreModel, fetch the object from the server
+            let workflow = CloudModel::as_ref(ctx).get_workflow(&workflow_id).cloned();
+            // If either the focused folder or the workflow can't be found in CloudModel, fetch the object from the server
             let fetch_needed = workflow.is_none()
                 || settings
                     .focused_folder_id
                     .map(SyncId::ServerId)
-                    .map(|folder_id| {
-                        ObjectStoreModel::as_ref(ctx)
-                            .get_folder(&folder_id)
-                            .is_none()
-                    })
+                    .map(|folder_id| CloudModel::as_ref(ctx).get_folder(&folder_id).is_none())
                     .unwrap_or(false);
             if fetch_needed {
                 if let Some(server_id) = workflow_id.into_server() {
@@ -673,7 +643,7 @@ impl WorkflowView {
     fn fetch_and_load_workflow(
         &mut self,
         workflow_id: ServerId,
-        settings: &ZapDriveObjectSettings,
+        settings: &OpenWarpDriveObjectSettings,
         mode: WorkflowViewMode,
         window_id: WindowId,
         ctx: &mut ViewContext<Self>,
@@ -690,7 +660,7 @@ impl WorkflowView {
             });
         let settings = settings.clone();
         ctx.spawn(fetch_cloud_object_rx, move |me, _, ctx| {
-            if let Some(workflow) = ObjectStoreModel::as_ref(ctx)
+            if let Some(workflow) = CloudModel::as_ref(ctx)
                 .get_workflow(&SyncId::ServerId(workflow_id))
                 .cloned()
             {
@@ -710,8 +680,8 @@ impl WorkflowView {
 
     pub fn load(
         &mut self,
-        workflow: WorkflowObject,
-        settings: &ZapDriveObjectSettings,
+        workflow: CloudWorkflow,
+        settings: &OpenWarpDriveObjectSettings,
         mode: WorkflowViewMode,
         ctx: &mut ViewContext<Self>,
     ) {
@@ -738,7 +708,7 @@ impl WorkflowView {
             mode => mode,
         };
 
-        self.revision_ts = workflow.metadata.revision.clone();
+        self.revision_ts = workflow.metadata.revision;
 
         let owner = workflow.permissions.owner;
         self.owner = Some(owner);
@@ -755,7 +725,7 @@ impl WorkflowView {
         if let ContainerConfiguration::Pane(pane_config) = &mut self.container_configuration {
             pane_config.update(ctx, |pane_config, ctx| {
                 pane_config.set_title(workflow_name, ctx);
-                // TODO(zap-cloud-removal Phase 5): sharing UI 已退役,
+                // TODO(zap-ng-cloud-removal Phase 5): sharing UI 已退役,
                 // workflow ShareableObject 注入移除;workflow.id 仍为 cloud_object id,
                 // Phase 5 退役 cloud_object 时一并清。
                 let _ = workflow.id;
@@ -843,12 +813,12 @@ impl WorkflowView {
 
         if let Some(focused_folder_id) = settings.focused_folder_id.map(SyncId::ServerId) {
             self.view_in_warp_drive(
-                WarpDriveItemId::Object(ObjectTypeAndId::Folder(focused_folder_id)),
+                WarpDriveItemId::Object(CloudObjectTypeAndId::Folder(focused_folder_id)),
                 ctx,
             );
         }
 
-        // TODO(zap-cloud-removal Phase 5): workflow invitee_email 同样无 UI
+        // TODO(zap-ng-cloud-removal Phase 5): workflow invitee_email 同样无 UI
         // 出口,但 settings 由上层传入,彻底退役时清字段。
         let _ = settings;
 
@@ -881,7 +851,7 @@ impl WorkflowView {
     pub fn workflow_link(&self, ctx: &AppContext) -> Option<String> {
         let id = self.workflow_id();
 
-        if let Some(workflow) = ObjectStoreModel::as_ref(ctx).get_workflow(&id) {
+        if let Some(workflow) = CloudModel::as_ref(ctx).get_workflow(&id) {
             return workflow.object_link();
         }
 
@@ -891,7 +861,7 @@ impl WorkflowView {
     /// Generic object telemetry metadata for the currently-open object.
     #[cfg_attr(not(target_family = "wasm"), allow(dead_code))]
     fn telemetry_metadata(&self, ctx: &mut ViewContext<Self>) -> ObjectTelemetryMetadata {
-        let space = ObjectStoreModel::as_ref(ctx)
+        let space = CloudModel::as_ref(ctx)
             .get_workflow(&self.workflow_id)
             .map(|workflow| workflow.space(ctx));
 
@@ -912,12 +882,12 @@ impl WorkflowView {
 
     /// The current user's access level for this workflow.
     fn access_level(&self, app: &AppContext) -> SharingAccessLevel {
-        ObjectStoreViewModel::as_ref(app).access_level(&self.workflow_id.uid(), app)
+        CloudViewModel::as_ref(app).access_level(&self.workflow_id.uid(), app)
     }
 
     /// Whether or not the current user is allowed to edit this workflow.
     fn editability(&self, app: &AppContext) -> ContentEditability {
-        ObjectStoreViewModel::as_ref(app).object_editability(&self.workflow_id.uid(), app)
+        CloudViewModel::as_ref(app).object_editability(&self.workflow_id.uid(), app)
     }
 
     pub fn pane_configuration(&self) -> &ModelHandle<PaneConfiguration> {
@@ -1273,7 +1243,7 @@ impl WorkflowView {
         let mut sent_requests: HashSet<SyncId> = HashSet::new();
         let owner = match self.workflow_view_mode {
             WorkflowViewMode::View => None,
-            WorkflowViewMode::Edit => ObjectStoreModel::as_ref(ctx)
+            WorkflowViewMode::Edit => CloudModel::as_ref(ctx)
                 .get_workflow(&self.workflow_id)
                 .map(|workflow| workflow.permissions().owner),
             WorkflowViewMode::Create => self.owner,
@@ -1284,16 +1254,15 @@ impl WorkflowView {
 
             // Check to see if we have enum data for this id, then create a request for it
             for enum_id in type_selector.get_created_enums() {
-                if !sent_requests.contains(&enum_id) {
-                    if let Some(enum_data) = self.all_workflow_enums.get(&enum_id) {
-                        if enum_data.new_data.is_some() {
-                            workflow_arg_type_helpers::save_enum(enum_data, owner, ctx);
+                if !sent_requests.contains(&enum_id)
+                    && let Some(enum_data) = self.all_workflow_enums.get(&enum_id)
+                    && enum_data.new_data.is_some()
+                {
+                    workflow_arg_type_helpers::save_enum(enum_data, owner, ctx);
 
-                            // Make sure we aren't sending duplicate requests.
-                            // If an enum is used in multiple arguments, we'll only save it once
-                            sent_requests.insert(enum_id);
-                        }
-                    }
+                    // Make sure we aren't sending duplicate requests.
+                    // If an enum is used in multiple arguments, we'll only save it once
+                    sent_requests.insert(enum_id);
                 }
             }
 
@@ -1409,7 +1378,7 @@ impl WorkflowView {
     fn try_set_view_mode(&mut self, ctx: &mut ViewContext<Self>) {
         self.workflow_view_mode =
             WorkflowViewMode::supported_view_mode(Some(self.workflow_id), ctx);
-        // always reset with the ObjectStoreModel version whether or not we successfully
+        // always reset with the CloudModel version whether or not we successfully
         // transition to the view mode. This reset doesn't always set the correct revision_ts
         // we rely on the load called when we handle the update_manager's change event.
         self.reset(ctx);
@@ -1487,7 +1456,7 @@ impl WorkflowView {
             let new_workflow = self.create_workflow_object_from_input(ctx);
             if let Some(workflow) = self.get_cloud_workflow(ctx) {
                 let mut cloned_cloud_workflow = workflow.clone();
-                cloned_cloud_workflow.set_model(WorkflowObjectModel::new(new_workflow));
+                cloned_cloud_workflow.set_model(CloudWorkflowModel::new(new_workflow));
                 if let Some(owner) = self.owner {
                     ctx.emit(WorkflowViewEvent::RunWorkflow {
                         workflow: Arc::new(WorkflowType::Cloud(Box::new(cloned_cloud_workflow))),
@@ -1565,7 +1534,7 @@ impl WorkflowView {
     }
 
     /// Save the workflow and associated state. This makes a best-effort attempt to not
-    /// unnecessarily modify the backing Zap Drive object.
+    /// unnecessarily modify the backing Warp Drive object.
     fn save(&mut self, ctx: &mut ViewContext<Self>) {
         if FeatureFlag::WorkflowAliases.is_enabled() && self.are_aliases_dirty(ctx) {
             self.save_aliases(ctx);
@@ -1577,8 +1546,8 @@ impl WorkflowView {
 
     fn save_aliases(&mut self, ctx: &mut ViewContext<Self>) {
         if let Err(e) = self.alias_bar.update(ctx, |bar, ctx| bar.save(ctx)) {
-            log::error!("Error saving aliases: {e:?}");
-            self.display_error_toast("Error saving aliases".to_string(), ctx);
+            report_error!(e.context("Error saving aliases"));
+            self.display_error_toast(crate::t!("workflow-error-saving-aliases"), ctx);
         }
     }
 
@@ -1587,10 +1556,7 @@ impl WorkflowView {
 
         // Block saving if secrets are detected in the workflow when secret redaction is enabled.
         if self.workflow_contains_secrets(ctx) {
-            self.display_error_toast(
-                "This workflow cannot be saved because it contains secrets".to_string(),
-                ctx,
-            );
+            self.display_error_toast(crate::t!("workflow-contains-secrets"), ctx);
             return;
         }
 
@@ -1602,7 +1568,7 @@ impl WorkflowView {
                     update_manager.update_workflow(
                         workflow.clone(),
                         self.workflow_id,
-                        self.revision_ts.clone(),
+                        self.revision_ts,
                         ctx,
                     );
                 });
@@ -1621,8 +1587,8 @@ impl WorkflowView {
                 let client_id = if let Some(id) = self.workflow_id.into_client() {
                     id
                 } else {
-                    log::error!("No client_id obtained for creating workflow");
-                    self.display_error_toast(String::from("Could not create workflow"), ctx);
+                    report_error!("No client_id obtained for creating workflow");
+                    self.display_error_toast(crate::t!("workflow-create-failed"), ctx);
                     return;
                 };
 
@@ -1633,7 +1599,7 @@ impl WorkflowView {
                             space,
                             self.initial_folder_id,
                             client_id,
-                            StoredObjectEventEntrypoint::Unknown,
+                            CloudObjectEventEntrypoint::Unknown,
                             true,
                             ctx,
                         );
@@ -1651,10 +1617,10 @@ impl WorkflowView {
                     self.try_set_view_mode(ctx);
                     ctx.emit(WorkflowViewEvent::CreatedWorkflow(self.workflow_id));
                 } else {
-                    log::error!("Attempting to create workflow but now space found");
+                    report_error!("Attempting to create workflow but now space found");
                 }
             }
-            _ => log::error!("Did not match conditions to either create or save the workflow"),
+            _ => report_error!("Did not match conditions to either create or save the workflow"),
         }
     }
 
@@ -1733,9 +1699,9 @@ impl WorkflowView {
         crate::workspace::ToastStack::handle(ctx).update(ctx, |stack, ctx| {
             stack.add_ephemeral_toast(
                 DismissibleToast::success(if self.is_for_agent_mode {
-                    "Prompt copied.".to_string()
+                    crate::t!("workflow-prompt-copied")
                 } else {
-                    "Command copied.".to_string()
+                    crate::t!("workflow-command-copied")
                 }),
                 window_id,
                 ctx,
@@ -1818,7 +1784,7 @@ impl WorkflowView {
                 .map(BreadcrumbState::new)
                 .collect();
         } else {
-            log::warn!("Workflow not found from ObjectStoreModel, could not update breadcrumb");
+            log::warn!("Workflow not found from CloudModel, could not update breadcrumb");
         }
     }
 
@@ -1963,7 +1929,7 @@ impl WorkflowView {
                         .finish()
                 });
             } else {
-                // openWarp UX: 与 notebook details_bar 一致,给 workflow 编辑
+                // ZapNG UX: 与 notebook details_bar 一致,给 workflow 编辑
                 // 切换按钮加 tooltip,避免用户不知道这个铅笔能点、
                 // 点了会发生什么。Tooltip 表达「点击后会发生的动作」。
                 let tooltip_text = match self.workflow_view_mode {
@@ -2006,7 +1972,7 @@ impl WorkflowView {
 
         UpdateManager::handle(ctx).update(ctx, |update_manager, ctx| {
             update_manager.duplicate_object(
-                &ObjectTypeAndId::from_id_and_type(self.workflow_id, ObjectType::Workflow),
+                &CloudObjectTypeAndId::from_id_and_type(self.workflow_id, ObjectType::Workflow),
                 ctx,
             );
         });
@@ -2022,7 +1988,7 @@ impl WorkflowView {
 
         UpdateManager::handle(ctx).update(ctx, move |update_manager, ctx| {
             update_manager.trash_object(
-                ObjectTypeAndId::from_id_and_type(self.workflow_id, ObjectType::Workflow),
+                CloudObjectTypeAndId::from_id_and_type(self.workflow_id, ObjectType::Workflow),
                 ctx,
             );
         });
@@ -2035,20 +2001,18 @@ impl WorkflowView {
 
         UpdateManager::handle(ctx).update(ctx, move |update_manager, ctx| {
             update_manager.untrash_object(
-                ObjectTypeAndId::from_id_and_type(self.workflow_id, ObjectType::Workflow),
+                CloudObjectTypeAndId::from_id_and_type(self.workflow_id, ObjectType::Workflow),
                 ctx,
             );
         });
     }
 
-    fn get_cloud_workflow(&mut self, ctx: &mut ViewContext<Self>) -> Option<WorkflowObject> {
-        if let Some(workflow) =
-            ObjectStoreModel::as_ref(ctx).get_workflow(&self.workflow_id.clone())
-        {
+    fn get_cloud_workflow(&mut self, ctx: &mut ViewContext<Self>) -> Option<CloudWorkflow> {
+        if let Some(workflow) = CloudModel::as_ref(ctx).get_workflow(&self.workflow_id.clone()) {
             return Some(workflow.clone());
         } else {
             log::warn!(
-                "Workflow for id: {} not found in ObjectStoreModel",
+                "Workflow for id: {} not found in CloudModel",
                 self.workflow_id
             );
         }
@@ -2234,7 +2198,7 @@ impl WorkflowView {
                 if state.is_hovered() {
                     let tooltip = ConstrainedBox::new(
                         ui_builder
-                            .tool_tip(ALIAS_HELP_TEXT.to_string())
+                            .tool_tip(crate::t!("workflow-alias-help"))
                             .build()
                             .finish(),
                     )
@@ -2260,7 +2224,7 @@ impl WorkflowView {
             .with_children([
                 Flex::row()
                     .with_children([
-                        self.render_section_header("Aliases", appearance),
+                        self.render_section_header(crate::t!("workflow-aliases"), appearance),
                         Container::new(help_icon).with_margin_left(4.).finish(),
                     ])
                     .with_cross_axis_alignment(CrossAxisAlignment::Center)
@@ -2287,7 +2251,7 @@ impl WorkflowView {
                 padding: Some(Coords::uniform(BUTTON_PADDING)),
                 ..Default::default()
             })
-            .with_text_label(KEEP_EDITING_TEXT.into())
+            .with_text_label(crate::t!("workflow-keep-editing"))
             .build()
             .with_cursor(Cursor::PointingHand)
             .on_click(move |ctx, _, _| {
@@ -2307,7 +2271,7 @@ impl WorkflowView {
                 padding: Some(Coords::uniform(BUTTON_PADDING)),
                 ..Default::default()
             })
-            .with_text_label(DISCARD_CHANGES_TEXT.into())
+            .with_text_label(crate::t!("workflow-discard-changes"))
             .build()
             .with_cursor(Cursor::PointingHand)
             .on_click(move |ctx, _, _| {
@@ -2317,7 +2281,7 @@ impl WorkflowView {
 
         Container::new(
             Dialog::new(
-                UNSAVED_CHANGES_TEXT.to_string(),
+                crate::t!("workflow-unsaved-changes"),
                 None,
                 dialog_styles(appearance),
             )
@@ -2430,8 +2394,12 @@ impl WorkflowView {
         let mut button_row = Flex::row();
 
         let label_and_icon = match self.ai_metadata_assist_state {
-            AiAssistState::PreRequest => Some((AI_ASSIST_BUTTON_TEXT, Icon::AiAssistant)),
-            AiAssistState::RequestInFlight => Some((AI_ASSIST_LOADING_TEXT, Icon::Refresh)),
+            AiAssistState::PreRequest => {
+                Some((crate::t!("workflow-ai-assist-autofill"), Icon::AiAssistant))
+            }
+            AiAssistState::RequestInFlight => {
+                Some((crate::t!("workflow-ai-assist-loading"), Icon::Refresh))
+            }
             AiAssistState::Generated => None,
         };
 
@@ -2444,7 +2412,7 @@ impl WorkflowView {
                 let mut button = self
                     .build_footer_button(
                         ButtonVariant::Secondary,
-                        label.to_string(),
+                        label,
                         Some((icon, TextAndIconAlignment::TextFirst)),
                         self.ui_state_handles.ai_assist_state.clone(),
                         appearance,
@@ -2465,7 +2433,7 @@ impl WorkflowView {
                     .finish();
 
                 let button_with_tool_tip = appearance.ui_builder().tool_tip_on_element(
-                    "Generate a title, descriptions, or parameters with Zap AI".to_string(),
+                    crate::t!("workflow-ai-assist-tooltip"),
                     self.ui_state_handles.ai_assist_tool_tip.clone(),
                     rendered_button,
                     ParentAnchor::TopMiddle,
@@ -2497,37 +2465,37 @@ impl WorkflowView {
         }
 
         // If on the web, then show a button to run this workflow on the desktop.
-        if !ContextFlag::RunWorkflow.is_enabled() && self.can_open_on_desktop(app) {
-            if let Some(url) = self
+        if !ContextFlag::RunWorkflow.is_enabled()
+            && self.can_open_on_desktop(app)
+            && let Some(url) = self
                 .workflow_link(app)
                 .and_then(|link| Url::parse(&link).ok())
-            {
-                let run_on_desktop_button = self
-                    .build_footer_button(
-                        ButtonVariant::Accent,
-                        RUN_ON_DESKTOP_BUTTON_TEXT.to_string(),
-                        Some((Icon::Laptop, TextAndIconAlignment::IconFirst)),
-                        // Reuse the execute button's handle since it's only shown if running workflows is
-                        // supported.
-                        self.ui_state_handles.execute_command_mouse_state.clone(),
-                        appearance,
-                    )
-                    .with_style(UiComponentStyles {
-                        width: Some(RUN_ON_DESKTOP_BUTTON_WIDTH),
-                        ..Default::default()
-                    })
-                    .build()
-                    .with_cursor(Cursor::PointingHand)
-                    .on_click(move |ctx, _, _| {
-                        ctx.dispatch_typed_action(WorkflowAction::OpenLinkOnDesktop(url.clone()))
-                    })
-                    .finish();
-                button_row.add_child(
-                    Container::new(run_on_desktop_button)
-                        .with_margin_left(8.)
-                        .finish(),
-                );
-            }
+        {
+            let run_on_desktop_button = self
+                .build_footer_button(
+                    ButtonVariant::Accent,
+                    crate::t!("workflow-run-in-zapng"),
+                    Some((Icon::Laptop, TextAndIconAlignment::IconFirst)),
+                    // Reuse the execute button's handle since it's only shown if running workflows is
+                    // supported.
+                    self.ui_state_handles.execute_command_mouse_state.clone(),
+                    appearance,
+                )
+                .with_style(UiComponentStyles {
+                    width: Some(RUN_ON_DESKTOP_BUTTON_WIDTH),
+                    ..Default::default()
+                })
+                .build()
+                .with_cursor(Cursor::PointingHand)
+                .on_click(move |ctx, _, _| {
+                    ctx.dispatch_typed_action(WorkflowAction::OpenLinkOnDesktop(url.clone()))
+                })
+                .finish();
+            button_row.add_child(
+                Container::new(run_on_desktop_button)
+                    .with_margin_left(8.)
+                    .finish(),
+            );
         }
 
         Flex::column()
@@ -2624,10 +2592,7 @@ impl WorkflowView {
                 command: raw_request,
             },
         ) else {
-            self.display_error_toast(
-                crate::t!("workflow-autofill-requires-byop"),
-                ctx,
-            );
+            self.display_error_toast(crate::t!("workflow-autofill-requires-byop"), ctx);
             return;
         };
 
@@ -2762,13 +2727,13 @@ impl WorkflowView {
     }
 
     pub(super) fn render_trash_banner(&self, app: &AppContext) -> Option<Box<dyn Element>> {
-        let object_store_model = ObjectStoreModel::as_ref(app);
+        let cloud_model = CloudModel::as_ref(app);
         let deleted = if matches!(self.workflow_view_mode, WorkflowViewMode::Create) {
             return None;
         } else {
-            match object_store_model.get_workflow(&self.workflow_id) {
+            match cloud_model.get_workflow(&self.workflow_id) {
                 Some(notebook) => {
-                    if notebook.is_trashed(object_store_model) {
+                    if notebook.is_trashed(cloud_model) {
                         false
                     } else {
                         return None;
@@ -2780,9 +2745,9 @@ impl WorkflowView {
 
         let appearance = Appearance::as_ref(app);
         let text = if deleted {
-            "You no longer have access to this workflow"
+            crate::t!("workflow-no-longer-accessible")
         } else {
-            "Workflow moved to trash"
+            crate::t!("workflow-moved-to-trash")
         };
 
         let mut stack = Stack::new();
@@ -3157,20 +3122,19 @@ impl BackingView for WorkflowView {
             );
         }
 
-        if self.can_open_on_desktop(ctx) {
-            if let Some(link) = self.workflow_link(ctx) {
-                if let Ok(url) = Url::parse(&link) {
-                    menu_items.push(
-                        MenuItemFields::new(crate::t!("object-menu-open-on-desktop"))
-                            .with_on_select_action(WorkflowAction::OpenLinkOnDesktop(url))
-                            .with_icon(Icon::Laptop)
-                            .into_item(),
-                    );
-                }
-            }
+        if self.can_open_on_desktop(ctx)
+            && let Some(link) = self.workflow_link(ctx)
+            && let Ok(url) = Url::parse(&link)
+        {
+            menu_items.push(
+                MenuItemFields::new(crate::t!("object-menu-open-on-desktop"))
+                    .with_on_select_action(WorkflowAction::OpenLinkOnDesktop(url))
+                    .with_icon(Icon::Laptop)
+                    .into_item(),
+            );
         }
 
-        let space = ObjectStoreViewModel::as_ref(ctx).object_space(&self.workflow_id.uid(), ctx);
+        let space = CloudViewModel::as_ref(ctx).object_space(&self.workflow_id.uid(), ctx);
 
         // Add "Duplicate" to menu
         if space != Some(Space::Shared) {
@@ -3219,7 +3183,12 @@ impl BackingView for WorkflowView {
         _ctx: &view::HeaderRenderContext<'_>,
         app: &AppContext,
     ) -> view::HeaderContent {
-        view::HeaderContent::simple(self.pane_configuration().as_ref(app).title())
+        let mut content =
+            view::HeaderContent::simple(self.pane_configuration().as_ref(app).title());
+        if let view::HeaderContent::Standard(header) = &mut content {
+            header.options.always_show_icons = true;
+        }
+        content
     }
 
     fn set_focus_handle(&mut self, focus_handle: PaneFocusHandle, _ctx: &mut ViewContext<Self>) {

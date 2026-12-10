@@ -1,18 +1,25 @@
-use anyhow::{anyhow, Result};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows font choice from the example; renamed the Warp and Zap names to ZapNG.
+
+use std::borrow::Cow;
+
+use anyhow::{Result, anyhow};
 use onboarding::components::onboarding_callout::{
     Button as CalloutButton, OnboardingCallout, Options as CalloutOptions, Params as CalloutParams,
     StepStatus,
 };
 use rust_embed::RustEmbed;
-use std::borrow::Cow;
 use ui_components::Component as _;
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::{AnsiColor, AnsiColors, Details, Fill, TerminalColors, WarpTheme};
-use warpui::color::ColorU;
-use warpui::elements::{Rect, Stack};
-use warpui::fonts::{Cache, FamilyId, Weight};
-use warpui::platform;
-use warpui::{prelude::*, AddWindowOptions, AssetProvider, ModelContext};
+use warpui_core::color::ColorU;
+use warpui_core::elements::{Rect, Stack};
+use warpui_core::fonts::{Cache, FamilyId, Weight};
+use warpui_core::prelude::*;
+use warpui_core::{AddWindowOptions, AssetProvider, ModelContext, platform};
 
 #[derive(Clone, Copy, RustEmbed)]
 #[folder = "../../app/assets"]
@@ -29,8 +36,11 @@ impl AssetProvider for Assets {
 }
 
 fn main() -> platform::app::TerminationResult {
-    let app_builder =
-        platform::AppBuilder::new(platform::AppCallbacks::default(), Box::new(ASSETS), None);
+    let app_builder = warpui::platform::AppBuilder::new(
+        platform::AppCallbacks::default(),
+        Box::new(ASSETS),
+        None,
+    );
 
     app_builder.run(move |ctx| {
         let font_name = if cfg!(target_os = "macos") {
@@ -79,7 +89,7 @@ impl View for RootView {
         let callout = self.callout.render(
             appearance,
             CalloutParams {
-                title: "Meet your Zap input".into(),
+                title: "Meet your ZapNG input".into(),
                 text: "Your terminal input can detect natural language as well as commands.".into(),
                 step: StepStatus::new(1, 2),
                 right_button: CalloutButton {

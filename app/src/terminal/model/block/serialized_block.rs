@@ -1,23 +1,27 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashSet;
 
-use crate::ai::agent::conversation::AIConversationId;
-use crate::ai::agent::task::TaskId;
-use crate::ai::agent::AIAgentActionId;
-use crate::ai::blocklist::block::cli_controller::LongRunningCommandControlState;
-use crate::terminal::model::block::{
-    has_block_failed, AgentViewVisibility, Block, BlockState, PromptInfo,
-    MAX_SERIALIZED_STYLIZED_OUTPUT_LINES,
-};
-use crate::terminal::model::session::SessionId;
-use crate::terminal::model::BlockId;
-use crate::terminal::ShellHost;
-use crate::util::extensions::TrimStringExt;
+use ai_types::{AIAgentActionId, AIConversationId, TaskId};
 use chrono::{DateTime, Local, TimeZone as _};
 use serde::{Deserialize, Serialize};
 use serde_bytes_repr::{ByteFmtDeserializer, ByteFmtSerializer};
+use warp_core::SessionId;
 use warp_core::command::ExitCode;
+use warp_terminal::model::BlockId;
+use warp_terminal::util::extensions::TrimStringExt;
 
 use super::AgentInteractionMetadata;
+use crate::ai::blocklist::block::cli_controller::LongRunningCommandControlState;
+use crate::terminal::ShellHost;
+use crate::terminal::model::block::{
+    AgentViewVisibility, Block, BlockState, MAX_SERIALIZED_STYLIZED_OUTPUT_LINES, PromptInfo,
+    has_block_failed,
+};
 
 /// Serialization-stable representation of [`AgentViewVisibility`].
 ///
@@ -121,7 +125,10 @@ pub struct SerializedAIMetadata {
 
     /// `true` if this block should be hidden from the user (as is the case with AI-requested
     /// commands, for example).
-    #[serde(default = "default_as_true", skip_serializing_if = "skip_hide_when_true")]
+    #[serde(
+        default = "default_as_true",
+        skip_serializing_if = "skip_hide_when_true"
+    )]
     should_hide_block: bool,
 }
 
@@ -201,7 +208,7 @@ pub struct SerializedBlock {
 
     pub shell_host: Option<ShellHost>,
 
-    /// JSON-serialized representation of the Zap prompt snapshot (Context Chips). Note that this
+    /// JSON-serialized representation of the Warp prompt snapshot (Context Chips). Note that this
     /// is different from PS1 and RPROMPT1
     pub prompt_snapshot: Option<String>,
 
@@ -351,8 +358,8 @@ impl From<&Block> for SerializedBlock {
     }
 }
 
-impl From<crate::persistence::model::Block> for SerializedBlock {
-    fn from(block: crate::persistence::model::Block) -> Self {
+impl From<persistence::model::Block> for SerializedBlock {
+    fn from(block: persistence::model::Block) -> Self {
         let exit_code = ExitCode::from(block.exit_code);
         Self {
             shell_host: ShellHost::try_from_persisted_block(&block),

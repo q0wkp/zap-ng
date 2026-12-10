@@ -1,0 +1,130 @@
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG; waits for the login to finish without a time limit.
+
+//! su 密码确认提示。持续监听 PTY 输出,当检测到用户输入 `su root` / `su - root`
+//! 等切换到 root 的命令后出现密码提示时,弹出确认菜单,用户确认后注入 root 密码
+//! 或共享 OneKey 密码。
+//!
+//! 仅为 root 目标注入,`su lg` 等切换到其他用户不触发。
+//! 先等待 shell prompt 出现再开始检测。登录时的提问由 askpass 对话框回答,用户可以
+//! 想多久就多久,所以这一阶段不设超时。
+//! 使用 `spawn_stream_local` + `stream!` 实现持续监听,每次 `su root` 都会触发。
+
+use std::sync::Arc;
+
+use async_broadcast::InactiveReceiver;
+use async_stream::stream;
+use lazy_static::lazy_static;
+use regex::bytes::Regex;
+use warpui::{ViewContext, WeakViewHandle};
+use zeroize::Zeroizing;
+
+use crate::ssh_profiles::shell_prompt::bytes_look_like_shell_prompt;
+use crate::terminal::TerminalView;
+
+const SLIDING_WINDOW_BYTES: usize = 8 * 1024;
+const BUFFER_HARD_LIMIT: usize = 16 * 1024;
+
+lazy_static! {
+    /// 密码提示符正则 — 严格匹配两类:
+    /// 1. `password` / `passphrase` / `密码` 行尾带半角冒号 `:` 或全角冒号 `：`
+    /// 2. 银河麒麟 V10 的无冒号 `输入密码`
+    ///
+    /// 旧实现把冒号设为可选,任何含 "password" 的行尾(如
+    /// `Your password has expired`)都会假阳性。
+    static ref PASSWORD_PROMPT_REGEX: Regex = Regex::new(
+        r"(?im)(?:(?:password|passphrase|密码)[^\n]*(?::|：)\s*$|输入密码\s*$)"
+    )
+    .expect("su password prompt regex must compile");
+
+    /// su 命令正则 — 匹配目标为 root 的 su 命令(行尾):
+    /// `su` / `su -` / `su -l` / `su --login` / `su root` / `su - root` /
+    /// `su -l root` / `su --login root`。不匹配 `su lg` / `su - lg` 等切到
+    /// 其他用户的形式;`sudo su` 因 `\bsu` 单词边界仍能命中尾部的 `su`。
+    static ref SU_ROOT_CMD_REGEX: Regex =
+        Regex::new(r"(?m)\bsu(?:\s+(?:-l?|--login|-))*(?:\s+root)?\s*$")
+            .expect("su root cmd regex must compile");
+}
+
+/// 在 owner 上下文 spawn su 密码持续监听 stream。
+pub fn spawn_su_password_injector<O>(
+    pty_reads_rx: Option<InactiveReceiver<Arc<Vec<u8>>>>,
+    terminal_view: WeakViewHandle<TerminalView>,
+    root_password: Option<Zeroizing<String>>,
+    ctx: &mut ViewContext<O>,
+) where
+    O: warpui::View + 'static,
+{
+    let Some(rx) = pty_reads_rx else {
+        log::debug!("ssh su password injector: no pty_reads_rx — skip");
+        return;
+    };
+    let Some(root_password) = root_password.filter(|password| !password.is_empty()) else {
+        log::debug!("ssh su password injector: empty root password - skip");
+        return;
+    };
+    let prompt_stream = stream! {
+        let mut active = rx.activate_cloned();
+        let mut buf: Vec<u8> = Vec::with_capacity(SLIDING_WINDOW_BYTES);
+
+        // 阶段 1: 等待 shell prompt
+        loop {
+            match active.recv().await {
+                Ok(chunk) => {
+                    buf.extend_from_slice(&chunk);
+                    if buf.len() > BUFFER_HARD_LIMIT {
+                        let drop_n = buf.len() - SLIDING_WINDOW_BYTES;
+                        buf.drain(..drop_n);
+                    }
+                    if bytes_look_like_shell_prompt(&buf) {
+                        break;
+                    }
+                }
+                Err(_) => return,
+            }
+        }
+
+        // 阶段 2: 持续检测 su root + 密码提示,每次 yield 后继续监听
+        buf.clear();
+        while let Ok(chunk) = active.recv().await {
+            buf.extend_from_slice(&chunk);
+            if buf.len() > BUFFER_HARD_LIMIT {
+                let drop_n = buf.len() - SLIDING_WINDOW_BYTES;
+                buf.drain(..drop_n);
+            }
+            if PASSWORD_PROMPT_REGEX.is_match(&buf) && is_su_to_root(&buf) {
+                buf.clear();
+                yield ();
+            }
+        }
+    };
+
+    let _ = ctx.spawn_stream_local(
+        prompt_stream,
+        move |_owner, (), ctx| {
+            let Some(view) = terminal_view.upgrade(ctx) else {
+                return;
+            };
+            view.update(ctx, |view, ctx| {
+                view.su_root_password = Some(root_password.clone());
+                view.show_su_root_confirm_menu(ctx);
+            });
+        },
+        |_owner, _ctx| {},
+    );
+}
+
+/// 检查缓冲区中是否包含目标为 root 的 su 命令。
+fn is_su_to_root(buf: &[u8]) -> bool {
+    SU_ROOT_CMD_REGEX.is_match(buf)
+}
+
+pub(crate) fn should_spawn_su_password_injector(root_password: Option<&Zeroizing<String>>) -> bool {
+    root_password.is_some_and(|password| !password.is_empty())
+}
+
+#[cfg(test)]
+#[path = "su_password_injector_tests.rs"]
+mod tests;

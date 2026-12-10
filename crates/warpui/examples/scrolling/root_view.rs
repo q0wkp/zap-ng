@@ -1,12 +1,14 @@
-use warpui::elements::ClippedScrollStateHandle;
-use warpui::elements::ClippedScrollable;
-
-use warpui::{
-    elements::{ConstrainedBox, Container, Flex, ParentElement, Rect, ScrollbarWidth, Stack},
-    AppContext, Element, Entity, TypedActionView, View, ViewContext,
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
 use warpui::color::ColorU;
+use warpui::elements::{
+    ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox, Container, Flex, ParentElement,
+    Rect, ScrollbarWidth, Stack,
+};
+use warpui::{AppContext, Element, Entity, TypedActionView, View, ViewContext};
 
 #[derive(Default)]
 pub struct RootView {

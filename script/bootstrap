@@ -1,4 +1,22 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+# SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+# SPDX-License-Identifier: AGPL-3.0-only
+# Modified by Tianyu (Sky) Lu in 2026: removed the Windows bootstrap branch.
+
+# Bootstrap dispatches to the platform-specific install scripts. Each step
+# that needs root sources `script/zap_ng_sudo` and asks for confirmation
+# before running. Pass -y / --yes (or set ZAP_NG_SKIP_SUDO_PROMPT=1) to skip
+# the prompts in unattended environments.
+
+for arg in "$@"; do
+  case "$arg" in
+    -y|--yes) export ZAP_NG_SKIP_SUDO_PROMPT=1 ;;
+    --skip-gcloud-auth) export WARP_SKIP_GCLOUD_AUTH=1 ;;
+  esac
+done
+  esac
+done
 
 OS_TYPE="$(uname -s)"
 

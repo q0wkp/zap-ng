@@ -1,25 +1,28 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: made a tool call with invalid arguments print and serialize as a tool error.
+
 pub mod text {
-    use std::{
-        collections::HashSet,
-        fmt,
-        io::{self, Write},
-    };
+    use std::collections::HashSet;
+    use std::fmt;
+    use std::io::{self, Write};
 
     const CANCELLED_MESSAGE: &str = "<cancelled>";
 
-    use ai::agent::action_result::ReadSkillResult;
+    use ai::agent::action::AIAgentActionType;
+    use ai::agent::action_result::{
+        AIAgentActionResultType, CallMCPToolResult, FileGlobResult, FileGlobV2Result, GrepResult,
+        ReadFilesResult, ReadMCPResourceResult, ReadSkillResult, RequestCommandOutputResult,
+        RequestFileEditsResult, SuggestNewConversationResult, SuggestPromptResult,
+        WriteToLongRunningShellCommandResult,
+    };
     use itertools::Itertools;
 
-    use crate::ai::agent::invalid_tool_call_summary;
-    use crate::{
-        ai::agent::{
-            AIAgentActionType, AIAgentInput, AIAgentOutput, AIAgentOutputMessageType, AIAgentTodo,
-            ArtifactCreatedData, CallMCPToolResult, FileGlobResult, FileGlobV2Result, GrepResult,
-            ReadFilesResult, ReadMCPResourceResult, RequestCommandOutputResult,
-            RequestFileEditsResult, SuggestNewConversationResult, SuggestPromptResult,
-            TodoOperation, WebFetchStatus, WebSearchStatus, WriteToLongRunningShellCommandResult,
-        },
-        AIAgentActionResultType,
+    use crate::ai::agent::{
+        AIAgentInput, AIAgentOutput, AIAgentOutputMessageType, AIAgentTodo, ArtifactCreatedData,
+        TodoOperation, WebFetchStatus, WebSearchStatus, invalid_tool_call_summary,
     };
 
     /// Format an agent input as a human-readable string. For action results, it's assumed that
@@ -35,7 +38,6 @@ pub mod text {
             | AIAgentInput::CloneRepository { .. }
             | AIAgentInput::InitProjectRules { .. }
             | AIAgentInput::CodeReview { .. }
-            | AIAgentInput::FetchReviewComments { .. }
             | AIAgentInput::SummarizeConversation { .. }
             | AIAgentInput::InvokeSkill { .. }
             | AIAgentInput::StartFromAmbientRunPrompt { .. }
@@ -62,6 +64,7 @@ pub mod text {
                     RequestCommandOutputResult::CancelledBeforeExecution => {
                         writeln!(w, "{CANCELLED_MESSAGE}")
                     }
+                    RequestCommandOutputResult::TerminalBusy { .. } => writeln!(w, "{result}"),
                     RequestCommandOutputResult::Denylisted { .. } => {
                         writeln!(
                             w,
@@ -69,6 +72,9 @@ pub mod text {
                         )
                     }
                 },
+                AIAgentActionResultType::DeniedByHook { reason } => {
+                    writeln!(w, "Denied by an agent hook: {reason}")
+                }
                 AIAgentActionResultType::WriteToLongRunningShellCommand(result) => match result {
                     WriteToLongRunningShellCommandResult::Snapshot { .. } => {
                         writeln!(w, "Command is still running...")
@@ -160,6 +166,7 @@ pub mod text {
                                     "{uri} ({})",
                                     mime_type.as_deref().unwrap_or("text/plain")
                                 )?,
+                                _ => writeln!(w, "unsupported resource contents")?,
                             }
                         }
                         Ok(())
@@ -174,14 +181,14 @@ pub mod text {
                         CallMCPToolResult::Success { result } => {
                             for content in &result.content {
                                 write!(w, "- ")?;
-                                match &content.raw {
-                                    rmcp::model::RawContent::Text(text_content) => {
+                                match content {
+                                    rmcp::model::ContentBlock::Text(text_content) => {
                                         writeln!(w, "{}", text_content.text)?;
                                     }
-                                    rmcp::model::RawContent::Image(image_content) => {
+                                    rmcp::model::ContentBlock::Image(image_content) => {
                                         writeln!(w, "{} image", image_content.mime_type)?;
                                     }
-                                    rmcp::model::RawContent::Resource(embedded_resource) => {
+                                    rmcp::model::ContentBlock::Resource(embedded_resource) => {
                                         match &embedded_resource.resource {
                                         rmcp::model::ResourceContents::TextResourceContents {
                                             uri,
@@ -198,23 +205,29 @@ pub mod text {
                                         } => {
                                             writeln!(w, "{uri} ({})", mime_type.as_deref().unwrap_or("text/plain"))?;
                                         }
+                                        _ => {
+                                            writeln!(w, "unsupported resource contents")?;
+                                        }
                                     };
                                     }
-                                    rmcp::model::RawContent::Audio(audio_content) => {
+                                    rmcp::model::ContentBlock::Audio(audio_content) => {
                                         writeln!(w, "{} audio", audio_content.mime_type)?;
                                     }
-                                    rmcp::model::RawContent::ResourceLink(raw_resource) => {
-                                        let rmcp::model::RawResource {
+                                    rmcp::model::ContentBlock::ResourceLink(resource) => {
+                                        let rmcp::model::Resource {
                                             uri,
                                             mime_type,
                                             name,
                                             ..
-                                        } = raw_resource;
+                                        } = resource;
                                         writeln!(
                                             w,
                                             "{name}: {uri} ({})",
                                             mime_type.as_deref().unwrap_or("unknown")
                                         )?;
+                                    }
+                                    _ => {
+                                        writeln!(w, "unsupported content block")?;
                                     }
                                 }
                             }
@@ -456,6 +469,26 @@ pub mod text {
         writeln!(w, "Sharing session at: {join_url}")
     }
 
+    /// Report a notice from the run's agent hooks, as one line.
+    pub fn hook_notice<W: Write>(kind: &str, text: &str, w: &mut W) -> io::Result<()> {
+        writeln!(w, "hook: {kind}: {}", super::single_line(text))
+    }
+
+    /// Report a problem with one of the run's hook sources, as one line.
+    pub fn hook_diagnostic<W: Write>(
+        source: &str,
+        severity: &str,
+        message: &str,
+        w: &mut W,
+    ) -> io::Result<()> {
+        writeln!(
+            w,
+            "hook: {severity}: {}: {}",
+            super::single_line(source),
+            super::single_line(message)
+        )
+    }
+
     /// Format a list of query patterns.
     fn format_queries<I: IntoIterator<Item = S>, S: fmt::Display>(queries: I) -> String {
         match queries.into_iter().exactly_one() {
@@ -480,25 +513,23 @@ pub mod text {
 }
 
 pub mod json {
-    use crate::ai::agent::invalid_tool_call_summary;
-    use crate::{
-        ai::agent::{
-            AIAgentActionType, AIAgentInput, AIAgentOutput, AIAgentOutputMessage,
-            AIAgentOutputMessageType, AIAgentTodo, ArtifactCreatedData, CallMCPToolResult,
-            FileContext, FileGlobResult, FileGlobV2Result, GrepResult, ReadFilesResult,
-            ReadMCPResourceResult, RequestCommandOutputResult, RequestFileEditsResult,
-            SubagentCall, TodoOperation, WriteToLongRunningShellCommandResult,
-        },
-        AIAgentActionResultType,
+    use std::borrow::Cow;
+    use std::io::{self, Write};
+    use std::ops::Range;
+
+    use ai::agent::action::AIAgentActionType;
+    use ai::agent::action_result::{
+        AIAgentActionResultType, CallMCPToolResult, FileContext, FileGlobResult, FileGlobV2Result,
+        GrepResult, ReadFilesFailedFile, ReadFilesResult, ReadMCPResourceResult,
+        RequestCommandOutputResult, RequestFileEditsResult, WriteToLongRunningShellCommandResult,
     };
+    use serde::Serialize;
+    use warp_util::local_or_remote_path::LocalOrRemotePath;
 
     use crate::ai::agent::comment::ReviewComment;
-    use serde::Serialize;
-    use std::path::Path;
-    use std::{
-        borrow::Cow,
-        io::{self, Write},
-        ops::Range,
+    use crate::ai::agent::{
+        AIAgentInput, AIAgentOutput, AIAgentOutputMessage, AIAgentOutputMessageType, AIAgentTodo,
+        ArtifactCreatedData, SubagentCall, TodoOperation, invalid_tool_call_summary,
     };
 
     /// JSON representation of messages in an agent conversation. This is intentionally not 1:1 with our internal `AIAgent*` types - it's
@@ -545,6 +576,20 @@ pub mod json {
         ArtifactCreated(JsonArtifact<'a>),
         SkillInvoked {
             name: &'a str,
+        },
+        #[serde(rename = "hook_notice")]
+        HookNotice {
+            kind: &'a str,
+            conversation_id: Option<&'a str>,
+            local_conversation_id: &'a str,
+            action_id: Option<&'a str>,
+            text: &'a str,
+        },
+        #[serde(rename = "hook_diagnostic")]
+        HookDiagnostic {
+            source: &'a str,
+            severity: &'a str,
+            message: &'a str,
         },
     }
 
@@ -593,7 +638,7 @@ pub mod json {
     enum JsonToolResult<'a> {
         RunCommand(JsonRunCommandResult<'a>),
         EditFiles(JsonEditFilesResult<'a>),
-        ReadFiles(JsonFileCollectionResult<'a>),
+        ReadFiles(JsonReadFilesResult<'a>),
         Grep(JsonFileCollectionResult<'a>),
         FileGlob(JsonFileCollectionResult<'a>),
         ReadMcpResource(JsonReadMcpResourceResult<'a>),
@@ -610,6 +655,28 @@ pub mod json {
     #[derive(Serialize)]
     struct JsonEditFilesResult<'a> {
         diff: &'a str,
+    }
+
+    #[derive(Serialize)]
+    struct JsonReadFilesResult<'a> {
+        files: Vec<JsonFile<'a>>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        failed_files: Vec<JsonFailedFile<'a>>,
+    }
+
+    #[derive(Serialize)]
+    struct JsonFailedFile<'a> {
+        path: &'a str,
+        message: &'a str,
+    }
+
+    impl<'a> From<&'a ReadFilesFailedFile> for JsonFailedFile<'a> {
+        fn from(f: &'a ReadFilesFailedFile) -> Self {
+            Self {
+                path: f.path.as_str(),
+                message: f.message.as_str(),
+            }
+        }
     }
 
     #[derive(Serialize)]
@@ -642,7 +709,7 @@ pub mod json {
     #[derive(Serialize)]
     struct JsonComment<'a> {
         comment_text: &'a str,
-        file_path: Option<&'a Path>,
+        file_path: Option<String>,
         line_number: Option<usize>,
         head_title: Option<&'a str>,
     }
@@ -684,7 +751,6 @@ pub mod json {
                 | AIAgentInput::CloneRepository { .. }
                 | AIAgentInput::InitProjectRules { .. }
                 | AIAgentInput::CodeReview { .. }
-                | AIAgentInput::FetchReviewComments { .. }
                 | AIAgentInput::SummarizeConversation { .. }
                 | AIAgentInput::InvokeSkill { .. }
                 | AIAgentInput::StartFromAmbientRunPrompt { .. }
@@ -724,7 +790,15 @@ pub mod json {
                             "Command was not allowed to run due to presence on denylist",
                         ),
                     }),
+                    RequestCommandOutputResult::TerminalBusy { .. } => {
+                        Some(JsonMessage::ToolError {
+                            error: Cow::Owned(result.to_string()),
+                        })
+                    }
                 },
+                AIAgentActionResultType::DeniedByHook { .. } => Some(JsonMessage::ToolError {
+                    error: Cow::Owned(result.to_string()),
+                }),
                 AIAgentActionResultType::WriteToLongRunningShellCommand(result) => match result {
                     WriteToLongRunningShellCommandResult::Snapshot { .. } => {
                         Some(JsonMessage::ToolResult(JsonToolResult::RunCommand(
@@ -762,11 +836,15 @@ pub mod json {
                     RequestFileEditsResult::Cancelled => Some(JsonMessage::ToolCanceled),
                 },
                 AIAgentActionResultType::ReadFiles(result) => match result {
-                    ReadFilesResult::Success { files } => Some(JsonMessage::ToolResult(
-                        JsonToolResult::ReadFiles(JsonFileCollectionResult {
+                    ReadFilesResult::Success {
+                        files,
+                        failed_files,
+                    } => Some(JsonMessage::ToolResult(JsonToolResult::ReadFiles(
+                        JsonReadFilesResult {
                             files: JsonFile::from_file_contexts(files),
-                        }),
-                    )),
+                            failed_files: failed_files.iter().map(JsonFailedFile::from).collect(),
+                        },
+                    ))),
                     ReadFilesResult::Error(error) => Some(JsonMessage::ToolError {
                         error: Cow::Borrowed(error.as_str()),
                     }),
@@ -774,7 +852,7 @@ pub mod json {
                 },
                 AIAgentActionResultType::Grep(result) => match result {
                     GrepResult::Success { matched_files } => {
-                        use crate::ai::agent::GrepFileMatch;
+                        use ai::agent::action_result::GrepFileMatch;
                         let files: Vec<JsonFile> = matched_files
                             .iter()
                             .map(|m: &GrepFileMatch| JsonFile {
@@ -1024,7 +1102,11 @@ pub mod json {
         fn from(review_comment: &'a ReviewComment) -> Self {
             Self {
                 comment_text: review_comment.content.as_str(),
-                file_path: review_comment.diff.file_path.as_deref(),
+                file_path: review_comment
+                    .diff
+                    .file_path
+                    .as_ref()
+                    .map(LocalOrRemotePath::display_path),
                 line_number: review_comment.diff.line_number,
                 head_title: review_comment.head_title.as_deref(),
             }
@@ -1138,11 +1220,51 @@ pub mod json {
         let message = JsonMessage::System(JsonSystemEvent::SharedSessionEstablished { join_url });
         write_message(&message, w)
     }
+
+    /// Write a notice from the run's agent hooks as a `hook_notice` record. `conversation_id` is
+    /// the server token `conversation_started` reports, once the server has assigned one.
+    pub fn hook_notice<W: Write>(
+        kind: &str,
+        conversation_id: Option<&str>,
+        local_conversation_id: &str,
+        action_id: Option<&str>,
+        text: &str,
+        w: &mut W,
+    ) -> io::Result<()> {
+        let message = JsonMessage::HookNotice {
+            kind,
+            conversation_id,
+            local_conversation_id,
+            action_id,
+            text,
+        };
+        write_message(&message, w)
+    }
+
+    /// Write a problem with one of the run's hook sources as a `hook_diagnostic` record.
+    pub fn hook_diagnostic<W: Write>(
+        source: &str,
+        severity: &str,
+        message: &str,
+        w: &mut W,
+    ) -> io::Result<()> {
+        let message = JsonMessage::HookDiagnostic {
+            source,
+            severity,
+            message,
+        };
+        write_message(&message, w)
+    }
 }
+
+use std::io::{self, BufWriter, Write};
 
 use crate::ai::agent::{AIAgentText, AIAgentTextSection};
 use crate::code::editor_management::CodeSource;
-use std::io::{self, BufWriter, Write};
+/// Joins `text`'s lines with spaces, so a record in text output stays on one line.
+fn single_line(text: &str) -> String {
+    text.lines().collect::<Vec<_>>().join(" ")
+}
 /// Execute a closure with a buffered stdout writer and flush it afterwards.
 pub fn with_stdout_buffered<F>(f: F) -> io::Result<()>
 where
@@ -1174,8 +1296,8 @@ fn format_agent_text<W: Write>(text: &AIAgentText, w: &mut W) -> io::Result<()> 
                 }
 
                 match source {
-                    Some(CodeSource::ProjectRules { path }) => {
-                        writeln!(w, " rules_path={}", path.display())?;
+                    Some(CodeSource::ProjectRules { location }) => {
+                        writeln!(w, " rules_path={}", location.display_path())?;
                     }
                     Some(CodeSource::Link {
                         path,
@@ -1194,13 +1316,14 @@ fn format_agent_text<W: Write>(text: &AIAgentText, w: &mut W) -> io::Result<()> 
 
                         writeln!(w)?;
                     }
-                    Some(CodeSource::Skill { path, .. }) => {
-                        writeln!(w, " skill_path={}", path.display())?;
+                    Some(CodeSource::Skill { location, .. }) => {
+                        writeln!(w, " skill_path={}", location.display_path())?;
                     }
                     Some(CodeSource::AIAction { .. })
                     | Some(CodeSource::New { .. })
                     | Some(CodeSource::FileTree { .. })
                     | Some(CodeSource::RemoteFileTree { .. })
+                    | Some(CodeSource::CommandPalette { .. })
                     | Some(CodeSource::Finder { .. })
                     | None => {}
                 }

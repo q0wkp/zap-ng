@@ -1,14 +1,20 @@
-use crate::launch_configs::launch_config::LaunchConfig;
-use crate::{appearance::Appearance, ui_components::icons::Icon};
-use fuzzy_match::FuzzyMatchResult;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::sync::Arc;
+
+use fuzzy_match::FuzzyMatchResult;
+use ordered_float::OrderedFloat;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_search_core::result_renderer::ItemHighlightState;
+use warpui::{AppContext, Element, SingletonEntity};
+
+use crate::launch_configs::launch_config::LaunchConfig;
 use crate::search::command_palette::mixer::CommandPaletteItemAction;
 use crate::search::command_palette::render_util::render_search_item_icon;
-use crate::search::result_renderer::ItemHighlightState;
-
-use ordered_float::OrderedFloat;
-use std::sync::Arc;
-use warpui::{AppContext, Element, SingletonEntity};
 
 /// SearchItem for a matching [`LaunchConfig`].
 #[derive(Debug)]
@@ -26,7 +32,7 @@ impl SearchItem {
     }
 }
 
-impl crate::search::item::SearchItem for SearchItem {
+impl warp_search_core::item::SearchItem for SearchItem {
     type Action = CommandPaletteItemAction;
 
     fn render_icon(
@@ -70,10 +76,13 @@ impl crate::search::item::SearchItem for SearchItem {
     }
 
     fn accessibility_label(&self) -> String {
-        format!("Selected {}.", self.launch_config.name)
+        crate::t!(
+            "search-a11y-item-selected",
+            name = self.launch_config.name.clone()
+        )
     }
 
     fn accessibility_help_message(&self) -> Option<String> {
-        Some("Press enter to use this launch configuration.".into())
+        Some(crate::t!("search-a11y-press-enter-to-use-launch-config"))
     }
 }

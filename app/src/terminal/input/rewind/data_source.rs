@@ -1,18 +1,22 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Data source for the rewind menu.
 
 use std::collections::HashSet;
 
-use ai::agent::action_result::RequestFileEditsResult;
+use ai::agent::action_result::{AIAgentActionResultType, RequestFileEditsResult};
+use ai_types::AIConversationId;
 use itertools::Itertools;
 use ordered_float::OrderedFloat;
+use warp_search_core::data_source::{Query, QueryResult};
+use warp_search_core::mixer::{DataSourceRunErrorWrapper, SyncDataSource};
 use warpui::{AppContext, Entity, SingletonEntity};
 
-use crate::ai::agent::conversation::AIConversationId;
-use crate::ai::agent::{AIAgentActionResultType, AIAgentExchangeId, AIAgentInput};
+use crate::ai::agent::{AIAgentExchangeId, AIAgentInput};
 use crate::ai::blocklist::BlocklistAIHistoryModel;
-use crate::search::data_source::{Query, QueryResult};
-use crate::search::mixer::DataSourceRunErrorWrapper;
-use crate::search::SyncDataSource;
 use crate::terminal::input::rewind::search_item::RewindSearchItem;
 
 /// Action emitted when a rewind point is selected.
@@ -52,8 +56,8 @@ impl RewindDataSource {
 
         for exchange in exchanges {
             for input in &exchange.input {
-                if let Some(action_result) = input.action_result() {
-                    if let AIAgentActionResultType::RequestFileEdits(
+                if let Some(action_result) = input.action_result()
+                    && let AIAgentActionResultType::RequestFileEdits(
                         RequestFileEditsResult::Success {
                             updated_files,
                             lines_added,
@@ -61,13 +65,12 @@ impl RewindDataSource {
                             ..
                         },
                     ) = &action_result.result
-                    {
-                        total_lines_added += lines_added;
-                        total_lines_removed += lines_removed;
+                {
+                    total_lines_added += lines_added;
+                    total_lines_removed += lines_removed;
 
-                        for updated_file in updated_files {
-                            file_paths.insert(updated_file.file_context.file_name.clone());
-                        }
+                    for updated_file in updated_files {
+                        file_paths.insert(updated_file.file_context.file_name.clone());
                     }
                 }
             }
@@ -116,7 +119,7 @@ impl SyncDataSource for RewindDataSource {
             let query_text = exchange
                 .input
                 .iter()
-                .find_map(AIAgentInput::user_query)
+                .find_map(AIAgentInput::display_query)
                 .unwrap_or_default();
 
             // Find the end of this "block" - either the next user query or end of exchanges

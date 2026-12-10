@@ -1,25 +1,31 @@
-use crate::settings::EnforceMinimumContrast;
-use crate::terminal::color;
-use crate::terminal::grid_renderer::{render_cursor, render_grid, CellGlyphCache};
-use crate::terminal::model::blockgrid::{BlockGrid, CursorDisplayPoint};
-use crate::terminal::model::grid::grid_handler::Link;
-use crate::terminal::model::index::Point;
-use crate::terminal::model::ObfuscateSecrets;
-use crate::terminal::SizeInfo;
-use crate::themes::theme::WarpTheme;
-use pathfinder_color::ColorU;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::collections::HashMap;
-use std::ops::Neg;
-use std::ops::RangeInclusive;
+use std::ops::{Neg, RangeInclusive};
+
+use pathfinder_color::ColorU;
+use warp_core::ui::theme::WarpTheme;
+use warp_terminal::SizeInfo;
+use warp_terminal::model::SecretHandle;
+use warp_terminal::model::ansi::{CursorShape, CursorStyle};
+use warp_terminal::model::blockgrid::{BlockGrid, CursorDisplayPoint};
+use warp_terminal::model::grid::RespectDisplayedOutput;
+use warp_terminal::model::grid::grid_handler::Link;
+use warp_terminal::model::image_map::StoredImageMetadata;
+use warp_terminal::model::index::Point;
+use warp_terminal::model::secrets::ObfuscateSecrets;
 use warpui::fonts::{FamilyId, Properties, Weight};
 use warpui::geometry::rect::RectF;
-use warpui::geometry::vector::{vec2f, Vector2F};
+use warpui::geometry::vector::{Vector2F, vec2f};
 use warpui::{AppContext, Element, EntityId, PaintContext};
 
-use super::model::ansi::{CursorShape, CursorStyle};
-use super::model::grid::RespectDisplayedOutput;
-use super::model::image_map::StoredImageMetadata;
-use super::model::SecretHandle;
+use crate::settings::EnforceMinimumContrast;
+use crate::terminal::color;
+use crate::terminal::grid_renderer::{CellGlyphCache, render_cursor, render_grid};
 
 pub struct GridRenderParams {
     pub warp_theme: WarpTheme,
@@ -33,7 +39,7 @@ pub struct GridRenderParams {
     pub cell_size: Vector2F,
     pub use_ligature_rendering: bool,
     /// When true, suppresses cursor rendering for CLI agents when rich input is open. For agents that draw their own cursor (SHOW_CURSOR off),
-    /// the cursor cell is skipped. For agents that let Zap draw the cursor
+    /// the cursor cell is skipped. For agents that let Warp draw the cursor
     /// (SHOW_CURSOR on), the `draw_cursor` call and cursor contrast colouring
     /// are suppressed instead.
     pub hide_cursor_cell: bool,
@@ -45,10 +51,52 @@ pub struct BlockGridParams {
     pub override_colors: color::OverrideList,
     pub bounds: RectF,
 }
-
-impl BlockGrid {
+pub trait BlockGridRenderer {
     #[allow(clippy::too_many_arguments)]
-    pub fn draw<'a>(
+    fn draw<'a>(
+        &self,
+        grid_origin: Vector2F,
+        origin: Vector2F,
+        glyphs: &mut CellGlyphCache,
+        alpha: u8,
+        highlighted_url: Option<&Link>,
+        link_tool_tip: Option<&Link>,
+        hovered_secret: Option<SecretHandle>,
+        ordered_matches: Option<impl Iterator<Item = &'a RangeInclusive<Point>>>,
+        focused_match_range: Option<&RangeInclusive<Point>>,
+        properties: Properties,
+        block_grid_params: &BlockGridParams,
+        visible_cursor_shape: Option<CursorShape>,
+        image_metadata: &HashMap<u32, StoredImageMetadata>,
+        ctx: &mut PaintContext,
+        app: &AppContext,
+    );
+
+    fn draw_with_default_params(
+        &self,
+        grid_origin: Vector2F,
+        origin: Vector2F,
+        block_grid_params: &BlockGridParams,
+        ctx: &mut PaintContext,
+        app: &AppContext,
+    );
+
+    #[allow(clippy::too_many_arguments)]
+    fn draw_cursor(
+        &self,
+        grid_origin: Vector2F,
+        grid_render_params: &GridRenderParams,
+        ctx: &mut PaintContext,
+        terminal_view_id: EntityId,
+        cursor_hint_text: Option<&mut Box<dyn Element>>,
+        color: ColorU,
+        app: &AppContext,
+    );
+}
+
+impl BlockGridRenderer for BlockGrid {
+    #[allow(clippy::too_many_arguments)]
+    fn draw<'a>(
         &self,
         grid_origin: Vector2F,
         origin: Vector2F,
@@ -125,7 +173,7 @@ impl BlockGrid {
         );
     }
 
-    pub fn draw_with_default_params(
+    fn draw_with_default_params(
         &self,
         grid_origin: Vector2F,
         origin: Vector2F,
@@ -154,7 +202,7 @@ impl BlockGrid {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn draw_cursor(
+    fn draw_cursor(
         &self,
         grid_origin: Vector2F,
         grid_render_params: &GridRenderParams,

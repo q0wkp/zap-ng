@@ -1,20 +1,20 @@
-use warpui::{text_layout::TextStyle, App};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use crate::{
-    appearance::Appearance,
-    terminal::{
-        input::{
-            decorations::InputBackgroundJobOptions,
-            tests::{
-                add_window_with_bootstrapped_terminal, initialize_app,
-                simulate_directory_for_completion,
-            },
-        },
-        model::session::SessionInfo,
-    },
-    themes::theme::AnsiColorIdentifier,
-};
 use warp_completer::completer::SuggestionTypeName;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::AnsiColorIdentifier;
+use warpui::App;
+use warpui::text_layout::TextStyle;
+
+use crate::terminal::input::decorations::InputBackgroundJobOptions;
+use crate::terminal::input::tests::{
+    add_window_with_bootstrapped_terminal, initialize_app, simulate_directory_for_completion,
+};
+use crate::terminal::model::session::SessionInfo;
 
 #[test]
 fn test_decorations_with_multibyte_chars() {
@@ -55,7 +55,7 @@ fn test_decorations_with_multibyte_chars() {
         input
             .update(&mut app, |input, ctx| {
                 input.clear_buffer_and_reset_undo_stack(ctx);
-                input.user_insert("echo 'multibyte: שלום עולם'\nechoo hello world", ctx);
+                input.user_insert("cat 'multibyte: שלום עולם'\nechoo hello world", ctx);
 
                 // Trigger input decoration computation instead of waiting for the
                 // debounced stream to trigger.
@@ -83,7 +83,7 @@ fn test_decorations_with_multibyte_chars() {
 
         let expected = &[
             (
-                "echo".to_string(),
+                "cat".to_string(),
                 TextStyle::new().with_syntax_color(command_color),
             ),
             (" 'multibyte: שלום עולם'\n".to_string(), Default::default()),

@@ -1,4 +1,7 @@
-//! Live capture of the traffic between zap and BYOP providers, shown by the request inspector
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+
+//! Live capture of the traffic between zap-ng and BYOP providers, shown by the request inspector
 //! pane ([`view::RequestInspectorView`]).
 //!
 //! Nothing is captured unless an inspector is listening: every capture point starts with
@@ -22,8 +25,8 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, Local};
-use genai::chat::{ChatOptions, ChatRequest, ToolCall, Usage};
 use genai::Client;
+use genai::chat::{ChatOptions, ChatRequest, ToolCall, Usage};
 use serde_json::Value;
 
 /// What a captured call was made for.

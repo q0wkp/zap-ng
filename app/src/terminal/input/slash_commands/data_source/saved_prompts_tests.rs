@@ -1,18 +1,23 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use std::sync::Arc;
 
-use crate::server::ids::{ClientId, SyncId};
-use crate::workflows::workflow::Workflow;
-use crate::workflows::WorkflowObjectModel;
+use cloud_object_models::{CloudWorkflowModel, Workflow};
+use cloud_objects::ids::{ClientId, SyncId};
 use ordered_float::OrderedFloat;
 
-use super::{fuzzy_match_saved_prompts, SavedPromptCandidate, SavedPromptsSnapshot};
+use super::{SavedPromptCandidate, SavedPromptsSnapshot, fuzzy_match_saved_prompts};
 
 const TEST_FONT_FAMILY: warpui::fonts::FamilyId = warpui::fonts::FamilyId(0);
 
 fn test_candidate(name: &str, query: &str) -> SavedPromptCandidate {
     SavedPromptCandidate {
         id: SyncId::ClientId(ClientId::new()),
-        model: Arc::new(WorkflowObjectModel {
+        model: Arc::new(CloudWorkflowModel {
             data: Workflow::AgentMode {
                 name: name.to_owned(),
                 query: query.to_owned(),
@@ -27,7 +32,7 @@ fn test_candidate(name: &str, query: &str) -> SavedPromptCandidate {
 fn run_match(
     query_text: &str,
     candidates: Vec<SavedPromptCandidate>,
-) -> Vec<crate::search::data_source::QueryResult<super::AcceptSlashCommandOrSavedPrompt>> {
+) -> Vec<warp_search_core::data_source::QueryResult<super::AcceptSlashCommandOrSavedPrompt>> {
     run_match_with_ai(query_text, candidates, true)
 }
 
@@ -35,7 +40,7 @@ fn run_match_with_ai(
     query_text: &str,
     candidates: Vec<SavedPromptCandidate>,
     ai_enabled: bool,
-) -> Vec<crate::search::data_source::QueryResult<super::AcceptSlashCommandOrSavedPrompt>> {
+) -> Vec<warp_search_core::data_source::QueryResult<super::AcceptSlashCommandOrSavedPrompt>> {
     futures_lite::future::block_on(fuzzy_match_saved_prompts(SavedPromptsSnapshot {
         candidates,
         query_text: query_text.to_owned(),

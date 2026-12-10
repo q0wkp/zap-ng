@@ -1,42 +1,9 @@
-use crate::ai::blocklist::agent_view::{agent_view_bg_fill, AgentViewState};
-use crate::ai::blocklist::block::cli::CLI_SUBAGENT_MIN_RESIZABLE_WIDTH;
-use crate::ai::blocklist::{ai_brand_color, ATTACH_AS_AGENT_MODE_CONTEXT_TEXT};
-use crate::ai_assistant::{AI_ASSISTANT_SVG_PATH, ASK_AI_ASSISTANT_TEXT};
-use crate::appearance::Appearance;
-use crate::drive::settings::WarpDriveSettings;
-use crate::features::FeatureFlag;
-use crate::pane_group::SplitPaneState;
-use crate::settings::{
-    AISettings, DebugSettings, EnforceMinimumContrast, PrivacySettings, TerminalSpacing,
-};
-use crate::terminal::alt_screen::{should_intercept_mouse, should_intercept_scroll};
-use crate::terminal::block_list_viewport::AutoscrollBehavior;
-use crate::terminal::input::inline_menu::InlineMenuPositioner;
-use crate::terminal::model::block::{Block, BlockSection};
-use crate::terminal::model::blocks::{
-    BlockHeight, BlockHeightItem, BlockHeightSummary, BlockList, BlockListPoint, TotalIndex,
-};
-use crate::terminal::model::index::Point as IndexPoint;
-use crate::terminal::model::selection::{SelectAction, SelectionPoint};
-use crate::terminal::safe_mode_settings::get_secret_obfuscation_mode;
-use crate::terminal::view::TerminalAction;
-use crate::terminal::{grid_renderer, SizeInfo};
-use crate::themes::theme::{Fill, WarpTheme};
-use crate::ui_components::{self, icons as UIIcon};
-use crate::util::color::Opacity;
-use enum_iterator::Sequence;
-use itertools::Itertools;
-use parking_lot::FairMutex;
-use vec1::Vec1;
-use warp_core::semantic_selection::SemanticSelection;
-use warp_core::ui::builder::UiBuilder;
-use warp_core::ui::theme::AnsiColorIdentifier;
-use warp_util::user_input::UserInput;
-use warpui::platform::Cursor;
-use warpui::text::SelectionType;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: drew the alias preview line under a block's command; renamed the Warp and Zap names to ZapNG.
 
-use crate::terminal::shared_session::protocol::{ParticipantId, Selection};
-use pathfinder_color::ColorU;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::mem;
@@ -44,58 +11,92 @@ use std::ops::{Deref, Range, RangeInclusive};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
+
+use enum_iterator::Sequence;
+use itertools::Itertools;
+use parking_lot::FairMutex;
+use pathfinder_color::ColorU;
+use vec1::Vec1;
+use warp_core::SessionId;
+use warp_core::semantic_selection::SemanticSelection;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::builder::UiBuilder;
+use warp_core::ui::color::Opacity;
+use warp_core::ui::icons as UIIcon;
+use warp_core::ui::theme::{AnsiColorIdentifier, Fill, WarpTheme};
+use warp_features::FeatureFlag;
+use warp_terminal::SizeInfo;
+use warp_terminal::model::ansi::CursorShape;
+use warp_terminal::model::escape_sequences::{
+    KeystrokeWithDetails, ToEscapeSequence, maybe_kitty_keyboard_escape_sequence,
+};
+use warp_terminal::model::grid::grid_handler::Link;
+use warp_terminal::model::image_map::StoredImageMetadata;
+use warp_terminal::model::index::Point as IndexPoint;
+use warp_terminal::model::mouse::{MouseAction, MouseButton, MouseState};
+use warp_terminal::model::secrets::SecretHandle;
+use warp_terminal::model::selection::{SelectAction, SelectionPoint};
+use warp_terminal::model::{BlockId, BlockIndex};
+use warp_util::user_input::UserInput;
 use warpui::elements::new_scrollable::{NewScrollableElement, ScrollableAxis};
 use warpui::elements::{
     Axis, Border, ChildAnchor, ClippedScrollStateHandle, ConstrainedBox, Container, CornerRadius,
-    Hoverable, MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement,
-    ParentOffsetBounds, Point, Radius, ScrollData, ScrollableElement, Stack, Text, ZIndex,
+    Hoverable, Icon, MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement,
+    ParentOffsetBounds, Point, Radius, SavePosition, ScrollData, ScrollableElement, Stack, Text,
+    ZIndex,
 };
-use warpui::event::{KeyState, ModifiersState};
+use warpui::event::{DispatchedEvent, KeyState, ModifiersState};
 use warpui::fonts::{FamilyId, Properties, Weight};
 use warpui::geometry::rect::RectF;
-use warpui::geometry::vector::{vec2f, Vector2F};
+use warpui::geometry::vector::{Vector2F, vec2f};
+use warpui::platform::Cursor;
 use warpui::platform::keyboard::KeyCode;
+use warpui::text::SelectionType;
 use warpui::ui_components::components::UiComponent;
 use warpui::units::{IntoLines, IntoPixels, Lines, Pixels};
-use warpui::{elements::Icon, ClipBounds};
 use warpui::{
-    elements::SavePosition, event::DispatchedEvent, AfterLayoutContext, AppContext, Element, Event,
-    EventContext, LayoutContext, PaintContext, SizeConstraint,
+    AfterLayoutContext, AppContext, ClipBounds, Element, EntityId, Event, EventContext,
+    LayoutContext, ModelHandle, PaintContext, SingletonEntity as _, SizeConstraint,
 };
-use warpui::{EntityId, ModelHandle, SingletonEntity as _};
 
 use super::block_list_viewport::{ClampingMode, InputMode, ScrollPosition, ViewportState};
-use super::blockgrid_renderer::GridRenderParams;
-use super::find::{BlockListFindRun, BlockListMatch, TerminalFindModel};
+use super::blockgrid_renderer::{BlockGridRenderer, GridRenderParams};
 use super::grid_renderer::CellGlyphCache;
-
 use super::meta_shortcuts::handle_keystroke_despite_composing;
-use super::model::block::BlockId;
-use super::model::blocks::{RichContentItem, SelectionRange};
-use super::model::grid::grid_handler::{Link, TermMode};
-use super::model::image_map::StoredImageMetadata;
-use super::model::mouse::{MouseAction, MouseButton, MouseState};
-use super::model::session::SessionId;
-use super::model::terminal_model::{SelectedBlocks, WithinBlock, WithinModel};
-use super::model::SecretHandle;
 use super::shared_session::presence_manager::{
-    text_selection_color, PresenceManager, MUTED_PARTICIPANT_COLOR,
+    MUTED_PARTICIPANT_COLOR, PresenceManager, text_selection_color,
 };
 use super::shared_session::render_util::SHARED_SESSION_AVATAR_DIAMETER;
 use super::view::{
-    BlocklistAIRenderContext, InlineBannerId, RichContentMetadata, SeparatorId,
-    SharedSessionBanners, TerminalEditor, TerminalViewRenderContext, BLOCK_BANNER_HEIGHT,
+    BLOCK_BANNER_HEIGHT, BlocklistAIRenderContext, InlineBannerId, RichContentMetadata,
+    SeparatorId, SharedSessionBanners, TerminalEditor, TerminalViewRenderContext,
 };
 use super::warpify::render::{draw_flag_pole, render_subshell_flag};
-use super::TerminalModel;
-use super::{heights_approx_eq, HEIGHT_FUDGE_FACTOR_LINES};
-use crate::terminal::blockgrid_renderer::BlockGridParams;
-use crate::terminal::model::terminal_model::BlockIndex;
-use crate::terminal::warpify::SubshellSource;
-
-use crate::terminal::model::escape_sequences::{
-    maybe_kitty_keyboard_escape_sequence, KeystrokeWithDetails, ToEscapeSequence,
+use super::{HEIGHT_FUDGE_FACTOR_LINES, TerminalModel, heights_approx_eq};
+use crate::ai::blocklist::block::cli::CLI_SUBAGENT_MIN_RESIZABLE_WIDTH;
+use crate::ai::blocklist::{ATTACH_AS_AGENT_MODE_CONTEXT_TEXT, ai_brand_color};
+use crate::ai_assistant::{AI_ASSISTANT_SVG_PATH, ask_ai_assistant_text};
+use crate::drive::settings::WarpDriveSettings;
+use crate::pane_group::SplitPaneState;
+use crate::settings::{
+    AISettings, DebugSettings, EnforceMinimumContrast, PrivacySettings, TerminalSpacing,
 };
+use crate::terminal::alt_screen::{should_intercept_mouse, should_intercept_scroll};
+use crate::terminal::block_list_viewport::AutoscrollBehavior;
+use crate::terminal::blockgrid_renderer::BlockGridParams;
+use crate::terminal::find::model::{BlockFindRenderData, TerminalFindModel};
+use crate::terminal::input::inline_menu::InlineMenuPositioner;
+use crate::terminal::model::block::{Block, BlockSection, TranscriptScope};
+use crate::terminal::model::blocks::{
+    BlockHeight, BlockHeightItem, BlockHeightSummary, BlockList, BlockListPoint, RichContentItem,
+    SelectionRange, TotalIndex,
+};
+use crate::terminal::model::terminal_model::{SelectedBlocks, WithinBlock, WithinModel};
+use crate::terminal::safe_mode_settings::get_secret_obfuscation_mode;
+use crate::terminal::shared_session::protocol::{ParticipantId, Selection};
+use crate::terminal::view::TerminalAction;
+use crate::terminal::warpify::SubshellSource;
+use crate::terminal::{grid_renderer, should_right_click_paste};
 
 /// The number of pixels at the bottom of padding where selection scrolling is performed.
 const BOTTOM_VERTICAL_MARGIN: f32 = 10.0;
@@ -237,7 +238,7 @@ pub type FilterBuilderFn = dyn Fn(
     &AppContext,
 ) -> Vec<Option<Box<dyn Element>>>;
 
-#[derive(Debug, PartialEq, Copy, Clone, Eq, PartialOrd, Sequence)]
+#[derive(Debug, PartialEq, Copy, Clone, Eq, PartialOrd, Sequence, Hash)]
 pub enum GridType {
     Prompt,
     Rprompt,          // Right side prompt
@@ -736,7 +737,7 @@ pub struct BlockListElement {
     use_ligature_rendering: bool,
 
     /// When true, suppresses cursor rendering for CLI agents when rich input is open. For agents that draw their own cursor (SHOW_CURSOR off),
-    /// the cursor cell is skipped. For agents that let Zap draw the cursor
+    /// the cursor cell is skipped. For agents that let Warp draw the cursor
     /// (SHOW_CURSOR on), the `draw_cursor` call and cursor contrast colouring
     /// are suppressed instead.
     hide_cursor_cell: bool,
@@ -758,6 +759,9 @@ pub struct BlockListElement {
     input_size_at_last_frame: Vector2F,
 
     block_footer_elements: HashMap<BlockIndex, Box<dyn Element>>,
+
+    /// The alias preview lines (`= ls -alF`) of the visible blocks that have one.
+    alias_preview_elements: HashMap<BlockIndex, Box<dyn Element>>,
 
     find_model: ModelHandle<TerminalFindModel>,
 
@@ -1026,6 +1030,7 @@ impl BlockListElement {
             ai_render_context: terminal_view_render_context.ai_render_context,
             input_size_at_last_frame,
             block_footer_elements: HashMap::new(),
+            alias_preview_elements: HashMap::new(),
             cursor_hint_text_element,
             cli_subagent_views,
             inline_menu_positioner,
@@ -1228,7 +1233,7 @@ impl BlockListElement {
             } else {
                 (
                     Some(TerminalAction::AskAIAssistant { block_index }),
-                    ASK_AI_ASSISTANT_TEXT.to_owned(),
+                    ask_ai_assistant_text(),
                 )
             };
 
@@ -1254,12 +1259,10 @@ impl BlockListElement {
             self.ask_ai_assistant_button = Some(element);
         }
 
-        if FeatureFlag::BlockToolbeltSaveAsWorkflow.is_enabled()
-            && WarpDriveSettings::is_warp_drive_enabled(app)
-        {
+        if WarpDriveSettings::is_warp_drive_enabled(app) {
             let icon = Container::new(
                 ConstrainedBox::new(
-                    ui_components::icons::Icon::Save
+                    UIIcon::Icon::Save
                         .to_warpui_icon(icon_color.into())
                         .finish(),
                 )
@@ -1414,34 +1417,34 @@ impl BlockListElement {
             let model = self.model.lock();
             let viewport = self.viewport_state_after_layout(model.block_list());
 
-            if let Some(blocklist_point) = blocklist_point {
-                if let Some(block_index) = viewport.block_index_from_point(blocklist_point) {
-                    let on_long_running_block = model
-                        .block_list()
-                        .block_at(block_index)
-                        .is_some_and(|block| block.is_active_and_long_running());
+            if let Some(blocklist_point) = blocklist_point
+                && let Some(block_index) = viewport.block_index_from_point(blocklist_point)
+            {
+                let on_long_running_block = model
+                    .block_list()
+                    .block_at(block_index)
+                    .is_some_and(|block| block.is_active_and_long_running());
 
-                    if on_long_running_block && !should_intercept_scroll(&model, app) {
-                        // Send scroll event to PTY as mouse wheel action.
-                        // Convert Lines to i32 by rounding to nearest non-zero integer.
-                        let delta = round_nonzero(delta_lines.as_f64());
-                        if delta != 0 {
-                            let mouse_state = MouseState::new(
-                                MouseButton::Wheel,
-                                MouseAction::Scrolled { delta },
-                                Default::default(),
-                            );
-                            let grid_point = IndexPoint::new(
-                                blocklist_point.row.as_f64().round() as usize,
-                                blocklist_point.column,
-                            );
+                if on_long_running_block && !should_intercept_scroll(&model, app) {
+                    // Send scroll event to PTY as mouse wheel action.
+                    // Convert Lines to i32 by rounding to nearest non-zero integer.
+                    let delta = round_nonzero(delta_lines.as_f64());
+                    if delta != 0 {
+                        let mouse_state = MouseState::new(
+                            MouseButton::Wheel,
+                            MouseAction::Scrolled { delta },
+                            Default::default(),
+                        );
+                        let grid_point = IndexPoint::new(
+                            blocklist_point.row.as_f64().round() as usize,
+                            blocklist_point.column,
+                        );
 
-                            drop(model);
-                            ctx.dispatch_typed_action(TerminalAction::AltMouseAction(
-                                mouse_state.set_point(grid_point),
-                            ));
-                            return true;
-                        }
+                        drop(model);
+                        ctx.dispatch_typed_action(TerminalAction::AltMouseAction(
+                            mouse_state.set_point(grid_point),
+                        ));
+                        return true;
                     }
                 }
             }
@@ -1467,63 +1470,104 @@ impl BlockListElement {
         )
     }
 
-    fn right_mouse_down(&self, position: Vector2F, ctx: &mut EventContext) -> bool {
-        if self.is_mouse_position_within_bounds(position) {
-            let position_in_terminal_view = self.position_in_terminal_view(position);
+    fn right_mouse_down(
+        &self,
+        position: Vector2F,
+        modifiers: &ModifiersState,
+        ctx: &mut EventContext,
+        app: &AppContext,
+    ) -> bool {
+        if !self.is_mouse_position_within_bounds(position) {
+            return false;
+        }
 
-            if self.is_mouse_position_within_selection(position) {
-                ctx.dispatch_typed_action(TerminalAction::BlockListContextMenu(
-                    BlockListMenuSource::RegularTextRightClick {
-                        position_in_terminal_view,
-                    },
+        let shift = modifiers.shift;
+        let position_in_terminal_view = self.position_in_terminal_view(position);
+
+        let blocklist_point = self.coord_to_point(
+            SnackbarPoint::within_snackbar(position),
+            ClampingMode::ClampToGridIfWithinBlock,
+        );
+
+        let (block_index, mouse_owned_by_running_app) = {
+            let model = self.model.lock();
+            let viewport = self.viewport_state_after_layout(model.block_list());
+            let block_index =
+                blocklist_point.and_then(|point| viewport.block_index_from_point(point));
+            let on_long_running_block = block_index
+                .and_then(|index| model.block_list().block_at(index))
+                .is_some_and(|block| block.is_active_and_long_running());
+            let mouse_owned_by_running_app =
+                on_long_running_block && !should_intercept_mouse(&model, shift, app);
+            (block_index, mouse_owned_by_running_app)
+        };
+
+        // When a long-running app underneath owns the mouse (mouse reporting enabled), forward
+        // the raw right-click to it instead of pasting or showing our own context menu, the same
+        // way left mouse down/up/drag/scroll do for this block under the same condition.
+        if mouse_owned_by_running_app {
+            let model = self.model.lock();
+            let viewport = self.viewport_state_after_layout(model.block_list());
+            let within_block = blocklist_point.and_then(|point| {
+                viewport
+                    .block_list_point_to_grid_point(point)
+                    .map(|within_block| point_from_first_visible_row(&viewport, within_block))
+            });
+            drop(model);
+
+            if let Some(grid_point) = within_block {
+                let mouse_state =
+                    MouseState::new(MouseButton::Right, MouseAction::Pressed, *modifiers);
+                ctx.dispatch_typed_action(TerminalAction::AltMouseAction(
+                    mouse_state.set_point(grid_point),
                 ));
                 return true;
             }
+        }
 
-            let blocklist_point = self.coord_to_point(
-                SnackbarPoint::within_snackbar(position),
-                ClampingMode::ClampToGridIfWithinBlock,
-            );
+        // A bare right-click pastes when the setting is enabled.
+        if should_right_click_paste(shift, app) {
+            ctx.dispatch_typed_action(TerminalAction::Paste);
+            return true;
+        }
 
-            let block_index = blocklist_point.and_then(|point| {
-                let model = self.model.lock();
-                let viewport = self.viewport_state_after_layout(model.block_list());
-                viewport.block_index_from_point(point)
-            });
-
-            let source = match block_index {
-                Some(index) => BlockListMenuSource::RegularBlockRightClick {
-                    block_index: index,
+        if self.is_mouse_position_within_selection(position) {
+            ctx.dispatch_typed_action(TerminalAction::BlockListContextMenu(
+                BlockListMenuSource::RegularTextRightClick {
                     position_in_terminal_view,
                 },
-                None => {
-                    let rich_content_view_id = blocklist_point.and_then(|point| {
-                        let model = self.model.lock();
-                        let viewport = self.viewport_state_after_layout(model.block_list());
-                        match viewport.block_height_item_from_point(point) {
-                            Some(BlockHeightItem::RichContent(item)) => Some(item.view_id),
-                            _ => None,
-                        }
-                    });
-                    match rich_content_view_id {
-                        Some(rich_content_view_id) => {
-                            BlockListMenuSource::RichContentBlockRightClick {
-                                rich_content_view_id,
-                                position_in_terminal_view,
-                            }
-                        }
-                        None => BlockListMenuSource::OutsideBlockRightClick {
-                            position_in_terminal_view,
-                        },
-                    }
-                }
-            };
-
-            ctx.dispatch_typed_action(TerminalAction::BlockListContextMenu(source));
-            true
-        } else {
-            false
+            ));
+            return true;
         }
+
+        let source = match block_index {
+            Some(index) => BlockListMenuSource::RegularBlockRightClick {
+                block_index: index,
+                position_in_terminal_view,
+            },
+            None => {
+                let rich_content_view_id = blocklist_point.and_then(|point| {
+                    let model = self.model.lock();
+                    let viewport = self.viewport_state_after_layout(model.block_list());
+                    match viewport.block_height_item_from_point(point) {
+                        Some(BlockHeightItem::RichContent(item)) => Some(item.view_id),
+                        _ => None,
+                    }
+                });
+                match rich_content_view_id {
+                    Some(rich_content_view_id) => BlockListMenuSource::RichContentBlockRightClick {
+                        rich_content_view_id,
+                        position_in_terminal_view,
+                    },
+                    None => BlockListMenuSource::OutsideBlockRightClick {
+                        position_in_terminal_view,
+                    },
+                }
+            }
+        };
+
+        ctx.dispatch_typed_action(TerminalAction::BlockListContextMenu(source));
+        true
     }
 
     fn middle_mouse_down(&self, position: Vector2F, ctx: &mut EventContext) -> bool {
@@ -1707,9 +1751,13 @@ impl BlockListElement {
                                 return true;
                             }
 
-                            if let Some(RichContentMetadata::AIBlock { .. }) =
-                                self.rich_content_metadata.get(view_id)
-                            {
+                            if matches!(
+                                self.rich_content_metadata.get(view_id),
+                                Some(
+                                    RichContentMetadata::AIBlock(_)
+                                        | RichContentMetadata::PendingUserQuery { .. }
+                                )
+                            ) {
                                 should_redetermine_focus = false;
                             }
 
@@ -1765,7 +1813,7 @@ impl BlockListElement {
             ctx.dispatch_typed_action(TerminalAction::BlockTextSelect(BlockTextSelectAction::End));
         }
 
-        let handled = if self.is_mouse_position_within_bounds(position) {
+        if self.is_mouse_position_within_bounds(position) {
             if let Some(point) = self.coord_to_point(
                 SnackbarPoint::within_snackbar(position),
                 ClampingMode::ReturnNoneIfNotInGrid,
@@ -1832,9 +1880,7 @@ impl BlockListElement {
             true
         } else {
             false
-        };
-
-        handled
+        }
     }
 
     /// Handle a mouse move event when we've determined the mouse is over the block list (and not
@@ -1989,9 +2035,9 @@ impl BlockListElement {
         ctx: &mut EventContext,
         app: &AppContext,
     ) -> bool {
-        if self.is_terminal_selecting && self.bounds.is_some() {
-            let bounds = self.bounds.unwrap();
-
+        if self.is_terminal_selecting
+            && let Some(bounds) = self.bounds
+        {
             let snackbar_height = self
                 .snackbar_header_state()
                 .header_rect()
@@ -2025,20 +2071,20 @@ impl BlockListElement {
             let side = self
                 .size_info
                 .get_mouse_side(position - vec2f(bounds.origin().x(), snackbar_bottom));
-            if !is_selecting_blocks {
-                if let Some(point) = self.coord_to_point(
+            if !is_selecting_blocks
+                && let Some(point) = self.coord_to_point(
                     SnackbarPoint::underneath_snackbar(position),
                     ClampingMode::ClampToGrid,
-                ) {
-                    ctx.dispatch_typed_action(TerminalAction::BlockTextSelect(
-                        BlockTextSelectAction::Update {
-                            point,
-                            delta: delta_y.into_lines(),
-                            side,
-                            position,
-                        },
-                    ));
-                }
+                )
+            {
+                ctx.dispatch_typed_action(TerminalAction::BlockTextSelect(
+                    BlockTextSelectAction::Update {
+                        point,
+                        delta: delta_y.into_lines(),
+                        side,
+                        position,
+                    },
+                ));
             }
 
             if let Some(point) = self.coord_to_point(
@@ -2135,7 +2181,7 @@ impl BlockListElement {
         match selection_cursor_render_location {
             SelectionCursorRenderLocation::Start => {
                 let mut cursor_color = color;
-                cursor_color.a = crate::util::color::OPAQUE;
+                cursor_color.a = warp_core::ui::color::OPAQUE;
                 grid_renderer::render_selection_cursor(
                     &start,
                     &self.size_info,
@@ -2148,7 +2194,7 @@ impl BlockListElement {
             }
             SelectionCursorRenderLocation::End => {
                 let mut cursor_color = color;
-                cursor_color.a = crate::util::color::OPAQUE;
+                cursor_color.a = warp_core::ui::color::OPAQUE;
                 grid_renderer::render_selection_cursor(
                     &end,
                     &self.size_info,
@@ -2212,7 +2258,7 @@ impl BlockListElement {
                 {
                     if block_list
                         .block_at(block_index)
-                        .map(|block| block.should_hide_block(block_list.agent_view_state()))
+                        .map(|block| block.should_hide_block(block_list.transcript_scope()))
                         .unwrap_or(true)
                     {
                         any_hidden = true;
@@ -2418,13 +2464,12 @@ impl BlockListElement {
         block_borders_enabled: bool,
         snackbar_header: &Option<SnackbarHeader>,
         ai_render_context: &BlocklistAIRenderContext,
-        agent_view_state: &AgentViewState,
+        transcript_scope: &TranscriptScope,
         ctx: &mut PaintContext,
-        app: &AppContext,
     ) {
-        let block_height = block.height(agent_view_state).as_f64() as f32 * cell_size.y();
+        let block_height = block.height(transcript_scope).as_f64() as f32 * cell_size.y();
         if block.is_restored()
-            && (!FeatureFlag::AgentView.is_enabled() || !agent_view_state.is_fullscreen())
+            && (!FeatureFlag::AgentView.is_enabled() || !transcript_scope.is_conversation())
         {
             ctx.scene
                 .draw_rect_with_hit_recording(RectF::new(
@@ -2434,24 +2479,13 @@ impl BlockListElement {
                 .with_background(warp_theme.restored_blocks_overlay());
         }
 
-        // Update the background for the current active long running command when the inline agent view is active.
-        if agent_view_state.is_inline() && block.is_active_and_long_running() {
-            ctx.scene
-                .draw_rect_with_hit_recording(RectF::new(
-                    grid_origin,
-                    Vector2F::new(bounds.width(), block_height),
-                ))
-                .with_background(agent_view_bg_fill(app));
-        }
-
         let mut did_render_ai_stripe = false;
-        if !FeatureFlag::AgentView.is_enabled() {
-            if let Some(ai_context_stripe_color) =
+        if !FeatureFlag::AgentView.is_enabled()
+            && let Some(ai_context_stripe_color) =
                 ai_render_context.context_color_for_block(block, warp_theme)
-            {
-                draw_flag_pole(grid_origin, block_height, ai_context_stripe_color, ctx);
-                did_render_ai_stripe = true;
-            }
+        {
+            draw_flag_pole(grid_origin, block_height, ai_context_stripe_color, ctx);
+            did_render_ai_stripe = true;
         }
 
         if block.has_failed() {
@@ -2518,13 +2552,14 @@ impl BlockListElement {
         block: &Block,
         grid_origin: &mut Vector2F,
         element_origin: Vector2F,
-        block_list_find_run: Option<&BlockListFindRun>,
+        find_render_data: Option<BlockFindRenderData>,
         highlighted_url: Option<&WithinBlock<Link>>,
         link_tool_tip: Option<&WithinBlock<Link>>,
         hovered_secret: Option<SecretHandle>,
         glyphs: &mut CellGlyphCache,
         label_element: Option<&mut Box<dyn Element>>,
         footer_element: Option<&mut Box<dyn Element>>,
+        alias_preview_element: Option<&mut Box<dyn Element>>,
         block_index: BlockIndex,
         block_borders_enabled: bool,
         is_current_block_selected_by_anyone: bool,
@@ -2535,7 +2570,7 @@ impl BlockListElement {
         ai_render_context: &BlocklistAIRenderContext,
         cursor_hint_text: Option<&mut Box<dyn Element>>,
         image_metadata: &HashMap<u32, StoredImageMetadata>,
-        agent_view_state: &AgentViewState,
+        transcript_scope: &TranscriptScope,
         ctx: &mut PaintContext,
         app: &AppContext,
     ) {
@@ -2549,9 +2584,8 @@ impl BlockListElement {
             block_borders_enabled,
             snackbar_header,
             ai_render_context,
-            agent_view_state,
+            transcript_scope,
             ctx,
-            app,
         );
 
         let cell_size_height = block_grid_params.grid_render_params.cell_size.y();
@@ -2576,7 +2610,6 @@ impl BlockListElement {
                 vec2f(grid_origin.x(), y)
             });
 
-        let cursor_visible = block.is_mode_set(TermMode::SHOW_CURSOR);
         // Draw prompt
         if let Some(label_element) = label_element {
             label_element.paint(prompt_origin, ctx, app);
@@ -2604,7 +2637,7 @@ impl BlockListElement {
             }
         }
 
-        // If Zap prompt (non-PS1) is being used, the command is drawn below the prompt,
+        // If Warp prompt (non-PS1) is being used, the command is drawn below the prompt,
         // hence we account for the prompt's vertical offset.
         let prompt_vertical_offset_px = if !block.honor_ps1() {
             cell_size_height * (block.command_padding_top() + block.prompt_height()).as_f64() as f32
@@ -2625,6 +2658,12 @@ impl BlockListElement {
 
         // Update grid_origin and draw command.
         let command_grid_properties = Properties::default();
+        let command_focused_range =
+            find_render_data
+                .as_ref()
+                .and_then(|data: &BlockFindRenderData<'_>| {
+                    data.focused_range_for_grid(GridType::PromptAndCommand)
+                });
         block.prompt_and_command_grid().draw(
             command_origin,
             element_origin,
@@ -2637,22 +2676,13 @@ impl BlockListElement {
                 .filter(|url| url.is_in_command_content() && url.block_index == block_index)
                 .map(|url| &url.inner),
             hovered_secret,
-            block_list_find_run
-                .map(|run| run.matches_for_block_grid(block_index, GridType::PromptAndCommand)),
-            block_list_find_run
-                .and_then(|run| run.focused_match())
-                .and_then(|focused_match| match focused_match {
-                    BlockListMatch::CommandBlock(m)
-                        if m.block_index == block_index
-                            && m.grid_type == GridType::PromptAndCommand =>
-                    {
-                        Some(&m.range)
-                    }
-                    _ => None,
-                }),
+            find_render_data
+                .as_ref()
+                .and_then(|data: &BlockFindRenderData<'_>| data.command_grid_matches()),
+            command_focused_range.as_ref(),
             command_grid_properties,
             block_grid_params,
-            cursor_visible.then(|| block.prompt_and_command_grid().cursor_style().shape),
+            command_grid_visible_cursor_shape(block),
             image_metadata,
             ctx,
             app,
@@ -2661,11 +2691,7 @@ impl BlockListElement {
         // Only render the cursor in the command grid if the command grid is active and if it's
         // long running. This is to avoid jitter where a cursor just flickers while the pty is
         // initializing.
-        if block.is_active_and_long_running()
-            && block.is_command_grid_active()
-            // Check if the "hide cursor" escape sequence is present.
-            && block.is_mode_set(TermMode::SHOW_CURSOR)
-        {
+        if block.is_command_cursor_visible() {
             block.prompt_and_command_grid().draw_cursor(
                 command_origin,
                 &block_grid_params.grid_render_params,
@@ -2681,16 +2707,30 @@ impl BlockListElement {
             );
         }
 
+        // The alias preview line goes right under the command.
+        let alias_preview_origin = *grid_origin
+            + vec2f(
+                block_grid_params
+                    .grid_render_params
+                    .size_info
+                    .padding_x_px()
+                    .as_f32(),
+                cell_size_height * block.prompt_and_command_grid().len() as f32,
+            );
+
         // Update grid_origin & draw output
         *grid_origin += vec2f(
             0.,
             cell_size_height
-                * (block.padding_middle() + block.prompt_and_command_grid().len().into_lines())
-                    .as_f64() as f32,
+                * (block.alias_preview_height()
+                    + block.padding_middle()
+                    + block.prompt_and_command_grid().len().into_lines())
+                .as_f64() as f32,
         );
 
-        let block_middle_lines =
-            block.padding_middle() + block.prompt_and_command_number_of_rows().into_lines();
+        let block_middle_lines = block.alias_preview_height()
+            + block.padding_middle()
+            + block.prompt_and_command_number_of_rows().into_lines();
         if let Some(header_rect) = snackbar_header.map(|h| h.header_rect()).flatten() {
             // In the case of a block based header, we need to clip beneath
             // the header in order to make scrolling the block output work.
@@ -2718,6 +2758,10 @@ impl BlockListElement {
                 )));
         }
 
+        if let Some(alias_preview_element) = alias_preview_element {
+            alias_preview_element.paint(alias_preview_origin, ctx, app);
+        }
+
         if !block.should_hide_output_grid() {
             let viewport_origin = snackbar_header.map_or(element_origin, |_| {
                 command_origin + vec2f(0., cell_size_height * block_middle_lines.as_f64() as f32)
@@ -2725,6 +2769,12 @@ impl BlockListElement {
 
             let output_grid_properties =
                 Properties::default().weight(block_grid_params.grid_render_params.font_weight);
+            let output_focused_range =
+                find_render_data
+                    .as_ref()
+                    .and_then(|data: &BlockFindRenderData<'_>| {
+                        data.focused_range_for_grid(GridType::Output)
+                    });
             block.output_grid().draw(
                 *grid_origin,
                 viewport_origin,
@@ -2737,33 +2787,23 @@ impl BlockListElement {
                     .filter(|url| !url.is_in_command_content() && url.block_index == block_index)
                     .map(|url| &url.inner),
                 hovered_secret,
-                // Render find matches in output grid
-                block_list_find_run
-                    .map(|run| run.matches_for_block_grid(block_index, GridType::Output)),
-                block_list_find_run
-                    .and_then(|run| run.focused_match())
-                    .and_then(|focused_match| match focused_match {
-                        BlockListMatch::CommandBlock(m)
-                            if m.block_index == block_index && m.grid_type == GridType::Output =>
-                        {
-                            Some(&m.range)
-                        }
-                        _ => None,
-                    }),
+                // Render find matches in output grid.
+                find_render_data
+                    .as_ref()
+                    .and_then(|data: &BlockFindRenderData<'_>| data.output_grid_matches()),
+                output_focused_range.as_ref(),
                 output_grid_properties,
                 block_grid_params,
-                cursor_visible.then(|| block.output_grid().cursor_style().shape),
+                output_grid_visible_cursor_shape(block),
                 image_metadata,
                 ctx,
                 app,
             );
 
-            if block.is_active_and_long_running()
-            // Check if the "hide cursor" escape sequence is present.
-            && block.is_mode_set(TermMode::SHOW_CURSOR)
-            // Don't draw the Zap cursor when rich input is hiding
+            if block.is_output_cursor_visible()
+            // Don't draw the Warp cursor when rich input is hiding
             // the CLI agent's cursor cell — agents like OpenCode and Codex
-            // rely on Zap's cursor, so we suppress it here too.
+            // rely on Warp's cursor, so we suppress it here too.
             && !block_grid_params.grid_render_params.hide_cursor_cell
             {
                 block.output_grid().draw_cursor(
@@ -3110,13 +3150,13 @@ impl BlockListElement {
     ) -> bool {
         use crate::terminal::view::TerminalAction;
 
-        if let Some(voice_input_toggle_key_code) = self.voice_input_toggle_key_code {
-            if *key_code == voice_input_toggle_key_code {
-                ctx.dispatch_typed_action(TerminalAction::ToggleCLIAgentVoiceInput(
-                    voice_input::VoiceInputToggledFrom::Key { state: *state },
-                ));
-                return true;
-            }
+        if let Some(voice_input_toggle_key_code) = self.voice_input_toggle_key_code
+            && *key_code == voice_input_toggle_key_code
+        {
+            ctx.dispatch_typed_action(TerminalAction::ToggleCLIAgentVoiceInput(
+                voice_input::VoiceInputToggledFrom::Key { state: *state },
+            ));
+            return true;
         }
         false
     }
@@ -3130,6 +3170,18 @@ impl BlockListElement {
     ) -> bool {
         false
     }
+}
+
+fn command_grid_visible_cursor_shape(block: &Block) -> Option<CursorShape> {
+    block
+        .is_command_cursor_visible()
+        .then(|| block.prompt_and_command_grid().cursor_style().shape)
+}
+
+fn output_grid_visible_cursor_shape(block: &Block) -> Option<CursorShape> {
+    block
+        .is_output_cursor_visible()
+        .then(|| block.output_grid().cursor_style().shape)
 }
 
 /// With a `WithinBlock<IndexPoint>`, the point will count rows with 0 starting with the beginning
@@ -3237,7 +3289,7 @@ impl Element for BlockListElement {
 
         // Use a macro for creating a viewport, to ensure that callers use consistent parameters
         macro_rules! create_viewport {
-            ($block_list:expr) => {
+            ($block_list:expr_2021) => {
                 ViewportState::new(
                     $block_list,
                     self.snackbar_header_state.clone(),
@@ -3448,9 +3500,9 @@ impl Element for BlockListElement {
                     // we want to show different text in the separator if this is an individual conversation
                     // restored from the command palette
                     let banner_intro_text = if is_historical_conversation_restoration {
-                        "Conversation restored".to_string()
+                        crate::t!("terminal-separator-conversation-restored")
                     } else {
-                        "Previous session".to_string()
+                        crate::t!("terminal-separator-previous-session")
                     };
 
                     let separator_text =
@@ -3587,6 +3639,24 @@ impl Element for BlockListElement {
         // references to the terminal model
         drop(viewport_iter);
 
+        self.alias_preview_elements.clear();
+        for block_index in &visible_block_indices {
+            let Some(expanded) = model
+                .block_list()
+                .block_at(*block_index)
+                .and_then(Block::alias_preview)
+            else {
+                continue;
+            };
+            let mut element =
+                Text::new_inline(format!("= {expanded}"), self.font_family, self.font_size)
+                    .with_style(Properties::default().weight(self.font_weight))
+                    .with_color(self.warp_theme.ansi_fg_blue())
+                    .finish();
+            element.layout(constraint, ctx, app);
+            self.alias_preview_elements.insert(*block_index, element);
+        }
+
         if DebugSettings::as_ref(app).should_show_memory_stats() {
             for block_index in &visible_block_indices {
                 if let Some(block) = model.block_list().block_at(*block_index) {
@@ -3610,7 +3680,8 @@ impl Element for BlockListElement {
 
                     let total_lines = grid_storage_lines + flat_storage_lines;
                     let total_bytes = grid_storage_bytes + flat_storage_bytes;
-                    let text = format!("\
+                    let text = format!(
+                        "\
                             Lines: {total_lines} (grid: {grid_storage_lines}, flat: {flat_storage_lines}); \
                             Size: {:#.1} (grid: {:#.1}, flat: {:#.1})\
                         ",
@@ -3796,16 +3867,15 @@ impl Element for BlockListElement {
         let mut visible_selected_blocks = HashSet::new();
         let mut start_of_continuous_selected_blocks = HashSet::new();
         let mut end_of_continuous_selected_blocks = HashSet::new();
-        if let Some(visible_blocks) = &self.visible_blocks {
-            if !visible_blocks.is_empty() {
-                let visible_blocks_inclusive_range =
-                    visible_blocks.start..=(visible_blocks.end - 1.into());
-                for range in self.selected_blocks.ranges() {
-                    visible_selected_blocks
-                        .extend(range.intersection(&visible_blocks_inclusive_range));
-                    start_of_continuous_selected_blocks.insert(range.start());
-                    end_of_continuous_selected_blocks.insert(range.end());
-                }
+        if let Some(visible_blocks) = &self.visible_blocks
+            && !visible_blocks.is_empty()
+        {
+            let visible_blocks_inclusive_range =
+                visible_blocks.start..=(visible_blocks.end - 1.into());
+            for range in self.selected_blocks.ranges() {
+                visible_selected_blocks.extend(range.intersection(&visible_blocks_inclusive_range));
+                start_of_continuous_selected_blocks.insert(range.start());
+                end_of_continuous_selected_blocks.insert(range.end());
             }
         }
 
@@ -3824,7 +3894,7 @@ impl Element for BlockListElement {
         }
 
         let mut cli_subagent_views_to_paint = vec![];
-        let agent_view_state = model.block_list().agent_view_state();
+        let transcript_scope = model.block_list().transcript_scope();
 
         let items = self
             .visible_items
@@ -3878,7 +3948,7 @@ impl Element for BlockListElement {
 
                     // TODO(vorporeal): should probably use `Pixels` here
                     let block_pixel_height =
-                        block.height(agent_view_state).as_f64() as f32 * cell_size.y();
+                        block.height(transcript_scope).as_f64() as f32 * cell_size.y();
 
                     let block_bottom_y = grid_origin.y() + block_pixel_height;
                     let selection_bottom_y = snackbar_header
@@ -3901,7 +3971,7 @@ impl Element for BlockListElement {
                         );
 
                         let can_be_ai_context = self.ai_render_context.borrow().is_ai_input_enabled
-                            && block.can_be_ai_context(agent_view_state);
+                            && block.can_be_ai_context(transcript_scope);
 
                         ctx.scene
                             .draw_rect_with_hit_recording(RectF::new(
@@ -4018,7 +4088,9 @@ impl Element for BlockListElement {
                                     - SPACE_BETWEEN_SELECTED_BLOCK_AVATARS,
                             );
                         } else {
-                            log::warn!("Should show avatar for shared session participant at selected block but avatar element was not found")
+                            log::warn!(
+                                "Should show avatar for shared session participant at selected block but avatar element was not found"
+                            )
                         }
                     }
 
@@ -4078,7 +4150,13 @@ impl Element for BlockListElement {
                         self.find_model
                             .as_ref(app)
                             .is_find_bar_open()
-                            .then(|| self.find_model.as_ref(app).block_list_find_run())
+                            .then(|| {
+                                self.find_model.as_ref(app).find_render_data_for_block(
+                                    *block_index,
+                                    Some(block.prompt_and_command_grid().grid_handler()),
+                                    Some(block.output_grid().grid_handler()),
+                                )
+                            })
                             .flatten(),
                         self.highlighted_url.as_ref(),
                         self.link_tool_tip.as_ref(),
@@ -4086,6 +4164,7 @@ impl Element for BlockListElement {
                         &mut glyphs,
                         self.label_elements.get_mut(block_index),
                         self.block_footer_elements.get_mut(block_index),
+                        self.alias_preview_elements.get_mut(block_index),
                         *block_index,
                         self.block_borders_enabled,
                         is_current_block_selected_by_anyone,
@@ -4096,7 +4175,7 @@ impl Element for BlockListElement {
                         self.ai_render_context.borrow().deref(),
                         self.cursor_hint_text_element.as_mut(),
                         &model.image_id_to_metadata,
-                        agent_view_state,
+                        transcript_scope,
                         ctx,
                         app,
                     );
@@ -4127,10 +4206,9 @@ impl Element for BlockListElement {
 
                     if let Some(snackbar_toggle_button_origin) =
                         self.compute_snackbar_toggle_button_draw_location(&block_grid_params)
+                        && let Some(snackbar_toggle_button) = self.snackbar_toggle_button.as_mut()
                     {
-                        if let Some(snackbar_toggle_button) = self.snackbar_toggle_button.as_mut() {
-                            snackbar_toggle_button.paint(snackbar_toggle_button_origin, ctx, app);
-                        }
+                        snackbar_toggle_button.paint(snackbar_toggle_button_origin, ctx, app);
                     }
 
                     // The block buttons might overlap with the prompt. If that's the case,
@@ -4223,27 +4301,15 @@ impl Element for BlockListElement {
                             ask_ai_assistant_button.paint(ask_ai_assistant_button_origin, ctx, app);
                         }
 
-                        if FeatureFlag::BlockToolbeltSaveAsWorkflow.is_enabled() {
-                            if let Some(save_as_workflow_button) =
-                                self.save_as_workflow_button.as_mut()
-                            {
-                                save_as_workflow_button.paint(bookmark_button_origin, ctx, app);
-                            }
+                        if let Some(save_as_workflow_button) = self.save_as_workflow_button.as_mut()
+                        {
+                            save_as_workflow_button.paint(bookmark_button_origin, ctx, app);
                         }
                     }
 
                     // When a block has an active filter on it, we want the filter icon to show even when the block is not hovered over.
                     if let Some(filter_element) = self.filter_elements.get_mut(block_index) {
                         filter_element.paint(filter_button_origin, ctx, app);
-                    }
-
-                    if !FeatureFlag::BlockToolbeltSaveAsWorkflow.is_enabled() {
-                        // When a block is bookmarked, we want the bookmark icon to show even when the block is not hovered over.
-                        if let Some(bookmark_element) = self.bookmark_elements.get_mut(block_index)
-                        {
-                            // Paint the bookmark icon to the left of the overflow button.
-                            bookmark_element.paint(bookmark_button_origin, ctx, app);
-                        }
                     }
 
                     // Paint the CLI subagent view on top of everything else for this block
@@ -4486,7 +4552,29 @@ impl Element for BlockListElement {
             event.raw_event()
         } else {
             let Some(e) = event.at_z_index(z_index, ctx) else {
-                // Only proceed if there's a relevant event at this z-index.
+                // The event is behind an overlay. Still dispatch interactive
+                // events to rich content views so overlay children (e.g.
+                // ask-user-question speedbump dropdowns) can handle them.
+                if matches!(
+                    event.raw_event(),
+                    Event::ScrollWheel { .. }
+                        | Event::LeftMouseDown { .. }
+                        | Event::LeftMouseUp { .. }
+                        | Event::LeftMouseDragged { .. }
+                        | Event::MiddleMouseDown { .. }
+                        | Event::RightMouseDown { .. }
+                        | Event::BackMouseDown { .. }
+                        | Event::ForwardMouseDown { .. }
+                ) && self.pane_state.is_focused()
+                {
+                    let mut handled = false;
+                    for view_id in self.visible_rich_content_views() {
+                        if let Some(rich_content) = self.rich_content_elements.get_mut(&view_id) {
+                            handled |= rich_content.dispatch_event(event, ctx, app);
+                        }
+                    }
+                    return handled;
+                }
                 return false;
             };
             e
@@ -4652,9 +4740,23 @@ impl Element for BlockListElement {
                 ctx,
                 app,
             ),
-            Event::RightMouseDown { position, .. } if !handled => {
-                self.right_mouse_down(*position, ctx)
-            }
+            Event::RightMouseDown {
+                position,
+                cmd,
+                shift,
+                ..
+            } if !handled => self.right_mouse_down(
+                *position,
+                &ModifiersState {
+                    alt: false,
+                    cmd: *cmd,
+                    shift: *shift,
+                    ctrl: false,
+                    func: false,
+                },
+                ctx,
+                app,
+            ),
             Event::LeftMouseUp {
                 position,
                 modifiers,
@@ -4854,33 +4956,33 @@ where
         };
         let mut stack = Stack::new().with_child(container.finish());
 
-        if let Some(tooltip_info) = tooltip_info {
-            if state.is_hovered() {
-                let tool_tip = ui_builder.tool_tip(tooltip_info.label).build().finish();
-                // Adjust the position of the tooltip depending on whether it is showing on the snackbar header
-                let (parent_anchor, child_anchor, offset) = if tooltip_info.tool_tip_below_button {
-                    (
-                        ParentAnchor::BottomRight,
-                        ChildAnchor::TopRight,
-                        vec2f(0., 5.),
-                    )
-                } else {
-                    (
-                        ParentAnchor::TopRight,
-                        ChildAnchor::BottomRight,
-                        vec2f(0., -5.),
-                    )
-                };
-                stack.add_positioned_overlay_child(
-                    tool_tip,
-                    OffsetPositioning::offset_from_parent(
-                        offset,
-                        ParentOffsetBounds::Unbounded,
-                        parent_anchor,
-                        child_anchor,
-                    ),
-                );
-            }
+        if let Some(tooltip_info) = tooltip_info
+            && state.is_hovered()
+        {
+            let tool_tip = ui_builder.tool_tip(tooltip_info.label).build().finish();
+            // Adjust the position of the tooltip depending on whether it is showing on the snackbar header
+            let (parent_anchor, child_anchor, offset) = if tooltip_info.tool_tip_below_button {
+                (
+                    ParentAnchor::BottomRight,
+                    ChildAnchor::TopRight,
+                    vec2f(0., 5.),
+                )
+            } else {
+                (
+                    ParentAnchor::TopRight,
+                    ChildAnchor::BottomRight,
+                    vec2f(0., -5.),
+                )
+            };
+            stack.add_positioned_overlay_child(
+                tool_tip,
+                OffsetPositioning::offset_from_parent(
+                    offset,
+                    ParentOffsetBounds::Unbounded,
+                    parent_anchor,
+                    child_anchor,
+                ),
+            );
         }
 
         stack.finish()
@@ -4900,124 +5002,5 @@ where
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn rich_content_event_dispatch_prefers_last_painted_item() {
-        let first_view_id = EntityId::from_usize(10);
-        let second_view_id = EntityId::from_usize(20);
-        let third_view_id = EntityId::from_usize(30);
-
-        let visible_items = vec![
-            VisibleItem::RichContent {
-                view_id: first_view_id,
-                height_px: 24.,
-                index: TotalIndex(0),
-            },
-            VisibleItem::Gap {
-                height_px: 4.,
-                index: TotalIndex(1),
-            },
-            VisibleItem::RichContent {
-                view_id: second_view_id,
-                height_px: 24.,
-                index: TotalIndex(2),
-            },
-            VisibleItem::RichContent {
-                view_id: third_view_id,
-                height_px: 24.,
-                index: TotalIndex(3),
-            },
-        ];
-
-        assert_eq!(
-            visible_rich_content_views_for_event_dispatch(Some(&visible_items)),
-            vec![third_view_id, second_view_id, first_view_id]
-        );
-    }
-
-    #[test]
-    fn rich_content_selection_mouse_events_stop_after_being_handled() {
-        let position = vec2f(4., 8.);
-        let modifiers = ModifiersState::default();
-
-        assert!(should_stop_after_rich_content_handles_event(
-            &Event::LeftMouseDown {
-                position,
-                modifiers,
-                click_count: 1,
-                is_first_mouse: false,
-            }
-        ));
-        assert!(should_stop_after_rich_content_handles_event(
-            &Event::LeftMouseDragged {
-                position,
-                modifiers,
-            }
-        ));
-        assert!(should_stop_after_rich_content_handles_event(
-            &Event::LeftMouseUp {
-                position,
-                modifiers,
-            }
-        ));
-        assert!(should_stop_after_rich_content_handles_event(
-            &Event::RightMouseDown {
-                position,
-                cmd: false,
-                shift: false,
-                click_count: 1,
-            }
-        ));
-
-        assert!(!should_stop_after_rich_content_handles_event(
-            &Event::MouseMoved {
-                position,
-                cmd: false,
-                shift: false,
-                is_synthetic: false,
-            }
-        ));
-    }
-
-    #[test]
-    fn cli_subagent_layout_max_size_allows_nearly_full_block_list_width() {
-        assert_eq!(
-            cli_subagent_layout_max_size(vec2f(1000., 700.), 900., true),
-            vec2f(972., 686.)
-        );
-    }
-
-    #[test]
-    fn cli_subagent_layout_max_size_allows_nearly_full_height_when_agent_blocked() {
-        assert_eq!(
-            cli_subagent_layout_max_size(vec2f(1000., 700.), 300., true),
-            vec2f(972., 686.)
-        );
-    }
-
-    #[test]
-    fn cli_subagent_layout_max_size_keeps_block_height_limit_when_not_agent_blocked() {
-        assert_eq!(
-            cli_subagent_layout_max_size(vec2f(1000., 700.), 300., false),
-            vec2f(972., 284.)
-        );
-    }
-
-    #[test]
-    fn cli_subagent_layout_max_size_does_not_go_negative() {
-        assert_eq!(
-            cli_subagent_layout_max_size(vec2f(4., 4.), 10., false),
-            vec2f(360., 0.)
-        );
-    }
-
-    #[test]
-    fn cli_subagent_layout_max_size_keeps_min_width_for_narrow_windows() {
-        assert_eq!(
-            cli_subagent_layout_max_size(vec2f(320., 700.), 300., true).x(),
-            360.
-        );
-    }
-}
+#[path = "block_list_element_tests.rs"]
+mod tests;

@@ -1,65 +1,53 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only window code: backdrop blur, monitor handling and window-manager tweaks; renamed the Warp and Zap names to ZapNG.
+
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod x11;
 
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::Arc;
-use std::{
-    cell::{Cell, OnceCell, RefCell},
-    rc::Rc,
-};
 
 use anyhow::{Context as _, Result};
 use itertools::Itertools;
 use lazy_static::lazy_static;
 use parking_lot::Mutex;
 use pathfinder_geometry::rect::RectF;
-use pathfinder_geometry::vector::{vec2f, Vector2F};
-use wgpu::rwh::HasDisplayHandle;
+use pathfinder_geometry::vector::{Vector2F, vec2f};
+use warp_errors::report_error;
 use wgpu::CompositeAlphaMode;
-use winit::dpi::PhysicalPosition;
+use wgpu::rwh::HasDisplayHandle;
+use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize, Position, Size};
 use winit::error::ExternalError;
 use winit::event_loop::{ActiveEventLoop, EventLoopProxy, OwnedDisplayHandle};
-use winit::window::{CursorIcon, ResizeDirection, UserAttentionType, WindowLevel};
-use winit::{
-    dpi::{LogicalPosition, LogicalSize, PhysicalSize, Position, Size},
-    window::Fullscreen,
-};
+use winit::window::{CursorIcon, Fullscreen, ResizeDirection, UserAttentionType, WindowLevel};
 
+use super::app::CustomEvent;
 #[cfg(not(target_family = "wasm"))]
 use crate::platform::WindowBounds;
 use crate::platform::{
     self, Cursor, FullscreenState, GraphicsBackend, TerminationMode, WindowFocusBehavior,
     WindowOptions, WindowStyle,
 };
-use crate::rendering::{
-    wgpu::{from_wgpu_backend, renderer, to_wgpu_backend, Renderer, Resources},
-    GPUPowerPreference, GlyphConfig, OnGPUDeviceSelected,
-};
+use crate::rendering::wgpu::{Renderer, Resources, from_wgpu_backend, renderer, to_wgpu_backend};
+use crate::rendering::{GPUPowerPreference, GlyphConfig, OnGPUDeviceSelected};
 use crate::windowing::WindowCallbacks;
-use crate::{fonts, geometry, Scene};
-use crate::{DisplayId, DisplayIdx, OptionalPlatformWindow, WindowId};
-
-use super::app::CustomEvent;
+use crate::{DisplayId, DisplayIdx, OptionalPlatformWindow, Scene, WindowId, fonts, geometry};
 
 /// The inner margin from the edges of the window within which the mouse can drag to resize the
 /// window. Note that this value is a logical size, not a physical size. It can be converted to a
 /// physical size by multiplying by the scale factor.
 const DRAG_RESIZE_MARGIN: f32 = 4.0;
 
-cfg_if::cfg_if! {
-    if #[cfg(any(test, feature = "integration_tests"))] {
-        /// The window cannot be resized smaller than this.
-        /// TODO(CORE-1891) Instead of being hard-coded, this should be configurable by the user via
-        /// [`crate::platform::WindowOptions`].
-        #[cfg_attr(target_family = "wasm", allow(dead_code))]
-        pub(in crate::windowing::winit) const MIN_WINDOW_SIZE: LogicalSize<f64> =
-            LogicalSize::new(124., 34.);
-    } else {
-        #[cfg_attr(target_family = "wasm", allow(dead_code))]
-        pub(in crate::windowing::winit) const MIN_WINDOW_SIZE: LogicalSize<f64> =
-            LogicalSize::new(480., 192.);
-    }
-}
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
+pub(in crate::windowing::winit) const MIN_WINDOW_SIZE: LogicalSize<f64> = LogicalSize::new(
+    crate::windowing::MIN_WINDOW_WIDTH as f64,
+    crate::windowing::MIN_WINDOW_HEIGHT as f64,
+);
 
 lazy_static! {
     static ref DEFAULT_WINDOW_SIZE: Vector2F = Vector2F::new(1280., 800.);
@@ -69,7 +57,7 @@ pub(crate) struct WindowManager {
     windows: HashMap<WindowId, Rc<Window>>,
     event_loop_proxy: EventLoopProxy<CustomEvent>,
     window_ordering: Mutex<WindowOrderingState>,
-    /// We assume this won't change throughout the life of the Zap process.
+    /// We assume this won't change throughout the life of the Warp process.
     os_window_manager_name: OnceCell<Option<String>>,
     /// This is a client for talking to the Xorg server directly instead of through winit.
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -129,7 +117,7 @@ impl WindowManager {
             x11_manager: match x11::X11Manager::new() {
                 Ok(x11_manager) => Some(x11_manager),
                 Err(err) => {
-                    log::error!("error creating connection to Xorg server: {err:?}");
+                    report_error!(err.context("error creating connection to Xorg server"));
                     None
                 }
             },
@@ -233,11 +221,11 @@ impl platform::WindowManager for WindowManager {
 
         // Finally, go back and focus the last active window to make sure it ends up having the
         // focus.
-        if let Some(window_id) = last_active_window {
-            if let Some(window) = self.windows.get(&window_id) {
-                window.focus();
-                next_active_window = Some(window_id);
-            }
+        if let Some(window_id) = last_active_window
+            && let Some(window) = self.windows.get(&window_id)
+        {
+            window.focus();
+            next_active_window = Some(window_id);
         }
 
         if let Some(window_id) = next_active_window {
@@ -408,10 +396,10 @@ impl platform::WindowManager for WindowManager {
         // Skip when a PositionedNoFocus (drag preview) window is present: it
         // was moved to the front on creation and must stay there so that
         // `cross_window_attach_target` can find it at index 0.
-        if !window_ordering.has_positioned_no_focus_window() {
-            if let Some(active_window_id) = self.active_window_id() {
-                window_ordering.move_to_front(active_window_id);
-            }
+        if !window_ordering.has_positioned_no_focus_window()
+            && let Some(active_window_id) = self.active_window_id()
+        {
+            window_ordering.move_to_front(active_window_id);
         }
         window_ordering.front_to_back_window_ids.clone()
     }
@@ -794,7 +782,7 @@ impl Window {
         }
 
         let Some(scene) = scene.clone() else {
-            log::error!(
+            report_error!(
                 "A redraw of the window was requested but no scene was available to render"
             );
             return Ok(());
@@ -908,7 +896,7 @@ impl Window {
         {
             Ok(resources) => resources,
             Err(err) => {
-                log::error!("{err:#}");
+                report_error!(err.context("Failed to create window resources"));
                 return;
             }
         };
@@ -1211,8 +1199,7 @@ fn create_window(
     _window_class: &Option<String>,
     _tiling_window_manager: bool,
 ) -> Result<winit::window::Window> {
-    use winit::platform::web::WindowAttributesExtWebSys;
-    use winit::platform::web::WindowExtWebSys;
+    use winit::platform::web::{WindowAttributesExtWebSys, WindowExtWebSys};
 
     use crate::platform::current::add_prevent_default_listener;
 

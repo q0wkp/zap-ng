@@ -1,9 +1,30 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: left the new-tab menu binding to the default CLI agent when one is set; pointed the documentation menu item at ZapNG's docs and removed the Slack and privacy policy items; renamed the Warp and Zap names to ZapNG.
+
 use std::borrow::Cow;
 use std::fs::File;
 
+use csv::Writer;
+use enclose::enclose;
+use settings::Setting as _;
+use settings::manager::SettingsManager;
+use warp_core::context_flag::ContextFlag;
+use warp_core::features::runtime_flags_menu_items;
+use warp_errors::report_if_error;
+use warp_features::FeatureFlag;
+use warpui::actions::StandardAction;
+use warpui::keymap::{Keystroke, Trigger};
+use warpui::platform::menu::{
+    CustomMenuItem, Menu, MenuBar, MenuItem, MenuItemProperties, MenuItemPropertyChanges,
+};
+use warpui::windowing::WindowManager;
+use warpui::{AppContext, SingletonEntity};
+
 use crate::default_terminal::DefaultTerminal;
-use crate::features::{runtime_flags_menu_items, FeatureFlag};
-use crate::report_if_error;
+use crate::report_error;
 use crate::root_view::OpenLaunchConfigArg;
 use crate::server::telemetry::LaunchConfigUiLocation;
 use crate::settings::{
@@ -14,21 +35,9 @@ use crate::terminal::session_settings::SessionSettings;
 use crate::terminal::settings::{SpacingMode, TerminalSettings};
 use crate::undo_close::UndoCloseStack;
 use crate::user_config::WarpConfig;
-use crate::util::bindings::{self, trigger_to_keystroke, CustomAction};
+use crate::util::bindings::{self, CustomAction, trigger_to_keystroke};
 use crate::util::links;
 use crate::workspace::sync_inputs::SyncedInputState;
-use csv::Writer;
-use enclose::enclose;
-use settings::manager::SettingsManager;
-use settings::Setting as _;
-use warp_core::context_flag::ContextFlag;
-use warpui::actions::StandardAction;
-use warpui::keymap::{Keystroke, Trigger};
-use warpui::platform::menu::{
-    CustomMenuItem, Menu, MenuBar, MenuItem, MenuItemProperties, MenuItemPropertyChanges,
-};
-use warpui::windowing::WindowManager;
-use warpui::{AppContext, SingletonEntity};
 
 type CheckmarkStatusGetter = dyn 'static + Fn(&mut AppContext) -> bool;
 
@@ -36,6 +45,8 @@ const SETTINGS_CSV_FILE_NAME: &str = "warp_default_settings.csv";
 
 /// Creates the root app menu bar
 pub fn menu_bar(ctx: &mut AppContext) -> MenuBar {
+    #[cfg(target_os = "macos")]
+    set_standard_menu_titles();
     MenuBar::new(vec![
         make_new_app_menu(ctx),
         make_new_file_menu(ctx),
@@ -48,6 +59,43 @@ pub fn menu_bar(ctx: &mut AppContext) -> MenuBar {
         make_new_window_menu(),
         make_new_help_menu(),
     ])
+}
+
+/// Gives the standard macOS menu items (Hide, Quit, Minimize ...) titles in the interface
+/// language.
+#[cfg(target_os = "macos")]
+fn set_standard_menu_titles() {
+    let titles = [
+        (
+            StandardAction::Close,
+            crate::t!("app-menu-standard-close-window"),
+        ),
+        (StandardAction::Quit, crate::t!("app-menu-standard-quit")),
+        (StandardAction::Hide, crate::t!("app-menu-standard-hide")),
+        (
+            StandardAction::HideOtherApps,
+            crate::t!("app-menu-standard-hide-others"),
+        ),
+        (
+            StandardAction::ShowAllApps,
+            crate::t!("app-menu-standard-show-all"),
+        ),
+        (
+            StandardAction::Minimize,
+            crate::t!("app-menu-standard-minimize"),
+        ),
+        (StandardAction::Zoom, crate::t!("app-menu-standard-zoom")),
+        (
+            StandardAction::BringAllToFront,
+            crate::t!("app-menu-standard-bring-all-to-front"),
+        ),
+        (
+            StandardAction::ToggleFullScreen,
+            crate::t!("app-menu-standard-toggle-full-screen"),
+        ),
+        (StandardAction::Paste, crate::t!("app-menu-standard-paste")),
+    ];
+    warpui::platform::mac::set_standard_menu_titles(titles.into_iter().collect());
 }
 
 // Creates the app dock menu
@@ -155,12 +203,6 @@ fn make_new_app_menu(ctx: &AppContext) -> Menu {
     {
         menu_items.push(MenuItem::Services);
     }
-
-    menu_items.push(MenuItem::Separator);
-    menu_items.push(link_menu_item(
-        crate::t!("app-menu-privacy-policy"),
-        links::PRIVACY_POLICY_URL.into(),
-    ));
 
     let debug_menu_items = debug_menu_items();
     if !debug_menu_items.is_empty() {
@@ -295,15 +337,13 @@ fn make_new_edit_menu(ctx: &AppContext) -> Menu {
             updateable_custom_item_with_checkmark(
                 CustomAction::DisableSyncTerminalInputs,
                 ctx,
-                Box::new(|ctx| {
-                    if let Some(window_id) = WindowManager::handle(ctx).as_ref(ctx).active_window()
-                    {
-                        SyncedInputState::handle(ctx)
-                            .read(ctx, |status, _| !status.is_syncing_any_inputs(window_id))
-                    } else {
-                        false
-                    }
-                }),
+                Box::new(
+                    |ctx| match WindowManager::handle(ctx).as_ref(ctx).active_window() {
+                        Some(window_id) => SyncedInputState::handle(ctx)
+                            .read(ctx, |status, _| !status.is_syncing_any_inputs(window_id)),
+                        _ => false,
+                    },
+                ),
             ),
         ],
     )));
@@ -322,8 +362,8 @@ fn make_new_view_menu(ctx: &AppContext) -> Menu {
         updateable_custom_item_without_checkmark(CustomAction::NavigationPalette, ctx),
         updateable_custom_item_without_checkmark(CustomAction::LaunchConfigPalette, ctx),
         updateable_custom_item_without_checkmark(CustomAction::FilesPalette, ctx),
-        updateable_custom_item_without_checkmark(CustomAction::ToggleConversationListView, ctx),
         updateable_custom_item_without_checkmark(CustomAction::ToggleProjectExplorer, ctx),
+        updateable_custom_item_without_checkmark(CustomAction::ToggleConversationListView, ctx),
         updateable_custom_item_without_checkmark(CustomAction::ToggleGlobalSearch, ctx),
         MenuItem::Separator,
         updateable_custom_item_without_checkmark(CustomAction::History, ctx),
@@ -393,9 +433,11 @@ fn make_new_view_menu(ctx: &AppContext) -> Menu {
             move |ctx| {
                 TerminalSettings::handle(ctx).update(ctx, |terminal_settings, ctx| {
                     let current_value = *terminal_settings.spacing_mode;
-                    report_if_error!(terminal_settings
-                        .spacing_mode
-                        .set_value(current_value.other_mode(), ctx));
+                    report_if_error!(
+                        terminal_settings
+                            .spacing_mode
+                            .set_value(current_value.other_mode(), ctx)
+                    );
                 });
             },
             move |_props, _| MenuItemPropertyChanges {
@@ -540,7 +582,7 @@ fn make_new_drive_menu(ctx: &AppContext) -> Menu {
         updateable_custom_item_without_checkmark(CustomAction::OpenMCPServerCollection, ctx),
     ]);
 
-    // Zap Phase 2a: removed `Share pane contents` menu item (cloud
+    // ZapNG Phase 2a: removed `Share pane contents` menu item (cloud
     // sharing UI gone) — keeping the entry would render a clickable menu
     // item that does nothing.
 
@@ -566,7 +608,9 @@ fn block_menu_debug_items() -> Vec<MenuItem> {
                     .should_show_in_band_command_blocks
                     .set_value(new_value, ctx)
                 {
-                    log::error!("Failed to persist 'Show in-band command blocks' setting: {e}");
+                    report_error!(
+                        e.context("Failed to persist 'Show in-band command blocks' setting")
+                    );
                 }
             });
         },
@@ -597,7 +641,7 @@ fn block_menu_debug_items() -> Vec<MenuItem> {
                     .should_show_ssh_block
                     .set_value(new_value, ctx)
                 {
-                    log::error!("Failed to persist 'Show ssh command blocks' setting: {e}");
+                    report_error!(e.context("Failed to persist 'Show ssh command blocks' setting"));
                 }
             });
         },
@@ -633,7 +677,7 @@ fn toggle_bootstrap_block_menu_item() -> MenuItem {
                     .should_show_bootstrap_block
                     .set_value(new_value, ctx)
                 {
-                    log::error!("Failed to persist 'Show bootstrap block' setting: {e}");
+                    report_error!(e.context("Failed to persist 'Show bootstrap block' setting"));
                 }
             });
         },
@@ -681,7 +725,7 @@ fn debug_menu_items() -> Vec<MenuItem> {
                         .is_shell_debug_mode_enabled
                         .set_value(new_value, ctx)
                     {
-                        log::error!("Failed to persist 'Debug mode' setting: {e}");
+                        report_error!(e.context("Failed to persist 'Debug mode' setting"));
                     }
                 });
             },
@@ -738,7 +782,9 @@ fn debug_menu_items() -> Vec<MenuItem> {
                         .are_in_band_generators_for_all_sessions_enabled
                         .set_value(new_value, ctx)
                     {
-                        log::error!("Failed to persist 'Enable in-band generators' setting: {e}");
+                        report_error!(
+                            e.context("Failed to persist 'Enable in-band generators' setting")
+                        );
                     }
                 });
             },
@@ -799,7 +845,7 @@ fn debug_menu_items() -> Vec<MenuItem> {
             None,
         )));
 
-        // Zap Wave 3-1:"Create anonymous user" debug menu item 随
+        // ZapNG Wave 3-1:"Create anonymous user" debug menu item 随
         // `workspace:debug_create_anonymous_user` global action + AuthClient 一同物理删。
     }
 
@@ -842,15 +888,11 @@ fn make_new_help_menu() -> Menu {
             feedback_menu_item(),
             link_menu_item(
                 crate::t!("app-menu-warp-documentation"),
-                links::USER_DOCS_URL.into(),
+                links::DocsLink::INDEX.url().into(),
             ),
             link_menu_item(
                 crate::t!("app-menu-github-issues"),
                 links::GITHUB_ISSUES_URL.into(),
-            ),
-            link_menu_item(
-                crate::t!("app-menu-warp-slack-community"),
-                links::SLACK_URL.into(),
             ),
         ],
     )
@@ -902,7 +944,17 @@ fn make_new_elements_menu_items(ctx: &AppContext) -> Vec<MenuItem> {
         MenuItem::Custom(CustomMenuItem::new(
             &crate::t!("app-menu-new-window"),
             open_new_window,
-            no_updates,
+            move |_props: &MenuItemProperties, ctx: &mut AppContext| {
+                let mut changes = MenuItemPropertyChanges::default();
+                let trigger = Trigger::Custom(CustomAction::AddWindow.into());
+                let binding = ctx
+                    .get_key_bindings()
+                    .find(|b| b.trigger == &trigger || b.original_trigger == Some(&trigger));
+                if let Some(binding) = binding {
+                    changes.keystroke = Some(bindings::trigger_to_keystroke(binding.trigger));
+                }
+                changes
+            },
             Some(Keystroke::parse("cmd-n").expect("Valid keystroke")),
         )),
         MenuItem::Custom(CustomMenuItem::new(
@@ -1009,24 +1061,22 @@ fn custom_action_dispatcher(action: CustomAction) -> impl Fn(&mut AppContext) + 
 /// Dispatch events to open the user's default tab type in the active window
 /// or make a new window if there is no active window.
 fn open_new_default_tab_or_window(ctx: &mut AppContext) {
-    if let Some(wid) = WindowManager::handle(ctx).as_ref(ctx).active_window() {
-        ctx.dispatch_custom_action(CustomAction::NewTab, wid)
-    } else {
-        open_new_window(ctx)
+    match WindowManager::handle(ctx).as_ref(ctx).active_window() {
+        Some(wid) => ctx.dispatch_custom_action(CustomAction::NewTab, wid),
+        _ => open_new_window(ctx),
     }
 }
 
 /// Dispatch events to open an agent tab in the active window
 /// or make a new window if there is no active window.
 fn open_new_agent_tab_or_window(ctx: &mut AppContext) {
-    if let Some(wid) = WindowManager::handle(ctx).as_ref(ctx).active_window() {
-        ctx.dispatch_custom_action(CustomAction::NewAgentTab, wid)
-    } else {
-        open_new_window(ctx)
+    match WindowManager::handle(ctx).as_ref(ctx).active_window() {
+        Some(wid) => ctx.dispatch_custom_action(CustomAction::NewAgentTab, wid),
+        _ => open_new_window(ctx),
     }
 }
 
-/// Dispatch event to open a new Zap window
+/// Dispatch event to open a new Warp window
 fn open_new_window(ctx: &mut AppContext) {
     ctx.dispatch_global_action("root_view:open_new", &());
     ctx.dispatch_global_action("workspace:save_app", &());

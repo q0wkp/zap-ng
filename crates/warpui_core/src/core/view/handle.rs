@@ -1,15 +1,18 @@
-use std::{
-    any::TypeId,
-    fmt::{self, Debug},
-    marker::PhantomData,
-    sync::{Arc, Weak},
-};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: MIT AND AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+use std::any::TypeId;
+use std::fmt::{self, Debug};
+use std::marker::PhantomData;
+use std::sync::{Arc, Weak};
 
 use parking_lot::Mutex;
 
-use crate::{core::RefCounts, AppContext, EntityId, WindowId};
-
-use super::{context::ViewContext, View};
+use super::context::ViewContext;
+use crate::core::RefCounts;
+use crate::{AppContext, Entity, EntityId, WindowId};
 
 /// A strong reference to a particular [`View`] instance within the application.
 ///
@@ -25,7 +28,7 @@ pub struct ViewHandle<T> {
     ref_counts: Weak<Mutex<RefCounts>>,
 }
 
-impl<T: View> ViewHandle<T> {
+impl<T: Entity> ViewHandle<T> {
     pub(in crate::core) fn new(
         window_id: WindowId,
         view_id: EntityId,
@@ -42,22 +45,6 @@ impl<T: View> ViewHandle<T> {
 
     pub fn downgrade(&self) -> WeakViewHandle<T> {
         WeakViewHandle::new(self.view_id)
-    }
-
-    /// Returns the current window this view belongs to.
-    ///
-    /// This looks up the window from the view_to_window mapping, which may differ
-    /// from the window where the view was originally created if the view has been
-    /// transferred between windows.
-    pub fn window_id(&self, app: &AppContext) -> WindowId {
-        app.view_to_window
-            .get(&self.view_id)
-            .copied()
-            .unwrap_or(self.window_id)
-    }
-
-    pub fn id(&self) -> EntityId {
-        self.view_id
     }
 
     /// Convert a ViewHandle to a reference of the underlying View.
@@ -112,6 +99,27 @@ impl<T: View> ViewHandle<T> {
     pub fn is_self_or_child_focused(&self, app: &mut AppContext) -> bool {
         let window_id = self.window_id(app);
         app.check_view_or_child_focused(window_id, &self.view_id)
+    }
+}
+
+// These accessors don't depend on `T`, so they live in an unbounded impl block:
+// this keeps them callable from the read path, where handles are only known to
+// be `T: 'static` rather than `T: Entity`.
+impl<T> ViewHandle<T> {
+    /// Returns the current window this view belongs to.
+    ///
+    /// This looks up the window from the view_to_window mapping, which may differ
+    /// from the window where the view was originally created if the view has been
+    /// transferred between windows.
+    pub fn window_id(&self, app: &AppContext) -> WindowId {
+        app.view_to_window
+            .get(&self.view_id)
+            .copied()
+            .unwrap_or(self.window_id)
+    }
+
+    pub fn id(&self) -> EntityId {
+        self.view_id
     }
 }
 
@@ -189,11 +197,11 @@ impl AnyViewHandle {
         TypeId::of::<T>() == self.view_type
     }
 
-    pub fn downcast<T: View>(self) -> Option<ViewHandle<T>> {
-        if self.is::<T>() {
-            if let Some(ref_counts) = self.ref_counts.upgrade() {
-                return Some(ViewHandle::new(self.window_id, self.view_id, &ref_counts));
-            }
+    pub fn downcast<T: Entity>(self) -> Option<ViewHandle<T>> {
+        if self.is::<T>()
+            && let Some(ref_counts) = self.ref_counts.upgrade()
+        {
+            return Some(ViewHandle::new(self.window_id, self.view_id, &ref_counts));
         }
         None
     }
@@ -214,7 +222,7 @@ impl Clone for AnyViewHandle {
     }
 }
 
-impl<T: View> From<&ViewHandle<T>> for AnyViewHandle {
+impl<T: Entity> From<&ViewHandle<T>> for AnyViewHandle {
     fn from(handle: &ViewHandle<T>) -> Self {
         if let Some(ref_counts) = handle.ref_counts.upgrade() {
             ref_counts.lock().inc_entity(handle.view_id);
@@ -228,7 +236,7 @@ impl<T: View> From<&ViewHandle<T>> for AnyViewHandle {
     }
 }
 
-impl<T: View> From<ViewHandle<T>> for AnyViewHandle {
+impl<T: Entity> From<ViewHandle<T>> for AnyViewHandle {
     fn from(handle: ViewHandle<T>) -> Self {
         (&handle).into()
     }
@@ -252,7 +260,7 @@ pub struct WeakViewHandle<T> {
     view_type: PhantomData<T>,
 }
 
-impl<T: View> WeakViewHandle<T> {
+impl<T: Entity> WeakViewHandle<T> {
     pub(super) fn new(view_id: EntityId) -> Self {
         Self {
             view_id,
@@ -269,6 +277,7 @@ impl<T: View> WeakViewHandle<T> {
             .get(&window_id)
             .and_then(|w| w.views.get(&self.view_id))
             .is_some()
+            && !app.ref_counts.lock().is_view_dropped(self.view_id)
         {
             Some(ViewHandle::new(window_id, self.view_id, &app.ref_counts))
         } else {
@@ -307,24 +316,32 @@ unsafe impl<T> Send for WeakViewHandle<T> {}
 unsafe impl<T> Sync for WeakViewHandle<T> {}
 
 pub trait ViewAsRef {
-    fn view<T: View>(&self, handle: &ViewHandle<T>) -> &T;
+    // Reading a view only needs `T: 'static` to downcast and hand out `&T`; the
+    // view-ness is already carried by `ViewHandle<T>`, which is only mintable for
+    // view types, so we don't need the stronger `Entity` bound here.
+    fn view<T: 'static>(&self, handle: &ViewHandle<T>) -> &T;
 
     /// Try to get a reference to the view. Returns `None` if the view is
     /// currently borrowed (e.g., during a circular reference scenario).
-    fn try_view<T: View>(&self, handle: &ViewHandle<T>) -> Option<&T>;
+    fn try_view<T: 'static>(&self, handle: &ViewHandle<T>) -> Option<&T>;
 }
 
 pub trait ReadView: ViewAsRef {
+    // As with `ViewAsRef`, a read closure only ever sees `&T` and `&AppContext`,
+    // so `T: 'static` is all that is required.
     fn read_view<T, F, S>(&self, handle: &ViewHandle<T>, read: F) -> S
     where
-        T: View,
+        T: 'static,
         F: FnOnce(&T, &AppContext) -> S;
 }
 
 pub trait UpdateView: ReadView {
+    // `update_view` keeps the `Entity` bound because it hands the closure a
+    // `&mut ViewContext<T>`, which exposes `emit(T::Event)` and therefore needs
+    // `T: Entity`.
     fn update_view<T, F, S>(&mut self, handle: &ViewHandle<T>, update: F) -> S
     where
-        T: View,
+        T: Entity,
         F: FnOnce(&mut T, &mut ViewContext<T>) -> S;
 
     /// Like `update_view`, but returns `None` instead of panicking when the view
@@ -334,12 +351,10 @@ pub trait UpdateView: ReadView {
     /// availability first.
     fn try_update_view<T, F, S>(&mut self, handle: &ViewHandle<T>, update: F) -> Option<S>
     where
-        T: View,
+        T: Entity,
         F: FnOnce(&mut T, &mut ViewContext<T>) -> S,
     {
-        if self.try_view(handle).is_none() {
-            return None;
-        }
+        self.try_view(handle)?;
         Some(self.update_view(handle, update))
     }
 }

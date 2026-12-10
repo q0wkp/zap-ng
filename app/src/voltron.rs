@@ -1,4 +1,10 @@
-//! Voltron (https://en.wikipedia.org/wiki/Voltron) in Zap is a code name for the UI element used
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
+//! Voltron (https://en.wikipedia.org/wiki/Voltron) in Warp is a code name for the UI element used
 //! for workflows, ai commands and history search. As @charlespierce pointed out: it's 3 mini lions
 //! (features) coming together to form one super bot (this view). Hence the name. Don't ask me, I
 //! haven't watched it.
@@ -13,28 +19,19 @@
 //!
 //!
 
-use crate::appearance::Appearance;
-use crate::editor::EditorView;
-use crate::editor::{
-    Event as EditorEvent, PlainTextEditorViewAction, PropagateAndNoOpNavigationKeys,
-    SingleLineEditorOptions,
-};
-use crate::menu::{Event as MenuEvent, Menu, MenuItem, MenuItemFields};
-use crate::terminal::input::MenuPositioning;
-use crate::terminal::resizable_data::{ModalType, ResizableData, DEFAULT_VOLTRON_WIDTH};
-use crate::util::bindings::{self, CustomAction};
-use crate::workflows::categories::CategoriesView;
+use std::path::PathBuf;
 
 use enclose::enclose;
 use pathfinder_geometry::vector::Vector2F;
-use std::path::PathBuf;
 use vec1::Vec1;
+use warp_core::ui::appearance::Appearance;
 use warpui::accessibility::AccessibilityContent;
 use warpui::elements::{
-    resizable_state_handle, Border, ChildAnchor, ChildView, Clipped, ConstrainedBox, Container,
-    CornerRadius, CrossAxisAlignment, Dismiss, DispatchEventResult, Element, EventHandler, Flex,
-    Icon, MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor,
+    Border, ChildAnchor, ChildView, Clipped, ConstrainedBox, Container, CornerRadius,
+    CrossAxisAlignment, Dismiss, DispatchEventResult, Element, EventHandler, Flex, Icon,
+    MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor,
     ParentElement, ParentOffsetBounds, Radius, Resizable, ResizableStateHandle, Shrinkable, Stack,
+    resizable_state_handle,
 };
 use warpui::geometry::vector::vec2f;
 use warpui::keymap::{Context, FixedBinding};
@@ -44,6 +41,17 @@ use warpui::{
     AppContext, Entity, FocusContext, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
+
+use crate::editor::{
+    EditorView, Event as EditorEvent, PlainTextEditorViewAction, PropagateAndNoOpNavigationKeys,
+    SingleLineEditorOptions,
+};
+use crate::menu::{Event as MenuEvent, Menu, MenuItem, MenuItemFields};
+use crate::report_error;
+use crate::terminal::input::MenuPositioning;
+use crate::terminal::resizable_data::{DEFAULT_VOLTRON_WIDTH, ModalType, ResizableData};
+use crate::util::bindings::{self, CustomAction};
+use crate::workflows::categories::CategoriesView;
 
 const DROPDOWN_BUTTON_WIDTH: f32 = 200.;
 const DROPDOWN_PADDING: f32 = 6.;
@@ -93,6 +101,15 @@ impl VoltronItem {
             VoltronItem::AiCommands => "A.I. Command Search",
             VoltronItem::Workflows => "Workflows",
             VoltronItem::History => "History Search",
+        }
+    }
+
+    /// The feature's name as shown in the menu.
+    pub fn display_name(&self) -> String {
+        match self {
+            VoltronItem::AiCommands => crate::t!("voltron-ai-command-search"),
+            VoltronItem::Workflows => crate::t!("voltron-workflows"),
+            VoltronItem::History => crate::t!("voltron-history-search"),
         }
     }
 }
@@ -213,7 +230,7 @@ impl Voltron {
         {
             Some(handle) => handle,
             None => {
-                log::error!("Couldn't retrieve voltron resizable state handle.");
+                report_error!("Couldn't retrieve voltron resizable state handle.");
                 resizable_state_handle(DEFAULT_VOLTRON_WIDTH)
             }
         };
@@ -259,14 +276,13 @@ impl Voltron {
     }
 
     fn placeholder(&mut self, ctx: &mut ViewContext<Self>) -> Option<&'static str> {
-        if let Some(current_feature) = self.current_feature() {
-            Some(match current_feature.feature_view_handle {
+        match self.current_feature() {
+            Some(current_feature) => Some(match current_feature.feature_view_handle {
                 VoltronFeatureViewHandle::Workflows(view_handle) => {
                     view_handle.read(ctx, |view, _| view.editor_placeholder_text())
                 }
-            })
-        } else {
-            None
+            }),
+            _ => None,
         }
     }
 
@@ -353,7 +369,7 @@ impl Voltron {
             let items: Vec<MenuItem<VoltronAction>> = features
                 .into_iter()
                 .map(|view| {
-                    let item = MenuItemFields::new(view.name.as_str())
+                    let item = MenuItemFields::new(view.name.display_name())
                         .with_on_select_action(VoltronAction::SelectAndRefresh(view.name));
                     let label = view.feature_view_handle.custom_action().and_then(enclose!(
                         (context) | action | {
@@ -479,15 +495,16 @@ impl View for Voltron {
     /// Voltron by itself doesn't provide any a11y features. Instead it delegates it to the
     /// currently selected feature's a11y methods.
     fn accessibility_contents(&self, ctx: &AppContext) -> Option<AccessibilityContent> {
-        if let Some(current_feature) = self.current_feature() {
-            // TODO create a delegate macro rather than having all those matches everywhere
-            match current_feature.feature_view_handle {
-                VoltronFeatureViewHandle::Workflows(view_handle) => {
-                    view_handle.as_ref(ctx).accessibility_contents(ctx)
+        match self.current_feature() {
+            Some(current_feature) => {
+                // TODO create a delegate macro rather than having all those matches everywhere
+                match current_feature.feature_view_handle {
+                    VoltronFeatureViewHandle::Workflows(view_handle) => {
+                        view_handle.as_ref(ctx).accessibility_contents(ctx)
+                    }
                 }
             }
-        } else {
-            None
+            _ => None,
         }
     }
 

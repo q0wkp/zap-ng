@@ -1,18 +1,19 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use serde_json::Value;
 use warpui::{App, SingletonEntity};
 
 use super::Prompt;
 use crate::auth::AuthStateProvider;
+use crate::context_chips::ContextChipKind;
+use crate::context_chips::prompt::{PromptConfiguration, PromptSelection};
 use crate::settings::WarpPromptSeparator;
+use crate::terminal::session_settings::SessionSettings;
 use crate::test_util::settings::initialize_settings_for_tests;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use crate::{
-    context_chips::{
-        prompt::{PromptConfiguration, PromptSelection},
-        ContextChipKind,
-    },
-    terminal::session_settings::SessionSettings,
-};
 
 fn initialize_app(app: &mut App) {
     initialize_settings_for_tests(app);

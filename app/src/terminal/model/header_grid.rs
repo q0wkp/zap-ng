@@ -1,34 +1,39 @@
-//! This module defines HeaderGrid, a struct which manages the prompt and command grid's within
-//! Zap. This struct is abstracted away from Block, for the purposes of enabling same-line prompt,
-//! utilizing a combined prompt/command grid, with helper methods to expose the prompt and command.
-use std::{cmp::max, io};
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use super::{
-    grid::{grid_handler::PerformResetGridChecks, Dimensions as _},
-    selection::ScrollDelta,
-};
+//! This module defines HeaderGrid, a struct which manages the prompt and command grid's within
+//! Warp. This struct is abstracted away from Block, for the purposes of enabling same-line prompt,
+//! utilizing a combined prompt/command grid, with helper methods to expose the prompt and command.
+use std::cmp::max;
+use std::io;
+
 use instant::Instant;
 use pathfinder_color::ColorU;
+use regex_dfas::RegexDFAs;
+use warp_terminal::SizeInfo;
+use warp_terminal::event_listener::ChannelEventListener;
+use warp_terminal::model::ansi::{
+    self, Attr, Handler, PrecmdValue, PreexecValue, Processor, PromptMetadata,
+};
+use warp_terminal::model::blockgrid::BlockGrid;
+use warp_terminal::model::grid::grid_handler::{PerformResetGridChecks, RegexIter};
+use warp_terminal::model::grid::{Cursor, Dimensions as _, RespectDisplayedOutput};
+use warp_terminal::model::index::{Point, VisibleRow};
+use warp_terminal::model::secrets::{ObfuscateSecrets, RespectObfuscatedSecrets};
+use warp_terminal::model::selection::ScrollDelta;
+use warp_terminal::model::{KeyboardModes, KeyboardModesApplyBehavior};
 use warpui::units::{IntoLines as _, Lines};
 
+use super::block::{BlockGridPoint, BlockSize};
+use super::bootstrap::BootstrapStage;
+use crate::report_error;
 use crate::terminal::event::Event;
 
-use super::{
-    ansi::{self, Attr, Handler, PrecmdValue, PreexecValue, Processor},
-    block::{BlockGridPoint, BlockSize},
-    blockgrid::BlockGrid,
-    bootstrap::BootstrapStage,
-    find::RegexDFAs,
-    grid::grid_handler::RegexIter,
-    grid::{Cursor, RespectDisplayedOutput},
-    index::{Point, VisibleRow},
-    ObfuscateSecrets, RespectObfuscatedSecrets,
-};
-use crate::terminal::{event_listener::ChannelEventListener, SizeInfo};
-use warp_terminal::model::{KeyboardModes, KeyboardModesApplyBehavior};
-
 macro_rules! delegate {
-    ($self:ident.$method:ident( $( $arg:expr ),* )) => {
+    ($self:ident.$method:ident( $( $arg:expr_2021 ),* )) => {
         match $self.receiving_chars_for_prompt {
             Some(ansi::PromptKind::Initial) => {
                 let mut retval = None;
@@ -53,7 +58,7 @@ macro_rules! delegate {
 /// Any methods which write responses back to the shell process cannot have double delegation, since
 /// that would result in extra responses being sent back to the shell.
 macro_rules! delegate_with_writer {
-    ($self:ident.$method:ident( $( $arg:expr ),* )) => {
+    ($self:ident.$method:ident( $( $arg:expr_2021 ),* )) => {
         match $self.receiving_chars_for_prompt {
             Some(ansi::PromptKind::Initial) => {
                 if $self.honor_ps1 {
@@ -123,7 +128,7 @@ pub struct HeaderGrid {
     /// with remote subshells correctly).
     /// TODO(CORE-2403): Rename this field to should_populate_prompt_preview_grid.
     ignore_next_prompt_preview: bool,
-    /// The height of the Zap prompt in lines (non-PS1).
+    /// The height of the Warp prompt in lines (non-PS1).
     warp_prompt_height_lines: f32,
     // whether to honor users ps1 and rprompt values, can be changed by a user in the settings
     // note that the change will only apply to the active block; historical blocks will keep the
@@ -188,7 +193,7 @@ impl HeaderGrid {
     pub fn set_honor_ps1(&mut self, honor_ps1: bool) {
         self.honor_ps1 = honor_ps1;
         if !self.honor_ps1 {
-            // If we are switching to Zap prompt (from PS1), we need to clear the cached prompt end point
+            // If we are switching to Warp prompt (from PS1), we need to clear the cached prompt end point
             // and update the command start point appropriately!
             self.cached_prompt_end_point = Some(PromptEndPoint::EmptyPrompt);
             self.cached_command_start_point = Some(CommandStartPoint::CommandStart {
@@ -315,7 +320,7 @@ impl HeaderGrid {
     /// the command to be finished.
     fn is_command_finished_and_empty(&self) -> bool {
         if !self.honor_ps1 {
-            // If we are using Zap prompt, we expect the combined grid cursor to be at the start, if
+            // If we are using Warp prompt, we expect the combined grid cursor to be at the start, if
             // the command is truly empty.
             return self.prompt_and_command_grid.finished()
                 && self.prompt_and_command_grid.grid_handler().cursor_point() == Point::new(0, 0);
@@ -822,7 +827,7 @@ impl HeaderGrid {
 // Utilities used in tests for HeaderGrid.
 #[cfg(test)]
 impl HeaderGrid {
-    pub fn command_cursor_flags(&self) -> &super::cell::Flags {
+    pub fn command_cursor_flags(&self) -> &warp_terminal::model::cell::Flags {
         self.prompt_and_command_grid
             .grid_storage()
             .cursor()
@@ -839,7 +844,9 @@ impl HeaderGrid {
 
 impl ansi::Handler for HeaderGrid {
     fn set_title(&mut self, _: Option<String>) {
-        log::error!("Handler method HeaderGrid::set_title should never be called. This should be handled by TerminalModel.");
+        report_error!(
+            "Handler method HeaderGrid::set_title should never be called. This should be handled by TerminalModel."
+        );
     }
 
     fn set_cursor_style(&mut self, style: Option<ansi::CursorStyle>) {
@@ -1066,11 +1073,15 @@ impl ansi::Handler for HeaderGrid {
     }
 
     fn push_title(&mut self) {
-        log::error!("Handler method HeaderGrid::push_title should never be called. This should be handled by TerminalModel.");
+        report_error!(
+            "Handler method HeaderGrid::push_title should never be called. This should be handled by TerminalModel."
+        );
     }
 
     fn pop_title(&mut self) {
-        log::error!("Handler method HeaderGrid::pop_title should never be called. This should be handled by TerminalModel.");
+        report_error!(
+            "Handler method HeaderGrid::pop_title should never be called. This should be handled by TerminalModel."
+        );
     }
 
     fn prompt_marker(&mut self, marker: ansi::PromptMarker) {
@@ -1101,7 +1112,7 @@ impl ansi::Handler for HeaderGrid {
                         }
                     }
                     ansi::PromptKind::Right => {
-                        log::error!("Right prompt marker should be handled by Block.");
+                        report_error!("Right prompt marker should be handled by Block.");
                     }
                 };
                 self.receiving_chars_for_prompt = Some(kind);
@@ -1130,7 +1141,7 @@ impl ansi::Handler for HeaderGrid {
                         }
                     }
                     ansi::PromptKind::Right => {
-                        log::error!("Right prompt marker should be handled by Block.");
+                        report_error!("Right prompt marker should be handled by Block.");
                     }
                 }
             }
@@ -1145,26 +1156,29 @@ impl ansi::Handler for HeaderGrid {
         delegate_with_writer!(self.text_area_size_chars(writer));
     }
 
-    fn precmd(&mut self, data: PrecmdValue) {
-        if let Some(honor_ps1) = data.honor_ps1 {
-            if honor_ps1 != self.honor_ps1 {
-                log::debug!(
-                    "Honor PS1 value changed from {} to {}",
-                    self.honor_ps1,
-                    honor_ps1
-                );
-                // We send a terminal event which will result in bindkeys being issued to the shell session, to
-                // switch the prompt mode via the $WARP_HONOR_PS1 environment variable.
-                self.event_proxy
-                    .send_terminal_event(Event::HonorPS1OutOfSync);
+    fn precmd_with_completion_metadata(&mut self, data: PrecmdValue) {
+        self.prompt_only_precmd(data.prompt_metadata);
+    }
 
-                // We synchronize the state of our `honor_ps1` setting with the value passed from the shell.
-                // Note that we ALWAYS want this to be synced properly since the shell determines the prompt
-                // to be emitted. This may be de-synced from Zap settings in particular niche cases (which are
-                // bugs), however, we still want consistent behavior for the prompt in the blocklist (we want to
-                // avoid double prompt or empty prompt issues).
-                self.honor_ps1 = honor_ps1;
-            }
+    fn prompt_only_precmd(&mut self, data: PromptMetadata) {
+        if let Some(honor_ps1) = data.honor_ps1
+            && honor_ps1 != self.honor_ps1
+        {
+            log::debug!(
+                "Honor PS1 value changed from {} to {}",
+                self.honor_ps1,
+                honor_ps1
+            );
+            // We send a terminal event which will result in bindkeys being issued to the shell session, to
+            // switch the prompt mode via the $WARP_HONOR_PS1 environment variable.
+            self.event_proxy.send_app_event(Event::HonorPS1OutOfSync);
+
+            // We synchronize the state of our `honor_ps1` setting with the value passed from the shell.
+            // Note that we ALWAYS want this to be synced properly since the shell determines the prompt
+            // to be emitted. This may be de-synced from Warp settings in particular niche cases (which are
+            // bugs), however, we still want consistent behavior for the prompt in the blocklist (we want to
+            // avoid double prompt or empty prompt issues).
+            self.honor_ps1 = honor_ps1;
         }
 
         if let Some(ps1) = data.ps1 {

@@ -1,9 +1,7 @@
-cfg_if::cfg_if! {
-    if #[cfg(feature = "v2")] {
-        mod v2;
-        pub use v2::*;
-    }
-}
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the WSL and MSYS2 mention from a comment after dropping Windows support; renamed the Warp and Zap names to ZapNG.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -14,11 +12,11 @@ use smol_str::SmolStr;
 use typed_path::{TypedPath, TypedPathBuf};
 use warp_core::command::ExitCode;
 use warp_util::path::{EscapeChar, ShellFamily};
-use warpui::platform::OperatingSystem;
-
-use crate::{completer::TopLevelCommandCaseSensitivity, signatures::CommandRegistry};
+use warpui_core::platform::OperatingSystem;
 
 use super::engine::EngineDirEntry;
+use crate::completer::TopLevelCommandCaseSensitivity;
+use crate::signatures::CommandRegistry;
 
 /// This trait may be implemented to configure behavior of the completions engine.
 pub trait CompletionContext: Send + Sync {
@@ -53,12 +51,6 @@ pub trait CompletionContext: Send + Sync {
         }
     }
 
-    #[cfg(feature = "v2")]
-    /// If JS execution is supported, should return an instance of `JsExecutionContext`.
-    fn js_context(&self) -> Option<&dyn JsExecutionContext> {
-        None
-    }
-
     /// Returns top-level commands to be suggested when completing on an empty buffer.
     fn top_level_commands(&self) -> Box<dyn Iterator<Item = &str> + '_>;
 
@@ -73,6 +65,21 @@ pub trait CompletionContext: Send + Sync {
     /// The active shell configuration if exists in the current context.
     fn shell_supports_autocd(&self) -> Option<bool> {
         None
+    }
+
+    /// The description shown beside an alias in the completions menu.
+    fn alias_description(&self, command: &str) -> String {
+        format!("Alias for \"{command}\"")
+    }
+
+    /// The description shown beside a shell function in the completions menu.
+    fn shell_function_description(&self) -> String {
+        "Shell function".to_string()
+    }
+
+    /// The description shown beside a shell builtin in the completions menu.
+    fn shell_builtin_description(&self) -> String {
+        "Shell builtin".to_string()
     }
 
     /// Returns the command that an alias expands to, if one exists.
@@ -163,6 +170,11 @@ pub trait PathCompletionContext: Send + Sync {
     ///
     /// This is used to expand '~' and '$HOME' in user input.
     fn home_directory(&self) -> Option<&str>;
+
+    /// `CDPATH`/`cdpath` from the shell, colon-separated. Used to extend `cd` argument completions.
+    fn cdpath(&self) -> Option<&str> {
+        None
+    }
 
     fn shell_family(&self) -> ShellFamily;
 

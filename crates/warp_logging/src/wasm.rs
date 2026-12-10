@@ -1,10 +1,18 @@
 // Vendored wasm-logger.
 // MIT License: Copyright (c) 2018 Limira
-use crate::LogConfig;
+//
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use anyhow::Result;
 use log::{Level, Log, Metadata, Record};
 use wasm_bindgen::prelude::*;
 use web_sys::console;
+
+use crate::LogConfig;
 
 /// Initializes the global logger for the application.
 /// Note: On WASM, `config` is ignored since we always log to the browser console.
@@ -161,18 +169,20 @@ impl Log for WasmLogger {
                     console::warn_4(&s, &JsValue::from(&style.lvl_warn), &tgt_style, &args_style)
                 }
                 Level::Error => {
-                    let error = format!(
-                        "ERROR: {}\n\n{}:{}",
-                        record.args(),
-                        record.file().unwrap_or_else(|| record.target()),
-                        record
-                            .line()
-                            .map_or_else(|| "[Unknown]".to_string(), |line| line.to_string()),
-                    );
-                    // 把错误日志发给宿主层做本地处理。
-                    warp_web_event_bus::emit_event(warp_web_event_bus::WarpEvent::ErrorLogged {
-                        error,
-                    });
+                    if record.target() == warp_errors::LOG_TARGET {
+                        let error = format!(
+                            "ERROR: {}\n\n{}:{}",
+                            record.args(),
+                            record.file().unwrap_or_else(|| record.target()),
+                            record
+                                .line()
+                                .map_or_else(|| "[Unknown]".to_string(), |line| line.to_string()),
+                        );
+                        // 把错误日志发给宿主层做本地处理。
+                        warp_web_event_bus::emit_event(
+                            warp_web_event_bus::WarpEvent::ErrorLogged { error },
+                        );
+                    }
 
                     console::error_4(
                         &s,

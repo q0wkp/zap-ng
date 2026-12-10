@@ -1,8 +1,13 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: removed the Windows-only branches of the override tests.
+
 use chrono::{DateTime, Utc};
 
-use crate::{ChannelVersion, ChannelVersions};
-
 use super::*;
+use crate::{ChannelVersion, ChannelVersions};
 
 #[test]
 fn test_only_first_override_is_applied() {

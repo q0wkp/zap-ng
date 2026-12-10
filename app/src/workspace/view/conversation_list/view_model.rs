@@ -1,46 +1,29 @@
-use crate::ai::agent::conversation::AIConversationId;
-use crate::ai::agent_conversations_model::{
-    AgentConversationsModel, AgentConversationsModelEvent, AgentManagementFilters, ArtifactFilter,
-    ConversationOrTask, CreatedOnFilter, CreatorFilter, OwnerFilter, SessionStatus, SourceFilter,
-    StatusFilter,
-};
-use crate::ai::ambient_agents::AmbientAgentTaskId;
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 use fuzzy_match::match_indices_case_insensitive;
 use warpui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum ConversationOrTaskId {
-    ConversationId(AIConversationId),
-    TaskId(AmbientAgentTaskId),
-}
-
-impl ConversationOrTaskId {
-    pub fn conversation_id(&self) -> Option<AIConversationId> {
-        match self {
-            ConversationOrTaskId::ConversationId(id) => Some(*id),
-            ConversationOrTaskId::TaskId(_) => None,
-        }
-    }
-
-    pub fn task_id(&self) -> Option<AmbientAgentTaskId> {
-        match self {
-            ConversationOrTaskId::TaskId(id) => Some(*id),
-            ConversationOrTaskId::ConversationId(_) => None,
-        }
-    }
-}
+use crate::ai::agent_conversations_model::{
+    AgentConversationEntry, AgentConversationEntryId, AgentConversationsModel,
+    AgentConversationsModelEvent, AgentManagementFilters, ArtifactFilter, ConversationUpdateKind,
+    CreatedOnFilter, CreatorFilter, OwnerFilter, SourceFilter, StatusFilter,
+};
 
 pub struct ConversationListViewModelEvent;
 
 #[derive(Clone, Debug)]
 pub struct ConversationEntry {
-    pub id: ConversationOrTaskId,
+    pub id: AgentConversationEntryId,
     pub highlight_indices: Vec<usize>,
 }
 
 pub struct ConversationListViewModel {
     conversations_model: ModelHandle<AgentConversationsModel>,
-    cached_conversation_or_task_ids: Vec<ConversationOrTaskId>,
+    cached_entry_ids: Vec<AgentConversationEntryId>,
     filtered_items: Vec<ConversationEntry>,
     search_query: String,
 }
@@ -53,7 +36,7 @@ impl ConversationListViewModel {
     pub fn new(ctx: &mut ModelContext<Self>) -> Self {
         let conversations_model = AgentConversationsModel::handle(ctx);
 
-        ctx.subscribe_to_model(&conversations_model, |me, event, ctx| {
+        ctx.subscribe_to_model(&conversations_model, |me, _, event, ctx| {
             match event {
                 // These events change the set of items in the list, so we need
                 // to rebuild the cached ID list.
@@ -64,8 +47,12 @@ impl ConversationListViewModel {
                 }
                 // Status changes don't affect the set of IDs (status is read
                 // at render time via get_item_by_id); just signal a re-render.
-                AgentConversationsModelEvent::ConversationUpdated => {
-                    ctx.emit(ConversationListViewModelEvent);
+                AgentConversationsModelEvent::ConversationUpdated { kind } => {
+                    if matches!(kind, ConversationUpdateKind::TitleChanged) {
+                        me.refresh_cached_items(ctx);
+                    } else {
+                        ctx.emit(ConversationListViewModelEvent);
+                    }
                 }
                 // Artifact updates don't affect the conversation list
                 AgentConversationsModelEvent::ConversationArtifactsUpdated { .. } => {}
@@ -74,7 +61,7 @@ impl ConversationListViewModel {
 
         let mut model = Self {
             conversations_model,
-            cached_conversation_or_task_ids: Vec::new(),
+            cached_entry_ids: Vec::new(),
             filtered_items: Vec::new(),
             search_query: String::new(),
         };
@@ -84,15 +71,15 @@ impl ConversationListViewModel {
 
     /// Rebuilds the cached list of IDs from the current task/conversation set.
     ///
-    /// The cache stores only `ConversationOrTaskId`s; per-item fields like
+    /// The cache stores only `AgentConversationEntryId`s; per-item fields like
     /// status, title, and last-updated are read fresh at render time via
     /// `get_item_by_id`. Callers should therefore avoid invoking this on
     /// events that only mutate per-item state (e.g. `ConversationUpdated`);
     /// emitting `ConversationListViewModelEvent` is sufficient there.
     fn refresh_cached_items(&mut self, ctx: &mut ModelContext<Self>) {
         let model = self.conversations_model.as_ref(ctx);
-        self.cached_conversation_or_task_ids = model
-            .get_tasks_and_conversations(
+        self.cached_entry_ids = model
+            .get_entries(
                 &AgentManagementFilters {
                     owners: OwnerFilter::PersonalOnly,
                     status: StatusFilter::All,
@@ -105,28 +92,25 @@ impl ConversationListViewModel {
                 },
                 ctx,
             )
-            // Expired and Unavailable ambient agent sessions can't be opened, so we filter them out.
-            // Regular conversations have None session_status
-            .filter(|item| {
-                item.get_session_status()
-                    .is_none_or(|status| status == SessionStatus::Available)
-            })
+            .into_iter()
+            .filter(|entry| entry.capabilities.can_open)
             // Only show user-initiated sources (Slack, Linear, Interactive) or tasks that have
             // been manually opened from the management page.
-            .filter(|item| {
-                let is_user_initiated = item.source().is_some_and(|s| s.is_user_initiated());
-                let is_manually_opened = match item {
-                    ConversationOrTask::Task(task) => model.is_task_manually_opened(&task.task_id),
-                    ConversationOrTask::Conversation(_) => false,
+            .filter(|entry| {
+                let is_user_initiated = entry
+                    .display
+                    .source
+                    .as_ref()
+                    .is_some_and(|s| s.is_user_initiated());
+                let is_manually_opened = match &entry.id {
+                    AgentConversationEntryId::AmbientRun(task_id) => {
+                        model.is_task_manually_opened(task_id)
+                    }
+                    AgentConversationEntryId::Conversation(_) => false,
                 };
                 is_user_initiated || is_manually_opened
             })
-            .map(|item| match item {
-                ConversationOrTask::Task(task) => ConversationOrTaskId::TaskId(task.task_id),
-                ConversationOrTask::Conversation(conv) => {
-                    ConversationOrTaskId::ConversationId(conv.nav_data.id)
-                }
-            })
+            .map(|entry| entry.id)
             .collect();
 
         self.apply_search_filter(ctx);
@@ -149,7 +133,7 @@ impl ConversationListViewModel {
 
         if search_query.is_empty() {
             self.filtered_items = self
-                .cached_conversation_or_task_ids
+                .cached_entry_ids
                 .iter()
                 .map(|id| ConversationEntry {
                     id: *id,
@@ -158,27 +142,22 @@ impl ConversationListViewModel {
                 .collect();
         } else {
             let mut matched_items: Vec<(i64, ConversationEntry)> = self
-                .cached_conversation_or_task_ids
+                .cached_entry_ids
                 .iter()
                 .filter_map(|id| {
-                    let item = match id {
-                        ConversationOrTaskId::TaskId(task_id) => {
-                            conversations_model.get_task(task_id)
-                        }
-                        ConversationOrTaskId::ConversationId(conv_id) => {
-                            conversations_model.get_conversation(conv_id)
-                        }
-                    }?;
+                    let item = conversations_model.get_entry_by_id(id, ctx)?;
 
-                    match_indices_case_insensitive(&item.title(ctx), &search_query).map(|result| {
-                        (
-                            result.score,
-                            ConversationEntry {
-                                id: *id,
-                                highlight_indices: result.matched_indices,
-                            },
-                        )
-                    })
+                    match_indices_case_insensitive(&item.display.title, &search_query).map(
+                        |result| {
+                            (
+                                result.score,
+                                ConversationEntry {
+                                    id: *id,
+                                    highlight_indices: result.matched_indices,
+                                },
+                            )
+                        },
+                    )
                 })
                 .collect();
 
@@ -189,7 +168,7 @@ impl ConversationListViewModel {
 
     /// Returns the total number of conversations in the model before any filtering is applied.
     pub fn unfiltered_item_count(&self) -> usize {
-        self.cached_conversation_or_task_ids.len()
+        self.cached_entry_ids.len()
     }
 
     /// Returns the filtered items with their highlight indices.
@@ -197,20 +176,17 @@ impl ConversationListViewModel {
         &self.filtered_items
     }
 
-    /// Look up a conversation or task by ID.
-    pub fn get_item_by_id<'a>(
+    /// Look up a normalized conversation entry by ID.
+    pub fn get_item_by_id(
         &self,
-        id: &ConversationOrTaskId,
-        ctx: &'a AppContext,
-    ) -> Option<ConversationOrTask<'a>> {
+        id: &AgentConversationEntryId,
+        ctx: &AppContext,
+    ) -> Option<AgentConversationEntry> {
         let model = self.conversations_model.as_ref(ctx);
-        match id {
-            ConversationOrTaskId::TaskId(task_id) => model.get_task(task_id),
-            ConversationOrTaskId::ConversationId(conv_id) => model.get_conversation(conv_id),
-        }
+        model.get_entry_by_id(id, ctx)
     }
 
-    pub fn current_ids(&self) -> impl Iterator<Item = &ConversationOrTaskId> {
+    pub fn current_ids(&self) -> impl Iterator<Item = &AgentConversationEntryId> {
         self.filtered_items.iter().map(|item| &item.id)
     }
 }

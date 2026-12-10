@@ -1,18 +1,22 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 Tianyu (Sky) Lu
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
+
 //! Inline repo switcher menu showing indexed repos with git status.
 mod data_source;
 #[cfg(feature = "local_fs")]
 mod search_item;
 mod view;
 
-pub use view::{InlineReposMenuEvent, InlineReposMenuView};
-
 use std::path::PathBuf;
 
+pub use view::{InlineReposMenuEvent, InlineReposMenuView};
 use warpui::keymap::Keystroke;
 
 use crate::terminal::input::inline_menu::{
-    default_navigation_message_items, InlineMenuAction, InlineMenuMessageArgs, InlineMenuRowAction,
-    InlineMenuType,
+    InlineMenuAction, InlineMenuMessageArgs, InlineMenuRowAction, InlineMenuType,
+    default_navigation_message_items,
 };
 use crate::terminal::input::message_bar::common::disableable_message_item_color_overrides;
 use crate::terminal::input::message_bar::{Message, MessageItem};
