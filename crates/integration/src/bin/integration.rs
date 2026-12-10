@@ -559,6 +559,7 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
     register_test!(test_terminal_fallback_fonts);
     register_test!(test_input_fallback_fonts);
     register_test!(test_ui_fallback_fonts);
+    register_test!(test_fallback_fonts_of_a_shared_font);
 
     // Rich Input Ctrl+Enter submit toggle (issue #11588)
     // Full-stack wiring guard: toggle ON → Enter inserts newline, Ctrl+Enter submits.

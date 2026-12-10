@@ -256,3 +256,117 @@ pub fn test_ui_fallback_fonts() -> Builder {
                 .with_take_screenshot("ui_fallback_font.png"),
         )
 }
+
+/// A Chinese font for the interface that looks clearly different from Songti SC: PingFang SC is
+/// a sans serif. It comes with macOS.
+const UI_CHINESE_FONT: &str = "PingFang SC";
+
+/// The family that draws `中` when it is laid out in `family`, as the text layout picks it from
+/// that family's fallback list.
+fn family_drawing_chinese(
+    ctx: &warpui_core::AppContext,
+    family: warpui_core::fonts::FamilyId,
+) -> Option<String> {
+    let cache = ctx.font_cache();
+    let line = cache.text_layout_system().layout_line(
+        "中",
+        warpui_core::platform::LineStyle {
+            font_size: 16.,
+            line_height_ratio: warpui_core::elements::DEFAULT_UI_LINE_HEIGHT_RATIO,
+            baseline_ratio: warpui_core::text_layout::DEFAULT_TOP_BOTTOM_RATIO,
+            fixed_width_tab_size: None,
+        },
+        &[(
+            0..1,
+            warpui_core::text_layout::StyleAndFont::new(
+                family,
+                Properties::default(),
+                warpui_core::text_layout::TextStyle::new(),
+            ),
+        )],
+        f32::MAX,
+        Default::default(),
+    );
+    let font = line.runs.first()?.font_id;
+    [CHINESE_FONT, UI_CHINESE_FONT]
+        .into_iter()
+        .find(|name| {
+            cache.family_id_for_name(name).is_some_and(|candidate| {
+                cache.select_font(candidate, Properties::default()) == font
+            })
+        })
+        .map(str::to_owned)
+}
+
+/// The terminal font and the UI font are the same font (Courier New), and each list still keeps
+/// to its own text: the terminal's Chinese is drawn in Songti SC, its fallback font, and the
+/// interface's in PingFang SC, the UI fallback font. Screenshots: `shared_font_terminal.png`
+/// (the terminal's line in Songti SC) and `shared_font_settings.png` (the Appearance page, its
+/// Chinese in PingFang SC).
+pub fn test_fallback_fonts_of_a_shared_font() -> Builder {
+    warp::i18n::init(Some("zh-CN"));
+    Builder::new()
+        .with_real_display()
+        .with_step(wait_until_bootstrapped_single_pane_for_tab(0))
+        .with_step(clear_blocklist_to_remove_bootstrapped_blocks())
+        .with_step(set_fonts("Use Courier New with Songti SC", &[CHINESE_FONT]))
+        .with_step(
+            TestStep::new("Use Courier New as the UI font too").with_action(|app, _, _| {
+                FontSettings::handle(app).update(app, |settings, ctx| {
+                    settings
+                        .ui_font_name
+                        .set_value(TERMINAL_FONT.to_owned(), ctx)
+                        .expect("UI font should be set");
+                });
+            }),
+        )
+        .with_step(set_ui_fallback_fonts(
+            "PingFang SC as the UI fallback font",
+            &[UI_CHINESE_FONT],
+        ))
+        .with_step(
+            new_step_with_default_assertions(
+                "The terminal and the interface draw Chinese from their own lists",
+            )
+            .add_assertion(|app, _| {
+                let (names, terminal, interface) =
+                    Appearance::handle(app).read(app, |appearance, ctx| {
+                        let cache = ctx.font_cache();
+                        let names = [
+                            appearance.monospace_font_family(),
+                            appearance.ui_font_family(),
+                        ]
+                        .map(|family| cache.load_family_name_from_id(family));
+                        (
+                            names,
+                            family_drawing_chinese(ctx, appearance.monospace_font_family()),
+                            family_drawing_chinese(ctx, appearance.ui_font_family()),
+                        )
+                    });
+                let font = Some(TERMINAL_FONT.to_owned());
+                async_assert!(
+                    names == [font.clone(), font]
+                        && terminal.as_deref() == Some(CHINESE_FONT)
+                        && interface.as_deref() == Some(UI_CHINESE_FONT),
+                    "fonts {names:?}; the terminal's Chinese in {terminal:?}, the interface's in \
+                     {interface:?}"
+                )
+            }),
+        )
+        .with_step(execute_command_for_single_terminal_in_tab(
+            0,
+            "echo 'ASCII text 中文字体 mixed 汉字 line'".to_owned(),
+            ExpectedExitStatus::Success,
+            (),
+        ))
+        .with_step(
+            TestStep::new("Screenshot of the terminal")
+                .with_take_screenshot("shared_font_terminal.png"),
+        )
+        .with_step(open_settings_page(SettingsSection::Appearance))
+        .with_step(type_settings_search("font"))
+        .with_step(
+            TestStep::new("Screenshot of the settings")
+                .with_take_screenshot("shared_font_settings.png"),
+        )
+}
