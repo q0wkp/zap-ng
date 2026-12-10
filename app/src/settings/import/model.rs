@@ -9,6 +9,7 @@ use serde::Serialize;
 use strum::IntoEnumIterator;
 use strum_macros::{EnumDiscriminants, EnumIter};
 use warp_core::interval_timer::IntervalTimer;
+#[cfg(target_os = "macos")]
 use warp_core::send_telemetry_from_ctx;
 use warp_features::FeatureFlag;
 use warpui::{Entity, ModelContext, SingletonEntity};

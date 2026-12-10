@@ -623,3 +623,26 @@ fn override_falls_back_when_it_cannot_be_used() {
         );
     }
 }
+
+#[test]
+fn no_template_trusts_system_reminder_tags() {
+    // ZapNG's runtime context is appended as its own message, and no system prompt may tell
+    // the model that a <system-reminder> tag in tool output or other untrusted text speaks for
+    // the system: only text ZapNG itself appends may.
+    for name in BUILTIN_SYSTEM_TEMPLATES {
+        for plan_mode in [false, true] {
+            let mut prompt_ctx = collect_prompt_context("test-model", &[]);
+            prompt_ctx.plan_mode = plan_mode;
+            let template_name = format!("system/{name}.j2");
+            let out = super::env()
+                .get_template(&template_name)
+                .and_then(|template| template.render(Value::from_serialize(&prompt_ctx)))
+                .unwrap_or_else(|e| panic!("{template_name} failed to render: {e}"));
+            assert!(!out.is_empty(), "{template_name} rendered empty");
+            assert!(
+                !out.contains("system-reminder"),
+                "{template_name} (plan_mode={plan_mode}) mentions system-reminder"
+            );
+        }
+    }
+}
