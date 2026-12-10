@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
-// Modified by q0wkp in 2026: let the text layout ask for a font's own glyphs; removed the Windows background blur setting and OS variant; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: let the text layout ask for a font's own glyphs; let a font database register a family's fonts again under a family of their own; removed the Windows background blur setting and OS variant; renamed the Warp and Zap names to ZapNG.
 
 pub mod app;
 pub mod file_picker;
@@ -382,6 +382,12 @@ pub trait FontDB: 'static {
     /// Returns the [`FamilyId`] identified by `name`, or [`None`] if no font
     /// with `name` has been inserted into the cache.
     fn family_id_for_name(&self, name: &str) -> Option<FamilyId>;
+
+    /// ZapNG: registers the fonts of `family` once more as a family of their own, under a new
+    /// [`FamilyId`] with the same name, so that text can name it apart from `family`: the
+    /// interface font takes its own fallback families although the terminal uses the same font.
+    /// [`FontDB::family_id_for_name`] never returns such a family.
+    fn alias_family(&mut self, family: FamilyId) -> Result<FamilyId>;
 
     /// Gets the name of a font family by ID.
     fn load_family_name_from_id(&self, id: FamilyId) -> Option<String>;

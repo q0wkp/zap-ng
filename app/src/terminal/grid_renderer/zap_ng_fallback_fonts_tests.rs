@@ -62,6 +62,10 @@ impl platform::FontDB for CoverageFontDb {
         None
     }
 
+    fn alias_family(&mut self, family: FamilyId) -> Result<FamilyId> {
+        Ok(family)
+    }
+
     fn load_family_name_from_id(&self, _id: FamilyId) -> Option<String> {
         None
     }

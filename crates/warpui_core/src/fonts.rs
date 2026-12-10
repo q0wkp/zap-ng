@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
-// Modified by q0wkp in 2026: added ordered fallback families per family; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added ordered fallback families per family and aliases of a family; renamed the Warp and Zap names to ZapNG.
 
 pub mod canvas;
 mod external_fallback;
@@ -235,6 +235,8 @@ pub struct Cache {
     pending_system_fonts_senders: Vec<AvailableSystemFontsSender>,
     font_fallback_cache: FontFallbackCache,
     family_fallbacks: FamilyFallbacks,
+    /// ZapNG: the alias of each family that has one ([`Self::alias_family`]).
+    family_aliases: HashMap<FamilyId, FamilyId>,
 }
 
 /// ZapNG: the families tried, in order, for the characters a family's font lacks, before the
@@ -334,7 +336,22 @@ impl Cache {
             pending_system_fonts_senders: Default::default(),
             font_fallback_cache: Default::default(),
             family_fallbacks: Default::default(),
+            family_aliases: Default::default(),
         }
+    }
+
+    /// ZapNG: a family of the same fonts as `family` that text can name apart from it, so that
+    /// it takes fallback families of its own ([`Self::set_family_fallbacks`]). A family gets
+    /// the same alias every time, as long as the platform keeps it.
+    pub fn alias_family(&mut self, family: FamilyId) -> Result<FamilyId> {
+        if let Some(&alias) = self.family_aliases.get(&family)
+            && self.platform.load_family_name_from_id(alias).is_some()
+        {
+            return Ok(alias);
+        }
+        let alias = self.platform.alias_family(family)?;
+        self.family_aliases.insert(family, alias);
+        Ok(alias)
     }
 
     /// ZapNG: sets, for each family, the families tried in order for the characters its font

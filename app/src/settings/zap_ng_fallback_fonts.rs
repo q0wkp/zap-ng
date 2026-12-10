@@ -66,8 +66,8 @@ pub fn resolve_fallback_families(
 
 /// The fallback families by the family whose text takes them, from `(family, list)` pairs in
 /// order of precedence (the terminal font and the agent font with the terminal's list, then the
-/// UI font with the interface's). An empty list is left out; a family named twice takes the
-/// first list, then the fonts of the later ones not in it.
+/// UI font, in a family of its own, with the interface's). An empty list is left out; a family
+/// named twice takes the first list, then the fonts of the later ones not in it.
 pub fn fallback_lists_by_family(
     entries: &[(FamilyId, &[FamilyId])],
 ) -> HashMap<FamilyId, Vec<FamilyId>> {

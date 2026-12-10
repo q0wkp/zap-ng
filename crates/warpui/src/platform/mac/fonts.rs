@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
-// Modified by q0wkp in 2026: gave the text layout the fonts' own glyphs for fallback families; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: gave the text layout the fonts' own glyphs for fallback families; registers a family's fonts again under a family of their own; renamed the Warp and Zap names to ZapNG.
 
 use std::any::Any;
 use std::collections::HashMap;
@@ -203,6 +203,8 @@ pub struct FontDB {
 struct Family {
     name: String,
     font_ids: Vec<FontId>,
+    /// ZapNG: registered by `alias_family`, so not found by name.
+    is_alias: bool,
 }
 
 impl Default for FontDB {
@@ -539,6 +541,7 @@ impl FontDB {
             Family {
                 name: font_family.name,
                 font_ids: font_ids.collect(),
+                is_alias: false,
             },
         );
 
@@ -555,6 +558,21 @@ impl crate::platform::FontDB for FontDB {
     fn load_from_system(&mut self, font_family: &str) -> Result<FamilyId> {
         let family = loader::load_system_font(font_family)?;
         self.insert_font_family(family)
+    }
+
+    fn alias_family(&mut self, family_id: FamilyId) -> Result<FamilyId> {
+        let family = self
+            .families
+            .get(&family_id)
+            .ok_or_else(|| anyhow!("no font family {family_id:?} to alias"))?;
+        let alias = Family {
+            name: family.name.clone(),
+            font_ids: family.font_ids.clone(),
+            is_alias: true,
+        };
+        let alias_id = self.create_new_family_id();
+        self.families.insert(alias_id, alias);
+        Ok(alias_id)
     }
 
     fn load_all_system_fonts(&self) -> BoxFuture<'static, Box<dyn platform::LoadedSystemFonts>> {
@@ -648,7 +666,7 @@ impl crate::platform::FontDB for FontDB {
     fn family_id_for_name(&self, name: &str) -> Option<FamilyId> {
         self.families
             .iter()
-            .find(|(_, f)| f.name == name)
+            .find(|(_, f)| f.name == name && !f.is_alias)
             .map(|(id, _)| *id)
     }
 

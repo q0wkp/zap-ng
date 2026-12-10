@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
-// Modified by q0wkp in 2026: gave the text layout the fonts' own glyphs for fallback families; removed the Windows font loader, the Windows CJK font warm-up and a Windows-only guard; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: gave the text layout the fonts' own glyphs for fallback families; registers a family's fonts again under a family of their own; removed the Windows font loader, the Windows CJK font warm-up and a Windows-only guard; renamed the Warp and Zap names to ZapNG.
 
 mod font_handle;
 mod str_index_map;
@@ -359,6 +359,8 @@ enum ValidateFontSupportsEn {
 struct Family {
     name: String,
     font_ids: Vec1<FontId>,
+    /// ZapNG: registered by `alias_family`, so not found by name.
+    is_alias: bool,
 }
 
 fn next_family_id() -> FamilyId {
@@ -442,6 +444,7 @@ impl FontDB {
             Family {
                 name: font_family.name,
                 font_ids,
+                is_alias: false,
             },
         );
         Ok(family_id)
@@ -1203,6 +1206,21 @@ impl platform::FontDB for FontDB {
         self.insert_font_family(family)
     }
 
+    fn alias_family(&mut self, family_id: FamilyId) -> Result<FamilyId> {
+        let mut families = self.text_layout_system.families.write();
+        let family = families
+            .get(&family_id)
+            .ok_or_else(|| anyhow!("no font family {family_id:?} to alias"))?;
+        let alias = Family {
+            name: family.name.clone(),
+            font_ids: family.font_ids.clone(),
+            is_alias: true,
+        };
+        let alias_id = next_family_id();
+        families.insert(alias_id, alias);
+        Ok(alias_id)
+    }
+
     #[cfg(not(target_family = "wasm"))]
     fn load_all_system_fonts(
         &self,
@@ -1640,10 +1658,9 @@ impl TextLayoutSystem {
     }
 
     fn family_id_for_name(&self, name: &str) -> Option<FamilyId> {
-        self.families
-            .read()
-            .iter()
-            .find_map(|(family_id, family)| (family.name == name).then_some(*family_id))
+        self.families.read().iter().find_map(|(family_id, family)| {
+            (family.name == name && !family.is_alias).then_some(*family_id)
+        })
     }
 }
 

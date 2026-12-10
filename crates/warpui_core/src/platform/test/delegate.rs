@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the Windows-only background blur texture method; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added the font database's family aliases; removed the Windows-only background blur texture method; renamed the Warp and Zap names to ZapNG.
 
 use std::any::Any;
 use std::collections::HashMap;
@@ -632,6 +632,10 @@ impl platform::FontDB for FontDB {
 
     fn family_id_for_name(&self, _name: &str) -> Option<FamilyId> {
         None
+    }
+
+    fn alias_family(&mut self, family: FamilyId) -> Result<FamilyId> {
+        Ok(family)
     }
 
     fn text_layout_system(&self) -> &dyn TextLayoutSystem {

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: gave the text layout the fallback fonts of the terminal and UI fonts; removed the Windows-only default UI font and loaded the bundled font directly; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: gave the text layout the fallback fonts of the terminal and UI fonts, the UI font in a family of its own; removed the Windows-only default UI font and loaded the bundled font directly; renamed the Warp and Zap names to ZapNG.
 
 use settings::Setting as _;
 use warpui::fonts::FamilyId;
@@ -148,6 +148,7 @@ impl AppearanceManager {
                         get_or_load_font_family(&font_name, ctx)
                     };
                     if let Some(new_family) = new_family {
+                        let new_family = ui_font_family_of(new_family, ctx);
                         Appearance::handle(ctx).update(ctx, |appearance, ctx| {
                             appearance.set_ui_font_family(new_family, ctx);
                         });
@@ -470,6 +471,18 @@ fn get_or_load_font_family(font_name: &str, ctx: &mut AppContext) -> Option<Fami
     })
 }
 
+/// The family the interface text is set in: an alias of the UI font's `family`, so that the
+/// interface takes the UI fallback fonts and the terminal the terminal's, even when the two
+/// fonts are the same font. Without an alias, `family` itself.
+fn ui_font_family_of(family: FamilyId, ctx: &mut AppContext) -> FamilyId {
+    warpui::fonts::Cache::handle(ctx)
+        .update(ctx, |font_cache, _| font_cache.alias_family(family))
+        .unwrap_or_else(|err| {
+            log::warn!("Failed to give the UI font a family of its own: {err:?}");
+            family
+        })
+}
+
 /// Loads the terminal's fallback fonts named in the settings, in their order, skipping those
 /// that are not installed. A fallback font needs no `m`: the cell size comes from the terminal
 /// font.
@@ -549,6 +562,7 @@ fn build_appearance(ctx: &mut AppContext) -> Appearance {
             load_default_ui_font_family(ctx).expect("unable to load default ui font family")
         })
     };
+    let ui_font_family = ui_font_family_of(ui_font_family, ctx);
 
     let am_font_family_from_settings = get_or_load_font_family(&am_font_name, ctx);
 
