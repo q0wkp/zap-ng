@@ -160,10 +160,7 @@ fn is_anthropic_reasoning_model(id: &str) -> bool {
     // claude-opus-4* / claude-sonnet-4* / claude-haiku-4* 全系支持。
     // 同时兼容 `4.5` / `4-5` / `4_5` 三种点号风格。
     let four_series = ["claude-opus-4", "claude-sonnet-4", "claude-haiku-4"];
-    if four_series.iter().any(|prefix| id.contains(prefix)) {
-        return true;
-    }
-    false
+    four_series.iter().any(|prefix| id.contains(prefix))
 }
 
 fn is_openai_reasoning_model(id: &str) -> bool {
@@ -180,10 +177,7 @@ fn is_openai_reasoning_model(id: &str) -> bool {
         }
     }
     // GPT-5 系列(全系 reasoning)+ codex 变体(gpt-5-codex / codex-* / o*-codex 等)。
-    if id.contains("gpt-5") || id.contains("codex") {
-        return true;
-    }
-    false
+    id.contains("gpt-5") || id.contains("codex")
 }
 
 fn is_deepseek_thinking_model(id: &str) -> bool {

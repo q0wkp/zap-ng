@@ -1124,8 +1124,7 @@ impl Session {
             let new_commands = HashSet::from_iter(
                 shell
                     .shell_type()
-                    .executables_from_shell_command_output(result)
-                    .into_iter(),
+                    .executables_from_shell_command_output(result),
             );
             if external_commands.set(new_commands).is_err() {
                 log::warn!("External commands should only be loaded once per session.");

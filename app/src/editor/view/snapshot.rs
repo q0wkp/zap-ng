@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by Tianyu (Sky) Lu in 2026: renamed the Warp and Zap names to ZapNG.
 
-use core::f32;
 use std::borrow::Cow;
 use std::cmp::{self};
 use std::collections::HashMap;
@@ -241,7 +240,7 @@ impl ViewSnapshot {
                     ),
                 )],
                 size.x(),
-                f32::MAX,
+                <f32>::MAX,
                 Default::default(),
                 first_line_head_indent,
                 &font_cache.text_layout_system(),
@@ -274,7 +273,7 @@ impl ViewSnapshot {
                                 TextStyle::new(),
                             ),
                         )],
-                        f32::MAX,
+                        <f32>::MAX,
                         ClipConfig::default(),
                         &font_cache.text_layout_system(),
                     )
@@ -356,7 +355,7 @@ impl ViewSnapshot {
     ) {
         let map = self.editor_model.as_ref(app).display_map(app);
 
-        let mut target_left = f32::INFINITY;
+        let mut target_left = <f32>::INFINITY;
         let mut target_right = 0.0_f32;
         for selection in self.editor_model.as_ref(app).selections(app) {
             let head = selection.head().to_display_point(map, app).unwrap();
@@ -540,7 +539,7 @@ impl ViewSnapshot {
                     },
                     &style_runs,
                     max_width,
-                    f32::MAX,
+                    <f32>::MAX,
                     TextAlignment::default(),
                     // Push over text by left notch width, if we're on the first line. Note notch width will be 0 if same line prompt is disabled.
                     (cur_line_idx == 0).then_some(left_notch_width_px),
@@ -595,7 +594,7 @@ impl ViewSnapshot {
                 0..self.line_len(row, app)? as usize,
                 StyleAndFont::new(self.font_family, Default::default(), TextStyle::new()),
             )],
-            f32::MAX,
+            <f32>::MAX,
             ClipConfig::default(),
             &font_cache.text_layout_system(),
         ))

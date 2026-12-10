@@ -442,6 +442,7 @@ fn rpc_error(request: &Value, code: ErrorCode, data: Option<Value>) -> Value {
     })
 }
 
+#[allow(clippy::result_large_err)]
 async fn start_http_server(
     url: String,
     headers: Vec<StaticHeader>,

@@ -283,7 +283,7 @@ fn find_latest_dmg(autoupdate_dir: &Path) -> Option<PathBuf> {
 pub async fn cleanup(update_id: &str) {
     let download_dir = get_download_dir(update_id);
     if download_dir.exists() {
-        log::info!("Cleaning up download dir {:?}", &download_dir);
+        log::info!("Cleaning up download dir {:?}", download_dir);
         if let Err(e) = async_fs::remove_dir_all(&download_dir).await {
             safe_error!(
                 safe: ("Error cleaning up download dir: {e:?}"),
@@ -494,7 +494,7 @@ async fn oss_download_dmg(
 ) -> Result<DownloadReady> {
     log::info!(
         "ZapNG: 下载更新 dmg, version {} on channel {channel}",
-        &version_info.version
+        version_info.version
     );
 
     let download_dir = get_download_dir(update_id);
@@ -612,7 +612,7 @@ async fn apply_update(channel: Channel, version_info: &VersionInfo, update_id: &
     // After the swap, the old bundle (containing the running executable) is at the staged path.
     preserve_running_bundle(&staged_bundle.path, &old_bundle_path()).await?;
 
-    log::info!("Setting installed version to {:?}", &version_info);
+    log::info!("Setting installed version to {:?}", version_info);
     log::info!("Applied update in {:?}", update_start.elapsed());
     APPLIED_IN_PLACE.store(true, std::sync::atomic::Ordering::SeqCst);
 
@@ -745,11 +745,11 @@ async fn download_and_extract_binary(
 
     log::info!(
         "Downloading update, version {} on channel {channel}",
-        &version_info.version,
+        version_info.version,
     );
 
     let download_dir = get_download_dir(update_id);
-    log::info!("Creating download dir {:?}", &download_dir);
+    log::info!("Creating download dir {:?}", download_dir);
     async_fs::create_dir_all(&download_dir).await?;
 
     let dmg_path = download_dmg(&channel, version_info, update_id, client, on_progress).await?;
@@ -833,11 +833,7 @@ const DMG_TIMEOUT_S: u64 = 600;
 /// The temporary path for downloading the new dmg into.
 fn dmg_path(channel: &Channel, version_info: &VersionInfo, update_id: &str) -> PathBuf {
     let mut dir = get_download_dir(update_id);
-    let file_name = format!(
-        "{}.{}.dmg",
-        &version_info.version,
-        app_name_prefix(*channel)
-    );
+    let file_name = format!("{}.{}.dmg", version_info.version, app_name_prefix(*channel));
     dir.push(file_name);
     dir
 }
@@ -909,7 +905,7 @@ async fn download_dmg(
     on_progress(DownloadProgress { downloaded, total });
     file.sync_data().await?;
 
-    log::info!("Wrote DMG to tempfile at {:?}", &dmg_file);
+    log::info!("Wrote DMG to tempfile at {:?}", dmg_file);
     Ok(dmg_file)
 }
 

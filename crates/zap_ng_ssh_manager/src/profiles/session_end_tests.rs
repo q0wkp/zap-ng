@@ -28,7 +28,8 @@ fn only_the_last_characters_are_kept() {
 
 #[test]
 fn the_setting_decides_what_becomes_of_the_tab() {
-    use {SessionEndAction as Action, SessionEndBehavior as Behavior};
+    use SessionEndAction as Action;
+    use SessionEndBehavior as Behavior;
     assert_eq!(
         on_session_end(Behavior::Close, false, false, true),
         Action::CloseTab

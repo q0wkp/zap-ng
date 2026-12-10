@@ -54,16 +54,12 @@ handlebars = { path = "crates/handlebars" }
 http_client = { path = "crates/http_client" }
 http_server = { path = "crates/http_server" }
 input_classifier = { path = "crates/input_classifier" }
-integration = { path = "crates/integration" }
-ipc = { path = "crates/ipc" }
 ipynb_parser = { path = "crates/ipynb_parser" }
-jsonrpc = { path = "crates/jsonrpc" }
 languages = { path = "crates/languages" }
 local_control = { path = "crates/local_control" }
 markdown_parser = { path = "crates/markdown_parser" }
 mcp = { path = "crates/mcp" }
 natural_language_detection = { path = "crates/natural_language_detection" }
-node_runtime = { path = "crates/node_runtime" }
 onboarding = { path = "crates/onboarding" }
 persistence = { path = "crates/persistence" }
 prevent_sleep = { path = "crates/prevent_sleep" }
@@ -99,7 +95,6 @@ zap_ng_search_core = { path = "crates/warp_search_core" }
 zap_ng_ssh_manager = { path = "crates/zap_ng_ssh_manager" }
 zap_ng_terminal = { path = "crates/warp_terminal" }
 zap_ng_util = { path = "crates/warp_util" }
-zap_ng_drive_client = { path = "crates/zap_ng_drive_client" }
 zap_ng_sync = { path = "crates/zap_ng_sync" }
 zap_ng_web_event_bus = { path = "crates/warp_web_event_bus" }
 zap_ng_ui = { path = "crates/warpui" }
@@ -138,13 +133,12 @@ bytes = { version = "1.11.1", features = ["serde"] }
 command-corrections = { git = "https://github.com/warpdotdev/command-corrections.git", rev = "eae08c8c51d9bc9741fcb17eef2c21f696aebbeb" }
 core-foundation = "0.10.1"
 concat-idents = "1.1.4"
-cfg_aliases = "0.2.1"
+cfg_aliases = "0.2.2"
 cfg-if = "1.0.0"
 chrono = { version = "0.4.38", features = ["serde"] }
 clap = { version = "4.5", features = ["derive"] }
 cocoa = "=0.26.0"
 ctrlc = "3.4.7"
-crc = "3.4.0"
 dashmap = "6.1.0"
 derive_more = "0.99.17"
 diesel = { version = "2.3.8", default-features = false }
@@ -161,7 +155,6 @@ futures = { version = "0.3", features = ["executor", "thread-pool"] }
 futures-lite = "1.13.0"
 futures-util = { version = "0.3", default-features = false }
 get-size = { version = "0.1.4", features = ["derive"] }
-globset = "0.4.18"
 gloo = { version = "0.11.0", default-features = false, features = [
   "events",
   "futures",
@@ -279,7 +272,6 @@ i18n-embed = { version = "0.15", features = ["fluent-system", "desktop-requester
 i18n-embed-fl = "0.9"
 fluent = "0.16"
 unic-langid = { version = "0.9", features = ["macros"] }
-sys-locale = "0.3"
 rustc-hash = "2.1.1"
 # The provider and post-quantum preference are named explicitly, not left to
 # rustls's default features, so Warp's TLS connections always lead with the
@@ -410,7 +402,6 @@ async-recursion = "1.0.0"
 getset = "0.1.1"
 regex = "1.11.1"
 regex-automata = "0.4.6"
-rquickjs = { version = "0.3.1" }
 dirs = "6.0.0"
 rayon = "1.10.0"
 aes-gcm = "0.10"
@@ -429,7 +420,6 @@ sysinfo = { version = "0.37.0", default-features = false, features = [
 typed-path = "0.10.0"
 streaming-iterator = "0.1.0"
 derivative = "2.2.0"
-parquet = { version = "55.0.0", features = ["arrow"] }
 rmcp = { version = "3.5" }
 
 [profile.release]

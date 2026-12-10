@@ -134,7 +134,7 @@ fn cuttable_fields(value: &Value) -> Vec<String> {
     }
     let mut fields = Vec::new();
     visit(value, String::new(), &mut fields);
-    fields.sort_by(|a, b| b.0.cmp(&a.0));
+    fields.sort_by_key(|a| std::cmp::Reverse(a.0));
     fields.into_iter().map(|(_, pointer)| pointer).collect()
 }
 

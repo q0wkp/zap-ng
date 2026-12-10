@@ -257,7 +257,7 @@ pub fn filter_options(
             score(&text.to_lowercase(), &query).map(|score| (score, option.clone()))
         })
         .collect();
-    matched.sort_by(|a, b| b.0.cmp(&a.0));
+    matched.sort_by_key(|a| std::cmp::Reverse(a.0));
     let mut shown: Vec<SelectorOption> = matched.into_iter().map(|(_, option)| option).collect();
     let mut quick: Vec<SelectorOption> = options
         .iter()

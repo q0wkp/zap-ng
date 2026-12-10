@@ -1637,7 +1637,7 @@ fn build_chat_request(
                             .map(|(idx, b)| {
                                 use base64::Engine;
                                 user_context::UserBinary {
-                                    name: format!("history-attachment-{}-{idx}", &msg.id),
+                                    name: format!("history-attachment-{}-{idx}", msg.id),
                                     content_type: if b.mime_type.is_empty() {
                                         "application/octet-stream".to_string()
                                     } else {

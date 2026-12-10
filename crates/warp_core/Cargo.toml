@@ -32,7 +32,6 @@ command-corrections.workspace = true
 dashmap.workspace = true
 dirs.workspace = true
 directories.workspace = true
-shellexpand.workspace = true
 enum-iterator.workspace = true
 futures-lite.workspace = true
 zap_ng_errors = { workspace = true, features = ["reqwest-errors"] }
