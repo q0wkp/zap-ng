@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: listed the themes in groups, with Tabby's color schemes in a group of their own; renamed the Warp and Zap names to ZapNG.
 
 use pathfinder_color::ColorU;
 use settings::Setting as _;
@@ -43,6 +43,9 @@ use crate::resource_center::{
 use crate::server::telemetry::TelemetryEvent;
 use crate::settings::{ThemeSettings, respect_system_theme};
 use crate::themes::theme::{RespectSystemTheme, SelectedSystemThemes, ThemeKind, WarpThemeConfig};
+use crate::themes::zap_ng_theme_group::{
+    ThemeGroup, ThemeGroupMouseStates, chooser_order, render_group_selector,
+};
 use crate::ui_components::buttons::{close_button, icon_button};
 use crate::ui_components::tab_selector::{SettingsTab, render_tab_selector};
 use crate::ui_components::window_focus_dimming::WindowFocusDimming;
@@ -175,6 +178,11 @@ pub struct ThemeChooser {
     list_state: UniformListState,
     scroll_state: ScrollStateHandle,
     selected_theme: Tracked<Option<ThemeKind>>,
+    /// The themes of every group.
+    all_themes: Vec<ThemeChooserItem>,
+    /// The group shown, and its themes.
+    group: ThemeGroup,
+    group_mouse_states: ThemeGroupMouseStates,
     themes: Tracked<Vec<ThemeChooserItem>>,
     filtered_themes: Tracked<Option<Vec<ThemeChooserItem>>>,
     mode: ThemeChooserMode,
@@ -195,6 +203,7 @@ pub enum ThemeChooserAction {
     OpenThemeCreator,
     OpenThemeDeletionModal(ThemeKind),
     SetScope(ThemeScope),
+    SetGroup(ThemeGroup),
 }
 
 pub fn init(app: &mut AppContext) {
@@ -215,8 +224,17 @@ fn theme_chooser_items(theme_config: &WarpThemeConfig) -> Vec<ThemeChooserItem> 
         .theme_items()
         .map(|(key, theme)| ThemeChooserItem::new(key.clone(), theme.clone()))
         .collect();
-    theme_items.sort_by(|a, b| a.kind.cmp(&b.kind));
+    theme_items.sort_by(|a, b| chooser_order(&a.kind, &b.kind));
     theme_items
+}
+
+/// The themes of `group`, in the order of `all_themes`.
+fn themes_of_group(all_themes: &[ThemeChooserItem], group: ThemeGroup) -> Vec<ThemeChooserItem> {
+    all_themes
+        .iter()
+        .filter(|item| ThemeGroup::of(&item.kind) == group)
+        .cloned()
+        .collect()
 }
 
 impl ThemeChooser {
@@ -259,9 +277,14 @@ impl ThemeChooser {
             }
         });
 
-        let themes = theme_chooser_items(WarpConfig::as_ref(ctx).theme_config());
+        let all_themes = theme_chooser_items(WarpConfig::as_ref(ctx).theme_config());
+        let group = ThemeGroup::default();
+        let themes = themes_of_group(&all_themes, group);
 
         Self {
+            all_themes,
+            group,
+            group_mouse_states: Default::default(),
             themes: Tracked::new(themes),
             button_mouse_states: Default::default(),
             header_dimming_mouse_state: Default::default(),
@@ -346,18 +369,7 @@ impl ThemeChooser {
     fn handle_editor_event(&mut self, event: &EditorEvent, ctx: &mut ViewContext<Self>) {
         match event {
             EditorEvent::Edited(_) => {
-                let search_term = self.search_editor.as_ref(ctx).buffer_text(ctx);
-                *self.filtered_themes = if search_term.is_empty() {
-                    None
-                } else {
-                    Some(
-                        self.themes
-                            .iter()
-                            .filter(|item| item.kind.matches(&search_term))
-                            .cloned()
-                            .collect::<Vec<_>>(),
-                    )
-                };
+                self.apply_search(ctx);
                 // Finding the position of the selected theme to adjust the scroll position of the
                 // list of visible themes.
                 let index = self.theme_position(self.selected_theme.clone().unwrap_or_default());
@@ -400,6 +412,12 @@ impl ThemeChooser {
         self.themes
             .iter()
             .map(|theme_chooser_item| &theme_chooser_item.kind)
+    }
+
+    /// The group shown; read by the integration tests.
+    #[allow(dead_code)]
+    pub fn group(&self) -> ThemeGroup {
+        self.group
     }
 
     fn close(&mut self, ctx: &mut ViewContext<Self>) {
@@ -518,6 +536,44 @@ impl ThemeChooser {
         ctx.notify();
     }
 
+    /// Filters the themes of the group shown by the search field's text.
+    fn apply_search(&mut self, ctx: &mut ViewContext<Self>) {
+        let search_term = self.search_editor.as_ref(ctx).buffer_text(ctx);
+        *self.filtered_themes = if search_term.is_empty() {
+            None
+        } else {
+            Some(
+                self.themes
+                    .iter()
+                    .filter(|item| item.kind.matches(&search_term))
+                    .cloned()
+                    .collect::<Vec<_>>(),
+            )
+        };
+    }
+
+    /// Shows the themes of `group`, filtered by the search field's text.
+    fn show_group(&mut self, group: ThemeGroup, ctx: &mut ViewContext<Self>) {
+        self.group = group;
+        *self.themes = themes_of_group(&self.all_themes, group);
+        self.apply_search(ctx);
+    }
+
+    /// Switches to the tab of `group`, keeping the selection where it is.
+    fn set_group(&mut self, group: ThemeGroup, ctx: &mut ViewContext<Self>) {
+        if self.group == group {
+            return;
+        }
+        self.show_group(group, ctx);
+        let index = self
+            .selected_theme
+            .clone()
+            .and_then(|kind| self.theme_position(kind))
+            .unwrap_or_default();
+        self.list_state.scroll_to(index);
+        ctx.notify();
+    }
+
     fn theme_position(&self, kind: ThemeKind) -> Option<usize> {
         self.filtered_themes
             .as_ref()
@@ -527,6 +583,10 @@ impl ThemeChooser {
     }
 
     pub fn select_theme(&mut self, kind: ThemeKind, ctx: &mut ViewContext<Self>) {
+        let group = ThemeGroup::of(&kind);
+        if group != self.group {
+            self.show_group(group, ctx);
+        }
         let index = self.theme_position(kind.clone()).unwrap_or_default();
 
         self.list_state.scroll_to(index);
@@ -554,6 +614,8 @@ impl ThemeChooser {
     }
 
     pub fn select_latest_theme(&mut self, ctx: &mut ViewContext<Self>) {
+        // A theme the user just created is one of ZapNG's.
+        self.show_group(ThemeGroup::ZapNg, ctx);
         let index = self.themes.len() - 1;
 
         self.list_state.scroll_to(index);
@@ -575,7 +637,8 @@ impl ThemeChooser {
     }
 
     fn update_themes(&mut self, ctx: &mut ViewContext<Self>) {
-        *self.themes = theme_chooser_items(WarpConfig::as_ref(ctx).theme_config());
+        self.all_themes = theme_chooser_items(WarpConfig::as_ref(ctx).theme_config());
+        *self.themes = themes_of_group(&self.all_themes, self.group);
     }
 
     fn up(&mut self, ctx: &mut ViewContext<Self>) {
@@ -925,6 +988,7 @@ impl TypedActionView for ThemeChooser {
             OpenThemeCreator => self.open_theme_creator_modal(ctx),
             OpenThemeDeletionModal(kind) => self.open_theme_deletion_modal(kind.clone(), ctx),
             SetScope(scope) => self.set_scope(*scope, ctx),
+            SetGroup(group) => self.set_group(*group, ctx),
         }
     }
 }
@@ -953,6 +1017,13 @@ impl View for ThemeChooser {
                 .with_child(self.render_scope_selector(appearance))
                 .with_child(self.mode.render_hint_text(appearance))
                 .with_child(self.render_search_bar(appearance))
+                .with_child(render_group_selector(
+                    self.group,
+                    &self.group_mouse_states,
+                    TITLE_MARGIN,
+                    |group, ctx| ctx.dispatch_typed_action(ThemeChooserAction::SetGroup(group)),
+                    appearance,
+                ))
                 .with_child(self.render_list(appearance))
                 .finish(),
         )
