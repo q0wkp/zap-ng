@@ -535,6 +535,9 @@ fn make_forbidden_filenames_matcher() -> AhoCorasick {
 /// Replaces characters that are not allowed in a path name. This is _not_ escaping - disallowed
 /// characters cannot be escaped in a path.
 ///
+/// A name made only of dots has its dots replaced too: joined onto a directory, `.` and `..`
+/// would name that directory or its parent instead of a file inside it.
+///
 /// See [Comparison of filename limitations](https://en.wikipedia.org/wiki/Filename#Comparison_of_filename_limitations).
 #[cfg(feature = "local_fs")]
 pub fn safe_filename(filename: &str) -> String {
@@ -545,6 +548,9 @@ pub fn safe_filename(filename: &str) -> String {
         dst.push('_');
         true
     });
+    if result.chars().all(|ch| ch == '.') {
+        result = "_".repeat(result.len());
+    }
     result
 }
 

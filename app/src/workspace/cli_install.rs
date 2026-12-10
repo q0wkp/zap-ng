@@ -11,7 +11,6 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, anyhow};
 use command::blocking::Command;
 use warp_core::channel::ChannelState;
-use warp_util::path::ShellFamily;
 
 /// Compute the target path where the Oz CLI symlink should be installed, based on channel
 fn oz_install_target_path() -> PathBuf {
@@ -61,32 +60,44 @@ pub fn is_warpctrl_installed() -> bool {
     path_resolves_to(&warpctrl_install_target_path(), &source)
 }
 
+/// Returns the AppleScript expression for the shell command made of `command` followed by the
+/// first `path_count` arguments of the enclosing `on run argv` handler, each quoted as one
+/// shell word.
+///
+/// The paths reach the script as arguments, never as part of its source, so no character in
+/// them is read as AppleScript or shell syntax.
+fn shell_command_on_arguments(command: &str, path_count: usize) -> String {
+    let quoted_paths: String = (1..=path_count)
+        .map(|index| format!(" & \" \" & quoted form of item {index} of argv"))
+        .collect();
+    format!("\"{command}\"{quoted_paths}")
+}
+
+/// Returns the AppleScript that runs `command` on its first `path_count` arguments with
+/// administrator privileges, asking for them with `prompt`.
+fn admin_script(command: &str, path_count: usize, prompt: &str) -> String {
+    let shell_command = shell_command_on_arguments(command, path_count);
+    format!(
+        "on run argv\ndo shell script ({shell_command}) with prompt \"{prompt}\" with administrator privileges\nend run"
+    )
+}
+
 /// Create a symlink with elevated privileges using osascript
 ///
 /// This function uses macOS's osascript to prompt for administrator privileges
 /// and create a symlink
 fn create_symlink_with_admin(source: &Path, target: &Path) -> Result<()> {
-    let source_str = source
-        .to_str()
-        .ok_or_else(|| anyhow!("Source path contains invalid UTF-8: {source:?}"))?;
-    let target_str = target
-        .to_str()
-        .ok_or_else(|| anyhow!("Target path contains invalid UTF-8: {target:?}"))?;
-
-    let escaped_source = ShellFamily::Posix.shell_escape(source_str);
-    let escaped_target = ShellFamily::Posix.shell_escape(target_str);
-
     // Use osascript to run the ln command with admin privileges, with a custom prompt
     let prompt = crate::t!("workspace-cli-admin-prompt-install");
-    let script = format!(
-        "do shell script \"ln -sf {escaped_source} {escaped_target}\" with prompt \"{prompt}\" with administrator privileges"
-    );
+    let script = admin_script("ln -sf --", 2, &prompt);
 
     log::debug!("Creating symlink with admin privileges");
 
     let output = Command::new("osascript")
         .arg("-e")
         .arg(&script)
+        .arg(source)
+        .arg(target)
         .output()
         .context("Failed to execute osascript for admin privileges")?;
 
@@ -108,22 +119,15 @@ fn create_symlink_with_admin(source: &Path, target: &Path) -> Result<()> {
 /// This function uses macOS's osascript to prompt for administrator privileges
 /// and remove a file, used for CLI uninstallation.
 fn remove_file_with_admin(target: &Path) -> Result<()> {
-    let target_str = target
-        .to_str()
-        .ok_or_else(|| anyhow!("Target path contains invalid UTF-8: {target:?}"))?;
-
-    let escaped_target = ShellFamily::Posix.shell_escape(target_str);
-
     let prompt = crate::t!("workspace-cli-admin-prompt-uninstall");
-    let script = format!(
-        "do shell script \"rm {escaped_target}\" with prompt \"{prompt}\" with administrator privileges"
-    );
+    let script = admin_script("rm --", 1, &prompt);
 
     log::debug!("Removing file with admin privileges");
 
     let output = Command::new("osascript")
         .arg("-e")
         .arg(&script)
+        .arg(target)
         .output()
         .context("Failed to execute osascript for admin privileges")?;
 

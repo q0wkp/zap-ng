@@ -4461,7 +4461,6 @@ fn cleanup_conversation_search_temp_dir(
         return;
     };
 
-    let base_dir = super::conversation_yaml::base_dir();
     for msg in subtask.messages() {
         if let Some(api::message::Message::ToolCallResult(tcr)) = &msg.message
             && let Some(api::message::tool_call_result::Result::FetchConversation(result)) =
@@ -4469,7 +4468,7 @@ fn cleanup_conversation_search_temp_dir(
             && let Some(api::fetch_conversation_result::Result::Success(success)) = &result.result
         {
             let dir = std::path::Path::new(&success.directory_path);
-            if dir.starts_with(&base_dir) {
+            if super::conversation_yaml::is_materialized_dir(dir) {
                 if let Err(e) = std::fs::remove_dir_all(dir) {
                     log::warn!(
                         "Failed to clean up conversation search temp dir {}: {e}",
