@@ -8,7 +8,6 @@ use crate::AIExecutionProfile;
 fn choice_round_trips_through_its_string_form() {
     for choice in [
         PromptChoice::Auto,
-        PromptChoice::Builtin("anthropic".to_owned()),
         PromptChoice::Custom("team/agent.j2".to_owned()),
     ] {
         let json = serde_json::to_string(&choice).unwrap();
@@ -19,8 +18,10 @@ fn choice_round_trips_through_its_string_form() {
 
 #[test]
 fn unrecognized_choice_reads_as_auto() {
-    let choice: PromptChoice = serde_json::from_str("\"somethingnew:value\"").unwrap();
-    assert_eq!(choice, PromptChoice::Auto);
+    for stored in ["\"somethingnew:value\"", "\"builtin:anthropic\""] {
+        let choice: PromptChoice = serde_json::from_str(stored).unwrap();
+        assert_eq!(choice, PromptChoice::Auto, "{stored}");
+    }
 }
 
 #[test]
@@ -71,9 +72,10 @@ fn profile_saved_before_overrides_existed_loads_with_auto_everywhere() {
 #[test]
 fn profile_overrides_round_trip_and_skip_auto_slots() {
     let mut profile = AIExecutionProfile::default();
-    profile
-        .prompt_overrides
-        .set(PromptSlot::Agent, PromptChoice::Builtin("local".to_owned()));
+    profile.prompt_overrides.set(
+        PromptSlot::Agent,
+        PromptChoice::Custom("agent.j2".to_owned()),
+    );
     profile.prompt_overrides.set(
         PromptSlot::NextCommand,
         PromptChoice::Custom("next.j2".to_owned()),
@@ -82,28 +84,17 @@ fn profile_overrides_round_trip_and_skip_auto_slots() {
     let json = serde_json::to_value(&profile).unwrap();
     assert_eq!(
         json["prompt_overrides"],
-        serde_json::json!({ "agent": "builtin:local", "next_command": "custom:next.j2" })
+        serde_json::json!({ "agent": "custom:agent.j2", "next_command": "custom:next.j2" })
     );
     let back: AIExecutionProfile = serde_json::from_value(json).unwrap();
     assert_eq!(back.prompt_overrides, profile.prompt_overrides);
 }
 
 #[test]
-fn menu_offers_builtins_only_for_the_agent_slot() {
-    let builtins = ["default", "anthropic"];
+fn menu_offers_auto_then_the_custom_files() {
     let files = vec!["mine.j2".to_owned()];
-
     assert_eq!(
-        menu_choices(PromptSlot::Agent, &builtins, &files, &PromptChoice::Auto),
-        vec![
-            PromptChoice::Auto,
-            PromptChoice::Builtin("default".to_owned()),
-            PromptChoice::Builtin("anthropic".to_owned()),
-            PromptChoice::Custom("mine.j2".to_owned()),
-        ]
-    );
-    assert_eq!(
-        menu_choices(PromptSlot::Title, &builtins, &files, &PromptChoice::Auto),
+        menu_choices(&files, &PromptChoice::Auto),
         vec![
             PromptChoice::Auto,
             PromptChoice::Custom("mine.j2".to_owned()),
@@ -114,6 +105,6 @@ fn menu_offers_builtins_only_for_the_agent_slot() {
 #[test]
 fn menu_keeps_a_current_choice_that_is_no_longer_available() {
     let missing = PromptChoice::Custom("deleted.j2".to_owned());
-    let choices = menu_choices(PromptSlot::NextCommand, &[], &[], &missing);
+    let choices = menu_choices(&[], &missing);
     assert_eq!(choices, vec![PromptChoice::Auto, missing]);
 }

@@ -27,7 +27,6 @@ use warpui::{
 };
 
 use crate::ai::agent_providers::custom_prompts;
-use crate::ai::agent_providers::prompt_renderer::BUILTIN_SYSTEM_TEMPLATES;
 use crate::ai::blocklist::BlocklistAIPermissions;
 use crate::ai::execution_profiles::ExecutionProfileId;
 use crate::ai::execution_profiles::model_menu_items::available_model_menu_items;
@@ -1082,11 +1081,11 @@ impl ExecutionProfileEditorView {
         ctx: &mut ViewContext<Self>,
     ) {
         let current = overrides.get(slot).clone();
-        let items = menu_choices(slot, BUILTIN_SYSTEM_TEMPLATES, custom_prompts, &current)
+        let items = menu_choices(custom_prompts, &current)
             .into_iter()
             .map(|choice| {
                 DropdownItem::new(
-                    prompt_choice_label(slot, &choice, custom_prompts),
+                    prompt_choice_label(&choice, custom_prompts),
                     ExecutionProfileEditorViewAction::SetPromptChoice { slot, choice },
                 )
             })
@@ -1444,35 +1443,11 @@ fn list_custom_prompts() -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// The menu label of `choice` in the prompt menu of `slot`. A choice that is no longer
-/// available (a deleted file, a built-in this version doesn't have) is labeled as such.
-fn prompt_choice_label(
-    slot: PromptSlot,
-    choice: &PromptChoice,
-    custom_prompts: &[String],
-) -> String {
+/// The menu label of `choice` in a prompt menu. A choice that is no longer available (a
+/// deleted file) is labeled as such.
+fn prompt_choice_label(choice: &PromptChoice, custom_prompts: &[String]) -> String {
     match choice {
-        PromptChoice::Auto => {
-            if slot.has_builtin_alternatives() {
-                crate::t!("settings-exec-profile-editor-prompt-auto-by-model")
-            } else {
-                crate::t!("settings-exec-profile-editor-prompt-builtin")
-            }
-        }
-        PromptChoice::Builtin(name) => {
-            if slot.has_builtin_alternatives() && BUILTIN_SYSTEM_TEMPLATES.contains(&name.as_str())
-            {
-                crate::t!(
-                    "settings-exec-profile-editor-prompt-builtin-named",
-                    name = name.clone()
-                )
-            } else {
-                crate::t!(
-                    "settings-exec-profile-editor-prompt-unavailable",
-                    name = name.clone()
-                )
-            }
-        }
+        PromptChoice::Auto => crate::t!("settings-exec-profile-editor-prompt-builtin"),
         PromptChoice::Custom(path) => {
             if custom_prompts.contains(path) {
                 crate::t!(

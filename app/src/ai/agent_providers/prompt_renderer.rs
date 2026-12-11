@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added per-profile prompt overrides rendered from built-in or custom templates; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added per-profile prompt overrides rendered from custom templates; assembled the agent prompt from ordered sections in place of one template per model family; renamed the Warp and Zap names to ZapNG.
 
 //! BYOP system prompt 模板渲染。
 //!
@@ -13,9 +13,8 @@
 //! 1. 从 `params.input` 抽出最近一条 `UserQuery.context: Arc<[AIAgentContext]>`
 //!    (warp `convert_to.rs::convert_input` 取的也是同一份)
 //! 2. `collect_prompt_context` 把每个 enum variant 拍成扁平 `PromptContext` struct
-//! 3. `pick_template` 按 model id 子串匹配选 `system/{anthropic,gpt,beast,codex,
-//!    gemini,kimi,trinity,default}.j2`(对齐 opencode
-//!    `packages/opencode/src/session/system.ts::provider`)
+//! 3. the agent prompt is assembled from ordered sections chosen by the model's traits
+//!    (see [`super::system_prompt`])
 //! 4. minijinja 渲染
 //!
 //! ## 模板加载
@@ -23,9 +22,9 @@
 //! 全部模板 `include_str!` 编进二进制(零运行时 IO),改模板需重编。
 //!
 //! A profile can override each prompt (see `execution_profiles::prompt_overrides`) with
-//! another built-in system template or a file from the custom prompts directory, which is read
-//! at render time (see [`super::custom_prompts`]). Overrides that can't be used are logged and
-//! fall back to the built-in prompt; with nothing overridden, rendering is exactly as above.
+//! a file from the custom prompts directory, which is read at render time (see
+//! [`super::custom_prompts`]). Overrides that can't be used are logged and fall back to the
+//! built-in prompt; with nothing overridden, rendering is exactly as above.
 
 use std::path::Path;
 use std::sync::OnceLock;
@@ -36,6 +35,7 @@ use minijinja::{Environment, Value};
 use serde::Serialize;
 
 use super::custom_prompts;
+use super::system_prompt::{self, ModelTraits};
 use crate::ai::agent::AIAgentContext;
 use crate::ai::execution_profiles::prompt_overrides::{PromptChoice, PromptSlot};
 use crate::settings::AgentProviderApiType;
@@ -70,16 +70,6 @@ fn build_env() -> Environment<'static> {
     )
     .expect("tool_aliases partial parses");
     env.add_template(
-        "partials/footer.j2",
-        include_str!("prompts/partials/footer.j2"),
-    )
-    .expect("footer partial parses");
-    env.add_template(
-        "partials/thinking_language.j2",
-        include_str!("prompts/partials/thinking_language.j2"),
-    )
-    .expect("thinking_language partial parses");
-    env.add_template(
         "partials/plan_mode.j2",
         include_str!("prompts/partials/plan_mode.j2"),
     )
@@ -95,33 +85,8 @@ fn build_env() -> Environment<'static> {
     )
     .expect("init_project command template parses");
 
-    // 按 model id 子串匹配分发 system prompt(对齐 opencode
-    // `packages/opencode/src/session/system.ts::provider`)。OpenRouter 路径形如
-    // `anthropic/claude-3.5-sonnet` / `google/gemini-2.5-flash` / `openai/gpt-4o`
-    // 也能正确命中。识别不到家族就走 default.j2 兜底,所以自定义 model id 安全。
-    for (name, src) in [
-        (
-            "system/default.j2",
-            include_str!("prompts/system/default.j2") as &str,
-        ),
-        (
-            "system/anthropic.j2",
-            include_str!("prompts/system/anthropic.j2"),
-        ),
-        ("system/gpt.j2", include_str!("prompts/system/gpt.j2")),
-        ("system/beast.j2", include_str!("prompts/system/beast.j2")),
-        ("system/codex.j2", include_str!("prompts/system/codex.j2")),
-        ("system/gemini.j2", include_str!("prompts/system/gemini.j2")),
-        ("system/kimi.j2", include_str!("prompts/system/kimi.j2")),
-        (
-            "system/trinity.j2",
-            include_str!("prompts/system/trinity.j2"),
-        ),
-        ("system/local.j2", include_str!("prompts/system/local.j2")),
-    ] {
-        env.add_template(name, src)
-            .unwrap_or_else(|e| panic!("template {name} parses: {e}"));
-    }
+    // The sections the agent system prompt is assembled from (see [`system_prompt`]).
+    system_prompt::register(&mut env);
 
     // The auxiliary prompts of `active_ai`, kept in the same environment so that a custom
     // template can include them.
@@ -178,29 +143,15 @@ pub(super) fn env() -> &'static Environment<'static> {
     ENV.get_or_init(build_env)
 }
 
-/// The built-in agent system templates a profile can pick by name: `anthropic` is
-/// `system/anthropic.j2`. Every name is registered in [`build_env`].
-pub const BUILTIN_SYSTEM_TEMPLATES: &[&str] = &[
-    "default",
-    "anthropic",
-    "gpt",
-    "beast",
-    "codex",
-    "gemini",
-    "kimi",
-    "trinity",
-    "local",
-];
-
 // ---------------------------------------------------------------------------
 // Prompt overrides
 // ---------------------------------------------------------------------------
 
 /// Renders the prompt `choice` selects for `slot` in place of the built-in one.
 ///
-/// `None` means "use the built-in prompt": the choice is Auto, or it can't be used (a built-in
-/// name that doesn't exist, a missing file, a path outside the custom prompts directory, a
-/// template error), in which case the reason is logged.
+/// `None` means "use the built-in prompt": the choice is Auto, or it can't be used (a missing
+/// file, a path outside the custom prompts directory, a template error), in which case the
+/// reason is logged.
 pub(super) fn render_override(
     slot: PromptSlot,
     choice: &PromptChoice,
@@ -225,21 +176,6 @@ fn render_override_in(
 ) -> Option<String> {
     let rendered = match choice {
         PromptChoice::Auto => return None,
-        PromptChoice::Builtin(name) => {
-            let known = slot.has_builtin_alternatives()
-                && BUILTIN_SYSTEM_TEMPLATES.contains(&name.as_str());
-            if !known {
-                log::warn!(
-                    "[byop prompt] {slot:?}: no built-in prompt named {name:?}; using the default"
-                );
-                return None;
-            }
-            let template_name = format!("system/{name}.j2");
-            env()
-                .get_template(&template_name)
-                .and_then(|template| template.render(ctx))
-                .map_err(anyhow::Error::from)
-        }
         PromptChoice::Custom(relative) => match custom_dir {
             Some(dir) => custom_prompts::render(env(), dir, relative, ctx.clone()),
             None => Err(anyhow::anyhow!("no custom prompts directory")),
@@ -252,51 +188,6 @@ fn render_override_in(
             None
         }
     }
-}
-
-// ---------------------------------------------------------------------------
-// 模板选择
-// ---------------------------------------------------------------------------
-
-/// 按 model id 子串匹配选模板(对齐 opencode
-/// `packages/opencode/src/session/system.ts::provider`)。
-///
-/// Ollama / 本地 BYOP 走 [`pick_template`] 的 `local.j2` 短模板(见 `api_type` 参数),
-/// 避免 9k+ 的 default.j2 淹没小模型的对话上下文。
-pub fn pick_template(model_id: &str, api_type: AgentProviderApiType) -> &'static str {
-    if api_type == AgentProviderApiType::Ollama {
-        return "system/local.j2";
-    }
-    pick_template_by_model(model_id)
-}
-
-/// 按 model id 子串匹配选模板(不含 provider 级 override)。
-fn pick_template_by_model(model_id: &str) -> &'static str {
-    let id = model_id.to_ascii_lowercase();
-
-    if id.contains("gpt-4") || id.contains("o1") || id.contains("o3") || id.contains("o4") {
-        return "system/beast.j2";
-    }
-    if id.contains("gpt") {
-        if id.contains("codex") {
-            return "system/codex.j2";
-        }
-        return "system/gpt.j2";
-    }
-    if id.contains("gemini-") {
-        return "system/gemini.j2";
-    }
-    if id.contains("claude") || id.contains("sonnet") || id.contains("opus") || id.contains("haiku")
-    {
-        return "system/anthropic.j2";
-    }
-    if id.contains("trinity") {
-        return "system/trinity.j2";
-    }
-    if id.contains("kimi") {
-        return "system/kimi.j2";
-    }
-    "system/default.j2"
 }
 
 /// 从 `LLMId` 中抽取模型 id 字串。BYOP 编码会取 model 部分,
@@ -537,7 +428,8 @@ pub fn render_init_project_command(arguments: Option<&str>) -> String {
 /// are intentionally empty here.
 ///
 /// `prompt` is the profile's choice for the agent prompt: a usable override replaces the
-/// template picked by model, see [`render_override`].
+/// built-in prompt whole, see [`render_override`]. The built-in prompt is assembled from the
+/// sections that fit the model's traits, see [`system_prompt`].
 pub fn render_system(
     api_type: AgentProviderApiType,
     model: &LLMId,
@@ -548,7 +440,6 @@ pub fn render_system(
     prompt: &PromptChoice,
 ) -> String {
     let model_id = model_id_from_llm_id(model);
-    let template_name = pick_template(&model_id, api_type);
     let prompt_ctx = PromptContext {
         model_id: model_id.clone(),
         ..Default::default()
@@ -559,18 +450,11 @@ pub fn render_system(
         return rendered;
     }
 
-    let env = env();
-    let tmpl = match env.get_template(template_name) {
-        Ok(t) => t,
-        Err(e) => {
-            log::error!("[byop prompt] failed to get template {template_name}: {e}");
-            return fallback_system(&model_id);
-        }
-    };
-    match tmpl.render(prompt_ctx) {
+    let traits = ModelTraits::of(&model_id, api_type);
+    match system_prompt::assemble(env(), &traits, &prompt_ctx) {
         Ok(s) => s,
         Err(e) => {
-            log::error!("[byop prompt] render {template_name} failed: {e}");
+            log::error!("[byop prompt] assembling the agent prompt failed: {e}");
             fallback_system(&model_id)
         }
     }

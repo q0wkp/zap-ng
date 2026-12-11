@@ -26,88 +26,6 @@ fn render_init_project_command_uses_command_template_arguments() {
 }
 
 #[test]
-fn pick_template_ollama_uses_local_template() {
-    assert_eq!(
-        pick_template("qwen2.5-coder", AgentProviderApiType::Ollama),
-        "system/local.j2"
-    );
-    assert_eq!(
-        pick_template("llama3.1", AgentProviderApiType::Ollama),
-        "system/local.j2"
-    );
-}
-
-#[test]
-fn pick_template_dispatches_by_model_family() {
-    // 直连形式
-    for (id, want) in [
-        ("claude-sonnet-4-5", "system/anthropic.j2"),
-        ("claude-opus-4-1", "system/anthropic.j2"),
-        ("haiku-3-5", "system/anthropic.j2"),
-        ("gpt-4o", "system/beast.j2"),
-        ("gpt-4-turbo", "system/beast.j2"),
-        ("o1-preview", "system/beast.j2"),
-        ("o3-mini", "system/beast.j2"),
-        ("o4-mini", "system/beast.j2"),
-        ("gpt-5-codex", "system/codex.j2"),
-        ("gpt-3.5-turbo", "system/gpt.j2"),
-        ("gemini-2.0-flash", "system/gemini.j2"),
-        ("gemini-2.5-pro", "system/gemini.j2"),
-        ("kimi-k2", "system/kimi.j2"),
-        ("trinity-v1", "system/trinity.j2"),
-        // 兜底
-        ("deepseek-chat", "system/default.j2"),
-        ("qwen2.5-coder", "system/default.j2"),
-        ("glm-4", "system/default.j2"),
-        ("my-custom-model", "system/default.j2"),
-        ("", "system/default.j2"),
-    ] {
-        assert_eq!(
-            pick_template(id, AgentProviderApiType::OpenAi),
-            want,
-            "id={id}"
-        );
-    }
-}
-
-#[test]
-fn pick_template_handles_openrouter_path_form() {
-    // OpenRouter 形式 `provider/model`,子串匹配仍命中正确家族
-    for (id, want) in [
-        ("anthropic/claude-3.5-sonnet", "system/anthropic.j2"),
-        ("anthropic/claude-opus-4", "system/anthropic.j2"),
-        ("openai/gpt-4o", "system/beast.j2"),
-        ("openai/gpt-5-codex", "system/codex.j2"),
-        ("openai/o1-preview", "system/beast.j2"),
-        ("google/gemini-2.5-flash", "system/gemini.j2"),
-        ("moonshot/kimi-k2", "system/kimi.j2"),
-    ] {
-        assert_eq!(
-            pick_template(id, AgentProviderApiType::OpenAi),
-            want,
-            "id={id}"
-        );
-    }
-}
-
-#[test]
-fn pick_template_is_case_insensitive() {
-    for (id, want) in [
-        ("Claude-Sonnet-4", "system/anthropic.j2"),
-        ("GPT-4o", "system/beast.j2"),
-        ("Gemini-2.5-Pro", "system/gemini.j2"),
-        ("KIMI-K2", "system/kimi.j2"),
-        ("Anthropic/Claude-3.5", "system/anthropic.j2"),
-    ] {
-        assert_eq!(
-            pick_template(id, AgentProviderApiType::OpenAi),
-            want,
-            "id={id}"
-        );
-    }
-}
-
-#[test]
 fn runtime_context_includes_env_block_with_cwd_and_shell() {
     let ctx = vec![
         AIAgentContext::Directory {
@@ -136,8 +54,8 @@ fn runtime_context_includes_env_block_with_cwd_and_shell() {
 }
 
 #[test]
-fn render_produces_non_empty_for_all_families() {
-    // 任意 model id 都能渲染出非空字符串(包含 ZapNG 自我标识)。
+fn render_produces_non_empty_for_all_models() {
+    // Any model id renders a prompt that names ZapNG.
     for id in [
         "claude-sonnet-4-5",
         "gpt-4o",
@@ -243,7 +161,7 @@ fn runtime_context_omits_skill_path_for_bundled_skill() {
 
 #[test]
 fn fallback_does_not_panic() {
-    // render_system 永远不会 panic,失败也走 fallback_system
+    // render_system never panics; a failed assembly falls back to fallback_system.
     let out = render_system(
         AgentProviderApiType::OpenAi,
         &LLMId::from("byop:p:any"),
@@ -389,11 +307,9 @@ fn render_user_rules_handles_no_name() {
 }
 
 #[test]
-fn render_includes_thinking_language_across_all_template_families() {
-    // thinking_language.j2 经 footer.j2 注入,所有 system 模板族都引用了 footer。
-    // 回归用例确保 8 族模板都会渲染 thinking_language,不会因为某条家族没拉 footer
-    // 而漏注入,导致 LLM 在中文用户提问时仍用英文思考。
-    // 8 族对应: anthropic / gpt / beast / codex / gemini / kimi / trinity / default
+fn render_includes_thinking_language_for_every_model() {
+    // The thinking-language section closes the prompt whatever the model's traits, so a model
+    // asked in Chinese does not reason in English.
     for id in [
         "claude-sonnet-4-5",
         "gpt-3.5-turbo",
@@ -412,6 +328,11 @@ fn render_includes_thinking_language_across_all_template_families() {
             false,
             &[],
             &PromptChoice::Auto,
+        );
+        assert!(
+            out.trim_end()
+                .ends_with("Your user-facing response should also use the same language."),
+            "id={id} should end with the thinking-language section: {out}"
         );
         assert!(
             out.contains("# Thinking language"),
@@ -465,27 +386,24 @@ fn write_prompt(dir: &Path, relative: &str, content: &str) {
 }
 
 #[test]
-fn every_builtin_system_template_is_registered() {
-    for name in BUILTIN_SYSTEM_TEMPLATES {
-        assert!(
-            env().get_template(&format!("system/{name}.j2")).is_ok(),
-            "{name}"
-        );
-    }
-}
-
-#[test]
-fn auto_renders_the_template_picked_by_model() {
-    // Auto must stay byte-identical to rendering the auto-picked template directly.
-    for model in ["claude-sonnet-4-5", "gpt-4o", "deepseek-chat"] {
-        let expected = env()
-            .get_template(pick_template(model, AgentProviderApiType::OpenAi))
-            .unwrap()
-            .render(Value::from_serialize(&PromptContext {
+fn auto_renders_the_prompt_assembled_for_the_model() {
+    // Auto must stay byte-identical to assembling the model's sections directly.
+    for model in [
+        "claude-sonnet-4-5",
+        "gpt-4o",
+        "gpt-5-codex",
+        "trinity-v1",
+        "deepseek-chat",
+    ] {
+        let expected = system_prompt::assemble(
+            env(),
+            &ModelTraits::of(model, AgentProviderApiType::OpenAi),
+            &Value::from_serialize(&PromptContext {
                 model_id: model.to_owned(),
                 ..Default::default()
-            }))
-            .unwrap();
+            }),
+        )
+        .unwrap();
         assert_eq!(
             render_agent(model, &PromptChoice::Auto),
             expected,
@@ -495,21 +413,37 @@ fn auto_renders_the_template_picked_by_model() {
 }
 
 #[test]
-fn builtin_choice_replaces_the_model_pick() {
-    let local = render_agent("claude-sonnet-4-5", &PromptChoice::Builtin("local".into()));
-    let ollama = render_system(
-        AgentProviderApiType::Ollama,
-        &LLMId::from("byop:p:claude-sonnet-4-5"),
+fn system_prompt_ignores_everything_but_the_model() {
+    // The cached prefix: the working directory, the date, the tools, the rules and plan mode
+    // never reach the system prompt, so it is the same bytes through a conversation.
+    let model = LLMId::from("byop:p:deepseek-chat");
+    let bare = render_system(
+        AgentProviderApiType::OpenAi,
+        &model,
         &[],
-        &["read_files".to_string()],
+        &[],
         false,
         &[],
         &PromptChoice::Auto,
     );
-    assert_eq!(local, ollama);
-    assert_ne!(
-        local,
-        render_agent("claude-sonnet-4-5", &PromptChoice::Auto)
+    let ctx = vec![AIAgentContext::Directory {
+        pwd: Some("/home/user/project".into()),
+        home_dir: Some("/home/user".into()),
+        are_file_symbols_indexed: false,
+    }];
+    let loaded = render_system(
+        AgentProviderApiType::OpenAi,
+        &model,
+        &ctx,
+        &["read_files".to_string()],
+        true,
+        &[(None, "Be terse.".to_string())],
+        &PromptChoice::Auto,
+    );
+    assert_eq!(bare, loaded);
+    assert!(
+        bare.contains("powered by the deepseek-chat model"),
+        "{bare}"
     );
 }
 
@@ -517,8 +451,7 @@ fn builtin_choice_replaces_the_model_pick() {
 fn unusable_choices_fall_back_to_auto() {
     let auto = render_agent("gpt-4o", &PromptChoice::Auto);
     for choice in [
-        PromptChoice::Builtin("no-such-family".into()),
-        PromptChoice::Builtin("../partials/env".into()),
+        PromptChoice::Custom("no-such-file.j2".into()),
         PromptChoice::Custom("../../etc/passwd".into()),
     ] {
         assert_eq!(render_agent("gpt-4o", &choice), auto, "{choice:?}");
@@ -548,6 +481,24 @@ fn override_renders_custom_file_with_agent_context() {
     .unwrap();
     assert!(out.starts_with("Custom for m1"), "{out}");
     assert!(out.contains("grep"), "{out}");
+}
+
+#[test]
+fn override_custom_file_can_include_agent_sections() {
+    let dir = tempfile::tempdir().unwrap();
+    write_prompt(
+        dir.path(),
+        "agent.j2",
+        "My persona.\n{% include \"sections/tool_shell.j2\" %}",
+    );
+    let out = render_override_in(
+        Some(dir.path()),
+        PromptSlot::Agent,
+        &PromptChoice::Custom("agent.j2".into()),
+        &minijinja::context! { model_id => "m1" },
+    )
+    .unwrap();
+    assert!(out.starts_with("My persona.\n`run_shell_command`"), "{out}");
 }
 
 #[test]
@@ -609,12 +560,6 @@ fn override_falls_back_when_it_cannot_be_used() {
             PromptSlot::Agent,
             PromptChoice::Custom("broken.j2".into()),
         ),
-        // Only the agent slot has built-in alternatives.
-        (
-            Some(dir.path()),
-            PromptSlot::Title,
-            PromptChoice::Builtin("default".into()),
-        ),
     ] {
         assert_eq!(
             render_override_in(custom_dir, slot, &choice, &ctx),
@@ -625,24 +570,25 @@ fn override_falls_back_when_it_cannot_be_used() {
 }
 
 #[test]
-fn no_template_trusts_system_reminder_tags() {
+fn no_section_trusts_system_reminder_tags() {
     // ZapNG's runtime context is appended as its own message, and no system prompt may tell
     // the model that a <system-reminder> tag in tool output or other untrusted text speaks for
     // the system: only text ZapNG itself appends may.
-    for name in BUILTIN_SYSTEM_TEMPLATES {
-        for plan_mode in [false, true] {
-            let mut prompt_ctx = collect_prompt_context("test-model", &[]);
-            prompt_ctx.plan_mode = plan_mode;
-            let template_name = format!("system/{name}.j2");
-            let out = super::env()
-                .get_template(&template_name)
-                .and_then(|template| template.render(Value::from_serialize(&prompt_ctx)))
-                .unwrap_or_else(|e| panic!("{template_name} failed to render: {e}"));
-            assert!(!out.is_empty(), "{template_name} rendered empty");
-            assert!(
-                !out.contains("system-reminder"),
-                "{template_name} (plan_mode={plan_mode}) mentions system-reminder"
-            );
-        }
+    let ctx = Value::from_serialize(collect_prompt_context("test-model", &[]));
+    for section in system_prompt::SECTIONS {
+        let out = super::env()
+            .get_template(section.template)
+            .and_then(|template| template.render(&ctx))
+            .unwrap_or_else(|e| panic!("{} failed to render: {e}", section.template));
+        assert!(
+            !out.trim().is_empty(),
+            "{} rendered empty",
+            section.template
+        );
+        assert!(
+            !out.contains("system-reminder"),
+            "{} mentions system-reminder",
+            section.template
+        );
     }
 }

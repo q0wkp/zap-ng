@@ -1469,11 +1469,11 @@ fn build_chat_request(
         system_text.push_str(&block);
     }
     // 注:LRC / 长命令的工具用法引导(write_to_long_running_shell_command + command_id +
-    // 各种 mode 与 raw 字节序列)已经在 `prompts/system/default.j2:69-79` 完整覆盖。
+    // 各种 mode 与 raw 字节序列)由工具 schema 与 `prompts/sections/tool_long_running.j2` 覆盖。
     // 用户当前所处的具体 PTY 上下文(命令名 / alt-screen 标志 / grid 内容)通过
     // user message 前缀的 `<attached_running_command>` XML 块单独注入(见
     // `render_running_command_context` 与 build_chat_request 中的 UserQuery 分支)。
-    // 不在 system 这层重复硬编码 TUI 退出键之类,避免与 default.j2 的标准引导冲突或冗余。
+    // 不在 system 这层重复硬编码 TUI 退出键之类,避免与该小节的标准引导冲突或冗余。
 
     let mut messages: Vec<ChatMessage> = Vec::new();
     let mut outbound_tool_groups: Vec<OutboundAssistantToolGroup> = Vec::new();

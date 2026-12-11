@@ -32,6 +32,7 @@ pub mod request_inspector;
 mod responses_reasoning;
 mod secret_redaction;
 pub mod secrets;
+mod system_prompt;
 pub mod tool_result_budget;
 pub mod tools;
 pub mod user_context;

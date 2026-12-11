@@ -4,9 +4,8 @@
 //! Per-profile choices of where each prompt comes from.
 //!
 //! Every prompt a profile sends to a BYOP model has a slot here. A slot left on
-//! [`PromptChoice::Auto`] keeps the built-in prompt; it can instead name another built-in
-//! template (only the agent slot has more than one) or a file in the custom prompts directory
-//! (see `agent_providers::custom_prompts`). Resolving a choice, and falling back when it
+//! [`PromptChoice::Auto`] keeps the built-in prompt; it can instead name a file in the custom
+//! prompts directory (see `agent_providers::custom_prompts`). Resolving a choice, and falling back when it
 //! can't be used, is the prompt renderer's job: nothing here touches the disk.
 
 use serde::{Deserialize, Serialize};
@@ -41,38 +40,21 @@ impl PromptSlot {
         PromptSlot::WorkflowMetadata,
         PromptSlot::NextCommand,
     ];
-
-    /// Whether the slot can be pointed at another built-in template. The agent prompt has one
-    /// built-in per model family; every other slot has a single built-in, which is its Auto.
-    pub fn has_builtin_alternatives(self) -> bool {
-        match self {
-            PromptSlot::Agent => true,
-            PromptSlot::Title
-            | PromptSlot::PromptSuggestions
-            | PromptSlot::InputCompletion
-            | PromptSlot::RelevantFiles
-            | PromptSlot::WorkflowMetadata
-            | PromptSlot::NextCommand => false,
-        }
-    }
 }
 
-const BUILTIN_PREFIX: &str = "builtin:";
 const CUSTOM_PREFIX: &str = "custom:";
 
 /// Where the prompt of one slot comes from.
 ///
-/// Stored as a string (`builtin:<name>`, `custom:<path>`) so that a value this version doesn't
+/// Stored as a string (empty for Auto, `custom:<path>`) so that a value this version doesn't
 /// understand, from a newer ZapNG or a hand-edited profile, reads as [`PromptChoice::Auto`]
 /// instead of failing to load the whole profile.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "String", into = "String")]
 pub enum PromptChoice {
-    /// The built-in prompt; for the agent slot, the template picked by the model's family.
+    /// The built-in prompt; for the agent slot, the one assembled for the model.
     #[default]
     Auto,
-    /// A built-in agent template by name: `anthropic` renders `system/anthropic.j2`.
-    Builtin(String),
     /// A file in the custom prompts directory, by its path relative to that directory.
     Custom(String),
 }
@@ -88,9 +70,6 @@ impl From<String> for PromptChoice {
         if value.is_empty() {
             return PromptChoice::Auto;
         }
-        if let Some(name) = value.strip_prefix(BUILTIN_PREFIX) {
-            return PromptChoice::Builtin(name.to_owned());
-        }
         if let Some(path) = value.strip_prefix(CUSTOM_PREFIX) {
             return PromptChoice::Custom(path.to_owned());
         }
@@ -103,7 +82,6 @@ impl From<PromptChoice> for String {
     fn from(value: PromptChoice) -> Self {
         match value {
             PromptChoice::Auto => String::new(),
-            PromptChoice::Builtin(name) => format!("{BUILTIN_PREFIX}{name}"),
             PromptChoice::Custom(path) => format!("{CUSTOM_PREFIX}{path}"),
         }
     }
@@ -166,24 +144,11 @@ impl PromptOverrides {
     }
 }
 
-/// The choices the profile editor offers for `slot`, in menu order: Auto, the other built-in
-/// templates (agent slot only), then the custom files found on disk. A current choice that is
-/// no longer available (a deleted file, a built-in this version doesn't have) is kept at the
-/// end, so the menu still shows what the profile holds.
-pub fn menu_choices(
-    slot: PromptSlot,
-    builtin_templates: &[&str],
-    custom_files: &[String],
-    current: &PromptChoice,
-) -> Vec<PromptChoice> {
+/// The choices the profile editor offers for a slot, in menu order: Auto, then the custom
+/// files found on disk. A current choice that is no longer available (a deleted file) is kept
+/// at the end, so the menu still shows what the profile holds.
+pub fn menu_choices(custom_files: &[String], current: &PromptChoice) -> Vec<PromptChoice> {
     let mut choices = vec![PromptChoice::Auto];
-    if slot.has_builtin_alternatives() {
-        choices.extend(
-            builtin_templates
-                .iter()
-                .map(|name| PromptChoice::Builtin((*name).to_owned())),
-        );
-    }
     choices.extend(
         custom_files
             .iter()
