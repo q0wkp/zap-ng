@@ -42,6 +42,7 @@ mod config;
 pub mod editor;
 pub mod model_menu_items;
 pub mod profiles;
+pub mod prompt_config_editor;
 pub use config::{ExecutionProfileId, ExecutionProfilesConfig};
 
 // Eval builds always use the hard-coded eval profile, so every caller of these helpers is

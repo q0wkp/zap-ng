@@ -27,11 +27,15 @@ use warpui::{
 };
 
 use crate::ai::agent_providers::custom_prompts;
+use crate::ai::agent_providers::system_prompt::is_config_path;
 use crate::ai::blocklist::BlocklistAIPermissions;
 use crate::ai::execution_profiles::ExecutionProfileId;
 use crate::ai::execution_profiles::model_menu_items::available_model_menu_items;
 use crate::ai::execution_profiles::profiles::{
     AIExecutionProfilesModel, AIExecutionProfilesModelEvent,
+};
+use crate::ai::execution_profiles::prompt_config_editor::{
+    PromptConfigEditorEvent, PromptConfigEditorView,
 };
 use crate::ai::execution_profiles::prompt_overrides::{
     PromptChoice, PromptOverrides, PromptSlot, menu_choices,
@@ -178,6 +182,10 @@ pub enum ExecutionProfileEditorViewAction {
         choice: PromptChoice,
     },
     OpenCustomPromptsDir,
+    /// Opens the editor of a new prompt configuration.
+    NewPromptConfig,
+    /// Opens the editor of the configuration the profile's agent prompt uses.
+    EditPromptConfig,
 }
 
 pub struct ExecutionProfileEditorView {
@@ -198,6 +206,14 @@ pub struct ExecutionProfileEditorView {
         ViewHandle<FilterableDropdown<ExecutionProfileEditorViewAction>>,
     )>,
     open_custom_prompts_button: ViewHandle<ActionButton>,
+    new_prompt_config_button: ViewHandle<ActionButton>,
+    edit_prompt_config_button: ViewHandle<ActionButton>,
+    /// The editor of a prompt configuration, kept while hidden so that closing it loses no
+    /// unsaved change.
+    prompt_config_editor: Option<ViewHandle<PromptConfigEditorView>>,
+    prompt_config_editor_open: bool,
+    /// Where prompt configurations are kept; `None` uses the custom prompts directory.
+    prompts_dir_override: Option<PathBuf>,
     apply_code_diffs_dropdown: ViewHandle<Dropdown<ExecutionProfileEditorViewAction>>,
     read_files_dropdown: ViewHandle<Dropdown<ExecutionProfileEditorViewAction>>,
     execute_commands_dropdown: ViewHandle<Dropdown<ExecutionProfileEditorViewAction>>,
@@ -506,6 +522,28 @@ impl ExecutionProfileEditorView {
                 ctx.dispatch_typed_action(ExecutionProfileEditorViewAction::OpenCustomPromptsDir);
             })
         });
+        let new_prompt_config_button = ctx.add_typed_action_view(|_| {
+            ActionButton::new(
+                crate::t!("settings-exec-profile-editor-new-prompt-config"),
+                SecondaryTheme,
+            )
+            .with_icon(Icon::Plus)
+            .with_size(ButtonSize::Small)
+            .on_click(|ctx| {
+                ctx.dispatch_typed_action(ExecutionProfileEditorViewAction::NewPromptConfig);
+            })
+        });
+        let edit_prompt_config_button = ctx.add_typed_action_view(|_| {
+            ActionButton::new(
+                crate::t!("settings-exec-profile-editor-edit-prompt-config"),
+                SecondaryTheme,
+            )
+            .with_icon(Icon::Pencil)
+            .with_size(ButtonSize::Small)
+            .on_click(|ctx| {
+                ctx.dispatch_typed_action(ExecutionProfileEditorViewAction::EditPromptConfig);
+            })
+        });
         let command_allowlist_editor = ctx.add_typed_action_view(|ctx| {
             let mut input =
                 SubmittableTextInput::new(ctx).validate_on_edit(|s| Regex::new(s).is_ok());
@@ -593,6 +631,11 @@ impl ExecutionProfileEditorView {
             computer_use_model_dropdown,
             prompt_dropdowns,
             open_custom_prompts_button,
+            new_prompt_config_button,
+            edit_prompt_config_button,
+            prompt_config_editor: None,
+            prompt_config_editor_open: false,
+            prompts_dir_override: None,
             apply_code_diffs_dropdown,
             read_files_dropdown,
             execute_commands_dropdown,
@@ -1081,6 +1124,13 @@ impl ExecutionProfileEditorView {
         ctx: &mut ViewContext<Self>,
     ) {
         let current = overrides.get(slot).clone();
+        // A prompt configuration is for the agent prompt alone.
+        let files = custom_prompts
+            .iter()
+            .filter(|path| slot == PromptSlot::Agent || !is_config_path(path))
+            .cloned()
+            .collect_vec();
+        let custom_prompts = files.as_slice();
         let items = menu_choices(custom_prompts, &current)
             .into_iter()
             .map(|choice| {
@@ -1437,6 +1487,76 @@ impl ExecutionProfileEditorView {
     }
 }
 
+impl ExecutionProfileEditorView {
+    /// Keeps prompt configurations in `dir` instead of the custom prompts directory.
+    #[cfg(test)]
+    pub fn set_prompts_dir_for_test(&mut self, dir: PathBuf) {
+        self.prompts_dir_override = Some(dir);
+    }
+
+    fn prompts_dir(&self) -> Option<PathBuf> {
+        self.prompts_dir_override
+            .clone()
+            .or_else(custom_prompts::custom_prompts_dir)
+    }
+
+    /// The prompt configuration the profile's agent prompt uses, if it uses one.
+    pub fn agent_prompt_config(&self, app: &AppContext) -> Option<String> {
+        let overrides = BlocklistAIPermissions::as_ref(app)
+            .permissions_profile_for_id(app, &self.profile_id)
+            .prompt_overrides;
+        match overrides.get(PromptSlot::Agent) {
+            PromptChoice::Custom(path) if is_config_path(path) => Some(path.clone()),
+            _ => None,
+        }
+    }
+
+    /// The configuration editor, while it is shown.
+    pub fn open_prompt_config_editor_view(&self) -> Option<&ViewHandle<PromptConfigEditorView>> {
+        self.prompt_config_editor
+            .as_ref()
+            .filter(|_| self.prompt_config_editor_open)
+    }
+
+    /// Shows the editor of the configuration `file`, or of a new one. An editor already holding
+    /// that configuration is shown again as it was left.
+    fn open_prompt_config_editor(&mut self, file: Option<String>, ctx: &mut ViewContext<Self>) {
+        let Some(dir) = self.prompts_dir() else {
+            log::warn!("[prompt overrides] no home directory for custom prompts");
+            return;
+        };
+        let reuse = self
+            .prompt_config_editor
+            .as_ref()
+            .is_some_and(|editor| editor.as_ref(ctx).file() == file.as_deref());
+        if !reuse {
+            let editor =
+                ctx.add_typed_action_view(|ctx| PromptConfigEditorView::new(dir, file, ctx));
+            ctx.subscribe_to_view(&editor, |view, _, event, ctx| match event {
+                PromptConfigEditorEvent::Saved { relative } => {
+                    let choice = PromptChoice::Custom(relative.clone());
+                    AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles_model, ctx| {
+                        profiles_model.set_prompt_choice(
+                            &view.profile_id,
+                            PromptSlot::Agent,
+                            choice,
+                            ctx,
+                        );
+                    });
+                    ctx.notify();
+                }
+                PromptConfigEditorEvent::Close => {
+                    view.prompt_config_editor_open = false;
+                    ctx.notify();
+                }
+            });
+            self.prompt_config_editor = Some(editor);
+        }
+        self.prompt_config_editor_open = true;
+        ctx.notify();
+    }
+}
+
 fn list_custom_prompts() -> Vec<String> {
     custom_prompts::custom_prompts_dir()
         .map(|dir| custom_prompts::list(&dir))
@@ -1449,7 +1569,12 @@ fn prompt_choice_label(choice: &PromptChoice, custom_prompts: &[String]) -> Stri
     match choice {
         PromptChoice::Auto => crate::t!("settings-exec-profile-editor-prompt-builtin"),
         PromptChoice::Custom(path) => {
-            if custom_prompts.contains(path) {
+            if custom_prompts.contains(path) && is_config_path(path) {
+                crate::t!(
+                    "settings-exec-profile-editor-prompt-config",
+                    name = custom_prompts::config_display_name(path).to_owned()
+                )
+            } else if custom_prompts.contains(path) {
                 crate::t!(
                     "settings-exec-profile-editor-prompt-custom",
                     path = path.clone()
@@ -1485,7 +1610,7 @@ impl View for ExecutionProfileEditorView {
                 profile_data.is_default_profile,
             ))
             .with_child(render_models_section(appearance, self))
-            .with_child(render_prompts_section(appearance, self))
+            .with_child(render_prompts_section(appearance, self, app))
             .with_child(render_permissions_section(
                 appearance,
                 self,
@@ -1699,6 +1824,14 @@ impl TypedActionView for ExecutionProfileEditorView {
                 match std::fs::create_dir_all(&dir) {
                     Ok(()) => ctx.open_file_path(&dir),
                     Err(e) => log::warn!("[prompt overrides] can't create {}: {e}", dir.display()),
+                }
+            }
+            ExecutionProfileEditorViewAction::NewPromptConfig => {
+                self.open_prompt_config_editor(None, ctx);
+            }
+            ExecutionProfileEditorViewAction::EditPromptConfig => {
+                if let Some(file) = self.agent_prompt_config(ctx) {
+                    self.open_prompt_config_editor(Some(file), ctx);
                 }
             }
         }

@@ -13,16 +13,15 @@
 //! 1. 从 `params.input` 抽出最近一条 `UserQuery.context: Arc<[AIAgentContext]>`
 //!    (warp `convert_to.rs::convert_input` 取的也是同一份)
 //! 2. `collect_prompt_context` 把每个 enum variant 拍成扁平 `PromptContext` struct
-//! 3. the agent prompt is assembled from ordered sections chosen by the model's traits
-//!    (see [`super::system_prompt`])
+//! 3. the agent prompt is assembled from the sections of a prompt configuration chosen by the
+//!    model's traits (see [`super::system_prompt`])
 //! 4. minijinja 渲染
 //!
 //! ## 模板加载
 //!
 //! 全部模板 `include_str!` 编进二进制(零运行时 IO),改模板需重编。
 //!
-//! A profile can override each prompt (see `execution_profiles::prompt_overrides`) with
-//! a file from the custom prompts directory, which is read at render time (see
+//! A profile can override each prompt (see `execution_profiles::prompt_overrides`) with a file from the custom prompts directory, which is read at render time (see
 //! [`super::custom_prompts`]). Overrides that can't be used are logged and fall back to the
 //! built-in prompt; with nothing overridden, rendering is exactly as above.
 
@@ -35,7 +34,7 @@ use minijinja::{Environment, Value};
 use serde::Serialize;
 
 use super::custom_prompts;
-use super::system_prompt::{self, ModelTraits};
+use super::system_prompt::{self, PromptConfig, ResolvedConfig};
 use crate::ai::agent::AIAgentContext;
 use crate::ai::execution_profiles::prompt_overrides::{PromptChoice, PromptSlot};
 use crate::settings::AgentProviderApiType;
@@ -85,7 +84,7 @@ fn build_env() -> Environment<'static> {
     )
     .expect("init_project command template parses");
 
-    // The sections the agent system prompt is assembled from (see [`system_prompt`]).
+    // The sections of the default prompt configuration (see [`system_prompt`]).
     system_prompt::register(&mut env);
 
     // The auxiliary prompts of `active_ai`, kept in the same environment so that a custom
@@ -427,9 +426,11 @@ pub fn render_init_project_command(arguments: Option<&str>) -> String {
 /// custom override templates keep the same call shape; the dynamic values they used to receive
 /// are intentionally empty here.
 ///
-/// `prompt` is the profile's choice for the agent prompt: a usable override replaces the
-/// built-in prompt whole, see [`render_override`]. The built-in prompt is assembled from the
-/// sections that fit the model's traits, see [`system_prompt`].
+/// The prompt is assembled from the sections of a prompt configuration that fit the model's
+/// traits, see [`system_prompt`]. `prompt` is the profile's choice: Auto is the default
+/// configuration, a configuration file of the user's is laid over the default, and a template
+/// file replaces the prompt whole, see [`render_override`]. A file that can't be used is logged
+/// and the default configuration is used.
 pub fn render_system(
     api_type: AgentProviderApiType,
     model: &LLMId,
@@ -439,23 +440,69 @@ pub fn render_system(
     _user_rules: &[(Option<String>, String)],
     prompt: &PromptChoice,
 ) -> String {
-    let model_id = model_id_from_llm_id(model);
+    render_system_in(
+        custom_prompts::custom_prompts_dir().as_deref(),
+        api_type,
+        &model_id_from_llm_id(model),
+        prompt,
+    )
+}
+
+fn render_system_in(
+    custom_dir: Option<&Path>,
+    api_type: AgentProviderApiType,
+    model_id: &str,
+    prompt: &PromptChoice,
+) -> String {
     let prompt_ctx = PromptContext {
-        model_id: model_id.clone(),
+        model_id: model_id.to_owned(),
         ..Default::default()
     };
     let prompt_ctx = Value::from_serialize(&prompt_ctx);
 
-    if let Some(rendered) = render_override(PromptSlot::Agent, prompt, &prompt_ctx) {
-        return rendered;
-    }
+    let user_config = match prompt {
+        PromptChoice::Custom(relative) if system_prompt::is_config_path(relative) => {
+            let loaded = match custom_dir {
+                Some(dir) => custom_prompts::load_config(dir, relative),
+                None => Err(anyhow::anyhow!("no custom prompts directory")),
+            };
+            match loaded {
+                Ok(config) => Some(config),
+                Err(e) => {
+                    log::warn!(
+                        "[byop prompt] configuration {relative:?} not used, using the default: {e:#}"
+                    );
+                    None
+                }
+            }
+        }
+        PromptChoice::Custom(_) => {
+            if let Some(rendered) =
+                render_override_in(custom_dir, PromptSlot::Agent, prompt, &prompt_ctx)
+            {
+                return rendered;
+            }
+            None
+        }
+        PromptChoice::Auto => None,
+    };
 
-    let traits = ModelTraits::of(&model_id, api_type);
-    match system_prompt::assemble(env(), &traits, &prompt_ctx) {
-        Ok(s) => s,
+    let assemble = |config: &ResolvedConfig| {
+        config.assemble(env(), &config.traits(model_id, api_type), &prompt_ctx)
+    };
+    if let Some(config) = &user_config {
+        match assemble(config) {
+            Ok(prompt) => return prompt,
+            Err(e) => log::warn!(
+                "[byop prompt] the configuration's sections can't be rendered, using the default: {e}"
+            ),
+        }
+    }
+    match assemble(PromptConfig::builtin()) {
+        Ok(prompt) => prompt,
         Err(e) => {
             log::error!("[byop prompt] assembling the agent prompt failed: {e}");
-            fallback_system(&model_id)
+            fallback_system(model_id)
         }
     }
 }

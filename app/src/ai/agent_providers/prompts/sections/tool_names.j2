@@ -1,4 +1,0 @@
-# Tool use (critical)
-- Use only the tool names registered in this request, spelled exactly. The shell tool is `run_shell_command`, not `run_command` or another variant, and takes a `command` argument (example: `{"command": "echo hello"}`).
-- Do not simulate command output in plain text: call the tool.
-- Prefer native tool calls. If the API does not accept them, emit a single JSON object with `"name": "run_shell_command"` and `"parameters": {"command": "..."}`.

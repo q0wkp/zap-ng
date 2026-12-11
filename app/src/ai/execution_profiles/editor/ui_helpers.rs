@@ -324,6 +324,7 @@ fn prompt_slot_label(slot: PromptSlot) -> (String, String) {
 pub fn render_prompts_section(
     appearance: &Appearance,
     view: &ExecutionProfileEditorView,
+    app: &AppContext,
 ) -> Box<dyn Element> {
     let section_label = crate::t!("settings-exec-profile-editor-section-prompts");
     let dir = custom_prompts::custom_prompts_dir()
@@ -349,6 +350,25 @@ pub fn render_prompts_section(
         column.add_child(render_filterable_dropdown_row(
             appearance, &label, &desc, dropdown,
         ));
+        if *slot != PromptSlot::Agent {
+            continue;
+        }
+        // Under the agent prompt: its configuration's buttons, or the editor they open.
+        match view.open_prompt_config_editor_view() {
+            Some(editor) => column.add_child(ChildView::new(editor).finish()),
+            None => {
+                let mut buttons = Flex::row().with_spacing(8.);
+                if view.agent_prompt_config(app).is_some() {
+                    buttons.add_child(ChildView::new(&view.edit_prompt_config_button).finish());
+                }
+                buttons.add_child(ChildView::new(&view.new_prompt_config_button).finish());
+                column.add_child(
+                    Container::new(buttons.finish())
+                        .with_margin_bottom(16.)
+                        .finish(),
+                );
+            }
+        }
     }
 
     Container::new(column.finish())

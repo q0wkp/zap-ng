@@ -395,15 +395,17 @@ fn auto_renders_the_prompt_assembled_for_the_model() {
         "trinity-v1",
         "deepseek-chat",
     ] {
-        let expected = system_prompt::assemble(
-            env(),
-            &ModelTraits::of(model, AgentProviderApiType::OpenAi),
-            &Value::from_serialize(&PromptContext {
-                model_id: model.to_owned(),
-                ..Default::default()
-            }),
-        )
-        .unwrap();
+        let config = PromptConfig::builtin();
+        let expected = config
+            .assemble(
+                env(),
+                &config.traits(model, AgentProviderApiType::OpenAi),
+                &Value::from_serialize(&PromptContext {
+                    model_id: model.to_owned(),
+                    ..Default::default()
+                }),
+            )
+            .unwrap();
         assert_eq!(
             render_agent(model, &PromptChoice::Auto),
             expected,
@@ -575,20 +577,125 @@ fn no_section_trusts_system_reminder_tags() {
     // the model that a <system-reminder> tag in tool output or other untrusted text speaks for
     // the system: only text ZapNG itself appends may.
     let ctx = Value::from_serialize(collect_prompt_context("test-model", &[]));
-    for section in system_prompt::SECTIONS {
+    for section in &PromptConfig::builtin().sections {
+        let template = system_prompt::template_name(&section.name);
         let out = super::env()
-            .get_template(section.template)
+            .get_template(&template)
             .and_then(|template| template.render(&ctx))
-            .unwrap_or_else(|e| panic!("{} failed to render: {e}", section.template));
-        assert!(
-            !out.trim().is_empty(),
-            "{} rendered empty",
-            section.template
-        );
+            .unwrap_or_else(|e| panic!("{template} failed to render: {e}"));
+        assert!(!out.trim().is_empty(), "{template} rendered empty");
         assert!(
             !out.contains("system-reminder"),
-            "{} mentions system-reminder",
-            section.template
+            "{template} mentions system-reminder"
+        );
+    }
+}
+
+// -- Prompt configurations -------------------------------------------------
+
+fn render_with_config(dir: &Path, model: &str, relative: &str) -> String {
+    render_system_in(
+        Some(dir),
+        AgentProviderApiType::OpenAi,
+        model,
+        &PromptChoice::Custom(relative.into()),
+    )
+}
+
+#[test]
+fn configuration_file_is_laid_over_the_default() {
+    let dir = tempfile::tempdir().unwrap();
+    write_prompt(
+        dir.path(),
+        "terse.toml",
+        r#"
+[[model]]
+id_contains = ["deepseek"]
+tool_calls = "serial"
+
+[[section]]
+name = "objectivity"
+enabled = false
+
+[[section]]
+name = "tone_and_style"
+text = "Answer in one line for {{ model_id }}."
+
+[[section]]
+name = "house_rules"
+text = "Never touch the vendor directory."
+"#,
+    );
+    let default = render_agent("deepseek-chat", &PromptChoice::Auto);
+    let out = render_with_config(dir.path(), "deepseek-chat", "terse.toml");
+
+    assert!(
+        out.contains("Answer in one line for deepseek-chat."),
+        "{out}"
+    );
+    assert!(!out.contains("# Tone and style"), "{out}");
+    assert!(!out.contains("# Professional objectivity"), "{out}");
+    assert!(out.contains("Use exactly one tool per message."), "{out}");
+    // The added section sits between the behaviour sections and the tool-call section.
+    let house = out.find("Never touch the vendor directory.").unwrap();
+    assert!(out.find("# Code references").unwrap() < house, "{out}");
+    assert!(house < out.find("# Tool calls").unwrap(), "{out}");
+    // What the file does not name is the default's.
+    for kept in ["# Doing tasks", "`run_shell_command`: check the exit code"] {
+        assert!(default.contains(kept) && out.contains(kept), "{kept}");
+    }
+    // The same file gives the same bytes: the cached prefix holds through a conversation.
+    assert_eq!(
+        out,
+        render_with_config(dir.path(), "deepseek-chat", "terse.toml")
+    );
+}
+
+#[test]
+fn empty_configuration_is_the_default() {
+    let dir = tempfile::tempdir().unwrap();
+    write_prompt(dir.path(), "empty.toml", "");
+    for model in ["deepseek-chat", "gpt-4o", "trinity-v1"] {
+        assert_eq!(
+            render_with_config(dir.path(), model, "empty.toml"),
+            render_agent(model, &PromptChoice::Auto),
+            "{model}"
+        );
+    }
+}
+
+#[test]
+fn unusable_configuration_falls_back_to_the_default() {
+    let dir = tempfile::tempdir().unwrap();
+    write_prompt(dir.path(), "syntax.toml", "[[section]\nname = ");
+    write_prompt(
+        dir.path(),
+        "unknown.toml",
+        "[[section]]\nname = \"a\"\ncolour = 1\n",
+    );
+    write_prompt(
+        dir.path(),
+        "notext.toml",
+        "[[section]]\nname = \"brand_new\"\n",
+    );
+    write_prompt(
+        dir.path(),
+        "template.toml",
+        "[[section]]\nname = \"tools\"\ntext = \"{% if %}\"\n",
+    );
+    let default = render_agent("gpt-4o", &PromptChoice::Auto);
+    for file in [
+        "syntax.toml",
+        "unknown.toml",
+        "notext.toml",
+        "template.toml",
+        "missing.toml",
+        "../outside.toml",
+    ] {
+        assert_eq!(
+            render_with_config(dir.path(), "gpt-4o", file),
+            default,
+            "{file}"
         );
     }
 }

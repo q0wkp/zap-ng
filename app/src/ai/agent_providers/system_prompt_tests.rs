@@ -13,42 +13,59 @@ fn env() -> Environment<'static> {
     env
 }
 
+fn default() -> &'static ResolvedConfig {
+    PromptConfig::builtin()
+}
+
 fn traits(model: &str) -> ModelTraits {
-    ModelTraits::of(model, AgentProviderApiType::OpenAi)
+    default().traits(model, AgentProviderApiType::OpenAi)
 }
 
-fn names(traits: &ModelTraits) -> Vec<&'static str> {
-    sections_for(traits).iter().map(|s| s.name).collect()
+fn names(config: &ResolvedConfig, traits: &ModelTraits) -> Vec<String> {
+    config
+        .sections_for(traits)
+        .map(|section| section.name.clone())
+        .collect()
 }
 
-fn prompt(model: &str, api_type: AgentProviderApiType) -> String {
-    assemble(
-        &env(),
-        &ModelTraits::of(model, api_type),
-        &context! { model_id => model },
-    )
-    .unwrap()
+fn prompt(config: &ResolvedConfig, model: &str, api_type: AgentProviderApiType) -> String {
+    config
+        .assemble(
+            &env(),
+            &config.traits(model, api_type),
+            &context! { model_id => model },
+        )
+        .unwrap()
 }
+
+fn over_default(source: &str) -> ResolvedConfig {
+    PromptConfig::parse(source)
+        .unwrap()
+        .resolve(default())
+        .unwrap()
+}
+
+const LEAN: ModelTraits = ModelTraits {
+    tool_calls: ToolCalls::Parallel,
+    persistence: false,
+    response_channels: false,
+    lean: true,
+};
 
 #[test]
-fn section_names_are_unique() {
-    let mut seen = HashSet::new();
-    for section in SECTIONS {
-        assert!(
-            seen.insert(section.name),
-            "{} is listed twice",
-            section.name
-        );
-        assert_eq!(section.template, format!("sections/{}.j2", section.name));
-    }
-}
-
-#[test]
-fn every_section_renders_to_text() {
+fn default_sections_are_in_order_and_render() {
+    let config = default();
+    assert!(
+        config
+            .sections
+            .windows(2)
+            .all(|pair| (pair[0].order, &pair[0].name) < (pair[1].order, &pair[1].name))
+    );
     let env = env();
-    for section in SECTIONS {
+    for section in &config.sections {
+        assert!(section.enabled, "{}", section.name);
         let out = env
-            .get_template(section.template)
+            .get_template(&template_name(&section.name))
             .and_then(|template| template.render(context! { model_id => "m1" }))
             .unwrap_or_else(|e| panic!("{}: {e}", section.name));
         assert!(!out.trim().is_empty(), "{}", section.name);
@@ -56,28 +73,9 @@ fn every_section_renders_to_text() {
 }
 
 #[test]
-fn sections_come_in_order() {
-    for model in ["deepseek-chat", "gpt-4o", "gpt-5-codex", "trinity-v1"] {
-        let sections = sections_for(&traits(model));
-        assert!(
-            sections
-                .windows(2)
-                .all(|pair| (pair[0].order, pair[0].name) < (pair[1].order, pair[1].name)),
-            "{model}"
-        );
-        assert_eq!(sections.first().unwrap().name, "identity", "{model}");
-        assert_eq!(
-            sections.last().unwrap().name,
-            "thinking_language",
-            "{model}"
-        );
-    }
-}
-
-#[test]
 fn default_model_gets_the_full_prompt_with_parallel_tool_calls() {
     assert_eq!(
-        names(&traits("deepseek-chat")),
+        names(default(), &traits("deepseek-chat")),
         [
             "identity",
             "persona",
@@ -110,10 +108,10 @@ fn default_model_gets_the_full_prompt_with_parallel_tool_calls() {
 
 #[test]
 fn model_rules_pick_the_traits() {
-    let default = ModelTraits::DEFAULT;
+    let none = ModelTraits::default();
     let persistent = ModelTraits {
         persistence: true,
-        ..default
+        ..none
     };
     let channels = ModelTraits {
         response_channels: true,
@@ -121,14 +119,14 @@ fn model_rules_pick_the_traits() {
     };
     let serial = ModelTraits {
         tool_calls: ToolCalls::Serial,
-        ..default
+        ..none
     };
     for (model, want) in [
-        ("claude-sonnet-4-5", default),
-        ("gemini-2.5-pro", default),
-        ("kimi-k2", default),
-        ("deepseek-chat", default),
-        ("", default),
+        ("claude-sonnet-4-5", none),
+        ("gemini-2.5-pro", none),
+        ("kimi-k2", none),
+        ("deepseek-chat", none),
+        ("", none),
         ("gpt-4o", persistent),
         ("o3-mini", persistent),
         ("openai/o1-preview", persistent),
@@ -143,37 +141,35 @@ fn model_rules_pick_the_traits() {
 
 #[test]
 fn a_trait_only_adds_or_swaps_its_own_sections() {
-    let base: HashSet<_> = names(&traits("deepseek-chat")).into_iter().collect();
-
-    let persistent: HashSet<_> = names(&traits("gpt-4o")).into_iter().collect();
+    let set =
+        |model: &str| -> HashSet<String> { names(default(), &traits(model)).into_iter().collect() };
+    let changed = |model: &str| -> Vec<String> {
+        let mut changed: Vec<String> = set(model)
+            .symmetric_difference(&set("deepseek-chat"))
+            .cloned()
+            .collect();
+        changed.sort();
+        changed
+    };
+    assert_eq!(changed("gpt-4o"), ["persistence"]);
+    assert_eq!(changed("gpt-5"), ["persistence", "response_channels"]);
     assert_eq!(
-        persistent
-            .symmetric_difference(&base)
-            .collect::<HashSet<_>>(),
-        HashSet::from([&"persistence"])
-    );
-
-    let channels: HashSet<_> = names(&traits("gpt-5")).into_iter().collect();
-    assert_eq!(
-        channels.symmetric_difference(&base).collect::<HashSet<_>>(),
-        HashSet::from([&"persistence", &"response_channels"])
-    );
-
-    let serial: HashSet<_> = names(&traits("trinity-v1")).into_iter().collect();
-    assert_eq!(
-        serial.symmetric_difference(&base).collect::<HashSet<_>>(),
-        HashSet::from([&"tool_calls_parallel", &"tool_calls_serial"])
+        changed("trinity-v1"),
+        ["tool_calls_parallel", "tool_calls_serial"]
     );
 }
 
 #[test]
 fn ollama_gets_the_lean_prompt_whatever_the_model() {
     for model in ["qwen2.5-coder", "gpt-oss:20b", "trinity-v1"] {
-        let lean = ModelTraits::of(model, AgentProviderApiType::Ollama);
-        assert_eq!(lean, ModelTraits::LEAN, "{model}");
+        assert_eq!(
+            default().traits(model, AgentProviderApiType::Ollama),
+            LEAN,
+            "{model}"
+        );
     }
     assert_eq!(
-        names(&ModelTraits::LEAN),
+        names(default(), &LEAN),
         [
             "identity",
             "persona",
@@ -195,17 +191,17 @@ fn ollama_gets_the_lean_prompt_whatever_the_model() {
             "thinking_language",
         ]
     );
-    let lean = prompt("qwen2.5-coder", AgentProviderApiType::Ollama);
-    let full = prompt("qwen2.5-coder", AgentProviderApiType::OpenAi);
+    let lean = prompt(default(), "qwen2.5-coder", AgentProviderApiType::Ollama);
+    let full = prompt(default(), "qwen2.5-coder", AgentProviderApiType::OpenAi);
     assert!(lean.len() < full.len(), "{} vs {}", lean.len(), full.len());
 }
 
 #[test]
 fn assembly_is_deterministic_and_joined_by_blank_lines() {
-    let first = prompt("claude-sonnet-4-5", AgentProviderApiType::OpenAi);
+    let first = prompt(default(), "claude-sonnet-4-5", AgentProviderApiType::OpenAi);
     assert_eq!(
         first,
-        prompt("claude-sonnet-4-5", AgentProviderApiType::OpenAi)
+        prompt(default(), "claude-sonnet-4-5", AgentProviderApiType::OpenAi)
     );
     assert!(
         first.starts_with("You are the AI coding agent inside ZapNG"),
@@ -221,7 +217,164 @@ fn assembly_is_deterministic_and_joined_by_blank_lines() {
 
 #[test]
 fn only_the_model_id_changes_the_prompt_of_a_model_with_the_same_traits() {
-    let a = prompt("deepseek-chat", AgentProviderApiType::OpenAi);
-    let b = prompt("glm-4", AgentProviderApiType::OpenAi);
+    let a = prompt(default(), "deepseek-chat", AgentProviderApiType::OpenAi);
+    let b = prompt(default(), "glm-4", AgentProviderApiType::OpenAi);
     assert_eq!(a.replace("deepseek-chat", "glm-4"), b);
+}
+
+#[test]
+fn an_empty_configuration_resolves_to_the_default() {
+    assert_eq!(&over_default(""), default());
+}
+
+#[test]
+fn a_configuration_changes_only_the_fields_it_gives() {
+    let config = over_default(
+        r#"
+[[section]]
+name = "objectivity"
+enabled = false
+
+[[section]]
+name = "code_style"
+order = 150
+
+[[section]]
+name = "tone_and_style"
+when = "always"
+text = "Be brief."
+"#,
+    );
+    let objectivity = config.section("objectivity").unwrap();
+    assert!(!objectivity.enabled);
+    assert_eq!(
+        objectivity.text,
+        default().section("objectivity").unwrap().text
+    );
+
+    let code_style = config.section("code_style").unwrap();
+    assert_eq!(code_style.order, 150);
+    assert_eq!(code_style.when, When::Full);
+
+    let tone = config.section("tone_and_style").unwrap();
+    assert_eq!(
+        (tone.order, tone.when, tone.text.as_str()),
+        (200, When::Always, "Be brief.")
+    );
+
+    let names = names(&config, &traits("deepseek-chat"));
+    assert!(!names.contains(&"objectivity".to_owned()));
+    let position = |name: &str| names.iter().position(|n| n == name).unwrap();
+    assert!(position("url_safety") < position("code_style"));
+    assert!(position("code_style") < position("tone_and_style"));
+    // Now part of the lean prompt too.
+    assert!(self::names(&config, &LEAN).contains(&"tone_and_style".to_owned()));
+}
+
+#[test]
+fn a_new_section_needs_a_text_and_has_defaults_for_the_rest() {
+    let config = over_default("[[section]]\nname = \"house_rules\"\ntext = \"No vendoring.\"\n");
+    let section = config.section("house_rules").unwrap();
+    assert_eq!(
+        (section.enabled, section.order, section.when),
+        (true, NEW_SECTION_ORDER, When::Full)
+    );
+    assert!(
+        PromptConfig::parse("[[section]]\nname = \"house_rules\"\n")
+            .unwrap()
+            .resolve(default())
+            .is_err()
+    );
+}
+
+#[test]
+fn own_model_rules_are_tried_first() {
+    let config = over_default(
+        r#"
+[[model]]
+id_contains = ["GPT-4o"]
+tool_calls = "serial"
+
+[[model]]
+api = "ollama"
+id_contains = ["qwen3"]
+"#,
+    );
+    // The user's rule replaces the default's traits for the model, it does not add to them.
+    assert_eq!(
+        config.traits("openai/gpt-4o", AgentProviderApiType::OpenAi),
+        ModelTraits {
+            tool_calls: ToolCalls::Serial,
+            ..Default::default()
+        }
+    );
+    assert_eq!(
+        config.traits("gpt-4-turbo", AgentProviderApiType::OpenAi),
+        traits("gpt-4-turbo")
+    );
+    // A large model behind Ollama can be given the full prompt.
+    assert_eq!(
+        config.traits("qwen3:32b", AgentProviderApiType::Ollama),
+        ModelTraits::default()
+    );
+    assert_eq!(config.traits("llama3", AgentProviderApiType::Ollama), LEAN);
+}
+
+#[test]
+fn malformed_configurations_are_refused() {
+    for source in [
+        "[[section]]\nname = \"Bad Name\"\n",
+        "[[section]]\nname = \"\"\n",
+        "[[section]]\nname = \"a\"\n[[section]]\nname = \"a\"\n",
+        "[[section]]\nname = \"a\"\nwhen = \"sometimes\"\n",
+        "[[section]]\nname = \"a\"\ncolour = 1\n",
+        "[[model]]\ntool_calls = \"both\"\n",
+        "[[model]]\napi = \"telepathy\"\n",
+        "[[sections]]\nname = \"a\"\n",
+    ] {
+        assert!(PromptConfig::parse(source).is_err(), "{source}");
+    }
+}
+
+#[test]
+fn diff_is_what_resolves_back_to_the_configuration() {
+    let source = r#"
+[[model]]
+id_contains = ["qwen"]
+persistence = true
+
+[[section]]
+name = "objectivity"
+enabled = false
+
+[[section]]
+name = "tone_and_style"
+text = "Be brief."
+
+[[section]]
+name = "house_rules"
+order = 860
+when = "always"
+text = "No vendoring."
+"#;
+    let config = over_default(source);
+    let diff = config.diff(default());
+    assert_eq!(diff.models.len(), 1);
+    assert_eq!(
+        diff.sections
+            .iter()
+            .map(|s| s.name.as_str())
+            .collect::<Vec<_>>(),
+        ["tone_and_style", "objectivity", "house_rules"]
+    );
+    let tone = &diff.sections[0];
+    assert_eq!((tone.enabled, tone.order, tone.when), (None, None, None));
+
+    // Through its file form and back, it is the same configuration.
+    let reread = PromptConfig::parse(&diff.to_toml().unwrap()).unwrap();
+    assert_eq!(reread, diff);
+    assert_eq!(reread.resolve(default()).unwrap(), config);
+
+    // The default differs from itself in nothing.
+    assert_eq!(default().diff(default()), PromptConfig::default());
 }

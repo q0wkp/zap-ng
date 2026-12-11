@@ -50,7 +50,6 @@ path = [
     "app/src/ai/agent_providers/prompts/partials/runtime_context.j2",
     "app/src/ai/agent_providers/prompts/partials/skills.j2",
     "app/src/ai/agent_providers/prompts/partials/tool_aliases.j2",
-    "app/src/ai/agent_providers/prompts/sections/thinking_language.j2",
     "app/src/ai/agent_providers/prompts/tasks/compaction_system.j2",
     "app/src/ai/agent_providers/prompts/tasks/compaction_user.j2",
     "app/src/ai/agent_providers/prompts/tasks/title_system.md",
@@ -230,42 +229,6 @@ path = [
     "website/src/pages/changelog.astro",
     "website/src/styles/docs.css",
     "website/src/styles/landing.css",
-]
-SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
-SPDX-License-Identifier = "AGPL-3.0-only"
-
-# Written by q0wkp in 2026 from the agent system prompts of the original Zap: the sections the agent prompt is assembled from.
-[[annotations]]
-path = [
-    "app/src/ai/agent_providers/prompts/sections/code_references.j2",
-    "app/src/ai/agent_providers/prompts/sections/code_style.j2",
-    "app/src/ai/agent_providers/prompts/sections/conventions.j2",
-    "app/src/ai/agent_providers/prompts/sections/doing_tasks.j2",
-    "app/src/ai/agent_providers/prompts/sections/identity.j2",
-    "app/src/ai/agent_providers/prompts/sections/lean_style.j2",
-    "app/src/ai/agent_providers/prompts/sections/objectivity.j2",
-    "app/src/ai/agent_providers/prompts/sections/persistence.j2",
-    "app/src/ai/agent_providers/prompts/sections/persona.j2",
-    "app/src/ai/agent_providers/prompts/sections/proactiveness.j2",
-    "app/src/ai/agent_providers/prompts/sections/response_channels.j2",
-    "app/src/ai/agent_providers/prompts/sections/tone_and_style.j2",
-    "app/src/ai/agent_providers/prompts/sections/tool_ask.j2",
-    "app/src/ai/agent_providers/prompts/sections/tool_calls_parallel.j2",
-    "app/src/ai/agent_providers/prompts/sections/tool_calls_serial.j2",
-    "app/src/ai/agent_providers/prompts/sections/tool_documents.j2",
-    "app/src/ai/agent_providers/prompts/sections/tool_edit.j2",
-    "app/src/ai/agent_providers/prompts/sections/tool_glob.j2",
-    "app/src/ai/agent_providers/prompts/sections/tool_grep.j2",
-    "app/src/ai/agent_providers/prompts/sections/tool_long_running.j2",
-    "app/src/ai/agent_providers/prompts/sections/tool_names.j2",
-    "app/src/ai/agent_providers/prompts/sections/tool_read.j2",
-    "app/src/ai/agent_providers/prompts/sections/tool_shell.j2",
-    "app/src/ai/agent_providers/prompts/sections/tool_skill.j2",
-    "app/src/ai/agent_providers/prompts/sections/tool_todo.j2",
-    "app/src/ai/agent_providers/prompts/sections/tool_web_fetch.j2",
-    "app/src/ai/agent_providers/prompts/sections/tool_web_search.j2",
-    "app/src/ai/agent_providers/prompts/sections/tools.j2",
-    "app/src/ai/agent_providers/prompts/sections/url_safety.j2",
 ]
 SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
