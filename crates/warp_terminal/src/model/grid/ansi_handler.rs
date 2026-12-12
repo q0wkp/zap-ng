@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: write runs of ASCII characters in one pass; keep wide characters whole when inserting and deleting; added kitty unicode-placeholder images and delete specifiers, skipped placements with nothing to draw, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: write runs of characters in one pass; keep wide characters whole when inserting and deleting; added kitty unicode-placeholder images and delete specifiers, skipped placements with nothing to draw, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
 
 // The code in this file is adapted from the alacritty_terminal crate under the
 // Apache license; see: LICENSES/Alacritty-Apache-2.0.txt.
@@ -39,6 +39,7 @@ use crate::model::ansi::{
 use crate::model::cell::{Cell, Flags};
 use crate::model::char_or_str::CharOrStr;
 use crate::model::grid::indexing::IndexRegion as _;
+use crate::model::grid::row::Row;
 use crate::model::grid::{Dimensions as _, cell, grapheme_cursor};
 use crate::model::image_map::{ImagePlacementData, ImageType, StoredImageMetadata};
 use crate::model::index::{Point, VisibleRow};
@@ -154,6 +155,28 @@ impl State {
             keyboard_mode_stack: BoundedVecDeque::new(super::KEYBOARD_MODE_STACK_MAX_DEPTH),
         }
     }
+}
+
+/// The number of cells a character takes, as [`UnicodeWidthChar::width`] gives it, without a table
+/// lookup for the most common wide characters.
+#[inline]
+pub(super) fn width_of(c: char) -> Option<usize> {
+    match c {
+        // CJK ideographs (the first extension and the main block) and Hangul syllables.
+        '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}' | '\u{ac00}'..='\u{d7a3}' => Some(2),
+        _ => c.width(),
+    }
+}
+
+/// Whether a character `width` cells wide can be written at `col` without a change to any other
+/// cell: no half of a wide character is left over, and none was wrapped here from the line before.
+#[inline]
+fn can_overwrite(row: &Row, col: usize, width: usize) -> bool {
+    let wide = Flags::WIDE_CHAR | Flags::WIDE_CHAR_SPACER;
+    let first = row[col].flags;
+    let last = row[col + width - 1].flags;
+    !(first | last).intersects(wide)
+        || (col > 1 && !first.contains(Flags::WIDE_CHAR_SPACER) && !last.contains(Flags::WIDE_CHAR))
 }
 
 #[derive(Default, Clone, Copy, PartialEq, Debug)]
@@ -372,6 +395,82 @@ impl ansi::Handler for GridHandler {
 
         for &byte in text {
             self.input(char::from(byte));
+        }
+    }
+
+    /// Writes the characters that fit in the rest of the line in one pass, as
+    /// [`Self::input_ascii`] does. What needs more than that goes through [`Self::input`]: the
+    /// characters that take no cell of their own, a wide character at the end of a line, and those
+    /// that overwrite half of another one.
+    fn input_non_ascii(&mut self, text: &str) {
+        let num_cols = self.columns();
+        let in_one_pass = self.grid.cursor().charsets[self.ansi_handler_state.active_charset]
+            == ansi::StandardCharset::Ascii
+            && !self.ansi_handler_state.mode.contains(TermMode::INSERT)
+            && !self.images.has_positions();
+
+        let mut chars = text.chars();
+        while let Some(c) = chars.clone().next() {
+            if !in_one_pass || width_of(c).is_none_or(|width| width == 0) {
+                self.input(c);
+                chars.next();
+                continue;
+            }
+            if self.grid.cursor().input_needs_wrap {
+                self.wrapline();
+            }
+
+            let Point { row, col } = self.grid.cursor_point();
+            let template = &self.grid.cursor().template;
+            let (fg, bg, flags) = (template.fg, template.bg, template.flags);
+            let hyperlink_id = self.active_hyperlink_id;
+            let mut end = col;
+            if row < self.grid.total_rows() {
+                let write = |cell: &mut Cell, c: char, flags: Flags| {
+                    cell.drop_extra();
+                    cell.c = c;
+                    cell.fg = fg;
+                    cell.bg = bg;
+                    cell.flags = flags;
+                    cell.set_hyperlink_id(hyperlink_id);
+                };
+                let line = &mut self.grid[row];
+                let mut following = chars.clone();
+                while let Some(c) = following.next() {
+                    let Some(width @ 1..=2) = width_of(c) else {
+                        break;
+                    };
+                    if end + width > num_cols || !can_overwrite(line, end, width) {
+                        break;
+                    }
+                    if width == 1 {
+                        write(&mut line[end], c, flags);
+                    } else {
+                        write(&mut line[end], c, flags | Flags::WIDE_CHAR);
+                        write(
+                            &mut line[end + 1],
+                            cell::DEFAULT_CHAR,
+                            flags | Flags::WIDE_CHAR_SPACER,
+                        );
+                    }
+                    end += width;
+                    chars = following.clone();
+                }
+            }
+
+            if end == col {
+                self.input(c);
+                chars.next();
+                continue;
+            }
+            self.move_cursor_forward(|cursor| {
+                if end < num_cols {
+                    cursor.point.col = end;
+                } else {
+                    cursor.point.col = num_cols - 1;
+                    cursor.input_needs_wrap = true;
+                }
+            });
         }
     }
 

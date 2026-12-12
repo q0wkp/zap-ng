@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added a delegate for runs of ASCII characters; removed the ConPTY handling of leading linefeeds and grid reset checks; added the alias preview line under the command; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added delegates for runs of characters; removed the ConPTY handling of leading linefeeds and grid reset checks; added the alias preview line under the command; renamed the Warp and Zap names to ZapNG.
 
 mod interaction_mode;
 mod serialized_block;
@@ -3147,6 +3147,10 @@ impl ansi::Handler for Block {
 
     fn input_ascii(&mut self, text: &[u8]) {
         delegate!(self.input_ascii(text));
+    }
+
+    fn input_non_ascii(&mut self, text: &str) {
+        delegate!(self.input_non_ascii(text));
     }
 
     fn set_hyperlink(&mut self, hyperlink: Option<warp_terminal::model::ansi::Hyperlink>) {

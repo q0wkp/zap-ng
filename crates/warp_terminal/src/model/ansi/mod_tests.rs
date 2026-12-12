@@ -1662,6 +1662,8 @@ fn mixed_terminal_output(rng: &mut TestRng, pieces: usize) -> Vec<u8> {
         "hello, world",
         "é",
         "中文字符",
+        "中文é字😀한글⚙️—│ใ้ก",
+        "一行写不下的很长很长很长很长的中文",
         "😀",
         "e\u{301}",
         "ｗｉｄｅ",

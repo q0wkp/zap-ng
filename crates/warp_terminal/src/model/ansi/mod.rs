@@ -505,20 +505,21 @@ impl Processor {
                     index += 1;
                 }
                 0xc2..=0xf4 => {
-                    let len = match byte {
-                        0xc2..=0xdf => 2,
-                        0xe0..=0xef => 3,
-                        _ => 4,
+                    // At most so many at once, so that text with a malformed byte here and there
+                    // isn't looked through again and again.
+                    let rest = &bytes[index..bytes.len().min(index + 1024)];
+                    let len = rest.iter().position(u8::is_ascii).unwrap_or(rest.len());
+                    let text = match std::str::from_utf8(&rest[..len]) {
+                        Ok(text) => text,
+                        Err(error) => std::str::from_utf8(&rest[..error.valid_up_to()])
+                            .expect("is valid up to there"),
                     };
-                    let Some(c) = bytes
-                        .get(index..index + len)
-                        .and_then(|sequence| std::str::from_utf8(sequence).ok())
-                        .and_then(|sequence| sequence.chars().next())
-                    else {
+                    let Some(last) = text.chars().next_back() else {
                         break;
                     };
-                    performer.print(c);
-                    index += len;
+                    performer.handler.input_non_ascii(text);
+                    performer.state.preceding_char = Some(last);
+                    index += text.len();
                 }
                 0x1b => {
                     let Some(sequence) = CsiSequence::parse(&bytes[index..]) else {

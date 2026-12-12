@@ -49,6 +49,14 @@ pub trait Handler {
         }
     }
 
+    /// Characters outside ASCII to be displayed, one after the other. Does what [`Handler::input`]
+    /// does for each of them.
+    fn input_non_ascii(&mut self, text: &str) {
+        for c in text.chars() {
+            self.input(c);
+        }
+    }
+
     /// Set cursor to position.
     fn goto(&mut self, _: VisibleRow, _: usize);
 

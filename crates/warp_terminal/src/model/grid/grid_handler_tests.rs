@@ -2780,3 +2780,14 @@ fn test_full_grid_clear_drops_active_hyperlink() {
         }
     }
 }
+
+#[test]
+fn width_of_matches_unicode_width() {
+    for c in '\0'..=char::MAX {
+        assert_eq!(
+            super::ansi_handler::width_of(c),
+            unicode_width::UnicodeWidthChar::width(c),
+            "{c:?}"
+        );
+    }
+}

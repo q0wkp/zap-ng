@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added a delegate for runs of ASCII characters; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added delegates for runs of characters; renamed the Warp and Zap names to ZapNG.
 
 use std::collections::HashMap;
 use std::io;
@@ -405,6 +405,10 @@ impl ansi::Handler for AltScreen {
 
     fn input_ascii(&mut self, text: &[u8]) {
         self.ansi_handler().input_ascii(text);
+    }
+
+    fn input_non_ascii(&mut self, text: &str) {
+        self.ansi_handler().input_non_ascii(text);
     }
 
     fn set_hyperlink(&mut self, hyperlink: Option<warp_terminal::model::ansi::Hyperlink>) {
