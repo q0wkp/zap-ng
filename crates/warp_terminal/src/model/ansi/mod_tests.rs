@@ -1764,6 +1764,33 @@ fn parsing_runs_of_bytes_matches_parsing_byte_by_byte() {
 }
 
 #[test]
+fn synchronized_updates_reuse_one_buffer() {
+    let mut processor = Processor::new();
+    let mut handler = MockHandler::default();
+    let mut update = |text_len: usize| {
+        let mut bytes = b"\x1b[?2026h".to_vec();
+        bytes.resize(bytes.len() + text_len, b'a');
+        processor.parse_bytes(&mut handler, &bytes, &mut io::sink());
+        assert_eq!(processor.sync_output_buffer_len(), Some(text_len));
+        processor.parse_bytes(&mut handler, b"\x1b[?2026l", &mut io::sink());
+        match &processor.state.sync_output {
+            SyncOutputState::Inactive { spare_buffer } => {
+                assert!(spare_buffer.is_empty());
+                spare_buffer.capacity()
+            }
+            SyncOutputState::Active { .. } => panic!("the update did not end"),
+        }
+    };
+
+    let kept = update(1000);
+    assert!(kept >= 1000);
+    // A smaller update takes the same memory, with nothing left in it from the one before.
+    assert_eq!(update(10), kept);
+    // The memory of a huge update is given back.
+    assert_eq!(update(SyncOutputState::MAX_SPARE_CAPACITY + 1), 0);
+}
+
+#[test]
 fn parsing_runs_of_bytes_matches_parsing_byte_by_byte_in_synchronized_updates() {
     for seed in 1..=100u64 {
         let mut rng = TestRng(seed.wrapping_mul(0xd6e8_feb8_6659_fd93));

@@ -260,7 +260,12 @@ impl DcsData {
 #[derive(Clone, Debug)]
 enum SyncOutputState {
     /// Synchronized output is disabled.
-    Inactive,
+    Inactive {
+        /// An empty buffer for the next update, with the memory of the last one's. A program may
+        /// send thousands of small updates a second, and a buffer allocated for each of them costs
+        /// more than the update itself.
+        spare_buffer: Vec<u8>,
+    },
     /// There is a synchronized update in progress.
     Active {
         /// Bytes read during the synchronized update.
@@ -275,16 +280,27 @@ enum SyncOutputState {
     },
 }
 
+impl Default for SyncOutputState {
+    fn default() -> Self {
+        Self::Inactive {
+            spare_buffer: Vec::new(),
+        }
+    }
+}
+
 impl SyncOutputState {
+    /// The most memory kept for the next update, in bytes.
+    const MAX_SPARE_CAPACITY: usize = 256 * 1024;
+
     fn is_active(&self) -> bool {
         matches!(self, Self::Active { .. })
     }
 
     fn activate(&mut self) {
         match self {
-            Self::Inactive => {
+            Self::Inactive { spare_buffer } => {
                 *self = Self::Active {
-                    buffer: Vec::with_capacity(SYNC_OUTPUT_MAX_BUFFER_SIZE.as_u64() as usize),
+                    buffer: std::mem::take(spare_buffer),
                     last_activated_at: Instant::now(),
                 }
             }
@@ -297,16 +313,29 @@ impl SyncOutputState {
     }
 
     fn deactivate(&mut self) -> Option<Vec<u8>> {
-        let old = std::mem::replace(self, Self::Inactive);
-        match old {
-            Self::Inactive => None,
-            Self::Active { buffer, .. } => Some(buffer),
+        match self {
+            Self::Inactive { .. } => None,
+            Self::Active { buffer, .. } => {
+                let buffer = std::mem::take(buffer);
+                *self = Self::default();
+                Some(buffer)
+            }
+        }
+    }
+
+    /// Takes back the buffer that [`Self::deactivate`] returned, for the next update.
+    fn reuse_buffer(&mut self, mut buffer: Vec<u8>) {
+        if let Self::Inactive { spare_buffer } = self
+            && buffer.capacity() <= Self::MAX_SPARE_CAPACITY
+        {
+            buffer.clear();
+            *spare_buffer = buffer;
         }
     }
 
     fn remaining_timeout(&self) -> Option<Duration> {
         match self {
-            Self::Inactive => None,
+            Self::Inactive { .. } => None,
             Self::Active {
                 last_activated_at, ..
             } => {
@@ -318,14 +347,14 @@ impl SyncOutputState {
 
     fn buffer_mut(&mut self) -> Option<&mut Vec<u8>> {
         match self {
-            Self::Inactive => None,
+            Self::Inactive { .. } => None,
             Self::Active { buffer, .. } => Some(buffer),
         }
     }
 
     fn buffer_len(&self) -> Option<usize> {
         match self {
-            Self::Inactive => None,
+            Self::Inactive { .. } => None,
             Self::Active { buffer, .. } => Some(buffer.len()),
         }
     }
@@ -387,7 +416,7 @@ impl Default for Processor {
                 preceding_char: None,
                 dcs_data: DcsData::default(),
                 apc_data: vec![],
-                sync_output: SyncOutputState::Inactive,
+                sync_output: SyncOutputState::default(),
                 in_ground: false,
             },
             parser: VteParser::new(),
@@ -614,6 +643,7 @@ impl Processor {
             },
             writer,
         );
+        self.state.sync_output.reuse_buffer(buffer);
 
         // Report that the update finished. We do this explicitly here rather than relying on
         // the 'Set Mode' escape sequence because we could have terminated the update due
