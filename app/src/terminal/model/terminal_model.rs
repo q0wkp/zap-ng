@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added delegates for runs of characters; added Kitty graphics delete specifiers, unicode-placeholder placements and protocol-format replies, wrapped-URL detection, zmx session and foreground tracking (kept while the shell inside the session runs its commands) and marking the shell ZapNG warpified inside it, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: kept the latest output to look for password prompts in; added delegates for runs of characters; added Kitty graphics delete specifiers, unicode-placeholder placements and protocol-format replies, wrapped-URL detection, zmx session and foreground tracking (kept while the shell inside the session runs its commands) and marking the shell ZapNG warpified inside it, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
 
 use std::cmp::{max, min};
 use std::collections::{HashMap, HashSet};
@@ -72,6 +72,7 @@ use super::lifecycle::{
 };
 use super::session::{BootstrapSessionType, InBandCommandOutputReceiver};
 use crate::ai::blocklist::SerializedBlockListItem;
+use crate::ssh_profiles::password_prompt::PasswordPromptWatch;
 use crate::terminal::available_shells::AvailableShell;
 use crate::terminal::block_list_element::GridType;
 use crate::terminal::event::{
@@ -536,6 +537,9 @@ pub struct TerminalModel {
     /// When some, the TerminalModel emits the event [Event::DetectedEndOfSshLogin]. This
     /// event is emitted either as the initial check or the confirmation check.
     notify_on_end_of_ssh_login: Option<SshLogin>,
+
+    /// The latest output, while someone wants to know of password prompts in it.
+    password_prompt_watch: Option<PasswordPromptWatch>,
 
     pub image_id_to_metadata: HashMap<u32, StoredImageMetadata>,
 
@@ -1150,6 +1154,7 @@ impl TerminalModel {
             write_to_pty_events_for_shared_session_tx: None,
             is_receiving_agent_conversation_replay: false,
             notify_on_end_of_ssh_login: None,
+            password_prompt_watch: None,
             is_receiving_hook: IsReceivingHook::No,
             image_id_to_metadata: HashMap::new(),
             // Start mid-way through the u32 range to avoid collisions
@@ -2560,6 +2565,19 @@ macro_rules! delegate {
 }
 
 impl TerminalModel {
+    /// Starts keeping the latest output, for [`Self::take_password_prompt`].
+    pub fn watch_for_password_prompt(&mut self) {
+        self.password_prompt_watch = Some(Default::default());
+    }
+
+    /// Whether the output has come to a password prompt since the last call that returned true.
+    /// Always false without [`Self::watch_for_password_prompt`].
+    pub fn take_password_prompt(&mut self) -> bool {
+        self.password_prompt_watch
+            .as_mut()
+            .is_some_and(PasswordPromptWatch::take_prompt)
+    }
+
     /// Applies a Kitty delete command: removes the placements it selects and, for the uppercase
     /// form of a specifier, frees the selected images that are left without a placement.
     fn delete_kitty_images(&mut self, deletion_type: &DeletionType, delete_placements_only: bool) {
@@ -3504,6 +3522,13 @@ impl ansi::Handler for TerminalModel {
         }
 
         let bytes = input.bytes();
+
+        // The bytes of a synchronized update came by here before, as they were read.
+        if !input.is_synchronized_output_frame()
+            && let Some(watch) = &mut self.password_prompt_watch
+        {
+            watch.push(bytes);
+        }
 
         // Send a copy of the bytes to subscribers.
         self.event_proxy.send_pty_read_event(bytes);

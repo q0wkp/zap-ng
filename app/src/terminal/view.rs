@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added link image previews in the tooltip, opening links in their block's session, zmx session switching, warpifying the shell inside a zmx session and Stop on running-command cards, the SSH session toolbar for an ssh typed into the local shell, and running a typed ssh that only forwards ports as a program-level forward, the alias preview line under a block's command, and dropped Windows code; pointed the banners' help links at ZapNG's docs; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: looked for a password prompt when redrawing instead of on every read; added link image previews in the tooltip, opening links in their block's session, zmx session switching, warpifying the shell inside a zmx session and Stop on running-command cards, the SSH session toolbar for an ssh typed into the local shell, and running a typed ssh that only forwards ports as a program-level forward, the alias preview line under a block's command, and dropped Windows code; pointed the banners' help links at ZapNG's docs; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG.
 
 mod action;
 mod agent_view;
@@ -92,7 +92,6 @@ use ai::document::{AIDocumentId, AIDocumentVersion};
 use ai::llm_id::LLMId;
 use ai_types::{AIAgentActionId, AIConversationId, AmbientAgentTaskId, TaskId};
 use async_channel::{Receiver, Sender};
-use async_stream::stream;
 use base64::Engine as _;
 pub use block_banner::{BLOCK_BANNER_HEIGHT, WithinBlockBanner};
 use block_banner::{WarpifyBannerState, render_warpification_banner};
@@ -377,7 +376,6 @@ use crate::settings_view::keybindings::KeybindingChangedNotifier;
 use crate::settings_view::mcp_servers_page::MCPServersSettingsPage;
 use crate::settings_view::{SettingsSection, flags};
 use crate::ssh_profiles::launch::launch_of_session;
-use crate::ssh_profiles::password_prompt::bytes_look_like_password_prompt;
 use crate::ssh_profiles::{SshProfileLaunch, SshProfiles};
 use crate::terminal::alias::{AliasedCommand, check_for_alias_async};
 use crate::terminal::alias_preview::expand_command_aliases;
@@ -628,8 +626,6 @@ const P10K_UPDATE_INSTRUCTIONS_URL: &str =
 const CONTEXT_MENU_WIDTH: f32 = 280.;
 const ONEKEY_CONTEXT_MENU_WIDTH: f32 = 380.;
 const ONEKEY_PROMPT_THROTTLE: Duration = Duration::from_secs(2);
-const ONEKEY_PROMPT_SLIDING_WINDOW_BYTES: usize = 8 * 1024;
-const ONEKEY_PROMPT_BUFFER_HARD_LIMIT: usize = 16 * 1024;
 /// 每条 OneKey 候选行的估算高度(stacked label + padding),用于按候选数量
 /// 推导 Scrollable 菜单的目标高度。仅作启发,不需要像素精确。
 const ONEKEY_MENU_ROW_HEIGHT: f32 = 44.;
@@ -4048,9 +4044,8 @@ impl TerminalView {
             });
         }
 
-        let onekey_pty_reads_rx = inactive_pty_reads_rx.clone();
-        if FeatureFlag::OneKeyPrompt.is_enabled() {
-            Self::spawn_onekey_prompt_listener(onekey_pty_reads_rx, ctx);
+        if FeatureFlag::OneKeyPrompt.is_enabled() && inactive_pty_reads_rx.is_some() {
+            model.lock().watch_for_password_prompt();
         }
 
         // Here we initialize the block list mouse states for block zero.
@@ -9148,39 +9143,6 @@ impl TerminalView {
             .read(ctx, |recorder, _| recorder.inactive_pty_reads_rx())
     }
 
-    fn spawn_onekey_prompt_listener(
-        pty_reads_rx: Option<async_broadcast::InactiveReceiver<Arc<Vec<u8>>>>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let Some(rx) = pty_reads_rx else {
-            return;
-        };
-
-        let prompt_stream = stream! {
-            let mut active = rx.activate_cloned();
-            let mut buf: Vec<u8> = Vec::with_capacity(ONEKEY_PROMPT_SLIDING_WINDOW_BYTES);
-            while let Ok(chunk) = active.recv().await {
-                buf.extend_from_slice(&chunk);
-                if buf.len() > ONEKEY_PROMPT_BUFFER_HARD_LIMIT {
-                    let drop_n = buf.len() - ONEKEY_PROMPT_SLIDING_WINDOW_BYTES;
-                    buf.drain(..drop_n);
-                }
-                if bytes_look_like_password_prompt(&buf) {
-                    buf.clear();
-                    yield ();
-                }
-            }
-        };
-
-        let _ = ctx.spawn_stream_local(
-            prompt_stream,
-            |view, (), ctx| {
-                view.show_onekey_prompt_menu(ctx);
-            },
-            |_, _| {},
-        );
-    }
-
     fn write_agent_bytes_to_pty<B: Into<Cow<'static, [u8]>>>(
         &mut self,
         data: B,
@@ -9467,6 +9429,10 @@ impl TerminalView {
     /// This function is invoked every time there is some form of view event
     /// such as a state change or terminal wakeup to update the view context.
     fn handle_terminal_wakeup(&mut self, _: (), ctx: &mut ViewContext<Self>) {
+        if self.model.lock().take_password_prompt() {
+            self.show_onekey_prompt_menu(ctx);
+        }
+
         // If find bar is active, we update the matches for the last/active block or the alt screen.
         if self.find_model.as_ref(ctx).is_find_bar_open() {
             self.find_model.update(ctx, |find_model, ctx| {
