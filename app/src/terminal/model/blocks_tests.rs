@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added a test of the live block's height; renamed the Warp and Zap names to ZapNG.
 
 use ai_types::AIAgentActionId;
 use float_cmp::{approx_eq, assert_approx_eq};
@@ -1365,6 +1365,49 @@ fn test_gap_after_banner() {
             block_list.block_heights.summary().height,
             2. * new_block_height.as_f64() + 5.
         );
+    }
+}
+
+#[test]
+fn block_heights_follow_the_live_block() {
+    let mut block_list =
+        new_bootstrapped_block_list(None, None, ChannelEventListener::new_for_test());
+    insert_block(&mut block_list, "cmd", "output");
+    block_list.start_active_block();
+
+    let finish_read = |block_list: &mut BlockList| {
+        block_list.on_finish_byte_processing(&ansi::ProcessorInput::new(&[]));
+        let index = block_list.active_block_index();
+        let height = block_list.active_block().height(&TranscriptScope::Terminal);
+        let heights = block_list
+            .block_heights
+            .items()
+            .into_iter()
+            .filter_map(|item| match item {
+                BlockHeightItem::Block(height) => Some(height),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(heights.len(), block_list.blocks.len());
+        assert_eq!(heights[index.0], height.into());
+        height
+    };
+
+    let mut previous = finish_read(&mut block_list);
+    for _ in 0..5 {
+        input_string(&mut block_list, "text");
+        finish_read(&mut block_list);
+        block_list.linefeed();
+        block_list.carriage_return();
+        input_string(&mut block_list, "more");
+        let height = finish_read(&mut block_list);
+        assert!(height > previous);
+
+        // Output that redraws the line leaves the height as it is.
+        block_list.carriage_return();
+        input_string(&mut block_list, "MORE");
+        assert_eq!(finish_read(&mut block_list), height);
+        previous = height;
     }
 }
 

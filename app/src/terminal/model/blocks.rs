@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added delegates for runs of characters; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added delegates for runs of characters; kept the block heights while the height of the live block stays the same; renamed the Warp and Zap names to ZapNG.
 
 mod selection;
 
@@ -1902,6 +1902,28 @@ impl BlockList {
             "Can only update height for the active block and latest background block"
         );
 
+        let block_height: BlockHeight = if let Some(block) = self.block_at(block_index) {
+            block.height(&self.transcript_scope).into()
+        } else {
+            report_error!(
+                "Tried to update height of block, but no such block exists",
+                extra: { "block_index" => ?block_index }
+            );
+            return;
+        };
+
+        // This runs after every read of output, and most reads leave the height as it is: those that
+        // redraw a line, and all of them once the block holds as many rows as it may.
+        if self.active_gap.is_none() {
+            let mut cursor = self.block_heights.cursor::<BlockIndex, ()>();
+            cursor.seek(&(block_index + BlockIndex(1)), SeekBias::Left);
+            if let Some(BlockHeightItem::Block(height)) = cursor.item()
+                && *height == block_height
+            {
+                return;
+            }
+        }
+
         // Gaps are created via ctrl-l binding or `clear`, and shrink as more blocks are executed after.
 
         // With eg. `clear`, a block_heights re-calculation notices a difference in the total block list height after execution
@@ -1925,16 +1947,6 @@ impl BlockList {
             None => Lines::zero(),
         };
         let mut previous_block_height = BlockHeight::zero();
-        let block_height = if let Some(block) = self.block_at(block_index) {
-            block.height(&self.transcript_scope).into()
-        } else {
-            report_error!(
-                "Tried to update height of block, but no such block exists",
-                extra: { "block_index" => ?block_index }
-            );
-            return;
-        };
-
         self.block_heights = {
             let mut cursor = self.block_heights.cursor::<BlockIndex, ()>();
             let next_index = block_index + BlockIndex(1);
