@@ -15,6 +15,7 @@ use warpui_core::color::ColorU;
 
 use super::*;
 use crate::model::ansi::InputBufferValue;
+use crate::model::cell::Flags;
 use crate::model::grid::grid_handler::GridHandler;
 use crate::model::index::VisibleRow;
 use crate::model::selection::ScrollDelta;
@@ -1616,6 +1617,16 @@ fn mixed_terminal_output(rng: &mut TestRng, pieces: usize) -> Vec<u8> {
         b"\x1b[3\x1b[1;5H",
         b"\x1b[3\xc3\xa9;5H",
         b"\x1b[99999999;70000H",
+        b"\x1b[3X",
+        b"\x1b[3@",
+        b"\x1b[1K",
+        b"\x1b[2K",
+        b"\x1b[J",
+        b"\x1b[1J",
+        b"\x1b[18G",
+        b"\x1b[2T",
+        b"\x1b[2S",
+        b"\x1b[?7l",
         b"\x1b[2J",
         b"\x1b[H",
         b"\x1b[3;7H",
@@ -1685,7 +1696,7 @@ fn mixed_terminal_output(rng: &mut TestRng, pieces: usize) -> Vec<u8> {
 
 /// What a grid holds after the given processor has parsed `chunks` into it.
 fn grid_after(mut processor: Processor, chunks: &[&[u8]]) -> (Vec<String>, String, Vec<u8>) {
-    let mut grid = GridHandler::new_for_test(8, 20);
+    let mut grid = GridHandler::new_for_test_with_scroll_limit(8, 20, 1_000);
     let mut responses = Vec::new();
     for chunk in chunks {
         processor.parse_bytes(&mut grid, chunk, &mut responses);
@@ -1695,6 +1706,37 @@ fn grid_after(mut processor: Processor, chunks: &[&[u8]]) -> (Vec<String>, Strin
         .map_while(|index| grid.row(index).map(|row| format!("{row:?}")))
         .collect();
     (rows, format!("{:?}", grid.cursor_point()), responses)
+}
+
+/// A wide character takes two cells, and nothing may leave one of them behind alone: the scrollback
+/// takes the widths of a row's characters from them.
+#[test]
+fn wide_characters_stay_whole() {
+    for seed in 1..=500u64 {
+        let mut rng = TestRng(seed.wrapping_mul(0xbf58_476d_1ce4_e5b9));
+        let mut grid = GridHandler::new_for_test(8, 20);
+        let mut processor = Processor::new();
+        for _ in 0..200 {
+            let output = mixed_terminal_output(&mut rng, 1);
+            processor.parse_bytes(&mut grid, &output, &mut std::io::sink());
+            for row in 0..8 {
+                let flags = (0..20)
+                    .map(|col| grid.grid_storage()[VisibleRow(row)][col].flags)
+                    .collect_vec();
+                for col in 0..20 {
+                    let next_is_spacer = flags
+                        .get(col + 1)
+                        .is_some_and(|flags| flags.contains(Flags::WIDE_CHAR_SPACER));
+                    assert_eq!(
+                        flags[col].contains(Flags::WIDE_CHAR),
+                        next_is_spacer,
+                        "half a wide character at column {col} of row {row} after {:?}, seed {seed}",
+                        String::from_utf8_lossy(&output),
+                    );
+                }
+            }
+        }
+    }
 }
 
 #[test]

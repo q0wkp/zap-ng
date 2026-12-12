@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added kitty unicode-placeholder images and delete specifiers, skipped placements with nothing to draw, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: keep wide characters whole when inserting and deleting; added kitty unicode-placeholder images and delete specifiers, skipped placements with nothing to draw, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
 
 // The code in this file is adapted from the alacritty_terminal crate under the
 // Apache license; see: LICENSES/Alacritty-Apache-2.0.txt.
@@ -12,7 +12,7 @@
 #[path = "ansi_handler/tab_stops.rs"]
 mod tab_stops;
 
-use std::cmp::min;
+use std::cmp::{max, min};
 use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
@@ -299,6 +299,12 @@ impl ansi::Handler for GridHandler {
 
             for col in (col..(num_cols - width)).rev() {
                 row.swap(col + width, col);
+            }
+
+            // The swaps brought the cells pushed off the end of the line here. Blank them, or
+            // writing over half of a wide character among them would clear the cell before.
+            for cell in &mut row[col..col + width] {
+                *cell = bg.into();
             }
         }
 
@@ -696,8 +702,9 @@ impl ansi::Handler for GridHandler {
         }
 
         // Clear last `count` cells in the row. If deleting 1 char, need to delete
-        // 1 cell.
-        let end = cols - count;
+        // 1 cell. Cells before the cursor stay, also when `count` is more than the
+        // cells after it.
+        let end = max(cols - count, start);
         for cell in &mut row[end..] {
             *cell = bg.into();
         }
