@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: painted from a copy of the screen; renamed the Warp and Zap names to ZapNG.
 
 use std::ops::{Deref as _, Range};
 use std::sync::Arc;
@@ -44,7 +44,7 @@ use crate::pane_group::SplitPaneState;
 use crate::settings::EnforceMinimumContrast;
 use crate::terminal::blockgrid_renderer::GridRenderParams;
 use crate::terminal::find::TerminalFindModel;
-use crate::terminal::grid_renderer::CellGlyphCache;
+use crate::terminal::grid_renderer::{CellGlyphCache, ColorSampler};
 use crate::terminal::meta_shortcuts::handle_keystroke_despite_composing;
 use crate::terminal::model::terminal_model::WithinModel;
 use crate::terminal::safe_mode_settings::get_secret_obfuscation_mode;
@@ -690,11 +690,17 @@ impl Element for AltScreenElement {
         ));
         self.origin = Some(UiPoint::from_vec2f(origin, ctx.scene.z_index()));
 
+        // Paint from a copy of the screen, which is small as it has no scrollback. Painting takes far
+        // longer than copying, and output would have to wait for the model all that time.
         let model = self.model.lock();
-
+        let colors = model.colors();
         let override_colors = model.override_colors();
-
-        let grid = model.alt_screen().grid_handler();
+        let grid = model.alt_screen().grid_handler().clone();
+        let cursor_visible = model.alt_screen().is_mode_set(TermMode::SHOW_CURSOR);
+        let cursor_style = model.alt_screen().cursor_style();
+        let image_id_to_metadata = model.image_id_to_metadata.clone();
+        let bg_color_sampler = model.alt_screen().bg_color_sampler.clone();
+        drop(model);
 
         let cell_size = Vector2F::new(
             self.grid_render_params.size_info.cell_width_px().as_f32(),
@@ -718,8 +724,8 @@ impl Element for AltScreenElement {
         let obfuscate_secrets =
             get_secret_obfuscation_mode(app).and(&grid.get_secret_obfuscation());
 
-        let mut sampler = model.alt_screen().bg_color_sampler.lock();
-        sampler.reset();
+        // Sampled apart, since the model's own sampler may be read while this paints.
+        let mut sampler = ColorSampler::new();
 
         // Render grid cells. Since the alt screen has no scrollback we can always start at index 0.
         record_trace_event!("alt_screen_element:paint:preparing_to_render_grid");
@@ -731,12 +737,11 @@ impl Element for AltScreenElement {
                 .as_f64())
         .min(grid.visible_rows() as f64);
         let adjusted_grid_origin = origin - self.vertical_scroll_pixels();
-        let cursor_visible = model.alt_screen().is_mode_set(TermMode::SHOW_CURSOR);
         grid_renderer::render_grid(
-            grid,
+            &grid,
             start_row.floor() as usize,
             end_row.ceil() as usize,
-            &model.colors(),
+            &colors,
             &override_colors,
             &self.grid_render_params.warp_theme,
             properties,
@@ -756,14 +761,15 @@ impl Element for AltScreenElement {
             obfuscate_secrets,
             self.hovered_secret,
             self.grid_render_params.use_ligature_rendering,
-            cursor_visible.then(|| model.alt_screen().cursor_style().shape),
+            cursor_visible.then_some(cursor_style.shape),
             RespectDisplayedOutput::Yes,
-            &model.image_id_to_metadata,
+            &image_id_to_metadata,
             Some(&mut sampler),
             self.grid_render_params.hide_cursor_cell,
             ctx,
             app,
         );
+        *bg_color_sampler.lock() = sampler;
         record_trace_event!("alt_screen_element:paint:grid_rendered");
 
         // Render cursor if the escape sequence is set.
@@ -773,7 +779,7 @@ impl Element for AltScreenElement {
                 &self.grid_render_params,
                 grid.cursor_render_point(),
                 grid.is_cursor_on_wide_char(),
-                model.alt_screen().cursor_style(),
+                cursor_style,
                 padding_x,
                 adjusted_grid_origin,
                 self.grid_render_params.warp_theme.cursor().into(),
