@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: tell cells that hold one ASCII character; renamed the Warp and Zap names to ZapNG.
 
 // The code in this file is adapted from the alacritty_terminal crate under the
 // Apache license; see: LICENSES/Alacritty-Apache-2.0.txt.
@@ -362,6 +362,17 @@ impl Cell {
                     | Flags::WIDE_CHAR_SPACER
                     | Flags::LEADING_WIDE_CHAR_SPACER
                     | Flags::HAS_CURSOR,
+            )
+    }
+
+    /// Returns whether the cell holds one printable ASCII character and nothing else that is rarely
+    /// set: no zero-width characters, hyperlink or end-of-prompt marker, no part in a wide character.
+    #[inline]
+    pub(super) fn is_single_ascii_char(&self) -> bool {
+        matches!(self.c, ' '..='~')
+            && self.extra.is_none()
+            && !self.flags.intersects(
+                Flags::WIDE_CHAR | Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER,
             )
     }
 

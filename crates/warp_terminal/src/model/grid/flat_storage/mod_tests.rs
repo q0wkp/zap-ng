@@ -4,9 +4,12 @@
 // Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
 
 use itertools::Itertools;
+use rand::rngs::StdRng;
+use rand::{Rng as _, SeedableRng as _};
 use testing::{ToRows as _, assert_rows_equal};
 
 use super::*;
+use crate::model::ansi;
 use crate::model::char_or_str::CharOrStr;
 use crate::model::grid::cell::{Cell, Flags};
 
@@ -356,4 +359,68 @@ fn test_blank_cells_before_hyperlink_are_not_clickable() {
     assert_eq!(flat[1].hyperlink_id(), None);
     assert_eq!(flat[2].c, 'a');
     assert_eq!(flat[2].hyperlink_id(), Some(id));
+}
+
+/// Rows of text in runs of one style, with empty cells, wide and multi-byte characters between,
+/// come back as they went in, also across chunks of content and after older rows were dropped.
+#[test]
+fn test_random_rows_roundtrip() {
+    const COLUMNS: usize = 30;
+    const MAX_ROWS: usize = 20;
+    let mut rng = StdRng::seed_from_u64(7);
+    let mut storage = FlatStorage::new(COLUMNS, Some(MAX_ROWS), None);
+    let mut rows = Vec::new();
+    for _ in 0..2_000 {
+        let mut row = Row::new(COLUMNS);
+        let mut style = Cell::default();
+        let mut col = 0;
+        let len = rng.gen_range(0..=COLUMNS);
+        while col < len {
+            if rng.gen_bool(0.1) {
+                style.fg = ansi::Color::Indexed(rng.gen_range(0..3));
+            }
+            if rng.gen_bool(0.1) {
+                style.bg = ansi::Color::Indexed(rng.gen_range(0..3));
+            }
+            if rng.gen_bool(0.1) {
+                style.flags.toggle(Flags::BOLD);
+            }
+            let cell = &mut row[col];
+            *cell = style.clone();
+            match rng.gen_range(0..20) {
+                // An empty cell. Not at the end of the row, where it isn't stored.
+                0 if col + 1 < len => *cell = Cell::default(),
+                1 => cell.c = 'é',
+                2 if col + 2 < COLUMNS => {
+                    cell.c = '中';
+                    cell.flags.insert(Flags::WIDE_CHAR);
+                    col += 1;
+                    // The second half's own style isn't stored.
+                    row[col].flags.insert(Flags::WIDE_CHAR_SPACER);
+                }
+                3 => {
+                    cell.c = 'e';
+                    cell.push_zerowidth('\u{301}', false);
+                }
+                _ => cell.c = char::from(rng.gen_range(b' '..=b'~')),
+            }
+            col += 1;
+        }
+        storage.push_rows([&row]);
+        rows.push(row);
+    }
+
+    let stored = storage
+        .rows_from(0)
+        .map(|row| row.as_ref().clone())
+        .collect_vec();
+    assert_rows_equal(&stored, &rows[rows.len() - MAX_ROWS..]);
+
+    let mut storage = FlatStorage::new(COLUMNS, None, None);
+    storage.push_rows(&rows);
+    let stored = storage
+        .rows_from(0)
+        .map(|row| row.as_ref().clone())
+        .collect_vec();
+    assert_rows_equal(&stored, &rows);
 }

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added a callback for user variables set through the OSC 1337 SetUserVar sequence; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added a callback for a run of ASCII characters; added a callback for user variables set through the OSC 1337 SetUserVar sequence; renamed the Warp and Zap names to ZapNG.
 
 use std::collections::HashMap;
 use std::io;
@@ -40,6 +40,14 @@ pub trait Handler {
 
     /// A character to be displayed.
     fn input(&mut self, _c: char);
+
+    /// Printable ASCII characters (0x20 to 0x7e) to be displayed, one after the other. Does what
+    /// [`Handler::input`] does for each of them.
+    fn input_ascii(&mut self, text: &[u8]) {
+        for &byte in text {
+            self.input(char::from(byte));
+        }
+    }
 
     /// Set cursor to position.
     fn goto(&mut self, _: VisibleRow, _: usize);

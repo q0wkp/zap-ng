@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added Kitty graphics delete specifiers, unicode-placeholder placements and protocol-format replies, wrapped-URL detection, zmx session and foreground tracking (kept while the shell inside the session runs its commands) and marking the shell ZapNG warpified inside it, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added a delegate for runs of ASCII characters; added Kitty graphics delete specifiers, unicode-placeholder placements and protocol-format replies, wrapped-URL detection, zmx session and foreground tracking (kept while the shell inside the session runs its commands) and marking the shell ZapNG warpified inside it, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
 
 use std::cmp::{max, min};
 use std::collections::{HashMap, HashSet};
@@ -2800,6 +2800,19 @@ impl ansi::Handler for TerminalModel {
         }
 
         delegate!(self.input(c))
+    }
+
+    fn input_ascii(&mut self, text: &[u8]) {
+        if let IsReceivingInBandCommandOutput::Yes { .. } =
+            &self.is_receiving_in_band_command_output
+        {
+            for &byte in text {
+                self.input(char::from(byte));
+            }
+            return;
+        }
+
+        delegate!(self.input_ascii(text))
     }
 
     fn goto(&mut self, row: VisibleRow, column: usize) {

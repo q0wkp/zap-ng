@@ -491,8 +491,14 @@ impl Processor {
             let byte = bytes[index];
             match byte {
                 0x20..=0x7e => {
-                    performer.print(byte as char);
-                    index += 1;
+                    let rest = &bytes[index..];
+                    let len = rest
+                        .iter()
+                        .position(|byte| !matches!(byte, 0x20..=0x7e))
+                        .unwrap_or(rest.len());
+                    performer.handler.input_ascii(&rest[..len]);
+                    performer.state.preceding_char = Some(char::from(rest[len - 1]));
+                    index += len;
                 }
                 0x00..=0x17 | 0x19 | 0x1c..=0x1f => {
                     performer.execute(byte);

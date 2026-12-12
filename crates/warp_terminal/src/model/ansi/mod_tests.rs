@@ -1792,12 +1792,15 @@ fn parsing_runs_of_bytes_matches_parsing_byte_by_byte_in_synchronized_updates() 
 /// Prints how fast output of several kinds goes through the parser into a grid of 47 rows and 155
 /// columns, in MiB/s (the best of several passes). Not a check, so it only runs when asked for:
 /// `cargo test --release -p zap_ng_terminal --lib -- --ignored --nocapture terminal_throughput`.
+///
+/// `THROUGHPUT_CASE` limits it to one case and one pass, for a profiler. `THROUGHPUT_DIR` names a
+/// directory of files with terminal output to measure, on the alternate screen, in place of the
+/// built-in cases, and `THROUGHPUT_CHUNK` the number of bytes handed over at a time.
 #[test]
 #[ignore = "a measurement, not a check"]
 fn terminal_throughput() {
     const ROWS: usize = 47;
     const COLUMNS: usize = 155;
-    const CHUNK: usize = 64 * 1024;
     const SIZE: usize = 16 * 1024 * 1024;
 
     let full_line = "y".repeat(COLUMNS);
@@ -1826,7 +1829,7 @@ fn terminal_throughput() {
     }
     let unicode = "中文 Grüße, мир 😀 ｗｉｄｅ ─│┌┐└┘ ".repeat(64);
 
-    let cases: [(&str, bool, String); 8] = [
+    let mut cases = [
         ("dense_cells", true, dense),
         ("medium_cells", true, medium),
         ("scrolling", false, "y\r\n".to_owned()),
@@ -1839,12 +1842,24 @@ fn terminal_throughput() {
             "\x1b[32mINFO\x1b[0m 2026-01-01 request served path=/a/b/c status=200\r\n".to_owned(),
         ),
         ("unicode", false, unicode),
-    ];
-    // Limits for a profiler, which runs the test many times slower.
+    ]
+    .map(|(name, alt_screen, piece)| (name.to_owned(), alt_screen, piece.into_bytes()))
+    .to_vec();
+    if let Ok(dir) = std::env::var("THROUGHPUT_DIR") {
+        cases = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| {
+                let entry = entry.unwrap();
+                let name = entry.file_name().into_string().unwrap();
+                (name, true, std::fs::read(entry.path()).unwrap())
+            })
+            .collect();
+    }
+    let chunk_size = std::env::var("THROUGHPUT_CHUNK").map_or(64 * 1024, |n| n.parse().unwrap());
     let only = std::env::var("THROUGHPUT_CASE").ok();
     let passes = if only.is_some() { 1 } else { 7 };
     for (name, alt_screen, piece) in cases {
-        if only.as_ref().is_some_and(|only| only != name) {
+        if only.as_ref().is_some_and(|only| *only != name) {
             continue;
         }
         let payload = piece.repeat(SIZE / piece.len() + 1);
@@ -1860,7 +1875,7 @@ fn terminal_throughput() {
                 processor.parse_bytes(&mut grid, b"\x1b[2;46r\x1b[46;1H", &mut std::io::sink());
             }
             let start = std::time::Instant::now();
-            for chunk in payload.as_bytes().chunks(CHUNK) {
+            for chunk in payload.chunks(chunk_size) {
                 processor.parse_bytes(&mut grid, chunk, &mut std::io::sink());
             }
             best = best.min(start.elapsed().as_secs_f64());

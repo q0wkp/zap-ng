@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: drop entries from the front one at a time and build rows of one run without allocating; renamed the Warp and Zap names to ZapNG.
 
 //! Logic related to indexing a grid's content by (soft-wrapped) row.
 //!
@@ -186,7 +186,13 @@ impl Index {
         for _ in 0..count {
             self.rows.pop_front();
         }
-        self.grapheme_sizing = self.grapheme_sizing.split_off(&new_start_offset);
+        // One entry at a time rather than `split_off`, which rebuilds the map: this runs for every
+        // line of output once the scrollback is full, mostly with nothing to drop.
+        while let Some(entry) = self.grapheme_sizing.first_entry()
+            && *entry.key() < new_start_offset
+        {
+            entry.remove();
+        }
 
         new_start_offset
     }
@@ -486,7 +492,10 @@ pub struct EntryBuilder {
     ends_with_leading_wide_char_spacer: bool,
     #[cfg(debug_assertions)]
     was_processed: bool,
-    grapheme_runs: GraphemeRuns,
+    /// The run being built. Kept apart from the ones before it so that a row with a single run,
+    /// as most have, needs no allocation.
+    last_run: Option<GraphemeRun>,
+    earlier_runs: GraphemeRuns,
 }
 
 impl EntryBuilder {
@@ -551,25 +560,27 @@ impl EntryBuilder {
     /// Callers will need to invoke [`Self::add_leading_wide_char_spacer`] and
     /// [`Self::append_to_index`] as appropriate.
     pub fn process_grapheme_info_unchecked(&mut self, info: GraphemeInfo) {
-        let grapheme_len = info.utf8_bytes.get() as usize;
+        self.process_grapheme_infos_unchecked(info, NonZeroU16::MIN);
+    }
 
-        self.incr_content_offset += grapheme_len;
+    /// Processes the next `count` graphemes in the row, all of the same size, as
+    /// [`Self::process_grapheme_info_unchecked`] does for one.
+    pub fn process_grapheme_infos_unchecked(&mut self, info: GraphemeInfo, count: NonZeroU16) {
+        self.incr_content_offset += info.utf8_bytes.get() as usize * count.get() as usize;
 
         // Store information about this grapheme's cell width and UTF-8 length.
-        match self.grapheme_runs.last_mut() {
+        match &mut self.last_run {
             Some(last_run) if last_run.info == info => {
                 // TODO(vorporeal): might be able to eke out some extra performance
                 // if we remove the error checking here.
                 last_run.count = last_run
                     .count
-                    .checked_add(1)
+                    .checked_add(count.get())
                     .expect("should not have more than 2^16 graphemes in a single row");
             }
-            _ => {
-                self.grapheme_runs.push(GraphemeRun {
-                    count: unsafe { NonZeroU16::new_unchecked(1) },
-                    info,
-                });
+            last_run => {
+                self.earlier_runs
+                    .extend(last_run.replace(GraphemeRun { count, info }));
             }
         }
     }
@@ -610,18 +621,15 @@ impl EntryBuilder {
 
         let content_offset = index.content_len.into();
 
-        let grapheme_sizing = if self.grapheme_runs.len() == 1 {
-            GraphemeSizing::Uniform(
-                // SAFETY: Checked the length of self.grapheme_runs above.
-                unsafe { self.grapheme_runs.pop().unwrap_unchecked() },
-            )
-        } else if self.grapheme_runs.is_empty() {
-            GraphemeSizing::EmptyRow
-        } else {
-            index
-                .grapheme_sizing
-                .insert(content_offset, std::mem::take(&mut self.grapheme_runs));
-            GraphemeSizing::NonUniform
+        let grapheme_sizing = match self.last_run.take() {
+            None => GraphemeSizing::EmptyRow,
+            Some(only_run) if self.earlier_runs.is_empty() => GraphemeSizing::Uniform(only_run),
+            Some(last_run) => {
+                let mut runs = std::mem::take(&mut self.earlier_runs);
+                runs.push(last_run);
+                index.grapheme_sizing.insert(content_offset, runs);
+                GraphemeSizing::NonUniform
+            }
         };
 
         index.content_len += self.incr_content_offset.as_usize();
@@ -637,7 +645,7 @@ impl EntryBuilder {
         self.incr_content_offset == ByteOffset::zero()
             && !self.has_trailing_newline
             && !self.ends_with_leading_wide_char_spacer
-            && self.grapheme_runs.is_empty()
+            && self.last_run.is_none()
     }
 }
 

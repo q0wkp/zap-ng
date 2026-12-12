@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added eviction of image placements chosen by a predicate, for the kitty graphics delete specifiers.
+// Modified by q0wkp in 2026: tell whether any image has a position; added eviction of image placements chosen by a predicate, for the kitty graphics delete specifiers.
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -35,6 +35,12 @@ pub struct ImageMap {
 impl ImageMap {
     pub fn is_empty(&self) -> bool {
         self.image_placement_data.is_empty()
+    }
+
+    /// Whether any image has a position, so that writing to the grid may have to evict it.
+    #[inline]
+    pub fn has_positions(&self) -> bool {
+        !self.image_ids_by_point.is_empty()
     }
 
     pub fn get_image_placement_data(

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added a delegate for runs of ASCII characters; renamed the Warp and Zap names to ZapNG.
 
 //! This module defines HeaderGrid, a struct which manages the prompt and command grid's within
 //! Warp. This struct is abstracted away from Block, for the purposes of enabling same-line prompt,
@@ -859,6 +859,10 @@ impl ansi::Handler for HeaderGrid {
 
     fn input(&mut self, c: char) {
         delegate!(self.input(c));
+    }
+
+    fn input_ascii(&mut self, text: &[u8]) {
+        delegate!(self.input_ascii(text));
     }
 
     fn goto(&mut self, row: VisibleRow, column: usize) {

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: push runs of ASCII characters in one go; renamed the Warp and Zap names to ZapNG.
 
 //! A space-efficient grid storage implementation optimized for scrollback
 //! buffer use-cases.
@@ -31,6 +31,7 @@ mod style;
 #[cfg(test)]
 mod testing;
 
+use std::num::NonZeroU16;
 use std::rc::Rc;
 
 use attribute_map::AttributeMap;
@@ -215,11 +216,41 @@ impl FlatStorage {
             // the cells.
             let mut offset = start_offset;
 
-            // We track index manually here instead of creating an iterator and
-            // using enumerate as this is slightly more performant.
-            let mut idx: isize = -1;
-            for cell in row.dirty_cells() {
-                idx += 1;
+            let cells = row.dirty_cells();
+            let mut next_idx: usize = 0;
+            while let Some(cell) = cells.get(next_idx) {
+                // A run of ASCII characters that all look like the cell before
+                // them is pushed in one go.
+                let run = cells[next_idx..]
+                    .iter()
+                    .take_while(|cell| {
+                        cell.is_single_ascii_char()
+                            && cell.fg == fg_color
+                            && bg_and_style == *cell
+                            && hyperlink_id.is_none()
+                    })
+                    .count();
+                if let Some(count) = u16::try_from(run).ok().and_then(NonZeroU16::new) {
+                    for _ in last_cell..(next_idx as isize - 1) {
+                        entry_builder
+                            .process_grapheme_info_unchecked(Grapheme::EMPTY_CELL.sizing_info());
+                        self.content.push_grapheme(&Grapheme::EMPTY_CELL);
+                    }
+                    // An ASCII character is as large as the one in an empty cell.
+                    entry_builder.process_grapheme_infos_unchecked(
+                        Grapheme::EMPTY_CELL.sizing_info(),
+                        count,
+                    );
+                    let characters = cells[next_idx..next_idx + run].iter();
+                    self.content.push_ascii(characters.map(|cell| cell.c as u8));
+                    offset += run;
+                    next_idx += run;
+                    last_cell = next_idx as isize - 1;
+                    continue;
+                }
+
+                let idx = next_idx as isize;
+                next_idx += 1;
 
                 // Skip over cells that don't contain any actual content.
                 if cell.flags().intersects(

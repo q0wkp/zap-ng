@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added a delegate for runs of ASCII characters; renamed the Warp and Zap names to ZapNG.
 
 mod selection;
 
@@ -3755,6 +3755,10 @@ impl ansi::Handler for BlockList {
 
     fn input(&mut self, c: char) {
         delegate!(self.input(c));
+    }
+
+    fn input_ascii(&mut self, text: &[u8]) {
+        delegate!(self.input_ascii(text));
     }
 
     fn set_hyperlink(&mut self, hyperlink: Option<warp_terminal::model::ansi::Hyperlink>) {

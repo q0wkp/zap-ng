@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: push runs of ASCII characters; renamed the Warp and Zap names to ZapNG.
 
 //! Structures for storing the grid contents in a flat buffer.
 
@@ -71,17 +71,38 @@ impl Content {
 
         // Check to make sure there's enough room in the active chunk.
         if self.active_chunk.len() + grapheme_len > self.active_chunk.capacity() {
-            // Set a new chunk as the last chunk.
-            let new_start_offset = self.active_chunk.content_range().end;
-            let full_chunk =
-                std::mem::replace(&mut self.active_chunk, Chunk::new(new_start_offset));
-
-            // Insert the now-full chunk into the map.
-            let chunk_end_byte_offset = full_chunk.content_range().end - 1;
-            self.filled_chunks.insert(chunk_end_byte_offset, full_chunk);
+            self.start_new_chunk();
         }
 
         self.active_chunk.push_char_or_str(grapheme.content());
+    }
+
+    /// Pushes graphemes that are one ASCII character each onto the end of the content.
+    pub fn push_ascii(&mut self, mut characters: impl ExactSizeIterator<Item = u8>) {
+        while characters.len() > 0 {
+            if self.active_chunk.len() == self.active_chunk.capacity() {
+                self.start_new_chunk();
+            }
+            let chunk = &mut self.active_chunk;
+            let count = characters.len().min(chunk.capacity() - chunk.len());
+            let free = &mut chunk.content[chunk.len..chunk.len + count];
+            for (byte, character) in free.iter_mut().zip(characters.by_ref()) {
+                debug_assert!(character.is_ascii());
+                *byte = character;
+            }
+            chunk.len += count;
+        }
+    }
+
+    /// Files the active chunk away as full and starts an empty one after it.
+    fn start_new_chunk(&mut self) {
+        // Set a new chunk as the last chunk.
+        let new_start_offset = self.active_chunk.content_range().end;
+        let full_chunk = std::mem::replace(&mut self.active_chunk, Chunk::new(new_start_offset));
+
+        // Insert the now-full chunk into the map.
+        let chunk_end_byte_offset = full_chunk.content_range().end - 1;
+        self.filled_chunks.insert(chunk_end_byte_offset, full_chunk);
     }
 
     /// Truncates the content to the given length, in bytes.

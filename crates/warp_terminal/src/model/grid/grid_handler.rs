@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: detected a URL that a program wrapped at the last column, and dropped the Windows path checks; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: extend the dirty ranges only when the cursor leaves them; detected a URL that a program wrapped at the last column, and dropped the Windows path checks; renamed the Warp and Zap names to ZapNG.
 
 // The code in this file is adapted from the alacritty_terminal crate under the
 // Apache license; see: LICENSES/Alacritty-Apache-2.0.txt.
@@ -1812,6 +1812,7 @@ impl GridHandler {
     }
 
     /// Updates the dirty cells range based on the current cursor position.
+    #[inline]
     fn update_dirty_cells_range(&mut self) {
         let mut cursor_point = self.cursor_point();
         // If the cursor is ready to wrap to the next line, the cell under it
@@ -1821,10 +1822,8 @@ impl GridHandler {
         }
 
         let dirty_cells_range = &mut self.ansi_handler_state.dirty_cells_range;
-
-        let range_start = min(dirty_cells_range.start, cursor_point);
-        let range_end = max(dirty_cells_range.end, cursor_point);
-        *dirty_cells_range = range_start..range_end;
+        dirty_cells_range.start = min(dirty_cells_range.start, cursor_point);
+        dirty_cells_range.end = max(dirty_cells_range.end, cursor_point);
 
         // Also update the find dirty rows range.
         self.update_find_dirty_rows_range(cursor_point.row);
@@ -1834,7 +1833,13 @@ impl GridHandler {
     ///
     /// This accumulates dirty rows across multiple byte processing passes
     /// until find explicitly consumes them.
+    #[inline]
     fn update_find_dirty_rows_range(&mut self, row: usize) {
+        if let Some(existing) = &self.find_dirty_rows_range
+            && (*existing.start()..=*existing.end()).contains(&row)
+        {
+            return;
+        }
         self.find_dirty_rows_range = Some(match &self.find_dirty_rows_range {
             Some(existing) => {
                 let start = min(*existing.start(), row);

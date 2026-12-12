@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: drop entries from the front one at a time; renamed the Warp and Zap names to ZapNG.
 
 use std::collections::{BTreeMap, btree_map};
 use std::ops::RangeFrom;
@@ -47,7 +47,13 @@ impl<A> AttributeMap<A> {
 
     /// Truncates the attribute map to start at the given content offset.
     pub fn truncate_front(&mut self, new_start_offset: ByteOffset) {
-        self.map = self.map.split_off(&new_start_offset);
+        // One entry at a time rather than `split_off`, which rebuilds the map: this runs for every
+        // line of output once the scrollback is full, mostly with nothing to drop.
+        while let Some(entry) = self.map.first_entry()
+            && *entry.key() < new_start_offset
+        {
+            entry.remove();
+        }
     }
 
     /// Returns the end offset of the last range in the map.

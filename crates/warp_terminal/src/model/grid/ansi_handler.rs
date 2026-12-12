@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: keep wide characters whole when inserting and deleting; added kitty unicode-placeholder images and delete specifiers, skipped placements with nothing to draw, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: write runs of ASCII characters in one pass; keep wide characters whole when inserting and deleting; added kitty unicode-placeholder images and delete specifiers, skipped placements with nothing to draw, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
 
 // The code in this file is adapted from the alacritty_terminal crate under the
 // Apache license; see: LICENSES/Alacritty-Apache-2.0.txt.
@@ -313,6 +313,65 @@ impl ansi::Handler for GridHandler {
             self.advance_cursor_by_one_cell();
         } else {
             self.write_wide_char(c, |_| {});
+        }
+    }
+
+    /// Writes the characters that fit in the rest of the line in one pass over its cells. What
+    /// needs more than that for each character goes through [`Self::input`].
+    fn input_ascii(&mut self, mut text: &[u8]) {
+        let charset = self.grid.cursor().charsets[self.ansi_handler_state.active_charset];
+        let num_cols = self.columns();
+        let in_one_pass = charset == ansi::StandardCharset::Ascii
+            && !self.ansi_handler_state.mode.contains(TermMode::INSERT)
+            && !self.images.has_positions();
+
+        while in_one_pass && !text.is_empty() {
+            if self.grid.cursor().input_needs_wrap {
+                self.wrapline();
+            }
+
+            let Point { row, col } = self.grid.cursor_point();
+            let count = min(text.len(), num_cols.saturating_sub(col));
+            if count == 0 || row >= self.grid.total_rows() {
+                break;
+            }
+            let (line, rest) = text.split_at(count);
+
+            let template = &self.grid.cursor().template;
+            let (fg, bg, flags) = (template.fg, template.bg, template.flags);
+            let hyperlink_id = self.active_hyperlink_id;
+            let cells = &mut self.grid[row][col..col + count];
+            if cells.iter().any(|cell| {
+                cell.flags
+                    .intersects(Flags::WIDE_CHAR | Flags::WIDE_CHAR_SPACER)
+            }) {
+                // Overwriting half of a wide character changes cells beside it.
+                for &byte in line {
+                    self.input(char::from(byte));
+                }
+            } else {
+                for (cell, &byte) in cells.iter_mut().zip(line) {
+                    cell.drop_extra();
+                    cell.c = char::from(byte);
+                    cell.fg = fg;
+                    cell.bg = bg;
+                    cell.flags = flags;
+                    cell.set_hyperlink_id(hyperlink_id);
+                }
+                self.move_cursor_forward(|cursor| {
+                    if col + count < num_cols {
+                        cursor.point.col = col + count;
+                    } else {
+                        cursor.point.col = num_cols - 1;
+                        cursor.input_needs_wrap = true;
+                    }
+                });
+            }
+            text = rest;
+        }
+
+        for &byte in text {
+            self.input(char::from(byte));
         }
     }
 
@@ -1595,10 +1654,12 @@ impl GridHandler {
     /// Write `c` to the cell at the cursor position.
     #[inline(always)]
     fn write_at_cursor(&mut self, c: char) -> &mut Cell {
-        self.images.evict_images_at_point_with_type(
-            AbsolutePoint::from_point(self.cursor_point(), self),
-            &[ImageType::ITerm],
-        );
+        if self.images.has_positions() {
+            self.images.evict_images_at_point_with_type(
+                AbsolutePoint::from_point(self.cursor_point(), self),
+                &[ImageType::ITerm],
+            );
+        }
 
         // If the cursor cell is part of a wide character pair, reset the
         // other half so we don't leave an orphaned flag.  The check is

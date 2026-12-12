@@ -1,3 +1,5 @@
+// Modified by q0wkp in 2026: advance the ring of rows without a division.
+
 // The code in this file is adapted from the alacritty_terminal crate under the
 // Apache license; see: LICENSES/Alacritty-Apache-2.0.txt.
 
@@ -337,8 +339,16 @@ impl Storage {
             count *= -1;
         }
 
-        let len = self.inner.len();
-        self.bottom_row = (self.bottom_row as isize + count + len as isize) as usize % len;
+        // `count` is at most the number of rows either way, so one step brings the sum back into
+        // range. This runs for every line of output, and a division is slow.
+        let len = self.inner.len() as isize;
+        let mut bottom_row = self.bottom_row as isize + count;
+        if bottom_row >= len {
+            bottom_row -= len;
+        } else if bottom_row < 0 {
+            bottom_row += len;
+        }
+        self.bottom_row = bottom_row as usize;
     }
 
     /// Update the raw storage buffer.
