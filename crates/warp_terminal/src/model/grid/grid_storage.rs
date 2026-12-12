@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: scroll a small part of the screen by moving its rows alone; renamed the Warp and Zap names to ZapNG.
 
 // The code in this file is adapted from the alacritty_terminal crate under the
 // Apache license; see: LICENSES/Alacritty-Apache-2.0.txt.
@@ -320,7 +320,15 @@ impl GridStorage {
         //
         // Since a scrollback history prevents us from rotating the entire buffer downwards, we
         // instead have to rely on a slower, swap-based implementation.
-        if self.max_scroll_limit == 0 {
+        if self.max_scroll_limit == 0 && self.rotates_within(region) {
+            let rows = self.raw.to_grid_index(region.start)..self.raw.to_grid_index(region.end);
+            self.raw.rotate_down_within(rows, scroll_distance);
+
+            // The new lines appear at the top of the region. Reset them.
+            for line in IndexRange(region.start..(region.start + scroll_distance)) {
+                self.raw[line].reset(&self.cursor.template);
+            }
+        } else if self.max_scroll_limit == 0 {
             // Swap the lines fixed at the bottom to their target positions after rotation.
             //
             // Since we've made sure that the rotation will never rotate away the entire region, we
@@ -370,6 +378,13 @@ impl GridStorage {
         }
     }
 
+    /// Whether to scroll `region` by moving its rows rather than by turning the whole ring and
+    /// moving the rows outside of `region` back, which only pays off when there are few of those.
+    fn rotates_within(&self, region: &Range<VisibleRow>) -> bool {
+        const FEW_FIXED_ROWS: usize = 4;
+        self.visible_rows() - (region.end - region.start) > FEW_FIXED_ROWS
+    }
+
     /// Moves everything in the visible screen up by `scroll_distance` number of rows.
     /// Importantly, this is the concept of grid scrolling, not blocklist scrolling. Examples
     /// of operations that use this method are any alt-screen command, git log, or git diff.
@@ -392,6 +407,19 @@ impl GridStorage {
         // how many lines are going to be truncated, if any.
         let num_lines_to_truncate =
             (self.history_size() + scroll_distance).saturating_sub(self.max_scroll_limit);
+
+        if self.max_scroll_limit == 0 && self.rotates_within(region) {
+            let rows = self.raw.to_grid_index(region.start)..self.raw.to_grid_index(region.end);
+            self.raw.rotate_up_within(rows, scroll_distance);
+
+            // The new lines appear at the bottom of the region. Reset them.
+            for line in IndexRange((region.end - scroll_distance)..region.end) {
+                self.raw[line].reset(&self.cursor.template);
+            }
+
+            self.num_lines_truncated += num_lines_to_truncate as u64;
+            return;
+        }
 
         // Create scrollback for the new lines.
         self.increase_scroll_limit(scroll_distance);

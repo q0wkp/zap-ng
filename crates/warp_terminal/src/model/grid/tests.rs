@@ -6,6 +6,8 @@
 //! Tests for the Grid.
 
 use grid_handler::GridHandler;
+use rand::rngs::StdRng;
+use rand::{Rng as _, SeedableRng as _};
 use warp_features::FeatureFlag;
 
 use super::*;
@@ -1302,4 +1304,53 @@ fn wrap_cell(c: char) -> Cell {
     let mut cell = cell(c);
     cell.flags.insert(Flags::WRAPLINE);
     cell
+}
+
+/// Scrolls random parts of a grid up and down, and compares it with a plain list of rows.
+#[test]
+fn scrolling_regions_moves_their_rows_only() {
+    const ROWS: usize = 20;
+    for sequential in [false, true] {
+        let _flag = FeatureFlag::SequentialStorage.override_enabled(sequential);
+        let mut rng = StdRng::seed_from_u64(3);
+        let mut grid = GridStorage::new(ROWS, 1, 0, ObfuscateSecrets::No);
+        let mut expected = vec!['\0'; ROWS];
+        for step in 0..5_000 {
+            let start = if rng.gen_bool(0.5) {
+                0
+            } else {
+                rng.gen_range(0..ROWS)
+            };
+            let end = if rng.gen_bool(0.5) {
+                ROWS
+            } else {
+                rng.gen_range(start..ROWS) + 1
+            };
+            let count = rng.gen_range(1..=end - start);
+            let region = VisibleRow(start)..VisibleRow(end);
+            let up = rng.gen_bool(0.7);
+            if up {
+                grid.scroll_up(&region, count);
+                expected[start..end].rotate_left(count);
+                expected[end - count..end].fill('\0');
+            } else {
+                grid.scroll_down(&region, count);
+                expected[start..end].rotate_right(count);
+                expected[start..start + count].fill('\0');
+            }
+
+            let row = rng.gen_range(0..ROWS);
+            let c = char::from(rng.gen_range(b'a'..=b'z'));
+            grid[VisibleRow(row)][0] = cell(c);
+            expected[row] = c;
+
+            let rows = (0..ROWS)
+                .map(|row| grid[VisibleRow(row)][0].c)
+                .collect::<Vec<_>>();
+            assert_eq!(
+                rows, expected,
+                "step {step}: rows {start}..{end} by {count}, up: {up}, sequential: {sequential}"
+            );
+        }
+    }
 }

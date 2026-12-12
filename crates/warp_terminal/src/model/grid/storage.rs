@@ -1,11 +1,11 @@
-// Modified by q0wkp in 2026: advance the ring of rows without a division.
+// Modified by q0wkp in 2026: advance the ring of rows without a division; rotate some of the rows in place.
 
 // The code in this file is adapted from the alacritty_terminal crate under the
 // Apache license; see: LICENSES/Alacritty-Apache-2.0.txt.
 
 use std::cmp::{PartialEq, max};
 use std::mem;
-use std::ops::{Index, IndexMut};
+use std::ops::{Index, IndexMut, Range};
 
 use serde::{Deserialize, Serialize};
 
@@ -307,6 +307,46 @@ impl Storage {
                 *b_ptr.offset(i) = tmp;
             }
         }
+    }
+
+    /// Moves the rows of `range` (grid indices) up by `count`, those at its top to its bottom. The
+    /// rows outside of it stay where they are.
+    #[inline(never)]
+    pub fn rotate_up_within(&mut self, range: Range<usize>, count: usize) {
+        let is_sequential = self.is_sequential;
+        let rows = self.adjacent_rows(range);
+        if is_sequential {
+            rows.rotate_left(count);
+        } else {
+            rows.rotate_right(count);
+        }
+    }
+
+    /// Moves the rows of `range` (grid indices) down by `count`, those at its bottom to its top. The
+    /// rows outside of it stay where they are.
+    pub fn rotate_down_within(&mut self, range: Range<usize>, count: usize) {
+        let len = range.len();
+        self.rotate_up_within(range, len - count);
+    }
+
+    /// The rows of `range` (grid indices, not empty) as one slice, in storage order. When they lie
+    /// across the end of the ring, it is turned back to its start first.
+    fn adjacent_rows(&mut self, range: Range<usize>) -> &mut [Row] {
+        let ends = |storage: &Self| {
+            let first = storage.from_grid_index(range.start);
+            let last = storage.from_grid_index(range.end - 1);
+            if storage.is_sequential {
+                (first, last)
+            } else {
+                (last, first)
+            }
+        };
+        let (mut start, mut end) = ends(self);
+        if start > end {
+            self.rezero();
+            (start, end) = ends(self);
+        }
+        &mut self.inner[start..=end]
     }
 
     #[inline]
