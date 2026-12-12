@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: kept the latest output to look for password prompts in; added delegates for runs of characters; added Kitty graphics delete specifiers, unicode-placeholder placements and protocol-format replies, wrapped-URL detection, zmx session and foreground tracking (kept while the shell inside the session runs its commands) and marking the shell ZapNG warpified inside it, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: resized the blocks only once the alternate screen is left; kept the latest output to look for password prompts in; added delegates for runs of characters; added Kitty graphics delete specifiers, unicode-placeholder placements and protocol-format replies, wrapped-URL detection, zmx session and foreground tracking (kept while the shell inside the session runs its commands) and marking the shell ZapNG warpified inside it, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
 
 use std::cmp::{max, min};
 use std::collections::{HashMap, HashSet};
@@ -540,6 +540,10 @@ pub struct TerminalModel {
 
     /// The latest output, while someone wants to know of password prompts in it.
     password_prompt_watch: Option<PasswordPromptWatch>,
+
+    /// Whether the size changed while the alternate screen was active and the blocks have not
+    /// followed yet. See [`Self::resize`].
+    is_block_list_resize_deferred: bool,
 
     pub image_id_to_metadata: HashMap<u32, StoredImageMetadata>,
 
@@ -1155,6 +1159,7 @@ impl TerminalModel {
             is_receiving_agent_conversation_replay: false,
             notify_on_end_of_ssh_login: None,
             password_prompt_watch: None,
+            is_block_list_resize_deferred: false,
             is_receiving_hook: IsReceivingHook::No,
             image_id_to_metadata: HashMap::new(),
             // Start mid-way through the u32 range to avoid collisions
@@ -2146,7 +2151,23 @@ impl TerminalModel {
                 SizeUpdateReason::ViewerSizeReported { .. } => false,
                 _ => true,
             };
-            self.block_list.resize(&size_update, update_old_blocks);
+
+            // The alternate screen covers the blocks, and by default has no padding and so a size of
+            // its own. Reflowing every block to that size on entering it and back on leaving it would
+            // hold up the output for as long as the history is large, for something nobody sees, so
+            // the blocks keep their size until the first resize after the alternate screen is left.
+            if self.alt_screen_active
+                && !size_update.gap_height_changed()
+                && !self.shared_session_status().is_sharer_or_viewer()
+            {
+                if size_update.rows_or_columns_changed() {
+                    self.block_list.clear_selection();
+                }
+                self.is_block_list_resize_deferred = true;
+            } else {
+                self.block_list.resize(&size_update, update_old_blocks);
+                self.is_block_list_resize_deferred = false;
+            }
         }
 
         if size_update.rows_or_columns_changed() {
@@ -2163,6 +2184,11 @@ impl TerminalModel {
                 log::warn!("Failed to send OrderedTerminalEventType::Resize: {e}");
             }
         }
+    }
+
+    /// Whether the blocks still need a [`Self::resize`], now that the alternate screen is left.
+    pub fn needs_block_list_resize(&self) -> bool {
+        self.is_block_list_resize_deferred && !self.alt_screen_active
     }
 
     pub fn update_blockheight_items(

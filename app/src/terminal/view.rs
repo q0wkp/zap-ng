@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: looked for a password prompt when redrawing instead of on every read; added link image previews in the tooltip, opening links in their block's session, zmx session switching, warpifying the shell inside a zmx session and Stop on running-command cards, the SSH session toolbar for an ssh typed into the local shell, and running a typed ssh that only forwards ports as a program-level forward, the alias preview line under a block's command, and dropped Windows code; pointed the banners' help links at ZapNG's docs; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: resized the blocks when the alternate screen is left; looked for a password prompt when redrawing instead of on every read; added link image previews in the tooltip, opening links in their block's session, zmx session switching, warpifying the shell inside a zmx session and Stop on running-command cards, the SSH session toolbar for an ssh typed into the local shell, and running a typed ssh that only forwards ports as a program-level forward, the alias preview line under a block's command, and dropped Windows code; pointed the banners' help links at ZapNG's docs; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG.
 
 mod action;
 mod agent_view;
@@ -12203,6 +12203,10 @@ impl TerminalView {
                             self.resize_alt_screen_redundantly(ctx);
                         }
                     }
+                }
+                let needs_block_list_resize = self.model.lock().needs_block_list_resize();
+                if needs_block_list_resize {
+                    self.refresh_size(ctx);
                 }
 
                 let existing_find_options = match mode {

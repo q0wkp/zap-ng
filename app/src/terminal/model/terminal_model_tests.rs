@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added tests for kitty unicode placeholders, delete specifiers and reply format, and zmx session tracking, and dropped Windows tests; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added tests for the blocks' size behind the alternate screen; added tests for kitty unicode placeholders, delete specifiers and reply format, and zmx session tracking, and dropped Windows tests; renamed the Warp and Zap names to ZapNG.
 
 use std::fs;
 
@@ -11,6 +11,7 @@ use vec1::vec1;
 use warp_completer::completer::MatchedSuggestion;
 use warp_core::command::ExitCode;
 use warp_features::FeatureFlag;
+use warp_terminal::SizeInfo;
 use warp_terminal::model::BlockId;
 use warp_terminal::model::ansi::{ClearMode, CompletionMetadata, Handler, Processor};
 use warp_terminal::model::grid::Dimensions as _;
@@ -2448,4 +2449,52 @@ fn test_kitty_virtual_placement_is_kept_with_the_image() {
 
     kitty_replies(&mut model, "\x1b_Ga=d,d=I,i=5\x1b\\");
     assert!(!model.image_id_to_metadata.contains_key(&5));
+}
+
+#[test]
+fn blocks_keep_their_size_while_the_alternate_screen_is_active() {
+    let resize = |terminal: &mut TerminalModel, last: SizeInfo, new: SizeInfo| {
+        terminal.resize(SizeUpdate {
+            update_reason: SizeUpdateReason::Refresh,
+            last_size: last,
+            new_size: new,
+            new_gap_height: None,
+            natural_rows: new.rows(),
+            natural_cols: new.columns(),
+        });
+    };
+    let block_columns = |terminal: &TerminalModel| {
+        let block = terminal.block_list().active_block();
+        assert_eq!(
+            block.grid_handler().columns(),
+            terminal.block_list().size().columns()
+        );
+        block.grid_handler().columns()
+    };
+    let alt_screen_columns =
+        |terminal: &TerminalModel| terminal.alt_screen().grid_handler().columns();
+
+    let mut terminal = TerminalModel::mock(None, None);
+    let blocks_size = SizeInfo::new_without_font_metrics(10, 20);
+    let full_size = SizeInfo::new_without_font_metrics(12, 22);
+    let wider_size = SizeInfo::new_without_font_metrics(12, 30);
+    let original_size = *terminal.block_list().size();
+    resize(&mut terminal, original_size, blocks_size);
+    assert_eq!(block_columns(&terminal), 20);
+
+    // The alternate screen takes its own size and the blocks stay as they are.
+    terminal.enter_alt_screen(true);
+    resize(&mut terminal, blocks_size, full_size);
+    assert_eq!(alt_screen_columns(&terminal), 22);
+    assert_eq!(block_columns(&terminal), 20);
+    assert!(!terminal.needs_block_list_resize());
+
+    // Once it is left, they follow whatever size there is by then.
+    resize(&mut terminal, full_size, wider_size);
+    terminal.exit_alt_screen(true);
+    assert_eq!(block_columns(&terminal), 20);
+    assert!(terminal.needs_block_list_resize());
+    resize(&mut terminal, wider_size, wider_size);
+    assert_eq!(block_columns(&terminal), 30);
+    assert!(!terminal.needs_block_list_resize());
 }
