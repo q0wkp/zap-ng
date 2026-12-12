@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: parse plain text and buffer synchronized updates in runs of bytes; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: parse plain text and CSI sequences and buffer synchronized updates in runs of bytes; renamed the Warp and Zap names to ZapNG.
 
 //! This module implements processing logic for pty output.
 //!
@@ -16,17 +16,19 @@
 //! an app-level model that updates the terminal's state accordingly.
 mod ansi_c_decoder;
 pub mod control_sequence_parameters;
+mod csi_sequence;
 mod dcs_hooks;
 mod handler;
 
 use std::fmt::Write;
 use std::time::Duration;
-use std::{io, str};
+use std::{fmt, io, str};
 
 use ansi_c_decoder::*;
 use base64::Engine as _;
 use byte_unit::{Byte, Unit as ByteUnit};
 pub use control_sequence_parameters::*;
+use csi_sequence::CsiSequence;
 pub use dcs_hooks::*;
 pub use handler::*;
 use hex;
@@ -471,10 +473,11 @@ impl Processor {
     }
 
     /// Handles the bytes at the start of `bytes` that need no state of the parser, while it is in
-    /// its ground state: printable ASCII, the C0 controls that the ground state executes, and
-    /// complete, valid UTF-8 sequences. Stops before the first other byte (an escape, a C1 control,
-    /// DEL, a malformed or unfinished sequence), which is left to the parser, and returns how many
-    /// bytes it handled. What it calls on the handler is what the parser would call for the same
+    /// its ground state: printable ASCII, the C0 controls that the ground state executes, complete,
+    /// valid UTF-8 sequences and complete CSI sequences of the usual form. Stops before the first
+    /// other byte (another escape, a C1 control, DEL, a malformed or unfinished sequence), which is
+    /// left to the parser, and after a sequence that starts a synchronized update, and returns how
+    /// many bytes it handled. What it calls on the handler is what the parser would call for the same
     /// bytes, without a table lookup per byte.
     #[inline]
     fn parse_ground_run<H, W>(&mut self, handler: &mut H, writer: &mut W, bytes: &[u8]) -> usize
@@ -510,6 +513,21 @@ impl Processor {
                     };
                     performer.print(c);
                     index += len;
+                }
+                0x1b => {
+                    let Some(sequence) = CsiSequence::parse(&bytes[index..]) else {
+                        break;
+                    };
+                    performer.dispatch_csi(
+                        sequence.params.iter(),
+                        &sequence.params,
+                        sequence.intermediates(),
+                        sequence.action,
+                    );
+                    index += sequence.len;
+                    if performer.state.sync_output.is_active() {
+                        break;
+                    }
                 }
                 _ => break,
             }
@@ -809,6 +827,254 @@ impl<'a, H: Handler + 'a, W: io::Write> Performer<'a, H, W> {
                     full: ("Invalid marker received for pending shell hook OSC: marker={:?}", invalid_marker)
                 );
             }
+        }
+    }
+
+    /// Carries out a CSI sequence, whose parameters come from the parser or from a [`CsiSequence`].
+    /// `params` is all of them again, for the log.
+    ///
+    /// Not inlined: in [`Processor::parse_ground_run`] it would slow down the plain text beside it.
+    #[allow(clippy::cognitive_complexity)]
+    #[inline(never)]
+    fn dispatch_csi<'p>(
+        &mut self,
+        mut params_iter: impl Iterator<Item = &'p [u16]>,
+        params: &dyn fmt::Debug,
+        intermediates: &[u8],
+        action: char,
+    ) {
+        macro_rules! unhandled {
+            () => {{
+                debug!(
+                    "[Unhandled CSI] action={:?}, params={:?}, intermediates={:?}",
+                    action, params, intermediates
+                );
+            }};
+        }
+
+        let handler = &mut self.handler;
+        let writer = &mut self.writer;
+
+        let mut next_param_or = |default: u16| {
+            params_iter
+                .next()
+                .map(|param| param[0])
+                .filter(|&param| param != 0)
+                .unwrap_or(default)
+        };
+
+        match (action, intermediates.first()) {
+            ('@', None) => handler.insert_blank(next_param_or(1) as usize),
+            ('A', None) => {
+                handler.move_up(next_param_or(1) as usize);
+            }
+            ('B', None) | ('e', None) => handler.move_down(next_param_or(1) as usize),
+            ('b', None) => {
+                if let Some(c) = self.state.preceding_char {
+                    for _ in 0..next_param_or(1) {
+                        handler.input(c);
+                    }
+                } else {
+                    debug!("tried to repeat with no preceding char");
+                }
+            }
+            ('C', None) | ('a', None) => handler.move_forward(next_param_or(1) as usize),
+            ('c', intermediate) if next_param_or(0) == 0 => {
+                handler.identify_terminal(writer, intermediate.map(|&i| i as char))
+            }
+            ('D', None) => handler.move_backward(next_param_or(1) as usize),
+            ('d', None) => handler.goto_line(VisibleRow(next_param_or(1) as usize - 1)),
+            ('E', None) => handler.move_down_and_cr(next_param_or(1) as usize),
+            ('F', None) => handler.move_up_and_cr(next_param_or(1) as usize),
+            ('G', None) | ('`', None) => handler.goto_col(next_param_or(1) as usize - 1),
+            ('g', None) => {
+                let mode = match next_param_or(0) {
+                    0 => TabulationClearMode::Current,
+                    3 => TabulationClearMode::All,
+                    _ => {
+                        unhandled!();
+                        return;
+                    }
+                };
+
+                handler.clear_tabs(mode);
+            }
+            ('H', None) | ('f', None) => {
+                let y = next_param_or(1) as usize;
+                let x = next_param_or(1) as usize;
+                handler.goto(VisibleRow(y - 1), x - 1);
+            }
+            ('h', intermediate) => {
+                for param in params_iter.map(|param| param[0]) {
+                    match Mode::from_primitive(intermediate, param) {
+                        Some(mode) => {
+                            handler.set_mode(mode);
+                            if mode == Mode::SyncOutput {
+                                self.state.sync_output.activate();
+                            }
+                        }
+                        None => unhandled!(),
+                    }
+                }
+            }
+            ('I', None) => handler.move_forward_tabs(next_param_or(1)),
+            ('J', None) => {
+                let mode = match next_param_or(0) {
+                    0 => ClearMode::Below,
+                    1 => ClearMode::Above,
+                    2 => ClearMode::All,
+                    3 => ClearMode::Saved,
+                    _ => {
+                        unhandled!();
+                        return;
+                    }
+                };
+
+                handler.clear_screen(mode);
+            }
+            ('K', None) => {
+                let mode = match next_param_or(0) {
+                    0 => LineClearMode::Right,
+                    1 => LineClearMode::Left,
+                    2 => LineClearMode::All,
+                    _ => {
+                        unhandled!();
+                        return;
+                    }
+                };
+
+                handler.clear_line(mode);
+            }
+            ('L', None) => {
+                handler.insert_blank_lines(next_param_or(1) as usize);
+            }
+            ('l', intermediate) => {
+                for param in params_iter.map(|param| param[0]) {
+                    match Mode::from_primitive(intermediate, param) {
+                        Some(mode) => {
+                            // We expect to only handle the end of a sync output update
+                            // when sync output is active, in which case it would be handled
+                            // via [`Performer::stop_sync`].
+                            if mode != Mode::SyncOutput {
+                                handler.unset_mode(mode);
+                            }
+                        }
+                        None => unhandled!(),
+                    }
+                }
+            }
+            ('M', None) => {
+                handler.delete_lines(next_param_or(1) as usize);
+            }
+            ('m', None) => {
+                while let Some(param) = params_iter.next() {
+                    match attr_from_sgr_parameter(param, &mut params_iter) {
+                        Some(attr) => handler.terminal_attribute(attr),
+                        None => unhandled!(),
+                    }
+                }
+            }
+            ('n', None) => handler.device_status(writer, next_param_or(0) as usize),
+            ('P', None) => handler.delete_chars(next_param_or(1) as usize),
+            ('p', intermediate) => {
+                // This is a DECRQM (request mode) query [1], which expects a
+                // DECRPM (report mode) response [2].
+                // [1] https://vt100.net/docs/vt510-rm/DECRQM.html
+                // [2] https://vt100.net/docs/vt510-rm/DECRPM.html.
+                //
+                // Currently, it's easier to issue the response in the performer
+                // rather than routed through ansi::Handler. If we wanted to route it
+                // through ansi::Handler, we'd need to propagate state (like whether or not
+                // sync output is active). This might be necessary at some point, but it isn't today.
+                match Mode::from_primitive(intermediate, next_param_or(0)) {
+                    Some(Mode::SyncOutput) => {
+                        // Based on https://gist.github.com/christianparpart/d8a62cc1ab659194337d73e399004036#feature-detection.
+                        let response = format!(
+                            "\x1b[?2026;{}$y",
+                            if self.state.sync_output.is_active() {
+                                "1"
+                            } else {
+                                "2"
+                            }
+                        );
+                        let _ = writer.write_all(response.as_bytes());
+                    }
+                    _ => unhandled!(),
+                }
+            }
+            ('q', Some(b' ')) => {
+                // DECSCUSR (CSI Ps SP q) -- Set Cursor Style.
+                let cursor_style_id = next_param_or(0);
+                let shape = match cursor_style_id {
+                    0 => None,
+                    1 | 2 => Some(CursorShape::Block),
+                    3 | 4 => Some(CursorShape::Underline),
+                    5 | 6 => Some(CursorShape::Beam),
+                    _ => {
+                        unhandled!();
+                        return;
+                    }
+                };
+                let cursor_style = shape.map(|shape| CursorStyle {
+                    shape,
+                    blinking: cursor_style_id % 2 == 1,
+                });
+
+                handler.set_cursor_style(cursor_style);
+            }
+            ('q', Some(b'>')) => handler.report_xtversion(self.writer),
+            ('r', None) => {
+                let top = next_param_or(1) as usize;
+                let bottom = params_iter
+                    .next()
+                    .map(|param| param[0] as usize)
+                    .filter(|&param| param != 0);
+
+                handler.set_scrolling_region(top, bottom);
+            }
+            ('S', None) => {
+                handler.scroll_up(next_param_or(1) as usize);
+            }
+            ('s', None) => handler.save_cursor_position(),
+            ('T', None) => {
+                handler.scroll_down(next_param_or(1) as usize);
+            }
+            ('t', None) => match next_param_or(1) as usize {
+                14 => handler.text_area_size_pixels(writer),
+                18 => handler.text_area_size_chars(writer),
+                22 => handler.push_title(),
+                23 => handler.pop_title(),
+                _ => unhandled!(),
+            },
+            ('u', None) => handler.restore_cursor_position(),
+            // Kitty keyboard protocol:
+            // - CSI = flags ; mode u  (set flags, with apply mode)
+            // - CSI > flags u         (push current flags and set new flags)
+            // - CSI < count u         (pop keyboard modes)
+            // - CSI ? u               (query current flags)
+            ('u', Some(b'=')) => {
+                let flags = KeyboardModes::from_bits_truncate(next_param_or(0) as u32);
+                let apply_mode = next_param_or(1);
+                let Some(apply) = KeyboardModesApplyBehavior::from_kitty_apply_mode(apply_mode)
+                else {
+                    return;
+                };
+                handler.set_keyboard_enhancement_flags(flags, apply);
+            }
+            ('u', Some(b'>')) => {
+                let flags = KeyboardModes::from_bits_truncate(next_param_or(0) as u32);
+                handler.push_keyboard_enhancement_flags(flags);
+            }
+            ('u', Some(b'<')) => {
+                let count = next_param_or(1);
+                handler.pop_keyboard_enhancement_flags(count);
+            }
+            ('u', Some(b'?')) => {
+                handler.query_keyboard_enhancement_flags(writer);
+            }
+            ('X', None) => handler.erase_chars(next_param_or(1) as usize),
+            ('Z', None) => handler.move_backward_tabs(next_param_or(1)),
+            _ => unhandled!(),
         }
     }
 }
@@ -1372,7 +1638,6 @@ where
         }
     }
 
-    #[allow(clippy::cognitive_complexity)]
     #[inline]
     fn csi_dispatch(
         &mut self,
@@ -1382,249 +1647,13 @@ where
         action: char,
     ) {
         self.state.in_ground = true;
-        macro_rules! unhandled {
-            () => {{
-                debug!(
-                    "[Unhandled CSI] action={:?}, params={:?}, intermediates={:?}",
-                    action, params, intermediates
-                );
-            }};
-        }
-
         if has_ignored_intermediates || intermediates.len() > 2 {
-            unhandled!();
+            debug!(
+                "[Unhandled CSI] action={action:?}, params={params:?}, intermediates={intermediates:?}"
+            );
             return;
         }
-
-        let mut params_iter = params.iter();
-        let handler = &mut self.handler;
-        let writer = &mut self.writer;
-
-        let mut next_param_or = |default: u16| {
-            params_iter
-                .next()
-                .map(|param| param[0])
-                .filter(|&param| param != 0)
-                .unwrap_or(default)
-        };
-
-        match (action, intermediates.first()) {
-            ('@', None) => handler.insert_blank(next_param_or(1) as usize),
-            ('A', None) => {
-                handler.move_up(next_param_or(1) as usize);
-            }
-            ('B', None) | ('e', None) => handler.move_down(next_param_or(1) as usize),
-            ('b', None) => {
-                if let Some(c) = self.state.preceding_char {
-                    for _ in 0..next_param_or(1) {
-                        handler.input(c);
-                    }
-                } else {
-                    debug!("tried to repeat with no preceding char");
-                }
-            }
-            ('C', None) | ('a', None) => handler.move_forward(next_param_or(1) as usize),
-            ('c', intermediate) if next_param_or(0) == 0 => {
-                handler.identify_terminal(writer, intermediate.map(|&i| i as char))
-            }
-            ('D', None) => handler.move_backward(next_param_or(1) as usize),
-            ('d', None) => handler.goto_line(VisibleRow(next_param_or(1) as usize - 1)),
-            ('E', None) => handler.move_down_and_cr(next_param_or(1) as usize),
-            ('F', None) => handler.move_up_and_cr(next_param_or(1) as usize),
-            ('G', None) | ('`', None) => handler.goto_col(next_param_or(1) as usize - 1),
-            ('g', None) => {
-                let mode = match next_param_or(0) {
-                    0 => TabulationClearMode::Current,
-                    3 => TabulationClearMode::All,
-                    _ => {
-                        unhandled!();
-                        return;
-                    }
-                };
-
-                handler.clear_tabs(mode);
-            }
-            ('H', None) | ('f', None) => {
-                let y = next_param_or(1) as usize;
-                let x = next_param_or(1) as usize;
-                handler.goto(VisibleRow(y - 1), x - 1);
-            }
-            ('h', intermediate) => {
-                for param in params_iter.map(|param| param[0]) {
-                    match Mode::from_primitive(intermediate, param) {
-                        Some(mode) => {
-                            handler.set_mode(mode);
-                            if mode == Mode::SyncOutput {
-                                self.state.sync_output.activate();
-                            }
-                        }
-                        None => unhandled!(),
-                    }
-                }
-            }
-            ('I', None) => handler.move_forward_tabs(next_param_or(1)),
-            ('J', None) => {
-                let mode = match next_param_or(0) {
-                    0 => ClearMode::Below,
-                    1 => ClearMode::Above,
-                    2 => ClearMode::All,
-                    3 => ClearMode::Saved,
-                    _ => {
-                        unhandled!();
-                        return;
-                    }
-                };
-
-                handler.clear_screen(mode);
-            }
-            ('K', None) => {
-                let mode = match next_param_or(0) {
-                    0 => LineClearMode::Right,
-                    1 => LineClearMode::Left,
-                    2 => LineClearMode::All,
-                    _ => {
-                        unhandled!();
-                        return;
-                    }
-                };
-
-                handler.clear_line(mode);
-            }
-            ('L', None) => {
-                handler.insert_blank_lines(next_param_or(1) as usize);
-            }
-            ('l', intermediate) => {
-                for param in params_iter.map(|param| param[0]) {
-                    match Mode::from_primitive(intermediate, param) {
-                        Some(mode) => {
-                            // We expect to only handle the end of a sync output update
-                            // when sync output is active, in which case it would be handled
-                            // via [`Performer::stop_sync`].
-                            if mode != Mode::SyncOutput {
-                                handler.unset_mode(mode);
-                            }
-                        }
-                        None => unhandled!(),
-                    }
-                }
-            }
-            ('M', None) => {
-                handler.delete_lines(next_param_or(1) as usize);
-            }
-            ('m', None) => {
-                if params.is_empty() {
-                    handler.terminal_attribute(Attr::Reset);
-                } else {
-                    for attr in attrs_from_sgr_parameters(&mut params_iter) {
-                        match attr {
-                            Some(attr) => handler.terminal_attribute(attr),
-                            None => unhandled!(),
-                        }
-                    }
-                }
-            }
-            ('n', None) => handler.device_status(writer, next_param_or(0) as usize),
-            ('P', None) => handler.delete_chars(next_param_or(1) as usize),
-            ('p', intermediate) => {
-                // This is a DECRQM (request mode) query [1], which expects a
-                // DECRPM (report mode) response [2].
-                // [1] https://vt100.net/docs/vt510-rm/DECRQM.html
-                // [2] https://vt100.net/docs/vt510-rm/DECRPM.html.
-                //
-                // Currently, it's easier to issue the response in the performer
-                // rather than routed through ansi::Handler. If we wanted to route it
-                // through ansi::Handler, we'd need to propagate state (like whether or not
-                // sync output is active). This might be necessary at some point, but it isn't today.
-                match Mode::from_primitive(intermediate, next_param_or(0)) {
-                    Some(Mode::SyncOutput) => {
-                        // Based on https://gist.github.com/christianparpart/d8a62cc1ab659194337d73e399004036#feature-detection.
-                        let response = format!(
-                            "\x1b[?2026;{}$y",
-                            if self.state.sync_output.is_active() {
-                                "1"
-                            } else {
-                                "2"
-                            }
-                        );
-                        let _ = writer.write_all(response.as_bytes());
-                    }
-                    _ => unhandled!(),
-                }
-            }
-            ('q', Some(b' ')) => {
-                // DECSCUSR (CSI Ps SP q) -- Set Cursor Style.
-                let cursor_style_id = next_param_or(0);
-                let shape = match cursor_style_id {
-                    0 => None,
-                    1 | 2 => Some(CursorShape::Block),
-                    3 | 4 => Some(CursorShape::Underline),
-                    5 | 6 => Some(CursorShape::Beam),
-                    _ => {
-                        unhandled!();
-                        return;
-                    }
-                };
-                let cursor_style = shape.map(|shape| CursorStyle {
-                    shape,
-                    blinking: cursor_style_id % 2 == 1,
-                });
-
-                handler.set_cursor_style(cursor_style);
-            }
-            ('q', Some(b'>')) => handler.report_xtversion(self.writer),
-            ('r', None) => {
-                let top = next_param_or(1) as usize;
-                let bottom = params_iter
-                    .next()
-                    .map(|param| param[0] as usize)
-                    .filter(|&param| param != 0);
-
-                handler.set_scrolling_region(top, bottom);
-            }
-            ('S', None) => {
-                handler.scroll_up(next_param_or(1) as usize);
-            }
-            ('s', None) => handler.save_cursor_position(),
-            ('T', None) => {
-                handler.scroll_down(next_param_or(1) as usize);
-            }
-            ('t', None) => match next_param_or(1) as usize {
-                14 => handler.text_area_size_pixels(writer),
-                18 => handler.text_area_size_chars(writer),
-                22 => handler.push_title(),
-                23 => handler.pop_title(),
-                _ => unhandled!(),
-            },
-            ('u', None) => handler.restore_cursor_position(),
-            // Kitty keyboard protocol:
-            // - CSI = flags ; mode u  (set flags, with apply mode)
-            // - CSI > flags u         (push current flags and set new flags)
-            // - CSI < count u         (pop keyboard modes)
-            // - CSI ? u               (query current flags)
-            ('u', Some(b'=')) => {
-                let flags = KeyboardModes::from_bits_truncate(next_param_or(0) as u32);
-                let apply_mode = next_param_or(1);
-                let Some(apply) = KeyboardModesApplyBehavior::from_kitty_apply_mode(apply_mode)
-                else {
-                    return;
-                };
-                handler.set_keyboard_enhancement_flags(flags, apply);
-            }
-            ('u', Some(b'>')) => {
-                let flags = KeyboardModes::from_bits_truncate(next_param_or(0) as u32);
-                handler.push_keyboard_enhancement_flags(flags);
-            }
-            ('u', Some(b'<')) => {
-                let count = next_param_or(1);
-                handler.pop_keyboard_enhancement_flags(count);
-            }
-            ('u', Some(b'?')) => {
-                handler.query_keyboard_enhancement_flags(writer);
-            }
-            ('X', None) => handler.erase_chars(next_param_or(1) as usize),
-            ('Z', None) => handler.move_backward_tabs(next_param_or(1)),
-            _ => unhandled!(),
-        }
+        self.dispatch_csi(params.iter(), params, intermediates, action);
     }
 
     #[inline]

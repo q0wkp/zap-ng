@@ -1590,6 +1590,32 @@ fn mixed_terminal_output(rng: &mut TestRng, pieces: usize) -> Vec<u8> {
         b"\x1b[31m",
         b"\x1b[0m",
         b"\x1b[1;4;38;5;196m",
+        b"\x1b[m",
+        b"\x1b[;;1m",
+        b"\x1b[38;2;1;2;300;4m",
+        b"\x1b[38:2::10:20:30m",
+        b"\x1b[48:5:7;4:3m",
+        b"\x1b[:5m",
+        b"\x1b[1;2;3;4;5;6;7;8;9;21;22;23;24;25;27;31;42m",
+        b"\x1b[0;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;31m",
+        b"\x1b[?25l",
+        b"\x1b[?7;25h",
+        b"\x1b[4h",
+        b"\x1b[4l",
+        b"\x1b[4 q",
+        b"\x1b[?2026$p",
+        b"\x1b[>1u",
+        b"\x1b[6n",
+        b"\x1b[c",
+        b"\x1b[1 2m",
+        b"\x1b[1?31m",
+        b"\x1b[?1?31m",
+        b"\x1b[3\r;5H",
+        b"\x1b[3\x18;5H",
+        b"\x1b[3\x7f;5H",
+        b"\x1b[3\x1b[1;5H",
+        b"\x1b[3\xc3\xa9;5H",
+        b"\x1b[99999999;70000H",
         b"\x1b[2J",
         b"\x1b[H",
         b"\x1b[3;7H",
@@ -1718,5 +1744,86 @@ fn parsing_runs_of_bytes_matches_parsing_byte_by_byte_in_synchronized_updates() 
             in_runs, byte_by_byte,
             "the two paths differ for seed {seed}"
         );
+    }
+}
+
+/// Prints how fast output of several kinds goes through the parser into a grid of 47 rows and 155
+/// columns, in MiB/s (the best of several passes). Not a check, so it only runs when asked for:
+/// `cargo test --release -p zap_ng_terminal --lib -- --ignored --nocapture terminal_throughput`.
+#[test]
+#[ignore = "a measurement, not a check"]
+fn terminal_throughput() {
+    const ROWS: usize = 47;
+    const COLUMNS: usize = 155;
+    const CHUNK: usize = 64 * 1024;
+    const SIZE: usize = 16 * 1024 * 1024;
+
+    let full_line = "y".repeat(COLUMNS);
+    let mut dense = String::new();
+    for (offset, letter) in ('A'..='Z').enumerate() {
+        dense.push_str("\x1b[H");
+        for cell in 0..ROWS * COLUMNS {
+            let index = cell + offset;
+            dense.push_str(&format!(
+                "\x1b[38;5;{};48;5;{};1;3;4m{letter}",
+                index % 156 + 100,
+                255 - index % 156,
+            ));
+        }
+    }
+    let mut rng = TestRng(0x9e37_79b9_7f4a_7c15);
+    let mut medium = String::new();
+    for _ in 0..20_000 {
+        medium.push_str(&format!(
+            "\x1b[{};{}H\x1b[{}m",
+            1 + rng.below(ROWS),
+            1 + rng.below(COLUMNS - 12),
+            [0, 1, 4, 31, 32, 44, 97][rng.below(7)],
+        ));
+        medium.push_str(&"some words"[..1 + rng.below(10)]);
+    }
+    let unicode = "中文 Grüße, мир 😀 ｗｉｄｅ ─│┌┐└┘ ".repeat(64);
+
+    let cases: [(&str, bool, String); 8] = [
+        ("dense_cells", true, dense),
+        ("medium_cells", true, medium),
+        ("scrolling", false, "y\r\n".to_owned()),
+        ("scrolling_fullscreen", false, format!("{full_line}\r\n")),
+        ("scrolling_in_region", false, "y\r\n".to_owned()),
+        ("scrolling_alt_screen", true, "y\r\n".to_owned()),
+        (
+            "log_lines",
+            false,
+            "\x1b[32mINFO\x1b[0m 2026-01-01 request served path=/a/b/c status=200\r\n".to_owned(),
+        ),
+        ("unicode", false, unicode),
+    ];
+    // Limits for a profiler, which runs the test many times slower.
+    let only = std::env::var("THROUGHPUT_CASE").ok();
+    let passes = if only.is_some() { 1 } else { 7 };
+    for (name, alt_screen, piece) in cases {
+        if only.as_ref().is_some_and(|only| only != name) {
+            continue;
+        }
+        let payload = piece.repeat(SIZE / piece.len() + 1);
+        let mut best = f64::MAX;
+        for _ in 0..passes {
+            let mut grid = if alt_screen {
+                GridHandler::new_for_alt_screen_test(ROWS, COLUMNS)
+            } else {
+                GridHandler::new_for_test_with_scroll_limit(ROWS, COLUMNS, 10_000)
+            };
+            let mut processor = Processor::new();
+            if name == "scrolling_in_region" {
+                processor.parse_bytes(&mut grid, b"\x1b[2;46r\x1b[46;1H", &mut std::io::sink());
+            }
+            let start = std::time::Instant::now();
+            for chunk in payload.as_bytes().chunks(CHUNK) {
+                processor.parse_bytes(&mut grid, chunk, &mut std::io::sink());
+            }
+            best = best.min(start.elapsed().as_secs_f64());
+        }
+        let speed = payload.len() as f64 / (1024.0 * 1024.0) / best;
+        println!("{name}\t{speed:.1}");
     }
 }
