@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 # SPDX-FileCopyrightText: 2026 q0wkp
 # SPDX-License-Identifier: AGPL-3.0-only
-# Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: added memchr; renamed the Warp and Zap names to ZapNG.
 
 [package]
 authors = ["Warp Team <dev@warp.dev>"]
@@ -42,6 +42,7 @@ itertools.workspace = true
 lazy_static.workspace = true
 libc.workspace = true
 log.workspace = true
+memchr.workspace = true
 memo-map.workspace = true
 ordered-float.workspace = true
 parking_lot.workspace = true

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: parse plain text and buffer synchronized updates in runs of bytes; renamed the Warp and Zap names to ZapNG.
 
 //! This module implements processing logic for pty output.
 //!
@@ -365,12 +365,17 @@ struct ProcessorState {
     dcs_data: DcsData,
     apc_data: Vec<u8>,
     sync_output: SyncOutputState,
+    /// Whether the parser is known to be in its ground state: the last byte it took ended with a
+    /// printed character or a dispatched sequence. `false` when unknown.
+    in_ground: bool,
 }
 
 /// The processor wraps a [`VteParser`] to ultimately call methods on a Handler.
 pub struct Processor {
     state: ProcessorState,
     parser: VteParser,
+    /// Hands every byte to the parser one at a time. For tests that compare the two paths.
+    byte_at_a_time: bool,
 }
 
 impl Default for Processor {
@@ -381,8 +386,10 @@ impl Default for Processor {
                 dcs_data: DcsData::default(),
                 apc_data: vec![],
                 sync_output: SyncOutputState::Inactive,
+                in_ground: false,
             },
             parser: VteParser::new(),
+            byte_at_a_time: false,
         }
     }
 }
@@ -390,6 +397,15 @@ impl Default for Processor {
 impl Processor {
     pub fn new() -> Processor {
         Default::default()
+    }
+
+    /// A processor that hands every byte to the parser one at a time.
+    #[cfg(test)]
+    fn new_byte_at_a_time() -> Processor {
+        Processor {
+            byte_at_a_time: true,
+            ..Default::default()
+        }
     }
 
     /// Advance the parser by a series of bytes. If the addition of the bytes trigger any actions,
@@ -422,50 +438,103 @@ impl Processor {
         // We split up the batch processing whenever synchronized output is toggled so that the
         // pre- and post-toggle bytes are handled in separate `on_finish_byte_processing` calls.
         while !bytes.is_empty() {
-            let mut remaining_bytes_index = bytes.len();
-            for (idx, byte) in bytes.iter().enumerate() {
-                let was_sync_output = self.state.sync_output.is_active();
-                self.parse_byte(handler, writer, *byte);
-                let is_sync_output = self.state.sync_output.is_active();
+            let was_sync_output = self.state.sync_output.is_active();
+            let mut processed = 0;
+            while processed < bytes.len() {
+                let rest = &bytes[processed..];
+                processed += if was_sync_output {
+                    self.buffer_sync_output(handler, writer, rest)
+                } else if self.state.in_ground && !self.byte_at_a_time {
+                    match self.parse_ground_run(handler, writer, rest) {
+                        0 => {
+                            self.parse_byte(handler, writer, rest[0]);
+                            1
+                        }
+                        consumed => consumed,
+                    }
+                } else {
+                    self.parse_byte(handler, writer, rest[0]);
+                    1
+                };
 
-                if was_sync_output != is_sync_output {
-                    remaining_bytes_index = idx + 1;
+                if was_sync_output != self.state.sync_output.is_active() {
                     break;
                 }
             }
             handler.on_finish_byte_processing(&ProcessorInput {
-                bytes: &bytes[..remaining_bytes_index],
+                bytes: &bytes[..processed],
                 ..input
             });
 
-            bytes = &bytes[remaining_bytes_index..];
+            bytes = &bytes[processed..];
         }
     }
 
-    /// Parses an individual byte.
-    fn parse_byte<H, W>(&mut self, handler: &mut H, writer: &mut W, byte: u8)
+    /// Handles the bytes at the start of `bytes` that need no state of the parser, while it is in
+    /// its ground state: printable ASCII, the C0 controls that the ground state executes, and
+    /// complete, valid UTF-8 sequences. Stops before the first other byte (an escape, a C1 control,
+    /// DEL, a malformed or unfinished sequence), which is left to the parser, and returns how many
+    /// bytes it handled. What it calls on the handler is what the parser would call for the same
+    /// bytes, without a table lookup per byte.
+    #[inline]
+    fn parse_ground_run<H, W>(&mut self, handler: &mut H, writer: &mut W, bytes: &[u8]) -> usize
+    where
+        H: Handler,
+        W: io::Write,
+    {
+        let mut performer = Performer::new(&mut self.state, handler, writer);
+        let mut index = 0;
+        while index < bytes.len() {
+            let byte = bytes[index];
+            match byte {
+                0x20..=0x7e => {
+                    performer.print(byte as char);
+                    index += 1;
+                }
+                0x00..=0x17 | 0x19 | 0x1c..=0x1f => {
+                    performer.execute(byte);
+                    index += 1;
+                }
+                0xc2..=0xf4 => {
+                    let len = match byte {
+                        0xc2..=0xdf => 2,
+                        0xe0..=0xef => 3,
+                        _ => 4,
+                    };
+                    let Some(c) = bytes
+                        .get(index..index + len)
+                        .and_then(|sequence| std::str::from_utf8(sequence).ok())
+                        .and_then(|sequence| sequence.chars().next())
+                    else {
+                        break;
+                    };
+                    performer.print(c);
+                    index += len;
+                }
+                _ => break,
+            }
+        }
+        index
+    }
+
+    /// Buffers the bytes of a synchronized update, up to and including the first byte after which
+    /// the update may end or be extended (the final `h` or `l` of a 'Set/Unset Mode' sequence, or
+    /// the byte that fills the buffer), and returns how many bytes it took.
+    fn buffer_sync_output<H, W>(&mut self, handler: &mut H, writer: &mut W, bytes: &[u8]) -> usize
     where
         H: Handler,
         W: io::Write,
     {
         let Some(buffer) = self.state.sync_output.buffer_mut() else {
-            // If we're not in the middle of a synchronous output update,
-            // then simply process the byte immediately.
-            //
-            // TODO (suraj): ideally, we'd create this performer once in `parse_bytes` to
-            // improve performance: while the performer ctor is cheap, there is still a non-zero cost
-            // that adds up if we do this per-byte. Implementing this is a challenge due to the fact
-            // that the performer requires a mutable reference to [`ProcessorState`].
-            let mut performer = Performer::new(&mut self.state, handler, writer);
-            self.parser.advance(&mut performer, byte);
-            return;
+            return 0;
         };
+        let max_len = SYNC_OUTPUT_MAX_BUFFER_SIZE.as_u64() as usize;
+        let room = max_len.saturating_sub(buffer.len()).max(1);
+        let until_mode_final = memchr::memchr2(b'h', b'l', bytes).map_or(bytes.len(), |at| at + 1);
+        let taken = until_mode_final.min(room).min(bytes.len());
+        buffer.extend_from_slice(&bytes[..taken]);
 
-        // At this point, we know this is a sync output update so
-        // buffer the byte for processing later.
-        buffer.push(byte);
-
-        // Since we can't advancing the parser normally via the handler
+        // Since we can't advance the parser normally via the handler
         // during synchronized output (because we don't want the bytes to have
         // immediate effect), we need to somehow check if the synchronized output
         // is done (or extended). So we do that by explicitly checking if the
@@ -483,10 +552,22 @@ impl Processor {
             // No need to actually process the 'Unset Mode' escape sequence.
             buffer.truncate(offset);
             self.finish_sync_output(handler, writer);
-        } else if Byte::from(len) >= *SYNC_OUTPUT_MAX_BUFFER_SIZE {
+        } else if len >= max_len {
             // The update is too large, so let's end it.
             self.finish_sync_output(handler, writer);
         }
+        taken
+    }
+
+    /// Hands one byte to the parser. Not for a byte of a synchronized update, which is buffered.
+    fn parse_byte<H, W>(&mut self, handler: &mut H, writer: &mut W, byte: u8)
+    where
+        H: Handler,
+        W: io::Write,
+    {
+        self.state.in_ground = false;
+        let mut performer = Performer::new(&mut self.state, handler, writer);
+        self.parser.advance(&mut performer, byte);
     }
 
     /// Completes a synchronized output update.
@@ -739,6 +820,7 @@ where
 {
     #[inline]
     fn print(&mut self, c: char) {
+        self.state.in_ground = true;
         self.handler.input(c);
         self.state.preceding_char = Some(c);
     }
@@ -1299,6 +1381,7 @@ where
         has_ignored_intermediates: bool,
         action: char,
     ) {
+        self.state.in_ground = true;
         macro_rules! unhandled {
             () => {{
                 debug!(
@@ -1546,6 +1629,7 @@ where
 
     #[inline]
     fn esc_dispatch(&mut self, intermediates: &[u8], _ignore: bool, byte: u8) {
+        self.state.in_ground = true;
         macro_rules! unhandled {
             () => {{
                 debug!(

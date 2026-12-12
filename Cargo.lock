@@ -17476,6 +17476,7 @@ dependencies = [
  "lazy_static",
  "libc",
  "log",
+ "memchr",
  "memo-map",
  "mio",
  "nix 0.26.4",

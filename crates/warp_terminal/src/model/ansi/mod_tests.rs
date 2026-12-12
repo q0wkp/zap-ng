@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added tests for the SetUserVar escape sequence and removed the Windows-only field from the test fixtures; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added tests for the SetUserVar escape sequence and for parsing in runs of bytes, and removed the Windows-only field from the test fixtures; renamed the Warp and Zap names to ZapNG.
 
 use std::collections::HashSet;
 use std::io;
@@ -15,6 +15,7 @@ use warpui_core::color::ColorU;
 
 use super::*;
 use crate::model::ansi::InputBufferValue;
+use crate::model::grid::grid_handler::GridHandler;
 use crate::model::index::VisibleRow;
 use crate::model::selection::ScrollDelta;
 
@@ -1564,4 +1565,158 @@ fn osc_completions_replacement_span_forwards_out_of_range_pair() {
     let (_, handler) = parse_bytes(payload.as_bytes());
 
     assert_eq!(handler.replacement_spans, vec![(usize::MAX, 1)]);
+}
+
+/// A small deterministic generator, so that a failing stream can be reproduced from its seed.
+struct TestRng(u64);
+
+impl TestRng {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+
+    fn below(&mut self, bound: usize) -> usize {
+        (self.next() % bound as u64) as usize
+    }
+}
+
+/// Terminal output of every kind the processor treats differently: text, controls, escape
+/// sequences, UTF-8 that is valid, cut short or malformed, C1 bytes and synchronized updates.
+fn mixed_terminal_output(rng: &mut TestRng, pieces: usize) -> Vec<u8> {
+    const SEQUENCES: &[&[u8]] = &[
+        b"\x1b[31m",
+        b"\x1b[0m",
+        b"\x1b[1;4;38;5;196m",
+        b"\x1b[2J",
+        b"\x1b[H",
+        b"\x1b[3;7H",
+        b"\x1b[K",
+        b"\x1b[2A",
+        b"\x1b[5C",
+        b"\x1b[3b",
+        b"\x1b[2;5r",
+        b"\x1b[r",
+        b"\x1b[L",
+        b"\x1b[M",
+        b"\x1b[4P",
+        b"\x1b[?2026h",
+        b"\x1b[?2026l",
+        b"\x1bM",
+        b"\x1bD",
+        b"\x1b7",
+        b"\x1b8",
+        b"\x1b(0",
+        b"\x1b(B",
+        b"\x1b]0;title\x07",
+        b"\x1b]0;title\x1b\\",
+        b"\x1b[",
+        b"\x1b",
+        b"\x18",
+        b"\x1a",
+        b"\x7f",
+        b"\x0e",
+        b"\x0f",
+    ];
+    const TEXT: &[&str] = &[
+        "a",
+        "hello, world",
+        "é",
+        "中文字符",
+        "😀",
+        "e\u{301}",
+        "ｗｉｄｅ",
+        " ",
+    ];
+    const BROKEN: &[&[u8]] = &[
+        b"\xe4\xb8",
+        b"\xf0\x9f\x98",
+        b"\xc3",
+        b"\x80",
+        b"\x9b",
+        b"\x90",
+        b"\xff",
+        b"\xc0\xaf",
+        b"\xed\xa0\x80",
+        b"\xf4\x90\x80\x80",
+        b"\x85",
+    ];
+    let mut out = Vec::new();
+    for _ in 0..pieces {
+        match rng.below(10) {
+            0..=3 => out.extend_from_slice(TEXT[rng.below(TEXT.len())].as_bytes()),
+            4 => out.extend_from_slice(b"\r\n"),
+            5 => out.push([b'\n', b'\r', b'\t', 0x08, 0x07, 0x0b][rng.below(6)]),
+            6 | 7 => out.extend_from_slice(SEQUENCES[rng.below(SEQUENCES.len())]),
+            8 => out.extend_from_slice(BROKEN[rng.below(BROKEN.len())]),
+            _ => out.push(rng.below(256) as u8),
+        }
+    }
+    out
+}
+
+/// What a grid holds after the given processor has parsed `chunks` into it.
+fn grid_after(mut processor: Processor, chunks: &[&[u8]]) -> (Vec<String>, String, Vec<u8>) {
+    let mut grid = GridHandler::new_for_test(8, 20);
+    let mut responses = Vec::new();
+    for chunk in chunks {
+        processor.parse_bytes(&mut grid, chunk, &mut responses);
+    }
+    processor.finish_sync_output(&mut grid, &mut responses);
+    let rows = (0..)
+        .map_while(|index| grid.row(index).map(|row| format!("{row:?}")))
+        .collect();
+    (rows, format!("{:?}", grid.cursor_point()), responses)
+}
+
+#[test]
+fn parsing_runs_of_bytes_matches_parsing_byte_by_byte() {
+    for seed in 1..=300u64 {
+        let mut rng = TestRng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+        let output = mixed_terminal_output(&mut rng, 400);
+        let mut chunks = Vec::new();
+        let mut rest = output.as_slice();
+        while !rest.is_empty() {
+            let (chunk, tail) = rest.split_at((1 + rng.below(64)).min(rest.len()));
+            chunks.push(chunk);
+            rest = tail;
+        }
+
+        let in_runs = grid_after(Processor::new(), &chunks);
+        let byte_by_byte = grid_after(Processor::new_byte_at_a_time(), &chunks);
+        assert_eq!(
+            in_runs, byte_by_byte,
+            "the two paths differ for seed {seed}"
+        );
+    }
+}
+
+#[test]
+fn parsing_runs_of_bytes_matches_parsing_byte_by_byte_in_synchronized_updates() {
+    for seed in 1..=100u64 {
+        let mut rng = TestRng(seed.wrapping_mul(0xd6e8_feb8_6659_fd93));
+        let mut output = Vec::new();
+        for _ in 0..20 {
+            output.extend_from_slice(b"\x1b[?2026h");
+            output.extend(mixed_terminal_output(&mut rng, 30));
+            output.extend_from_slice(b"hl\x1b[?2026l");
+            output.extend(mixed_terminal_output(&mut rng, 10));
+        }
+        let mut chunks = Vec::new();
+        let mut rest = output.as_slice();
+        while !rest.is_empty() {
+            let (chunk, tail) = rest.split_at((1 + rng.below(40)).min(rest.len()));
+            chunks.push(chunk);
+            rest = tail;
+        }
+
+        let in_runs = grid_after(Processor::new(), &chunks);
+        let byte_by_byte = grid_after(Processor::new_byte_at_a_time(), &chunks);
+        assert_eq!(
+            in_runs, byte_by_byte,
+            "the two paths differ for seed {seed}"
+        );
+    }
 }
