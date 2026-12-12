@@ -367,27 +367,59 @@ fn test_blank_cells_before_hyperlink_are_not_clickable() {
 fn test_random_rows_roundtrip() {
     const COLUMNS: usize = 30;
     const MAX_ROWS: usize = 20;
+    use crate::model::ansi::control_sequence_parameters::Hyperlink;
+    use crate::model::grid::HyperlinkRegistry;
+
+    let assert_links_equal = |actual: &[Row], expected: &[Row]| {
+        for (row, (actual, expected)) in actual.iter().zip(expected).enumerate() {
+            for col in 0..COLUMNS {
+                // The second half of a wide character has the first one's link.
+                if !expected[col].flags().contains(Flags::WIDE_CHAR_SPACER) {
+                    assert_eq!(
+                        actual[col].hyperlink_id(),
+                        expected[col].hyperlink_id(),
+                        "link at column {col} of row {row}"
+                    );
+                }
+            }
+        }
+    };
+    let mut registry = HyperlinkRegistry::new();
+    let links = ["https://a.example", "https://b.example"].map(|uri| {
+        let link = Hyperlink {
+            id: None,
+            uri: uri.to_owned(),
+        };
+        registry.intern(link).unwrap()
+    });
     let mut rng = StdRng::seed_from_u64(7);
     let mut storage = FlatStorage::new(COLUMNS, Some(MAX_ROWS), None);
     let mut rows = Vec::new();
     for _ in 0..2_000 {
         let mut row = Row::new(COLUMNS);
+        let is_styled = rng.gen_bool(0.5);
         let mut style = Cell::default();
         let mut col = 0;
         let len = rng.gen_range(0..=COLUMNS);
         while col < len {
-            if rng.gen_bool(0.1) {
+            if is_styled && rng.gen_bool(0.1) {
                 style.fg = ansi::Color::Indexed(rng.gen_range(0..3));
             }
-            if rng.gen_bool(0.1) {
+            if is_styled && rng.gen_bool(0.1) {
                 style.bg = ansi::Color::Indexed(rng.gen_range(0..3));
             }
-            if rng.gen_bool(0.1) {
+            if is_styled && rng.gen_bool(0.1) {
                 style.flags.toggle(Flags::BOLD);
+            }
+            if is_styled && rng.gen_bool(0.1) {
+                let link = rng
+                    .gen_bool(0.3)
+                    .then(|| links[rng.gen_range(0..links.len())]);
+                style.set_hyperlink_id(link);
             }
             let cell = &mut row[col];
             *cell = style.clone();
-            match rng.gen_range(0..20) {
+            match rng.gen_range(if is_styled { 0..20 } else { 0..200 }) {
                 // An empty cell. Not at the end of the row, where it isn't stored.
                 0 if col + 1 < len => *cell = Cell::default(),
                 1 => cell.c = 'é',
@@ -406,7 +438,7 @@ fn test_random_rows_roundtrip() {
             }
             col += 1;
         }
-        storage.push_rows([&row]);
+        storage.push_row(&row);
         rows.push(row);
     }
 
@@ -415,12 +447,20 @@ fn test_random_rows_roundtrip() {
         .map(|row| row.as_ref().clone())
         .collect_vec();
     assert_rows_equal(&stored, &rows[rows.len() - MAX_ROWS..]);
+    assert_links_equal(&stored, &rows[rows.len() - MAX_ROWS..]);
 
-    let mut storage = FlatStorage::new(COLUMNS, None, None);
-    storage.push_rows(&rows);
-    let stored = storage
-        .rows_from(0)
-        .map(|row| row.as_ref().clone())
-        .collect_vec();
-    assert_rows_equal(&stored, &rows);
+    let mut one_by_one = FlatStorage::new(COLUMNS, None, None);
+    for row in &rows {
+        one_by_one.push_row(row);
+    }
+    let mut together = FlatStorage::new(COLUMNS, None, None);
+    together.push_rows(&rows);
+    for storage in [one_by_one, together] {
+        let stored = storage
+            .rows_from(0)
+            .map(|row| row.as_ref().clone())
+            .collect_vec();
+        assert_rows_equal(&stored, &rows);
+        assert_links_equal(&stored, &rows);
+    }
 }

@@ -1869,8 +1869,7 @@ impl GridHandler {
         if !self.ansi_handler_state.is_alt_screen {
             let range = region.start..std::cmp::min(region.end, region.start + lines);
             for row_idx in range.start.0..range.end.0 {
-                self.flat_storage
-                    .push_rows([&self.grid[VisibleRow(row_idx)]]);
+                self.flat_storage.push_row(&self.grid[VisibleRow(row_idx)]);
             }
         }
 

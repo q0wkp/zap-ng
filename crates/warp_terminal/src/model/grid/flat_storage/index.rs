@@ -197,6 +197,24 @@ impl Index {
         new_start_offset
     }
 
+    /// Appends a row of `len` ASCII characters and a trailing newline.
+    pub fn push_ascii_row(&mut self, len: u16) {
+        let grapheme_sizing = match NonZeroU16::new(len) {
+            Some(count) => GraphemeSizing::Uniform(GraphemeRun {
+                count,
+                info: Grapheme::EMPTY_CELL.sizing_info(),
+            }),
+            None => GraphemeSizing::EmptyRow,
+        };
+        self.rows.push_back(Entry {
+            content_offset: self.content_len.into(),
+            grapheme_sizing,
+            has_trailing_newline: true,
+            ends_with_leading_wide_char_spacer: false,
+        });
+        self.content_len += usize::from(len) + '\n'.len_utf8();
+    }
+
     pub fn start_row(&mut self) -> EntryBuilder {
         EntryBuilder::new()
     }

@@ -115,6 +115,43 @@ impl FlatStorage {
         self.apply_max_rows();
     }
 
+    /// Pushes a new row into storage, as [`Self::push_rows`] does.
+    pub fn push_row(&mut self, row: &Row) {
+        if !self.push_plain_row(row) {
+            self.push_rows_internal(&mut std::iter::once(row));
+        }
+        self.apply_max_rows();
+    }
+
+    /// Pushes a row that only holds ASCII characters of the style that the content ends with, from
+    /// its first cell on, and that ends with a line break. Returns whether `row` is one. Most lines
+    /// of output are, and they need nothing of what [`Self::push_rows_internal`] keeps track of.
+    fn push_plain_row(&mut self, row: &Row) -> bool {
+        let cells = row.dirty_cells();
+        let Ok(len) = u16::try_from(cells.len()) else {
+            return false;
+        };
+        let fg_color = self.fg_color_map.tail();
+        let bg_and_style = self.bg_and_style_map.tail();
+        let is_plain = self.hyperlink_id_map.tail().is_none()
+            && cells.iter().all(|cell| {
+                cell.is_single_ascii_char() && cell.fg == fg_color && bg_and_style == cell
+            })
+            && !(cells.len() == self.columns
+                && cells
+                    .last()
+                    .is_some_and(|cell| cell.flags().intersects(cell::Flags::WRAPLINE)));
+        if !is_plain {
+            return false;
+        }
+
+        self.content
+            .push_ascii(cells.iter().map(|cell| cell.c as u8));
+        self.content.push_ascii(std::iter::once(b'\n'));
+        self.index.push_ascii_row(len);
+        true
+    }
+
     /// Pushes new rows into storage without applying max row limits.
     ///
     /// This should be used for cases where we may temporarily exceed the
