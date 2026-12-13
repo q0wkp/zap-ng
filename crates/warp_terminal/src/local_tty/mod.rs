@@ -1,3 +1,5 @@
+// Modified by q0wkp in 2026: parsed the output on a thread of its own.
+
 // The code in this file is adapted from the alacritty_terminal crate under the
 // Apache license; see: crates/warp_terminal/src/model/LICENSE-ALACRITTY.
 
@@ -6,6 +8,7 @@
 pub mod docker_sandbox;
 pub mod event_loop;
 pub mod mio_channel;
+mod output_pipeline;
 pub mod recorder;
 #[cfg(unix)]
 pub mod server;

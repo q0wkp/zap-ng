@@ -2,39 +2,33 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the child-exited handling that only Windows needed from the event loop; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: read the output on one thread and parsed it on another; removed the child-exited handling that only Windows needed from the event loop; renamed the Warp and Zap names to ZapNG.
 
 // The code in this file is adapted from the alacritty_terminal crate under the
 // Apache license; see: LICENSES/Alacritty-Apache-2.0.txt.
 
-//! The main event loop which performs I/O on the pseudoterminal.
+//! The main event loop which performs I/O on the pseudoterminal. Its output is parsed on a thread of
+//! its own, see [`super::output_pipeline`].
 
 use std::borrow::Cow;
 use std::collections::VecDeque;
-use std::io::{self, ErrorKind, Read, Write};
+use std::io::{self, ErrorKind, Write};
 use std::marker::Send;
-use std::ops::DerefMut;
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use log::error;
 use mio::{self, Events, Interest};
-use parking_lot::{FairMutex, FairMutexGuard};
+use parking_lot::FairMutex;
 
 use super::mio_channel::Receiver;
+use super::output_pipeline::{OutputPipeline, raise_thread_priority};
 use crate::event::ExitReason;
 use crate::event_listener::ChannelEventListener;
 use crate::local_tty;
 use crate::model::ansi;
 use crate::writeable_pty::Message;
-
-/// The size of the buffer to read data into from the PTY.
-const READ_BUFFER_SIZE: usize = 0x4_0000;
-
-/// Max bytes to process from the PTY while holding the lock before giving
-/// someone else an opportunity to lock it.
-const MAX_LOCKED_READ: usize = 0x1_0000;
 
 pub const CHANNEL_TOKEN: mio::Token = mio::Token(0);
 pub const PTY_TOKEN: mio::Token = mio::Token(1);
@@ -42,8 +36,7 @@ pub const SIGNALS_TOKEN: mio::Token = mio::Token(2);
 
 /// The main event!.. loop.
 ///
-/// Handles all the PTY I/O and runs the PTY parser which updates terminal
-/// state.
+/// Handles all the PTY I/O and hands the output to the PTY parser which updates terminal state.
 pub trait ActiveTerminal: ansi::Handler + Send {
     fn exit(&mut self, reason: ExitReason);
 }
@@ -72,20 +65,10 @@ struct Writing {
 ///
 /// Contains list of items to write, current write state, etc. Anything that
 /// would otherwise be mutated on the `EventLoop` goes here.
+#[derive(Default)]
 pub struct State {
     write_list: VecDeque<Cow<'static, [u8]>>,
     writing: Option<Writing>,
-    parser: ansi::Processor,
-}
-
-impl Default for State {
-    fn default() -> State {
-        State {
-            write_list: VecDeque::new(),
-            parser: ansi::Processor::new(),
-            writing: None,
-        }
-    }
 }
 
 impl State {
@@ -189,103 +172,6 @@ where
         self.drain_recv_channel(state)
     }
 
-    /// Reads from the pty into the provided buffer, using the provided state
-    /// information in order to properly advance the ANSI parser.
-    ///
-    /// If `writer` is `Some`, a copy of all bytes read will be written to that
-    /// writer.
-    ///
-    /// Returns the number of bytes read from the PTY.
-    #[inline]
-    #[allow(clippy::unwrap_in_result)]
-    fn pty_read(
-        &mut self,
-        state: &mut State,
-        buf: &mut [u8],
-        can_read: &mut bool,
-    ) -> io::Result<()> {
-        let mut bytes_in_buffer = 0;
-        let mut bytes_processed = 0;
-
-        let mut terminal = None;
-
-        // We read up to sizeof(buf) to limit the amount of time spent
-        // reading from the PTY for a given event. Currently, the buf
-        // has size [`MAX_READ`].
-        loop {
-            match self.pty.reader().read(&mut buf[bytes_in_buffer..]) {
-                Ok(0) if bytes_in_buffer == 0 => {
-                    // If we get 0 here with an empty buffer (guaranteed if
-                    // bytes_in_buffer == 0), it means the object is unable to
-                    // receive reads.
-                    *can_read = false;
-                    // There is nothing to be processed in the buffer, so return
-                    // to the event loop.
-                    break;
-                }
-                // Otherwise, track how many additional bytes we read and move
-                // on to byte processing.
-                Ok(got) => bytes_in_buffer += got,
-                Err(err) => match err.kind() {
-                    ErrorKind::Interrupted | ErrorKind::WouldBlock => {
-                        if err.kind() == ErrorKind::WouldBlock {
-                            *can_read = false;
-                        }
-                        if bytes_in_buffer == 0 {
-                            break;
-                        }
-                    }
-                    _ => return Err(err),
-                },
-            }
-
-            let terminal = match &mut terminal {
-                Some(terminal) => terminal,
-                None => terminal.insert(match self.terminal.try_lock() {
-                    // If we've filled up the buffer, block on locking the terminal.
-                    None if bytes_in_buffer >= READ_BUFFER_SIZE => self.terminal.lock(),
-                    // Otherwise, if we failed to acquire the lock, try to read more
-                    // data into the buffer.
-                    None => continue,
-                    // Finally, if we acquired the lock, make use of it.
-                    Some(terminal) => terminal,
-                }),
-            };
-
-            // Process the bytes read into the buffer.
-            let mut terminal_response_sequences = Vec::new();
-            state.parser.parse_bytes(
-                terminal.deref_mut(),
-                &buf[..bytes_in_buffer],
-                &mut terminal_response_sequences,
-            );
-            if !terminal_response_sequences.is_empty() {
-                state
-                    .write_list
-                    .push_back(Cow::Owned(terminal_response_sequences));
-            }
-
-            bytes_processed += bytes_in_buffer;
-            bytes_in_buffer = 0;
-
-            if bytes_processed >= MAX_LOCKED_READ {
-                break;
-            }
-
-            // Give up the lock to a waiting thread, if any, before reading
-            // more bytes from the PTY.
-            FairMutexGuard::bump(terminal);
-        }
-
-        // Queue a terminal redraw if we processed some number
-        // of non-(synchronized output) bytes.
-        if bytes_processed > state.parser.sync_output_buffer_len().unwrap_or(0) {
-            self.event_listener.send_wakeup_event();
-        }
-
-        Ok(())
-    }
-
     #[inline]
     fn pty_write(&mut self, state: &mut State, can_write: &mut bool) -> io::Result<()> {
         state.ensure_next();
@@ -339,8 +225,15 @@ where
                 #[cfg(test)]
                 warp_features::set_overrides(feature_flag_overrides);
 
+                raise_thread_priority();
+
                 let mut state = State::default();
-                let mut buf = [0u8; READ_BUFFER_SIZE];
+                let mut output = OutputPipeline::spawn(
+                    self.terminal.clone(),
+                    self.event_listener.clone(),
+                    self.rx.wake_handle(),
+                )
+                .expect("thread spawn works");
 
                 // Keep track of whether we've "drained" read and write
                 // readiness.  Once we receive a read or write readiness event,
@@ -368,13 +261,14 @@ where
 
                 'event_loop: loop {
                     // While readiness is left over from an earlier batch, only check for new
-                    // events without blocking. Otherwise wait for events, but only up to the
-                    // remaining timeout for the synchronous output update (if any).
-                    let timeout = if can_read || (state.needs_write() && can_write) {
-                        Some(Duration::ZERO)
-                    } else {
-                        state.parser.sync_output_remaining_timeout()
-                    };
+                    // events without blocking. Otherwise wait for events, which include the
+                    // parser's progress where reading has to wait for it.
+                    let timeout =
+                        if (can_read && !output.is_full()) || (state.needs_write() && can_write) {
+                            Some(Duration::ZERO)
+                        } else {
+                            output.poll_timeout()
+                        };
                     if let Err(err) = self.poll.poll(&mut events, timeout) {
                         match err.kind() {
                             ErrorKind::Interrupted => continue,
@@ -382,24 +276,7 @@ where
                         }
                     }
 
-                    // Flush the synchronized output once its time is up, whether or not
-                    // events arrived meanwhile.
-                    if state
-                        .parser
-                        .sync_output_remaining_timeout()
-                        .is_some_and(|remaining| remaining.is_zero())
-                    {
-                        let mut terminal_response_sequences = Vec::new();
-                        state.parser.finish_sync_output(
-                            &mut *self.terminal.lock(),
-                            &mut terminal_response_sequences,
-                        );
-                        if !terminal_response_sequences.is_empty() {
-                            state
-                                .write_list
-                                .push_back(Cow::Owned(terminal_response_sequences));
-                        }
-                    }
+                    output.after_poll();
 
                     for event in events.iter() {
                         match event.token() {
@@ -414,9 +291,7 @@ where
                                 if let Some(local_tty::ChildEvent::Exited) =
                                     self.pty.next_child_event()
                                 {
-                                    self.terminal.lock().exit(ExitReason::ShellProcessExited);
                                     child_exited = true;
-                                    self.event_listener.send_wakeup_event();
                                     break 'event_loop;
                                 }
                             }
@@ -442,28 +317,35 @@ where
                         }
                     }
 
+                    state.write_list.extend(output.responses().map(Cow::Owned));
+
                     // Do one batch of reads and writes, then go back to `poll`, so that
                     // channel messages (input, resizes, shutdown) and new readiness events are
                     // handled between batches even while the PTY never runs dry.
-                    if can_read {
-                        match self.pty_read(&mut state, &mut buf, &mut can_read) {
-                            Ok(_) => {}
-                            Err(err) => {
-                                // On Linux, a `read` on the master side of a PTY can fail
-                                // with `EIO` if the client side hangs up.  In that case,
-                                // just wait in `poll` for the inevitable `Exited` event.
-                                // This sucks, but checking the process is either racy or
-                                // blocking.
-                                #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-                                if err.kind() == ErrorKind::Other {
-                                    can_read = false;
-                                    continue;
-                                }
-
-                                error!("Error reading from PTY in event loop: {err}");
-                                break 'event_loop;
-                            }
+                    let paused = output.is_holding() && !can_read;
+                    let read = if can_read {
+                        output.read(self.pty.reader(), &mut can_read)
+                    } else {
+                        Ok(())
+                    };
+                    if output.hand_over(paused).is_err() {
+                        error!("The PTY's output is no longer parsed, stopping the event loop");
+                        break 'event_loop;
+                    }
+                    if let Err(err) = read {
+                        // On Linux, a `read` on the master side of a PTY can fail
+                        // with `EIO` if the client side hangs up.  In that case,
+                        // just wait in `poll` for the inevitable `Exited` event.
+                        // This sucks, but checking the process is either racy or
+                        // blocking.
+                        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+                        if err.kind() == ErrorKind::Other {
+                            can_read = false;
+                            continue;
                         }
+
+                        error!("Error reading from PTY in event loop: {err}");
+                        break 'event_loop;
                     }
 
                     if state.needs_write()
@@ -473,6 +355,13 @@ where
                         error!("Error writing to PTY in event loop: {err}");
                         break 'event_loop;
                     }
+                }
+
+                // What was read before the end still belongs on the screen.
+                output.finish();
+                if child_exited {
+                    self.terminal.lock().exit(ExitReason::ShellProcessExited);
+                    self.event_listener.send_wakeup_event();
                 }
 
                 // The evented instances are not dropped here so deregister them explicitly.

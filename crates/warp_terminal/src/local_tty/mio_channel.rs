@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 q0wkp
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by q0wkp in 2026: woke the poll up without a message.
+
 use std::io;
 pub use std::sync::mpsc::SendError;
 use std::sync::{Arc, Mutex, mpsc};
@@ -37,6 +42,27 @@ impl<T> Receiver<T> {
     /// Try to receive a value. It works just like [`mpsc::Receiver::try_recv`].
     pub fn try_recv(&self) -> Result<T, mpsc::TryRecvError> {
         self.rx.try_recv()
+    }
+
+    /// A handle that wakes the [`mio::poll::Poll`] up without sending a value. A poll can only have
+    /// one [`Waker`], so others than the senders have to share this one.
+    pub fn wake_handle(&self) -> WakeHandle {
+        WakeHandle {
+            state: self.state.clone(),
+        }
+    }
+}
+
+/// See [`Receiver::wake_handle`].
+pub struct WakeHandle {
+    state: Arc<Mutex<State>>,
+}
+
+impl WakeHandle {
+    /// Wakes the [`mio::poll::Poll`] up, with an event for the [`Receiver`]'s token. Errors are
+    /// swallowed, as in [`Sender::send`].
+    pub fn wake(&self) {
+        self.state.lock().unwrap().wake();
     }
 }
 
@@ -94,12 +120,7 @@ impl<T> Sender<T> {
     pub fn send(&self, t: T) -> Result<(), SendError<T>> {
         self.tx.send(t)?;
 
-        let mut state = self.state.lock().unwrap();
-        if let Some(waker) = &mut state.waker {
-            let _ = waker.wake();
-        } else {
-            state.needs_wake_on_register = true;
-        }
+        self.state.lock().unwrap().wake();
 
         Ok(())
     }
@@ -122,4 +143,14 @@ struct State {
     /// This can happen if a message was sent before the receiver was registered
     /// with a [`mio::Registry`].
     needs_wake_on_register: bool,
+}
+
+impl State {
+    fn wake(&mut self) {
+        if let Some(waker) = &mut self.waker {
+            let _ = waker.wake();
+        } else {
+            self.needs_wake_on_register = true;
+        }
+    }
 }
