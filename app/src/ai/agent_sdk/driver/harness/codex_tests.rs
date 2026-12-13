@@ -207,6 +207,7 @@ fn prepare_codex_environment_config_honors_codex_home() {
         &HashMap::new(),
         &HashMap::new(),
         Some("gpt-5.5"),
+        HarnessTransport::Pty,
     );
 
     match prev_codex_home {
@@ -248,7 +249,15 @@ fn prepare_codex_config_toml_writes_fresh_config() {
     let working_dir = tmp.path().join("workspace/proj");
     fs::create_dir_all(&working_dir).unwrap();
 
-    prepare_codex_config_toml(&config_path, &working_dir, &HashMap::new(), None, None).unwrap();
+    prepare_codex_config_toml(
+        &config_path,
+        &working_dir,
+        &HashMap::new(),
+        None,
+        None,
+        HarnessTransport::Pty,
+    )
+    .unwrap();
 
     let canonical = working_dir.canonicalize().unwrap();
     let key = canonical.to_string_lossy().into_owned();
@@ -283,7 +292,15 @@ web_search = true
     )
     .unwrap();
 
-    prepare_codex_config_toml(&config_path, &working_dir, &HashMap::new(), None, None).unwrap();
+    prepare_codex_config_toml(
+        &config_path,
+        &working_dir,
+        &HashMap::new(),
+        None,
+        None,
+        HarnessTransport::Pty,
+    )
+    .unwrap();
 
     let cfg = read_codex_config(&config_path);
     assert_eq!(cfg["agents"]["enabled"].as_bool(), Some(false));
@@ -305,7 +322,15 @@ fn prepare_codex_config_toml_preserves_unrelated_keys() {
     .unwrap();
 
     // Pass `None` for the model id so the helper preserves the user's existing `model = ...`.
-    prepare_codex_config_toml(&config_path, &working_dir, &HashMap::new(), None, None).unwrap();
+    prepare_codex_config_toml(
+        &config_path,
+        &working_dir,
+        &HashMap::new(),
+        None,
+        None,
+        HarnessTransport::Pty,
+    )
+    .unwrap();
 
     let canonical = working_dir.canonicalize().unwrap();
     let key = canonical.to_string_lossy().into_owned();
@@ -328,9 +353,25 @@ fn prepare_codex_config_toml_is_idempotent() {
     let working_dir = tmp.path().join("workspace");
     fs::create_dir_all(&working_dir).unwrap();
 
-    prepare_codex_config_toml(&config_path, &working_dir, &HashMap::new(), None, None).unwrap();
+    prepare_codex_config_toml(
+        &config_path,
+        &working_dir,
+        &HashMap::new(),
+        None,
+        None,
+        HarnessTransport::Pty,
+    )
+    .unwrap();
     let after_first = fs::read_to_string(&config_path).unwrap();
-    prepare_codex_config_toml(&config_path, &working_dir, &HashMap::new(), None, None).unwrap();
+    prepare_codex_config_toml(
+        &config_path,
+        &working_dir,
+        &HashMap::new(),
+        None,
+        None,
+        HarnessTransport::Pty,
+    )
+    .unwrap();
     let after_second = fs::read_to_string(&config_path).unwrap();
 
     assert_eq!(after_first, after_second);
@@ -358,7 +399,15 @@ fn prepare_codex_config_toml_upgrades_untrusted_entry() {
     )
     .unwrap();
 
-    prepare_codex_config_toml(&config_path, &working_dir, &HashMap::new(), None, None).unwrap();
+    prepare_codex_config_toml(
+        &config_path,
+        &working_dir,
+        &HashMap::new(),
+        None,
+        None,
+        HarnessTransport::Pty,
+    )
+    .unwrap();
 
     let cfg = read_codex_config(&config_path);
     assert_eq!(
@@ -377,7 +426,15 @@ fn prepare_codex_config_toml_trusts_multiple_child_repos() {
     fs::create_dir_all(repo_a.join(".git")).unwrap();
     fs::create_dir_all(repo_b.join(".git")).unwrap();
 
-    prepare_codex_config_toml(&config_path, &working_dir, &HashMap::new(), None, None).unwrap();
+    prepare_codex_config_toml(
+        &config_path,
+        &working_dir,
+        &HashMap::new(),
+        None,
+        None,
+        HarnessTransport::Pty,
+    )
+    .unwrap();
 
     let cfg = read_codex_config(&config_path);
     let projects = cfg["projects"].as_table().unwrap();
@@ -411,6 +468,7 @@ fn prepare_codex_config_toml_overwrites_stale_openai_base_url() {
         &HashMap::new(),
         None,
         Some("https://custom.api.openai.com/v1"),
+        HarnessTransport::Pty,
     )
     .unwrap();
 
@@ -439,7 +497,15 @@ fn write_codex_mcp_servers_cli_server() {
             },
         },
     )]);
-    prepare_codex_config_toml(&config_path, &working_dir, &servers, None, None).unwrap();
+    prepare_codex_config_toml(
+        &config_path,
+        &working_dir,
+        &servers,
+        None,
+        None,
+        HarnessTransport::Pty,
+    )
+    .unwrap();
 
     let cfg = read_codex_config(&config_path);
     let mcp = &cfg["mcp_servers"]["my-mcp"];
@@ -470,7 +536,15 @@ fn write_codex_mcp_servers_sse_server() {
             },
         },
     )]);
-    prepare_codex_config_toml(&config_path, &working_dir, &servers, None, None).unwrap();
+    prepare_codex_config_toml(
+        &config_path,
+        &working_dir,
+        &servers,
+        None,
+        None,
+        HarnessTransport::Pty,
+    )
+    .unwrap();
 
     let cfg = read_codex_config(&config_path);
     let mcp = &cfg["mcp_servers"]["remote-mcp"];
@@ -496,7 +570,15 @@ fn write_codex_mcp_servers_cli_server_with_cwd() {
             },
         },
     )]);
-    prepare_codex_config_toml(&config_path, &working_dir, &servers, None, None).unwrap();
+    prepare_codex_config_toml(
+        &config_path,
+        &working_dir,
+        &servers,
+        None,
+        None,
+        HarnessTransport::Pty,
+    )
+    .unwrap();
 
     let cfg = read_codex_config(&config_path);
     let mcp = &cfg["mcp_servers"]["my-mcp"];
@@ -522,7 +604,15 @@ fn write_codex_mcp_servers_cli_server_without_cwd_omits_key() {
             },
         },
     )]);
-    prepare_codex_config_toml(&config_path, &working_dir, &servers, None, None).unwrap();
+    prepare_codex_config_toml(
+        &config_path,
+        &working_dir,
+        &servers,
+        None,
+        None,
+        HarnessTransport::Pty,
+    )
+    .unwrap();
 
     let cfg = read_codex_config(&config_path);
     let mcp = &cfg["mcp_servers"]["my-mcp"];
@@ -546,6 +636,7 @@ fn prepare_codex_config_toml_writes_model_when_specified() {
         &HashMap::new(),
         Some("gpt-5.5"),
         None,
+        HarnessTransport::Pty,
     )
     .unwrap();
 
@@ -572,6 +663,7 @@ fn prepare_codex_config_toml_writes_model_migration_for_older_model() {
         &HashMap::new(),
         Some("gpt-5.2"),
         None,
+        HarnessTransport::Pty,
     )
     .unwrap();
 
@@ -598,6 +690,7 @@ fn prepare_codex_config_toml_skips_model_for_default_sentinel() {
         &HashMap::new(),
         Some("default"),
         None,
+        HarnessTransport::Pty,
     )
     .unwrap();
 
@@ -621,7 +714,15 @@ fn prepare_codex_config_toml_skips_model_when_none() {
     let working_dir = tmp.path().join("workspace");
     fs::create_dir_all(&working_dir).unwrap();
 
-    prepare_codex_config_toml(&config_path, &working_dir, &HashMap::new(), None, None).unwrap();
+    prepare_codex_config_toml(
+        &config_path,
+        &working_dir,
+        &HashMap::new(),
+        None,
+        None,
+        HarnessTransport::Pty,
+    )
+    .unwrap();
 
     let cfg = read_codex_config(&config_path);
     assert!(
@@ -632,6 +733,51 @@ fn prepare_codex_config_toml_skips_model_when_none() {
         cfg.get("notice").is_none(),
         "`[notice]` table should not be written without a pinned model id"
     );
+}
+
+#[test]
+fn prepare_codex_config_toml_pins_acp_model_without_migration() {
+    let tmp = TempDir::new().unwrap();
+    let config_path = tmp.path().join("config.toml");
+    let working_dir = tmp.path().join("workspace");
+    fs::create_dir_all(&working_dir).unwrap();
+
+    prepare_codex_config_toml(
+        &config_path,
+        &working_dir,
+        &HashMap::new(),
+        Some("gpt-5.5"),
+        None,
+        HarnessTransport::Acp,
+    )
+    .unwrap();
+
+    let cfg = read_codex_config(&config_path);
+    assert_eq!(cfg["model"].as_str(), Some("gpt-5.5"));
+    assert!(cfg.get("notice").is_none());
+    assert_eq!(cfg["project_doc_max_bytes"].as_integer(), Some(262144));
+}
+
+#[test]
+fn prepare_codex_config_toml_keeps_the_users_project_doc_limit() {
+    let tmp = TempDir::new().unwrap();
+    let config_path = tmp.path().join("config.toml");
+    let working_dir = tmp.path().join("workspace");
+    fs::create_dir_all(&working_dir).unwrap();
+    fs::write(&config_path, "project_doc_max_bytes = 32768\n").unwrap();
+
+    prepare_codex_config_toml(
+        &config_path,
+        &working_dir,
+        &HashMap::new(),
+        None,
+        None,
+        HarnessTransport::Acp,
+    )
+    .unwrap();
+
+    let cfg = read_codex_config(&config_path);
+    assert_eq!(cfg["project_doc_max_bytes"].as_integer(), Some(32768));
 }
 
 #[test]
