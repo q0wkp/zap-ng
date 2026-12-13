@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 q0wkp
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by q0wkp in 2026: sent no second wakeup while one is waiting.
+
 use std::any::Any;
 use std::sync::Arc;
 
@@ -63,7 +68,12 @@ impl ChannelEventListener {
             || !self.pty_reads_tx.is_empty()
     }
 
+    /// Asks for a redraw. One that is still waiting to be received covers this one too, as the
+    /// receiver looks at the terminal only after it has received it.
     pub fn send_wakeup_event(&self) {
+        if !self.wakeups_tx.is_empty() {
+            return;
+        }
         if let Err(e) = self.wakeups_tx.try_send(()) {
             log::warn!("Failed to send Wakeup event: {e:?}");
         }

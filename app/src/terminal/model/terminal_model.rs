@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: resized the blocks only once the alternate screen is left; kept the latest output to look for password prompts in; added delegates for runs of characters; added Kitty graphics delete specifiers, unicode-placeholder placements and protocol-format replies, wrapped-URL detection, zmx session and foreground tracking (kept while the shell inside the session runs its commands) and marking the shell ZapNG warpified inside it, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: sent events for the mode changes alone that something listens for; resized the blocks only once the alternate screen is left; kept the latest output to look for password prompts in; added delegates for runs of characters; added Kitty graphics delete specifiers, unicode-placeholder placements and protocol-format replies, wrapped-URL detection, zmx session and foreground tracking (kept while the shell inside the session runs its commands) and marking the shell ZapNG warpified inside it, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
 
 use std::cmp::{max, min};
 use std::collections::{HashMap, HashSet};
@@ -2393,6 +2393,13 @@ impl TerminalModel {
         }
     }
 
+    /// Whether anything listens for a change of `mode`. Programs change others thousands of times a
+    /// second (to hide the cursor while they draw, to synchronize their updates), and each event
+    /// wakes the main thread.
+    fn is_mode_watched(mode: ansi::Mode) -> bool {
+        mode == ansi::Mode::BracketedPaste
+    }
+
     fn emit_handler_event(&mut self, event: HandlerEvent) {
         self.event_proxy.send_app_event(Event::Handler(event));
     }
@@ -3062,7 +3069,9 @@ impl ansi::Handler for TerminalModel {
 
         self.alt_screen.set_mode(mode);
         self.block_list.set_mode(mode);
-        self.emit_handler_event(HandlerEvent::SetMode { mode });
+        if Self::is_mode_watched(mode) {
+            self.emit_handler_event(HandlerEvent::SetMode { mode });
+        }
     }
 
     fn unset_mode(&mut self, mode: ansi::Mode) {
@@ -3082,7 +3091,9 @@ impl ansi::Handler for TerminalModel {
 
         self.alt_screen.unset_mode(mode);
         self.block_list.unset_mode(mode);
-        self.emit_handler_event(HandlerEvent::UnsetMode { mode });
+        if Self::is_mode_watched(mode) {
+            self.emit_handler_event(HandlerEvent::UnsetMode { mode });
+        }
     }
 
     fn set_scrolling_region(&mut self, top: usize, bottom: Option<usize>) {

@@ -2498,3 +2498,39 @@ fn blocks_keep_their_size_while_the_alternate_screen_is_active() {
     assert_eq!(block_columns(&terminal), 30);
     assert!(!terminal.needs_block_list_resize());
 }
+
+#[test]
+fn synchronized_updates_wake_the_main_thread_once() {
+    let (event_tx, event_rx) = async_channel::unbounded();
+    let (wakeups_tx, wakeups_rx) = async_channel::unbounded();
+    let event_proxy = ChannelEventListener::builder_for_test()
+        .with_terminal_events_tx(event_tx)
+        .with_wakeups_tx(wakeups_tx)
+        .build();
+    let mut terminal = TerminalModel::mock(None, Some(event_proxy));
+    let mode_events = || {
+        std::iter::from_fn(|| event_rx.try_recv().ok())
+            .filter_map(|event: Event| match event {
+                Event::Handler(
+                    HandlerEvent::SetMode { mode } | HandlerEvent::UnsetMode { mode },
+                ) => Some(mode),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    while wakeups_rx.try_recv().is_ok() {}
+    mode_events();
+
+    terminal.process_bytes("\x1b[?2026h\x1b[?25lone\x1b[?2026l\x1b[?2026htwo\x1b[?25h\x1b[?2026l");
+    assert_eq!(wakeups_rx.len(), 1);
+    assert_eq!(mode_events(), []);
+
+    // Once that wakeup is received, the next update sends another.
+    wakeups_rx.try_recv().unwrap();
+    terminal.process_bytes("\x1b[?2026hthree\x1b[?2026l");
+    assert_eq!(wakeups_rx.len(), 1);
+
+    // The change of bracketed paste is listened for.
+    terminal.process_bytes("\x1b[?2004h\x1b[?2004l");
+    assert_eq!(mode_events(), [ansi::Mode::BracketedPaste; 2]);
+}
