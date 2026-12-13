@@ -538,7 +538,7 @@ impl Processor {
                     // isn't looked through again and again.
                     let rest = &bytes[index..bytes.len().min(index + 1024)];
                     let len = rest.iter().position(u8::is_ascii).unwrap_or(rest.len());
-                    let text = match std::str::from_utf8(&rest[..len]) {
+                    let text = match simdutf8::compat::from_utf8(&rest[..len]) {
                         Ok(text) => text,
                         Err(error) => std::str::from_utf8(&rest[..error.valid_up_to()])
                             .expect("is valid up to there"),

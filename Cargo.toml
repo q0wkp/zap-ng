@@ -286,6 +286,7 @@ serde_urlencoded = "0.7"
 serde_with = "^3.21"
 serde_yaml = "0.8"
 similar = { version = "2.7", features = ["inline"] }
+simdutf8 = "0.1.5"
 simplelog = "0.12.2"
 smallvec = "1.6.1"
 smol_str = "0.2.2"

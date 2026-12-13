@@ -17495,6 +17495,7 @@ dependencies = [
  "shellexpand",
  "signal-hook",
  "signal-hook-mio",
+ "simdutf8",
  "smallvec",
  "smol_str",
  "static_assertions",
