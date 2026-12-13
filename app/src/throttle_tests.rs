@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use instant::Instant;
 
 use super::BurstLimit;
 

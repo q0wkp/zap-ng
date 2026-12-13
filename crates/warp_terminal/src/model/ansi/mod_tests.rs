@@ -1903,7 +1903,7 @@ fn terminal_throughput() {
             if name == "scrolling_in_region" {
                 processor.parse_bytes(&mut grid, b"\x1b[2;46r\x1b[46;1H", &mut std::io::sink());
             }
-            let start = std::time::Instant::now();
+            let start = instant::Instant::now();
             for chunk in payload.chunks(chunk_size) {
                 processor.parse_bytes(&mut grid, chunk, &mut std::io::sink());
             }

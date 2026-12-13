@@ -3,10 +3,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; added throttle_with_burst.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use std::{pin, task};
 
 use futures_lite::{Stream, ready};
+use instant::Instant;
 use pin::Pin;
 use task::{Context, Poll};
 use warpui::r#async::Timer;

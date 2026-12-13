@@ -766,7 +766,7 @@ impl PromptConfigEditorView {
                 .with_main_axis_size(MainAxisSize::Min)
                 .with_spacing(6.)
                 .with_child(
-                    ConstrainedBox::new(chevron.to_warpui_icon(text_color.into()).finish())
+                    ConstrainedBox::new(chevron.to_warpui_icon(text_color).finish())
                         .with_width(font_size)
                         .with_height(font_size)
                         .finish(),
