@@ -15,8 +15,6 @@ for arg in "$@"; do
     --skip-gcloud-auth) export WARP_SKIP_GCLOUD_AUTH=1 ;;
   esac
 done
-  esac
-done
 
 OS_TYPE="$(uname -s)"
 
