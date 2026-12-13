@@ -12,6 +12,7 @@ ZapNG is a local-first agentic terminal for Linux and macOS. These pages say how
 | [Getting started](getting-started.md) | The first start, and the first things to set up |
 | [Configuration](configuration.md) | The settings files, custom themes, the interface language, log files |
 | [The terminal](terminal.md) | Shells, tabs, image previews, notifications, launch configurations, Wayland |
+| [Terminal performance](performance.md) | How the terminal handles output quickly, the comparison with Ghostty and Alacritty, how to measure it |
 | [Warpify](warpify.md) | ZapNG's shell integration in subshells and SSH sessions |
 | [SSH](ssh.md) | SSH profiles, port forwarding, zmx sessions, the SSH extension |
 | [Agents](agents.md) | Model providers, CLI agents, MCP servers |

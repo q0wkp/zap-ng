@@ -12,6 +12,7 @@ ZapNG 是一个本地优先的智能体终端，支持 Linux 和 macOS。这些�
 | [快速上手](getting-started.zh-CN.md) | 第一次启动，以及最先要设置的几样东西 |
 | [设置](configuration.zh-CN.md) | 设置文件、自定义主题、界面语言、日志文件 |
 | [终端](terminal.zh-CN.md) | shell、标签页、图片预览、通知、启动配置、Wayland |
+| [终端性能](performance.zh-CN.md) | 终端怎样快速处理输出，和 Ghostty、Alacritty 的对比，怎样测量 |
 | [Warpify](warpify.zh-CN.md) | 子 shell 和 SSH 会话里的 ZapNG shell 集成 |
 | [SSH](ssh.zh-CN.md) | SSH 配置、端口转发、zmx 会话、SSH 扩展 |
 | [智能体](agents.zh-CN.md) | 模型提供商、CLI agent、MCP 服务器 |
