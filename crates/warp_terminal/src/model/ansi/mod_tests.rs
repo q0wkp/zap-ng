@@ -1913,3 +1913,19 @@ fn terminal_throughput() {
         println!("{name}\t{speed:.1}");
     }
 }
+
+#[test]
+fn a_character_cut_off_at_the_end_is_left_out() {
+    let text = "é中😀ｗ─é😀中";
+    for end in 0..=text.len() {
+        let bytes = &text.as_bytes()[..end];
+        let whole = match std::str::from_utf8(bytes) {
+            Ok(_) => end,
+            Err(error) => error.valid_up_to(),
+        };
+        assert_eq!(whole_chars_len(bytes), whole, "{end} bytes");
+    }
+    // Bytes that can't end a character are kept, for the check of the whole to find.
+    assert_eq!(whole_chars_len(b"\x80\x80\x80\x80"), 4);
+    assert_eq!(whole_chars_len(b"\xe4\xb8\xad\xad"), 4);
+}

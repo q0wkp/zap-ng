@@ -208,6 +208,27 @@ fn percent_decode_utf8(input: &str) -> Option<String> {
     String::from_utf8(decoded).ok()
 }
 
+/// How many of the bytes of `text` are left without a character cut off at its end, if there is one.
+/// Says nothing about whether they are valid.
+///
+/// Not inlined, as that would slow the loop it is called from for all other output.
+#[inline(never)]
+fn whole_chars_len(text: &[u8]) -> usize {
+    for (count, &byte) in text.iter().rev().take(3).enumerate() {
+        let len = match byte {
+            0xc0..=0xdf => 2,
+            0xe0..=0xef => 3,
+            0xf0..=0xff => 4,
+            _ => continue,
+        };
+        if len > count + 1 {
+            return text.len() - count - 1;
+        }
+        break;
+    }
+    text.len()
+}
+
 fn parse_number(input: &[u8]) -> Option<u8> {
     if input.is_empty() {
         return None;
@@ -537,7 +558,10 @@ impl Processor {
                     // At most so many at once, so that text with a malformed byte here and there
                     // isn't looked through again and again.
                     let rest = &bytes[index..bytes.len().min(index + 1024)];
-                    let len = rest.iter().position(u8::is_ascii).unwrap_or(rest.len());
+                    let len = match rest.iter().position(u8::is_ascii) {
+                        Some(len) => len,
+                        None => whole_chars_len(rest),
+                    };
                     let text = match simdutf8::compat::from_utf8(&rest[..len]) {
                         Ok(text) => text,
                         Err(error) => std::str::from_utf8(&rest[..error.valid_up_to()])
