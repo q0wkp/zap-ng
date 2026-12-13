@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 # SPDX-FileCopyrightText: 2026 q0wkp
 # SPDX-License-Identifier: AGPL-3.0-only
-# Modified by q0wkp in 2026: removed the Windows bootstrap branch.
+# Modified by q0wkp in 2026: removed the Windows bootstrap branch; names Warp's repository upstream.
 
 # Bootstrap dispatches to the platform-specific install scripts. Each step
 # that needs root sources `script/zap_ng_sudo` and asks for confirmation
@@ -15,6 +15,14 @@ for arg in "$@"; do
     --skip-gcloud-auth) export WARP_SKIP_GCLOUD_AUTH=1 ;;
   esac
 done
+
+# ZapNG takes changes from Warp: name Warp's repository `upstream` in this clone, unless there is an
+# `upstream` already. Only the name is added (its master, without tags); nothing is downloaded until
+# `git fetch upstream`.
+if git rev-parse --git-dir >/dev/null 2>&1 && ! git remote get-url upstream >/dev/null 2>&1; then
+  git remote add -t master --no-tags upstream https://github.com/warpdotdev/warp.git \
+    && echo "Added the Git remote upstream (warpdotdev/warp)."
+fi
 
 OS_TYPE="$(uname -s)"
 
