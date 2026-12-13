@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; added throttle_with_burst.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use std::{pin, task};
 
 use futures_lite::{Stream, ready};
@@ -78,3 +78,93 @@ impl<S> Throttle<S> {
         }
     }
 }
+
+/// Passes on at most one item a `period` in the long run, as [`throttle`] does, but lets up to
+/// `burst` items through at once when fewer have passed lately. A key's echo that arrives in
+/// several pieces is shown piece by piece without waiting, while steady output stays at the same
+/// rate. Items that arrive while it waits are merged into the last one.
+pub fn throttle_with_burst<S: Stream>(
+    period: Duration,
+    burst: u32,
+    stream: S,
+) -> impl Stream<Item = S::Item> {
+    BurstThrottle {
+        stream,
+        limit: BurstLimit::new(period, burst),
+        timer: None,
+    }
+}
+
+/// When the next item may pass. `full_at` is the time at which the whole burst is available again:
+/// each item moves it one period further, and an item may pass while it is less than `burst`
+/// periods ahead.
+struct BurstLimit {
+    period: Duration,
+    burst: u32,
+    full_at: Option<Instant>,
+}
+
+impl BurstLimit {
+    fn new(period: Duration, burst: u32) -> Self {
+        Self {
+            period,
+            burst: burst.max(1),
+            full_at: None,
+        }
+    }
+
+    /// How long an item has to wait at `now`; zero if it may pass.
+    fn wait(&self, now: Instant) -> Duration {
+        let ahead = self
+            .full_at
+            .map_or(Duration::ZERO, |at| at.saturating_duration_since(now));
+        ahead.saturating_sub(self.period * (self.burst - 1))
+    }
+
+    fn pass(&mut self, now: Instant) {
+        self.full_at = Some(self.full_at.map_or(now, |at| at.max(now)) + self.period);
+    }
+}
+
+struct BurstThrottle<S> {
+    stream: S,
+    limit: BurstLimit,
+    timer: Option<Timer>,
+}
+
+impl<S: Stream> Stream for BurstThrottle<S> {
+    type Item = S::Item;
+
+    fn poll_next(self: Pin<&mut Self>, ctx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        // SAFETY: `stream` is never moved out of the pinned struct; the other fields are not
+        // treated as pinned (`Timer` is `Unpin`).
+        let this = unsafe { self.get_unchecked_mut() };
+        loop {
+            if let Some(timer) = this.timer.as_mut() {
+                ready!(Pin::new(timer).poll_next(ctx));
+                this.timer = None;
+            }
+            let wait = this.limit.wait(Instant::now());
+            if wait.is_zero() {
+                break;
+            }
+            this.timer = Some(Timer::after(wait));
+        }
+
+        // SAFETY: as above.
+        let mut stream = unsafe { Pin::new_unchecked(&mut this.stream) };
+        let Some(mut last) = ready!(stream.as_mut().poll_next(ctx)) else {
+            return Poll::Ready(None);
+        };
+        // Whatever else has arrived is covered by the same item.
+        while let Poll::Ready(Some(item)) = stream.as_mut().poll_next(ctx) {
+            last = item;
+        }
+        this.limit.pass(Instant::now());
+        Poll::Ready(Some(last))
+    }
+}
+
+#[cfg(test)]
+#[path = "throttle_tests.rs"]
+mod tests;

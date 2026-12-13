@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: resized the blocks when the alternate screen is left; looked for a password prompt when redrawing instead of on every read; added link image previews in the tooltip, opening links in their block's session, zmx session switching, warpifying the shell inside a zmx session and Stop on running-command cards, the SSH session toolbar for an ssh typed into the local shell, and running a typed ssh that only forwards ports as a program-level forward, the alias preview line under a block's command, and dropped Windows code; pointed the banners' help links at ZapNG's docs; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: let a few redraws in a row pass before limiting them to 60 a second; resized the blocks when the alternate screen is left; looked for a password prompt when redrawing instead of on every read; added link image previews in the tooltip, opening links in their block's session, zmx session switching, warpifying the shell inside a zmx session and Stop on running-command cards, the SSH session toolbar for an ssh typed into the local shell, and running a typed ssh that only forwards ports as a program-level forward, the alias preview line under a block's command, and dropped Windows code; pointed the banners' help links at ZapNG's docs; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG.
 
 mod action;
 mod agent_view;
@@ -492,7 +492,7 @@ use crate::terminal::{
     ShellHost, SizeUpdate, SizeUpdateReason, TerminalModel, color, element_size_at_last_frame,
     height_in_range_approx, heights_approx_eq, heights_approx_gt, heights_approx_gte, prompt, zmx,
 };
-use crate::throttle::throttle;
+use crate::throttle::throttle_with_burst;
 use crate::util::bindings::{
     CustomAction, custom_tag_to_keystroke, keybinding_name_to_display_string,
     keybinding_name_to_keystroke, set_custom_keybinding,
@@ -584,6 +584,10 @@ pub const OVERFLOW_BUTTON_OFFSET_X: f32 = -3.;
 pub const MAX_WAKEUPS_PER_SECOND: u64 = 60;
 pub const WAKEUP_THROTTLE_PERIOD: Duration =
     Duration::from_micros(1000 * 1000 / MAX_WAKEUPS_PER_SECOND);
+
+/// How many wakeups in a row are handled at once before the limit above applies, so that the echo of
+/// a key that arrives in pieces is drawn without waiting.
+const WAKEUP_BURST: u32 = 3;
 
 pub const EXECUTE_PENDING_COMMAND_DELAY: Duration = Duration::from_millis(100);
 
@@ -3608,7 +3612,7 @@ impl TerminalView {
         );
 
         let _ = ctx.spawn_stream_local(
-            throttle(WAKEUP_THROTTLE_PERIOD, wakeups_rx),
+            throttle_with_burst(WAKEUP_THROTTLE_PERIOD, WAKEUP_BURST, wakeups_rx),
             Self::handle_terminal_wakeup,
             |_, _| {}, /* on_done */
         );

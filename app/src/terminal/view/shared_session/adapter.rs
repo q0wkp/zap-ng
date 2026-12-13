@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; imported throttle from its own module.
 
 //! An adapter to make session-sharing work with the [`TerminalView`].
 
@@ -27,7 +27,8 @@ use crate::terminal::shared_session::protocol::{
 use crate::terminal::shared_session::render_util::{
     ParticipantAvatarParams, participant_avatar_for_selected_block,
 };
-use crate::terminal::view::{TerminalAction, TerminalView, throttle};
+use crate::terminal::view::{TerminalAction, TerminalView};
+use crate::throttle::throttle;
 
 /// The kind of shared session this is.
 pub enum Kind {
