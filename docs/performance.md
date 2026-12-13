@@ -45,6 +45,7 @@ The terminal model is shared by the parser and the main thread, behind one lock.
 
 - **Full-screen programs are drawn from a copy of the screen**, so that the parser can go on meanwhile.
 - **Steady output is drawn at most 60 times a second**, but up to three frames in a row are drawn at once after a pause, so that the echo of a key shows without waiting, also when a program sends it in pieces.
+- **No wait for the display on macOS.** A finished frame goes to the system at once instead of queuing for the display's next refresh.
 - **One request to draw at a time.** While one waits, no other is sent.
 - **Password prompts are looked for when drawing**, not in every piece of output.
 
@@ -59,9 +60,12 @@ The terminal model is shared by the parser and the main thread, behind one lock.
 | The scrollback | `crates/warp_terminal/src/model/grid/flat_storage/` |
 | Block heights, and blocks behind full-screen programs | `app/src/terminal/model/blocks.rs`, `terminal_model.rs` beside it |
 | Drawing full-screen programs | `app/src/terminal/alt_screen/alt_screen_element.rs` |
+| Frames shown without waiting, on macOS | `makeBackingLayer` in `crates/warpui/src/platform/mac/objc/host_view.m` |
 | The limit on redraws | `app/src/throttle.rs`, `WAKEUP_BURST` and `MAX_WAKEUPS_PER_SECOND` in `app/src/terminal/view.rs` |
 
 ## Compared with Ghostty and Alacritty
+
+### Reading output
 
 [vtebench](https://github.com/alacritty/vtebench) measures how long a terminal takes to read a given output, at least 1 MiB of it. Median times in milliseconds, less is better:
 
@@ -78,7 +82,19 @@ The terminal model is shared by the parser and the main thread, behind one lock.
 | `scrolling_top_small_region` | The same with another part | 9 | 14 | 10 |
 | `scrolling_bottom_small_region` | The same with another part | 9 | 14 | 10 |
 
-Measured on a Mac Studio (M5 Max, macOS 27.2.1) in windows of 155 by 47 cells at 13 pt, with vtebench's default settings: ZapNG at commit `14c5f6c486` on 2026-12-13, the other two on 2026-12-11. vtebench reports whole milliseconds, so a difference of 1 ms may be less than that. It says nothing about frame rate or typing latency.
+Measured on a Mac Studio (M5 Max, macOS 27.2.1) in windows of 155 by 47 cells at 13 pt, with vtebench's default settings: ZapNG at commit `db7065ed8e` on 2026-12-13, the other two on 2026-12-11. vtebench reports whole milliseconds, so a difference of 1 ms may be less than that. It says nothing about frame rate or typing latency.
+
+### Typing
+
+From a key press to the changed pixel on the screen, in milliseconds. The first number is the median, the second is what 95% of the keys stay within:
+
+| Typed into | ZapNG | Ghostty 1.4.0 | Alacritty 0.17.0 |
+|------------|------:|------:|------:|
+| The command line (in ZapNG, its input editor) | 17.7 / 21.7 | 19.0 / 21.6 | 18.1 / 20.9 |
+| A running `cat` | 17.8 / 21.0 | 18.8 / 22.8 | 18.2 / 21.5 |
+| A program that answers each key in two pieces, 3 ms apart | 18.8 / 23.0 | 19.4 / 36.5 | 18.8 / 21.8 |
+
+Measured on the same Mac with its display at 160 Hz, on 2026-12-13, with the method of [Typometer](https://github.com/pavelfatin/typometer): 400 keys each for the first two rows, 200 for the third, 150 ms apart. Reading the screen takes 7 ms a time, so the three are equal within what this can tell, except for Ghostty's slower keys in the third row.
 
 ## Measuring
 

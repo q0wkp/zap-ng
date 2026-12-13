@@ -45,6 +45,7 @@
 
 - **全屏程序从屏幕的副本绘制**，解析线程可以同时继续工作。
 - **持续的输出每秒最多绘制 60 次**，但停顿之后可以立刻连画三帧。这样即使程序把按键的回显分几段发来，也不用等待。
+- **在 macOS 上不等屏幕同步。** 画好的一帧立刻交给系统，不排队等屏幕的下一次刷新。
 - **同一时间只有一个绘制请求。** 有一个在等待时，就不发送新的。
 - **绘制时才查找密码提示**，不会在每段输出里都找一遍。
 
@@ -59,9 +60,12 @@
 | 回滚历史 | `crates/warp_terminal/src/model/grid/flat_storage/` |
 | 命令块的高度，以及全屏程序背后的命令块 | `app/src/terminal/model/blocks.rs`，以及同目录的 `terminal_model.rs` |
 | 绘制全屏程序 | `app/src/terminal/alt_screen/alt_screen_element.rs` |
+| macOS 上不等屏幕同步 | `crates/warpui/src/platform/mac/objc/host_view.m` 里的 `makeBackingLayer` |
 | 绘制次数的上限 | `app/src/throttle.rs`，以及 `app/src/terminal/view.rs` 里的 `WAKEUP_BURST` 和 `MAX_WAKEUPS_PER_SECOND` |
 
 ## 和 Ghostty、Alacritty 相比
+
+### 读取输出
 
 [vtebench](https://github.com/alacritty/vtebench) 测量终端读完一份输出要多久，每份至少 1 MiB。下表是耗时的中位数，单位是毫秒，越小越好：
 
@@ -78,7 +82,19 @@
 | `scrolling_top_small_region` | 同上，换一个区域 | 9 | 14 | 10 |
 | `scrolling_bottom_small_region` | 同上，换一个区域 | 9 | 14 | 10 |
 
-测量用的是 Mac Studio（M5 Max，macOS 27.2.1），窗口为 155 列 47 行，字号 13 pt，vtebench 用默认设置。ZapNG 是提交 `14c5f6c486`，测于 2026-12-13；另外两个测于 2026-12-11。vtebench 只给出整数毫秒，所以 1 ms 的差距实际可能更小。它不反映帧率，也不反映按键延迟。
+测量用的是 Mac Studio（M5 Max，macOS 27.2.1），窗口为 155 列 47 行，字号 13 pt，vtebench 用默认设置。ZapNG 是提交 `db7065ed8e`，测于 2026-12-13；另外两个测于 2026-12-11。vtebench 只给出整数毫秒，所以 1 ms 的差距实际可能更小。它不反映帧率，也不反映按键延迟。
+
+### 打字
+
+下表是从按下按键到屏幕上像素变化的时间，单位是毫秒。前一个数是中位数，后一个数是 95% 的按键不超过的时间：
+
+| 在哪里打字 | ZapNG | Ghostty 1.4.0 | Alacritty 0.17.0 |
+|------------|------:|------:|------:|
+| 命令行（ZapNG 里是它的输入编辑器） | 17.7 / 21.7 | 19.0 / 21.6 | 18.1 / 20.9 |
+| 正在运行的 `cat` | 17.8 / 21.0 | 18.8 / 22.8 | 18.2 / 21.5 |
+| 把每个按键分两段回显的程序，两段相隔 3 ms | 18.8 / 23.0 | 19.4 / 36.5 | 18.8 / 21.8 |
+
+测量用的是同一台 Mac，屏幕刷新率 160 Hz，测于 2026-12-13，方法与 [Typometer](https://github.com/pavelfatin/typometer) 相同。前两行各测 400 次按键，第三行 200 次，每次相隔 150 ms。读一次屏幕需要 7 ms，所以在这个精度下三者没有差别，只有第三行里 Ghostty 的部分按键明显更慢。
 
 ## 自己测量
 
