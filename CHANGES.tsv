@@ -1003,3 +1003,4 @@ Terminal: fewer redraw requests	A program that sends many small synchronized upd
 Terminal: less work for each character written	Writing characters to the screen checks less for each of them, most of all in non-ASCII text and full lines.	dec8c64dfc				
 Terminal: long runs of non-ASCII text read in one pass	A long run of non-ASCII text is no longer checked twice when a read ends in the middle of a character.	15363a816b				
 Terminal: steadier speed for many short lines	The steps that move a line into the scrollback are always built into one function, so that their speed doesn't change from build to build.	f1ac2c4697				
+Terminal: what you type shows sooner in programs that answer in pieces	A key's echo that arrives in several pieces is drawn piece by piece at once, where a later piece could wait up to 16.7 ms. Steady output is still drawn at most 60 times a second.	d58ed7fbbf				
