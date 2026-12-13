@@ -1315,17 +1315,24 @@ fn scrolling_regions_moves_their_rows_only() {
         let mut rng = StdRng::seed_from_u64(3);
         let mut grid = GridStorage::new(ROWS, 1, 0, ObfuscateSecrets::No);
         let mut expected = vec!['\0'; ROWS];
-        for step in 0..5_000 {
-            let start = if rng.gen_bool(0.5) {
-                0
-            } else {
-                rng.gen_range(0..ROWS)
-            };
-            let end = if rng.gen_bool(0.5) {
-                ROWS
-            } else {
-                rng.gen_range(start..ROWS) + 1
-            };
+        let (mut start, mut end) = (0, ROWS);
+        for step in 0..20_000 {
+            // Programs scroll the same part many times in a row.
+            if rng.gen_bool(0.3) {
+                start = if rng.gen_bool(0.5) {
+                    0
+                } else {
+                    rng.gen_range(0..ROWS)
+                };
+                end = if rng.gen_bool(0.5) {
+                    ROWS
+                } else {
+                    rng.gen_range(start..ROWS) + 1
+                };
+            }
+            if rng.gen_bool(0.05) {
+                grid.raw.truncate_unused_rows();
+            }
             let count = rng.gen_range(1..=end - start);
             let region = VisibleRow(start)..VisibleRow(end);
             let up = rng.gen_bool(0.7);

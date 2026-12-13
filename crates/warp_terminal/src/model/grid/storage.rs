@@ -1,4 +1,4 @@
-// Modified by q0wkp in 2026: advance the ring of rows without a division; rotate some of the rows in place.
+// Modified by q0wkp in 2026: advance the ring of rows without a division; turn some of the rows without moving them.
 
 // The code in this file is adapted from the alacritty_terminal crate under the
 // Apache license; see: LICENSES/Alacritty-Apache-2.0.txt.
@@ -115,6 +115,43 @@ pub(super) struct Storage {
     /// Every time we extend the size of the grid, we do so in chunks of this size.
     #[serde(skip)]
     max_cache_size: usize,
+
+    /// The rows that were last scrolled without the rest.
+    #[serde(default)]
+    turned: TurnedRows,
+}
+
+/// Adjacent rows that form a ring of their own inside of [`Storage`], so that scrolling a part of
+/// the screen moves no row. Programs scroll the same part line after line, and only when they go on
+/// to another are these rows put in order.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+struct TurnedRows {
+    /// Where the rows start in the raw buffer.
+    start: usize,
+
+    /// How many rows there are. Zero when no rows are turned.
+    len: usize,
+
+    /// How far after `start` the first of the rows lies. Less than `len`, or zero.
+    head: usize,
+}
+
+impl TurnedRows {
+    /// Where the row lies that would be at `index` of the raw buffer if no rows were turned.
+    #[inline]
+    fn position(&self, index: usize) -> usize {
+        let offset = index.wrapping_sub(self.start);
+        if offset >= self.len {
+            return index;
+        }
+        let turned = offset + self.head;
+        self.start
+            + if turned >= self.len {
+                turned - self.len
+            } else {
+                turned
+            }
+    }
 }
 
 impl PartialEq for Storage {
@@ -122,6 +159,8 @@ impl PartialEq for Storage {
         // Both storage buffers need to be truncated and zeroed.
         assert_eq!(self.bottom_row, 0);
         assert_eq!(other.bottom_row, 0);
+        assert_eq!(self.turned.head, 0);
+        assert_eq!(other.turned.head, 0);
 
         self.inner == other.inner && self.len == other.len
     }
@@ -158,6 +197,7 @@ impl Storage {
             len,
             is_sequential,
             max_cache_size,
+            turned: TurnedRows::default(),
         }
     }
 
@@ -309,44 +349,64 @@ impl Storage {
         }
     }
 
-    /// Moves the rows of `range` (grid indices) up by `count`, those at its top to its bottom. The
-    /// rows outside of it stay where they are.
-    #[inline(never)]
+    /// Moves the rows of `range` (grid indices, not empty) up by `count`, those at its top to its
+    /// bottom. The rows outside of it stay where they are.
     pub fn rotate_up_within(&mut self, range: Range<usize>, count: usize) {
-        let is_sequential = self.is_sequential;
-        let rows = self.adjacent_rows(range);
-        if is_sequential {
-            rows.rotate_left(count);
-        } else {
-            rows.rotate_right(count);
+        let len = range.len();
+        debug_assert!(count <= len);
+
+        let start = self.start_of_adjacent_rows(range);
+        if self.turned.start != start || self.turned.len != len {
+            self.settle_turned_rows();
+            self.turned = TurnedRows {
+                start,
+                len,
+                head: 0,
+            };
         }
+
+        let count = if self.is_sequential {
+            count
+        } else {
+            len - count
+        };
+        let head = self.turned.head + count;
+        self.turned.head = if head >= len { head - len } else { head };
     }
 
-    /// Moves the rows of `range` (grid indices) down by `count`, those at its bottom to its top. The
-    /// rows outside of it stay where they are.
+    /// Moves the rows of `range` (grid indices, not empty) down by `count`, those at its bottom to
+    /// its top. The rows outside of it stay where they are.
     pub fn rotate_down_within(&mut self, range: Range<usize>, count: usize) {
         let len = range.len();
         self.rotate_up_within(range, len - count);
     }
 
-    /// The rows of `range` (grid indices, not empty) as one slice, in storage order. When they lie
-    /// across the end of the ring, it is turned back to its start first.
-    fn adjacent_rows(&mut self, range: Range<usize>) -> &mut [Row] {
+    /// Where the rows of `range` (grid indices, not empty) start in the raw buffer, if no rows were
+    /// turned. When they lie across the end of the ring, it is turned back to its start first.
+    fn start_of_adjacent_rows(&mut self, range: Range<usize>) -> usize {
         let ends = |storage: &Self| {
-            let first = storage.from_grid_index(range.start);
-            let last = storage.from_grid_index(range.end - 1);
+            let first = storage.unturned_index(range.start);
+            let last = storage.unturned_index(range.end - 1);
             if storage.is_sequential {
                 (first, last)
             } else {
                 (last, first)
             }
         };
-        let (mut start, mut end) = ends(self);
-        if start > end {
-            self.rezero();
-            (start, end) = ends(self);
+        let (start, end) = ends(self);
+        if start <= end {
+            return start;
         }
-        &mut self.inner[start..=end]
+        self.rezero();
+        ends(self).0
+    }
+
+    /// Puts the turned rows in order in the raw buffer.
+    fn settle_turned_rows(&mut self) {
+        let TurnedRows { start, len, head } = mem::take(&mut self.turned);
+        if head != 0 {
+            self.inner[start..start + len].rotate_left(head);
+        }
     }
 
     #[inline]
@@ -397,6 +457,7 @@ impl Storage {
         self.len = vec.len();
         self.inner = vec;
         self.bottom_row = 0;
+        self.turned = TurnedRows::default();
     }
 
     /// Remove all rows from storage.
@@ -412,9 +473,11 @@ impl Storage {
         buffer
     }
 
-    /// Rotate the ringbuffer to reset `self.bottom_row` back to index `0`.
+    /// Rotate the ringbuffer to reset `self.bottom_row` back to index `0`, with every row in order.
     #[inline]
     fn rezero(&mut self) {
+        self.settle_turned_rows();
+
         if self.bottom_row == 0 {
             return;
         }
@@ -426,7 +489,13 @@ impl Storage {
     /// Convert from grid index to raw storage index
     #[inline]
     #[allow(clippy::wrong_self_convention)]
-    pub fn from_grid_index(&self, mut requested: usize) -> usize {
+    pub fn from_grid_index(&self, requested: usize) -> usize {
+        self.turned.position(self.unturned_index(requested))
+    }
+
+    /// Convert from grid index to the raw storage index that the row has when no rows are turned.
+    #[inline]
+    fn unturned_index(&self, mut requested: usize) -> usize {
         debug_assert!(requested < self.len);
 
         // If our storage is not sequential... reverse the index

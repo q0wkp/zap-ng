@@ -1,6 +1,8 @@
+// Modified by q0wkp in 2026: named the rows that are turned.
+
 use crate::model::cell::Cell;
 use crate::model::grid::row::Row;
-use crate::model::grid::storage::Storage;
+use crate::model::grid::storage::{Storage, TurnedRows};
 
 // Use a large value for `MAX_CACHE_SIZE` for testing.
 const MAX_CACHE_SIZE: usize = 1_000;
@@ -152,6 +154,7 @@ fn grow_after_zero() {
         len: 3,
         is_sequential: false,
         max_cache_size: MAX_CACHE_SIZE,
+        turned: TurnedRows::default(),
     };
 
     // Grow buffer.
@@ -165,6 +168,7 @@ fn grow_after_zero() {
         len: 4,
         is_sequential: false,
         max_cache_size: MAX_CACHE_SIZE,
+        turned: TurnedRows::default(),
     };
     expected
         .inner
@@ -199,6 +203,7 @@ fn grow_before_zero() {
         len: 3,
         is_sequential: false,
         max_cache_size: MAX_CACHE_SIZE,
+        turned: TurnedRows::default(),
     };
 
     // Grow buffer.
@@ -212,6 +217,7 @@ fn grow_before_zero() {
         len: 4,
         is_sequential: false,
         max_cache_size: MAX_CACHE_SIZE,
+        turned: TurnedRows::default(),
     };
     expected
         .inner
@@ -243,6 +249,7 @@ fn shrink_before_zero() {
         len: 3,
         is_sequential: false,
         max_cache_size: MAX_CACHE_SIZE,
+        turned: TurnedRows::default(),
     };
 
     // Shrink buffer.
@@ -256,6 +263,7 @@ fn shrink_before_zero() {
         len: 2,
         is_sequential: false,
         max_cache_size: MAX_CACHE_SIZE,
+        turned: TurnedRows::default(),
     };
     assert_eq!(storage.visible_lines, expected.visible_lines);
     assert_eq!(storage.inner, expected.inner);
@@ -283,6 +291,7 @@ fn shrink_after_zero() {
         len: 3,
         is_sequential: false,
         max_cache_size: MAX_CACHE_SIZE,
+        turned: TurnedRows::default(),
     };
 
     // Shrink buffer.
@@ -296,6 +305,7 @@ fn shrink_after_zero() {
         len: 2,
         is_sequential: false,
         max_cache_size: MAX_CACHE_SIZE,
+        turned: TurnedRows::default(),
     };
     assert_eq!(storage.visible_lines, expected.visible_lines);
     assert_eq!(storage.inner, expected.inner);
@@ -336,6 +346,7 @@ fn shrink_before_and_after_zero() {
         len: 6,
         is_sequential: false,
         max_cache_size: MAX_CACHE_SIZE,
+        turned: TurnedRows::default(),
     };
 
     // Shrink buffer.
@@ -356,6 +367,7 @@ fn shrink_before_and_after_zero() {
         len: 2,
         is_sequential: false,
         max_cache_size: MAX_CACHE_SIZE,
+        turned: TurnedRows::default(),
     };
     assert_eq!(storage.visible_lines, expected.visible_lines);
     assert_eq!(storage.inner, expected.inner);
@@ -393,6 +405,7 @@ fn truncate_columns() {
         len: 5,
         is_sequential: false,
         max_cache_size: MAX_CACHE_SIZE,
+        turned: TurnedRows::default(),
     };
 
     // Truncate buffer (columns).
@@ -412,6 +425,7 @@ fn truncate_columns() {
         len: 5,
         is_sequential: false,
         max_cache_size: MAX_CACHE_SIZE,
+        turned: TurnedRows::default(),
     };
     assert_eq!(storage.visible_lines, expected.visible_lines);
     assert_eq!(storage.inner, expected.inner);
@@ -449,6 +463,7 @@ fn truncate_columns_ignore_hidden_rows() {
         len: 4,
         is_sequential: false,
         max_cache_size: MAX_CACHE_SIZE,
+        turned: TurnedRows::default(),
     };
 
     // Truncate buffer (columns).
@@ -468,6 +483,7 @@ fn truncate_columns_ignore_hidden_rows() {
         len: 4,
         is_sequential: false,
         max_cache_size: MAX_CACHE_SIZE,
+        turned: TurnedRows::default(),
     };
     assert_eq!(storage.visible_lines, expected.visible_lines);
     assert_eq!(storage.inner, expected.inner);
@@ -504,6 +520,7 @@ fn truncate_invisible_lines() {
         len: 2,
         is_sequential: false,
         max_cache_size: MAX_CACHE_SIZE,
+        turned: TurnedRows::default(),
     };
 
     // Truncate buffer.
@@ -517,6 +534,7 @@ fn truncate_invisible_lines() {
         len: 2,
         is_sequential: false,
         max_cache_size: MAX_CACHE_SIZE,
+        turned: TurnedRows::default(),
     };
     assert_eq!(storage.visible_lines, expected.visible_lines);
     assert_eq!(storage.inner, expected.inner);
@@ -543,6 +561,7 @@ fn truncate_invisible_lines_beginning() {
         len: 2,
         is_sequential: false,
         max_cache_size: MAX_CACHE_SIZE,
+        turned: TurnedRows::default(),
     };
 
     // Truncate buffer.
@@ -556,6 +575,7 @@ fn truncate_invisible_lines_beginning() {
         len: 2,
         is_sequential: false,
         max_cache_size: MAX_CACHE_SIZE,
+        turned: TurnedRows::default(),
     };
     assert_eq!(storage.visible_lines, expected.visible_lines);
     assert_eq!(storage.inner, expected.inner);
@@ -578,6 +598,7 @@ fn truncate_to_no_invisible_lines_unrotated_buffer() {
         len: 3,
         is_sequential: false,
         max_cache_size: MAX_CACHE_SIZE,
+        turned: TurnedRows::default(),
     };
 
     storage.truncate_to(1);
@@ -589,6 +610,7 @@ fn truncate_to_no_invisible_lines_unrotated_buffer() {
         len: 1,
         is_sequential: false,
         max_cache_size: MAX_CACHE_SIZE,
+        turned: TurnedRows::default(),
     };
 
     assert_eq!(storage.visible_lines, expected.visible_lines);
@@ -612,6 +634,7 @@ fn truncate_to_no_invisible_lines_rotated_buffer() {
         len: 3,
         is_sequential: false,
         max_cache_size: MAX_CACHE_SIZE,
+        turned: TurnedRows::default(),
     };
 
     storage.truncate_to(1);
@@ -623,6 +646,7 @@ fn truncate_to_no_invisible_lines_rotated_buffer() {
         len: 1,
         is_sequential: false,
         max_cache_size: MAX_CACHE_SIZE,
+        turned: TurnedRows::default(),
     };
 
     assert_eq!(storage.visible_lines, expected.visible_lines);
@@ -656,6 +680,7 @@ fn truncate_to_with_invisible_lines_rotated_buffer() {
         len: 4,
         is_sequential: false,
         max_cache_size: MAX_CACHE_SIZE,
+        turned: TurnedRows::default(),
     };
 
     storage.truncate_to(2);
@@ -667,6 +692,7 @@ fn truncate_to_with_invisible_lines_rotated_buffer() {
         len: 2,
         is_sequential: false,
         max_cache_size: MAX_CACHE_SIZE,
+        turned: TurnedRows::default(),
     };
 
     assert_eq!(storage.visible_lines, expected.visible_lines);
@@ -684,6 +710,7 @@ fn truncate_to_with_larger_target_len() {
         len: 1,
         is_sequential: false,
         max_cache_size: MAX_CACHE_SIZE,
+        turned: TurnedRows::default(),
     };
 
     storage.truncate_to(2);
@@ -695,6 +722,7 @@ fn truncate_to_with_larger_target_len() {
         len: 1,
         is_sequential: false,
         max_cache_size: MAX_CACHE_SIZE,
+        turned: TurnedRows::default(),
     };
     assert_eq!(storage.visible_lines, expected.visible_lines);
     assert_eq!(storage.inner, expected.inner);
@@ -743,6 +771,7 @@ fn shrink_then_grow() {
         len: 6,
         is_sequential: false,
         max_cache_size: MAX_CACHE_SIZE,
+        turned: TurnedRows::default(),
     };
 
     // Shrink buffer.
@@ -763,6 +792,7 @@ fn shrink_then_grow() {
         len: 3,
         is_sequential: false,
         max_cache_size: MAX_CACHE_SIZE,
+        turned: TurnedRows::default(),
     };
     assert_eq!(storage.inner, shrinking_expected.inner);
     assert_eq!(storage.bottom_row, shrinking_expected.bottom_row);
@@ -786,6 +816,7 @@ fn shrink_then_grow() {
         len: 4,
         is_sequential: false,
         max_cache_size: MAX_CACHE_SIZE,
+        turned: TurnedRows::default(),
     };
 
     assert_eq!(storage.inner, growing_expected.inner);
@@ -810,6 +841,7 @@ fn initialize() {
         len: 6,
         is_sequential: false,
         max_cache_size: MAX_CACHE_SIZE,
+        turned: TurnedRows::default(),
     };
 
     // Initialize additional lines.
@@ -834,6 +866,7 @@ fn initialize() {
         len: 9,
         is_sequential: false,
         max_cache_size: MAX_CACHE_SIZE,
+        turned: TurnedRows::default(),
     };
 
     assert_eq!(storage.len, expected_storage.len);
@@ -850,6 +883,7 @@ fn rotate_wrap_zero() {
         len: 3,
         is_sequential: false,
         max_cache_size: MAX_CACHE_SIZE,
+        turned: TurnedRows::default(),
     };
 
     storage.rotate(2);

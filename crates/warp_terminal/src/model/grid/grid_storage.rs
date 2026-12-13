@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: scroll a small part of the screen by moving its rows alone; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: scroll a part of the screen alone; renamed the Warp and Zap names to ZapNG.
 
 // The code in this file is adapted from the alacritty_terminal crate under the
 // Apache license; see: LICENSES/Alacritty-Apache-2.0.txt.
@@ -306,8 +306,6 @@ impl GridStorage {
     /// For a more detailed specification, look at test_grid_scroll_down() and test_grid_git_diff_or_log()
     #[inline]
     pub fn scroll_down(&mut self, region: &Range<VisibleRow>, scroll_distance: usize) {
-        let visible_rows = self.visible_rows();
-
         // When rotating the entire region, just reset everything.
         if scroll_distance >= region.end - region.start {
             for line in IndexRange(region.start..region.end) {
@@ -320,7 +318,7 @@ impl GridStorage {
         //
         // Since a scrollback history prevents us from rotating the entire buffer downwards, we
         // instead have to rely on a slower, swap-based implementation.
-        if self.max_scroll_limit == 0 && self.rotates_within(region) {
+        if self.max_scroll_limit == 0 && self.is_part_of_screen(region) {
             let rows = self.raw.to_grid_index(region.start)..self.raw.to_grid_index(region.end);
             self.raw.rotate_down_within(rows, scroll_distance);
 
@@ -329,20 +327,8 @@ impl GridStorage {
                 self.raw[line].reset(&self.cursor.template);
             }
         } else if self.max_scroll_limit == 0 {
-            // Swap the lines fixed at the bottom to their target positions after rotation.
+            // The whole screen scrolls.
             //
-            // Since we've made sure that the rotation will never rotate away the entire region, we
-            // know that the position of the fixed lines before the rotation must already be
-            // visible.
-            //
-            // We need to start from the top, to make sure the fixed lines aren't swapped with each
-            // other.
-            let fixed_lines = visible_rows - region.end.0;
-            for i in (0..fixed_lines).rev() {
-                let index = visible_rows - i - 1;
-                self.raw.swap(index, index - scroll_distance);
-            }
-
             // Reduce the bottommost row of the grid. In other words, retract the concept of the bottom_row
             // by some integer value.
             self.raw.retract(scroll_distance as isize);
@@ -350,11 +336,6 @@ impl GridStorage {
             // The new lines appear at the top of the screen. Reset them.
             for i in 0..scroll_distance {
                 self.raw[i].reset(&self.cursor.template);
-            }
-
-            // Swap the fixed lines at the top back into position by swapping them upwards.
-            for i in 0..region.start.0 {
-                self.raw.swap(i, i + scroll_distance);
             }
         } else {
             // Subregion rotation is a two-step process of bubbling the bottom rows to the top
@@ -378,11 +359,9 @@ impl GridStorage {
         }
     }
 
-    /// Whether to scroll `region` by moving its rows rather than by turning the whole ring and
-    /// moving the rows outside of `region` back, which only pays off when there are few of those.
-    fn rotates_within(&self, region: &Range<VisibleRow>) -> bool {
-        const FEW_FIXED_ROWS: usize = 4;
-        self.visible_rows() - (region.end - region.start) > FEW_FIXED_ROWS
+    /// Whether rows outside of `region` stay in place while it scrolls.
+    fn is_part_of_screen(&self, region: &Range<VisibleRow>) -> bool {
+        region.end - region.start < self.visible_rows()
     }
 
     /// Moves everything in the visible screen up by `scroll_distance` number of rows.
@@ -408,7 +387,7 @@ impl GridStorage {
         let num_lines_to_truncate =
             (self.history_size() + scroll_distance).saturating_sub(self.max_scroll_limit);
 
-        if self.max_scroll_limit == 0 && self.rotates_within(region) {
+        if self.max_scroll_limit == 0 && self.is_part_of_screen(region) {
             let rows = self.raw.to_grid_index(region.start)..self.raw.to_grid_index(region.end);
             self.raw.rotate_up_within(rows, scroll_distance);
 
