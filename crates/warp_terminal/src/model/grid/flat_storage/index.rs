@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: drop entries from the front one at a time and build rows of one run without allocating; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: move what runs for every line into its caller; drop entries from the front one at a time and build rows of one run without allocating; renamed the Warp and Zap names to ZapNG.
 
 //! Logic related to indexing a grid's content by (soft-wrapped) row.
 //!
@@ -172,6 +172,8 @@ impl Index {
 
     /// Removes the first `count` rows from the index, returning the new start
     /// offset for the remaining content.
+    // Runs for every line of output, and the compiler leaves it a call in some builds only.
+    #[inline(always)]
     pub fn truncate_front(&mut self, count: usize) -> ByteOffset {
         let new_start_offset = self.content_offset_for_row(count).unwrap_or_else(|| {
             if count > self.rows.len() {
@@ -198,6 +200,8 @@ impl Index {
     }
 
     /// Appends a row of `len` ASCII characters and a trailing newline.
+    // Runs for every line of output, and the compiler leaves it a call in some builds only.
+    #[inline(always)]
     pub fn push_ascii_row(&mut self, len: u16) {
         let grapheme_sizing = match NonZeroU16::new(len) {
             Some(count) => GraphemeSizing::Uniform(GraphemeRun {

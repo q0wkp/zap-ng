@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: push runs of ASCII characters; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: move what runs for every line into its caller; push runs of ASCII characters; renamed the Warp and Zap names to ZapNG.
 
 //! Structures for storing the grid contents in a flat buffer.
 
@@ -78,6 +78,8 @@ impl Content {
     }
 
     /// Pushes graphemes that are one ASCII character each onto the end of the content.
+    // Runs for every line of output, and the compiler leaves it a call in some builds only.
+    #[inline(always)]
     pub fn push_ascii(&mut self, mut characters: impl ExactSizeIterator<Item = u8>) {
         while characters.len() > 0 {
             if self.active_chunk.len() == self.active_chunk.capacity() {
@@ -121,6 +123,8 @@ impl Content {
     }
 
     /// Drops chunks that entirely precede the given start offset.
+    // Runs for every line of output, and the compiler leaves it a call in some builds only.
+    #[inline(always)]
     pub fn truncate_front(&mut self, new_start_offset: ByteOffset) {
         // We use this approach as opposed to something like `split_off` because
         // in the common case, we remove 0 or 1 chunks, which is more efficient
