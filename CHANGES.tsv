@@ -1010,3 +1010,4 @@ macOS: what you type shows sooner	Frames are shown as soon as they are drawn ins
 Codex configuration	Codex reads project instructions (AGENTS.md) of up to 256 KiB unless its config.toml sets a limit, and an ACP run no longer adds a model migration entry there.	81dd05b899	69	Harry Albert	Warp (warpdotdev/warp) PR 17145	AGPL-3.0-only
 Build: script/bootstrap runs again	script/bootstrap stopped with a syntax error before installing anything; it runs again.	96d1333a7				
 Build: Warp's repository set as upstream	script/bootstrap adds warpdotdev/warp as the Git remote upstream, unless the clone already has a remote of that name; nothing is downloaded until it is fetched.	8999215e4				
+Build: no Google Cloud login when bootstrapping	script/bootstrap no longer asks for a Google Cloud login, which only served Warp's own staff, nor installs the Google Cloud CLI on macOS; the --skip-gcloud-auth option is gone with it.	2482e6a52				
