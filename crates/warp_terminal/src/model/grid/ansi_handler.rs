@@ -39,7 +39,6 @@ use crate::model::ansi::{
 use crate::model::cell::{Cell, Flags};
 use crate::model::char_or_str::CharOrStr;
 use crate::model::grid::indexing::IndexRegion as _;
-use crate::model::grid::row::Row;
 use crate::model::grid::{Dimensions as _, cell, grapheme_cursor};
 use crate::model::image_map::{ImagePlacementData, ImageType, StoredImageMetadata};
 use crate::model::index::{Point, VisibleRow};
@@ -171,10 +170,13 @@ pub(super) fn width_of(c: char) -> Option<usize> {
 /// Whether a character `width` cells wide can be written at `col` without a change to any other
 /// cell: no half of a wide character is left over, and none was wrapped here from the line before.
 #[inline]
-fn can_overwrite(row: &Row, col: usize, width: usize) -> bool {
+fn can_overwrite(row: &[Cell], col: usize, width: usize) -> bool {
     let wide = Flags::WIDE_CHAR | Flags::WIDE_CHAR_SPACER;
-    let first = row[col].flags;
-    let last = row[col + width - 1].flags;
+    let Some(cells) = row.get(col..col + width) else {
+        return false;
+    };
+    let first = cells[0].flags;
+    let last = cells[width - 1].flags;
     !(first | last).intersects(wide)
         || (col > 1 && !first.contains(Flags::WIDE_CHAR_SPACER) && !last.contains(Flags::WIDE_CHAR))
 }
@@ -434,28 +436,39 @@ impl ansi::Handler for GridHandler {
                     cell.flags = flags;
                     cell.set_hyperlink_id(hyperlink_id);
                 };
-                let line = &mut self.grid[row];
+                // No character takes more cells than it has bytes here.
+                let occupied = self.grid[row].occ;
+                let line = &mut self.grid[row][..min(num_cols, col + chars.as_str().len())];
                 let mut following = chars.clone();
                 while let Some(c) = following.next() {
-                    let Some(width @ 1..=2) = width_of(c) else {
-                        break;
-                    };
-                    if end + width > num_cols || !can_overwrite(line, end, width) {
-                        break;
-                    }
-                    if width == 1 {
-                        write(&mut line[end], c, flags);
-                    } else {
+                    let width = width_of(c);
+                    if width == Some(2) {
+                        if !can_overwrite(line, end, 2) {
+                            break;
+                        }
                         write(&mut line[end], c, flags | Flags::WIDE_CHAR);
                         write(
                             &mut line[end + 1],
                             cell::DEFAULT_CHAR,
                             flags | Flags::WIDE_CHAR_SPACER,
                         );
+                        end += 2;
+                    } else if width == Some(1) {
+                        if !can_overwrite(line, end, 1) {
+                            break;
+                        }
+                        write(&mut line[end], c, flags);
+                        end += 1;
+                    } else {
+                        break;
                     }
-                    end += width;
                     chars = following.clone();
                 }
+                self.grid[row].occ = if end > col {
+                    max(occupied, end)
+                } else {
+                    occupied
+                };
             }
 
             if end == col {

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: tell cells that hold one ASCII character; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: look for extra content in line; tell cells that hold one ASCII character; renamed the Warp and Zap names to ZapNG.
 
 // The code in this file is adapted from the alacritty_terminal crate under the
 // Apache license; see: LICENSES/Alacritty-Apache-2.0.txt.
@@ -335,6 +335,14 @@ impl Cell {
     /// (erase/clear/reset_state).
     #[inline]
     pub fn drop_extra(&mut self) {
+        // This runs for every cell written, and few have any.
+        if self.extra.is_some() {
+            self.drop_present_extra();
+        }
+    }
+
+    #[cold]
+    fn drop_present_extra(&mut self) {
         if let Some(extra) = self.extra.take()
             && let Some(end_of_prompt_marker) = extra.end_of_prompt
         {
