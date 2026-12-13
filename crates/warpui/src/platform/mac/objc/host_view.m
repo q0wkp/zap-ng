@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; showed frames without waiting for the display's sync.
 
 #import "host_view.h"
 
@@ -286,6 +286,9 @@ void warp_marked_text_cleared(WarpHostView *);
     layer.autoresizingMask = kCALayerWidthSizable | kCALayerHeightSizable;
     layer.needsDisplayOnBoundsChange = YES;
     layer.presentsWithTransaction = NO;
+    // A frame goes to the window server as soon as it is drawn. Waiting for the display's sync first
+    // holds it back for another refresh or more, and the window server shows whole frames anyway.
+    layer.displaySyncEnabled = NO;
     layer.delegate = self;
     layer.opaque = NO;
     return layer;
