@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 q0wkp
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Print a release's notes: the rows CHANGELOG.tsv gained since the release before it.
+
+    script/release_notes <TAG> [<PREVIOUS_TAG>]
+
+Without <PREVIOUS_TAG> it is the newest tag before <TAG>; for a release, the newest one that is not a
+pre-release (-alpha, -beta, -rc, -pre, -preview, -dev). A row is new when its Commits field is not in
+the list as it was at <PREVIOUS_TAG>. Needs the repository's whole history and its tags. The output
+is Markdown, kept under GitHub's limit for a release's text.
+"""
+import os
+import re
+import subprocess
+import sys
+
+LIST = "CHANGELOG.tsv"
+# The list's names at earlier tags.
+EARLIER_NAMES = ("CHANGES.tsv",)
+PRERELEASE = re.compile(r"-(alpha|beta|rc|pre|preview|dev)\.?[0-9]*$")
+PRERELEASE_GLOBS = ("*-alpha*", "*-beta*", "*-rc*", "*-pre*", "*-dev*")
+# GitHub refuses a release body over 125000 characters.
+LIMIT = 120000
+
+
+def git(*args):
+    result = subprocess.run(["git", *args], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    return result.stdout if result.returncode == 0 else None
+
+
+def previous_tag(tag):
+    args = ["describe", "--tags", "--abbrev=0", "--match", "v*"]
+    if not PRERELEASE.search(tag):
+        for glob in PRERELEASE_GLOBS:
+            args += ["--exclude", glob]
+    found = git(*args, f"{tag}^")
+    return found.strip() if found else None
+
+
+def rows_at(ref):
+    """The list's rows at `ref`, without the header; none when it has no list."""
+    for name in (LIST, *EARLIER_NAMES):
+        text = git("show", f"{ref}:{name}")
+        if text is not None:
+            return [line.split("\t") for line in text.splitlines()[1:] if line.strip()]
+    return []
+
+
+def main():
+    if len(sys.argv) not in (2, 3):
+        sys.exit(__doc__)
+    tag = sys.argv[1]
+    previous = sys.argv[2] if len(sys.argv) == 3 else previous_tag(tag)
+    if git("rev-parse", "--verify", "--quiet", f"{tag}^{{commit}}") is None:
+        sys.exit(f"release_notes: no such tag or commit: {tag}")
+    known = {row[2] for row in rows_at(previous)} if previous else set()
+    rows = [row for row in rows_at(tag) if len(row) >= 3 and row[2] not in known]
+
+    repository = os.environ.get("GITHUB_REPOSITORY", "q0wkp/zap-ng")
+    base = f"https://github.com/{repository}"
+    tail = [f"Every change since the original Zap: [{LIST}]({base}/blob/{tag}/{LIST})."]
+    if previous:
+        tail.append(f"All commits: [{previous}...{tag}]({base}/compare/{previous}...{tag}).")
+    tail = "\n\n" + " ".join(tail) + "\n"
+
+    lines = []
+    for row in rows:
+        row += [""] * (7 - len(row))
+        feature, description, authors, source = row[0], row[1], row[4], row[5]
+        credit = f" ({authors}, {source})" if authors and source else ""
+        lines.append(f"- **{feature}.** {description}{credit}")
+    if not lines:
+        lines = ["No change to the features."]
+
+    shown, size = [], len(tail) + 80
+    for line in lines:
+        if size + len(line) + 1 > LIMIT:
+            break
+        shown.append(line)
+        size += len(line) + 1
+    left = len(lines) - len(shown)
+    if left:
+        shown.append(f"\nAnd {left} more, in the list below.")
+    sys.stdout.write("\n".join(shown) + tail)
+
+
+if __name__ == "__main__":
+    main()

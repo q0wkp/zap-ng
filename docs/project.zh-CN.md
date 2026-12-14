@@ -12,7 +12,7 @@ ZapNG 的目标是成为 Warp 的超集，只有 Zap 有意移除的 Warp 功能
 
 ## 相对原版 Zap 的改动
 
-[CHANGES.tsv](../CHANGES.tsv) 列出了 ZapNG 与归档时的 [zerx-lab/zap](https://github.com/zerx-lab/zap) 的差别，每行一项功能，附带对应的提交和 pull request。Warp 在分支之后做的修复也会移植过来，同样列在这个文件里。
+[CHANGELOG.tsv](../CHANGELOG.tsv) 列出了 ZapNG 与归档时的 [zerx-lab/zap](https://github.com/zerx-lab/zap) 的差别，每行一项功能，附带对应的提交和 pull request。Warp 在分支之后做的修复也会移植过来，同样列在这个文件里。
 
 取自其他项目的改动（Warp 的修复，其中一部分是 [grizmin/zap](https://github.com/grizmin/zap) 适配到 Zap 上的版本）注明了作者、来源和许可证，在此致谢。
 

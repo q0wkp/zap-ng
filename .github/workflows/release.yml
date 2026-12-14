@@ -265,7 +265,8 @@ jobs:
           path: dist/
           if-no-files-found: error
 
-  # Creates the release from the archives build made, and runs none of the project's code.
+  # Creates the release from the archives build made. Of the project's code it runs only
+  # script/release_notes, which reads CHANGELOG.tsv at the tag and at the release before it.
   github-release:
     needs: [kind, build]
     runs-on: ubuntu-24.04
@@ -273,6 +274,13 @@ jobs:
     permissions:
       contents: write
     steps:
+      # The whole history with its tags: the notes compare the tag with the release before it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: source
+          fetch-depth: 0
+          persist-credentials: false
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: release-*
@@ -347,7 +355,8 @@ jobs:
           TAG: ${{ github.ref_name }}
           PRERELEASE: ${{ needs.kind.outputs.prerelease }}
         run: |
-          gh release create "$TAG" dist/* -R "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --generate-notes --prerelease="$PRERELEASE"
+          (cd source && python3 script/release_notes "$TAG") > notes.md
+          gh release create "$TAG" dist/* -R "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --notes-file notes.md --prerelease="$PRERELEASE"
 
   # Asks q0wkp/pkgs to package this release, which nothing else does: its Sync workflow has no
   # schedule. The token is a fine-grained one of q0wkp's, for q0wkp/pkgs only, with Actions read and

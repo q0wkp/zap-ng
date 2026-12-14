@@ -15,7 +15,7 @@ from what Warp has, in settings and in code, so that Warp's fixes can still be t
 
 ## Changes from the original Zap
 
-[CHANGES.tsv](../CHANGES.tsv) lists how ZapNG differs from [zerx-lab/zap](https://github.com/zerx-lab/zap) as it was
+[CHANGELOG.tsv](../CHANGELOG.tsv) lists how ZapNG differs from [zerx-lab/zap](https://github.com/zerx-lab/zap) as it was
 archived, one feature per row, with its commits and pull requests. The fixes Warp made after the fork are ported and
 listed there too.
 

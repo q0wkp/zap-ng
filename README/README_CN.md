@@ -46,7 +46,7 @@ ZapNG 是一个本地优先的智能体终端，支持 Linux 和 macOS，由 [Wa
 
 ## 文档
 
-全部页面列在 [`docs/`](../docs/README.zh-CN.md) 里。[CHANGES.tsv](../CHANGES.tsv) 列出了在原版 Zap 上做的改动，[WINDOWS_REMOVAL.csv](../WINDOWS_REMOVAL.csv) 列出了移除 Windows 代码的提交。
+全部页面列在 [`docs/`](../docs/README.zh-CN.md) 里。[CHANGELOG.tsv](../CHANGELOG.tsv) 列出了在原版 Zap 上做的改动，[WINDOWS_REMOVAL.csv](../WINDOWS_REMOVAL.csv) 列出了移除 Windows 代码的提交。
 
 ## 免责声明
 

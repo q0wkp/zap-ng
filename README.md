@@ -46,7 +46,7 @@ Download the file for your system from the [latest release](https://github.com/q
 
 ## Documentation
 
-[`docs/`](docs/README.md) lists every page. [CHANGES.tsv](CHANGES.tsv) lists the changes made to the original Zap, and [WINDOWS_REMOVAL.csv](WINDOWS_REMOVAL.csv) the commits that removed the Windows code.
+[`docs/`](docs/README.md) lists every page. [CHANGELOG.tsv](CHANGELOG.tsv) lists the changes made to the original Zap, and [WINDOWS_REMOVAL.csv](WINDOWS_REMOVAL.csv) the commits that removed the Windows code.
 
 ## Disclaimer
 
