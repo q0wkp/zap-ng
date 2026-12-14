@@ -765,7 +765,7 @@ settings-mcp-edit-add-new-title = Add New MCP Server
 settings-mcp-edit-edit-named-title = Edit { $name } MCP Server
 settings-mcp-edit-edit-title = Edit MCP Server
 settings-mcp-edit-logout-tooltip = Log out
-settings-mcp-edit-secrets-error = This MCP server contains secrets. Visit Settings > Privacy to modify your secret redaction settings.
+settings-mcp-edit-secrets-error = This MCP server contains secrets. Change your secret redaction settings under privacy in settings.toml.
 settings-mcp-edit-no-server-error = No MCP Server specified.
 settings-mcp-edit-multiple-servers-error = Cannot add multiple MCP servers while editing a single server.
 
@@ -956,7 +956,7 @@ settings-network-username-placeholder = Username (optional)
 settings-network-username-description = If the proxy requires Basic Auth, fill in the username here.
 settings-network-password-label = Password
 settings-network-password-placeholder = Password (saved to the OS keyring on submit)
-settings-network-password-description = Submitted password is stored in the OS keyring (not in settings.toml).
+settings-network-password-description = Submitted password is stored in the OS keyring (not in zap-ng.toml).
 settings-network-no-proxy-label = No-proxy list
 settings-network-no-proxy-placeholder = localhost,127.0.0.1,.internal
 settings-network-no-proxy-description = Comma-separated hosts.
@@ -1782,7 +1782,7 @@ settings-update-environment-description-placeholder = e.g., this environment is 
 # 此锚点下放 settings_view/agent_providers_widget.rs 字符串
 # 命名前缀:settings-agent-providers-*
 settings-agent-providers-title = Agent providers
-settings-agent-providers-description = Configure custom Agent providers across multiple protocols — OpenAI-compatible (DeepSeek, Zhipu GLM, Moonshot, DashScope, SiliconFlow, OpenRouter, etc.), Anthropic, Gemini, and local Ollama. You can add models manually (display name + model ID mapping) or fetch them automatically from the API. Provider metadata is stored in the local settings.toml; API keys are stored securely in the system keychain.
+settings-agent-providers-description = Configure custom Agent providers across multiple protocols — OpenAI-compatible (DeepSeek, Zhipu GLM, Moonshot, DashScope, SiliconFlow, OpenRouter, etc.), Anthropic, Gemini, and local Ollama. You can add models manually (display name + model ID mapping) or fetch them automatically from the API. Provider metadata is stored in the local zap-ng.toml; API keys are stored securely in the system keychain.
 settings-agent-providers-empty = No providers configured yet. Click [+ Add provider] in the top-right to add one.
 settings-agent-providers-add-button = + Add provider
 settings-agent-providers-search-placeholder = Search providers…
@@ -5326,7 +5326,7 @@ env-vars-value-placeholder = Value
 env-vars-description-placeholder = Description
 env-vars-education = Add secret or command. ZapNG never stores external secrets
 env-vars-secret-conflict-enterprise = This environment variable cannot be created due to conflicts with your enterprise's secret redaction settings. Contact a team admin for details.
-env-vars-secret-conflict-user = This environment variable cannot be created due to conflicts with your secret redaction settings. Save the secret as an environment variable (in your shell config or a .env file), or update your secret redaction settings in Settings > Privacy.
+env-vars-secret-conflict-user = This environment variable cannot be created due to conflicts with your secret redaction settings. Save the secret as an environment variable (in your shell config or a .env file), or change your secret redaction settings under privacy in settings.toml.
 env-vars-invoke-failed = An error occurred while trying to invoke the env var
 env-vars-menu-command = Command
 env-vars-menu-clear-secret = Clear secret

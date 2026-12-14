@@ -752,7 +752,7 @@ settings-mcp-edit-add-new-title = 添加新 MCP 服务器
 settings-mcp-edit-edit-named-title = 编辑 { $name } MCP 服务器
 settings-mcp-edit-edit-title = 编辑 MCP 服务器
 settings-mcp-edit-logout-tooltip = 登出
-settings-mcp-edit-secrets-error = 此 MCP 服务器包含敏感信息。请前往 设置 > 隐私 修改你的敏感信息脱敏设置。
+settings-mcp-edit-secrets-error = 此 MCP 服务器包含敏感信息。请在 settings.toml 的 privacy 部分修改敏感信息脱敏设置。
 settings-mcp-edit-no-server-error = 未指定 MCP 服务器。
 settings-mcp-edit-multiple-servers-error = 编辑单个服务器时无法添加多个 MCP 服务器。
 
@@ -941,7 +941,7 @@ settings-network-username-placeholder = 用户名（可选）
 settings-network-username-description = 代理需要 Basic 认证时，在此填写用户名。
 settings-network-password-label = 密码
 settings-network-password-placeholder = 密码（提交后保存到系统密钥库）
-settings-network-password-description = 提交后保存到系统密钥库（不写入 settings.toml）。
+settings-network-password-description = 提交后保存到系统密钥库（不写入 zap-ng.toml）。
 settings-network-no-proxy-label = 例外列表（no_proxy）
 settings-network-no-proxy-placeholder = localhost,127.0.0.1,.internal
 settings-network-no-proxy-description = 以逗号分隔的主机列表。
@@ -1759,7 +1759,7 @@ settings-update-environment-description-placeholder = 例如，这个环境适�
 
 # --- ANCHOR-SUB-AGENT-PROVIDERS (agent-settings-agent-providers) ---
 settings-agent-providers-title = 智能体提供商
-settings-agent-providers-description = 配置自定义智能体提供商，支持多协议 —— OpenAI 兼容（DeepSeek、智谱 GLM、Moonshot、通义千问 DashScope、SiliconFlow、OpenRouter 等）、Anthropic、Gemini、本地 Ollama。可以手动添加模型（显示名 + 模型 ID 映射），也可以从 API 自动抓取。提供商元数据存储在本地 settings.toml，API 密钥安全存储在系统密钥库。
+settings-agent-providers-description = 配置自定义智能体提供商，支持多协议 —— OpenAI 兼容（DeepSeek、智谱 GLM、Moonshot、通义千问 DashScope、SiliconFlow、OpenRouter 等）、Anthropic、Gemini、本地 Ollama。可以手动添加模型（显示名 + 模型 ID 映射），也可以从 API 自动抓取。提供商元数据存储在本地 zap-ng.toml，API 密钥安全存储在系统密钥库。
 settings-agent-providers-empty = 尚未配置任何提供商。点击右上角 [+ 添加提供商] 按钮添加。
 settings-agent-providers-add-button = + 添加提供商
 settings-agent-providers-search-placeholder = 搜索提供商…
@@ -5161,7 +5161,7 @@ env-vars-value-placeholder = 值
 env-vars-description-placeholder = 描述
 env-vars-education = 添加密钥或命令。ZapNG 从不保存外部密钥
 env-vars-secret-conflict-enterprise = 此环境变量与企业的敏感信息脱敏设置冲突，无法创建。详情请联系团队管理员。
-env-vars-secret-conflict-user = 此环境变量与你的敏感信息脱敏设置冲突，无法创建。请把密钥保存为环境变量（写在 shell 配置或 .env 文件中），或在“设置 > 隐私”中修改敏感信息脱敏设置。
+env-vars-secret-conflict-user = 此环境变量与你的敏感信息脱敏设置冲突，无法创建。请把密钥保存为环境变量（写在 shell 配置或 .env 文件中），或在 settings.toml 的 privacy 部分修改敏感信息脱敏设置。
 env-vars-invoke-failed = 调用环境变量时出错
 env-vars-menu-command = 命令
 env-vars-menu-clear-secret = 清除密钥
