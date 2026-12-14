@@ -14,6 +14,14 @@ on:
   push:
     tags:
       - "v*"
+  # Makes the pre-release of a release's tag the release (PRERELEASE_FIRST, below):
+  # gh workflow run release.yml -f promote=<TAG>
+  workflow_dispatch:
+    inputs:
+      promote:
+        description: The tag whose pre-release becomes the release
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -27,6 +35,12 @@ env:
   # "true" needs the MACOS_* secrets and fails without them; "false" signs the app ad hoc, for
   # when there is no valid certificate.
   MACOS_SIGN: "true"
+  # Whether a release's tag (v1.2.0, no pre-release suffix) is first published as a GitHub
+  # pre-release, to be tried before anyone is offered it. "true": the files are built once, and
+  # `gh workflow run release.yml -f promote=<TAG>` then makes that pre-release the release, with
+  # the same files, and asks q0wkp/pkgs to package it. "false": the tag's push publishes the
+  # release at once.
+  PRERELEASE_FIRST: "true"
 
 jobs:
   # Whether the tag is a pre-release: one that ends in -alpha, -beta, -rc, -pre, -preview or -dev,
@@ -39,15 +53,28 @@ jobs:
     permissions: {}
     outputs:
       prerelease: ${{ steps.kind.outputs.prerelease }}
+      # Whether this run hands the release on to where packages are made: the push of a
+      # release's tag without PRERELEASE_FIRST, or a run that promotes one.
+      publish: ${{ steps.kind.outputs.publish }}
     steps:
       - id: kind
         env:
           TAG: ${{ github.ref_name }}
+          EVENT: ${{ github.event_name }}
         run: |
-          if printf '%s\n' "$TAG" | grep -Eq -- '-(alpha|beta|rc|pre|preview|dev)\.?[0-9]*$'; then
+          if [ "$EVENT" = workflow_dispatch ]; then
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          elif printf '%s\n' "$TAG" | grep -Eq -- '-(alpha|beta|rc|pre|preview|dev)\.?[0-9]*$'; then
             echo "prerelease=true" >> "$GITHUB_OUTPUT"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          elif [ "$PRERELEASE_FIRST" = true ]; then
+            # A release's tag, held as a pre-release until it is promoted.
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
           else
             echo "prerelease=false" >> "$GITHUB_OUTPUT"
+            echo "publish=true" >> "$GITHUB_OUTPUT"
           fi
 
   # Per project: no ci.yml, as in a fork whose tests run in build: the build below compiles every
@@ -57,6 +84,8 @@ jobs:
   # the project's code and its dependencies'.
   build:
     needs: kind
+    # Not in a run that promotes: the release keeps the files it has.
+    if: github.event_name == 'push'
     strategy:
       fail-fast: false
       matrix:
@@ -400,10 +429,40 @@ jobs:
   # schedule. The token is a fine-grained one of q0wkp's, for q0wkp/pkgs only, with Actions read and
   # write: it can start the workflow but not change the repository. Without it this job fails, so the
   # failed run's mail says the release is waiting.
+  # Makes the pre-release that the push of a release's tag published the release, with the files
+  # it has: the files that were tried are the ones released.
+  promote:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Make the pre-release the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.promote }}
+        run: |
+          if ! printf '%s\n' "$TAG" | grep -Eq '^v[0-9][0-9A-Za-z.-]*$'; then
+            echo "::error::not a version tag: $TAG"
+            exit 1
+          fi
+          if printf '%s\n' "$TAG" | grep -Eq -- '-(alpha|beta|rc|pre|preview|dev)\.?[0-9]*$'; then
+            echo "::error::$TAG is a pre-release's tag: only the pre-release of a release's tag is promoted"
+            exit 1
+          fi
+          state=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isPrerelease,isDraft --jq '"\(.isPrerelease) \(.isDraft)"')
+          if [ "$state" != "true false" ]; then
+            echo "::error::$TAG has no published pre-release to promote"
+            exit 1
+          fi
+          gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --prerelease=false --latest
+
   pkgs:
-    # After the job that creates the release, which this one reads. Not for a pre-release.
-    needs: [kind, github-release]
-    if: needs.kind.outputs.prerelease != 'true'
+    # After the job that creates the release or promotes it, which this one reads. Not for a
+    # pre-release. A job whose needs were skipped is skipped too unless it says otherwise.
+    needs: [kind, github-release, promote]
+    if: ${{ !failure() && !cancelled() && needs.kind.outputs.publish == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
