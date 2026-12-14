@@ -21,8 +21,6 @@ pub mod server_buffer_tracker;
 #[cfg(not(target_family = "wasm"))]
 pub mod server_model;
 #[cfg(not(target_family = "wasm"))]
-#[cfg(unix)]
-pub mod other_user;
 pub mod ssh_transport;
 #[cfg(unix)]
 pub mod unix;
@@ -44,12 +42,20 @@ pub fn run_proxy(_identity_key: String, _via: Option<std::path::PathBuf>) -> any
 
 /// Run the `remote-server-relay` subcommand.
 #[cfg(unix)]
-pub fn run_relay(socket: &std::path::Path, peer_user: &str) -> anyhow::Result<()> {
-    unix::relay::run(socket, peer_user)
+pub fn run_relay(
+    socket: &std::path::Path,
+    peer_user: &str,
+    copy: Option<&str>,
+) -> anyhow::Result<()> {
+    unix::relay::run(socket, peer_user, copy)
 }
 
 #[cfg(not(unix))]
-pub fn run_relay(_socket: &std::path::Path, _peer_user: &str) -> anyhow::Result<()> {
+pub fn run_relay(
+    _socket: &std::path::Path,
+    _peer_user: &str,
+    _copy: Option<&str>,
+) -> anyhow::Result<()> {
     anyhow::bail!("remote-server-relay is not supported on this platform")
 }
 

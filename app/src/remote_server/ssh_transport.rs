@@ -89,7 +89,17 @@ pub struct RelayEnd {
     /// Told each time the relay is started, since the proxy that connects to it has to be
     /// started then, from that user's shell.
     pub started: async_channel::Sender<()>,
+    /// The name of the copy of the login user's install that the relay keeps for that user
+    /// while it runs, where the user cannot enter the login user's home directory.
+    pub copy: Option<String>,
 }
+
+/// The directories a relay's copy of the install is tried in, in order: one where programs
+/// may not be run (mounted `noexec`) is passed over.
+pub const RELAY_COPY_PARENTS: [&str; 3] = ["/tmp", "/var/tmp", "/dev/shm"];
+
+/// The name of the server's binary in a relay's copy of the install.
+pub const RELAY_COPY_BINARY: &str = "server";
 
 /// The SSH extension of the original Zap on a host. ZapNG does not speak its protocol, and
 /// the two extensions are not kept on a host side by side: ZapNG's is installed over it only
@@ -218,8 +228,13 @@ impl SshTransport {
             ChosenServer::Official(binary) | ChosenServer::Installed(binary) => binary,
         };
         if let Some(relay) = &self.relay {
+            let copy = relay
+                .copy
+                .as_ref()
+                .map(|copy| format!(" --copy {}", shell_words::quote(copy)))
+                .unwrap_or_default();
             return format!(
-                "{binary} remote-server-relay --socket {} --peer-user {}",
+                "{binary} remote-server-relay --socket {} --peer-user {}{copy}",
                 shell_words::quote(&relay.socket),
                 shell_words::quote(&relay.peer_user)
             );
@@ -229,17 +244,51 @@ impl SshTransport {
         format!("{binary} remote-server-proxy --identity-key {quoted_identity_key}")
     }
 
-    /// Whether this SSH connection settled on ZapNG's own server of this build's version:
-    /// the one that has the relay, and the install another user of the host gets a copy of.
-    pub fn serves_other_users(&self) -> bool {
-        self.chosen_server() == ChosenServer::Own
+    /// The path of the server's binary as another user of the host reaches it. `login_home`
+    /// is the home directory of the user who logged in, where it is installed. `None` when
+    /// the connection uses Warp's server, which has no relay. ZapNG's own of an earlier
+    /// version may lack it too: a relay started from that one then fails to start.
+    pub fn own_server_binary(&self, login_home: &str) -> Option<String> {
+        let binary = match self.chosen_server() {
+            ChosenServer::Own => ::remote_server::setup::remote_server_binary(),
+            ChosenServer::Installed(binary) => binary,
+            ChosenServer::Official(_) => return None,
+        };
+        Some(match binary.strip_prefix("~/") {
+            Some(rest) => format!("{}/{rest}", login_home.trim_end_matches('/')),
+            None => binary,
+        })
     }
 
     /// The command that, run in a shell of another user of the host, starts that user's
-    /// proxy and has it speak through the relay at `socket`.
-    #[cfg(unix)]
-    pub fn relayed_proxy_command(&self, socket: &str) -> String {
-        super::other_user::proxy_command(&self.auth_context.remote_server_identity_key(), socket)
+    /// proxy from the server's `binary` and has it speak through the relay at `socket`.
+    pub fn relayed_proxy_command(&self, binary: &str, socket: &str) -> String {
+        let identity_key = self.auth_context.remote_server_identity_key();
+        // The shell goes on at once: the proxy leaves its session, and nothing of it is
+        // left open for the shell to wait on.
+        format!(
+            "{} remote-server-proxy --identity-key {} --via {} </dev/null >/dev/null 2>&1 &",
+            shell_words::quote(binary),
+            shell_words::quote(&identity_key),
+            shell_words::quote(socket)
+        )
+    }
+
+    /// As [`Self::relayed_proxy_command`], from the copy of the install named `copy` that
+    /// the relay makes when it starts: the command waits for it to appear.
+    pub fn relayed_proxy_command_from_copy(&self, copy: &str, socket: &str) -> String {
+        let identity_key = self.auth_context.remote_server_identity_key();
+        let script = format!(
+            r#"i=0; while [ $i -lt 150 ]; do for t in {parents}; do b="$t"/{copy}/{RELAY_COPY_BINARY}; if [ -x "$b" ]; then exec "$b" remote-server-proxy --identity-key {identity_key} --via {socket}; fi; done; i=$((i+1)); sleep 0.1; done"#,
+            parents = RELAY_COPY_PARENTS.join(" "),
+            copy = shell_words::quote(copy),
+            identity_key = shell_words::quote(&identity_key),
+            socket = shell_words::quote(socket),
+        );
+        format!(
+            "sh -c {} </dev/null >/dev/null 2>&1 &",
+            shell_words::quote(&script)
+        )
     }
 }
 

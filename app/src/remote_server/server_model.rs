@@ -106,7 +106,17 @@ fn daemon_bundled_resources_dir() -> Option<PathBuf> {
     let dir = ::remote_server::setup::remote_server_bundled_resources_dir();
     let suffix = dir.strip_prefix("~/")?;
     let dir = dirs::home_dir()?.join(suffix);
-    dir.is_dir().then_some(dir)
+    if dir.is_dir() {
+        return Some(dir);
+    }
+    // ZapNG: a daemon that serves another user of the host than the one who logged in runs
+    // from that user's install, and has no install in its own home directory: the
+    // resources are beside its binary, as the install script lays them out.
+    let beside_binary = std::env::current_exe()
+        .ok()?
+        .parent()?
+        .join(::remote_server::setup::BUNDLED_RESOURCES_DIR_NAME);
+    beside_binary.is_dir().then_some(beside_binary)
 }
 fn remote_agent_context_snapshot(
     revision: u64,

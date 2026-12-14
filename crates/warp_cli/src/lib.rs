@@ -85,6 +85,11 @@ pub struct RemoteServerRelayArgs {
     /// The only user whose connection is accepted.
     #[arg(long = "peer-user", hide = true)]
     pub peer_user: String,
+
+    /// The name of a copy of this install to keep, while the relay runs, where that user
+    /// can run it.
+    #[arg(long = "copy", hide = true)]
+    pub copy: Option<String>,
 }
 
 /// Global options that apply to all CLI commands.

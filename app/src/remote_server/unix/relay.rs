@@ -16,16 +16,23 @@
 //! The socket's directory is created by the relay and writable by its user alone, so the
 //! proxy connects to the relay and to nothing else; its name is long and random, and the
 //! directory cannot be listed by others.
+//!
+//! The proxy runs from the login user's install. Where the shell's user cannot enter the
+//! login user's home directory, the relay keeps a copy of the install outside it for as
+//! long as it runs ([`InstallCopy`]), and the proxy is started from that.
 
 use std::ffi::{CStr, CString};
 use std::fs::Permissions;
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::os::unix::io::AsRawFd;
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use ::remote_server::setup::BUNDLED_RESOURCES_DIR_NAME;
+
 use super::proxy;
+use crate::remote_server::ssh_transport::{RELAY_COPY_BINARY, RELAY_COPY_PARENTS};
 
 /// How long the relay waits for the proxy, and the proxy for the relay's socket.
 const MEET_TIMEOUT: Duration = Duration::from_secs(20);
@@ -41,10 +48,19 @@ const USER_DIRECTORY_VARIABLES: [&str; 5] = [
     "XDG_RUNTIME_DIR",
 ];
 
-/// Entry point for `remote-server-relay`.
-pub fn run(socket: &Path, peer_user: &str) -> anyhow::Result<()> {
+/// Entry point for `remote-server-relay`. With `copy`, a copy of this install under that
+/// name is kept, until the relay ends, where the peer user can run it.
+pub fn run(socket: &Path, peer_user: &str, copy: Option<&str>) -> anyhow::Result<()> {
     let peer_uid = uid_of_user(peer_user)
         .ok_or_else(|| anyhow::anyhow!("relay: the host has no user {peer_user}"))?;
+    let _copy = match copy {
+        Some(name) => {
+            let binary = std::env::current_exe()?;
+            let parents = RELAY_COPY_PARENTS.map(Path::new);
+            Some(InstallCopy::make(&parents, name, &binary)?)
+        }
+        None => None,
+    };
     let directory = socket
         .parent()
         .filter(|directory| !directory.as_os_str().is_empty())
@@ -206,6 +222,100 @@ fn peer_uid_of(stream: &UnixStream) -> Option<libc::uid_t> {
             (status == 0).then_some(uid)
         }
     }
+}
+
+/// A copy of the install that `binary` belongs to (the binary and the resources beside
+/// it), in a directory of the relay's user that others can read and not write. It is gone
+/// when this is dropped.
+pub(super) struct InstallCopy {
+    directory: PathBuf,
+}
+
+impl InstallCopy {
+    /// Makes the copy as `<parent>/<name>`, in the first of `parents` where it can be made
+    /// and programs may be run. The binary comes last, so that whoever finds it finds the
+    /// copy whole; it is a hard link where the file system allows one.
+    pub(super) fn make(parents: &[&Path], name: &str, binary: &Path) -> anyhow::Result<Self> {
+        anyhow::ensure!(
+            !name.is_empty() && !name.contains('/') && name != "." && name != "..",
+            "relay: {name:?} is no name for a copy"
+        );
+        for parent in parents {
+            match Self::make_in(&parent.join(name), binary) {
+                Ok(copy) => return Ok(copy),
+                Err(error) => log::info!("Relay: no copy in {}: {error:#}", parent.display()),
+            }
+        }
+        anyhow::bail!("relay: no place for a copy of the install that others can run")
+    }
+
+    fn make_in(directory: &Path, binary: &Path) -> anyhow::Result<Self> {
+        // The directory must be new: an existing one may belong to someone else.
+        std::fs::DirBuilder::new().mode(0o755).create(directory)?;
+        let copy = Self {
+            directory: directory.to_owned(),
+        };
+        std::fs::set_permissions(directory, Permissions::from_mode(0o755))?;
+
+        let resources = binary
+            .parent()
+            .map(|install| install.join(BUNDLED_RESOURCES_DIR_NAME))
+            .filter(|resources| resources.is_dir());
+        if let Some(resources) = resources {
+            copy_directory(&resources, &directory.join(BUNDLED_RESOURCES_DIR_NAME))?;
+        }
+
+        // The file itself, not a link to it that leads back into the home directory.
+        let binary = binary.canonicalize()?;
+        let unfinished = directory.join(".unfinished");
+        if std::fs::hard_link(&binary, &unfinished).is_err() {
+            std::fs::copy(&binary, &unfinished)?;
+        }
+        std::fs::set_permissions(&unfinished, Permissions::from_mode(0o755))?;
+        anyhow::ensure!(
+            may_run(&unfinished),
+            "programs may not be run in {}",
+            directory.display()
+        );
+        std::fs::rename(&unfinished, directory.join(RELAY_COPY_BINARY))?;
+        Ok(copy)
+    }
+}
+
+impl Drop for InstallCopy {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.directory);
+    }
+}
+
+/// Copies the files and directories under `from` into the new directory `to`, readable by
+/// everyone.
+fn copy_directory(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::DirBuilder::new().mode(0o755).create(to)?;
+    std::fs::set_permissions(to, Permissions::from_mode(0o755))?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            copy_directory(&entry.path(), &target)?;
+        } else if kind.is_file() {
+            std::fs::copy(entry.path(), &target)?;
+            let mode = std::fs::metadata(&target)?.permissions().mode();
+            std::fs::set_permissions(&target, Permissions::from_mode(mode | 0o444))?;
+        }
+    }
+    Ok(())
+}
+
+/// Whether the file system lets `path` be run as a program: not on one mounted `noexec`.
+fn may_run(path: &Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(path) = CString::new(path.as_os_str().as_bytes()) else {
+        return false;
+    };
+    // SAFETY: `path` is a valid NUL-terminated string for the duration of the call.
+    unsafe { libc::access(path.as_ptr(), libc::X_OK) == 0 }
 }
 
 /// Removes the relay's socket and its directory when dropped.

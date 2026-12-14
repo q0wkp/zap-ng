@@ -49,7 +49,7 @@
 
 在 SSH 会话里，主机上的一个程序为 ZapNG 提供单靠 shell 拿不到的东西：文件、仓库状态、替智能体执行命令。ZapNG 自己的这个程序叫 zapify。它从 ZapNG 的 release 下载，用 release 里带签名的 SHA-256 校验，放在主机的 `~/.zap-ng/remote-server` 里。
 
-主机上被 Warpify 的子 shell 也使用这个扩展。在会话里启动的 shell 和 zmx 会话里的 shell 走这个会话的连接。换了用户的 shell（`su`、`sudo -s`）按那个用户的一次新连接处理：zapify 会装进那个用户自己的 `~/.zap-ng/remote-server`（从你的那份复制过去），并以那个用户的身份运行；要不要安装，询问、记住和设置的方式都和新主机一样。这需要你这边用的是 zapify，而不是 Warp 的扩展。容器里的 shell，以及再用 `ssh` 连到的其他主机上的 shell，不使用扩展。
+主机上被 Warpify 的子 shell 也使用这个扩展。在会话里启动的 shell 和 zmx 会话里的 shell 走这个会话的连接。换了用户的 shell（`su`、`sudo -s`）也使用 zapify，以那个用户的身份运行，不会给那个用户安装：那个用户自己装有同版本的 zapify 时用他自己的，否则用你的这份。他自己没有、又进不了你的主目录时，ZapNG 在 `/tmp`（或 `/var/tmp`、`/dev/shm`）下放一份你的安装的副本，这个 shell 用完就删。这需要你这边用的是 zapify，而不是 Warp 的扩展。容器里的 shell，以及再用 `ssh` 连到的其他主机上的 shell，不使用扩展。
 
 ZapNG 也能和 Warp 官方的扩展（Warp 把它装在 `~/.warp/remote-server`）对话，使用两套协议共有的全部功能。用它时，ZapNG 新增的功能不可用：服务器文件浏览、分块文件传输和远程图片预览。ZapNG 不会改动 Warp 的安装。
 

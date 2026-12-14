@@ -649,7 +649,11 @@ pub fn run() -> Result<()> {
                 // A byte bridge like the proxy: logs to stderr, stdout is the protocol.
                 let launch_mode = LaunchMode::RemoteServerProxy;
                 warp_logging::init(log_config(true, launch_mode.log_destination()))?;
-                return crate::remote_server::run_relay(&args.socket, &args.peer_user);
+                return crate::remote_server::run_relay(
+                    &args.socket,
+                    &args.peer_user,
+                    args.copy.as_deref(),
+                );
             }
             #[cfg(not(target_family = "wasm"))]
             warp_cli::Command::Worker(warp_cli::WorkerCommand::RemoteServerDaemon(args)) => {
