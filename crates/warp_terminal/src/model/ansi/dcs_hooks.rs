@@ -406,6 +406,7 @@ impl DProtoHook {
                     value.linux_distribution = map_empty_to_none(v);
                 }
                 "session_id" => value.session_id = v.parse::<u64>().ok(),
+                "shell_pid" => value.shell_pid = v.trim().parse().ok(),
                 _ => {
                     log::warn!("Tried to add unknown field {key} to Bootstrapped hook");
                 }
@@ -766,6 +767,9 @@ pub struct BootstrappedValue {
 
     /// The full path to the running shell binary (e.g. "/usr/bin/zsh").
     pub shell_path: Option<String>,
+
+    /// The process id of the shell, on the machine it runs on.
+    pub shell_pid: Option<i32>,
 }
 
 /// An optional string field of [`RawBootstrappedValue`]. It distinguishes a
@@ -871,6 +875,8 @@ struct RawBootstrappedValue {
     linux_distribution: RawBootstrappedField,
     #[serde(default)]
     shell_path: RawBootstrappedField,
+    #[serde(default)]
+    shell_pid: RawBootstrappedField,
 }
 
 impl<'de> Deserialize<'de> for BootstrappedValue {
@@ -902,6 +908,10 @@ impl<'de> Deserialize<'de> for BootstrappedValue {
             os_category: raw.os_category.empty_string_to_none(),
             linux_distribution: raw.linux_distribution.empty_string_to_none(),
             shell_path: raw.shell_path.empty_string_to_none(),
+            shell_pid: raw
+                .shell_pid
+                .empty_string_to_none()
+                .and_then(|pid| pid.trim().parse().ok()),
         })
     }
 }

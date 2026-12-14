@@ -25935,11 +25935,29 @@ impl TerminalView {
                 }
                 // A line editor seems to read: see whether it is a shell's before typing.
                 let fd = me.pty_fd();
+                let shell_on_a_host = me.shell_on_a_host_to_look_at(ctx);
+                let on_a_host = shell_on_a_host.is_some();
                 me.subshell_prompt_watch = Some(ctx.spawn_abortable(
                     async move {
+                        use crate::terminal::warpify::foreground_shell;
+                        if let Some((session, shell_pid)) = shell_on_a_host {
+                            let output = session
+                                .execute_command(
+                                    foreground_shell::PROCESS_TABLE_COMMAND,
+                                    None,
+                                    None,
+                                )
+                                .await
+                                .ok()
+                                .filter(|output| output.success())?;
+                            let table = foreground_shell::ProcessTable::parse(
+                                &String::from_utf8_lossy(&output.stdout),
+                            );
+                            return table.foreground_program(table.foreground_group_of(shell_pid)?);
+                        }
                         let fd = fd?;
                         tokio::task::spawn_blocking(move || {
-                            crate::terminal::warpify::foreground_shell::local_foreground_program(fd)
+                            foreground_shell::local_foreground_program(fd)
                         })
                         .await
                         .ok()
@@ -25951,6 +25969,9 @@ impl TerminalView {
                         else {
                             return;
                         };
+                        // On a host, this machine's terminal belongs to `ssh`, whose mode says
+                        // nothing about the shell there.
+                        let reads_key_by_key = reads_key_by_key && !on_a_host;
                         if crate::terminal::warpify::foreground_shell::may_type_script(
                             program.as_ref(),
                             says_it_waits,
@@ -25989,6 +26010,21 @@ impl TerminalView {
             .and_then(crate::ssh_profiles::foreground::terminal_mode)
             .is_some_and(|mode| !mode.canonical);
         Some((says_it_waits, reads_key_by_key))
+    }
+
+    /// The session of the running command and its shell's process id, when the shell runs on
+    /// a host and commands can run there beside it: the process table is then read on the
+    /// host.
+    fn shell_on_a_host_to_look_at(&self, ctx: &AppContext) -> Option<(Arc<Session>, i32)> {
+        let session = self
+            .sessions
+            .as_ref(ctx)
+            .get(self.active_block_session_id()?)?;
+        if session.is_local() || !session.supports_parallel_command_execution() {
+            return None;
+        }
+        let shell_pid = session.host_info().shell_pid?;
+        Some((session, shell_pid))
     }
 
     fn stop_watching_for_subshell_prompt(&mut self) {

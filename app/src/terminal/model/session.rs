@@ -697,6 +697,8 @@ pub struct HostInfo {
     // TODO(CORE-2219): This should be an enum instead of a string
     pub os_category: Option<String>,
     pub linux_distribution: Option<String>,
+    /// The process id of the session's shell on that host.
+    pub shell_pid: Option<i32>,
 }
 
 impl HostInfo {
@@ -966,6 +968,7 @@ impl SessionInfo {
             host_info: HostInfo {
                 os_category: bootstrapped_value.os_category,
                 linux_distribution: bootstrapped_value.linux_distribution,
+                shell_pid: bootstrapped_value.shell_pid,
             },
             spawning_session_id: self.spawning_session_id,
             ssh_wrapper_command: self.ssh_wrapper_command,

@@ -896,7 +896,8 @@ fn parse_dcs_bootstrapped() {
                 vi_mode_enabled: None,
                 os_category: None,
                 linux_distribution: None,
-                shell_path: Some("/usr/local/bin/bash".to_string())
+                shell_path: Some("/usr/local/bin/bash".to_string()),
+                shell_pid: None,
             }
         ),
         _ => panic!("incorrect dcs value"),

@@ -29,7 +29,8 @@ fn bootstrapped_hook_parses_full_payload() {
             "os_category": "MacOS",
             "linux_distribution": "",
             "wsl_name": "",
-            "shell_path": "/bin/zsh"
+            "shell_path": "/bin/zsh",
+            "shell_pid": "4321"
         }
     }"#;
     let DProtoHook::Bootstrapped { value } = serde_json::from_str::<DProtoHook>(json).unwrap()
@@ -62,6 +63,7 @@ fn bootstrapped_hook_parses_full_payload() {
         os_category: Some("MacOS".to_string()),
         linux_distribution: None,
         shell_path: Some("/bin/zsh".to_string()),
+        shell_pid: Some(4321),
     };
     assert_eq!(*value, expected);
 }
