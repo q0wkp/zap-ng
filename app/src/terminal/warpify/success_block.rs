@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: left out the auto-Warpify snippet for the shell ZapNG warpifies inside a zmx session and for a shell of another user; pointed the learn-more link at ZapNG's docs; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: left out the auto-Warpify snippet for the shell ZapNG warpifies inside a zmx session and for a shell of another user in the home directory of the user it came from; pointed the learn-more link at ZapNG's docs; renamed the Warp and Zap names to ZapNG.
 
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -65,15 +65,6 @@ pub struct WarpifySuccessBlock {
     auto_warpify_snippet: Option<AutoWarpifySnippet>,
 }
 
-/// Whether `command` starts a shell as another user.
-fn switches_user(command: &str) -> bool {
-    command
-        .split_whitespace()
-        .next()
-        .and_then(|program| program.rsplit('/').next())
-        .is_some_and(|program| matches!(program, "sudo" | "su" | "doas"))
-}
-
 impl WarpifySuccessBlock {
     #[allow(clippy::new_without_default)]
     pub fn new(
@@ -81,6 +72,7 @@ impl WarpifySuccessBlock {
         spawning_command: String,
         subshell_info: Option<SubshellInitializationInfo>,
         shell: Shell,
+        keeps_home_of_another_user: bool,
         ctx: &mut ViewContext<Self>,
     ) -> Self {
         ctx.subscribe_to_model(&WarpifySettings::handle(ctx), move |_, _, _, ctx| {
@@ -92,14 +84,14 @@ impl WarpifySuccessBlock {
         let remote_os = TargetOS::Linux;
 
         // ZapNG warpifies the shell inside a zmx session by itself: no snippet is needed for it.
-        // Nor is it offered for a shell of another user (`sudo -s`, `su`): the snippet would
-        // go into an rc file as that user, often the login user's own, and would warpify
-        // every shell that reads the file, not the ones entered this way.
+        // Nor is it offered for a shell of another user that kept the home directory of the
+        // user it came from (`sudo -s`): the snippet would go into that user's rc file,
+        // written as the other one.
         let is_auto_warpify_configured = subshell_info
             .as_ref()
             .map(|info| info.was_triggered_by_rc_file_snippet || info.warpified_for_zmx)
             .unwrap_or_default()
-            || switches_user(&spawning_command);
+            || keeps_home_of_another_user;
 
         let auto_warpify_snippet = if is_auto_warpify_configured {
             None
@@ -372,7 +364,3 @@ impl TypedActionView for WarpifySuccessBlock {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "success_block_tests.rs"]
-mod tests;
