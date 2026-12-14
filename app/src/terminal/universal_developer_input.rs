@@ -149,7 +149,9 @@ impl AtContextMenuDisabledReason {
                 let is_ssh_without_remote_server = !has_connected_remote_server
                     && (session.is_ssh_wrapper_session()
                         || matches!(session_type, SessionType::WarpifiedRemote { host_id: None }));
-                let is_subshell = session.subshell_info().is_some();
+                // A subshell served by the ssh extension (the shell of a zmx session) has
+                // repo metadata as the session it runs in has.
+                let is_subshell = session.subshell_info().is_some() && !has_connected_remote_server;
                 (is_ssh_without_remote_server, is_subshell)
             })
             .unwrap_or((false, false));

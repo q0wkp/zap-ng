@@ -152,9 +152,10 @@ fn new_command_executor_for_local_tty_session(
     // fall through to the existing ControlMaster-based
     // `RemoteCommandExecutor` below. This preserves the fallback behavior
     // described in specs/APP-3797.
-    if FeatureFlag::SshRemoteServer.is_enabled()
-        && let IsSSHWrapperSession::Yes { .. } = &session_info.is_ssh_wrapper_session
-    {
+    //
+    // ZapNG: a session that shares such a session's connection (the shell of a zmx
+    // session, see `RemoteServerManager::share_session`) has its client too.
+    if FeatureFlag::SshRemoteServer.is_enabled() {
         let session_id = session_info.session_id;
         let maybe_client = RemoteServerManager::handle(ctx)
             .read(ctx, |mgr, _| mgr.client_for_session(session_id).cloned());
@@ -162,10 +163,12 @@ fn new_command_executor_for_local_tty_session(
             log::info!("creating a remote server executor for session {session_id:?}");
             return Arc::new(RemoteServerCommandExecutor::new(session_id, client));
         }
-        log::info!(
-            "SshRemoteServer flag on but no connected client for session {session_id:?}; \
+        if let IsSSHWrapperSession::Yes { .. } = &session_info.is_ssh_wrapper_session {
+            log::info!(
+                "SshRemoteServer flag on but no connected client for session {session_id:?}; \
                  falling back to ControlMaster executor"
-        );
+            );
+        }
     }
 
     let debug_settings = DebugSettings::as_ref(ctx);

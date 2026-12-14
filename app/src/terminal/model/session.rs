@@ -132,19 +132,25 @@ impl Sessions {
         if FeatureFlag::SshRemoteServer.is_enabled() {
             let mgr = RemoteServerManager::handle(ctx);
             ctx.subscribe_to_model(&mgr, |sessions, _, event, ctx| match event {
+                // A session that shares the connection (the shell of a zmx session) follows
+                // the session that owns it in each of these.
                 RemoteServerManagerEvent::SessionConnected {
                     session_id: sid,
                     host_id,
                 } => {
-                    if let Some(session) = sessions.sessions.get(sid) {
-                        session.set_remote_host_id(Some(host_id.clone()));
+                    for sid in sessions.sessions_served_by(*sid, ctx) {
+                        if let Some(session) = sessions.sessions.get(&sid) {
+                            session.set_remote_host_id(Some(host_id.clone()));
+                        }
                     }
                 }
                 RemoteServerManagerEvent::SessionDisconnected {
                     session_id: sid, ..
                 } => {
-                    if let Some(session) = sessions.sessions.get(sid) {
-                        session.set_remote_host_id(None);
+                    for sid in sessions.sessions_served_by(*sid, ctx) {
+                        if let Some(session) = sessions.sessions.get(&sid) {
+                            session.set_remote_host_id(None);
+                        }
                     }
                 }
                 RemoteServerManagerEvent::SetupStateChanged { session_id, state } => {
@@ -185,11 +191,15 @@ impl Sessions {
                     client,
                     ..
                 } => {
-                    if let Some(session) = sessions.sessions.get(sid) {
-                        let new_executor =
-                            Arc::new(RemoteServerCommandExecutor::new(*sid, client.clone()));
-                        session.set_command_executor(new_executor);
-                        log::info!("Swapped command executor for session {sid:?} after reconnect");
+                    for sid in sessions.sessions_served_by(*sid, ctx) {
+                        if let Some(session) = sessions.sessions.get(&sid) {
+                            let new_executor =
+                                Arc::new(RemoteServerCommandExecutor::new(sid, client.clone()));
+                            session.set_command_executor(new_executor);
+                            log::info!(
+                                "Swapped command executor for session {sid:?} after reconnect"
+                            );
+                        }
                     }
                 }
             });
@@ -206,6 +216,54 @@ impl Sessions {
             env_vars: Default::default(),
             remote_server_setup_states: Default::default(),
         }
+    }
+
+    /// The session and the sessions that share its connection to the ssh extension.
+    #[cfg(feature = "local_tty")]
+    fn sessions_served_by(
+        &self,
+        session_id: SessionId,
+        ctx: &warpui::AppContext,
+    ) -> Vec<SessionId> {
+        let mut sessions = RemoteServerManager::as_ref(ctx).sessions_sharing(session_id);
+        sessions.push(session_id);
+        sessions
+    }
+
+    /// The SSH wrapper session that `session_id` is, or that it runs in as the shell of a
+    /// zmx session: what is done to that SSH session (uploading dropped files) is done from
+    /// inside the zmx session too.
+    pub fn ssh_wrapper_session_of(&self, session_id: SessionId) -> Option<Arc<Session>> {
+        let mut session = self.get(session_id)?;
+        loop {
+            if session.is_ssh_wrapper_session() {
+                return Some(session);
+            }
+            let in_zmx = session
+                .subshell_info()
+                .as_ref()
+                .is_some_and(|info| info.warpified_for_zmx);
+            if !in_zmx {
+                return None;
+            }
+            session = self.get(session.info.spawning_session_id?)?;
+        }
+    }
+
+    /// The session that `session_info`, a session about to be initialized, was started in,
+    /// when it is the shell of a zmx session on that session's host and under its user.
+    /// Such a shell is served by that session's connection to the ssh extension.
+    pub fn runs_beside_spawning_session(&self, session_info: &SessionInfo) -> Option<SessionId> {
+        let warpified_for_zmx = session_info
+            .subshell_info
+            .as_ref()
+            .is_some_and(|info| info.warpified_for_zmx);
+        let spawning_session_id = session_info.spawning_session_id?;
+        let spawning_session = self.sessions.get(&spawning_session_id)?;
+        (warpified_for_zmx
+            && spawning_session.info.hostname == session_info.hostname
+            && spawning_session.info.user == session_info.user)
+            .then_some(spawning_session_id)
     }
 
     pub fn is_any_session_remote(&self) -> bool {

@@ -315,6 +315,27 @@ impl ModelEventDispatcher {
                     shell_path.as_deref(),
                 );
             });
+        } else if FeatureFlag::SshRemoteServer.is_enabled()
+            && let Some(spawning_session_id) = self
+                .sessions
+                .as_ref(ctx)
+                .runs_beside_spawning_session(&session_info)
+        {
+            // The shell of a zmx session runs where the session it was started in runs:
+            // it is served by that session's connection, so that it behaves as that one.
+            RemoteServerManager::handle(ctx).update(ctx, |mgr, _ctx| {
+                if mgr.share_session(session_id, spawning_session_id) {
+                    log::info!(
+                        "Session {session_id:?} shares the remote server connection of \
+                         session {spawning_session_id:?}"
+                    );
+                    mgr.notify_session_bootstrapped(
+                        session_id,
+                        &shell_type_name,
+                        shell_path.as_deref(),
+                    );
+                }
+            });
         }
 
         self.sessions.update(ctx, |sessions, ctx| {

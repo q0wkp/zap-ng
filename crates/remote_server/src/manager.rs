@@ -1124,6 +1124,9 @@ pub struct RemoteServerManager {
     sessions: HashMap<SessionId, RemoteSessionState>,
     /// Reverse index: host → sessions for O(1) lookup by `HostId`.
     host_to_sessions: HashMap<HostId, HashSet<SessionId>>,
+    /// ZapNG: sessions that use another session's connection, each with the session that
+    /// owns it. See [`Self::share_session`].
+    shared_sessions: HashMap<SessionId, SessionId>,
     /// User-facing connection labels by session, used for host-aware display names.
     session_labels: HashMap<SessionId, String>,
     /// Spawner for running closures back on the main thread.
@@ -1170,6 +1173,7 @@ impl RemoteServerManager {
         Self {
             sessions: HashMap::new(),
             host_to_sessions: HashMap::new(),
+            shared_sessions: HashMap::new(),
             session_labels: HashMap::new(),
             spawner: ctx.spawner(),
             last_navigation: HashMap::new(),
@@ -2182,6 +2186,14 @@ impl RemoteServerManager {
         self.session_platforms.remove(&session_id);
         self.session_labels.remove(&session_id);
 
+        // ZapNG: a session that shared another's connection has none of its own to close,
+        // and the sessions that shared this one's lose it with it.
+        if self.shared_sessions.remove(&session_id).is_some() {
+            ctx.emit(RemoteServerManagerEvent::SessionDeregistered { session_id });
+            return;
+        }
+        self.shared_sessions.retain(|_, owner| *owner != session_id);
+
         // Remove the session entry. Dropping the `RemoteSessionState`
         // here drops the transport's owned `Child` (if any), which
         // SIGKILLs the `ssh … remote-server-proxy` subprocess via
@@ -2235,9 +2247,40 @@ impl RemoteServerManager {
             .detach();
     }
 
+    /// ZapNG: has `session_id` use the connection of `with`, a session on the same host
+    /// (the shell of a zmx session inside an SSH session), so that it is served as that
+    /// session is: the same client and host, under its own session id. Returns whether it
+    /// was done, which takes `with` to be connected. The sharing ends when either session
+    /// is deregistered.
+    pub fn share_session(&mut self, session_id: SessionId, with: SessionId) -> bool {
+        let owner = self.connection_session(with);
+        if owner == session_id || self.client_for_session(owner).is_none() {
+            return false;
+        }
+        self.shared_sessions.insert(session_id, owner);
+        true
+    }
+
+    /// The sessions that use the connection of `session_id` through [`Self::share_session`].
+    pub fn sessions_sharing(&self, session_id: SessionId) -> Vec<SessionId> {
+        self.shared_sessions
+            .iter()
+            .filter(|(_, owner)| **owner == session_id)
+            .map(|(sharer, _)| *sharer)
+            .collect()
+    }
+
+    /// The session whose connection serves `session_id`: itself, unless it shares another's.
+    fn connection_session(&self, session_id: SessionId) -> SessionId {
+        self.shared_sessions
+            .get(&session_id)
+            .copied()
+            .unwrap_or(session_id)
+    }
+
     /// Returns the client for this session, if connected.
     pub fn client_for_session(&self, session_id: SessionId) -> Option<&Arc<RemoteServerClient>> {
-        match self.sessions.get(&session_id) {
+        match self.sessions.get(&self.connection_session(session_id)) {
             Some(RemoteSessionState::Connected { client, .. }) => Some(client),
             _ => None,
         }
@@ -2289,7 +2332,7 @@ impl RemoteServerManager {
 
     /// Returns the connection state for this session.
     pub fn session(&self, session_id: SessionId) -> Option<&RemoteSessionState> {
-        self.sessions.get(&session_id)
+        self.sessions.get(&self.connection_session(session_id))
     }
 
     /// Returns `true` when the session exists and is in a state where the
@@ -2297,7 +2340,7 @@ impl RemoteServerManager {
     /// `Connected`, or `Reconnecting`). Returns `false` for `Disconnected`
     /// sessions and sessions not tracked by the manager.
     pub fn is_session_potentially_active(&self, session_id: SessionId) -> bool {
-        match self.sessions.get(&session_id) {
+        match self.sessions.get(&self.connection_session(session_id)) {
             Some(RemoteSessionState::Disconnected) | None => false,
             #[cfg(not(target_family = "wasm"))]
             Some(RemoteSessionState::AwaitingExitStatus { .. }) => false,
@@ -2313,14 +2356,15 @@ impl RemoteServerManager {
 
     /// Returns the detected remote platform for this session, if available.
     pub fn platform_for_session(&self, session_id: SessionId) -> Option<&RemotePlatform> {
-        self.session_platforms.get(&session_id)
+        self.session_platforms
+            .get(&self.connection_session(session_id))
     }
 
     /// Returns the `HostId` for this session, if the initialize handshake
     /// has completed. Downstream features use this to deduplicate
     /// host-scoped models (e.g. `RepoMetadataModel`).
     pub fn host_id_for_session(&self, session_id: SessionId) -> Option<&HostId> {
-        match self.sessions.get(&session_id) {
+        match self.sessions.get(&self.connection_session(session_id)) {
             Some(RemoteSessionState::Connected { host_id, .. }) => Some(host_id),
             _ => None,
         }
@@ -3290,6 +3334,18 @@ impl RemoteServerManager {
                 &info.shell_type,
                 info.shell_path.as_deref(),
             );
+        }
+        // ZapNG: and for the sessions that share this connection.
+        for sharer in self.sessions_sharing(session_id) {
+            if let Some(info) = self.session_bootstrap_info.get(&sharer)
+                && let Some(client) = self.client_for_session(session_id)
+            {
+                client.notify_session_bootstrapped(
+                    sharer,
+                    &info.shell_type,
+                    info.shell_path.as_deref(),
+                );
+            }
         }
     }
 

@@ -25,6 +25,8 @@ use crate::ssh_profiles::session_toolbar::SshSessionToolbarAction;
 use crate::ssh_profiles::zmx_sessions::ZmxListing;
 use crate::ssh_profiles::{SshSessionToolbar, SshSessions, ZmxSessions};
 use crate::terminal::TerminalView;
+use crate::terminal::model::session::SessionType;
+use crate::terminal::model::session::command_executor::remote_server_executor::RemoteServerCommandExecutor;
 
 /// Where the test's sshd keeps its keys and configuration, and the port it listens on.
 struct LocalSshd {
@@ -653,6 +655,67 @@ while p.poll() is None:
         .spawn()
         .expect("python3 runs");
     *OTHER_ZMX_CLIENT.lock().expect("the client's lock") = Some(child);
+}
+
+/// Whether this computer, the test's ssh host, has an ssh extension for an integration
+/// build: a `zap-ng-integration` built from the tree under test, installed by hand as
+/// `~/.warp-dev/remote-server/oz-integration-<version>`.
+pub fn test_ssh_extension_is_installed() -> bool {
+    // A running test has a home of its own, and the ssh host the user's.
+    let Some(home) = std::env::var_os("ORIGINAL_HOME").or_else(|| std::env::var_os("HOME")) else {
+        return false;
+    };
+    std::fs::read_dir(Path::new(&home).join(".warp-dev/remote-server")).is_ok_and(|entries| {
+        entries.flatten().any(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("oz-integration-")
+        })
+    })
+}
+
+/// The same behind an ssh session that the ssh extension serves: the shell of the zmx
+/// session is served by that session's connection, as the remote shell around it is.
+pub fn typed_zmx_shared_extension_steps(tag: &str) -> Vec<TestStep> {
+    let mut steps = typed_zmx_tab_steps(tag, true);
+    steps.push(
+        TestStep::new("The ssh extension serves the shell of the zmx session")
+            .set_timeout(Duration::from_secs(10))
+            .set_on_failure_handler("print the logs", print_logs)
+            .add_named_assertion("the session has the extension's host", |app, window_id| {
+                let terminal = first_view::<TerminalView>(app, window_id);
+                let served = app.read(|ctx| {
+                    terminal.is_some_and(|terminal| {
+                        let view = terminal.as_ref(ctx);
+                        view.active_block_session_id()
+                            .and_then(|session_id| view.sessions(ctx).get(session_id))
+                            .is_some_and(|session| {
+                                let in_zmx = session
+                                    .subshell_info()
+                                    .as_ref()
+                                    .is_some_and(|info| info.warpified_for_zmx);
+                                let has_host = matches!(
+                                    session.session_type(),
+                                    SessionType::WarpifiedRemote { host_id: Some(_) }
+                                );
+                                let executor = session.command_executor();
+                                in_zmx
+                                    && has_host
+                                    && executor
+                                        .as_any()
+                                        .downcast_ref::<RemoteServerCommandExecutor>()
+                                        .is_some()
+                            })
+                    })
+                });
+                async_assert!(
+                    served,
+                    "Expected the shell of the zmx session to use the ssh extension"
+                )
+            }),
+    );
+    steps
 }
 
 /// With a second client attached to the test's zmx session and leading it, switching the

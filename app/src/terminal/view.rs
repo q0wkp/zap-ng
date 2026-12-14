@@ -25723,7 +25723,11 @@ impl TerminalView {
             return;
         };
 
-        let sshed = session.is_ssh_wrapper_session();
+        let sshed = self
+            .sessions
+            .as_ref(ctx)
+            .ssh_wrapper_session_of(session.id())
+            .is_some();
         if sshed && !paths.is_empty() && FeatureFlag::SshDragAndDrop.is_enabled() {
             self.initiate_ssh_file_upload(paths, ctx);
         } else {
@@ -25764,9 +25768,13 @@ impl TerminalView {
     }
 
     fn ssh_session_info(&self, ctx: &ViewContext<Self>) -> Option<InteractiveSshCommand> {
-        let session = self
-            .active_block_session_id()
-            .and_then(|session_id| self.sessions.as_ref(ctx).get(session_id))?;
+        let session = self.active_block_session_id().and_then(|session_id| {
+            let sessions = self.sessions.as_ref(ctx);
+            // Inside a zmx session, the SSH session it runs in.
+            sessions
+                .ssh_wrapper_session_of(session_id)
+                .or_else(|| sessions.get(session_id))
+        })?;
         session
             .as_ref()
             .subshell_info()
@@ -26929,7 +26937,11 @@ impl TypedActionView for TerminalView {
                 else {
                     return;
                 };
-                let sshed = session.is_ssh_wrapper_session();
+                let sshed = self
+                    .sessions
+                    .as_ref(ctx)
+                    .ssh_wrapper_session_of(session.id())
+                    .is_some();
                 if sshed && !self.is_file_drop_target {
                     self.is_file_drop_target = true;
                     ctx.notify();

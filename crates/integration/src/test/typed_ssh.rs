@@ -20,8 +20,9 @@ use std::time::Duration;
 
 use warp::integration_testing::ssh_profiles::{
     can_start_local_sshd, kill_test_zmx_session, start_in_english, start_local_sshd,
-    stop_local_sshd, take_subshells_for_remote, test_zmx, typed_ssh_steps, typed_zmx_switch_steps,
-    typed_zmx_tab_steps, wait_for_workspace,
+    stop_local_sshd, take_subshells_for_remote, test_ssh_extension_is_installed, test_zmx,
+    typed_ssh_steps, typed_zmx_shared_extension_steps, typed_zmx_switch_steps, typed_zmx_tab_steps,
+    wait_for_workspace,
 };
 
 use crate::Builder;
@@ -103,6 +104,35 @@ pub fn test_typed_ssh_warpified_zmx_tab_completions() -> Builder {
         })
         .with_step(wait_for_workspace())
         .with_steps(typed_zmx_tab_steps("en-warpified", true))
+}
+
+/// The same with the ssh extension installed in the remote shell: the shell of the zmx
+/// session uses the extension through the connection of the ssh session around it. It runs
+/// where the test's host has an extension built from the tree under test.
+pub fn test_typed_ssh_zmx_shares_ssh_extension() -> Builder {
+    start_in_english();
+    take_subshells_for_remote();
+    let can_run =
+        || can_start_local_sshd() && test_zmx().is_some() && test_ssh_extension_is_installed();
+    if can_run() {
+        let directory =
+            std::env::temp_dir().join(format!("zap-ng-extension-zmx-{}", std::process::id()));
+        start_local_sshd(&directory);
+    }
+    Builder::new()
+        .with_real_display()
+        .with_user_defaults(HashMap::from([(
+            "SshExtensionInstallModeSetting".to_owned(),
+            "\"always_install\"".to_owned(),
+        )]))
+        .set_should_run_test(can_run)
+        .with_timeout(Duration::from_secs(4 * 60))
+        .with_cleanup(|_| {
+            kill_test_zmx_session();
+            stop_local_sshd();
+        })
+        .with_step(wait_for_workspace())
+        .with_steps(typed_zmx_shared_extension_steps("en-extension"))
 }
 
 /// Switching a terminal to another zmx session from its zmx menu, while a second client that
