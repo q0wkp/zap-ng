@@ -281,6 +281,8 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
     register_test!(test_typed_ssh_warpified_zmx_tab_completions);
     register_test!(test_typed_ssh_zmx_shares_ssh_extension);
     register_test!(test_typed_ssh_subshells_use_ssh_extension);
+    register_test!(test_typed_ssh_denylisted_host_is_left_alone);
+    register_test!(test_typed_ssh_subshell_behind_password);
     register_test!(test_typed_ssh_zmx_switch);
     register_test!(test_app_port_forwards);
 

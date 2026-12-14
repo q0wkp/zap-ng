@@ -18,13 +18,16 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
+use settings::Setting as _;
 use warp::integration_testing::ssh_profiles::{
-    can_start_local_sshd, kill_test_zmx_session, start_in_english, start_local_sshd,
-    stop_local_sshd, sudo_needs_no_password, take_subshells_for_remote,
-    test_ssh_extension_is_installed, test_zmx, typed_ssh_steps, typed_subshells_extension_steps,
+    PASSWORD_THEN_SHELL_PATTERN, can_start_local_sshd, kill_test_zmx_session, start_in_english,
+    start_local_sshd, stop_local_sshd, sudo_needs_no_password, take_subshells_for_remote,
+    test_ssh_extension_is_installed, test_zmx, typed_denylisted_host_steps, typed_ssh_steps,
+    typed_subshell_behind_password_steps, typed_subshells_extension_steps,
     typed_zmx_shared_extension_steps, typed_zmx_switch_steps, typed_zmx_tab_steps,
     wait_for_workspace,
 };
+use warp::terminal::warpify::settings::{AddedSubshellCommands, SshHostsDenylist};
 
 use crate::Builder;
 
@@ -160,6 +163,66 @@ pub fn test_typed_ssh_subshells_use_ssh_extension() -> Builder {
         .with_cleanup(|_| stop_local_sshd())
         .with_step(wait_for_workspace())
         .with_steps(typed_subshells_extension_steps("en-subshells"))
+}
+
+/// A host on the Warpify denylist: its typed `ssh` is left as the plain ssh it is.
+pub fn test_typed_ssh_denylisted_host_is_left_alone() -> Builder {
+    start_in_english();
+    if can_start_local_sshd() {
+        let directory =
+            std::env::temp_dir().join(format!("zap-ng-denylisted-{}", std::process::id()));
+        start_local_sshd(&directory);
+    }
+    Builder::new()
+        .with_real_display()
+        .with_user_defaults(HashMap::from([
+            (
+                "SshExtensionInstallModeSetting".to_owned(),
+                "\"never_install\"".to_owned(),
+            ),
+            (
+                SshHostsDenylist::storage_key().to_owned(),
+                serde_json::to_string(&vec![r"^127\.0\.0\.1$"]).expect("a list serializes"),
+            ),
+        ]))
+        .set_should_run_test(can_start_local_sshd)
+        .with_timeout(Duration::from_secs(3 * 60))
+        .with_cleanup(|_| stop_local_sshd())
+        .with_step(wait_for_workspace())
+        .with_steps(typed_denylisted_host_steps("en-denylisted"))
+}
+
+/// A known subshell command that asks for a password, behind an ssh session that the ssh
+/// extension serves: nothing is typed at the password prompt, and the shell that follows is
+/// warpified without asking. It runs where the test's host has an extension built from the
+/// tree under test; with the login password in `ZAP_NG_TEST_SU_PASSWORD` it also runs `su`.
+pub fn test_typed_ssh_subshell_behind_password() -> Builder {
+    start_in_english();
+    take_subshells_for_remote();
+    let can_run = || can_start_local_sshd() && test_ssh_extension_is_installed();
+    if can_run() {
+        let directory =
+            std::env::temp_dir().join(format!("zap-ng-password-sub-{}", std::process::id()));
+        start_local_sshd(&directory);
+    }
+    Builder::new()
+        .with_real_display()
+        .with_user_defaults(HashMap::from([
+            (
+                "SshExtensionInstallModeSetting".to_owned(),
+                "\"always_install\"".to_owned(),
+            ),
+            (
+                AddedSubshellCommands::storage_key().to_owned(),
+                serde_json::to_string(&vec![PASSWORD_THEN_SHELL_PATTERN])
+                    .expect("a list serializes"),
+            ),
+        ]))
+        .set_should_run_test(can_run)
+        .with_timeout(Duration::from_secs(5 * 60))
+        .with_cleanup(|_| stop_local_sshd())
+        .with_step(wait_for_workspace())
+        .with_steps(typed_subshell_behind_password_steps("en-password"))
 }
 
 /// Switching a terminal to another zmx session from its zmx menu, while a second client that

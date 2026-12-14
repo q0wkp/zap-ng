@@ -984,3 +984,160 @@ pub fn typed_zmx_switch_steps(tag: &str) -> Vec<TestStep> {
     ]);
     steps
 }
+
+/// The output of the command running in the terminal, when one runs.
+fn running_output(app: &App, window_id: WindowId) -> Option<String> {
+    let terminal = first_view::<TerminalView>(app, window_id)?;
+    app.read(|ctx| {
+        let view = terminal.as_ref(ctx);
+        if !view.is_long_running() {
+            return None;
+        }
+        let model = view.model.lock();
+        Some(
+            model
+                .block_list()
+                .active_block()
+                .output_grid()
+                .contents_to_string_with_secrets_unobfuscated(false, None),
+        )
+    })
+}
+
+/// The ssh of a host on the Warpify denylist is followed by the toolbar and left as it is:
+/// the terminal stays in the local shell's running `ssh`, and nothing is typed into it.
+pub fn typed_denylisted_host_steps(tag: &str) -> Vec<TestStep> {
+    let mut steps = vec![wait_until_bootstrapped_single_pane_for_tab(0)];
+    steps.extend(run_and_wait_open(typed_command("", ""), TypedKind::Shell));
+    steps.push(
+        TestStep::new("Give ZapNG the time it takes to warpify a remote shell")
+            .set_post_step_pause(Duration::from_secs(12)),
+    );
+    steps.push(shot(tag, "denylisted-01-left-alone"));
+    steps.push(
+        TestStep::new("The remote shell is left alone")
+            .set_on_failure_handler("print the logs", print_logs)
+            .add_named_assertion("the session is the local shell's", |app, window_id| {
+                let terminal = first_view::<TerminalView>(app, window_id);
+                let seen = app.read(|ctx| {
+                    terminal.map(|terminal| {
+                        let view = terminal.as_ref(ctx);
+                        (view.active_session_is_local(ctx), view.is_long_running())
+                    })
+                });
+                async_assert!(
+                    seen == Some((Some(true), true)),
+                    "Expected the local shell's ssh to be still running, found {seen:?}"
+                )
+            })
+            .add_named_assertion("no script was typed", |app, window_id| {
+                let output = running_output(app, window_id).unwrap_or_default();
+                async_assert!(
+                    !output.contains("WARP") && !output.contains("hook"),
+                    "Expected only the remote shell's prompt, found {output:?}"
+                )
+            }),
+    );
+    steps
+}
+
+/// The regular expression that has the test's stand-in for `su` taken for a known subshell
+/// command.
+pub const PASSWORD_THEN_SHELL_PATTERN: &str = "^python3 -c .*";
+
+/// A stand-in for `su`: it says that a line editor reads, as a shell does, asks for a
+/// password, which it takes whatever it is, and then becomes a shell.
+const PASSWORD_THEN_SHELL: &str = "python3 -c 'import getpass,os,sys; \
+     sys.stdout.write(chr(27)+\"[?2004h\"); sys.stdout.flush(); getpass.getpass(); \
+     os.execvp(\"zsh\",[\"zsh\"])'";
+
+/// The login password of the user running the test, for the part that runs the real `su`.
+pub const SU_PASSWORD_VARIABLE: &str = "ZAP_NG_TEST_SU_PASSWORD";
+
+/// Runs `command`, which asks for a password before it becomes a shell, in the warpified
+/// remote shell: while the password is asked for nothing is typed, and once `password` is
+/// given the shell is warpified without asking.
+fn password_then_warpified_steps(
+    tag: &str,
+    picture: &str,
+    command: String,
+    password: String,
+    user: String,
+) -> Vec<TestStep> {
+    let asked = |app: &mut App, window_id: WindowId| {
+        let output = running_output(app, window_id).unwrap_or_default();
+        async_assert!(
+            output.trim() == "Password:",
+            "Expected the password prompt alone, found {output:?}"
+        )
+    };
+    vec![
+        TestStep::new(&format!(
+            "Run {}",
+            command.split('\'').next().unwrap_or_default()
+        ))
+        .with_action(move |app, window_id, _| {
+            if let Some(terminal) = first_view::<TerminalView>(app, window_id) {
+                terminal.update(app, |view, ctx| {
+                    view.execute_command_or_set_pending(&command, ctx);
+                });
+            }
+        })
+        .set_timeout(Duration::from_secs(20))
+        .set_on_failure_handler("print the logs", print_logs)
+        .add_named_assertion("the password is asked for", asked),
+        TestStep::new("Give ZapNG the time it takes to warpify a subshell")
+            .set_post_step_pause(Duration::from_secs(10)),
+        TestStep::new("Nothing was typed at the password prompt")
+            .set_on_failure_handler("print the logs", print_logs)
+            .add_named_assertion("the password prompt stands alone", asked),
+        shot(tag, &format!("{picture}-asked")),
+        TestStep::new("Focus the terminal").with_action(|app, window_id, _| {
+            if let Some(terminal) = first_view::<TerminalView>(app, window_id) {
+                terminal.update(app, |_, ctx| ctx.focus_self());
+            }
+        }),
+        TestStep::new("Give the password").with_typed_characters(&[&format!("{password}\n")]),
+        TestStep::new("The shell is warpified without asking")
+            .set_timeout(Duration::from_secs(60))
+            .set_on_failure_handler("print the logs", print_logs)
+            .add_named_assertion(
+                "the ssh extension serves the shell",
+                move |app, window_id| {
+                    async_assert!(
+                        subshell_served_by_extension(app, window_id, &user).is_some(),
+                        "Expected a warpified shell of {user} that the ssh extension serves"
+                    )
+                },
+            )
+            .set_post_step_pause(Duration::from_secs(1)),
+        shot(tag, &format!("{picture}-warpified")),
+    ]
+}
+
+/// Behind an ssh session that the ssh extension serves, a known subshell command that asks
+/// for a password first: the script waits until a shell reads. With the login password in
+/// `ZAP_NG_TEST_SU_PASSWORD`, the same with the real `su`.
+pub fn typed_subshell_behind_password_steps(tag: &str) -> Vec<TestStep> {
+    let login_user = std::env::var("USER").unwrap_or_default();
+    let mut steps = vec![wait_until_bootstrapped_single_pane_for_tab(0)];
+    steps.extend(run_and_wait_open(typed_command("", ""), TypedKind::Shell));
+    steps.push(wait_for_warpified_remote_shell());
+    steps.extend(password_then_warpified_steps(
+        tag,
+        "password-01-stand-in",
+        PASSWORD_THEN_SHELL.to_owned(),
+        "anything".to_owned(),
+        login_user.clone(),
+    ));
+    if let Ok(password) = std::env::var(SU_PASSWORD_VARIABLE) {
+        steps.extend(password_then_warpified_steps(
+            tag,
+            "password-02-su",
+            format!("su {login_user}"),
+            password,
+            login_user,
+        ));
+    }
+    steps
+}
