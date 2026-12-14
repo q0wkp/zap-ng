@@ -14,7 +14,7 @@ on:
   push:
     tags:
       - "v*"
-  # Makes the pre-release of a release's tag the release (PRERELEASE_FIRST, below):
+  # Makes the pre-release of a release's tag the release (the job kind says which tags get one):
   # gh workflow run release.yml -f promote=<TAG>
   workflow_dispatch:
     inputs:
@@ -35,12 +35,6 @@ env:
   # "true" needs the MACOS_* secrets and fails without them; "false" signs the app ad hoc, for
   # when there is no valid certificate.
   MACOS_SIGN: "true"
-  # Whether a release's tag (v1.2.0, no pre-release suffix) is first published as a GitHub
-  # pre-release, to be tried before anyone is offered it. "true": the files are built once, and
-  # `gh workflow run release.yml -f promote=<TAG>` then makes that pre-release the release, with
-  # the same files, and asks q0wkp/pkgs to package it. "false": the tag's push publishes the
-  # release at once.
-  PRERELEASE_FIRST: "true"
 
 jobs:
   # Whether the tag is a pre-release: one that ends in -alpha, -beta, -rc, -pre, -preview or -dev,
@@ -50,25 +44,43 @@ jobs:
   kind:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions: {}
+    # To read the tag's message.
+    permissions:
+      contents: read
     outputs:
       prerelease: ${{ steps.kind.outputs.prerelease }}
       # Whether this run hands the release on to where packages are made: the push of a
-      # release's tag without PRERELEASE_FIRST, or a run that promotes one.
+      # release's tag, unless it is held as a pre-release first, or a run that promotes one.
       publish: ${{ steps.kind.outputs.publish }}
     steps:
+      # A release's tag (v1.2.0, no pre-release suffix) is published as the release at once. To
+      # try its files first, give the tag a message with a line `Release-As: prerelease`
+      # (git tag -s v1.2.0 -m v1.2.0 -m 'Release-As: prerelease'): the files are built once and
+      # published as a GitHub pre-release, and `gh workflow run release.yml -f promote=v1.2.0`
+      # then makes that pre-release the release, with the same files, and asks q0wkp/pkgs.
       - id: kind
         env:
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
           EVENT: ${{ github.event_name }}
         run: |
+          held=false
+          if [ "$EVENT" = push ]; then
+            # An annotated tag's ref names a tag object, which holds the message.
+            object=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '"\(.object.type) \(.object.sha)"')
+            if [ "${object%% *}" = tag ] &&
+              gh api "repos/$GITHUB_REPOSITORY/git/tags/${object##* }" --jq .message |
+                grep -Eiq '^Release-As:[[:space:]]*prerelease[[:space:]]*$'; then
+              held=true
+            fi
+          fi
           if [ "$EVENT" = workflow_dispatch ]; then
             echo "prerelease=false" >> "$GITHUB_OUTPUT"
             echo "publish=true" >> "$GITHUB_OUTPUT"
           elif printf '%s\n' "$TAG" | grep -Eq -- '-(alpha|beta|rc|pre|preview|dev)\.?[0-9]*$'; then
             echo "prerelease=true" >> "$GITHUB_OUTPUT"
             echo "publish=false" >> "$GITHUB_OUTPUT"
-          elif [ "$PRERELEASE_FIRST" = true ]; then
+          elif [ "$held" = true ]; then
             # A release's tag, held as a pre-release until it is promoted.
             echo "prerelease=true" >> "$GITHUB_OUTPUT"
             echo "publish=false" >> "$GITHUB_OUTPUT"
