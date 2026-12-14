@@ -89,6 +89,9 @@ pub struct WarpifyPageView {
     /// This needs to mirror the length of SubshellSettings::denylisted_remove_button_states.
     remove_denylisted_command_button_states: Vec<MouseStateHandle>,
     add_denylisted_commands_editor: ViewHandle<SubmittableTextInput>,
+    /// One for each host of WarpifySettings::ssh_hosts_denylist.
+    remove_denylisted_host_button_states: Vec<MouseStateHandle>,
+    add_denylisted_hosts_editor: ViewHandle<SubmittableTextInput>,
 
     ssh_extension_install_mode_dropdown: ViewHandle<Dropdown<WarpifyPageAction>>,
 }
@@ -134,6 +137,18 @@ impl WarpifyPageView {
             Self::handle_denylisted_command_editor_event,
         );
 
+        let add_denylisted_hosts_editor = ctx.add_typed_action_view(|ctx| {
+            let mut input =
+                SubmittableTextInput::new(ctx).validate_on_edit(|regex| Regex::new(regex).is_ok());
+            input.set_placeholder_text(crate::t!("settings-warpify-host-placeholder"), ctx);
+            input
+        });
+
+        ctx.subscribe_to_view(
+            &add_denylisted_hosts_editor,
+            Self::handle_denylisted_host_editor_event,
+        );
+
         let ssh_extension_install_mode_dropdown =
             Self::create_ssh_extension_install_mode_dropdown(ctx);
 
@@ -143,6 +158,8 @@ impl WarpifyPageView {
             add_added_commands_editor,
             remove_denylisted_command_button_states: Default::default(),
             add_denylisted_commands_editor,
+            remove_denylisted_host_button_states: Default::default(),
+            add_denylisted_hosts_editor,
             ssh_extension_install_mode_dropdown,
         };
 
@@ -192,6 +209,11 @@ impl WarpifyPageView {
         let warpify_settings = warpify_settings_handle.as_ref(ctx);
         self.remove_denylisted_command_button_states = warpify_settings
             .subshell_command_denylist
+            .iter()
+            .map(|_| Default::default())
+            .collect();
+        self.remove_denylisted_host_button_states = warpify_settings
+            .ssh_hosts_denylist
             .iter()
             .map(|_| Default::default())
             .collect();
@@ -250,6 +272,22 @@ impl WarpifyPageView {
                 });
 
                 send_telemetry_from_ctx!(TelemetryEvent::AddDenylistedSubshellCommand, ctx);
+            }
+            SubmittableTextInputEvent::Escape => ctx.emit(SettingsPageEvent::FocusModal),
+        }
+    }
+
+    fn handle_denylisted_host_editor_event(
+        &mut self,
+        _handle: ViewHandle<SubmittableTextInput>,
+        event: &SubmittableTextInputEvent,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        match event {
+            SubmittableTextInputEvent::Submit(host) => {
+                WarpifySettings::handle(ctx).update(ctx, |warpify_settings, ctx| {
+                    warpify_settings.denylist_ssh_host(host, ctx);
+                });
             }
             SubmittableTextInputEvent::Escape => ctx.emit(SettingsPageEvent::FocusModal),
         }
@@ -381,6 +419,7 @@ impl View for WarpifyPageView {
 pub enum WarpifyPageAction {
     RemoveAddedCommand(usize),
     RemoveDenylistedCommand(usize),
+    RemoveDenylistedHost(usize),
     ToggleSshWarpification,
     /// Toggles whether a subshell started by a known command is Warpified without asking.
     ToggleAutoWarpifySubshells,
@@ -403,6 +442,11 @@ impl TypedActionView for WarpifyPageView {
         match action {
             RemoveDenylistedCommand(index) => self.remove_denylisted_command(*index, ctx),
             RemoveAddedCommand(index) => self.remove_added_command(*index, ctx),
+            RemoveDenylistedHost(index) => {
+                WarpifySettings::handle(ctx).update(ctx, |warpify, ctx| {
+                    warpify.remove_denylisted_ssh_host(*index, ctx)
+                });
+            }
             ForgetSshExtensionChoice(host) => {
                 SshSettings::handle(ctx).update(ctx, |settings, ctx| {
                     settings.remember_extension_choice(host, None, ctx);
@@ -860,6 +904,19 @@ impl SettingsWidget for SSHWidget {
                 appearance,
             );
         }
+
+        column.add_child(
+            view.build_input_list(
+                crate::t!("settings-warpify-denylisted-hosts"),
+                &WarpifySettings::as_ref(app).ssh_hosts_denylist,
+                &view.remove_denylisted_host_button_states,
+                WarpifyPageAction::RemoveDenylistedHost,
+                &view.add_denylisted_hosts_editor,
+                appearance,
+            )
+            .with_margin_bottom(-BUILT_IN_TEXT_INPUT_MARGIN)
+            .finish(),
+        );
 
         column.finish()
     }

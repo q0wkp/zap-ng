@@ -776,6 +776,16 @@ impl<S> TerminalManager<S> {
             OsString::from(if default_ssh_keepalive { "1" } else { "0" }),
         );
 
+        // Read by the SSH wrapper, which runs plain `ssh` for a host one of these regular
+        // expressions matches, a line each.
+        let ssh_hosts_denylist = WarpifySettings::as_ref(ctx).ssh_hosts_denylist.join("\n");
+        if !ssh_hosts_denylist.is_empty() {
+            env_vars.insert(
+                OsString::from("WARP_SSH_HOSTS_DENYLIST"),
+                OsString::from(ssh_hosts_denylist),
+            );
+        }
+
         // Only meaningful when the legacy ControlMaster wrapper is active.
         let reuse_ssh_control_master = enable_ssh_wrapper
             && *SshSettings::as_ref(ctx)

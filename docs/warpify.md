@@ -39,6 +39,7 @@ The subshell is only offered, and not Warpified by itself:
 ## SSH sessions
 
 An interactive `ssh` session is Warpified when Warpify SSH Sessions is on in Settings > Warpify, as it is by default.
+A host under Denylisted hosts there is connected to with plain `ssh` and never Warpified; an entry is a regular expression matched against the host as typed and as the SSH configuration resolves it. The list takes effect in new tabs.
 
 A program installed on the host, the SSH extension, then gives ZapNG what the shell alone cannot (files, the repository state, commands for the agent). [SSH extension](ssh.md#ssh-extension) says which extension is used and how it gets there.
 

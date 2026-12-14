@@ -799,6 +799,18 @@ if test "$WARP_IS_LOCAL_SHELL_SESSION" = "1"
             return
         end
 
+        # A host on the denylist of Settings > Warpify gets plain SSH. Its regular expressions
+        # are matched against the name typed and the host name `ssh -G` resolves it to.
+        if test -n "$WARP_SSH_HOSTS_DENYLIST"
+            set -l ssh_names (command ssh -G $argv 2>/dev/null | command sed -n -e 's/^hostname //p' -e 's/^host //p')
+            for denied_host in (string split \n -- $WARP_SSH_HOSTS_DENYLIST)
+                if test -n "$denied_host"; and printf '%s\n' $ssh_names | command grep -Eq -- "$denied_host"
+                    command ssh $argv
+                    return
+                end
+            end
+        end
+
         # Hex-encode the ZSH environment script we use to bootstrap remote zsh b/c it contains control characters
         # We decode on the SSH server using xxd if its available, otherwise fall back to a for-loop over each byte
         # and use printf to convert back to plaintext

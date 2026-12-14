@@ -11701,8 +11701,14 @@ impl TerminalView {
                     }
                 } else {
                     if !has_ai_metadata {
-                        if let Some(ssh_host) =
-                            parse_interactive_ssh_command(warpify_command).map(|cmd| cmd.host)
+                        // A host on the denylist of Settings > Warpify is left alone.
+                        if let Some(ssh_host) = parse_interactive_ssh_command(warpify_command)
+                            .map(|cmd| cmd.host)
+                            .filter(|host| {
+                                !host.as_deref().is_some_and(|host| {
+                                    WarpifySettings::as_ref(ctx).is_ssh_host_denylisted(host)
+                                })
+                            })
                         {
                             self.warpify_state
                                 .set_pending_ssh_host(warpify_command.to_string(), ssh_host);
