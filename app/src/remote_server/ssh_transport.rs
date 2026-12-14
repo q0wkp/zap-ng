@@ -73,6 +73,22 @@ pub struct SshTransport {
     /// What the last check found of the original Zap's SSH extension on the host, and what
     /// was decided about it. Shared by the clones of a transport.
     legacy_zap_server: Arc<LegacyZapServer>,
+    /// Set on a transport that reaches the server of another user of the host through a
+    /// relay, in place of the login user's own.
+    relay: Option<RelayEnd>,
+}
+
+/// The login user's end of a relay to the server of another user of the host (the user of a
+/// shell entered with `sudo -s` or `su`): what `remote-server-relay` is started with.
+#[derive(Clone)]
+pub struct RelayEnd {
+    /// The socket the relay listens on, on the host.
+    pub socket: String,
+    /// The user whose proxy the relay accepts.
+    pub peer_user: String,
+    /// Told each time the relay is started, since the proxy that connects to it has to be
+    /// started then, from that user's shell.
+    pub started: async_channel::Sender<()>,
 }
 
 /// The SSH extension of the original Zap on a host. ZapNG does not speak its protocol, and
@@ -108,7 +124,15 @@ impl SshTransport {
             official_server_candidate: Default::default(),
             server_choice: Default::default(),
             legacy_zap_server: Default::default(),
+            relay: None,
         }
+    }
+
+    /// Has the transport start a relay to another user's server instead of the login
+    /// user's proxy.
+    pub fn through_relay(mut self, relay: RelayEnd) -> Self {
+        self.relay = Some(relay);
+        self
     }
 
     /// Whether the last check found the SSH extension of the original Zap on the host,
@@ -193,9 +217,40 @@ impl SshTransport {
             ChosenServer::Own => ::remote_server::setup::remote_server_binary(),
             ChosenServer::Official(binary) | ChosenServer::Installed(binary) => binary,
         };
+        if let Some(relay) = &self.relay {
+            return format!(
+                "{binary} remote-server-relay --socket {} --peer-user {}",
+                shell_words::quote(&relay.socket),
+                shell_words::quote(&relay.peer_user)
+            );
+        }
         let identity_key = self.auth_context.remote_server_identity_key();
         let quoted_identity_key = shell_words::quote(&identity_key);
         format!("{binary} remote-server-proxy --identity-key {quoted_identity_key}")
+    }
+
+    /// The command that, run in a shell of another user of the host, starts that user's
+    /// proxy and has it speak through the relay at `socket`. `login_home` is the home
+    /// directory of the user who logged in, where the server's binary is. `None` when the
+    /// connection does not use ZapNG's own server of this build's version.
+    pub fn relayed_proxy_command(&self, login_home: &str, socket: &str) -> Option<String> {
+        if self.chosen_server() != ChosenServer::Own {
+            return None;
+        }
+        let binary = ::remote_server::setup::remote_server_binary();
+        let binary = match binary.strip_prefix("~/") {
+            Some(rest) => format!("{}/{rest}", login_home.trim_end_matches('/')),
+            None => binary,
+        };
+        let identity_key = self.auth_context.remote_server_identity_key();
+        // The shell goes on at once: the proxy leaves its session, and nothing of it is
+        // left open for the shell to wait on.
+        Some(format!(
+            "{} remote-server-proxy --identity-key {} --via {} </dev/null >/dev/null 2>&1 &",
+            shell_words::quote(&binary),
+            shell_words::quote(&identity_key),
+            shell_words::quote(socket)
+        ))
     }
 }
 
@@ -785,6 +840,7 @@ impl RemoteTransport for SshTransport {
         let socket_path = self.socket_path.clone();
         let warp_owns_control_master = self.warp_owns_control_master;
         let remote_proxy_command = self.remote_proxy_command();
+        let relay_started = self.relay.as_ref().map(|relay| relay.started.clone());
         Box::pin(async move {
             let mut args = ssh_args(&socket_path);
             args.push(remote_proxy_command);
@@ -814,6 +870,11 @@ impl RemoteTransport for SshTransport {
                 .stderr
                 .take()
                 .ok_or_else(|| anyhow::anyhow!("Failed to capture child stderr"))?;
+
+            // The relay now waits for the other user's proxy.
+            if let Some(relay_started) = relay_started {
+                let _ = relay_started.try_send(());
+            }
 
             let (client, event_rx, failure_rx, host_response_rx) =
                 RemoteServerClient::from_child_streams(stdin, stdout, stderr, &executor);

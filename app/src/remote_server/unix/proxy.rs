@@ -109,6 +109,14 @@ const SUN_PATH_MAX: usize = 103;
 /// Ensures the daemon is running, then bridges stdin/stdout to the daemon's
 /// Unix socket for the lifetime of this SSH session.
 pub fn run(identity_key: &str) -> anyhow::Result<()> {
+    let socket_path = ensure_daemon(identity_key)?;
+
+    // ---- Bridge stdin/stdout to the daemon socket --------------------------------
+    bridge_stdio_to_socket(&socket_path)
+}
+
+/// Ensures the daemon of `identity_key` is running and returns the path of its socket.
+pub(super) fn ensure_daemon(identity_key: &str) -> anyhow::Result<PathBuf> {
     let socket_path = socket_path(identity_key);
     let pid_path = pid_path(identity_key);
 
@@ -206,8 +214,7 @@ pub fn run(identity_key: &str) -> anyhow::Result<()> {
         drop(pid_file);
     }
 
-    // ---- Bridge stdin/stdout to the daemon socket --------------------------------
-    bridge_stdio_to_socket(&socket_path)
+    Ok(socket_path)
 }
 
 /// Returns true if the PID stored in `pid_path` belongs to a live process.
@@ -298,15 +305,20 @@ fn flock_wait(fd: std::os::unix::io::RawFd, operation: libc::c_int) -> anyhow::R
 ///
 /// [Shutdown]: std::net::Shutdown
 fn bridge_stdio_to_socket(socket_path: &std::path::Path) -> anyhow::Result<()> {
-    use std::io::{Read, Write};
-    use std::net::Shutdown;
-
     log::info!(
         "Proxy: connecting to daemon socket at {}",
         socket_path.display()
     );
     let stream = std::os::unix::net::UnixStream::connect(socket_path)?;
     log::info!("Proxy: connected, bridging stdio");
+    bridge_stdio_to_stream(stream)
+}
+
+/// Copies bytes both ways between stdin/stdout and a connected socket, as
+/// [`bridge_stdio_to_socket`] describes.
+pub(super) fn bridge_stdio_to_stream(stream: std::os::unix::net::UnixStream) -> anyhow::Result<()> {
+    use std::io::{Read, Write};
+    use std::net::Shutdown;
 
     // Each thread holds two clones: one it actively reads/writes, and
     // one used solely to `shutdown(Both)` on exit so the peer thread's

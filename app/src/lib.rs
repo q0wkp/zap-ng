@@ -633,8 +633,23 @@ pub fn run() -> Result<()> {
                 // It only needs logging to stderr since stdout is the protocol
                 // channel. No crash reporting, no initialize_app.
                 let launch_mode = LaunchMode::RemoteServerProxy;
+                // Before anything reads the environment: a proxy behind a relay runs as
+                // another user than the one whose environment it inherited.
+                if args.via.is_some() {
+                    crate::remote_server::use_own_user_environment();
+                }
                 warp_logging::init(log_config(true, launch_mode.log_destination()))?;
-                return crate::remote_server::run_proxy(args.identity_key.clone());
+                return crate::remote_server::run_proxy(
+                    args.identity.identity_key.clone(),
+                    args.via.clone(),
+                );
+            }
+            #[cfg(not(target_family = "wasm"))]
+            warp_cli::Command::Worker(warp_cli::WorkerCommand::RemoteServerRelay(args)) => {
+                // A byte bridge like the proxy: logs to stderr, stdout is the protocol.
+                let launch_mode = LaunchMode::RemoteServerProxy;
+                warp_logging::init(log_config(true, launch_mode.log_destination()))?;
+                return crate::remote_server::run_relay(&args.socket, &args.peer_user);
             }
             #[cfg(not(target_family = "wasm"))]
             warp_cli::Command::Worker(warp_cli::WorkerCommand::RemoteServerDaemon(args)) => {

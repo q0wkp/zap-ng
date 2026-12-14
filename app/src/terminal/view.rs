@@ -4389,7 +4389,15 @@ impl TerminalView {
                             },
                         );
 
-                        if !is_cancelled {
+                        // A subshell of another user that the extension could not reach
+                        // (`sudo -s`, `su`) goes on as a subshell does without it: there
+                        // is nothing for the user to act on.
+                        let is_subshell = me
+                            .sessions
+                            .as_ref(ctx)
+                            .get(*session_id)
+                            .is_some_and(|session| session.subshell_info().is_some());
+                        if !is_cancelled && !is_subshell {
                             let (remote_os, remote_arch) = RemoteServerManager::handle(ctx)
                                 .as_ref(ctx)
                                 .platform_for_session(*session_id)

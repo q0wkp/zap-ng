@@ -58,6 +58,10 @@ impl ModelEventDispatcher {
     ///
     /// The active session is the session corresponding to the session ID included in the most
     /// recent Precmd payload.
+    pub fn sessions(&self) -> &ModelHandle<Sessions> {
+        &self.sessions
+    }
+
     pub fn active_session_id(&self) -> Option<SessionId> {
         self.active_session_id
     }
@@ -316,18 +320,20 @@ impl ModelEventDispatcher {
                 );
             });
         } else if FeatureFlag::SshRemoteServer.is_enabled()
-            && let Some(spawning_session_id) = self
+            && let Some(session_around) = self
                 .sessions
                 .as_ref(ctx)
-                .runs_beside_spawning_session(&session_info)
+                .session_of_same_user_around(&session_info)
         {
-            // The shell of a zmx session runs where the session it was started in runs:
-            // it is served by that session's connection, so that it behaves as that one.
+            // A subshell under the same user (the shell of a zmx session, a plain subshell)
+            // is served by the connection of the session around it, so that it behaves as
+            // that one. A subshell under another user gets a connection of its own once it
+            // is initialized (`RemoteServerController`).
             RemoteServerManager::handle(ctx).update(ctx, |mgr, _ctx| {
-                if mgr.share_session(session_id, spawning_session_id) {
+                if mgr.share_session(session_id, session_around) {
                     log::info!(
                         "Session {session_id:?} shares the remote server connection of \
-                         session {spawning_session_id:?}"
+                         session {session_around:?}"
                     );
                     mgr.notify_session_bootstrapped(
                         session_id,

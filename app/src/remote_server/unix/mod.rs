@@ -18,6 +18,7 @@
 //! is a thin dispatcher with no Unix assumptions.
 
 pub(super) mod proxy;
+pub(super) mod relay;
 
 use std::fs::Permissions;
 use std::os::unix::fs::PermissionsExt;

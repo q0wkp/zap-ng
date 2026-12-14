@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -16,18 +17,19 @@ use remote_server::auth::RemoteServerAuthContext;
 use remote_server::transport::Error;
 use settings::Setting;
 use warp_core::{SessionId, send_telemetry_from_ctx};
+use warp_features::FeatureFlag;
 use warpui::{Entity, ModelContext, ModelHandle, SingletonEntity, WeakModelHandle};
 
 use super::pty_controller::{EventLoopSender, PtyController};
 use crate::TelemetryEvent;
 use crate::auth::AuthStateProvider;
 use crate::remote_server::auth_context::server_api_auth_context;
-use crate::remote_server::ssh_transport::{ServerChoice, SshTransport};
+use crate::remote_server::ssh_transport::{RelayEnd, ServerChoice, SshTransport};
 use crate::settings::{PrivacySettings, SshExtensionChoice, SshSettings, ssh_extension_host_key};
 // ZapNG Wave 3-1:`ServerApiProvider` 不再被本文件使用 — `auth_client`
 // 调用点随 AuthClient 一同物理删。
 use crate::terminal::model::session::{IsSSHWrapperSession, SessionInfo};
-use crate::terminal::model_events::{ModelEvent, ModelEventDispatcher};
+use crate::terminal::model_events::{AnsiHandlerEvent, ModelEvent, ModelEventDispatcher};
 use crate::terminal::warpify::settings::{SshExtensionInstallMode, WarpifySettings};
 
 /// Per-SSH-init state machine. Encoding the state as an enum makes invalid
@@ -88,6 +90,12 @@ pub struct RemoteServerController<T: EventLoopSender> {
     preinstall_check: Option<PreinstallCheckResult>,
     /// Which server the current SSH connection's transports settled on.
     server_choice: ServerChoice,
+    /// The SSH wrapper session the extension serves in this pane, with the ControlMaster
+    /// socket of its connection.
+    connected_ssh: Option<(SessionId, PathBuf)>,
+    /// The subshells of other users of the host (`sudo -s`, `su`) that are served through a
+    /// relay, each with the command that starts its user's proxy from its shell.
+    relayed_sessions: HashMap<SessionId, String>,
 }
 
 impl<T: EventLoopSender> Entity for RemoteServerController<T> {
@@ -100,13 +108,18 @@ impl<T: EventLoopSender> RemoteServerController<T> {
         model_event_dispatcher: ModelHandle<ModelEventDispatcher>,
         ctx: &mut ModelContext<Self>,
     ) -> Self {
-        ctx.subscribe_to_model(&model_event_dispatcher, |me, _, event, ctx| {
-            if let ModelEvent::SshInitShell {
+        ctx.subscribe_to_model(&model_event_dispatcher, |me, _, event, ctx| match event {
+            ModelEvent::SshInitShell {
                 pending_session_info,
-            } = event
-            {
+            } => {
                 me.on_ssh_init_shell_requested(pending_session_info.as_ref().clone(), ctx);
             }
+            ModelEvent::Handler(AnsiHandlerEvent::Bootstrapped {
+                session_id,
+                is_subshell: true,
+            }) => me.on_subshell_bootstrapped(*session_id, ctx),
+            ModelEvent::Handler(AnsiHandlerEvent::Precmd) => me.drop_ended_relays(ctx),
+            _ => {}
         });
 
         let mgr = RemoteServerManager::handle(ctx);
@@ -139,12 +152,22 @@ impl<T: EventLoopSender> RemoteServerController<T> {
                 me.on_session_connected(*session_id, ctx);
             }
             RemoteServerManagerEvent::SessionConnectionFailed { session_id, .. } => {
+                me.relayed_sessions.remove(session_id);
                 me.on_session_connection_failed(*session_id, ctx);
+            }
+            RemoteServerManagerEvent::SessionDeregistered { session_id } => {
+                me.relayed_sessions.remove(session_id);
+                if me
+                    .connected_ssh
+                    .as_ref()
+                    .is_some_and(|(connected, _)| connected == session_id)
+                {
+                    me.connected_ssh = None;
+                }
             }
             RemoteServerManagerEvent::SessionConnecting { .. }
             | RemoteServerManagerEvent::SessionDisconnected { .. }
             | RemoteServerManagerEvent::SessionReconnected { .. }
-            | RemoteServerManagerEvent::SessionDeregistered { .. }
             | RemoteServerManagerEvent::HostConnected { .. }
             | RemoteServerManagerEvent::HostDisconnected { .. }
             | RemoteServerManagerEvent::RemoteAgentContextSnapshot { .. }
@@ -180,7 +203,128 @@ impl<T: EventLoopSender> RemoteServerController<T> {
             remote_platform: None,
             preinstall_check: None,
             server_choice: Default::default(),
+            connected_ssh: None,
+            relayed_sessions: HashMap::new(),
         }
+    }
+
+    /// A subshell was initialized. One under the user of a session around it already
+    /// shares that session's connection (`ModelEventDispatcher`). One under another user of
+    /// the same host (`sudo -s`, `su`) needs a server that runs as that user: its proxy is
+    /// started from the subshell itself and reached through a relay on the SSH connection,
+    /// and the subshell gets a connection of its own to it.
+    fn on_subshell_bootstrapped(&mut self, session_id: SessionId, ctx: &mut ModelContext<Self>) {
+        if !FeatureFlag::SshRemoteServer.is_enabled() {
+            return;
+        }
+        let Some((ssh_session_id, control_socket)) = self.connected_ssh.clone() else {
+            return;
+        };
+        let sessions = self.model_event_dispatcher.as_ref(ctx).sessions().clone();
+        let subshell = sessions.read(ctx, |sessions, ctx| {
+            let manager = RemoteServerManager::as_ref(ctx);
+            let session = sessions.get(session_id)?;
+            session.subshell_info().as_ref()?;
+            // Not one that shares a connection, and only inside the session served here.
+            if manager.session(session_id).is_some()
+                || manager.client_for_session(ssh_session_id).is_none()
+            {
+                return None;
+            }
+            let ssh_session = sessions.ssh_wrapper_session_of(session_id)?;
+            if ssh_session.id() != ssh_session_id || ssh_session.user() == session.user() {
+                return None;
+            }
+            Some((
+                ssh_session.home_dir()?.to_owned(),
+                session.user().to_owned(),
+                session.shell().shell_type().name().to_owned(),
+                session.shell().shell_path().clone(),
+            ))
+        });
+        let Some((login_home, user, shell_type, shell_path)) = subshell else {
+            return;
+        };
+
+        let socket = format!("/tmp/zap-ng-relay-{}/s", uuid::Uuid::new_v4().simple());
+        let auth_context = self.build_auth_context(ctx);
+        // The connection is the SSH session's: this transport never closes its master.
+        let transport = self.new_transport(control_socket, auth_context.clone(), false);
+        let Some(start_proxy) = transport.relayed_proxy_command(&login_home, &socket) else {
+            return;
+        };
+        log::info!("Serving subshell {session_id:?} of another user through a relay");
+        self.relayed_sessions.insert(session_id, start_proxy);
+
+        let (started_tx, started_rx) = async_channel::unbounded();
+        ctx.spawn_stream_local(
+            started_rx,
+            move |me, (), ctx| me.start_relayed_proxy(session_id, ctx),
+            |_, _| {},
+        );
+        let transport = transport.through_relay(RelayEnd {
+            socket,
+            peer_user: user,
+            started: started_tx,
+        });
+        RemoteServerManager::handle(ctx).update(ctx, |mgr, ctx| {
+            mgr.notify_session_bootstrapped(session_id, &shell_type, shell_path.as_deref());
+            mgr.connect_session(session_id, transport, auth_context, ctx);
+        });
+    }
+
+    /// The relay of `session_id` was started and waits: has the subshell start its user's
+    /// proxy, by a command typed into it as a completion's commands are.
+    fn start_relayed_proxy(&mut self, session_id: SessionId, ctx: &mut ModelContext<Self>) {
+        let Some(command) = self.relayed_sessions.get(&session_id).cloned() else {
+            return;
+        };
+        let sessions = self.model_event_dispatcher.as_ref(ctx).sessions().clone();
+        let Some((executor, shell)) = sessions.read(ctx, |sessions, _| {
+            Some((
+                sessions.in_band_executor(session_id)?,
+                sessions.get(session_id)?.shell().clone(),
+            ))
+        }) else {
+            return;
+        };
+        ctx.spawn(
+            async move { executor.execute_command(&command, &shell, None, None).await },
+            move |_, result, _| {
+                if let Err(error) = result {
+                    log::warn!("Could not start the proxy of subshell {session_id:?}: {error:#}");
+                }
+            },
+        );
+    }
+
+    /// A prompt was drawn. A relayed subshell that is neither the session at the prompt nor
+    /// around it has ended (such a shell does not say so itself): its connection goes.
+    fn drop_ended_relays(&mut self, ctx: &mut ModelContext<Self>) {
+        if self.relayed_sessions.is_empty() {
+            return;
+        }
+        let dispatcher = self.model_event_dispatcher.as_ref(ctx);
+        let Some(active_session_id) = dispatcher.active_session_id() else {
+            return;
+        };
+        let sessions = dispatcher.sessions().clone();
+        let ended: Vec<SessionId> = sessions.read(ctx, |sessions, _| {
+            let around_prompt = sessions.sessions_around(active_session_id);
+            self.relayed_sessions
+                .keys()
+                .filter(|session_id| !around_prompt.contains(session_id))
+                .copied()
+                .collect()
+        });
+        if ended.is_empty() {
+            return;
+        }
+        RemoteServerManager::handle(ctx).update(ctx, |mgr, ctx| {
+            for session_id in ended {
+                mgr.deregister_session(session_id, ctx);
+            }
+        });
     }
 
     /// Extracts the `SessionInfo` from the stash and writes the bootstrap
@@ -508,6 +652,10 @@ impl<T: EventLoopSender> RemoteServerController<T> {
         else {
             unreachable!("just matched AwaitingConnect above");
         };
+
+        if let IsSSHWrapperSession::Yes { socket_path, .. } = &session_info.is_ssh_wrapper_session {
+            self.connected_ssh = Some((session_id, socket_path.clone()));
+        }
 
         // Flush the stashed bootstrap now that the server is connected.
         // `client_for_session` will return `Some` when the session

@@ -27,6 +27,7 @@ use crate::ssh_profiles::{SshSessionToolbar, SshSessions, ZmxSessions};
 use crate::terminal::TerminalView;
 use crate::terminal::model::session::SessionType;
 use crate::terminal::model::session::command_executor::remote_server_executor::RemoteServerCommandExecutor;
+use crate::terminal::view::TerminalAction;
 
 /// Where the test's sshd keeps its keys and configuration, and the port it listens on.
 struct LocalSshd {
@@ -475,6 +476,195 @@ fn reported_zmx_session(app: &mut App, window_id: WindowId) -> Option<String> {
     })
 }
 
+/// Waits until the terminal stands at the prompt of the remote shell, warpified.
+fn wait_for_warpified_remote_shell() -> TestStep {
+    TestStep::new("Wait for the remote shell to be warpified")
+        .set_timeout(Duration::from_secs(60))
+        .set_on_failure_handler("print the logs", print_logs)
+        .add_named_assertion("the remote shell is warpified", |app, window_id| {
+            let terminal = first_view::<TerminalView>(app, window_id);
+            let at_remote_prompt = app.read(|ctx| {
+                terminal.is_some_and(|terminal| {
+                    let view = terminal.as_ref(ctx);
+                    view.active_session_is_local(ctx) == Some(false) && !view.is_long_running()
+                })
+            });
+            async_assert!(
+                at_remote_prompt,
+                "Expected the terminal to stand at the remote shell's prompt"
+            )
+        })
+        .set_post_step_pause(Duration::from_secs(2))
+}
+
+/// The session at the terminal's prompt, when it is a subshell of `user` that the ssh
+/// extension serves: it has the extension's host and runs its commands through it.
+fn subshell_served_by_extension(
+    app: &App,
+    window_id: WindowId,
+    user: &str,
+) -> Option<std::sync::Arc<crate::terminal::model::session::Session>> {
+    let terminal = first_view::<TerminalView>(app, window_id)?;
+    app.read(|ctx| {
+        let view = terminal.as_ref(ctx);
+        let session = view.sessions(ctx).get(view.active_block_session_id()?)?;
+        let executor = session.command_executor();
+        let served = session.subshell_info().is_some()
+            && session.user() == user
+            && matches!(
+                session.session_type(),
+                SessionType::WarpifiedRemote { host_id: Some(_) }
+            )
+            && executor
+                .as_any()
+                .downcast_ref::<RemoteServerCommandExecutor>()
+                .is_some();
+        served.then_some(session)
+    })
+}
+
+/// Runs `command`, which starts a shell, at the prompt of the terminal and has ZapNG
+/// warpify that shell.
+fn enter_warpified_subshell_steps(command: &'static str) -> Vec<TestStep> {
+    vec![
+        TestStep::new(&format!("Run {command}"))
+            .with_action(move |app, window_id, _| {
+                if let Some(terminal) = first_view::<TerminalView>(app, window_id) {
+                    terminal.update(app, |view, ctx| {
+                        view.execute_command_or_set_pending(command, ctx);
+                    });
+                }
+            })
+            .set_post_step_pause(Duration::from_secs(4)),
+        TestStep::new("Warpify the subshell")
+            .with_action(|app, window_id, _| {
+                if let Some(terminal) = first_view::<TerminalView>(app, window_id) {
+                    terminal.update(app, |view, ctx| {
+                        use warpui::TypedActionView;
+                        view.handle_action(&TerminalAction::TriggerSubshellBootstrap, ctx);
+                    });
+                }
+            })
+            .set_post_step_pause(Duration::from_secs(1)),
+    ]
+}
+
+/// Completes a name every host has at the terminal's prompt.
+fn complete_a_name_steps(tag: &str, picture: &str) -> Vec<TestStep> {
+    vec![
+        TestStep::new("Focus the input").with_action(|app, window_id, _| {
+            let input = single_input_view_for_tab(app, window_id, 0);
+            input.update(app, |_, ctx| ctx.focus_self());
+        }),
+        TestStep::new("Type the start of a name")
+            .with_typed_characters(&["cd /usr/lo"])
+            .set_post_step_pause(Duration::from_millis(500))
+            .add_named_assertion(
+                "the input holds the start of the name",
+                input_contains_string(0, "cd /usr/lo".into()),
+            ),
+        TestStep::new("Press Tab after the start of a name").with_keystrokes(&["tab"]),
+        TestStep::new("Wait for the name")
+            .set_timeout(Duration::from_secs(10))
+            .add_named_assertion(
+                "Tab completed the name",
+                input_contains_string(0, "cd /usr/local/".into()),
+            )
+            .set_on_failure_handler("print the logs", print_logs),
+        shot(tag, picture),
+        TestStep::new("Clear the input")
+            .with_keystrokes(&["ctrl-c"])
+            .set_post_step_pause(Duration::from_millis(500)),
+    ]
+}
+
+/// Whether `sudo` runs a command here without asking for a password.
+pub fn sudo_needs_no_password() -> bool {
+    Command::new("sudo")
+        .args(["-n", "true"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+/// The uid that a command run through the server of the `sudo` shell reported.
+static SUDO_SERVER_UID: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// Behind an ssh session that the ssh extension serves: a plain subshell uses that
+/// session's connection, and a shell entered with `sudo -s` inside it gets a connection of
+/// its own to a server that runs as root, which a subshell of that shell uses in turn.
+pub fn typed_subshells_extension_steps(tag: &str) -> Vec<TestStep> {
+    fn served(step: &str, user: String) -> TestStep {
+        TestStep::new(step)
+            .set_timeout(Duration::from_secs(60))
+            .set_on_failure_handler("print the logs", print_logs)
+            .add_named_assertion(
+                "the ssh extension serves the subshell",
+                move |app, window_id| {
+                    async_assert!(
+                        subshell_served_by_extension(app, window_id, &user).is_some(),
+                        "Expected a subshell of {user} that the ssh extension serves"
+                    )
+                },
+            )
+            .set_post_step_pause(Duration::from_secs(1))
+    }
+    let login_user = std::env::var("USER").unwrap_or_default();
+
+    let mut steps = vec![wait_until_bootstrapped_single_pane_for_tab(0)];
+    steps.extend(run_and_wait_open(typed_command("", ""), TypedKind::Shell));
+    steps.push(wait_for_warpified_remote_shell());
+
+    steps.extend(enter_warpified_subshell_steps("zsh"));
+    steps.push(served(
+        "The ssh extension serves the plain subshell",
+        login_user,
+    ));
+    steps.extend(complete_a_name_steps(tag, "sub-01-plain"));
+
+    steps.extend(enter_warpified_subshell_steps("sudo -n -s"));
+    steps.push(served(
+        "The ssh extension serves the shell of sudo",
+        "root".to_owned(),
+    ));
+    steps.push(
+        TestStep::new("Run a command through the server of the sudo shell")
+            .set_timeout(Duration::from_secs(20))
+            .set_on_failure_handler("print the logs", print_logs)
+            .with_action(|app, window_id, _| {
+                let Some(session) = subshell_served_by_extension(app, window_id, "root") else {
+                    return;
+                };
+                std::thread::spawn(move || {
+                    let output =
+                        futures::executor::block_on(session.execute_command("id -u", None, None));
+                    let uid = output
+                        .ok()
+                        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned());
+                    *SUDO_SERVER_UID.lock().expect("the uid's lock") = uid;
+                });
+            })
+            .add_named_assertion("the server runs as root", |_, _| {
+                let uid = SUDO_SERVER_UID.lock().expect("the uid's lock").clone();
+                async_assert!(
+                    uid.as_deref() == Some("0"),
+                    "Expected the command to run as uid 0, found {uid:?}"
+                )
+            }),
+    );
+    steps.extend(complete_a_name_steps(tag, "sub-02-sudo"));
+
+    steps.extend(enter_warpified_subshell_steps("zsh"));
+    steps.push(served(
+        "The ssh extension serves the subshell of root",
+        "root".to_owned(),
+    ));
+    steps.push(shot(tag, "sub-03-under-sudo"));
+    steps
+}
+
 /// Types the `ssh`, attaches to a zmx session in the remote shell and waits until ZapNG has
 /// warpified the shell inside it. With `warpified_ssh` the remote shell is warpified first,
 /// and the attach runs there as a command of its own, as the session toolbar runs it.
@@ -490,26 +680,7 @@ fn attach_test_zmx_steps(tag: &str, warpified_ssh: bool) -> Vec<TestStep> {
     let mut steps = vec![wait_until_bootstrapped_single_pane_for_tab(0)];
     steps.extend(run_and_wait_open(typed_command("", ""), TypedKind::Shell));
     if warpified_ssh {
-        steps.push(
-            TestStep::new("Wait for the remote shell to be warpified")
-                .set_timeout(Duration::from_secs(60))
-                .set_on_failure_handler("print the logs", print_logs)
-                .add_named_assertion("the remote shell is warpified", |app, window_id| {
-                    let terminal = first_view::<TerminalView>(app, window_id);
-                    let at_remote_prompt = app.read(|ctx| {
-                        terminal.is_some_and(|terminal| {
-                            let view = terminal.as_ref(ctx);
-                            view.active_session_is_local(ctx) == Some(false)
-                                && !view.is_long_running()
-                        })
-                    });
-                    async_assert!(
-                        at_remote_prompt,
-                        "Expected the terminal to stand at the remote shell's prompt"
-                    )
-                })
-                .set_post_step_pause(Duration::from_secs(2)),
-        );
+        steps.push(wait_for_warpified_remote_shell());
         steps.push(shot(tag, "zmx-00-remote-warpified"));
     }
     steps.extend([

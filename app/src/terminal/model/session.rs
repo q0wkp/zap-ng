@@ -91,6 +91,10 @@ pub struct Sessions {
     /// Tracks the remote server setup state for SSH sessions that have the
     /// `SshRemoteServer` feature flag enabled. Keyed by the pending session ID.
     remote_server_setup_states: HashMap<SessionId, RemoteServerSetupState>,
+
+    /// The executors that type commands into the shell, of the subshells that the ssh
+    /// extension has come to serve since they were initialized: put back when it stops.
+    in_band_executors: HashMap<SessionId, Arc<dyn CommandExecutor>>,
 }
 
 #[derive(Clone, Debug)]
@@ -138,6 +142,7 @@ impl Sessions {
                     session_id: sid,
                     host_id,
                 } => {
+                    sessions.serve_subshell_through_extension(*sid, ctx);
                     for sid in sessions.sessions_served_by(*sid, ctx) {
                         if let Some(session) = sessions.sessions.get(&sid) {
                             session.set_remote_host_id(Some(host_id.clone()));
@@ -147,6 +152,7 @@ impl Sessions {
                 RemoteServerManagerEvent::SessionDisconnected {
                     session_id: sid, ..
                 } => {
+                    sessions.serve_subshell_in_band(*sid);
                     for sid in sessions.sessions_served_by(*sid, ctx) {
                         if let Some(session) = sessions.sessions.get(&sid) {
                             session.set_remote_host_id(None);
@@ -215,6 +221,7 @@ impl Sessions {
             executor_for_all_sessions: None,
             env_vars: Default::default(),
             remote_server_setup_states: Default::default(),
+            in_band_executors: Default::default(),
         }
     }
 
@@ -230,40 +237,110 @@ impl Sessions {
         sessions
     }
 
-    /// The SSH wrapper session that `session_id` is, or that it runs in as the shell of a
-    /// zmx session: what is done to that SSH session (uploading dropped files) is done from
-    /// inside the zmx session too.
+    /// The SSH wrapper session that `session_id` is, or that it runs in as a subshell on the
+    /// same host (the shell of a zmx session, a plain subshell, one entered with `sudo -s`
+    /// or `su`): what is done to that SSH session (uploading dropped files) is done from
+    /// inside such a subshell too.
     pub fn ssh_wrapper_session_of(&self, session_id: SessionId) -> Option<Arc<Session>> {
         let mut session = self.get(session_id)?;
         loop {
             if session.is_ssh_wrapper_session() {
                 return Some(session);
             }
-            let in_zmx = session
-                .subshell_info()
-                .as_ref()
-                .is_some_and(|info| info.warpified_for_zmx);
-            if !in_zmx {
+            session.subshell_info().as_ref()?;
+            let spawning_session = self.get(session.info.spawning_session_id?)?;
+            if spawning_session.info.hostname != session.info.hostname {
                 return None;
             }
-            session = self.get(session.info.spawning_session_id?)?;
+            session = spawning_session;
         }
     }
 
-    /// The session that `session_info`, a session about to be initialized, was started in,
-    /// when it is the shell of a zmx session on that session's host and under its user.
-    /// Such a shell is served by that session's connection to the ssh extension.
-    pub fn runs_beside_spawning_session(&self, session_info: &SessionInfo) -> Option<SessionId> {
-        let warpified_for_zmx = session_info
-            .subshell_info
-            .as_ref()
-            .is_some_and(|info| info.warpified_for_zmx);
-        let spawning_session_id = session_info.spawning_session_id?;
-        let spawning_session = self.sessions.get(&spawning_session_id)?;
-        (warpified_for_zmx
-            && spawning_session.info.hostname == session_info.hostname
-            && spawning_session.info.user == session_info.user)
-            .then_some(spawning_session_id)
+    /// For `session_info`, a subshell about to be initialized: the nearest session around
+    /// it on the same host and under the same user. A subshell is served by that session's
+    /// connection to the ssh extension, since both see the same files with the same rights.
+    pub fn session_of_same_user_around(&self, session_info: &SessionInfo) -> Option<SessionId> {
+        session_info.subshell_info.as_ref()?;
+        let mut around = self.sessions.get(&session_info.spawning_session_id?)?;
+        loop {
+            if around.info.hostname != session_info.hostname {
+                return None;
+            }
+            if around.info.user == session_info.user {
+                return Some(around.id());
+            }
+            // Only a subshell runs on the host of the session it was started in.
+            around.subshell_info().as_ref()?;
+            around = self.sessions.get(&around.info.spawning_session_id?)?;
+        }
+    }
+
+    /// `session_id` and the sessions it was started in, one inside the other.
+    pub fn sessions_around(&self, session_id: SessionId) -> Vec<SessionId> {
+        let mut around = vec![];
+        let mut next = Some(session_id);
+        while let Some(session_id) = next {
+            if around.contains(&session_id) {
+                break;
+            }
+            around.push(session_id);
+            next = self
+                .sessions
+                .get(&session_id)
+                .and_then(|session| session.info.spawning_session_id);
+        }
+        around
+    }
+
+    /// The executor that types the session's commands into its shell: the one it was
+    /// created with, also while the ssh extension serves the session instead.
+    pub fn in_band_executor(&self, session_id: SessionId) -> Option<Arc<dyn CommandExecutor>> {
+        self.in_band_executors
+            .get(&session_id)
+            .cloned()
+            .or_else(|| Some(self.sessions.get(&session_id)?.command_executor()))
+    }
+
+    /// A subshell that got a connection of its own to the ssh extension after it was
+    /// initialized (through a relay, as another user of the host) runs its commands
+    /// through it from now on.
+    #[cfg(feature = "local_tty")]
+    fn serve_subshell_through_extension(
+        &mut self,
+        session_id: SessionId,
+        ctx: &warpui::AppContext,
+    ) {
+        let Some(session) = self.sessions.get(&session_id) else {
+            return;
+        };
+        let executor = session.command_executor();
+        if session.subshell_info().is_none()
+            || executor.as_any().is::<RemoteServerCommandExecutor>()
+        {
+            return;
+        }
+        let Some(client) = RemoteServerManager::as_ref(ctx)
+            .client_for_session(session_id)
+            .cloned()
+        else {
+            return;
+        };
+        self.in_band_executors.insert(session_id, executor);
+        session.set_command_executor(Arc::new(RemoteServerCommandExecutor::new(
+            session_id, client,
+        )));
+        log::info!("Session {session_id:?} runs its commands through the ssh extension");
+    }
+
+    /// The reverse of [`Self::serve_subshell_through_extension`], once that connection is
+    /// lost.
+    #[cfg(feature = "local_tty")]
+    fn serve_subshell_in_band(&mut self, session_id: SessionId) {
+        if let Some(executor) = self.in_band_executors.remove(&session_id)
+            && let Some(session) = self.sessions.get(&session_id)
+        {
+            session.set_command_executor(executor);
+        }
     }
 
     pub fn is_any_session_remote(&self) -> bool {
@@ -288,6 +365,7 @@ impl Sessions {
             executor_for_all_sessions: None,
             env_vars: Default::default(),
             remote_server_setup_states: Default::default(),
+            in_band_executors: Default::default(),
         }
     }
 

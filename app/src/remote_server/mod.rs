@@ -25,16 +25,41 @@ pub mod ssh_transport;
 #[cfg(unix)]
 pub mod unix;
 
-/// Run the `remote-server-proxy` subcommand.
+/// Run the `remote-server-proxy` subcommand. With `via`, it speaks through the socket of a
+/// `remote-server-relay` in place of stdin and stdout.
 #[cfg(unix)]
-pub fn run_proxy(identity_key: String) -> anyhow::Result<()> {
-    unix::proxy::run(&identity_key)
+pub fn run_proxy(identity_key: String, via: Option<std::path::PathBuf>) -> anyhow::Result<()> {
+    match via {
+        Some(via) => unix::relay::run_proxy_via(&identity_key, &via),
+        None => unix::proxy::run(&identity_key),
+    }
 }
 
 #[cfg(not(unix))]
-pub fn run_proxy(_identity_key: String) -> anyhow::Result<()> {
+pub fn run_proxy(_identity_key: String, _via: Option<std::path::PathBuf>) -> anyhow::Result<()> {
     anyhow::bail!("remote-server-proxy is not supported on this platform")
 }
+
+/// Run the `remote-server-relay` subcommand.
+#[cfg(unix)]
+pub fn run_relay(socket: &std::path::Path, peer_user: &str) -> anyhow::Result<()> {
+    unix::relay::run(socket, peer_user)
+}
+
+#[cfg(not(unix))]
+pub fn run_relay(_socket: &std::path::Path, _peer_user: &str) -> anyhow::Result<()> {
+    anyhow::bail!("remote-server-relay is not supported on this platform")
+}
+
+/// Gives the process the environment of the user it runs as. See
+/// [`unix::relay::use_own_user_environment`].
+#[cfg(unix)]
+pub fn use_own_user_environment() {
+    unix::relay::use_own_user_environment();
+}
+
+#[cfg(not(unix))]
+pub fn use_own_user_environment() {}
 
 /// Run the `remote-server-daemon` subcommand.
 #[cfg(unix)]

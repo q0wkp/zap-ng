@@ -49,7 +49,7 @@ The profiles are stored in `ssh-profiles.toml` beside the settings files, their 
 
 In an SSH session, a program on the host gives ZapNG what the shell alone can't: the files, the repository state, running commands for the agent. ZapNG's own is called zapify. It is downloaded from ZapNG's release, checked against the release's signed SHA-256, and kept in `~/.zap-ng/remote-server` on the host.
 
-The shell of a zmx session on the host uses the extension too, through the SSH session it was attached from.
+A warpified subshell on the host uses the extension too: a shell started inside the session and the shell of a zmx session use the session's connection, and a shell of another user (`sudo -s`, `su`) gets a zapify of its own that runs as that user, in that user's `~/.zap-ng/remote-server`. For another user this needs zapify, not Warp's extension, and a user who can run the zapify binary in your home directory; otherwise that shell works without the extension. Shells in containers and on further hosts reached by `ssh` work without it as well.
 
 ZapNG also speaks to Warp's official extension, which Warp installs in `~/.warp/remote-server`, for everything the two protocols share. With it, what ZapNG added is not available: the server file browser, chunked file transfer and remote image previews. ZapNG never changes Warp's install.
 

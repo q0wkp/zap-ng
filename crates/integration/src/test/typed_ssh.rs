@@ -20,8 +20,9 @@ use std::time::Duration;
 
 use warp::integration_testing::ssh_profiles::{
     can_start_local_sshd, kill_test_zmx_session, start_in_english, start_local_sshd,
-    stop_local_sshd, take_subshells_for_remote, test_ssh_extension_is_installed, test_zmx,
-    typed_ssh_steps, typed_zmx_shared_extension_steps, typed_zmx_switch_steps, typed_zmx_tab_steps,
+    stop_local_sshd, sudo_needs_no_password, take_subshells_for_remote,
+    test_ssh_extension_is_installed, test_zmx, typed_ssh_steps, typed_subshells_extension_steps,
+    typed_zmx_shared_extension_steps, typed_zmx_switch_steps, typed_zmx_tab_steps,
     wait_for_workspace,
 };
 
@@ -133,6 +134,32 @@ pub fn test_typed_ssh_zmx_shares_ssh_extension() -> Builder {
         })
         .with_step(wait_for_workspace())
         .with_steps(typed_zmx_shared_extension_steps("en-extension"))
+}
+
+/// Subshells behind an ssh session that the ssh extension serves: a plain one, the shell of
+/// `sudo -s` and a subshell of that one. It runs where the test's host has an extension
+/// built from the tree under test and `sudo` asks for no password.
+pub fn test_typed_ssh_subshells_use_ssh_extension() -> Builder {
+    start_in_english();
+    take_subshells_for_remote();
+    let can_run =
+        || can_start_local_sshd() && test_ssh_extension_is_installed() && sudo_needs_no_password();
+    if can_run() {
+        let directory =
+            std::env::temp_dir().join(format!("zap-ng-extension-sub-{}", std::process::id()));
+        start_local_sshd(&directory);
+    }
+    Builder::new()
+        .with_real_display()
+        .with_user_defaults(HashMap::from([(
+            "SshExtensionInstallModeSetting".to_owned(),
+            "\"always_install\"".to_owned(),
+        )]))
+        .set_should_run_test(can_run)
+        .with_timeout(Duration::from_secs(5 * 60))
+        .with_cleanup(|_| stop_local_sshd())
+        .with_step(wait_for_workspace())
+        .with_steps(typed_subshells_extension_steps("en-subshells"))
 }
 
 /// Switching a terminal to another zmx session from its zmx menu, while a second client that

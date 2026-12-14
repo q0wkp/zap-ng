@@ -62,6 +62,31 @@ pub struct RemoteServerIdentityArgs {
     pub identity_key: String,
 }
 
+/// Hidden worker args of the remote-server proxy.
+#[derive(Debug, Clone, Default, clap::Args)]
+pub struct RemoteServerProxyArgs {
+    #[command(flatten)]
+    pub identity: RemoteServerIdentityArgs,
+
+    /// ZapNG: the socket of a `remote-server-relay` to speak through in place of stdin and
+    /// stdout. Given when the proxy is started from a shell of another user than the one
+    /// who logged in (`sudo -s`, `su`).
+    #[arg(long = "via", hide = true)]
+    pub via: Option<std::path::PathBuf>,
+}
+
+/// Hidden worker args of the remote-server relay.
+#[derive(Debug, Clone, Default, clap::Args)]
+pub struct RemoteServerRelayArgs {
+    /// The socket to listen on, in a directory that does not exist yet.
+    #[arg(long = "socket", hide = true)]
+    pub socket: std::path::PathBuf,
+
+    /// The only user whose connection is accepted.
+    #[arg(long = "peer-user", hide = true)]
+    pub peer_user: String,
+}
+
 /// Global options that apply to all CLI commands.
 #[derive(Debug, Default, Clone, clap::Args)]
 pub struct GlobalOptions {
@@ -281,7 +306,14 @@ pub enum WorkerCommand {
     /// to the daemon via a Unix domain socket.
     #[cfg(not(target_family = "wasm"))]
     #[clap(hide = true)]
-    RemoteServerProxy(RemoteServerIdentityArgs),
+    RemoteServerProxy(RemoteServerProxyArgs),
+
+    /// ZapNG: carry the remote server protocol between stdin/stdout and a proxy that
+    /// another user of the host runs (`remote-server-proxy --via`). Accepts one connection,
+    /// from that user alone.
+    #[cfg(not(target_family = "wasm"))]
+    #[clap(hide = true)]
+    RemoteServerRelay(RemoteServerRelayArgs),
 
     /// Run the long-lived remote development server daemon.
     /// Listens on a Unix domain socket and accepts multiple concurrent
