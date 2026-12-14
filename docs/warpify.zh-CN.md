@@ -10,14 +10,14 @@
 
 ## 子 shell
 
-子 shell 是从标签页的 shell 里再启动的 shell，例如在提示符下输入 `bash` 或 `zsh`，或者运行 `docker exec -it <CONTAINER> bash`（`podman` 和 `run` 也一样）、`poetry shell`、`pipenv shell`。运行 bash、zsh 和 fish 的子 shell 可以做 Warpify，PowerShell 子 shell 不行。
+子 shell 是从标签页的 shell 里再启动的 shell，例如在提示符下输入 `bash` 或 `zsh`，或者运行 `docker exec -it <CONTAINER> bash`（`podman` 和 `run` 也一样）、`poetry shell`、`pipenv shell`，或者换用户的 `su`、`sudo -s`、`sudo -i`、`doas -s`。运行 bash、zsh 和 fish 的子 shell 可以做 Warpify，PowerShell 子 shell 不行。
 
-ZapNG 认出一条会启动子 shell 的命令时，会询问是否对它做 Warpify，按“Warpify 子 shell”（`ctrl-i`）即接受。会话做完 Warpify 后，会有一个命令块说明这一点。
+ZapNG 认出一条会启动子 shell 的命令时，等子 shell 的提示符开始等待输入就对它做 Warpify，不询问；`sudo`、`su` 要密码时，输完密码后再做。有的 shell 不会表明自己在等待输入（版本低于 5.1 的 bash），这时 ZapNG 改为询问，按“Warpify 子 shell”（`ctrl-i`）即接受。在“设置 > Warpify”里关掉“子 shell 自动 Warpify”后，所有子 shell 都改为询问。会话做完 Warpify 后，会有一个命令块说明这一点。
 
 | “设置 > Warpify”里的列表 | 内容 |
 |--------------------------|------|
-| 已添加的命令 | 会启动子 shell、希望 ZapNG 询问是否 Warpify 的命令，可以写正则表达式 |
-| 拒绝列表中的命令 | ZapNG 永远不询问是否 Warpify 的命令 |
+| 已添加的命令 | 会启动子 shell、希望 ZapNG 认出的命令，可以写正则表达式 |
+| 拒绝列表中的命令 | 子 shell 既不自动 Warpify 也不询问的命令 |
 
 在另一台主机上的子 shell 里，ZapNG 会在后台执行命令，用来提供补全、语法高亮等功能。
 

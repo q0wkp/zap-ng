@@ -667,6 +667,10 @@ pub const ALIAS_EXPANSION_BANNER_SEEN_KEY: &str = "AliasExpansionBannerSeen";
 /// and triggering the warpification (subshell bootstrapping).
 /// Reached this number after experimenting with different values to find a reliable delay.
 const AUTO_WARPIFY_DELAY: u64 = 1000;
+/// How often a subshell that is to be warpified without asking is looked at for its prompt.
+const SUBSHELL_PROMPT_POLL_INTERVAL: Duration = Duration::from_millis(50);
+/// The watch for a subshell's prompt ends after 10 minutes without one.
+const SUBSHELL_PROMPT_MAX_POLLS: u32 = 12_000;
 
 /// How long a zmx client is given to detach before the shell it ran in is typed into.
 const ZMX_DETACH_DELAY_MS: u64 = 500;
@@ -2652,6 +2656,8 @@ pub struct TerminalView {
     /// The type of the subshell that we will bootstrap/"warpify"" on the next [`AfterBlockStarted`]
     /// terminal model event. Will only be `Some` with a [`ShellType`] we can bootstrap.
     pending_auto_bootstrap_shell_type: Option<ShellType>,
+    /// The poll that warpifies the running command's subshell once it waits for input.
+    subshell_prompt_watch: Option<SpawnedFutureHandle>,
     env_vars: Vec<EnvVar>,
 
     show_snackbar: bool,
@@ -4263,6 +4269,7 @@ impl TerminalView {
             settings_import_onboarding_block: None,
             onboarding_callout_view: None,
             pending_auto_bootstrap_shell_type: None,
+            subshell_prompt_watch: None,
             pending_env_var_collection: None,
             env_vars: Vec::new(),
             show_snackbar: true,
@@ -9620,6 +9627,13 @@ impl TerminalView {
         ctx: &mut ViewContext<Self>,
     ) {
         self.dismiss_warpify_banner(&RememberForWarpification::DoNotRememberSubshellCommand, ctx);
+        // Whatever else was waiting to warpify this subshell, or to offer it, has nothing
+        // left to do.
+        self.warpify_state.abort_auto_warpify();
+        if let Some(abort_handle) = self.warpify_state.take_subshell_banner_abort_handle() {
+            abort_handle.abort();
+        }
+        self.stop_watching_for_subshell_prompt();
 
         // Record the active long-running block so we can hide it later once the remote
         // actually confirms subshell bootstrap is in progress.
@@ -11645,25 +11659,42 @@ impl TerminalView {
                         self.warpify_state
                             .add_auto_warpify_abort_handle(auto_warpify_abort_handle);
                     } else {
-                        // Wait 1 second before showing the banner, just to make sure the
-                        // command stays running for a bit. If the command fails instantly,
-                        // we don't want to flicker the banner away so quickly.
-                        let command = command.clone();
-                        self.warpify_state
-                            .add_subshell_banner_abort_handle(ctx.spawn_abortable(
-                                Timer::after(*SUBSHELL_BANNER_DELAY_DURATION),
-                                |view, _, ctx| {
-                                    if FeatureFlag::WarpifyFooter.is_enabled() {
-                                        view.show_warpify_footer(ctx);
-                                    } else {
-                                        view.handle_action(
-                                            &TerminalAction::ShowSubshellBanner(command),
-                                            ctx,
-                                        );
-                                    }
-                                },
-                                |_, _| {},
-                            ));
+                        // A subshell whose command is known is warpified without asking as
+                        // soon as its line editor waits for input.
+                        let warpify_unasked = *crate::settings::SshSettings::as_ref(ctx)
+                            .auto_warpify_subshells
+                            .value()
+                            && (warpify_settings.is_known_subshell_command(command)
+                                || warpify_settings.is_known_subshell_command(warpify_command));
+                        if warpify_unasked {
+                            let block_id = self.model.lock().block_list().active_block_id().clone();
+                            self.watch_for_subshell_prompt(block_id, 0, ctx);
+                        }
+
+                        // Until then, and for a shell that never says so (bash before 5.1),
+                        // warpifying is offered.
+                        {
+                            // Wait 1 second before showing the banner, just to make sure the
+                            // command stays running for a bit. If the command fails instantly,
+                            // we don't want to flicker the banner away so quickly.
+                            let command = command.clone();
+                            self.warpify_state.add_subshell_banner_abort_handle(
+                                ctx.spawn_abortable(
+                                    Timer::after(*SUBSHELL_BANNER_DELAY_DURATION),
+                                    |view, _, ctx| {
+                                        if FeatureFlag::WarpifyFooter.is_enabled() {
+                                            view.show_warpify_footer(ctx);
+                                        } else {
+                                            view.handle_action(
+                                                &TerminalAction::ShowSubshellBanner(command),
+                                                ctx,
+                                            );
+                                        }
+                                    },
+                                    |_, _| {},
+                                ),
+                            );
+                        }
                     }
                 } else {
                     if !has_ai_metadata {
@@ -11707,6 +11738,7 @@ impl TerminalView {
                 // future already resolved, abort has no effect. We handle this as early as possible
                 // because the abort is time sensitive.
                 self.warpify_state.abort_auto_warpify();
+                self.stop_watching_for_subshell_prompt();
 
                 let active_session = self
                     .active_block_session_id()
@@ -25870,6 +25902,57 @@ impl TerminalView {
             || warpify_settings.is_compatible_subshell_command(warpify_command, shell_family);
 
         !is_compatible_subshell_command
+    }
+
+    /// Warpifies the subshell that the command of block `block_id` started once its line editor
+    /// waits for input, which zsh, fish and bash from 5.1 say by turning bracketed paste on. A
+    /// shell still running its startup files, and a password prompt in front of it, do not.
+    fn watch_for_subshell_prompt(
+        &mut self,
+        block_id: BlockId,
+        polls: u32,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        if polls >= SUBSHELL_PROMPT_MAX_POLLS {
+            self.subshell_prompt_watch = None;
+            return;
+        }
+        self.subshell_prompt_watch = Some(ctx.spawn_abortable(
+            Timer::after(SUBSHELL_PROMPT_POLL_INTERVAL),
+            move |me, _, ctx| {
+                let waits_for_input = {
+                    let model = me.model.lock();
+                    let block = model.block_list().active_block();
+                    if block.id() != &block_id {
+                        return;
+                    }
+                    block.needs_bracketed_paste()
+                };
+                if waits_for_input {
+                    me.trigger_subshell_bootstrap(None, false, ctx);
+                } else {
+                    me.watch_for_subshell_prompt(block_id, polls + 1, ctx);
+                }
+            },
+            |_, _| (),
+        ));
+    }
+
+    fn stop_watching_for_subshell_prompt(&mut self) {
+        if let Some(handle) = self.subshell_prompt_watch.take() {
+            handle.abort();
+        }
+    }
+
+    /// Whether the view is offering to Warpify the subshell of the running command, in the
+    /// footer or in the banner of its block.
+    #[cfg(feature = "integration_tests")]
+    pub fn is_offering_subshell_warpification(&self, app: &AppContext) -> bool {
+        self.use_agent_footer.as_ref(app).is_warpify_active(app)
+            || matches!(
+                self.model.lock().block_list().active_block().block_banner(),
+                Some(WithinBlockBanner::WarpifyBanner(..))
+            )
     }
 
     /// Shows the warpify footer for a detected subshell command.

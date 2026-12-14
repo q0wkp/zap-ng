@@ -905,6 +905,7 @@ settings-warpify-section-subshells = 子 Shell
 settings-warpify-section-subshells-subtitle = 支持的子 Shell:bash、zsh、fish。
 settings-warpify-section-ssh = SSH
 settings-warpify-section-ssh-subtitle = 对交互式 SSH 会话启用 Warpify。
+settings-warpify-auto-subshells = 子 shell 自动 Warpify
 settings-warpify-added-commands = 已添加的命令
 settings-warpify-denylisted-commands = 拒绝列表中的命令
 settings-warpify-denylisted-hosts = 拒绝列表中的主机

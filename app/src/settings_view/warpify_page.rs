@@ -37,7 +37,9 @@ use super::settings_page::{
 };
 use super::{SettingsAction, SettingsSection, ToggleSettingActionPair, flags};
 use crate::server::telemetry::TelemetryEvent;
-use crate::settings::{ReuseExistingSshControlMaster, SshExtensionChoice, SshSettings};
+use crate::settings::{
+    AutoWarpifySubshells, ReuseExistingSshControlMaster, SshExtensionChoice, SshSettings,
+};
 use crate::terminal::warpify::settings::{
     EnableSshWarpification, SshExtensionInstallMode, SshExtensionInstallModeSetting,
     WarpifySettings, WarpifySettingsChangedEvent,
@@ -380,6 +382,8 @@ pub enum WarpifyPageAction {
     RemoveAddedCommand(usize),
     RemoveDenylistedCommand(usize),
     ToggleSshWarpification,
+    /// Toggles whether a subshell started by a known command is Warpified without asking.
+    ToggleAutoWarpifySubshells,
     /// Toggles whether the legacy SSH wrapper attaches to an existing
     /// ControlMaster for the destination host instead of creating its own.
     ToggleReuseSshControlMaster,
@@ -402,6 +406,12 @@ impl TypedActionView for WarpifyPageView {
             ForgetSshExtensionChoice(host) => {
                 SshSettings::handle(ctx).update(ctx, |settings, ctx| {
                     settings.remember_extension_choice(host, None, ctx);
+                });
+                ctx.notify();
+            }
+            ToggleAutoWarpifySubshells => {
+                SshSettings::handle(ctx).update(ctx, |settings, ctx| {
+                    report_if_error!(settings.auto_warpify_subshells.toggle_and_save_value(ctx));
                 });
                 ctx.notify();
             }
@@ -562,7 +572,10 @@ impl SettingsWidget for TitleWidget {
 }
 
 #[derive(Default)]
-struct SubshellsWidget {}
+struct SubshellsWidget {
+    auto_warpify_switch_state: SwitchStateHandle,
+    local_only_icon_tooltip_states: RefCell<HashMap<String, MouseStateHandle>>,
+}
 
 impl SubshellsWidget {
     fn render_subshells_section(
@@ -574,6 +587,32 @@ impl SubshellsWidget {
         let mut column = Flex::column();
 
         let warpify_settings = WarpifySettings::as_ref(app);
+
+        let auto_warpify_subshells = &SshSettings::as_ref(app).auto_warpify_subshells;
+        add_setting(&mut column, auto_warpify_subshells, || {
+            render_body_item::<WarpifyPageAction>(
+                crate::t!("settings-warpify-auto-subshells"),
+                None,
+                LocalOnlyIconState::for_setting(
+                    AutoWarpifySubshells::storage_key(),
+                    AutoWarpifySubshells::sync_to_cloud(),
+                    &mut self.local_only_icon_tooltip_states.borrow_mut(),
+                    app,
+                ),
+                ToggleState::Enabled,
+                appearance,
+                appearance
+                    .ui_builder()
+                    .switch(self.auto_warpify_switch_state.clone())
+                    .check(*auto_warpify_subshells.value())
+                    .build()
+                    .on_click(move |ctx, _, _| {
+                        ctx.dispatch_typed_action(WarpifyPageAction::ToggleAutoWarpifySubshells);
+                    })
+                    .finish(),
+                None,
+            )
+        });
 
         column.add_child(
             view.build_input_list(

@@ -920,6 +920,7 @@ settings-warpify-section-subshells = Subshells
 settings-warpify-section-subshells-subtitle = Subshells supported: bash, zsh, and fish.
 settings-warpify-section-ssh = SSH
 settings-warpify-section-ssh-subtitle = Warpify your interactive SSH sessions.
+settings-warpify-auto-subshells = Warpify subshells without asking
 settings-warpify-added-commands = Added commands
 settings-warpify-denylisted-commands = Denylisted commands
 settings-warpify-denylisted-hosts = Denylisted hosts

@@ -337,6 +337,7 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
     register_test!(test_can_bootstrap_local_bash_subshell);
     register_test!(test_can_bootstrap_local_fish_subshell);
     register_test!(test_can_bootstrap_local_zsh_subshell);
+    register_test!(test_local_zsh_subshell_is_warpified_unasked);
     register_test!(test_tab_opens_completions_in_warpified_subshell);
     register_test!(test_can_bootstrap_remote_bash_subshell);
     register_test!(test_can_bootstrap_remote_zsh_subshell);

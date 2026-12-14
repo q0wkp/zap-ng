@@ -6,8 +6,9 @@
 use std::time::Duration;
 
 use regex::Regex;
+use settings::Setting as _;
 use warpui::integration::{AssertionOutcome, TestStep};
-use warpui::{async_assert, async_assert_eq};
+use warpui::{SingletonEntity, async_assert, async_assert_eq};
 
 use super::util::{ssh_command, user_host};
 use crate::integration_testing::step::assert_no_pending_model_events;
@@ -19,7 +20,6 @@ use crate::integration_testing::terminal::{
 };
 use crate::integration_testing::view_getters::{single_terminal_view, terminal_view};
 use crate::terminal::model::rich_content::RichContentType;
-use crate::terminal::view::WithinBlockBanner;
 
 /// Sets environment variables needed by the Google Cloud SDK.
 pub fn setup_gcloud_sdk() -> TestStep {
@@ -78,19 +78,26 @@ pub fn enter_local_subshell_command(shell: &str) -> TestStep {
         .set_post_step_pause(Duration::from_millis(50))
 }
 
+/// Sets whether a subshell started by a known command is Warpified without asking.
+pub fn set_auto_warpify_subshells(enabled: bool) -> TestStep {
+    TestStep::new("Set whether subshells are Warpified without asking").with_action(
+        move |app, _, _| {
+            crate::settings::SshSettings::handle(app).update(app, |settings, ctx| {
+                settings
+                    .auto_warpify_subshells
+                    .set_value(enabled, ctx)
+                    .expect("the setting can be set");
+            });
+        },
+    )
+}
+
 pub fn assert_subshell_banner_is_showing() -> TestStep {
-    TestStep::new("Assert the Warpify banner is visible")
+    TestStep::new("Assert that Warpifying the subshell is offered")
         .add_assertion(move |app, window_id| {
             let terminal_view = single_terminal_view(app, window_id);
-            terminal_view.read(app, |view, _ctx| {
-                async_assert!(matches!(
-                    view.model
-                        .lock()
-                        .block_list_mut()
-                        .active_block()
-                        .block_banner(),
-                    Some(WithinBlockBanner::WarpifyBanner(..))
-                ))
+            terminal_view.read(app, |view, ctx| {
+                async_assert!(view.is_offering_subshell_warpification(ctx))
             })
         })
         // Wait for outstanding model events to finish before moving to the next step

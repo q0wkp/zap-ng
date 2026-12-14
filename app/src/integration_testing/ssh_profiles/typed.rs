@@ -28,6 +28,7 @@ use crate::terminal::TerminalView;
 use crate::terminal::model::session::SessionType;
 use crate::terminal::model::session::command_executor::remote_server_executor::RemoteServerCommandExecutor;
 use crate::terminal::view::TerminalAction;
+use crate::terminal::warpify::settings::WarpifySettings;
 
 /// Where the test's sshd keeps its keys and configuration, and the port it listens on.
 struct LocalSshd {
@@ -537,7 +538,11 @@ fn enter_warpified_subshell_steps(command: &'static str) -> Vec<TestStep> {
             })
             .set_post_step_pause(Duration::from_secs(4)),
         TestStep::new("Warpify the subshell")
-            .with_action(|app, window_id, _| {
+            .with_action(move |app, window_id, _| {
+                // ZapNG warpifies a known subshell command itself.
+                if app.read(|ctx| WarpifySettings::as_ref(ctx).is_known_subshell_command(command)) {
+                    return;
+                }
                 if let Some(terminal) = first_view::<TerminalView>(app, window_id) {
                     terminal.update(app, |view, ctx| {
                         use warpui::TypedActionView;

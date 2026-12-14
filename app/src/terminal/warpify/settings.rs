@@ -233,6 +233,33 @@ lazy_static! {
     pub static ref POETRY_SUBSHELL_COMMAND_REGEX: Regex  = Regex::new(r"^poetry\s+shell").expect("Poetry subshell regex invalid");
     pub static ref PIPENV_SUBSHELL_COMMAND_REGEX: Regex  = Regex::new(r"^pipenv\s+shell").expect("pipenv subshell regex invalid");
 
+    /// Commands that start a shell as another user (`su`, `sudo -s`, `sudo -i`, `sudo bash`,
+    /// `doas -s`).
+    static ref PRIVILEGED_SUBSHELL_COMMAND_REGEXES: Vec<Regex> = {
+        // `su` with nothing but a login flag and a user name: no `-c <command>`.
+        let su = r"su(\s+(-|-l|--login|-m|-p|\w[\w.-]*))*";
+        // The options of sudo and doas before the command, each with at most one value.
+        let options = r"(-\S+\s+(\w\S*\s+)?)*";
+        let shell = r"/?([\w\.-]+/)*(bash|zsh|fish)";
+        vec![
+            Regex::new(&format!("^{su}$")).expect("su regex invalid"),
+            Regex::new(&format!(r"^(sudo|doas)\s+{options}({su}|{shell})$"))
+                .expect("sudo shell regex invalid"),
+            Regex::new(&format!(
+                r"^(sudo|doas)\s+{options}(-[A-Za-z]*[si][A-Za-z]*|--login|--shell)$"
+            ))
+            .expect("sudo -s regex invalid"),
+        ]
+    };
+
+    /// Matches "bash", "/bin/bash", any "./any/path/to/bash", plus the zsh/fish equivalents.
+    static ref DIRECT_SHELL_REGEX: Regex =
+        Regex::new(r"^/?([\w\.-]+/)*(bash|zsh|fish)$").expect("Direct shell regex invalid");
+
+    /// The program that `aws-vault exec <profile> -- <program>` runs in place of a shell.
+    static ref WRAPPED_PROGRAM_REGEX: Regex =
+        Regex::new(r"^aws-vault\s+exec\b.*?\s--\s+(.+)$").expect("aws-vault program regex invalid");
+
     /// These are known compatible subshell commands
     static ref SUBSHELL_COMMAND_REGEXES: Vec<Regex> = vec![
         // Matches "bash", "/bin/bash", any "./any/path/to/bash", plus the zsh/fish equivalents
@@ -490,7 +517,29 @@ impl WarpifySettings {
                 return true;
             }
         }
-        false
+        PRIVILEGED_SUBSHELL_COMMAND_REGEXES
+            .iter()
+            .any(|command_regex| command_regex.is_match(command))
+    }
+
+    /// Whether the command is a known subshell command, whose subshell is Warpified without
+    /// asking once it waits for input: a built-in one or one the user added, not a command that
+    /// is only like `ssh`, nor one that names another program to run than a shell.
+    pub fn is_known_subshell_command(&self, command: &str) -> bool {
+        let command = command.trim();
+        if let Some(program) = WRAPPED_PROGRAM_REGEX
+            .captures(command)
+            .and_then(|captures| captures.get(1))
+            && !DIRECT_SHELL_REGEX.is_match(program.as_str().trim())
+        {
+            return false;
+        }
+        Self::is_built_in_subshell_match(command)
+            || self
+                .parsed_added_subshell_commands
+                .iter()
+                .flatten()
+                .any(|command_regex| command_regex.is_match(command))
     }
 
     /// This function determines if we should ask the user whether they want to bootstrap a subshell.

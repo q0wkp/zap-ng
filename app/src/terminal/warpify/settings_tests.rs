@@ -143,3 +143,91 @@ fn test_zmx_attach_is_not_a_subshell_command() {
         });
     });
 }
+
+#[test]
+fn test_shells_of_another_user_are_subshell_commands() {
+    use warp_util::path::ShellFamily;
+    use warpui::{App, SingletonEntity};
+
+    use crate::test_util::settings::initialize_settings_for_tests;
+
+    App::test((), |mut app| async move {
+        initialize_settings_for_tests(&mut app);
+
+        app.read(|ctx| {
+            let settings = super::WarpifySettings::as_ref(ctx);
+            for command in [
+                "su",
+                "su -",
+                "su - alice",
+                "su -l alice",
+                "sudo -s",
+                "sudo -i",
+                "sudo -Es",
+                "sudo -u alice -s",
+                "sudo -u alice -i",
+                "sudo --login",
+                "sudo su",
+                "sudo su -",
+                "sudo bash",
+                "sudo -u alice /bin/zsh",
+                "doas -s",
+                "doas -u alice fish",
+            ] {
+                assert!(
+                    settings.is_compatible_subshell_command(command, ShellFamily::Posix),
+                    "{command} starts a shell"
+                );
+            }
+            for command in [
+                "sudo ls -s",
+                "sudo -u alice ls",
+                "sudo -l",
+                "sudo -v",
+                "su -c ls",
+                "su alice -c ls",
+                "sudo apt install bash",
+                "sudo bash script.sh",
+                "sudoedit -s",
+                "summary",
+            ] {
+                assert!(
+                    !settings.is_compatible_subshell_command(command, ShellFamily::Posix),
+                    "{command} starts no shell"
+                );
+            }
+        });
+    });
+}
+
+#[test]
+fn test_which_subshell_commands_are_warpified_unasked() {
+    use warp_util::path::ShellFamily;
+    use warpui::{App, SingletonEntity};
+
+    use crate::test_util::settings::initialize_settings_for_tests;
+
+    App::test((), |mut app| async move {
+        initialize_settings_for_tests(&mut app);
+
+        app.read(|ctx| {
+            let settings = super::WarpifySettings::as_ref(ctx);
+            for command in [
+                "bash",
+                "/bin/zsh",
+                "docker exec -it web bash",
+                "poetry shell",
+                "sudo -s",
+                "aws-vault exec prod",
+                "aws-vault exec prod -- zsh",
+            ] {
+                assert!(settings.is_known_subshell_command(command), "{command}");
+            }
+            // Offered, since another program than a shell may be the one waiting for input.
+            let command = "aws-vault exec prod -- python3";
+            assert!(settings.is_compatible_subshell_command(command, ShellFamily::Posix));
+            assert!(!settings.is_known_subshell_command(command));
+            assert!(!settings.is_known_subshell_command("ssh example.com"));
+        });
+    });
+}
