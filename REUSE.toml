@@ -202,7 +202,6 @@ SPDX-License-Identifier = "OFL-1.1"
 [[annotations]]
 path = [
     "app/channels/oss/dev.q0wkp.zapng.desktop",
-    "app/i18n/PROGRESS.md",
     "app/src/ai/agent_providers/prompts/commands/init_project.j2",
     "app/src/ai/agent_providers/prompts/partials/plan_mode.j2",
     "app/src/ai/agent_providers/prompts/partials/user_rules.j2",
@@ -485,14 +484,13 @@ path = [
     "crates/warpui/examples/assets/rustyrain.gif",
     "crates/warpui/examples/image/loading.svg",
     "crates/warpui/examples/table-sample/.gitignore",
-    "crates/warpui/examples/table-sample/WARP.md",
     "crates/warpui/src/platform/mac/objc/.clang-format",
     "crates/warpui/src/platform/mac/objc/notifications/README.md",
     "crates/warpui/src/platform/mac/rendering/metal/shaders/shaders.metal",
     "crates/warpui/src/rendering/wgpu/shaders/glyph_shader.wgsl",
     "crates/warpui/src/rendering/wgpu/shaders/image_shader.wgsl",
     "crates/warpui/src/rendering/wgpu/shaders/rect_shader.wgsl",
-    "crates/warpui_core/src/elements/flex/WARP.md",
+    "crates/warpui_core/src/elements/gui/flex/WARP.md",
     "crates/warpui_core/test_data/animated.webp",
     "crates/warpui_core/test_data/local.png",
 ]
