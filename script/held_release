@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 q0wkp
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# A release that is tried as a pre-release before it becomes the release (.github/workflows/release.yml).
+#
+#   script/held_release hold <TAG>     before pushing <TAG>: its push will publish a pre-release
+#   script/held_release promote <TAG>  makes that pre-release the release and asks for its packages
+#   script/held_release drop <TAG>     gives the trial up: deletes the pre-release, keeps the tag
+#
+# hold names the tag in the repository variable HOLD_RELEASE; promote and drop delete the variable
+# again, so nothing of the trial is left. Run as the account that owns the repository
+# (GH_TOKEN=$(gh auth token --user <LOGIN>)). REPO names another repository than q0wkp/zap-ng.
+set -euo pipefail
+
+repo=${REPO:-q0wkp/zap-ng}
+if [ $# -ne 2 ]; then
+  sed -n '5,9p' "$0" | sed 's/^# \{0,1\}//' >&2
+  exit 2
+fi
+action=$1 tag=$2
+if ! printf '%s\n' "$tag" | grep -Eq '^v[0-9][0-9A-Za-z.-]*$' ||
+  printf '%s\n' "$tag" | grep -Eq -- '-(alpha|beta|rc|pre|preview|dev)\.?[0-9]*$'; then
+  echo "not a release's tag: $tag" >&2
+  exit 2
+fi
+
+held() {
+  # Through the API: `gh variable get` is missing before gh 2.46.
+  local value
+  # Without the variable the call fails, and prints the error's text.
+  if value=$(gh api "repos/$repo/actions/variables/HOLD_RELEASE" --jq .value 2>/dev/null); then
+    printf '%s\n' "$value"
+  fi
+}
+
+# Deletes the variable when it still names this tag, and says what is left otherwise.
+clear_hold() {
+  local now
+  now=$(held)
+  if [ "$now" = "$tag" ]; then
+    gh variable delete HOLD_RELEASE -R "$repo"
+  elif [ -n "$now" ]; then
+    echo "HOLD_RELEASE names $now, not $tag: left as it is" >&2
+  fi
+}
+
+case $action in
+  hold)
+    now=$(held)
+    if [ -n "$now" ] && [ "$now" != "$tag" ]; then
+      echo "HOLD_RELEASE already names $now: promote or drop it first" >&2
+      exit 1
+    fi
+    if gh release view "$tag" -R "$repo" > /dev/null 2>&1; then
+      echo "$tag is already published" >&2
+      exit 1
+    fi
+    gh variable set HOLD_RELEASE -R "$repo" --body "$tag"
+    echo "the push of $tag will publish a pre-release"
+    ;;
+  promote)
+    gh workflow run release.yml -R "$repo" -f promote="$tag"
+    clear_hold
+    ;;
+  drop)
+    if [ "$(gh release view "$tag" -R "$repo" --json isPrerelease --jq .isPrerelease 2>/dev/null)" = true ]; then
+      gh release delete "$tag" -R "$repo" --yes
+    fi
+    clear_hold
+    ;;
+  *)
+    echo "unknown action: $action" >&2
+    exit 2
+    ;;
+esac

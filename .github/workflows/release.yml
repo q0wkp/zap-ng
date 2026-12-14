@@ -14,8 +14,8 @@ on:
   push:
     tags:
       - "v*"
-  # Makes the pre-release of a release's tag the release (the job kind says which tags get one):
-  # gh workflow run release.yml -f promote=<TAG>
+  # Makes the pre-release of a release's tag the release (the job kind says which tags get one).
+  # Started by script/held_release promote <TAG>, which also clears the mark that held it.
   workflow_dispatch:
     inputs:
       promote:
@@ -52,11 +52,10 @@ jobs:
       publish: ${{ steps.kind.outputs.publish }}
     steps:
       # A release's tag (v1.2.0, no pre-release suffix) is published as the release at once. To
-      # try its files first, name the tag in the repository variable HOLD_RELEASE before pushing
-      # it (gh variable set HOLD_RELEASE -b v1.2.0): the files are built once and published as a
-      # GitHub pre-release, and `gh workflow run release.yml -f promote=v1.2.0` then makes that
-      # pre-release the release, with the same files, and asks q0wkp/pkgs. The variable names one
-      # tag, so it holds no later release.
+      # try its files first, run `script/held_release hold v1.2.0` before pushing it, which names
+      # the tag in the repository variable HOLD_RELEASE: the files are built once and published as
+      # a GitHub pre-release, and `script/held_release promote v1.2.0` then makes that pre-release
+      # the release, with the same files, asks q0wkp/pkgs and deletes the variable.
       - id: kind
         env:
           TAG: ${{ github.ref_name }}
