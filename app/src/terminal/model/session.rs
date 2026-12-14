@@ -619,6 +619,11 @@ pub struct SessionInfo {
     pub ssh_wrapper_command: Option<String>,
 }
 
+/// Set in an integration test that needs the shells warpified inside a command (a subshell,
+/// the shell of a zmx session) taken for shells on another host.
+#[cfg(feature = "integration_tests")]
+pub const SUBSHELLS_ARE_REMOTE_IN_TEST: &str = "ZAP_NG_TEST_SUBSHELLS_ARE_REMOTE";
+
 impl SessionInfo {
     /// Returns a partially populated `SessionInfo` constructed from data contained in the given
     /// arguments. Most notably, this is created after the InitShell DCS hook is received, which
@@ -694,6 +699,16 @@ impl SessionInfo {
     ) -> BootstrapSessionType {
         match get_local_hostname() {
             Ok(local_hostname) => {
+                // An integration test reaches only this computer, and stands in for another
+                // host by having the shells warpified inside a command taken for remote ones.
+                #[cfg(feature = "integration_tests")]
+                let local_hostname = if init_shell_value.is_subshell
+                    && std::env::var_os(SUBSHELLS_ARE_REMOTE_IN_TEST).is_some()
+                {
+                    String::new()
+                } else {
+                    local_hostname
+                };
                 // Ensures subshells are treated as local
                 if local_hostname == init_shell_value.hostname &&
                 // Ensures `ssh localhost` is treated as remote

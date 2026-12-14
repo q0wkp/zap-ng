@@ -57,6 +57,19 @@ pub fn start_in_english() {
     crate::i18n::init(Some("en"));
 }
 
+/// Has the app take the shells it warpifies inside a command (the shell of a zmx session)
+/// for shells on another host, which run its commands in the shell: the test's host is this
+/// computer. Called before the app starts.
+pub fn take_subshells_for_remote() {
+    // SAFETY: called from the test's main thread before the app and its threads start.
+    unsafe {
+        std::env::set_var(
+            crate::terminal::model::session::SUBSHELLS_ARE_REMOTE_IN_TEST,
+            "1",
+        );
+    }
+}
+
 /// Starts the app in Simplified Chinese. Called before the app starts: the language is
 /// chosen once, and views keep the texts they were built with.
 pub fn start_in_simplified_chinese() {

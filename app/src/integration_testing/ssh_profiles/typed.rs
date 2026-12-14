@@ -158,11 +158,28 @@ fn master_socket(app: &mut App, window_id: WindowId) -> Option<PathBuf> {
 pub(super) fn print_logs(_: &mut App, _: WindowId) -> warpui::integration::AssertionOutcome {
     if let Ok(path) = warp_logging::log_file_path() {
         let log = std::fs::read_to_string(&path).unwrap_or_default();
-        eprintln!("--- the app's log about ssh ({}):", path.display());
-        for line in log
-            .lines()
-            .filter(|line| line.to_lowercase().contains("ssh"))
-        {
+        eprintln!(
+            "--- the app's log about ssh and sessions ({}):",
+            path.display()
+        );
+        for line in log.lines().filter(|line| {
+            let line = line.to_lowercase();
+            [
+                "ssh",
+                "executor",
+                "in-band",
+                "in band",
+                "bootstrap",
+                "zmx",
+                "initshell",
+                "remote",
+                "[warn]",
+                "[error]",
+                "hook",
+            ]
+            .iter()
+            .any(|word| line.contains(word))
+        }) {
             eprintln!("{line}");
         }
     }
@@ -457,24 +474,54 @@ fn reported_zmx_session(app: &mut App, window_id: WindowId) -> Option<String> {
 }
 
 /// Types the `ssh`, attaches to a zmx session in the remote shell and waits until ZapNG has
-/// warpified the shell inside it.
-fn attach_test_zmx_steps(tag: &str) -> Vec<TestStep> {
+/// warpified the shell inside it. With `warpified_ssh` the remote shell is warpified first,
+/// and the attach runs there as a command of its own, as the session toolbar runs it.
+fn attach_test_zmx_steps(tag: &str, warpified_ssh: bool) -> Vec<TestStep> {
     let zmx = test_zmx().expect("the test finds zmx");
     // As a user's shell has it: zmx on the PATH, so that a switch can run it by name.
     let bin = zmx.parent().expect("zmx is in a directory");
     let attach = format!(
-        "export ZMX_DIR={} PATH={}:$PATH; ZMX_SESSION_PREFIX= zmx attach {TEST_ZMX_SESSION}\r",
+        "export ZMX_DIR={} PATH={}:$PATH; ZMX_SESSION_PREFIX= zmx attach {TEST_ZMX_SESSION}",
         test_zmx_dir().display(),
         bin.display()
     );
     let mut steps = vec![wait_until_bootstrapped_single_pane_for_tab(0)];
     steps.extend(run_and_wait_open(typed_command("", ""), TypedKind::Shell));
+    if warpified_ssh {
+        steps.push(
+            TestStep::new("Wait for the remote shell to be warpified")
+                .set_timeout(Duration::from_secs(60))
+                .set_on_failure_handler("print the logs", print_logs)
+                .add_named_assertion("the remote shell is warpified", |app, window_id| {
+                    let terminal = first_view::<TerminalView>(app, window_id);
+                    let at_remote_prompt = app.read(|ctx| {
+                        terminal.is_some_and(|terminal| {
+                            let view = terminal.as_ref(ctx);
+                            view.active_session_is_local(ctx) == Some(false)
+                                && !view.is_long_running()
+                        })
+                    });
+                    async_assert!(
+                        at_remote_prompt,
+                        "Expected the terminal to stand at the remote shell's prompt"
+                    )
+                })
+                .set_post_step_pause(Duration::from_secs(2)),
+        );
+        steps.push(shot(tag, "zmx-00-remote-warpified"));
+    }
     steps.extend([
         TestStep::new("Attach to a zmx session in the remote shell")
             .with_action(move |app, window_id, _| {
                 if let Some(terminal) = first_view::<TerminalView>(app, window_id) {
                     let attach = attach.clone();
-                    terminal.update(app, |view, ctx| view.write_to_pty(attach.into_bytes(), ctx));
+                    terminal.update(app, |view, ctx| {
+                        if warpified_ssh {
+                            view.execute_command_or_set_pending(&attach, ctx);
+                        } else {
+                            view.write_to_pty(format!("{attach}\r").into_bytes(), ctx);
+                        }
+                    });
                 }
             })
             .set_post_step_pause(Duration::from_millis(300)),
@@ -530,9 +577,9 @@ fn attach_test_zmx_steps(tag: &str) -> Vec<TestStep> {
 
 /// Types the `ssh`, attaches to a zmx session in the remote shell and waits until ZapNG has
 /// warpified the shell inside it; then Tab after `cd ` in the input opens the completions
-/// menu and inserts nothing.
-pub fn typed_zmx_tab_steps(tag: &str) -> Vec<TestStep> {
-    let mut steps = attach_test_zmx_steps(tag);
+/// menu and inserts nothing, and Tab after the start of a directory's name completes it.
+pub fn typed_zmx_tab_steps(tag: &str, warpified_ssh: bool) -> Vec<TestStep> {
+    let mut steps = attach_test_zmx_steps(tag, warpified_ssh);
     steps.extend([
         TestStep::new("Focus the input").with_action(|app, window_id, _| {
             let input = single_input_view_for_tab(app, window_id, 0);
@@ -555,6 +602,26 @@ pub fn typed_zmx_tab_steps(tag: &str) -> Vec<TestStep> {
             )
             .set_on_failure_handler("print the logs", print_logs),
         shot(tag, "zmx-02-tab"),
+        TestStep::new("Close the menu")
+            .with_keystrokes(&["escape"])
+            .set_post_step_pause(Duration::from_millis(500)),
+        // A directory every host has, alone in starting so.
+        TestStep::new("Type the start of a name")
+            .with_typed_characters(&["/usr/lo"])
+            .set_post_step_pause(Duration::from_millis(500))
+            .add_named_assertion(
+                "the input holds the start of the name",
+                input_contains_string(0, "cd /usr/lo".into()),
+            ),
+        TestStep::new("Press Tab after the start of a name").with_keystrokes(&["tab"]),
+        TestStep::new("Wait for the name")
+            .set_timeout(Duration::from_secs(10))
+            .add_named_assertion(
+                "Tab completed the name",
+                input_contains_string(0, "cd /usr/local/".into()),
+            )
+            .set_on_failure_handler("print the logs", print_logs),
+        shot(tag, "zmx-03-name"),
     ]);
     steps
 }
@@ -591,7 +658,7 @@ while p.poll() is None:
 /// With a second client attached to the test's zmx session and leading it, switching the
 /// terminal to another session from its zmx menu moves the terminal, not the other client.
 pub fn typed_zmx_switch_steps(tag: &str) -> Vec<TestStep> {
-    let mut steps = attach_test_zmx_steps(tag);
+    let mut steps = attach_test_zmx_steps(tag, false);
     steps.extend([
         TestStep::new("Attach a second client that leads the session")
             .with_action(|_, _, _| start_other_zmx_client())

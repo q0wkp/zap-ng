@@ -20,8 +20,8 @@ use std::time::Duration;
 
 use warp::integration_testing::ssh_profiles::{
     can_start_local_sshd, kill_test_zmx_session, start_in_english, start_local_sshd,
-    stop_local_sshd, test_zmx, typed_ssh_steps, typed_zmx_switch_steps, typed_zmx_tab_steps,
-    wait_for_workspace,
+    stop_local_sshd, take_subshells_for_remote, test_zmx, typed_ssh_steps, typed_zmx_switch_steps,
+    typed_zmx_tab_steps, wait_for_workspace,
 };
 
 use crate::Builder;
@@ -71,7 +71,38 @@ pub fn test_typed_ssh_zmx_tab_completions() -> Builder {
             stop_local_sshd();
         })
         .with_step(wait_for_workspace())
-        .with_steps(typed_zmx_tab_steps("en"))
+        .with_steps(typed_zmx_tab_steps("en", false))
+}
+
+/// The same inside a remote shell that ZapNG warpified first, as it does by default: the
+/// attach runs there as a command, and the shell of the zmx session is warpified inside it.
+/// That shell is taken for one on another host, where completions run their commands in the
+/// shell itself.
+pub fn test_typed_ssh_warpified_zmx_tab_completions() -> Builder {
+    start_in_english();
+    take_subshells_for_remote();
+    let can_run = || can_start_local_sshd() && test_zmx().is_some();
+    if can_run() {
+        let directory =
+            std::env::temp_dir().join(format!("zap-ng-warpified-zmx-{}", std::process::id()));
+        start_local_sshd(&directory);
+    }
+    Builder::new()
+        .with_real_display()
+        // The choice between installing the extension and going on without it is not what
+        // is tested here: go on without it.
+        .with_user_defaults(HashMap::from([(
+            "SshExtensionInstallModeSetting".to_owned(),
+            "\"never_install\"".to_owned(),
+        )]))
+        .set_should_run_test(can_run)
+        .with_timeout(Duration::from_secs(4 * 60))
+        .with_cleanup(|_| {
+            kill_test_zmx_session();
+            stop_local_sshd();
+        })
+        .with_step(wait_for_workspace())
+        .with_steps(typed_zmx_tab_steps("en-warpified", true))
 }
 
 /// Switching a terminal to another zmx session from its zmx menu, while a second client that
