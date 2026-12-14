@@ -47,12 +47,39 @@
 
 ## SSH 扩展
 
-在 SSH 会话里，主机上的一个程序为 ZapNG 提供单靠 shell 拿不到的东西：文件、仓库状态、替智能体执行命令。ZapNG 自己的这个程序叫 zapify。它从 ZapNG 的 release 下载，用 release 里带签名的 SHA-256 校验，放在主机的 `~/.zap-ng/remote-server` 里。
+在 SSH 会话里，主机上的一个程序为 ZapNG 提供单靠 shell 拿不到的东西：文件、仓库状态、替智能体执行命令。这个程序就是 SSH 扩展。ZapNG 自己的叫 ZapNG SSH Extension，它从 ZapNG 的 release 下载，用 release 里带签名的 SHA-256 校验，放在主机的 `~/.zap-ng/remote-server` 里。
 
-主机上被 Warpify 的子 shell 也使用这个扩展。在会话里启动的 shell 和 zmx 会话里的 shell 走这个会话的连接。换了用户的 shell（`su`、`sudo -s`）也使用 zapify，以那个用户的身份运行，不会给那个用户安装：那个用户自己装有同版本的 zapify 时用他自己的，否则用你的这份。他自己没有、又进不了你的主目录时，ZapNG 在 `/tmp`（或 `/var/tmp`、`/dev/shm`）下放一份你的安装的副本，这个 shell 用完就删。这需要你这边用的是 zapify，而不是 Warp 的扩展。容器里的 shell，以及再用 `ssh` 连到的其他主机上的 shell，不使用扩展。
+ZapNG 也能和 Warp 自己的 SSH 扩展 Warp SSH Extension（Warp 把它装在 `~/.warp/remote-server`）对话，使用两套协议共有的全部功能。用它时，ZapNG 新增的功能不可用：服务器文件浏览、分块文件传输和远程图片预览。ZapNG 不会改动 Warp 的安装。
 
-ZapNG 也能和 Warp 官方的扩展（Warp 把它装在 `~/.warp/remote-server`）对话，使用两套协议共有的全部功能。用它时，ZapNG 新增的功能不可用：服务器文件浏览、分块文件传输和远程图片预览。ZapNG 不会改动 Warp 的安装。
+主机上没有 ZapNG SSH Extension 时，ZapNG 会询问怎么办：安装它、使用 Warp SSH Extension（主机上有才会提供），或者不使用扩展继续。勾选“记住对这台主机的选择”后，答案会按主机保存，之后连接这台主机时直接照此处理；“设置 > Warpify”里列出这些主机，移除某台后下次连接会再次询问。“设置 > 功能”里有一个开关：主机上有 Warp SSH Extension 而没有 ZapNG SSH Extension 时，不询问直接使用它。ZapNG SSH Extension 装不上时，ZapNG 会退回使用主机上已有的其他版本，再没有就使用 Warp SSH Extension。会话由 Warp SSH Extension 提供服务时，提示栏里有一个带 Warp 标志的控件标明这一点；“设置 > 功能”里有一个开关，可以让由 ZapNG SSH Extension 提供服务的会话也显示一个带 ZapNG 标志的控件。
 
-主机上没有 zapify 时，ZapNG 会询问怎么办：安装 zapify、使用 Warp 的扩展（主机上有才会提供），或者不使用扩展继续。勾选“记住对这台主机的选择”后，答案会按主机保存，之后连接这台主机时直接照此处理；“设置 > Warpify”里列出这些主机，移除某台后下次连接会再次询问。“设置 > 功能”里有一个开关：主机上有 Warp 的扩展而没有 zapify 时，不询问直接使用它。zapify 装不上而主机上有 Warp 的扩展时，ZapNG 会退回使用它。会话由 Warp 的扩展提供服务时，提示栏里有一个带 Warp 标志的控件标明这一点；“设置 > 功能”里有一个开关，可以让由 zapify 提供服务的会话也显示一个带 ZapNG 标志的控件。
+原版 Zap 的扩展（它装在 `~/.zap/remote-server`）与 ZapNG SSH Extension 不兼容，两者无法在同一台主机上共存。主机上没有 ZapNG SSH Extension、却还留着原版 Zap 的扩展时，ZapNG 会说明这一点，并询问是否卸载它、安装 ZapNG SSH Extension：选择后，ZapNG 先停止那个扩展、删除 `~/.zap/remote-server`，再安装 ZapNG SSH Extension。这一步每次都会询问，即使平时安装 ZapNG SSH Extension 不需要询问；其他选择（使用 Warp SSH Extension，或者不使用扩展继续）不会动原版 Zap 的扩展。卸载不掉时不会安装 ZapNG SSH Extension，会话不使用扩展继续。
 
-原版 Zap 的扩展（它装在 `~/.zap/remote-server`）与 zapify 不兼容，两者无法在同一台主机上共存。主机上没有 zapify、却还留着原版 Zap 的扩展时，ZapNG 会说明这一点，并询问是否卸载它、安装 zapify：选择后，ZapNG 先停止那个扩展、删除 `~/.zap/remote-server`，再安装 zapify。这一步每次都会询问，即使平时安装 zapify 不需要询问；其他选择（使用 Warp 的扩展，或者不使用扩展继续）不会动原版 Zap 的扩展。卸载不掉时不会安装 zapify，会话不使用扩展继续。
+<a id="shells-inside-the-session"></a>
+
+### 在会话里再启动的 shell
+
+在 SSH 会话里再启动、并在那里做了 Warpify 的 shell，由这个会话已有的扩展提供服务。不会为它安装任何东西，也不会询问。
+
+| shell | 它的 SSH 扩展 |
+|-------|---------------|
+| 同一个用户的：`bash`、`zsh`、zmx 会话里的 shell | 直接使用会话自己的连接，主机上不多启动进程 |
+| 换了用户的：`su`、`sudo -s` | 有一个以那个用户的身份运行的扩展，读文件和执行命令都按那个用户的权限 |
+| 容器里的，或者再用 `ssh` 连到的其他主机上的 | 没有 |
+
+换了用户的 shell，它的扩展从下面第一个那个用户能执行的位置启动：
+
+1. 那个用户自己主目录里的安装（`~/.zap-ng/remote-server`），条件是版本和你的会话正在用的相同。
+2. 你的安装。root 总能执行；其他用户要在你的主目录允许别人进入时才能执行。
+3. 你的安装的一份副本，放在 `/tmp`、`/var/tmp`、`/dev/shm` 中第一个允许执行程序的位置。
+
+副本所在的目录属于你，别人只能读。它在那个 shell 开始使用扩展时生成，在 shell 退出、标签页关闭或连接断开时删除。
+
+三者都用不了时（例如主机把这几个目录都挂载成了 `noexec`），那个 shell 不使用扩展。
+
+- 直接用另一个用户登录 SSH 是一个新会话，它的扩展按上文的方式询问和安装。
+- 只有你的会话由 ZapNG SSH Extension 提供服务时，换了用户的 shell 才有扩展；用 Warp SSH Extension 时没有。
+- 会话退回使用较早版本的 ZapNG SSH Extension 时，要那个版本支持才有。
+- 那个用户的扩展通过 `/tmp` 下的一个套接字连接，它只接受那个用户的连接。
+- 最后一个使用它的 shell 结束 10 分钟后，那个扩展自行退出。
+- 这些 shell 里不会给出那行加进启动文件后自动 Warpify 的命令。

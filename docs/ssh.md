@@ -47,12 +47,39 @@ The profiles are stored in `ssh-profiles.toml` beside the settings files, their 
 
 ## SSH extension
 
-In an SSH session, a program on the host gives ZapNG what the shell alone can't: the files, the repository state, running commands for the agent. ZapNG's own is called zapify. It is downloaded from ZapNG's release, checked against the release's signed SHA-256, and kept in `~/.zap-ng/remote-server` on the host.
+In an SSH session, a program on the host, the SSH extension, gives ZapNG what the shell alone can't: the files, the repository state, running commands for the agent. ZapNG's own, ZapNG SSH Extension, is downloaded from ZapNG's release, checked against the release's signed SHA-256, and kept in `~/.zap-ng/remote-server` on the host.
 
-A warpified subshell on the host uses the extension too. A shell started inside the session, and the shell of a zmx session, use the session's connection. A shell of another user (`su`, `sudo -s`) uses zapify as well, running as that user, and nothing is installed for it: that user's own zapify where they have this version, else yours. Where that user has none and cannot enter your home directory, a copy of your install is kept under `/tmp` (or `/var/tmp`, `/dev/shm`) while that shell uses it, and removed afterwards. This needs zapify on your side, not Warp's extension. Shells in containers and on further hosts reached by `ssh` work without the extension.
+ZapNG also speaks to Warp's own, Warp SSH Extension, which Warp installs in `~/.warp/remote-server`, for everything the two protocols share. With it, what ZapNG added is not available: the server file browser, chunked file transfer and remote image previews. ZapNG never changes Warp's install.
 
-ZapNG also speaks to Warp's official extension, which Warp installs in `~/.warp/remote-server`, for everything the two protocols share. With it, what ZapNG added is not available: the server file browser, chunked file transfer and remote image previews. ZapNG never changes Warp's install.
+When a host does not have ZapNG SSH Extension, ZapNG asks what to do: install it, use Warp SSH Extension (offered where the host has it), or continue without an extension. With Remember for this host ticked, the answer is kept for that host, which is then not asked about again; Settings > Warpify lists these hosts, and removing one has it asked about again. Settings > Features has a switch that uses Warp SSH Extension without asking wherever a host has it and not ZapNG SSH Extension. Where ZapNG SSH Extension can't be installed, ZapNG falls back to a version of it installed on the host earlier, then to Warp SSH Extension. A chip of the prompt, with Warp's logo, says when Warp SSH Extension serves the session; a switch in Settings > Features adds such a chip, with ZapNG's logo, for sessions ZapNG SSH Extension serves.
 
-When a host has no zapify, ZapNG asks what to do: install zapify, use Warp's extension (offered where the host has it), or continue without an extension. With Remember for this host ticked, the answer is kept for that host, which is then not asked about again; Settings > Warpify lists these hosts, and removing one has it asked about again. Settings > Features has a switch that uses Warp's extension without asking wherever a host has it and no zapify. Where zapify can't be installed and the host has Warp's extension, ZapNG falls back to that. A chip of the prompt, with Warp's logo, says when Warp's extension serves the session; a switch in Settings > Features adds such a chip, with ZapNG's logo, for sessions zapify serves.
+The original Zap's extension, which it installs in `~/.zap/remote-server`, is not compatible with ZapNG SSH Extension, and the two can't be installed on a host side by side. When a host that does not have ZapNG SSH Extension still has the original Zap's, ZapNG says so and asks whether to uninstall it and install ZapNG SSH Extension: it then stops that extension, deletes `~/.zap/remote-server` and installs ZapNG SSH Extension. This is asked every time, also where ZapNG SSH Extension would otherwise be installed without asking; the other answers, using Warp SSH Extension or continuing without one, leave the original Zap's extension as it is. If it can't be removed, ZapNG SSH Extension is not installed and the session goes on without an extension.
 
-The original Zap's extension, which it installs in `~/.zap/remote-server`, is not compatible with zapify, and the two can't be installed on a host side by side. When a host that has no zapify still has the original Zap's extension, ZapNG says so and asks whether to uninstall it and install zapify: it then stops that extension, deletes `~/.zap/remote-server` and installs zapify. This is asked every time, also where zapify would otherwise be installed without asking; the other answers, using Warp's extension or continuing without one, leave the original Zap's extension as it is. If it can't be removed, zapify is not installed and the session goes on without an extension.
+<a id="shells-inside-the-session"></a>
+
+### Shells started inside the session
+
+A shell started inside an SSH session and Warpified there is served by the extension that the session already has. Nothing is installed for it, and nothing is asked.
+
+| Shell | Its SSH extension |
+|-------|-------------------|
+| Of the same user: `bash`, `zsh`, the shell of a zmx session | The session's own connection; no new process on the host |
+| Of another user: `su`, `sudo -s` | An extension of its own that runs as that user, so that it reads the files and runs the commands that user may |
+| In a container, or on a further host reached by `ssh` | None |
+
+The extension of another user's shell is started from the first of these that the user can run:
+
+1. That user's own install in their home directory (`~/.zap-ng/remote-server`), when it is the version your session uses.
+2. Your install. Root can always run it; another user can when your home directory lets them in.
+3. A copy of your install in `/tmp`, else `/var/tmp`, else `/dev/shm`: the first that allows running programs.
+
+The copy's directory is yours, and others can only read it. It is made when that shell starts using the extension, and removed when the shell exits, its tab closes or the connection drops.
+
+When none of the three can be used, as on a host that mounts those directories `noexec`, that shell works without the extension.
+
+- An SSH login as another user is a new session: its extension is asked about and installed as described above.
+- A shell of another user gets an extension only when ZapNG SSH Extension serves your session, not with Warp SSH Extension.
+- A session that fell back to an earlier version of ZapNG SSH Extension serves such shells only where that version can.
+- The other user's extension is reached through a socket under `/tmp` that accepts that user alone.
+- It exits 10 minutes after the last shell that used it.
+- These shells are not offered the line that Warpifies a shell from its startup file.

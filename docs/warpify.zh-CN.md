@@ -12,7 +12,7 @@
 
 子 shell 是从标签页的 shell 里再启动的 shell，例如在提示符下输入 `bash` 或 `zsh`，或者运行 `docker exec -it <CONTAINER> bash`（`podman` 和 `run` 也一样）、`poetry shell`、`pipenv shell`。运行 bash、zsh 和 fish 的子 shell 可以做 Warpify，PowerShell 子 shell 不行。
 
-ZapNG 认出一条会启动子 shell 的命令时，会询问是否对它做 Warpify，按“Warpify 子 shell”（`ctrl-i`）即接受。会话做完 Warpify 后，会有一个命令块说明这一点，并给出一行可以加进子 shell 启动文件的命令，加上之后每次都会自动 Warpify。
+ZapNG 认出一条会启动子 shell 的命令时，会询问是否对它做 Warpify，按“Warpify 子 shell”（`ctrl-i`）即接受。会话做完 Warpify 后，会有一个命令块说明这一点。
 
 | “设置 > Warpify”里的列表 | 内容 |
 |--------------------------|------|

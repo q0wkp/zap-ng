@@ -12,7 +12,7 @@ To Warpify a shell is to give it ZapNG's shell integration: blocks, the input ed
 
 A subshell is a shell started from the shell of the tab: `bash` or `zsh` typed at the prompt, `docker exec -it <CONTAINER> bash` (also with `podman`, and with `run`), `poetry shell`, `pipenv shell`. Subshells running bash, zsh and fish can be Warpified; PowerShell subshells cannot.
 
-When ZapNG recognizes a command that starts a subshell, it offers to Warpify it; Warpify subshell (`ctrl-i`) accepts. Once the session is Warpified, a block says so and shows a line to add to the subshell's startup file that Warpifies it automatically from then on.
+When ZapNG recognizes a command that starts a subshell, it offers to Warpify it; Warpify subshell (`ctrl-i`) accepts. Once the session is Warpified, a block says so.
 
 | List in Settings > Warpify | Holds |
 |----------------------------|-------|
