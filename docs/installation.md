@@ -23,7 +23,7 @@ Download the file for your system from the [releases page](https://github.com/q0
 | Fedora | `zap-ng-<VERSION>-1.x86_64.rpm` | `sudo dnf install ./<FILE>` |
 | Arch Linux | `zap-ng-<VERSION>-1-x86_64.pkg.tar.zst` | `sudo pacman -U <FILE>` |
 
-The macOS app is not notarized by Apple: on the first start macOS refuses to open it until you allow it under System Settings > Privacy & Security.
+The macOS app is signed and notarized by Apple at present. The certificate is renewed by the year and may lapse: a release made without it is refused by macOS on the first start, until you allow it under System Settings > Privacy & Security.
 
 The `.tar.gz` files are the SSH extension, which ZapNG installs on SSH hosts itself; see [SSH](ssh.md).
 

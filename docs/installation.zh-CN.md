@@ -23,7 +23,7 @@ ZapNG 提供 x86_64 的 Linux 版（Ubuntu 22.04、Debian 12 及更新的系统�
 | Fedora | `zap-ng-<VERSION>-1.x86_64.rpm` | `sudo dnf install ./<FILE>` |
 | Arch Linux | `zap-ng-<VERSION>-1-x86_64.pkg.tar.zst` | `sudo pacman -U <FILE>` |
 
-macOS 版没有经过 Apple 公证。第一次启动时 macOS 会拒绝打开它，要先在“系统设置 > 隐私与安全性”里允许。
+macOS 版目前带有签名，并经过 Apple 公证。签名证书按年续费，将来不一定续。没有签名的版本第一次启动时会被 macOS 拒绝，要先在“系统设置 > 隐私与安全性”里允许。
 
 `.tar.gz` 文件是 SSH 扩展，由 ZapNG 自己安装到 SSH 主机上，见 [SSH](ssh.zh-CN.md)。
 
