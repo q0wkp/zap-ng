@@ -415,9 +415,9 @@ pub fn daemon_pid_name() -> String {
 pub enum ServerFlavor {
     /// ZapNG's own server.
     #[default]
-    Zapify,
+    ZapNg,
     /// Warp's official server. It does not know the requests ZapNG added.
-    Warpify,
+    Warp,
 }
 
 /// The directory Warp's stable release installs its server into, and the prefix of the

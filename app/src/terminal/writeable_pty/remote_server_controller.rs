@@ -575,7 +575,7 @@ impl<T: EventLoopSender> RemoteServerController<T> {
             Ok(false)
                 if transport.official_server_available()
                     && match host_choice {
-                        Some(choice) => choice == SshExtensionChoice::Warpify,
+                        Some(choice) => choice == SshExtensionChoice::Warp,
                         None => prefer_official,
                     } =>
             {
@@ -641,8 +641,8 @@ impl<T: EventLoopSender> RemoteServerController<T> {
                     // Remembered for this host. The official extension, were it remembered
                     // and still there, was settled on above: without it the host is asked
                     // about again.
-                    Some(SshExtensionChoice::Zapify) => SshExtensionInstallMode::AlwaysInstall,
-                    Some(SshExtensionChoice::Warpify) => SshExtensionInstallMode::AlwaysAsk,
+                    Some(SshExtensionChoice::ZapNg) => SshExtensionInstallMode::AlwaysInstall,
+                    Some(SshExtensionChoice::Warp) => SshExtensionInstallMode::AlwaysAsk,
                     Some(SshExtensionChoice::None) | None => *WarpifySettings::as_ref(ctx)
                         .ssh_extension_install_mode
                         .value(),

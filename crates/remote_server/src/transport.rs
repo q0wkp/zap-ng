@@ -416,7 +416,7 @@ pub trait RemoteTransport: Send + Sync + std::fmt::Debug {
     /// Which server [`connect`](RemoteTransport::connect) starts: ZapNG's own unless the
     /// transport settled on Warp's official one, found on the host.
     fn server_flavor(&self) -> crate::setup::ServerFlavor {
-        crate::setup::ServerFlavor::Zapify
+        crate::setup::ServerFlavor::ZapNg
     }
 }
 

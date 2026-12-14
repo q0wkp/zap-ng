@@ -864,9 +864,9 @@ impl RemoteTransport for SshTransport {
 
     fn server_flavor(&self) -> remote_server::setup::ServerFlavor {
         match self.chosen_server() {
-            ChosenServer::Official(_) => remote_server::setup::ServerFlavor::Warpify,
+            ChosenServer::Official(_) => remote_server::setup::ServerFlavor::Warp,
             ChosenServer::Own | ChosenServer::Installed(_) => {
-                remote_server::setup::ServerFlavor::Zapify
+                remote_server::setup::ServerFlavor::ZapNg
             }
         }
     }

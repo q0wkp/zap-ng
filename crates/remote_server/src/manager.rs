@@ -2098,7 +2098,7 @@ impl RemoteServerManager {
         let enforce_version_check = should_enforce_remote_version_check(ChannelState::channel());
         // Warp's official server carries Warp's version, and its binary is never removed.
         let enforce_version_check =
-            enforce_version_check && server_flavor == crate::setup::ServerFlavor::Zapify;
+            enforce_version_check && server_flavor == crate::setup::ServerFlavor::ZapNg;
         if enforce_version_check && !version_is_compatible(client_version, &resp.server_version) {
             log::warn!(
                 "Remote server version mismatch, removing stale binary: session={session_id:?} \

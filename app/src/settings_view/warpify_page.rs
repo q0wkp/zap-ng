@@ -786,11 +786,11 @@ impl SettingsWidget for SSHWidget {
                 .iter()
                 .map(|(host, choice)| {
                     let choice = match SshExtensionChoice::parse(choice) {
-                        Some(SshExtensionChoice::Zapify) => {
-                            crate::t!("settings-warpify-remembered-zapify")
+                        Some(SshExtensionChoice::ZapNg) => {
+                            crate::t!("settings-warpify-remembered-zap-ng")
                         }
-                        Some(SshExtensionChoice::Warpify) => {
-                            crate::t!("settings-warpify-remembered-warpify")
+                        Some(SshExtensionChoice::Warp) => {
+                            crate::t!("settings-warpify-remembered-warp")
                         }
                         Some(SshExtensionChoice::None) => {
                             crate::t!("settings-warpify-remembered-none")

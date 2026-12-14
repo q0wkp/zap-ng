@@ -67,7 +67,7 @@ pub enum ClientError {
     #[error("File operation failed: {0}")]
     FileOperationFailed(String),
 
-    #[error("Warp's official SSH extension does not support this; ZapNG's own (zapify) does")]
+    #[error("Warp's official SSH extension does not support this; ZapNG's own does")]
     UnsupportedByOfficialServer,
 }
 
@@ -355,15 +355,15 @@ impl RemoteServerClient {
     /// Says which server is at the other end. To be called before the first request.
     pub fn set_server_flavor(&self, flavor: ServerFlavor) {
         self.official_server
-            .store(flavor == ServerFlavor::Warpify, Ordering::Release);
+            .store(flavor == ServerFlavor::Warp, Ordering::Release);
     }
 
     /// Which server is at the other end.
     pub fn server_flavor(&self) -> ServerFlavor {
         if self.official_server.load(Ordering::Acquire) {
-            ServerFlavor::Warpify
+            ServerFlavor::Warp
         } else {
-            ServerFlavor::Zapify
+            ServerFlavor::ZapNg
         }
     }
 
@@ -371,8 +371,8 @@ impl RemoteServerClient {
     /// end is Warp's official one: it would answer nothing, and the request would time out.
     fn require_own_server(&self) -> Result<(), ClientError> {
         match self.server_flavor() {
-            ServerFlavor::Zapify => Ok(()),
-            ServerFlavor::Warpify => Err(ClientError::UnsupportedByOfficialServer),
+            ServerFlavor::ZapNg => Ok(()),
+            ServerFlavor::Warp => Err(ClientError::UnsupportedByOfficialServer),
         }
     }
 
@@ -385,8 +385,8 @@ impl RemoteServerClient {
         host: host_scoped_request::Message,
     ) -> ClientMessage {
         match self.server_flavor() {
-            ServerFlavor::Zapify => ClientMessage::session_scoped(request_id.to_string(), session),
-            ServerFlavor::Warpify => ClientMessage::host_scoped(request_id.to_string(), host),
+            ServerFlavor::ZapNg => ClientMessage::session_scoped(request_id.to_string(), session),
+            ServerFlavor::Warp => ClientMessage::host_scoped(request_id.to_string(), host),
         }
     }
 

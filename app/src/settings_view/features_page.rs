@@ -81,7 +81,7 @@ use crate::settings::{
     PreferOfficialSshExtension, PreferredGraphicsBackend, QUAKE_WINDOW_AUTOHIDE_SUPPORTED,
     QuakeModeSettings, RightClickBehavior, RightClickBehaviorSetting, ScrollSettings,
     ScrollSettingsChangedEvent, SelectionSettings, SelectionSettingsChangedEvent,
-    ShowAutosuggestionIgnoreButton, ShowTerminalInputMessageBar, ShowZapifyChip,
+    ShowAutosuggestionIgnoreButton, ShowSshExtensionChip, ShowTerminalInputMessageBar,
     SplitPaneOnSameSshHost, SshSettings, SyntaxHighlighting, TabBehavior,
     UserNativeRedirectPreference, VimModeEnabled, VimStatusBar, VimUnnamedSystemClipboard,
     WarpCompletionsEnabled,
@@ -839,7 +839,7 @@ pub enum FeaturesPageAction {
     ToggleSshDefaultKeepalive,
     ToggleSplitPaneOnSameSshHost,
     TogglePreferOfficialSshExtension,
-    ToggleShowZapifyChip,
+    ToggleShowSshExtensionChip,
     ToggleSshReuseControlMaster,
     ToggleSnackbar,
     ToggleLinkTooltip,
@@ -1049,9 +1049,9 @@ impl FeaturesPageAction {
                 action: "TogglePreferOfficialSshExtension".to_string(),
                 value: to_string(*ssh_settings.prefer_official_extension.value()),
             },
-            Self::ToggleShowZapifyChip => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleShowZapifyChip".to_string(),
-                value: to_string(*ssh_settings.show_zapify_chip.value()),
+            Self::ToggleShowSshExtensionChip => TelemetryEvent::FeaturesPageAction {
+                action: "ToggleShowSshExtensionChip".to_string(),
+                value: to_string(*ssh_settings.show_ssh_extension_chip.value()),
             },
             Self::ToggleSshReuseControlMaster => TelemetryEvent::FeaturesPageAction {
                 action: "ToggleSshReuseControlMaster".to_string(),
@@ -1692,9 +1692,13 @@ impl TypedActionView for FeaturesPageView {
                     );
                 });
             }
-            ToggleShowZapifyChip => {
+            ToggleShowSshExtensionChip => {
                 SshSettings::handle(ctx).update(ctx, |ssh_settings, ctx| {
-                    report_if_error!(ssh_settings.show_zapify_chip.toggle_and_save_value(ctx));
+                    report_if_error!(
+                        ssh_settings
+                            .show_ssh_extension_chip
+                            .toggle_and_save_value(ctx)
+                    );
                 });
             }
             ToggleSshReuseControlMaster => {
@@ -2987,7 +2991,7 @@ impl FeaturesPageView {
             session_widgets.push(Box::new(SplitPaneOnSameSshHostWidget::default()));
         }
         session_widgets.push(Box::new(PreferOfficialSshExtensionWidget::default()));
-        session_widgets.push(Box::new(ShowZapifyChipWidget::default()));
+        session_widgets.push(Box::new(ShowSshExtensionChipWidget::default()));
 
         let session_settings = SessionSettings::as_ref(ctx);
 
@@ -5407,7 +5411,7 @@ impl SettingsWidget for PreferOfficialSshExtensionWidget {
     type View = FeaturesPageView;
 
     fn search_terms(&self) -> &str {
-        "ssh extension warpify zapify official warp remote server"
+        "ssh extension official warp remote server"
     }
 
     fn render(
@@ -5446,17 +5450,17 @@ impl SettingsWidget for PreferOfficialSshExtensionWidget {
     }
 }
 
-/// Whether the prompt of an SSH session served by zapify shows a chip saying so.
+/// Whether the prompt of an SSH session served by ZapNG's own extension shows a chip saying so.
 #[derive(Default)]
-struct ShowZapifyChipWidget {
+struct ShowSshExtensionChipWidget {
     switch_state: SwitchStateHandle,
 }
 
-impl SettingsWidget for ShowZapifyChipWidget {
+impl SettingsWidget for ShowSshExtensionChipWidget {
     type View = FeaturesPageView;
 
     fn search_terms(&self) -> &str {
-        "ssh extension zapify chip prompt"
+        "ssh extension chip prompt"
     }
 
     fn render(
@@ -5467,11 +5471,11 @@ impl SettingsWidget for ShowZapifyChipWidget {
     ) -> Box<dyn Element> {
         let ui_builder = appearance.ui_builder();
         render_body_item::<FeaturesPageAction>(
-            crate::t!("settings-features-show-zapify-chip"),
+            crate::t!("settings-features-show-ssh-extension-chip"),
             None,
             LocalOnlyIconState::for_setting(
-                ShowZapifyChip::storage_key(),
-                ShowZapifyChip::sync_to_cloud(),
+                ShowSshExtensionChip::storage_key(),
+                ShowSshExtensionChip::sync_to_cloud(),
                 &mut view
                     .button_mouse_states
                     .local_only_icon_tooltip_states
@@ -5482,13 +5486,15 @@ impl SettingsWidget for ShowZapifyChipWidget {
             appearance,
             ui_builder
                 .switch(self.switch_state.clone())
-                .check(*SshSettings::as_ref(app).show_zapify_chip.value())
+                .check(*SshSettings::as_ref(app).show_ssh_extension_chip.value())
                 .build()
                 .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(FeaturesPageAction::ToggleShowZapifyChip);
+                    ctx.dispatch_typed_action(FeaturesPageAction::ToggleShowSshExtensionChip);
                 })
                 .finish(),
-            Some(crate::t!("settings-features-show-zapify-chip-description")),
+            Some(crate::t!(
+                "settings-features-show-ssh-extension-chip-description"
+            )),
         )
     }
 }

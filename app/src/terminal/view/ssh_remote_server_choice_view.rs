@@ -349,11 +349,11 @@ impl TypedActionView for SshRemoteServerChoiceView {
     fn handle_action(&mut self, action: &Self::Action, ctx: &mut ViewContext<Self>) {
         match action {
             SshRemoteServerChoiceViewAction::Install => {
-                self.remember(SshExtensionChoice::Zapify, ctx);
+                self.remember(SshExtensionChoice::ZapNg, ctx);
                 ctx.emit(SshRemoteServerChoiceViewEvent::Install);
             }
             SshRemoteServerChoiceViewAction::UseOfficial => {
-                self.remember(SshExtensionChoice::Warpify, ctx);
+                self.remember(SshExtensionChoice::Warp, ctx);
                 ctx.emit(SshRemoteServerChoiceViewEvent::UseOfficial);
             }
             SshRemoteServerChoiceViewAction::Skip => {

@@ -65,26 +65,26 @@ impl RowBuilder {
 
 impl PromptDisplay {
     /// The chip that says which SSH extension serves the session: Warp's official one, in the
-    /// compatibility mode, always; ZapNG's own, zapify, only where the settings ask for it.
-    /// `None` for a session no extension serves.
+    /// compatibility mode, always; ZapNG's own only where the settings ask for it.
+    /// `None` for a session no extension serves. The two names are the same in every language.
     fn render_ssh_extension_chip(&self, app: &AppContext) -> Option<Box<dyn Element>> {
         let flavor = RemoteServerManager::as_ref(app)
             .client_for_session(self.session_context.as_ref()?.session.id())?
             .server_flavor();
         let (icon, name, tooltip) = match flavor {
-            ServerFlavor::Warpify => (
+            ServerFlavor::Warp => (
                 Icon::WarpOfficialLogo,
-                "warpify",
-                crate::t!("context-chip-ssh-extension-warpify"),
+                "Warp SSH Extension",
+                crate::t!("context-chip-ssh-extension-warp"),
             ),
-            ServerFlavor::Zapify => {
-                if !*SshSettings::as_ref(app).show_zapify_chip.value() {
+            ServerFlavor::ZapNg => {
+                if !*SshSettings::as_ref(app).show_ssh_extension_chip.value() {
                     return None;
                 }
                 (
                     Icon::ZapNgLogo,
-                    "zapify",
-                    crate::t!("context-chip-ssh-extension-zapify"),
+                    "ZapNG SSH Extension",
+                    crate::t!("context-chip-ssh-extension-zap-ng"),
                 )
             }
         };

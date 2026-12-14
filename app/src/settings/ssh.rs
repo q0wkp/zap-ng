@@ -53,18 +53,18 @@ define_settings_group!(SshSettings,
             private: false,
             storage_key: "PreferOfficialSshExtension",
             toml_path: "warpify.ssh.prefer_official_extension",
-            description: "Whether a host that has Warp's official SSH extension installed, and not ZapNG's own (zapify), is served by the official one instead of having zapify installed. What ZapNG adds to the extension (the server file browser, chunked file transfer, remote image previews) is not available then. With this off, the official extension is only what ZapNG falls back to when zapify can't be installed.",
+            description: "Whether a host that has Warp's official SSH extension installed, and not ZapNG's own, is served by the official one instead of having ZapNG's installed. What ZapNG adds to the extension (the server file browser, chunked file transfer, remote image previews) is not available then. With this off, the official extension is only what ZapNG falls back to when its own can't be installed.",
         },
-        show_zapify_chip: ShowZapifyChip {
+        show_ssh_extension_chip: ShowSshExtensionChip {
             type: bool,
             default: false,
             supported_platforms: SupportedPlatforms::ALL,
             sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
             surface: settings::SettingSurfaces::GUI,
             private: false,
-            storage_key: "ShowZapifyChip",
-            toml_path: "warpify.ssh.show_zapify_chip",
-            description: "Whether the prompt of an SSH session served by ZapNG's own extension, zapify, shows a chip saying so. The chip of Warp's official extension, which serves a session in the compatibility mode, is always shown.",
+            storage_key: "ShowSshExtensionChip",
+            toml_path: "warpify.ssh.show_extension_chip",
+            description: "Whether the prompt of an SSH session served by ZapNG's own extension shows a chip saying so. The chip of Warp's official extension, which serves a session in the compatibility mode, is always shown.",
         },
         extension_by_host: SshExtensionByHost {
             type: HashMap<String, String>,
@@ -75,7 +75,7 @@ define_settings_group!(SshSettings,
             private: false,
             storage_key: "SshExtensionByHost",
             toml_path: "warpify.ssh.extension_by_host",
-            description: "What was chosen, with Remember for this host ticked, for a host whose SSH extension was missing: the host as user@hostname, and zapify (install ZapNG's own extension), warpify (use Warp's official extension, which the host has) or none (continue without one). A host listed here is not asked about again.",
+            description: "What was chosen, with Remember for this host ticked, for a host whose SSH extension was missing: the host as user@hostname, and zap-ng (install ZapNG's own extension), warp (use Warp's official extension, which the host has) or none (continue without one). A host listed here is not asked about again.",
         },
         reuse_existing_control_master: ReuseExistingSshControlMaster {
             type: bool,
@@ -94,10 +94,10 @@ define_settings_group!(SshSettings,
 /// What to do about a host whose SSH extension is missing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SshExtensionChoice {
-    /// Install ZapNG's own extension, zapify.
-    Zapify,
+    /// Install ZapNG's own extension.
+    ZapNg,
     /// Use Warp's official extension, which the host has: the compatibility mode.
-    Warpify,
+    Warp,
     /// Continue without an extension.
     None,
 }
@@ -106,16 +106,16 @@ impl SshExtensionChoice {
     /// The name the choice is saved under.
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::Zapify => "zapify",
-            Self::Warpify => "warpify",
+            Self::ZapNg => "zap-ng",
+            Self::Warp => "warp",
             Self::None => "none",
         }
     }
 
     pub fn parse(name: &str) -> Option<Self> {
         match name {
-            "zapify" => Some(Self::Zapify),
-            "warpify" => Some(Self::Warpify),
+            "zap-ng" => Some(Self::ZapNg),
+            "warp" => Some(Self::Warp),
             "none" => Some(Self::None),
             _ => Option::None,
         }
