@@ -56,6 +56,7 @@ embed_plist::embed_info_plist_bytes!(r#"
     <array>
     <string>en</string>
     <string>ja</string>
+    <string>ru</string>
     <string>zh-CN</string>
     </array>
     <key>CFBundleName</key>
