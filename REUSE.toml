@@ -22,7 +22,6 @@ SPDX-License-Identifier = "MIT"
 [[annotations]]
 path = [
     ".zed/settings.json",
-    "CHANGELOG.md",
     "app/assets/bundled/svg/antigravity.svg",
     "app/assets/bundled/svg/deepseek.svg",
     "app/assets/bundled/svg/eye-off.svg",
@@ -140,19 +139,6 @@ path = [
     "crates/remote_server/src/setup/glibc.rs",
     "i18n.toml",
     "script/test-fixtures/sample-byop-cache.log",
-    "website/.gitignore",
-    "website/nixpacks.toml",
-    "website/src/components/Analytics.astro",
-    "website/src/components/Banner.astro",
-    "website/src/components/DocsSidebar.astro",
-    "website/src/components/GhIcon.astro",
-    "website/src/components/LanguageSelect.astro",
-    "website/src/components/ThemeToggle.astro",
-    "website/src/components/docs/CodeCard.astro",
-    "website/src/components/docs/TabsCard.astro",
-    "website/src/content.config.ts",
-    "website/src/pages/docs/[...slug].astro",
-    "website/tsconfig.json",
 ]
 SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)"]
 SPDX-License-Identifier = "AGPL-3.0-only"
@@ -209,25 +195,6 @@ path = [
     "docs/roadmap.ja.md",
     "docs/roadmap.md",
     "docs/roadmap.zh-CN.md",
-    "website/CHANGELOG.md",
-    "website/README.md",
-    "website/astro.config.mjs",
-    "website/bun.lock",
-    "website/deploy/deploy.sh",
-    "website/design/ZapNG Docs.html",
-    "website/design/ZapNG.html",
-    "website/package-lock.json",
-    "website/package.json",
-    "website/src/components/DocsNav.astro",
-    "website/src/components/I18nScript.astro",
-    "website/src/components/LandingFooter.astro",
-    "website/src/components/LandingNav.astro",
-    "website/src/layouts/DocsLayout.astro",
-    "website/src/layouts/LandingLayout.astro",
-    "website/src/pages/404.astro",
-    "website/src/pages/changelog.astro",
-    "website/src/styles/docs.css",
-    "website/src/styles/landing.css",
 ]
 SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
@@ -271,18 +238,6 @@ SPDX-License-Identifier = "AGPL-3.0-only"
 # Modified by q0wkp in 2026: changed the install instructions to the macOS and Linux theme directories; renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = ["themes/vscode_2026_dark.yaml"]
-SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
-SPDX-License-Identifier = "AGPL-3.0-only"
-
-# Modified by q0wkp in 2026: removed the Windows build instructions; renamed the Warp and Zap names to ZapNG.
-[[annotations]]
-path = ["website/src/content/docs/quickstart.mdx"]
-SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
-SPDX-License-Identifier = "AGPL-3.0-only"
-
-# Modified by q0wkp in 2026: removed the Windows install tab and build instructions; renamed the Warp and Zap names to ZapNG.
-[[annotations]]
-path = ["website/src/pages/index.astro"]
 SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
@@ -552,12 +507,6 @@ path = [
     "app/DockTilePlugin/Resources/warp_2.png",
     "app/channels/oss/icon/padded/*.png",
 ]
-SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
-SPDX-License-Identifier = "AGPL-3.0-only"
-
-# Modified by q0wkp in 2026: changed the logo's colours; renamed the Warp and Zap names to ZapNG.
-[[annotations]]
-path = ["website/public/logo.svg"]
 SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
