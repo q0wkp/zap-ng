@@ -1209,14 +1209,19 @@ if [ -z "$WARP_BOOTSTRAPPED" ]; then
             # A host on the denylist of Settings > Warpify gets plain SSH. Its regular expressions
             # are matched against the name typed and the host name `ssh -G` resolves it to.
             if [[ -n "$WARP_SSH_HOSTS_DENYLIST" ]]; then
-                local ssh_names denied_host
+                local ssh_names denied_host host_is_denied=
                 ssh_names=$(command ssh -G "${@:1}" 2>/dev/null | command -p sed -n -e 's/^hostname //p' -e 's/^host //p')
                 while IFS= read -r denied_host; do
                     if [[ -n "$denied_host" ]] && printf '%s\n' "$ssh_names" | command -p grep -Eq -- "$denied_host"; then
-                        command ssh "${@:1}"
-                        return
+                        host_is_denied=1
+                        break
                     fi
                 done <<< "$WARP_SSH_HOSTS_DENYLIST"
+                # Outside the loop, whose standard input is the list: ssh needs the terminal.
+                if [[ -n "$host_is_denied" ]]; then
+                    command ssh "${@:1}"
+                    return
+                fi
             fi
 
             # Hex-encode the ZSH environment script we use to bootstrap remote zsh b/c it contains control characters
