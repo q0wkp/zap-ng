@@ -1,20 +1,18 @@
 # Test Images
 
-This directory contains test images for validating markdown image rendering.
+Open `image_test.md` in ZapNG to check how the Markdown viewer renders images.
 
 ## Files
 
-- `image_test.md` - Markdown file with various image references
-- `sample1.jpg` - 400x300 JPEG with vertical gradient (blue to red-orange) and white border
-- `sample2.jpg` - 600x400 JPEG with checkered pattern and orange circle overlay
-- `sample3.png` - 300x300 PNG with radial pattern and transparency (alpha channel)
-- `parent_test.jpg` - 300x200 JPEG with diagonal blue stripes, located in parent directory for testing relative path resolution
+- `image_test.md` - Markdown file with the image references below
+- `sample1.jpg` - 400x300 JPEG, a photograph of a lake at dusk
+- `sample2.jpg` - 600x400 JPEG, a black-and-white photograph of musicians on a stage
+- `sample3.png` - 300x300 photograph of palm trees; JPEG data under a `.png` name, without transparency
+- `../parent_test.jpg` - 300x200 JPEG, a photograph of a dock on a misty lake
 
-## Purpose
+## What `image_test.md` covers
 
-These images test different aspects of image rendering:
-- Different formats (JPEG, PNG)
+- Relative paths (`./sample1.jpg`) and a parent directory reference (`../parent_test.jpg`)
+- An absolute path, which exists on no machine and shows how a missing image renders
 - Different dimensions (300x300, 400x300, 600x400)
-- Transparency (PNG with alpha channel)
-- Visual patterns to verify proper rendering (gradients, patterns, shapes)
-- Relative path resolution (parent directory references)
+- Several images in sequence, an image in a list, empty alt text and text after an image

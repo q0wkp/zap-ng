@@ -1,16 +1,31 @@
-# Testing Warp Functionality over SSH
+# Testing ZapNG over SSH
 
-## Pre-req: Install Docker
-1. `brew install --cask docker`
-2. Open the Docker desktop app. This is necessary to create the symbolic links that will make the `docker` CLI available.
+The Dockerfile here builds an Ubuntu container that runs an SSH server, for trying ZapNG's SSH features by hand.
 
-## Running Warp over SSH
-There's a workflow called "Build image and start container for SSH testing" in this repo. After that, you may SSH in by running bash@0.0.0.0 or zsh@0.0.0.0. It'll prompt for a password which is `password` for these VMs.
+Its users `bash`, `zsh` and `fish` each log in to the shell they are named after. `bash` and `zsh` have the password `password`, and `fish` has none.
 
-After you've built the image, you can just launch the container again with the second command in the workflow.
+## Prerequisite
 
-Note that you can only have one docker container in your system that has port 22.
+Docker. On macOS, `brew install --cask docker`, then open Docker Desktop once so that the `docker` command is installed.
 
-## More advanced use
-Sometimes SSH users have issues based on their SSH server configs which is usually `/etc/ssh/sshd_config` (this is also the case in Ubuntu, which the Dockerfile in this repo uses). If you need to edit it, you'll have to reboot the SSH daemon afterwards to have the changes reflected with `sudo service ssh restart`. This will cause the container to be stopped, and you'll have to
-restart it in the Docker Desktop app (click the play button) in order to restart it with the new config.
+## Start the container
+
+From the repository's root:
+
+```
+docker build -t <IMAGE> app/tests/ssh
+docker run -d -p 22:22 <IMAGE>
+```
+
+Then connect from ZapNG:
+
+```
+ssh bash@localhost
+ssh zsh@localhost
+```
+
+Port 22 of the host has to be free. Where it is not, publish another port (`-p <PORT>:22`) and connect with `ssh -p <PORT> bash@localhost`.
+
+## Changing the SSH server's configuration
+
+Edit `/etc/ssh/sshd_config` in the container, then run `sudo service ssh restart`. The restart stops the container; start it again with `docker start <CONTAINER>`.

@@ -19,18 +19,21 @@ commands run from the repository root, exactly as Cursor runs them, and name the
 | `afterShellExecution` | `audit.sh` | Appends its whole input, one JSON object per line, to `.hook-audit.log`. |
 | `stop` | `true` | Asks for no follow-up. |
 
-Every file the scripts write lands in `$WARP_PROJECT_DIR`, which Warp sets to the repository root
+Every file the scripts write lands in `$WARP_PROJECT_DIR`, which ZapNG sets to the repository root
 for a source selected from a repository.
-The scripts expect one JSON object on one line on stdin, which is what Warp sends; they match
-fields with `grep` and `sed`, so they tolerate spaces after a colon but not a pretty-printed
-object spread over several lines.
+
+The scripts expect one JSON object on one line on stdin, which is what ZapNG sends. They match
+fields with `grep` and `sed`: spaces after a colon are fine, an object spread over several lines
+is not.
 
 ## `factory_layout/`
 
 A factory definition repository, `acme-factory/`, that keeps hook directories beside its own
 files. The tests check it out next to a copy of `sample_project/` named `api`, the way a run
-clones each repository into its working directory, and build the run's hook list by hand from the
-entries in `factory.yaml` and `agents/reviewer/agent.md`; nothing parses those two files.
+clones each repository into its working directory.
+
+They build the run's hook list by hand from the entries in `factory.yaml` and
+`agents/reviewer/agent.md`; nothing parses those two files.
 
 | Directory | Selected by | What it does |
 | --- | --- | --- |

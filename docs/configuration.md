@@ -6,16 +6,16 @@
 
 ## The settings files
 
-ZapNG keeps its settings in two files in the same directory, `~/.config/zap-ng` on Linux and `~/.zap-ng` on macOS:
+ZapNG keeps its settings in two files in one directory, `${XDG_CONFIG_HOME:-~/.config}/zap-ng` on Linux and `~/.zap-ng` on macOS:
 
 | File | Holds |
 |------|-------|
-| `settings.toml` | The settings Warp has, under the paths Warp gives them, so that the file stays interchangeable with Warp's |
-| `zap-ng.toml` | The settings only ZapNG has (model providers, BYOP, CLI agents, the interface language and fonts, the proxy, SSH sessions, sync, updates), and what concerns plugins and the log files' size |
+| `settings.toml` | The settings Warp also has, at the paths Warp's `settings.toml` uses |
+| `zap-ng.toml` | The settings only ZapNG has (model providers, BYOP, CLI agents, the interface language and fonts, the proxy, SSH, sync, updates), the plugins' switches and settings, and the log limits |
 
-Both files are watched: a change takes effect without a restart.
+A change to either file takes effect without a restart. Settings changes most of them too; a few, such as the log limits below, exist only in the file.
 
-Everything in the two files can also be set in the settings window. [Plugins](plugins.md#the-plugin-settings) says how to restore the factory settings.
+[Plugins](plugins.md#the-plugin-settings) says how to restore the factory settings.
 
 ## Interface language
 
@@ -23,24 +23,33 @@ The interface is available in English, Chinese, Japanese and Russian. It follows
 
 ## Themes
 
-Settings > Appearance > Themes lists the themes on two tabs. **ZapNG** holds the built-in themes and your custom themes (below). **Tabby** holds the 193 terminal color schemes of the Tabby terminal; ZapNG makes a full theme of each, light schemes giving a light interface, and colors the interface as Tabby does when its own theme follows the color scheme: the accent is the scheme's blue, and panels, menus and the active tab are shades of its background. Where a scheme's blue is too close to its background to be seen, or its background is pure black or white and has no darker or lighter shade, ZapNG moves the color just far enough to tell them apart. The search finds themes on the tab shown.
+Settings > Appearance > Themes lists the themes on two tabs, and its search finds themes on the tab shown.
+
+| Tab | Holds |
+|-----|-------|
+| ZapNG | The built-in themes and your [custom themes](#custom-themes) |
+| Tabby | The 193 terminal color schemes of the Tabby terminal, each made a full theme: the accent is the scheme's blue, and panels, menus and the active tab are shades of its background |
 
 ## Fallback fonts
 
-A font that lacks a character, such as Chinese, Japanese or Korean, hands it to a fallback list: the first font of the list that has the character draws it, and only when none has it does the system's own fallback. There are two lists, each under its font in Settings > Appearance:
+A character a font lacks, such as a Chinese one, is drawn by the first font of a fallback list that has it. When none has it, the system's own fallback draws it.
 
-- **Fallback fonts**, under the terminal font, apply to everything set in the terminal font or the agent font: the terminal's output, the input and the agent's replies. They are kept in `zap-ng.toml` as `appearance.text.fallback_font_names`.
-- **UI fallback fonts**, under the UI font, apply to the interface text: menus, tabs, settings and the like. They are kept in `zap-ng.toml` as `appearance.text.ui_fallback_font_names`.
+Settings > Appearance has two lists, each under its font and each for its own text alone, also when both fonts are the same:
 
-Each list applies only to its own text, also when the terminal font and the UI font are the same font.
+| List | Applies to | Path in `zap-ng.toml` |
+|------|------------|-----------------------|
+| Fallback fonts, under the terminal font | Text in the terminal font or the agent font: the terminal's output, the input, the agent's replies | `appearance.text.fallback_font_names` |
+| UI fallback fonts, under the UI font | The interface text: menus, tabs, settings | `appearance.text.ui_fallback_font_names` |
 
-To use JetBrains Mono with Sarasa Gothic, for example, choose JetBrains Mono as the terminal font and add Sarasa Mono SC to its fallback fonts; to see Chinese in the interface in Sarasa Gothic too, add Sarasa Gothic SC to the UI fallback fonts. Fonts are added from the installed ones, moved up or down and removed; one that is not installed is marked so and skipped. Changes apply at once.
+To pair JetBrains Mono with Sarasa Gothic, for example, set the terminal font to JetBrains Mono and add Sarasa Mono SC to its fallback fonts. For Chinese in the interface, add Sarasa Gothic SC to the UI fallback fonts.
+
+A listed font that is not installed is marked Not installed and skipped.
 
 <a id="custom-themes"></a>
 
 ## Custom themes
 
-A theme is a YAML file. Put it into the themes directory and restart ZapNG; the theme then appears in Settings > Appearance > Themes, on the ZapNG tab.
+A theme is a YAML file in the themes directory. It appears in Settings > Appearance > Themes, on the ZapNG tab.
 
 | System | Themes directory |
 |--------|------------------|
@@ -74,11 +83,13 @@ terminal_colors:
     white: '#ffffff'
 ```
 
-The colours above are only an example. `details` is `darker` for a dark theme and `lighter` for a light one. The [`themes/`](../themes) directory of the repository holds complete themes to start from.
+The colors above are only an example. `details` is `darker` for a dark theme and `lighter` for a light one. The [`themes/`](../themes) directory of the repository holds complete themes to start from.
 
 ## Log files
 
-The log file is rotated once it reaches 50 MB, also while ZapNG keeps running, and the oldest log files are deleted so that all of them together take at most 500 MB. `zap-ng.toml` changes both limits, in megabytes; a change takes effect at the next start, and `0` turns a limit off:
+The log file is rotated when it reaches 50 MB, also while ZapNG runs. The oldest log files are deleted to keep all of them within 500 MB.
+
+`zap-ng.toml` sets both limits, in megabytes. `0` turns a limit off, and a change takes effect at the next start:
 
 ```toml
 [logging]

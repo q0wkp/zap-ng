@@ -16,11 +16,13 @@ Prompts set up by oh-my-zsh, Starship and Powerlevel10k work. The Pure prompt is
 
 ## Tabs
 
-a tab's close button shows only while the pointer is on the tab, so a click meant for the tab can land on it. When the button is clicked less than 250 ms after the pointer reached it, ZapNG asks before closing the tab. The question can be turned off in Settings > Appearance > Tabs or from the dialog itself, and the time is `appearance.tabs.quick_close_threshold_ms` in `zap-ng.toml`.
+A tab's close button appears only while the pointer is on the tab, so a click meant for the tab can land on it. ZapNG asks before closing a tab whose button was clicked less than 250 ms after the pointer reached it.
+
+Ask before closing a tab on a quick click, in Settings > Appearance > Tabs, turns the question off, as does the dialog's checkbox. `appearance.tabs.quick_close_threshold_ms` in `zap-ng.toml` sets the time.
 
 ## Image previews
 
-clicking a path to an image shows a thumbnail in the link's tooltip, also for a path on an SSH host.
+Clicking a path to an image shows a thumbnail in the link's tooltip, also for a path on an SSH host.
 
 <a id="notifications"></a>
 
@@ -34,9 +36,6 @@ ZapNG can send a desktop notification when something finishes or needs you while
 | When a command takes longer than `<N>` seconds to complete | Notifies when a command that ran at least that long ends (30 seconds unless you change it), saying whether it succeeded |
 | Notify when an agent completes a task | Notifies when an agent is done |
 | Notify when a command or agent needs your attention to continue | Notifies when a command waits for input such as a password, or an agent waits for your answer |
-| Play notification sounds | Plays a sound with a notification |
-| Show in-app agent notifications | Shows agents' notifications inside ZapNG |
-| Toast notifications stay visible for | How long a notification inside ZapNG stays on screen |
 
 Commands an agent runs send no notification of their own.
 

@@ -4,11 +4,16 @@
     <a href="./plugins.md">English</a> | <strong>中文</strong>
 </p>
 
-ZapNG 的插件是在沙箱里运行的 WebAssembly 组件。
+ZapNG 的插件是在沙箱里运行的 WebAssembly 组件。安装插件时，把它的目录放进 `~/.zap-ng/plugins` 即可。
 
 ## 编写插件
 
-插件是一个目录，里面有清单 `plugin.toml` 和一个按 [`crates/zap_ng_plugin/wit/plugin.wit`](../crates/zap_ng_plugin/wit/plugin.wit) 中的接口构建的 WebAssembly 组件。ZapNG 加载随它附带的插件和 `~/.zap-ng/plugins` 里的插件，并在清单列出的钩子上调用它们。
+插件是一个目录，里面有清单 `plugin.toml` 和一个按 [`crates/zap_ng_plugin/wit/plugin.wit`](../crates/zap_ng_plugin/wit/plugin.wit) 中的接口构建的 WebAssembly 组件。用 Rust 写时，它是一个 `cdylib` crate，用 `wit-bindgen` 生成绑定，构建命令如下：
+
+```sh
+rustup target add wasm32-wasip2
+cargo build --release --target wasm32-wasip2
+```
 
 ```toml
 id = "example"
@@ -30,19 +35,30 @@ title = "<开关的名称>"
 description = "<开关打开后的作用>"
 ```
 
-- `name`、`description` 以及功能（action）和设置项（setting）的 `title` 和 `description` 可以是一段文字，也可以是每种语言一段文字的表，例如 `name = { en = "Example", zh-CN = "示例" }`；ZapNG 显示界面语言对应的那一段，没有就显示英文的。
-- 一个设置项就是插件设置里的一个开关。它的状态保存为插件配置里的 `<setting>`，插件用宿主的 `plugin-config` 读取；没有设置过时取 `default`。
-- 一个功能就是插件设置里的一个按钮：点击后以空的 payload 在 `hook`（须是 `hooks` 中的一个）上调用插件，并显示插件的回答。
+| 键 | 含义 |
+|----|------|
+| `id` | 由小写字母、数字和连字符组成，不能与其他插件相同 |
+| `name`、`description` | 显示在插件设置里，`description` 可以不写 |
+| `version` | 插件的版本 |
+| `api` | 插件接口的版本，即 `"0.1"` |
+| `wasm` | 组件文件，是插件目录内的一个路径 |
+| `hooks` | 插件可以在哪些钩子上被调用 |
+| `enabled_by_default` | 写 `false` 时，插件在用户打开它的开关之前不启用；不写就是 `true` |
+| `provides`、`requires` | `runtime:python` 这样的名字。插件 `requires` 的每个名字都要有一个已启用的插件 `provides`，它才会加载，并且排在那个插件之后 |
+| `[[actions]]` | 插件设置里的一个按钮 |
+| `[[settings]]` | 插件设置里的一个开关，`key` 由小写字母、数字和下划线组成 |
 
-- 插件在沙箱里运行：它只能看到自己的工作目录和宿主接口提供的函数。
-- 工作目录之外的目录和系统钥匙串，只开放给随 ZapNG 附带的插件。
-- 插件可以提供一个供其他插件依赖的名字（`provides = ["runtime:<name>"]`、`requires = ["runtime:<name>"]`），例如某种语言的运行时，并先于依赖它的插件加载。
+- `name`、`description` 以及按钮和开关的 `title`、`description` 可以是一段文字，也可以是每种语言一段文字的表，例如 `name = { en = "Example", zh-CN = "示例" }`。ZapNG 显示界面语言对应的那一段，没有就显示英文的。
+- 点击按钮时，ZapNG 用 `hook` 和空的 payload 调用组件的 `handle`，并显示它的回答；`hook` 必须是清单 `hooks` 中的一个。一次调用超过 10 分钟就会被中止。
+- 开关的状态保存为插件配置里的 `<setting>`，插件用宿主的 `plugin-config` 读到 TOML 文本形式的配置；没有设置过时取 `default`。
+- 每次调用都会运行组件的一个新实例。插件要在两次调用之间保留的东西，得写进它的工作目录 `/work`，这也是它唯一能看到的目录。
+- 其他目录和系统钥匙串只开放给随 ZapNG 附带的插件。你自己的插件如果在清单里写了 `[capabilities]`，就不会被加载。
 
 <a id="the-plugin-settings"></a>
 
 ## 插件设置
 
-“设置 > 插件”列出找到的插件，每个插件有一个启用或停用它的开关、它的各个设置项的开关和它的功能按钮，未加载的插件会注明原因。开关的状态和插件的配置保存在 `zap-ng.toml` 里：
+“设置 > 插件”列出找到的插件，每个插件有它自己的开关、各个设置项的开关和各个按钮，未加载的插件会注明原因。这些开关的状态和插件的配置保存在 `zap-ng.toml` 里：
 
 ```toml
 [plugins.<id>]
@@ -52,8 +68,8 @@ enabled = false
 <key> = "<value>"
 ```
 
-同一页面还可以恢复出厂设置：确认后，ZapNG 删除它在这台电脑上保存的全部内容（设置、主题、历史记录、会话、保存在系统钥匙串里的密钥，以及 `~/.zap-ng/plugins` 里的插件），保留日志文件，然后像全新安装一样重新启动。
+同一页面上的“恢复…”用来恢复出厂设置。ZapNG 会删除它在这台电脑上保存的全部内容，然后像全新安装一样重新启动。被删除的有设置、主题、历史记录、会话、保存在系统钥匙串里的密钥，以及 `~/.zap-ng/plugins` 里的插件。日志文件会保留。
 
 ## 构建随附的插件
 
-[`plugins/`](../plugins) 里的插件用 `script/build_plugins <DEST>` 构建，需要 Rust 的 `wasm32-wasip2` 目标。
+`script/build_plugins <DEST>` 构建 [`plugins/`](../plugins) 里的插件，并把每个插件连同它的清单放进 `<DEST>/<id>`。

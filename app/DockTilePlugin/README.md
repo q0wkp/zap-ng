@@ -1,23 +1,24 @@
-Implements a dock tile plugin for Warp.
+# Dock tile plugin
 
-The plugin is used to update the dock tile icon when the app icon changes and allows for app icon changes to be persisted across app restarts. Without the plugin, the icon state reverts to the default upon the first time the app quits (although for some reason after the first quit the icon state is preserved).
+A macOS dock tile plugin ([`NSDockTilePlugIn`](https://developer.apple.com/documentation/appkit/nsdocktileplugin?language=objc)) that keeps the app icon chosen in ZapNG (`appearance.icon.app_icon`) on the Dock tile while ZapNG is not running.
 
-The plugin is implemented in Objective-C and is built using the `clang` compiler
-with the `-bundle` flag.  See the Makefile for more details.
+It watches the `AppIcon` key in the user defaults of the application named by `MainAppBundleIdentifier` in its own `Info.plist`, and draws the PNG of that name from `Resources/`. When the key is unset, empty or `Default`, it leaves the tile to macOS.
 
-The plugin is installed into the app bundle at `Contents/PlugIns/WarpDockTilePlugin.docktileplugin` and is bundled using the script/mac/bundle script.  It is built as a universal binary for both arm64 and x86_64.
+## Build
 
-The plugin is a simple Objective-C program that listens for notifications from the mainapplication when the app icon changes. When it receives a notification, it updates the dock tile icon.
+Building the app on macOS builds the plugin: `app/build.rs` runs `make` in this directory. `script/macos/bundle` then copies it to `Contents/PlugIns/ZapNGDockTilePlugin.docktileplugin` in the app bundle, names it in the app's `Info.plist` (`NSDockTilePlugIn`) and writes the app's bundle ID into the plugin's `Info.plist` (`MainAppBundleIdentifier`).
 
-See Mac documentation for more details:
-https://developer.apple.com/documentation/appkit/nsdocktileplugin?language=objc
+To build it alone, as a universal binary for arm64 and x86_64:
 
-Note, that during development, MacOS is not great about reloading the plugin when changes are made. 
+```
+MACOSX_DEPLOYMENT_TARGET=10.14 make
+```
 
-The suggested workflow after rebuilding is to
-1. Remove the icon from the dock.
-2. Run `killall Dock && killall SystemUIServer`
+## Testing a change
 
-Also, there is a sample plugin at [MacDockTileSample](https://github.com/CartBlanche/MacDockTileSample) that is helpful for installing and iterating on.
+macOS keeps the plugin it has loaded. After a rebuild:
 
-Another tip is to add file based debug logs rather than using NSLog, as it's impossible to find where NSLogs are being written to.
+1. Remove ZapNG's icon from the Dock.
+2. Run `killall Dock && killall SystemUIServer`.
+
+Each time it is loaded, the plugin logs to a new file, `/tmp/zap_ng_docktile_<TIMESTAMP>.log`.

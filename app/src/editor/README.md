@@ -1,75 +1,64 @@
-# Input Box
+# Editor
 
-## 1. APIs of the Input Box
+`EditorView` (`view/mod.rs`) is the text editor behind the terminal's input box and the other text fields. Its text, selections and display mapping live in `EditorModel` (`view/model/`).
 
-The input box is a child view named `EditorView` instantiated within `TerminalView`.
+## Talking to an editor
 
-For the editor view to communicate with the terminal view, have the editor view send an action and register the action in the parent view.
+A parent view holds a `ViewHandle<EditorView>` and calls the editor through it, as the terminal's `Input` (`app/src/terminal/input.rs`) does:
 
-For the terminal view to communicate with the editor view, the terminal view can directly access the editor view via a field in its struct. For it to input a newline, for example, it calls:
-
-```
-fn input_newline(&mut self, _: &(), ctx: &mut ViewContext<Self>) {
-...
-    self.input.update(ctx, |input, ctx| input.insert(&'\n'.into(), ctx));
-...
+```rust
+self.editor.update(ctx, |editor, ctx| editor.clear_buffer(ctx));
 ```
 
-## 2. Editor
+The editor answers with `Event`s (`Edited`, `SelectionChanged`, `Focused`, ...), which the parent receives through `ctx.subscribe_to_view(&editor, ...)`.
 
-### Buffer
+## Buffer
 
-The data structure that contains the text in the EditorView is the `Buffer`.
+`Buffer` (`view/model/buffer/mod.rs`) holds the text and the selections.
 
-Its most commonly used API of the `Buffer` is `chars_at()`, which returns an iterator we can use to traverse characters from a certain point.
+- `chars_at(position)` returns an iterator over the characters from a position.
+- `line_len(row)` returns the length of a row.
 
-Under the hood, the buffer is a `SumTree<Fragment>`. Each `Fragment` has a `Text`. The `Text` consists of `text` which is an `Arc<str>` and `runs` which is a `SumTree<Run>`. A run describes how much space the fragment is taking.
+The text is a `SumTree<Fragment>`. Each `Fragment` has a `Text` (`buffer/text.rs`), made of an `Rc<str>` and a `SumTree<Run>`.
 
-Another useful API of `Buffer` is `line_len(row_number)` which gives you the length of a row number.
+## Positions
 
-### Indexing into the Buffer
+| Type | What it is |
+| --- | --- |
+| `Point` | `row` and `column` in the buffer |
+| `CharOffset` | characters from the start of the buffer |
+| `ByteOffset` | bytes from the start of the buffer |
+| `Anchor` | a position that moves with the text around it as the buffer is edited |
+| `DisplayPoint` | `row` and `column` as drawn, after folding, soft wrapping and tab expansion |
 
-We use `Point` and `Offset` to index into the buffer. `Point` is a 2-dimensional location with `row` and `column` within the `Buffer`. `Offset` is a 1-dimensional `usize` within the `Buffer`. You can easily convert `Point` and `Anchor` to `Offset` via `to_offset()`. `Offset` is useful for traversing through the characters without having to worry about changing row and column numbers.
+`to_char_offset(&buffer)` converts a `Point`, an `Anchor` or a `ByteOffset` to a `CharOffset`, and `to_point(&buffer)` converts an `Anchor` or a `CharOffset` to a `Point`.
 
-### DisplayPoints and DisplayMap
+`DisplayMap` (`view/model/display_map/`) translates between buffer and display: `to_display_point(&map, ctx)` on a `Point` or an `&Anchor`, and `DisplayPoint::to_buffer_point(&map, bias, ctx)` back.
 
-Another struct with `row` and `column` is the `DisplayPoint`. `DisplayPoint` is only relevant in `EditorView` and `DisplayMap`, but not the `Buffer`.
-`DisplayPoint` describes the location in the `DisplayMap`. The `DisplayMap` describes how the points **appear**—the visual coordinate system. The `Buffer` has no concept of how it's being displayed and could in fact be displayed in multiple views.
+## Selections and cursors
 
-The values of `DisplayPoint`s and `Point`s differ when code folding or softwrapping occurs. We can translate between the `DisplayPoint` and `Point` using the `DisplayMap`.
+The buffer keeps the local selections as a `Vec1<LocalSelection>`, so there is always at least one.
 
-### Selections and Cursors
+A `Selection` (`view/model/selections.rs`) has a `start` and an `end` anchor, `start` never after `end`; `reversed` puts the cursor at `start`. **A cursor on its own is an empty selection, where `start == end`.**
 
-The input box supports the multiple selections we are used to in VSCode. So our `EditorView` has a `Vec<Selection>`.
+## Anchors
 
-A `Selection` has a `start` anchor and an `end` anchor to denote its start and end position.
+`Buffer::anchor_before(position)` creates an anchor with `AnchorBias::Left`, `anchor_after(position)` one with `AnchorBias::Right`. The bias decides where the anchor is after text is inserted exactly at its position.
 
-Selections and cursors are closely intertwined—wherever there is a selection, there is a cursor. **A cursor on its own is just an empty selection where `start==end`.** As such, there is always at least one `Selection`, with the first selection being the cursor.
-
-### Anchors
-
-An `Anchor` is a bookmark into the text. It allows us to index for a relative position in the text even if its absolute position has changed. An `Anchor` can be converted to a `DisplayPoint` or a `Point`.
-
-For example, imagine my cursor is between the characters 'l' and 'E' in 'PartialEq'. Say the absolute position is row 3 column 7:
+With an anchor at row 3, column 7:
 
 ```
 Partial|Eq
 ```
 
-Then, we add 10 characters:
+inserting 10 characters there moves an `AnchorBias::Right` anchor to column 17:
 
 ```
 Partial1234567890|Eq
 ```
 
-The cursor's absolute position is now at row 3 column 17. To easily calculate this position, we can convert the `Anchor` to row 3 column 17.
-
-#### `AnchorBias::Left`, `AnchorBias::Right`
-
-The AnchorBias determines whether the cursor ends up on the right side or the left side of the inserted text. The above example is when AnchorBias is `Right`. `AnchorBias::Left` looks like this:
+and leaves an `AnchorBias::Left` anchor at column 7:
 
 ```
 Partial|1234567890Eq
 ```
-
-`Anchor`s are most useful when we introduce collaborative editing, and it is important for users to know where they are typing in even when another user inserts text in the line they are on.

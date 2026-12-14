@@ -4,6 +4,53 @@
     <strong>English</strong> | <a href="./importing-from-zap.zh-CN.md">中文</a>
 </p>
 
-When it starts, ZapNG looks for a Zap install and, when it finds one, asks whether to import it: you can import, be asked again on the next start, or turn the question off. The Import button of the plugin Import from Zap, in Settings > Plugins, asks the same at any time. After an import, ZapNG asks at startup whether to import Zap's settings again once Zap's `settings.toml` was modified after the import: accepting replaces ZapNG's `settings.toml` with Zap's and copies nothing else. That question can be skipped for the change at hand. The plugin has a switch for each of the two questions in Settings > Plugins, and ticking Don't show again in a question turns its switch off. The import copies Zap's settings, files, history and data to ZapNG's directories, moves the settings that belong in `zap-ng.toml` there, gives the values Zap wrote under names of its own the names ZapNG reads, sets the tab the left panel showed to the name ZapNG reads, and copies the secrets saved in the system keychain, those of the SSH manager's servers included. Where Zap had its sync set up, the question also asks what becomes of the gist Zap synced to, since ZapNG names its gist otherwise and does not find it as it is: a copy is made for ZapNG, or the gist is renamed to be ZapNG's (Zap then cannot find it), or the sync is not imported. Zap's own files are not changed or removed: once the import is done, ZapNG shows the shell command that removes Zap's directories, for you to run yourself.
+When it starts, ZapNG looks for a Zap install and asks whether to import it. Import and Restart imports it, Later asks again on the next start, and ticking Don't show again turns the question off.
 
-The import replaces what ZapNG already has, so it is meant for a ZapNG that has not been used yet. Once the question is accepted, ZapNG restarts and imports before it opens its files. On macOS, the settings Zap kept in the system preferences are not imported.
+To be asked at any time, click Import… under the plugin Import from Zap in Settings > Plugins.
+
+The import replaces the settings and data ZapNG already has, so run it in a ZapNG that has not been used yet.
+
+## What is imported
+
+| From Zap | Where it goes |
+|----------|---------------|
+| Settings | ZapNG's `settings.toml`; the settings only ZapNG has go to `zap-ng.toml` |
+| Files, history and data | ZapNG's directories, listed below |
+| Secrets in the system keychain, those of the SSH manager's servers included | ZapNG's keychain entry |
+
+| Zap's directory | ZapNG's directory |
+|-----------------|-------------------|
+| `~/.zap` | `~/.zap-ng` |
+| `~/.config/zap` (Linux) | `~/.config/zap-ng` |
+| `~/.local/share/zap` (Linux) | `~/.local/share/zap-ng` |
+| `~/.local/state/zap` (Linux) | `~/.local/state/zap-ng` |
+| `~/Library/Application Support/dev.zap.Zap` (macOS) | `~/Library/Application Support/dev.q0wkp.zapng` |
+
+On macOS, the settings Zap kept in the system preferences are not imported.
+
+Zap's own files are neither changed nor removed. After the import, ZapNG shows the `rm -rf` command that removes Zap's directories, for you to run yourself.
+
+## Zap's cloud sync
+
+Zap synced to a gist described as `ZAP_CONFIG`, and ZapNG looks for one described as `ZAP_NG_CONFIG`. Where Zap had its sync set up, the question therefore offers three ways to import:
+
+| Button | What becomes of the gist |
+|--------|--------------------------|
+| Import, Copy the Synced Gist | ZapNG gets a copy of its own; Zap's sync keeps working |
+| Import, Rename the Synced Gist | The gist becomes ZapNG's, and Zap cannot find it |
+| Import Without the Sync | It stays Zap's; the sync's tokens are not imported |
+
+## Importing Zap's settings again
+
+After an import, ZapNG asks at startup whether to import Zap's settings again when Zap's `settings.toml` was modified later than the import.
+
+Import the Settings and Restart replaces ZapNG's `settings.toml` with Zap's and copies nothing else; Skip This Change waits for Zap's next change.
+
+## Turning the questions off
+
+Each question has a switch under the plugin in Settings > Plugins; ticking Don't show again in a question turns its switch off.
+
+| Switch | Question |
+|--------|----------|
+| Ask at startup whether to import Zap | Whether to import a Zap install |
+| Ask at startup whether to import Zap's settings again | Whether to import Zap's changed settings |

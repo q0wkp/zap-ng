@@ -1,14 +1,14 @@
 # Escape sequences
 
 Escape sequence is a group (sequence) of characters that have a special meaning, usually different than the literal meaning of the characters used. 
-In Warp we operate on ANSI escape codes, so they always have a form of:
+ZapNG operates on ANSI escape codes, so they always have the form:
 `<ESC> <separating char> <some combination>`
 
 The `<ESC>` is decimal 27 (0x1b) character. 
 `<separating char>` is usually `[`, but can be something else too. The combination `<ESC><separating char>` is referred to as `C1 (8-Bit) Control Characters`.
 The rest depends on the actual operation performed. May contain other characters and separators, and is defined on case-by-case basis. Some example operations include mouse tracking, moving the cursor in the apps or handling the special key combinations.
 
-Note that this doc describes just the combinations **we (on behalf of user) write to pty** and doesn't include description of other sequences written by the applications or read from the shell. 
+This page covers only the sequences **ZapNG writes to the pty on the user's behalf**, not those that applications write or that are read from the shell. They are built in `escape_sequences.rs` beside this file.
 
 
 ### Helpful reading
@@ -17,7 +17,7 @@ Note that this doc describes just the combinations **we (on behalf of user) writ
 3. https://en.wikipedia.org/wiki/ANSI_escape_code
 
 
-## C1 sequences - what are they and when do we use them?
+## C1 sequences
 List of all the C1 control characters [source](https://www.xfree86.org/current/ctlseqs.html#C1%20(8-Bit)%20Control%20Characters):
 
 C1 sequence | Description
@@ -40,35 +40,41 @@ ESC ^       | Privacy Message ( PM is 0x9e)
 ESC _       | Application Program Command ( APC is 0x9f)
 
 
-So far, we're mostly using 2: CSI (ESC [) or SS3 (ESC O). Below there's a table that shows conditions for when to use each of those sequences:
+ZapNG writes two of them: CSI (ESC [) and SS3 (ESC O). SS3 is written in three cases, CSI in every other:
 
-| C1 sequence 	| terminal mode 	| modifiers (shift, ctrl, alt) 	| keys                                              	|
-|-------------	|---------------	|------------------------------	|---------------------------------------------------	|
-| CSI         	| Any           	| Optional                     	| Any                                               	|
-| SS3         	| APP_CURSOR    	| Not used                     	| Arrow keys (up, down, right, left)<br>Home<br>End 	|
+| Keys                                     	| Condition                                             	|
+|------------------------------------------	|-------------------------------------------------------	|
+| Arrow keys (up, down, right, left), Home, End 	| `TermMode::APP_CURSOR` is set and no modifier is held 	|
+| F1 to F4                                 	| No modifier is held                                   	|
+| Mouse wheel in the alternate screen      	| No mouse report is written: one arrow up or down per line 	|
 
-In short: `SS3` can only be used iff `TermMode::APP_CURSOR` is set && no modifiers were used and only for a certain group of keys. Otherwise, CSI is most likely the way to go.
 
-
-## Use cases already covered in Warp
+## Sequences ZapNG writes
 
 ### Mouse tracking
-Programs such as `vim` or `tmux` allow users to use the mouse within the app. There's couple modes of operations for mouse tracking (more [here](https://www.xfree86.org/current/ctlseqs.html#Mouse%20Tracking)), but the one we care about in Warp is `SGR`. 
+Programs such as `vim` or `tmux` let users use the mouse within the app. Of xterm's mouse tracking modes (more [here](https://www.xfree86.org/current/ctlseqs.html#Mouse%20Tracking)), ZapNG reports only in `SGR`, which has no limit of 223 columns.
 
-Basically, some sort of low-res mouse tracking has been implemented before - it only allowed for tracking the mouse movement up to 223 columns, meaning, it wouldn't work in the bigger terminal window. As of 2012 xterm spec introduced `SGR`, which is supposed to support 'higher resolution' mouse tracking. Each of those modes expect different escape sequences to specify the mouse position, however, it is safe to assume that in modern world applications will favor SGR if supported by the terminal emulator, so we don't worry about the other sequences.
+A report is written when the program has set `TermMode::SGR_MOUSE`, a tracking mode is set or the alternate screen is active, and the setting `terminal.mouse_reporting_enabled` is on.
 
-Below is the explanation of the sequences used:
+`CSI < <button> ; <column> ; <row> <action>`
 
-`CSI < <button> ; <column> ; <row> ; <action>`
+- `<button>` is one of the codes below.
+- `<column>` and `<row>` are the pointer's cell, counted from 1.
+- `<action>` is `M` for pressing, dragging, moving and scrolling, and `m` for releasing the button.
 
-- `<button>` denotes the mouse button that was used. Left mouse button is 0, right one - 2, wheel has another number, dragging or pressing buttons with modifiers will have another number. As of now we only care about the Left mouse button and the Wheel and mouse dragging.
-- `<column>` & `<row>` are basically coordinates of the mouse pointer at the moment of performing action.
-- `<action>` can have 2 values: `M` for pressing and dragging; `m` for releasing the button.
+| Code 	| Button                      	|
+|------	|-----------------------------	|
+| 0    	| Left                        	|
+| 2    	| Right                       	|
+| 32   	| Dragging with the left button 	|
+| 35   	| Moving with no button       	|
+| 64   	| Wheel up                    	|
+| 65   	| Wheel down                  	|
 
-Note that dragging is essentially *pressing a drag mouse button*.
+A wheel report is written once for each line scrolled.
 
 ### Cursor movement (with keyboard)
-Regular cursor movement within the terminal - **unmodified** arrows and home/end key press actions - behave differently depending on the terminal mode. The terminal mode is set based on the program Warp is running, for example, long running command such as `vim` or `emacs` will set the `APP_CURSOR` mode (it's set using CSI ? 1h and unset with CSI ? 1l sequences). Warp keeps track of the mode in terminal_model (`is_term_mode_set` method can be of help).
+**Unmodified** arrows, Home and End depend on the terminal mode. A program such as `vim` or `emacs` sets `APP_CURSOR` with CSI ? 1h and unsets it with CSI ? 1l; `TerminalModel::is_term_mode_set` reads it.
 
 |                            	| Normal mode 	| APP_CURSOR mode 	|
 |----------------------------	|-------------	|-----------------	|
@@ -80,11 +86,8 @@ Regular cursor movement within the terminal - **unmodified** arrows and home/end
 | Last line (end)            	| CSI F       	| SS3 F           	|
 
 
-### All the special keys and modifiers
-Function keys? Function keys with Shift? Arrow with Meta or Alt? Shift + CMD + Key?
-Unless we explicitly specified the binding somewhere in the `app/src/` code with a custom operation, then it should be handled by a proper escape sequence. This is a work in progress (and so is this README). Each of such sequences starts with `CSI` sequence, followed by proper combinations.
-
-If modifiers are at play, below is the table with the values that should be used:
+### Modifiers
+A key held with modifiers carries the modifier code 1 + Shift (1) + Alt or Meta (2) + Ctrl (4) + Cmd (8):
 
 | Code 	| Modifier           	|
 |------	|--------------------	|
@@ -95,10 +98,41 @@ If modifiers are at play, below is the table with the values that should be used
 | 6    	| Ctrl + Shift       	|
 | 7    	| Ctrl + Alt         	|
 | 8    	| Ctrl + Shift + Alt 	|
+| 9    	| Cmd                	|
+| 10 to 16 	| Cmd with the modifiers of codes 2 to 8 	|
 
-For example, sequence for arrows with modifiers has the following pattern:
-`CSI 1 ; <modifier> <arrow code>`
+Arrows, Home and End with modifiers are written as CSI in both modes, with the letter of the table above:
+`CSI 1 ; <modifier> <letter>`
 
-(TODO: where exactly does `1 ;` come from?)
+### Function keys
 
-Other key combinations can have different values or completely different format. Best to follow the reading materials linked above to determine the right sequence. 
+| Key        	| Unmodified                  	| With modifiers             	|
+|------------	|-----------------------------	|----------------------------	|
+| F1 to F4   	| SS3 P, SS3 Q, SS3 R, SS3 S  	| `CSI 1 ; <modifier> P` (Q, R, S) 	|
+| F5 to F20  	| `CSI <number> ~`            	| `CSI <number> ; <modifier> ~` 	|
+
+`<number>` for F5 to F20 is 15, 17, 18, 19, 20, 21, 23, 24, 25, 26, 28, 29, 31, 32, 33 and 34.
+
+### Other keys
+
+| Key                                   	| Sequence                                              	|
+|---------------------------------------	|-------------------------------------------------------	|
+| Ctrl alone with Space or 2            	| NUL (0x00)                                            	|
+| Ctrl alone with 3, 4, 5, 6            	| ESC (0x1b), FS (0x1c), GS (0x1d), RS (0x1e)           	|
+| Ctrl alone with 7 or /                	| US (0x1f)                                             	|
+| Ctrl alone with 8                     	| DEL (0x7f)                                            	|
+| Delete with modifiers                 	| `CSI 3 ; <modifier> ~`                                	|
+| Meta (Option as Meta on macOS, Alt on Linux) with a key 	| ESC, then the key or its sequence below  	|
+| Backspace, alone or with Shift        	| DEL (0x7f)                                            	|
+
+After the ESC of Meta, Enter is CR (0x0d), Tab HT (0x09), Escape ESC, Backspace DEL, Insert `CSI 2 ~`, Page Up `CSI 5 ~` and Page Down `CSI 6 ~`. Function keys, arrows, Home, End and Delete with Meta take the modifier forms above instead.
+
+### Kitty keyboard protocol
+When a program has turned the Kitty keyboard protocol on, a key is first tried as `CSI <key code> ; <modifier> u` (`escape_sequences/kitty_keyboard_protocol.rs`). The sequences above are written only for keys the protocol leaves in their legacy form.
+
+### Focus and paste
+
+| Event                              	| Sequence                       	|
+|------------------------------------	|--------------------------------	|
+| The terminal gains or loses focus, with `TermMode::FOCUS_IN_OUT` set and `terminal.focus_reporting_enabled` on 	| `CSI I`, `CSI O` 	|
+| Start and end of a bracketed paste 	| `CSI 200 ~`, `CSI 201 ~`       	|

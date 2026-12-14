@@ -21,49 +21,32 @@ ZapNG 是一个本地优先的智能体终端，支持 Linux 和 macOS，由 [Wa
 - [文档](#文档)
 - [免责声明](#免责声明)
 - [许可证](#许可证)
-- [作者](#作者)
 
 ## 功能特性
 
-- **自己的模型提供商**：智能体使用你配置的提供商，包括 Ollama。见[智能体](../docs/agents.zh-CN.md)。
-- **其他厂商的 CLI agent**：它们使用 ZapNG 的智能体界面；MCP 服务器也可以用，包括其他智能体已经配置好的。见[智能体](../docs/agents.zh-CN.md)。
-- **SSH 配置**：主机按分组保存，带 SFTP 文件浏览、端口转发、跳板机和 zmx 会话，主机上还有一个为智能体服务的扩展。见 [SSH](../docs/ssh.zh-CN.md)。
-- **防手滑的终端**：点得太快时会先询问的关闭按钮，路径的图片预览，长命令结束时的通知。见[终端](../docs/terminal.zh-CN.md)。
-- **插件**：在沙箱里运行的 WebAssembly 组件。见[插件](../docs/plugins.zh-CN.md)。
-- **通过你自己的存储同步的 Drive**：工作流、笔记本等内容在离开你的设备之前就已加密。见 [Drive](../docs/drive.zh-CN.md)。
-- **迁移时什么都不丢**：可以从 [Zap](../docs/importing-from-zap.zh-CN.md) 和 [Warp](../docs/migrate-from-warp.zh-CN.md) 导入，Warp 做的修复也会移植过来。见[关于项目](../docs/project.zh-CN.md)。
+- **[智能体](../docs/agents.zh-CN.md)**：用你自己的模型提供商（包括 Ollama）、其他厂商的 CLI agent 和 MCP 服务器。
+- **[SSH 配置](../docs/ssh.zh-CN.md)**：主机分组保存，带 SFTP 文件浏览、端口转发、跳板机、zmx 会话和主机上的 SSH 扩展。
+- **[终端](../docs/terminal.zh-CN.md)**：图片路径可以预览，长命令结束时发通知，关闭按钮点得太快会先询问。
+- **[插件](../docs/plugins.zh-CN.md)**：在沙箱里运行的 WebAssembly 组件。
+- **[Drive](../docs/drive.zh-CN.md)**：工作流、笔记本等内容，可以经你自己的存储[同步](../docs/drive-sync.md)，离开设备前先加密。
+- **导入**：可以从 [Zap](../docs/importing-from-zap.zh-CN.md) 和 [Warp](../docs/migrate-from-warp.zh-CN.md) 导入。
 - **界面语言**：英文、中文、日文和俄文。
 
 ## 安装
 
-从[最新的 release](https://github.com/q0wkp/zap-ng/releases/latest) 下载适合你系统的文件：macOS（aarch64 和 x86_64）用 DMG，Linux（x86_64）用 AppImage 或 `.deb`、`.rpm`、`.pkg.tar.zst` 包。之后 ZapNG 会从带签名的 release 更新自己。详情见[安装](../docs/installation.zh-CN.md)。
+从[最新的 release](https://github.com/q0wkp/zap-ng/releases/latest) 下载适合你系统的文件：macOS（aarch64 和 x86_64）用 DMG，Linux（x86_64）用 AppImage 或 `.deb`、`.rpm`、`.pkg.tar.zst` 包。安装和更新的做法见[安装](../docs/installation.zh-CN.md)。
 
 ## 快速上手
 
 1. 启动 ZapNG。它不需要账号。
 2. 在设置的“提供商”页面里添加一个模型提供商，让智能体有模型可用。
-3. 打开左侧面板里的 SSH 配置，连接你的主机；`~/.ssh/config` 里的主机已经列在里面。
+3. 打开左侧面板里的“SSH 配置”，连接你的主机；`~/.ssh/config` 里的主机已经列在里面。
 
-[快速上手](../docs/getting-started.zh-CN.md)把最初的几步逐一讲了一遍。
+最初的几步在[快速上手](../docs/getting-started.zh-CN.md)里有完整的说明。
 
 ## 文档
 
-文档在 [`docs/`](../docs/README.zh-CN.md) 里：
-
-| 页面 | 内容 |
-|------|------|
-| [安装](../docs/installation.zh-CN.md) | 支持的系统、发布文件、更新 |
-| [快速上手](../docs/getting-started.zh-CN.md) | 第一次启动和最先要设置的东西 |
-| [设置](../docs/configuration.zh-CN.md) | 设置文件、主题、后备字体、界面语言、日志文件 |
-| [终端](../docs/terminal.zh-CN.md) | shell、标签页、图片预览、通知、启动配置 |
-| [Warpify](../docs/warpify.zh-CN.md) | 子 shell 和 SSH 会话里的 shell 集成 |
-| [SSH](../docs/ssh.zh-CN.md) | SSH 配置和 SSH 扩展 |
-| [智能体](../docs/agents.zh-CN.md) | 模型提供商、CLI agent、MCP 服务器 |
-| [Drive](../docs/drive.zh-CN.md) 和 [Drive 同步](../docs/drive-sync.md) | Drive 对象、导入文件、在设备之间同步 |
-| [插件](../docs/plugins.zh-CN.md) | 编写和设置插件 |
-| [从 Zap 导入](../docs/importing-from-zap.zh-CN.md)、[从 Warp 迁移](../docs/migrate-from-warp.zh-CN.md) | 接手已有的设置 |
-| [故障排查](../docs/troubleshooting.zh-CN.md) | 出问题时怎么办 |
-| [关于项目](../docs/project.zh-CN.md) | ZapNG 的来历和它改了什么 |
+全部页面列在 [`docs/`](../docs/README.zh-CN.md) 里。[CHANGES.tsv](../CHANGES.tsv) 列出了在原版 Zap 上做的改动，[WINDOWS_REMOVAL.csv](../WINDOWS_REMOVAL.csv) 列出了移除 Windows 代码的提交。
 
 ## 免责声明
 
@@ -98,7 +81,7 @@ This repository includes the following third-party code, which remains under its
 | Code | Included As | License | Copyright | Modified |
 |------|-------------|---------|-----------|----------|
 | [Warp](https://github.com/warpdotdev/warp) | Forked from<br>Cherry-picked commits | [AGPL-3.0-only](../LICENSES/Warp-AGPL-3.0-only.txt) | Copyright (C) 2020-2026 Denver Technologies, Inc. | Yes |
-| [Warp](https://github.com/warpdotdev/warp) UI framework | Forked from, in `crates/zap_ng_ui` and `crates/zap_ng_ui_core` | [MIT](../LICENSES/Warp-MIT.txt) | Copyright (C) 2020-2026 Denver Technologies, Inc. | Yes |
+| [Warp](https://github.com/warpdotdev/warp) UI framework | Forked from, in `crates/warpui` and `crates/warpui_core` | [MIT](../LICENSES/Warp-MIT.txt) | Copyright (C) 2020-2026 Denver Technologies, Inc. | Yes |
 | [Zap](https://github.com/zerx-lab/zap) | Forked from | [AGPL-3.0-only](../LICENSES/Warp-AGPL-3.0-only.txt) | Copyright (C) 2020-2026 Denver Technologies, Inc. | Yes |
 | [grizmin/zap](https://github.com/grizmin/zap) | Cherry-picked commits | [AGPL-3.0-only](../LICENSES/Warp-AGPL-3.0-only.txt) | Copyright (C) 2020-2026 Denver Technologies, Inc. | Yes |
 | [Alacritty](https://github.com/alacritty/alacritty) | Copied into the terminal code, in `app/src/terminal` and `crates/warp_terminal/src/model` | [Apache-2.0](../LICENSES/Alacritty-Apache-2.0.txt) | Copyright 2020 The Alacritty Project | Yes |
@@ -108,12 +91,16 @@ This repository includes the following third-party code, which remains under its
 | [tree-sitter-ruby](https://github.com/tree-sitter/tree-sitter-ruby) | Copied into `crates/languages/grammars/ruby/locals.scm` | [MIT](../LICENSES/tree-sitter-ruby-MIT.txt) | Copyright (c) 2016 Rob Rix | No |
 | [Windows Terminal](https://github.com/microsoft/terminal) | Copied into `crates/warpui/src/rendering/wgpu/shaders/glyph_shader.wgsl` | [MIT](../LICENSES/WindowsTerminal-MIT.txt) | Copyright (c) Microsoft Corporation. | Yes |
 | [Claude API skill](https://github.com/anthropics/skills) | Vendored in `resources/bundled/skills/claude-api` | [Apache-2.0](../resources/bundled/skills/claude-api/LICENSE.txt) | Copyright 2026 Anthropic, PBC. | No |
+| [color](https://github.com/Qix-/color) | Translated into `app/src/themes/zap_ng_tabby_interface.rs` | [MIT](../LICENSES/color-MIT.txt) | Copyright (c) 2012 Heather Arthur | Yes |
+| [color-convert](https://github.com/Qix-/color-convert) | Translated into `app/src/themes/zap_ng_tabby_interface.rs` | [MIT](../LICENSES/color-convert-MIT.txt) | Copyright (c) 2011-2016 Heather Arthur <fayearthur@gmail.com> | Yes |
 | [Hack](https://github.com/source-foundry/Hack) | Vendored in `app/assets/bundled/fonts/hack` | [MIT AND Bitstream-Vera](../app/assets/bundled/fonts/hack/LICENSE.md) | Copyright (c) 2018 Source Foundry Authors<br>Copyright (c) 2003 Bitstream Inc. | No |
 | [models.dev](https://github.com/anomalyco/models.dev) | Vendored in `app/resources/models_dev` | [MIT](../app/resources/models_dev/LICENSE) | Copyright (c) 2025 models.dev | No |
 | [Roboto](https://github.com/googlefonts/roboto-3-classic) | Vendored in `app/assets/bundled/fonts/roboto` | [OFL-1.1](../app/assets/bundled/fonts/roboto/LICENSE.txt) | Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic) | No |
 | [rust-genai](https://github.com/jeremychone/rust-genai) | Vendored in `lib/rust-genai` | [MIT OR Apache-2.0](../lib/rust-genai/LICENSE-MIT) | Copyright (c) 2025 Jeremy Chone | Yes |
 | [skill-creator skill](https://github.com/anthropics/skills) | Vendored in `resources/bundled/skills/create-skill` | [Apache-2.0](../resources/bundled/skills/create-skill/LICENSE.txt) | Copyright 2026 Anthropic, PBC. | No |
 | [Tabby](https://github.com/Eugeny/tabby) color schemes | Vendored in `app/resources/tabby_color_schemes` | [MIT](../app/resources/tabby_color_schemes/LICENSE) | Copyright (c) 2017 Tabby Developers | Yes |
+| [Tabby](https://github.com/Eugeny/tabby) theme colors | Translated into `app/src/themes/zap_ng_tabby_interface.rs`, copied into `script/tabby_interface_colors.js` | [MIT](../app/resources/tabby_color_schemes/LICENSE) | Copyright (c) 2017 Tabby Developers | Yes |
+| [warp-proto-apis](https://github.com/warpdotdev/warp-proto-apis) | Vendored in `lib/warp-proto-apis` | [AGPL-3.0-only](../lib/warp-proto-apis/LICENSE.md) | Copyright (C) 2020-2026 Denver Technologies, Inc. | Yes |
 
 All other code in this repository, including changes made to the code 
 above, is licensed under the GNU Affero General Public License, Version 3. The commit history of 
@@ -122,7 +109,3 @@ source files, identifies which code belongs to which project. Files that
 contain code from more than one project are subject to all applicable 
 licenses. Contributions to this repository are accepted only under the 
 GNU Affero General Public License, Version 3 ("inbound = outbound" principle).
-
-## 作者
-
-q0wkp

@@ -21,50 +21,32 @@ ZapNG is a local-first agentic terminal for Linux and macOS, forked from [Warp](
 - [Documentation](#documentation)
 - [Disclaimer](#disclaimer)
 - [License](#license)
-- [Author](#author)
 
 ## Features
 
-- **Your own model providers**: agents talk to the providers you configure, Ollama included. See [Agents](docs/agents.md).
-- **Other vendors' CLI agents** with ZapNG's agent interface, and MCP servers, also those other agents have configured. See [Agents](docs/agents.md).
-- **SSH profiles**: hosts kept in groups, with a file browser over SFTP, port forwarding, jump hosts and zmx sessions, and an extension on the host that serves the agent. See [SSH](docs/ssh.md).
-- **A terminal that guards against slips**: close buttons that ask after a click that came too fast, image previews for paths, notifications when a long command ends. See [The terminal](docs/terminal.md).
-- **Plugins**: WebAssembly components that run in a sandbox. See [Plugins](docs/plugins.md).
-- **Drive, synced through storage you own**: workflows, notebooks and more, encrypted before they leave your device. See [Drive](docs/drive.md).
-- **Nothing lost on the way in**: imports from [Zap](docs/importing-from-zap.md) and from [Warp](docs/migrate-from-warp.md), and fixes Warp makes are ported. See [The project](docs/project.md).
+- **[Agents](docs/agents.md)**: your own model providers (Ollama included), other vendors' CLI agents, MCP servers.
+- **[SSH profiles](docs/ssh.md)**: hosts in groups, SFTP file browser, port forwarding, jump hosts, zmx sessions, an SSH extension on the host.
+- **[Terminal](docs/terminal.md)**: image previews for paths, notifications when a long command ends, a close button that asks after a quick click.
+- **[Plugins](docs/plugins.md)**: WebAssembly components that run in a sandbox.
+- **[Drive](docs/drive.md)**: workflows, notebooks and more, [synced](docs/drive-sync.md) through storage you own and encrypted on your device.
+- **Imports** from [Zap](docs/importing-from-zap.md) and [Warp](docs/migrate-from-warp.md).
 - **Interface languages**: English, Chinese, Japanese and Russian.
 
 ## Installation
 
-Download the file for your system from the [latest release](https://github.com/q0wkp/zap-ng/releases/latest): a DMG for macOS (aarch64 and x86_64), an AppImage or a `.deb`, `.rpm` or `.pkg.tar.zst` package for Linux (x86_64). ZapNG then updates itself from its signed releases. [Installation](docs/installation.md) has the details.
+Download the file for your system from the [latest release](https://github.com/q0wkp/zap-ng/releases/latest): a DMG for macOS (aarch64 and x86_64), an AppImage or a `.deb`, `.rpm` or `.pkg.tar.zst` package for Linux (x86_64). [Installation](docs/installation.md) covers installing and updating.
 
 ## Quick Start
 
 1. Start ZapNG. It needs no account.
 2. Add a model provider in the Providers page of the settings, so that the agents have a model.
-3. Open the SSH profiles in the left panel to connect to your hosts; those of `~/.ssh/config` are already listed.
+3. Open SSH profiles in the left panel to connect to your hosts; those of `~/.ssh/config` are already listed.
 
-[Getting started](docs/getting-started.md) goes through the first steps one by one.
+[Getting started](docs/getting-started.md) goes through the first steps.
 
 ## Documentation
 
-The documentation is in [`docs/`](docs/README.md):
-
-| Page | Holds |
-|------|-------|
-| [Installation](docs/installation.md) | Systems, release files, updates |
-| [Getting started](docs/getting-started.md) | The first start and the first things to set up |
-| [Configuration](docs/configuration.md) | Settings files, themes, fallback fonts, interface language, log files |
-| [The terminal](docs/terminal.md) | Shells, tabs, image previews, notifications, launch configurations |
-| [Terminal performance](docs/performance.md) | How output is handled quickly, the comparison with Ghostty and Alacritty |
-| [Warpify](docs/warpify.md) | Shell integration in subshells and SSH sessions |
-| [SSH](docs/ssh.md) | SSH profiles and the SSH extension |
-| [Agents](docs/agents.md) | Model providers, CLI agents, MCP servers |
-| [Drive](docs/drive.md) and [Drive sync](docs/drive-sync.md) | Drive objects, importing files, syncing between devices |
-| [Plugins](docs/plugins.md) | Writing and configuring plugins |
-| [Importing from Zap](docs/importing-from-zap.md), [Migrating from Warp](docs/migrate-from-warp.md) | Taking over an earlier setup |
-| [Troubleshooting](docs/troubleshooting.md) | When something does not work |
-| [The project](docs/project.md) | Where ZapNG comes from and what it changed |
+[`docs/`](docs/README.md) lists every page. [CHANGES.tsv](CHANGES.tsv) lists the changes made to the original Zap, and [WINDOWS_REMOVAL.csv](WINDOWS_REMOVAL.csv) the commits that removed the Windows code.
 
 ## Disclaimer
 
@@ -99,7 +81,7 @@ This repository includes the following third-party code, which remains under its
 | Code | Included As | License | Copyright | Modified |
 |------|-------------|---------|-----------|----------|
 | [Warp](https://github.com/warpdotdev/warp) | Forked from<br>Cherry-picked commits | [AGPL-3.0-only](LICENSES/Warp-AGPL-3.0-only.txt) | Copyright (C) 2020-2026 Denver Technologies, Inc. | Yes |
-| [Warp](https://github.com/warpdotdev/warp) UI framework | Forked from, in `crates/zap_ng_ui` and `crates/zap_ng_ui_core` | [MIT](LICENSES/Warp-MIT.txt) | Copyright (C) 2020-2026 Denver Technologies, Inc. | Yes |
+| [Warp](https://github.com/warpdotdev/warp) UI framework | Forked from, in `crates/warpui` and `crates/warpui_core` | [MIT](LICENSES/Warp-MIT.txt) | Copyright (C) 2020-2026 Denver Technologies, Inc. | Yes |
 | [Zap](https://github.com/zerx-lab/zap) | Forked from | [AGPL-3.0-only](LICENSES/Warp-AGPL-3.0-only.txt) | Copyright (C) 2020-2026 Denver Technologies, Inc. | Yes |
 | [grizmin/zap](https://github.com/grizmin/zap) | Cherry-picked commits | [AGPL-3.0-only](LICENSES/Warp-AGPL-3.0-only.txt) | Copyright (C) 2020-2026 Denver Technologies, Inc. | Yes |
 | [Alacritty](https://github.com/alacritty/alacritty) | Copied into the terminal code, in `app/src/terminal` and `crates/warp_terminal/src/model` | [Apache-2.0](LICENSES/Alacritty-Apache-2.0.txt) | Copyright 2020 The Alacritty Project | Yes |
@@ -127,7 +109,3 @@ source files, identifies which code belongs to which project. Files that
 contain code from more than one project are subject to all applicable 
 licenses. Contributions to this repository are accepted only under the 
 GNU Affero General Public License, Version 3 ("inbound = outbound" principle).
-
-## Author
-
-q0wkp

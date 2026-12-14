@@ -20,7 +20,7 @@ ZapNG 是一个本地优先的智能体终端，支持 Linux 和 macOS。这些�
 | [Drive 同步](drive-sync.md)（英文） | 通过你自己的存储在多台设备之间同步 Drive |
 | [插件](plugins.zh-CN.md) | 编写、安装和设置插件，恢复出厂设置 |
 | [从 Zap 导入](importing-from-zap.zh-CN.md) | 接手一份 Zap 安装的设置和数据 |
-| [从 Warp 迁移](migrate-from-warp.zh-CN.md) | 接手一份 Warp 安装的设置和数据 |
+| [从 Warp 迁移](migrate-from-warp.zh-CN.md) | 复制一份 Warp 安装的设置 |
 | [故障排查](troubleshooting.zh-CN.md) | shell 启动慢或退出、SSH 里补全失效、收不到通知、ZapNG 在 Xwayland 下运行时怎么办 |
 | [关于项目](project.zh-CN.md) | ZapNG 的来历、它改了什么、为什么没有 Windows 版 |
 | [后续计划](roadmap.zh-CN.md) | 计划中的工作 |

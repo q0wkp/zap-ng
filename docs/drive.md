@@ -4,7 +4,9 @@
     <strong>English</strong> | <a href="./drive.zh-CN.md">中文</a>
 </p>
 
-Drive holds what you want to keep and reuse: workflows (commands with named arguments), notebooks, environment variables, AI rules and profiles, MCP servers, and the folders that order them. It is shown in the panel on the left of the window; the switch in Settings > ZapNG Drive turns it on or off.
+Drive holds what you keep and reuse: workflows (commands with named arguments), notebooks, environment variables, AI rules and profiles, MCP servers, and the folders that order them.
+
+It is the panel on the left of the window; the switch in Settings > ZapNG Drive turns it on or off.
 
 Drive is stored on your computer. [Drive sync](drive-sync.md) keeps it the same on several devices, through storage you own.
 
@@ -12,11 +14,11 @@ Drive is stored on your computer. [Drive sync](drive-sync.md) keeps it the same 
 
 ## Importing files
 
-Import, in Drive's menu, takes files and folders from your computer into Drive. Choose files... opens the file picker; a folder is imported with its subfolders, and a folder holding nothing that can be imported is left out.
+Import, in Drive's menu, takes files and folders from your computer into Drive: click Choose files... and pick them. A folder is imported with its subfolders, and a folder holding nothing that can be imported is left out.
 
 | File | Becomes |
 |------|---------|
-| Markdown (`.md`) | A notebook with the file's text |
+| Markdown (`.md`, `.markdown`) | A notebook with the file's text |
 | YAML (`.yaml`, `.yml`) | A workflow; a file with several YAML documents becomes one workflow for each |
 
 Other files are skipped. A workflow file names the workflow, its command and its arguments:
@@ -31,4 +33,4 @@ arguments:
     default_value: <VALUE>
 ```
 
-A file that cannot be read as a workflow is reported with the parser's message.
+Only `name` and `command` are required. A file that cannot be read as a workflow is listed with the parser's message.

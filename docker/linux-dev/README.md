@@ -1,58 +1,56 @@
-# Dockerfile for Linux Development
+# Linux development container
 
-The Dockerfile in this directory defines a container that has all of the necessary tools installed to quickly get engineers up and running with building Warp on Linux.
-
-This container is based on Debian Sid, Debian's unstable branch.  It ensures that you are running the latest versions of things like `mesa` (an open-source 3D graphics library, providing implementations of OpenGL and Vulkan).
+The Dockerfile in this directory builds a Debian Sid container for building and running ZapNG for Linux on a Mac. ZapNG's window is shown on the Mac through XQuartz.
 
 ## Prerequisites
 
-You'll need to install:
-* Docker (e.g.: Docker Desktop)
-* XQuartz (download [here](https://www.xquartz.org/))
-  * You'll want to enable iGLX (indirect GL extensions) for proper rendering by running `defaults write org.xquartz.X11 enable_iglx -bool true`; you can do this before you install XQuartz.
-  * After installing XQuartz, run it, and enable "Allow connections from network clients" in the Security tab in its settings.  You'll need to quit and relaunch XQuartz after making this change.
+* Docker (for example Docker Desktop)
+* [XQuartz](https://www.xquartz.org/), set up as follows:
+  * Turn on indirect GLX: `defaults write org.xquartz.X11 enable_iglx -bool true`.
+  * On the Security tab of its settings, turn on "Allow connections from network clients", then restart XQuartz.
 
 ## Setup
 
-You'll run all of these commands from the `warp-internal` repository's root directory.
-
-First, build the docker container image:
+Run these from the repository's root. Build the image:
 
 ```
-CONTAINER_NAME="warp-client-linux-dev"
-docker build -t $CONTAINER_NAME docker/linux-dev
+docker build -t <IMAGE> -f docker/linux-dev/Dockerfile .
 ```
 
-Next, run the container:
+Start the container, with `<SOURCE_DIR>` being this repository or a directory above it:
 
 ```
-# The path to the source code directory that you want to mount in the
-# container. This can be the `warp-internal` repository or some parent
-# directory of your choice.
-LOCAL_PATH="/Users/$USER/src"
-
-# Run the image as a container, bridging port 22 for SSH connections,
-# mounting the provided directory into the container as `/src`, mounting
-# your SSH key directory into the container (so you don't need to create a
-# new GitHub SSH key), and mounting gcloud configuration (and auth information,
-# so you can run SSH integration tests).
-docker run -dp 127.0.0.1:22:22/tcp -v $LOCAL_PATH:/src -v $HOME/.ssh:/home/dev/.ssh -v $HOME/.config/gcloud:/home/dev/.config/gcloud $CONTAINER_NAME
+docker run -d -p 127.0.0.1:22:22/tcp -v <SOURCE_DIR>:/src -v $HOME/.ssh:/home/dev/.ssh <IMAGE>
 ```
+
+The container's SSH server is then on port 22 of the Mac and `<SOURCE_DIR>` at `/src`. Git in the container uses your SSH keys.
 
 ## Usage
 
-Every time you start XQuartz, you'll need to run this once in order for programs running in the container to connect to it:
+Each time XQuartz starts, let the container connect to it:
 
 ```
 xhost +localhost
 ```
 
-You should be able to SSH into the container and build and run warp without any additional setup (dev account password is "password"):
+Log in to the container (the user is `dev`, its password `password`) and go to the repository under `/src`:
 
 ```
 ssh dev@localhost
-cd /src
-cargo run --features fast_dev
+cd /src/<REPOSITORY>
 ```
 
-It's possible you'll run into some odd errors while trying to compile Warp; if so, just keep rerunning the cargo command and it should work eventually.
+The first time, install the libraries ZapNG needs:
+
+```
+sudo apt update
+./script/linux/install_runtime_deps
+```
+
+Build and run ZapNG:
+
+```
+./script/run
+```
+
+Cargo writes its output to `/home/dev/cargo-output` in the container, so removing the container removes the build.

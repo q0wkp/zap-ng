@@ -6,19 +6,107 @@
 
 ## 模型提供商
 
-智能体使用你配置的服务商，内置模型目录，支持 Ollama，可以查看发出的请求、按 profile 覆盖提示词，并对发出的内容做密钥脱敏。
+ZapNG 自己的智能体使用你在“设置 > 提供商”里添加的模型提供商，添加的步骤如下：
 
-提供商在设置的“提供商”页面里添加：“+ 添加提供商”用来加你自己的，“快速添加”用来从内置的 [models.dev](https://models.dev) 目录里加。一个提供商有名称、Base URL、API Key（Ollama 这样的本地提供商留空）、API 类型和它的模型，每个模型有显示名称、发给 API 的模型 ID、上下文和输出的大小。“从 API 抓取”会填入提供商报告的模型。“停用”会保留提供商的设置和密钥，只是把它的模型从模型选择器里隐藏。
+1. 点“+ 添加提供商”，或者在“快速添加”里选一个。
+2. 填写名称、接口地址、API 密钥（Ollama 这样的本地提供商留空）和 API 协议。
+3. 点“从 API 抓取”取回提供商报告的模型，或者用“+ 添加模型”逐个添加，每个模型要填显示名、发给 API 的模型 ID，以及按 token 计的上下文和输出大小。
+4. 点“保存”。
+
+“停用”会保留提供商的设置和密钥，只把它的模型从模型选择器里隐藏。
+
+提供商保存在 `zap-ng.toml` 的 `providers` 下，API 密钥保存在系统钥匙串里。
+
+“快速添加”列出的是 [models.dev](https://models.dev) 的目录。ZapNG 内置了一份，打开这个页面时还会下载最新的一份，保留 24 小时。`zap-ng.toml` 里有两项设置可以改变这一点：
+
+| 设置 | 默认值 | 含义 |
+|------|--------|------|
+| `byop.models_dev.download` | `true` | 是否下载目录 |
+| `byop.models_dev.url` | `https://models.dev/api.json` | 从哪里下载 |
+
+命令面板里的“打开 BYOP 请求检查器”会列出它打开期间发给提供商的请求。
+
+敏感信息脱敏默认关闭，打开后，ZapNG 检测到的密钥在发给提供商的每个请求里都会被遮住。在 `settings.toml` 里这样打开：
+
+```toml
+[privacy.secret_redaction]
+enabled = true
+```
+
+<a id="prompts"></a>
+
+## 提示词
+
+智能体有七个提示词。要替换其中一个，就在“设置 > 配置”里打开一个配置，在“提示词”下把“内置”换成一个文件。这些文件是放在 `~/.zap-ng/prompts` 里的模板，点“打开提示词文件夹”可以看到这个目录；模板可以引用内置模板，也可以用 `custom/<path>` 引用这个目录里的其他文件。
+
+智能体的系统提示词还可以使用提示词配置。它是同一目录里的一个 TOML 文件，只写与内置的 [`agent_prompt.toml`](../app/src/ai/agent_providers/prompts/agent_prompt.toml) 不同的部分。“新建配置”会打开它的编辑器，编辑器里的“编辑配置文件”则直接打开这个文件：
+
+```toml
+# 去掉一个内置小节。
+[[section]]
+name = "url_safety"
+enabled = false
+
+# 添加一个小节。各小节按 order 从小到大拼接。
+[[section]]
+name = "<name>"
+order = 150
+when = "always"
+text = '''
+<Text>
+'''
+
+# 给 ID 里含有其中一段文字的模型指定特性。
+[[model]]
+id_contains = ["<text>"]
+tool_calls = "serial"
+```
+
+一个模型只适用第一条匹配它的 `[[model]]` 规则，你写的规则排在内置规则之前：
+
+| `[[model]]` 的键 | 取值 | 含义 |
+|------------------|------|------|
+| `id_contains` | 若干段文字 | 模型 ID 含有其中一段；不写这个键就匹配所有模型 |
+| `api` | 一种 API 协议，例如 `"ollama"` | 模型通过这种协议提供 |
+| `tool_calls` | `"parallel"`、`"serial"` | 一次回复里发出多个工具调用，或者每条消息一个 |
+| `persistence` | `true`、`false` | 要求模型把任务做完 |
+| `response_channels` | `true`、`false` | 模型分开写过程说明和最终回复两个通道 |
+| `lean` | `true`、`false` | 本地小模型，只给身份说明和工具指引 |
+
+| 小节的 `when` | 哪些模型会得到这个小节 |
+|---------------|------------------------|
+| `always` | 所有模型 |
+| `full`、`lean` | 没有 `lean` 特性的模型，或者有这个特性的模型 |
+| `parallel_tool_calls`、`serial_tool_calls`、`persistence`、`response_channels` | 有这项特性而且没有 `lean` 的模型 |
+
+改动从下一个请求起生效。文件无法使用时，ZapNG 会改用内置提示词。
+
+<a id="claude-code-and-codex"></a>
+
+## Claude Code 和 Codex
+
+Claude Code 和 Codex 可以代替 ZapNG 自己的智能体，在智能体视图里运行一个对话。它们各自需要 `PATH` 上有对应的 ACP 适配器：
+
+```sh
+npm install -g @agentclientprotocol/claude-agent-acp
+npm install -g @agentclientprotocol/codex-acp
+```
+
+没有适配器时，智能体改在终端里运行，后续消息不能附带文件。
+
+- “设置 > ZapNG 智能体”里的“默认智能体”决定新对话用哪个智能体，可以选“ZapNG 自己的智能体”（默认）、Claude Code、Codex 或“每次都询问”。
+- 在对话里，可以用智能体输入框里的选择器或者 `/harness <zapng|claude|codex>` 切换智能体。
+- 切换在你发出下一条消息时生效，完整的对话会发给新的智能体；对话超过 100,000 个 token 时，ZapNG 自己的智能体会先压缩它。
 
 ## CLI agent
 
-CLI agent 在终端里运行，并使用 ZapNG 的智能体界面，在 zmx 会话里也一样。
+CLI agent 在终端里运行，并使用 ZapNG 的智能体界面，在 zmx 会话里也一样。它们的选项在“设置 > 第三方 CLI 智能体”里。
 
 <a id="mcp-servers"></a>
 
 ## MCP 服务器
 
-MCP 服务器通过 Model Context Protocol 把 ZapNG 之外的工具和数据提供给智能体。“设置 > MCP 服务器”列出这些服务器，可以用 JSON 定义添加一个（要运行的命令，或者服务器的 URL），也可以启动和停止它们。服务器运行期间，它的工具可供智能体使用。
+“设置 > MCP 服务器”列出 MCP 服务器，可以用 JSON 定义添加一个（要运行的命令，或者服务器的 URL），也可以启动和停止它们。
 
 在那里添加的服务器和其他 Drive 对象存在一起，所以 [Drive 同步](drive-sync.md)会把它们带到你的其他设备上。
 
@@ -35,4 +123,4 @@ ZapNG 还会读取配置文件里的 MCP 服务器，包括它自己的文件和
 | Codex | `~/.codex/config.toml` | `.codex/config.toml` |
 | 其他智能体 | `~/.agents/.mcp.json` | `.agents/.mcp.json` |
 
-只有在设置里打开“从第三方智能体自动启动服务器”之后，其他智能体配置文件里的服务器才会自动启动。在仓库里发现的服务器永远不会自己启动，请在信任这个仓库之后到“设置 > MCP 服务器”里启用它。
+只有在“设置 > MCP 服务器”里打开“自动启动来自第三方智能体的服务器”之后，其他智能体配置文件里的服务器才会自动启动。在仓库里发现的服务器不会自己启动，请在信任这个仓库之后，到同一页的“检测自”下面启用它。

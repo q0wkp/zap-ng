@@ -1,10 +1,7 @@
-# macOS 加新语种的需要做的事
+# 在 macOS 上新增语种
 
-为了让 macOS 能正常翻译，当新增语种(如 `zh-TW`、`ja` 等)时，还需要:
+新增一个语种（例如 `zh-TW`）时，除了添加 `app/i18n/<语种代码>/` 目录，还要把语种代码加进以下三处的 `CFBundleLocalizations` 数组。macOS 只把数组里的语种当作应用支持的语言。
 
-1. **更新 macOS plist 配置**: 在所有需要声明本地化的 plist 中添加新语种代码到 `CFBundleLocalizations` 数组:
-   - `app/assets/resources/mac/CLI-Info.plist` —— 修改 `<key>CFBundleLocalizations</key>` 下的 `<array>`
-   - `app/src/bin/local.rs` —— 修改 `embed_plist::embed_info_plist_bytes!` 宏内的 plist XML
-   - `app/src/bin/oss.rs` —— 修改 `embed_plist::embed_info_plist_bytes!` 宏内的 plist XML
-   - 例:添加 `<string>zh-TW</string>` 到 `<array>` 中
-2. **更新构建脚本**: 在 `script/update_plist` 脚本的 `plutil -insert/replace CFBundleLocalizations` 命令中添加新语种代码
+- `app/assets/resources/mac/CLI-Info.plist`：在 `<key>CFBundleLocalizations</key>` 下的 `<array>` 里加一行 `<string>zh-TW</string>`。
+- `app/src/bin/zap_ng.rs`：在 `embed_plist::embed_info_plist_bytes!` 宏内的 plist 里加同样的一行。
+- `script/update_plist`：在 `plutil -insert CFBundleLocalizations` 和 `plutil -replace CFBundleLocalizations` 两条命令的 `<array>` 里各加一项。

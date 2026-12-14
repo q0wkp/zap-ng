@@ -20,7 +20,7 @@ ZapNG is a local-first agentic terminal for Linux and macOS. These pages say how
 | [Drive sync](drive-sync.md) | Syncing Drive between devices through storage you own |
 | [Plugins](plugins.md) | Writing, installing and configuring plugins, and restoring the factory settings |
 | [Importing from Zap](importing-from-zap.md) | Taking over the settings and data of a Zap install |
-| [Migrating from Warp](migrate-from-warp.md) | Taking over the settings and data of a Warp install |
+| [Migrating from Warp](migrate-from-warp.md) | Copying the settings of a Warp install |
 | [Troubleshooting](troubleshooting.md) | What to do when the shell starts slowly or exits, completions fail over SSH, notifications don't arrive, or ZapNG runs under Xwayland |
 | [The project](project.md) | Where ZapNG comes from, what it changed, and why it has no Windows version |
 | [Roadmap](roadmap.md) | What is planned |

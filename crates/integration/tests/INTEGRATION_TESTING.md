@@ -1,135 +1,112 @@
-# Integration tests in Warp
-This is a short guide into writing integration tests in Warp.
+# Integration tests
+An integration test starts the whole app in a process of its own, with a temporary home directory, and drives it through steps: set up some state, simulate a user action (type, click), check the app's state.
 
-## When to add a new integration test?
-Our general philosophy around how we see unit vs integration testing can be summarized as follows:
-### Write unit tests when:
-* Testing a single function;
-* Function has minimal deps and no pty deps;
-* Can run purely in rust, e.g. a parser.
+Write one for a case seen from the user's side, or one that needs a shell; a single function without a pty is a unit test.
 
-### Integration testing can help:
-* Test some use-case from the user perspective;
-* In scenarios that are slower or require a shell.
-
-## What makes a good integration test?
-Test typically has the format:
-* Setup some state in the app;
-* Simulate a user action (e.g. type or click);
-* Verify that the app is in the expected state.
-
-## How to add a new integration test?
-Our integration tests currently require you to work with **3** files: [integration/tests/integration.rs](integration.rs), [integration/src/bin/integration.rs](../src/bin/integration.rs), and [integration/src/test.rs](../src/test.rs). (Most tests live in `test.rs` today, but you might want to write yours in a separate file.)
-
-Let's start with writing a *new integration test* for your feature. To do that, simply add a new method to [integration/src/bin/integration.rs](../src/bin/integration.rs). It should take **0 arguments** and **return `TestDriver`** object. You should also register it in `register_tests()` method in the same file, and later on (to ensure it's being executed) adding it to [integration/tests/integration.rs](integration.rs) in the `integration_tests!` macro. As a convention, each test method name starts with `test_` prefix (note, however, that it doesn't require the `#[test]` annotation like usual unit tests in Rust).
-
-Now that you've made the first step, it's time to make use of the integration test framework. Let's use the following example to talk more about what's possible to do in integration tests (you'll find more explanation in the comments):
-
-```rs
-fn test_simple_example() -> TestDriver {
-    new_builder() // initializes the integration test builder
-        // each test can have multiple steps, which are more or less complicated,
-        // for example - you can wait for a specific action to happen, like in the line below!
-        .with_step(wait_for_bootstrapping(0))
-        .with_step(
-            // You can also create your own `TestStep`!
-            TestStep::new("Run ls and verify block exists") // Each `TestStep` has a name
-                // ...and later lets you specify what happens. You can verify which characters were typed:
-                .with_keystrokes(&[
-                    Keystroke::parse("l").unwrap(),
-                    Keystroke::parse("s").unwrap(),
-                    Keystroke::parse("enter").unwrap(),
-                ])
-                // ...set timeouts after which the test is doomed:
-                .set_timeout(Duration::from_secs(5))
-                // ...specify certain assertions:
-                .set_assertion(Box::new(|app, window_id, presenter| {
-                    let presenter = presenter.expect("presenter should be set");
-                    assert!(presenter.scene().is_some());
-                    let views = app.views_of_type(window_id).unwrap();
-                    let terminal_view: &ViewHandle<TerminalView> = views.get(0).unwrap();
-                    terminal_view.read(app, |view, _ctx| {
-                        let model = view.model.lock();
-                        async_assert!(
-                            !model.is_block_list_empty(),
-                            "Block list should not be empty"
-                        )
-                    })
-                })),
-        )
-        .build()
-}
-```
-
-I find `with_keystrokes` and `with_input_string` most helpful methods, so far. You can check the implementation (and expand it!) in [ui/src/integration/test_driver.rs](../../ui/src/integration/test_driver.ts).
-
-## When to use `assert!` vs `async_assert!`
-The former will fail the test the first time it's false. The latter will fail the test if we don't ever see a success in the timeout. If you don't specify a timeout, the default timeout is used.
-
-In our UI framework, dispatching events and actions are generally synchronous. Concurrency comes mainly from the event loop.
-
-Example of synchronous assertion:
-This panicks if it fails the first time. Otherwise, it succeeds.
-```rs
-assert_eq!(
-    view.buffer_text(ctx),
-    "".to_string(),
-    "Input should be empty"
-);
-AssertionOutcome::Success
-```
-
-Example of async assertion:
-```rs
-async_assert_eq!(
-    expect_bootstrapped,
-    bootstrapped,
-    "terminal should be bootstrapped ({})",
-    expect_bootstrapped
-)
-```
-
-Since many of our tests are async, I would recommend running in a loop locally before merging to avoid flakes e.g.
+## Run the tests
+One test, from the repository root:
 ```sh
-for i in {0..100}; do
-    WARPUI_USE_REAL_DISPLAY_IN_INTEGRATION_TESTS=1 RUST_BACKTRACE=full WARP_SHELL_PATH=/bin/bash cargo run -p integration -- test_simple_example
-    if [ $? -ne 0 ]; then return; fi
+cargo run -p integration --bin integration -- <TEST_NAME>
+```
+
+All of them, or the ones whose name contains `<FILTER>`, through the test harness, which runs each test with a clean environment:
+```sh
+cargo nextest run -p integration
+cargo nextest run -p integration <FILTER>
+```
+
+On Linux the tests need an X or Wayland server (`DISPLAY` or `WAYLAND_DISPLAY`).
+
+Most tests wait on the app, so run a new one in a loop before merging it:
+```sh
+for i in {1..100}; do
+    RUST_BACKTRACE=full cargo run -p integration --bin integration -- <TEST_NAME> || break
 done
 ```
 
-This has helped us catch a lot of existing bugs in the system.
+## Environment variables
 
-Note that for `async_assert` to actually work, the `set_assertion` needs to **return** with the `async_assert`.
+| Variable | Effect |
+| --- | --- |
+| `WARP_SHELL_PATH=<SHELL>` | the shell the test's sessions start, instead of the user's default shell |
+| `WARPUI_USE_REAL_DISPLAY_IN_INTEGRATION_TESTS=1` | marks every test as needing a real display, as `Builder::with_real_display` does for one |
+| `WARPUI_PAUSE_INTEGRATION_TEST_AT_EVERY_STEP=1` | pause 3 seconds after each step |
+| `WARPUI_PAUSE_INTEGRATION_TEST_ON_FAILURE=1` | keep the app open for 1000 seconds after a failed step |
+| `WARP_INTEGRATION_TEST_ARTIFACTS_DIR=<DIRECTORY>` | where screenshots (`TestStep::with_take_screenshot`) go, under `<TEST_NAME>/<TIMESTAMP>/`; the default is `warp_integration_test_artifacts` in the temporary directory |
+| `WARP_INTEGRATION_TEST_VIDEO=1` | record a video of every test; a comma-separated list of test names records only those |
+| `WARP_INTEGRATION_TEST_VIDEO_DIR=<DIRECTORY>` | where the videos go; the default is `warp_integration_video_captures` in the temporary directory |
 
-## How to add a sqlite snapshot?
-* You can copy over a warp.sqlite file from ~/Library/Application\ Support/{warp, dev.warp.Warp-(Dev|Preview|Stable)} directly
-* You may want to sanitize some info that is specific to you (i.e. cwd https://staging.warp.dev/block/FNBafyVtxvjmdNIx6HxUM5)
+The test harness passes on only `PATH`, the display variables and the variables that start with `RUST_`, `WARP_`, `WARPUI_` or `WGPU_`.
 
+## Add a test
+A test touches three files:
 
-### How to run integration tests?
-To run a specific integration test you can use:
+1. Write a function that takes no arguments and returns a `Builder`, in [src/test.rs](../src/test.rs) or in a module under `src/test/`. Its name starts with `test_`; it gets no `#[test]` attribute.
+1. Register it in `register_tests()` in [src/bin/integration.rs](../src/bin/integration.rs) with `register_test!(<TEST_NAME>);`.
+1. List it in the `integration_tests!` macro of [tests/integration/ui_tests.rs](integration/ui_tests.rs), or of [tests/integration/shell_integration_tests.rs](integration/shell_integration_tests.rs) when it must run against every shell or a particular one. Without this the test harness never runs it.
+
+```rs
+pub fn test_open_settings() -> Builder {
+    new_builder()
+        // Wait until the shell of the first tab is ready.
+        .with_step(wait_until_bootstrapped_single_pane_for_tab(0))
+        .with_step(
+            // Every step has a name.
+            new_step_with_default_assertions("Open settings tab")
+                // What the user does:
+                .with_keystrokes(&["cmdorctrl-,"])
+                // How long the assertions may take to pass (the default is 10 seconds):
+                .set_timeout(Duration::from_secs(5))
+                // What must be true afterwards:
+                .add_assertion(assert_tab_count(2))
+                .add_assertion(move |app, window_id| {
+                    let settings_views: Vec<ViewHandle<SettingsView>> = app
+                        .views_of_type(window_id)
+                        .expect("Settings view must exist");
+                    async_assert_eq!(settings_views.len(), 1)
+                }),
+        )
+}
 ```
-  WARPUI_USE_REAL_DISPLAY_IN_INTEGRATION_TESTS="1" cargo run --bin integration -- test_simple_example
-```
 
-The `WARPUI_USE_REAL_DISPLAY_IN_INTEGRATION_TESTS="1"` will force the new terminal window to open, which helps a lot when iterating on your integration test implementation!
+`TestStep` is defined in [crates/warpui_core/src/integration/step.rs](../../warpui_core/src/integration/step.rs) (`with_keystrokes`, `with_input_string`, `with_click_on_saved_position`, `with_action`, ...). The ready-made steps and assertions are in `app/src/integration_testing/`. A whole test fails after 2 minutes.
 
-### Known issues / limitations
-* To determine (from the `TestStep`) which shell is used for the test, you can try checking `WARP_SHELL_PATH` environment variable (that works within the CI on github) or check the passwd for the user (for local runs).
-* Similarly you can run the test with a specific shell by setting the `WARP_SHELL_PATH` and then running the test. Note that if you're running with fish, you also need to pass in `--features fish_shell` until that feature flag is removed. For example: `WARP_SHELL_PATH=/usr/local/bin/fish`, then `cargo run --bin integration --features fish_shell -- test_simple_example`
-* Bindings aren't exposed by default in integration tests, add them in the file of the original binding. Example from `editor/view.rs`:
+## `assert!` or `async_assert!`
+An assertion is called again and again until it returns `AssertionOutcome::Success` or the step's timeout runs out.
+
+- `assert!` and `assert_eq!` panic, so the test fails the first time they are false. The closure then ends with `AssertionOutcome::Success`:
+  ```rs
+  assert_eq!(view.buffer_text(ctx), "", "Input should be empty");
+  AssertionOutcome::Success
+  ```
+- `async_assert!` and `async_assert_eq!` evaluate to an outcome, so the closure must return it. The test fails only when the condition has not become true by the timeout:
+  ```rs
+  async_assert_eq!(expect_bootstrapped, bootstrapped, "terminal should be bootstrapped")
+  ```
+- `integration_assert!` fails the step without waiting for the timeout and without a panic, so the app can still run the test's `with_on_finish` callback.
+
+## Start from a saved database
+1. Copy a `warp.sqlite` (Linux: `~/.local/state/zap-ng/`, macOS: `~/Library/Application Support/dev.q0wkp.zapng/`) to `tests/data/<NAME>.sqlite`. Remove what is personal first, such as working directories.
+1. Load it in the test's setup:
+   ```rs
+   new_builder().with_setup(|_utils| {
+       integration_testing::create_file_from_assets(
+           TEST_ONLY_ASSETS,
+           "<NAME>.sqlite",
+           &integration_testing::persistence::database_file_path(),
+       );
+   })
+   ```
+
+## Key bindings in tests
+A simulated key press does not reach the macOS menu items. A binding that exists only as a menu item needs a fixed binding for the tests, registered where the original one is. From `app/src/editor/view/mod.rs`:
 
 ```rust
 if ChannelState::channel() == Channel::Integration {
-        app.register_fixed_bindings([
-            // Hack: Add explicit bindings for the tests, since the tests' injected
-            // keypresses won't trigger Mac menu items. Unfortunately we can't use
-            // cfg[test] because we are a separate process!
-            Binding::new(
-                "cmd-z",
-                EditorAction::Undo,
-                Some("EditorView && !IMEOpen")
-            ),
-        ]);
-    }
+    ctx.register_fixed_bindings([FixedBinding::new(
+        "cmdorctrl-z",
+        EditorAction::Undo,
+        id!("EditorView") & !id!("IMEOpen"),
+    )]);
+}
 ```

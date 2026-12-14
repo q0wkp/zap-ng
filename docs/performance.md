@@ -4,7 +4,7 @@
     <strong>English</strong> | <a href="./performance.zh-CN.md">中文</a>
 </p>
 
-How ZapNG takes in a program's output quickly while keeping it in blocks, how that compares with Ghostty and Alacritty, how to measure it, and what could still be done.
+How ZapNG takes in a program's output quickly while keeping it in blocks, how that compares with Ghostty and Alacritty, and how to measure it.
 
 ## From a program to the screen
 
@@ -14,26 +14,28 @@ How ZapNG takes in a program's output quickly while keeping it in blocks, how th
 | Parse it, write it into the screen's cells, move old lines into the scrollback | `PTY parser` |
 | Draw | Main thread, on the GPU |
 
-The terminal model is shared by the parser and the main thread, behind one lock. Most of what follows serves one of two ends: that no step waits for another, and that ordinary output takes a short way while everything unusual still takes the complete one.
+The parser and the main thread share the terminal model behind one lock. What follows keeps one step from waiting for another, and gives ordinary output a short way while unusual output takes the complete one.
 
 ### Reading
 
-- **Reading and parsing at the same time.** The kernel hands out only about 1 KiB of output at a time on macOS and 4 KiB on Linux, and the program stands still until that is read. One thread gathers the output into batches of up to 64 KiB while another parses the batches before.
-- **No sleep between two pieces of a long output.** After 1 KiB or more, the reader tries again up to 16 times at once, as the program usually writes on within microseconds. After that it holds the batch back only while the parser is busy anyway, for at most 3 ms.
+The kernel hands out about 1 KiB of output at a time on macOS and 4 KiB on Linux, and the program stands still until that is read.
+
+- **Reading and parsing at the same time.** One thread gathers the output into batches of up to 64 KiB while another parses the batches before.
+- **No sleep inside a long output.** After 1 KiB or more, the reader retries at once up to 16 times, then holds the batch for at most 3 ms while the parser is busy.
 - **No wait for short output.** Less than 1 KiB, such as the echo of a key, goes to the parser at once.
 - **A program cannot run ahead.** With four batches waiting, reading stops until the parser is done with one.
 
 ### Parsing
 
-- **Runs instead of bytes.** Printable ASCII, text in other scripts and complete control sequences are taken whole. Only what is unusual or cut off goes through the state machine that takes one byte at a time, and gives the same result.
+- **Runs instead of bytes.** Printable ASCII, text in other scripts and complete control sequences are taken whole. The unusual or cut off goes byte by byte, with the same result.
 - **Colours and cursor movements** are applied as their sequence is read, without allocating memory.
 - **UTF-8 is checked with SIMD instructions**, many bytes at a time, and once a run.
 - **Synchronized updates**, which programs such as Neovim and tmux use to avoid flicker, are collected in one buffer that is used again and again.
 
 ### Writing to the screen
 
-- **A run of characters is written in one pass**: the style is looked up once, and the cursor moves once. Lines with images, insert mode and halves of wide characters take the way of one character at a time.
-- **Scrolling moves no rows.** The rows of the screen form a ring, and scrolling moves its start. In full-screen programs, a part of the screen that scrolls by itself, as in a split editor, forms a ring of its own inside of it.
+- **A run of characters is written in one pass**, with one style lookup and one cursor move. Lines with images, insert mode and wide-character halves go one at a time.
+- **Scrolling moves no rows.** The screen's rows form a ring whose start moves. A part of the screen that scrolls by itself, as in a split editor, is its own ring.
 
 ### Blocks and the scrollback
 
@@ -44,7 +46,7 @@ The terminal model is shared by the parser and the main thread, behind one lock.
 ### Drawing
 
 - **Full-screen programs are drawn from a copy of the screen**, so that the parser can go on meanwhile.
-- **Steady output is drawn at most 60 times a second**, but up to three frames in a row are drawn at once after a pause, so that the echo of a key shows without waiting, also when a program sends it in pieces.
+- **Steady output is drawn at most 60 times a second.** After a pause, up to three frames are drawn at once, so a key's echo sent in pieces shows at once.
 - **No wait for the display on macOS.** A finished frame goes to the system at once instead of queuing for the display's next refresh.
 - **One request to draw at a time.** While one waits, no other is sent.
 - **Password prompts are looked for when drawing**, not in every piece of output.
@@ -82,7 +84,9 @@ The terminal model is shared by the parser and the main thread, behind one lock.
 | `scrolling_top_small_region` | The same with another part | 9 | 14 | 10 |
 | `scrolling_bottom_small_region` | The same with another part | 9 | 14 | 10 |
 
-Measured on a Mac Studio (M5 Max, macOS 27.2.1) in windows of 155 by 47 cells at 13 pt, with vtebench's default settings: ZapNG at commit `db7065ed8e` on 2026-12-13, the other two on 2026-12-11. vtebench reports whole milliseconds, so a difference of 1 ms may be less than that. It says nothing about frame rate or typing latency.
+Measured on a Mac Studio (M5 Max, macOS 27.2.1) in windows of 155 by 47 cells at 13 pt, with vtebench's default settings: ZapNG at commit `db7065ed8e` on 2026-12-13, the other two on 2026-12-11.
+
+vtebench reports whole milliseconds, so a difference of 1 ms may be less than that. It says nothing about frame rate or typing latency.
 
 ### Typing
 
@@ -94,7 +98,9 @@ From a key press to the changed pixel on the screen, in milliseconds. The first 
 | A running `cat` | 17.8 / 21.0 | 18.8 / 22.8 | 18.2 / 21.5 |
 | A program that answers each key in two pieces, 3 ms apart | 18.8 / 23.0 | 19.4 / 36.5 | 18.8 / 21.8 |
 
-Measured on the same Mac with its display at 160 Hz, on 2026-12-13, with the method of [Typometer](https://github.com/pavelfatin/typometer): 400 keys each for the first two rows, 200 for the third, 150 ms apart. Reading the screen takes 7 ms a time, so the three are equal within what this can tell, except for Ghostty's slower keys in the third row.
+Measured on the same Mac with its display at 160 Hz, on 2026-12-13, with the method of [Typometer](https://github.com/pavelfatin/typometer): 400 keys each for the first two rows, 200 for the third, 150 ms apart.
+
+Reading the screen takes 7 ms a time, so the three are equal within what this can tell, except for Ghostty's slower keys in the third row.
 
 ## Measuring
 
@@ -115,18 +121,10 @@ For the parser and the grid alone, without a PTY or a window, the repository has
 cargo test --release -p zap_ng_terminal --lib -- --ignored --nocapture terminal_throughput
 ```
 
-With `THROUGHPUT_DIR=<DIRECTORY>` it takes the files of a directory as the output, with `THROUGHPUT_CASE=<NAME>` it runs one case once, for a profiler.
+| Variable | Does |
+|----------|------|
+| `THROUGHPUT_DIR=<DIRECTORY>` | Measures the files of that directory, as full-screen output, in place of the built-in cases |
+| `THROUGHPUT_CASE=<NAME>` | Runs one case in one pass instead of the best of 7, for a profiler |
+| `THROUGHPUT_CHUNK=<BYTES>` | Hands the parser that many bytes at a time instead of 65536 |
 
-## Not done: smaller cells
-
-A cell of the screen takes 24 bytes: its character, its two colours, its flags and a pointer to what is rare, such as a hyperlink. Ghostty's takes 8, with the colours and flags in a table of styles that the cell only holds a number into.
-
-The same here would cut the memory of the screen's cells to a third, and make clearing, copying and comparing cells cheaper. The scrollback would gain nothing, as it is stored without cells already.
-
-It is left undone because:
-
-- It changes the type that the parser, resizing, selections, search, links, images, the scrollback and the renderer all read, at a high risk of subtle errors.
-- The table of styles has to be kept: styles counted, freed and, when it is full, given new numbers.
-- What it would gain has not been measured.
-
-It is worth taking up when a profile shows the parser's thread spending much of its time writing, clearing or copying cells.
+Why the screen's cells were not made smaller is in [history.md](history.md).

@@ -6,37 +6,65 @@
 
 ## 支持的系统
 
-发布版本面向：
-
-- Linux：x86_64
-- macOS：aarch64 和 x86_64
+ZapNG 提供 x86_64 的 Linux 版（Ubuntu 22.04、Debian 12 及更新的系统）和 macOS 版（Apple 芯片和 Intel）。
 
 没有 Windows 版，原因见[关于项目](project.zh-CN.md#windows)。
 
 ## 下载
 
-所有版本都在 [releases 页面](https://github.com/q0wkp/zap-ng/releases)。发布文件的名字是 `zap-ng-<VERSION>-<SYSTEM>`，其中 `<SYSTEM>` 是 `macos-aarch64`、`macos-x86_64` 或 `linux-x86_64`：
+从 [releases 页面](https://github.com/q0wkp/zap-ng/releases)下载对应系统的文件。`<VERSION>` 是版本的 tag 去掉开头的 `v`。
 
 | 系统 | 文件 | 安装方法 |
 |------|------|----------|
-| macOS | Apple 芯片用 `zap-ng-<VERSION>-macos-aarch64.dmg`，Intel Mac 用 `zap-ng-<VERSION>-macos-x86_64.dmg` | 打开 DMG，把 ZapNG 拖进“应用程序” |
-| Linux | `zap-ng-<VERSION>-linux-x86_64.AppImage` | 给文件加上可执行权限（`chmod +x <FILE>`）后运行 |
-| Linux，使用包管理器 | 该版本的 `.deb`、`.rpm` 或 `.pkg.tar.zst` 包 | 用 `apt`、`dnf` 或 `pacman` 安装 |
+| macOS，Apple 芯片 | `zap-ng-<VERSION>-macos-aarch64.dmg` | 打开 DMG，把 ZapNG 拖进“应用程序” |
+| macOS，Intel | `zap-ng-<VERSION>-macos-x86_64.dmg` | 打开 DMG，把 ZapNG 拖进“应用程序” |
+| Linux | `zap-ng-<VERSION>-linux-x86_64.AppImage` | `chmod +x <FILE>`，然后运行这个文件 |
+| Debian、Ubuntu | `zap-ng_<VERSION>_amd64.deb` | `sudo apt install ./<FILE>` |
+| Fedora | `zap-ng-<VERSION>-1.x86_64.rpm` | `sudo dnf install ./<FILE>` |
+| Arch Linux | `zap-ng-<VERSION>-1-x86_64.pkg.tar.zst` | `sudo pacman -U <FILE>` |
 
-`.tar.gz` 文件里是 `zap-ng` 程序和它的资源文件，不带外面的应用包。每个文件旁边都有它的 SHA-256（`<FILE>.sha256`）和这个 SHA-256 的 OpenPGP 签名（`<FILE>.sha256.asc`）。
+macOS 版没有经过 Apple 公证。第一次启动时 macOS 会拒绝打开它，要先在“系统设置 > 隐私与安全性”里允许。
+
+`.tar.gz` 文件是 SSH 扩展，由 ZapNG 自己安装到 SSH 主机上，见 [SSH](ssh.zh-CN.md)。
+
+每个 DMG、AppImage 和 `.tar.gz` 旁边都有它的 SHA-256（`<FILE>.sha256`）和这个 SHA-256 的 OpenPGP 签名（`<FILE>.sha256.asc`）。下面的命令用 SHA-256 校验下载的文件，在 macOS 上把 `sha256sum -c` 换成 `shasum -a 256 -c`。
+
+```sh
+sha256sum -c <FILE>.sha256
+```
 
 <a id="updating"></a>
 
 ## 更新
 
-ZapNG 从自己的 GitHub release 更新自己：在原处替换已安装的应用或 AppImage，然后启动新版本。DMG 或 AppImage 的 SHA-256 带有该 release 的 OpenPGP 签名，并且签名出自构建 ZapNG 时内置的那把密钥，ZapNG 才会安装它；在 macOS 上，如果 ZapNG 无权写入自己所在的文件夹，它会打开 DMG，由你来安装。通过包管理器安装的 ZapNG 由包管理器更新。设置里的“关于”页面还可以安装你自己选的更新文件，也就是你电脑上或某个 http(s) 地址上的 DMG 或 AppImage。它旁边有 `.sha256` 和 `.sha256.asc` 文件时，ZapNG 照同样的办法校验；没有时 ZapNG 会提醒你，只有你确认后才安装。
+ZapNG 在后台检查自己的 GitHub release，有新版本就下载下来，并提示你安装。“设置 > 关于 > 自动检查更新”可以关掉后台检查。
 
-ZapNG 提示“有新版本可用，但 ZapNG 无法执行更新”时，请手动安装新版本：从 releases 页面下载对应的文件，照上面的办法装在现有版本之上。你的设置和数据都留在原处。
+| 安装来源 | 更新怎样安装 |
+|----------|--------------|
+| DMG | 在原处替换应用，然后重启。ZapNG 无权写入自己所在的文件夹时，它会打开 DMG，由你把 ZapNG 拖进“应用程序”。 |
+| AppImage | 在原处替换 AppImage 文件，然后重启。 |
+| 包管理器 | ZapNG 给出安装更新的命令。用 pacman 的 `[q0wkp]` 仓库、Pacstall 或 Homebrew 安装的，ZapNG 会在新标签页里运行这条命令。 |
+
+下载的 DMG 或 AppImage，只有 SHA-256 带着该 release 的 OpenPGP 签名时才会被安装。
+
+“设置 > 关于 > 从文件或地址安装更新”可以安装你电脑上或某个 http(s) 地址上的 DMG 或 AppImage。它旁边没有 `.sha256` 和 `.sha256.asc` 文件时，ZapNG 会提醒你，你确认后才安装。
+
+ZapNG 提示“有新版本可用，但 ZapNG 无法执行更新。”时，请照上面的办法把新版本的文件装在现有版本之上。你的设置和数据都留在原处。
 
 ## macOS 上的文件关联
 
-在 macOS 上，ZapNG 只声明可以打开文件夹、shell 脚本和可执行文件，不声明任何文本或源代码文件。如果你的 Mac 用 ZapNG 打开这类文件（yaml、json、Markdown、源代码），下面的命令会把它们交还给编辑器。它按顺序在 VSCodium、Visual Studio Code、Cursor、Zed、Sublime Text、BBEdit 和 TextEdit 里选第一个已安装的，也可以在 `bash -s --` 之后用 `--to <BUNDLE_ID>` 指定一个：
+ZapNG 只声明可以打开文件夹、shell 脚本和可执行文件。如果你的 Mac 用 ZapNG 打开文本或源代码文件，下面的命令会把它们交给编辑器。
+
+编辑器按顺序取 VSCodium、Visual Studio Code、Cursor、Zed、Sublime Text、BBEdit、TextEdit 里第一个已安装的。
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/q0wkp/zap-ng/main/script/macos/reset_file_associations | bash
 ```
+
+也可以用 bundle identifier 指定编辑器，例如 `com.apple.TextEdit`。
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/q0wkp/zap-ng/main/script/macos/reset_file_associations | bash -s -- --to <BUNDLE_ID>
+```
+
+把 `--to <BUNDLE_ID>` 换成 `--dry-run`，命令只列出会改动什么，不做任何改动。

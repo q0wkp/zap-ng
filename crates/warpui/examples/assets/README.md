@@ -1,1 +1,1 @@
-This directory is used for any static assets we want to load in the app (e.g. svg icons, images, fonts, etc.)
+Static assets for the examples (GIFs, SVG icons). The examples embed this directory with `rust-embed` (`#[folder = "examples/assets"]`) and load a file by its path relative to it, such as `rustyrain.gif`.
