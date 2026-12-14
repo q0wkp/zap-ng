@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
 
+pub mod foreground_shell;
 pub mod render;
 pub mod settings;
 pub mod success_block;

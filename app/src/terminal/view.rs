@@ -671,6 +671,9 @@ const AUTO_WARPIFY_DELAY: u64 = 1000;
 const SUBSHELL_PROMPT_POLL_INTERVAL: Duration = Duration::from_millis(50);
 /// The watch for a subshell's prompt ends after 10 minutes without one.
 const SUBSHELL_PROMPT_MAX_POLLS: u32 = 12_000;
+/// After a look at the process table that found no shell reading, the next one waits half a
+/// second, counted in polls.
+const SUBSHELL_PROMPT_POLLS_AFTER_A_LOOK: u32 = 10;
 
 /// How long a zmx client is given to detach before the shell it ran in is typed into.
 const ZMX_DETACH_DELAY_MS: u64 = 500;
@@ -25905,8 +25908,9 @@ impl TerminalView {
     }
 
     /// Warpifies the subshell that the command of block `block_id` started once its line editor
-    /// waits for input, which zsh, fish and bash from 5.1 say by turning bracketed paste on. A
-    /// shell still running its startup files, and a password prompt in front of it, do not.
+    /// reads: zsh, fish and bash from 5.1 say so by turning bracketed paste on, and on this
+    /// machine the terminal's mode shows it for any shell. Before the script is typed, the
+    /// process table has to show that a shell is the program reading, where it can show it.
     fn watch_for_subshell_prompt(
         &mut self,
         block_id: BlockId,
@@ -25920,22 +25924,71 @@ impl TerminalView {
         self.subshell_prompt_watch = Some(ctx.spawn_abortable(
             Timer::after(SUBSHELL_PROMPT_POLL_INTERVAL),
             move |me, _, ctx| {
-                let waits_for_input = {
-                    let model = me.model.lock();
-                    let block = model.block_list().active_block();
-                    if block.id() != &block_id {
-                        return;
-                    }
-                    block.needs_bracketed_paste()
+                let Some((says_it_waits, reads_key_by_key)) =
+                    me.subshell_line_editor_signs(&block_id)
+                else {
+                    return;
                 };
-                if waits_for_input {
-                    me.trigger_subshell_bootstrap(None, false, ctx);
-                } else {
+                if !says_it_waits && !reads_key_by_key {
                     me.watch_for_subshell_prompt(block_id, polls + 1, ctx);
+                    return;
                 }
+                // A line editor seems to read: see whether it is a shell's before typing.
+                let fd = me.pty_fd();
+                me.subshell_prompt_watch = Some(ctx.spawn_abortable(
+                    async move {
+                        let fd = fd?;
+                        tokio::task::spawn_blocking(move || {
+                            crate::terminal::warpify::foreground_shell::local_foreground_program(fd)
+                        })
+                        .await
+                        .ok()
+                        .flatten()
+                    },
+                    move |me, program, ctx| {
+                        let Some((says_it_waits, reads_key_by_key)) =
+                            me.subshell_line_editor_signs(&block_id)
+                        else {
+                            return;
+                        };
+                        if crate::terminal::warpify::foreground_shell::may_type_script(
+                            program.as_ref(),
+                            says_it_waits,
+                            reads_key_by_key,
+                        ) {
+                            me.trigger_subshell_bootstrap(None, false, ctx);
+                        } else {
+                            me.watch_for_subshell_prompt(
+                                block_id,
+                                polls + SUBSHELL_PROMPT_POLLS_AFTER_A_LOOK,
+                                ctx,
+                            );
+                        }
+                    },
+                    |_, _| (),
+                ));
             },
             |_, _| (),
         ));
+    }
+
+    /// The two signs that a line editor reads in the running block `block_id`: it turned
+    /// bracketed paste on, and the terminal of this machine hands it every key. `None` once
+    /// another block runs.
+    fn subshell_line_editor_signs(&self, block_id: &BlockId) -> Option<(bool, bool)> {
+        let says_it_waits = {
+            let model = self.model.lock();
+            let block = model.block_list().active_block();
+            if block.id() != block_id {
+                return None;
+            }
+            block.needs_bracketed_paste()
+        };
+        let reads_key_by_key = self
+            .pty_fd()
+            .and_then(crate::ssh_profiles::foreground::terminal_mode)
+            .is_some_and(|mode| !mode.canonical);
+        Some((says_it_waits, reads_key_by_key))
     }
 
     fn stop_watching_for_subshell_prompt(&mut self) {
