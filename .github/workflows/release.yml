@@ -143,22 +143,51 @@ jobs:
           if [ "$RUNNER_OS" = macOS ]; then rustup target add "$ARCH-apple-darwin"
           else rustup target add "$ARCH-unknown-linux-gnu"; fi
 
-      # Signed ad hoc, as no Apple Developer certificate is at hand: macOS then lets the app send
-      # notifications, and Gatekeeper still asks on first launch (the Homebrew cask removes the
-      # quarantine attribute).
+      # With the secret MACOS_CERTIFICATE (a Developer ID Application certificate and its key as
+      # a base64 .p12), the app, its DMG and the CLI are signed with it and notarized by Apple, so
+      # Gatekeeper opens them without asking. Without it the app is signed ad hoc: macOS then
+      # lets it send notifications, and Gatekeeper still asks on first launch.
+      - name: Choose how to sign (macOS)
+        if: runner.os == 'macOS'
+        env:
+          WARP_DEVELOPER_ID_CERT: ${{ secrets.MACOS_CERTIFICATE }}
+        run: |
+          if [ -n "$WARP_DEVELOPER_ID_CERT" ]; then
+            {
+              echo "SIGN_APP=--read-passwords-from-env"
+              echo "SIGN_CLI=--read-passwords-from-env"
+              echo "WARP_CODESIGN_KEYCHAIN_PASSWORD=$(openssl rand -hex 24)"
+            } >> "$GITHUB_ENV"
+          else
+            {
+              echo "SIGN_APP=--selfsign"
+              echo "SIGN_CLI=--nosign"
+            } >> "$GITHUB_ENV"
+          fi
+
       - name: Build the app (macOS)
         id: app_macos
         if: runner.os == 'macOS'
         env:
           ARCH: ${{ matrix.arch }}
-        run: script/bundle --channel "$CHANNEL" --arch "$ARCH" --selfsign
+          WARP_DEVELOPER_ID_CERT: ${{ secrets.MACOS_CERTIFICATE }}
+          WARP_DEVELOPER_ID_CERT_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          WARP_NOTARIZATION_APPLE_ID: ${{ secrets.MACOS_NOTARIZATION_APPLE_ID }}
+          WARP_NOTARIZATION_PASSWORD: ${{ secrets.MACOS_NOTARIZATION_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.MACOS_TEAM_ID }}
+        run: script/bundle --channel "$CHANNEL" --arch "$ARCH" "$SIGN_APP"
 
       - name: Build the CLI (macOS)
         id: cli_macos
         if: runner.os == 'macOS'
         env:
           ARCH: ${{ matrix.arch }}
-        run: script/bundle --channel "$CHANNEL" --arch "$ARCH" --artifact cli --nosign
+          WARP_DEVELOPER_ID_CERT: ${{ secrets.MACOS_CERTIFICATE }}
+          WARP_DEVELOPER_ID_CERT_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          WARP_NOTARIZATION_APPLE_ID: ${{ secrets.MACOS_NOTARIZATION_APPLE_ID }}
+          WARP_NOTARIZATION_PASSWORD: ${{ secrets.MACOS_NOTARIZATION_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.MACOS_TEAM_ID }}
+        run: script/bundle --channel "$CHANNEL" --arch "$ARCH" --artifact cli "$SIGN_CLI"
 
       - name: Pack (macOS)
         if: runner.os == 'macOS'

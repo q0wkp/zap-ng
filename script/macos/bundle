@@ -789,8 +789,16 @@ if [[ $READ_PASSWORDS_FROM_ENV != true ]]; then
 fi
 
 if [[ $CODESIGN = true ]]; then
-  # TODO - does this need to change per user?  Seems like it's tied to the WARP_NOTARIZATION_PASSWORD password.
-  APPLE_TEAM_ID="2BBY89MBSN"
+  # The team of the Developer ID certificate, which names the signing identity and the
+  # notarization account.
+  if [ -z "${APPLE_TEAM_ID:-}" ] ; then
+    echo "APPLE_TEAM_ID must be set for code signing"
+    exit 1
+  fi
+  if [ -z "${WARP_NOTARIZATION_APPLE_ID:-}" ] ; then
+    echo "WARP_NOTARIZATION_APPLE_ID must be set for code signing"
+    exit 1
+  fi
   CODESIGN_KEYCHAIN_NAME="warp-codesign-keychain"
 
   echo "Starting codesigning..."
