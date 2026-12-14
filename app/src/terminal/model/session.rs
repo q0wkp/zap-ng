@@ -275,26 +275,6 @@ impl Sessions {
         }
     }
 
-    /// Whether `session_id` is a subshell of another user than the session it was started
-    /// in whose home directory is still that session's, as after `sudo -s`; `su` and
-    /// `sudo -i` take the other user's own.
-    pub fn keeps_home_of_another_user(&self, session_id: SessionId) -> bool {
-        let Some(session) = self.sessions.get(&session_id) else {
-            return false;
-        };
-        session
-            .info
-            .spawning_session_id
-            .and_then(|spawning| self.sessions.get(&spawning))
-            .is_some_and(|spawning| {
-                session.subshell_info().is_some()
-                    && session.info.hostname == spawning.info.hostname
-                    && session.info.user != spawning.info.user
-                    && session.info.home_dir.is_some()
-                    && session.info.home_dir == spawning.info.home_dir
-            })
-    }
-
     /// `session_id` and the sessions it was started in, one inside the other.
     pub fn sessions_around(&self, session_id: SessionId) -> Vec<SessionId> {
         let mut around = vec![];

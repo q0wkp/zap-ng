@@ -24,6 +24,8 @@ use super::pty_controller::{EventLoopSender, PtyController};
 use crate::TelemetryEvent;
 use crate::auth::AuthStateProvider;
 use crate::remote_server::auth_context::server_api_auth_context;
+#[cfg(unix)]
+use crate::remote_server::other_user;
 use crate::remote_server::ssh_transport::{RelayEnd, ServerChoice, SshTransport};
 use crate::settings::{PrivacySettings, SshExtensionChoice, SshSettings, ssh_extension_host_key};
 // ZapNG Wave 3-1:`ServerApiProvider` 不再被本文件使用 — `auth_client`
@@ -96,6 +98,17 @@ pub struct RemoteServerController<T: EventLoopSender> {
     /// The subshells of other users of the host (`sudo -s`, `su`) that are served through a
     /// relay, each with the command that starts its user's proxy from its shell.
     relayed_sessions: HashMap<SessionId, String>,
+    /// The subshells of other users whose choice block is showing.
+    subshells_awaiting_choice: HashMap<SessionId, OtherUserSubshell>,
+}
+
+/// A subshell under another user of the host than the SSH session's.
+#[derive(Clone)]
+struct OtherUserSubshell {
+    /// The ControlMaster socket of the SSH connection it runs in.
+    control_socket: PathBuf,
+    user: String,
+    hostname: String,
 }
 
 impl<T: EventLoopSender> Entity for RemoteServerController<T> {
@@ -157,6 +170,7 @@ impl<T: EventLoopSender> RemoteServerController<T> {
             }
             RemoteServerManagerEvent::SessionDeregistered { session_id } => {
                 me.relayed_sessions.remove(session_id);
+                me.subshells_awaiting_choice.remove(session_id);
                 if me
                     .connected_ssh
                     .as_ref()
@@ -205,14 +219,16 @@ impl<T: EventLoopSender> RemoteServerController<T> {
             server_choice: Default::default(),
             connected_ssh: None,
             relayed_sessions: HashMap::new(),
+            subshells_awaiting_choice: HashMap::new(),
         }
     }
 
     /// A subshell was initialized. One under the user of a session around it already
     /// shares that session's connection (`ModelEventDispatcher`). One under another user of
-    /// the same host (`sudo -s`, `su`) needs a server that runs as that user: its proxy is
-    /// started from the subshell itself and reached through a relay on the SSH connection,
-    /// and the subshell gets a connection of its own to it.
+    /// the same host (`su`, `sudo -s`) is to that user what a new SSH connection is: the
+    /// user has an install of the extension of its own, which is looked for, asked about
+    /// and installed as for a new host, and a server that runs as that user.
+    #[cfg(unix)]
     fn on_subshell_bootstrapped(&mut self, session_id: SessionId, ctx: &mut ModelContext<Self>) {
         if !FeatureFlag::SshRemoteServer.is_enabled() {
             return;
@@ -235,26 +251,203 @@ impl<T: EventLoopSender> RemoteServerController<T> {
             if ssh_session.id() != ssh_session_id || ssh_session.user() == session.user() {
                 return None;
             }
+            Some(OtherUserSubshell {
+                control_socket,
+                user: session.user().to_owned(),
+                hostname: session.hostname().to_owned(),
+            })
+        });
+        let Some(subshell) = subshell else {
+            return;
+        };
+        // The install the user gets is a copy of the login user's, of ZapNG's own server.
+        let auth_context = self.build_auth_context(ctx);
+        if !self
+            .new_transport(subshell.control_socket.clone(), auth_context, false)
+            .serves_other_users()
+        {
+            return;
+        }
+        self.run_in_subshell(
+            session_id,
+            other_user::check_script(),
+            move |me, output, ctx| {
+                let install = output.as_deref().and_then(other_user::parse_check);
+                me.on_subshell_install_checked(session_id, subshell, install, ctx);
+            },
+            ctx,
+        );
+    }
+
+    #[cfg(not(unix))]
+    fn on_subshell_bootstrapped(&mut self, _: SessionId, _: &mut ModelContext<Self>) {}
+
+    /// Runs `command` in the shell of `session_id`, typed into it as a completion's
+    /// commands are, and hands its output to `then`; `None` when it could not be run.
+    #[cfg(unix)]
+    fn run_in_subshell(
+        &mut self,
+        session_id: SessionId,
+        command: String,
+        then: impl FnOnce(&mut Self, Option<String>, &mut ModelContext<Self>) + 'static,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let sessions = self.model_event_dispatcher.as_ref(ctx).sessions().clone();
+        let Some((executor, shell)) = sessions.read(ctx, |sessions, _| {
             Some((
-                ssh_session.home_dir()?.to_owned(),
-                session.user().to_owned(),
+                sessions.in_band_executor(session_id)?,
+                sessions.get(session_id)?.shell().clone(),
+            ))
+        }) else {
+            then(self, None, ctx);
+            return;
+        };
+        ctx.spawn(
+            async move { executor.execute_command(&command, &shell, None, None).await },
+            move |me, result, ctx| {
+                let output = match result {
+                    Ok(output) => Some(String::from_utf8_lossy(&output.stdout).into_owned()),
+                    Err(error) => {
+                        log::warn!("A command in subshell {session_id:?} failed: {error:#}");
+                        None
+                    }
+                };
+                then(me, output, ctx);
+            },
+        );
+    }
+
+    /// What the other user has installed is known: connects, installs or asks, as
+    /// `on_binary_check_complete` does for a new SSH connection.
+    #[cfg(unix)]
+    fn on_subshell_install_checked(
+        &mut self,
+        session_id: SessionId,
+        subshell: OtherUserSubshell,
+        install: Option<other_user::Install>,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let host = ssh_extension_host_key(&subshell.user, &subshell.hostname);
+        let host_choice = SshSettings::as_ref(ctx).extension_choice_for_host(&host);
+        match install {
+            None => log::warn!("Could not tell what subshell {session_id:?} has installed"),
+            Some(other_user::Install::Present) => {
+                self.connect_other_user_subshell(session_id, subshell, ctx);
+            }
+            Some(other_user::Install::Outdated) => {
+                self.install_for_other_user(session_id, subshell, ctx);
+            }
+            Some(other_user::Install::Missing) => {
+                let install_mode = match host_choice {
+                    Some(SshExtensionChoice::Zapify) => SshExtensionInstallMode::AlwaysInstall,
+                    Some(SshExtensionChoice::None) => SshExtensionInstallMode::NeverInstall,
+                    Some(SshExtensionChoice::Warpify) | None => *WarpifySettings::as_ref(ctx)
+                        .ssh_extension_install_mode
+                        .value(),
+                };
+                match install_mode {
+                    SshExtensionInstallMode::AlwaysInstall => {
+                        self.install_for_other_user(session_id, subshell, ctx);
+                    }
+                    SshExtensionInstallMode::NeverInstall => {}
+                    SshExtensionInstallMode::AlwaysAsk => {
+                        self.subshells_awaiting_choice.insert(session_id, subshell);
+                        self.model_event_dispatcher.update(ctx, |d, ctx| {
+                            d.request_remote_server_block(
+                                session_id, host, /* official_available */ false,
+                                /* legacy_zap_installed */ false, ctx,
+                            );
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    /// Installs the extension for the other user: the login user stages a copy of its own
+    /// install, and the subshell copies it into its user's home directory.
+    #[cfg(unix)]
+    fn install_for_other_user(
+        &mut self,
+        session_id: SessionId,
+        subshell: OtherUserSubshell,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let stage_dir = other_user::new_stage_dir();
+        let control_socket = subshell.control_socket.clone();
+        let staged_dir = stage_dir.clone();
+        ctx.spawn(
+            async move { other_user::stage(&control_socket, &staged_dir).await },
+            move |me, staged, ctx| {
+                let sum = match staged {
+                    Ok(sum) => sum,
+                    Err(error) => {
+                        log::warn!("The extension for subshell {session_id:?}: {error:#}");
+                        me.unstage_for_other_user(&subshell, stage_dir, ctx);
+                        return;
+                    }
+                };
+                me.run_in_subshell(
+                    session_id,
+                    other_user::install_script(&stage_dir, &sum),
+                    move |me, output, ctx| {
+                        me.unstage_for_other_user(&subshell, stage_dir, ctx);
+                        if output.as_deref().is_some_and(other_user::installed) {
+                            log::info!("Installed the extension for subshell {session_id:?}");
+                            me.connect_other_user_subshell(session_id, subshell, ctx);
+                        } else {
+                            log::warn!(
+                                "The extension could not be installed for subshell \
+                                 {session_id:?}: {output:?}"
+                            );
+                        }
+                    },
+                    ctx,
+                );
+            },
+        );
+    }
+
+    #[cfg(unix)]
+    fn unstage_for_other_user(
+        &mut self,
+        subshell: &OtherUserSubshell,
+        stage_dir: String,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let control_socket = subshell.control_socket.clone();
+        ctx.spawn(
+            async move { other_user::unstage(&control_socket, &stage_dir).await },
+            |_, (), _| {},
+        );
+    }
+
+    /// Gives the subshell a connection of its own to its user's server: the user's proxy is
+    /// started from the subshell itself and reached through a relay on the SSH connection.
+    #[cfg(unix)]
+    fn connect_other_user_subshell(
+        &mut self,
+        session_id: SessionId,
+        subshell: OtherUserSubshell,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let sessions = self.model_event_dispatcher.as_ref(ctx).sessions().clone();
+        let Some((shell_type, shell_path)) = sessions.read(ctx, |sessions, _| {
+            let session = sessions.get(session_id)?;
+            Some((
                 session.shell().shell_type().name().to_owned(),
                 session.shell().shell_path().clone(),
             ))
-        });
-        let Some((login_home, user, shell_type, shell_path)) = subshell else {
+        }) else {
             return;
         };
-
         let socket = format!("/tmp/zap-ng-relay-{}/s", uuid::Uuid::new_v4().simple());
         let auth_context = self.build_auth_context(ctx);
         // The connection is the SSH session's: this transport never closes its master.
-        let transport = self.new_transport(control_socket, auth_context.clone(), false);
-        let Some(start_proxy) = transport.relayed_proxy_command(&login_home, &socket) else {
-            return;
-        };
+        let transport = self.new_transport(subshell.control_socket, auth_context.clone(), false);
         log::info!("Serving subshell {session_id:?} of another user through a relay");
-        self.relayed_sessions.insert(session_id, start_proxy);
+        self.relayed_sessions
+            .insert(session_id, transport.relayed_proxy_command(&socket));
 
         let (started_tx, started_rx) = async_channel::unbounded();
         ctx.spawn_stream_local(
@@ -264,7 +457,7 @@ impl<T: EventLoopSender> RemoteServerController<T> {
         );
         let transport = transport.through_relay(RelayEnd {
             socket,
-            peer_user: user,
+            peer_user: subshell.user,
             started: started_tx,
         });
         RemoteServerManager::handle(ctx).update(ctx, |mgr, ctx| {
@@ -590,6 +783,11 @@ impl<T: EventLoopSender> RemoteServerController<T> {
         session_id: SessionId,
         ctx: &mut ModelContext<Self>,
     ) {
+        #[cfg(unix)]
+        if let Some(subshell) = self.subshells_awaiting_choice.remove(&session_id) {
+            self.install_for_other_user(session_id, subshell, ctx);
+            return;
+        }
         let SshInitState::AwaitingUserChoice { .. } = self.state else {
             log::warn!(
                 "Remote server install requested in unexpected state: session={session_id:?}"
@@ -724,6 +922,9 @@ impl<T: EventLoopSender> RemoteServerController<T> {
         session_id: SessionId,
         ctx: &mut ModelContext<Self>,
     ) {
+        if self.subshells_awaiting_choice.remove(&session_id).is_some() {
+            return;
+        }
         let SshInitState::AwaitingUserChoice { session_info, .. } =
             std::mem::replace(&mut self.state, SshInitState::Idle)
         else {

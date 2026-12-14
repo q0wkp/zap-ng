@@ -21,6 +21,8 @@ pub mod server_buffer_tracker;
 #[cfg(not(target_family = "wasm"))]
 pub mod server_model;
 #[cfg(not(target_family = "wasm"))]
+#[cfg(unix)]
+pub mod other_user;
 pub mod ssh_transport;
 #[cfg(unix)]
 pub mod unix;

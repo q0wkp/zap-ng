@@ -229,28 +229,17 @@ impl SshTransport {
         format!("{binary} remote-server-proxy --identity-key {quoted_identity_key}")
     }
 
+    /// Whether this SSH connection settled on ZapNG's own server of this build's version:
+    /// the one that has the relay, and the install another user of the host gets a copy of.
+    pub fn serves_other_users(&self) -> bool {
+        self.chosen_server() == ChosenServer::Own
+    }
+
     /// The command that, run in a shell of another user of the host, starts that user's
-    /// proxy and has it speak through the relay at `socket`. `login_home` is the home
-    /// directory of the user who logged in, where the server's binary is. `None` when the
-    /// connection does not use ZapNG's own server of this build's version.
-    pub fn relayed_proxy_command(&self, login_home: &str, socket: &str) -> Option<String> {
-        if self.chosen_server() != ChosenServer::Own {
-            return None;
-        }
-        let binary = ::remote_server::setup::remote_server_binary();
-        let binary = match binary.strip_prefix("~/") {
-            Some(rest) => format!("{}/{rest}", login_home.trim_end_matches('/')),
-            None => binary,
-        };
-        let identity_key = self.auth_context.remote_server_identity_key();
-        // The shell goes on at once: the proxy leaves its session, and nothing of it is
-        // left open for the shell to wait on.
-        Some(format!(
-            "{} remote-server-proxy --identity-key {} --via {} </dev/null >/dev/null 2>&1 &",
-            shell_words::quote(&binary),
-            shell_words::quote(&identity_key),
-            shell_words::quote(socket)
-        ))
+    /// proxy and has it speak through the relay at `socket`.
+    #[cfg(unix)]
+    pub fn relayed_proxy_command(&self, socket: &str) -> String {
+        super::other_user::proxy_command(&self.auth_context.remote_server_identity_key(), socket)
     }
 }
 

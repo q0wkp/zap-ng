@@ -9691,20 +9691,14 @@ impl TerminalView {
     fn add_bootstrap_success_block(
         &mut self,
         SessionBootstrappedEvent {
-            session_id,
             spawning_command,
             subshell_info,
             shell,
             session_type,
+            ..
         }: SessionBootstrappedEvent,
         ctx: &mut ViewContext<Self>,
     ) {
-        // A shell of another user whose `~` is still that of the user it was entered from,
-        // as after `sudo -s`; `su` and `sudo -i` take the other user's own.
-        let keeps_home_of_another_user = self
-            .sessions
-            .as_ref(ctx)
-            .keeps_home_of_another_user(session_id);
         let show_ssh_block_debug = BlockVisibilitySettings::as_ref(ctx)
             .should_show_ssh_block
             .value();
@@ -9724,7 +9718,6 @@ impl TerminalView {
                 spawning_command,
                 subshell_info,
                 shell,
-                keeps_home_of_another_user,
                 ctx,
             )
         });

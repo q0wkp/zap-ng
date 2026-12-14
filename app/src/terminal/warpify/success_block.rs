@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: left out the auto-Warpify snippet for the shell ZapNG warpifies inside a zmx session and for a shell of another user in the home directory of the user it came from; pointed the learn-more link at ZapNG's docs; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: left out the auto-Warpify snippet for subshells; pointed the learn-more link at ZapNG's docs; renamed the Warp and Zap names to ZapNG.
 
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -72,7 +72,6 @@ impl WarpifySuccessBlock {
         spawning_command: String,
         subshell_info: Option<SubshellInitializationInfo>,
         shell: Shell,
-        keeps_home_of_another_user: bool,
         ctx: &mut ViewContext<Self>,
     ) -> Self {
         ctx.subscribe_to_model(&WarpifySettings::handle(ctx), move |_, _, _, ctx| {
@@ -83,15 +82,9 @@ impl WarpifySuccessBlock {
         // getting the OS to write to the correct RC file.
         let remote_os = TargetOS::Linux;
 
-        // ZapNG warpifies the shell inside a zmx session by itself: no snippet is needed for it.
-        // Nor is it offered for a shell of another user that kept the home directory of the
-        // user it came from (`sudo -s`): the snippet would go into that user's rc file,
-        // written as the other one.
-        let is_auto_warpify_configured = subshell_info
-            .as_ref()
-            .map(|info| info.was_triggered_by_rc_file_snippet || info.warpified_for_zmx)
-            .unwrap_or_default()
-            || keeps_home_of_another_user;
+        // ZapNG offers no rc file snippet for a subshell: it runs inside a shell that is
+        // warpified already, and is warpified from there.
+        let is_auto_warpify_configured = subshell_info.is_some();
 
         let auto_warpify_snippet = if is_auto_warpify_configured {
             None
