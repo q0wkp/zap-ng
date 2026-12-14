@@ -123,10 +123,10 @@ pub struct GlobalOptions {
 #[derive(Debug, Default, Parser, Clone)]
 #[command(
     name = "oz",
-    display_name = "Oz",
+    display_name = "ZapNG",
     about = r#"ZapNG local agent CLI
 
-The Oz CLI is a tool for running and managing local coding agents.
+The ZapNG CLI is a tool for running and managing local coding agents.
 Use the CLI to:
 * Launch and inspect local agents
 * Manage local runs
@@ -360,7 +360,7 @@ pub enum WorkerCommand {
 /// but it allows scripting some Warp functionality.
 #[derive(Debug, Clone, Subcommand)]
 pub enum CliCommand {
-    /// Interact with Oz.
+    /// Interact with ZapNG Agent.
     #[command(subcommand)]
     Agent(crate::agent::AgentCommand),
 
