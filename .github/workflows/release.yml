@@ -23,6 +23,10 @@ env:
   # Warp's private channel config.
   CHANNEL: oss
   CARGO_TERM_COLOR: always
+  # Whether the macOS files are signed with the Developer ID certificate and notarized by Apple.
+  # "true" needs the MACOS_* secrets and fails without them; "false" signs the app ad hoc, for
+  # when there is no valid certificate.
+  MACOS_SIGN: "true"
 
 jobs:
   # Whether the tag is a pre-release: one that ends in -alpha, -beta, -rc, -pre, -preview or -dev,
@@ -143,16 +147,21 @@ jobs:
           if [ "$RUNNER_OS" = macOS ]; then rustup target add "$ARCH-apple-darwin"
           else rustup target add "$ARCH-unknown-linux-gnu"; fi
 
-      # With the secret MACOS_CERTIFICATE (a Developer ID Application certificate and its key as
-      # a base64 .p12), the app, its DMG and the CLI are signed with it and notarized by Apple, so
-      # Gatekeeper opens them without asking. Without it the app is signed ad hoc: macOS then
-      # lets it send notifications, and Gatekeeper still asks on first launch.
+      # With MACOS_SIGN on, the app, its DMG and the CLI are signed with the certificate of the
+      # secret MACOS_CERTIFICATE (a Developer ID Application certificate and its key as a base64
+      # .p12) and notarized by Apple, so Gatekeeper opens them without asking. With it off the app
+      # is signed ad hoc: macOS then lets it send notifications, and Gatekeeper still asks on
+      # first launch.
       - name: Choose how to sign (macOS)
         if: runner.os == 'macOS'
         env:
           WARP_DEVELOPER_ID_CERT: ${{ secrets.MACOS_CERTIFICATE }}
         run: |
-          if [ -n "$WARP_DEVELOPER_ID_CERT" ]; then
+          if [ "$MACOS_SIGN" = true ]; then
+            if [ -z "$WARP_DEVELOPER_ID_CERT" ]; then
+              echo "::error::MACOS_SIGN is on and the secret MACOS_CERTIFICATE is not set"
+              exit 1
+            fi
             {
               echo "SIGN_APP=--read-passwords-from-env"
               echo "SIGN_CLI=--read-passwords-from-env"
