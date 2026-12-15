@@ -794,6 +794,56 @@ fn test_can_use_mcp_server_always_allow_with_denylist() {
 }
 
 #[test]
+fn test_can_use_mcp_server_auto_approve_respects_denylist() {
+    App::test((), |mut app| async move {
+        let PermissionsTestState {
+            convo_id,
+            permissions,
+            history,
+            profile_model,
+            terminal_view_id,
+            ..
+        } = initialize_permissions_test(&mut app);
+
+        let server_uuid = Uuid::new_v4();
+        let other_uuid = Uuid::new_v4();
+
+        profile_model.update(&mut app, |model, ctx| {
+            model.set_mcp_permissions(
+                model.active_profile(Some(terminal_view_id), ctx).id(),
+                &ActionPermission::AlwaysAsk,
+                ctx,
+            );
+            model.add_to_mcp_denylist(
+                model.active_profile(Some(terminal_view_id), ctx).id(),
+                &server_uuid,
+                ctx,
+            );
+        });
+        history.update(&mut app, |history, ctx| {
+            history.toggle_autoexecute_override(&convo_id, terminal_view_id, ctx);
+        });
+
+        permissions.read(&app, |model, ctx| {
+            // A denylisted server still asks first under auto-approve.
+            assert!(!model.can_use_mcp_server(
+                &convo_id,
+                Some(server_uuid),
+                Some(terminal_view_id),
+                ctx
+            ));
+            // Any other server runs without asking.
+            assert!(model.can_use_mcp_server(
+                &convo_id,
+                Some(other_uuid),
+                Some(terminal_view_id),
+                ctx
+            ));
+        });
+    })
+}
+
+#[test]
 fn test_can_use_mcp_server_always_ask_with_allowlist() {
     App::test((), |mut app| async move {
         let PermissionsTestState {
