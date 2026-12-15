@@ -52,6 +52,20 @@ impl ClaudeCodePluginManager {
             .map(|path| HashMap::from([("PATH".to_owned(), path.to_owned())]));
         run_cli_command_logged("claude", args, &self.executor, env_vars, log).await
     }
+
+    /// Enables the plugin when the user disabled it in Claude Code: installing it again leaves it
+    /// disabled.
+    async fn enable_if_disabled(
+        &self,
+        plugin_key: &str,
+        log: &mut String,
+    ) -> Result<(), PluginInstallError> {
+        if claude_home_dir().is_ok_and(|dir| check_plugin_disabled(&dir, plugin_key)) {
+            self.run_logged(&["plugin", "enable", plugin_key], log)
+                .await?;
+        }
+        Ok(())
+    }
 }
 
 #[async_trait]
@@ -81,6 +95,7 @@ impl CliAgentPluginManager for ClaudeCodePluginManager {
         .await?;
         self.run_logged(&["plugin", "install", PLUGIN_KEY], &mut log)
             .await?;
+        self.enable_if_disabled(PLUGIN_KEY, &mut log).await?;
         Ok(())
     }
 
@@ -104,6 +119,7 @@ impl CliAgentPluginManager for ClaudeCodePluginManager {
         .await?;
         self.run_logged(&["plugin", "install", PLUGIN_KEY], &mut log)
             .await?;
+        self.enable_if_disabled(PLUGIN_KEY, &mut log).await?;
 
         // Sanity check: verify the on-disk version actually changed.
         let still_outdated = claude_home_dir()
@@ -212,12 +228,26 @@ fn check_installed(claude_dir: &Path) -> bool {
     let Ok(parsed) = serde_json::from_str::<Value>(&contents) else {
         return false;
     };
-    parsed
+    let installed = parsed
         .get("plugins")
         .and_then(|p| p.get(PLUGIN_KEY))
         .and_then(|v| v.as_array())
         .map(|arr| !arr.is_empty())
-        .unwrap_or(false)
+        .unwrap_or(false);
+    installed && !check_plugin_disabled(claude_dir, PLUGIN_KEY)
+}
+
+/// Whether the user disabled the plugin in Claude Code (`claude plugin disable`, which sets it to
+/// `false` under `enabledPlugins` in its settings). A disabled plugin sends no notifications, so
+/// it is not counted as installed.
+fn check_plugin_disabled(claude_dir: &Path, plugin_key: &str) -> bool {
+    let Ok(contents) = fs::read_to_string(claude_dir.join("settings.json")) else {
+        return false;
+    };
+    serde_json::from_str::<Value>(&contents)
+        .ok()
+        .and_then(|settings| settings.get("enabledPlugins")?.get(plugin_key)?.as_bool())
+        == Some(false)
 }
 
 /// Reads the installed version string for the Warp plugin, if present.
