@@ -1248,7 +1248,7 @@ async fn http_client_sends_default_user_agent_unless_configured() {
     };
     assert_eq!(
         default,
-        "ZapNG-MCP-Client/1.0 (+https://github.com/zerx-lab/zap)"
+        "ZapNG-MCP-Client/1.0 (+https://github.com/q0wkp/zap-ng)"
     );
     assert_eq!(configured, "custom-agent/1.0");
 }

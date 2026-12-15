@@ -177,7 +177,7 @@ fn challenge_parameter_names(www_authenticate: &str) -> Vec<&str> {
 ///
 /// reqwest sends no `User-Agent` by default, and some servers (e.g. Snowflake's managed MCP
 /// servers) reject such requests with a `400`.
-const MCP_USER_AGENT: &str = "ZapNG-MCP-Client/1.0 (+https://github.com/zerx-lab/zap)";
+const MCP_USER_AGENT: &str = "ZapNG-MCP-Client/1.0 (+https://github.com/q0wkp/zap-ng)";
 
 /// Builds a reqwest client with custom headers for MCP HTTP/SSE connections.
 #[allow(clippy::result_large_err)]
