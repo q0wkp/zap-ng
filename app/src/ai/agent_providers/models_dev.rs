@@ -496,6 +496,7 @@ pub fn into_agent_provider_model(model: &Model) -> crate::settings::AgentProvide
         pdf: Some(caps.pdf),
         audio: Some(caps.audio),
         enabled: true,
+        from_api: false,
     }
 }
 

@@ -1781,7 +1781,7 @@ settings-update-environment-description-placeholder = e.g., this environment is 
 # 此锚点下放 settings_view/agent_providers_widget.rs 字符串
 # 命名前缀:settings-agent-providers-*
 settings-agent-providers-title = Agent providers
-settings-agent-providers-description = Configure custom Agent providers across multiple protocols — OpenAI-compatible (DeepSeek, Zhipu GLM, Moonshot, DashScope, SiliconFlow, OpenRouter, etc.), Anthropic, Gemini, and local Ollama. You can add models manually (display name + model ID mapping) or fetch them automatically from the API. Provider metadata is stored in the local zap-ng.toml; API keys are stored securely in the system keychain.
+settings-agent-providers-description = Configure custom Agent providers across multiple protocols — OpenAI-compatible (DeepSeek, Zhipu GLM, Moonshot, DashScope, SiliconFlow, OpenRouter, etc.), Anthropic, Gemini, and local Ollama. You can add models manually (display name + model ID mapping) or sync them from the API. Provider metadata is stored in the local zap-ng.toml; API keys are stored securely in the system keychain.
 settings-agent-providers-empty = No providers configured yet. Click [+ Add provider] in the top-right to add one.
 settings-agent-providers-add-button = + Add provider
 settings-agent-providers-search-placeholder = Search providers…
@@ -1824,7 +1824,10 @@ settings-agent-providers-model-id-placeholder = Model ID (the `model` field sent
 settings-agent-providers-model-context-placeholder = Context (tokens)
 settings-agent-providers-model-output-placeholder = Output (tokens)
 settings-agent-providers-add-model = + Add model
-settings-agent-providers-fetch-from-api = Fetch from API
+settings-agent-providers-fetch-from-api = Sync from API
+settings-agent-providers-clear-models = Clear models
+settings-agent-providers-api-listed-no-models = The API listed no models. Check the base URL.
+settings-agent-providers-fetch-models-failed = Couldn't get the model list. Check the base URL and API key.
 settings-agent-providers-sync-models-dev = Sync from models.dev
 settings-agent-providers-remove = Remove
 settings-agent-providers-disable = Disable

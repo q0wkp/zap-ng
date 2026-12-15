@@ -10,8 +10,10 @@ ZapNG's own agent talks to the model providers you add in Settings > Providers:
 
 1. Click + Add provider, or pick a provider under Quick add.
 2. Fill in the name, the base URL, the API key (empty for a local provider such as Ollama) and the API type.
-3. Click Fetch from API to take the models the provider reports, or + Add model for each: a display name, the model ID sent to the API, and the context and output sizes in tokens.
+3. Click Sync from API to take the models the provider reports, or + Add model for each: a display name, the model ID sent to the API, and the context and output sizes in tokens.
 4. Click Save.
+
+Each Sync from API removes the models an earlier sync added that are missing from the API's list; models you added stay.
 
 Disable keeps a provider's settings and key and hides its models from the model picker.
 

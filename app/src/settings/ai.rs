@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added settings for downloading the models.dev catalog, a default CLI agent, and enabling or disabling a provider or a model; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added settings for downloading the models.dev catalog, a default CLI agent, enabling or disabling a provider or a model, and syncing a provider's models with its API; renamed the Warp and Zap names to ZapNG.
 
 //! Settings for Blocklist AI.
 //!
@@ -945,6 +945,46 @@ impl AgentProvider {
         self.api_type = api_type;
     }
 
+    /// Brings the model list in line with the provider's own list (`fetched`: each id with the
+    /// context window the API reports, if any). New ids are added, marked as found by the API;
+    /// entries found by an earlier sync that the API no longer lists are removed; entries the
+    /// user added stay, and entries still listed keep their name and settings. An empty answer
+    /// changes nothing.
+    pub fn sync_models_from_api(&mut self, fetched: Vec<(String, Option<u32>)>) -> ModelSync {
+        if fetched.is_empty() {
+            return ModelSync::NothingFetched;
+        }
+        let mut seen = std::collections::HashSet::new();
+        let fetched: Vec<_> = fetched
+            .into_iter()
+            .filter(|(id, _)| seen.insert(id.clone()))
+            .collect();
+
+        let before = self.models.len();
+        self.models
+            .retain(|model| !model.from_api || seen.contains(&model.id));
+        let removed = before - self.models.len();
+
+        let mut added = 0;
+        for (id, context_window) in fetched {
+            match self.models.iter_mut().find(|model| model.id == id) {
+                Some(existing) => {
+                    if existing.context_window == 0 {
+                        existing.context_window = context_window.unwrap_or(0);
+                    }
+                }
+                None => {
+                    let mut model = AgentProviderModel::from_id(id);
+                    model.context_window = context_window.unwrap_or(0);
+                    model.from_api = true;
+                    self.models.push(model);
+                    added += 1;
+                }
+            }
+        }
+        ModelSync::Synced { added, removed }
+    }
+
     /// The base URL requests go to: the one entered, else the API type's default.
     pub fn effective_base_url(&self) -> &str {
         match self.base_url.trim() {
@@ -955,6 +995,17 @@ impl AgentProvider {
 }
 
 impl settings_value::SettingsValue for AgentProvider {}
+
+/// What [`AgentProvider::sync_models_from_api`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModelSync {
+    /// The API listed no models, so the list was left as it was.
+    NothingFetched,
+    Synced {
+        added: usize,
+        removed: usize,
+    },
+}
 
 /// 单条模型条目: `name` 是用户在 model picker 中看到的显示名,
 /// `id` 是真正发给上游 OpenAI 兼容 API 的 `model` 字段值。
@@ -1014,6 +1065,12 @@ pub struct AgentProviderModel {
     /// Written only when false, so entries without it are offered.
     #[serde(default = "default_true", skip_serializing_if = "is_true")]
     pub enabled: bool,
+
+    /// Whether the entry was added by syncing with the provider's model list. Only such
+    /// entries leave the list when a later sync no longer finds them; entries the user added,
+    /// and those written before the field existed, stay.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub from_api: bool,
 }
 
 fn is_zero_u32(v: &u32) -> bool {
@@ -1042,6 +1099,7 @@ impl AgentProviderModel {
             pdf: None,
             audio: None,
             enabled: true,
+            from_api: false,
         }
     }
 
@@ -1086,6 +1144,8 @@ impl<'de> Deserialize<'de> for AgentProviderModel {
                 audio: Option<bool>,
                 #[serde(default = "default_true")]
                 enabled: bool,
+                #[serde(default)]
+                from_api: bool,
             },
         }
         match Either::deserialize(deserializer)? {
@@ -1101,6 +1161,7 @@ impl<'de> Deserialize<'de> for AgentProviderModel {
                 pdf,
                 audio,
                 enabled,
+                from_api,
             } => {
                 let name = if name.is_empty() { id.clone() } else { name };
                 Ok(AgentProviderModel {
@@ -1114,6 +1175,7 @@ impl<'de> Deserialize<'de> for AgentProviderModel {
                     pdf,
                     audio,
                     enabled,
+                    from_api,
                 })
             }
         }

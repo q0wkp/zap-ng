@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added a models.dev catalog download toggle, a per-provider model filter with hidden models, and enabling or disabling a provider; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added a models.dev catalog download toggle, a per-provider model filter with hidden models, enabling or disabling a provider, and a button to clear a provider's models in a wrapping button row; renamed the Warp and Zap names to ZapNG.
 
 //! 自定义 Agent Provider 设置面板 widget。
 //!
@@ -168,6 +168,7 @@ struct ProviderRow {
     base_url_editor: ViewHandle<EditorView>,
     api_key_editor: ViewHandle<EditorView>,
     fetch_button_state: MouseStateHandle,
+    clear_models_button_state: MouseStateHandle,
     sync_models_dev_button_state: MouseStateHandle,
     save_button_state: MouseStateHandle,
     remove_button_state: MouseStateHandle,
@@ -665,6 +666,7 @@ impl AgentProvidersWidget {
             base_url_editor,
             api_key_editor,
             fetch_button_state: MouseStateHandle::default(),
+            clear_models_button_state: MouseStateHandle::default(),
             sync_models_dev_button_state: MouseStateHandle::default(),
             save_button_state: MouseStateHandle::default(),
             remove_button_state: MouseStateHandle::default(),
@@ -1476,6 +1478,17 @@ impl AgentProvidersWidget {
             },
             appearance,
         );
+        let clear_models_button = (!provider.models.is_empty()).then(|| {
+            Self::render_card_button_preserving_draft(
+                crate::t!("settings-agent-providers-clear-models"),
+                row.clear_models_button_state.clone(),
+                draft_editors.clone(),
+                AISettingsPageAction::ClearAgentProviderModels {
+                    provider_id: provider.id.clone(),
+                },
+                appearance,
+            )
+        });
         let remove_button = Self::render_card_button(
             crate::t!("settings-agent-providers-remove"),
             row.remove_button_state.clone(),
@@ -1517,39 +1530,22 @@ impl AgentProvidersWidget {
                 .finish()
         };
 
-        let bottom_row = Flex::row()
-            .with_main_axis_alignment(MainAxisAlignment::SpaceBetween)
+        // The buttons wrap onto a second line on a narrow card instead of crowding together.
+        let mut bottom_row = Wrap::row()
+            .with_spacing(8.)
+            .with_run_spacing(8.)
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
-            .with_child(
-                Flex::row()
-                    .with_cross_axis_alignment(CrossAxisAlignment::Center)
-                    .with_child(
-                        Container::new(add_model_button)
-                            .with_margin_right(8.)
-                            .finish(),
-                    )
-                    .with_child(Container::new(fetch_button).with_margin_right(8.).finish())
-                    .with_child(sync_models_dev_button)
-                    .finish(),
-            )
-            .with_child(
-                Container::new(
-                    Flex::row()
-                        .with_cross_axis_alignment(CrossAxisAlignment::Center)
-                        .with_child(Container::new(save_button).with_margin_right(8.).finish())
-                        .with_child(
-                            Container::new(disable_button)
-                                .with_margin_right(8.)
-                                .finish(),
-                        )
-                        .with_child(remove_button)
-                        .finish(),
-                )
-                // 与左侧主操作组（添加模型 / 抓取 / 同步）拉开明显间隔，
-                // 避免 SpaceBetween 在卡片宽不够时两组贴在一起。
-                .with_margin_left(16.)
-                .finish(),
-            )
+            .with_child(add_model_button)
+            .with_child(fetch_button)
+            .with_child(sync_models_dev_button);
+        if let Some(clear_models_button) = clear_models_button {
+            bottom_row.add_child(clear_models_button);
+        }
+        // 与左侧主操作组（添加模型 / 同步 / 清空）拉开明显间隔。
+        let bottom_row = bottom_row
+            .with_child(Container::new(save_button).with_margin_left(8.).finish())
+            .with_child(disable_button)
+            .with_child(remove_button)
             .finish();
 
         // 用透明 detail_color 触发它被读取(避免 unused 警告);仅用于潜在配色。

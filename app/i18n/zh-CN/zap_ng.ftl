@@ -1758,7 +1758,7 @@ settings-update-environment-description-placeholder = 例如，这个环境适�
 
 # --- ANCHOR-SUB-AGENT-PROVIDERS (agent-settings-agent-providers) ---
 settings-agent-providers-title = 智能体提供商
-settings-agent-providers-description = 配置自定义智能体提供商，支持多协议 —— OpenAI 兼容（DeepSeek、智谱 GLM、Moonshot、通义千问 DashScope、SiliconFlow、OpenRouter 等）、Anthropic、Gemini、本地 Ollama。可以手动添加模型（显示名 + 模型 ID 映射），也可以从 API 自动抓取。提供商元数据存储在本地 zap-ng.toml，API 密钥安全存储在系统密钥库。
+settings-agent-providers-description = 配置自定义智能体提供商，支持多协议 —— OpenAI 兼容（DeepSeek、智谱 GLM、Moonshot、通义千问 DashScope、SiliconFlow、OpenRouter 等）、Anthropic、Gemini、本地 Ollama。可以手动添加模型（显示名 + 模型 ID 映射），也可以从 API 同步。提供商元数据存储在本地 zap-ng.toml，API 密钥安全存储在系统密钥库。
 settings-agent-providers-empty = 尚未配置任何提供商。点击右上角 [+ 添加提供商] 按钮添加。
 settings-agent-providers-add-button = + 添加提供商
 settings-agent-providers-search-placeholder = 搜索提供商…
@@ -1801,7 +1801,10 @@ settings-agent-providers-model-id-placeholder = 模型 ID（发给 API 的 model
 settings-agent-providers-model-context-placeholder = 上下文（tokens）
 settings-agent-providers-model-output-placeholder = 输出（tokens）
 settings-agent-providers-add-model = + 添加模型
-settings-agent-providers-fetch-from-api = 从 API 抓取
+settings-agent-providers-fetch-from-api = 从 API 同步
+settings-agent-providers-clear-models = 清空模型
+settings-agent-providers-api-listed-no-models = API 没有返回模型，请检查接口地址
+settings-agent-providers-fetch-models-failed = 获取模型列表失败，请检查接口地址和 API 密钥
 settings-agent-providers-sync-models-dev = 从 models.dev 同步
 settings-agent-providers-remove = 移除
 settings-agent-providers-disable = 停用

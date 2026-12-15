@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added settings actions for disabling providers, filtering and hiding models, Ollama context windows and the models.dev download toggle, and dropped the Windows path argument; pointed the MCP links at ZapNG's docs and the detection feedback link at ZapNG's issue form, and removed the rules link; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added settings actions for disabling providers, filtering and hiding models, Ollama context windows, the models.dev download toggle, syncing and clearing a provider's models, and dropped the Windows path argument; pointed the MCP links at ZapNG's docs and the detection feedback link at ZapNG's issue form, and removed the rules link; renamed the Warp and Zap names to ZapNG.
 
 use ::ai::api_keys::{ApiKeyManager, ApiKeys};
 use ai::llm_id::LLMId;
@@ -1795,6 +1795,43 @@ impl AISettingsPageView {
         }
     }
 
+    /// Syncs a provider's model list with the models its API listed.
+    fn apply_fetched_provider_models(
+        &mut self,
+        provider_id: &str,
+        fetched: Vec<(String, Option<u32>)>,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        let outcome = AISettings::handle(ctx).update(ctx, |settings, ctx| {
+            let mut providers = settings.agent_providers.value().clone();
+            let outcome = providers
+                .iter_mut()
+                .find(|p| p.id == provider_id)
+                .map(|p| p.sync_models_from_api(fetched));
+            if matches!(outcome, Some(crate::settings::ModelSync::Synced { .. })) {
+                let _ = settings.agent_providers.set_value(providers, ctx);
+            }
+            outcome
+        });
+        match outcome {
+            Some(crate::settings::ModelSync::Synced { removed, .. }) => {
+                // Removed rows shift the indices the expanded rows are kept by.
+                if removed > 0 {
+                    super::agent_providers_widget::clear_expanded_models_for_provider(provider_id);
+                }
+                // 模型行数可能变了,需要 rebuild widget rows。
+                self.rebuild_current_page(ctx);
+            }
+            Some(crate::settings::ModelSync::NothingFetched) => {
+                show_agent_provider_error(
+                    crate::t!("settings-agent-providers-api-listed-no-models"),
+                    ctx,
+                );
+            }
+            None => {}
+        }
+    }
+
     fn hide_set_default_model_modal(&mut self, ctx: &mut ViewContext<Self>) {
         self.set_default_model_modal.close();
         ctx.emit(AISettingsPageEvent::HideModal);
@@ -2965,7 +3002,11 @@ pub enum AISettingsPageAction {
         key: String,
         value: RedactedString,
     },
+    /// Syncs the provider's model list with the models its API lists.
     FetchAgentProviderModels {
+        provider_id: String,
+    },
+    ClearAgentProviderModels {
         provider_id: String,
     },
     /// 触发一次 models.dev 目录加载(磁盘缓存 + 必要时网络刷新)。Providers 子页打开即触发。
@@ -4056,48 +4097,33 @@ impl TypedActionView for AISettingsPageView {
                         }
                     },
                     move |view, result, ctx| match result {
-                        Ok(fetched) => {
-                            AISettings::handle(ctx).update(ctx, |settings, ctx| {
-                                let mut providers = settings.agent_providers.value().clone();
-                                if let Some(p) = providers
-                                    .iter_mut()
-                                    .find(|p| p.id == provider_id_for_handler)
-                                {
-                                    // 合并保留: 已存在的 id 保留用户改过的 name,新 id 追加,
-                                    // 本地多余的 id 不删(用户手动 ×)。A reported context
-                                    // window fills in only where none is set.
-                                    for (id, context_window) in fetched {
-                                        match p.models.iter_mut().find(|m| m.id == id) {
-                                            Some(existing) => {
-                                                if existing.context_window == 0 {
-                                                    existing.context_window =
-                                                        context_window.unwrap_or(0);
-                                                }
-                                            }
-                                            None => {
-                                                let mut model =
-                                                    crate::settings::AgentProviderModel::from_id(
-                                                        id,
-                                                    );
-                                                model.context_window = context_window.unwrap_or(0);
-                                                p.models.push(model);
-                                            }
-                                        }
-                                    }
-                                }
-                                let _ = settings.agent_providers.set_value(providers, ctx);
-                            });
-                            // 模型行数可能变了,需要 rebuild widget rows。
-                            view.rebuild_current_page(ctx);
-                        }
+                        Ok(fetched) => view.apply_fetched_provider_models(
+                            &provider_id_for_handler,
+                            fetched,
+                            ctx,
+                        ),
                         Err(e) => {
                             log::error!(
                                 "Failed to fetch models for provider {provider_id_for_handler}: {e}"
                             );
-                            ctx.notify();
+                            show_agent_provider_error(
+                                crate::t!("settings-agent-providers-fetch-models-failed"),
+                                ctx,
+                            );
                         }
                     },
                 );
+            }
+            AISettingsPageAction::ClearAgentProviderModels { provider_id } => {
+                AISettings::handle(ctx).update(ctx, |settings, ctx| {
+                    let mut providers = settings.agent_providers.value().clone();
+                    if let Some(p) = providers.iter_mut().find(|p| p.id == *provider_id) {
+                        p.models.clear();
+                    }
+                    let _ = settings.agent_providers.set_value(providers, ctx);
+                });
+                super::agent_providers_widget::clear_expanded_models_for_provider(provider_id);
+                self.rebuild_current_page(ctx);
             }
             AISettingsPageAction::AddAgentProviderHeader { provider_id } => {
                 AISettings::handle(ctx).update(ctx, |settings, ctx| {
@@ -7064,6 +7090,17 @@ pub fn cli_agent_settings_widget_id() -> &'static str {
 pub fn agent_harness_default_widget_id() -> &'static str {
     DefaultAgentWidget::static_widget_id()
 }
+fn show_agent_provider_error(text: String, ctx: &mut ViewContext<AISettingsPageView>) {
+    let window_id = ctx.window_id();
+    crate::ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
+        toast_stack.add_ephemeral_toast(
+            crate::view_components::DismissibleToast::error(text),
+            window_id,
+            ctx,
+        );
+    });
+}
+
 fn cli_agent_widgets() -> Vec<Box<dyn SettingsWidget<View = AISettingsPageView>>> {
     vec![
         Box::new(CLIAgentWidget::default()),

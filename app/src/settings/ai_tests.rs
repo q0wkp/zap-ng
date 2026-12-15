@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added tests that models and providers without an enabled field stay enabled, and that the default CLI agent follows the default session mode; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added tests that models and providers without an enabled field stay enabled, that the default CLI agent follows the default session mode, and the sync of a provider's models with its API; renamed the Warp and Zap names to ZapNG.
 
 use chrono::Utc;
 use settings::schema::SettingSchemaEntry;
@@ -1033,4 +1033,81 @@ fn switching_api_type_keeps_an_entered_base_url() {
         provider.effective_base_url(),
         "https://api.anthropic.com/v1/"
     );
+}
+
+fn provider_with_models(models: Vec<AgentProviderModel>) -> AgentProvider {
+    AgentProvider {
+        models,
+        ..AgentProvider::new_empty()
+    }
+}
+
+fn found_by_api(id: &str) -> AgentProviderModel {
+    AgentProviderModel {
+        from_api: true,
+        ..AgentProviderModel::from_id(id.to_owned())
+    }
+}
+
+fn model_ids(provider: &AgentProvider) -> Vec<&str> {
+    provider.models.iter().map(|m| m.id.as_str()).collect()
+}
+
+#[test]
+fn syncing_with_the_api_removes_only_models_it_found_before() {
+    let mut renamed = found_by_api("kept");
+    renamed.name = "My name".to_owned();
+    let mut provider = provider_with_models(vec![
+        AgentProviderModel::from_id("added-by-hand".to_owned()),
+        found_by_api("gone"),
+        renamed,
+    ]);
+
+    let outcome = provider.sync_models_from_api(vec![
+        ("kept".to_owned(), Some(128_000)),
+        ("new".to_owned(), None),
+        ("new".to_owned(), None),
+    ]);
+
+    assert_eq!(
+        outcome,
+        ModelSync::Synced {
+            added: 1,
+            removed: 1
+        }
+    );
+    assert_eq!(model_ids(&provider), ["added-by-hand", "kept", "new"]);
+    assert_eq!(provider.models[1].name, "My name");
+    assert_eq!(provider.models[1].context_window, 128_000);
+    assert!(!provider.models[0].from_api);
+    assert!(provider.models[2].from_api);
+}
+
+#[test]
+fn a_model_added_by_hand_stays_hand_added_when_the_api_lists_it() {
+    let mut provider = provider_with_models(vec![AgentProviderModel::from_id("shared".to_owned())]);
+    provider.sync_models_from_api(vec![("shared".to_owned(), None)]);
+    provider.sync_models_from_api(vec![("other".to_owned(), None)]);
+    assert_eq!(model_ids(&provider), ["shared", "other"]);
+}
+
+#[test]
+fn an_empty_answer_from_the_api_leaves_the_list_alone() {
+    let mut provider = provider_with_models(vec![found_by_api("a"), found_by_api("b")]);
+    assert_eq!(
+        provider.sync_models_from_api(Vec::new()),
+        ModelSync::NothingFetched
+    );
+    assert_eq!(model_ids(&provider), ["a", "b"]);
+}
+
+#[test]
+fn the_found_by_api_mark_round_trips_and_defaults_to_hand_added() {
+    let old: AgentProviderModel = toml::from_str("id = \"old\"").unwrap();
+    assert!(!old.from_api);
+
+    let written = toml::to_string(&found_by_api("synced")).unwrap();
+    let read: AgentProviderModel = toml::from_str(&written).unwrap();
+    assert!(read.from_api);
+    assert!(!toml::to_string(&old).unwrap().contains("from_api"));
 }
