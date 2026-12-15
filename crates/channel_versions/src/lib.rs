@@ -43,8 +43,10 @@ lazy_static! {
     // 官方版本里 `_NN` 后缀和 channel 名。主正则匹配不到时再尝试这条 fallback,
     // 让 is_current_version_ahead_of_latest_version / is_incoming_version_past_current
     // 能正确比较大小,从而识别回滚或本地构建超前 release 的场景。
+    // A pre-release suffix is the one the release workflow marks a pre-release by
+    // (`-rc.1`, `-beta2`, `-dev`).
     static ref OSS_VERSION_RE: Regex =
-        Regex::new(r"^v?(\d{4})\.(\d{1,2})\.(\d{1,2})(?:\.(\d+))?(?:-mod\.(\d+)(?:\.(\d+))?)?$").unwrap();
+        Regex::new(r"^v?(\d{4})\.(\d{1,2})\.(\d{1,2})(?:\.(\d+))?(?:-mod\.(\d+)(?:\.(\d+))?)?(?:-(alpha|beta|rc|pre|preview|dev)\.?(\d*))?$").unwrap();
 
     // Cached mapping of version strings to semantic versions.
     static ref PARSED_VERSIONS_CACHE: MemoMap<String, ParsedVersion> = Default::default();
@@ -62,6 +64,10 @@ pub struct ParsedVersion {
     /// Y from a release tagged `-mod.X.Y`, 0 otherwise.
     #[serde(default)]
     mod_minor: usize,
+    /// A pre-release's rank and number (`-rc.2` is `(4, 2)`), `None` for a release: a pre-release
+    /// sorts below the release of the same version.
+    #[serde(default)]
+    pre_release: Option<(u8, usize)>,
 }
 
 impl TryFrom<&str> for ParsedVersion {
@@ -91,6 +97,7 @@ fn parse_official(value: &str) -> Option<ParsedVersion> {
         patch: captures.get(4)?.as_str().parse().ok()?,
         mod_revision: 0,
         mod_minor: 0,
+        pre_release: None,
     })
 }
 
@@ -112,6 +119,20 @@ fn parse_oss(value: &str) -> Option<ParsedVersion> {
         .get(6)
         .and_then(|m| m.as_str().parse::<usize>().ok())
         .unwrap_or(0);
+    let pre_release = captures.get(7).map(|kind| {
+        let rank = match kind.as_str() {
+            "dev" => 0,
+            "alpha" => 1,
+            "beta" => 2,
+            "pre" | "preview" => 3,
+            _ => 4, // rc
+        };
+        let number = captures
+            .get(8)
+            .and_then(|m| m.as_str().parse::<usize>().ok())
+            .unwrap_or(0);
+        (rank, number)
+    });
     // OSS 没有 major 段;统一记为 0,这样和官方 tag(major>=0)用同一个 Ord 比较时
     // 不会发生 OSS 版本被错误判定"大于"官方版本的情况。
     Some(ParsedVersion {
@@ -120,17 +141,21 @@ fn parse_oss(value: &str) -> Option<ParsedVersion> {
         patch,
         mod_revision,
         mod_minor,
+        pre_release,
     })
 }
 
 impl Ord for ParsedVersion {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        // A release ranks above every pre-release of its version.
+        let pre_release_rank = |v: &Self| v.pre_release.map_or((1, 0, 0), |(kind, n)| (0, kind, n));
         (
             self.major,
             self.date,
             self.patch,
             self.mod_revision,
             self.mod_minor,
+            pre_release_rank(self),
         )
             .cmp(&(
                 other.major,
@@ -138,6 +163,7 @@ impl Ord for ParsedVersion {
                 other.patch,
                 other.mod_revision,
                 other.mod_minor,
+                pre_release_rank(other),
             ))
     }
 }

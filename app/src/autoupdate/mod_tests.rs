@@ -639,12 +639,43 @@ fn test_should_update() {
             );
 
             // Test 8: 不同版本仍须能识别为可下载(不被归一化误伤)
-            ChannelState::set_app_version(Some("v2026.05.10.preview"));
-            let version = make_version_info("2026.05.11.preview", false);
+            ChannelState::set_app_version(Some("v2026.12.13.1"));
+            let version = make_version_info("2026.12.14.1", false);
             let result = autoupdate.should_update(version, "oss_new_version".to_string());
             assert!(
                 matches!(result, UpdateReady::CanDownload { .. }),
                 "不同版本应识别为 CanDownload,实际: {result:?}"
+            );
+
+            // Test 9: an installed pre-release is updated to its release, never "updated" to an
+            // older release.
+            ChannelState::set_app_version(Some("v2026.12.14.1-rc.1"));
+            let result = autoupdate.should_update(
+                make_version_info("2026.12.14.1", false),
+                "oss_release_of_rc".to_string(),
+            );
+            assert!(
+                matches!(result, UpdateReady::CanDownload { .. }),
+                "the release of an installed pre-release is an update, got {result:?}"
+            );
+            let result = autoupdate.should_update(
+                make_version_info("2026.12.13.4", false),
+                "oss_older_than_rc".to_string(),
+            );
+            assert!(
+                matches!(result, UpdateReady::No),
+                "an older release is no update for a pre-release, got {result:?}"
+            );
+
+            // Test 10: a version that cannot be compared is never offered.
+            ChannelState::set_app_version(Some("v2026.05.10.preview"));
+            let result = autoupdate.should_update(
+                make_version_info("2026.12.14.1", false),
+                "oss_unparsable".to_string(),
+            );
+            assert!(
+                matches!(result, UpdateReady::No),
+                "an unparsable installed version is not updated, got {result:?}"
             );
         });
     });

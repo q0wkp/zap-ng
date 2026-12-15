@@ -442,14 +442,24 @@ impl AutoupdateState {
             log::info!("Already up to date with {}", version.version);
             UpdateReady::No
         } else {
-            if let Ok(true) =
-                self.is_current_version_ahead_of_latest_version(&version, current_version)
-            {
-                let is_rollback = version.is_rollback.unwrap_or(false);
-                if !is_rollback {
-                    log::info!(
-                        "Current version ({}) is ahead of version in channel versions({}), not updating",
-                        current_version,
+            match self.is_current_version_ahead_of_latest_version(&version, current_version) {
+                Ok(true) => {
+                    let is_rollback = version.is_rollback.unwrap_or(false);
+                    if !is_rollback {
+                        log::info!(
+                            "Current version ({}) is ahead of version in channel versions({}), not updating",
+                            current_version,
+                            version.version
+                        );
+                        return UpdateReady::No;
+                    }
+                }
+                Ok(false) => {}
+                // ZapNG: a version that cannot be compared is never offered; otherwise an
+                // installed pre-release or local build would be "updated" to an older release.
+                Err(e) => {
+                    log::warn!(
+                        "Cannot compare the current version ({current_version}) with {}, not updating: {e:#}",
                         version.version
                     );
                     return UpdateReady::No;
@@ -459,7 +469,9 @@ impl AutoupdateState {
             // We should update - the only thing left to do is check if this version is already
             // downloaded.
             match &self.downloaded_update {
-                Some(downloaded_update) if downloaded_update.version.version == version.version => {
+                Some(downloaded_update)
+                    if same_version(&downloaded_update.version.version, &version.version) =>
+                {
                     // This case occurs if a check runs after an update has already been
                     // downloaded, but not yet applied, i.e. when opening a new window.
                     log::info!(
@@ -1406,6 +1418,15 @@ impl Entity for RelaunchModel {
 }
 
 impl SingletonEntity for RelaunchModel {}
+
+/// Whether two version strings name the same version: equal as parsed versions, or, when one
+/// does not parse, as strings without their `v`.
+fn same_version(a: &str, b: &str) -> bool {
+    match (ParsedVersion::try_from(a), ParsedVersion::try_from(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a.trim_start_matches('v') == b.trim_start_matches('v'),
+    }
+}
 
 pub fn is_incoming_version_past_current(version: Option<&str>) -> bool {
     let installed_version = get_curr_parsed_version();

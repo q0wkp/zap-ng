@@ -184,3 +184,17 @@ fn plain_versions_sort_above_the_last_mod_release() {
     assert!(parse("v2026.07.09.2-mod.1.1") < parse("v2026.07.09.3"));
     assert!(parse("v2026.07.09.2-mod.1.1") < parse("v2026.11.17.1"));
 }
+
+#[test]
+fn pre_releases_sort_below_their_release() {
+    let parse = |tag: &str| ParsedVersion::try_from(tag).unwrap();
+
+    assert!(parse("v2026.12.14.1-rc.1") < parse("v2026.12.14.1"));
+    assert!(parse("v2026.12.14.1-rc.1") < parse("v2026.12.14.1-rc.2"));
+    assert!(parse("v2026.12.14.1-beta2") < parse("v2026.12.14.1-rc.1"));
+    assert!(parse("v2026.12.14.1-dev") < parse("v2026.12.14.1-alpha"));
+    assert!(parse("v2026.12.14.1-rc.1") > parse("v2026.12.13.4"));
+    assert!(parse("v2026.07.09.2-mod.1.1-rc.1") < parse("v2026.07.09.2-mod.1.1"));
+    assert!(ParsedVersion::try_from("v2026.12.14.1-rc.x").is_err());
+    assert!(ParsedVersion::try_from("v2026.12.14.1-nightly").is_err());
+}
