@@ -58,6 +58,18 @@ use crate::terminal::{TerminalModel, grid_renderer, heights_approx_eq, should_ri
 
 const CLI_SUBAGENT_HORIZONTAL_MARGIN: f32 = 8.;
 const CLI_SUBAGENT_VERTICAL_MARGIN: f32 = 8.;
+/// The share of the terminal the CLI agent pane may grow to, as over the block list.
+const CLI_SUBAGENT_MAX_WIDTH_RATIO: f32 = 0.75;
+
+/// The largest size the CLI agent pane may take over an alt-screen program: up to the share of the
+/// width the block list gives it, so that a pane resized or remembered wider than that is not cut
+/// back, and never a negative size in a narrow pane.
+fn cli_subagent_max_size(available: Vector2F) -> Vector2F {
+    vec2f(
+        (available.x() * CLI_SUBAGENT_MAX_WIDTH_RATIO - CLI_SUBAGENT_HORIZONTAL_MARGIN).max(0.),
+        (available.y() - CLI_SUBAGENT_VERTICAL_MARGIN * 3.).max(0.),
+    )
+}
 
 pub struct AltScreenElement {
     model: Arc<FairMutex<TerminalModel>>,
@@ -653,10 +665,7 @@ impl Element for AltScreenElement {
             cli_subagent_view.layout(
                 SizeConstraint {
                     min: vec2f(0., 0.),
-                    max: vec2f(
-                        constraint.max.x() * 0.3 - CLI_SUBAGENT_HORIZONTAL_MARGIN,
-                        constraint.max.y() - CLI_SUBAGENT_VERTICAL_MARGIN * 3.,
-                    ),
+                    max: cli_subagent_max_size(constraint.max),
                 },
                 ctx,
                 app,
@@ -1035,3 +1044,7 @@ impl ScrollableElement for AltScreenElement {
         });
     }
 }
+
+#[cfg(test)]
+#[path = "alt_screen_element_tests.rs"]
+mod tests;
