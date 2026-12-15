@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: made the Ollama URL normalizer reusable, added per-profile prompt overrides for titles, a request inspector hook, secret redaction of outbound requests, BYOP auto-compaction against the model's window, a byte budget for the tool results a request sends, final context-window overflow errors, and stopping a reply that repeats itself without end; renamed the Warp and Zap names to ZapNG; kept the encrypted reasoning of OpenAI Responses across requests.
+// Modified by q0wkp in 2026: made the Ollama URL normalizer reusable, added per-profile prompt overrides for titles, a request inspector hook, secret redaction of outbound requests, BYOP auto-compaction against the model's window, a byte budget for the tool results a request sends, final context-window overflow errors, and stopping a reply that repeats itself without end; renamed the Warp and Zap names to ZapNG; kept the encrypted reasoning of OpenAI Responses and the thought signatures of Gemini across requests.
 
 //! BYOP 模式下 chat completion + tool calling 适配层(基于 genai 0.5.3)。
 //!
@@ -317,10 +317,13 @@ struct AssistantBuffer {
     /// thinking-mode adapter 强制回传 reasoning_content(非空占位)。由
     /// `super::reasoning::model_requires_reasoning_echo` 决定。
     force_echo_reasoning: bool,
-    /// Encrypted reasoning items of the OpenAI Responses API that came with this turn, as
-    /// thought signatures; flushed in front of the turn's first assistant message, where the
-    /// response had them (see `responses_reasoning`).
+    /// Encrypted reasoning items of the OpenAI Responses API, or Gemini's thought signatures,
+    /// that came with this turn; flushed where the response had them (see
+    /// `responses_reasoning`).
     reasoning_items: Vec<String>,
+    /// Whether `reasoning_items` go in front of the turn's tool calls (Gemini's) rather than in
+    /// front of its first assistant message (the Responses API's).
+    reasoning_items_with_tool_calls: bool,
 }
 
 impl AssistantBuffer {
@@ -347,6 +350,7 @@ impl AssistantBuffer {
         let reasoning = self.reasoning.take();
         let mut reasoning_items = std::mem::take(&mut self.reasoning_items);
         let has_tool_calls = !self.tool_calls.is_empty();
+        let items_with_tool_calls = self.reasoning_items_with_tool_calls && has_tool_calls;
         // 决定本次 flush 要挂到 assistant message 上的 reasoning 字符串。
         //
         // **gate 反转**:`force_echo_reasoning = false` 时**一律不挂**,即使本 turn
@@ -379,8 +383,10 @@ impl AssistantBuffer {
             } else if let Some(r) = echo_reasoning.clone() {
                 msg = msg.with_reasoning_content(Some(r));
             }
-            msg.content
-                .extend_front(reasoning_items.drain(..).map(ContentPart::ThoughtSignature));
+            if !items_with_tool_calls {
+                msg.content
+                    .extend_front(reasoning_items.drain(..).map(ContentPart::ThoughtSignature));
+            }
             messages.push(msg);
         }
         if has_tool_calls {
@@ -1418,9 +1424,11 @@ pub(crate) fn estimate_request_tokens(
         } else {
             api_type
         };
-    let reasoning_scope = (effective_adapter_kind_for(api_type, model_id, base_url)
-        == AdapterKind::OpenAIResp)
-        .then(|| ReasoningScope::new(&normalize_endpoint_url(api_type, base_url), model_id));
+    let reasoning_scope = ReasoningScope::for_adapter(
+        effective_adapter_kind_for(api_type, model_id, base_url),
+        &normalize_endpoint_url(api_type, base_url),
+        model_id,
+    );
     let chat_req = build_chat_request(
         params,
         force_echo_reasoning,
@@ -1438,8 +1446,8 @@ pub(crate) fn estimate_request_tokens(
 /// 决定。true 时所有 assistant message 强制挂 reasoning_content(空串占位),
 /// 修复 DeepSeek-v4-flash / Kimi 等收紧校验的 thinking-mode endpoint。
 ///
-/// `reasoning_scope`: set when the request goes out through the OpenAI Responses adapter; the
-/// encrypted reasoning items kept in the history for that endpoint and model are sent back.
+/// `reasoning_scope`: set when the request goes out through the OpenAI Responses or the Gemini
+/// adapter; the reasoning kept in the history for that endpoint and model is sent back.
 fn build_chat_request(
     params: &RequestParams,
     force_echo_reasoning: bool,
@@ -1701,6 +1709,7 @@ fn build_chat_request(
                 if let Some(scope) = reasoning_scope {
                     buf.reasoning_items
                         .extend(responses_reasoning::decode(&msg.server_message_data, scope));
+                    buf.reasoning_items_with_tool_calls = scope.goes_with_tool_calls();
                 }
             }
             api::message::Message::AgentOutput(a) => {
@@ -3909,10 +3918,12 @@ pub async fn generate_byop_output(
         };
     // The Responses API runs with `store: false`: the encrypted reasoning items of each
     // response are kept in the conversation and sent back to the endpoint and model that gave
-    // them (see `responses_reasoning`).
-    let reasoning_scope = (effective_adapter_kind_for(api_type, &model_id, &base_url)
-        == AdapterKind::OpenAIResp)
-        .then(|| ReasoningScope::new(&normalize_endpoint_url(api_type, &base_url), &model_id));
+    // them, and so are Gemini's thought signatures (see `responses_reasoning`).
+    let reasoning_scope = ReasoningScope::for_adapter(
+        effective_adapter_kind_for(api_type, &model_id, &base_url),
+        &normalize_endpoint_url(api_type, &base_url),
+        &model_id,
+    );
     let chat_req = build_outbound_chat_request(
         &params,
         force_echo_reasoning,
@@ -4690,8 +4701,8 @@ pub async fn generate_byop_output(
                 }
                 _ => {
                     other_count += 1;
-                    // ThoughtSignatureChunk 等暂不处理(Gemini 3 thoughts 需要回传给后续轮次,
-                    // 当前 BYOP 只为 OpenAI Responses 持久化 thought_signatures,见 End 分支)
+                    // ThoughtSignatureChunk and the like: the thought signatures to keep are
+                    // taken from the captured content at End.
                 }
             }
 

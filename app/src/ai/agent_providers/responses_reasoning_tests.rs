@@ -73,3 +73,51 @@ fn other_message_data_holds_no_reasoning_items() {
     assert!(decode("read_files\n{\"path\":\"a.rs\"}", &scope()).is_empty());
     assert!(decode(r#"{"status":"ok"}"#, &scope()).is_empty());
 }
+
+fn gemini_scope() -> ReasoningScope {
+    ReasoningScope::for_adapter(
+        genai::adapter::AdapterKind::Gemini,
+        "https://generativelanguage.googleapis.com/v1beta/",
+        "gemini-3-pro",
+    )
+    .expect("Gemini's signatures are kept")
+}
+
+#[test]
+fn gemini_signatures_come_back_whole_and_in_order() {
+    let signatures = vec!["c2lnLTE=".to_owned(), "c2lnLTI=".to_owned()];
+    let data = encode(&gemini_scope(), &signatures).expect("signatures to keep");
+    assert_eq!(decode(&data, &gemini_scope()), signatures);
+    assert!(encode(&gemini_scope(), &[" ".to_owned()]).is_none());
+}
+
+#[test]
+fn each_format_reads_only_its_own_reasoning() {
+    let gemini = encode(&gemini_scope(), &["c2lnLTE=".to_owned()]).expect("kept");
+    let responses = encode(&scope(), &[item("rs_1").to_string()]).expect("kept");
+    let responses_with_gemini_place = ReasoningScope::new(
+        "https://generativelanguage.googleapis.com/v1beta/",
+        "gemini-3-pro",
+    );
+    assert!(decode(&gemini, &responses_with_gemini_place).is_empty());
+    let gemini_with_responses_place = ReasoningScope::for_adapter(
+        genai::adapter::AdapterKind::Gemini,
+        "https://api.openai.com/v1/",
+        "gpt-5",
+    )
+    .expect("kept");
+    assert!(decode(&responses, &gemini_with_responses_place).is_empty());
+}
+
+#[test]
+fn only_the_responses_api_and_gemini_keep_reasoning() {
+    assert!(
+        ReasoningScope::for_adapter(genai::adapter::AdapterKind::OpenAI, "https://x/v1", "m")
+            .is_none()
+    );
+    assert!(
+        ReasoningScope::for_adapter(genai::adapter::AdapterKind::OpenAIResp, "https://x/v1", "m")
+            .is_some_and(|scope| !scope.goes_with_tool_calls())
+    );
+    assert!(gemini_scope().goes_with_tool_calls());
+}
