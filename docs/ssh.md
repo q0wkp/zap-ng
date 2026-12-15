@@ -83,6 +83,8 @@ The profile's When a session ends decides what becomes of the tab:
 
 A tab that stays connects again at the next key. So does one whose connection never opened, whatever the profile says.
 
+An `ssh` typed into a local shell connects again by itself when its connection was lost; ended any other way, it leaves the tab at its local shell.
+
 A tab that connects again by itself waits 1, 2, 4, 8 and 15 s after the first failures, then 30 s after each, until a connection opens. Any key connects at once; Esc, Ctrl-C or Stop reconnecting leaves the tab at its local shell.
 
 Once connected, the tab gets back into the zmx session it was attached to: the one zmx last reported, also one switched to by hand, but not one you detached from.

@@ -99,6 +99,9 @@ pub struct SessionSetup {
     pub after_login: Option<String>,
     pub behavior: SessionEndBehavior,
     pub clear_on_connect: bool,
+    /// ssh runs without a remote terminal, so ctrl-c reaches ssh itself and ends it with the
+    /// status of a lost connection.
+    pub interrupt_ends_ssh: bool,
 }
 
 impl SessionSetup {
@@ -108,6 +111,7 @@ impl SessionSetup {
             after_login: after_login_line(settings),
             behavior: settings.behavior_on_session_end,
             clear_on_connect: settings.clear_service_messages_on_connect,
+            interrupt_ends_ssh: false,
         }
     }
 }
@@ -407,7 +411,9 @@ impl Session {
                 self.setup.behavior,
                 self.disconnected_by_hand,
                 self.input.ended_on_purpose(),
-                connection_was_lost(exit_status),
+                // ssh stopped by the user's ctrl-c says what a lost connection says.
+                connection_was_lost(exit_status)
+                    && !(self.setup.interrupt_ends_ssh && self.input.ended_with_interrupt()),
             ) {
                 SessionEndAction::CloseTab => effects.push(SessionEffect::CloseTab),
                 SessionEndAction::Reconnect => return self.retry_later(),

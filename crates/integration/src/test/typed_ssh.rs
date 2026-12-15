@@ -20,9 +20,10 @@ use std::time::Duration;
 
 use settings::Setting as _;
 use warp::integration_testing::ssh_profiles::{
-    PASSWORD_THEN_SHELL_PATTERN, can_start_local_sshd, kill_test_zmx_session, start_in_english,
-    start_local_sshd, stop_local_sshd, sudo_needs_no_password, take_subshells_for_remote,
-    test_ssh_extension_is_installed, test_zmx, typed_denylisted_host_steps, typed_ssh_steps,
+    PASSWORD_THEN_SHELL_PATTERN, can_start_local_sshd, kill_test_zmx_session,
+    profile_reconnect_steps, start_in_english, start_local_sshd, stop_local_sshd,
+    sudo_needs_no_password, take_subshells_for_remote, test_ssh_extension_is_installed, test_zmx,
+    typed_denylisted_host_steps, typed_reconnect_steps, typed_ssh_steps,
     typed_subshell_behind_password_steps, typed_subshells_extension_steps,
     typed_zmx_shared_extension_steps, typed_zmx_switch_steps, typed_zmx_tab_steps,
     wait_for_workspace,
@@ -51,6 +52,50 @@ pub fn test_typed_ssh_toolbar() -> Builder {
         .with_cleanup(|_| stop_local_sshd())
         .with_step(wait_for_workspace())
         .with_steps(typed_ssh_steps("en"))
+}
+
+/// An `ssh` typed into the terminal whose connection is lost, dropped by the test's sshd,
+/// connects again by itself until ctrl-c stops it.
+pub fn test_typed_ssh_reconnects() -> Builder {
+    start_in_english();
+    if can_start_local_sshd() {
+        let directory =
+            std::env::temp_dir().join(format!("zap-ng-typed-reconnect-{}", std::process::id()));
+        start_local_sshd(&directory);
+    }
+    Builder::new()
+        .with_real_display()
+        .with_user_defaults(HashMap::from([(
+            "EnableSshWarpification".to_owned(),
+            "false".to_owned(),
+        )]))
+        .set_should_run_test(can_start_local_sshd)
+        .with_timeout(Duration::from_secs(5 * 60))
+        .with_cleanup(|_| stop_local_sshd())
+        .with_step(wait_for_workspace())
+        .with_steps(typed_reconnect_steps("en"))
+}
+
+/// A tab opened from a profile whose connection is lost, dropped by the test's sshd,
+/// connects again by itself until Esc stops it.
+pub fn test_ssh_profile_reconnects() -> Builder {
+    start_in_english();
+    if can_start_local_sshd() {
+        let directory =
+            std::env::temp_dir().join(format!("zap-ng-profile-reconnect-{}", std::process::id()));
+        start_local_sshd(&directory);
+    }
+    Builder::new()
+        .with_real_display()
+        .with_user_defaults(HashMap::from([(
+            "EnableSshWarpification".to_owned(),
+            "false".to_owned(),
+        )]))
+        .set_should_run_test(can_start_local_sshd)
+        .with_timeout(Duration::from_secs(5 * 60))
+        .with_cleanup(|_| stop_local_sshd())
+        .with_step(wait_for_workspace())
+        .with_steps(profile_reconnect_steps("en"))
 }
 
 /// Tab completions in the shell of a zmx session that ZapNG warpified, reached by an `ssh`

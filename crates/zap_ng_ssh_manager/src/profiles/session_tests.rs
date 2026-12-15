@@ -471,6 +471,27 @@ fn stopping_while_an_attempt_runs_interrupts_it() {
 }
 
 #[test]
+fn ctrl_c_that_stops_an_ssh_without_a_terminal_is_no_lost_connection() {
+    let (mut session, _) = open(SessionSetup {
+        interrupt_ends_ssh: true,
+        ..setup(SessionEndBehavior::Auto)
+    });
+    session.input("\x03");
+    assert!(session.ssh_exited(Some(SSH_ERROR_STATUS)).is_empty());
+    assert_eq!(session.retry(), None);
+    // With a remote terminal, ctrl-c went to the remote program: ssh's end is the network's.
+    let (mut session, _) = open(setup(SessionEndBehavior::Auto));
+    session.input("\x03");
+    assert_eq!(
+        session.ssh_exited(Some(SSH_ERROR_STATUS)),
+        [SessionEffect::ReconnectAfter {
+            attempt: 1,
+            delay: Duration::from_secs(1)
+        }]
+    );
+}
+
+#[test]
 fn ctrl_c_in_an_attempt_stops_the_tries() {
     let mut session = lost(SessionEndBehavior::Auto);
     assert_eq!(session.reconnect_due(1), [SessionEffect::Reconnect]);

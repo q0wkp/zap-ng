@@ -10,8 +10,9 @@
 //! An `ssh` the user typed into a tab's local shell is followed too ([`TypedSsh`]), so that
 //! its tab has the same toolbar. Its own connection has no control socket: the toolbar's
 //! commands go over a second connection, made with the same arguments when one is first
-//! needed ([`ensure_master`]) and ended with the session. Its end leaves the tab at its
-//! local shell, as any command's does, and only the toolbar's Reconnect runs it again.
+//! needed ([`ensure_master`]) and ended with the session. A lost connection runs it again
+//! as a profile's would be connected again, back into the zmx session it was in; any other
+//! end leaves the tab at its local shell, as any command's does.
 //! Where it logs in to the host of exactly one stored profile, as that profile's user, with
 //! a password, the saved password answers ssh's first password question.
 
@@ -33,7 +34,7 @@ use zap_ng_ssh_manager::profiles::{
     Launch, Profile, Session, SessionEffect, SessionEnd, SessionEndBehavior, SessionSetup,
     SessionState, TypedKind, TypedSsh, control_args, master_args, own_control_path,
     parse_typed_ssh, reattach_after_login_line, resolve_destination, ssh_command,
-    typed_password_question, typed_password_slot, without_warpify_wrapper,
+    typed_password_question, typed_password_slot, without_warpify_wrapper, zmx_reattach_line,
 };
 use zap_ng_ssh_manager::{KeychainSecretStore, SshSecretStore};
 use zeroize::Zeroizing;
@@ -664,8 +665,13 @@ impl SshSessions {
                 self.end_tracked(old, ctx);
             }
         }
+        // A lost connection is made again; any other end is the command's own.
         let setup = SessionSetup {
-            behavior: SessionEndBehavior::Keep,
+            behavior: SessionEndBehavior::Auto,
+            interrupt_ends_ssh: matches!(
+                typed.kind,
+                TypedKind::ForwardsOnly | TypedKind::NoTerminal
+            ),
             ..Default::default()
         };
         let owns_socket = wrapper_socket.is_none();
@@ -997,6 +1003,12 @@ impl SshSessions {
         ctx: &mut ModelContext<Self>,
     ) {
         let id = terminal.id();
+        // The input holds the focus at the local shell and takes Esc itself, before the
+        // toolbar would see it.
+        if matches!(event, TerminalEvent::Escape) {
+            self.stop_waiting_to_reconnect(id, ctx);
+            return;
+        }
         let Some(tracked) = self.sessions.get_mut(&id) else {
             return;
         };
@@ -1090,10 +1102,18 @@ impl SshSessions {
         let control_path = tracked.connection.control_path.clone();
         terminal.update(ctx, |view, _| view.set_ssh_backspace(None));
         if tracked.is_typed() {
-            // A typed ssh that ended leaves the tab to its local shell, as any command does;
-            // only the toolbar's Reconnect starts it again.
-            if effects.contains(&SessionEffect::Reconnect) {
-                self.connect_again(id, &terminal, ctx);
+            // A typed ssh whose connection was lost runs again, as a profile's connects
+            // again; one that ended otherwise leaves the tab to its local shell, as any
+            // command does.
+            let connects_again = effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    SessionEffect::Reconnect | SessionEffect::ReconnectAfter { .. }
+                )
+            });
+            if connects_again {
+                ctx.emit(SshSessionsEvent::Changed(id));
+                self.apply(id, effects, ctx);
             } else if let Some(tracked) = self.sessions.remove(&id) {
                 self.end_tracked(tracked, ctx);
                 ctx.emit(SshSessionsEvent::Changed(id));
@@ -1131,10 +1151,16 @@ impl SshSessions {
             return;
         };
         let control_path = tracked.connection.control_path.clone();
+        // The toolbar's own connection to a typed ssh's host lives apart from that ssh,
+        // and says nothing of whether it has logged in.
+        let socket_is_its_own = tracked
+            .typed
+            .as_ref()
+            .is_none_or(|typed| !typed.owns_socket);
         let _ = ctx.spawn(
             async move {
                 Timer::after(OPEN_POLL).await;
-                connection_is_live(&control_path)
+                socket_is_its_own && connection_is_live(&control_path)
             },
             move |me, is_live, ctx| {
                 let Some(tracked) = me.sessions.get(&id) else {
@@ -1318,6 +1344,12 @@ impl SshSessions {
     }
 
     fn on_output(&mut self, id: EntityId, bytes: &[u8], ctx: &mut ModelContext<Self>) {
+        // Once ssh has ended, the prompt is the local shell's own.
+        let ssh_in_front = self
+            .terminal_view(id, ctx)
+            .and_then(|terminal| terminal.read(ctx, |view, _| view.pty_fd()))
+            .and_then(super::foreground::terminal_mode)
+            .is_none_or(|mode| mode.job_in_foreground);
         let Some(tracked) = self.sessions.get_mut(&id) else {
             return;
         };
@@ -1332,7 +1364,7 @@ impl SshSessions {
                 let excess = typed.output.len() - TYPED_OUTPUT_KEPT;
                 typed.output.drain(..excess);
             }
-            if looks_like_prompt(&typed.output) {
+            if ssh_in_front && looks_like_prompt(&typed.output) {
                 typed.output.clear();
                 typed.password = TypedPasswordFill::None;
                 self.on_opened(id, ctx);
@@ -1403,6 +1435,24 @@ impl SshSessions {
         self.apply(id, effects, ctx);
     }
 
+    /// Esc or ctrl-c in the terminal `id`: while its session waits to connect again, the
+    /// attempts stop. Says whether they did, so that the key does nothing else.
+    pub fn stop_waiting_to_reconnect(
+        &mut self,
+        id: EntityId,
+        ctx: &mut ModelContext<Self>,
+    ) -> bool {
+        if !self
+            .sessions
+            .get(&id)
+            .is_some_and(TrackedSession::waits_for_retry)
+        {
+            return false;
+        }
+        self.cancel_reconnect(id, ctx);
+        true
+    }
+
     /// The user's command to stop connecting again after a lost connection: the terminal
     /// stays at its local shell.
     pub fn cancel_reconnect(&mut self, id: EntityId, ctx: &mut ModelContext<Self>) {
@@ -1411,6 +1461,14 @@ impl SshSessions {
         };
         tracked.retry_at = None;
         let effects = tracked.session.cancel_reconnect();
+        if tracked.is_typed() && !tracked.session.is_running() {
+            // The typed ssh is over: the tab is its local shell's again.
+            if let Some(tracked) = self.sessions.remove(&id) {
+                self.end_tracked(tracked, ctx);
+            }
+            ctx.emit(SshSessionsEvent::Changed(id));
+            return;
+        }
         ctx.emit(SshSessionsEvent::Changed(id));
         self.apply(id, effects, ctx);
     }
@@ -1549,11 +1607,20 @@ impl SshSessions {
         if let Some(tracked) = self.sessions.get_mut(&id)
             && let Some(typed) = tracked.typed.as_mut()
         {
-            // The typed command runs again as it was typed.
+            // The typed command runs again as it was typed; one that opened a remote shell
+            // gets back into the zmx session the lost connection was in.
             typed.output.clear();
-            tracked.session.restart();
+            typed.password = TypedPasswordFill::None;
+            let mut setup = tracked.connection.setup.clone();
+            setup.after_login = tracked
+                .zmx_session
+                .as_deref()
+                .filter(|_| typed.ssh.kind == TypedKind::Shell)
+                .map(zmx_reattach_line);
+            tracked.session.restart_with(setup);
             let line = tracked.connection.line.clone();
             ctx.emit(SshSessionsEvent::Changed(id));
+            self.load_typed_password(id, ctx);
             terminal.update(ctx, |view, ctx| {
                 view.execute_command_or_set_pending(&line, ctx)
             });

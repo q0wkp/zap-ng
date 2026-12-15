@@ -14,14 +14,20 @@ use std::time::Duration;
 use command::blocking::Command;
 use warpui::integration::TestStep;
 use warpui::{App, SingletonEntity, WindowId, async_assert};
-use zap_ng_ssh_manager::profiles::{ForwardType, ForwardedPort, SessionState, TypedKind};
+use zap_ng_ssh_manager::profiles::{
+    AuthMethod, ForwardType, ForwardedPort, Profile, ProfileSettings, ProfilesDocument,
+    SessionState, TypedKind,
+};
 
 use super::step::{first_view, press, shot, toolbar};
 use crate::integration_testing::input::{input_contains_string, tab_completions_menu_is_open};
 use crate::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
 use crate::integration_testing::view_getters::single_input_view_for_tab;
+use crate::integration_testing::view_getters::workspace_view;
 use crate::sftp_manager::SftpBrowserView;
+use crate::ssh_profiles::SshProfiles;
 use crate::ssh_profiles::session_toolbar::SshSessionToolbarAction;
+use crate::ssh_profiles::test_support::MemorySecretStore;
 use crate::ssh_profiles::zmx_sessions::ZmxListing;
 use crate::ssh_profiles::{SshSessionToolbar, SshSessions, ZmxSessions};
 use crate::terminal::TerminalView;
@@ -29,6 +35,7 @@ use crate::terminal::model::session::SessionType;
 use crate::terminal::model::session::command_executor::remote_server_executor::RemoteServerCommandExecutor;
 use crate::terminal::view::TerminalAction;
 use crate::terminal::warpify::settings::WarpifySettings;
+use crate::workspace::WorkspaceAction;
 
 /// Where the test's sshd keeps its keys and configuration, and the port it listens on.
 struct LocalSshd {
@@ -137,15 +144,20 @@ pub(super) fn typed_command(extra: &str, after: &str) -> String {
     )
 }
 
-/// The session of the first terminal, as `read` sees it.
+/// The session of the first terminal that has one, as `read` sees it.
 fn with_session<T>(
     app: &mut App,
     window_id: WindowId,
     read: impl FnOnce(Option<&crate::ssh_profiles::session::TrackedSession>) -> T,
 ) -> T {
-    let terminal = first_view::<TerminalView>(app, window_id);
+    let terminals = app
+        .views_of_type::<TerminalView>(window_id)
+        .unwrap_or_default();
     app.read(|ctx| {
-        let session = terminal.and_then(|terminal| SshSessions::as_ref(ctx).session(terminal.id()));
+        let sessions = SshSessions::as_ref(ctx);
+        let session = terminals
+            .iter()
+            .find_map(|terminal| sessions.session(terminal.id()));
         read(session)
     })
 }
@@ -250,10 +262,14 @@ fn exit_and_wait_ended(exit_line: &'static str) -> Vec<TestStep> {
     vec![
         TestStep::new(&format!("Type '{exit_line}' in the remote shell"))
             .with_action(move |app, window_id, _| {
+                // Ctrl-C is a key of its own, as the user presses it; a line ends with Enter.
+                let keys = if exit_line == "\u{3}" {
+                    exit_line.to_owned()
+                } else {
+                    format!("{exit_line}\r")
+                };
                 if let Some(terminal) = first_view::<TerminalView>(app, window_id) {
-                    terminal.update(app, |view, ctx| {
-                        view.write_to_pty(format!("{exit_line}\r").into_bytes(), ctx)
-                    });
+                    terminal.update(app, |view, ctx| view.write_to_pty(keys.into_bytes(), ctx));
                 }
             })
             .set_post_step_pause(Duration::from_millis(300)),
@@ -395,6 +411,219 @@ pub fn typed_ssh_steps(tag: &str) -> Vec<TestStep> {
     steps.push(shot(tag, "typed-09-forwards-only-open"));
     steps.extend(exit_and_wait_ended("\u{3}"));
     steps
+}
+
+/// Ends every connection the test's sshd serves, from its side, as a lost network would end
+/// them for ssh: ssh says the connection was closed and exits with its own error status.
+pub(super) fn drop_connections() -> TestStep {
+    TestStep::new("Drop the connections on the sshd's side")
+        .with_action(|_, _, _| {
+            let sshd = LOCAL_SSHD.get().expect("the test's sshd runs");
+            let pid = std::fs::read_to_string(sshd.directory.join("sshd.pid"))
+                .expect("the sshd wrote its pid");
+            // The sshd serves each connection in a process of its own, a child of the one
+            // that listens.
+            let status = Command::new("pkill")
+                .args(["-P", pid.trim()])
+                .stdin(Stdio::null())
+                .stdout(Stdio::inherit())
+                .stderr(Stdio::inherit())
+                .status()
+                .expect("pkill runs");
+            assert!(status.success(), "the sshd served a connection to drop");
+        })
+        .set_post_step_pause(Duration::from_millis(300))
+}
+
+/// Ends the test's sshd and every connection it serves: from then on each attempt to
+/// connect is refused, and the waits between them grow.
+pub(super) fn stop_sshd() -> TestStep {
+    TestStep::new("Stop the sshd and drop its connections")
+        .with_action(|_, _, _| {
+            let sshd = LOCAL_SSHD.get().expect("the test's sshd runs");
+            let pid = std::fs::read_to_string(sshd.directory.join("sshd.pid"))
+                .expect("the sshd wrote its pid");
+            // The connections first: the sshd serves each in a child of its own.
+            for (program, args) in [
+                ("pkill", vec!["-P", pid.trim()]),
+                ("kill", vec![pid.trim()]),
+            ] {
+                let _ = Command::new(program)
+                    .args(&args)
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::inherit())
+                    .stderr(Stdio::inherit())
+                    .status();
+            }
+        })
+        .set_post_step_pause(Duration::from_millis(300))
+}
+
+/// Waits until the session of the first terminal waits for attempt `attempt` or a later one
+/// to connect again after its connection was lost.
+pub(super) fn wait_for_retry(attempt: u32) -> TestStep {
+    TestStep::new(&format!(
+        "Wait for attempt {attempt} to connect again by itself"
+    ))
+    .set_timeout(Duration::from_secs(30))
+    .set_on_failure_handler("print the logs", print_logs)
+    .add_named_assertion(
+        "the session waits to connect again",
+        move |app, window_id| {
+            let seen = with_session(app, window_id, |session| {
+                session.map(|session| (session.waits_for_retry(), session.retry()))
+            });
+            async_assert!(
+                matches!(seen, Some((true, Some(waiting))) if waiting >= attempt),
+                "Expected the lost connection to wait for attempt {attempt}, found {seen:?}"
+            )
+        },
+    )
+}
+
+/// Waits until the session of the first terminal is open again, after `wait_for_retry`.
+pub(super) fn wait_reconnected() -> TestStep {
+    TestStep::new("Wait for the connection to open again")
+        .set_timeout(Duration::from_secs(60))
+        .set_on_failure_handler("print the logs", print_logs)
+        .add_named_assertion("the session is open again", |app, window_id| {
+            let seen = with_session(app, window_id, |session| {
+                session.map(|session| (session.state(), session.retry(), session.is_running()))
+            });
+            async_assert!(
+                seen == Some((SessionState::Open, None, true)),
+                "Expected the session to be open again, found {seen:?}"
+            )
+        })
+        .set_post_step_pause(Duration::from_secs(1))
+}
+
+/// An `ssh` typed into the local shell whose connection is lost connects again by itself,
+/// and is open again; lost once more, ctrl-c stops the attempts and the tab is its local
+/// shell's again.
+pub fn typed_reconnect_steps(tag: &str) -> Vec<TestStep> {
+    let mut steps = vec![wait_until_bootstrapped_single_pane_for_tab(0)];
+    steps.extend(run_and_wait_open(typed_command("", ""), TypedKind::Shell));
+    steps.extend([
+        drop_connections(),
+        wait_for_retry(1),
+        shot(tag, "typed-reconnect-01-waiting"),
+        wait_reconnected(),
+        shot(tag, "typed-reconnect-02-open-again"),
+        // With the sshd gone the attempts fail, and the wait before the third is long
+        // enough for a key.
+        stop_sshd(),
+        wait_for_retry(3),
+        press(&["ctrl-c"]),
+        TestStep::new("Wait for the attempts to stop")
+            .set_timeout(Duration::from_secs(30))
+            .set_on_failure_handler("print the logs", print_logs)
+            .add_named_assertion("the session is no longer followed", |app, window_id| {
+                let followed = with_session(app, window_id, |session| session.is_some());
+                async_assert!(
+                    !followed,
+                    "Expected ctrl-c to leave the tab at its local shell"
+                )
+            })
+            .set_post_step_pause(Duration::from_secs(1)),
+        shot(tag, "typed-reconnect-03-stopped"),
+    ]);
+    steps
+}
+
+/// The profile of the test's sshd: its key, this computer's user, host keys not checked.
+const TEST_PROFILE: &str = "zap-ng-test-sshd";
+
+/// Puts the profile of the test's sshd in place of every profile, with its secrets in memory.
+fn seed_sshd_profile() -> TestStep {
+    TestStep::new("Seed the profile of the test's sshd")
+        .with_action(|app, _, _| {
+            let sshd = LOCAL_SSHD.get().expect("the test's sshd runs");
+            let profile = Profile {
+                id: TEST_PROFILE.to_owned(),
+                name: "Test sshd".to_owned(),
+                settings: ProfileSettings {
+                    host: Some("127.0.0.1".to_owned()),
+                    port: Some(sshd.port),
+                    user: Some(std::env::var("USER").expect("USER is set")),
+                    auth: Some(AuthMethod::PublicKey),
+                    private_keys: Some(vec![sshd.directory.join("client").display().to_string()]),
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            let profiles = app.read(SshProfiles::handle);
+            profiles.update(app, |profiles, ctx| {
+                profiles.set_secret_store(Box::new(MemorySecretStore::default()));
+                profiles.update(ctx, |document| {
+                    *document = ProfilesDocument::default();
+                    document.options.verify_host_keys = false;
+                    document.profiles.push(profile);
+                });
+            });
+        })
+        .set_post_step_pause(Duration::from_millis(500))
+}
+
+/// A tab opened from a profile whose connection is lost connects again by itself, and is
+/// open again; lost once more, Esc stops the attempts and the tab stays at its local shell.
+pub fn profile_reconnect_steps(tag: &str) -> Vec<TestStep> {
+    vec![
+        wait_until_bootstrapped_single_pane_for_tab(0),
+        seed_sshd_profile(),
+        TestStep::new("Open the profile's tab")
+            .with_action(|app, window_id, _| {
+                let profile = app
+                    .read(|ctx| SshProfiles::as_ref(ctx).find(TEST_PROFILE).cloned())
+                    .expect("the profile was seeded");
+                let workspace = workspace_view(app, window_id);
+                app.dispatch_typed_action(
+                    window_id,
+                    &[workspace.id()],
+                    &WorkspaceAction::LaunchSshProfile {
+                        profile: Box::new(profile),
+                        note_recent: false,
+                    },
+                );
+            })
+            .set_post_step_pause(Duration::from_millis(500)),
+        TestStep::new("Wait for the profile's session to open")
+            .set_timeout(Duration::from_secs(60))
+            .set_on_failure_handler("print the logs", print_logs)
+            .add_named_assertion("the session is open", |app, window_id| {
+                let seen = with_session(app, window_id, |session| {
+                    session.map(|session| (session.is_typed(), session.state()))
+                });
+                async_assert!(
+                    seen == Some((false, SessionState::Open)),
+                    "Expected the profile's session to open, found {seen:?}"
+                )
+            })
+            .set_post_step_pause(Duration::from_secs(1)),
+        shot(tag, "profile-reconnect-01-open"),
+        drop_connections(),
+        wait_for_retry(1),
+        shot(tag, "profile-reconnect-02-waiting"),
+        wait_reconnected(),
+        shot(tag, "profile-reconnect-03-open-again"),
+        stop_sshd(),
+        wait_for_retry(3),
+        press(&["escape"]),
+        TestStep::new("Wait for the attempts to stop")
+            .set_timeout(Duration::from_secs(30))
+            .set_on_failure_handler("print the logs", print_logs)
+            .add_named_assertion("the session no longer connects", |app, window_id| {
+                let seen = with_session(app, window_id, |session| {
+                    session.map(|session| (session.waits_for_retry(), session.is_running()))
+                });
+                async_assert!(
+                    seen == Some((false, false)),
+                    "Expected Esc to stop the attempts, found {seen:?}"
+                )
+            })
+            .set_post_step_pause(Duration::from_secs(1)),
+        shot(tag, "profile-reconnect-04-stopped"),
+    ]
 }
 
 /// The zmx the test runs on the host: the first `zmx` on the test's own PATH.
