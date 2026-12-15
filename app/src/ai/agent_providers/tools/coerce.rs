@@ -20,7 +20,22 @@
 //!
 //! 不能 coerce 的字段保留原值,让原始解析错误透出。
 
+use serde::de::DeserializeOwned;
 use serde_json::{Number, Value};
+
+/// Parses `args_str` as `T`, and when that fails, once more after coercing it against `schema`:
+/// for the tools that skip `from_args` and deserialize their arguments themselves (the BYOP web
+/// tools). The error is the first parse's when coercion changes nothing or does not help.
+pub fn parse_with_coercion<T: DeserializeOwned>(
+    args_str: &str,
+    schema: &Value,
+) -> Result<T, serde_json::Error> {
+    serde_json::from_str(args_str).or_else(|err| {
+        coerce_args_against_schema(args_str, schema)
+            .and_then(|coerced| serde_json::from_str(&coerced).ok())
+            .ok_or(err)
+    })
+}
 
 /// 尝试根据 schema 修正 args JSON。返回 `Some(coerced_string)` 表示至少做了一次
 /// 类型转换;返回 `None` 表示输入根本解不出 JSON 或没有任何字段需要 coerce。

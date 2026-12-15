@@ -117,3 +117,40 @@ fn stringified_object_coerced() {
     let v: Value = serde_json::from_str(&out).unwrap();
     assert_eq!(v["config"]["enabled"], json!(true));
 }
+
+#[test]
+fn web_tool_numeric_strings_parse() {
+    let args: super::super::web_runtime::SearchToolArgs = parse_with_coercion(
+        r#"{"query":"rust","numResults":"5","contextMaxCharacters":"3000"}"#,
+        &(super::super::websearch::WEBSEARCH.parameters)(),
+    )
+    .unwrap();
+    assert_eq!(args.num_results, Some(5));
+    assert_eq!(args.context_max_characters, Some(3000));
+
+    let args: super::super::web_runtime::FetchArgs = parse_with_coercion(
+        r#"{"url":"https://example.com","timeout":"30"}"#,
+        &(super::super::webfetch::WEBFETCH.parameters)(),
+    )
+    .unwrap();
+    assert_eq!(args.timeout, Some(30));
+}
+
+#[test]
+fn web_tool_bad_numbers_still_fail() {
+    let schema = (super::super::websearch::WEBSEARCH.parameters)();
+    for args in [
+        r#"{"query":"rust","numResults":"five"}"#,
+        r#"{"query":"rust","numResults":"-1"}"#,
+        r#"{"numResults":"5"}"#,
+    ] {
+        assert!(
+            parse_with_coercion::<super::super::web_runtime::SearchToolArgs>(args, &schema)
+                .is_err(),
+            "{args}"
+        );
+    }
+    let args: super::super::web_runtime::SearchToolArgs =
+        parse_with_coercion(r#"{"query":"rust","numResults":null}"#, &schema).unwrap();
+    assert_eq!(args.num_results, None);
+}

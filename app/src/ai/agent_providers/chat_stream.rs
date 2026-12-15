@@ -5561,7 +5561,10 @@ async fn dispatch_byop_web_tool(tool_name: &str, args_str: &str, redact_secrets:
         }
     };
     if tool_name == tools::webfetch::TOOL_NAME {
-        match serde_json::from_str::<web_runtime::FetchArgs>(args_str) {
+        match tools::coerce::parse_with_coercion::<web_runtime::FetchArgs>(
+            args_str,
+            &(tools::webfetch::WEBFETCH.parameters)(),
+        ) {
             Ok(args) => match web_runtime::run_webfetch(&client, args).await {
                 Ok(out) => web_runtime::fetch_output_to_json(&out),
                 Err(e) => {
@@ -5576,7 +5579,10 @@ async fn dispatch_byop_web_tool(tool_name: &str, args_str: &str, redact_secrets:
         }
     } else {
         // websearch
-        match serde_json::from_str::<web_runtime::SearchToolArgs>(args_str) {
+        match tools::coerce::parse_with_coercion::<web_runtime::SearchToolArgs>(
+            args_str,
+            &(tools::websearch::WEBSEARCH.parameters)(),
+        ) {
             Ok(mut args) => {
                 if redact_secrets {
                     ::secret_redaction::redact_secrets(&mut args.query);
