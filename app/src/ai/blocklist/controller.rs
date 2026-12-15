@@ -4924,6 +4924,10 @@ impl BlocklistAIController {
         let outcome = reason.conversation_outcome();
         let dropped_held_turn = !matches!(outcome, CancellationOutcome::KeepInProgress)
             && hooks::turn::cancel_held_turn(conversation_id, ctx);
+        // A prompt held until the turn's tool calls finish is not sent once the turn is stopped.
+        if !matches!(outcome, CancellationOutcome::KeepInProgress) {
+            self.pending_byop_requests.remove(&conversation_id);
+        }
 
         if self.cancel_via_external_harness(conversation_id, ctx) {
             return CancellationRoute::ExternalHarness;
@@ -6257,3 +6261,7 @@ fn byop_get_running_command_for_lrc(terminal_model: &TerminalModel) -> Option<Ru
 #[cfg(test)]
 #[path = "controller/harness_switch_tests.rs"]
 mod harness_switch_tests;
+
+#[cfg(test)]
+#[path = "controller/stop_tests.rs"]
+mod stop_tests;
