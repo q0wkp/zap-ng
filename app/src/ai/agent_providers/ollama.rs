@@ -173,10 +173,7 @@ pub async fn fetch_ollama_models(
     let status = response.status();
     if !status.is_success() {
         let body = response.text().await.unwrap_or_default();
-        return Err(OpenAiCompatibleError::Status {
-            status: status.as_u16(),
-            body,
-        });
+        return Err(OpenAiCompatibleError::status(status.as_u16(), body));
     }
     let tags: TagsResponse = response
         .json()

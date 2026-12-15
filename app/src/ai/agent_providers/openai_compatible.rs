@@ -35,6 +35,22 @@ pub enum OpenAiCompatibleError {
     Other(String),
 }
 
+/// How much of a provider's error body is kept: enough for its message, not a whole HTML page.
+const MAX_STATUS_BODY_CHARS: usize = 4096;
+
+impl OpenAiCompatibleError {
+    /// A refused request, its body cut to [`MAX_STATUS_BODY_CHARS`]: the error is logged and
+    /// shown, and some servers answer with pages of HTML.
+    pub fn status(status: u16, body: impl Into<String>) -> Self {
+        let mut body = body.into();
+        if let Some((cut, _)) = body.char_indices().nth(MAX_STATUS_BODY_CHARS) {
+            body.truncate(cut);
+            body.push('…');
+        }
+        Self::Status { status, body }
+    }
+}
+
 impl std::fmt::Display for OpenAiCompatibleError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let text = match self {
@@ -116,10 +132,7 @@ pub async fn fetch_openai_compatible_models(
     let status = response.status();
     if !status.is_success() {
         let body = response.text().await.unwrap_or_default();
-        return Err(OpenAiCompatibleError::Status {
-            status: status.as_u16(),
-            body,
-        });
+        return Err(OpenAiCompatibleError::status(status.as_u16(), body));
     }
 
     let parsed: ModelsResponse = response
@@ -132,3 +145,7 @@ pub async fn fetch_openai_compatible_models(
     models.dedup_by(|a, b| a.id == b.id);
     Ok(models)
 }
+
+#[cfg(test)]
+#[path = "openai_compatible_tests.rs"]
+mod tests;

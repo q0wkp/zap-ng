@@ -3664,14 +3664,14 @@ fn map_genai_error(err: genai::Error) -> OpenAiCompatibleError {
     use genai::webc::Error as W;
 
     fn status_error(status: u16, canonical_reason: &str, body: &str) -> OpenAiCompatibleError {
-        OpenAiCompatibleError::Status {
+        OpenAiCompatibleError::status(
             status,
-            body: if canonical_reason.is_empty() {
+            if canonical_reason.is_empty() {
                 body.to_owned()
             } else {
                 format!("{canonical_reason}: {body}")
             },
-        }
+        )
     }
 
     match err {

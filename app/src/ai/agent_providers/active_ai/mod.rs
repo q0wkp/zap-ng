@@ -189,8 +189,9 @@ pub mod prompt_suggestions {
                 return None;
             }
         };
+        // The reply itself stays out of the log: it is made from the user's commands and output.
         log::debug!(
-            "[active_ai] prompt_suggestions raw response ({} chars): {raw}",
+            "[active_ai] prompt_suggestions response: {} chars",
             raw.len()
         );
         parsing::parse_suggestion(&raw)
@@ -387,8 +388,9 @@ pub mod workflow_metadata {
                 return None;
             }
         };
+        // The reply itself stays out of the log: it is made from the user's commands and output.
         log::debug!(
-            "[active_ai] workflow_metadata raw response ({} chars): {raw}",
+            "[active_ai] workflow_metadata response: {} chars",
             raw.len()
         );
         parsing::parse_workflow_metadata(&raw)
@@ -477,10 +479,8 @@ pub mod next_command {
                 return None;
             }
         };
-        log::info!(
-            "[active_ai] next_command raw response ({} chars): {raw:?}",
-            raw.len()
-        );
+        // The reply itself stays out of the log: it is made from the user's commands and output.
+        log::debug!("[active_ai] next_command response: {} chars", raw.len());
         let sanitized = parsing::sanitize_predict(&raw);
         if sanitized.is_none() && !raw.trim().is_empty() {
             log::warn!("[active_ai] next_command sanitize REJECTED raw response");
