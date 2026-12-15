@@ -211,3 +211,107 @@ fn a_launch_is_found_by_its_token_with_the_arguments_of_its_ssh() {
     questions.unregister("t");
     assert!(questions.launch("t").is_none());
 }
+
+fn typed(line: &str) -> TypedSsh {
+    let tokens: Vec<String> = line.split_whitespace().map(str::to_string).collect();
+    crate::profiles::typed::parse_typed_ssh(line, &tokens).unwrap()
+}
+
+fn stored(document: &mut ProfilesDocument, name: &str, host: &str, user: &str) -> String {
+    let mut profile = Profile {
+        name: name.into(),
+        ..Default::default()
+    };
+    profile.settings.host = Some(host.into());
+    profile.settings.user = Some(user.into());
+    document.write_profile(profile)
+}
+
+fn no_env(_: &str) -> Option<String> {
+    None
+}
+
+#[test]
+fn a_typed_ssh_finds_the_password_of_the_one_profile_it_matches() {
+    let mut document = ProfilesDocument::default();
+    let id = stored(&mut document, "web", "Web.lan", "deploy");
+    stored(&mut document, "db", "db.lan", "deploy");
+    assert_eq!(
+        typed_password_slot(&document, &typed("ssh deploy@web.lan"), no_env),
+        Some(TypedPassword {
+            slot: (id.clone(), SecretKind::Password),
+            host: "Web.lan".into(),
+        })
+    );
+    assert_eq!(
+        typed_password_slot(&document, &typed("ssh -l deploy -p 22 web.lan"), no_env)
+            .map(|found| found.slot),
+        Some((id, SecretKind::Password))
+    );
+}
+
+#[test]
+fn a_typed_ssh_gets_no_password_from_another_user_port_or_host() {
+    let mut document = ProfilesDocument::default();
+    stored(&mut document, "web", "web.lan", "deploy");
+    for line in [
+        "ssh root@web.lan",
+        "ssh -p 2222 deploy@web.lan",
+        "ssh deploy@web2.lan",
+        "ssh web.lan",
+    ] {
+        assert_eq!(
+            typed_password_slot(&document, &typed(line), no_env),
+            None,
+            "{line}"
+        );
+    }
+}
+
+#[test]
+fn a_typed_ssh_that_matches_two_profiles_gets_no_password() {
+    let mut document = ProfilesDocument::default();
+    stored(&mut document, "web", "web.lan", "deploy");
+    stored(&mut document, "web again", "web.lan", "deploy");
+    assert_eq!(
+        typed_password_slot(&document, &typed("ssh deploy@web.lan"), no_env),
+        None
+    );
+}
+
+#[test]
+fn a_typed_ssh_gets_no_password_of_a_profile_that_logs_in_with_a_key() {
+    let mut document = ProfilesDocument::default();
+    let id = stored(&mut document, "web", "web.lan", "deploy");
+    let mut profile = document.profile(&id).unwrap().clone();
+    profile.settings.auth = Some(crate::profiles::settings::AuthMethod::PublicKey);
+    document.write_profile(profile);
+    assert_eq!(
+        typed_password_slot(&document, &typed("ssh deploy@web.lan"), no_env),
+        None
+    );
+}
+
+#[test]
+fn a_typed_ssh_finds_the_shared_password_of_its_profile() {
+    let mut document = ProfilesDocument::default();
+    document.credentials.push(SharedCredential {
+        id: "cred".into(),
+        label: "ops".into(),
+        username: "ops".into(),
+        kind: CredentialKind::Password,
+        ..Default::default()
+    });
+    let id = stored(&mut document, "web", "web.lan", "root");
+    let mut profile = document.profile(&id).unwrap().clone();
+    profile.settings.credential = Some("cred".into());
+    document.write_profile(profile);
+    assert_eq!(
+        typed_password_slot(&document, &typed("ssh ops@web.lan"), no_env).map(|found| found.slot),
+        Some(("cred".into(), SecretKind::OneKeyPassword))
+    );
+    assert_eq!(
+        typed_password_slot(&document, &typed("ssh root@web.lan"), no_env),
+        None
+    );
+}

@@ -9,8 +9,11 @@ use std::collections::HashMap;
 use sha2::{Digest, Sha256};
 
 use super::askpass::{AskpassReply, AskpassRequest};
+use super::command::{LoginUser, login_user};
 use super::document::{CredentialKind, ProfilesDocument, ResolvedProfile};
 use super::prompts::{PasswordAnswer, PasswordPrompts, SshPrompt, asks_for_password, parse_prompt};
+use super::settings::AuthMethod;
+use super::typed::TypedSsh;
 use crate::secrets::{SecretKind, SshSecretStore};
 
 /// Where the keychain keeps a secret: the id it is stored under and its kind.
@@ -37,6 +40,56 @@ pub fn password_slot(
         );
     }
     (profile.id.clone(), SecretKind::Password)
+}
+
+/// A saved password for an ssh the user ran by hand, and the host of the profile it was
+/// saved for, which ssh may name in its question in place of the typed one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TypedPassword {
+    pub slot: SecretSlot,
+    pub host: String,
+}
+
+/// The saved password for `typed`, an ssh the user ran by hand: that of the one
+/// stored profile that logs in to the same host (by its address or its ssh alias, either
+/// case) and port, as the same user, with a password. `None` when the command names no
+/// user, or when no profile or more than one fits, so that a password never goes to
+/// another host. `env` gives the environment variables a profile's user may name.
+pub fn typed_password_slot(
+    document: &ProfilesDocument,
+    typed: &TypedSsh,
+    env: impl Fn(&str) -> Option<String>,
+) -> Option<TypedPassword> {
+    let user = typed.user.as_deref()?;
+    let port = typed.port.unwrap_or(22);
+    let mut found = document.profiles.iter().filter_map(|profile| {
+        let resolved = document.resolve(profile);
+        let settings = &resolved.settings;
+        let credential = document.credential(&settings.credential);
+        let by_password = match credential {
+            Some(credential) => credential.kind == CredentialKind::Password,
+            None => matches!(settings.auth, AuthMethod::Auto | AuthMethod::Password),
+        };
+        let login = match credential.filter(|credential| !credential.username.is_empty()) {
+            Some(credential) => Some(credential.username.clone()),
+            None => match login_user(&settings.user, &env) {
+                LoginUser::Named(name) => Some(name),
+                LoginUser::Ask => None,
+            },
+        };
+        let same_host = settings.host.eq_ignore_ascii_case(&typed.host)
+            || resolved
+                .openssh_alias
+                .as_deref()
+                .is_some_and(|alias| alias.eq_ignore_ascii_case(&typed.host));
+        let fits = by_password && same_host && settings.port == port;
+        (fits && login.as_deref() == Some(user)).then(|| TypedPassword {
+            slot: password_slot(document, &resolved, user),
+            host: settings.host.clone(),
+        })
+    });
+    let slot = found.next()?;
+    found.next().is_none().then_some(slot)
 }
 
 /// The slot of the passphrase of the private key at `path`, whichever profile uses the key.

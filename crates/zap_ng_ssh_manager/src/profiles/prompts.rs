@@ -87,6 +87,28 @@ pub fn asks_for_password(text: &str) -> bool {
     text.to_lowercase().contains("password")
 }
 
+/// Whether `output`, what an ssh run in a terminal printed last, ends with its question for
+/// the password of `user` on one of `hosts`: `user@host's password:`, or keyboard-interactive's
+/// `(user@host) Password:`. A key's passphrase, or a password asked for another user or host
+/// (a jump host's), is no such question.
+pub fn typed_password_question(output: &str, user: &str, hosts: &[&str]) -> bool {
+    let Some(line) = output
+        .split(['\n', '\r'])
+        .map(str::trim)
+        .rfind(|line| !line.is_empty())
+    else {
+        return false;
+    };
+    let lower = line.to_lowercase();
+    if !line.ends_with(':') || !lower.contains("password") || lower.contains("passphrase") {
+        return false;
+    }
+    hosts.iter().any(|host| {
+        let named = format!("{user}@{host}").to_lowercase();
+        lower.contains(&format!("{named}'s password")) || lower.contains(&format!("({named})"))
+    })
+}
+
 /// ssh's refusal to connect to a host whose key is not the one it knows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChangedHostKey {

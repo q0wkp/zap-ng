@@ -124,3 +124,36 @@ fn a_saved_password_answers_once_and_then_the_user_is_asked() {
         PasswordAnswer::Ask { prefill: None }
     );
 }
+
+#[test]
+fn a_typed_ssh_asks_for_the_password_of_its_user_and_host() {
+    let hosts = ["web-1", "web.lan"];
+    for output in [
+        "deploy@web-1's password: ",
+        "Warning: Permanently added 'web.lan' (ED25519) to the list of known hosts.\r\ndeploy@WEB.lan's password: ",
+        "(deploy@web.lan) Password: ",
+    ] {
+        assert!(
+            typed_password_question(output, "deploy", &hosts),
+            "{output:?}"
+        );
+    }
+}
+
+#[test]
+fn a_typed_ssh_is_not_answered_for_another_question() {
+    let hosts = ["web-1"];
+    for output in [
+        "root@web-1's password: ",
+        "deploy@jump's password: ",
+        "Enter passphrase for key '/home/deploy/.ssh/id_ed25519': ",
+        "deploy@web-1's password: \r\nPermission denied, please try again.\r\n",
+        "Are you sure you want to continue connecting (yes/no/[fingerprint])? ",
+        "Password: ",
+    ] {
+        assert!(
+            !typed_password_question(output, "deploy", &hosts),
+            "{output:?}"
+        );
+    }
+}

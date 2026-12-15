@@ -45,6 +45,8 @@ The hosts of `~/.ssh/config` are listed too, in the group Imported from .ssh/con
 
 Connections are made by the system's `ssh`. What it asks (a password, a key's passphrase, a one-time code, whether to trust a host key) is shown in a dialog of ZapNG's. A password or passphrase can be remembered there, in the system keychain.
 
+An `ssh <USER>@<HOST>` typed into a local shell gets the saved password of the one profile with that user, host and port that logs in with a password. With no such profile, or more than one, you type it.
+
 When a host's key differs from the one known, ZapNG shows both fingerprints and connects only once you accept the new key.
 
 <a id="session-toolbar"></a>

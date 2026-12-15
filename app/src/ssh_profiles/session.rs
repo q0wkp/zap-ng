@@ -12,6 +12,8 @@
 //! commands go over a second connection, made with the same arguments when one is first
 //! needed ([`ensure_master`]) and ended with the session. Its end leaves the tab at its
 //! local shell, as any command's does, and only the toolbar's Reconnect runs it again.
+//! Where it logs in to the host of exactly one stored profile, as that profile's user, with
+//! a password, the saved password answers ssh's first password question.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -31,8 +33,10 @@ use zap_ng_ssh_manager::profiles::{
     Launch, Profile, Session, SessionEffect, SessionEnd, SessionEndBehavior, SessionSetup,
     SessionState, TypedKind, TypedSsh, control_args, master_args, own_control_path,
     parse_typed_ssh, reattach_after_login_line, resolve_destination, ssh_command,
-    without_warpify_wrapper,
+    typed_password_question, typed_password_slot, without_warpify_wrapper,
 };
+use zap_ng_ssh_manager::{KeychainSecretStore, SshSecretStore};
+use zeroize::Zeroizing;
 
 use super::connection::{login_as, session_command_options};
 use super::zmx_sessions::ZmxRoute;
@@ -61,6 +65,9 @@ const SSH_LOOK_INTERVAL: Duration = Duration::from_secs(5);
 /// How long an ssh that opens no remote terminal (`-N`, `-T`) runs without asking anything
 /// before it is taken for logged in.
 const QUIET_LOGIN: Duration = Duration::from_secs(2);
+/// How long after a saved password was typed for a typed ssh ZapNG's own password menu
+/// stays away: ssh's next question, after a wrong password, comes later.
+const TYPED_PASSWORD_QUIET: Duration = Duration::from_secs(1);
 /// How often the wait for the next attempt to connect again is shown anew.
 const RETRY_TICK: Duration = Duration::from_secs(1);
 
@@ -255,6 +262,21 @@ struct Typed {
     /// The environment that shows the questions of the toolbar's connection in ZapNG's
     /// dialogs, and its token, once made.
     master_env: Option<(SshEnvironment, Option<String>)>,
+    password: TypedPasswordFill,
+}
+
+/// The saved password of a typed ssh, which answers its first password question once.
+#[derive(Default)]
+enum TypedPasswordFill {
+    /// No profile has one for it, it was not found, or it is no longer wanted.
+    #[default]
+    None,
+    /// Being read from the keychain.
+    Loading,
+    /// Read, waiting for ssh's question: the password, and the host of its profile.
+    Ready(Zeroizing<String>, String),
+    /// Typed at this moment.
+    Sent(Instant),
 }
 
 /// What a session that is not yet seen to be open keeps of its output, to tell a prompt.
@@ -688,9 +710,11 @@ impl SshSessions {
                 owns_socket,
                 output: Vec::new(),
                 master_env: None,
+                password: TypedPasswordFill::None,
             }),
         };
         self.watch(terminal, tracked, ctx);
+        self.load_typed_password(id, ctx);
         terminal.update(ctx, |view, ctx| view.ensure_ssh_session_toolbar(ctx));
         self.poll_open(id, 1, ctx);
         // Where the destination really leads, as ssh's configuration says, for the toolbar.
@@ -1174,6 +1198,108 @@ impl SshSessions {
         }
     }
 
+    /// Whether the saved password of the terminal `id`'s typed ssh answers, or just answered,
+    /// its password question, so that ZapNG's own password menu stays away.
+    pub fn fills_typed_password(&self, id: EntityId) -> bool {
+        let Some(typed) = self
+            .sessions
+            .get(&id)
+            .and_then(|tracked| tracked.typed.as_ref())
+        else {
+            return false;
+        };
+        match &typed.password {
+            TypedPasswordFill::None => false,
+            TypedPasswordFill::Loading | TypedPasswordFill::Ready(..) => true,
+            TypedPasswordFill::Sent(at) => at.elapsed() < TYPED_PASSWORD_QUIET,
+        }
+    }
+
+    /// Reads the saved password of the one profile the typed ssh of the terminal `id` logs
+    /// in to, off the main thread, for its first password question.
+    fn load_typed_password(&mut self, id: EntityId, ctx: &mut ModelContext<Self>) {
+        let Some(typed) = self
+            .sessions
+            .get_mut(&id)
+            .and_then(|tracked| tracked.typed.as_mut())
+        else {
+            return;
+        };
+        let document = SshProfiles::as_ref(ctx).document();
+        let Some(found) =
+            typed_password_slot(document, &typed.ssh, |name| std::env::var(name).ok())
+        else {
+            return;
+        };
+        typed.password = TypedPasswordFill::Loading;
+        let (slot, kind) = found.slot;
+        let _ = ctx.spawn(
+            async move {
+                tokio::task::spawn_blocking(move || KeychainSecretStore.get(&slot, kind))
+                    .await
+                    .ok()
+                    .and_then(|read| {
+                        read.inspect_err(|error| {
+                            log::warn!("ssh: reading the saved password of a typed ssh: {error}")
+                        })
+                        .ok()
+                    })
+                    .flatten()
+            },
+            move |me, password, ctx| {
+                let Some(tracked) = me.sessions.get_mut(&id) else {
+                    return;
+                };
+                let connecting = tracked.session.state() == SessionState::Connecting;
+                let Some(typed) = tracked.typed.as_mut() else {
+                    return;
+                };
+                if !matches!(typed.password, TypedPasswordFill::Loading) {
+                    return;
+                }
+                typed.password = match password {
+                    Some(password) if connecting => TypedPasswordFill::Ready(password, found.host),
+                    _ => TypedPasswordFill::None,
+                };
+                // The question may already be on the screen.
+                me.fill_typed_password(id, ctx);
+            },
+        );
+    }
+
+    /// Types the saved password into the typed ssh of the terminal `id` when what it
+    /// printed last is its question for that password; once.
+    fn fill_typed_password(&mut self, id: EntityId, ctx: &mut ModelContext<Self>) {
+        let Some(tracked) = self.sessions.get_mut(&id) else {
+            return;
+        };
+        let connecting = tracked.session.state() == SessionState::Connecting;
+        let Some(typed) = tracked.typed.as_mut() else {
+            return;
+        };
+        let TypedPasswordFill::Ready(password, host) = &typed.password else {
+            return;
+        };
+        if !connecting {
+            typed.password = TypedPasswordFill::None;
+            return;
+        }
+        let Some(user) = typed.ssh.user.as_deref() else {
+            return;
+        };
+        let output = String::from_utf8_lossy(&typed.output);
+        if !typed_password_question(&output, user, &[&typed.ssh.host, host]) {
+            return;
+        }
+        let mut bytes = Zeroizing::new(password.as_bytes().to_vec());
+        bytes.push(b'\n');
+        typed.password = TypedPasswordFill::Sent(Instant::now());
+        typed.output.clear();
+        if let Some(terminal) = self.terminal_view(id, ctx) {
+            terminal.update(ctx, |view, ctx| view.write_to_pty(bytes.to_vec(), ctx));
+        }
+    }
+
     fn on_opened(&mut self, id: EntityId, ctx: &mut ModelContext<Self>) {
         let Some(tracked) = self.sessions.get_mut(&id) else {
             return;
@@ -1208,9 +1334,11 @@ impl SshSessions {
             }
             if looks_like_prompt(&typed.output) {
                 typed.output.clear();
+                typed.password = TypedPasswordFill::None;
                 self.on_opened(id, ctx);
                 return;
             }
+            self.fill_typed_password(id, ctx);
         }
         let Some(tracked) = self.sessions.get_mut(&id) else {
             return;

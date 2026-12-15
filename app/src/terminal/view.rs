@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: let a few redraws in a row pass before limiting them to 60 a second; resized the blocks when the alternate screen is left; looked for a password prompt when redrawing instead of on every read; added link image previews in the tooltip, opening links in their block's session, zmx session switching, warpifying the shell inside a zmx session and Stop on running-command cards, the SSH session toolbar for an ssh typed into the local shell, and running a typed ssh that only forwards ports as a program-level forward, the alias preview line under a block's command, and dropped Windows code; pointed the banners' help links at ZapNG's docs; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: let a few redraws in a row pass before limiting them to 60 a second; resized the blocks when the alternate screen is left; looked for a password prompt when redrawing instead of on every read; added link image previews in the tooltip, opening links in their block's session, zmx session switching, warpifying the shell inside a zmx session and Stop on running-command cards, the SSH session toolbar for an ssh typed into the local shell, no password menu while its saved password is typed for it, and running a typed ssh that only forwards ports as a program-level forward, the alias preview line under a block's command, and dropped Windows code; pointed the banners' help links at ZapNG's docs; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG.
 
 mod action;
 mod agent_view;
@@ -17443,6 +17443,10 @@ impl TerminalView {
     }
 
     fn show_onekey_prompt_menu(&mut self, ctx: &mut ViewContext<Self>) {
+        // A typed ssh whose saved password ZapNG types for it needs no menu.
+        if crate::ssh_profiles::SshSessions::as_ref(ctx).fills_typed_password(ctx.view_id()) {
+            return;
+        }
         if self.context_menu_state.is_some()
             || self
                 .onekey_last_prompt_at
