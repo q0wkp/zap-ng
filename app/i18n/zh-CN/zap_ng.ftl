@@ -636,6 +636,7 @@ settings-section-referrals = 推荐
 settings-section-shared-blocks = 共享命令块
 settings-section-warp-drive = ZapNG Drive
 settings-section-warpify = Warpify
+settings-section-privacy = 隐私
 settings-section-network = 网络
 settings-section-scripting = 脚本
 settings-section-cloud-sync = 云同步
@@ -895,6 +896,30 @@ settings-referrals-reward-cap = 棒球帽
 settings-referrals-reward-hoodie = 连帽衫
 settings-referrals-reward-hydroflask = 高级 Hydro Flask 水壶
 settings-referrals-reward-backpack = 双肩包
+
+# --- ANCHOR-SUB-PRIVACY (settings-privacy) ---
+# settings_view/privacy_page.rs and privacy/add_regex_modal.rs
+settings-privacy-page-title = 隐私
+settings-privacy-safe-mode-title = 敏感信息脱敏
+settings-privacy-safe-mode-description = 在 Block 里隐藏密钥等敏感信息，发给 AI 服务商前先去掉
+settings-privacy-secret-display-mode-title = 脱敏后的显示方式
+settings-privacy-secret-display-mode-description = 只改变 Block 里的显示，仍然可以搜索到
+settings-privacy-user-secret-regex-title = 自定义规则
+settings-privacy-user-secret-regex-description = 从下一条命令起生效。规则前加 (?i) 可忽略大小写
+settings-privacy-recommended = 推荐
+settings-privacy-add-all = 全部添加
+settings-privacy-add-regex-button = 添加规则
+settings-privacy-tab-personal = 个人
+settings-privacy-tab-enterprise = 组织
+settings-privacy-enterprise-enabled-by-org = 已由组织开启
+settings-privacy-enterprise-readonly = 组织的规则不能在这里修改
+settings-privacy-enterprise-empty = 组织还没有设置规则
+settings-privacy-modal-add-regex-title = 添加规则
+settings-privacy-add-regex-name-label = 名称（可选）
+settings-privacy-add-regex-name-placeholder = 例如 Google API key
+settings-privacy-add-regex-pattern-label = 正则表达式
+settings-privacy-add-regex-invalid = 不是有效的正则表达式
+settings-privacy-add-regex-cancel = 取消
 
 # --- ANCHOR-SUB-WARPIFY (agent-settings-warpify) ---
 settings-warpify-page-title = Warpify
@@ -2056,6 +2081,7 @@ keybinding-desc-workspace-show-settings-about = 打开设置：关于
 keybinding-desc-workspace-show-settings-about-menu = 关于 ZapNG
 keybinding-desc-workspace-show-settings-warpify = 打开设置：Warpify
 keybinding-desc-workspace-show-settings-warpify-menu = 配置 Warpify...
+keybinding-desc-workspace-show-settings-privacy = 打开设置：隐私
 keybinding-desc-workspace-show-settings-ai = 打开设置：AI
 keybinding-desc-workspace-show-settings-code = 打开设置：代码
 keybinding-desc-workspace-show-settings-mcp-servers = 打开设置：MCP 服务器

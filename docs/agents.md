@@ -28,12 +28,7 @@ Quick add lists the catalog of [models.dev](https://models.dev): the copy built 
 
 Open BYOP request inspector, in the command palette, lists the requests sent to your providers while it is open.
 
-Secret redaction, off by default, masks the secrets ZapNG detects in every request to a provider. In `settings.toml`:
-
-```toml
-[privacy.secret_redaction]
-enabled = true
-```
+Secret redaction, off by default, masks the secrets ZapNG detects in every request to a provider. Turn it on in Settings > Privacy, which also takes patterns of your own.
 
 <a id="prompts"></a>
 

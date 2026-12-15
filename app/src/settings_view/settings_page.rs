@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; search also finds settings by the translated text they show.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; search also finds settings by the translated text they show; brought back the Privacy page.
 
 use core::fmt::{self, Display};
 use std::borrow::Cow;
@@ -44,6 +44,7 @@ use super::keybindings::KeybindingsView;
 use super::mcp_servers_page::MCPServersSettingsPageView;
 use super::network_page::NetworkPageView;
 use super::plugins_page::PluginsPageView;
+use super::privacy_page::PrivacyPageView;
 use super::scripting_page::ScriptingSettingsPageView;
 use super::ssh_profiles_page::SshProfilesPageView;
 use super::warp_drive_page::WarpDriveSettingsPageView;
@@ -106,6 +107,7 @@ pub enum SettingsPageViewHandle {
     // ZapNG Wave 6-8:`SharedBlocks` / `Referrals` variant 随 `ShowBlocksView` /
     // `ReferralsPageView` 与对应 ServerApi client trait 物理删。
     // ZapNG Wave 7-3:`CloudEnvironments` variant 随 ambient-agent UI 子系统物理删。
+    Privacy(ViewHandle<PrivacyPageView>),
     Warpify(ViewHandle<WarpifyPageView>),
     Scripting(ViewHandle<ScriptingSettingsPageView>),
     AI(ViewHandle<AISettingsPageView>),
@@ -133,6 +135,7 @@ impl SettingsPageViewHandle {
             // ZapNG Wave 3-1:`OzCloudAPIKeys` arm 随 `platform_page` 一同物理删。
             // ZapNG Wave 6-8:`SharedBlocks` / `Referrals` arm 随 variant 物理删。
             // ZapNG Wave 7-3:`CloudEnvironments` arm 随 ambient-agent UI 一同物理删。
+            Privacy(view_handle) => ChildView::new(view_handle).finish(),
             Warpify(view_handle) => ChildView::new(view_handle).finish(),
             Scripting(view_handle) => ChildView::new(view_handle).finish(),
             AI(view_handle) => ChildView::new(view_handle).finish(),

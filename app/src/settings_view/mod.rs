@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added context flags for splitting a pane on the same SSH host and for default SSH keepalives, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added context flags for splitting a pane on the same SSH host and for default SSH keepalives, and dropped Windows code; brought back the Privacy page; renamed the Warp and Zap names to ZapNG.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -19,6 +19,7 @@ use keybindings::KeybindingsView;
 use mcp_servers_page::MCPServersSettingsPageView;
 use nav::{SettingsNavItem, SettingsUmbrella};
 use pathfinder_geometry::vector::Vector2F;
+use privacy_page::{PrivacyPageView, PrivacyPageViewEvent};
 use scripting_page::ScriptingSettingsPageView;
 use settings_file_footer::{SettingsFooterKind, SettingsFooterMouseStates, render_footer};
 use settings_page::{
@@ -86,6 +87,8 @@ mod nav;
 mod network_page;
 pub mod pane_manager;
 mod plugins_page;
+mod privacy;
+mod privacy_page;
 pub(crate) mod ssh_profiles_page;
 // ZapNG Wave 3-1:`platform` / `platform_page` 随 `OzCloudAPIKeys` settings 入口 +
 // ZapNG Inc 云端 API key 管理 UI 一同物理删。
@@ -108,6 +111,7 @@ pub use ai_page::{
 };
 pub use code_page::CodeSettingsPageView;
 pub use features_page::FeaturesPageAction;
+pub use privacy_page::PrivacyPageAction;
 pub use settings_page::{
     AdditionalInfo, InputListItem, LocalOnlyIconState, ToggleState, render_body_item_label,
     render_info_icon, render_input_list, render_separator,
@@ -223,6 +227,7 @@ pub enum SettingsSection {
     Features,
     Keybindings,
     Scripting,
+    Privacy,
     WarpDrive,
     Warpify,
     /// Internal backing-page identifier for AISettingsPageView. Multiple subpages
@@ -269,6 +274,7 @@ impl Display for SettingsSection {
             SettingsSection::Appearance => crate::t!("settings-section-appearance"),
             SettingsSection::Features => crate::t!("settings-section-features"),
             SettingsSection::Keybindings => crate::t!("settings-section-keybindings"),
+            SettingsSection::Privacy => crate::t!("settings-section-privacy"),
             SettingsSection::WarpDrive => crate::t!("settings-section-warp-drive"),
             SettingsSection::Warpify => crate::t!("settings-section-warpify"),
             SettingsSection::AI => crate::t!("settings-section-ai"),
@@ -358,6 +364,7 @@ impl FromStr for SettingsSection {
             "Features" => Ok(Self::Features),
             "Keyboard shortcuts" => Ok(Self::Keybindings),
             "Scripting" => Ok(Self::Scripting),
+            "Privacy" => Ok(Self::Privacy),
             "Warpify" => Ok(Self::Warpify),
             "WarpDrive" | "Warp Drive" | "ZapNGDrive" | "ZapNG Drive" => Ok(Self::WarpDrive),
             // This page was called "Oz" at one point, keep for backward compatibility.
@@ -601,6 +608,7 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
     appearance_page::init_actions_from_parent_view(app, context, builder);
     features_page::init_actions_from_parent_view(app, context, builder);
     warpify_page::init_actions_from_parent_view(app, context, builder);
+    privacy_page::init_actions_from_parent_view(app, context, builder);
     ai_page::init_actions_from_parent_view(app, context, builder);
     code_page::init_actions_from_parent_view(app, context, builder);
 
@@ -904,6 +912,7 @@ pub enum SettingsAction {
     ToggleUmbrella(usize),
     AppearancePageToggle(AppearancePageAction),
     FeaturesPageToggle(FeaturesPageAction),
+    PrivacyPageToggle(PrivacyPageAction),
     AI(AISettingsPageAction),
     Code(CodeSettingsPageAction),
     WarpDrive(warp_drive_page::WarpDriveSettingsPageAction),
@@ -1059,6 +1068,7 @@ macro_rules! update_page {
             // ZapNG Wave 6-8:`SharedBlocks` / `Referrals` arm 随 variant 物理删。
             // ZapNG Wave 7-3:`CloudEnvironments` arm 随 ambient-agent UI 一同物理删。
             SettingsPageViewHandle::Scripting(handle) => $ctx.update_view(handle, $update),
+            SettingsPageViewHandle::Privacy(handle) => $ctx.update_view(handle, $update),
             SettingsPageViewHandle::AI(handle) => $ctx.update_view(handle, $update),
             SettingsPageViewHandle::About(handle) => $ctx.update_view(handle, $update),
             SettingsPageViewHandle::Code(handle) => $ctx.update_view(handle, $update),
@@ -1163,6 +1173,12 @@ impl SettingsView {
             me.handle_warpify_page_event(event, ctx);
         });
 
+        // Render the privacy page only if telemetry opt-out is enabled.
+        let privacy_page_handle = ctx.add_typed_action_view(PrivacyPageView::new);
+        ctx.subscribe_to_view(&privacy_page_handle, |me, _, event, ctx| {
+            me.handle_privacy_page_event(event, ctx);
+        });
+
         // ZapNG Wave 6-8:Referrals 设置页随 `ReferralsPageView` / `ReferralsClient`
         // 物理删,handle / 事件订阅一同移除。
         let scripting_page_handle = if FeatureFlag::WarpControlCli.is_enabled() {
@@ -1235,6 +1251,7 @@ impl SettingsView {
 
         settings_pages.extend(vec![
             SettingsPage::new(mcp_servers_page_handle),
+            SettingsPage::new(privacy_page_handle),
             SettingsPage::new(about_page_handle),
         ]);
 
@@ -1266,6 +1283,7 @@ impl SettingsView {
             SettingsNavItem::Page(SettingsSection::SshProfiles),
             SettingsNavItem::Page(SettingsSection::CloudSync),
             SettingsNavItem::Page(SettingsSection::Plugins),
+            SettingsNavItem::Page(SettingsSection::Privacy),
             SettingsNavItem::Page(SettingsSection::About),
         ];
 
@@ -1784,6 +1802,23 @@ impl SettingsView {
         }
     }
 
+    fn handle_privacy_page_event(
+        &mut self,
+        event: &PrivacyPageViewEvent,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        match event {
+            PrivacyPageViewEvent::ShowAddRegexModal => {
+                // Modal rendering is handled in get_modal_content_for_page
+                ctx.notify();
+            }
+            PrivacyPageViewEvent::HideAddRegexModal => {
+                // Modal rendering is handled in get_modal_content_for_page
+                ctx.notify();
+            }
+        }
+    }
+
     // ZapNG Wave 3-1:`handle_platform_page_event` 随 `platform_page::PlatformPageViewEvent`
     // 一同物理删。
 
@@ -1975,6 +2010,7 @@ impl SettingsView {
             SettingsPageViewHandle::About(v) => v.as_ref(app).should_render(app),
             // ZapNG Wave 3-1:`OzCloudAPIKeys` arm 随 variant 一同物理删。
             // ZapNG Wave 6-8:`SharedBlocks` / `Referrals` arm 随 variant 物理删。
+            SettingsPageViewHandle::Privacy(v) => v.as_ref(app).should_render(app),
             SettingsPageViewHandle::Warpify(v) => v.as_ref(app).should_render(app),
             SettingsPageViewHandle::Scripting(v) => v.as_ref(app).should_render(app),
             SettingsPageViewHandle::AI(v) => v.as_ref(app).should_render(app),
@@ -2193,6 +2229,9 @@ impl SettingsView {
         app: &AppContext,
     ) -> Option<Box<dyn Element>> {
         match page_handle {
+            SettingsPageViewHandle::Privacy(view) => {
+                view.read(app, |view, _| view.get_modal_content())
+            }
             // ZapNG Wave 3-1:`OzCloudAPIKeys` modal arm 随 UI 一同物理删。
             SettingsPageViewHandle::MCPServers(view) => {
                 view.read(app, |view, _| view.get_modal_content(app))
@@ -2603,6 +2642,15 @@ impl TypedActionView for SettingsView {
                 {
                     view.update(ctx, |view, ctx| {
                         view.handle_action(feature_action, ctx);
+                    })
+                }
+            }
+            SettingsAction::PrivacyPageToggle(privacy_action) => {
+                if let Some(privacy_page) = self.settings_page(SettingsSection::Privacy)
+                    && let SettingsPageViewHandle::Privacy(view) = &privacy_page.view_handle
+                {
+                    view.update(ctx, |view, ctx| {
+                        view.handle_action(privacy_action, ctx);
                     })
                 }
             }

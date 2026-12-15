@@ -644,6 +644,7 @@ settings-section-referrals = Referrals
 settings-section-shared-blocks = Shared blocks
 settings-section-warp-drive = ZapNG Drive
 settings-section-warpify = Warpify
+settings-section-privacy = Privacy
 settings-section-network = Network
 settings-section-scripting = Scripting
 settings-section-cloud-sync = Cloud Sync
@@ -910,6 +911,30 @@ settings-referrals-reward-cap = Baseball cap
 settings-referrals-reward-hoodie = Hoodie
 settings-referrals-reward-hydroflask = Premium Hydro Flask
 settings-referrals-reward-backpack = Backpack
+
+# --- ANCHOR-SUB-PRIVACY (settings-privacy) ---
+# settings_view/privacy_page.rs and privacy/add_regex_modal.rs
+settings-privacy-page-title = Privacy
+settings-privacy-safe-mode-title = Secret redaction
+settings-privacy-safe-mode-description = Hides secrets in blocks and takes them out of what is sent to AI providers.
+settings-privacy-secret-display-mode-title = How redacted secrets look
+settings-privacy-secret-display-mode-description = Only changes how secrets look in blocks; they can still be found by search.
+settings-privacy-user-secret-regex-title = Your patterns
+settings-privacy-user-secret-regex-description = Applies from the next command. Start a pattern with (?i) to ignore case.
+settings-privacy-recommended = Recommended
+settings-privacy-add-all = Add all
+settings-privacy-add-regex-button = Add pattern
+settings-privacy-tab-personal = Personal
+settings-privacy-tab-enterprise = Organization
+settings-privacy-enterprise-enabled-by-org = Turned on by your organization
+settings-privacy-enterprise-readonly = Your organization's patterns can't be changed here.
+settings-privacy-enterprise-empty = Your organization has set no patterns.
+settings-privacy-modal-add-regex-title = Add pattern
+settings-privacy-add-regex-name-label = Name (optional)
+settings-privacy-add-regex-name-placeholder = e.g. Google API key
+settings-privacy-add-regex-pattern-label = Regular expression
+settings-privacy-add-regex-invalid = Not a valid regular expression
+settings-privacy-add-regex-cancel = Cancel
 
 # --- ANCHOR-SUB-WARPIFY (agent-settings-warpify) ---
 settings-warpify-page-title = Warpify
@@ -2131,6 +2156,7 @@ keybinding-desc-workspace-show-settings-about = Open Settings: About
 keybinding-desc-workspace-show-settings-about-menu = About ZapNG
 keybinding-desc-workspace-show-settings-warpify = Open Settings: Warpify
 keybinding-desc-workspace-show-settings-warpify-menu = Configure Warpify...
+keybinding-desc-workspace-show-settings-privacy = Open Settings: Privacy
 keybinding-desc-workspace-show-settings-ai = Open Settings: AI
 keybinding-desc-workspace-show-settings-code = Open Settings: Code
 keybinding-desc-workspace-show-settings-mcp-servers = Open Settings: MCP Servers

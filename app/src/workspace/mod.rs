@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: registered the multi-line command confirmation dialog and added the action and keybinding that open the BYOP request inspector; removed the Slack and privacy policy bindings; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: registered the multi-line command confirmation dialog and added the action and keybinding that open the BYOP request inspector; removed the Slack and privacy policy bindings; kept the binding that opens the Privacy page; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG.
 
 mod action;
 mod active_session;
@@ -1509,6 +1509,13 @@ fn add_open_setting_pages_as_editable_binding(app: &mut AppContext) {
         .with_group(bindings::BindingGroup::Settings.as_str())
         .with_context_predicate(id!("Workspace"))
         .with_custom_action(CustomAction::ShowAboutWarp),
+        EditableBinding::new(
+            "workspace:show_settings_privacy_page",
+            BindingDescription::new(crate::t!("keybinding-desc-workspace-show-settings-privacy")),
+            WorkspaceAction::ShowSettingsPage(SettingsSection::Privacy),
+        )
+        .with_group(bindings::BindingGroup::Settings.as_str())
+        .with_context_predicate(id!("Workspace")),
         EditableBinding::new(
             "workspace:show_settings_warpify_page",
             BindingDescription::new(crate::t!("keybinding-desc-workspace-show-settings-warpify"))
