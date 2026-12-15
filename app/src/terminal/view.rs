@@ -497,7 +497,9 @@ use crate::util::bindings::{
     CustomAction, custom_tag_to_keystroke, keybinding_name_to_display_string,
     keybinding_name_to_keystroke, set_custom_keybinding,
 };
-use crate::util::clipboard::clipboard_content_with_escaped_paths;
+use crate::util::clipboard::{
+    cli_agent_reads_clipboard_image, clipboard_content_with_escaped_paths,
+};
 #[cfg(feature = "local_fs")]
 use crate::util::file::external_editor::{EditorSettings, settings::EditorLayout};
 #[cfg(feature = "local_fs")]
@@ -15787,7 +15789,7 @@ impl TerminalView {
         } else {
             let clipboard_content = ctx.clipboard().read();
 
-            if is_cli_agent_paste && clipboard_content.has_image_data() {
+            if is_cli_agent_paste && cli_agent_reads_clipboard_image(&clipboard_content) {
                 // Claude Code pastes an image on `Ctrl+V` (SYN).
                 self.write_user_bytes_to_pty(vec![0x16], ctx);
                 return;

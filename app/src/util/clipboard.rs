@@ -32,3 +32,16 @@ pub fn clipboard_content_with_escaped_paths(
         None => content.plain_text,
     }
 }
+
+/// Whether a paste into a CLI agent leaves the clipboard to the agent, which reads an image from
+/// it itself: only when the clipboard holds an image and no text or paths. Content copied from a
+/// spreadsheet or a web page often carries both, and the text is what was meant.
+pub fn cli_agent_reads_clipboard_image(content: &ClipboardContent) -> bool {
+    content.has_image_data()
+        && content.paths.as_ref().is_none_or(|paths| paths.is_empty())
+        && content.plain_text.trim().is_empty()
+}
+
+#[cfg(test)]
+#[path = "clipboard_tests.rs"]
+mod tests;
