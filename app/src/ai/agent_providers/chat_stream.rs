@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: made the Ollama URL normalizer reusable, added per-profile prompt overrides for titles, a request inspector hook, secret redaction of outbound requests, BYOP auto-compaction against the model's window, a byte budget for the tool results a request sends, and final context-window overflow errors; renamed the Warp and Zap names to ZapNG; kept the encrypted reasoning of OpenAI Responses across requests.
+// Modified by q0wkp in 2026: made the Ollama URL normalizer reusable, added per-profile prompt overrides for titles, a request inspector hook, secret redaction of outbound requests, BYOP auto-compaction against the model's window, a byte budget for the tool results a request sends, final context-window overflow errors, and stopping a reply that repeats itself without end; renamed the Warp and Zap names to ZapNG; kept the encrypted reasoning of OpenAI Responses across requests.
 
 //! BYOP 模式下 chat completion + tool calling 适配层(基于 genai 0.5.3)。
 //!
@@ -4363,6 +4363,9 @@ pub async fn generate_byop_output(
         // The stop reason of the closing event, to tell a generation that was cut off at the
         // token limit from one the model finished.
         let mut captured_stop_reason: Option<StopReason> = None;
+        // A model caught in a loop is stopped once its text repeats without end.
+        let mut repetition = super::repetition::RepetitionDetector::new();
+        let mut reply_is_repeating = false;
 
         while let Some(item) = sdk_stream.next().await {
             let event = match item {
@@ -4413,6 +4416,7 @@ pub async fn generate_byop_output(
                 ChatStreamEvent::Chunk(c) if !c.content.is_empty() => {
                     chunk_count += 1;
                     chunk_bytes += c.content.len();
+                    reply_is_repeating = repetition.push_text(&c.content);
                     streamed_assistant_text.push_str(&c.content);
                     if let Some(call) = &inspector_call {
                         call.text(&c.content);
@@ -4525,6 +4529,7 @@ pub async fn generate_byop_output(
                 ChatStreamEvent::ReasoningChunk(_) => {}
                 ChatStreamEvent::ToolCallChunk(tc) => {
                     tool_chunk_count += 1;
+                    repetition.reset();
                     if let Some(inspected) = &inspector_call {
                         inspected.tool_call(&tc.tool_call);
                     }
@@ -4688,6 +4693,23 @@ pub async fn generate_byop_output(
                     // ThoughtSignatureChunk 等暂不处理(Gemini 3 thoughts 需要回传给后续轮次,
                     // 当前 BYOP 只为 OpenAI Responses 持久化 thought_signatures,见 End 分支)
                 }
+            }
+
+            if reply_is_repeating {
+                // The chunk that showed the loop has been passed on, so all the text received
+                // stays. Dropping the stream closes the request; no tool call that follows
+                // the loop is run.
+                log::warn!(
+                    "[byop] stopping a reply that keeps repeating itself: model={model_id} text_bytes={chunk_bytes}"
+                );
+                if let Some(call) = inspector_call.take() {
+                    call.fail("the reply kept repeating itself");
+                }
+                drop(sdk_stream);
+                yield Err(Arc::new(AIApiError::Other(
+                    super::repetition::ByopRepeatingReplyError.into(),
+                )));
+                return;
             }
         }
 

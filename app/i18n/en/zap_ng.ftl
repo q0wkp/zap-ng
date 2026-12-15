@@ -5724,6 +5724,7 @@ ai-provider-error-stream = Network/streaming request failed: { $detail }
 ai-provider-error-other = Call failed: { $detail }
 ai-provider-error-base-url-empty = The base URL cannot be empty
 ai-provider-error-base-url-scheme = The base URL must start with http:// or https://: { $url }
+ai-provider-error-repeating-reply = The reply kept repeating itself, so it was stopped. The text so far is kept; send a new message to try again.
 ai-provider-error-context-overflow = The request is larger than the model's context window. Run /compact to summarize the conversation, or start a new conversation. ({ $detail })
 ai-byop-readiness-blocked = Can't continue this conversation: an earlier tool result is missing or corrupted in this conversation's history, so ZapNG can't safely send the request to your provider. Start a new conversation or fork from an earlier point to continue.
 ai-byop-readiness-pending = Waiting for a running tool to finish before sending your next request.

@@ -5523,6 +5523,7 @@ ai-provider-error-stream = 网络或流式请求失败：{ $detail }
 ai-provider-error-other = 调用失败：{ $detail }
 ai-provider-error-base-url-empty = 接口地址 不能为空
 ai-provider-error-base-url-scheme = 接口地址 必须以 http:// 或 https:// 开头：{ $url }
+ai-provider-error-repeating-reply = 回复一直在重复，已停止生成。已收到的文字会保留，发一条新消息再试。
 ai-provider-error-context-overflow = 请求超出了模型的上下文窗口。请运行 /compact 总结对话，或开始新对话。（{ $detail }）
 ai-byop-readiness-blocked = 无法继续此对话，因为对话历史中有一个较早的工具结果缺失或已损坏，ZapNG 无法安全地向提供商发送请求。请开始新对话，或从较早的位置分叉后继续。
 ai-byop-readiness-pending = 正在等待运行中的工具完成，之后再发送你的下一条请求。

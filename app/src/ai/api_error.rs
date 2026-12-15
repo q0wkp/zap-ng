@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: made a rejected BYOP summary and a BYOP context-window overflow final rather than retried; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: made a rejected BYOP summary a BYOP context-window overflow and a BYOP reply stopped for repeating itself final rather than retried; renamed the Warp and Zap names to ZapNG.
 
 use anyhow::anyhow;
 use serde::{Deserialize, Serialize};
 use warp_errors::{AnyhowErrorExt, ErrorExt, register_error};
 
 use crate::ai::agent_providers::context_overflow::ByopContextOverflowError;
+use crate::ai::agent_providers::repetition::ByopRepeatingReplyError;
 use crate::ai::byop_compaction::commit::IncompleteSummaryError;
 use crate::ai::byop_readiness::BlockedByopReadinessError;
 
@@ -178,6 +179,7 @@ impl AIApiError {
                 error.downcast_ref::<BlockedByopReadinessError>().is_none()
                     && error.downcast_ref::<IncompleteSummaryError>().is_none()
                     && error.downcast_ref::<ByopContextOverflowError>().is_none()
+                    && error.downcast_ref::<ByopRepeatingReplyError>().is_none()
             }
         }
     }
