@@ -322,6 +322,26 @@ impl RequestInput {
         self
     }
 
+    /// A turn of a CLI subagent (the agent driving a long-running command) is answered by the
+    /// Full Terminal Use model. Set here, before the request enters the history, so that the
+    /// history, the request sent and its retries all name the same model. A request for several
+    /// tasks keeps the base model.
+    fn route_cli_subagent_turn_to_cli_agent_model(&mut self, conversation: &AIConversation) {
+        let mut task_ids = self.input_messages.iter().map(|(task_id, _)| task_id);
+        let Some(task_id) = task_ids.next() else {
+            return;
+        };
+        if task_ids.any(|other| other != task_id) {
+            return;
+        }
+        if conversation
+            .get_task(task_id)
+            .is_some_and(|task| task.is_cli_subagent())
+        {
+            self.model_id = self.cli_agent_model_id.clone();
+        }
+    }
+
     fn remove_action_results_by_tool_call_id(&mut self, keys: &HashSet<(String, String)>) -> usize {
         let mut removed = 0;
         for (_, inputs) in self.input_messages.iter_mut() {
@@ -4476,6 +4496,12 @@ impl BlocklistAIController {
         );
 
         let history_model = BlocklistAIHistoryModel::handle(ctx);
+        if let Some(conversation) = history_model
+            .as_ref(ctx)
+            .conversation(&request_input.conversation_id)
+        {
+            request_input.route_cli_subagent_turn_to_cli_agent_model(conversation);
+        }
         let request_snapshot = self.conversation_snapshot_for_request(&request_input, ctx)?;
         let mut conversation_data = request_snapshot.conversation_data;
         let conversation_id = conversation_data.id;
@@ -6265,3 +6291,7 @@ mod harness_switch_tests;
 #[cfg(test)]
 #[path = "controller/stop_tests.rs"]
 mod stop_tests;
+
+#[cfg(test)]
+#[path = "controller/request_input_tests.rs"]
+mod request_input_tests;
