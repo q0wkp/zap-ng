@@ -8109,7 +8109,9 @@ impl Workspace {
         self.add_tab_with_pane_layout(
             panes_layout,
             Arc::new(HashMap::new()),
-            Some(crate::t!("settings-title")),
+            // No custom title: a custom one is saved with the session and would keep the language the
+            // tab was opened in, while the pane's own title follows the language at each start.
+            None,
             ctx,
         );
     }
