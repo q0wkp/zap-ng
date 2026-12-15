@@ -943,9 +943,12 @@ impl TextLayoutSystem {
         }
 
         if let Ok(fallback_fonts) = loader::fallback_fonts(family_name, properties) {
+            // Fontconfig lists the requested font first when it knows it: it is no fallback for
+            // itself.
             let fallback_fonts = fallback_fonts
                 .into_iter()
                 .filter_map(|font| self.insert_font(font).ok())
+                .filter(|fallback_id| *fallback_id != font_id)
                 .collect_vec();
 
             self.fallback_fonts.insert(font_id, fallback_fonts);
