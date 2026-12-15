@@ -1478,6 +1478,12 @@ impl Block {
         self.restored_after_bootstrap = true;
     }
 
+    /// Whether this block is restored history, loaded before or after bootstrap, rather than a
+    /// command run in this terminal.
+    pub fn is_restored_history(&self) -> bool {
+        self.is_restored() || self.restored_after_bootstrap
+    }
+
     /// Reset the block so it's no longer hidden. Undoes the effects of Self::hide().
     pub fn unhide(&mut self) {
         self.hidden = false;
@@ -1503,9 +1509,7 @@ impl Block {
         &self,
         transcript_scope: &TranscriptScope,
     ) -> bool {
-        !self.should_hide_block(transcript_scope)
-            && !self.is_restored()
-            && !self.restored_after_bootstrap
+        !self.should_hide_block(transcript_scope) && !self.is_restored_history()
     }
 
     pub fn index(&self) -> BlockIndex {

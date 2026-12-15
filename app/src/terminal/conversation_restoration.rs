@@ -7,6 +7,8 @@
 //! [`ConversationBlockRestorationPlan`] lets GUI and TUI consumers create their own agent-block
 //! views without duplicating command restoration or placement logic.
 
+use std::collections::HashSet;
+
 use chrono::{DateTime, Local};
 use warp_terminal::model::BlockIndex;
 
@@ -14,6 +16,7 @@ use crate::ai::agent::AIAgentExchange;
 use crate::ai::agent::conversation::AIConversation;
 use crate::ai::blocklist::SerializedBlockListItem;
 use crate::terminal::TerminalModel;
+use crate::terminal::model::block::{Block, SerializedBlock};
 use crate::terminal::view::blocklist_filter::exchanges_for_blocklist;
 
 /// One visible restored exchange and its position relative to command blocks.
@@ -57,26 +60,29 @@ pub fn prepare_conversation_block_restoration(
     terminal_model: &mut TerminalModel,
 ) -> ConversationBlockRestorationPlan {
     let serialized_items = conversation.to_serialized_blocklist_items();
-    if !serialized_items.is_empty() {
-        let block_list = terminal_model.block_list_mut();
-        for item in &serialized_items {
-            match item {
-                // A block the terminal already holds (restored with the session it ran in)
-                // is not inserted again under the same id.
-                SerializedBlockListItem::Command { block } => {
-                    if block_list.block_with_id(&block.id).is_none() {
-                        block_list.insert_restored_block(block);
-                    }
-                }
-            }
-        }
-    }
+    let block_list = terminal_model.block_list_mut();
+    // A block the terminal already holds (restored with the session it ran in) is not inserted
+    // again under the same id, nor is one that the conversation lists twice.
+    let mut conversation_block_ids = HashSet::new();
+    let missing_blocks: Vec<&SerializedBlock> = serialized_items
+        .iter()
+        .map(|item| match item {
+            SerializedBlockListItem::Command { block } => block.as_ref(),
+        })
+        .filter(|block| {
+            conversation_block_ids.insert(&block.id)
+                && block_list.block_with_id(&block.id).is_none()
+        })
+        .collect();
+    block_list.insert_restored_blocks(missing_blocks.into_iter());
 
     let exchanges = exchanges_for_blocklist(conversation);
     let command_block_indices = command_block_indices_for_exchanges(
         terminal_model,
         exchanges.iter().copied(),
-        exchanges.len(),
+        // Commands run in this terminal before the restoration say nothing about where the
+        // conversation belongs; its own commands do, also those that were already here.
+        |block| block.is_restored_history() || conversation_block_ids.contains(block.id()),
     );
     let exchanges = exchanges
         .into_iter()
@@ -92,18 +98,19 @@ pub fn prepare_conversation_block_restoration(
     ConversationBlockRestorationPlan { exchanges }
 }
 
-/// Returns block indices where restored agent rich content should be inserted.
+/// Returns block indices where restored agent rich content should be inserted, placing the
+/// exchanges relative to the command blocks that `is_history` accepts.
 pub(crate) fn command_block_indices_for_exchanges<'a>(
     terminal_model: &TerminalModel,
     exchanges: impl Iterator<Item = &'a AIAgentExchange>,
-    _exchange_count: usize,
+    is_history: impl Fn(&Block) -> bool,
 ) -> Vec<Option<BlockIndex>> {
     let blocks = terminal_model.block_list().blocks();
     let command_blocks: Vec<(BlockIndex, DateTime<Local>)> = blocks
         .iter()
         .enumerate()
         .filter_map(|(index, block)| {
-            if !block.is_background() {
+            if !block.is_background() && is_history(block) {
                 block.start_ts().map(|ts| (BlockIndex::from(index), *ts))
             } else {
                 None

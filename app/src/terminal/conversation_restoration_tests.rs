@@ -2,11 +2,17 @@ use std::collections::HashMap;
 
 use ai_types::AIConversationId;
 use chrono::{Local, TimeZone};
+use prost_types::Timestamp;
 use warp_multi_agent_api as api;
-use warp_terminal::model::BlockIndex;
+use warp_terminal::event_listener::ChannelEventListener;
+use warp_terminal::model::{BlockId, BlockIndex};
 
-use super::find_block_indices_for_exchange_timestamps;
+use super::{find_block_indices_for_exchange_timestamps, prepare_conversation_block_restoration};
 use crate::ai::agent::conversation::AIConversation;
+use crate::ai::blocklist::SerializedBlockListItem;
+use crate::terminal::TerminalModel;
+use crate::terminal::event::{BlockType, Event};
+use crate::terminal::model::block::SerializedBlock;
 use crate::terminal::view::ConversationRestorationInNewPaneType;
 
 /// Helper: create a `DateTime<Local>` from a unix timestamp in seconds.
@@ -272,6 +278,292 @@ fn agent_output(id: &str, request_id: &str) -> api::Message {
         request_id: request_id.to_string(),
         timestamp: None,
     }
+}
+
+fn user_query_with_command(
+    id: &str,
+    exchange_start: i64,
+    command_start: i64,
+    command: &str,
+) -> api::Message {
+    let mut message = user_query_with_pwd(id, id, "resume", "/work");
+    let Some(api::message::Message::UserQuery(query)) = &mut message.message else {
+        unreachable!();
+    };
+    query.context.as_mut().unwrap().current_time = Some(Timestamp {
+        seconds: exchange_start,
+        nanos: 0,
+    });
+    query.referenced_attachments.insert(
+        id.to_owned(),
+        api::Attachment {
+            value: Some(api::attachment::Value::ExecutedShellCommand(
+                api::ExecutedShellCommand {
+                    command_id: id.to_owned(),
+                    command: command.to_owned(),
+                    started_ts: Some(Timestamp {
+                        seconds: command_start,
+                        nanos: 0,
+                    }),
+                    ..Default::default()
+                },
+            )),
+        },
+    );
+    message
+}
+
+#[test]
+fn after_view_restore_batches_commands_and_places_exchanges_after_setup() {
+    let mut model = TerminalModel::mock(None, None);
+    let setup_index = model.block_list().active_block_index();
+    model.simulate_block("setup", "");
+    model
+        .block_list_mut()
+        .block_at_mut(setup_index)
+        .unwrap()
+        .override_start_ts(ts(7));
+    let original_count = model.block_list().blocks().len();
+
+    let conversation = AIConversation::new_restored(
+        AIConversationId::new(),
+        vec![api::Task {
+            id: "root-task".to_owned(),
+            messages: vec![
+                user_query_with_command("first", 5, 10, "echo first"),
+                agent_output("agent-first", "first"),
+                user_query_with_command("second", 20, 30, "echo second"),
+                agent_output("agent-second", "second"),
+            ],
+            ..Default::default()
+        }],
+        None,
+    )
+    .unwrap();
+
+    let exchanges =
+        prepare_conversation_block_restoration(&conversation, &mut model).into_exchanges();
+
+    let block_list = model.block_list();
+    assert_eq!(block_list.blocks().len() - original_count, 3);
+    let command_indices: Vec<_> = exchanges
+        .iter()
+        .map(|exchange| exchange.command_block_index().unwrap())
+        .collect();
+    assert_eq!(
+        command_indices,
+        [bi(original_count), bi(original_count + 1)]
+    );
+    assert_eq!(
+        block_list
+            .block_at(command_indices[0])
+            .unwrap()
+            .command_to_string(),
+        "echo first"
+    );
+    assert_eq!(
+        block_list
+            .block_at(command_indices[1])
+            .unwrap()
+            .command_to_string(),
+        "echo second"
+    );
+}
+
+/// A conversation whose one command, run at t=10 for a query at t=5, keeps its block id `held`:
+/// a CLI subagent took it over.
+fn conversation_with_held_command() -> AIConversation {
+    let message = |id: &str, message| api::Message {
+        id: id.to_owned(),
+        task_id: "root-task".to_owned(),
+        request_id: "first".to_owned(),
+        message: Some(message),
+        ..Default::default()
+    };
+    let tool_call = |id: &str, tool| {
+        message(
+            id,
+            api::message::Message::ToolCall(api::message::ToolCall {
+                tool_call_id: id.to_owned(),
+                tool: Some(tool),
+            }),
+        )
+    };
+    let mut query = user_query_with_pwd("query", "first", "resume", "/work");
+    let Some(api::message::Message::UserQuery(user_query)) = &mut query.message else {
+        unreachable!();
+    };
+    user_query.context.as_mut().unwrap().current_time = Some(Timestamp {
+        seconds: 5,
+        nanos: 0,
+    });
+
+    AIConversation::new_restored(
+        AIConversationId::new(),
+        vec![
+            api::Task {
+                id: "root-task".to_owned(),
+                messages: vec![
+                    query,
+                    tool_call(
+                        "run",
+                        api::message::tool_call::Tool::RunShellCommand(
+                            api::message::tool_call::RunShellCommand {
+                                command: "echo held".to_owned(),
+                                ..Default::default()
+                            },
+                        ),
+                    ),
+                    message(
+                        "result",
+                        api::message::Message::ToolCallResult(api::message::ToolCallResult {
+                            tool_call_id: "run".to_owned(),
+                            result: Some(api::message::tool_call_result::Result::RunShellCommand(
+                                api::RunShellCommandResult {
+                                    command: "echo held".to_owned(),
+                                    result: Some(
+                                        api::run_shell_command_result::Result::CommandFinished(
+                                            api::ShellCommandFinished {
+                                                command_id: "held".to_owned(),
+                                                output: "held".to_owned(),
+                                                exit_code: 0,
+                                                start_ts: Some(Timestamp {
+                                                    seconds: 10,
+                                                    nanos: 0,
+                                                }),
+                                                finish_ts: Some(Timestamp {
+                                                    seconds: 11,
+                                                    nanos: 0,
+                                                }),
+                                            },
+                                        ),
+                                    ),
+                                    ..Default::default()
+                                },
+                            )),
+                            context: None,
+                        }),
+                    ),
+                    tool_call(
+                        "subagent",
+                        api::message::tool_call::Tool::Subagent(
+                            api::message::tool_call::Subagent {
+                                task_id: "cli-task".to_owned(),
+                                metadata: Some(api::message::tool_call::subagent::Metadata::Cli(
+                                    api::message::tool_call::subagent::CliSubagent {
+                                        command_id: "held".to_owned(),
+                                    },
+                                )),
+                                ..Default::default()
+                            },
+                        ),
+                    ),
+                ],
+                ..Default::default()
+            },
+            api::Task {
+                id: "cli-task".to_owned(),
+                dependencies: Some(api::task::Dependencies {
+                    parent_task_id: "root-task".to_owned(),
+                }),
+                ..Default::default()
+            },
+        ],
+        None,
+    )
+    .unwrap()
+}
+
+fn completed_block_types(events_rx: &async_channel::Receiver<Event>) -> Vec<BlockType> {
+    let mut block_types = Vec::new();
+    while let Ok(event) = events_rx.try_recv() {
+        if let Event::BlockCompleted(event) = event {
+            block_types.push(event.block_type);
+        }
+    }
+    block_types
+}
+
+/// Asserts that `conversation` restores around its command `held`, which `model` already holds,
+/// without adding a block or completing a command.
+fn assert_restores_around_held_command(
+    conversation: &AIConversation,
+    model: &mut TerminalModel,
+    events_rx: &async_channel::Receiver<Event>,
+) {
+    let held = BlockId::from("held".to_owned());
+    let held_index = model.block_list().block_index_for_id(&held).unwrap();
+    let block_count = model.block_list().blocks().len();
+    let active_block_id = model.block_list().active_block_id().clone();
+    completed_block_types(events_rx);
+
+    let exchanges = prepare_conversation_block_restoration(conversation, model).into_exchanges();
+
+    assert!(!exchanges.is_empty());
+    assert!(
+        exchanges
+            .iter()
+            .all(|exchange| exchange.command_block_index() == Some(held_index))
+    );
+    let block_list = model.block_list();
+    assert_eq!(block_list.blocks().len(), block_count);
+    assert_eq!(block_list.active_block_id(), &active_block_id);
+    assert!(
+        block_list
+            .block_with_id(&held)
+            .unwrap()
+            .is_restored_history()
+    );
+    assert!(completed_block_types(events_rx).is_empty());
+}
+
+#[test]
+fn command_restored_with_the_session_places_the_exchanges() {
+    let (events_tx, events_rx) = async_channel::unbounded();
+    let listener = ChannelEventListener::builder_for_test()
+        .with_terminal_events_tx(events_tx)
+        .build();
+    let mut held = SerializedBlock::new_for_test(b"echo held".to_vec(), b"held".to_vec());
+    held.id = BlockId::from("held".to_owned());
+    held.start_ts = Some(ts(10));
+    held.completed_ts = Some(ts(11));
+    let restored_blocks = [SerializedBlockListItem::Command {
+        block: Box::new(held),
+    }];
+    let mut model = TerminalModel::mock(Some(&restored_blocks), Some(listener));
+    // A command run here, whose time would attract the exchanges if it counted as history.
+    let live_index = model.block_list().active_block_index();
+    model.simulate_block("live", "");
+    model
+        .block_list_mut()
+        .block_at_mut(live_index)
+        .unwrap()
+        .override_start_ts(ts(7));
+
+    assert_restores_around_held_command(&conversation_with_held_command(), &mut model, &events_rx);
+}
+
+#[test]
+fn command_restored_after_view_creation_is_not_restored_again() {
+    let (events_tx, events_rx) = async_channel::unbounded();
+    let listener = ChannelEventListener::builder_for_test()
+        .with_terminal_events_tx(events_tx)
+        .build();
+    let mut model = TerminalModel::mock(None, Some(listener));
+    let block_count = model.block_list().blocks().len();
+    let conversation = conversation_with_held_command();
+    completed_block_types(&events_rx);
+
+    prepare_conversation_block_restoration(&conversation, &mut model);
+
+    // The command and the new active block.
+    assert_eq!(model.block_list().blocks().len(), block_count + 2);
+    assert!(matches!(
+        completed_block_types(&events_rx).as_slice(),
+        [BlockType::Restored]
+    ));
+
+    assert_restores_around_held_command(&conversation, &mut model, &events_rx);
 }
 
 /// A restored conversation whose first exchange ran in `initial` and whose
