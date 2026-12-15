@@ -179,6 +179,33 @@ fn challenge_parameter_names(www_authenticate: &str) -> Vec<&str> {
 /// servers) reject such requests with a `400`.
 const MCP_USER_AGENT: &str = "ZapNG-MCP-Client/1.0 (+https://github.com/q0wkp/zap-ng)";
 
+/// The most redirects a request follows, as reqwest's default policy does.
+const MAX_REDIRECTS: usize = 10;
+
+/// Follows redirects as reqwest does by default, except that a client carrying configured
+/// headers does not follow one to another origin: reqwest drops only `Authorization`, cookies and
+/// a few other standard headers on such a redirect, and would send the rest of them, an
+/// `X-API-Key` among them, to the new host.
+fn redirect_policy(has_configured_headers: bool) -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(move |attempt| {
+        if attempt.previous().len() > MAX_REDIRECTS {
+            return attempt.error("too many redirects");
+        }
+        let leaves_origin = attempt
+            .previous()
+            .first()
+            .is_some_and(|first| first.origin() != attempt.url().origin());
+        if has_configured_headers && leaves_origin {
+            let error = format!(
+                "not following the redirect to {}: the server's configured headers would be sent there",
+                attempt.url().origin().ascii_serialization()
+            );
+            return attempt.error(error);
+        }
+        attempt.follow()
+    })
+}
+
 /// Builds a reqwest client with custom headers for MCP HTTP/SSE connections.
 #[allow(clippy::result_large_err)]
 pub fn build_client_with_headers(
@@ -189,6 +216,7 @@ pub fn build_client_with_headers(
     reqwest::Client::builder()
         // Set before the configured headers so a user-supplied `User-Agent` wins.
         .user_agent(MCP_USER_AGENT)
+        .redirect(redirect_policy(!header_map.is_empty()))
         .default_headers(header_map)
         .build()
         .map_err(|e| {
