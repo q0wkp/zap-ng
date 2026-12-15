@@ -52,6 +52,13 @@ fn toast_message_is_truncated(message: &str) -> bool {
         || message.lines().count() > COLLAPSED_MAX_LINES
 }
 
+/// Whether a toast's message is held to its collapsed height. Only a message with a "Show more"
+/// button is: a short one that wraps past the collapsed lines is shown whole, since nothing else
+/// would show the rest of it.
+fn toast_message_height_is_capped(message: &str, expanded: bool) -> bool {
+    !expanded && toast_message_is_truncated(message)
+}
+
 fn truncate_toast_message(message: &str) -> String {
     if message.chars().count() > COLLAPSED_MAX_CHARS - 3 {
         let truncated: String = message.chars().take(COLLAPSED_MAX_CHARS - 3).collect();
@@ -517,7 +524,8 @@ impl<A: Action + Clone> DismissibleToast<A> {
             })
             .build()
             .finish();
-        let message_element = if message_expanded {
+        let message_element = if !toast_message_height_is_capped(&self.main_text, message_expanded)
+        {
             message_element
         } else {
             ConstrainedBox::new(message_element)
