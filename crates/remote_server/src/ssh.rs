@@ -59,10 +59,10 @@ pub fn ssh_args(socket_path: &Path) -> Vec<String> {
 /// SSH `ControlMaster` behind `control_path` to exit immediately,
 /// without waiting for multiplexed channels to finish draining.
 ///
-/// The user's interactive ssh is spawned with `-o ControlMaster=yes` by
-/// `warp_ssh_helper`, so it is both the interactive session and the
-/// multiplex master. When the user's remote shell exits, that ssh can
-/// hang waiting for half-closed slave channels (e.g. from
+/// `warp_ssh_helper` starts the master with the probe that finds the
+/// remote login shell (`ControlPersist`), and the user's interactive ssh
+/// runs through it. When the user's remote shell exits, the master can
+/// stay up waiting for half-closed slave channels (e.g. from
 /// `ssh ... remote-server-proxy`) to finish cleanup on the remote
 /// side. Sending `-O exit` bypasses that wait.
 ///

@@ -1287,6 +1287,49 @@ if [ -z "$WARP_BOOTSTRAPPED" ]; then
                 esac
             fi
 
+            # Find the remote login shell before sending the bootstrap below. sshd runs a remote
+            # command with the login shell's -c, and a login shell that is not a POSIX shell (fish,
+            # csh, nushell, PowerShell) cannot parse the script that picks the shell, so the session
+            # would end before it started. Every shell can run this echo. The probe goes through the
+            # same ControlMaster, left running for the session (ControlPersist) so that the session
+            # does not authenticate again.
+            local owns_master="false"
+            local -a probe_master_options=(-o ControlPath="$control_path")
+            if [[ "$control_master_mode" == "yes" ]]; then
+                probe_master_options+=(-o ControlMaster=yes -o ControlPersist=60 "${keepalive_options[@]}")
+                owns_master="true"
+            else
+                probe_master_options+=(-o ControlMaster=no)
+            fi
+            local probe_output
+            probe_output=$(command ssh "${probe_master_options[@]}" "${@:1}" 'echo __WARP_REMOTE_SHELL__$SHELL' </dev/null)
+            local probe_status=$?
+            if ! command ssh -O check -o ControlPath="$control_path" "${@:1}" >/dev/null 2>&1; then
+                # The connection itself failed; ssh has said why.
+                return $probe_status
+            fi
+            # The marked line is the one the echo printed, after any banner of the host's.
+            local remote_shell="" probe_line
+            while IFS= read -r probe_line; do
+                probe_line=${probe_line%$'\r'}
+                if [[ "$probe_line" == __WARP_REMOTE_SHELL__* ]]; then
+                    remote_shell=${probe_line#__WARP_REMOTE_SHELL__}
+                    remote_shell=${remote_shell##*/}
+                fi
+            done <<< "$probe_output"
+            case "$remote_shell" in
+                bash | zsh | sh | dash | ash | *ksh | yash | busybox) ;;
+                *)
+                    echo "Shell integration is not available for this host's login shell (${remote_shell:-unknown}); connecting with plain SSH." >&2
+                    command ssh -o ControlMaster=no -o ControlPath="$control_path" -t "${@:1}"
+                    local plain_status=$?
+                    if [[ "$owns_master" == "true" ]]; then
+                        command ssh -O exit -o ControlPath="$control_path" "${@:1}" >/dev/null 2>&1
+                    fi
+                    return $plain_status
+                    ;;
+            esac
+
             # Keep remote commands up-to-date with shell.rs & bash.sh.
             # Note that in this command, we're passing a string to the remote shell. Any variable expansions need to be
             # escaped with "''" to avoid the local shell from expanding them before they're passed to the remote shell.
@@ -1294,8 +1337,8 @@ if [ -z "$WARP_BOOTSTRAPPED" ]; then
             # determine what shell is the login shell on the remote machine.  We perform a preliminary check to see if
             # the remote shell is the Bourne shell to avoid asking it to parse later lines that use syntax it doesn't
             # support.
-            command ssh -o ControlMaster=$control_master_mode -o ControlPath="$control_path" \
-            "${keepalive_options[@]}" -t "${@:1}" \
+            command ssh -o ControlMaster=no -o ControlPath="$control_path" \
+            -t "${@:1}" \
 "
 export TERM_PROGRAM='WarpTerminal'
 # Mark the remote side of a Warp-managed SSH session so the bootstrap
@@ -1367,6 +1410,11 @@ TMPPREFIX="'$HOME/.zshtmp-'" WARP_SSH_RCFILES="'${ZDOTDIR:-$HOME}'" ZDOTDIR="'$W
       ;;
 esac
 "
+            local session_status=$?
+            if [[ "$owns_master" == "true" ]]; then
+                command ssh -O exit -o ControlPath="$control_path" "${@:1}" >/dev/null 2>&1
+            fi
+            return $session_status
         }
 
         function ssh() {
