@@ -1004,3 +1004,33 @@ fn byop_compaction_settings_have_localized_labels() {
         assert!(!label.is_empty());
     }
 }
+
+#[test]
+fn switching_api_type_switches_a_default_base_url() {
+    let mut provider = AgentProvider::new_empty();
+    provider.set_api_type(AgentProviderApiType::OpenAi);
+    assert_eq!(provider.base_url, "https://api.openai.com/v1/");
+    provider.set_api_type(AgentProviderApiType::Anthropic);
+    assert_eq!(provider.base_url, "https://api.anthropic.com/v1/");
+
+    // The default written without its trailing slash still counts as the default.
+    provider.base_url = "https://api.anthropic.com/v1".to_owned();
+    provider.set_api_type(AgentProviderApiType::Ollama);
+    assert_eq!(provider.base_url, "http://localhost:11434/");
+    assert_eq!(provider.api_type, AgentProviderApiType::Ollama);
+}
+
+#[test]
+fn switching_api_type_keeps_an_entered_base_url() {
+    let mut provider = AgentProvider::new_empty();
+    provider.base_url = "https://llm.example.com/v1".to_owned();
+    provider.set_api_type(AgentProviderApiType::Anthropic);
+    assert_eq!(provider.base_url, "https://llm.example.com/v1");
+    assert_eq!(provider.effective_base_url(), "https://llm.example.com/v1");
+
+    provider.base_url = "  ".to_owned();
+    assert_eq!(
+        provider.effective_base_url(),
+        "https://api.anthropic.com/v1/"
+    );
+}

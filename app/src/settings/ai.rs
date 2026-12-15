@@ -933,6 +933,25 @@ impl AgentProvider {
             enabled: true,
         }
     }
+
+    /// Switches the provider to `api_type`. A base URL that is empty or still the old type's
+    /// default becomes the new type's default; one the user entered is kept.
+    pub fn set_api_type(&mut self, api_type: AgentProviderApiType) {
+        let base_url = self.base_url.trim().trim_end_matches('/');
+        if base_url.is_empty() || base_url == self.api_type.default_base_url().trim_end_matches('/')
+        {
+            self.base_url = api_type.default_base_url().to_owned();
+        }
+        self.api_type = api_type;
+    }
+
+    /// The base URL requests go to: the one entered, else the API type's default.
+    pub fn effective_base_url(&self) -> &str {
+        match self.base_url.trim() {
+            "" => self.api_type.default_base_url(),
+            base_url => base_url,
+        }
+    }
 }
 
 impl settings_value::SettingsValue for AgentProvider {}

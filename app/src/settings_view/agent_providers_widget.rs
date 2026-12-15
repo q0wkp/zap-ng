@@ -558,14 +558,12 @@ impl AgentProvidersWidget {
 
         // ---- Base URL 编辑器 ----
         let initial_base_url = provider.base_url.clone();
+        let default_base_url = provider.api_type.default_base_url();
         let base_url_editor = ctx.add_typed_action_view(move |ctx| {
             let appearance = Appearance::handle(ctx).as_ref(ctx);
             let options = single_line_editor_options(appearance, false);
             let mut editor = EditorView::single_line(options, ctx);
-            editor.set_placeholder_text(
-                crate::t!("settings-agent-providers-base-url-placeholder"),
-                ctx,
-            );
+            editor.set_placeholder_text(default_base_url, ctx);
             if !initial_base_url.is_empty() {
                 editor.set_buffer_text(&initial_base_url, ctx);
             }

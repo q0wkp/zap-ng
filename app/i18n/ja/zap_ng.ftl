@@ -366,7 +366,6 @@ settings-ai-aws-login-placeholder = aws login
 settings-ai-default-placeholder = デフォルト
 settings-working-directory-path-placeholder = ディレクトリパス
 settings-startup-shell-executable-path-placeholder = 実行ファイルパス
-settings-agent-providers-base-url-placeholder = https://api.deepseek.com/v1
 drive-sharing-only-people-invited = 招待された人のみ
 drive-sharing-anyone-with-link = リンクを知っている全員
 drive-sharing-only-invited-teammates = ローカルアクセスのみ

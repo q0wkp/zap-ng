@@ -426,7 +426,6 @@ settings-ai-aws-login-placeholder = aws login
 settings-ai-default-placeholder = default
 settings-working-directory-path-placeholder = Directory path
 settings-startup-shell-executable-path-placeholder = Executable path
-settings-agent-providers-base-url-placeholder = https://api.deepseek.com/v1
 drive-sharing-only-people-invited = Only people invited
 drive-sharing-anyone-with-link = Anyone with the link
 drive-sharing-only-invited-teammates = Local access only
