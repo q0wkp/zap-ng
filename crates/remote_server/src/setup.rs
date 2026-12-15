@@ -572,6 +572,67 @@ pub fn remote_server_removal_command() -> String {
     format!("rm -f {}", remote_server_binary())
 }
 
+/// Whether `file_name` names the binary of a version of this channel's
+/// remote server, `{binary_name}-<version>`, the version starting with a
+/// digit or with `v` and a digit. The unversioned binary, the SCP
+/// fallback's uploaded tarballs and the daemon directories are not.
+pub fn is_versioned_binary_name(file_name: &str) -> bool {
+    let Some(version) = file_name
+        .strip_prefix(binary_name())
+        .and_then(|rest| rest.strip_prefix('-'))
+    else {
+        return false;
+    };
+    version
+        .strip_prefix('v')
+        .unwrap_or(version)
+        .starts_with(|c: char| c.is_ascii_digit())
+        && version
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+        && !version.ends_with(".tar.gz")
+}
+
+/// Removes the binaries that other versions of this channel's remote server
+/// left in `dir`, beside `current`, the file name of the binary that runs
+/// this. A binary named in `running`, the file names of the executables of
+/// running processes, stays: an older client may still use it. Removes
+/// nothing when `current` is not a versioned binary. Returns the file names
+/// removed.
+pub fn remove_old_binaries(
+    dir: &std::path::Path,
+    current: &str,
+    running: &std::collections::HashSet<std::ffi::OsString>,
+) -> Vec<String> {
+    if !is_versioned_binary_name(current) {
+        return Vec::new();
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut removed = Vec::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name_str) = name.to_str() else {
+            continue;
+        };
+        // `file_type` does not follow symlinks, so a link is never removed.
+        let is_file = entry.file_type().is_ok_and(|kind| kind.is_file());
+        if !is_file
+            || name_str == current
+            || !is_versioned_binary_name(name_str)
+            || running.contains(&name)
+        {
+            continue;
+        }
+        match std::fs::remove_file(entry.path()) {
+            Ok(()) => removed.push(name_str.to_owned()),
+            Err(e) => log::warn!("Failed to remove the old remote server binary {name_str}: {e}"),
+        }
+    }
+    removed
+}
+
 /// 返回用于版本化安装路径的版本号。优先使用编译时注入的
 /// `GIT_RELEASE_TAG`;没有 release tag 时回退到 `CARGO_PKG_VERSION`,
 /// 让需要版本化路径的 channel 保持确定性,并在缺少对应 release 资产时
