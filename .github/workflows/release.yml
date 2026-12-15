@@ -35,6 +35,11 @@ env:
   # "true" needs the MACOS_* secrets and fails without them; "false" signs the app ad hoc, for
   # when there is no valid certificate.
   MACOS_SIGN: "true"
+  # Whether a release goes out with the files of the systems that built when the build of another
+  # failed or was cancelled (a runner not acquired). Rerunning that build job later builds its files
+  # and github-release, run again with it, adds them to the release. "false": a release goes out
+  # only once every system has built.
+  PUBLISH_PARTIAL: "true"
 
 jobs:
   # Whether the tag is a pre-release: one that ends in -alpha, -beta, -rc, -pre, -preview or -dev,
@@ -50,6 +55,8 @@ jobs:
       # Whether this run hands the release on to where packages are made: the push of a
       # release's tag, unless it is held as a pre-release first, or a run that promotes one.
       publish: ${{ steps.kind.outputs.publish }}
+      # PUBLISH_PARTIAL, which a job's if cannot read from env.
+      partial: ${{ steps.kind.outputs.partial }}
     steps:
       # A release's tag (v1.2.0, no pre-release suffix) is published as the release at once. To
       # try its files first, run `script/held_release hold v1.2.0` before pushing it, which names
@@ -62,6 +69,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           HOLD_RELEASE: ${{ vars.HOLD_RELEASE }}
         run: |
+          echo "partial=$PUBLISH_PARTIAL" >> "$GITHUB_OUTPUT"
           held=false
           if [ "$EVENT" = push ] && [ "$HOLD_RELEASE" = "$TAG" ]; then
             held=true
@@ -338,8 +346,13 @@ jobs:
 
   # Creates the release from the archives build made. Of the project's code it runs only
   # script/release_notes, which reads CHANGELOG.tsv at the tag and at the release before it.
+  # With PUBLISH_PARTIAL on it also runs when some of the builds did not succeed, with the files of
+  # the others, and again when a build job is rerun: the release then gets the files it lacks.
   github-release:
     needs: [kind, build]
+    if: >-
+      ${{ !cancelled() && needs.kind.result == 'success' && (needs.build.result == 'success' ||
+      (needs.build.result != 'skipped' && needs.kind.outputs.partial == 'true')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -420,14 +433,34 @@ jobs:
             gpg --batch --quiet --verify "$checksum.asc" "$checksum"
           done
 
-      - name: Create the release
+      # A release that exists already was published by an earlier attempt of this run, without the
+      # files of a build that has now been rerun: it keeps its files, notes and state, and gets the
+      # files it lacks.
+      - name: Create the release, or add the files it lacks
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
           PRERELEASE: ${{ needs.kind.outputs.prerelease }}
+          BUILD_RESULT: ${{ needs.build.result }}
         run: |
-          (cd source && python3 script/release_notes "$TAG") > notes.md
-          gh release create "$TAG" dist/* -R "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --notes-file notes.md --prerelease="$PRERELEASE"
+          if existing=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'); then
+            new=()
+            for file in dist/*; do
+              printf '%s\n' "$existing" | grep -qxF "${file#dist/}" || new+=("$file")
+            done
+            if [ ${#new[@]} -eq 0 ]; then
+              echo "$TAG has every file this run built"
+            else
+              printf 'adding %s\n' "${new[@]}"
+              gh release upload "$TAG" "${new[@]}" -R "$GITHUB_REPOSITORY"
+            fi
+          else
+            (cd source && python3 script/release_notes "$TAG") > notes.md
+            gh release create "$TAG" dist/* -R "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --notes-file notes.md --prerelease="$PRERELEASE"
+          fi
+          if [ "$BUILD_RESULT" != success ]; then
+            echo "::warning::$TAG lacks the files of the build jobs that did not succeed: rerun them to add those files"
+          fi
 
   # Asks q0wkp/pkgs to package this release, which nothing else does: its Sync workflow has no
   # schedule. The token is a fine-grained one of q0wkp's, for q0wkp/pkgs only, with Actions read and
@@ -463,10 +496,12 @@ jobs:
           gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --prerelease=false --latest
 
   pkgs:
-    # After the job that creates the release or promotes it, which this one reads. Not for a
-    # pre-release. A job whose needs were skipped is skipped too unless it says otherwise.
+    # After the job that creates the release, adds files to it or promotes it, which this one reads.
+    # Not for a pre-release. A job whose needs were skipped is skipped too unless it says otherwise.
     needs: [kind, github-release, promote]
-    if: ${{ !failure() && !cancelled() && needs.kind.outputs.publish == 'true' }}
+    if: >-
+      ${{ !cancelled() && needs.kind.outputs.publish == 'true' &&
+      (needs.github-release.result == 'success' || needs.promote.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
