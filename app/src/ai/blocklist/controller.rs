@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: passed the task id to the title-generation call so the request inspector can group it, and made BYOP auto-compaction fire on the provider's reported usage or the size of the request about to be sent, against the model's own window; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: passed the task id to the title-generation call so the request inspector can group it, and made BYOP auto-compaction fire on the provider's reported usage or the size of the request about to be sent, against the model's own window; a BYOP request refused before it is sent keeps its conversation in the view that holds it; renamed the Warp and Zap names to ZapNG.
 
 //! This module contains core business logic for Agent Mode, primarily sending input to an AI
 //! model and receiving output.
@@ -4454,7 +4454,7 @@ impl BlocklistAIController {
         });
         if !is_passive_request {
             BlocklistAIHistoryModel::handle(ctx).update(ctx, |history_model, ctx| {
-                history_model.set_active_conversation_id(
+                history_model.mark_active_conversation_id(
                     conversation_id,
                     self.terminal_surface_id,
                     ctx,
