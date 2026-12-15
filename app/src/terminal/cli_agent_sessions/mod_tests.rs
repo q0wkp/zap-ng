@@ -953,3 +953,55 @@ fn stop_without_pending_background_work_succeeds() {
         Some(CLIAgentSessionStatus::Success)
     );
 }
+
+fn plugin_event(agent: CLIAgent, event: CLIAgentEventType, version: Option<&str>) -> CLIAgentEvent {
+    CLIAgentEvent {
+        source: CLIAgentEventSource::RichPlugin,
+        v: 1,
+        agent,
+        event,
+        session_id: None,
+        cwd: None,
+        project: None,
+        payload: CLIAgentEventPayload {
+            plugin_version: version.map(str::to_owned),
+            ..Default::default()
+        },
+    }
+}
+
+#[test]
+fn listener_registered_mid_session_assumes_the_minimum_plugin_version() {
+    let stop = plugin_event(CLIAgent::Claude, CLIAgentEventType::Stop, None);
+    assert_eq!(
+        CLIAgentSessionsModel::plugin_version_for_registration(&stop, Some("2.0.0")).as_deref(),
+        Some("2.0.0")
+    );
+}
+
+#[test]
+fn session_start_reports_the_plugin_version_as_it_is() {
+    let old = plugin_event(CLIAgent::Claude, CLIAgentEventType::SessionStart, None);
+    assert_eq!(
+        CLIAgentSessionsModel::plugin_version_for_registration(&old, Some("2.0.0")),
+        None
+    );
+    let current = plugin_event(
+        CLIAgent::Claude,
+        CLIAgentEventType::SessionStart,
+        Some("1.1.0"),
+    );
+    assert_eq!(
+        CLIAgentSessionsModel::plugin_version_for_registration(&current, Some("2.0.0")).as_deref(),
+        Some("1.1.0")
+    );
+}
+
+#[test]
+fn codex_registered_mid_session_keeps_no_plugin_version() {
+    let stop = plugin_event(CLIAgent::Codex, CLIAgentEventType::Stop, None);
+    assert_eq!(
+        CLIAgentSessionsModel::plugin_version_for_registration(&stop, Some("2.0.0")),
+        None
+    );
+}

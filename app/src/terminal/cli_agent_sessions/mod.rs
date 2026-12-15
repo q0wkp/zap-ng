@@ -399,6 +399,26 @@ impl CLIAgentSessionsModel {
             .is_some_and(|s| matches!(s.input_state, CLIAgentInputState::Open { .. }))
     }
 
+    /// The plugin version recorded for a listener registered from `event`. Only a session start
+    /// reports the version; registered from another event (the first one seen after the app
+    /// restarts or reconnects to a session started before), the version is unknown, and the
+    /// plugin is taken to meet `minimum_version` until its next session start says otherwise, so
+    /// that a current plugin is not offered an update. Codex keeps no version there: its lack of
+    /// one tells the notification fallback from the plugin.
+    pub fn plugin_version_for_registration(
+        event: &CLIAgentEvent,
+        minimum_version: Option<&str>,
+    ) -> Option<String> {
+        if event.event == CLIAgentEventType::SessionStart || event.payload.plugin_version.is_some()
+        {
+            return event.payload.plugin_version.clone();
+        }
+        if matches!(event.agent, CLIAgent::Codex) {
+            return None;
+        }
+        minimum_version.map(str::to_owned)
+    }
+
     /// Registers a plugin-backed listener on the session for this terminal.
     ///
     /// If a session for the same agent already exists (e.g. created earlier by

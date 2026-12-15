@@ -13022,6 +13022,12 @@ impl TerminalView {
         let remote_host = self.active_session_remote_host(ctx);
         let should_auto_toggle_input =
             *AISettings::as_ref(ctx).auto_open_rich_input_on_cli_agent_start;
+        #[cfg(not(target_family = "wasm"))]
+        let minimum_version = plugin_manager_for(agent).map(|m| m.minimum_plugin_version());
+        #[cfg(target_family = "wasm")]
+        let minimum_version = None;
+        let plugin_version =
+            CLIAgentSessionsModel::plugin_version_for_registration(notification, minimum_version);
         // Seed context from the event that caused registration before the
         // listener subscribes to future events.
         CLIAgentSessionsModel::handle(ctx).update(ctx, |sessions_model, ctx| {
@@ -13031,7 +13037,7 @@ impl TerminalView {
                 notification.cwd.clone(),
                 notification.project.clone(),
                 notification.session_id.clone(),
-                notification.payload.plugin_version.clone(),
+                plugin_version,
                 remote_host,
                 should_auto_toggle_input,
                 listener,
