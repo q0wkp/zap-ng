@@ -430,6 +430,8 @@ pub enum RemoteServerManagerEvent {
     /// A `LoadRepoMetadataDirectory` response was received from the server.
     RepoMetadataDirectoryLoaded {
         host_id: HostId,
+        /// The directory listed: `update` holds every child it has now.
+        dir_path: StandardizedPath,
         update: RepoMetadataUpdate,
     },
     /// A remote buffer was updated on the server (file changed on disk).
@@ -2814,14 +2816,16 @@ impl RemoteServerManager {
                     .await
                 {
                     Ok(resp) => {
-                        if let Some(update) =
-                            proto_load_repo_metadata_directory_response_to_update(&resp)
-                        {
+                        if let (Some(update), Ok(dir_path)) = (
+                            proto_load_repo_metadata_directory_response_to_update(&resp),
+                            StandardizedPath::try_new(&resp.dir_path),
+                        ) {
                             let _ = spawner
                                 .spawn(move |_me, ctx| {
                                     ctx.emit(
                                         RemoteServerManagerEvent::RepoMetadataDirectoryLoaded {
                                             host_id,
+                                            dir_path,
                                             update,
                                         },
                                     );

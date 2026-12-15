@@ -67,6 +67,16 @@ pub enum RepoNodeMetadata {
     File(FileNodeMetadata),
 }
 
+impl RepoNodeMetadata {
+    /// The path of the directory or file.
+    pub fn path(&self) -> &StandardizedPath {
+        match self {
+            RepoNodeMetadata::Directory(dir) => &dir.path,
+            RepoNodeMetadata::File(file) => &file.path,
+        }
+    }
+}
+
 /// Mirrors `DirectoryNodeMetadata` proto.
 #[derive(Debug, Clone)]
 pub struct DirectoryNodeMetadata {
