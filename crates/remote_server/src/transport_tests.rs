@@ -50,7 +50,7 @@ fn a_long_detail_is_cut() {
 #[test]
 fn a_release_without_the_file_says_the_version_is_not_published() {
     let url = "https://github.com/q0wkp/zap-ng/releases/download/v2026.12.04.2-dev.3/\
-               zap-ng-2026.12.04.2-dev.3-linux-x86_64.tar.gz.sha256";
+               zap-ng-ssh-extension-2026.12.04.2-dev.3-linux-x86_64.tar.gz.sha256";
     let error = Error::Other(
         anyhow::Error::new(ReleaseDownloadError::NotPublished {
             tag: "v2026.12.04.2-dev.3".into(),

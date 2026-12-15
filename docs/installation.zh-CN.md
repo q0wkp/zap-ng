@@ -25,7 +25,7 @@ ZapNG 提供 x86_64 的 Linux 版（Ubuntu 22.04、Debian 12 及更新的系统�
 
 macOS 版目前带有签名，并经过 Apple 公证。签名证书按年续费，将来不一定续。没有签名的版本第一次启动时会被 macOS 拒绝，要先在“系统设置 > 隐私与安全性”里允许。
 
-`.tar.gz` 文件是 SSH 扩展，由 ZapNG 自己安装到 SSH 主机上，见 [SSH](ssh.zh-CN.md)。
+`zap-ng-ssh-extension-<VERSION>-<SYSTEM>.tar.gz` 不用你下载安装，它们是 ZapNG SSH Extension，由 ZapNG 自己安装到 SSH 主机上，见 [SSH](ssh.zh-CN.md)。
 
 每个 DMG、AppImage 和 `.tar.gz` 旁边都有它的 SHA-256（`<FILE>.sha256`）和这个 SHA-256 的 OpenPGP 签名（`<FILE>.sha256.asc`）。下面的命令用 SHA-256 校验下载的文件，在 macOS 上把 `sha256sum -c` 换成 `shasum -a 256 -c`。
 

@@ -387,7 +387,7 @@ fn release_tarball_url_names_the_file_by_version() {
 
     assert_eq!(
         url,
-        "https://github.com/q0wkp/zap-ng/releases/download/v2026.07.09.2-mod.1.1/zap-ng-2026.07.09.2-mod.1.1-linux-x86_64.tar.gz"
+        "https://github.com/q0wkp/zap-ng/releases/download/v2026.07.09.2-mod.1.1/zap-ng-ssh-extension-2026.07.09.2-mod.1.1-linux-x86_64.tar.gz"
     );
     assert!(!url.contains("app.warp.dev"));
     assert!(!url.contains("/download/cli"));
@@ -411,7 +411,7 @@ fn release_tag_in_download_url_reads_the_tag_of_a_release_file() {
     assert_eq!(
         release_tag_in_download_url(
             "https://github.com/q0wkp/zap-ng/releases/download/v2026.12.04.2-dev.3/\
-             zap-ng-2026.12.04.2-dev.3-linux-x86_64.tar.gz.sha256"
+             zap-ng-ssh-extension-2026.12.04.2-dev.3-linux-x86_64.tar.gz.sha256"
         ),
         Some("v2026.12.04.2-dev.3")
     );
@@ -451,7 +451,7 @@ fn install_script_uses_zap_ng_asset_and_staging_placeholder() {
     );
     assert!(script.contains(&format!("release_tag=\"{RELEASE_TAG}\"")));
     assert!(script.contains(
-        "url=\"https://github.com/q0wkp/zap-ng/releases/download/v$release_version/zap-ng-$release_version-$os_name-$arch_name.tar.gz\""
+        "url=\"https://github.com/q0wkp/zap-ng/releases/download/v$release_version/zap-ng-ssh-extension-$release_version-$os_name-$arch_name.tar.gz\""
     ));
     assert!(!script.contains("app.warp.dev"));
     assert!(!script.contains("/download/cli"));
@@ -604,7 +604,9 @@ fn release_tarball_url_of_this_system() -> String {
     };
     let arch = std::env::consts::ARCH;
     let url = release_tarball_url(RELEASE_TAG, os, arch);
-    assert!(url.ends_with(&format!("/zap-ng-{RELEASE_VERSION}-{os}-{arch}.tar.gz")));
+    assert!(url.ends_with(&format!(
+        "/zap-ng-ssh-extension-{RELEASE_VERSION}-{os}-{arch}.tar.gz"
+    )));
     url
 }
 
@@ -926,7 +928,7 @@ fn checksum_url_appends_sha256_to_the_tarball() {
     let url = release_tarball_url(RELEASE_TAG, "linux", "x86_64");
     assert_eq!(checksum_url(&url), format!("{url}.sha256"));
     assert!(install_script_for(Some(RELEASE_TAG), None, None).contains(
-        "checksum_url=\"https://github.com/q0wkp/zap-ng/releases/download/v$release_version/zap-ng-$release_version-$os_name-$arch_name.tar.gz.sha256\""
+        "checksum_url=\"https://github.com/q0wkp/zap-ng/releases/download/v$release_version/zap-ng-ssh-extension-$release_version-$os_name-$arch_name.tar.gz.sha256\""
     ));
 }
 
@@ -1087,14 +1089,14 @@ fn install_script_takes_the_sha256_from_the_client_without_downloading_it() {
 
 /// An OpenPGP key made for these tests, and what `gpg --armor --detach-sign`, the release
 /// workflow's command, signed [`SIGNED_CHECKSUM_FILE`] with (GnuPG 2.4.4).
-const TEST_PUBLIC_KEY: &str = "GKVkn7V0ie380dQ4aG7GuY4/JmgFdM8GTdNV97Ahp1k=";
-const SIGNED_CHECKSUM_FILE: &str = "db4b4d0d1cb480bf9aeea253771c00febe627f236765fa37d6a5614f079a3aa0  zap-ng-2026.07.09.2-mod.1.1-linux-x86_64.tar.gz\n";
+const TEST_PUBLIC_KEY: &str = "6+VKv3NMZ7MHp04oI5D579fUS2sds8sBP45DVqRH39U=";
+const SIGNED_CHECKSUM_FILE: &str = "db4b4d0d1cb480bf9aeea253771c00febe627f236765fa37d6a5614f079a3aa0  zap-ng-ssh-extension-2026.07.09.2-mod.1.1-linux-x86_64.tar.gz\n";
 const TEST_SIGNATURE: &str = "-----BEGIN PGP SIGNATURE-----
 
-iHUEABYKAB0WIQTyAlrrPOkpyR+KM/adV1wUAJJWawUCav/SwgAKCRCdV1wUAJJW
-a5b1AQDHH8f6U/3mpPSf8b42x453YrVJPJnF9TGkE3yBMDrDnQD+JDeZNz0R+0Xw
-PFzqYAnkt1kVDrUqJ4bvr+Up4Z/xQw8=
-=AWSe
+iHUEABYKAB0WIQS8DZ3z4H/PNtcWzB2/Uth/zWn/1AUCayClOgAKCRC/Uth/zWn/
+1CxZAP4jvVGx8GvLlyvQ6eVknKgFHfWz+P7hEKFvOz66MrWv1gD9FGshdwtfISEJ
+RAQ1v+CJAUuFNI4WXW6+RRt2dh6/fgI=
+=UM0g
 -----END PGP SIGNATURE-----
 ";
 
@@ -1125,7 +1127,7 @@ fn sha256_file_changed_after_signing_is_refused() {
     assert!(error.to_string().contains("signature"), "{error}");
 
     // Not a signature at all, one cut short, and one with a byte of its hashed fields changed.
-    let truncated = TEST_SIGNATURE.replacen("PFzqYAnkt1kVDrUqJ4bvr+Up4Z/xQw8=\n", "", 1);
+    let truncated = TEST_SIGNATURE.replacen("RAQ1v+CJAUuFNI4WXW6+RRt2dh6/fgI=\n", "", 1);
     let altered = TEST_SIGNATURE.replacen("iHUEABYKAB0W", "iHUEABYKAB0X", 1);
     for (signature, expected) in [
         ("not a signature", "can't be read"),

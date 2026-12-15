@@ -25,7 +25,7 @@ Download the file for your system from the [releases page](https://github.com/q0
 
 The macOS app is signed and notarized by Apple at present. The certificate is renewed by the year and may lapse: a release made without it is refused by macOS on the first start, until you allow it under System Settings > Privacy & Security.
 
-The `.tar.gz` files are the SSH extension, which ZapNG installs on SSH hosts itself; see [SSH](ssh.md).
+The `zap-ng-ssh-extension-<VERSION>-<SYSTEM>.tar.gz` files are not for you to install: they are ZapNG SSH Extension, which ZapNG installs on SSH hosts itself; see [SSH](ssh.md).
 
 Each DMG, AppImage and `.tar.gz` has its SHA-256 beside it (`<FILE>.sha256`) and the OpenPGP signature of that SHA-256 (`<FILE>.sha256.asc`). To check a download against its SHA-256 (on macOS, `shasum -a 256 -c`):
 

@@ -102,10 +102,11 @@ jobs:
       fail-fast: false
       matrix:
         # Per project: the systems the release ships for, each with the name its files carry:
-        # zap-ng-<version>-<name>.dmg and .tar.gz on macOS, .AppImage and .tar.gz on Linux, the version
-        # being the tag without its v, and github-release adds each file's .sha256 and .sha256.asc. ZapNG's
-        # auto-update (app/src/autoupdate/github.rs), its remote server
-        # (crates/remote_server/src/setup.rs) and q0wkp/pkgs look for these names. The deb,
+        # zap-ng-<version>-<name>.dmg on macOS and .AppImage on Linux, and on both the SSH extension
+        # zap-ng-ssh-extension-<version>-<name>.tar.gz, the version being the tag without its v, and
+        # github-release adds each file's .sha256 and .sha256.asc. ZapNG's auto-update
+        # (app/src/autoupdate/github.rs), its SSH extension installer (crates/remote_server/src/setup.rs)
+        # and q0wkp/pkgs look for these names. The deb,
         # rpm and Arch packages keep the names their package managers give them.
         include:
           - os: macos-26
@@ -251,7 +252,7 @@ jobs:
           mkdir -p dist
           cp "$DMG_PATH" "dist/zap-ng-$version-$NAME.dmg"
           cp "$BINARY" zap-ng
-          tar czf "dist/zap-ng-$version-$NAME.tar.gz" zap-ng -C "$(dirname "$RESOURCES")" resources
+          tar czf "dist/zap-ng-ssh-extension-$version-$NAME.tar.gz" zap-ng -C "$(dirname "$RESOURCES")" resources
 
       - name: Build the AppImage and the deb package (Linux)
         id: app_linux
@@ -336,7 +337,7 @@ jobs:
         run: |
           version="${GIT_RELEASE_TAG#v}"
           cp "$BINARY" zap-ng
-          tar czf "dist/zap-ng-$version-$NAME.tar.gz" zap-ng -C "$(dirname "$RESOURCES")" resources
+          tar czf "dist/zap-ng-ssh-extension-$version-$NAME.tar.gz" zap-ng -C "$(dirname "$RESOURCES")" resources
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -380,14 +381,14 @@ jobs:
         run: |
           version="${GITHUB_REF_NAME#v}"
           found=
-          for archive in zap-ng-"$version"-*.tar.gz zap-ng-"$version"-*.dmg zap-ng-"$version"-*.AppImage; do
+          for archive in zap-ng-ssh-extension-"$version"-*.tar.gz zap-ng-"$version"-*.dmg zap-ng-"$version"-*.AppImage; do
             [ -f "$archive" ] || continue
             sha256sum "$archive" > "$archive.sha256"
             cat "$archive.sha256"
             case $archive in *.tar.gz) found=1 ;; esac
           done
           if [ -z "$found" ]; then
-            echo "::error::no CLI archive zap-ng-$version-*.tar.gz to write the SHA-256 of"
+            echo "::error::no SSH extension archive zap-ng-ssh-extension-$version-*.tar.gz to write the SHA-256 of"
             exit 1
           fi
 
@@ -428,7 +429,8 @@ jobs:
           fi
 
           version="${GITHUB_REF_NAME#v}"
-          for checksum in zap-ng-"$version"-*.sha256; do
+          for checksum in zap-ng-"$version"-*.sha256 zap-ng-ssh-extension-"$version"-*.sha256; do
+            [ -f "$checksum" ] || continue
             gpg --batch --quiet --armor --detach-sign --output "$checksum.asc" "$checksum"
             gpg --batch --quiet --verify "$checksum.asc" "$checksum"
           done

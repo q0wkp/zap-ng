@@ -6,7 +6,7 @@
 #                             build without one, which installs the newest release's
 #   {latest_release_url}    - the page that redirects to the newest release, .../releases/latest
 #   {download_url}          - the release's tarball for this system, with shell variables:
-#                             .../releases/download/v$release_version/zap-ng-$release_version-$os_name-$arch_name.tar.gz
+#                             .../releases/download/v$release_version/zap-ng-ssh-extension-$release_version-$os_name-$arch_name.tar.gz
 #   {checksum_url}          - the tarball's SHA-256 file that the release publishes beside it, {download_url}.sha256
 #   {expected_sha256}       - the tarball's SHA-256, which a client built from a release read from that file
 #                             after checking the release's signature of it; empty for a build without a

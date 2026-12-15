@@ -661,13 +661,13 @@ fn install_script_for(
         .replace("{staging_tarball_path}", staging_tarball_path.unwrap_or(""))
 }
 
-/// The URL of the CLI tarball that the release `tag` has for `os` and `arch`, named
-/// `zap-ng-<version>-<os>-<arch>.tar.gz` by .github/workflows/release.yml, the version being the tag
+/// The URL of the SSH extension's tarball that the release `tag` has for `os` and `arch`, named
+/// `zap-ng-ssh-extension-<version>-<os>-<arch>.tar.gz` by .github/workflows/release.yml, the version being the tag
 /// without its `v`.
 fn release_tarball_url(tag: &str, os: &str, arch: &str) -> String {
     let version = tag.strip_prefix('v').unwrap_or(tag);
     format!(
-        "https://github.com/q0wkp/zap-ng/releases/download/{tag}/zap-ng-{version}-{os}-{arch}.tar.gz"
+        "https://github.com/q0wkp/zap-ng/releases/download/{tag}/zap-ng-ssh-extension-{version}-{os}-{arch}.tar.gz"
     )
 }
 
