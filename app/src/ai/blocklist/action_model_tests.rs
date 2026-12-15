@@ -350,3 +350,141 @@ mod hooks {
         });
     }
 }
+
+mod stop {
+    use ai::agent::action_result::{AIAgentActionResultType, RequestCommandOutputResult};
+    use warpui::App;
+
+    use super::*;
+    use crate::ai::agent::CancellationReason;
+    use crate::ai::agent::conversation::ConversationStatus;
+    use crate::ai::blocklist::hooks::test_utils::{action_model, hook_test_app, shell_action};
+
+    fn conversation_status(app: &App, conversation_id: AIConversationId) -> ConversationStatus {
+        app.read(|ctx| {
+            BlocklistAIHistoryModel::as_ref(ctx)
+                .conversation(&conversation_id)
+                .map(|conversation| conversation.status().clone())
+                .expect("the test conversation exists")
+        })
+    }
+
+    #[test]
+    fn stopping_cancels_actions_still_preprocessing() {
+        App::test((), |mut app| async move {
+            let harness = hook_test_app(&mut app);
+            let model = action_model(&mut app, &harness);
+            let conversation_id = harness.conversation_id;
+            let action = shell_action("preprocessing", "ls");
+            let action_id = action.id.clone();
+
+            // The action is still preprocessing when the user stops the conversation.
+            let preprocess_id = model.update(&mut app, |model, _| {
+                model
+                    .pending_preprocessed_actions
+                    .entry(conversation_id)
+                    .or_default()
+                    .insert_preprocess_action_batch(vec![action.clone()])
+            });
+            model.update(&mut app, |model, ctx| {
+                model.cancel_all_pending_actions(
+                    conversation_id,
+                    Some(CancellationReason::ManuallyCancelled),
+                    ctx,
+                )
+            });
+            assert_eq!(
+                model.read(&app, |model, _| model
+                    .get_action_result(&action_id)
+                    .map(|result| result.result.clone())),
+                Some(AIAgentActionResultType::RequestCommandOutput(
+                    RequestCommandOutputResult::CancelledBeforeExecution
+                )),
+                "the preprocessing action is cancelled with the others"
+            );
+
+            // Its preprocessing finishing afterwards must not queue it.
+            model.update(&mut app, |model, ctx| {
+                model.handle_preprocess_actions_results(
+                    conversation_id,
+                    preprocess_id,
+                    vec![action],
+                    ctx,
+                )
+            });
+            assert!(model.read(&app, |model, _| {
+                model
+                    .get_pending_actions_for_conversation(&conversation_id)
+                    .next()
+                    .is_none()
+            }));
+        });
+    }
+
+    #[test]
+    fn an_action_finished_before_stop_does_not_keep_the_conversation_going() {
+        App::test((), |mut app| async move {
+            let harness = hook_test_app(&mut app);
+            let model = action_model(&mut app, &harness);
+            let conversation_id = harness.conversation_id;
+
+            // One action finished before the stop, another is still waiting.
+            model.update(&mut app, |model, _| {
+                model
+                    .finished_action_results
+                    .entry(conversation_id)
+                    .or_default()
+                    .push(make_action_result("finished"));
+                model
+                    .pending_actions
+                    .entry(conversation_id)
+                    .or_default()
+                    .push_back(shell_action("waiting", "ls"));
+            });
+            model.update(&mut app, |model, ctx| {
+                model.cancel_all_pending_actions(
+                    conversation_id,
+                    Some(CancellationReason::ManuallyCancelled),
+                    ctx,
+                )
+            });
+
+            assert!(model.read(&app, |model, _| {
+                model.is_conversation_stopped(conversation_id)
+            }));
+            assert_eq!(
+                conversation_status(&app, conversation_id),
+                ConversationStatus::Cancelled
+            );
+
+            // The conversation goes on once it has new actions.
+            model.update(&mut app, |model, ctx| {
+                model.queue_actions(vec![shell_action("next", "pwd")], conversation_id, ctx)
+            });
+            assert!(!model.read(&app, |model, _| {
+                model.is_conversation_stopped(conversation_id)
+            }));
+        });
+    }
+
+    #[test]
+    fn cancelling_for_a_follow_up_in_the_same_conversation_does_not_stop_it() {
+        App::test((), |mut app| async move {
+            let harness = hook_test_app(&mut app);
+            let model = action_model(&mut app, &harness);
+            let conversation_id = harness.conversation_id;
+            model.update(&mut app, |model, ctx| {
+                model.cancel_all_pending_actions(
+                    conversation_id,
+                    Some(CancellationReason::FollowUpSubmitted {
+                        is_for_same_conversation: true,
+                    }),
+                    ctx,
+                )
+            });
+            assert!(!model.read(&app, |model, _| {
+                model.is_conversation_stopped(conversation_id)
+            }));
+        });
+    }
+}

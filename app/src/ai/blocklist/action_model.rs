@@ -219,6 +219,9 @@ pub struct BlocklistAIActionModel {
 
     pending_preprocessed_actions: HashMap<AIConversationId, PendingPreprocessedActions>,
 
+    /// Conversations stopped as a whole, until they go on (see `is_conversation_stopped`).
+    stopped_conversations: HashSet<AIConversationId>,
+
     /// Map from conversation ID to queue of pending [`AIAgentAction`]s.
     pending_actions: HashMap<AIConversationId, VecDeque<AIAgentAction>>,
 
@@ -310,6 +313,7 @@ impl BlocklistAIActionModel {
             action_order: Default::default(),
             terminal_view_id,
             pending_preprocessed_actions: Default::default(),
+            stopped_conversations: Default::default(),
             is_view_only: false,
             ambient_agent_task_id: None,
         }
@@ -927,11 +931,11 @@ impl BlocklistAIActionModel {
                 .map(|(index, action)| (action.id.clone(), index))
                 .collect(),
         );
+        // New actions mean the conversation goes on.
+        self.stopped_conversations.remove(&conversation_id);
         let mut preprocess_future = Vec::with_capacity(actions.len());
-        let mut action_ids = HashSet::with_capacity(actions.len());
 
         for action in actions.iter() {
-            action_ids.insert(action.id.clone());
             preprocess_future.push(self.preprocess_action(action, conversation_id, ctx));
         }
 
@@ -939,7 +943,7 @@ impl BlocklistAIActionModel {
             .pending_preprocessed_actions
             .entry(conversation_id)
             .or_default()
-            .insert_preprocess_action_batch(action_ids);
+            .insert_preprocess_action_batch(actions.clone());
 
         ctx.spawn(join_all(preprocess_future), move |me, _, ctx| {
             me.handle_preprocess_actions_results(conversation_id, preprocess_id, actions, ctx);
@@ -953,6 +957,20 @@ impl BlocklistAIActionModel {
         actions: Vec<AIAgentAction>,
         ctx: &mut ModelContext<Self>,
     ) {
+        if !self
+            .pending_preprocessed_actions
+            .get(&conversation_id)
+            .is_some_and(|pending| pending.has_batch(&preprocess_id))
+        {
+            // The batch was cancelled while it was preprocessing, and its actions already have
+            // cancelled results: drop what the preprocessing left behind instead of queueing them.
+            self.executor.update(ctx, |executor, ctx| {
+                for action in &actions {
+                    executor.discard_action_state(&action.id, ctx);
+                }
+            });
+            return;
+        }
         let actions_to_enqueue = self
             .pending_preprocessed_actions
             .entry(conversation_id)
@@ -1078,10 +1096,28 @@ impl BlocklistAIActionModel {
 
         pre_tool::cancel_all_for_conversation(conversation_id, ctx);
 
-        let Some(actions_to_cancel) = self.pending_actions.get_mut(&conversation_id) else {
-            return;
-        };
-        for action in actions_to_cancel.drain(..).collect_vec() {
+        if reason.is_some_and(|reason| {
+            matches!(
+                reason.conversation_outcome(),
+                CancellationOutcome::Cancelled
+            )
+        }) {
+            self.stopped_conversations.insert(conversation_id);
+        }
+
+        // Actions still preprocessing are cancelled with the queued ones, after them, since they
+        // came later; their preprocessing finishing afterwards no longer queues them.
+        let preprocessing = self
+            .pending_preprocessed_actions
+            .remove(&conversation_id)
+            .map(|mut pending| pending.take_all())
+            .unwrap_or_default();
+        let queued = self
+            .pending_actions
+            .get_mut(&conversation_id)
+            .map(|queue| queue.drain(..).collect_vec())
+            .unwrap_or_default();
+        for action in queued.into_iter().chain(preprocessing) {
             log::info!(
                 "Canceling pending action of type {:?} conversation_id={conversation_id:?} action_id={:?}, reason={:?}, backtrace=\n{}",
                 AIAgentActionTypeDiscriminants::from(&action.action),
@@ -1148,12 +1184,21 @@ impl BlocklistAIActionModel {
         self.handle_action_result(conversation_id, result, reason, ctx);
     }
 
+    /// Whether the conversation was stopped as a whole (Stop, or another conversation took over)
+    /// and has not gone on since. Results that arrive after that are kept for the user's next
+    /// message and send no follow-up of their own.
+    pub fn is_conversation_stopped(&self, conversation_id: AIConversationId) -> bool {
+        self.stopped_conversations.contains(&conversation_id)
+    }
+
     /// Returns all finished action results from the given conversation, moving them to the
     /// `past_action_results` in the process.
     pub(super) fn drain_finished_action_results(
         &mut self,
         conversation_id: AIConversationId,
     ) -> Vec<AIAgentActionResult> {
+        // The results go out with the next request: the conversation goes on.
+        self.stopped_conversations.remove(&conversation_id);
         self.action_order.remove(&conversation_id);
         let finished_action_results = self
             .finished_action_results
@@ -1357,15 +1402,18 @@ impl BlocklistAIActionModel {
                 .is_some_and(|r| matches!(r.conversation_outcome(), CancellationOutcome::Cancelled))
             {
                 BlocklistAIHistoryModel::handle(ctx).update(ctx, |history_model, ctx| {
-                    // Treat action result as authoritative for determining status.
-                    let status = if self
-                        .finished_action_results
-                        .get(&conversation_id)
-                        .is_some_and(|finished_results| {
-                            finished_results
-                                .iter()
-                                .all(|result| result.result.is_cancelled())
-                        }) {
+                    // Treat action result as authoritative for determining status, unless the
+                    // whole conversation was stopped: an action that finished before the stop
+                    // does not keep it going.
+                    let status = if self.stopped_conversations.contains(&conversation_id)
+                        || self
+                            .finished_action_results
+                            .get(&conversation_id)
+                            .is_some_and(|finished_results| {
+                                finished_results
+                                    .iter()
+                                    .all(|result| result.result.is_cancelled())
+                            }) {
                         ConversationStatus::Cancelled
                     } else {
                         ConversationStatus::InProgress

@@ -1,4 +1,4 @@
-use std::collections::{HashSet, VecDeque};
+use std::collections::VecDeque;
 
 use ai_types::AIAgentActionId;
 use uuid::Uuid;
@@ -97,16 +97,28 @@ impl PendingPreprocessedActions {
 
     /// Inserts a batch of actions that need to be preprocessed. Returns a [`PreprocessId`] that
     /// uniquely identifies the batch.
-    pub fn insert_preprocess_action_batch(
-        &mut self,
-        action_ids: HashSet<AIAgentActionId>,
-    ) -> PreprocessId {
+    pub fn insert_preprocess_action_batch(&mut self, actions: Vec<AIAgentAction>) -> PreprocessId {
         let preprocess_id = PreprocessId::new();
-        self.0.push_back(PreprocessActionBatch::new(
-            preprocess_id.clone(),
-            action_ids,
-        ));
+        self.0
+            .push_back(PreprocessActionBatch::new(preprocess_id.clone(), actions));
         preprocess_id
+    }
+
+    /// Whether the batch identified by `preprocess_id` is still waiting here.
+    pub fn has_batch(&self, preprocess_id: &PreprocessId) -> bool {
+        self.0.iter().any(|batch| batch.id == *preprocess_id)
+    }
+
+    /// Removes every batch and returns their actions, in the order they were added, whether
+    /// their preprocessing has finished or not.
+    pub fn take_all(&mut self) -> Vec<AIAgentAction> {
+        self.0
+            .drain(..)
+            .flat_map(|batch| match batch.status {
+                PreprocessActionStatus::Pending => batch.actions,
+                PreprocessActionStatus::Done { actions } => actions,
+            })
+            .collect()
     }
 }
 
@@ -123,20 +135,20 @@ struct PreprocessActionBatch {
     id: PreprocessId,
     /// The current status of this batch.
     status: PreprocessActionStatus,
-    /// Action IDs associated with this batch.
-    action_ids: HashSet<AIAgentActionId>,
+    /// The actions of this batch, as they were queued.
+    actions: Vec<AIAgentAction>,
 }
 
 impl PreprocessActionBatch {
     fn contains(&self, action_id: &AIAgentActionId) -> bool {
-        self.action_ids.contains(action_id)
+        self.actions.iter().any(|action| action.id == *action_id)
     }
 
-    fn new(preprocess_id: PreprocessId, action_ids: HashSet<AIAgentActionId>) -> Self {
+    fn new(preprocess_id: PreprocessId, actions: Vec<AIAgentAction>) -> Self {
         Self {
             id: preprocess_id,
             status: PreprocessActionStatus::Pending,
-            action_ids,
+            actions,
         }
     }
 }
