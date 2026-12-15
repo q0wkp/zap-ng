@@ -1096,7 +1096,9 @@ impl SshSessions {
                     ctx.emit(SshSessionsEvent::Changed(id));
                 }
             }
-            TerminalEvent::BlockCompleted { block, is_local } => {
+            TerminalEvent::BlockCompleted {
+                block, is_local, ..
+            } => {
                 if (*is_local || local_shell_in_front) && tracked.session.is_running() {
                     tracked.exit_status = Some(block.exit_code.value());
                 }

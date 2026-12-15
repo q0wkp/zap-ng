@@ -1648,6 +1648,9 @@ pub enum Event {
     BlockCompleted {
         block: Arc<SerializedBlock>,
         is_local: bool,
+        /// Whether the block is saved for session restoration. The shell's start-up output is
+        /// not: the restored session's new shell prints it again.
+        save_for_restore: bool,
     },
     /// A zmx client in this terminal attached to the session of this name, or was switched
     /// to it, as zmx reported it.
@@ -12116,6 +12119,7 @@ impl TerminalView {
                             })),
                             ctx,
                         ),
+                        save_for_restore: true,
                     });
                 } else if let BlockType::Background(serialized_block) = block_type {
                     // Because background output blocks are before the active block, they need to be saved
@@ -12127,6 +12131,7 @@ impl TerminalView {
                             None,
                             ctx,
                         ),
+                        save_for_restore: true,
                     });
                 } else if let BlockType::BootstrapVisible(serialized_block) = block_type {
                     // Re-compute the focus after the visible bootstrap block has completed.
@@ -12138,6 +12143,7 @@ impl TerminalView {
                             None,
                             ctx,
                         ),
+                        save_for_restore: false,
                     });
                 }
 

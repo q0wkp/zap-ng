@@ -5202,6 +5202,49 @@ fn test_link_at_range_trims_zero_width_spaces() {
 }
 
 #[test]
+fn startup_output_block_is_not_saved_for_session_restoration() {
+    use crate::terminal::event::{AfterBlockCompletedEvent, BlockType};
+
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        let terminal = add_window_with_terminal(&mut app, None);
+
+        let saved = Arc::new(parking_lot::Mutex::new(Vec::new()));
+        let recorded = saved.clone();
+        app.update(|ctx| {
+            ctx.subscribe_to_view(&terminal, move |_, event, _| {
+                if let Event::BlockCompleted {
+                    save_for_restore, ..
+                } = event
+                {
+                    recorded.lock().push(*save_for_restore);
+                }
+            });
+        });
+
+        terminal.update(&mut app, |view, ctx| {
+            for block_type in [
+                BlockType::BootstrapVisible(Arc::new(SerializedBlock::default())),
+                BlockType::Background(Arc::new(SerializedBlock::default())),
+            ] {
+                view.handle_terminal_event(
+                    &ModelEvent::AfterBlockCompleted(AfterBlockCompletedEvent {
+                        command_finished_to_precmd_delay: None,
+                        block_type,
+                        num_secrets_obfuscated: 0,
+                        cloud_workflow_id: None,
+                        cloud_env_var_collection_id: None,
+                    }),
+                    ctx,
+                );
+            }
+        });
+
+        assert_eq!(*saved.lock(), vec![false, true]);
+    })
+}
+
+#[test]
 fn test_scroll_position_doesnt_change_when_block_finished() {
     use futures_lite::StreamExt;
 
