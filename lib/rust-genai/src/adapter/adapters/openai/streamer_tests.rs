@@ -185,3 +185,43 @@ fn captured_arguments_are_parsed_or_kept_as_the_raw_string() {
 	);
 	assert_eq!(parse_captured_arguments(json!({"path": "a.rs"})), json!({"path": "a.rs"}));
 }
+
+#[test]
+fn reasoning_content_and_tool_calls_of_one_message_are_all_queued_in_order() {
+	let options = ChatOptions::default()
+		.with_capture_content(true)
+		.with_capture_reasoning_content(true)
+		.with_capture_tool_calls(true);
+	let mut streamer = test_streamer(&options);
+
+	let mut choice = json!({"delta": {
+		"reasoning_content": "think",
+		"content": "Reading it.",
+		"tool_calls": [{"index": 0, "id": "call_a", "function": {"name": "read_files", "arguments": "{}"}}]
+	}});
+	assert!(streamer.queue_choice_deltas(&mut choice));
+
+	let events: Vec<_> = streamer.pending_events.drain(..).collect();
+	assert_eq!(events.len(), 3);
+	assert!(matches!(&events[0], InterStreamEvent::ReasoningChunk(r) if r == "think"));
+	assert!(matches!(&events[1], InterStreamEvent::Chunk(c) if c == "Reading it."));
+	assert!(matches!(&events[2], InterStreamEvent::ToolCallChunk(t) if t.call_id == "call_a"));
+	assert_eq!(streamer.captured_data.content.as_deref(), Some("Reading it."));
+	assert_eq!(streamer.captured_data.reasoning_content.as_deref(), Some("think"));
+}
+
+#[test]
+fn reasoning_in_ollamas_field_and_empty_parts_are_handled() {
+	let options = ChatOptions::default().with_capture_reasoning_content(true);
+	let mut streamer = test_streamer(&options);
+
+	let mut choice = json!({"delta": {"content": "", "reasoning": "hmm", "tool_calls": null}});
+	assert!(!streamer.queue_choice_deltas(&mut choice));
+	let events: Vec<_> = streamer.pending_events.drain(..).collect();
+	assert_eq!(events.len(), 1);
+	assert!(matches!(&events[0], InterStreamEvent::ReasoningChunk(r) if r == "hmm"));
+
+	let mut empty = json!({"delta": {"content": ""}});
+	assert!(!streamer.queue_choice_deltas(&mut empty));
+	assert!(streamer.pending_events.is_empty());
+}

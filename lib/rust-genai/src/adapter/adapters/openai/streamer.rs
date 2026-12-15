@@ -140,6 +140,49 @@ impl OpenAIStreamer {
 
 	/// Captures every tool call of a `delta.tool_calls` array and queues a ToolCallChunk for each.
 	/// A provider may send several calls in one message, complete (e.g., Ollama) or as fragments.
+	/// Queues what one choice's `delta` carries, in this order: its reasoning, its content, then each
+	/// tool call fragment. Returns whether the delta had a `tool_calls` field.
+	fn queue_choice_deltas(&mut self, choice: &mut Value) -> bool {
+		// Some providers (e.g., Ollama) emit reasoning in `delta.reasoning` and send empty content.
+		let reasoning_content = choice
+			.x_take::<Option<String>>("/delta/reasoning_content")
+			.ok()
+			.flatten()
+			.filter(|r| !r.is_empty())
+			.or_else(|| choice.x_take::<Option<String>>("/delta/reasoning").ok().flatten());
+		if let Some(reasoning_content) = reasoning_content
+			&& !reasoning_content.is_empty()
+		{
+			if self.options.capture_reasoning_content {
+				match self.captured_data.reasoning_content {
+					Some(ref mut c) => c.push_str(&reasoning_content),
+					None => self.captured_data.reasoning_content = Some(reasoning_content.clone()),
+				}
+			}
+			self.pending_events.push_back(InterStreamEvent::ReasoningChunk(reasoning_content));
+		}
+
+		if let Some(content) = choice.x_take::<Option<String>>("/delta/content").ok().flatten()
+			&& !content.is_empty()
+		{
+			if self.options.capture_content {
+				match self.captured_data.content {
+					Some(ref mut c) => c.push_str(&content),
+					None => self.captured_data.content = Some(content.clone()),
+				}
+			}
+			self.pending_events.push_back(InterStreamEvent::Chunk(content));
+		}
+
+		match choice.x_take::<Value>("/delta/tool_calls") {
+			Ok(delta_tool_calls) if delta_tool_calls != Value::Null => {
+				self.queue_delta_tool_calls(&delta_tool_calls);
+				true
+			}
+			_ => false,
+		}
+	}
+
 	fn queue_delta_tool_calls(&mut self, delta_tool_calls: &Value) {
 		let Some(delta_tool_calls) = delta_tool_calls.as_array() else {
 			return;
@@ -258,118 +301,29 @@ impl futures::Stream for OpenAIStreamer {
 						// Since we support only a single choice, we can proceed,
 						// as there might be other messages, and the last one contains data: `[DONE]`
 						// NOTE: xAI has no `finish_reason` when not finished, so, need to just account for both null/absent
-						if let Ok(Some(finish_reason)) = first_choice.x_take::<Option<String>>("finish_reason") {
+						let finish_reason = first_choice.x_take::<Option<String>>("finish_reason").ok().flatten();
+						let finished = finish_reason.is_some();
+						if let Some(finish_reason) = finish_reason {
 							self.captured_data.stop_reason = Some(finish_reason);
-							// NOTE: Some providers (e.g., Ollama) send tool_calls AND finish_reason in the same message.
-							// We need to capture tool_calls here before continuing to the next message.
-							// Capture tool_calls that arrive in the same chunk as finish_reason.
-							// Each one is queued as a ToolCallChunk so downstream
-							// consumers (e.g. agent loops) see the tool call events.
-							if let Ok(delta_tool_calls) = first_choice.x_take::<Value>("/delta/tool_calls")
-								&& delta_tool_calls != Value::Null
-							{
-								self.queue_delta_tool_calls(&delta_tool_calls);
-							}
-
 							if let Some(usage) =
 								take_finish_reason_usage(&mut message_data, adapter_kind, self.options.capture_usage)
 							{
 								self.captured_data.usage = Some(usage);
 							}
-
-							// NOTE: Some providers (e.g., mistral) send delta/content AND finish_reason
-							// in the same SSE message. We must capture and emit that final content chunk
-							// before continuing to the next message, otherwise it is silently lost.
-							let content = first_choice.x_take::<Option<String>>("/delta/content").ok().flatten();
-							let reasoning_content = first_choice
-								.x_take::<Option<String>>("/delta/reasoning_content")
-								.ok()
-								.flatten()
-								.or_else(|| first_choice.x_take::<Option<String>>("/delta/reasoning").ok().flatten());
-
-							if let Some(content) = content
-								&& !content.is_empty()
-							{
-								if self.options.capture_content {
-									match self.captured_data.content {
-										Some(ref mut c) => c.push_str(&content),
-										None => self.captured_data.content = Some(content.clone()),
-									}
-								}
-								return Poll::Ready(Some(Ok(InterStreamEvent::Chunk(content))));
-							} else if let Some(reasoning_content) = reasoning_content
-								&& !reasoning_content.is_empty()
-							{
-								if self.options.capture_reasoning_content {
-									match self.captured_data.reasoning_content {
-										Some(ref mut c) => c.push_str(&reasoning_content),
-										None => self.captured_data.reasoning_content = Some(reasoning_content.clone()),
-									}
-								}
-								return Poll::Ready(Some(Ok(InterStreamEvent::ReasoningChunk(reasoning_content))));
-							}
-
-							// If we captured tool calls in the finish_reason chunk,
-							// emit the first one now; the next polls emit the others.
-							if let Some(event) = self.pending_events.pop_front() {
-								return Poll::Ready(Some(Ok(event)));
-							}
-
-							continue;
 						}
-						// -- Tool Call
-						else if let Ok(delta_tool_calls) = first_choice.x_take::<Value>("/delta/tool_calls")
-							&& delta_tool_calls != Value::Null
-						{
-							self.queue_delta_tool_calls(&delta_tool_calls);
-							if let Some(event) = self.pending_events.pop_front() {
-								return Poll::Ready(Some(Ok(event)));
-							}
-							// No valid tool call found, continue to next message
-							continue;
+
+						// -- Reasoning, content and tool calls
+						// A message may carry several of them at once (reasoning and content, content and tool
+						// calls, any of them with the finish reason): all are queued, none dropped.
+						let has_tool_calls = self.queue_choice_deltas(&mut first_choice);
+						if let Some(event) = self.pending_events.pop_front() {
+							return Poll::Ready(Some(Ok(event)));
 						}
-						// -- Content / Reasoning Content
-						// Some providers (e.g., Ollama) emit reasoning in `delta.reasoning` and send empty content.
-						else {
-							let content = first_choice.x_take::<Option<String>>("/delta/content").ok().flatten();
-							let reasoning_content = first_choice
-								.x_take::<Option<String>>("/delta/reasoning_content")
-								.ok()
-								.flatten()
-								.or_else(|| first_choice.x_take::<Option<String>>("/delta/reasoning").ok().flatten());
-
-							if let Some(content) = content
-								&& !content.is_empty()
-							{
-								// Add to the captured_content if chat options allow it
-								if self.options.capture_content {
-									match self.captured_data.content {
-										Some(ref mut c) => c.push_str(&content),
-										None => self.captured_data.content = Some(content.clone()),
-									}
-								}
-
-								// Return the Event
-								return Poll::Ready(Some(Ok(InterStreamEvent::Chunk(content))));
-							} else if let Some(reasoning_content) = reasoning_content
-								&& !reasoning_content.is_empty()
-							{
-								// Add to the captured_content if chat options allow it
-								if self.options.capture_reasoning_content {
-									match self.captured_data.reasoning_content {
-										Some(ref mut c) => c.push_str(&reasoning_content),
-										None => self.captured_data.reasoning_content = Some(reasoning_content.clone()),
-									}
-								}
-
-								// Return the Event
-								return Poll::Ready(Some(Ok(InterStreamEvent::ReasoningChunk(reasoning_content))));
-							}
-
-							// If we do not have content, then log a trace message
+						if !finished && !has_tool_calls {
 							// TODO: use tracing debug
 							tracing::warn!("EMPTY CHOICE CONTENT");
 						}
+						continue;
 					}
 					// -- Usage message
 					else {
