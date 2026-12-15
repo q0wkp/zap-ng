@@ -1038,3 +1038,4 @@ BYOP: Gemini thought signatures kept	Gemini's thought signatures are kept with t
 Settings: Privacy page for secret redaction	Settings > Privacy turns secret redaction on and off and holds the patterns of your own: secrets are hidden in blocks and taken out of what is sent to AI providers.	b6de6a117d				
 SSH extension for aarch64 Linux hosts	Each release carries the SSH extension for aarch64 Linux hosts as well, so it installs on ARM servers.	68cdacebeb				
 BYOP: a refused request keeps its conversation in its view	A BYOP request refused before it is sent no longer takes its conversation away from another view that shows it.	bb70f84441				
+SSH: saved password for a typed ssh	An ssh typed into a local shell gets the saved password of the one profile with the same user, host and port that logs in with a password, typed once at ssh's password question.	9c9874496a				
