@@ -1192,3 +1192,51 @@ fn legacy_flag_accessors_reflect_the_driver() {
     conversation.set_is_viewing_shared_session(false);
     assert_eq!(conversation.driver(), ConversationDriver::RemoteChild);
 }
+
+/// Adding messages to a task takes the task out of the store while it works on it: an error on
+/// the way (here, a response stream with no pending request) must leave the task in the
+/// conversation.
+#[test]
+fn failed_add_messages_keeps_the_task() {
+    use ai::skills::SkillPathOrigin;
+    use warp_multi_agent_api::client_action::{Action, AddMessagesToTask};
+    use warpui::{App, EntityId};
+
+    use crate::ai::blocklist::ResponseStreamId;
+    use crate::ai::blocklist::history_model::BlocklistAIHistoryModel;
+    use crate::test_util::settings::initialize_settings_for_tests;
+
+    App::test((), |mut app| async move {
+        initialize_settings_for_tests(&mut app);
+        let global_resource_handles = crate::GlobalResourceHandles::mock(&mut app);
+        app.add_singleton_model(|_| {
+            crate::GlobalResourceHandlesProvider::new(global_resource_handles)
+        });
+        let history_model =
+            app.add_singleton_model(|_| BlocklistAIHistoryModel::new(vec![], vec![], &[]));
+        let mut conversation = AIConversation::new(false);
+        let root_task_id = conversation.get_root_task_id().clone();
+
+        let result = history_model.update(&mut app, |_, ctx| {
+            conversation.apply_client_action(
+                &ResponseStreamId::new_for_test(),
+                EntityId::new(),
+                Action::AddMessagesToTask(AddMessagesToTask {
+                    task_id: root_task_id.to_string(),
+                    messages: vec![],
+                }),
+                &SkillPathOrigin::Unavailable,
+                ctx,
+            )
+        });
+
+        assert!(
+            result.is_err(),
+            "a stream with no pending request is an error"
+        );
+        assert!(
+            conversation.get_task(&root_task_id).is_some(),
+            "the task stays in the conversation"
+        );
+    });
+}

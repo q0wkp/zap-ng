@@ -2667,26 +2667,36 @@ impl AIConversation {
                 self.checkpoint_task(&task_id);
                 let current_todo_list = self.todo_lists.last().cloned();
 
+                let added_exchanges = self
+                    .added_exchanges_by_response
+                    .get(response_stream_id)
+                    .ok_or(UpdateConversationError::NoPendingRequest)?;
+                let existing_exchange_id = added_exchanges
+                    .iter()
+                    .find(|info| info.task_id == task_id)
+                    .map(|info| info.exchange_id);
+                // Looked up before the task leaves the store, so that a failed lookup leaves the
+                // task where it was.
+                let exchange_to_follow = match existing_exchange_id {
+                    Some(_) => None,
+                    None => Some(
+                        self.get_task(&added_exchanges.last().task_id)
+                            .ok_or(UpdateConversationError::TaskNotFound)?
+                            .exchange(added_exchanges.last().exchange_id)
+                            .ok_or(UpdateConversationError::ExchangeNotFound)?
+                            .clone(),
+                    ),
+                };
                 // Remove the task to relinquish mutable borrow on self, we add it back later.
                 let mut task = self
                     .task_store
                     .remove(&task_id)
                     .ok_or(UpdateConversationError::TaskNotFound)?;
-                let added_exchanges = self
-                    .added_exchanges_by_response
-                    .get(response_stream_id)
-                    .ok_or(UpdateConversationError::NoPendingRequest)?;
-                let exchange_id = if let Some(info) =
-                    added_exchanges.iter().find(|info| info.task_id == task_id)
-                {
-                    info.exchange_id
+                let exchange_id = if let Some(exchange_id) = existing_exchange_id {
+                    exchange_id
                 } else {
-                    let existing_exchange = self
-                        .get_task(&added_exchanges.last().task_id)
-                        .ok_or(UpdateConversationError::TaskNotFound)?
-                        .exchange(added_exchanges.last().exchange_id)
-                        .ok_or(UpdateConversationError::ExchangeNotFound)?;
-                    let new_exchange_id = task.append_new_exchange(existing_exchange);
+                    let existing_exchange = exchange_to_follow.expect("looked up above");
+                    let new_exchange_id = task.append_new_exchange(&existing_exchange);
                     if self.optimistic_cli_subagent_subtask_id.is_some() && task.is_root_task() {
                         // If we are lazily creating a new exchange at this point, this means we are updating
                         // a new task for the first time in this response stream.
@@ -2707,7 +2717,7 @@ impl AIConversation {
                 };
 
                 let current_comment_state = self.code_review.as_ref().cloned();
-                task.add_messages(
+                let added = task.add_messages(
                     messages,
                     exchange_id,
                     TaskMessageContext {
@@ -2721,9 +2731,12 @@ impl AIConversation {
                     // to mimic the normal conversation flow. (If this is not a shared session, the
                     // exchange inputs will already be populated).
                     self.driver.reconstructs_inputs_from_messages(),
-                )?;
+                );
 
+                // Back into the store before an error is returned, so that it does not drop the
+                // task from the conversation.
                 self.task_store.insert(task);
+                added?;
                 if !added_exchanges
                     .iter()
                     .any(|new_exchange_info| new_exchange_info.exchange_id == exchange_id)
