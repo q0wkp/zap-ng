@@ -203,7 +203,7 @@ pub fn local_foreground_program(fd: i32) -> Option<ForegroundProgram> {
         return None;
     }
     let mut arguments = PROCESS_TABLE_COMMAND.split(' ');
-    let output = std::process::Command::new(arguments.next()?)
+    let output = command::blocking::Command::new(arguments.next()?)
         .args(arguments)
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
