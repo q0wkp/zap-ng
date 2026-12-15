@@ -127,7 +127,7 @@ ssh -N -L <LOCAL_PORT>:<TARGET_HOST>:<TARGET_PORT> <HOST>
 | ZapNG SSH Extension | `~/.zap-ng/remote-server` | 全部功能 |
 | Warp SSH Extension，由 Warp 安装 | `~/.warp/remote-server` | 两套协议共有的功能，没有服务器文件浏览、分块文件传输和远程图片预览。ZapNG 不会改动 Warp 的安装 |
 
-ZapNG SSH Extension 从与应用版本相同的 ZapNG release 下载，用这个 release 里带签名的 SHA-256 校验。这个 release 里没有扩展时，改装最新 release 里的，它的 SHA-256 按发布的值采用。
+ZapNG SSH Extension 支持 Linux 主机（x86_64 和 aarch64）和 macOS 主机（Apple 芯片和 Intel）。它从与应用版本相同的 ZapNG release 下载，用这个 release 里带签名的 SHA-256 校验。这个 release 里没有扩展时，改装最新 release 里的，它的 SHA-256 按发布的值采用。
 
 <a id="which-extension"></a>
 

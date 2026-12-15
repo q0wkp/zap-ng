@@ -345,14 +345,80 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  # The SSH extension for aarch64 Linux hosts (a Raspberry Pi, a Graviton or Ampere server), for which
+  # no app is built: the same static musl CLI as linux-x86_64's, built on an ARM runner, so that zig's
+  # C toolchain and the build tools are native.
+  ssh-extension:
+    needs: kind
+    if: github.event_name == 'push'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04-arm
+            name: linux-aarch64
+            arch: aarch64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    env:
+      GIT_RELEASE_TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the build tools
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          sudo apt-get update -y
+          ./script/linux/install_build_deps
+          ./script/install_cargo_release_deps
+          rustup target add "$ARCH-unknown-linux-musl"
+          zig_version=0.17.1
+          mkdir -p "$HOME/.local/zig"
+          curl -fsSL "https://ziglang.org/download/$zig_version/zig-$ARCH-linux-$zig_version.tar.xz" \
+            | tar -xJ -C "$HOME/.local/zig" --strip-components=1
+          echo "$HOME/.local/zig" >> "$GITHUB_PATH"
+          # 0.25 drops --fix-cortex-a53-843419, which rustc passes for aarch64 and zig's linker refuses.
+          cargo install --locked cargo-zigbuild --version ^0.25
+
+      - name: Build the CLI
+        id: cli
+        env:
+          ARCH: ${{ matrix.arch }}
+          USE_ZIGBUILD: "true"
+          PKG_CONFIG_ALLOW_CROSS: 1
+        run: |
+          script/bundle --channel "$CHANNEL" --arch "$ARCH" --artifact cli --packages none \
+            --target "$ARCH-unknown-linux-musl"
+
+      - name: Pack the CLI
+        env:
+          NAME: ${{ matrix.name }}
+          BINARY: ${{ steps.cli.outputs.executable_path }}
+          RESOURCES: ${{ steps.cli.outputs.bundled_resources_dir }}
+        run: |
+          version="${GIT_RELEASE_TAG#v}"
+          mkdir -p dist
+          cp "$BINARY" zap-ng
+          tar czf "dist/zap-ng-ssh-extension-$version-$NAME.tar.gz" zap-ng -C "$(dirname "$RESOURCES")" resources
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ matrix.name }}
+          path: dist/
+          if-no-files-found: error
+
   # Creates the release from the archives build made. Of the project's code it runs only
   # script/release_notes, which reads CHANGELOG.tsv at the tag and at the release before it.
   # With PUBLISH_PARTIAL on it also runs when some of the builds did not succeed, with the files of
   # the others, and again when a build job is rerun: the release then gets the files it lacks.
   github-release:
-    needs: [kind, build]
+    needs: [kind, build, ssh-extension]
     if: >-
-      ${{ !cancelled() && needs.kind.result == 'success' && (needs.build.result == 'success' ||
+      ${{ !cancelled() && needs.kind.result == 'success' &&
+      ((needs.build.result == 'success' && needs.ssh-extension.result == 'success') ||
       (needs.build.result != 'skipped' && needs.kind.outputs.partial == 'true')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -444,6 +510,7 @@ jobs:
           TAG: ${{ github.ref_name }}
           PRERELEASE: ${{ needs.kind.outputs.prerelease }}
           BUILD_RESULT: ${{ needs.build.result }}
+          SSH_EXTENSION_RESULT: ${{ needs.ssh-extension.result }}
         run: |
           if existing=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'); then
             new=()
@@ -460,7 +527,7 @@ jobs:
             (cd source && python3 script/release_notes "$TAG") > notes.md
             gh release create "$TAG" dist/* -R "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --notes-file notes.md --prerelease="$PRERELEASE"
           fi
-          if [ "$BUILD_RESULT" != success ]; then
+          if [ "$BUILD_RESULT" != success ] || [ "$SSH_EXTENSION_RESULT" != success ]; then
             echo "::warning::$TAG lacks the files of the build jobs that did not succeed: rerun them to add those files"
           fi
 

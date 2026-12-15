@@ -125,7 +125,7 @@ In an SSH session, a program on the host, the SSH extension, gives ZapNG what th
 | ZapNG SSH Extension | `~/.zap-ng/remote-server` | Everything |
 | Warp SSH Extension, installed by Warp | `~/.warp/remote-server` | What the two protocols share: no server file browser, chunked file transfer or remote image previews. ZapNG never changes Warp's install |
 
-ZapNG SSH Extension is downloaded from ZapNG's release of the app's version and checked against that release's signed SHA-256. Where that release has none, the newest release's is installed, its SHA-256 taken as published.
+ZapNG SSH Extension runs on Linux hosts (x86_64 and aarch64) and macOS hosts (Apple silicon and Intel). It is downloaded from ZapNG's release of the app's version and checked against that release's signed SHA-256. Where that release has none, the newest release's is installed, its SHA-256 taken as published.
 
 <a id="which-extension"></a>
 
