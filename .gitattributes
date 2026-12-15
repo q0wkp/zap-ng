@@ -7,6 +7,9 @@
 # ref test 录制文件 / shell bootstrap 输出固定 CRLF 是测试数据语义的一部分,
 # 被自动 LF normalization 改了会破坏 alacritty 回放/diff 测试。
 *.recording -text
+
+# SQLite fixtures are binary: a text replace over them corrupts the database.
+*.sqlite binary
 app/assets/bundled/bootstrap/*_subshell_bootstrap_block_output.txt -text
 
 input_classifier/models/* filter=lfs diff=lfs merge=lfs -text
