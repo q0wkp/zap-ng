@@ -4,9 +4,10 @@
 use warp_terminal::shell::ShellType;
 
 use super::{
-    Age, SessionInfo, age, attach_command, detach_session_command, is_valid_session_name,
-    kill_session_command, list_details_command, list_sessions_command, parse_session_list,
-    parse_session_names, runs_attach, short_path, switch_client_command, warpifiable_shell,
+    Age, SessionInfo, age, attach_command, create_on_pty_command, detach_session_command,
+    is_valid_session_name, kill_session_command, list_details_command, list_sessions_command,
+    move_check_command, moved_session_name, parse_session_list, parse_session_names, runs_attach,
+    short_path, switch_client_command, warpifiable_shell,
 };
 
 #[test]
@@ -273,4 +274,82 @@ fn switch_command_fails_on_a_zmx_that_does_not_know_the_client() {
 
     assert!(!status.success());
     assert!(!record.exists(), "zmx was asked to attach");
+}
+
+#[test]
+fn moved_session_name_takes_the_running_program() {
+    let none: Vec<String> = vec![];
+    assert_eq!(
+        moved_session_name(
+            Some("FOO=1 /usr/bin/claude --resume"),
+            Some("/srv/app"),
+            &none
+        ),
+        "claude"
+    );
+    assert_eq!(moved_session_name(None, Some("/srv/app/"), &none), "app");
+    assert_eq!(moved_session_name(None, Some("/"), &none), "shell");
+    assert_eq!(moved_session_name(None, None, &none), "shell");
+    assert_eq!(
+        moved_session_name(Some("  "), Some("/home/u/my dir"), &none),
+        "my-dir"
+    );
+}
+
+#[test]
+fn moved_session_name_numbers_past_existing_names() {
+    let existing = vec!["claude".to_string(), "claude-2".to_string()];
+    assert_eq!(
+        moved_session_name(Some("claude"), None, &existing),
+        "claude-3"
+    );
+    assert_eq!(moved_session_name(Some("vim x"), None, &existing), "vim");
+}
+
+/// Runs `command` as ZapNG does, with a stub zmx first on PATH that logs its arguments.
+fn run_with_stub_zmx(command: &str, stub: &str) -> (Option<i32>, String, String) {
+    let dir = tempfile::tempdir().unwrap();
+    let zmx = dir.path().join("zmx");
+    std::fs::write(&zmx, format!("#!/bin/sh\n{stub}\n")).unwrap();
+    let mut permissions = std::fs::metadata(&zmx).unwrap().permissions();
+    std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
+    std::fs::set_permissions(&zmx, permissions).unwrap();
+    let command = command.replacen("sh -lc", "sh -c", 1);
+    let output = command::blocking::Command::new("sh")
+        .arg("-c")
+        .arg(command)
+        .env("PATH", format!("{}:/usr/bin:/bin", dir.path().display()))
+        .env("HOME", dir.path())
+        .env("ZMX_SESSION", "outer")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    (
+        output.status.code(),
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
+}
+
+#[test]
+fn move_check_command_lists_sessions_where_zmx_takes_a_pty() {
+    let stub =
+        r#"case "$1" in help) echo "  --pty-fd N";; list) echo dev; echo "s=$ZMX_SESSION";; esac"#;
+    let (status, stdout, _) = run_with_stub_zmx(&move_check_command(), stub);
+    assert_eq!(status, Some(0));
+    assert_eq!(stdout, "dev\ns=\n");
+}
+
+#[test]
+fn move_check_command_fails_where_zmx_takes_no_pty() {
+    let (status, _, _) = run_with_stub_zmx(&move_check_command(), "echo usage");
+    assert_eq!(status, Some(super::PTY_FD_UNSUPPORTED_STATUS));
+}
+
+#[test]
+fn create_on_pty_command_names_the_session_in_full() {
+    let stub = r#"echo "$ZMX_SESSION_PREFIX|$ZMX_SESSION|$*" >&2"#;
+    let (status, _, stderr) = run_with_stub_zmx(&create_on_pty_command("it's"), stub);
+    assert_eq!(status, Some(0));
+    assert_eq!(stderr, "||create --pty-fd 3 it's\n");
 }

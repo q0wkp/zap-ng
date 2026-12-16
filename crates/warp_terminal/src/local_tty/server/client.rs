@@ -115,6 +115,17 @@ impl TerminalServerClient {
         }
     }
 
+    /// Asks the server to leave the child process with the given process ID
+    /// running when it exits.
+    pub fn release_child(&self, pid: u32) -> Result<()> {
+        let fd = self.socket_fd.lock();
+        protocol::send_message(
+            fd.as_fd(),
+            api::Message::ReleaseChildRequest { pid },
+            Option::<RawFd>::None,
+        )
+    }
+
     /// Returns whether or not the child process with the given process ID has
     /// terminated.  This will only return true once for each process ID.
     pub fn has_child_terminated(&self, pid: u32) -> bool {

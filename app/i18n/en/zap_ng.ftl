@@ -2705,6 +2705,9 @@ menu-block-split-pane-up = Split pane up
 menu-block-close-pane = Close pane
 menu-zmx-switch-session = Switch to zmx session { $name }
 menu-zmx-detach = Detach from zmx session { $name }
+menu-zmx-move-into-session = Move into a zmx session
+terminal-zmx-move-failed = Couldn't move into zmx: { $error }
+terminal-zmx-move-unsupported = This zmx can't take over a terminal. Update zmx.
 terminal-zmx-chip-tooltip = In zmx session { $name }
 
 # --- input 右键菜单(terminal/view.rs) ---

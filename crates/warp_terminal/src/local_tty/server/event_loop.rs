@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; left released children running on exit.
 
 use std::collections::HashMap;
 use std::os::unix::prelude::*;
@@ -24,17 +24,26 @@ const RECV_SOCKET_TOKEN: mio::Token = mio::Token(0);
 const SIGNALS_TOKEN: mio::Token = mio::Token(1);
 
 /// A helper structure for holding onto child processes and ensuring that
-/// all children are killed when the structure is dropped.
-struct Children(HashMap<u32, Child>);
+/// all children are killed when the structure is dropped, except those released
+/// to another program, which are only reaped.
+struct Children(HashMap<u32, Child>, HashMap<u32, Child>);
 
 impl Children {
     fn new() -> Self {
-        Self(Default::default())
+        Self(Default::default(), Default::default())
     }
 
     /// Inserts a child process into the collection.
     fn insert(&mut self, child: Child) {
         self.0.insert(child.id(), child);
+    }
+
+    /// Leaves the child process with the given process ID running when the
+    /// collection is dropped: another program serves it now.
+    fn release(&mut self, pid: &u32) {
+        if let Some(child) = self.0.remove(pid) {
+            self.1.insert(*pid, child);
+        }
     }
 
     /// Removes the child process with the given process ID from the collection,
@@ -58,6 +67,9 @@ impl Children {
                 terminated_children.push(k);
             }
         }
+        // Reap released children too, so that none is left a zombie.
+        self.1
+            .retain(|_, child| !matches!(child.try_wait(), Ok(Some(_))));
         terminated_children
     }
 }
@@ -298,6 +310,9 @@ impl EventLoop {
                             "Failed to close leader fd after sending it back to host process: {err:#}"
                         );
                     }
+                }
+                api::Message::ReleaseChildRequest { pid } => {
+                    self.children.release(&pid);
                 }
                 api::Message::KillChildRequest { pid } => {
                     let result = match self.children.remove(&pid) {

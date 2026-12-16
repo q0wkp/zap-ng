@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: opened splits of an SSH pane on the same host, added the request inspector pane, launched the default CLI agent in new sessions, and removed the Windows-only code paths; pointed the unsupported shell banner at ZapNG's docs; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: opened splits of an SSH pane on the same host, added the request inspector pane, launched the default CLI agent in new sessions, moved a pane's shell into a zmx session, and removed the Windows-only code paths; pointed the unsupported shell banner at ZapNG's docs; renamed the Warp and Zap names to ZapNG.
 
 use std::any::Any;
 use std::cell::RefCell;
@@ -5379,6 +5379,91 @@ impl PaneGroup {
         }
 
         success
+    }
+
+    /// Moves the shell of the local terminal pane `terminal_pane_id`, with whatever it runs,
+    /// into the new zmx session `name` (a full name), and shows the session in the pane's
+    /// place: zmx takes the pane's PTY over, and a new terminal attaches to the session.
+    pub(crate) fn move_terminal_into_zmx(
+        &mut self,
+        terminal_pane_id: TerminalPaneId,
+        name: String,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        use std::os::fd::BorrowedFd;
+
+        let pane_id: PaneId = terminal_pane_id.into();
+        let Some(terminal_pane) = self.terminal_session_by_id(pane_id) else {
+            return;
+        };
+        let view = terminal_pane.terminal_view(ctx);
+        let manager = terminal_pane.terminal_manager(ctx);
+        let is_local_tty = manager
+            .as_ref(ctx)
+            .as_any()
+            .is::<LocalTtyTerminalManager<TerminalView>>();
+        let Some(fd) = view.as_ref(ctx).pty_fd().filter(|_| is_local_tty) else {
+            return;
+        };
+        // SAFETY: the PTY event loop keeps `fd` open until it is released below.
+        let pty = match unsafe { BorrowedFd::borrow_raw(fd) }.try_clone_to_owned() {
+            Ok(pty) => pty,
+            Err(error) => {
+                Self::show_zmx_move_error(error.to_string(), ctx);
+                return;
+            }
+        };
+        let startup_directory = view
+            .as_ref(ctx)
+            .pwd_if_local(ctx)
+            .map(PathBuf::from)
+            .filter(|path| path.is_dir());
+        // The terminal stops reading first, so that all the shell writes from now on reaches
+        // zmx; it leaves the shell running.
+        manager.update(ctx, |manager, _| {
+            if let Some(manager) = manager
+                .as_any_mut()
+                .downcast_mut::<LocalTtyTerminalManager<TerminalView>>()
+            {
+                manager.release_pty();
+            }
+        });
+        let _ = ctx.spawn(
+            crate::ssh_profiles::zmx_sessions::create_local_session_on_pty(pty, name.clone()),
+            move |group, result, ctx| match result {
+                Ok(()) => {
+                    let (pane_data, new_view) = group.create_terminal_pane_data(
+                        startup_directory,
+                        HashMap::new(),
+                        None,
+                        None,
+                        ctx,
+                    );
+                    if group.replace_pane(pane_id, pane_data, false, ctx) {
+                        let line = zap_ng_ssh_manager::profiles::zmx_reattach_line(&name);
+                        new_view.update(ctx, |view, ctx| {
+                            view.execute_command_or_set_pending(&line, ctx);
+                        });
+                    }
+                }
+                Err(error) => {
+                    // Without zmx the shell lost its terminal and has ended.
+                    Self::show_zmx_move_error(error, ctx);
+                    group.close_pane(pane_id, ctx);
+                }
+            },
+        );
+    }
+
+    fn show_zmx_move_error(error: String, ctx: &mut ViewContext<Self>) {
+        let window_id = ctx.window_id();
+        crate::workspace::ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
+            let toast = crate::view_components::DismissibleToast::error(crate::t!(
+                "terminal-zmx-move-failed",
+                error = error.as_str()
+            ));
+            toast_stack.add_ephemeral_toast(toast, window_id, ctx);
+        });
     }
 
     #[allow(clippy::too_many_arguments)]

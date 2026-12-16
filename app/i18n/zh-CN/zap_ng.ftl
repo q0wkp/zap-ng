@@ -2633,6 +2633,9 @@ menu-block-split-pane-up = 向上拆分窗格
 menu-block-close-pane = 关闭窗格
 menu-zmx-switch-session = 切换到 zmx 会话 { $name }
 menu-zmx-detach = 从 zmx 会话 { $name } 断开
+menu-zmx-move-into-session = 移入 zmx 会话
+terminal-zmx-move-failed = 没能移入 zmx：{ $error }
+terminal-zmx-move-unsupported = 这个版本的 zmx 不能接管终端，请更新 zmx
 terminal-zmx-chip-tooltip = 当前在 zmx 会话 { $name } 中
 
 # --- input 右键菜单（terminal/view.rs） ---

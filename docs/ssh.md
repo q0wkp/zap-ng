@@ -16,6 +16,7 @@ The hosts of `~/.ssh/config` are listed too, in the group Imported from .ssh/con
 |----|----|
 | Browse the profiles | Open the tree in the left panel (`ctrl-5` on macOS, `alt-5` on Linux). A double click or Enter connects; the menu of a row edits, duplicates, moves, hides or deletes it, and opens its files over SFTP |
 | Get back into a zmx session | In the tree, the arrow before a profile lists its host's zmx sessions; This computer, at the top when zmx is installed here, lists the local ones. A click on a session opens a tab attached to it, New zmx session creates one by name, and a session's buttons detach its clients or end it |
+| Keep a running local shell in zmx | Right-click the terminal, Move into a zmx session: the shell and the program in it go on in a new session named after the program, and the pane attaches to it. Needs a zmx whose `zmx help` lists `--pty-fd` |
 | Connect quickly | Open the selector (`cmd-e` on macOS, `alt-shift-e` on Linux), type a part of a name or host, and press Enter. An address typed there, `[<USER>@]<HOST>[:<PORT>]`, connects without a profile |
 | Manage them all | Settings > SSH profiles lists every profile and group, creates one from scratch or from an existing one, and holds the defaults and the options of the manager |
 

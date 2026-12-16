@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; moved the pane's shell into a zmx session.
 
 //! Implementation of terminal panes.
 use std::sync::mpsc::SyncSender;
@@ -559,6 +559,9 @@ fn handle_terminal_view_event(
                 group.close_pane_with_confirmation(pane_id, ctx);
             }
             Event::Pane(pane_event) => group.handle_pane_event(pane_id, pane_event, ctx),
+            Event::MoveIntoZmx { name } => {
+                group.move_terminal_into_zmx(terminal_pane_id, name.clone(), ctx);
+            }
             Event::BlockListCleared => {
                 // Capture CMD-K to clear blocks here so we could remove
                 // all the associated blocks stored in the history.

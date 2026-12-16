@@ -56,4 +56,8 @@ pub(super) enum Message {
     /// message - these requests are fire-and-forget from the server to the
     /// host application.
     ChildrenTerminatedRequest { pids: Vec<u32> },
+    /// A message sent from client -> server asking it to leave the child process with the
+    /// provided process ID running when the server exits, since another program serves it now.
+    /// The server still reaps it.  This has no matching response message.
+    ReleaseChildRequest { pid: u32 },
 }

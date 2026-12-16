@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: the surface is told the pseudo-terminal of its shell.
+// Modified by q0wkp in 2026: the surface is told the pseudo-terminal of its shell; the shell can be released to zmx.
 
 use std::any::Any;
 use std::cell::RefCell;
@@ -488,6 +488,29 @@ impl<S> TerminalManager<S> {
     /// Returns the remote server controller owned by this manager.
     pub(super) fn remote_server_controller(&self) -> ModelHandle<RemoteServerController> {
         self.remote_server_controller.clone()
+    }
+
+    /// Stops the PTY event loop without ending the shell, which zmx serves now through a
+    /// copy of the PTY of its own, and waits for the loop to stop. The terminal shows nothing
+    /// more of the shell, and dropping the manager leaves it running.
+    pub(crate) fn release_pty(&mut self) {
+        if let Err(e) = self.event_loop_tx.lock().send(Message::Release) {
+            log::info!("Failed to send Release {e:?}");
+        }
+        if let Some(join_handle) = self.event_loop_handle.take()
+            && let Err(e) = join_handle.join()
+        {
+            report_error!(
+                "Failed to join event loop handle",
+                extra: { "error" => ?e }
+            );
+        }
+        self.inactive_pty_reads_rx.close();
+        // It reads the terminal's attributes through this copy of the PTY, which is closed now.
+        #[cfg(unix)]
+        {
+            self.terminal_attributes_poller = None;
+        }
     }
 
     /// Sends a shutdown message to the PTY event loop and waits for it to

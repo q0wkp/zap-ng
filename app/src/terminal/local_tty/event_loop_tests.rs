@@ -62,6 +62,8 @@ struct TestPty<R> {
     socket: UnixStream,
     reader: R,
     writer: RecordedInput,
+    /// How the loop ended the PTY: "kill" or "release".
+    ended: Arc<Mutex<Vec<&'static str>>>,
 }
 
 impl<R: Read> EventedReadWrite for TestPty<R> {
@@ -112,6 +114,12 @@ impl<R: Read> EventedPty for TestPty<R> {
     fn on_resize(&mut self, _size: &SizeInfo) {}
 
     fn kill(self) -> anyhow::Result<()> {
+        self.ended.lock().push("kill");
+        Ok(())
+    }
+
+    fn release(self) -> anyhow::Result<()> {
+        self.ended.lock().push("release");
         Ok(())
     }
 }
@@ -130,10 +138,42 @@ fn spawn_event_loop<R: Read + Send + 'static>(
         reader: reader(&socket),
         socket,
         writer: input,
+        ended: Default::default(),
     };
     let (tx, rx) = mio_channel::channel();
     let event_loop = EventLoop::new(terminal, ChannelEventListener::new_for_test(), pty, rx);
     (peer, tx, event_loop.spawn())
+}
+
+/// A released PTY is not killed: zmx serves the shell now.
+#[test]
+fn release_leaves_the_shell_running() {
+    let terminal = test_terminal();
+    let (socket, mut peer) = UnixStream::pair().expect("socket pair is created");
+    socket
+        .set_nonblocking(true)
+        .expect("socket is made non-blocking");
+    let ended = Arc::new(Mutex::new(Vec::new()));
+    let pty = TestPty {
+        reader: output_of(&socket),
+        socket,
+        writer: RecordedInput::default(),
+        ended: ended.clone(),
+    };
+    let (tx, rx) = mio_channel::channel();
+    let handle = EventLoop::new(
+        terminal.clone(),
+        ChannelEventListener::new_for_test(),
+        pty,
+        rx,
+    )
+    .spawn();
+    peer.write_all(b"before").expect("output is written");
+
+    assert!(tx.send(Message::Release).is_ok());
+    assert!(handle.join().is_ok());
+
+    assert_eq!(ended.lock().as_slice(), ["release"]);
 }
 
 /// Reads the output that is written to the other end of the socket.

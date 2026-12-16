@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; let a shell be released to another program.
 
 //! Logic relating to a secondary process which Warp uses to spawn new shell
 //! sessions.
@@ -245,5 +245,9 @@ impl PtyHandle for ServerOwnedPtyHandle {
 
     fn kill(&mut self) -> Result<()> {
         self.client.kill_child(self.pid())
+    }
+
+    fn release(&mut self) -> Result<()> {
+        self.client.release_child(self.pid())
     }
 }

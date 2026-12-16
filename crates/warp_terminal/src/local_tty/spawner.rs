@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG; let a shell be released to another program.
 
 use anyhow::Result;
 #[cfg(unix)]
@@ -41,6 +41,9 @@ pub trait PtyHandle: Send + Sync {
 
     /// Kills the pty process and waits for its successful termination.
     fn kill(&mut self) -> Result<()>;
+
+    /// Leaves the pty process running, served by another program, and no longer ends it.
+    fn release(&mut self) -> Result<()>;
 }
 
 /// A handle for a pty that is a direct child of the current process.
@@ -69,6 +72,17 @@ impl PtyHandle for DirectPtyHandle {
             Ok(_) => Ok(()),
             Err(err) => bail!(err),
         }
+    }
+
+    fn release(&mut self) -> Result<()> {
+        // The shell stays this process's child: reap it whenever it ends.
+        let pid = nix::unistd::Pid::from_raw(self.child.id() as i32);
+        std::thread::Builder::new()
+            .name("released shell reaper".into())
+            .spawn(move || {
+                let _ = nix::sys::wait::waitpid(pid, None);
+            })?;
+        Ok(())
     }
 }
 

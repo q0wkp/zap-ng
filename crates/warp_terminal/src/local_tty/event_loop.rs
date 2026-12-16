@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: read the output on one thread and parsed it on another; removed the child-exited handling that only Windows needed from the event loop; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: read the output on one thread and parsed it on another; removed the child-exited handling that only Windows needed from the event loop; renamed the Warp and Zap names to ZapNG; stopped without ending the shell on Release.
 
 // The code in this file is adapted from the alacritty_terminal crate under the
 // Apache license; see: LICENSES/Alacritty-Apache-2.0.txt.
@@ -128,6 +128,8 @@ impl Writing {
 enum ChannelResult {
     Continue,
     TerminateLoop,
+    /// Stop without ending the shell, which another program serves now.
+    ReleaseLoop,
 }
 
 impl<P, M> EventLoop<P, M>
@@ -159,6 +161,7 @@ where
             match msg {
                 Message::Input(input) => state.write_list.push_back(input),
                 Message::Shutdown => return ChannelResult::TerminateLoop,
+                Message::Release => return ChannelResult::ReleaseLoop,
                 Message::Resize(size) => self.pty.on_resize(&size),
             }
         }
@@ -258,6 +261,8 @@ where
                 // True if the child exiting caused the event loop to wind down
                 // (e.g. CTRL D or `exit`) rather than the inverse.
                 let mut child_exited = false;
+                // True if the shell was handed to another program, which goes on serving it.
+                let mut released = false;
 
                 'event_loop: loop {
                     // While readiness is left over from an earlier batch, only check for new
@@ -284,6 +289,10 @@ where
                                 match self.channel_event(&mut state) {
                                     ChannelResult::Continue => {}
                                     ChannelResult::TerminateLoop => break 'event_loop,
+                                    ChannelResult::ReleaseLoop => {
+                                        released = true;
+                                        break 'event_loop;
+                                    }
                                 }
                             }
 
@@ -367,6 +376,15 @@ where
                 // The evented instances are not dropped here so deregister them explicitly.
                 let _ = self.poll.registry().deregister(&mut self.rx);
                 let _ = self.pty.deregister(&self.poll);
+
+                // A released shell goes on running: the terminal neither ends it nor exits, and
+                // whoever released it has already put another terminal in its place.
+                if released {
+                    if let Err(err) = self.pty.release() {
+                        log::warn!("Failed to release PTY process: {err:#}");
+                    }
+                    return;
+                }
 
                 // Terminate the PTY process, if it's not the initiator of the shutdown.
                 if !child_exited {

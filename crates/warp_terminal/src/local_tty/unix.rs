@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: closed the PTY leader when spawning the shell fails and reported a failed exec by marking fds close-on-exec instead of closing them; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: closed the PTY leader when spawning the shell fails and reported a failed exec by marking fds close-on-exec instead of closing them; renamed the Warp and Zap names to ZapNG; let a PTY be released to another program.
 
 // The code in this file is adapted from the alacritty_terminal crate under the
 // Apache license; see: LICENSES/Alacritty-Apache-2.0.txt.
@@ -753,6 +753,13 @@ impl EventedPty for Pty {
         // it appears to be a kernel bug.
         std::mem::drop(self.fd);
         let result = self.pty_handle.kill();
+        report_if_error!(result);
+        result
+    }
+
+    fn release(mut self) -> Result<()> {
+        std::mem::drop(self.fd);
+        let result = self.pty_handle.release();
         report_if_error!(result);
         result
     }

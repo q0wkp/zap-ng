@@ -100,6 +100,74 @@ pub fn detach_session_command(name: &str) -> String {
     )
 }
 
+/// The exit status of [`move_check_command`] when the host's zmx cannot serve a PTY it is
+/// given (its help has no `--pty-fd`).
+pub const PTY_FD_UNSUPPORTED_STATUS: i32 = 126;
+
+/// The command that checks that zmx can serve a PTY it is given, and prints the names of the
+/// host's sessions, one a line. It ends with [`NOT_INSTALLED_STATUS`] where zmx is not
+/// installed, and with [`PTY_FD_UNSUPPORTED_STATUS`] where it cannot.
+pub fn move_check_command() -> String {
+    sh_command(
+        "command -v zmx >/dev/null 2>&1 || exit 127; \
+         zmx help </dev/null 2>/dev/null | grep -q -- --pty-fd || exit 126; \
+         unset ZMX_SESSION; ZMX_SESSION_PREFIX= zmx list --short 2>/dev/null; exit 0",
+        &[],
+    )
+}
+
+/// The command that, run with the master of a PTY as its file descriptor 3, makes the new
+/// session `name` (a full name) serve that PTY with the processes already on it.
+pub fn create_on_pty_command(name: &str) -> String {
+    sh_command(
+        "command -v zmx >/dev/null 2>&1 || exit 127; unset ZMX_SESSION; \
+         ZMX_SESSION_PREFIX= zmx create --pty-fd 3 \"$1\" >/dev/null",
+        &[name],
+    )
+}
+
+/// The name a terminal moved into zmx gets: the program running in it (`command`, the
+/// command line of the running block), else the last part of its directory `cwd`, else
+/// `shell`, made into a valid name and numbered past the names in `existing`.
+pub fn moved_session_name(command: Option<&str>, cwd: Option<&str>, existing: &[String]) -> String {
+    let program = command.and_then(|command| {
+        let mut rest = command;
+        loop {
+            let (word, after) = next_word(rest)?;
+            if word.contains('=') && !word.starts_with('=') {
+                rest = after;
+                continue;
+            }
+            return word.rsplit('/').next().filter(|name| !name.is_empty());
+        }
+    });
+    let directory = cwd.and_then(|cwd| cwd.trim_end_matches('/').rsplit('/').next());
+    let base: String = program
+        .or(directory)
+        .unwrap_or("")
+        .chars()
+        .map(|c| {
+            if c == '/' || c.is_whitespace() || c.is_control() {
+                '-'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let base = if is_valid_session_name(&base) {
+        base
+    } else {
+        "shell".to_string()
+    };
+    if !existing.contains(&base) {
+        return base;
+    }
+    (2..)
+        .map(|n| format!("{base}-{n}"))
+        .find(|name| !existing.contains(name))
+        .expect("some number is unused")
+}
+
 /// A session as `zmx list` describes it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SessionInfo {

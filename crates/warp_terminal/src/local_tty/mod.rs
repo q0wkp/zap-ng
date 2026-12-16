@@ -1,4 +1,4 @@
-// Modified by q0wkp in 2026: parsed the output on a thread of its own.
+// Modified by q0wkp in 2026: parsed the output on a thread of its own; let a PTY be released to another program.
 
 // The code in this file is adapted from the alacritty_terminal crate under the
 // Apache license; see: crates/warp_terminal/src/model/LICENSE-ALACRITTY.
@@ -76,6 +76,10 @@ pub trait EventedPty: EventedReadWrite {
 
     /// Terminate the PTY process
     fn kill(self) -> Result<()>;
+
+    /// Closes this copy of the PTY and lets the process go on running, served by another
+    /// program that holds a copy of its own.
+    fn release(self) -> Result<()>;
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

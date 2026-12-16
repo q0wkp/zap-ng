@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! The zmx sessions of this computer and of the hosts of SSH profiles, as the session
-//! toolbar and the profile tree list them: listing them, ending one, and detaching its
-//! clients. A host is reached over the live connection of one of its tabs when there is
+//! toolbar and the profile tree list them: listing them, ending one, detaching its
+//! clients, and making a new one of a terminal of this computer. A host is reached over the live connection of one of its tabs when there is
 //! one, through its control socket, so that nothing is asked again; otherwise ssh connects
 //! as a session of the profile would, with ssh's questions shown in ZapNG's dialogs.
 
 use std::collections::HashMap;
+use std::os::fd::{AsRawFd, OwnedFd};
 use std::process::Stdio;
 
 use command::blocking::Command;
@@ -177,6 +178,97 @@ async fn run_in_background(route: ZmxRoute, command: String) -> Result<String, S
     tokio::task::spawn_blocking(move || run(&route, &command))
         .await
         .unwrap_or_else(|error| Err(error.to_string()))
+}
+
+/// Checks that this computer's zmx can serve a PTY it is given, and returns the names of its
+/// sessions; the error is shown to the user.
+pub async fn local_sessions_for_move() -> Result<Vec<String>, String> {
+    tokio::task::spawn_blocking(|| {
+        let output = Command::new("sh")
+            .arg("-c")
+            .arg(zmx::move_check_command())
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|error| error.to_string())?;
+        match output.status.code() {
+            Some(0) => Ok(zmx::parse_session_names(&String::from_utf8_lossy(
+                &output.stdout,
+            ))),
+            Some(zmx::NOT_INSTALLED_STATUS) => Err(crate::t!("ssh-profiles-zmx-not-installed")),
+            Some(zmx::PTY_FD_UNSUPPORTED_STATUS) => Err(crate::t!("terminal-zmx-move-unsupported")),
+            _ => Err(crate::t!("ssh-profiles-zmx-command-failed")),
+        }
+    })
+    .await
+    .unwrap_or_else(|error| Err(error.to_string()))
+}
+
+/// Makes the new session `name` (a full name) on this computer serve the PTY whose master
+/// `pty` is, with the processes already on it; the error is shown to the user.
+pub async fn create_local_session_on_pty(pty: OwnedFd, name: String) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || {
+        let fd = pty.as_raw_fd();
+        let mut process = Command::new("sh");
+        process
+            .arg("-c")
+            .arg(zmx::create_on_pty_command(&name))
+            .stdin(Stdio::null());
+        // SAFETY: only async-signal-safe calls run between fork and exec.
+        unsafe {
+            process.pre_exec(move || {
+                if fd == 3 {
+                    if libc::fcntl(3, libc::F_SETFD, 0) < 0 {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                } else if libc::dup2(fd, 3) < 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                // The other terminals' PTYs are not close-on-exec, and a zmx daemon that kept
+                // one would keep its shell from ever seeing the terminal close.
+                close_fds_from(4);
+                Ok(())
+            });
+        }
+        let output = process.output().map_err(|error| error.to_string())?;
+        drop(pty);
+        if output.status.success() {
+            return Ok(());
+        }
+        if output.status.code() == Some(zmx::NOT_INSTALLED_STATUS) {
+            return Err(crate::t!("ssh-profiles-zmx-not-installed"));
+        }
+        log::warn!(
+            "zmx create --pty-fd failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
+        Err(crate::t!("ssh-profiles-zmx-command-failed"))
+    })
+    .await
+    .unwrap_or_else(|error| Err(error.to_string()))
+}
+
+/// Closes every file descriptor from `first` on, in a child between fork and exec.
+fn close_fds_from(first: libc::c_int) {
+    #[cfg(target_os = "linux")]
+    // SAFETY: close_range takes no pointers.
+    if unsafe {
+        libc::syscall(
+            libc::SYS_close_range,
+            first as libc::c_uint,
+            libc::c_uint::MAX,
+            0,
+        )
+    } == 0
+    {
+        return;
+    }
+    // SAFETY: getdtablesize and close take no pointers.
+    let end = unsafe { libc::getdtablesize() };
+    for fd in first..end {
+        unsafe {
+            libc::close(fd);
+        }
+    }
 }
 
 /// Whether zmx is installed on this computer, where the commands look for it.
