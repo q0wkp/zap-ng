@@ -4,12 +4,6 @@
     <a href="./project.md">English</a> | <strong>中文</strong>
 </p>
 
-## ZapNG 的来历
-
-ZapNG 是从 [Warp](https://github.com/warpdotdev/warp) 分支出来的终端，中间经过 [zerx-lab/zap](https://github.com/zerx-lab/zap)，也就是原版 Zap：一个不依赖 Warp 云服务的 Warp 分支。原版 Zap 的仓库已经归档（2026-11-17），ZapNG 的开发独立于它。
-
-ZapNG 的目标是成为 Warp 的超集，只有 Zap 有意移除的 Warp 功能除外。它新增的东西在设置和代码上都与 Warp 原有的部分分开，以便继续吸收 Warp 的修复。
-
 ## 相对原版 Zap 的改动
 
 [CHANGELOG.tsv](../CHANGELOG.tsv) 列出了 ZapNG 与归档时的 [zerx-lab/zap](https://github.com/zerx-lab/zap) 的差别，每行一项功能，附带对应的提交和 pull request。Warp 在分支之后做的修复也会移植过来，同样列在这个文件里。

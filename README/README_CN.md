@@ -15,12 +15,20 @@ ZapNG 是一个本地优先的智能体终端，支持 Linux 和 macOS，由 [Wa
 
 ## 目录
 
+- [概述](#概述)
 - [功能特性](#功能特性)
 - [安装](#安装)
 - [快速上手](#快速上手)
 - [文档](#文档)
 - [免责声明](#免责声明)
 - [许可证](#许可证)
+- [作者](#作者)
+
+## 概述
+
+ZapNG 最初是我自己构建的 [zerx-lab/zap](https://github.com/zerx-lab/zap)，也就是原版 Zap：一个不依赖 Warp 云服务的 Warp 分支。原作者在 2026-11-17 归档了那个仓库，此后本项目独立开发；2026-11-19 之前它叫 Zap。
+
+ZapNG 的目标是成为 Warp 的超集（Zap 有意移除的 Warp 功能除外）：它新增的东西在设置和代码上都与 Warp 原有的部分分开，以便继续吸收 Warp 的修复。
 
 ## 功能特性
 
@@ -34,7 +42,7 @@ ZapNG 是一个本地优先的智能体终端，支持 Linux 和 macOS，由 [Wa
 
 ## 安装
 
-从[最新的 release](https://github.com/q0wkp/zap-ng/releases/latest) 下载适合你系统的文件：macOS（aarch64 和 x86_64）用 DMG，Linux（x86_64）用 AppImage 或 `.deb`、`.rpm`、`.pkg.tar.zst` 包。安装和更新的做法见[安装](../docs/installation.zh-CN.md)。
+从[最新的 release](https://github.com/q0wkp/zap-ng/releases/latest) 下载适合你系统的文件：macOS（aarch64 和 x86_64）用 DMG，Linux（x86_64）用 AppImage 或 `.deb`、`.rpm`、`.pkg.tar.zst` 包。之后 ZapNG 会从带签名的 release 更新自己。详情见[安装](../docs/installation.zh-CN.md)。
 
 ## 快速上手
 
@@ -109,3 +117,7 @@ source files, identifies which code belongs to which project. Files that
 contain code from more than one project are subject to all applicable 
 licenses. Contributions to this repository are accepted only under the 
 GNU Affero General Public License, Version 3 ("inbound = outbound" principle).
+
+## 作者
+
+q0wkp

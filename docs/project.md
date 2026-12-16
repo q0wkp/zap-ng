@@ -4,15 +4,6 @@
     <strong>English</strong> | <a href="./project.zh-CN.md">中文</a>
 </p>
 
-## Where ZapNG comes from
-
-ZapNG is a terminal forked from [Warp](https://github.com/warpdotdev/warp) through
-[zerx-lab/zap](https://github.com/zerx-lab/zap), the original Zap: a fork of Warp that works without Warp's cloud
-services. The original Zap's repository is archived (2026-11-17), and ZapNG is developed independently of it.
-
-ZapNG aims to be a superset of Warp, apart from the Warp features Zap removed on purpose. What it adds is kept apart
-from what Warp has, in settings and in code, so that Warp's fixes can still be taken.
-
 ## Changes from the original Zap
 
 [CHANGELOG.tsv](../CHANGELOG.tsv) lists how ZapNG differs from [zerx-lab/zap](https://github.com/zerx-lab/zap) as it was

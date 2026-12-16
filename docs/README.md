@@ -22,7 +22,7 @@ ZapNG is a local-first agentic terminal for Linux and macOS. These pages say how
 | [Importing from Zap](importing-from-zap.md) | Taking over the settings and data of a Zap install |
 | [Migrating from Warp](migrate-from-warp.md) | Copying the settings of a Warp install |
 | [Troubleshooting](troubleshooting.md) | What to do when the shell starts slowly or exits, completions fail over SSH, notifications don't arrive, or ZapNG runs under Xwayland |
-| [The project](project.md) | Where ZapNG comes from, what it changed, and why it has no Windows version |
+| [The project](project.md) | What ZapNG changed, and why it has no Windows version |
 | [Roadmap](roadmap.md) | What is planned |
 
 Something missing or wrong here? [Open an issue](https://github.com/q0wkp/zap-ng/issues/new/choose).

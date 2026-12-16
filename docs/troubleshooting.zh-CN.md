@@ -15,6 +15,8 @@ ZapNG 要等 shell 执行完启动文件，才显示第一个提示符。等得�
 - 在这些输出里找等待输入或等待网络的命令。
 - 找不到的话，先用空的启动文件启动 shell，延迟消失后再把文件里的内容一半一半地放回去。
 
+横幅“你的 shell 配置与 ZapNG 不兼容”也会链接到这里。这说明启动文件里有一行把 shell 设置成了 ZapNG 无法配合的样子，用同样一半一半放回的办法就能找到它。
+
 在“编辑提示词”里选了“Shell 提示符（PS1）”时，oh-my-zsh、Starship 和 Powerlevel10k 的提示符都能用。Pure 提示符不受支持，过旧的 Powerlevel10k 需要[更新](https://github.com/romkatv/powerlevel10k#how-do-i-update-powerlevel10k)，遇到这两种情况都会有横幅提示。
 
 <a id="shell-exited"></a>

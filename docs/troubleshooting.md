@@ -15,6 +15,8 @@ ZapNG shows the first prompt once the shell has run its startup files. When that
 - Look in that output for a command that waits for input or for the network.
 - Otherwise start the shell with an empty startup file and, if the delay is gone, put its lines back half at a time.
 
+The banner Your shell configuration is incompatible with ZapNG also leads here: a line of the startup files sets the shell up in a way ZapNG cannot work with. Find it the same way, half at a time.
+
 With Shell prompt (PS1) chosen under Edit prompt, oh-my-zsh, Starship and Powerlevel10k work. A banner says so when the prompt is Pure, which is not supported, or a Powerlevel10k too old for ZapNG, which has to be [updated](https://github.com/romkatv/powerlevel10k#how-do-i-update-powerlevel10k).
 
 <a id="shell-exited"></a>

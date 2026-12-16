@@ -15,12 +15,20 @@ ZapNG is a local-first agentic terminal for Linux and macOS, forked from [Warp](
 
 ## Table of Contents
 
+- [Overview](#overview)
 - [Features](#features)
 - [Installation](#installation)
 - [Quick Start](#quick-start)
 - [Documentation](#documentation)
 - [Disclaimer](#disclaimer)
 - [License](#license)
+- [Author](#author)
+
+## Overview
+
+ZapNG began as my own build of [zerx-lab/zap](https://github.com/zerx-lab/zap), the original Zap, a fork of Warp that works without Warp's cloud services. Its author archived that repository on 2026-11-17, and since then this project is developed independently; it was named Zap until 2026-11-19.
+
+ZapNG aims to be a superset of Warp, apart from the Warp features Zap removed on purpose: what it adds is kept apart from what Warp has, in settings and in code, so that Warp's fixes can still be taken.
 
 ## Features
 
@@ -34,7 +42,7 @@ ZapNG is a local-first agentic terminal for Linux and macOS, forked from [Warp](
 
 ## Installation
 
-Download the file for your system from the [latest release](https://github.com/q0wkp/zap-ng/releases/latest): a DMG for macOS (aarch64 and x86_64), an AppImage or a `.deb`, `.rpm` or `.pkg.tar.zst` package for Linux (x86_64). [Installation](docs/installation.md) covers installing and updating.
+Download the file for your system from the [latest release](https://github.com/q0wkp/zap-ng/releases/latest): a DMG for macOS (aarch64 and x86_64), an AppImage or a `.deb`, `.rpm` or `.pkg.tar.zst` package for Linux (x86_64). ZapNG then updates itself from its signed releases. [Installation](docs/installation.md) has the details.
 
 ## Quick Start
 
@@ -109,3 +117,7 @@ source files, identifies which code belongs to which project. Files that
 contain code from more than one project are subject to all applicable 
 licenses. Contributions to this repository are accepted only under the 
 GNU Affero General Public License, Version 3 ("inbound = outbound" principle).
+
+## Author
+
+q0wkp
