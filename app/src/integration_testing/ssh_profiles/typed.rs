@@ -113,6 +113,15 @@ pub fn stop_local_sshd() {
         return;
     };
     if let Ok(pid) = std::fs::read_to_string(sshd.directory.join("sshd.pid")) {
+        // Its children serve the connections: ending them ends every ssh still connected,
+        // the toolbar's own connection too, also when a failed test exits without the app's
+        // quit hook running.
+        let _ = Command::new("pkill")
+            .args(["-P", pid.trim()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
         let _ = Command::new("kill")
             .arg(pid.trim())
             .stdin(Stdio::null())

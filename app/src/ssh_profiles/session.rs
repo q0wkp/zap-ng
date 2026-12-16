@@ -876,6 +876,22 @@ impl SshSessions {
         self.end_tracked(tracked, ctx);
     }
 
+    /// Ends the connections the toolbars opened of their own, as the program quits: such a
+    /// connection stays until it is told to exit, and would outlive the program.
+    pub fn end_own_connections_for_quit(&mut self) {
+        for tracked in self.sessions.values() {
+            let control_path = &tracked.connection.control_path;
+            if tracked
+                .typed
+                .as_ref()
+                .is_some_and(|typed| typed.owns_socket)
+                && socket_file(control_path).exists()
+            {
+                run_ssh(&control_args(control_path, ControlOperation::Exit, None));
+            }
+        }
+    }
+
     /// Lets go of what the session `tracked`, no longer followed, held.
     fn end_tracked(&mut self, tracked: TrackedSession, ctx: &mut ModelContext<Self>) {
         if let Some(token) = &tracked.askpass_token {
