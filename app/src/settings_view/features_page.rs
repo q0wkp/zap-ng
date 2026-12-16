@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added toggles for splitting on the same SSH host and SSH keepalives, made alias expansion a choice of three that includes the alias preview, set the default session mode through its new setter, and fixed Tab key detection; pointed the notifications info link at ZapNG's docs and removed the info links to Warp's documentation; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added toggles for splitting on the same SSH host and SSH keepalives, made alias expansion a choice of three that includes the alias preview, set the default session mode through its new setter, fixed Tab key detection and put the native shell completions note through the translations; pointed the notifications info link at ZapNG's docs and removed the info links to Warp's documentation; renamed the Warp and Zap names to ZapNG.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -6325,8 +6325,9 @@ fn native_shell_completions_description(
     completions_keystroke: &str,
 ) -> Option<String> {
     (warp_on && as_you_type_on && native_on && !completions_keystroke.is_empty()).then(|| {
-        format!(
-            "When Warp has no completions for a command, press {completions_keystroke} to ask your shell."
+        crate::t!(
+            "settings-features-native-shell-completions-when-asked",
+            keybinding = completions_keystroke
         )
     })
 }

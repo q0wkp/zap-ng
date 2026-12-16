@@ -1370,6 +1370,7 @@ settings-features-tab-behavior-key-accepts = { $keybinding } 可接受自动建�
 settings-features-completions-open-while-typing-sentence = 输入时会自动打开补全菜单。
 settings-features-completions-open-while-typing-or-key = 输入时会自动打开补全菜单（或按 { $keybinding }）。
 settings-features-open-completions-unbound = 打开补全菜单未绑定快捷键。
+settings-features-native-shell-completions-when-asked = ZapNG 补全没有结果时，按 { $keybinding } 获取 Shell 原生补全。
 settings-features-tab-behavior-key-opens-completions = { $keybinding } 可打开补全菜单。
 settings-features-word-characters-label = 视为单词一部分的字符
 settings-features-new-tab-placement = 新标签页位置

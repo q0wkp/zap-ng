@@ -1387,6 +1387,7 @@ settings-features-tab-behavior-key-accepts = { $keybinding } accepts autosuggest
 settings-features-completions-open-while-typing-sentence = Completions open as you type.
 settings-features-completions-open-while-typing-or-key = Completions open as you type (or { $keybinding }).
 settings-features-open-completions-unbound = Opening the completion menu is unbound.
+settings-features-native-shell-completions-when-asked = When ZapNG has no completions for a command, press { $keybinding } to ask your shell.
 settings-features-tab-behavior-key-opens-completions = { $keybinding } opens completion menu.
 settings-features-word-characters-label = Characters considered part of a word
 settings-features-new-tab-placement = New tab placement
