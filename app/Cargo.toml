@@ -532,6 +532,7 @@ default = [
     "github_pr_prompt_chip",
     "conversations_as_context",
     "markdown_tables",
+    "blocklist_markdown_table_rendering",
     "markdown_mermaid",
     "blocklist_markdown_images",
     "blocklist_markdown_table_rendering",
@@ -548,10 +549,15 @@ default = [
     "open_code_notifications",
     "cli_agent_rich_input",
     "vertical_tabs",
+    "vertical_tabs_summary_mode",
     "tab_configs",
+    "grouped_tabs",
+    "pinned_tabs",
+    "agent_harness",
     "hoa_onboarding_flow",
     "hoa_remote_control",
     "codex_notifications",
+    "codex_plugin",
     "trim_trailing_blank_lines",
     "settings_file",
     "onekey_prompt",
@@ -562,6 +568,18 @@ default = [
     "agent_harness",
     "acp_harness",
     "terminal_lifecycle_recovery",
+    "directory_tab_colors",
+    "pending_user_query_indicator",
+    "git_operations_in_code_review",
+    "async_find",
+    "file_backed_execution_profiles",
+    "osc_hyperlinks",
+    "restore_prompt_on_inline_model_selector_search",
+    "history_search_ranking_v2",
+    "native_shell_completions",
+    "shell_widget_handoff",
+    "lrc_activity_signal",
+    "configurable_context_window",
 ]
 # Enable this feature to automatically perform heap profiling.  NOTE: This will
 # substantially slow down program execution.
@@ -818,6 +836,7 @@ osc_hyperlinks = []
 shell_widget_handoff = []
 history_search_ranking_v2 = []
 terminal_lifecycle_recovery = []
+lrc_activity_signal = []
 
 [package.metadata.bundle.bin.zap-ng]
 category = "public.app-category.developer-tools"

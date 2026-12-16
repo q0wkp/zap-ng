@@ -763,56 +763,35 @@ pub const DOGFOOD_FLAGS: &[FeatureFlag] = &[
     FeatureFlag::LazySceneBuilding,
     FeatureFlag::SshDragAndDrop,
     FeatureFlag::MultiWorkspace,
-    FeatureFlag::OscHyperlinks,
     FeatureFlag::ImeMarkedText,
     FeatureFlag::RetryTruncatedCodeResponses,
     FeatureFlag::ContextLineReviewComments,
     FeatureFlag::Projects,
     FeatureFlag::ProviderCommand,
     FeatureFlag::MarkdownImages,
-    FeatureFlag::NativeShellCompletions,
     FeatureFlag::FileAndDiffSetComments,
     FeatureFlag::FileGlobV2Warnings,
     FeatureFlag::SummarizationViaMessageReplacement,
     FeatureFlag::LocalComputerUse,
-    FeatureFlag::OzPlatformSkills,
-    FeatureFlag::AgentViewBlockContext,
-    FeatureFlag::PendingUserQueryIndicator,
-    FeatureFlag::QueueSlashCommand,
     // End manually enabled Code features.
-    FeatureFlag::DirectoryTabColors,
     FeatureFlag::EditableMarkdownMermaid,
     FeatureFlag::LightboxZoom,
     FeatureFlag::CodeReviewScrollPreservation,
-    FeatureFlag::AgentHarness,
-    FeatureFlag::AcpHarness,
     FeatureFlag::RememberFastForwardState,
-    FeatureFlag::HOANotifications,
-    FeatureFlag::CodexPlugin,
     FeatureFlag::GeminiNotifications,
     FeatureFlag::LocalDockerSandbox,
-    FeatureFlag::VerticalTabsSummaryMode,
-    FeatureFlag::ConfigurableContextWindow,
-    FeatureFlag::DragTabsToWindows,
     FeatureFlag::ServerFileBrowser,
-    FeatureFlag::AsyncFind,
-    FeatureFlag::GroupedTabs,
-    FeatureFlag::RestorePromptOnInlineModelSelectorSearch,
-    FeatureFlag::NldPromptHistoryMatch,
-    FeatureFlag::FileBackedExecutionProfiles,
     FeatureFlag::McpJsonTreeView,
     FeatureFlag::BoxDrawingGlyphs,
     FeatureFlag::WarpingModelName,
-    FeatureFlag::LrcActivitySignal,
+    FeatureFlag::WarpControlCli,
+    FeatureFlag::TerminalLifecycleRecovery,
+    FeatureFlag::JupyterNotebookRendering,
 ];
 
 /// Features enabled for feature preview build users (e.g.: Friends of Warp).
 /// All PREVIEW_FLAGS are also automatically added to dogfood builds (WarpDev).
 pub const PREVIEW_FLAGS: &[FeatureFlag] = &[
-    FeatureFlag::MarkdownTables,
-    FeatureFlag::GitOperationsInCodeReview,
-    FeatureFlag::ShellWidgetHandoff,
-    FeatureFlag::HistorySearchRankingV2,
 ];
 
 /// Features enabled for all release builds (i.e.: everything but WarpLocal).
@@ -825,6 +804,8 @@ pub const RELEASE_FLAGS: &[FeatureFlag] = &[
     FeatureFlag::ImeMarkedText,
     FeatureFlag::BlocklistMarkdownTableRendering,
     FeatureFlag::SshRemoteServer,
+    #[cfg(target_os = "macos")]
+    FeatureFlag::DragTabsToWindows,
 ];
 
 /// Flags that we want to allow to switch at runtime (assuming RuntimeFeatureFlags is set)
@@ -919,6 +900,11 @@ impl FeatureFlag {
             GitOperationsInCodeReview => Some(
                 "Enables commit, push, and create-PR actions directly from the code review panel.",
             ),
+            GroupedTabs => Some("Enables organizing tabs into named, collapsible groups."),
+            AsyncFind => Some(
+                "Runs terminal find on a background thread to keep the UI responsive while searching large outputs.",
+            ),
+            PinnedTabs => Some("Enables pinning individual tabs and tab groups to the front of the tab bar."),
             _ => None,
         }
     }

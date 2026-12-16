@@ -425,6 +425,10 @@ pub fn enabled_features() -> HashSet<FeatureFlag> {
         FeatureFlag::HistorySearchRankingV2,
         #[cfg(feature = "terminal_lifecycle_recovery")]
         FeatureFlag::TerminalLifecycleRecovery,
+        #[cfg(feature = "osc_hyperlinks")]
+        FeatureFlag::OscHyperlinks,
+        #[cfg(feature = "lrc_activity_signal")]
+        FeatureFlag::LrcActivitySignal,
     ];
     flags.extend(extra_flags.iter().copied());
 
