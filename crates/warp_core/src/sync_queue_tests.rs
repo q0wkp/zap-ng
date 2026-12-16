@@ -4,9 +4,11 @@
 // Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
 
 use std::sync::Arc;
+use std::task::Context;
 
 use futures::StreamExt;
 use futures::channel::oneshot;
+use futures::task::{ArcWake, waker};
 use warpui_core::r#async::executor::Background;
 
 use super::*;
@@ -150,6 +152,69 @@ fn cancel_all_cancels_running_and_queued_tasks() {
         futures::executor::block_on(queued_rx).is_err(),
         "queued task receiver should be cancelled"
     );
+}
+
+/// Notes, each time the queue's worker is woken, how many tasks are still waiting in the queue.
+struct PendingAtWake {
+    task_map: Arc<Mutex<HashMap<TaskId, QueuedTask<TestTask>>>>,
+    seen: Mutex<Vec<usize>>,
+}
+
+impl ArcWake for PendingAtWake {
+    fn wake_by_ref(arc_self: &Arc<Self>) {
+        let pending = arc_self
+            .task_map
+            .try_lock()
+            .expect("the worker must be able to read the queue when it is woken")
+            .len();
+        arc_self.seen.lock().unwrap().push(pending);
+    }
+}
+
+/// Aborting the running task wakes the worker, which goes on to the next task at once. A task
+/// still in the queue at that moment would start although it was cancelled.
+#[test]
+fn cancel_all_empties_the_queue_before_it_wakes_the_worker() {
+    // The worker is polled by hand, so that the moment it is woken can be observed.
+    let (sender, receiver) = mpsc::channel(DEFAULT_BUFFER_SIZE);
+    let queue: SyncQueue<TestTask> = SyncQueue {
+        sender: Arc::new(sender),
+        task_map: Arc::default(),
+        active_task_handle: Arc::default(),
+        mode: SyncQueueMode::PerTask,
+    };
+    let mut worker = Box::pin(SyncQueue::process_queue(
+        receiver,
+        None,
+        queue.task_map.clone(),
+        queue.active_task_handle.clone(),
+        None,
+    ));
+
+    let (blocker, _gate_tx) = gated_task(1);
+    let running_rx =
+        futures::executor::block_on(queue.enqueue_with_result(blocker, None, "running-task"));
+    let queued_rx = futures::executor::block_on(queue.enqueue_with_result(
+        ungated_task(2),
+        None,
+        "queued-task",
+    ));
+
+    let wakes = Arc::new(PendingAtWake {
+        task_map: queue.task_map.clone(),
+        seen: Mutex::default(),
+    });
+    let waker = waker(wakes.clone());
+    let mut cx = Context::from_waker(&waker);
+    assert!(worker.as_mut().poll(&mut cx).is_pending());
+    assert!(queue.has_queued_task(|task| task.id == 2));
+
+    queue.cancel_all();
+    assert_eq!(*wakes.seen.lock().unwrap(), [0]);
+
+    assert!(worker.as_mut().poll(&mut cx).is_pending());
+    assert!(futures::executor::block_on(running_rx).is_err());
+    assert!(futures::executor::block_on(queued_rx).is_err());
 }
 
 fn create_streaming_queue() -> (SyncQueue<TestTask>, Arc<Background>) {
