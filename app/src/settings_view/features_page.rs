@@ -6,7 +6,6 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::ops::Not as _;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -6314,6 +6313,24 @@ impl SettingsWidget for WarpCompletionsWidget {
     }
 }
 
+/// The note under the native shell completions toggle when completions also open as you type.
+///
+/// Completions that open as you type come from Warp's specs alone, and a menu that is already
+/// open ignores the keybinding that opens it. The shell is asked only when the keybinding opens
+/// the menu for a command Warp has no completions for, so the note says so.
+fn native_shell_completions_description(
+    warp_on: bool,
+    as_you_type_on: bool,
+    native_on: bool,
+    completions_keystroke: &str,
+) -> Option<String> {
+    (warp_on && as_you_type_on && native_on && !completions_keystroke.is_empty()).then(|| {
+        format!(
+            "When Warp has no completions for a command, press {completions_keystroke} to ask your shell."
+        )
+    })
+}
+
 #[derive(Default)]
 struct NativeShellCompletionsWidget {
     switch_state: SwitchStateHandle,
@@ -6337,14 +6354,12 @@ impl SettingsWidget for NativeShellCompletionsWidget {
         let warp_on = *input_settings.warp_completions_enabled.value();
         let as_you_type_on = *input_settings.completions_open_while_typing.value();
 
-        let description = if warp_on && as_you_type_on && native_on {
-            let keystroke = &*view.completions_keystroke;
-            keystroke.is_empty().not().then_some(format!(
-                "Native shell completions aren't generated as you type; press {keystroke} to fetch them."
-            ))
-        } else {
-            None
-        };
+        let description = native_shell_completions_description(
+            warp_on,
+            as_you_type_on,
+            native_on,
+            &view.completions_keystroke,
+        );
 
         let ui_builder = appearance.ui_builder();
         render_body_item::<FeaturesPageAction>(
@@ -8095,3 +8110,7 @@ impl SettingsWidget for AsyncFindWidget {
         )
     }
 }
+
+#[cfg(test)]
+#[path = "features_page_tests.rs"]
+mod tests;
