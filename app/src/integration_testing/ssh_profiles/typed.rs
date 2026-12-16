@@ -19,6 +19,7 @@ use zap_ng_ssh_manager::profiles::{
     SessionState, TypedKind,
 };
 
+use super::network::{network_down, network_port, network_up};
 use super::step::{first_view, press, shot, toolbar};
 use crate::integration_testing::input::{input_contains_string, tab_completions_menu_is_open};
 use crate::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
@@ -141,6 +142,19 @@ pub(super) fn typed_command(extra: &str, after: &str) -> String {
          -o UserKnownHostsFile=/dev/null {extra}127.0.0.1{after}",
         sshd.directory.join("client").display(),
         sshd.port
+    )
+}
+
+/// The `ssh` the user types, through the test's network ([`network_port`]), with keepalives
+/// every second and a connect timeout of two seconds, as a user would set them.
+fn typed_command_over_network() -> String {
+    let sshd = LOCAL_SSHD.get().expect("the test's sshd runs");
+    format!(
+        "ssh -F /dev/null -i {} -p {} -o StrictHostKeyChecking=no \
+         -o UserKnownHostsFile=/dev/null -o ServerAliveInterval=1 -o ServerAliveCountMax=2 \
+         -o ConnectTimeout=2 127.0.0.1",
+        sshd.directory.join("client").display(),
+        network_port(sshd.port)
     )
 }
 
@@ -536,20 +550,33 @@ const TEST_PROFILE: &str = "zap-ng-test-sshd";
 
 /// Puts the profile of the test's sshd in place of every profile, with its secrets in memory.
 fn seed_sshd_profile() -> TestStep {
+    seed_sshd_profile_with(false)
+}
+
+/// [`seed_sshd_profile`]; `over_network` reaches the sshd through the test's network, with
+/// keepalives every second and a connect timeout of two seconds.
+fn seed_sshd_profile_with(over_network: bool) -> TestStep {
     TestStep::new("Seed the profile of the test's sshd")
-        .with_action(|app, _, _| {
+        .with_action(move |app, _, _| {
             let sshd = LOCAL_SSHD.get().expect("the test's sshd runs");
+            let mut settings = ProfileSettings {
+                host: Some("127.0.0.1".to_owned()),
+                port: Some(sshd.port),
+                user: Some(std::env::var("USER").expect("USER is set")),
+                auth: Some(AuthMethod::PublicKey),
+                private_keys: Some(vec![sshd.directory.join("client").display().to_string()]),
+                ..Default::default()
+            };
+            if over_network {
+                settings.port = Some(network_port(sshd.port));
+                settings.keepalive_interval = Some(1000);
+                settings.keepalive_count_max = Some(2);
+                settings.ready_timeout = Some(2000);
+            }
             let profile = Profile {
                 id: TEST_PROFILE.to_owned(),
                 name: "Test sshd".to_owned(),
-                settings: ProfileSettings {
-                    host: Some("127.0.0.1".to_owned()),
-                    port: Some(sshd.port),
-                    user: Some(std::env::var("USER").expect("USER is set")),
-                    auth: Some(AuthMethod::PublicKey),
-                    private_keys: Some(vec![sshd.directory.join("client").display().to_string()]),
-                    ..Default::default()
-                },
+                settings,
                 ..Default::default()
             };
             let profiles = app.read(SshProfiles::handle);
@@ -566,11 +593,62 @@ fn seed_sshd_profile() -> TestStep {
 }
 
 /// A tab opened from a profile whose connection is lost connects again by itself, and is
-/// open again; lost once more, Esc stops the attempts and the tab stays at its local shell.
+/// open again; lost once more, Esc starts an attempt at once, and Stop reconnecting stops
+/// them, the tab staying at its local shell.
 pub fn profile_reconnect_steps(tag: &str) -> Vec<TestStep> {
+    let mut steps = open_profile_steps(false);
+    steps.extend([
+        shot(tag, "profile-reconnect-01-open"),
+        drop_connections(),
+        wait_for_retry(1),
+        shot(tag, "profile-reconnect-02-waiting"),
+        wait_reconnected(),
+        shot(tag, "profile-reconnect-03-open-again"),
+        stop_sshd(),
+        wait_for_retry(3),
+        // Esc connects at once, as any key does: the attempt it starts fails at once too,
+        // well before the four seconds the third one waits for are over.
+        press(&["escape"]),
+        TestStep::new("Wait for the attempt Esc started to fail")
+            .set_timeout(Duration::from_secs(3))
+            .set_on_failure_handler("print the logs", print_logs)
+            .add_named_assertion("the session waits for a later attempt", |app, window_id| {
+                let seen = with_session(app, window_id, |session| {
+                    session.map(|session| (session.waits_for_retry(), session.retry()))
+                });
+                async_assert!(
+                    matches!(seen, Some((true, Some(attempt))) if attempt >= 4),
+                    "Expected Esc to connect at once, found {seen:?}"
+                )
+            }),
+        toolbar(
+            "Stop reconnecting",
+            SshSessionToolbarAction::StopReconnecting,
+        ),
+        TestStep::new("Wait for the attempts to stop")
+            .set_timeout(Duration::from_secs(30))
+            .set_on_failure_handler("print the logs", print_logs)
+            .add_named_assertion("the session no longer connects", |app, window_id| {
+                let seen = with_session(app, window_id, |session| {
+                    session.map(|session| (session.waits_for_retry(), session.is_running()))
+                });
+                async_assert!(
+                    seen == Some((false, false)),
+                    "Expected Stop reconnecting to stop the attempts, found {seen:?}"
+                )
+            })
+            .set_post_step_pause(Duration::from_secs(1)),
+        shot(tag, "profile-reconnect-04-stopped"),
+    ]);
+    steps
+}
+
+/// Opens a tab from the profile of the test's sshd, through the test's network when
+/// `over_network`, and waits until its session is open.
+fn open_profile_steps(over_network: bool) -> Vec<TestStep> {
     vec![
         wait_until_bootstrapped_single_pane_for_tab(0),
-        seed_sshd_profile(),
+        seed_sshd_profile_with(over_network),
         TestStep::new("Open the profile's tab")
             .with_action(|app, window_id, _| {
                 let profile = app
@@ -600,30 +678,61 @@ pub fn profile_reconnect_steps(tag: &str) -> Vec<TestStep> {
                 )
             })
             .set_post_step_pause(Duration::from_secs(1)),
-        shot(tag, "profile-reconnect-01-open"),
-        drop_connections(),
+    ]
+}
+
+/// Waits through a network that went down: ssh hears nothing, gives the connection up when
+/// its keepalives go unanswered, and the attempt made while the network is still down ends at
+/// its connect timeout; the network up again, the next attempt opens.
+fn network_outage_steps(tag: &str, name: &str) -> Vec<TestStep> {
+    vec![
+        network_down(),
         wait_for_retry(1),
-        shot(tag, "profile-reconnect-02-waiting"),
+        shot(tag, &format!("{name}-01-waiting")),
+        wait_for_retry(2),
+        network_up(),
         wait_reconnected(),
-        shot(tag, "profile-reconnect-03-open-again"),
-        stop_sshd(),
-        wait_for_retry(3),
-        press(&["escape"]),
-        TestStep::new("Wait for the attempts to stop")
+        shot(tag, &format!("{name}-02-open-again")),
+    ]
+}
+
+/// A tab opened from a profile whose network goes down connects again once it is back.
+pub fn profile_network_outage_steps(tag: &str) -> Vec<TestStep> {
+    let mut steps = open_profile_steps(true);
+    steps.extend(network_outage_steps(tag, "profile-outage"));
+    steps
+}
+
+/// An `ssh` typed into the local shell, attached to a zmx session on the host, whose
+/// network goes down: once it is back, the ssh connects again and attaches to the same zmx
+/// session, whose shell ZapNG warpifies again.
+pub fn typed_network_outage_steps(tag: &str) -> Vec<TestStep> {
+    let mut steps = attach_test_zmx_steps_with(tag, false, typed_command_over_network());
+    steps.extend(network_outage_steps(tag, "typed-outage"));
+    steps.push(
+        TestStep::new("Wait for the same zmx session to be attached again")
             .set_timeout(Duration::from_secs(30))
             .set_on_failure_handler("print the logs", print_logs)
-            .add_named_assertion("the session no longer connects", |app, window_id| {
-                let seen = with_session(app, window_id, |session| {
-                    session.map(|session| (session.waits_for_retry(), session.is_running()))
+            .add_named_assertion("the zmx session is attached again", |app, window_id| {
+                let terminal = first_view::<TerminalView>(app, window_id);
+                let state = app.read(|ctx| {
+                    terminal.map(|terminal| {
+                        let model = terminal.as_ref(ctx).model.lock();
+                        (
+                            model.zmx_session().map(str::to_owned),
+                            model.block_list().is_bootstrapped(),
+                        )
+                    })
                 });
                 async_assert!(
-                    seen == Some((false, false)),
-                    "Expected Esc to stop the attempts, found {seen:?}"
+                    state == Some((Some(TEST_ZMX_SESSION.to_owned()), true)),
+                    "Expected the zmx session to be attached and warpified again, found {state:?}"
                 )
             })
             .set_post_step_pause(Duration::from_secs(1)),
-        shot(tag, "profile-reconnect-04-stopped"),
-    ]
+    );
+    steps.push(shot(tag, "typed-outage-03-zmx-again"));
+    steps
 }
 
 /// The zmx the test runs on the host: the first `zmx` on the test's own PATH.
@@ -903,6 +1012,11 @@ pub fn typed_subshells_extension_steps(tag: &str) -> Vec<TestStep> {
 /// warpified the shell inside it. With `warpified_ssh` the remote shell is warpified first,
 /// and the attach runs there as a command of its own, as the session toolbar runs it.
 fn attach_test_zmx_steps(tag: &str, warpified_ssh: bool) -> Vec<TestStep> {
+    attach_test_zmx_steps_with(tag, warpified_ssh, typed_command("", ""))
+}
+
+/// [`attach_test_zmx_steps`], with `ssh` the line typed to reach the host.
+fn attach_test_zmx_steps_with(tag: &str, warpified_ssh: bool, ssh: String) -> Vec<TestStep> {
     let zmx = test_zmx().expect("the test finds zmx");
     // As a user's shell has it: zmx on the PATH, so that a switch can run it by name.
     let bin = zmx.parent().expect("zmx is in a directory");
@@ -912,7 +1026,7 @@ fn attach_test_zmx_steps(tag: &str, warpified_ssh: bool) -> Vec<TestStep> {
         bin.display()
     );
     let mut steps = vec![wait_until_bootstrapped_single_pane_for_tab(0)];
-    steps.extend(run_and_wait_open(typed_command("", ""), TypedKind::Shell));
+    steps.extend(run_and_wait_open(ssh, TypedKind::Shell));
     if warpified_ssh {
         steps.push(wait_for_warpified_remote_shell());
         steps.push(shot(tag, "zmx-00-remote-warpified"));

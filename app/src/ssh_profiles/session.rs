@@ -991,9 +991,25 @@ impl SshSessions {
 
     /// Whether the terminal stands at its local shell's prompt with nothing running.
     fn is_at_local_prompt(terminal: &ViewHandle<TerminalView>, ctx: &AppContext) -> bool {
+        // The terminal's own foreground says it first: a shell of the host that ZapNG gave its
+        // input (one in a zmx session) is still taken for the active session after ssh was cut
+        // off under it, since it never ended.
+        if let Some(mode) = Self::foreground(terminal, ctx) {
+            return !mode.job_in_foreground;
+        }
         terminal.read(ctx, |view, ctx| {
             view.active_session_is_local(ctx) == Some(true) && !view.is_long_running()
         })
+    }
+
+    /// The mode of the terminal's pseudo-terminal, when it can be read.
+    fn foreground(
+        terminal: &ViewHandle<TerminalView>,
+        ctx: &AppContext,
+    ) -> Option<super::foreground::TerminalMode> {
+        terminal
+            .read(ctx, |view, _| view.pty_fd())
+            .and_then(super::foreground::terminal_mode)
     }
 
     fn on_terminal_event(
@@ -1006,9 +1022,15 @@ impl SshSessions {
         // The input holds the focus at the local shell and takes Esc itself, before the
         // toolbar would see it.
         if matches!(event, TerminalEvent::Escape) {
-            self.stop_waiting_to_reconnect(id, ctx);
+            if self.takes_escape(id) {
+                self.key_pressed(id, ctx);
+            }
             return;
         }
+        // A block that ends with no job left in front is the local shell's, whatever session
+        // the terminal takes for active: its status is ssh's.
+        let local_shell_in_front = matches!(event, TerminalEvent::BlockCompleted { .. })
+            && Self::foreground(terminal, ctx).is_some_and(|mode| !mode.job_in_foreground);
         let Some(tracked) = self.sessions.get_mut(&id) else {
             return;
         };
@@ -1050,7 +1072,7 @@ impl SshSessions {
                 }
             }
             TerminalEvent::BlockCompleted { block, is_local } => {
-                if *is_local && tracked.session.is_running() {
+                if (*is_local || local_shell_in_front) && tracked.session.is_running() {
                     tracked.exit_status = Some(block.exit_code.value());
                 }
                 if tracked.zmx_session.is_some()
@@ -1435,8 +1457,8 @@ impl SshSessions {
         self.apply(id, effects, ctx);
     }
 
-    /// Esc or ctrl-c in the terminal `id`: while its session waits to connect again, the
-    /// attempts stop. Says whether they did, so that the key does nothing else.
+    /// Ctrl-c in the terminal `id`: while its session waits to connect again, the attempts
+    /// stop. Says whether they did, so that the key does nothing else.
     pub fn stop_waiting_to_reconnect(
         &mut self,
         id: EntityId,
@@ -1451,6 +1473,14 @@ impl SshSessions {
         }
         self.cancel_reconnect(id, ctx);
         true
+    }
+
+    /// Whether Esc in the terminal `id` is its session's: while it offers to connect again or
+    /// waits to, Esc connects at once, as any other key does.
+    pub fn takes_escape(&self, id: EntityId) -> bool {
+        self.sessions
+            .get(&id)
+            .is_some_and(|tracked| tracked.offers_reconnect() || tracked.waits_for_retry())
     }
 
     /// The user's command to stop connecting again after a lost connection: the terminal

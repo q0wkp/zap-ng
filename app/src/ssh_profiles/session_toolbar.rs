@@ -1663,15 +1663,14 @@ impl View for SshSessionToolbar {
             return content;
         }
         // Any key connects again, in the terminal the user is in; while the session waits
-        // to connect again by itself, Esc or ctrl-c stops it instead.
+        // to connect again by itself, ctrl-c stops it instead.
         let terminal_id = self.terminal_id;
         let window_id = self.window_id;
         let waits_for_retry = session.waits_for_retry();
         EventHandler::new(content)
             .on_keydown(move |ctx, app, keystroke| {
                 if app.check_view_or_child_focused(window_id, &terminal_id) {
-                    let stops = keystroke.is_unmodified_key("escape")
-                        || (keystroke.ctrl && keystroke.key == "c");
+                    let stops = keystroke.ctrl && keystroke.key == "c";
                     ctx.dispatch_typed_action(if waits_for_retry && stops {
                         Action::StopReconnecting
                     } else {

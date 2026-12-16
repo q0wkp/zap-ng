@@ -7,6 +7,7 @@
 //! run a typed forward as one of the program's.
 
 mod forwards;
+mod network;
 mod seed;
 mod step;
 mod typed;

@@ -8329,6 +8329,9 @@ impl TerminalView {
         cleared_buffer_len: usize,
         ctx: &mut ViewContext<Self>,
     ) {
+        if self.stop_waiting_to_reconnect(ctx) {
+            return;
+        }
         let did_resolve_prompt_suggestion = self
             .resolve_passive_suggestion(PromptSuggestionResolution::Reject { ctrl_c: true }, ctx);
         if did_resolve_prompt_suggestion {
@@ -8367,8 +8370,8 @@ impl TerminalView {
 
     /// Windows users expect ctrl-c to copy if there is selected text. Otherwise,
     /// we perform the normal ctrl-c action.
-    /// While the tab's SSH session waits to connect again, Esc or ctrl-c stops it, and does
-    /// nothing else. Says whether it did.
+    /// While the tab's SSH session waits to connect again, ctrl-c stops it, and does nothing
+    /// else. Says whether it did.
     fn stop_waiting_to_reconnect(&mut self, ctx: &mut ViewContext<Self>) -> bool {
         let id = ctx.view_id();
         crate::ssh_profiles::SshSessions::handle(ctx).update(ctx, |sessions, ctx| {
@@ -8377,9 +8380,6 @@ impl TerminalView {
     }
 
     fn ctrl_c(&mut self, ctx: &mut ViewContext<Self>) {
-        if self.stop_waiting_to_reconnect(ctx) {
-            return;
-        }
         let (has_block_list_selection, has_alt_screen_selection, active_block_state) = {
             let model = self.model.lock();
             let has_alt_screen_selection = model.alt_screen().selection().is_some();
@@ -26628,8 +26628,13 @@ impl TypedActionView for TerminalView {
             } => self.maybe_link_hover(position, *from_editor, ctx),
             MaybeHoverSecret { secret_handle } => self.maybe_hover_secret(*secret_handle, ctx),
             MaybeDismissToolTip { from_keybinding } => {
-                if *from_keybinding && self.stop_waiting_to_reconnect(ctx) {
-                    // The key was the SSH session's.
+                if *from_keybinding
+                    && crate::ssh_profiles::SshSessions::as_ref(ctx).takes_escape(ctx.view_id())
+                {
+                    // The key is the SSH session's. It connects again in this terminal, which it
+                    // cannot update while the terminal handles the key: it takes the key from
+                    // the event, as it does from the input.
+                    ctx.emit(Event::Escape);
                 } else if !self.dismiss_tooltips(ctx) && *from_keybinding {
                     // If we are not dismissing the link tooltip, pass the esc escape sequence
                     // down to the terminal.

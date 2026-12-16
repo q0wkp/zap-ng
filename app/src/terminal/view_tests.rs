@@ -5327,6 +5327,7 @@ fn inline_agent_view_exits_when_tagged_in_long_running_command_is_tagged_out() {
 fn ctrl_c_after_stop_takeover_cancels_conversation() {
     App::test((), |mut app| async move {
         initialize_app_for_terminal_view(&mut app);
+        register_ssh_sessions(&mut app);
         FeatureFlag::AgentView.set_enabled(true);
 
         let terminal = add_window_with_terminal(&mut app, None);
@@ -5387,6 +5388,7 @@ fn ctrl_c_after_stop_takeover_cancels_conversation() {
 fn ctrl_c_after_transfer_takeover_does_not_cancel_conversation() {
     App::test((), |mut app| async move {
         initialize_app_for_terminal_view(&mut app);
+        register_ssh_sessions(&mut app);
         FeatureFlag::AgentView.set_enabled(true);
 
         let terminal = add_window_with_terminal(&mut app, None);
@@ -5896,6 +5898,7 @@ fn exiting_a_new_agent_view_unlocks_the_input_from_ai_mode() {
 fn ctrl_c_exit_agent_view_requires_confirmation() {
     App::test((), |mut app| async move {
         initialize_app_for_terminal_view(&mut app);
+        register_ssh_sessions(&mut app);
         FeatureFlag::AgentView.set_enabled(true);
 
         let terminal = add_window_with_terminal(&mut app, None);
@@ -5944,6 +5947,7 @@ fn ctrl_c_exit_agent_view_requires_confirmation() {
 fn ctrl_c_buffer_clear_then_exit_requires_three_presses_in_agent_view() {
     App::test((), |mut app| async move {
         initialize_app_for_terminal_view(&mut app);
+        register_ssh_sessions(&mut app);
         FeatureFlag::AgentView.set_enabled(true);
 
         let terminal = add_window_with_terminal(&mut app, None);
@@ -6002,6 +6006,7 @@ fn ctrl_c_buffer_clear_then_exit_requires_three_presses_in_agent_view() {
 fn terminal_action_ctrl_c_exit_agent_view_requires_confirmation() {
     App::test((), |mut app| async move {
         initialize_app_for_terminal_view(&mut app);
+        register_ssh_sessions(&mut app);
         FeatureFlag::AgentView.set_enabled(true);
 
         let terminal = add_window_with_terminal(&mut app, None);
@@ -7329,6 +7334,7 @@ fn close_cli_agent_rich_input_with_empty_buffer_stores_no_draft() {
 fn ctrl_c_does_not_accept_prompt_suggestion_banner() {
     App::test((), |mut app| async move {
         initialize_app_for_terminal_view(&mut app);
+        register_ssh_sessions(&mut app);
         let terminal = add_window_with_terminal(&mut app, None);
 
         let block_id = terminal.update(&mut app, |view, _ctx| {
@@ -9603,4 +9609,11 @@ fn visible_bootstrap_block_leaves_focus_on_tab_group_rename_editor() {
             workspace.is_inline_rename_editor_focused(ctx)
         }));
     });
+}
+
+/// Ctrl-C asks the tab's SSH session first whether it waits to connect again.
+fn register_ssh_sessions(app: &mut App) {
+    app.add_singleton_model(|_| crate::ssh_profiles::SshProfiles::mock());
+    app.add_singleton_model(crate::ssh_profiles::SshAskpass::new);
+    app.add_singleton_model(crate::ssh_profiles::SshSessions::new);
 }

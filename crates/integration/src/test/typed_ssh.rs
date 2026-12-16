@@ -21,9 +21,10 @@ use std::time::Duration;
 use settings::Setting as _;
 use warp::integration_testing::ssh_profiles::{
     PASSWORD_THEN_SHELL_PATTERN, can_start_local_sshd, kill_test_zmx_session,
-    profile_reconnect_steps, start_in_english, start_local_sshd, stop_local_sshd,
-    sudo_needs_no_password, take_subshells_for_remote, test_ssh_extension_is_installed, test_zmx,
-    typed_denylisted_host_steps, typed_reconnect_steps, typed_ssh_steps,
+    profile_network_outage_steps, profile_reconnect_steps, start_in_english, start_local_sshd,
+    stop_local_sshd, sudo_needs_no_password, take_subshells_for_remote,
+    test_ssh_extension_is_installed, test_zmx, typed_denylisted_host_steps,
+    typed_network_outage_steps, typed_reconnect_steps, typed_ssh_steps,
     typed_subshell_behind_password_steps, typed_subshells_extension_steps,
     typed_zmx_shared_extension_steps, typed_zmx_switch_steps, typed_zmx_tab_steps,
     wait_for_workspace,
@@ -77,7 +78,7 @@ pub fn test_typed_ssh_reconnects() -> Builder {
 }
 
 /// A tab opened from a profile whose connection is lost, dropped by the test's sshd,
-/// connects again by itself until Esc stops it.
+/// connects again by itself; Esc connects at once and Stop reconnecting stops it.
 pub fn test_ssh_profile_reconnects() -> Builder {
     start_in_english();
     if can_start_local_sshd() {
@@ -96,6 +97,55 @@ pub fn test_ssh_profile_reconnects() -> Builder {
         .with_cleanup(|_| stop_local_sshd())
         .with_step(wait_for_workspace())
         .with_steps(profile_reconnect_steps("en"))
+}
+
+/// A tab opened from a profile whose network goes down, silently as a real one does,
+/// connects again by itself once it is back.
+pub fn test_ssh_profile_network_outage() -> Builder {
+    start_in_english();
+    if can_start_local_sshd() {
+        let directory =
+            std::env::temp_dir().join(format!("zap-ng-profile-outage-{}", std::process::id()));
+        start_local_sshd(&directory);
+    }
+    Builder::new()
+        .with_real_display()
+        .with_user_defaults(HashMap::from([(
+            "EnableSshWarpification".to_owned(),
+            "false".to_owned(),
+        )]))
+        .set_should_run_test(can_start_local_sshd)
+        .with_timeout(Duration::from_secs(3 * 60))
+        .with_cleanup(|_| stop_local_sshd())
+        .with_step(wait_for_workspace())
+        .with_steps(profile_network_outage_steps("en"))
+}
+
+/// An `ssh` typed into the local shell and attached to a zmx session on the host, whose
+/// network goes down silently: once it is back, it connects again into the same zmx session.
+/// Runs where a `zmx` is on the test's PATH.
+pub fn test_typed_ssh_network_outage() -> Builder {
+    start_in_english();
+    let can_run = || can_start_local_sshd() && test_zmx().is_some();
+    if can_run() {
+        let directory =
+            std::env::temp_dir().join(format!("zap-ng-typed-outage-{}", std::process::id()));
+        start_local_sshd(&directory);
+    }
+    Builder::new()
+        .with_real_display()
+        .with_user_defaults(HashMap::from([(
+            "EnableSshWarpification".to_owned(),
+            "false".to_owned(),
+        )]))
+        .set_should_run_test(can_run)
+        .with_timeout(Duration::from_secs(3 * 60))
+        .with_cleanup(|_| {
+            kill_test_zmx_session();
+            stop_local_sshd();
+        })
+        .with_step(wait_for_workspace())
+        .with_steps(typed_network_outage_steps("en"))
 }
 
 /// Tab completions in the shell of a zmx session that ZapNG warpified, reached by an `ssh`
@@ -181,7 +231,12 @@ pub fn test_typed_ssh_zmx_shares_ssh_extension() -> Builder {
             stop_local_sshd();
         })
         .with_step(wait_for_workspace())
-        .with_steps(typed_zmx_shared_extension_steps("en-extension"))
+        // Its steps type the ssh to the test's sshd, which runs only where the test can.
+        .with_steps(if can_run() {
+            typed_zmx_shared_extension_steps("en-extension")
+        } else {
+            Vec::new()
+        })
 }
 
 /// Subshells behind an ssh session that the ssh extension serves: a plain one, the shell of
@@ -207,7 +262,12 @@ pub fn test_typed_ssh_subshells_use_ssh_extension() -> Builder {
         .with_timeout(Duration::from_secs(5 * 60))
         .with_cleanup(|_| stop_local_sshd())
         .with_step(wait_for_workspace())
-        .with_steps(typed_subshells_extension_steps("en-subshells"))
+        // Its steps type the ssh to the test's sshd, which runs only where the test can.
+        .with_steps(if can_run() {
+            typed_subshells_extension_steps("en-subshells")
+        } else {
+            Vec::new()
+        })
 }
 
 /// A host on the Warpify denylist: its typed `ssh` is left as the plain ssh it is.
@@ -267,7 +327,12 @@ pub fn test_typed_ssh_subshell_behind_password() -> Builder {
         .with_timeout(Duration::from_secs(5 * 60))
         .with_cleanup(|_| stop_local_sshd())
         .with_step(wait_for_workspace())
-        .with_steps(typed_subshell_behind_password_steps("en-password"))
+        // Its steps type the ssh to the test's sshd, which runs only where the test can.
+        .with_steps(if can_run() {
+            typed_subshell_behind_password_steps("en-password")
+        } else {
+            Vec::new()
+        })
 }
 
 /// Switching a terminal to another zmx session from its zmx menu, while a second client that

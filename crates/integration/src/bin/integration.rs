@@ -286,6 +286,8 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
     register_test!(test_typed_ssh_zmx_switch);
     register_test!(test_typed_ssh_reconnects);
     register_test!(test_ssh_profile_reconnects);
+    register_test!(test_ssh_profile_network_outage);
+    register_test!(test_typed_ssh_network_outage);
     register_test!(test_app_port_forwards);
 
     // Remote server integration tests
