@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 # SPDX-FileCopyrightText: 2026 q0wkp
 # SPDX-License-Identifier: AGPL-3.0-only
-# Modified by q0wkp in 2026: added the bundled plugins build and the models.dev catalog license to the bundled resources, and dropped Windows handling; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: added the bundled plugins build and the models.dev catalog license to the bundled resources, and dropped Windows handling and the channel-gated skills; renamed the Warp and Zap names to ZapNG.
 
 #
 # Prepares bundled resources for distribution.
@@ -19,7 +19,8 @@
 #                           Resources will be copied to subdirectories within
 #                           this path (e.g., $DEST_DIR/skills).
 #   channel:                (Optional) Release channel (local, dev, preview,
-#                           stable). Used to include channel-gated skills.
+#                           stable). Not used; it keeps the arguments after it
+#                           in their places.
 #   cargo_profile:          (Optional) Cargo build profile to use when
 #                           generating the settings schema. Reusing the same
 #                           profile as the main build avoids recompiling deps.
@@ -64,7 +65,6 @@ if [ $# -lt 1 ] || [ $# -gt 5 ]; then
 fi
 
 DEST_DIR="$1"
-CHANNEL="${2:-}"
 CARGO_PROFILE="${3:-}"
 CARGO_FEATURES="${4:-}"
 CARGO_TARGET="${5:-}"
@@ -98,18 +98,6 @@ if [ -n "$GIT_RELEASE_TAG" ]; then
   echo "Writing bundled Warp version metadata to $VERSION_METADATA_PATH"
   mkdir -p "$VERSION_METADATA_DIR"
   printf '{\n  "warp_version": "%s"\n}\n' "$GIT_RELEASE_TAG" > "$VERSION_METADATA_PATH"
-fi
-
-# Copy channel-gated skills matching the current release channel.
-GATED_SRC="$REPO_ROOT/resources/channel-gated-skills"
-DEST_SKILLS="$DEST_DIR/bundled/skills"
-
-if [ -n "$CHANNEL" ] && [ -d "$GATED_SRC" ]; then
-  echo "Copying channel-gated skills for channel '$CHANNEL'..."
-  "$SCRIPT_DIR/copy_conditional_skills" \
-    "$CHANNEL" \
-    "$GATED_SRC" \
-    "$DEST_SKILLS"
 fi
 
 # Generate third-party license attribution.

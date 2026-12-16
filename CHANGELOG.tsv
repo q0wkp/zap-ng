@@ -1062,3 +1062,4 @@ Feature flags: channel lists as in Warp	Flags already on by default leave the do
 Notebooks: Jupyter rendering in dogfood builds	Dogfood builds render Jupyter notebooks, as Warp's do.	3a5d422623	71			
 Settings: say when the shell is asked for completions	The note under Native shell completions says that the shell is asked only when there are no ZapNG completions for a command, which is when pressing the completions key brings its completions.	3edf11f811	72	Tianyu (Sky) Lu	lutianyu2001/ZZZ_FORKED.warp	AGPL-3.0-only
 Settings: the native shell completions note in Chinese	The note under Native shell completions is translated, like the rest of the page.	498f303e6e				
+Builds: no channel-gated skills	Development builds no longer bundle Warp's skill for triaging vulnerabilities in Warp's infrastructure, and the mechanism that bundled skills by release channel is gone.	e4dee51b01				
