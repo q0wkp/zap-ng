@@ -787,6 +787,7 @@ pub const DOGFOOD_FLAGS: &[FeatureFlag] = &[
     FeatureFlag::WarpingModelName,
     FeatureFlag::WarpControlCli,
     FeatureFlag::TerminalLifecycleRecovery,
+    FeatureFlag::JupyterNotebookRendering,
 ];
 
 /// Features enabled for feature preview build users (e.g.: Friends of Warp).
