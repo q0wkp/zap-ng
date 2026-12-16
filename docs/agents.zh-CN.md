@@ -105,7 +105,7 @@ CLI agent 在终端里运行，并使用 ZapNG 的智能体界面，在 zmx 会�
 
 “设置 > MCP 服务器”列出 MCP 服务器，可以用 JSON 定义添加一个（要运行的命令，或者服务器的 URL），也可以启动和停止它们。
 
-在那里添加的服务器和其他 Drive 对象存在一起，所以 [Drive 同步](drive-sync.md)会把它们带到你的其他设备上。
+在那里添加的服务器和其他 Drive 对象存在一起，所以 [Drive 同步](drive-sync.zh-CN.md)会把它们带到你的其他设备上。
 
 <a id="mcp-servers-from-other-agents"></a>
 

@@ -479,6 +479,8 @@ path = [
     "docs/configuration.zh-CN.md",
     "docs/drive.md",
     "docs/drive.zh-CN.md",
+    "docs/drive-sync.md",
+    "docs/drive-sync.zh-CN.md",
     "docs/getting-started.md",
     "docs/getting-started.zh-CN.md",
     "docs/importing-from-zap.md",

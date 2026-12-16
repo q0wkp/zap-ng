@@ -1,5 +1,9 @@
 # Drive sync
 
+<p align="right">
+    <strong>English</strong> | <a href="./drive-sync.zh-CN.md">中文</a>
+</p>
+
 Drive sync keeps [Drive](drive.md) (workflows, notebooks, folders, environment variables, AI rules and profiles, MCP
 servers, synced settings) the same on several devices, through storage you own. Everything is encrypted on your device
 before it leaves it. Sync is off until you turn it on.

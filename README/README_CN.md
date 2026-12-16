@@ -36,7 +36,7 @@ ZapNG 的目标是成为 Warp 的超集（Zap 有意移除的 Warp 功能除外�
 - **[SSH 配置](../docs/ssh.zh-CN.md)**：主机分组保存，带 SFTP 文件浏览、端口转发、跳板机、zmx 会话和主机上的 SSH 扩展。
 - **[终端](../docs/terminal.zh-CN.md)**：图片路径可以预览，长命令结束时发通知，关闭按钮点得太快会先询问。
 - **[插件](../docs/plugins.zh-CN.md)**：在沙箱里运行的 WebAssembly 组件。
-- **[Drive](../docs/drive.zh-CN.md)**：工作流、笔记本等内容，可以经你自己的存储[同步](../docs/drive-sync.md)，离开设备前先加密。
+- **[Drive](../docs/drive.zh-CN.md)**：工作流、笔记本等内容，可以经你自己的存储[同步](../docs/drive-sync.zh-CN.md)，离开设备前先加密。
 - **导入**：可以从 [Zap](../docs/importing-from-zap.zh-CN.md) 和 [Warp](../docs/migrate-from-warp.zh-CN.md) 导入。
 - **界面语言**：英文、中文、日文和俄文。
 

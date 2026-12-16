@@ -17,7 +17,7 @@ ZapNG 是一个本地优先的智能体终端，支持 Linux 和 macOS。这些�
 | [SSH](ssh.zh-CN.md) | SSH 配置、端口转发、zmx 会话、SSH 扩展 |
 | [智能体](agents.zh-CN.md) | 模型提供商、CLI agent、MCP 服务器 |
 | [Drive](drive.zh-CN.md) | 工作流、笔记本等 Drive 对象，以及把文件导入 Drive |
-| [Drive 同步](drive-sync.md)（英文） | 通过你自己的存储在多台设备之间同步 Drive |
+| [Drive 同步](drive-sync.zh-CN.md) | 通过你自己的存储在多台设备之间同步 Drive |
 | [插件](plugins.zh-CN.md) | 编写、安装和设置插件，恢复出厂设置 |
 | [从 Zap 导入](importing-from-zap.zh-CN.md) | 接手一份 Zap 安装的设置和数据 |
 | [从 Warp 迁移](migrate-from-warp.zh-CN.md) | 复制一份 Warp 安装的设置 |
