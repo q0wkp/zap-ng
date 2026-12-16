@@ -1,6 +1,6 @@
 # 从 Warp 迁移
 
-[English](./migrate-from-warp.md) · [日本語](./migrate-from-warp.ja.md)
+[English](./migrate-from-warp.md)
 
 Warp 的设置、快捷键、主题、工作流、启动配置、标签页配置、MCP 服务器和技能，
 ZapNG 都从同名的文件里读取，这些文件放在 ZapNG 自己的目录里。先退出 Warp 和

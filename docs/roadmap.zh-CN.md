@@ -36,4 +36,4 @@
 
 ---
 
-[English](./roadmap.md) · [日本語](./roadmap.ja.md)
+[English](./roadmap.md)

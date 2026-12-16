@@ -36,4 +36,4 @@ The plan is to move ZapNG's agent into a harness: a standalone open-source servi
 
 ---
 
-[简体中文](./roadmap.zh-CN.md) · [日本語](./roadmap.ja.md)
+[简体中文](./roadmap.zh-CN.md)

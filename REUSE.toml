@@ -192,7 +192,6 @@ path = [
     "app/src/ai/agent_providers/prompts/partials/plan_mode.j2",
     "app/src/ai/agent_providers/prompts/partials/user_rules.j2",
     "crates/persistence/migrations/2026-05-11-000000_drop_lsp_workspace_tables/down.sql",
-    "docs/roadmap.ja.md",
     "docs/roadmap.md",
     "docs/roadmap.zh-CN.md",
 ]
@@ -202,12 +201,6 @@ SPDX-License-Identifier = "AGPL-3.0-only"
 # Modified by q0wkp in 2026: updated a comment to the renamed release workflow; renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = ["crates/remote_server/src/preinstall_check.sh"]
-SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
-SPDX-License-Identifier = "AGPL-3.0-only"
-
-# Modified by q0wkp in 2026: removed the Windows-specific storage notes; renamed the Warp and Zap names to ZapNG.
-[[annotations]]
-path = ["docs/migrate-from-warp.ja.md"]
 SPDX-FileCopyrightText = ["2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
