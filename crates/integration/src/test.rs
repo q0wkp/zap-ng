@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the integration test of opening a tab with a specific shell from the new-session menu; added the tests of the session toolbar of a typed ssh and of the alias preview; added the test of Tabby's color schemes; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: removed the integration test of opening a tab with a specific shell from the new-session menu; added the tests of the session toolbar of a typed ssh and of the alias preview; added the test of Tabby's color schemes; added the test of moving a shell into zmx; renamed the Warp and Zap names to ZapNG.
 
 //! Note that for all of these tests, you need to also update
 //! src/integration.rs and src/bin/integration.rs in order to register them
@@ -55,6 +55,7 @@ mod workflows;
 mod workspace;
 mod zap_ng_tabby_themes;
 mod zh_cn_tour;
+mod zmx_move;
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -223,6 +224,7 @@ pub use workflows::*;
 pub use workspace::*;
 pub use zap_ng_tabby_themes::*;
 pub use zh_cn_tour::*;
+pub use zmx_move::*;
 
 use crate::builder::cargo_target_tmpdir;
 use crate::util::{ShellRcType, skip_if_powershell_core_2303};
