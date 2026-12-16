@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the Windows-only path test cases; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: removed the Windows-only path test cases; renamed the Warp and Zap names to ZapNG; tested the config directories of the Oss and Integration channels in place of Warp's removed ones.
 
 use dirs::home_dir;
 
@@ -41,21 +41,21 @@ fn test_config_local_dir_path() {
 #[cfg(target_os = "macos")]
 #[test]
 fn test_macos_config_dir_name_scopes_to_data_profile() {
-    assert_eq!(macos_config_dir_name_for(Channel::Stable, None), ".warp");
+    assert_eq!(macos_config_dir_name_for(Channel::Oss, None), ".zap-ng");
     assert_eq!(
-        macos_config_dir_name_for(Channel::Local, None),
-        ".warp-local"
+        macos_config_dir_name_for(Channel::Integration, None),
+        ".warp-integration"
     );
 
     // Each development profile must get its own directory so shared config
     // (notably settings.toml) cannot leak between profiles.
     assert_eq!(
-        macos_config_dir_name_for(Channel::Local, Some("myprofile")),
-        ".warp-local-myprofile"
+        macos_config_dir_name_for(Channel::Oss, Some("myprofile")),
+        ".zap-ng-myprofile"
     );
     assert_eq!(
-        macos_config_dir_name_for(Channel::Stable, Some("myprofile")),
-        ".warp-myprofile"
+        macos_config_dir_name_for(Channel::Integration, Some("myprofile")),
+        ".warp-integration-myprofile"
     );
 }
 
@@ -113,13 +113,6 @@ fn test_state_dir_path() {
             unimplemented!("Need to update tests for current platform!");
         }
     }
-}
-
-#[test]
-fn test_oss_secure_state_dir_is_disabled() {
-    // ChannelState 默认是 Channel::Oss。ZapNG 不应该探测 ZapNG 官方 App Group,
-    // 否则 macOS 会把它识别成访问其他 App 数据并在每次启动时弹权限窗。
-    assert_eq!(secure_state_dir(), None);
 }
 
 #[test]

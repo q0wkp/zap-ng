@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 q0wkp
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by q0wkp in 2026: removed the test of overrides on Warp's removed channels.
+
 use super::*;
 
 lazy_static! {
@@ -165,19 +170,4 @@ fn test_create_experiment_layer_mappings() {
             .name(),
         TEST_LAYER.name()
     );
-}
-
-#[test]
-fn test_allow_user_overrides() {
-    // Case 1: Experiment and channel don't allow overrides.
-    assert!(!TestExperiment::can_use_user_override(Channel::Stable));
-
-    // Case 2: Experiment doesn't allow overrides, channel does.
-    assert!(TestExperiment::can_use_user_override(Channel::Dev));
-
-    // Case 3: Experiment and channel allow overrides.
-    assert!(FooExperiment::can_use_user_override(Channel::Dev));
-
-    // Case 4: Experiment allows overrides, channel doesn't.
-    assert!(FooExperiment::can_use_user_override(Channel::Stable));
 }

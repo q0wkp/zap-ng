@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 # SPDX-FileCopyrightText: 2026 q0wkp
 # SPDX-License-Identifier: AGPL-3.0-only
-# Modified by q0wkp in 2026: added strings for the SSH manager, zmx sessions, BYOP prompts and inspector, command explanations and update flow; removed Windows strings; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: added strings for the SSH manager, zmx sessions, BYOP prompts and inspector, command explanations and update flow; removed Windows strings; renamed the Warp and Zap names to ZapNG; removed the fork menu item of Warp's removed dogfood channels; removed the label of the debug-link conversation loader.
 
 # ZapNG Desktop — English (source-of-truth locale)
 # 本文件由多 agent 并行编辑,各自维护自己的 SECTION,key 以 surface 前缀隔离避免冲突。
@@ -2446,7 +2446,6 @@ keybinding-desc-terminal-show-history = Show History
 keybinding-desc-terminal-ask-ai-selection = Ask ZapNG AI about Selection
 keybinding-desc-terminal-ask-ai-last-block = Ask ZapNG AI about last block
 keybinding-desc-terminal-ask-ai = Ask ZapNG AI
-keybinding-desc-terminal-load-agent-conversation = Load agent mode conversation (from debug link in clipboard)
 keybinding-desc-terminal-toggle-session-recording = Toggle PTY Recording for Session
 
 # Notebook editor extra
@@ -2734,7 +2733,6 @@ menu-ai-block-copy-git-branch = Copy git branch
 menu-ai-block-copy-timestamp = Copy timestamp
 menu-ai-block-save-as-prompt = Save as prompt
 menu-ai-block-copy-conversation-text = Copy conversation text
-menu-ai-block-fork-from-here = Fork from here (dev only)
 menu-ai-block-rewind-to-before-here = Rewind to before here
 menu-ai-block-fork-from-last-query = Fork from last query
 menu-ai-block-fork-from-query = Fork from "{ $query }"

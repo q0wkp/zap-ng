@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 # SPDX-FileCopyrightText: 2026 q0wkp
 # SPDX-License-Identifier: AGPL-3.0-only
-# Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; kept the oss channel alone, dropping Warp's local, dev, preview and stable channels.
 
 #
 # linuxdeploy input plugin for restructuring the AppDir to match ZapNG's
@@ -22,9 +22,7 @@
 #   WARP_BINARY_NAME:           Name of the binary (e.g. "zap-ng").
 #   WARP_OPT_DIR:               Absolute /opt-rooted directory for the
 #                               install layout inside the AppDir (e.g.
-#                               "/opt/zap-ng" for the ZapNG OSS channel, or
-#                               "/opt/warpdotdev/warp-terminal-dev" for
-#                               upstream-style internal channels).
+#                               "/opt/zap-ng").
 #   WARP_BUNDLED_RESOURCES_DIR: Path to the staged resources directory to copy.
 
 set -e

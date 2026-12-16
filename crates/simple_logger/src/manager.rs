@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: made a logger wait for the previous logger on the same path to finish before reusing it, and dropped Windows code; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: made a logger wait for the previous logger on the same path to finish before reusing it, and dropped Windows code; renamed the Warp and Zap names to ZapNG; used the state directory alone, as the secure one was only for Warp's removed channels.
 
 use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
@@ -43,8 +43,7 @@ pub fn resolve_log_path(namespace: &str, relative_path: impl AsRef<Path>) -> Pat
 
 /// Returns the base log directory for a given namespace name.
 fn log_directory_path(namespace: &str) -> PathBuf {
-    let base_dir = warp_core::paths::secure_state_dir().unwrap_or_else(warp_core::paths::state_dir);
-    base_dir.join(namespace)
+    warp_core::paths::state_dir().join(namespace)
 }
 
 /// Singleton that owns all file-based loggers in the app.

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: made Linux updates run the package manager for package installs, use versioned release file names fetch from this fork's releases and check the release's signature of the AppImage; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: made Linux updates run the package manager for package installs, use versioned release file names fetch from this fork's releases and check the release's signature of the AppImage; renamed the Warp and Zap names to ZapNG; removed Warp's Stable, Preview, Dev and Local channels with their package names and release-asset URLs.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -13,10 +13,7 @@ use instant::Duration;
 use warp_core::channel::{Channel, ChannelState};
 
 use super::command_update::{self, PkgsRelease, PkgsTarget};
-use super::{
-    DownloadProgress, DownloadReady, ProgressCallback, ReadyForRelaunch, github,
-    release_assets_directory_url,
-};
+use super::{DownloadProgress, DownloadReady, ProgressCallback, ReadyForRelaunch, github};
 
 lazy_static::lazy_static! {
     /// Stores the path to the current executable.
@@ -138,35 +135,23 @@ mod appimage {
         // The AppImage of the release being installed, as the release workflow names it.
         let asset = github::appimage_name(&version_info.version);
         // ZapNG:从 GitHub Release 缓存里取真实下载 URL,绕开空的 releases_base_url。
-        // 官方 channel 仍然走 release_assets_directory_url。
-        let url = if matches!(channel, warp_core::channel::Channel::Oss) {
-            if let Some(release) = crate::autoupdate::github::cached_release() {
-                if let Some(found) = release.find_asset(&asset) {
-                    found.browser_download_url.clone()
-                } else {
-                    log::warn!(
-                        "ZapNG: cached release tag {} 没有名为 {asset} 的资产,回退到 tag URL",
-                        release.tag_name
-                    );
-                    format!(
-                        "https://github.com/q0wkp/zap-ng/releases/download/v{}/{asset}",
-                        version_info.version
-                    )
-                }
+        let url = if let Some(release) = crate::autoupdate::github::cached_release() {
+            if let Some(found) = release.find_asset(&asset) {
+                found.browser_download_url.clone()
             } else {
+                log::warn!(
+                    "ZapNG: cached release tag {} 没有名为 {asset} 的资产,回退到 tag URL",
+                    release.tag_name
+                );
                 format!(
                     "https://github.com/q0wkp/zap-ng/releases/download/v{}/{asset}",
                     version_info.version
                 )
             }
         } else {
-            let Some(appimage_name) = option_env!("APPIMAGE_NAME") else {
-                bail!("APPIMAGE_NAME environment variable was not set at compile time!");
-            };
             format!(
-                "{}/{}",
-                release_assets_directory_url(channel, &version_info.version),
-                appimage_name
+                "https://github.com/q0wkp/zap-ng/releases/download/v{}/{asset}",
+                version_info.version
             )
         };
 
@@ -257,11 +242,6 @@ mod appimage {
         // Pass a flag to the app to let it know it was restarted as part of the
         // autoupdate process.
         command.arg(warp_cli::finish_update_flag());
-        // 测试本地通道版本 JSON 时，让新启动的二进制继续引用同一个文件，
-        // 以便验证自动更新后的 changelog 展示。
-        if let Ok(path) = std::env::var("WARP_CHANNEL_VERSIONS_PATH") {
-            command.env("WARP_CHANNEL_VERSIONS_PATH", path);
-        }
 
         log::info!("Relaunching warp for update...");
         command.spawn()?;
@@ -292,11 +272,6 @@ mod package_manager {
         // Pass a flag to the app to let it know it was restarted as part of the
         // autoupdate process.
         command.arg(finish_update_flag);
-        // 测试本地通道版本 JSON 时，让新启动的二进制继续引用同一个文件，
-        // 以便验证自动更新后的 changelog 展示。
-        if let Ok(path) = std::env::var("WARP_CHANNEL_VERSIONS_PATH") {
-            command.env("WARP_CHANNEL_VERSIONS_PATH", path);
-        }
 
         log::info!("Relaunching warp for update...");
         command.spawn()?;
@@ -375,11 +350,7 @@ impl PackageManager {
     /// 但 AUR 上常见命名是 `zap-ng-bin` / `zap-ng-git`,所以多试几个。
     fn candidate_names(channel: Channel) -> &'static [&'static str] {
         match channel {
-            Channel::Stable => &["warp-terminal"],
-            Channel::Preview => &["warp-terminal-preview"],
-            Channel::Dev => &["warp-terminal-dev"],
             Channel::Integration => &["warp-terminal-integration"],
-            Channel::Local => &["warp-terminal-local"],
             // OSS:bundle_deb/rpm/arch 全部用 `zap-ng` 作 package name,但 AUR
             // 维护者可能选 `zap-ng-bin` / `zap-ng-git`,所以也试一下。
             Channel::Oss => &["zap-ng", "zap-ng-bin", "zap-ng-git"],

@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 # SPDX-FileCopyrightText: 2026 q0wkp
 # SPDX-License-Identifier: AGPL-3.0-only
-# Modified by q0wkp in 2026: removed the Windows dependencies and build profiles and added the ring dependency; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: removed the Windows dependencies and build profiles and added the ring dependency; renamed the Warp and Zap names to ZapNG; removed the profiles of Warp's local and dev channel bundles.
 
 [workspace]
 members = [
@@ -498,21 +498,11 @@ opt-level = "s"
 # cross-crate size optimization, so 1 was paying a lot of compile time for little extra size.
 codegen-units = 4
 
-# A custom CLI release-like profile that forces debug assertions on, used for
-# dev/local channel CLI bundles.
-[profile.release-cli-debug_assertions]
-inherits = "release-cli"
-debug-assertions = true
-
 [profile.release-wasm]
 inherits = "release"
 opt-level = "s"
 lto = true
 codegen-units = 1
-
-[profile.release-wasm-debug_assertions]
-inherits = "release-wasm"
-debug-assertions = true
 
 # A dev profile optimized for remote server deployment. Strips symbols to
 # reduce binary size and improve rsync delta transfer efficiency.

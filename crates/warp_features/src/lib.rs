@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the Windows-only code paths; removed the launch modal's feature flag; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: removed the Windows-only code paths; removed the launch modal's feature flag; renamed the Warp and Zap names to ZapNG; removed DOGFOOD_FLAGS, PREVIEW_FLAGS and the flag descriptions of the Preview changelog, used only by Warp's removed Dev, Local and Preview channels.
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
@@ -689,7 +689,7 @@ pub enum FeatureFlag {
 
     /// Gates NLD input classification matching the buffer against agent
     /// prompt history (in addition to shell command history). Still in
-    /// development, so enabled only for dev/dogfood builds.
+    /// development.
     NldPromptHistoryMatch,
 
     /// Enables state-mutating recovery for abnormal terminal lifecycle sequences.
@@ -752,51 +752,9 @@ static FEATURES_INITIALIZED: AtomicBool = AtomicBool::new(false);
 /// Features used in debugging.
 pub const DEBUG_FLAGS: &[FeatureFlag] = &[FeatureFlag::DebugMode, FeatureFlag::RuntimeFeatureFlags];
 
-/// Features enabled for the development team.  The expectation is that, over
-/// time, these will move on to PREVIEW_FLAGS before being launched.
-pub const DOGFOOD_FLAGS: &[FeatureFlag] = &[
-    FeatureFlag::ToggleBootstrapBlock,
-    FeatureFlag::RemoveAutosuggestionDuringTabCompletions,
-    FeatureFlag::ResizeFix,
-    FeatureFlag::AgentModeWorkflows,
-    FeatureFlag::AgentModeAnalytics,
-    FeatureFlag::LazySceneBuilding,
-    FeatureFlag::SshDragAndDrop,
-    FeatureFlag::MultiWorkspace,
-    FeatureFlag::ImeMarkedText,
-    FeatureFlag::RetryTruncatedCodeResponses,
-    FeatureFlag::ContextLineReviewComments,
-    FeatureFlag::Projects,
-    FeatureFlag::ProviderCommand,
-    FeatureFlag::MarkdownImages,
-    FeatureFlag::FileAndDiffSetComments,
-    FeatureFlag::FileGlobV2Warnings,
-    FeatureFlag::SummarizationViaMessageReplacement,
-    FeatureFlag::LocalComputerUse,
-    // End manually enabled Code features.
-    FeatureFlag::EditableMarkdownMermaid,
-    FeatureFlag::LightboxZoom,
-    FeatureFlag::CodeReviewScrollPreservation,
-    FeatureFlag::RememberFastForwardState,
-    FeatureFlag::GeminiNotifications,
-    FeatureFlag::LocalDockerSandbox,
-    FeatureFlag::ServerFileBrowser,
-    FeatureFlag::McpJsonTreeView,
-    FeatureFlag::BoxDrawingGlyphs,
-    FeatureFlag::WarpingModelName,
-    FeatureFlag::WarpControlCli,
-    FeatureFlag::TerminalLifecycleRecovery,
-    FeatureFlag::JupyterNotebookRendering,
-];
-
-/// Features enabled for feature preview build users (e.g.: Friends of Warp).
-/// All PREVIEW_FLAGS are also automatically added to dogfood builds (WarpDev).
-pub const PREVIEW_FLAGS: &[FeatureFlag] = &[
-];
-
-/// Features enabled for all release builds (i.e.: everything but WarpLocal).
-/// NOTE: if you are promoting a feature from Preview to launch, you'll likely
-/// want to enable the feature by default in app/Cargo.toml, rather than add it to RELEASE_FLAGS.
+/// Features enabled for all release builds.
+/// NOTE: if you are launching a feature, you'll likely want to enable the feature by default in
+/// app/Cargo.toml, rather than add it to RELEASE_FLAGS.
 pub const RELEASE_FLAGS: &[FeatureFlag] = &[
     FeatureFlag::Autoupdate,
     FeatureFlag::Changelog,
@@ -872,41 +830,6 @@ impl FeatureFlag {
     #[cfg(feature = "test-util")]
     pub fn override_enabled(self, enabled: bool) -> overrides::OverrideGuard {
         overrides::override_flag(self, enabled)
-    }
-
-    pub fn flag_description(&self) -> Option<&'static str> {
-        use FeatureFlag::*;
-
-        // Note: many feature flags are purposefully omitted from this list, in order to avoid blowing up
-        // the Preview changelog. Features below which are enabled for Preview via PREVIEW_FLAGS, will be added to the changelog.
-        // Features which are added to Stable should ideally have their feature flag removed entirely, but at the
-        // very least, the feature flag should be removed from the Preview changelog by removing it from PREVIEW_FLAGS.
-        // ** ONLY Preview-exclusive features should be added to this list! **
-        match self {
-            CodeReviewFind => Some("Enables the find bar in the code review pane."),
-            BlocklistMarkdownImages => {
-                Some("Enables rendering markdown images inline in AI block list responses.")
-            }
-            GlobalSearch => Some("Enables global search in the left panel"),
-            BlocklistMarkdownTableRendering => {
-                Some("Enables rendering markdown tables inline in AI block list responses.")
-            }
-            MarkdownTables => {
-                Some("Enables rendering and interaction support for markdown tables in notebooks.")
-            }
-            SettingsFile => Some(
-                "Enables configuring ZapNG via a user-editable `settings.toml` file, with hot reload and error reporting for invalid values.",
-            ),
-            GitOperationsInCodeReview => Some(
-                "Enables commit, push, and create-PR actions directly from the code review panel.",
-            ),
-            GroupedTabs => Some("Enables organizing tabs into named, collapsible groups."),
-            AsyncFind => Some(
-                "Runs terminal find on a background thread to keep the UI responsive while searching large outputs.",
-            ),
-            PinnedTabs => Some("Enables pinning individual tabs and tab groups to the front of the tab bar."),
-            _ => None,
-        }
     }
 }
 
@@ -1058,7 +981,3 @@ impl From<TriState> for Option<bool> {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "features_tests.rs"]
-mod tests;

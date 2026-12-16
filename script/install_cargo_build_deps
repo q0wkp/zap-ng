@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+# SPDX-FileCopyrightText: 2026 q0wkp
+# SPDX-License-Identifier: AGPL-3.0-only
+# Modified by q0wkp in 2026: dropped the install of the config of Warp's internal channels.
+
 #
 # Installs all cargo-managed dependencies required to build Warp.
 
@@ -13,10 +18,6 @@
 if [ "${GITHUB_ACTIONS}" != "true" ]; then
     cargo binstall --force -y diesel_cli
 fi
-
-# Install the internal channel config binary. This will fail gracefully for
-# external contributors who don't have access to the private configuration.
-"$PWD"/script/install_channel_config || echo "Skipping internal channel config installation (no repo access)."
 
 if [ "$(uname -s)" = "Darwin" ]; then
     "$PWD"/script/macos/install_build_deps

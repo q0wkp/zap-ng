@@ -1,15 +1,15 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: marked the zmx chip's menu closed when another menu opens.
+// Modified by q0wkp in 2026: marked the zmx chip's menu closed when another menu opens; removed the fork menu item of Warp's removed dogfood channels.
 
 use ai_types::AIConversationId;
 use warpui::{SingletonEntity, UpdateView};
 
 use super::{
     AIAgentExchangeId, AgentModeRewindEntrypoint, AppContext, BlocklistAIHistoryModel,
-    CONTEXT_MENU_WIDTH, ChannelState, ClipboardContent, ContextMenuAction, ContextMenuState,
-    ContextMenuType, EntityId, FeatureFlag, ForkAIConversationParams, ForkFromExchange,
+    CONTEXT_MENU_WIDTH, ClipboardContent, ContextMenuAction, ContextMenuState, ContextMenuType,
+    EntityId, FeatureFlag, ForkAIConversationParams, ForkFromExchange,
     ForkedConversationDestination, MenuItem, MenuItemFields, ONEKEY_CONTEXT_MENU_WIDTH,
     RichContentLink, TerminalAction, TerminalModel, TerminalView, Tip, TipHint, Vector2F,
     ViewContext, fork_label_for_query, mark_feature_used_and_write_to_user_defaults,
@@ -309,20 +309,6 @@ impl TerminalView {
                     ))
                     .into_item(),
             );
-
-            if ChannelState::channel().is_dogfood() {
-                menu_items.push(
-                    MenuItemFields::new(crate::t!("menu-ai-block-fork-from-here"))
-                        .with_on_select_action(TerminalAction::ContextMenu(
-                            ContextMenuAction::ForkAIConversationFromExactExchange {
-                                ai_block_view_id,
-                                exchange_id: ai_exchange_id,
-                                conversation_id: ai_conversation_id,
-                            },
-                        ))
-                        .into_item(),
-                );
-            }
         }
 
         // We can't revert restored blocks since we don't restore the full diff

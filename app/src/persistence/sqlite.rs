@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: returned the prewarmed database through the thread's join handle, skipped the inspector pane when saving, and removed Windows-only code; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: returned the prewarmed database through the thread's join handle, skipped the inspector pane when saving, and removed Windows-only code; renamed the Warp and Zap names to ZapNG; used the state directory alone, as the secure one was only for Warp's removed channels.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::convert::TryInto;
@@ -621,9 +621,7 @@ fn setup_database(database_path: &Path) -> Result<SqliteConnection> {
 /// Integration tests that initialize the database with known data should use
 /// this function to determine where to create the database file.
 pub fn database_file_path() -> PathBuf {
-    warp_core::paths::secure_state_dir()
-        .unwrap_or_else(warp_core::paths::state_dir)
-        .join(WARP_SQLITE_FILE_NAME)
+    warp_core::paths::state_dir().join(WARP_SQLITE_FILE_NAME)
 }
 
 pub(super) fn remove(sender: SyncSender<ModelEvent>) {

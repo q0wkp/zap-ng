@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; removed Warp's Stable, Preview, Dev and Local channels.
 
 //! # ZapNG 本地化说明(Phase 2d-4b,2026-05-11 修订)
 //!
@@ -46,7 +46,7 @@ use derivative::Derivative;
 use lazy_static::lazy_static;
 use regex::Regex;
 use url::Url;
-use warp_core::channel::{Channel, ChannelState};
+use warp_core::channel::ChannelState;
 use warp_core::ui::appearance::Appearance;
 use warp_features::FeatureFlag;
 use warpui::{AppContext, SingletonEntity};
@@ -778,18 +778,13 @@ where
                     object_type.to_string()
                 };
 
-                let mut link = format!(
+                let link = format!(
                     "{}://drive/{}/{}-{}",
                     ChannelState::url_scheme(),
                     object_type_for_link,
                     link_safe_name,
                     id.uid()
                 );
-
-                // If this is a preview build, ensure the link routes to a preview build.
-                if matches!(ChannelState::channel(), Channel::Preview) {
-                    link.push_str("?preview=true");
-                }
 
                 Some(link)
             }

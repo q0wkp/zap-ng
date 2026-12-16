@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: let a few redraws in a row pass before limiting them to 60 a second; resized the blocks when the alternate screen is left; looked for a password prompt when redrawing instead of on every read; added link image previews in the tooltip, opening links in their block's session, zmx session switching, moving the shell into a zmx session, warpifying the shell inside a zmx session and Stop on running-command cards, the SSH session toolbar for an ssh typed into the local shell, no password menu while its saved password is typed for it, and running a typed ssh that only forwards ports as a program-level forward, the alias preview line under a block's command, and dropped Windows code; pointed the banners' help links at ZapNG's docs; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: let a few redraws in a row pass before limiting them to 60 a second; resized the blocks when the alternate screen is left; looked for a password prompt when redrawing instead of on every read; added link image previews in the tooltip, opening links in their block's session, zmx session switching, moving the shell into a zmx session, warpifying the shell inside a zmx session and Stop on running-command cards, the SSH session toolbar for an ssh typed into the local shell, no password menu while its saved password is typed for it, and running a typed ssh that only forwards ports as a program-level forward, the alias preview line under a block's command, and dropped Windows code; pointed the banners' help links at ZapNG's docs; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG; removed the fork menu item, the block telemetry and the block count of Warp's removed dogfood channels; removed the action that loads a conversation from a debug link.
 
 mod action;
 mod agent_view;
@@ -1425,12 +1425,6 @@ pub enum ContextMenuAction {
         exchange_id: AIAgentExchangeId,
         conversation_id: AIConversationId,
     },
-    /// Fork the AI conversation from the exact exchange that was clicked on.
-    ForkAIConversationFromExactExchange {
-        ai_block_view_id: EntityId,
-        exchange_id: AIAgentExchangeId,
-        conversation_id: AIConversationId,
-    },
     /// Save the AI block prompt as an agent mode workflow (saved prompt)
     SavePromptAsAgentModeWorkflow {
         ai_block_view_id: EntityId,
@@ -1508,9 +1502,6 @@ impl fmt::Debug for ContextMenuAction {
             ForkAIConversation { .. } => f.write_str("ForkAIConversation"),
             OpenConversationShareDialog { .. } => f.write_str("OpenConversationShareDialog"),
             ForkAIConversationFromBlock { .. } => f.write_str("ForkAIConversationFromBlock"),
-            ForkAIConversationFromExactExchange { .. } => {
-                f.write_str("ForkAIConversationFromExactExchange")
-            }
             SavePromptAsAgentModeWorkflow { .. } => f.write_str("SavePromptAsAgentModeWorkflow"),
         }
     }
@@ -11821,34 +11812,6 @@ impl TerminalView {
                             },
                             ctx
                         );
-
-                        // On dogfood only, we're interested in the block commands, durations,
-                        // and exit codes to trial Warp Analytics.
-                        if ChannelState::channel().is_dogfood() {
-                            send_telemetry_from_ctx!(
-                                TelemetryEvent::BlockCompletedOnDogfoodOnly {
-                                    block_finished_to_precmd_delay_ms: delay_ms,
-                                    honor_ps1_enabled,
-                                    num_secrets_redacted: *num_secrets_obfuscated,
-                                    num_output_lines: user_block_completed.num_output_lines,
-                                    num_output_lines_truncated: user_block_completed
-                                        .num_output_lines_truncated,
-                                    command: user_block_completed
-                                        .command
-                                        .get_with(|compute| {
-                                            let model = self.model.lock();
-                                            compute(model.block_list())
-                                        })
-                                        .to_owned(),
-                                    duration: self
-                                        .block_duration(serialized_block)
-                                        .unwrap_or_default(),
-                                    exit_code: serialized_block.exit_code,
-                                    terminal_session_id: serialized_block.session_id,
-                                },
-                                ctx
-                            );
-                        }
                     }
                 }
                 let active_session_id = self.active_block_session_id();
@@ -12138,11 +12101,6 @@ impl TerminalView {
                             },
                         );
                     }
-
-                    #[cfg(not(target_family = "wasm"))]
-                    crate::system::SystemInfo::handle(ctx).update(ctx, |system_info, _ctx| {
-                        system_info.handle_block_created();
-                    });
 
                     // Emit the event to the parent view. This will save the block to sqlite if
                     // session restoration is enabled.
@@ -16426,20 +16384,6 @@ impl TerminalView {
                                     ))
                                     .into_item(),
                             );
-
-                            if ChannelState::channel().is_dogfood() {
-                                items.push(
-                                    MenuItemFields::new(crate::t!("menu-ai-block-fork-from-here"))
-                                        .with_on_select_action(TerminalAction::ContextMenu(
-                                            ContextMenuAction::ForkAIConversationFromExactExchange {
-                                                ai_block_view_id: *rich_content_view_id,
-                                                exchange_id: ai_metadata.exchange_id,
-                                                conversation_id: ai_metadata.conversation_id,
-                                            },
-                                        ))
-                                        .into_item(),
-                                );
-                            }
                         }
 
                         // We can't revert restored blocks since we don't restore the full diff
@@ -24983,20 +24927,6 @@ impl TerminalView {
                     ctx,
                 );
             }
-            ForkAIConversationFromExactExchange {
-                ai_block_view_id: _,
-                exchange_id,
-                conversation_id,
-            } => {
-                self.fork_ai_conversation(
-                    *conversation_id,
-                    Some(ForkFromExchange {
-                        exchange_id: *exchange_id,
-                        fork_from_exact_exchange: true,
-                    }),
-                    ctx,
-                );
-            }
             SavePromptAsAgentModeWorkflow { ai_block_view_id } => {
                 for rich_content in self.rich_content_views.iter() {
                     if let Some(ai_metadata) = rich_content.ai_block_metadata()
@@ -26605,7 +26535,6 @@ impl TypedActionView for TerminalView {
             | StartFileDropTarget
             | StopFileDropTarget
             | RunNativeShellCompletions { .. }
-            | LoadAgentModeConversation
             | DeleteAttachment { .. }
             | OpenAttachmentLightbox { .. }
             | AttachFile
@@ -27236,9 +27165,6 @@ impl TypedActionView for TerminalView {
             } => self.set_marked_text_on_terminal(marked_text, selected_range, ctx),
             ClearMarkedText => self.clear_marked_text_on_terminal(ctx),
             ShowInitializationBlock => self.show_initialization_block(),
-            LoadAgentModeConversation => {
-                self.load_agent_mode_conversation(ctx);
-            }
             ShowWarpifySettings => ctx.emit(Event::OpenSettings(SettingsSection::Warpify)),
             DeleteAttachment { index } => {
                 self.ai_context_model.update(ctx, |context_model, ctx| {

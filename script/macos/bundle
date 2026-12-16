@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 # SPDX-FileCopyrightText: 2026 q0wkp
 # SPDX-License-Identifier: AGPL-3.0-only
-# Modified by q0wkp in 2026: wrote the DMG layout itself when create-dmg skips Finder, pointed the autoupdate comment at the q0wkp release repository; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: wrote the DMG layout itself when create-dmg skips Finder, pointed the autoupdate comment at the q0wkp release repository; renamed the Warp and Zap names to ZapNG; kept the oss channel alone, dropping Warp's local, dev, preview and stable channels.
 
 #
 # Bundle the application for distribution.
@@ -228,9 +228,10 @@ UNIVERSAL_BINARY=true
 BUILD_BINARY=true
 TARGET_ARCH=""
 DMG_NAME_SUFFIX=""
-# By default we build dev bundles.
-RELEASE_CHANNEL="dev"
-FEATURES="release_bundle,extern_plist"
+# ZapNG's own channel is the only one bundled.
+RELEASE_CHANNEL="oss"
+# autoupdate 走 GitHub Release(q0wkp/zap-ng),仅下载 DMG 到 Downloads,不自动覆盖 .app。
+FEATURES="release_bundle,extern_plist,autoupdate"
 REGISTER_SERVICES=true
 DEBUG=false
 ARTIFACT="app"
@@ -315,9 +316,13 @@ while (( "$#" )); do
       OPEN_AFTER_BUNDLE=true
       shift
       ;;
-    # Specify the release channel (local, dev, preview, stable, oss)
+    # Specify the release channel (oss, the only one)
     -c|--channel)
       if [ -n "$2" ] && [ "${2:0:1}" != "-" ]; then
+        if [ "$2" != "oss" ]; then
+          echo "Error: --channel must be 'oss', got '$2'" >&2
+          exit 1
+        fi
         RELEASE_CHANNEL=$2
         shift 2
       else
@@ -377,15 +382,6 @@ eval set -- "$PARAMS"
 # Infer a cargo profile from the bundle configuration.
 if [[ $DEBUG = true ]]; then
   CARGO_PROFILE="dev"
-elif [[ $RELEASE_CHANNEL = "local" || $RELEASE_CHANNEL = "dev" ]]; then
-  # For dev bundles, we want to enable debug assertions to
-  # catch violations that would otherwise silently pass in
-  # a normal release build (e.g. in stable).
-  if [[ "$ARTIFACT" == "cli" || "$ARTIFACT" == "zapngctrl" ]]; then
-    CARGO_PROFILE="release-cli-debug_assertions"
-  else
-    CARGO_PROFILE="release-lto-debug_assertions"
-  fi
 else
   if [[ "$ARTIFACT" == "cli" || "$ARTIFACT" == "zapngctrl" ]]; then
     CARGO_PROFILE="release-cli"
@@ -399,48 +395,10 @@ if [[ "$CARGO_PROFILE" == "dev" ]]; then
   TARGET_PROFILE_DIR="debug"
 fi
 
-if [[ $RELEASE_CHANNEL = "local" ]]; then
-    WARP_BIN="warp"
-    BUNDLE_ID="dev.warp.ZapNG-Local"
-    WARP_APP_NAME="WarpLocal"
-    WARP_SCHEME_NAME="warplocal"
-    FEATURES="$FEATURES,agent_mode_debug"
-    # 本地构建可覆盖 bundled framework 版本,供 app/build.rs 在 cargo bundle 期间读取。
-    export FRAMEWORK_OVERRIDE="dev"
-elif [[ $RELEASE_CHANNEL = "dev" ]]; then
-    WARP_BIN="dev"
-    BUNDLE_ID="dev.warp.ZapNG-Dev"
-    WARP_APP_NAME="WarpDev"
-    WARP_SCHEME_NAME="warpdev"
-    FEATURES="$FEATURES,agent_mode_debug"
-    # Enable heap usage tracking & profiling using jemalloc through pprof.
-    FEATURES="$FEATURES,jemalloc_pprof,heap_usage_tracking"
-    # Dev 构建可覆盖 bundled framework 版本,供 app/build.rs 在 cargo bundle 期间读取。
-    # Enable the Warp Control CLI wrapper for local scripting/automation.
-    FEATURES="$FEATURES,warp_control_cli"
-    export FRAMEWORK_OVERRIDE="dev"
-    export HANDLE_MARKDOWN=1
-elif [[ $RELEASE_CHANNEL = "preview" ]]; then
-    WARP_BIN="preview"
-    BUNDLE_ID="dev.warp.ZapNG-Preview"
-    WARP_APP_NAME="WarpPreview"
-    WARP_SCHEME_NAME="warppreview"
-    FEATURES="$FEATURES,preview_channel"
-    # Enable heap usage tracking & profiling using jemalloc through pprof.
-    FEATURES="$FEATURES,jemalloc_pprof,heap_usage_tracking"
-elif [[ $RELEASE_CHANNEL = "stable" ]]; then
-    WARP_BIN="stable"
-    BUNDLE_ID="dev.warp.ZapNG-Stable"
-    WARP_APP_NAME="ZapNG"
-    WARP_SCHEME_NAME="warp"
-elif [[ $RELEASE_CHANNEL = "oss" ]]; then
-    WARP_BIN="zap-ng"
-    BUNDLE_ID="dev.q0wkp.zapng"
-    WARP_APP_NAME="ZapNG"
-    WARP_SCHEME_NAME="zap-ng"
-    # autoupdate 走 GitHub Release(q0wkp/zap-ng),仅下载 DMG 到 Downloads,不自动覆盖 .app。
-    FEATURES="release_bundle,extern_plist,autoupdate"
-fi
+WARP_BIN="zap-ng"
+BUNDLE_ID="dev.q0wkp.zapng"
+WARP_APP_NAME="ZapNG"
+WARP_SCHEME_NAME="zap-ng"
 
 OUT_DIR="target/$TARGET_PROFILE_DIR/bundle/osx"
 DOCK_TILE_PLUGIN_DIR="target/$TARGET_PROFILE_DIR/ZapNGDockTilePlugin.docktileplugin"
@@ -478,12 +436,7 @@ if [[ "$ARTIFACT" == cli || "$ARTIFACT" == zapngctrl ]]; then
   OPEN_AFTER_BUNDLE=false
   FEATURES="$FEATURES,standalone"
 elif [[ "$ARTIFACT" == app ]]; then
-  FEATURES="$FEATURES,gui"
-  if [[ "$RELEASE_CHANNEL" == "local" || "$RELEASE_CHANNEL" == "dev" ]]; then
-    FEATURES="$FEATURES,nld_classifier_v3,nld_heuristic_v2"
-  else
-    FEATURES="$FEATURES,nld_classifier_v1,nld_heuristic_v1"
-  fi
+  FEATURES="$FEATURES,gui,nld_classifier_v1,nld_heuristic_v1"
 fi
 
 # If we're building a universal bundle for the app artifact, make sure the additional target is available.
@@ -667,15 +620,8 @@ if [[ "$ARTIFACT" == "app" ]]; then
     "$WORKSPACE_ROOT_DIR/script/prepare_bundled_pprof" "$HELPERS_DIR"
   fi
 
-  # Determine CLI wrapper script path based on release channel.  Each channel's
-  # value here must match `Channel::cli_command_name` in the Rust source.
-  if [[ $RELEASE_CHANNEL = "stable" ]]; then
-    CLI_SCRIPT_PATH="$BUNDLED_RESOURCES_DIR/bin/oz"
-  elif [[ $RELEASE_CHANNEL = "oss" ]]; then
-    CLI_SCRIPT_PATH="$BUNDLED_RESOURCES_DIR/bin/zap-ng"
-  else
-    CLI_SCRIPT_PATH="$BUNDLED_RESOURCES_DIR/bin/oz-$RELEASE_CHANNEL"
-  fi
+  # The CLI wrapper script's name must match `Channel::cli_command_name` in the Rust source.
+  CLI_SCRIPT_PATH="$BUNDLED_RESOURCES_DIR/bin/zap-ng"
 
   echo "Creating Resources/bin directory and CLI wrapper script..."
   mkdir -p "$BUNDLED_RESOURCES_DIR/bin"
@@ -693,14 +639,8 @@ EOF
   chmod +x "$CLI_SCRIPT_PATH"
 
   if [[ ",$FEATURES," =~ ",warp_control_cli," ]]; then
-    # Each value must match `Channel::warpctrl_command_name` in the Rust source.
-    if [[ $RELEASE_CHANNEL = "stable" ]]; then
-      WARPCTRL_COMMAND_NAME="zapngctrl"
-    elif [[ $RELEASE_CHANNEL = "oss" ]]; then
-      WARPCTRL_COMMAND_NAME="zapngctrl-oss"
-    else
-      WARPCTRL_COMMAND_NAME="zapngctrl-$RELEASE_CHANNEL"
-    fi
+    # The name must match `Channel::warpctrl_command_name` in the Rust source.
+    WARPCTRL_COMMAND_NAME="zapngctrl-oss"
     WARPCTRL_SCRIPT_PATH="$BUNDLED_RESOURCES_DIR/bin/$WARPCTRL_COMMAND_NAME"
     echo "Creating zapngctrl wrapper script at $WARPCTRL_SCRIPT_PATH..."
     "$WORKSPACE_ROOT_DIR/script/macos/create_zapngctrl_wrapper" \

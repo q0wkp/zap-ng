@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; named debug builds, not Warp's removed dogfood channels, in a comment.
 
 use settings::macros::define_settings_group;
 use settings::{Setting, SupportedPlatforms, SyncToCloud};
@@ -70,7 +70,7 @@ define_settings_group!(DebugSettings, settings: [
 
 impl DebugSettings {
     pub fn should_show_memory_stats(&self) -> bool {
-        // We only want to show memory stats in dogfood and not in tests.
+        // We only want to show memory stats in debug builds and not in tests.
         *self.show_memory_stats.value()
             && warp_core::channel::ChannelState::enable_debug_features()
             && !cfg!(test)

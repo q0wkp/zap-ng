@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the Windows-only paste binding and its platform-specific text; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: removed the Windows-only paste binding and its platform-specific text; renamed the Warp and Zap names to ZapNG; removed the action that loads a conversation from a debug link, available only on Warp's removed dogfood channels.
 
 use onboarding::OnboardingIntention;
 use warp_core::channel::{Channel, ChannelState};
@@ -968,14 +968,6 @@ pub fn init(app: &mut AppContext) {
         .with_context_predicate(id!(flags::IS_ANY_AI_ENABLED) & id!("Terminal"))
         .with_enabled(|| FeatureFlag::QueueSlashCommand.is_enabled()),
     ]);
-
-    app.register_editable_bindings([EditableBinding::new(
-        "terminal:load_agent_mode_conversation",
-        crate::t!("keybinding-desc-terminal-load-agent-conversation"),
-        TerminalAction::LoadAgentModeConversation,
-    )
-    .with_enabled(ChannelState::enable_debug_features)
-    .with_context_predicate(id!("Terminal"))]);
 
     app.register_editable_bindings([EditableBinding::new(
         "terminal:toggle_session_recording",

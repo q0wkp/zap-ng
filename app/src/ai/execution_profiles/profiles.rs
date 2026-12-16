@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added setting a profile's prompt override choice for a prompt slot; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added setting a profile's prompt override choice for a prompt slot; renamed the Warp and Zap names to ZapNG; removed the reset of the default profile on Warp's removed dogfood channels.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -18,7 +18,6 @@ use cloud_objects::ids::{ClientId, GenericStringObjectId, SyncId};
 use indexmap::IndexMap;
 use settings::Setting as _;
 use uuid::Uuid;
-use warp_core::channel::ChannelState;
 use warp_core::send_telemetry_from_ctx;
 use warp_core::user_preferences::GetUserPreferences;
 use warp_features::FeatureFlag;
@@ -381,36 +380,6 @@ impl AIExecutionProfilesModel {
                 me.handle_templatable_mcp_server_manager_event(event, ctx);
             },
         );
-
-        // In dev, it's possible the SQLite data read in for the default profile actually comes from a different environment
-        // (say, we switch between local and staging servers). When that happens the default profile starts as synced but
-        // then the profile is deleted when initial load returns. To fix that, we listen for the deletion of the default
-        // profile and reset the model state when that happens.
-        if !uses_file_backed_profiles
-            && ChannelState::channel().is_dogfood()
-            && let DefaultProfileState::Synced { id } = &default_profile_state
-        {
-            let sync_id_of_default_profile = *profile_id_to_sync_id
-                .get(id)
-                .expect("default profile is synced but no sync id found");
-            ctx.subscribe_to_model(&CloudModel::handle(ctx), move |me, _, event, _| {
-                if let CloudModelEvent::ObjectDeleted {
-                    type_and_id:
-                        CloudObjectTypeAndId::GenericStringObject {
-                            id: deleted_sync_id,
-                            ..
-                        },
-                    ..
-                } = event
-                    && *deleted_sync_id == sync_id_of_default_profile
-                {
-                    log::info!(
-                        "Resetting execution profile model because default profile was deleted."
-                    );
-                    me.reset();
-                }
-            });
-        }
 
         log::info!(
             "Initialized execution profile model with state: {default_profile_state}, file_backed_profiles: {uses_file_backed_profiles}",

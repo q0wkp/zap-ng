@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG; removed the detailed memory report and its block count, sent only on Warp's removed dogfood channels.
 
 use std::collections::VecDeque;
 
@@ -14,7 +14,6 @@ use ordered_float::OrderedFloat;
 use serde::Serialize;
 use sysinfo::ProcessesToUpdate;
 use warp_core::channel::ChannelState;
-use warp_core::send_telemetry_from_app_ctx;
 use warpui::{App, AppContext, Entity, ModelContext, SingletonEntity};
 
 use crate::server::telemetry;
@@ -94,10 +93,6 @@ impl SystemInfo {
         Self::schedule_refresh(ctx);
 
         me
-    }
-
-    pub fn handle_block_created(&mut self) {
-        self.resource_usage_reporter.handle_block_created();
     }
 
     /// Returns the amount of memory being used by the current process, in
@@ -272,28 +267,16 @@ impl SingletonEntity for SystemInfo {}
 
 /// Helper structure for making resource usage reports.
 struct ResourceUsageReporter {
-    /// The number of blocks created since we last reported on resource usage
-    /// statistics.
-    blocks_created_since_last_report: usize,
-
     /// The time at which we sent the last report.
     time_last_report_sent: DateTime<Utc>,
 }
 
 impl ResourceUsageReporter {
-    /// We won't produce a new report unless the user has created at least
-    /// this many blocks since the last one.
-    const MIN_BLOCKS_CREATED_PER_MEMORY_REPORT: usize = 5;
     /// We won't produce a new report unless at least this much time has
     /// passed since the last one.
     const MIN_DURATION_BETWEEN_MEMORY_REPORTS: chrono::Duration = chrono::Duration::hours(1);
     /// We won't produce a report unless the user has been active recently.
     const USER_RECENTLY_ACTIVE_INTERVAL: chrono::Duration = chrono::Duration::minutes(5);
-
-    /// Handles creation of a block in a blocklist.
-    fn handle_block_created(&mut self) {
-        self.blocks_created_since_last_report += 1;
-    }
 
     /// Sends a resource usage report if the required conditions are met.
     fn maybe_send_report(&mut self, ctx: &mut ModelContext<SystemInfo>) {
@@ -348,24 +331,7 @@ impl ResourceUsageReporter {
         ctx: &mut AppContext,
     ) {
         let _cpu_usage_stats = Self::compute_cpu_usage_stats(samples);
-        let memory_usage_stats = Self::compute_memory_usage_stats(total_application_usage, ctx);
-
-        // We send two different events at the moment, as one contains general
-        // resource usage information, and one contains more detailed info
-        // about memory consumption caused by the blocklist.
-        //
-        // TODO(vorporeal): Clean up the memory usage one, either eliminating it
-        // or merging it into the general resource usage telemetry event.
-
-        // Only send detailed memory usage reports in dogfood, for the time being.
-        if ChannelState::channel().is_dogfood() {
-            // Only send the detailed memory usage report if the user has created
-            // enough blocks since the last detailed memory usage report.
-            if self.blocks_created_since_last_report >= Self::MIN_BLOCKS_CREATED_PER_MEMORY_REPORT {
-                send_telemetry_from_app_ctx!(TelemetryEvent::from(memory_usage_stats), ctx);
-                self.blocks_created_since_last_report = 0;
-            }
-        }
+        let _memory_usage_stats = Self::compute_memory_usage_stats(total_application_usage, ctx);
     }
 
     fn compute_cpu_usage_stats<'a>(samples: impl Iterator<Item = &'a Sample>) -> CpuUsageStats {
@@ -423,7 +389,6 @@ impl ResourceUsageReporter {
 impl Default for ResourceUsageReporter {
     fn default() -> Self {
         Self {
-            blocks_created_since_last_report: 0,
             time_last_report_sent: DateTime::UNIX_EPOCH,
         }
     }

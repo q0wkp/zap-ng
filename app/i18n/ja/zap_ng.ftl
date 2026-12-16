@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 # SPDX-FileCopyrightText: 2026 q0wkp
 # SPDX-License-Identifier: AGPL-3.0-only
-# Modified by q0wkp in 2026: added Japanese strings for plugins, SSH manager safeguards, BYOP prompt overrides and request inspector, command explanations, zmx sessions and package-manager updates; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: added Japanese strings for plugins, SSH manager safeguards, BYOP prompt overrides and request inspector, command explanations, zmx sessions and package-manager updates; renamed the Warp and Zap names to ZapNG; removed the fork menu item of Warp's removed dogfood channels; removed the label of the debug-link conversation loader.
 
 # ZapNG Desktop — English (source-of-truth locale)
 # 本文件由多 agent 并行编辑,各自维护自己的 SECTION,key 以 surface 前缀隔离避免冲突。
@@ -2211,7 +2211,6 @@ keybinding-desc-terminal-show-history = 履歴を表示
 keybinding-desc-terminal-ask-ai-selection = 選択について ZapNG AI に質問
 keybinding-desc-terminal-ask-ai-last-block = 直前のブロックについて ZapNG AI に質問
 keybinding-desc-terminal-ask-ai = ZapNG AI に質問
-keybinding-desc-terminal-load-agent-conversation = エージェントモード会話を読み込み (クリップボードのデバッグリンクから)
 keybinding-desc-terminal-toggle-session-recording = セッションの PTY 記録を切り替え
 
 # Notebook editor extra
@@ -2481,7 +2480,6 @@ menu-ai-block-copy-command = コマンドをコピー
 menu-ai-block-copy-git-branch = git ブランチをコピー
 menu-ai-block-save-as-prompt = プロンプトとして保存
 menu-ai-block-copy-conversation-text = 会話テキストをコピー
-menu-ai-block-fork-from-here = ここからフォーク（開発版のみ）
 menu-ai-block-rewind-to-before-here = ここの直前まで巻き戻し
 menu-ai-block-fork-from-last-query = 直前のクエリからフォーク
 menu-ai-block-fork-from-query = "{ $query }" からフォーク

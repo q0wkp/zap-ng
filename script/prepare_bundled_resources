@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 # SPDX-FileCopyrightText: 2026 q0wkp
 # SPDX-License-Identifier: AGPL-3.0-only
-# Modified by q0wkp in 2026: added the bundled plugins build and the models.dev catalog license to the bundled resources, and dropped Windows handling and the channel-gated skills; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: added the bundled plugins build and the models.dev catalog license to the bundled resources, and dropped Windows handling and the channel-gated skills; renamed the Warp and Zap names to ZapNG; kept the oss channel alone.
 
 #
 # Prepares bundled resources for distribution.
@@ -18,9 +18,8 @@
 #   destination_directory:  The directory where resources should be installed.
 #                           Resources will be copied to subdirectories within
 #                           this path (e.g., $DEST_DIR/skills).
-#   channel:                (Optional) Release channel (local, dev, preview,
-#                           stable). Not used; it keeps the arguments after it
-#                           in their places.
+#   channel:                (Optional) Release channel ("oss"). Not used; it
+#                           keeps the arguments after it in their places.
 #   cargo_profile:          (Optional) Cargo build profile to use when
 #                           generating the settings schema. Reusing the same
 #                           profile as the main build avoids recompiling deps.

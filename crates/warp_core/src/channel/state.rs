@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; removed Warp's Stable, Preview, Dev and Local channels.
 
 use std::borrow::Cow;
 use std::collections::HashSet;
@@ -80,7 +80,7 @@ impl ChannelState {
     }
 
     pub fn enable_debug_features() -> bool {
-        cfg!(debug_assertions) || matches!(Self::channel(), Channel::Local | Channel::Dev)
+        cfg!(debug_assertions)
     }
 
     /// Returns the canonical identifier for the application.
@@ -247,22 +247,14 @@ impl ChannelState {
     pub fn product_name() -> String {
         match Self::channel() {
             Channel::Oss => "ZapNG".to_owned(),
-            Channel::Stable
-            | Channel::Preview
-            | Channel::Dev
-            | Channel::Integration
-            | Channel::Local => Self::app_id().application_name().to_owned(),
+            Channel::Integration => Self::app_id().application_name().to_owned(),
         }
     }
 
     pub fn url_scheme() -> &'static str {
         match Self::channel() {
-            Channel::Stable => "warp",
-            Channel::Preview => "warppreview",
-            Channel::Dev => "warpdev",
             // Dummy value--integration tests shouldn't support URL schemes.
             Channel::Integration => "warpintegration",
-            Channel::Local => "warplocal",
             Channel::Oss => "zap-ng",
         }
     }

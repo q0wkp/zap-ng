@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 q0wkp
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by q0wkp in 2026: removed the computer-use default of Warp's removed dogfood channels.
+
 use std::path::PathBuf;
 
 use ai::llm_id::LLMId;
@@ -8,7 +13,6 @@ use cloud_objects::ids::GenericStringObjectId;
 use lazy_static::lazy_static;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use warp_core::channel::ChannelState;
 use warp_features::FeatureFlag;
 
 use crate::prompt_overrides::PromptOverrides;
@@ -491,13 +495,7 @@ impl AIExecutionProfile {
                 }
             }
             Some(false) => ComputerUsePermission::Never,
-            None => {
-                if is_sandboxed && ChannelState::channel().is_dogfood() {
-                    ComputerUsePermission::AlwaysAllow
-                } else {
-                    ComputerUsePermission::Never
-                }
-            }
+            None => ComputerUsePermission::Never,
         };
 
         Self {

@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 q0wkp
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by q0wkp in 2026: dropped the URL schemes of Warp's removed channels from a comment.
+
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -457,7 +462,7 @@ pub(crate) async fn read_bundled_skills(
 /// - `{{warp_cli_binary_name}}` - The CLI binary name (e.g., `warp` or `warp-cli`)
 /// - `{{warpctrl_binary_name}}` - The channel-specific Warp Control command name
 /// - `{{warpctrl_wrapper_path}}` - Path to the bundled Warp Control wrapper
-/// - `{{warp_url_scheme}}` - The URL scheme (e.g., `warp`, `warpdev`, `warppreview`)
+/// - `{{warp_url_scheme}}` - The URL scheme (e.g., `zap-ng`)
 /// - `{{settings_schema_path}}` - Path to the bundled JSON settings schema
 /// - `{{skill_dir}}` - Path to the bundled skill's directory
 /// - `{{settings_file_path}}` - Path to the user's settings TOML file

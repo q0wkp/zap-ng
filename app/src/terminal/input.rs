@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added a confirmation before running a long multi-line command line by line, the alias preview line under the input, and dropped the Windows and WSL code paths; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added a confirmation before running a long multi-line command line by line, the alias preview line under the input, and dropped the Windows and WSL code paths; renamed the Warp and Zap names to ZapNG; removed the auto-detection payload of Warp's removed dogfood channels.
 
 mod agent;
 pub mod buffer_model;
@@ -8378,15 +8378,10 @@ impl Input {
         if matches!(new_input_type, InputType::Shell) && !ai_input_model.is_input_type_locked() {
             let current_input_text = self.buffer_text(ctx);
             if !current_input_text.is_empty() {
-                let event_payload = if ChannelState::channel().is_dogfood() {
-                    AgentModeAutoDetectionFalsePositivePayload::InternalDogfoodUsers {
-                        input_text: current_input_text,
-                    }
-                } else {
-                    AgentModeAutoDetectionFalsePositivePayload::ExternalUsers
-                };
                 send_telemetry_from_ctx!(
-                    TelemetryEvent::AgentModePotentialAutoDetectionFalsePositive(event_payload),
+                    TelemetryEvent::AgentModePotentialAutoDetectionFalsePositive(
+                        AgentModeAutoDetectionFalsePositivePayload::ExternalUsers
+                    ),
                     ctx
                 );
             }

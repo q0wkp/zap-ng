@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: passed the new length cap of the rendered answer, and dropped the Windows Ctrl-C handling; opened ZapNG's issue form from a failed response; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: passed the new length cap of the rendered answer, and dropped the Windows Ctrl-C handling; opened ZapNG's issue form from a failed response; renamed the Warp and Zap names to ZapNG; dropped the mention of Warp's removed Dev and Local channels from a comment.
 
 use std::cell::RefCell;
 use std::cmp::Ordering;
@@ -1731,8 +1731,7 @@ impl View for CLISubagentView {
                 // While an automatic resume is still in flight, keep the failed exchange
                 // quiet: don't switch to the error border, and skip the banner, the "won't
                 // count towards usage" notice, and the debug footer. The full failure UI is
-                // surfaced only once recovery has actually failed. Dogfood builds (Local/Dev)
-                // opt out so developers still see every transport failure aggressively.
+                // surfaced only once recovery has actually failed.
                 if !error.should_suppress_during_recovery() {
                     output_border = Border::all(1.).with_border_color(theme.ui_error_color());
                     output_items.add_child(render_failed_output(

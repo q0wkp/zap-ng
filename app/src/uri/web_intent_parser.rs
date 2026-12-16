@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; removed the setting of context flags from a URL, allowed only on Warp's removed dogfood channels.
 
 use anyhow::{Result, anyhow};
 use url::Url;
@@ -160,20 +160,6 @@ fn set_context_flags_from_url(url: Url) {
         Ok(WebIntent::Home(_)) => ContextFlag::set_warp_home_link_only(),
         Ok(WebIntent::Action(_)) => {} // No special context flag for actions
         _ => {}
-    }
-
-    // Allow directly setting flags through query params in dogfood.
-    if ChannelState::channel().is_dogfood() {
-        for (param, value) in url.query_pairs() {
-            let Ok(flag) = param.parse::<ContextFlag>() else {
-                continue;
-            };
-            let Ok(bool_value) = value.parse::<bool>() else {
-                continue;
-            };
-
-            flag.set(bool_value);
-        }
     }
 }
 

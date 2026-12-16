@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the Windows-only test of the .exe suffix; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: removed the Windows-only test of the .exe suffix; renamed the Warp and Zap names to ZapNG; checked the CLI signature under ZapNG's command name in place of Warp's removed channels.
 
 use warp_command_signatures::{Priority, Signature};
 use warp_core::channel::Channel;
@@ -45,14 +45,12 @@ fn test_all_known_signature_names_are_within_the_length_cap() {
         track_longest_name(&signature, &mut longest);
     }
 
-    for channel in [Channel::Stable, Channel::Preview, Channel::Dev] {
-        let mut clap_cmd = <warp_cli::Args as clap::CommandFactory>::command();
-        let signature = crate::signatures::clap::signature_from_clap_command(
-            &mut clap_cmd,
-            channel.cli_command_name(),
-        );
-        track_longest_name(&signature, &mut longest);
-    }
+    let mut clap_cmd = <warp_cli::Args as clap::CommandFactory>::command();
+    let signature = crate::signatures::clap::signature_from_clap_command(
+        &mut clap_cmd,
+        Channel::Oss.cli_command_name(),
+    );
+    track_longest_name(&signature, &mut longest);
 
     let (max_len, longest_name) = longest;
     assert!(

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added plugin loading and the Zap import offer, SSH endpoint checks, the port forwarding panel, a multi-line command confirmation dialog, a confirmation of a tab close that may have been accidental, a BYOP request inspector and update banners; pointed the help links at ZapNG's docs and removed the Slack and privacy policy entries; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added plugin loading and the Zap import offer, SSH endpoint checks, the port forwarding panel, a multi-line command confirmation dialog, a confirmation of a tab close that may have been accidental, a BYOP request inspector and update banners; pointed the help links at ZapNG's docs and removed the Slack and privacy policy entries; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG; removed a log line of Warp's removed dogfood channels.
 
 pub(crate) mod codex_modal;
 pub mod conversation_list;
@@ -23433,12 +23433,6 @@ impl TypedActionView for Workspace {
                             Ok(Ok(output)) if output.status.success() => {
                                 ctx.open_file_path_in_explorer(Path::new(&output_path));
 
-                                if ChannelState::channel().is_dogfood() {
-                                    log::info!(
-                                        "ZapNG: dev performance sample saved locally at {output_path}"
-                                    );
-                                }
-
                                 format!("Process sample saved to {output_path}")
                             }
                             Ok(Ok(output)) => {
@@ -23452,7 +23446,8 @@ impl TypedActionView for Workspace {
                             }
                             Ok(Err(io_err)) => {
                                 report_error!(
-                                    anyhow::Error::new(io_err).context("Failed to run sample command")
+                                    anyhow::Error::new(io_err)
+                                        .context("Failed to run sample command")
                                 );
                                 "Failed to sample process (check logs)".to_string()
                             }

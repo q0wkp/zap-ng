@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 # SPDX-FileCopyrightText: 2026 q0wkp
 # SPDX-License-Identifier: AGPL-3.0-only
-# Modified by q0wkp in 2026: dropped the Windows (MinGW, MSYS) branch; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: dropped the Windows (MinGW, MSYS) branch; renamed the Warp and Zap names to ZapNG; kept the oss channel alone, dropping Warp's local, dev, preview and stable channels.
 
 #
 # Cross-platform entrypoint for running a local ZapNG build.
@@ -12,10 +12,9 @@
 # as a real `.app` bundle (with code signing, plist updates, etc.). On Linux
 # it invokes `cargo run` directly for the appropriate binary.
 #
-# This script owns all cross-platform setup (running install_channel_config,
-# detecting internal vs OSS builds, and mapping legacy `--features` entries
-# to environment variables), so platform-specific scripts can assume those
-# values are already provided via environment variables.
+# This script owns all cross-platform setup (argument parsing, the binary
+# name and channel), so platform-specific scripts can assume those values are
+# already provided via environment variables.
 
 set -e
 
@@ -26,16 +25,8 @@ OS_TYPE="$(uname -s)"
 
 FEATURES="gui"
 
-./script/install_channel_config || echo "Skipping internal channel config installation (no repo access)."
-
-# If warp_channel_config is on PATH, build the Local channel binary; otherwise build the OSS channel.
-if command -v warp-channel-config &>/dev/null; then
-    WARP_BIN_NAME="warp"
-    WARP_CHANNEL="local"
-else
-    WARP_BIN_NAME="zap-ng"
-    WARP_CHANNEL="oss"
-fi
+WARP_BIN_NAME="zap-ng"
+WARP_CHANNEL="oss"
 
 # Shared argument parsing. macOS-specific flags (--dont-open,
 # --open_with_launchd, --generate-schema) are forwarded through MAC_ARGS and
@@ -91,23 +82,6 @@ while (( "$#" )); do
       shift
       ;;
   esac
-done
-
-# These cargo features were removed and replaced by environment variables read
-# by warp-channel-config. Intercept them here so that existing --features
-# invocations keep working.
-for mapping in \
-    "with_local_server:WITH_LOCAL_SERVER" \
-    "with_local_session_sharing_server:WITH_LOCAL_SESSION_SHARING_SERVER" \
-    "with_sandbox_telemetry:WITH_SANDBOX_TELEMETRY"; do
-    feature="${mapping%%:*}"
-    env_var="${mapping##*:}"
-    if [[ ",$FEATURES," =~ ,"$feature", ]]; then
-        export "$env_var"=1
-        FEATURES="$(echo "$FEATURES" | sed "s/,$feature,/,/; s/^$feature,//; s/,$feature$//; s/^$feature$//")"
-        FEATURES="$(echo "$FEATURES" | sed 's/,,*/,/g; s/^,//; s/,$//')"
-        echo "Note: '$feature' is no longer a cargo feature; setting $env_var=1 instead."
-    fi
 done
 
 export FEATURES

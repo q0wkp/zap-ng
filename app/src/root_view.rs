@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: dropped the Windows-only code; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: dropped the Windows-only code; renamed the Warp and Zap names to ZapNG; dropped the mention of Warp's removed channels from a comment.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -97,8 +97,7 @@ use crate::{
 /// 返回当前 channel 的产品名,作为窗口标题初始值与 quake/transferred 窗口标题。
 ///
 /// 取 `ChannelState::product_name()` 是为了让 OSS 构建显示 `ZapNG`、
-/// 而 Stable/Preview/Dev 等上游 channel 仍显示各自的 `ZapNG` / `WarpPreview` / `WarpDev`,
-/// 避免在 fork 中跨多处硬编码字符串。
+/// 集成测试显示其 app ID 里的名字,避免在 fork 中跨多处硬编码字符串。
 ///
 /// 注意:窗口创建后,`Workspace::update_window_title()` 会在每次 tab 切换/重命名时
 /// 用 tab 标题覆盖此值,所以此函数仅决定窗口刚打开、还未挂上 tab 时的初始标题。

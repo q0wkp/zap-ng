@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 # SPDX-FileCopyrightText: 2026 q0wkp
 # SPDX-License-Identifier: AGPL-3.0-only
-# Modified by q0wkp in 2026: added Chinese strings for the plugins and Zap import, SSH manager prompts and zmx sessions, BYOP inspector and prompts, command explanation and package-manager updates, and removed the Windows ones; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: added Chinese strings for the plugins and Zap import, SSH manager prompts and zmx sessions, BYOP inspector and prompts, command explanation and package-manager updates, and removed the Windows ones; renamed the Warp and Zap names to ZapNG; removed the fork menu item of Warp's removed dogfood channels; removed the label of the debug-link conversation loader.
 
 # ZapNG 桌面端 — 简体中文
 # 缺失的 key 会自动 fallback 到 en/warp.ftl，所以可以分批补译。
@@ -2371,7 +2371,6 @@ keybinding-desc-terminal-show-history = 显示历史
 keybinding-desc-terminal-ask-ai-selection = 就所选内容询问 ZapNG AI
 keybinding-desc-terminal-ask-ai-last-block = 就最近的命令块询问 ZapNG AI
 keybinding-desc-terminal-ask-ai = 询问 ZapNG AI
-keybinding-desc-terminal-load-agent-conversation = 加载智能体模式会话（从剪贴板调试链接）
 keybinding-desc-terminal-toggle-session-recording = 切换会话 PTY 录制
 
 # Notebook 编辑器补充
@@ -2662,7 +2661,6 @@ menu-ai-block-copy-git-branch = 复制 git 分支
 menu-ai-block-copy-timestamp = 复制时间戳
 menu-ai-block-save-as-prompt = 另存为提示词
 menu-ai-block-copy-conversation-text = 复制对话文本
-menu-ai-block-fork-from-here = 从此处分叉（仅开发版）
 menu-ai-block-rewind-to-before-here = 回退到此处之前
 menu-ai-block-fork-from-last-query = 从上一次提问分叉
 menu-ai-block-fork-from-query = 从“{ $query }”分叉

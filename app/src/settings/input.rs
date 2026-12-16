@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added a setting for the line count above which a multi-line command asks for confirmation; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added a setting for the line count above which a multi-line command asks for confirmation; renamed the Warp and Zap names to ZapNG; removed the default of Warp's Preview channel.
 
 use std::collections::HashMap;
 
@@ -264,10 +264,9 @@ impl InputSettings {
             **stored_input_type_value
         } else {
             // User hasn't set it explicitly, use our computed default.
-            // If the user is in Preview or isn't using PS1, default to UDI.
+            // If the user isn't using PS1, default to UDI.
             // TODO(CORE-3752): migrate unit and integration tests to pass with UDI instead of Classic
-            let should_default_to_universal = (cfg!(feature = "preview_channel")
-                || !*SessionSettings::as_ref(app).honor_ps1.value())
+            let should_default_to_universal = !*SessionSettings::as_ref(app).honor_ps1.value()
                 && !cfg!(feature = "integration_tests")
                 && !cfg!(test);
 

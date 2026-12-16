@@ -2,10 +2,9 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added updating package-manager installs by running the package manager, pointed updates at this fork's releases, checked downloaded updates against the release's signed SHA-256 and dropped the Windows updater; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added updating package-manager installs by running the package manager, pointed updates at this fork's releases, checked downloaded updates against the release's signed SHA-256 and dropped the Windows updater; renamed the Warp and Zap names to ZapNG; removed Warp's Stable, Preview, Dev and Local channels with their release-asset URLs and channel versions.
 
 mod changelog;
-mod channel_versions;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod command_update;
 pub(crate) mod github;
@@ -37,7 +36,6 @@ use warpui::windowing::{self, WindowManager};
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity, ViewContext};
 
 pub use self::changelog::get_current_changelog;
-use self::channel_versions::fetch_channel_versions;
 use crate::send_telemetry_sync_from_app_ctx;
 use crate::server::telemetry::TelemetryEvent;
 use crate::settings::AutoupdateSettings;
@@ -374,7 +372,7 @@ impl AutoupdateState {
                 let update_id = new_update_id();
                 let channel = ChannelState::channel();
                 log::info!("Checking for update on channel {channel}. Update id is {update_id}");
-                let version = fetch_version(&channel, is_daily, &update_id, http_client)
+                let version = fetch_version(&channel, http_client)
                     .await
                     .context("Error checking for new version");
                 report_if_error!(version);
@@ -1017,38 +1015,22 @@ fn new_update_id() -> String {
 /// Fetch the current version on the given channel.
 async fn fetch_version(
     channel: &Channel,
-    is_daily: bool,
-    update_id: &str,
     http_client: Arc<http_client::Client>,
 ) -> Result<VersionInfo> {
-    // ZapNG 走 GitHub Releases(q0wkp/zap-ng),完全旁路 ZapNG 官方
-    // channel_versions / GCS。提前返回避免后续 fetch_channel_versions 必然失败。
-    if matches!(channel, Channel::Oss) {
-        let release = github::fetch_latest_release(http_client.as_ref()).await?;
-        return Ok(VersionInfo::new(release.version().to_string()));
-    }
-
-    let versions = fetch_channel_versions(update_id, http_client.as_ref(), false, is_daily).await?;
-
-    let channel_version = match channel {
-        Channel::Stable => versions.stable,
-        Channel::Preview => versions.preview,
-        Channel::Dev => versions.dev,
-        Channel::Integration | Channel::Local | Channel::Oss => {
-            // These channels don't ship release artifacts, so there's no
-            // version to fetch. This branch is normally unreachable because
-            // `AutoupdateState::register` gates the poll loop on the
-            // `Autoupdate` feature flag, but builds (e.g. local wasm bundles)
-            // can end up with `Autoupdate` enabled while running on one of
-            // these channels. Return an error rather than panicking so the
-            // poll loop just logs and bails.
-            anyhow::bail!(
-                "Local, integration, and open-source channel binaries don't support autoupdate"
-            );
+    match channel {
+        // ZapNG 走 GitHub Releases(q0wkp/zap-ng)。
+        Channel::Oss => {
+            let release = github::fetch_latest_release(http_client.as_ref()).await?;
+            Ok(VersionInfo::new(release.version().to_string()))
         }
-    };
-    let version_info = channel_version.version_info();
-    Ok(version_info)
+        // The integration test binaries don't ship release artifacts, so there's no version to
+        // fetch. This branch is normally unreachable because `AutoupdateState::register` gates
+        // the poll loop on the `Autoupdate` feature flag; return an error rather than panicking
+        // so the poll loop just logs and bails.
+        Channel::Integration => {
+            anyhow::bail!("Integration test binaries don't support autoupdate")
+        }
+    }
 }
 
 // This method is unimplemented on wasm, so we allow unused variables.
@@ -1439,24 +1421,6 @@ pub fn is_incoming_version_past_current(version: Option<&str>) -> bool {
     };
 
     installed_version.is_some_and(|curr_version| incoming_version > curr_version)
-}
-
-/// Returns the base URL that contains release assets for the given version
-/// of this app bundle.
-fn release_assets_directory_url(channel: Channel, version: &str) -> String {
-    let releases_base_url = ChannelState::releases_base_url();
-    match channel {
-        Channel::Stable => {
-            format!("{releases_base_url}/stable/{version}")
-        }
-        Channel::Preview => {
-            format!("{releases_base_url}/preview/{version}")
-        }
-        Channel::Dev => format!("{releases_base_url}/dev/{version}"),
-        Channel::Local | Channel::Integration | Channel::Oss => {
-            unreachable!("local/integration/oss autoupdate not supported");
-        }
-    }
 }
 
 #[cfg(test)]

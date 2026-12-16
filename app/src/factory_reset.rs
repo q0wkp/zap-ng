@@ -31,7 +31,6 @@ fn directories() -> Vec<PathBuf> {
         Some(paths::config_local_dir()),
         Some(paths::tui_config_local_dir()),
         Some(paths::state_dir()),
-        paths::secure_state_dir(),
         Some(paths::cache_dir()),
     ]
     .into_iter()

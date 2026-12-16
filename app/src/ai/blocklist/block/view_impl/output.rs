@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: capped the rendered length of long agent answers, showed compaction summaries as collapsed markers and invalid tool calls as failed calls, and dropped Windows shell data; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: capped the rendered length of long agent answers, showed compaction summaries as collapsed markers and invalid tool calls as failed calls, and dropped Windows shell data; renamed the Warp and Zap names to ZapNG; dropped the mention of Warp's removed Dev and Local channels from a comment.
 
 //! Renders the AI output portion of the AI block.
 //!
@@ -1148,8 +1148,7 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
         // While an automatic resume is still in flight, keep the failed exchange
         // quiet: skip the error banner, the "won't count towards usage" notice, and
         // the debug footer. The full failure UI is surfaced only once recovery has
-        // actually failed. Dogfood builds (Local/Dev) opt out so developers still see
-        // every transport failure aggressively.
+        // actually failed.
         if !error.should_suppress_during_recovery() {
             output_items.add_child(
                 render_failed_output(

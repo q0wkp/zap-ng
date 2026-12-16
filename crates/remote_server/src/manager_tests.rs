@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; tested the version check on the Integration channel alone, as Warp's other channels were removed.
 
 //! `manager.rs` 的纯函数级单元测试。
 //!
@@ -68,22 +68,10 @@ fn enforce_version_check_skipped_on_oss() {
 }
 
 #[test]
-fn enforce_version_check_kept_on_official_channels() {
-    // 官方 channel 上客户端和服务端要么都来自同一次 release CI,
-    // 要么都来自 `script/deploy_remote_server` 的本地部署,严格
-    // 校验仍然必要 —— 保留原有 stale binary 自愈路径。
-    for channel in [
-        Channel::Stable,
-        Channel::Preview,
-        Channel::Dev,
-        Channel::Local,
-        Channel::Integration,
-    ] {
-        assert!(
-            should_enforce_remote_version_check(channel),
-            "channel {channel:?} should still enforce version check"
-        );
-    }
+fn enforce_version_check_kept_on_integration() {
+    // The integration tests' client and server come from the same build, so the strict check
+    // stays, with its self-healing path for a stale binary.
+    assert!(should_enforce_remote_version_check(Channel::Integration));
 }
 
 use futures::channel::oneshot;

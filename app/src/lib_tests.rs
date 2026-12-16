@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; removed the app's API key, read only on Warp's removed dogfood channels.
 
 use super::*;
 
@@ -59,7 +59,6 @@ fn gui_modes_start_local_http_server() {
     assert!(
         LaunchMode::App {
             args: Default::default(),
-            api_key: None,
         }
         .should_start_local_http_server()
     );

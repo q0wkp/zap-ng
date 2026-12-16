@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: capped the rendered length of long agent answers behind a show-full-output button, and removed Windows-only (WSL) path handling; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: capped the rendered length of long agent answers behind a show-full-output button, and removed Windows-only (WSL) path handling; renamed the Warp and Zap names to ZapNG; removed the hiding of the submit button on Warp's removed dogfood channels; dropped the mention of Warp's removed Dev and Local channels from a comment.
 
 //! Contains UI rendering logic shared between AIBlock and other views that render AIAgentExchanges.
 
@@ -23,7 +23,6 @@ use itertools::Itertools;
 use markdown_parser::{FormattedText, FormattedTextInline, TableAlignment};
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
-use warp_core::channel::ChannelState;
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::color::blend::Blend;
 use warp_core::ui::icons::Icon;
@@ -3340,8 +3339,7 @@ pub fn render_failed_output(props: FailedOutputProps, app: &AppContext) -> Box<d
     // transport failure at all. These are typically transient and recover on their own,
     // so showing the alarming "Warp lost connection" banner (plus debug info) for every
     // blip is noisy and misleading. Render nothing during in-flight recovery; the full
-    // error banner is only shown once recovery has actually failed. Dogfood builds
-    // (Local/Dev) opt out so developers still see every transport failure aggressively.
+    // error banner is only shown once recovery has actually failed.
     if props.error.should_suppress_during_recovery() {
         return Empty::new().finish();
     }
@@ -3603,12 +3601,11 @@ pub(crate) fn render_debug_footer<V: View>(
         .to_string()
     };
 
-    // Check if we should show the submit button (hide for dogfood and enterprise users)
-    let is_dogfood = ChannelState::channel().is_dogfood();
+    // Check if we should show the submit button (hide for enterprise users)
     let is_enterprise_user = UserWorkspaces::as_ref(app)
         .current_team()
         .is_some_and(|team| team.billing_metadata.customer_type == CustomerType::Enterprise);
-    let submit_button = if !is_dogfood && !is_enterprise_user {
+    let submit_button = if !is_enterprise_user {
         let submit_button_style = UiComponentStyles {
             font_color: Some(
                 appearance

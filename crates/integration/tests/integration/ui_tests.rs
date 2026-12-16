@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the integration test that opened a specific shell from the new session menu; added the test of the session toolbar of a typed ssh; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: removed the integration test that opened a specific shell from the new session menu; added the test of the session toolbar of a typed ssh; renamed the Warp and Zap names to ZapNG; removed the test of the config-directory migration of Warp's removed Preview channel.
 
 //! Tests that cover application UI interactions and not external integrations.
 //!
@@ -104,8 +104,6 @@ integration_tests! {
     test_accepting_completion_inserts_space,
     test_palette_opens_when_theme_chooser_is_open,
     test_launch_warp_with_theme_in_warp_config,
-    #[cfg(target_os="macos")]
-    test_preview_config_dir_migration,
     #[ignore = "Flakes in CI"]
     test_add_launch_config_to_warp_config,
     #[ignore = "Flakes in CI"]

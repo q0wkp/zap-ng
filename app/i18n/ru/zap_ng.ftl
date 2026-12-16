@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 # SPDX-FileCopyrightText: 2026 q0wkp
 # SPDX-License-Identifier: AGPL-3.0-only
-# Modified by q0wkp in 2026: added Russian strings for the new plugin import, SSH manager prompts, agent answer cap, BYOP, zmx and update features, and dropped Windows-only strings; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: added Russian strings for the new plugin import, SSH manager prompts, agent answer cap, BYOP, zmx and update features, and dropped Windows-only strings; renamed the Warp and Zap names to ZapNG; removed the fork menu item of Warp's removed dogfood channels; removed the label of the debug-link conversation loader.
 
 # ZapNG Desktop — Русский
 # Этот файл содержит русскую локализацию UI ZapNG. Отсутствующие ключи fallback-ятся на en/warp.ftl.
@@ -2274,7 +2274,6 @@ keybinding-desc-terminal-show-history = Показать историю
 keybinding-desc-terminal-ask-ai-selection = Спросить ZapNG AI о выделении
 keybinding-desc-terminal-ask-ai-last-block = Спросить ZapNG AI о последнем блоке
 keybinding-desc-terminal-ask-ai = Спросить ZapNG AI
-keybinding-desc-terminal-load-agent-conversation = Загрузить беседу режима агента (по отладочной ссылке из буфера обмена)
 keybinding-desc-terminal-toggle-session-recording = Переключить запись PTY для сессии
 
 # Notebook editor extra
@@ -2556,7 +2555,6 @@ menu-ai-block-copy-command = Копировать команду
 menu-ai-block-copy-git-branch = Копировать ветку git
 menu-ai-block-save-as-prompt = Сохранить как промпт
 menu-ai-block-copy-conversation-text = Копировать текст беседы
-menu-ai-block-fork-from-here = Ответвить отсюда (только для разработки)
 menu-ai-block-rewind-to-before-here = Откатить к состоянию до этой точки
 menu-ai-block-fork-from-last-query = Ответвить от последнего запроса
 menu-ai-block-fork-from-query = Ответвить от «{ $query }»

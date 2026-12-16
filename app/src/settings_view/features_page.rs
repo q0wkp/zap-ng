@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added toggles for splitting on the same SSH host and SSH keepalives, made alias expansion a choice of three that includes the alias preview, set the default session mode through its new setter, fixed Tab key detection and put the native shell completions note through the translations; pointed the notifications info link at ZapNG's docs and removed the info links to Warp's documentation; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added toggles for splitting on the same SSH host and SSH keepalives, made alias expansion a choice of three that includes the alias preview, set the default session mode through its new setter, fixed Tab key detection and put the native shell completions note through the translations; pointed the notifications info link at ZapNG's docs and removed the info links to Warp's documentation; renamed the Warp and Zap names to ZapNG; named debug builds, not Warp's removed dogfood channels, in a comment.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -951,7 +951,7 @@ const MAX_MOUSE_SCROLL_MULTIPLIER: f32 = 20.0;
 
 const TAB_KEYSTROKE_STR: &str = "Tab";
 
-/// Function to get maximum value for max grid size: 10 million for dogfood/dev builds,
+/// Function to get maximum value for max grid size: 10 million for debug builds,
 /// 1 million for release builds.
 ///
 /// TODO: address the use of f32 in blocklist rendering code that leads to precision errors

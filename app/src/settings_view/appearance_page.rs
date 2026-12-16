@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the window blur texture toggle and its settings widget, added the switch for confirming a tab close that may have been accidental; renamed the Warp and Zap names to ZapNG; shows the font weights and the mark of the default font in the user's language; lists the fallback fonts of the terminal and UI fonts; pointed the custom theme link at ZapNG's docs and removed two info links to Warp's documentation.
+// Modified by q0wkp in 2026: removed the window blur texture toggle and its settings widget, added the switch for confirming a tab close that may have been accidental; renamed the Warp and Zap names to ZapNG; shows the font weights and the mark of the default font in the user's language; lists the fallback fonts of the terminal and UI fonts; pointed the custom theme link at ZapNG's docs and removed two info links to Warp's documentation; showed the restart note for the default icon on every channel, as Warp's Local channel, which skipped it, was removed.
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -3610,10 +3610,7 @@ impl SettingsWidget for CustomAppIconWidget {
 
             let app_icon_at_startup = AppearanceManager::as_ref(app).app_icon_at_startup();
             let current_icon = *AppIconSettings::as_ref(app).app_icon;
-            if current_icon == AppIcon::Default
-                && ChannelState::channel() != Channel::Local
-                && app_icon_at_startup != AppIcon::Default
-            {
+            if current_icon == AppIcon::Default && app_icon_at_startup != AppIcon::Default {
                 let theme = appearance.theme();
                 let column = Flex::column().with_child(dropdown).with_child(
                     appearance

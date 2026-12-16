@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: registered the port forwards and stopped them on quit, loaded plugins and ran their deferred calls at start-up, and removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: registered the port forwards and stopped them on quit, loaded plugins and ran their deferred calls at start-up, and removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG; removed the app's API key, read only on Warp's removed dogfood channels; removed the config-directory migration of Warp's removed Preview channel.
 
 // Suppress warnings about rustdoc style.
 #![allow(clippy::doc_lazy_continuation)]
@@ -63,8 +63,6 @@ mod platform;
 #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
 mod plugins;
 mod prefix;
-#[cfg(target_os = "macos")]
-mod preview_config_migration;
 mod pricing;
 #[cfg(feature = "local_tty")]
 mod process_environment;
@@ -299,12 +297,7 @@ pub static ASSETS: warp_assets::Assets = warp_assets::Assets;
 #[allow(clippy::large_enum_variant)]
 pub enum LaunchMode {
     /// Run the regular GUI application.
-    App {
-        args: warp_cli::AppArgs,
-        /// API key for server authentication, if provided via `--api-key` or `WARP_API_KEY`.
-        /// Only used on dogfood channels.
-        api_key: Option<String>,
-    },
+    App { args: warp_cli::AppArgs },
 
     /// Run the Warp command-line SDK.
     CommandLine {
@@ -724,10 +717,8 @@ pub fn run() -> Result<()> {
         return Ok(());
     }
 
-    let api_key = args.api_key().cloned();
     run_internal(LaunchMode::App {
         args: args.into_app_args(),
-        api_key,
     })
 }
 
@@ -1077,12 +1068,6 @@ pub(crate) fn initialize_app(
         }
     }
 
-    // One-time migration: give Preview its own config directory by
-    // symlinking contents from the shared ~/.warp location. Must run
-    // before ensure_warp_watch_roots_exist() creates the new directory.
-    #[cfg(target_os = "macos")]
-    preview_config_migration::migrate_preview_config_dir_if_needed();
-
     ensure_warp_watch_roots_exist();
     ctx.add_singleton_model(WarpManagedPathsWatcher::new);
 
@@ -1099,7 +1084,6 @@ pub(crate) fn initialize_app(
     // Extract API key from command line options, if applicable.
     let api_key = match launch_mode {
         LaunchMode::CommandLine { global_options, .. } => global_options.api_key.clone(),
-        LaunchMode::App { api_key, .. } if ChannelState::channel().is_dogfood() => api_key.clone(),
         _ => None,
     };
     let api_key = if FeatureFlag::APIKeyAuthentication.is_enabled() {

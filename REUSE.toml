@@ -246,16 +246,32 @@ path = [".gitignore"]
 SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
+# Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; removed the icons of Warp's Dev, Preview and Local channels.
+[[annotations]]
+path = ["app/DockTilePlugin/ZapNGDockTilePlugin.m"]
+SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
+SPDX-License-Identifier = "AGPL-3.0-only"
+
+# Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; removed the configurations of Warp's internal channels.
+[[annotations]]
+path = [".vscode/launch.json"]
+SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
+SPDX-License-Identifier = "AGPL-3.0-only"
+
+# Modified by q0wkp in 2026: renamed the tasks of Warp's Local channel and removed those that need its internal config.
+[[annotations]]
+path = [".vscode/tasks.json"]
+SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 q0wkp"]
+SPDX-License-Identifier = "AGPL-3.0-only"
+
 # Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
 [[annotations]]
 path = [
-    ".vscode/launch.json",
     "SECURITY.md",
     "about.hbs",
     "app/DockTilePlugin/Info.plist",
     "app/DockTilePlugin/Makefile",
     "app/DockTilePlugin/ZapNGDockTilePlugin.h",
-    "app/DockTilePlugin/ZapNGDockTilePlugin.m",
     "app/assets/bundled/svg/warp-2.svg",
     "app/assets/bundled/svg/warp-drive.svg",
     "app/assets/bundled/svg/warp-logo-dark.svg",
@@ -410,6 +426,12 @@ SPDX-License-Identifier = "AGPL-3.0-only"
 # Modified by q0wkp in 2026: removed the Windows log paths.
 [[annotations]]
 path = ["resources/bundled/skills/feedback/references/logs.md"]
+SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 q0wkp"]
+SPDX-License-Identifier = "AGPL-3.0-only"
+
+# Modified by q0wkp in 2026: said that local control is off by default, as Warp's dogfood channels, which turned it on, were removed.
+[[annotations]]
+path = ["resources/bundled/skills/warpctrl/SKILL.md"]
 SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 

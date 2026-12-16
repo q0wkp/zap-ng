@@ -1,11 +1,16 @@
 #!/bin/bash
+# SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+# SPDX-FileCopyrightText: 2026 q0wkp
+# SPDX-License-Identifier: AGPL-3.0-only
+# Modified by q0wkp in 2026: kept the oss channel alone.
+
 #
 # Compile a .icon bundle using actool and update the app's Info.plist
 # to support macOS Sequoia's icon tinting feature.
 #
 # Usage: compile_icon <channel> <app_bundle_path>
-#   channel: The release channel (e.g., stable)
-#   app_bundle_path: Path to the .app bundle (e.g., Warp.app)
+#   channel: The release channel ("oss")
+#   app_bundle_path: Path to the .app bundle (e.g., ZapNG.app)
 
 set -e
 
@@ -24,12 +29,8 @@ ICON_BUNDLE_PATH="$REPO_ROOT/app/channels/$CHANNEL/icon/AppIcon.icon"
 
 # Only compile if the .icon bundle exists for this channel.
 if [[ ! -d "$ICON_BUNDLE_PATH" ]]; then
-    if [[ "$CHANNEL" = "oss" ]]; then
-        echo "Warning: no .icon bundle found for $CHANNEL channel at $ICON_BUNDLE_PATH; skipping adaptive icon compilation." >&2
-        exit 0
-    fi
-    echo "Error: .icon bundle not found at $ICON_BUNDLE_PATH" >&2
-    exit 1
+    echo "Warning: no .icon bundle found for $CHANNEL channel at $ICON_BUNDLE_PATH; skipping adaptive icon compilation." >&2
+    exit 0
 fi
 
 echo "Compiling .icon bundle for $CHANNEL channel"

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the integration test of opening a tab with a specific shell from the new-session menu; added the tests of the session toolbar of a typed ssh and of the alias preview; added the test of Tabby's color schemes; added the test of moving a shell into zmx; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: removed the integration test of opening a tab with a specific shell from the new-session menu; added the tests of the session toolbar of a typed ssh and of the alias preview; added the test of Tabby's color schemes; added the test of moving a shell into zmx; renamed the Warp and Zap names to ZapNG; removed the test of the config-directory migration of Warp's removed Preview channel.
 
 //! Note that for all of these tests, you need to also update
 //! src/integration.rs and src/bin/integration.rs in order to register them
@@ -30,8 +30,6 @@ mod native_shell_completions;
 mod notebooks;
 mod osc8_hyperlinks;
 mod pane_restoration;
-#[cfg(target_os = "macos")]
-mod preview_config_migration;
 mod remote_server;
 mod rich_input_ctrl_enter;
 mod rules;
@@ -90,8 +88,6 @@ pub use pane_restoration::*;
 use parking_lot::Mutex;
 use pathfinder_geometry::rect::RectF;
 use pathfinder_geometry::vector::Vector2F;
-#[cfg(target_os = "macos")]
-pub use preview_config_migration::*;
 pub use remote_server::*;
 pub use rich_input_ctrl_enter::*;
 pub use rules::*;

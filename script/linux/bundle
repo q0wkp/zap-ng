@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 # SPDX-FileCopyrightText: 2026 q0wkp
 # SPDX-License-Identifier: AGPL-3.0-only
-# Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; kept the oss channel alone, dropping Warp's local, dev, preview and stable channels.
 
 #
 # Builds a ZapNG binary and bundles it up for distribution.
@@ -25,9 +25,9 @@ cleanup() {
 # Run cleanup() when the script terminates (whether it succeeded or failed).
 trap cleanup EXIT
 
-# By default we build dev bundles.
-RELEASE_CHANNEL="dev"
-FEATURES="release_bundle,crash_reporting"
+# ZapNG's own channel is the only one bundled.
+RELEASE_CHANNEL="oss"
+FEATURES="release_bundle"
 EXTRA_FEATURES=""
 PACKAGES=( appimage )
 BUILD="true"
@@ -66,6 +66,10 @@ while (( "$#" )); do
       ;;
     -c|--channel)
       if [ -n "$2" ] && [ "${2:0:1}" != "-" ]; then
+        if [ "$2" != "oss" ]; then
+          echo "Error: --channel must be 'oss', got '$2'" >&2
+          exit 1
+        fi
         RELEASE_CHANNEL=$2
         shift 2
       else
@@ -146,15 +150,6 @@ eval set -- "$PARAMS"
 
 if [[ $DEBUG = true ]]; then
   CARGO_PROFILE="dev"
-elif [[ $RELEASE_CHANNEL = "local" || $RELEASE_CHANNEL = "dev" ]]; then
-  # For dev bundles, we want to enable debug assertions to
-  # catch violations that would otherwise silently pass in
-  # a normal release build (e.g. in stable).
-  if [[ "$ARTIFACT" == "cli" || "$ARTIFACT" == "zapngctrl" ]]; then
-    CARGO_PROFILE="release-cli-debug_assertions"
-  else
-    CARGO_PROFILE="release-lto-debug_assertions"
-  fi
 else
   if [[ "$ARTIFACT" == "cli" || "$ARTIFACT" == "zapngctrl" ]]; then
     CARGO_PROFILE="release-cli"
@@ -181,53 +176,16 @@ fi
 OUT_DIR="$CARGO_TARGET_OUTPUT_DIR/bundle/linux"
 mkdir -p "$OUT_DIR"
 
-# Update parameters based on the target release channel.
-#
-# APP_NAME here must match the value used in Rust as the
-# application name; see app/src/channel.rs.
-#
 # WARP_BIN is the name of the binary produced by cargo;
-# BINARY_NAME is the desired name of the binary in the final package.
-if [[ $RELEASE_CHANNEL = "local" ]]; then
-  WARP_BIN="warp"
-  BINARY_NAME="warp-local"
-  APP_NAME="WarpLocal"
-  FEATURES="$FEATURES,agent_mode_debug"
-  export HANDLE_MARKDOWN=1
-elif [[ $RELEASE_CHANNEL = "dev" ]]; then
-  WARP_BIN="dev"
-  BINARY_NAME="warp-dev"
-  APP_NAME="WarpDev"
-  FEATURES="$FEATURES,agent_mode_debug"
-  # Enable heap profiling using jemalloc through pprof.
-  FEATURES="$FEATURES,jemalloc_pprof"
-  export HANDLE_MARKDOWN=1
-elif [[ $RELEASE_CHANNEL = "preview" ]]; then
-  WARP_BIN="preview"
-  BINARY_NAME="warp-preview"
-  APP_NAME="WarpPreview"
-  FEATURES="$FEATURES,preview_channel"
-elif [[ $RELEASE_CHANNEL = "stable" ]]; then
-  WARP_BIN="stable"
-  BINARY_NAME="warp"
-  APP_NAME="ZapNG"
-elif [[ $RELEASE_CHANNEL = "oss" ]]; then
-  WARP_BIN="zap-ng"
-  BINARY_NAME="zap-ng"
-  APP_NAME="ZapNG"
-  # OSS channel 使用本地 crash reporting,不启用 release 默认特性集合。
-  FEATURES="release_bundle"
-fi
+# BINARY_NAME is the desired name of the binary in the final package. The CLI's
+# command name is `zap-ng` too, matching `Channel::cli_command_name` in the Rust
+# source.
+WARP_BIN="zap-ng"
+BINARY_NAME="zap-ng"
+APP_NAME="ZapNG"
 
 # Artifact-specific binary naming
-if [[ "$ARTIFACT" == "cli" ]]; then
-  # For CLI artifacts, use oz instead of warp as the binary name.  The OSS
-  # channel is an exception: its CLI command name is `zap-ng`, matching
-  # `Channel::cli_command_name` in the Rust source.
-  if [[ $RELEASE_CHANNEL != "oss" ]]; then
-    BINARY_NAME="${BINARY_NAME/warp/oz}"
-  fi
-elif [[ "$ARTIFACT" == "zapngctrl" ]]; then
+if [[ "$ARTIFACT" == "zapngctrl" ]]; then
   BINARY_NAME="zapngctrl"
   PACKAGES=()
 fi
@@ -239,26 +197,17 @@ if [[ "$ARTIFACT" == "cli" || "$ARTIFACT" == "zapngctrl" ]]; then
     FEATURES="$FEATURES,warp_control_cli"
   fi
 elif [[ "$ARTIFACT" == "app" ]]; then
-  FEATURES="$FEATURES,gui"
-  if [[ "$RELEASE_CHANNEL" == "local" || "$RELEASE_CHANNEL" == "dev" ]]; then
-    FEATURES="$FEATURES,nld_classifier_v3,nld_heuristic_v2"
-  else
-    FEATURES="$FEATURES,nld_classifier_v1,nld_heuristic_v1"
-  fi
+  FEATURES="$FEATURES,gui,nld_classifier_v1,nld_heuristic_v1"
 fi
 if [[ -n "$EXTRA_FEATURES" ]]; then
   FEATURES="$FEATURES,$EXTRA_FEATURES"
 fi
 
-if [[ $RELEASE_CHANNEL = "oss" ]]; then
-  # OSS(ZapNG) bundle id 与运行时 app id (`dev.q0wkp.zapng`, 见
-  # `app/src/bin/oss.rs` / Cargo bundle metadata) 对齐, 否则 Linux 桌面
-  # (尤其是 Wayland) 会按 desktop-file ID 而非 StartupWMClass 关联窗口,
-  # 导致 icon 找不到.
-  BUNDLE_ID="dev.q0wkp.zapng"
-else
-  BUNDLE_ID="dev.warp.$APP_NAME"
-fi
+# OSS(ZapNG) bundle id 与运行时 app id (`dev.q0wkp.zapng`, 见
+# `app/src/bin/oss.rs` / Cargo bundle metadata) 对齐, 否则 Linux 桌面
+# (尤其是 Wayland) 会按 desktop-file ID 而非 StartupWMClass 关联窗口,
+# 导致 icon 找不到.
+BUNDLE_ID="dev.q0wkp.zapng"
 EXECUTABLE_PATH="$CARGO_TARGET_OUTPUT_DIR/$WARP_BIN"
 DEBUG_EXECUTABLE_PATH="$EXECUTABLE_PATH.debug"
 
@@ -302,15 +251,8 @@ if [[ "$BUILD" == "true" ]]; then
   cp "$EXECUTABLE_PATH" "$DEBUG_EXECUTABLE_PATH"
 
   echo "Stripping debug symbols from '$EXECUTABLE_PATH'"
-  if [[ $RELEASE_CHANNEL = "dev" ]]; then
-    # For dev builds, only strip debug symbols, as we want to keep some
-    # symbols for profiling purposes.
-    strip --strip-debug "$EXECUTABLE_PATH"
-  else
-    # For production builds, strip all symbols, to keep the binary size
-    # smaller.
-    strip --strip-all "$EXECUTABLE_PATH"
-  fi
+  # Strip all symbols, to keep the binary size smaller.
+  strip --strip-all "$EXECUTABLE_PATH"
 else
   echo 'Skipping `cargo build` step due to --skip-build argument'
 fi

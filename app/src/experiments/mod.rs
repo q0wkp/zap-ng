@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; applied a user's override only for experiments that allow it, as Warp's Dev and Local channels, which allowed it for all, were removed.
 
 //! A framework for running A/B tests within Warp.
 //!
@@ -27,7 +27,6 @@ use dashmap::DashMap;
 pub use improved_palette_search_layer::{IMPROVED_PALETTE_SEARCH_LAYER, ImprovedPaletteSearch};
 use lazy_static::lazy_static;
 pub use login_layer::LOGIN_LAYER;
-use warp_core::channel::{Channel, ChannelState};
 use warp_core::user_preferences::GetUserPreferences as _;
 use warpui::{AppContext, SingletonEntity};
 
@@ -254,10 +253,6 @@ pub trait Experiment<T: Experiment<T>>: FromStr {
     /// test with a hypothesis (e.g. the experiment is used for an incremental
     /// rollout). Otherwise, the randomness of the data should be preserved and
     /// we should not allow overrides.
-    ///
-    /// This method should generally not be used in isolation. Instead, use
-    /// [`Self::can_use_user_override`], which calls this method _and_ checks
-    /// the current channel to see if overrides are allowed.
     fn allow_user_overrides_in_stable() -> bool;
 
     /// Returns the group id from the current experiment group.
@@ -315,9 +310,8 @@ pub trait Experiment<T: Experiment<T>>: FromStr {
 
         let mut assigned_group = None;
 
-        // Check for user override. Only used in local and dev builds or if the
-        // this experiment allows overrides.
-        if Self::can_use_user_override(ChannelState::channel())
+        // Check for user override, if this experiment allows overrides.
+        if Self::allow_user_overrides_in_stable()
             && let Some(variant) = USER_OVERRIDES.get(Self::name())
         {
             match T::from_str(&variant) {
@@ -370,13 +364,6 @@ pub trait Experiment<T: Experiment<T>>: FromStr {
     #[allow(dead_code)]
     fn set_override<S: Experiment<T>>(override_group: S) {
         GROUP_ASSIGNMENTS.insert(Self::name(), override_group.variant());
-    }
-
-    /// Returns whether user overrides should be allowed based on the channel and
-    /// experiment setting. User overrides are always allowed in Local and Dev
-    /// channels, or if the specific experiment supports overrides.
-    fn can_use_user_override(channel: Channel) -> bool {
-        Self::allow_user_overrides_in_stable() || channel.is_dogfood()
     }
 }
 

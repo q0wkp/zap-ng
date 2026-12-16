@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: named DMGs after the release version, updated Homebrew installs through brew, downloaded updates from this fork's releases, and installed them in place once the release's signature of the DMG checks out; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: named DMGs after the release version, updated Homebrew installs through brew, downloaded updates from this fork's releases, and installed them in place once the release's signature of the DMG checks out; renamed the Warp and Zap names to ZapNG; removed Warp's Stable, Preview, Dev and Local channels with their app names and release-asset URLs.
 
 #![allow(deprecated)]
 
@@ -12,7 +12,7 @@ use std::os::unix::fs::MetadataExt;
 use std::os::unix::io::AsRawFd as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-use std::{env, fs, str};
+use std::{fs, str};
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use channel_versions::VersionInfo;
@@ -28,9 +28,7 @@ use warp_core::macos::get_bundle_path;
 use warp_core::{safe_error, safe_info};
 use warpui::{AppContext, ModelContext, SingletonEntity};
 
-use super::{
-    DownloadProgress, DownloadReady, ProgressCallback, github, release_assets_directory_url,
-};
+use super::{DownloadProgress, DownloadReady, ProgressCallback, github};
 use crate::appearance::AppearanceManager;
 use crate::autoupdate::{AutoupdateStage, AutoupdateState};
 use crate::report_error;
@@ -194,17 +192,11 @@ pub(super) fn relaunch() -> Result<()> {
     let pid = std::process::id();
     let quoted_bundle = shell_escape::escape(bundle_path.to_string_lossy());
 
-    let mut open_args = format!(
+    let open_args = format!(
         "/usr/bin/open -n {} --args {}",
         quoted_bundle,
         warp_cli::finish_update_flag(),
     );
-    // 测试本地通道版本 JSON 时，让新启动的二进制继续引用同一个文件，
-    // 以便验证自动更新后的 changelog 展示。
-    if let Ok(path) = env::var("WARP_CHANNEL_VERSIONS_PATH") {
-        let quoted_path = shell_escape::escape(path.into());
-        open_args.push_str(&format!(" --env WARP_CHANNEL_VERSIONS_PATH={quoted_path}"));
-    }
 
     let relaunch_script =
         format!("while ps -p {pid} >/dev/null 2>&1; do sleep 0.2; done; {open_args}");
@@ -948,27 +940,20 @@ async fn mount_dmg(dmg_dir: &Path, update_id: &str) -> Result<PathBuf> {
 
 fn update_url(channel: Channel, version: &str) -> String {
     let asset = dmg_name(channel, version);
-    if matches!(channel, Channel::Oss) {
-        // OSS 走 GitHub Releases:优先用 fetch_latest_release 缓存里的真实
-        // browser_download_url(以防仓库被 redirect / asset 改名)。缓存为空时
-        // 拼一个标准 `releases/download/<tag>/<asset>` 的兜底 URL,tag 直接用
-        // VersionInfo.version 加 `v` 前缀(VersionInfo 已经 trim 过 `v`)。
-        if let Some(release) = github::cached_release() {
-            if let Some(found) = release.find_asset(&asset) {
-                return found.browser_download_url.clone();
-            }
-            log::warn!(
-                "ZapNG: cached release tag {} 没有名为 {asset} 的资产,回退到 tag URL",
-                release.tag_name
-            );
+    // OSS 走 GitHub Releases:优先用 fetch_latest_release 缓存里的真实
+    // browser_download_url(以防仓库被 redirect / asset 改名)。缓存为空时
+    // 拼一个标准 `releases/download/<tag>/<asset>` 的兜底 URL,tag 直接用
+    // VersionInfo.version 加 `v` 前缀(VersionInfo 已经 trim 过 `v`)。
+    if let Some(release) = github::cached_release() {
+        if let Some(found) = release.find_asset(&asset) {
+            return found.browser_download_url.clone();
         }
-        return format!("https://github.com/q0wkp/zap-ng/releases/download/v{version}/{asset}");
+        log::warn!(
+            "ZapNG: cached release tag {} 没有名为 {asset} 的资产,回退到 tag URL",
+            release.tag_name
+        );
     }
-    format!(
-        "{}/{}",
-        release_assets_directory_url(channel, version),
-        asset
-    )
+    format!("https://github.com/q0wkp/zap-ng/releases/download/v{version}/{asset}")
 }
 
 /// The app's name inside the DMG. ZapNG's DMG holds `ZapNG.app`, while its other files are
@@ -1008,22 +993,14 @@ fn dmg_name(channel: Channel, version: &str) -> String {
 
 fn app_name_prefix(channel: Channel) -> &'static str {
     match channel {
-        Channel::Stable => "ZapNG",
-        Channel::Preview => "WarpPreview",
-        Channel::Local => "warp",
         Channel::Integration => "integration",
-        Channel::Dev => "WarpDev",
         Channel::Oss => "zap-ng",
     }
 }
 
 fn executable_name(channel: Channel) -> &'static str {
     match channel {
-        Channel::Stable => "stable",
-        Channel::Preview => "preview",
-        Channel::Local => "warp",
         Channel::Integration => "integration",
-        Channel::Dev => "dev",
         Channel::Oss => "zap-ng",
     }
 }

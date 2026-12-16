@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; offered the oss and integration channels in place of Warp's removed stable, preview and dev.
 
 //! Generates a TOML settings file containing all registered public settings
 //! with their default values.
@@ -13,7 +13,7 @@
 //! per-generator registration list to keep in sync.
 //!
 //! Usage:
-//!   cargo run --example generate_default_settings -- --surface gui|tui [--channel dev|preview|stable] <output_path>
+//!   cargo run --example generate_default_settings -- --surface gui|tui [--channel oss|integration] <output_path>
 //!
 //! Example:
 //!   cargo run --example generate_default_settings -- --surface gui ./default_settings.toml
@@ -23,7 +23,7 @@ use std::path::PathBuf;
 
 use settings::SettingsMode;
 use settings::schema::SettingSchemaEntry;
-use warp_features::{DEBUG_FLAGS, DOGFOOD_FLAGS, FeatureFlag, PREVIEW_FLAGS, RELEASE_FLAGS};
+use warp_features::{FeatureFlag, RELEASE_FLAGS};
 use warpui_extras::user_preferences::UserPreferences as _;
 use warpui_extras::user_preferences::toml_backed::TomlBackedUserPreferences;
 
@@ -38,16 +38,17 @@ fn ensure_settings_linked() {
     let _ = std::hint::black_box(warp::settings::RESTORE_SESSION);
 }
 
+/// The flags of the given channel's release bundle: ZapNG's (`oss`) turns on `RELEASE_FLAGS`, while
+/// the integration tests' binary turns on no list.
 fn active_flags_for_channel(channel: &str) -> HashSet<FeatureFlag> {
     let mut flags = HashSet::new();
 
     let flag_lists: &[&[FeatureFlag]] = match channel {
-        "stable" => &[RELEASE_FLAGS],
-        "preview" => &[RELEASE_FLAGS, PREVIEW_FLAGS],
-        "dev" => &[RELEASE_FLAGS, PREVIEW_FLAGS, DOGFOOD_FLAGS, DEBUG_FLAGS],
+        "oss" => &[RELEASE_FLAGS],
+        "integration" => &[],
         other => {
-            eprintln!("Unknown channel '{other}', defaulting to dev");
-            &[RELEASE_FLAGS, PREVIEW_FLAGS, DOGFOOD_FLAGS, DEBUG_FLAGS]
+            eprintln!("Unknown channel '{other}', defaulting to oss");
+            &[RELEASE_FLAGS]
         }
     };
 
@@ -65,7 +66,7 @@ fn main() {
 
     let args: Vec<String> = std::env::args().collect();
 
-    let mut channel = "dev";
+    let mut channel = "oss";
     let mut surface: Option<&str> = None;
     let mut output_path: Option<PathBuf> = None;
     let mut i = 1;
@@ -99,7 +100,7 @@ fn main() {
 
     let Some(output_path) = output_path else {
         eprintln!(
-            "Usage: generate_default_settings --surface gui|tui [--channel dev|preview|stable] <output_path>"
+            "Usage: generate_default_settings --surface gui|tui [--channel oss|integration] <output_path>"
         );
         std::process::exit(1);
     };

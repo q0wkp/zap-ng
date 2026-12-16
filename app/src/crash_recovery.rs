@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the Windows crash-recovery paths (OpenGL and Vulkan fallbacks, process handle); renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: removed the Windows crash-recovery paths (OpenGL and Vulkan fallbacks, process handle); renamed the Warp and Zap names to ZapNG; removed the app's API key, read only on Warp's removed dogfood channels.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -233,7 +233,6 @@ impl CrashRecovery {
                 let user_preferences = ctx.private_user_preferences();
                 let launch_mode = crate::LaunchMode::App {
                     args: warp_cli::AppArgs::default(),
-                    api_key: None,
                 };
                 crate::crash_recovery::CrashRecovery::new(&launch_mode, user_preferences)
             })

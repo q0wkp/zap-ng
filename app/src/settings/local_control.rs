@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 q0wkp
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by q0wkp in 2026: left local control off by default on every channel, as Warp's dogfood channels, which turned it on, were removed.
+
 //! Secure local setting that gates local control.
 //!
 //! This setting is local-only, kept out of the user-visible settings file, and
@@ -7,7 +12,6 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use settings::macros::define_settings_group;
 use settings::{SecureSetting, Setting, SupportedPlatforms, SyncToCloud};
-use warp_core::channel::{Channel, ChannelState};
 use warpui::{AppContext, ModelContext};
 use warpui_extras::secure_storage;
 
@@ -34,16 +38,6 @@ pub enum LocalControlMode {
     #[default]
     Disabled,
     Enabled,
-}
-
-/// Channel-based default: local control is on for internal dogfood builds and
-/// off for public channels, where users must opt in through Settings > Scripting.
-fn default_mode_for_channel(channel: Channel) -> LocalControlMode {
-    if channel.is_dogfood() {
-        LocalControlMode::Enabled
-    } else {
-        LocalControlMode::Disabled
-    }
 }
 
 impl LocalControlMode {
@@ -177,8 +171,9 @@ impl Setting for LocalControlModeSetting {
         Ok(())
     }
 
+    /// Local control is off until the user opts in through Settings > Scripting.
     fn default_value() -> Self::Value {
-        default_mode_for_channel(ChannelState::channel())
+        LocalControlMode::Disabled
     }
 
     fn new_from_storage(ctx: &mut AppContext) -> Self {

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added an output message type and plain-text summary for tool calls whose arguments were invalid, and showed a BYOP context-window overflow as such; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added an output message type and plain-text summary for tool calls whose arguments were invalid, and showed a BYOP context-window overflow as such; renamed the Warp and Zap names to ZapNG; suppressed the failed-output UI during recovery on every channel, as Warp's Dev and Local channels, which showed it, were removed.
 
 pub(crate) mod conversation;
 pub(crate) mod conversation_driver;
@@ -49,7 +49,6 @@ use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
 pub use telemetry::AIIdentifiers;
 use uuid::Uuid;
-use warp_core::channel::ChannelState;
 use warp_editor::render::model::LineCount;
 use warp_multi_agent_api::{AgentEvent, AgentType, diff_hunk as diff_hunk_api};
 use warp_terminal::model::BlockId;
@@ -793,11 +792,10 @@ impl RenderableAIError {
     }
 
     /// Whether the failed-output UI should be suppressed while an automatic resume is in
-    /// flight. Release builds stay quiet so transient blips that recover on their own
-    /// don't surface an alarming error; dogfood builds (Local/Dev) keep the old, more
-    /// aggressive behavior so developers still see every transport failure.
+    /// flight, so that transient blips that recover on their own don't surface an alarming
+    /// error.
     pub fn should_suppress_during_recovery(&self) -> bool {
-        self.will_attempt_resume() && !ChannelState::channel().is_dogfood()
+        self.will_attempt_resume()
     }
 
     /// Constructs a generic [`RenderableAIError::Other`] from a message. The

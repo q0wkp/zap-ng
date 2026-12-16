@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the Windows base config directory and resources directory; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: removed the Windows base config directory and resources directory; renamed the Warp and Zap names to ZapNG; removed Warp's Stable, Preview, Dev and Local channels; removed the secure state directory and the App Group container, used only by those channels.
 
 //! Helper functions for retrieving base paths for storing config/data files.
 //!
@@ -38,19 +38,14 @@ pub const WARP_LOGS_DIR: &str = "logs";
 
 fn base_warp_config_dir_name() -> String {
     match ChannelState::channel() {
-        // Preview shares the same directory as Stable for backward
-        // compatibility — existing users already have config in `.warp`.
-        Channel::Stable | Channel::Preview => WARP_CONFIG_DIR.to_owned(),
         Channel::Oss => ".zap-ng".to_owned(),
-        Channel::Dev => format!("{WARP_CONFIG_DIR}-dev"),
         Channel::Integration => format!("{WARP_CONFIG_DIR}-integration"),
-        Channel::Local => format!("{WARP_CONFIG_DIR}-local"),
     }
 }
 /// Returns the home-relative Warp config directory name for the current channel and data profile.
 ///
-/// This preserves the historical `.warp*` directory shape while still isolating dev, local,
-/// integration, oss, and optional development profiles.
+/// The app uses `.zap-ng` and the integration tests `.warp-integration`, each with an optional
+/// `-{profile}` suffix for development data profiles.
 pub fn warp_home_config_dir_name() -> String {
     let base_dir_name = base_warp_config_dir_name();
 
@@ -81,8 +76,7 @@ pub fn warp_home_mcp_config_file_path() -> Option<PathBuf> {
 /// Returns the macOS config directory name for the current channel and data
 /// profile.
 ///
-/// Stable uses `.warp`, while other channels include a channel suffix
-/// (e.g., `.warp-dev`, `.warp-local`).
+/// The app uses `.zap-ng` and the integration tests `.warp-integration`.
 ///
 /// Development data profiles append a further `-{profile}` suffix. Without it,
 /// every profile of a channel would share this directory — and with it the
@@ -102,12 +96,8 @@ fn macos_config_dir_name() -> String {
 #[cfg(target_os = "macos")]
 fn macos_config_dir_name_for(channel: Channel, data_profile: Option<&str>) -> String {
     let base_dir_name = match channel {
-        Channel::Stable => WARP_CONFIG_DIR.to_owned(),
-        Channel::Preview => format!("{WARP_CONFIG_DIR}-preview"),
         Channel::Oss => ".zap-ng".to_owned(),
-        Channel::Dev => format!("{WARP_CONFIG_DIR}-dev"),
         Channel::Integration => format!("{WARP_CONFIG_DIR}-integration"),
-        Channel::Local => format!("{WARP_CONFIG_DIR}-local"),
     };
     match data_profile {
         Some(profile) => format!("{base_dir_name}-{profile}"),
@@ -197,31 +187,6 @@ pub fn state_dir() -> PathBuf {
         .to_owned()
 }
 
-/// Returns the path to the secure directory for non-portable application state data.
-///
-/// Prefer this over [`state_dir`] where possible.
-///
-/// On macOS, this will use the App Group container directory if available.
-pub fn secure_state_dir() -> Option<PathBuf> {
-    // Do not use the secure state directory in integration tests, which have a temporary home directory instead.
-    if matches!(ChannelState::channel(), Channel::Integration | Channel::Oss) {
-        return None;
-    }
-
-    #[cfg(target_os = "macos")]
-    if let Some(app_group_root) = app_group_container_path() {
-        // The macOS project_path is the bundle ID (i.e. `dev.warp.Warp-Stable`).
-        let project_dirs = project_dirs()?;
-        return Some(
-            app_group_root
-                .join("Library/Application Support")
-                .join(project_dirs.project_path()),
-        );
-    }
-
-    None
-}
-
 /// Returns the path to the directory containing the user's custom themes.
 pub fn themes_dir() -> PathBuf {
     data_dir().join("themes")
@@ -299,42 +264,6 @@ fn project_dirs_for_app_id(
         base_app_name
     };
     directories::ProjectDirs::from(app_id.qualifier(), app_id.organization(), &app_name)
-}
-
-/// Returns the path to the app's secure group container on macOS.
-///
-/// Returns `None` if the container URL cannot be resolved or converted.
-///
-/// See:
-/// * [Configuring app groups](https://developer.apple.com/documentation/Xcode/configuring-app-groups)
-/// * The [App Groups entitlement](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.application-groups?language=objc)
-/// * [`containerURLForSecurityApplicationGroupIdentifier`](https://developer.apple.com/documentation/foundation/filemanager/containerurl(forsecurityapplicationgroupidentifier:)?language=objc)
-#[cfg(target_os = "macos")]
-pub fn app_group_container_path() -> Option<PathBuf> {
-    use std::sync::LazyLock;
-    static CONTAINER_PATH: LazyLock<Option<PathBuf>> = LazyLock::new(|| {
-        use objc2_foundation::{NSFileManager, NSString};
-
-        let fm = NSFileManager::defaultManager();
-        // Keep in sync with Entitlements.plist
-        let group_id = format!("{}.dev.warp", crate::macos::APPLE_TEAM_ID);
-        let group_id = NSString::from_str(&group_id);
-        // containerURLForSecurityApplicationGroupIdentifier always returns a value on macOS (unlike iOS).
-        // We have to double-check that the path points to a directory we can actually use. In addition to
-        // macOS returning a path that may not exist, processes may list the container directory without
-        // having permissions to read to or write from it.
-        if let Some(url) = fm.containerURLForSecurityApplicationGroupIdentifier(&group_id)
-            && let Some(ns_path) = url.path()
-        {
-            let path = PathBuf::from(ns_path.to_string());
-            if tempfile::tempfile_in(&path).is_ok() {
-                return Some(path);
-            }
-        }
-
-        None
-    });
-    LazyLock::force(&CONTAINER_PATH).clone()
 }
 
 /// Returns the path to resources included in the Warp distribution.

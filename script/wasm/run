@@ -1,4 +1,9 @@
 #!/bin/bash
+# SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+# SPDX-FileCopyrightText: 2026 q0wkp
+# SPDX-License-Identifier: AGPL-3.0-only
+# Modified by q0wkp in 2026: kept the oss channel alone.
+
 set -eo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")"/../.. && pwd)"
@@ -8,7 +13,7 @@ WASM_BINDGEN_VERSION="$(cargo metadata --format-version 1 | jq -rc '.packages[] 
 cargo install wasm-bindgen-cli --version "$WASM_BINDGEN_VERSION"
 
 # We source the bundle script so we can access it's calculated $OUT_DIR.
-source ./script/wasm/bundle --debug --no-split --channel local "$@"
+source ./script/wasm/bundle --debug --no-split --channel oss "$@"
 
 BUNDLE_DIR="$(dirname "$OUT_DIR")"
 

@@ -30,7 +30,7 @@
       "type": "lldb",
       "request": "launch",
       "name": "Debug MacOS executable",
-      "preLaunchTask": "build_warplocal",
+      "preLaunchTask": "build_zapng",
       "program": "${workspaceFolder}/target/debug/bundle/osx/ZapNG.app/Contents/MacOS/zap-ng",
       "args": [],
       "cwd": "${workspaceFolder}",
@@ -54,46 +54,11 @@
     {
       "type": "lldb",
       "request": "launch",
-      "name": "Debug executable 'zap-ng' with with_local_server",
-      "cargo": {
-        "args": ["build", "--bin=zap-ng", "--features=with_local_server"],
-        "filter": {
-          "name": "zap-ng",
-          "kind": "bin"
-        }
-      },
-      "args": [],
-      "cwd": "${workspaceFolder}",
-      "sourceLanguages": ["rust"]
-    },
-    {
-      "type": "lldb",
-      "request": "launch",
-      "name": "Debug MacOS executable local session sharing server",
-      "preLaunchTask": "build_warplocal_localsessionsharing",
-      "program": "${workspaceFolder}/target/debug/bundle/osx/ZapNG.app/Contents/MacOS/zap-ng",
-      "args": [],
-      "cwd": "${workspaceFolder}",
-      "sourceLanguages": ["rust"]
-    },
-    {
-      "type": "lldb",
-      "request": "launch",
       "name": "Debug MacOS executable with fast_dev",
       "env": {
         "RUST_BACKTRACE": "1"
       },
-      "preLaunchTask": "build_warplocal_fastdev",
-      "program": "${workspaceFolder}/target/debug/bundle/osx/ZapNG.app/Contents/MacOS/zap-ng",
-      "args": [],
-      "cwd": "${workspaceFolder}",
-      "sourceLanguages": ["rust"]
-    },
-    {
-      "type": "lldb",
-      "request": "launch",
-      "name": "Debug MacOS executable with fast_dev + local session sharing server",
-      "preLaunchTask": "build_warplocal_fastdev_localsessionsharing",
+      "preLaunchTask": "build_zapng_fastdev",
       "program": "${workspaceFolder}/target/debug/bundle/osx/ZapNG.app/Contents/MacOS/zap-ng",
       "args": [],
       "cwd": "${workspaceFolder}",

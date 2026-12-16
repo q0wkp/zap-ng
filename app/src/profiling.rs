@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; used the state directory alone, as the secure one was only for Warp's removed channels.
 
 //! Logic related to application profiling (e.g.: CPU and heap profiling).
 //!
@@ -235,7 +235,7 @@ fn write_pprof_report(report: pprof::Report) -> anyhow::Result<()> {
 fn profile_output_dir() -> std::path::PathBuf {
     cfg_if::cfg_if! {
         if #[cfg(feature = "release_bundle")] {
-            warp_core::paths::secure_state_dir().unwrap_or(warp_core::paths::state_dir())
+            warp_core::paths::state_dir()
         } else {
             std::env::current_dir().ok().unwrap_or_else(|| {
                 dirs::home_dir().expect("Should not fail to compute both the current directory and the user's home directory")

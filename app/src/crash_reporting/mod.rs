@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: dropped the Windows-only code paths, including the antivirus info tags; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: dropped the Windows-only code paths, including the antivirus info tags; renamed the Warp and Zap names to ZapNG; removed Warp's Stable, Preview, Dev and Local channels.
 
 #[cfg(target_os = "linux")]
 mod local_minidump;
@@ -232,11 +232,7 @@ fn get_environment() -> Cow<'static, str> {
     };
 
     let base_environment_name = match channel {
-        Channel::Stable => "stable_release",
-        Channel::Preview => "preview_release",
-        Channel::Local => "local",
         Channel::Integration => "integration_test",
-        Channel::Dev => "dev_release",
         Channel::Oss => "oss_release",
     };
 

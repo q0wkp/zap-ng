@@ -1,15 +1,17 @@
+// SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
+// SPDX-FileCopyrightText: 2026 q0wkp
+// SPDX-License-Identifier: AGPL-3.0-only
+// Modified by q0wkp in 2026: tested the default of local control without Warp's removed channels.
+
 use std::collections::HashMap;
 use std::sync::Mutex;
 
 use settings::{PrivatePreferences, PublicPreferences, Setting as _, SettingsManager, SyncToCloud};
-use warp_core::channel::{Channel, ChannelState};
 use warpui::SingletonEntity as _;
 use warpui_extras::secure_storage::{self, AppContextExt as _};
 use warpui_extras::user_preferences;
 
-use super::{
-    LocalControlMode, LocalControlModeSetting, LocalControlSettings, default_mode_for_channel,
-};
+use super::{LocalControlMode, LocalControlModeSetting, LocalControlSettings};
 
 #[derive(Default)]
 struct InMemorySecureStorage {
@@ -61,38 +63,11 @@ fn default_settings() -> LocalControlSettings {
 }
 
 #[test]
-fn default_mode_is_enabled_only_on_dogfood_channels() {
-    assert_eq!(
-        default_mode_for_channel(Channel::Dev),
-        LocalControlMode::Enabled
-    );
-    assert_eq!(
-        default_mode_for_channel(Channel::Local),
-        LocalControlMode::Enabled
-    );
-    for channel in [
-        Channel::Stable,
-        Channel::Preview,
-        Channel::Oss,
-        Channel::Integration,
-    ] {
-        assert_eq!(
-            default_mode_for_channel(channel),
-            LocalControlMode::Disabled,
-            "{channel} must require explicit opt-in"
-        );
-    }
-}
-
-#[test]
-fn unset_mode_follows_channel_default() {
+fn unset_mode_is_disabled() {
     let settings = default_settings();
 
     assert_eq!(LocalControlMode::default(), LocalControlMode::Disabled);
-    assert_eq!(
-        settings.mode(),
-        default_mode_for_channel(ChannelState::channel())
-    );
+    assert_eq!(settings.mode(), LocalControlMode::Disabled);
 }
 
 #[test]
@@ -172,7 +147,7 @@ fn mode_does_not_migrate_from_private_preferences() {
         app.read(|ctx| {
             assert_eq!(
                 LocalControlSettings::as_ref(ctx).mode(),
-                default_mode_for_channel(ChannelState::channel())
+                LocalControlMode::Disabled
             );
             let private_value = LocalControlModeSetting::preferences_for_setting(ctx)
                 .read_value(LocalControlModeSetting::storage_key())

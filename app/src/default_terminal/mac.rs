@@ -2,13 +2,12 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; removed Warp's Stable, Preview, Dev and Local channels.
 
 use std::ptr::NonNull;
 
 use objc2_core_foundation::{CFRetained, CFString};
 use objc2_foundation::NSBundle;
-use warp_core::channel::{Channel, ChannelState};
 
 // Launch Services constants
 type LSRolesMask = u32;
@@ -32,7 +31,7 @@ unsafe extern "C" {
 }
 
 pub fn can_become_default_terminal() -> bool {
-    NSBundle::mainBundle().bundleIdentifier().is_some() && ChannelState::channel() != Channel::Local
+    NSBundle::mainBundle().bundleIdentifier().is_some()
 }
 
 pub fn is_warp_default_terminal() -> bool {

@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 # SPDX-FileCopyrightText: 2026 q0wkp
 # SPDX-License-Identifier: AGPL-3.0-only
-# Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; deployed the oss channel's binary in place of Warp's Local channel's.
 
 #
 # Cross-compiles the Oz CLI for Linux x86_64 (musl) on macOS and uploads it
@@ -115,9 +115,11 @@ case "$PROFILE_MODE" in
 esac
 
 FEATURES="release_bundle,crash_reporting,standalone,agent_mode_debug"
-WARP_BIN="warp"
-BINARY_NAME="oz-local"
-REMOTE_DIR=".warp-local/remote-server"
+# The unversioned path `remote_server_binary()` in crates/remote_server/src/setup.rs
+# gives a build without a release tag.
+WARP_BIN="zap-ng"
+BINARY_NAME="zap-ng"
+REMOTE_DIR=".zap-ng/remote-server"
 # Global, version-independent resources location read by the daemon. Must
 # match BUNDLED_RESOURCES_DIR_NAME in crates/remote_server/src/setup.rs.
 BUNDLED_RESOURCES_DIR_NAME="bundled_resources"
@@ -164,11 +166,11 @@ echo "==> Build complete ($BINARY_SIZE)"
 rm -rf "$LOCAL_RESOURCES_DIR"
 "$WORKSPACE_ROOT/script/prepare_bundled_resources" \
   "$LOCAL_RESOURCES_DIR" \
-  local \
+  oss \
   "$CARGO_PROFILE"
 
 # Resolve $HOME on the remote so our upload lands in the same directory the
-# Warp client checks. The client runs `test -x ~/.warp-local/...` and lets
+# ZapNG client checks. The client runs `~/.zap-ng/remote-server/zap-ng --version` and lets
 # the remote login shell expand `~` to $HOME, while rsync's remote path
 # expansion can differ (e.g. on Namespace devboxes, the initial directory
 # is /workspaces but $HOME is elsewhere). Using an absolute path derived

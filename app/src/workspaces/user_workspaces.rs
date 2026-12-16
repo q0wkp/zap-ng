@@ -2,13 +2,12 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; removed the AI gate's exception for Warp's removed dogfood channels.
 
 use ::settings::{ChangeEventReason, Setting};
 use cloud_objects::cloud_object::{CloudObjectEventEntrypoint, ObjectType, Owner};
 use cloud_objects::ids::ServerId;
 use regex::Regex;
-use warp_core::channel::ChannelState;
 use warp_features::FeatureFlag;
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity, Tracked};
 
@@ -277,8 +276,7 @@ impl UserWorkspaces {
 
     /// Returns `true` if the current team's enterprise status allows AI features that have an
     /// enterprise gate. Non-enterprise teams always pass; enterprise teams pass only if they
-    /// are on the Warp Plan or the build is dogfood (both our internal Warp team and dogfood
-    /// team are billed as enterprise).
+    /// are on the Warp Plan.
     pub fn ai_allowed_for_current_team(&self) -> bool {
         !self
             .current_team()
@@ -286,7 +284,6 @@ impl UserWorkspaces {
             || self
                 .current_team()
                 .is_some_and(|team| team.billing_metadata.is_warp_plan())
-            || ChannelState::channel().is_dogfood()
     }
 
     /// Whether Prompt Suggestions should be toggleable for the current user, based on the active policies.

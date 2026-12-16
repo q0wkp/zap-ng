@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; named debug builds, not Warp's removed dogfood channels, as where flags may be set.
 
 //! ContextFlag flags are for behaviors that need to be conditionally enabled or disabled based
 //! on where the app is being run and are a permanent part of the app.
@@ -17,7 +17,7 @@ use crate::channel::ChannelState;
 
 /// All ContextFlag flag are enabled by default. Environments can conditionally disable flags.
 ///
-/// Aside from manually setting specific flags in dogfood contexts, the complete list of contexts
+/// Aside from manually setting specific flags in debug builds, the complete list of contexts
 /// this is used in is found in the ContextFlag impl.
 #[derive(Copy, Clone, Hash, PartialEq, Eq, Debug, Sequence)]
 pub enum ContextFlag {
@@ -54,7 +54,7 @@ impl ContextFlag {
     pub fn set(&self, value: bool) {
         if !ChannelState::enable_debug_features() {
             report_error!(
-                "Tried to set value of ContextFlag in non-dogfood context",
+                "Tried to set value of ContextFlag in a non-debug build",
                 extra: { "flag" => ?self }
             );
         }

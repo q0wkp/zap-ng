@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: gave the text layout the fallback fonts of the terminal and UI fonts, the UI font in a family of its own; removed the Windows-only default UI font and loaded the bundled font directly; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: gave the text layout the fallback fonts of the terminal and UI fonts, the UI font in a family of its own; removed the Windows-only default UI font and loaded the bundled font directly; renamed the Warp and Zap names to ZapNG; reset the default icon on every channel, as Warp's Local channel, which skipped it, was removed.
 
 use settings::Setting as _;
 use warpui::fonts::FamilyId;
@@ -22,8 +22,6 @@ mod macos_app_icon {
 use anyhow::anyhow;
 #[cfg(target_os = "macos")]
 use macos_app_icon::*;
-#[cfg(target_os = "macos")]
-use warp_core::channel::{Channel, ChannelState};
 use warp_core::ui::appearance::{Appearance, AppearanceEvent};
 use warp_core::ui::theme::WarpTheme;
 
@@ -290,16 +288,13 @@ impl AppearanceManager {
             // in MacOS Tahoe). We implement custom icons by overriding this at runtime. Those
             // icons do not adapt to the preferred style.
             //
-            // Local channel is not bundled, so don't attempt this for that case. This method only
-            // works if the dock tile plugin hasn't overridden the default icon already, so skip
-            // this method if the app started up with a non-default icon, as setting to "nil" would
-            // revert to the icon we started up with. We therefore need to use an in-memory
-            // override to display the default icon. This has the drawback of _not_ inheriting the
-            // preferred icon style, but that icon style _will_ apply on next app restart.
-            if icon == AppIcon::Default
-                && ChannelState::channel() != Channel::Local
-                && self.app_icon_at_startup == AppIcon::Default
-            {
+            // This method only works if the dock tile plugin hasn't overridden the default icon
+            // already, so skip this method if the app started up with a non-default icon, as
+            // setting to "nil" would revert to the icon we started up with. We therefore need to
+            // use an in-memory override to display the default icon. This has the drawback of
+            // _not_ inheriting the preferred icon style, but that icon style _will_ apply on next
+            // app restart.
+            if icon == AppIcon::Default && self.app_icon_at_startup == AppIcon::Default {
                 log::debug!("User has default icon selected, resetting to bundle default");
                 // Reset to nil to use the bundle's default icon.
                 // SAFETY: `setApplicationIconImage:` accepts `nil` to restore the bundled icon.

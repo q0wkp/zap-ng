@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: made the install verify the release's signed SHA-256 of the CLI tarball, detect earlier installs and download from this project's releases; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: made the install verify the release's signed SHA-256 of the CLI tarball, detect earlier installs and download from this project's releases; renamed the Warp and Zap names to ZapNG; removed Warp's Stable, Preview, Dev and Local channels.
 
 mod glibc;
 
@@ -324,18 +324,11 @@ pub fn parse_uname_output(
 
 /// 返回远端二进制安装目录,按 channel 隔离。
 ///
-/// - stable:      `~/.warp/remote-server`
-/// - preview:     `~/.warp-preview/remote-server`
-/// - dev:         `~/.warp-dev/remote-server`
-/// - local:       `~/.warp-local/remote-server`
 /// - integration: `~/.warp-dev/remote-server`
-/// - warp-oss:    `~/.zap-ng/remote-server`
+/// - oss:         `~/.zap-ng/remote-server`
 pub fn remote_server_dir() -> String {
     let warp_dir = match ChannelState::channel() {
-        Channel::Stable => ".warp",
-        Channel::Preview => ".warp-preview",
-        Channel::Dev | Channel::Integration => ".warp-dev",
-        Channel::Local => ".warp-local",
+        Channel::Integration => ".warp-dev",
         Channel::Oss => ".zap-ng",
     };
     format!("~/{warp_dir}/remote-server")
@@ -527,20 +520,15 @@ pub fn binary_name() -> &'static str {
 
 /// 返回当前 channel 和客户端版本对应的远端二进制完整路径。
 ///
-/// Local 构建保留无版本后缀路径,以便 `script/deploy_remote_server`
-/// 覆盖同一个开发 slot。ZapNG release 构建带 `GIT_RELEASE_TAG`
+/// ZapNG release 构建带 `GIT_RELEASE_TAG`
 /// 时使用版本后缀,这样新版本会自然触发重新安装;源码本地构建没有
 /// release tag,仍使用无后缀路径。
 pub fn remote_server_binary() -> String {
     let dir = remote_server_dir();
     let name = binary_name();
     match ChannelState::channel() {
-        Channel::Local => format!("{dir}/{name}"),
         Channel::Oss if ChannelState::app_version().is_none() => format!("{dir}/{name}"),
-        Channel::Oss => format!("{dir}/{name}-{}", pinned_version()),
-        Channel::Stable | Channel::Preview | Channel::Dev | Channel::Integration => {
-            format!("{dir}/{name}-{}", pinned_version())
-        }
+        Channel::Oss | Channel::Integration => format!("{dir}/{name}-{}", pinned_version()),
     }
 }
 
@@ -599,10 +587,8 @@ fn pinned_version() -> &'static str {
 /// from a previous client version.
 pub fn remote_server_artifact_version() -> &'static str {
     match ChannelState::channel() {
-        Channel::Local | Channel::Oss => REMOTE_SERVER_ARTIFACT_VERSION_UNPINNED,
-        Channel::Stable | Channel::Preview | Channel::Dev | Channel::Integration => {
-            pinned_version()
-        }
+        Channel::Oss => REMOTE_SERVER_ARTIFACT_VERSION_UNPINNED,
+        Channel::Integration => pinned_version(),
     }
 }
 
@@ -940,11 +926,8 @@ pub fn release_tag_in_url(url: &str) -> Option<&str> {
 
 fn version_suffix() -> String {
     match ChannelState::channel() {
-        Channel::Local => String::new(),
         Channel::Oss if ChannelState::app_version().is_none() => String::new(),
-        Channel::Oss | Channel::Stable | Channel::Preview | Channel::Dev | Channel::Integration => {
-            format!("-{}", pinned_version())
-        }
+        Channel::Oss | Channel::Integration => format!("-{}", pinned_version()),
     }
 }
 
