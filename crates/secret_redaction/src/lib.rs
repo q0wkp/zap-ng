@@ -265,12 +265,62 @@ pub fn merge_sorted_ranges_with_levels(
 
 /// Redact all detected secrets in-place within the given string.
 pub fn redact_secrets(input: &mut String) {
-    let mut secrets: Vec<_> = find_secrets_in_text(input)
+    let secrets = find_secrets_in_text(input)
         .into_iter()
         .map(|r| r.byte_range)
         .collect();
-    // Replace from the end to preserve indices
+    redact_ranges(input, secrets);
+}
+
+lazy_static! {
+    /// Recognizes API keys and tokens whatever the user's list of secret patterns holds. The
+    /// broadest patterns come first, since the first one that matches at a place decides how much
+    /// is taken.
+    static ref KEYS_REGEX: regex_automata::meta::Regex = regex_automata::meta::Regex::new_many(&[
+        regexes::BEARER_TOKEN,
+        regexes::GENERIC_SK_API_KEY,
+        regexes::GOOGLE_API_KEY,
+        regexes::GOOGLE_OAUTH_ACCESS_TOKEN,
+        regexes::AWS_ACCESS_ID,
+        regexes::SLACK_APP_TOKEN,
+        regexes::GITHUB_CLASSIC_PERSONAL_ACCESS_TOKEN,
+        regexes::GITHUB_FINE_GRAINED_PERSONAL_ACCESS_TOKEN,
+        regexes::GITHUB_OAUTH_ACCESS_TOKEN,
+        regexes::GITHUB_USER_TO_SERVER_TOKEN,
+        regexes::GITHUB_SERVER_TO_SERVER_TOKEN,
+        regexes::STRIPE_KEY,
+        regexes::JWT,
+        regexes::FIREWORKS_API_KEY,
+        regexes::WARP_API_KEY,
+    ])
+    .expect("the built-in key patterns should compile");
+}
+
+/// Redact all detected secrets in-place, and also API keys and tokens of well-known forms that
+/// the user's list of secret patterns, which may have been edited or emptied, does not hold. For
+/// text of another program that goes into a log or an error.
+pub fn redact_secrets_and_keys(input: &mut String) {
+    // Both searches read the original text: masking part of a key first would hide the rest of it
+    // from the other search.
+    let secrets = find_secrets_in_text(input)
+        .into_iter()
+        .map(|r| r.byte_range)
+        .chain(KEYS_REGEX.find_iter(input.as_str()).map(|mat| mat.range()))
+        .collect();
+    redact_ranges(input, secrets);
+}
+
+/// Masks the given byte ranges of `input`, which may overlap.
+fn redact_ranges(input: &mut String, mut secrets: Vec<std::ops::Range<usize>>) {
     secrets.sort_by_key(|range| range.start);
+    secrets.dedup_by(|next, previous| {
+        let overlaps = next.start < previous.end;
+        if overlaps {
+            previous.end = previous.end.max(next.end);
+        }
+        overlaps
+    });
+    // Replace from the end to preserve indices
     for range in secrets.into_iter().rev() {
         let replacement =
             SECRET_REDACTION_REPLACEMENT_CHARACTER.repeat(range.end.saturating_sub(range.start));
@@ -338,6 +388,12 @@ pub mod regexes {
 
     /// Identifies a Fireworks API Key. Format: fw_ followed by 24 alphanumeric characters.
     pub const FIREWORKS_API_KEY: &str = r"\bfw_[a-zA-Z0-9]{24}\b";
+
+    /// Identifies a Google OAuth access token.
+    pub const GOOGLE_OAUTH_ACCESS_TOKEN: &str = r"\bya29\.[A-Za-z0-9_\-.]{10,}";
+
+    /// Identifies the credential of an HTTP `Authorization: Bearer` header.
+    pub const BEARER_TOKEN: &str = r"(?i)\bbearer\s+[a-z0-9._~+/=\-]{16,}";
 
     /// Identifies an AWS Access ID.
     pub const AWS_ACCESS_ID: &str =

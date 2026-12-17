@@ -292,3 +292,38 @@ fn test_edited_patterns_have_no_replacement() {
         );
     }
 }
+
+#[test]
+fn test_keys_are_redacted_without_configured_patterns() {
+    // Put together here, so that no scanner takes the test's values for real keys.
+    let body = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789";
+    for secret in [
+        format!("sk-proj-{body}"),
+        format!("sk-ant-oat01-{body}-{body}"),
+        format!("AIza{}", &body[..35]),
+        format!("ya29.a0{body}"),
+        format!("ghp_{body}"),
+        "AKIAIOSFODNN7EXAMPLE".to_owned(),
+        format!("eyJ{body}.eyJ{body}.{body}"),
+        format!("Bearer {body}"),
+    ] {
+        let mut text = format!("before {secret} after");
+        redact_secrets_and_keys(&mut text);
+        assert_eq!(text, format!("before {} after", "*".repeat(secret.len())));
+    }
+}
+
+#[test]
+fn test_redacting_keys_leaves_other_text_alone() {
+    let original = "error: 403 from 10.0.0.1, bearer token missing; run agy login";
+    let mut text = original.to_owned();
+    redact_secrets_and_keys(&mut text);
+    assert_eq!(text, original);
+}
+
+#[test]
+fn test_overlapping_ranges_are_masked_once() {
+    let mut text = "0123456789".to_owned();
+    redact_ranges(&mut text, vec![5..8, 1..4, 2..6]);
+    assert_eq!(text, "0*******89");
+}
