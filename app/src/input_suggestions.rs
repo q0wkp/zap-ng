@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: removed the Windows-only code paths; let the parent name the row an empty list shows; renamed the Warp and Zap names to ZapNG.
 
 use std::cmp::Ordering;
 use std::collections::HashSet;
@@ -220,6 +220,9 @@ pub struct InputSuggestions {
 
     /// Mouse state handles for row hover state, one per item
     row_mouse_state_handles: Vec<MouseStateHandle>,
+
+    /// The row shown when there are no items, in place of the default one.
+    empty_text: Option<String>,
 }
 
 pub enum Event {
@@ -337,6 +340,7 @@ impl InputSuggestions {
             visible_items_tx,
             ignore_button_handles: vec![],
             row_mouse_state_handles: vec![],
+            empty_text: None,
         }
     }
 
@@ -525,6 +529,7 @@ impl InputSuggestions {
         // Reset state after items have been replaced.
         self.list_state = UniformListState::default();
         self.items = items;
+        self.empty_text = None;
 
         self.ignore_button_handles = (0..self.items.len())
             .map(|_| MouseStateHandle::new(Default::default()))
@@ -533,6 +538,19 @@ impl InputSuggestions {
         self.row_mouse_state_handles = (0..self.items.len())
             .map(|_| MouseStateHandle::new(Default::default()))
             .collect();
+    }
+
+    /// Empties the list and shows `text` as its only row, which cannot be selected.
+    pub fn show_empty_text(&mut self, text: String, ctx: &mut ViewContext<Self>) {
+        self.set_items(Vec::new());
+        self.selected_index = None;
+        self.empty_text = Some(text);
+        ctx.notify();
+    }
+
+    #[cfg(any(test, feature = "integration_tests"))]
+    pub fn empty_text(&self) -> Option<&str> {
+        self.empty_text.as_deref()
     }
 
     fn select_first_item(&mut self, ctx: &mut ViewContext<Self>) {
@@ -560,6 +578,10 @@ impl InputSuggestions {
 
     pub fn get_selected_item(&self) -> Option<&Item> {
         self.get_item(self.selected_index?)
+    }
+
+    pub fn selected_index(&self) -> Option<usize> {
+        self.selected_index
     }
 
     pub fn get_selected_item_text(&self) -> Option<&str> {
@@ -733,7 +755,9 @@ impl InputSuggestions {
                     Align::new(
                         Container::new(
                             Text::new_inline(
-                                crate::t!("input-suggestions-none"),
+                                self.empty_text
+                                    .clone()
+                                    .unwrap_or_else(|| crate::t!("input-suggestions-none")),
                                 appearance.monospace_font_family(),
                                 appearance.monospace_font_size(),
                             )

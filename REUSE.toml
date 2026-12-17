@@ -495,6 +495,8 @@ path = [
     "docs/ssh.zh-CN.md",
     "docs/terminal.md",
     "docs/terminal.zh-CN.md",
+    "docs/design/tab-key.md",
+    "docs/design/tab-key.zh-CN.md",
     "docs/troubleshooting.md",
     "docs/troubleshooting.zh-CN.md",
     "docs/warpify.md",

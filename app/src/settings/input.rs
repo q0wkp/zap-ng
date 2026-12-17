@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added a setting for the line count above which a multi-line command asks for confirmation; renamed the Warp and Zap names to ZapNG; removed the default of Warp's Preview channel.
+// Modified by q0wkp in 2026: added a setting for the line count above which a multi-line command asks for confirmation, and the long-press time of Tab and asking the shell for completions as you type; renamed the Warp and Zap names to ZapNG; removed the default of Warp's Preview channel.
 
 use std::collections::HashMap;
 
@@ -16,6 +16,10 @@ use crate::terminal::input::inline_menu::InlineMenuType;
 use crate::terminal::session_settings::SessionSettings;
 
 pub const MAX_TIMES_TO_SHOW_AUTOSUGGESTION_HINT: i8 = 2;
+
+/// The long-press time of Tab, in milliseconds: its default and the range it is kept within.
+pub const DEFAULT_TAB_LONG_PRESS_MS: u64 = 300;
+pub const TAB_LONG_PRESS_MS_RANGE: std::ops::RangeInclusive<u64> = 150..=1000;
 
 #[derive(
     Debug,
@@ -242,6 +246,30 @@ define_settings_group!(InputSettings,
             toml_path: "terminal.input.multiline_command_confirmation_threshold",
             description: "Asks for confirmation before running a command with more lines than this in a shell that runs each line as a separate command. 0 turns the confirmation off.",
         },
+        // When Tab both accepts autosuggestions and completes, how long Tab is held before the
+        // completions menu opens instead of the gray text being accepted.
+        tab_long_press_ms: TabLongPressMs {
+            type: u64,
+            default: DEFAULT_TAB_LONG_PRESS_MS,
+            supported_platforms: SupportedPlatforms::ALL,
+            sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+            surface: settings::SettingSurfaces::GUI,
+            private: false,
+            toml_path: "terminal.input.tab_long_press_ms",
+            description: "When Tab both accepts autosuggestions and completes: milliseconds Tab is held before the completions menu opens, from 150 to 1000.",
+        },
+        // When Tab both accepts autosuggestions and completes, whether the shell's own
+        // completions are asked for while typing, not only when Tab is pressed.
+        shell_completions_while_typing: ShellCompletionsWhileTyping {
+            type: bool,
+            default: false,
+            supported_platforms: SupportedPlatforms::ALL,
+            sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+            surface: settings::SettingSurfaces::GUI,
+            private: false,
+            toml_path: "terminal.input.shell_completions_while_typing",
+            description: "When Tab both accepts autosuggestions and completes: whether the shell's own completions are asked for as you type.",
+        },
         // Per-menu custom content heights set by drag-to-resize. Not user-visible.
         inline_menu_custom_content_heights: InlineMenuCustomContentHeights {
             type: HashMap<InlineMenuType, f32>,
@@ -294,6 +322,15 @@ impl InputSettings {
 
     pub fn is_classic_input_enabled(&self, app: &AppContext) -> bool {
         self.input_type(app) == InputBoxType::Classic
+    }
+
+    /// How long Tab is held before the completions menu opens, kept within
+    /// [`TAB_LONG_PRESS_MS_RANGE`].
+    pub fn tab_long_press(&self) -> std::time::Duration {
+        std::time::Duration::from_millis((*self.tab_long_press_ms).clamp(
+            *TAB_LONG_PRESS_MS_RANGE.start(),
+            *TAB_LONG_PRESS_MS_RANGE.end(),
+        ))
     }
 
     pub fn is_terminal_input_message_bar_enabled(&self) -> bool {

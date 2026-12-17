@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
-// Modified by q0wkp in 2026: let the text layout ask for a font's own glyphs; let a font database register a family's fonts again under a family of their own; removed the Windows background blur setting and OS variant; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: let a window take a key event through the platform's own input path; let the text layout ask for a font's own glyphs; let a font database register a family's fonts again under a family of their own; removed the Windows background blur setting and OS variant; renamed the Warp and Zap names to ZapNG.
 
 pub mod app;
 pub mod file_picker;
@@ -476,6 +476,13 @@ pub trait Window: 'static + WindowContext + std::any::Any {
     fn callbacks(&self) -> &WindowCallbacks;
 
     fn as_any(&self) -> &dyn std::any::Any;
+
+    /// Delivers a key press or release through the platform's own input path, as a keyboard
+    /// would, so that integration tests exercise the platform's conversion of key events too.
+    /// Returns false where the platform cannot, and the caller dispatches the event itself.
+    fn deliver_key_event(&self, _event: &crate::Event) -> bool {
+        false
+    }
 }
 
 pub trait WindowContext {

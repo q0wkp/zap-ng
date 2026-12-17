@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the Windows-only background blur texture method; ignored an empty URL in open_url; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: removed the Windows-only background blur texture method; ignored an empty URL in open_url; delivered key events for tests through the window; renamed the Warp and Zap names to ZapNG.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -1009,6 +1009,19 @@ impl platform::Window for Window {
 
     fn callbacks(&self) -> &WindowCallbacks {
         &self.0.callbacks
+    }
+
+    fn deliver_key_event(&self, event: &Event) -> bool {
+        let window = self.0.window();
+        let Some(native_event) = super::event::native_key_event(event, window.windowNumber())
+        else {
+            return false;
+        };
+        // The window sends a key event to its first responder, the host view, whose `keyDown:`
+        // and `keyUp:` convert it as they do the keyboard's.
+        // SAFETY: messaging a valid window with a valid event.
+        let _: () = unsafe { msg_send![window, sendEvent: &*native_event] };
+        true
     }
 
     fn supports_transparency(&self) -> bool {

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: removed the Windows-only code paths; converted key releases and the repeat flag of key presses; renamed the Warp and Zap names to ZapNG.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -65,8 +65,10 @@ pub fn convert_keyboard_input_event(
     window_state: &WindowState,
     is_synthetic: bool,
 ) -> Option<crate::Event> {
+    // A release is passed on even when it is synthetic: winit makes one for each key still held
+    // when the window loses focus, and that is when the key stops being held for the app.
     if input.state != ElementState::Pressed {
-        return None;
+        return key_up_event(&input.logical_key, window_state.modifiers);
     }
 
     // Ignore any synthetic keypresses that winit generated for keys that were
@@ -90,6 +92,7 @@ pub fn convert_keyboard_input_event(
         .to_owned();
 
     let key_without_modifiers = get_key_without_modifiers(&input);
+    let is_repeat = input.repeat;
 
     let shift = window_state.modifiers.shift_key();
 
@@ -120,8 +123,25 @@ pub fn convert_keyboard_input_event(
             left_alt: window_state.left_alt_pressed,
             right_alt: window_state.right_alt_pressed,
             key_without_modifiers,
+            is_repeat,
         },
         is_composing: false,
+    })
+}
+
+/// The event for the release of `logical_key` while `modifiers` are held.
+fn key_up_event(logical_key: &Key, modifiers: ModifiersState) -> Option<crate::Event> {
+    let shift = modifiers.shift_key();
+    let key = convert_key(get_input_key(logical_key, shift))?.to_string();
+    Some(crate::event::Event::KeyUp {
+        keystroke: Keystroke {
+            ctrl: modifiers.control_key(),
+            alt: modifiers.alt_key(),
+            shift,
+            cmd: modifiers.super_key(),
+            meta: false,
+            key,
+        },
     })
 }
 

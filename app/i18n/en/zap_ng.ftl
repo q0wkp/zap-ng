@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 # SPDX-FileCopyrightText: 2026 q0wkp
 # SPDX-License-Identifier: AGPL-3.0-only
-# Modified by q0wkp in 2026: added strings for the SSH manager, zmx sessions, BYOP prompts and inspector, command explanations and update flow; removed Windows strings; renamed the Warp and Zap names to ZapNG; removed the fork menu item of Warp's removed dogfood channels; removed the label of the debug-link conversation loader.
+# Modified by q0wkp in 2026: added strings for the SSH manager, zmx sessions, BYOP prompts and inspector, command explanations, update flow, and Tab's settings and completions menu; removed Windows strings; renamed the Warp and Zap names to ZapNG; removed the fork menu item of Warp's removed dogfood channels; removed the label of the debug-link conversation loader.
 
 # ZapNG Desktop — English (source-of-truth locale)
 # 本文件由多 agent 并行编辑,各自维护自己的 SECTION,key 以 surface 前缀隔离避免冲突。
@@ -1358,6 +1358,10 @@ settings-features-pin-right = Pin to right
 settings-features-default-option = Default
 settings-features-tab-behavior-completions = Open completions menu
 settings-features-tab-behavior-autosuggestions = Accept autosuggestion
+settings-features-tab-behavior-autosuggestions-and-completions = Accept autosuggestion or complete
+settings-features-tab-long-press = Long-press time
+settings-features-milliseconds = ms
+settings-features-shell-completions-while-typing = Ask the shell for completions as you type
 settings-features-tab-behavior-user-defined = User defined
 settings-features-new-tab-placement-all = After all tabs
 settings-features-new-tab-placement-current = After current tab
@@ -5044,6 +5048,8 @@ external-secrets-integrate-onepassword = Integrate 1Password app with CLI
 external-secrets-fetch-failed = { $manager } didn't return secrets (likely not configured or authenticated)
 external-secrets-platform-not-supported = Platform not supported
 input-suggestions-none = No suggestions
+input-completions-none = No completions
+input-completions-loading = Loading…
 code-find-placeholder = Find
 code-find-replace-placeholder = Replace
 code-find-regex-tooltip = Regex toggle

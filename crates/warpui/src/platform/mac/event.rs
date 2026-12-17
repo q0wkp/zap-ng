@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: converted key releases and the repeat flag of key presses, and built the native events of Tab for tests; renamed the Warp and Zap names to ZapNG.
 
 use std::ffi::CStr;
 
 use cocoa::base::id;
+use objc2::rc::Retained;
 use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType};
-use objc2_foundation::NSUInteger;
+use objc2_foundation::{NSInteger, NSPoint, NSString, NSUInteger};
 use pathfinder_geometry::vector::vec2f;
 use warpui_core::Event;
 use warpui_core::event::{KeyEventDetails, ModifiersState};
@@ -21,6 +22,51 @@ use super::utils::unicode_char_to_key;
 // Google "NX_DEVICELALTKEYMASK" for more.
 const LEFT_ALT_MASK: NSUInteger = 0x00000020;
 const RIGHT_ALT_MASK: NSUInteger = 0x00000040;
+
+/// The virtual key code of Tab (`kVK_Tab`).
+const TAB_KEY_CODE: u16 = 0x30;
+
+/// Builds the native event that the keyboard sends for `event`, a press or release of Tab with
+/// or without Shift, for the window numbered `window_number`. Returns `None` for any other event,
+/// which has no native form here.
+pub(super) fn native_key_event(
+    event: &Event,
+    window_number: NSInteger,
+) -> Option<Retained<NSEvent>> {
+    let (keystroke, event_type, is_repeat) = match event {
+        Event::KeyDown {
+            keystroke,
+            details,
+            is_composing: false,
+            ..
+        } => (keystroke, NSEventType::KeyDown, details.is_repeat),
+        Event::KeyUp { keystroke } => (keystroke, NSEventType::KeyUp, false),
+        _ => return None,
+    };
+    if keystroke.key != "tab" || keystroke.ctrl || keystroke.alt || keystroke.cmd || keystroke.meta
+    {
+        return None;
+    }
+    // AppKit gives Shift-Tab as the back-tab character, with and without modifiers.
+    let (characters, flags) = if keystroke.shift {
+        ("\u{19}", NSEventModifierFlags::Shift)
+    } else {
+        ("\t", NSEventModifierFlags::empty())
+    };
+    let characters = NSString::from_str(characters);
+    NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+        event_type,
+        NSPoint::new(0., 0.),
+        flags,
+        0.,
+        window_number,
+        None,
+        &characters,
+        &characters,
+        is_repeat,
+        TAB_KEY_CODE,
+    )
+}
 
 fn modifier_flags_to_state(flags: NSEventModifierFlags) -> ModifiersState {
     ModifiersState {
@@ -64,7 +110,7 @@ pub unsafe fn from_native(
         let modifiers = modifier_flags_to_state(native_event.modifierFlags());
 
         match event_type {
-            NSEventType::KeyDown => {
+            NSEventType::KeyDown | NSEventType::KeyUp => {
                 let native_modifiers = native_event.modifierFlags();
 
                 // Get the base character for this key without any modifiers (including Shift)
@@ -77,6 +123,7 @@ pub unsafe fn from_native(
                     left_alt: (native_modifiers.bits() & LEFT_ALT_MASK) != 0,
                     right_alt: (native_modifiers.bits() & RIGHT_ALT_MASK) != 0,
                     key_without_modifiers,
+                    is_repeat: event_type == NSEventType::KeyDown && native_event.isARepeat(),
                 };
                 let unmodified_chars = native_event.charactersIgnoringModifiers()?;
                 let unmodified_chars = CStr::from_ptr(unmodified_chars.UTF8String())
@@ -96,6 +143,10 @@ pub unsafe fn from_native(
                     meta: false, /* handled separately */
                     key: unmodified_chars.into(),
                 };
+
+                if event_type == NSEventType::KeyUp {
+                    return Some(Event::KeyUp { keystroke });
+                }
 
                 let characters = native_event.characters();
                 let chars = match characters.as_deref() {
@@ -257,3 +308,7 @@ pub unsafe fn from_native(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "event_tests.rs"]
+mod tests;

@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 # SPDX-FileCopyrightText: 2026 q0wkp
 # SPDX-License-Identifier: MIT AND AGPL-3.0-only
-# Modified by q0wkp in 2026: removed the Windows target dependencies and feature comments; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: removed the Windows target dependencies and feature comments; enabled the AppKit binding that builds key events; renamed the Warp and Zap names to ZapNG.
 
 [package]
 name = "zap_ng_ui"
@@ -101,6 +101,7 @@ objc2-app-kit = { workspace = true, features = [
     "NSControl",
     "NSCursor",
     "NSEvent",
+    "NSGraphicsContext",
     "NSImage",
     "NSMenu",
     "NSMenuItem",

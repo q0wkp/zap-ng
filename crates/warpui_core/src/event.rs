@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added key releases and whether a key press is the key's repeat; renamed the Warp and Zap names to ZapNG.
 
 use std::ops::Range;
 
@@ -25,7 +25,7 @@ impl DispatchedEvent {
     /// event is being received by an element at the given z-index
     pub fn at_z_index(&self, z_index: ZIndex, ctx: &EventContext) -> Option<&Event> {
         match self.event {
-            Event::KeyDown { .. } => Some(&self.event),
+            Event::KeyDown { .. } | Event::KeyUp { .. } => Some(&self.event),
             Event::ScrollWheel { position, .. }
             | Event::LeftMouseDown { position, .. }
             | Event::LeftMouseUp { position, .. }
@@ -73,6 +73,8 @@ pub struct KeyEventDetails {
     pub right_alt: bool,
     /// The key that would have been produced without any modifiers (including Shift).
     pub key_without_modifiers: Option<String>,
+    /// Whether the key is being held down and this press is the system's repeat of it.
+    pub is_repeat: bool,
 }
 
 #[derive(Copy, Clone, Debug, Default)]
@@ -104,6 +106,10 @@ pub enum Event {
         chars: String,
         details: KeyEventDetails,
         is_composing: bool,
+    },
+    /// Gets fired when a key other than a modifier is released. Keybindings never match it.
+    KeyUp {
+        keystroke: Keystroke,
     },
     ScrollWheel {
         position: Vector2F,
@@ -405,6 +411,7 @@ impl Scale for Event {
                 details,
                 is_composing,
             },
+            Event::KeyUp { keystroke } => Event::KeyUp { keystroke },
             Event::ModifierKeyChanged { key_code, state } => {
                 Event::ModifierKeyChanged { key_code, state }
             }

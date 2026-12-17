@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added the Tab behavior that accepts an autosuggestion or completes; renamed the Warp and Zap names to ZapNG.
 
 use std::fmt::{Display, Formatter};
 
@@ -132,6 +132,8 @@ pub enum TabBehavior {
     #[default]
     Completions,
     Autosuggestions,
+    /// Tab accepts the autosuggestion shown, and otherwise completes a command.
+    AutosuggestionsAndCompletions,
     UserDefined,
 }
 
@@ -140,6 +142,7 @@ impl TabBehavior {
         match self {
             TabBehavior::Completions => "Open completions menu",
             TabBehavior::Autosuggestions => "Accept autosuggestion",
+            TabBehavior::AutosuggestionsAndCompletions => "Accept autosuggestion or complete",
             TabBehavior::UserDefined => "User defined",
         }
     }

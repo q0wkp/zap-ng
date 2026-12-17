@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the Windows-only copy shortcut and the drag-and-drop path transformer hook; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: removed the Windows-only copy shortcut and the drag-and-drop path transformer hook; let the input take Tab when Tab both accepts autosuggestions and completes, and drew the count of the other Tab candidates; renamed the Warp and Zap names to ZapNG.
 
 mod element;
 mod figma_utils;
@@ -1898,6 +1898,8 @@ pub struct EditorView {
     autosuggestion_ignore_view: ViewHandle<AutosuggestionIgnore>,
     show_autosuggestion_keybinding_hint: bool,
     show_autosuggestion_ignore_button: bool,
+    /// How many candidates other than the gray text Tab can take, shown in a pill after it.
+    more_candidates: Option<usize>,
 
     /// The state of voice input for this editor.
     /// Must only be mutated through [`Self::set_voice_input_state`], which keeps
@@ -3258,6 +3260,7 @@ impl EditorView {
             show_autosuggestion_ignore_button: *editor_settings_handle
                 .as_ref(ctx)
                 .show_autosuggestion_ignore_button,
+            more_candidates: None,
             #[cfg(feature = "voice_input")]
             voice_transcription_button_mouse_handle: Default::default(),
             #[cfg(feature = "voice_input")]
@@ -6004,15 +6007,43 @@ impl EditorView {
         // Ideally we would handle the InsertAutosuggestion action in the Input
         // view to avoid this, but limitations in the UI Framework prevent this
         // from being a valid solution currently.
-        if self.active_autosuggestion() {
+        //
+        // When Tab also opens completions, the terminal input decides what Tab takes, so the Tab
+        // goes to it as in any other state.
+        if is_insert_autosuggestion_bound_to_tab
+            && matches!(
+                self.propagate_vertical_navigation_keys,
+                PropagateAndNoOpNavigationKeys::Always
+            )
+            && crate::terminal::input::is_tab_for_autosuggestions_and_completions(ctx)
+            && !matches!(
+                self.vim_mode(ctx),
+                Some(VimMode::Normal | VimMode::Visual(_))
+            )
+        {
+            self.tab(ctx);
+        } else if self.active_autosuggestion() {
             self.insert_full_autosuggestion(ctx);
         } else if is_insert_autosuggestion_bound_to_tab {
             self.tab(ctx);
         }
     }
 
+    /// Sets how many candidates other than the gray text Tab can take; `None` hides the count.
+    pub fn set_more_candidates(&mut self, count: Option<usize>, ctx: &mut ViewContext<Self>) {
+        if self.more_candidates != count {
+            self.more_candidates = count;
+            ctx.notify();
+        }
+    }
+
+    #[cfg(any(test, feature = "integration_tests"))]
+    pub fn more_candidates(&self) -> Option<usize> {
+        self.more_candidates
+    }
+
     /// Wrapper method around insert_autosuggestion to accept the whole suggestion.
-    fn insert_full_autosuggestion(&mut self, ctx: &mut ViewContext<Self>) {
+    pub fn insert_full_autosuggestion(&mut self, ctx: &mut ViewContext<Self>) {
         self.insert_autosuggestion(|text| text.chars().count(), ctx);
     }
 
@@ -8798,6 +8829,7 @@ impl View for EditorView {
             &self.autosuggestion_ignore_view,
             self.show_autosuggestion_keybinding_hint,
             self.show_autosuggestion_ignore_button,
+            self.more_candidates,
             self.next_command_state(ctx).is_cycling(),
             ctx,
         );

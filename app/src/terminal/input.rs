@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added a confirmation before running a long multi-line command line by line, the alias preview line under the input, and dropped the Windows and WSL code paths; renamed the Warp and Zap names to ZapNG; removed the auto-detection payload of Warp's removed dogfood channels.
+// Modified by q0wkp in 2026: added a confirmation before running a long multi-line command line by line, the alias preview line under the input, and Tab that both accepts autosuggestions and completes, and dropped the Windows and WSL code paths; renamed the Warp and Zap names to ZapNG; removed the auto-detection payload of Warp's removed dogfood channels.
 
 mod agent;
 pub mod buffer_model;
@@ -13,6 +13,7 @@ pub mod conversations;
 pub mod decorations;
 pub mod inline_history;
 pub mod inline_menu;
+mod merged_tab;
 pub mod message_bar;
 pub mod models;
 pub mod plans;
@@ -377,6 +378,22 @@ pub fn get_input_box_top_border_width() -> f32 {
 
 pub const COMPLETIONS_MENU_WIDTH: f32 = 330.;
 pub const OPEN_COMPLETIONS_KEYBINDING_NAME: &str = "input:open_completion_suggestions";
+
+pub use merged_tab::observe_key_event as observe_tab_key_event;
+
+/// Whether Tab both accepts autosuggestions and opens completions: see
+/// `docs/design/tab-key.md` and the module `merged_tab`.
+pub fn is_tab_for_autosuggestions_and_completions(ctx: &AppContext) -> bool {
+    [
+        OPEN_COMPLETIONS_KEYBINDING_NAME,
+        crate::editor::ACCEPT_AUTOSUGGESTION_KEYBINDING_NAME,
+    ]
+    .iter()
+    .all(|name| {
+        bindings::keybinding_name_to_keystroke(name, ctx)
+            .is_some_and(|keystroke| keystroke.key == "tab")
+    })
+}
 pub const INPUT_A11Y_LABEL_KEY: &str = "terminal-input-a11y-label";
 pub const INPUT_A11Y_HELPER_KEY: &str = "terminal-input-a11y-helper";
 pub const AI_COMMAND_SEARCH_HINT_KEY: &str = "terminal-input-ai-command-search-hint";
@@ -1658,6 +1675,8 @@ pub struct Input {
     /// (e.g. new input), we simply abort the existing run. The same applies to the
     /// syntax highlighting and autosuggestions features (all which use the completer).
     completions_abort_handle: Option<AbortHandle>,
+    /// What Tab knows when it both accepts autosuggestions and completes.
+    merged_tab: merged_tab::MergedTabState,
     decorations_future_handle: Option<SpawnedFutureHandle>,
     autosuggestions_abort_handle: Option<AbortHandle>,
 
@@ -2970,6 +2989,7 @@ impl Input {
             }
 
             me.set_zero_state_hint_text(ctx);
+            me.merged_tab_on_mode_changed(ctx);
             ctx.notify();
         });
 
@@ -3443,6 +3463,7 @@ impl Input {
             decorations_future_handle: None,
             autosuggestions_abort_handle: None,
             completions_abort_handle: None,
+            merged_tab: Default::default(),
             menu_positioning_provider,
             universal_developer_input_button_bar,
             terminal_input_message_bar,
@@ -6887,7 +6908,10 @@ impl Input {
                 autosuggestion_type,
                 ctx,
             );
-        })
+        });
+        if is_tab_for_autosuggestions_and_completions(ctx) {
+            self.merged_tab_on_autosuggestion(ctx);
+        }
     }
 
     fn handle_workflows_event(
@@ -7622,6 +7646,11 @@ impl Input {
                             ai_input_model.set_input_type(input_type, ctx);
                         });
                     }
+                    InputSuggestionsMode::CompletionSuggestions { .. }
+                        if self.merged_menu_is_open(ctx) =>
+                    {
+                        self.merged_on_menu_select(ctx);
+                    }
                     InputSuggestionsMode::CompletionSuggestions {
                         replacement_start, ..
                     } => {
@@ -7775,6 +7804,9 @@ impl Input {
         executing: Executing,
         ctx: &mut ViewContext<Input>,
     ) -> bool {
+        if self.merged_menu_is_open(ctx) {
+            return self.merged_accept_selected(executing, ctx);
+        }
         match self.suggestions_mode_model.as_ref(ctx).mode() {
             InputSuggestionsMode::Closed => false,
             InputSuggestionsMode::HistoryUp { .. } => true,
@@ -8562,7 +8594,9 @@ impl Input {
     fn maybe_generate_autosuggestion(&mut self, ctx: &mut ViewContext<Self>) {
         let editor = self.editor.as_ref(ctx);
 
-        let should_generate_autosuggestion = !editor.active_autosuggestion()
+        // Gray text that Tab put there for a completion gives way to an autosuggestion.
+        let should_generate_autosuggestion = (!editor.active_autosuggestion()
+            || self.merged_shows_own_gray(ctx))
             && self.enable_autosuggestions_setting
             && !self.ai_input_model.as_ref(ctx).is_ai_input_enabled();
 
@@ -8628,6 +8662,9 @@ impl Input {
         let session_env_vars = self.sessions.read(ctx, |sessions, _| {
             sessions.get_env_vars_for_session(session_id)
         });
+        // When Tab both accepts autosuggestions and completes, completions are its other
+        // candidates and are not offered as the autosuggestion.
+        let complete_when_history_has_none = !is_tab_for_autosuggestions_and_completions(ctx);
         // Get current ignored shell commands to filter during generation
         let ignored_suggestions = IgnoredSuggestionsModel::as_ref(ctx)
             .get_ignored_suggestions_for_type(SuggestionType::ShellCommand);
@@ -8737,7 +8774,9 @@ impl Input {
                     }
 
                     // If we have no command anywhere in history with a matching prefix, fallback to the first completer result.
-                    let Some(completion_context) = completion_context else {
+                    let Some(completion_context) =
+                        completion_context.filter(|_| complete_when_history_has_none)
+                    else {
                         return AutoSuggestionResult {
                             buffer_text,
                             autosuggestion_result: None,
@@ -9613,6 +9652,10 @@ impl Input {
                 // e.g., we don't want to sync EditorEvent::CmdUpOnFirstRow.
                 self.send_input_sync_event(edit_origin, ctx);
 
+                if is_tab_for_autosuggestions_and_completions(ctx) {
+                    self.merged_tab_on_edit(*edit_origin, ctx);
+                }
+
                 // Distinguish edits the completion system applied itself (accepting or
                 // cycling through a candidate) from edits the user made (typing,
                 // backspacing, pasting). System-applied edits are allowed to diverge from
@@ -9628,6 +9671,10 @@ impl Input {
 
                 let mode = self.suggestions_mode_model.as_ref(ctx).mode().clone();
                 match &mode {
+                    // The menu of Tab that both accepts autosuggestions and completes follows
+                    // edits in `merged_tab_on_edit`.
+                    InputSuggestionsMode::CompletionSuggestions { .. }
+                        if self.merged_menu_is_open(ctx) => {}
                     InputSuggestionsMode::CompletionSuggestions {
                         replacement_start,
                         buffer_text_original,
@@ -9768,6 +9815,7 @@ impl Input {
 
                         if self.should_show_completions_while_typing(ctx)
                             && matches!(edit_origin, EditOrigin::UserTyped)
+                            && !is_tab_for_autosuggestions_and_completions(ctx)
                         {
                             self.open_completion_suggestions(CompletionsTrigger::AsYouType, ctx);
                         }
@@ -9843,6 +9891,11 @@ impl Input {
                 }
             }
             EditorEvent::SelectionChanged => {
+                if is_tab_for_autosuggestions_and_completions(ctx)
+                    && self.merged_tab_on_selection_changed(ctx)
+                {
+                    return;
+                }
                 let mode = self.suggestions_mode_model.as_ref(ctx).mode().clone();
                 let is_completion_suggestions =
                     matches!(mode, InputSuggestionsMode::CompletionSuggestions { .. });
@@ -11159,18 +11212,9 @@ impl Input {
             .value()
     }
 
-    fn open_completion_suggestions(
-        &mut self,
-        completions_trigger: CompletionsTrigger,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        if self.suggestions_mode_model.as_ref(ctx).is_slash_commands() {
-            self.close_slash_commands_menu(ctx);
-        }
-
-        let editor = self.editor.as_ref(ctx);
-        let buffer_text = editor.buffer_text(ctx);
-
+    /// Whether completions can be computed for the input: a command is being typed at the
+    /// prompt, or in a CLI agent's shell mode, in a session whose history can be read.
+    fn can_run_completions(&self, ctx: &ViewContext<Self>) -> bool {
         let is_command_grid_active = {
             let model = self.model.lock();
             !model.is_alt_screen_active()
@@ -11187,8 +11231,22 @@ impl Input {
                 .active_session(ctx)
                 .is_some_and(|s| matches!(s.session_type(), SessionType::WarpifiedRemote { .. }));
 
+        (is_command_grid_active || is_cli_agent_shell_mode) && self.can_query_history(ctx)
+    }
+
+    fn open_completion_suggestions(
+        &mut self,
+        completions_trigger: CompletionsTrigger,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        if self.suggestions_mode_model.as_ref(ctx).is_slash_commands() {
+            self.close_slash_commands_menu(ctx);
+        }
+
+        let buffer_text = self.editor.as_ref(ctx).buffer_text(ctx);
+
         // If the cursor is in a valid completion position, go into CompletionSuggestions mode
-        if (is_command_grid_active || is_cli_agent_shell_mode) && self.can_query_history(ctx) {
+        if self.can_run_completions(ctx) {
             let matcher = MatchStrategy::Fuzzy;
 
             if let Some(completion_context) = self.completion_session_context(ctx) {
@@ -11860,7 +11918,11 @@ impl Input {
         ctx: &mut ViewContext<Input>,
     ) {
         let completion_result = strip_control_characters(completion_result);
-        let is_completions_as_you_type_enabled = self.is_completions_while_typing_turned_on(ctx);
+        // With the menu opening as you type, a space would be typed over by the next keystroke,
+        // so none is added there, unless Tab takes autosuggestions and completions together.
+        let takes_space = is_tab_for_autosuggestions_and_completions(ctx)
+            || !self.is_completions_while_typing_turned_on(ctx)
+            || self.is_classic_completions_enabled(ctx);
         self.editor.update(ctx, |input, ctx| {
             let cursor_end_offset = input.end_byte_index_of_last_selection(ctx);
 
@@ -11868,11 +11930,7 @@ impl Input {
             // buffer and the completion result doesn't end with a slash or an equals sign. A
             // trailing slash means more of a path follows; a trailing `=` (e.g. `--color=`) means a
             // value follows directly, as shells' own `-S '='` completions do.
-            // If completions as you type is turned on and classic completions is off, then
-            // _don't_ add a space.
-            let is_classic_completions_enabled = self.is_classic_completions_enabled(ctx);
-            let replacement: Cow<str> = if (!is_completions_as_you_type_enabled
-                || is_classic_completions_enabled)
+            let replacement: Cow<str> = if takes_space
                 && cursor_end_offset.as_usize() == input.buffer_text(ctx).len()
                 && !completion_result.ends_with(self.path_separators(ctx).main)
                 && !completion_result.ends_with('=')
@@ -11983,11 +12041,8 @@ impl Input {
                     return;
                 }
             }
-            // If we're in CompletionSuggestions mode, shift tab moves to the previous selection.
+            // In the completions menu, shift-tab does nothing; the arrow keys move the selection.
             InputSuggestionsMode::CompletionSuggestions { .. } => {
-                self.input_suggestions.update(ctx, |suggestions, ctx| {
-                    suggestions.select_prev(ctx);
-                });
                 return;
             }
             _ => {}
@@ -12200,6 +12255,10 @@ impl Input {
         if self.keep_history_selection_for_editing(ctx) {
             return;
         }
+        if self.merged_tab_applies(ctx) {
+            self.merged_tab_pressed(ctx);
+            return;
+        }
         // We have to manually check if "tab" is bound to
         // `InputAction::MaybeOpenCompletionSuggestions` here because the child `EditorView`
         // handles the actual tab keypress event -- the handler method attached to the
@@ -12364,6 +12423,11 @@ impl Input {
     }
 
     fn should_enter_accept_completion_suggestion(&self, app: &AppContext) -> bool {
+        // A menu of Tab's that is still loading or was filled for an earlier text is not
+        // accepted: enter runs the command as typed.
+        if self.merged_menu_is_open(app) && !self.merged_menu_is_current(app) {
+            return false;
+        }
         let InputSuggestionsMode::CompletionSuggestions {
             replacement_start, ..
         } = self.suggestions_mode_model.as_ref(app).mode()

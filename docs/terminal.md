@@ -14,6 +14,26 @@ When your default shell is one ZapNG does not support, a banner says so and the 
 
 Prompts set up by oh-my-zsh, Starship and Powerlevel10k work. The Pure prompt is not supported.
 
+## The Tab key
+
+Settings > Features > Tab key behavior chooses what Tab does in the input:
+
+| Choice | Tab |
+|--------|-----|
+| Open completions menu | Completes the command; → accepts the autosuggestion |
+| Accept autosuggestion | Accepts the autosuggestion; Ctrl-Space completes |
+| Accept autosuggestion or complete | Takes the gray text; held down, opens the completions menu |
+
+With Accept autosuggestion or complete, the gray text is the autosuggestion or, when there is none, the first completion; `+N` after it counts the other candidates. In a command:
+
+- A short press takes the gray text and a space. A single candidate is taken at once; with none, Tab does nothing.
+- Holding Tab for the long-press time (300 ms by default, set under the choice) opens the menu.
+- With the cursor inside the command, Tab opens the menu.
+- In the menu, Tab or Enter accepts the selected row, ↑ ↓ move the selection and Esc closes it. Shift-Tab does nothing.
+- The shell's own completions are asked for when ZapNG has none, or as you type with Ask the shell for completions as you type.
+
+In a message to the agent, Tab takes the autosuggestion, or else indents.
+
 ## Tabs
 
 A tab's close button appears only while the pointer is on the tab, so a click meant for the tab can land on it. ZapNG asks before closing a tab whose button was clicked less than 250 ms after the pointer reached it.

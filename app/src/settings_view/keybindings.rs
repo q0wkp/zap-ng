@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: let accepting autosuggestions and opening completions share Tab without a conflict; renamed the Warp and Zap names to ZapNG.
 
 use std::collections::HashMap;
 
@@ -124,15 +124,9 @@ impl ConflictMap {
         }
     }
 
-    fn has_conflict(&self, key: &Option<Keystroke>) -> bool {
-        match key {
-            Some(key) => self
-                .map
-                .get(key)
-                .map(|count| *count > 1)
-                .unwrap_or_default(),
-            None => false,
-        }
+    /// The number of bindings that have the keystroke `key`.
+    fn count(&self, key: &Keystroke) -> usize {
+        self.map.get(key).copied().unwrap_or_default()
     }
 }
 
@@ -527,7 +521,34 @@ impl KeybindingRow {
     }
 }
 
+/// The bindings that may share Tab without conflict: Tab then accepts the autosuggestion shown,
+/// and otherwise completes a command.
+const TAB_SHARING_BINDINGS: [&str; 2] = [
+    crate::editor::ACCEPT_AUTOSUGGESTION_KEYBINDING_NAME,
+    crate::terminal::input::OPEN_COMPLETIONS_KEYBINDING_NAME,
+];
+
 impl KeybindingsView {
+    /// Whether another binding has the keystroke of `row`, other than the binding that shares
+    /// Tab with it.
+    fn row_has_conflict(&self, row: &KeybindingRow) -> bool {
+        let Some(key) = &row.binding.trigger else {
+            return false;
+        };
+        let mut others = self.conflict_map.count(key).saturating_sub(1);
+        if key.key == "tab" && TAB_SHARING_BINDINGS.contains(&row.binding.name.as_str()) {
+            let shares_tab = self.bindings.iter().flatten().any(|binding| {
+                binding.name != row.binding.name
+                    && TAB_SHARING_BINDINGS.contains(&binding.name.as_str())
+                    && binding.trigger.as_ref() == Some(key)
+            });
+            if shares_tab {
+                others = others.saturating_sub(1);
+            }
+        }
+        others > 0
+    }
+
     pub fn new(ctx: &mut ViewContext<KeybindingsView>) -> Self {
         let search_editor = {
             let appearance = Appearance::as_ref(ctx);
@@ -1106,7 +1127,7 @@ impl KeybindingsWidget {
                         row.render(
                             idx,
                             view.modifying_row.is_some() && !row.editor_open,
-                            view.conflict_map.has_conflict(&row.binding.trigger),
+                            view.row_has_conflict(row),
                             appearance,
                         )
                     })

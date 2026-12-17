@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added toggles for splitting on the same SSH host and SSH keepalives, made alias expansion a choice of three that includes the alias preview, set the default session mode through its new setter, fixed Tab key detection and put the native shell completions note through the translations; pointed the notifications info link at ZapNG's docs and removed the info links to Warp's documentation; renamed the Warp and Zap names to ZapNG; named debug builds, not Warp's removed dogfood channels, in a comment.
+// Modified by q0wkp in 2026: added toggles for splitting on the same SSH host and SSH keepalives, made alias expansion a choice of three that includes the alias preview, set the default session mode through its new setter, fixed Tab key detection, put the native shell completions note through the translations and added the Tab behavior that merges autosuggestions and completions, with its long-press time and shell-completions switch; pointed the notifications info link at ZapNG's docs and removed the info links to Warp's documentation; renamed the Warp and Zap names to ZapNG; named debug builds, not Warp's removed dogfood channels, in a comment.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -80,10 +80,10 @@ use crate::settings::{
     PreferOfficialSshExtension, PreferredGraphicsBackend, QUAKE_WINDOW_AUTOHIDE_SUPPORTED,
     QuakeModeSettings, RightClickBehavior, RightClickBehaviorSetting, ScrollSettings,
     ScrollSettingsChangedEvent, SelectionSettings, SelectionSettingsChangedEvent,
-    ShowAutosuggestionIgnoreButton, ShowSshExtensionChip, ShowTerminalInputMessageBar,
-    SplitPaneOnSameSshHost, SshSettings, SyntaxHighlighting, TabBehavior,
-    UserNativeRedirectPreference, VimModeEnabled, VimStatusBar, VimUnnamedSystemClipboard,
-    WarpCompletionsEnabled,
+    ShellCompletionsWhileTyping, ShowAutosuggestionIgnoreButton, ShowSshExtensionChip,
+    ShowTerminalInputMessageBar, SplitPaneOnSameSshHost, SshSettings, SyntaxHighlighting,
+    TAB_LONG_PRESS_MS_RANGE, TabBehavior, TabLongPressMs, UserNativeRedirectPreference,
+    VimModeEnabled, VimStatusBar, VimUnnamedSystemClipboard, WarpCompletionsEnabled,
 };
 use crate::terminal::alt_screen_reporting::{
     AltScreenReporting, FocusReportingEnabled, MouseReportingEnabled, ScrollReportingEnabled,
@@ -161,6 +161,9 @@ fn tab_behavior_dropdown_item_label(value: TabBehavior) -> String {
         TabBehavior::Completions => crate::t!("settings-features-tab-behavior-completions"),
         TabBehavior::Autosuggestions => {
             crate::t!("settings-features-tab-behavior-autosuggestions")
+        }
+        TabBehavior::AutosuggestionsAndCompletions => {
+            crate::t!("settings-features-tab-behavior-autosuggestions-and-completions")
         }
         TabBehavior::UserDefined => crate::t!("settings-features-tab-behavior-user-defined"),
     }
@@ -888,6 +891,8 @@ pub enum FeaturesPageAction {
     ToggleNeedsAttentionNotifications,
     ToggleNotificationSound,
     SetNotificationToastDuration,
+    SetTabLongPress,
+    ToggleShellCompletionsWhileTyping,
     ToggleShowWarningBeforeQuitting,
     ToggleQuitOnLastWindowClosed,
     ToggleSmartSelection,
@@ -1451,6 +1456,14 @@ impl FeaturesPageAction {
                     *SessionSettings::as_ref(ctx).notification_toast_duration_secs
                 ),
             },
+            Self::SetTabLongPress => TelemetryEvent::FeaturesPageAction {
+                action: "SetTabLongPress".to_string(),
+                value: format!("{}ms", *InputSettings::as_ref(ctx).tab_long_press_ms),
+            },
+            Self::ToggleShellCompletionsWhileTyping => TelemetryEvent::FeaturesPageAction {
+                action: "ToggleShellCompletionsWhileTyping".to_string(),
+                value: to_string(*InputSettings::as_ref(ctx).shell_completions_while_typing),
+            },
             Self::ToggleAgentInAppNotifications => TelemetryEvent::FeaturesPageAction {
                 action: "ToggleAgentInAppNotifications".to_string(),
                 value: to_string(*AISettings::as_ref(ctx).show_agent_notifications),
@@ -1514,6 +1527,7 @@ pub struct FeaturesPageView {
 
     notifications_long_running_threshold_editor: ViewHandle<EditorView>,
     notification_toast_duration_editor: ViewHandle<EditorView>,
+    tab_long_press_editor: ViewHandle<EditorView>,
 
     #[cfg(feature = "local_tty")]
     working_directory_view: ViewHandle<features::WorkingDirectoryView>,
@@ -2326,6 +2340,32 @@ impl TypedActionView for FeaturesPageView {
                     });
                 }
             }
+            SetTabLongPress => {
+                let user_input = self.tab_long_press_editor.as_ref(ctx).buffer_text(ctx);
+                if let Ok(millis) = user_input.trim().parse::<u64>() {
+                    let millis = millis.clamp(
+                        *TAB_LONG_PRESS_MS_RANGE.start(),
+                        *TAB_LONG_PRESS_MS_RANGE.end(),
+                    );
+                    InputSettings::handle(ctx).update(ctx, |settings, ctx| {
+                        report_if_error!(settings.tab_long_press_ms.set_value(millis, ctx));
+                    });
+                }
+                // Shows the value kept, also when the text was not a number or was out of range.
+                let millis = InputSettings::as_ref(ctx).tab_long_press().as_millis();
+                self.tab_long_press_editor.update(ctx, |editor, ctx| {
+                    editor.set_buffer_text(&millis.to_string(), ctx);
+                });
+            }
+            ToggleShellCompletionsWhileTyping => {
+                InputSettings::handle(ctx).update(ctx, |settings, ctx| {
+                    report_if_error!(
+                        settings
+                            .shell_completions_while_typing
+                            .toggle_and_save_value(ctx)
+                    );
+                });
+            }
             MakeWarpDefaultTerminal => {
                 DefaultTerminal::handle(ctx).update(ctx, |default_terminal, ctx| {
                     default_terminal.make_warp_default(ctx);
@@ -2410,6 +2450,12 @@ impl FeaturesPageView {
                 InputSettingsChangedEvent::CompletionsOpenWhileTyping { .. }
             ) {
                 me.refresh_tab_behavior_dropdown(ctx);
+            }
+            if matches!(event, InputSettingsChangedEvent::TabLongPressMs { .. }) {
+                let millis = InputSettings::as_ref(ctx).tab_long_press().as_millis();
+                me.tab_long_press_editor.update(ctx, |editor, ctx| {
+                    editor.set_buffer_text(&millis.to_string(), ctx);
+                });
             }
             ctx.notify();
         });
@@ -2824,6 +2870,21 @@ impl FeaturesPageView {
             );
         });
 
+        let tab_long_press_editor = ctx.add_typed_action_view(|ctx| {
+            let options = SingleLineEditorOptions {
+                text: TextOptions {
+                    font_size_override: Some(appearance_handle.as_ref(ctx).ui_font_footnote()),
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            EditorView::single_line(options, ctx)
+        });
+        tab_long_press_editor.update(ctx, |editor, ctx| {
+            let millis = InputSettings::as_ref(ctx).tab_long_press().as_millis();
+            editor.set_buffer_text(&millis.to_string(), ctx);
+        });
+
         ctx.subscribe_to_model(&GPUState::handle(ctx), |me, _, event, ctx| {
             if matches!(event, GPUStateEvent::LowPowerGPUAvailable) {
                 me.page = Self::build_page(ctx);
@@ -2859,6 +2920,7 @@ impl FeaturesPageView {
 
             notifications_long_running_threshold_editor,
             notification_toast_duration_editor,
+            tab_long_press_editor,
 
             #[cfg(feature = "local_tty")]
             working_directory_view,
@@ -3760,6 +3822,10 @@ impl FeaturesPageView {
                     tab_behavior_dropdown_item_label(TabBehavior::Autosuggestions),
                     FeaturesPageAction::SetTabBehavior(TabBehavior::Autosuggestions),
                 ),
+                DropdownItem::new(
+                    tab_behavior_dropdown_item_label(TabBehavior::AutosuggestionsAndCompletions),
+                    FeaturesPageAction::SetTabBehavior(TabBehavior::AutosuggestionsAndCompletions),
+                ),
             ];
             // We only show the "User defined" label if the user has manually edited their
             // Tab keybinding to neither completions nor autosuggestions. It's not a
@@ -3792,7 +3858,11 @@ impl FeaturesPageView {
                 .unwrap_or_default();
 
         // Determine the current tab behavior based on the user's keybindings.
-        *self.tab_behavior = if *self.completions_keystroke == TAB_KEYSTROKE_STR {
+        *self.tab_behavior = if *self.completions_keystroke == TAB_KEYSTROKE_STR
+            && *self.autosuggestions_keystroke == TAB_KEYSTROKE_STR
+        {
+            TabBehavior::AutosuggestionsAndCompletions
+        } else if *self.completions_keystroke == TAB_KEYSTROKE_STR {
             TabBehavior::Completions
         } else if *self.autosuggestions_keystroke == TAB_KEYSTROKE_STR {
             TabBehavior::Autosuggestions
@@ -3828,6 +3898,10 @@ impl FeaturesPageView {
                         ctx,
                     );
                 }
+                set_custom_keybinding(ACCEPT_AUTOSUGGESTION_KEYBINDING_NAME, &TAB_KEYSTROKE, ctx);
+            }
+            TabBehavior::AutosuggestionsAndCompletions => {
+                set_custom_keybinding(OPEN_COMPLETIONS_KEYBINDING_NAME, &TAB_KEYSTROKE, ctx);
                 set_custom_keybinding(ACCEPT_AUTOSUGGESTION_KEYBINDING_NAME, &TAB_KEYSTROKE, ctx);
             }
             // No-op if the user selects "User defined" from the dropdown.
@@ -6993,9 +7067,99 @@ impl SettingsWidget for AutosuggestionIgnoreButtonWidget {
 }
 
 #[derive(Default)]
-struct TabKeyBehaviorWidget {}
+struct TabKeyBehaviorWidget {
+    shell_completions_switch_state: SwitchStateHandle,
+}
 
 impl TabKeyBehaviorWidget {
+    /// The settings of Tab when it both accepts autosuggestions and completes.
+    fn render_merged_tab_settings(
+        &self,
+        view: &FeaturesPageView,
+        appearance: &Appearance,
+        app: &AppContext,
+    ) -> Box<dyn Element> {
+        let theme = appearance.theme();
+        let font_size = appearance.ui_font_footnote();
+        let editor_style = UiComponentStyles {
+            width: Some(appearance.ui_font_size() * 3.5),
+            height: Some(appearance.ui_font_size() * 2.),
+            padding: Some(Coords::uniform(5.)),
+            background: Some(theme.surface_2().into()),
+            ..Default::default()
+        };
+        let long_press_input = Flex::row()
+            .with_cross_axis_alignment(CrossAxisAlignment::Center)
+            .with_child(
+                Container::new(
+                    Dismiss::new(
+                        appearance
+                            .ui_builder()
+                            .text_input(view.tab_long_press_editor.clone())
+                            .with_style(editor_style)
+                            .build()
+                            .finish(),
+                    )
+                    .on_dismiss(|ctx, _app| {
+                        ctx.dispatch_typed_action(FeaturesPageAction::SetTabLongPress)
+                    })
+                    .finish(),
+                )
+                .with_margin_right(NOTIFICATION_EDITOR_MARGIN)
+                .finish(),
+            )
+            .with_child(
+                Text::new_inline(
+                    crate::t!("settings-features-milliseconds"),
+                    appearance.ui_font_family(),
+                    font_size,
+                )
+                .with_color(theme.active_ui_text_color().into())
+                .finish(),
+            )
+            .finish();
+        let long_press_item = view.render_setting_subgroup_item(
+            appearance,
+            LocalOnlyIconState::for_setting(
+                TabLongPressMs::storage_key(),
+                TabLongPressMs::sync_to_cloud(),
+                &mut view
+                    .button_mouse_states
+                    .local_only_icon_tooltip_states
+                    .borrow_mut(),
+                app,
+            ),
+            long_press_input,
+            crate::t!("settings-features-tab-long-press"),
+        );
+
+        let shell_switch = appearance
+            .ui_builder()
+            .switch(self.shell_completions_switch_state.clone())
+            .check(*InputSettings::as_ref(app).shell_completions_while_typing)
+            .build()
+            .on_click(move |ctx, _, _| {
+                ctx.dispatch_typed_action(FeaturesPageAction::ToggleShellCompletionsWhileTyping);
+            })
+            .finish();
+        let shell_item = view.render_setting_subgroup_item(
+            appearance,
+            LocalOnlyIconState::for_setting(
+                ShellCompletionsWhileTyping::storage_key(),
+                ShellCompletionsWhileTyping::sync_to_cloud(),
+                &mut view
+                    .button_mouse_states
+                    .local_only_icon_tooltip_states
+                    .borrow_mut(),
+                app,
+            ),
+            shell_switch,
+            crate::t!("settings-features-shell-completions-while-typing"),
+        );
+
+        render_group([long_press_item, shell_item], appearance)
+    }
+
     fn render_tab_behavior_setting_secondary_row(
         &self,
         view: &FeaturesPageView,
@@ -7036,7 +7200,7 @@ impl TabKeyBehaviorWidget {
                 "settings-features-tab-behavior-key-opens-completions",
                 keybinding = view.completions_keystroke.as_str()
             )),
-            TabBehavior::UserDefined => None,
+            TabBehavior::AutosuggestionsAndCompletions | TabBehavior::UserDefined => None,
         };
         let other_keybinding_name = match *view.tab_behavior {
             TabBehavior::Completions => {
@@ -7045,7 +7209,7 @@ impl TabKeyBehaviorWidget {
             TabBehavior::Autosuggestions => {
                 Some(crate::t!("settings-features-tab-behavior-completions"))
             }
-            TabBehavior::UserDefined => None,
+            TabBehavior::AutosuggestionsAndCompletions | TabBehavior::UserDefined => None,
         };
 
         if let (Some(other_keybinding_info), Some(other_keybinding_name)) =
@@ -7083,7 +7247,7 @@ impl SettingsWidget for TabKeyBehaviorWidget {
     type View = FeaturesPageView;
 
     fn search_terms(&self) -> &str {
-        "completions autosuggestions tab keybinding arrow accept"
+        "completions autosuggestions tab keybinding arrow accept long press shell"
     }
 
     fn render(
@@ -7123,14 +7287,15 @@ impl SettingsWidget for TabKeyBehaviorWidget {
             .with_child(ChildView::new(&view.tab_behavior_dropdown).finish())
             .finish();
 
-        Container::new(
-            Flex::column()
-                .with_child(main_row)
-                .with_child(self.render_tab_behavior_setting_secondary_row(view, appearance, app))
-                .finish(),
-        )
-        .with_margin_bottom(10.)
-        .finish()
+        let mut column = Flex::column()
+            .with_child(main_row)
+            .with_child(self.render_tab_behavior_setting_secondary_row(view, appearance, app));
+        if *view.tab_behavior == TabBehavior::AutosuggestionsAndCompletions {
+            column.add_child(self.render_merged_tab_settings(view, appearance, app));
+        }
+        Container::new(column.finish())
+            .with_margin_bottom(10.)
+            .finish()
     }
 }
 

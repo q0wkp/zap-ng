@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: drew the pill that counts the other Tab candidates after the gray text; renamed the Warp and Zap names to ZapNG.
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -50,7 +50,7 @@ use super::{
     ReplicaId, ScrollState, SelectAction, position_id_for_cached_point, position_id_for_cursor,
 };
 use crate::editor::accept_autosuggestion_keybinding_view::{
-    AUTOSUGGESTION_HINT_MINIMUM_HEIGHT, AcceptAutosuggestionKeybinding,
+    AUTOSUGGESTION_HINT_MINIMUM_HEIGHT, AcceptAutosuggestionKeybinding, render_more_candidates_pill,
 };
 use crate::editor::autosuggestion_ignore_view::AutosuggestionIgnore;
 use crate::editor::position_id_for_first_cursor;
@@ -1453,12 +1453,14 @@ impl EditorElement {
     }
 
     /// Adds icons used in the input editor but not other editors.
+    #[allow(clippy::too_many_arguments)]
     pub fn with_input_editor_icons(
         mut self,
         accept_autosuggestion_keybinding: &ViewHandle<AcceptAutosuggestionKeybinding>,
         autosuggestion_ignore: &ViewHandle<AutosuggestionIgnore>,
         show_autosuggestion_keybinding_hint: bool,
         show_autosuggestion_ignore_button: bool,
+        more_candidates: Option<usize>,
         is_cycling: bool,
         ctx: &AppContext,
     ) -> Self {
@@ -1468,10 +1470,25 @@ impl EditorElement {
             && self.view_snapshot.active_autosuggestion()
             && self.view_snapshot.line_height_ratio >= 1.
         {
-            if show_autosuggestion_keybinding_hint {
-                self.autosuggestion_shortcut_icon =
-                    Some(ChildView::new(accept_autosuggestion_keybinding).finish());
-            }
+            let more_candidates_pill = more_candidates
+                .filter(|count| *count > 0)
+                .map(|count| render_more_candidates_pill(count, Appearance::as_ref(ctx)));
+            let keybinding_hint = show_autosuggestion_keybinding_hint
+                .then(|| ChildView::new(accept_autosuggestion_keybinding).finish());
+            self.autosuggestion_shortcut_icon = match (more_candidates_pill, keybinding_hint) {
+                (Some(pill), Some(hint)) => Some(
+                    Flex::row()
+                        .with_cross_axis_alignment(CrossAxisAlignment::Center)
+                        .with_child(pill)
+                        .with_child(
+                            Container::new(hint)
+                                .with_margin_left(AUTOSUGGESTION_HINT_PADDING)
+                                .finish(),
+                        )
+                        .finish(),
+                ),
+                (pill, hint) => pill.or(hint),
+            };
             if show_autosuggestion_ignore_button
                 && FeatureFlag::AllowIgnoringInputSuggestions.is_enabled()
             {

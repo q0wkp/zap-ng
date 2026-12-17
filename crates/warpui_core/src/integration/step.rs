@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added steps that press, hold, repeat and release a key through the platform's own input path; renamed the Warp and Zap names to ZapNG.
 
 use std::any::Any;
 use std::backtrace::Backtrace;
@@ -212,6 +212,12 @@ pub enum IntegrationTestEvent {
     WithSavedPosition(String, MouseEvent),
     /// Similar to WithEventFn, but used to dispatch an event at the saved position.
     WithSavedPositionFn(SavedPositionFn, MouseEvent),
+    /// A key press or release, delivered through the platform's own input path where the
+    /// platform can (see [`Window::deliver_key_event`]), as a keyboard would; dispatched like
+    /// `WithEvent` otherwise.
+    WithKeyEvent(Event),
+    /// Waits before the next event, as a key held down does.
+    Pause(Duration),
 }
 
 pub enum MouseEvent {
@@ -409,20 +415,7 @@ impl TestStep {
             .iter()
             .map(|keystroke| Keystroke::parse(keystroke).expect("failed to parse keystroke"))
         {
-            // Match macOS by mapping control/special keys to their ASCII characters.
-            // This covers common characters, but is non-exhaustive (it's mainly
-            // missing arrow and function keys).
-            let chars = match (&keystroke, keystroke.key.as_str()) {
-                (Keystroke { ctrl: true, .. }, "c") => "\u{3}".to_string(),
-                (_, "enter") => "\r".to_string(),
-                (Keystroke { shift: true, .. }, "tab") => "\u{19}".to_string(),
-                (_, "tab") => "\t".to_string(),
-                (_, "backspace") => "\u{7f}".to_string(),
-                (_, "numpadenter") => "\u{3}".to_string(),
-                (_, "escape") => "\u{1b}".to_string(),
-                (keystroke, _) => keystroke.key.clone(),
-            };
-
+            let chars = keystroke_chars(&keystroke);
             self.events
                 .push_back(IntegrationTestEvent::WithEvent(Event::KeyDown {
                     chars,
@@ -431,6 +424,47 @@ impl TestStep {
                     is_composing: false,
                 }));
         }
+        self
+    }
+
+    /// Presses a key down and leaves it down, as a keyboard does until [`Self::with_key_up`].
+    pub fn with_key_down(self, keystroke: &str) -> Self {
+        self.with_key_event(key_down_event(keystroke, false))
+    }
+
+    /// The system's repeat of a key held down.
+    pub fn with_key_repeat(self, keystroke: &str) -> Self {
+        self.with_key_event(key_down_event(keystroke, true))
+    }
+
+    /// Releases a key.
+    pub fn with_key_up(self, keystroke: &str) -> Self {
+        self.with_key_event(Event::KeyUp {
+            keystroke: Keystroke::parse(keystroke).expect("failed to parse keystroke"),
+        })
+    }
+
+    /// Presses a key and releases it at once.
+    pub fn with_key_press(self, keystroke: &str) -> Self {
+        self.with_key_down(keystroke).with_key_up(keystroke)
+    }
+
+    /// Presses a key, holds it for `duration` and releases it.
+    pub fn with_key_held(self, keystroke: &str, duration: Duration) -> Self {
+        self.with_key_down(keystroke)
+            .with_pause(duration)
+            .with_key_up(keystroke)
+    }
+
+    /// Waits for `duration` before the step's next event.
+    pub fn with_pause(mut self, duration: Duration) -> Self {
+        self.events.push_back(IntegrationTestEvent::Pause(duration));
+        self
+    }
+
+    fn with_key_event(mut self, event: Event) -> Self {
+        self.events
+            .push_back(IntegrationTestEvent::WithKeyEvent(event));
         self
     }
 
@@ -659,27 +693,33 @@ pub(super) async fn run_step(
                     log.record(format!("Event: {}", action_log::event_description(&event)));
                 }
                 record_overlay_event_for_event(&event, step_data_map);
-                let dispatch_result =
-                    app.update(|ctx| (window.callbacks().event_callback)(event.clone(), ctx));
-                if !dispatch_result.handled
-                    && let Event::KeyDown {
-                        chars,
-                        is_composing,
-                        ..
-                    } = event
-                    && !is_composing
-                {
-                    // The input system expects a TypedCharacters event to follow keydown
-                    // in order to update the editor's input unless is_composing is set
-                    app.update(|ctx| {
-                        (window.callbacks().event_callback)(
-                            Event::TypedCharacters {
-                                chars: chars.clone(),
-                            },
-                            ctx,
-                        )
-                    });
+                dispatch_event(app, window, event);
+            }
+            IntegrationTestEvent::WithKeyEvent(event) => {
+                record_overlay_event_for_event(event, step_data_map);
+                // Outside `app.update`: the platform's input path borrows the app itself.
+                let delivered = window.deliver_key_event(event);
+                log::info!(
+                    "{} key event {event:?}",
+                    if delivered {
+                        "Delivered through the platform"
+                    } else {
+                        "Dispatching"
+                    }
+                );
+                if let Some(log) = action_log::get_action_log_mut(step_data_map) {
+                    log.record(format!(
+                        "{}: {}",
+                        if delivered { "Native event" } else { "Event" },
+                        action_log::event_description(event)
+                    ));
                 }
+                if !delivered {
+                    dispatch_event(app, window, event.clone());
+                }
+            }
+            IntegrationTestEvent::Pause(duration) => {
+                Timer::after(*duration).await;
             }
             IntegrationTestEvent::WithSavedPosition(_, mouse_event)
             | IntegrationTestEvent::WithSavedPositionFn(_, mouse_event) => {
@@ -691,8 +731,11 @@ pub(super) async fn run_step(
                     IntegrationTestEvent::WithSavedPositionFn(position_id_fn, _) => {
                         position_id_fn(app, window_id)
                     }
-                    IntegrationTestEvent::WithEvent(..) | IntegrationTestEvent::WithEventFn(..) => {
-                        unreachable!("already handled WithEvent variants")
+                    IntegrationTestEvent::WithEvent(..)
+                    | IntegrationTestEvent::WithEventFn(..)
+                    | IntegrationTestEvent::WithKeyEvent(..)
+                    | IntegrationTestEvent::Pause(..) => {
+                        unreachable!("already handled the other variants")
                     }
                 };
                 let bounds = {
@@ -1037,6 +1080,55 @@ fn frame_count(app: &mut App, window_id: WindowId) -> Option<usize> {
     let presenter_rc = app.presenter(window_id)?;
     let presenter = presenter_rc.borrow();
     Some(presenter.frame_count())
+}
+
+/// The characters a keyboard sends for `keystroke`.
+fn keystroke_chars(keystroke: &Keystroke) -> String {
+    // Match macOS by mapping control/special keys to their ASCII characters.
+    // This covers common characters, but is non-exhaustive (it's mainly
+    // missing arrow and function keys).
+    match (keystroke, keystroke.key.as_str()) {
+        (Keystroke { ctrl: true, .. }, "c") => "\u{3}".to_string(),
+        (_, "enter") => "\r".to_string(),
+        (Keystroke { shift: true, .. }, "tab") => "\u{19}".to_string(),
+        (_, "tab") => "\t".to_string(),
+        (_, "backspace") => "\u{7f}".to_string(),
+        (_, "numpadenter") => "\u{3}".to_string(),
+        (_, "escape") => "\u{1b}".to_string(),
+        (keystroke, _) => keystroke.key.clone(),
+    }
+}
+
+fn key_down_event(keystroke: &str, is_repeat: bool) -> Event {
+    let keystroke = Keystroke::parse(keystroke).expect("failed to parse keystroke");
+    Event::KeyDown {
+        chars: keystroke_chars(&keystroke),
+        keystroke,
+        details: KeyEventDetails {
+            is_repeat,
+            ..Default::default()
+        },
+        is_composing: false,
+    }
+}
+
+/// Dispatches `event` to the window as the platform would after converting it.
+fn dispatch_event(app: &mut App, window: &dyn Window, event: Event) {
+    let dispatch_result = app.update(|ctx| (window.callbacks().event_callback)(event.clone(), ctx));
+    if !dispatch_result.handled
+        && let Event::KeyDown {
+            chars,
+            is_composing,
+            ..
+        } = event
+        && !is_composing
+    {
+        // The input system expects a TypedCharacters event to follow keydown
+        // in order to update the editor's input unless is_composing is set
+        app.update(|ctx| {
+            (window.callbacks().event_callback)(Event::TypedCharacters { chars }, ctx)
+        });
+    }
 }
 
 fn record_overlay_event_for_event(event: &Event, step_data_map: &mut StepDataMap) {

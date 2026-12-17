@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the integration test of opening a tab with a specific shell from the new-session menu; added the tests of the session toolbar of a typed ssh and of the alias preview; added the test of Tabby's color schemes; added the test of moving a shell into zmx; renamed the Warp and Zap names to ZapNG; removed the test of the config-directory migration of Warp's removed Preview channel.
+// Modified by q0wkp in 2026: removed the integration test of opening a tab with a specific shell from the new-session menu; added the tests of the session toolbar of a typed ssh and of the alias preview; added the test of Tabby's color schemes; added the test of moving a shell into zmx; added the tests of Tab bound to both autosuggestions and completions; renamed the Warp and Zap names to ZapNG; removed the test of the config-directory migration of Warp's removed Preview channel.
 
 //! Note that for all of these tests, you need to also update
 //! src/integration.rs and src/bin/integration.rs in order to register them
@@ -26,6 +26,7 @@ mod history;
 mod input;
 mod keyboard_protocol;
 mod launch_configs;
+mod merged_tab;
 mod native_shell_completions;
 mod notebooks;
 mod osc8_hyperlinks;
@@ -81,6 +82,7 @@ pub use history::*;
 pub use input::*;
 pub use keyboard_protocol::*;
 pub use launch_configs::*;
+pub use merged_tab::*;
 pub use native_shell_completions::*;
 pub use notebooks::*;
 pub use osc8_hyperlinks::*;

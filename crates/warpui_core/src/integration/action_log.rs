@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: described key releases; renamed the Warp and Zap names to ZapNG.
 
 use std::io::Write;
 use std::path::Path;
@@ -26,6 +26,7 @@ pub struct ActionEntry {
 pub fn event_description(event: &Event) -> String {
     match event {
         Event::KeyDown { chars, .. } => format!("KeyDown '{chars}'"),
+        Event::KeyUp { keystroke } => format!("KeyUp '{}'", keystroke.key),
         Event::TypedCharacters { chars } => format!("TypedCharacters '{chars}'"),
         Event::LeftMouseDown { .. } => "LeftMouseDown".to_string(),
         Event::LeftMouseUp { .. } => "LeftMouseUp".to_string(),

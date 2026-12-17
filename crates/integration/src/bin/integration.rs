@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the Windows-only home directory check and one Windows-only test; added the tests of the session toolbar of a typed ssh and of the alias preview; added the test of Tabby's color schemes; added the test of moving a shell into zmx; renamed the Warp and Zap names to ZapNG; removed the test of the config-directory migration of Warp's removed Preview channel.
+// Modified by q0wkp in 2026: removed the Windows-only home directory check and one Windows-only test; added the tests of the session toolbar of a typed ssh and of the alias preview; added the test of Tabby's color schemes; added the test of moving a shell into zmx; added the tests of Tab bound to both autosuggestions and completions; renamed the Warp and Zap names to ZapNG; removed the test of the config-directory migration of Warp's removed Preview channel.
 
 use std::collections::HashMap;
 use std::env;
@@ -426,6 +426,10 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
     register_test!(test_block_filtering_clear_blocklist);
 
     register_test!(test_autosuggestions_are_hidden_when_opening_tab_completions);
+    register_test!(test_merged_tab_short_and_long_press);
+    register_test!(test_merged_tab_single_and_no_candidates);
+    register_test!(test_merged_tab_mid_line);
+    register_test!(test_merged_tab_long_press_time_setting);
     register_test!(test_latest_buffer_operations);
 
     register_test!(test_pass_control_sequences_to_long_running_block);

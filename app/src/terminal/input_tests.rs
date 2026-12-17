@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added a test for the multi-line command confirmation threshold and dropped the Windows-only setup; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added a test for the multi-line command confirmation threshold and tests of Tab bound to both autosuggestions and completions, and dropped the Windows-only setup; renamed the Warp and Zap names to ZapNG.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -3653,7 +3653,7 @@ fn test_tab_completion_with_spaces() {
             );
         });
 
-        // Use tab to select next element, tab-shift to go to the previous & enter to confirm
+        // Tab selects the next element, Shift-Tab does nothing, and Enter confirms
         input.update(&mut app, |input, ctx| {
             input.input_tab(ctx);
         });
@@ -3669,7 +3669,7 @@ fn test_tab_completion_with_spaces() {
         });
         input.read(&app, |input, ctx| {
             // shift-tab, enter
-            assert_eq!(input.buffer_text(ctx), "cd A\\ dir\\ with\\ spaces ");
+            assert_eq!(input.buffer_text(ctx), "cd A\\ desktop ");
             assert_eq!(
                 *input.suggestions_mode_model().as_ref(ctx).mode(),
                 InputSuggestionsMode::Closed
@@ -3897,7 +3897,7 @@ fn test_tab_completion() {
             );
         });
 
-        // Use tab to select next element, tab-shift to go to the previous & enter to confirm
+        // Tab selects the next element, Shift-Tab does nothing, and Enter confirms
         input.update(&mut app, |input, ctx| {
             input.input_tab(ctx);
         });
@@ -3923,7 +3923,7 @@ fn test_tab_completion() {
         input.read(&app, |input, ctx| {
             // shift-tab, enter
             // Accepting a suggestion inserts a space at the end
-            assert_eq!(input.buffer_text(ctx), "cd Downloads ");
+            assert_eq!(input.buffer_text(ctx), "cd Documents ");
             assert_eq!(
                 *input.suggestions_mode_model().as_ref(ctx).mode(),
                 InputSuggestionsMode::Closed
@@ -9255,6 +9255,713 @@ fn test_page_up_and_down_scroll_terminal_with_vim_mode_enabled() {
             scroll_position_after_page_down,
             scroll_position_after_page_up
         );
+    });
+}
+
+// --- Tab that both accepts autosuggestions and completes ------------------------------------------
+
+/// A terminal whose input has Tab bound to both accepting autosuggestions and opening
+/// completions, with completions from `completions` (and the shell's from `shell`) after `delay`.
+struct MergedTab {
+    window_id: WindowId,
+    focus_path: [EntityId; 3],
+    input: ViewHandle<Input>,
+}
+
+async fn set_up_merged_tab(
+    app: &mut App,
+    completions: impl Fn(&str) -> Option<SuggestionResults> + 'static,
+    shell: Option<merged_tab::TestCompletions>,
+    delay: Duration,
+) -> MergedTab {
+    initialize_app(app);
+    let (window_id, terminal) =
+        add_window_with_bootstrapped_terminal_and_window_id(app, None, None).await;
+    let (input, editor) = terminal.read(app, |terminal, ctx| {
+        let input = terminal.input().clone();
+        let editor = input.as_ref(ctx).editor().clone();
+        (input, editor)
+    });
+    app.update(|ctx| {
+        // The editor's bindings, accepting autosuggestions among them.
+        crate::editor::init(ctx);
+        for name in [
+            crate::editor::ACCEPT_AUTOSUGGESTION_KEYBINDING_NAME,
+            OPEN_COMPLETIONS_KEYBINDING_NAME,
+        ] {
+            ctx.set_custom_trigger(
+                name.to_owned(),
+                warpui::keymap::Trigger::Keystrokes(vec![Keystroke::parse("tab").unwrap()]),
+            );
+        }
+    });
+    app.read(|ctx| assert!(is_tab_for_autosuggestions_and_completions(ctx)));
+    merged_tab::reset_tab_key_for_test();
+    input.update(app, |input, _| {
+        input.merged_tab.test_source = Some(merged_tab::TestSource {
+            completions: Box::new(completions),
+            shell,
+            delay,
+        });
+    });
+    MergedTab {
+        window_id,
+        focus_path: [terminal.id(), input.id(), editor.id()],
+        input,
+    }
+}
+
+/// Completions of the word before the cursor among `names`, in their order, any case.
+fn word_completions(
+    names: &'static [&'static str],
+) -> impl Fn(&str) -> Option<SuggestionResults> + 'static {
+    move |before_cursor| {
+        let start = merged_tab::word_start(before_cursor);
+        let word = before_cursor[start..].to_lowercase();
+        Some(SuggestionResults {
+            replacement_span: Span::new(start, before_cursor.len()),
+            suggestions: names
+                .iter()
+                .filter(|name| name.to_lowercase().starts_with(&word))
+                .map(|name| argument_suggestion(*name))
+                .collect(),
+            match_strategy: MatchStrategy::Fuzzy,
+        })
+    }
+}
+
+impl MergedTab {
+    fn key(&self, app: &mut App, key: &str) {
+        app.dispatch_keystroke(
+            self.window_id,
+            &self.focus_path,
+            &Keystroke::parse(key).unwrap(),
+            false,
+        )
+        .unwrap();
+    }
+
+    /// Tab goes down, as the window passes it: first to the key tracking, then to keybindings.
+    fn tab_down(&self, app: &mut App, is_repeat: bool) {
+        app.update(|ctx| {
+            observe_tab_key_event(
+                &warpui::Event::KeyDown {
+                    keystroke: Keystroke::parse("tab").unwrap(),
+                    chars: "\t".to_owned(),
+                    details: warpui::event::KeyEventDetails {
+                        is_repeat,
+                        ..Default::default()
+                    },
+                    is_composing: false,
+                },
+                ctx,
+            )
+        });
+        self.key(app, "tab");
+    }
+
+    fn tab_up(&self, app: &mut App) {
+        app.update(|ctx| {
+            observe_tab_key_event(
+                &warpui::Event::KeyUp {
+                    keystroke: Keystroke::parse("tab").unwrap(),
+                },
+                ctx,
+            )
+        });
+    }
+
+    fn tab(&self, app: &mut App) {
+        self.tab_down(app, false);
+        self.tab_up(app);
+    }
+
+    fn type_text(&self, app: &mut App, text: &str) {
+        self.input.update(app, |input, ctx| {
+            input.user_insert(text, ctx);
+        });
+    }
+
+    fn set_autosuggestion(&self, app: &mut App, rest: &str) {
+        self.input.update(app, |input, ctx| {
+            input.set_autosuggestion(
+                rest,
+                AutosuggestionType::Command {
+                    was_intelligent_autosuggestion: false,
+                },
+                ctx,
+            )
+        });
+    }
+
+    fn move_cursor_to(&self, app: &mut App, offset: usize) {
+        self.input.update(app, |input, ctx| {
+            input.editor.update(ctx, |editor, ctx| {
+                editor.select_ranges_by_byte_offset(
+                    [ByteOffset::from(offset)..ByteOffset::from(offset)],
+                    ctx,
+                )
+            });
+        });
+    }
+
+    fn text(&self, app: &App) -> String {
+        self.input.read(app, |input, ctx| input.buffer_text(ctx))
+    }
+
+    fn gray(&self, app: &App) -> Option<String> {
+        self.input.read(app, |input, ctx| {
+            input
+                .editor
+                .as_ref(ctx)
+                .current_autosuggestion_text()
+                .map(str::to_owned)
+        })
+    }
+
+    fn pill(&self, app: &App) -> Option<usize> {
+        self.input
+            .read(app, |input, ctx| input.editor.as_ref(ctx).more_candidates())
+    }
+
+    fn menu_is_open(&self, app: &App) -> bool {
+        self.input
+            .read(app, |input, ctx| input.merged_menu_is_open(ctx))
+    }
+
+    /// The menu's rows, its selected row and the text it shows when it has none.
+    fn menu(&self, app: &App) -> (Vec<String>, Option<usize>, Option<String>) {
+        self.input.read(app, |input, ctx| {
+            let suggestions = input.input_suggestions.as_ref(ctx);
+            (
+                suggestions
+                    .items()
+                    .iter()
+                    .map(|item| item.text().to_owned())
+                    .collect(),
+                suggestions.selected_index(),
+                suggestions.empty_text().map(str::to_owned),
+            )
+        })
+    }
+
+    fn computations_started(&self, app: &App) -> usize {
+        self.input
+            .read(app, |input, _| input.merged_tab.computations_started)
+    }
+
+    /// Waits until the candidates for the input as it is are known.
+    async fn wait_for_candidates(&self, app: &mut App) {
+        let input = self.input.clone();
+        poll_until(app, "the candidates", move |app| {
+            input.read(app, |input, ctx| input.merged_candidates_settled(ctx))
+        })
+        .await;
+    }
+}
+
+const GIT_WORDS: &[&str] = &["status", "stash"];
+
+#[test]
+fn merged_tab_shows_the_first_candidate_as_gray_text_with_the_count_of_the_others() {
+    App::test((), |mut app| async move {
+        let tab =
+            set_up_merged_tab(&mut app, word_completions(GIT_WORDS), None, Duration::ZERO).await;
+        tab.type_text(&mut app, "git st");
+        tab.wait_for_candidates(&mut app).await;
+        assert_eq!(tab.gray(&app).as_deref(), Some("atus"));
+        assert_eq!(tab.pill(&app), Some(1));
+
+        // The autosuggestion comes first.
+        tab.set_autosuggestion(&mut app, "ash pop");
+        assert_eq!(tab.gray(&app).as_deref(), Some("ash pop"));
+        assert_eq!(tab.pill(&app), Some(2));
+
+        // With the cursor elsewhere there is neither.
+        tab.move_cursor_to(&mut app, 2);
+        assert_eq!(tab.pill(&app), None);
+    });
+}
+
+#[test]
+fn merged_tab_short_press_takes_the_gray_text_on_release() {
+    App::test((), |mut app| async move {
+        let tab =
+            set_up_merged_tab(&mut app, word_completions(GIT_WORDS), None, Duration::ZERO).await;
+        tab.type_text(&mut app, "git st");
+        tab.wait_for_candidates(&mut app).await;
+
+        tab.tab_down(&mut app, false);
+        assert_eq!(tab.text(&app), "git st");
+        tab.tab_up(&mut app);
+        assert_eq!(tab.text(&app), "git status ");
+        assert!(!tab.menu_is_open(&app));
+    });
+}
+
+#[test]
+fn merged_tab_long_press_opens_the_menu_with_the_first_row_selected() {
+    App::test((), |mut app| async move {
+        let tab =
+            set_up_merged_tab(&mut app, word_completions(GIT_WORDS), None, Duration::ZERO).await;
+        tab.type_text(&mut app, "git st");
+        tab.wait_for_candidates(&mut app).await;
+
+        tab.tab_down(&mut app, false);
+        warpui::r#async::Timer::after(Duration::from_millis(150)).await;
+        assert!(
+            !tab.menu_is_open(&app),
+            "the menu opened before the long-press time"
+        );
+        poll_until(&mut app, "the menu", |app| tab.menu_is_open(app)).await;
+        tab.tab_up(&mut app);
+
+        let (rows, selected, _) = tab.menu(&app);
+        assert_eq!(rows, ["status", "stash"]);
+        assert_eq!(selected, Some(0));
+        assert_eq!(tab.text(&app), "git st");
+        // The selected row is shown as the gray text.
+        tab.key(&mut app, "down");
+        assert_eq!(tab.gray(&app).as_deref(), Some("ash"));
+
+        // Tab in the menu accepts the selected row without running it.
+        tab.tab(&mut app);
+        assert_eq!(tab.text(&app), "git stash ");
+        assert!(!tab.menu_is_open(&app));
+    });
+}
+
+#[test]
+fn merged_tab_takes_a_single_candidate_as_tab_goes_down() {
+    App::test((), |mut app| async move {
+        let tab =
+            set_up_merged_tab(&mut app, word_completions(GIT_WORDS), None, Duration::ZERO).await;
+        tab.type_text(&mut app, "git stat");
+        tab.wait_for_candidates(&mut app).await;
+
+        tab.tab_down(&mut app, false);
+        assert_eq!(tab.text(&app), "git status ");
+        tab.tab_up(&mut app);
+        assert_eq!(tab.text(&app), "git status ");
+    });
+}
+
+#[test]
+fn merged_tab_accepts_the_autosuggestion_with_a_trailing_space() {
+    App::test((), |mut app| async move {
+        let tab = set_up_merged_tab(&mut app, |_| None, None, Duration::ZERO).await;
+        tab.type_text(&mut app, "git ch");
+        tab.set_autosuggestion(&mut app, "eckout main");
+        tab.wait_for_candidates(&mut app).await;
+
+        tab.tab_down(&mut app, false);
+        assert_eq!(tab.text(&app), "git checkout main ");
+    });
+}
+
+#[test]
+fn merged_tab_leaves_no_space_after_a_path_or_an_option_value() {
+    App::test((), |mut app| async move {
+        let tab = set_up_merged_tab(
+            &mut app,
+            word_completions(&["src/", "--color="]),
+            None,
+            Duration::ZERO,
+        )
+        .await;
+        tab.type_text(&mut app, "ls sr");
+        tab.wait_for_candidates(&mut app).await;
+        tab.tab(&mut app);
+        assert_eq!(tab.text(&app), "ls src/");
+
+        tab.type_text(&mut app, " --co");
+        tab.wait_for_candidates(&mut app).await;
+        tab.tab(&mut app);
+        assert_eq!(tab.text(&app), "ls src/ --color=");
+    });
+}
+
+#[test]
+fn merged_tab_with_no_candidates_leaves_a_command_as_it_is() {
+    App::test((), |mut app| async move {
+        let tab = set_up_merged_tab(&mut app, |_| None, None, Duration::ZERO).await;
+        tab.tab(&mut app);
+        assert_eq!(tab.text(&app), "");
+
+        tab.type_text(&mut app, "xyz");
+        tab.wait_for_candidates(&mut app).await;
+        tab.tab(&mut app);
+        assert_eq!(tab.text(&app), "xyz");
+        assert!(!tab.menu_is_open(&app));
+    });
+}
+
+#[test]
+fn merged_tab_ignores_key_repeats() {
+    App::test((), |mut app| async move {
+        let tab =
+            set_up_merged_tab(&mut app, word_completions(GIT_WORDS), None, Duration::ZERO).await;
+        tab.type_text(&mut app, "git stat");
+        tab.wait_for_candidates(&mut app).await;
+
+        tab.tab_down(&mut app, false);
+        assert_eq!(tab.text(&app), "git status ");
+        // The candidates after the accept are computed at once; a repeat takes none of them.
+        tab.wait_for_candidates(&mut app).await;
+        tab.tab_down(&mut app, true);
+        tab.tab_down(&mut app, true);
+        tab.tab_up(&mut app);
+        assert_eq!(tab.text(&app), "git status ");
+        assert!(!tab.menu_is_open(&app));
+    });
+}
+
+#[test]
+fn merged_tab_waits_for_candidates_not_yet_ready() {
+    App::test((), |mut app| async move {
+        let tab = set_up_merged_tab(
+            &mut app,
+            word_completions(GIT_WORDS),
+            None,
+            Duration::from_millis(100),
+        )
+        .await;
+        tab.type_text(&mut app, "git st");
+        // Pressed and released before the candidates are known: they are applied when they come.
+        tab.tab(&mut app);
+        assert_eq!(tab.text(&app), "git st");
+        poll_until(&mut app, "the accepted gray text", |app| {
+            tab.text(app) == "git status "
+        })
+        .await;
+    });
+}
+
+#[test]
+fn merged_tab_does_nothing_when_the_candidates_come_after_300_ms() {
+    App::test((), |mut app| async move {
+        let tab = set_up_merged_tab(
+            &mut app,
+            word_completions(GIT_WORDS),
+            None,
+            Duration::from_millis(500),
+        )
+        .await;
+        tab.type_text(&mut app, "git stat");
+        tab.tab(&mut app);
+        tab.wait_for_candidates(&mut app).await;
+        warpui::r#async::Timer::after(Duration::from_millis(50)).await;
+        assert_eq!(tab.text(&app), "git stat");
+        assert!(!tab.menu_is_open(&app));
+    });
+}
+
+#[test]
+fn merged_tab_computes_once_after_the_last_edit() {
+    App::test((), |mut app| async move {
+        let tab =
+            set_up_merged_tab(&mut app, word_completions(GIT_WORDS), None, Duration::ZERO).await;
+        let before = tab.computations_started(&app);
+        tab.type_text(&mut app, "g");
+        tab.type_text(&mut app, "i");
+        tab.type_text(&mut app, "t");
+        assert_eq!(tab.computations_started(&app), before);
+        tab.wait_for_candidates(&mut app).await;
+        assert_eq!(tab.computations_started(&app), before + 1);
+    });
+}
+
+#[test]
+fn merged_tab_an_edit_drops_the_computation_running() {
+    App::test((), |mut app| async move {
+        let tab = set_up_merged_tab(
+            &mut app,
+            word_completions(GIT_WORDS),
+            None,
+            Duration::from_millis(100),
+        )
+        .await;
+        tab.type_text(&mut app, "git st");
+        let input = tab.input.clone();
+        poll_until(&mut app, "the computation", move |app| {
+            input.read(app, |input, _| input.merged_is_computing())
+        })
+        .await;
+        tab.type_text(&mut app, "x");
+        tab.input
+            .read(&app, |input, _| assert!(!input.merged_is_computing()));
+        tab.wait_for_candidates(&mut app).await;
+        assert_eq!(tab.pill(&app), None);
+        assert_eq!(tab.text(&app), "git stx");
+    });
+}
+
+#[test]
+fn merged_tab_mid_line_opens_the_menu_whatever_the_number_of_candidates() {
+    App::test((), |mut app| async move {
+        let tab =
+            set_up_merged_tab(&mut app, word_completions(GIT_WORDS), None, Duration::ZERO).await;
+        tab.type_text(&mut app, "git stat --short");
+        tab.move_cursor_to(&mut app, "git stat".len());
+        tab.tab(&mut app);
+        poll_until(&mut app, "the menu's rows", |app| {
+            !tab.menu(app).0.is_empty()
+        })
+        .await;
+        let (rows, selected, _) = tab.menu(&app);
+        assert_eq!(rows, ["status"]);
+        assert_eq!(selected, Some(0));
+        assert_eq!(tab.text(&app), "git stat --short");
+
+        // The next Tab accepts the selected row; no space goes in the middle.
+        tab.tab(&mut app);
+        assert_eq!(tab.text(&app), "git status --short");
+        assert!(!tab.menu_is_open(&app));
+
+        // With no candidates, the menu says so.
+        tab.input.update(&mut app, |input, ctx| {
+            input.clear_buffer_and_reset_undo_stack(ctx);
+        });
+        tab.type_text(&mut app, "git xy --short");
+        tab.move_cursor_to(&mut app, "git xy".len());
+        tab.tab(&mut app);
+        poll_until(&mut app, "the empty menu", |app| {
+            tab.menu(app)
+                .2
+                .is_some_and(|text| text != crate::t!("input-completions-loading"))
+        })
+        .await;
+        assert!(tab.menu_is_open(&app));
+        assert_eq!(tab.menu(&app).2, Some(crate::t!("input-completions-none")));
+    });
+}
+
+#[test]
+fn merged_tab_mid_line_shows_loading_until_the_candidates_come() {
+    App::test((), |mut app| async move {
+        let tab = set_up_merged_tab(
+            &mut app,
+            word_completions(GIT_WORDS),
+            None,
+            Duration::from_millis(100),
+        )
+        .await;
+        tab.type_text(&mut app, "git st --short");
+        tab.move_cursor_to(&mut app, "git st".len());
+        tab.tab(&mut app);
+        assert!(tab.menu_is_open(&app));
+        assert_eq!(
+            tab.menu(&app).2,
+            Some(crate::t!("input-completions-loading"))
+        );
+        // Tab while it loads does nothing.
+        tab.tab(&mut app);
+        assert_eq!(tab.text(&app), "git st --short");
+        poll_until(&mut app, "the menu's rows", |app| {
+            tab.menu(app).0.len() == 2
+        })
+        .await;
+    });
+}
+
+#[test]
+fn merged_menu_keys() {
+    App::test((), |mut app| async move {
+        let tab =
+            set_up_merged_tab(&mut app, word_completions(GIT_WORDS), None, Duration::ZERO).await;
+        tab.type_text(&mut app, "git st --short");
+        tab.move_cursor_to(&mut app, "git st".len());
+        tab.tab(&mut app);
+        poll_until(&mut app, "the menu's rows", |app| {
+            tab.menu(app).0.len() == 2
+        })
+        .await;
+        assert_eq!(tab.menu(&app).1, Some(0));
+
+        // Shift-Tab does nothing; the arrow keys move the selection.
+        tab.key(&mut app, "shift-tab");
+        assert_eq!(tab.menu(&app).1, Some(0));
+        tab.key(&mut app, "down");
+        assert_eq!(tab.menu(&app).1, Some(1));
+        tab.key(&mut app, "up");
+        assert_eq!(tab.menu(&app).1, Some(0));
+
+        // Esc closes it.
+        tab.key(&mut app, "escape");
+        assert!(!tab.menu_is_open(&app));
+
+        // Left and right close it and move the cursor.
+        tab.tab(&mut app);
+        assert!(tab.menu_is_open(&app));
+        tab.key(&mut app, "left");
+        assert!(!tab.menu_is_open(&app));
+        assert_eq!(tab.text(&app), "git st --short");
+
+        // Typing closes it.
+        tab.tab(&mut app);
+        assert!(tab.menu_is_open(&app));
+        tab.type_text(&mut app, "a");
+        assert!(!tab.menu_is_open(&app));
+
+        // Enter accepts the selected row without running it.
+        tab.input.update(&mut app, |input, ctx| {
+            input.clear_buffer_and_reset_undo_stack(ctx);
+        });
+        tab.type_text(&mut app, "git st");
+        tab.wait_for_candidates(&mut app).await;
+        tab.tab_down(&mut app, false);
+        poll_until(&mut app, "the menu", |app| tab.menu_is_open(app)).await;
+        tab.tab_up(&mut app);
+        tab.key(&mut app, "enter");
+        assert_eq!(tab.text(&app), "git status ");
+    });
+}
+
+#[test]
+fn merged_menu_esc_shows_the_first_candidate_as_gray_text_again() {
+    App::test((), |mut app| async move {
+        let tab =
+            set_up_merged_tab(&mut app, word_completions(GIT_WORDS), None, Duration::ZERO).await;
+        tab.type_text(&mut app, "git st");
+        tab.wait_for_candidates(&mut app).await;
+        tab.tab_down(&mut app, false);
+        poll_until(&mut app, "the menu", |app| tab.menu_is_open(app)).await;
+        tab.tab_up(&mut app);
+        tab.key(&mut app, "down");
+        assert_eq!(tab.gray(&app).as_deref(), Some("ash"));
+
+        tab.key(&mut app, "escape");
+        assert!(!tab.menu_is_open(&app));
+        assert_eq!(tab.gray(&app).as_deref(), Some("atus"));
+        assert_eq!(tab.pill(&app), Some(1));
+    });
+}
+
+#[test]
+fn merged_tab_asks_the_shell_when_the_specs_give_nothing() {
+    App::test((), |mut app| async move {
+        let tab = set_up_merged_tab(
+            &mut app,
+            |_| None,
+            Some(Box::new(word_completions(&["deploy", "destroy"]))),
+            Duration::ZERO,
+        )
+        .await;
+        tab.type_text(&mut app, "make dep");
+        tab.wait_for_candidates(&mut app).await;
+        assert_eq!(tab.gray(&app), None);
+        // One result is accepted.
+        tab.tab(&mut app);
+        poll_until(&mut app, "the shell's completion", |app| {
+            tab.text(app) == "make deploy "
+        })
+        .await;
+
+        // Several open the menu.
+        tab.type_text(&mut app, "de");
+        tab.wait_for_candidates(&mut app).await;
+        tab.tab(&mut app);
+        poll_until(&mut app, "the menu", |app| tab.menu_is_open(app)).await;
+        assert_eq!(tab.menu(&app).0, ["deploy", "destroy"]);
+    });
+}
+
+#[test]
+fn merged_tab_asks_the_shell_as_you_type_when_set_to() {
+    App::test((), |mut app| async move {
+        let tab = set_up_merged_tab(
+            &mut app,
+            |_| None,
+            Some(Box::new(word_completions(&["deploy", "destroy"]))),
+            Duration::ZERO,
+        )
+        .await;
+        InputSettings::handle(&app).update(&mut app, |settings, ctx| {
+            let _ = settings.shell_completions_while_typing.set_value(true, ctx);
+        });
+        tab.type_text(&mut app, "make de");
+        tab.wait_for_candidates(&mut app).await;
+        assert_eq!(tab.gray(&app).as_deref(), Some("ploy"));
+        assert_eq!(tab.pill(&app), Some(1));
+    });
+}
+
+#[test]
+fn merged_tab_opens_the_menu_as_you_type_when_set_to() {
+    App::test((), |mut app| async move {
+        let tab =
+            set_up_merged_tab(&mut app, word_completions(GIT_WORDS), None, Duration::ZERO).await;
+        InputSettings::handle(&app).update(&mut app, |settings, ctx| {
+            let _ = settings.completions_open_while_typing.set_value(true, ctx);
+        });
+        tab.type_text(&mut app, "git st");
+        poll_until(&mut app, "the menu", |app| tab.menu_is_open(app)).await;
+        assert_eq!(tab.menu(&app).0, ["status", "stash"]);
+
+        // Typing refreshes it.
+        tab.type_text(&mut app, "as");
+        assert!(tab.menu_is_open(&app));
+        poll_until(&mut app, "the refreshed menu", |app| {
+            tab.menu(app).0 == ["stash"]
+        })
+        .await;
+
+        // After Esc, it does not open again for the same text.
+        tab.key(&mut app, "escape");
+        tab.wait_for_candidates(&mut app).await;
+        assert!(!tab.menu_is_open(&app));
+    });
+}
+
+#[test]
+fn merged_tab_with_text_selected_leaves_a_command_and_indents_a_message() {
+    App::test((), |mut app| async move {
+        let tab =
+            set_up_merged_tab(&mut app, word_completions(GIT_WORDS), None, Duration::ZERO).await;
+        tab.type_text(&mut app, "cd so");
+        tab.input.update(&mut app, |input, ctx| {
+            input
+                .editor
+                .update(ctx, |editor, ctx| editor.select_all(ctx));
+        });
+        tab.tab(&mut app);
+        assert_eq!(tab.text(&app), "cd so");
+
+        // A message to the agent: Tab indents.
+        tab.input.update(&mut app, |input, ctx| {
+            input.clear_buffer_and_reset_undo_stack(ctx);
+            input.set_input_mode_agent(false, ctx);
+        });
+        tab.tab(&mut app);
+        assert_eq!(tab.text(&app), "    ");
+    });
+}
+
+#[test]
+fn completions_take_no_trailing_space_with_the_menu_opening_as_you_type() {
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        let terminal = add_window_with_bootstrapped_terminal(&mut app, None, None).await;
+        let input = terminal.read(&app, |terminal, _| terminal.input().clone());
+        InputSettings::handle(&app).update(&mut app, |settings, ctx| {
+            let _ = settings.completions_open_while_typing.set_value(true, ctx);
+        });
+        input.update(&mut app, |input, ctx| {
+            input.user_insert("open a", ctx);
+            input.handle_completion_suggestions_results(
+                build_suggestion_results(
+                    vec![argument_suggestion("a.txt")],
+                    (5, 6),
+                    MatchStrategy::CaseInsensitive,
+                ),
+                CompletionsTrigger::Keybinding,
+                editor_model_snapshot(input, ctx),
+                ctx,
+            );
+        });
+        input.read(&app, |input, ctx| {
+            assert_eq!(input.buffer_text(ctx), "open a.txt");
+        });
     });
 }
 

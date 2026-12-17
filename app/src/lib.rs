@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: registered the port forwards and stopped them on quit, loaded plugins and ran their deferred calls at start-up, and removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG; removed the app's API key, read only on Warp's removed dogfood channels; removed the config-directory migration of Warp's removed Preview channel.
+// Modified by q0wkp in 2026: registered the port forwards and stopped them on quit, loaded plugins and ran their deferred calls at start-up, and removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG; removed the app's API key, read only on Warp's removed dogfood channels; removed the config-directory migration of Warp's removed Preview channel; passed key events to Tab's press and release tracking.
 
 // Suppress warnings about rustdoc style.
 #![allow(clippy::doc_lazy_continuation)]
@@ -1341,6 +1341,7 @@ pub(crate) fn initialize_app(
         let extra_meta_keys = *KeysSettings::as_ref(ctx).extra_meta_keys;
         apply_extra_meta_keys(event, extra_meta_keys);
         apply_scroll_multiplier(event, ctx);
+        crate::terminal::input::observe_tab_key_event(event, ctx);
     });
 
     // Rewrite recognized Warp web URLs (sessions, Drive, settings, home) into local

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 # SPDX-FileCopyrightText: 2026 q0wkp
 # SPDX-License-Identifier: AGPL-3.0-only
-# Modified by q0wkp in 2026: added Chinese strings for the plugins and Zap import, SSH manager prompts and zmx sessions, BYOP inspector and prompts, command explanation and package-manager updates, and removed the Windows ones; renamed the Warp and Zap names to ZapNG; removed the fork menu item of Warp's removed dogfood channels; removed the label of the debug-link conversation loader.
+# Modified by q0wkp in 2026: added Chinese strings for the plugins and Zap import, SSH manager prompts and zmx sessions, BYOP inspector and prompts, command explanation and package-manager updates, Tab's settings and completions menu, and removed the Windows ones; renamed the Warp and Zap names to ZapNG; removed the fork menu item of Warp's removed dogfood channels; removed the label of the debug-link conversation loader.
 
 # ZapNG 桌面端 — 简体中文
 # 缺失的 key 会自动 fallback 到 en/warp.ftl，所以可以分批补译。
@@ -1341,6 +1341,10 @@ settings-features-pin-right = 固定到右侧
 settings-features-default-option = 默认
 settings-features-tab-behavior-completions = 打开补全菜单
 settings-features-tab-behavior-autosuggestions = 接受自动建议
+settings-features-tab-behavior-autosuggestions-and-completions = 接受自动建议或补全
+settings-features-tab-long-press = 长按时间
+settings-features-milliseconds = 毫秒
+settings-features-shell-completions-while-typing = 输入时获取 Shell 补全
 settings-features-tab-behavior-user-defined = 用户自定义
 settings-features-new-tab-placement-all = 在所有标签页之后
 settings-features-new-tab-placement-current = 在当前标签页之后
@@ -4915,6 +4919,8 @@ external-secrets-integrate-onepassword = 将 1Password 应用与 CLI 集成
 external-secrets-fetch-failed = { $manager } 没有返回密钥（可能尚未配置或未登录）
 external-secrets-platform-not-supported = 不支持此平台
 input-suggestions-none = 没有建议
+input-completions-none = 没有补全
+input-completions-loading = 正在获取…
 code-find-placeholder = 查找
 code-find-replace-placeholder = 替换
 code-find-regex-tooltip = 正则表达式

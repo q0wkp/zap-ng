@@ -128,6 +128,14 @@ pub const ZAP_NG_SETTINGS: &[Route] = &[
         "terminal.input.multiline_command_confirmation_threshold",
         "terminal.input.multiline_command_confirmation_threshold",
     ),
+    (
+        "terminal.input.tab_long_press_ms",
+        "terminal.input.tab_long_press_ms",
+    ),
+    (
+        "terminal.input.shell_completions_while_typing",
+        "terminal.input.shell_completions_while_typing",
+    ),
     // The network proxy.
     ("network.proxy_mode", "network.proxy.mode"),
     ("network.proxy_url", "network.proxy.url"),

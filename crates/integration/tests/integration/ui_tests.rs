@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the integration test that opened a specific shell from the new session menu; added the test of the session toolbar of a typed ssh; renamed the Warp and Zap names to ZapNG; removed the test of the config-directory migration of Warp's removed Preview channel.
+// Modified by q0wkp in 2026: removed the integration test that opened a specific shell from the new session menu; added the test of the session toolbar of a typed ssh and the tests of Tab bound to both autosuggestions and completions; renamed the Warp and Zap names to ZapNG; removed the test of the config-directory migration of Warp's removed Preview channel.
 
 //! Tests that cover application UI interactions and not external integrations.
 //!
@@ -271,6 +271,10 @@ integration_tests! {
     test_block_filtering_active_block,
     test_block_filtering_clear_blocklist,
     test_autosuggestions_are_hidden_when_opening_tab_completions,
+    test_merged_tab_short_and_long_press,
+    test_merged_tab_single_and_no_candidates,
+    test_merged_tab_mid_line,
+    test_merged_tab_long_press_time_setting,
     test_latest_buffer_operations,
 
     test_pass_control_sequences_to_long_running_block,

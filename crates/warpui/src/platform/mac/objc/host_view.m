@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; showed frames without waiting for the display's sync.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; showed frames without waiting for the display's sync; passed key releases on.
 
 #import "host_view.h"
 
@@ -166,6 +166,12 @@ void warp_marked_text_cleared(WarpHostView *);
 
 - (void)keyDown:(NSEvent *)event {
     [self keyDownImpl:event];
+}
+
+- (void)keyUp:(NSEvent *)event {
+    if (!(self.readyForWarp && warp_handle_view_event(self, event, NO))) {
+        [super keyUp:event];
+    }
 }
 
 - (BOOL)keyDownImpl:(NSEvent *)event {

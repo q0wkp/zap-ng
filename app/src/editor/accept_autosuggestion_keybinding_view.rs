@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added the pill that counts the other Tab candidates; renamed the Warp and Zap names to ZapNG.
 
 //! This module contains the code for the editable accept autosuggestion keybinding
 //! shown inline in the input.
@@ -15,7 +15,7 @@ use warp_core::ui::theme::color::internal_colors;
 use warpui::elements::{
     Border, ChildAnchor, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
     DEFAULT_UI_LINE_HEIGHT_RATIO, Element, Flex, Hoverable, MouseStateHandle, OffsetPositioning,
-    ParentAnchor, ParentElement, ParentOffsetBounds, Radius, Stack,
+    ParentAnchor, ParentElement, ParentOffsetBounds, Radius, Stack, Text,
 };
 use warpui::keymap::Keystroke;
 use warpui::platform::Cursor;
@@ -45,6 +45,34 @@ lazy_static! {
         ctrl: true,
         ..Default::default()
     };
+}
+
+/// The pill after the gray text that counts the other candidates Tab can take (`+3`), drawn like
+/// the accept-keybinding hint so that it is not read as part of the suggestion.
+pub fn render_more_candidates_pill(count: usize, appearance: &Appearance) -> Box<dyn Element> {
+    let line_height_ratio = appearance
+        .line_height_ratio()
+        .min(DEFAULT_UI_LINE_HEIGHT_RATIO);
+    let height = EditorElement::cursor_height(appearance.monospace_font_size(), line_height_ratio)
+        .max(AUTOSUGGESTION_HINT_MINIMUM_HEIGHT);
+    let disabled_color = internal_colors::semantic_text_disabled(appearance.theme());
+    let text = Text::new_inline(
+        format!("+{count}"),
+        appearance.ui_font_family(),
+        appearance.monospace_font_size() - 2.,
+    )
+    .with_color(disabled_color)
+    .finish();
+    ConstrainedBox::new(
+        Container::new(text)
+            .with_padding_left(4.)
+            .with_padding_right(4.)
+            .with_border(Border::all(1.).with_border_color(disabled_color))
+            .with_corner_radius(CornerRadius::with_all(Radius::Percentage(25.)))
+            .finish(),
+    )
+    .with_max_height(height)
+    .finish()
 }
 
 pub struct AcceptAutosuggestionKeybinding {

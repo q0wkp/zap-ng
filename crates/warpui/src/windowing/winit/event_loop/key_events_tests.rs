@@ -2,13 +2,13 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added tests of key releases; renamed the Warp and Zap names to ZapNG.
 
 use winit::event::ElementState;
-use winit::keyboard::Key::Character;
-use winit::keyboard::{ModifiersState, SmolStr};
+use winit::keyboard::Key::{Character, Named};
+use winit::keyboard::{ModifiersState, NamedKey, SmolStr};
 
-use super::{get_input_key, text_fallback_event_for_unconverted_key};
+use super::{get_input_key, key_up_event, text_fallback_event_for_unconverted_key};
 
 #[test]
 fn test_get_input_key() {
@@ -153,4 +153,30 @@ fn text_fallback_ignores_key_releases() {
     );
 
     assert!(event.is_none());
+}
+
+#[test]
+fn key_up_event_names_the_released_key() {
+    match key_up_event(&Named(NamedKey::Tab), ModifiersState::empty()) {
+        Some(crate::Event::KeyUp { keystroke }) => {
+            assert_eq!("tab", keystroke.key);
+            assert!(!keystroke.shift && !keystroke.ctrl && !keystroke.alt && !keystroke.cmd);
+        }
+        unexpected => panic!("expected a key release, got {unexpected:?}"),
+    }
+}
+
+#[test]
+fn key_up_event_carries_the_modifiers_held() {
+    match key_up_event(&Named(NamedKey::Tab), ModifiersState::SHIFT) {
+        Some(crate::Event::KeyUp { keystroke }) => {
+            assert_eq!("tab", keystroke.key);
+            assert!(keystroke.shift);
+        }
+        unexpected => panic!("expected a key release, got {unexpected:?}"),
+    }
+    match key_up_event(&Character(SmolStr::from("A")), ModifiersState::empty()) {
+        Some(crate::Event::KeyUp { keystroke }) => assert_eq!("a", keystroke.key),
+        unexpected => panic!("expected a key release, got {unexpected:?}"),
+    }
 }
