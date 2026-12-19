@@ -87,19 +87,19 @@ either binding on another key, Tab behaves as in Warp, except for Shift-Tab in t
 
 ## Edge cases settled
 
-- In a message to the agent, the only candidate is the editor's autosuggestion, so Tab never waits there. Why: the agent input has no completions to compute.
-- Several candidates with no gray text (none of them extends the typed word) open the menu at once, and so does a single candidate that only the menu may show. Why: a short press has nothing to take, and accepting a fuzzy match would change the word unseen.
-- A completion that is the word as typed is no candidate, so Tab after a word typed in full adds no space. Why: Tab never types a space on its own; the space key does.
-- Readiness counts the completions only; the history autosuggestion is read from the editor when the press is applied. Why: it comes from another source with its own timing, and waiting for it would hold every press.
-- Asking the shell on Tab has no 300 ms limit, and any edit drops it. Why: the user asked for it with this press, and an edit is the only thing that makes its answer stale.
-- Tab while the menu is loading, or with no row selected, does nothing; Tab on a menu filled for an earlier text closes it and runs the press afresh. Why: a late or stale row must never go into the command.
+- In a message to the agent, Tab never waits, because the agent input has no completions to compute and the only candidate is the editor's autosuggestion.
+- Several candidates with no gray text (none of them extends the typed word) open the menu at once, and so does a single candidate that only the menu may show, because a short press has nothing to take and accepting a fuzzy match would change the word unseen.
+- A completion that is the word as typed is no candidate, so Tab after a word typed in full adds no space. Tab never types a space on its own; the space key does.
+- Readiness counts the completions only; the history autosuggestion is read from the editor when the press is applied. It comes from another source with its own timing, and waiting for it would hold every press.
+- Asking the shell on Tab has no 300 ms limit, because the press itself asks for the answer. Any edit drops the request, since an edit is the only thing that makes its answer stale.
+- Tab while the menu is loading, or with no row selected, does nothing; Tab on a menu filled for an earlier text closes it and runs the press afresh. A late or stale row must never go into the command.
 - Enter on a loading or stale menu runs the command as typed.
-- The pill hides on each edit until the candidates are known again. Why: a count for the text before would be wrong.
-- A cursor moved without an edit computes the candidates only when it lands at the end; mid-line they are computed when Tab asks. Why: gray text and pill exist only at the end.
+- The pill hides on each edit until the candidates are known again, since a count for the text before would be wrong.
+- A cursor moved without an edit computes the candidates only when it lands at the end, since gray text and the pill exist only there; mid-line they are computed when Tab asks.
 - A Tab without a key press seen (a synthetic one) counts as released at once.
 - With a workflow loaded or Vim in normal or visual mode, Tab works as in Warp.
 - A menu closed for any reason does not reopen by itself for the same text and cursor.
-- The completer's history fallback for autosuggestions is off in this mode. Why: completions are already candidates of their own.
+- The completer's history fallback for autosuggestions is off in this mode, since completions are already candidates of their own.
 
 ## Constants
 
