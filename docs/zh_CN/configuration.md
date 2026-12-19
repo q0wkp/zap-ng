@@ -57,7 +57,7 @@ ZapNG 的设置保存在同一目录下的两个文件里，这个目录在 Linu
 | Linux | `${XDG_DATA_HOME:-~/.local/share}/zap-ng/themes/` |
 
 ```yaml
-name: <主题名称>
+name: <Theme name>
 accent: '#61afef'
 background: '#282c34'
 foreground: '#abb2bf'

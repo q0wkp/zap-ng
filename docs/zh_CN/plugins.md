@@ -25,14 +25,14 @@ hooks = ["<hook>"]
 
 [[actions]]
 hook = "<hook>"
-title = "<按钮文字>"
-description = "<按钮的作用>"
+title = "<Button text>"
+description = "<What the button does>"
 
 [[settings]]
 key = "<setting>"
 default = true
-title = "<开关的名称>"
-description = "<开关打开后的作用>"
+title = "<Switch label>"
+description = "<What the switch turns on>"
 ```
 
 | 键 | 含义 |

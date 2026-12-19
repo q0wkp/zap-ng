@@ -24,12 +24,12 @@ Drive 菜单里的“导入”把你电脑上的文件和文件夹导入 Drive�
 其他文件会被跳过。工作流文件写明工作流的名称、命令和参数：
 
 ```yaml
-name: <工作流名称>
+name: <Workflow name>
 command: <COMMAND> {{<ARGUMENT>}}
-description: <工作流的作用>
+description: <What the workflow does>
 arguments:
   - name: <ARGUMENT>
-    description: <参数的含义>
+    description: <What the argument is>
     default_value: <VALUE>
 ```
 

@@ -39,12 +39,12 @@ ZapNG 自己的智能体使用你在“设置 > 提供商”里添加的模型�
 智能体的系统提示词还可以使用提示词配置。它是同一目录里的一个 TOML 文件，只写与内置的 [`agent_prompt.toml`](../../app/src/ai/agent_providers/prompts/agent_prompt.toml) 不同的部分。“新建配置”会打开它的编辑器，编辑器里的“编辑配置文件”则直接打开这个文件：
 
 ```toml
-# 去掉一个内置小节。
+# Leaves a built-in section out.
 [[section]]
 name = "url_safety"
 enabled = false
 
-# 添加一个小节。各小节按 order 从小到大拼接。
+# Adds a section. Sections are joined by ascending order.
 [[section]]
 name = "<name>"
 order = 150
@@ -53,7 +53,7 @@ text = '''
 <Text>
 '''
 
-# 给 ID 里含有其中一段文字的模型指定特性。
+# Gives traits to the models whose ID contains one of the texts.
 [[model]]
 id_contains = ["<text>"]
 tool_calls = "serial"

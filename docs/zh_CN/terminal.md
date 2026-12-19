@@ -75,10 +75,10 @@ oh-my-zsh、Starship 和 Powerlevel10k 设置的提示符都能用。Pure 提示
 每个启动配置是 `launch_configurations` 目录里的一个 YAML 文件，这个目录在 macOS 上是 `~/.zap-ng/launch_configurations/`，在 Linux 上是 `${XDG_DATA_HOME:-~/.local/share}/zap-ng/launch_configurations/`。文件可以手动编辑，窗格可以带上打开时要执行的命令。
 
 ```yaml
-name: <启动配置名称>
+name: <Configuration name>
 windows:
   - tabs:
-      - title: <标签页标题>
+      - title: <Tab title>
         layout:
           cwd: <DIRECTORY>
           commands:

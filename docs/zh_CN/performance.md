@@ -110,7 +110,7 @@ vtebench 只给出整数毫秒，所以 1 ms 的差距实际可能更小。它�
 git clone https://github.com/alacritty/vtebench
 cd vtebench
 cargo build --release
-./target/release/vtebench --dat <结果文件>
+./target/release/vtebench --dat <RESULT_FILE>
 ```
 
 要测 release 版本，debug 版本会慢很多倍。比较两个版本时轮流运行，各测几次。

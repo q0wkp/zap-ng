@@ -53,9 +53,7 @@ ZapNG 提示“有新版本可用，但 ZapNG 无法执行更新。”时，请�
 
 ## macOS 上的文件关联
 
-ZapNG 只声明可以打开文件夹、shell 脚本和可执行文件。如果你的 Mac 用 ZapNG 打开文本或源代码文件，下面的命令会把它们交给编辑器。
-
-编辑器按顺序取 VSCodium、Visual Studio Code、Cursor、Zed、Sublime Text、BBEdit、TextEdit 里第一个已安装的。
+ZapNG 只声明可以打开文件夹、shell 脚本和可执行文件。如果你的 Mac 用 ZapNG 打开文本或源代码文件，下面的命令会把它们交给编辑器。编辑器按顺序取 VSCodium、Visual Studio Code、Cursor、Zed、Sublime Text、BBEdit、TextEdit 里第一个已安装的。
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/q0wkp/zap-ng/main/script/macos/reset_file_associations | bash
