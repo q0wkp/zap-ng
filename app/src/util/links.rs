@@ -97,11 +97,22 @@ impl DocsLink {
 
     fn url_for_language(self, is_chinese: bool) -> String {
         let Self { page, anchor } = self;
-        let extension = if is_chinese { "zh-CN.md" } else { "md" };
+        let path = page_path(page, is_chinese);
         match anchor {
-            Some(anchor) => format!("{DOCS_ROOT_URL}/{page}.{extension}#{anchor}"),
-            None => format!("{DOCS_ROOT_URL}/{page}.{extension}"),
+            Some(anchor) => format!("{DOCS_ROOT_URL}/{path}#{anchor}"),
+            None => format!("{DOCS_ROOT_URL}/{path}"),
         }
+    }
+}
+
+/// The file of a page below `docs/` in a language: the English page as named, the Simplified
+/// Chinese one at the same place under `docs/zh_CN/`, and for the front page `README/README_CN.md`
+/// beside it.
+fn page_path(page: &str, is_chinese: bool) -> String {
+    match (is_chinese, page) {
+        (false, _) => format!("{page}.md"),
+        (true, "README") => "README/README_CN.md".to_owned(),
+        (true, _) => format!("zh_CN/{page}.md"),
     }
 }
 

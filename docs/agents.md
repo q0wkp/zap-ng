@@ -1,7 +1,7 @@
 # Agents
 
 <p align="right">
-    <strong>English</strong> | <a href="./agents.zh-CN.md">中文</a>
+    <strong>English</strong> | <a href="./zh_CN/agents.md">中文</a>
 </p>
 
 ## Model providers

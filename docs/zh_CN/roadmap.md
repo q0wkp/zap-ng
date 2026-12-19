@@ -1,5 +1,9 @@
 # 后续计划
 
+<p align="right">
+    <a href="../roadmap.md">English</a> | <strong>中文</strong>
+</p>
+
 计划把 ZapNG 的 Agent 做成一个 Harness，也就是一个独立的开源服务。终端只是它的客户端之一，TUI、IDE 插件、云端 worker 都可以驱动同一个引擎。
 
 ## Phase 1 — 自研 Agent Harness Core
@@ -33,7 +37,3 @@
 - 全部开源并且可以自托管：Harness、沙箱运行时、Web UI 和各项集成。
 
 > 以上各项仍在探索，可能调整。
-
----
-
-[English](./roadmap.md)

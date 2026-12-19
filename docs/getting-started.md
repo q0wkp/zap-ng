@@ -1,7 +1,7 @@
 # Getting started
 
 <p align="right">
-    <strong>English</strong> | <a href="./getting-started.zh-CN.md">中文</a>
+    <strong>English</strong> | <a href="./zh_CN/getting-started.md">中文</a>
 </p>
 
 ZapNG works without an account and without a cloud service: what you set up stays on your computer.

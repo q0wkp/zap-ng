@@ -1,7 +1,7 @@
 # 终端
 
 <p align="right">
-    <a href="./terminal.md">English</a> | <strong>中文</strong>
+    <a href="../terminal.md">English</a> | <strong>中文</strong>
 </p>
 
 <a id="shells"></a>
@@ -59,7 +59,7 @@ oh-my-zsh、Starship 和 Powerlevel10k 设置的提示符都能用。Pure 提示
 
 智能体执行的命令本身不发通知。
 
-在你做出选择之前，第一次本该发通知的时候，ZapNG 会用一条横幅询问是否启用通知。点“启用”就会打开通知，并向系统申请权限；在 macOS 上请允许系统的这个请求。收不到通知时见[故障排查](troubleshooting.zh-CN.md#notifications)。
+在你做出选择之前，第一次本该发通知的时候，ZapNG 会用一条横幅询问是否启用通知。点“启用”就会打开通知，并向系统申请权限；在 macOS 上请允许系统的这个请求。收不到通知时见[故障排查](troubleshooting.md#notifications)。
 
 <a id="launch-configurations"></a>
 
@@ -87,4 +87,4 @@ windows:
 
 ## Wayland
 
-在 Linux 上，“设置 > 功能 > 使用 Wayland 进行窗口管理”在 Wayland 和 Xwayland 之间选择，改动在重启 ZapNG 后生效。在 Wayland 下全局快捷键不可用，窗口位置也不会恢复。启动时崩溃之后会发生什么，见[故障排查](troubleshooting.zh-CN.md#xwayland)。
+在 Linux 上，“设置 > 功能 > 使用 Wayland 进行窗口管理”在 Wayland 和 Xwayland 之间选择，改动在重启 ZapNG 后生效。在 Wayland 下全局快捷键不可用，窗口位置也不会恢复。启动时崩溃之后会发生什么，见[故障排查](troubleshooting.md#xwayland)。

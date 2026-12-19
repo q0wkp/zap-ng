@@ -1,7 +1,7 @@
 # 故障排查
 
 <p align="right">
-    <a href="./troubleshooting.md">English</a> | <strong>中文</strong>
+    <a href="../troubleshooting.md">English</a> | <strong>中文</strong>
 </p>
 
 如果这里的办法都不管用，请[提交 issue](https://github.com/q0wkp/zap-ng/issues/new/choose)并附上日志。在命令面板里运行“查看 ZapNG 日志”，会把日志打包成一个 zip 文件。日志文件本身在 macOS 上是 `~/Library/Logs/zap-ng.log`，在 Linux 上是 `~/.local/state/zap-ng/zap-ng.log`。
@@ -43,14 +43,14 @@ ZapNG 要等 shell 执行完启动文件，才显示第一个提示符。等得�
 
 主机拒绝在这条连接上再开一个通道时，`ssh` 就会打印这一行。一个原因是主机 `sshd_config` 里的 `MaxSessions`，它限制一条网络连接上同时打开的会话数。
 
-- 在这台主机上使用 SSH 扩展，由它在主机上完成这些工作。对应的设置是“设置 > Warpify”里的“安装 SSH 扩展”，见 [SSH 扩展](ssh.zh-CN.md#ssh-extension)。
+- 在这台主机上使用 SSH 扩展，由它在主机上完成这些工作。对应的设置是“设置 > Warpify”里的“安装 SSH 扩展”，见 [SSH 扩展](ssh.md#ssh-扩展)。
 - 如果主机是你自己的，而且 `open failed:` 后面的文字指向会话数限制，就调大它 `sshd_config` 里的 `MaxSessions`。
 
 <a id="notifications"></a>
 
 ## 收不到通知
 
-ZapNG 什么时候发通知，见[通知](terminal.zh-CN.md#notifications)。收不到时请逐项检查：
+ZapNG 什么时候发通知，见[通知](terminal.md#通知)。收不到时请逐项检查：
 
 - “设置 > 功能”里的“接收来自 ZapNG 的桌面通知”是否打开，你期待的那一类通知是否打开。
 - 只有你不在 ZapNG 的窗口前时才会发通知。

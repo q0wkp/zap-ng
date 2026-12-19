@@ -1,14 +1,14 @@
 # Drive
 
 <p align="right">
-    <a href="./drive.md">English</a> | <strong>中文</strong>
+    <a href="../drive.md">English</a> | <strong>中文</strong>
 </p>
 
 Drive 存放你要反复用的东西，包括工作流（带命名参数的命令）、笔记本、环境变量、AI 规则和 profile、MCP 服务器，以及整理它们的文件夹。
 
 它是窗口左侧的面板，用“设置 > ZapNG Drive”里的开关打开或关闭。
 
-Drive 保存在你的电脑上。[Drive 同步](drive-sync.zh-CN.md)通过你自己的存储让几台设备上的 Drive 保持一致。
+Drive 保存在你的电脑上。[Drive 同步](drive-sync.md)通过你自己的存储让几台设备上的 Drive 保持一致。
 
 <a id="import"></a>
 

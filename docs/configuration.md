@@ -1,7 +1,7 @@
 # Configuration
 
 <p align="right">
-    <strong>English</strong> | <a href="./configuration.zh-CN.md">中文</a>
+    <strong>English</strong> | <a href="./zh_CN/configuration.md">中文</a>
 </p>
 
 ## The settings files

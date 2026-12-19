@@ -1,5 +1,9 @@
 # Tab in the command input
 
+<p align="right">
+    <strong>English</strong> | <a href="../zh_CN/design/tab-key.md">中文</a>
+</p>
+
 This page describes how Tab merges autosuggestions and completions in the input, for whoever works on that code.
 How to use it is in [The terminal](../terminal.md).
 

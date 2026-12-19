@@ -1,7 +1,7 @@
 # 设置
 
 <p align="right">
-    <a href="./configuration.md">English</a> | <strong>中文</strong>
+    <a href="../configuration.md">English</a> | <strong>中文</strong>
 </p>
 
 ## 设置文件
@@ -15,7 +15,7 @@ ZapNG 的设置保存在同一目录下的两个文件里，这个目录在 Linu
 
 改动任何一个文件都无需重启即可生效。其中大部分设置也可以在设置窗口里改，少数几项只能在文件里改，例如下文的日志上限。
 
-恢复出厂设置的办法见[插件](plugins.zh-CN.md#the-plugin-settings)。
+恢复出厂设置的办法见[插件](plugins.md#the-plugin-settings)。
 
 ## 界面语言
 
@@ -27,7 +27,7 @@ ZapNG 的设置保存在同一目录下的两个文件里，这个目录在 Linu
 
 | 标签页 | 内容 |
 |--------|------|
-| ZapNG | 内置主题和你的[自定义主题](#custom-themes) |
+| ZapNG | 内置主题和你的[自定义主题](#自定义主题) |
 | Tabby | Tabby 终端的 193 套终端配色，每一套都做成了完整的主题，强调色取配色里的蓝色，面板、菜单和当前标签页取背景色的深浅变化 |
 
 ## 后备字体
@@ -83,7 +83,7 @@ terminal_colors:
     white: '#ffffff'
 ```
 
-上面的颜色只是示例。深色主题的 `details` 写 `darker`，浅色主题写 `lighter`。仓库的 [`themes/`](../themes) 目录里有完整的主题，可以拿来改。
+上面的颜色只是示例。深色主题的 `details` 写 `darker`，浅色主题写 `lighter`。仓库的 [`themes/`](../../themes) 目录里有完整的主题，可以拿来改。
 
 ## 日志文件
 

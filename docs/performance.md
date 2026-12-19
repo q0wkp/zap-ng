@@ -1,7 +1,7 @@
 # Terminal performance
 
 <p align="right">
-    <strong>English</strong> | <a href="./performance.zh-CN.md">中文</a>
+    <strong>English</strong> | <a href="./zh_CN/performance.md">中文</a>
 </p>
 
 How ZapNG takes in a program's output quickly while keeping it in blocks, how that compares with Ghostty and Alacritty, and how to measure it.

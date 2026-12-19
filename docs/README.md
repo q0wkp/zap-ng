@@ -1,7 +1,7 @@
 # ZapNG documentation
 
 <p align="right">
-    <strong>English</strong> | <a href="./README.zh-CN.md">中文</a>
+    <strong>English</strong> | <a href="./README/README_CN.md">中文</a>
 </p>
 
 ZapNG is a local-first agentic terminal for Linux and macOS. These pages say how to install it, set it up and use what it offers.

@@ -1,7 +1,7 @@
 # Drive
 
 <p align="right">
-    <strong>English</strong> | <a href="./drive.zh-CN.md">中文</a>
+    <strong>English</strong> | <a href="./zh_CN/drive.md">中文</a>
 </p>
 
 Drive holds what you keep and reuse: workflows (commands with named arguments), notebooks, environment variables, AI rules and profiles, MCP servers, and the folders that order them.

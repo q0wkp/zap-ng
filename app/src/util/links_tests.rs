@@ -15,7 +15,11 @@ fn docs_link_names_the_page_of_the_language() {
     );
     assert_eq!(
         DocsLink::WARPIFY_SSH.url_for_language(true),
-        "https://github.com/q0wkp/zap-ng/blob/main/docs/warpify.zh-CN.md#ssh"
+        "https://github.com/q0wkp/zap-ng/blob/main/docs/zh_CN/warpify.md#ssh"
+    );
+    assert_eq!(
+        DocsLink::INDEX.url_for_language(true),
+        "https://github.com/q0wkp/zap-ng/blob/main/docs/README/README_CN.md"
     );
 }
 
@@ -24,8 +28,8 @@ fn docs_link_names_the_page_of_the_language() {
 fn docs_links_point_to_existing_pages_and_anchors() {
     let docs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs");
     for link in DocsLink::ALL {
-        for extension in ["md", "zh-CN.md"] {
-            let path = docs.join(format!("{}.{extension}", link.page));
+        for is_chinese in [false, true] {
+            let path = docs.join(page_path(link.page, is_chinese));
             let text = std::fs::read_to_string(&path)
                 .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
             if let Some(anchor) = link.anchor {

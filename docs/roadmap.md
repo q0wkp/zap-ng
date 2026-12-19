@@ -1,5 +1,9 @@
 # Roadmap
 
+<p align="right">
+    <strong>English</strong> | <a href="./zh_CN/roadmap.md">中文</a>
+</p>
+
 The plan is to move ZapNG's agent into a harness: a standalone open-source service that the terminal drives as one client among others, such as a TUI, an IDE plugin or a cloud worker.
 
 ## Phase 1 — Build the agent harness core
@@ -33,7 +37,3 @@ The plan is to move ZapNG's agent into a harness: a standalone open-source servi
 - Everything open source and self-hostable: the harness, the sandbox runtime, the web UI and the integrations.
 
 > These items are exploratory and may change.
-
----
-
-[简体中文](./roadmap.zh-CN.md)

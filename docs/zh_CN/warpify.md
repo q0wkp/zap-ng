@@ -1,7 +1,7 @@
 # Warpify
 
 <p align="right">
-    <a href="./warpify.md">English</a> | <strong>中文</strong>
+    <a href="../warpify.md">English</a> | <strong>中文</strong>
 </p>
 
 对一个 shell 做 Warpify，就是让它具备 ZapNG 的 shell 集成，也就是命令块、输入编辑器、补全和智能体。标签页一开始运行的那个 shell 从头就有这些。
@@ -41,7 +41,7 @@
 在“设置 > Warpify”里打开“对 SSH 会话启用 Warpify”后，交互式的 `ssh` 会话会被 Warpify。这一项默认是打开的。
 同一页“拒绝列表中的主机”里的主机用普通的 `ssh` 连接，不会被 Warpify。每一项是一个正则表达式，与输入的主机名和 SSH 配置解析出的主机名匹配。这个列表在新开的标签页里生效。
 
-这时装在主机上的 SSH 扩展为 ZapNG 提供单靠 shell 拿不到的东西（文件、仓库状态、替智能体执行命令）。用的是哪个扩展、它怎样装到主机上，见 [SSH 扩展](ssh.zh-CN.md#ssh-extension)。
+这时装在主机上的 SSH 扩展为 ZapNG 提供单靠 shell 拿不到的东西（文件、仓库状态、替智能体执行命令）。用的是哪个扩展、它怎样装到主机上，见 [SSH 扩展](ssh.md#ssh-扩展)。
 
 | “设置 > Warpify”里的设置 | 作用 |
 |--------------------------|------|

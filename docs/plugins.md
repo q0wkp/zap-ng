@@ -1,7 +1,7 @@
 # Plugins
 
 <p align="right">
-    <strong>English</strong> | <a href="./plugins.zh-CN.md">中文</a>
+    <strong>English</strong> | <a href="./zh_CN/plugins.md">中文</a>
 </p>
 
 ZapNG's plugins are WebAssembly components that run in a sandbox. To install one, put its directory into `~/.zap-ng/plugins`.

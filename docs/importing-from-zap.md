@@ -1,7 +1,7 @@
 # Importing from Zap
 
 <p align="right">
-    <strong>English</strong> | <a href="./importing-from-zap.zh-CN.md">中文</a>
+    <strong>English</strong> | <a href="./zh_CN/importing-from-zap.md">中文</a>
 </p>
 
 When it starts, ZapNG looks for a Zap install and asks whether to import it. Import and Restart imports it, Later asks again on the next start, and ticking Don't show again turns the question off.

@@ -1,7 +1,7 @@
 # 终端性能
 
 <p align="right">
-    <a href="./performance.md">English</a> | <strong>中文</strong>
+    <a href="../performance.md">English</a> | <strong>中文</strong>
 </p>
 
 这一页说明 ZapNG 怎样在保留命令块的同时快速处理程序的输出，和 Ghostty、Alacritty 相比如何，以及怎样自己测量。
@@ -127,4 +127,4 @@ cargo test --release -p zap_ng_terminal --lib -- --ignored --nocapture terminal_
 | `THROUGHPUT_CASE=<名称>` | 只运行一项，而且只跑一遍（默认跑 7 遍取最快的），适合配合性能分析工具 |
 | `THROUGHPUT_CHUNK=<字节数>` | 每次交给解析器这么多字节，默认是 65536 |
 
-屏幕的字符格为什么没有改小，写在 [history.md](history.md)（英文）里。
+屏幕的字符格为什么没有改小，写在 [history.md](../history.md)（英文）里。

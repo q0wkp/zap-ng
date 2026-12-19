@@ -1,10 +1,10 @@
 # Drive 同步
 
 <p align="right">
-    <a href="./drive-sync.md">English</a> | <strong>中文</strong>
+    <a href="../drive-sync.md">English</a> | <strong>中文</strong>
 </p>
 
-Drive 同步通过你自己的存储，让几台设备上的 [Drive](drive.zh-CN.md) 保持一致，同步的设置也包括在内。内容离开设备前先在本机加密。同步默认关闭。
+Drive 同步通过你自己的存储，让几台设备上的 [Drive](drive.md) 保持一致，同步的设置也包括在内。内容离开设备前先在本机加密。同步默认关闭。
 
 ## 打开同步
 

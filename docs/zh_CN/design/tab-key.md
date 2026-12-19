@@ -1,6 +1,10 @@
 # 输入框里的 Tab
 
-本页写的是 Tab 在输入框里怎样把自动建议和补全合在一起，给改这部分代码的人看。怎么用见[终端](../terminal.zh-CN.md)。
+<p align="right">
+    <a href="../../design/tab-key.md">English</a> | <strong>中文</strong>
+</p>
+
+本页写的是 Tab 在输入框里怎样把自动建议和补全合在一起，给改这部分代码的人看。怎么用见[终端](../terminal.md)。
 
 ## 什么时候生效
 

@@ -1,6 +1,8 @@
 # Migrating from Warp
 
-[简体中文](./migrate-from-warp.zh-CN.md)
+<p align="right">
+    <strong>English</strong> | <a href="./zh_CN/migrate-from-warp.md">中文</a>
+</p>
 
 ZapNG reads Warp's settings, key bindings, themes, workflows, launch
 configurations, tab configs, MCP servers and skills from files of the same

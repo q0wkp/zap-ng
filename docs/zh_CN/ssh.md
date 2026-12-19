@@ -1,7 +1,7 @@
 # SSH
 
 <p align="right">
-    <a href="./ssh.md">English</a> | <strong>中文</strong>
+    <a href="../ssh.md">English</a> | <strong>中文</strong>
 </p>
 
 <a id="ssh-profiles"></a>

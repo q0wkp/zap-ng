@@ -1,7 +1,7 @@
 # Installation
 
 <p align="right">
-    <strong>English</strong> | <a href="./installation.zh-CN.md">中文</a>
+    <strong>English</strong> | <a href="./zh_CN/installation.md">中文</a>
 </p>
 
 ## Systems

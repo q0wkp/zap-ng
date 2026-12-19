@@ -1,7 +1,7 @@
 # Drive sync
 
 <p align="right">
-    <strong>English</strong> | <a href="./drive-sync.zh-CN.md">中文</a>
+    <strong>English</strong> | <a href="./zh_CN/drive-sync.md">中文</a>
 </p>
 
 Drive sync keeps [Drive](drive.md) (workflows, notebooks, folders, environment variables, AI rules and profiles, MCP

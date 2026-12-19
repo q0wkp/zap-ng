@@ -1,7 +1,7 @@
 # The terminal
 
 <p align="right">
-    <strong>English</strong> | <a href="./terminal.zh-CN.md">中文</a>
+    <strong>English</strong> | <a href="./zh_CN/terminal.md">中文</a>
 </p>
 
 <a id="shells"></a>

@@ -1,7 +1,7 @@
 # Warpify
 
 <p align="right">
-    <strong>English</strong> | <a href="./warpify.zh-CN.md">中文</a>
+    <strong>English</strong> | <a href="./zh_CN/warpify.md">中文</a>
 </p>
 
 To Warpify a shell is to give it ZapNG's shell integration: blocks, the input editor, completions and the agent. The shell a tab starts with has it from the beginning.

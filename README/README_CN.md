@@ -32,17 +32,17 @@ ZapNG 的目标是成为 Warp 的超集（Zap 有意移除的 Warp 功能除外�
 
 ## 功能特性
 
-- **[智能体](../docs/agents.zh-CN.md)**：用你自己的模型提供商（包括 Ollama）、其他厂商的 CLI agent 和 MCP 服务器。
-- **[SSH 配置](../docs/ssh.zh-CN.md)**：主机分组保存，带 SFTP 文件浏览、端口转发、跳板机、zmx 会话和主机上的 SSH 扩展。
-- **[终端](../docs/terminal.zh-CN.md)**：图片路径可以预览，长命令结束时发通知，关闭按钮点得太快会先询问。
-- **[插件](../docs/plugins.zh-CN.md)**：在沙箱里运行的 WebAssembly 组件。
-- **[Drive](../docs/drive.zh-CN.md)**：工作流、笔记本等内容，可以经你自己的存储[同步](../docs/drive-sync.zh-CN.md)，离开设备前先加密。
-- **导入**：可以从 [Zap](../docs/importing-from-zap.zh-CN.md) 和 [Warp](../docs/migrate-from-warp.zh-CN.md) 导入。
+- **[智能体](../docs/zh_CN/agents.md)**：用你自己的模型提供商（包括 Ollama）、其他厂商的 CLI agent 和 MCP 服务器。
+- **[SSH 配置](../docs/zh_CN/ssh.md)**：主机分组保存，带 SFTP 文件浏览、端口转发、跳板机、zmx 会话和主机上的 SSH 扩展。
+- **[终端](../docs/zh_CN/terminal.md)**：图片路径可以预览，长命令结束时发通知，关闭按钮点得太快会先询问。
+- **[插件](../docs/zh_CN/plugins.md)**：在沙箱里运行的 WebAssembly 组件。
+- **[Drive](../docs/zh_CN/drive.md)**：工作流、笔记本等内容，可以经你自己的存储[同步](../docs/zh_CN/drive-sync.md)，离开设备前先加密。
+- **导入**：可以从 [Zap](../docs/zh_CN/importing-from-zap.md) 和 [Warp](../docs/zh_CN/migrate-from-warp.md) 导入。
 - **界面语言**：英文、中文、日文和俄文。
 
 ## 安装
 
-从[最新的 release](https://github.com/q0wkp/zap-ng/releases/latest) 下载适合你系统的文件：macOS（aarch64 和 x86_64）用 DMG，Linux（x86_64）用 AppImage 或 `.deb`、`.rpm`、`.pkg.tar.zst` 包。之后 ZapNG 会从带签名的 release 更新自己。详情见[安装](../docs/installation.zh-CN.md)。
+从[最新的 release](https://github.com/q0wkp/zap-ng/releases/latest) 下载适合你系统的文件：macOS（aarch64 和 x86_64）用 DMG，Linux（x86_64）用 AppImage 或 `.deb`、`.rpm`、`.pkg.tar.zst` 包。之后 ZapNG 会从带签名的 release 更新自己。详情见[安装](../docs/zh_CN/installation.md)。
 
 ## 快速上手
 
@@ -50,11 +50,11 @@ ZapNG 的目标是成为 Warp 的超集（Zap 有意移除的 Warp 功能除外�
 2. 在设置的“提供商”页面里添加一个模型提供商，让智能体有模型可用。
 3. 打开左侧面板里的“SSH 配置”，连接你的主机；`~/.ssh/config` 里的主机已经列在里面。
 
-最初的几步在[快速上手](../docs/getting-started.zh-CN.md)里有完整的说明。
+最初的几步在[快速上手](../docs/zh_CN/getting-started.md)里有完整的说明。
 
 ## 文档
 
-全部页面列在 [`docs/`](../docs/README.zh-CN.md) 里。[CHANGELOG.tsv](../CHANGELOG.tsv) 列出了在原版 Zap 上做的改动，[WINDOWS_REMOVAL.csv](../WINDOWS_REMOVAL.csv) 列出了移除 Windows 代码的提交。
+全部页面列在 [`docs/`](../docs/README/README_CN.md) 里。[CHANGELOG.tsv](../CHANGELOG.tsv) 列出了在原版 Zap 上做的改动，[WINDOWS_REMOVAL.csv](../WINDOWS_REMOVAL.csv) 列出了移除 Windows 代码的提交。
 
 ## 免责声明
 

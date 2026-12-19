@@ -1,7 +1,7 @@
 # The project
 
 <p align="right">
-    <strong>English</strong> | <a href="./project.zh-CN.md">中文</a>
+    <strong>English</strong> | <a href="./zh_CN/project.md">中文</a>
 </p>
 
 ## Changes from the original Zap

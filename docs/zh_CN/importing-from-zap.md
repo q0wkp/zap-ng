@@ -1,7 +1,7 @@
 # 从 Zap 导入
 
 <p align="right">
-    <a href="./importing-from-zap.md">English</a> | <strong>中文</strong>
+    <a href="../importing-from-zap.md">English</a> | <strong>中文</strong>
 </p>
 
 启动时，ZapNG 会查找 Zap 的安装，找到后询问是否导入。点“导入并重新启动”就开始导入，点“下次再说”则下次启动时再问，勾选“不再显示”会关掉这个询问。

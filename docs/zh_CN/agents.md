@@ -1,7 +1,7 @@
 # 智能体
 
 <p align="right">
-    <a href="./agents.md">English</a> | <strong>中文</strong>
+    <a href="../agents.md">English</a> | <strong>中文</strong>
 </p>
 
 ## 模型提供商
@@ -36,7 +36,7 @@ ZapNG 自己的智能体使用你在“设置 > 提供商”里添加的模型�
 
 智能体有七个提示词。要替换其中一个，就在“设置 > 配置”里打开一个配置，在“提示词”下把“内置”换成一个文件。这些文件是放在 `~/.zap-ng/prompts` 里的模板，点“打开提示词文件夹”可以看到这个目录；模板可以引用内置模板，也可以用 `custom/<path>` 引用这个目录里的其他文件。
 
-智能体的系统提示词还可以使用提示词配置。它是同一目录里的一个 TOML 文件，只写与内置的 [`agent_prompt.toml`](../app/src/ai/agent_providers/prompts/agent_prompt.toml) 不同的部分。“新建配置”会打开它的编辑器，编辑器里的“编辑配置文件”则直接打开这个文件：
+智能体的系统提示词还可以使用提示词配置。它是同一目录里的一个 TOML 文件，只写与内置的 [`agent_prompt.toml`](../../app/src/ai/agent_providers/prompts/agent_prompt.toml) 不同的部分。“新建配置”会打开它的编辑器，编辑器里的“编辑配置文件”则直接打开这个文件：
 
 ```toml
 # 去掉一个内置小节。
@@ -105,7 +105,7 @@ CLI agent 在终端里运行，并使用 ZapNG 的智能体界面，在 zmx 会�
 
 “设置 > MCP 服务器”列出 MCP 服务器，可以用 JSON 定义添加一个（要运行的命令，或者服务器的 URL），也可以启动和停止它们。
 
-在那里添加的服务器和其他 Drive 对象存在一起，所以 [Drive 同步](drive-sync.zh-CN.md)会把它们带到你的其他设备上。
+在那里添加的服务器和其他 Drive 对象存在一起，所以 [Drive 同步](drive-sync.md)会把它们带到你的其他设备上。
 
 <a id="mcp-servers-from-other-agents"></a>
 

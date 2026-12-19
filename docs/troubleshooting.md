@@ -1,7 +1,7 @@
 # Troubleshooting
 
 <p align="right">
-    <strong>English</strong> | <a href="./troubleshooting.zh-CN.md">中文</a>
+    <strong>English</strong> | <a href="./zh_CN/troubleshooting.md">中文</a>
 </p>
 
 If none of this helps, [open an issue](https://github.com/q0wkp/zap-ng/issues/new/choose) and attach the logs. View ZapNG logs in the command palette packs them into a zip archive; the log file itself is `~/Library/Logs/zap-ng.log` on macOS and `~/.local/state/zap-ng/zap-ng.log` on Linux.

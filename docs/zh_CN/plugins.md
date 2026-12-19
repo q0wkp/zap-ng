@@ -1,14 +1,14 @@
 # 插件
 
 <p align="right">
-    <a href="./plugins.md">English</a> | <strong>中文</strong>
+    <a href="../plugins.md">English</a> | <strong>中文</strong>
 </p>
 
 ZapNG 的插件是在沙箱里运行的 WebAssembly 组件。安装插件时，把它的目录放进 `~/.zap-ng/plugins` 即可。
 
 ## 编写插件
 
-插件是一个目录，里面有清单 `plugin.toml` 和一个按 [`crates/zap_ng_plugin/wit/plugin.wit`](../crates/zap_ng_plugin/wit/plugin.wit) 中的接口构建的 WebAssembly 组件。用 Rust 写时，它是一个 `cdylib` crate，用 `wit-bindgen` 生成绑定，构建命令如下：
+插件是一个目录，里面有清单 `plugin.toml` 和一个按 [`crates/zap_ng_plugin/wit/plugin.wit`](../../crates/zap_ng_plugin/wit/plugin.wit) 中的接口构建的 WebAssembly 组件。用 Rust 写时，它是一个 `cdylib` crate，用 `wit-bindgen` 生成绑定，构建命令如下：
 
 ```sh
 rustup target add wasm32-wasip2
@@ -72,4 +72,4 @@ enabled = false
 
 ## 构建随附的插件
 
-`script/build_plugins <DEST>` 构建 [`plugins/`](../plugins) 里的插件，并把每个插件连同它的清单放进 `<DEST>/<id>`。
+`script/build_plugins <DEST>` 构建 [`plugins/`](../../plugins) 里的插件，并把每个插件连同它的清单放进 `<DEST>/<id>`。
