@@ -3310,14 +3310,8 @@ impl PaneGroup {
                     log::warn!("AgentHarness flag is disabled; ignoring CLI agent conversation");
                     return;
                 }
-                let harness = match cli_conversation.metadata.harness {
-                    AIAgentHarness::ClaudeCode => Some(Harness::Claude),
-                    AIAgentHarness::Gemini => Some(Harness::Gemini),
-                    AIAgentHarness::Pi => Some(Harness::Pi),
-                    AIAgentHarness::Codex => Some(Harness::Codex),
-                    AIAgentHarness::Oz => None,
-                    AIAgentHarness::Unknown => Some(Harness::Unknown),
-                };
+                let harness = cli_conversation.metadata.harness;
+                let harness = (harness != AIAgentHarness::Oz).then(|| Harness::from(harness));
                 terminal_view.update(ctx, |view, ctx| {
                     view.restore_conversation_and_directory_context(
                         LoadedConversationData::CLIAgent(cli_conversation),

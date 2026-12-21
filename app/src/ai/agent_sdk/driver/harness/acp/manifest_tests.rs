@@ -81,7 +81,12 @@ fn claude_default_prefers_the_acp_organisation_bin_and_keeps_the_old_name() {
     );
 
     // The other defaults are single names.
-    for harness in [Harness::Codex, Harness::Gemini, Harness::Pi] {
+    for harness in [
+        Harness::Codex,
+        Harness::Gemini,
+        Harness::Pi,
+        Harness::Antigravity,
+    ] {
         let manifest = default_manifest(harness).unwrap();
         assert!(manifest.default.unwrap().alternates.is_empty(), "{harness}");
         assert_eq!(
@@ -90,6 +95,14 @@ fn claude_default_prefers_the_acp_organisation_bin_and_keeps_the_old_name() {
             "{harness}"
         );
     }
+}
+
+#[test]
+fn antigravity_is_launched_as_agy_acp() {
+    let manifest = default_manifest(Harness::Antigravity).unwrap();
+    assert_eq!(manifest.launch.program, "agy");
+    assert_eq!(manifest.launch.args, ["acp"]);
+    assert!(manifest.auth_check_command.is_none());
 }
 
 #[test]

@@ -148,6 +148,9 @@ pub enum Harness {
     /// Delegate to the `pi` ACP adapter.
     #[value(name = "pi", hide = true)]
     Pi,
+    /// Delegate to the `agy` CLI.
+    #[value(name = "antigravity", hide = true)]
+    Antigravity,
     /// A harness produced by a newer client/server that this client doesn't
     /// recognize. Surfaced via deserialization fallbacks (e.g. unknown serialized
     /// enum values, unknown `harness_type` strings); never selectable from the
@@ -165,8 +168,13 @@ impl Harness {
     pub fn parse_local_child_harness(value: &str) -> Option<Self> {
         match Self::parse_orchestration_harness(value) {
             Some(harness @ (Self::Claude | Self::OpenCode)) => Some(harness),
-            Some(Self::Oz) | Some(Self::Gemini) | Some(Self::Codex) | Some(Self::Pi)
-            | Some(Self::Unknown) | None => None,
+            Some(Self::Oz)
+            | Some(Self::Gemini)
+            | Some(Self::Codex)
+            | Some(Self::Pi)
+            | Some(Self::Antigravity)
+            | Some(Self::Unknown)
+            | None => None,
         }
     }
 
@@ -178,6 +186,7 @@ impl Harness {
             Self::Gemini => "Gemini CLI",
             Self::Codex => "Codex",
             Self::Pi => "Pi",
+            Self::Antigravity => "Antigravity",
             Self::Unknown => "Unknown",
         }
     }
@@ -197,6 +206,7 @@ impl Harness {
             "gemini" => Some(Harness::Gemini),
             "codex" => Some(Harness::Codex),
             "pi" => Some(Harness::Pi),
+            "antigravity" => Some(Harness::Antigravity),
             "unknown" => Some(Harness::Unknown),
             _ => None,
         }
@@ -215,6 +225,7 @@ impl Harness {
             Harness::Gemini => "gemini",
             Harness::Codex => "codex",
             Harness::Pi => "pi",
+            Harness::Antigravity => "antigravity",
             Harness::Unknown => "unknown",
         }
     }

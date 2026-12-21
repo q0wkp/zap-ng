@@ -38,6 +38,7 @@ fn an_agent_error_fails_the_turn_for_every_harness_unless_the_session_is_gone() 
         Harness::Codex,
         Harness::Gemini,
         Harness::Pi,
+        Harness::Antigravity,
         Harness::Oz,
         Harness::OpenCode,
         Harness::Unknown,

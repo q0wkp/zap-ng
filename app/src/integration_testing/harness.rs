@@ -32,9 +32,12 @@ impl TestHarness {
         match harness {
             Harness::Claude => Self::Claude,
             Harness::Codex => Self::Codex,
-            Harness::Oz | Harness::OpenCode | Harness::Gemini | Harness::Pi | Harness::Unknown => {
-                Self::ZapNG
-            }
+            Harness::Oz
+            | Harness::OpenCode
+            | Harness::Gemini
+            | Harness::Pi
+            | Harness::Antigravity
+            | Harness::Unknown => Self::ZapNG,
         }
     }
 

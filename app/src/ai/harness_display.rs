@@ -27,6 +27,7 @@ pub fn display_name(harness: Harness) -> String {
         Harness::Gemini => "Gemini CLI".to_string(),
         Harness::Codex => "Codex".to_string(),
         Harness::Pi => "Pi".to_string(),
+        Harness::Antigravity => "Antigravity".to_string(),
         Harness::Unknown => crate::t!("common-unknown"),
     }
 }
@@ -40,6 +41,7 @@ pub fn icon_for(harness: Harness) -> Icon {
         Harness::Gemini => Icon::GeminiLogo,
         Harness::Codex => Icon::OpenAILogo,
         Harness::Pi => Icon::Terminal,
+        Harness::Antigravity => Icon::AntigravityLogo,
         Harness::Unknown => Icon::HelpCircle,
     }
 }
@@ -53,7 +55,7 @@ pub fn brand_color(harness: Harness) -> Option<ColorU> {
         Harness::OpenCode => None,
         Harness::Gemini => Some(GEMINI_BLUE),
         Harness::Codex => Some(OPENAI_COLOR),
-        Harness::Pi | Harness::Unknown => None,
+        Harness::Pi | Harness::Antigravity | Harness::Unknown => None,
     }
 }
 
@@ -66,6 +68,7 @@ impl From<AIAgentHarness> for Harness {
             AIAgentHarness::ClaudeCode => Harness::Claude,
             AIAgentHarness::Gemini => Harness::Gemini,
             AIAgentHarness::Pi => Harness::Pi,
+            AIAgentHarness::Antigravity => Harness::Antigravity,
             AIAgentHarness::Codex => Harness::Codex,
             AIAgentHarness::Unknown => Harness::Unknown,
         }

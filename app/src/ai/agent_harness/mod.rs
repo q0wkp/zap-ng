@@ -84,7 +84,11 @@ impl AgentHarnessChoice {
             Harness::Oz => Some(Self::ZapNG),
             Harness::Claude => Some(Self::Claude),
             Harness::Codex => Some(Self::Codex),
-            Harness::OpenCode | Harness::Gemini | Harness::Pi | Harness::Unknown => None,
+            Harness::OpenCode
+            | Harness::Gemini
+            | Harness::Pi
+            | Harness::Antigravity
+            | Harness::Unknown => None,
         }
     }
 

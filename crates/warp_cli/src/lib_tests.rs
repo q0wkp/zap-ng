@@ -540,6 +540,11 @@ fn harness_parse_orchestration_harness_accepts_aliases() {
         Some(Harness::Pi)
     );
     assert_eq!(
+        Harness::parse_orchestration_harness("antigravity"),
+        Some(Harness::Antigravity)
+    );
+    assert_eq!(Harness::parse_local_child_harness("antigravity"), None);
+    assert_eq!(
         Harness::parse_orchestration_harness("claude-code"),
         Some(Harness::Claude)
     );
