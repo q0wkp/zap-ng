@@ -858,6 +858,15 @@ impl SshSessions {
         }
     }
 
+    /// Shows the terminal `id` as attached to no zmx session, whatever it is in.
+    #[cfg(feature = "integration_tests")]
+    pub(crate) fn forget_zmx_for_test(&mut self, id: EntityId, ctx: &mut ModelContext<Self>) {
+        if let Some(tracked) = self.sessions.get_mut(&id) {
+            tracked.zmx_session = None;
+            ctx.emit(SshSessionsEvent::Changed(id));
+        }
+    }
+
     /// Shows the session of the terminal `id` as ended by its host, the remote shell having
     /// ended, without acting on it.
     #[cfg(feature = "integration_tests")]
@@ -1164,21 +1173,26 @@ impl SshSessions {
     }
 
     /// Forgets the zmx session of the terminal `id` when its client ended while the
-    /// connection of attempt `attempt` stays open.
+    /// connection of attempt `attempt` stays open. A client that ended for a switch has
+    /// attached to the next session by now, which is the one kept.
     fn forget_zmx_session_if_left(
         &mut self,
         id: EntityId,
         attempt: u64,
         ctx: &mut ModelContext<Self>,
     ) {
+        let attached = self
+            .terminal_view(id, ctx)
+            .and_then(|terminal| terminal.read(ctx, |view, _| view.zmx_session()));
         let Some(tracked) = self.sessions.get_mut(&id) else {
             return;
         };
         if tracked.attempt == attempt
             && tracked.session.is_running()
             && tracked.session.state() == SessionState::Open
+            && tracked.zmx_session != attached
         {
-            tracked.zmx_session = None;
+            tracked.zmx_session = attached;
             ctx.emit(SshSessionsEvent::Changed(id));
         }
     }

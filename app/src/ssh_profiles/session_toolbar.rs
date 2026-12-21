@@ -436,6 +436,12 @@ impl SshSessionToolbar {
             .map(str::to_owned)
     }
 
+    /// The zmx session the toolbar marks as this tab's, for the tests.
+    #[cfg(feature = "integration_tests")]
+    pub(crate) fn own_zmx_session_for_test(&self, app: &AppContext) -> Option<String> {
+        self.own_zmx_session(app)
+    }
+
     fn refresh_zmx(&mut self, ctx: &mut ViewContext<Self>) {
         let (Some(host), Some(route)) = (self.zmx_host(ctx), self.zmx_route(ctx)) else {
             return;
@@ -513,7 +519,12 @@ impl SshSessionToolbar {
     /// Moves this tab to the zmx session `name`: the zmx client the tab runs detaches and its
     /// shell attaches to `name`, or the tab's shell attaches to it.
     fn switch_zmx(&mut self, name: &str, ctx: &mut ViewContext<Self>) {
-        let current = self.own_zmx_session(ctx);
+        // What the terminal reports comes first: typed into a terminal taken to be outside
+        // any session, the attach would go to whatever runs in the session it is in.
+        let current = SshSessions::as_ref(ctx)
+            .terminal_view(self.terminal_id, ctx)
+            .and_then(|terminal| terminal.as_ref(ctx).zmx_session())
+            .or_else(|| self.own_zmx_session(ctx));
         if current.as_deref() == Some(name) {
             self.close_zmx(ctx);
             return;

@@ -1337,6 +1337,83 @@ pub fn typed_zmx_switch_steps(tag: &str) -> Vec<TestStep> {
     steps
 }
 
+/// The zmx session the toolbar marks as the tab's own.
+fn toolbar_zmx_session(app: &mut App, window_id: WindowId) -> Option<String> {
+    let toolbar = first_view::<SshSessionToolbar>(app, window_id)?;
+    app.read(|ctx| toolbar.as_ref(ctx).own_zmx_session_for_test(ctx))
+}
+
+/// The toolbar has lost track of the zmx session its tab is in, while the terminal still
+/// reports it and a program runs in the session's shell: a switch from the toolbar's zmx
+/// menu moves the terminal out of that session, and types no attach into the program.
+pub fn typed_zmx_switch_untracked_steps(tag: &str) -> Vec<TestStep> {
+    let mut steps = attach_test_zmx_steps(tag, true);
+    steps.extend([
+        // A program that reads what is typed, as an agent's prompt does.
+        TestStep::new("Run a program in the session's shell")
+            .with_action(|app, window_id, _| {
+                if let Some(terminal) = first_view::<TerminalView>(app, window_id) {
+                    terminal.update(app, |view, ctx| {
+                        view.execute_command_or_set_pending("cat", ctx);
+                    });
+                }
+            })
+            .set_timeout(Duration::from_secs(20))
+            .add_named_assertion("the program runs", |app, window_id| {
+                let running = first_view::<TerminalView>(app, window_id)
+                    .is_some_and(|terminal| app.read(|ctx| terminal.as_ref(ctx).is_long_running()));
+                async_assert!(running, "Expected cat to be running in the session")
+            }),
+        TestStep::new("Make the toolbar lose track of the session")
+            .with_action(|app, window_id, _| {
+                if let Some(terminal) = first_view::<TerminalView>(app, window_id) {
+                    SshSessions::handle(app).update(app, |sessions, ctx| {
+                        sessions.forget_zmx_for_test(terminal.id(), ctx);
+                    });
+                }
+            })
+            .add_named_assertion("the toolbar marks no session", |app, window_id| {
+                let session = toolbar_zmx_session(app, window_id);
+                async_assert!(
+                    session.is_none(),
+                    "Expected the toolbar to mark no session, found {session:?}"
+                )
+            }),
+        toolbar(
+            "Switch to another session from the zmx menu",
+            SshSessionToolbarAction::SwitchZmx(TEST_ZMX_TARGET.to_owned()),
+        )
+        .set_timeout(Duration::from_secs(30))
+        .add_named_assertion("the terminal is in the other session", |app, window_id| {
+            let session = reported_zmx_session(app, window_id);
+            async_assert!(
+                session.as_deref() == Some(TEST_ZMX_TARGET),
+                "Expected the terminal in {TEST_ZMX_TARGET}, found {session:?}"
+            )
+        })
+        .add_named_assertion("the terminal left the first session", |_, _| {
+            let clients = test_zmx_clients(TEST_ZMX_SESSION);
+            async_assert!(
+                clients == Some(0),
+                "Expected no client left in {TEST_ZMX_SESSION}, found {clients:?}"
+            )
+        })
+        .set_on_failure_handler("print the logs", print_logs)
+        .set_post_step_pause(Duration::from_secs(2)),
+        TestStep::new("See which session the toolbar marks")
+            .set_timeout(Duration::from_secs(5))
+            .add_named_assertion("the toolbar marks the other session", |app, window_id| {
+                let session = toolbar_zmx_session(app, window_id);
+                async_assert!(
+                    session.as_deref() == Some(TEST_ZMX_TARGET),
+                    "Expected the toolbar to mark {TEST_ZMX_TARGET}, found {session:?}"
+                )
+            }),
+        shot(tag, "zmx-04-switched-untracked"),
+    ]);
+    steps
+}
+
 /// The output of the command running in the terminal, when one runs.
 fn running_output(app: &App, window_id: WindowId) -> Option<String> {
     let terminal = first_view::<TerminalView>(app, window_id)?;

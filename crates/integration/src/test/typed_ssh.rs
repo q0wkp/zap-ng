@@ -26,8 +26,8 @@ use warp::integration_testing::ssh_profiles::{
     test_ssh_extension_is_installed, test_zmx, typed_denylisted_host_steps,
     typed_network_outage_steps, typed_reconnect_steps, typed_ssh_steps,
     typed_subshell_behind_password_steps, typed_subshells_extension_steps,
-    typed_zmx_shared_extension_steps, typed_zmx_switch_steps, typed_zmx_tab_steps,
-    wait_for_workspace,
+    typed_zmx_shared_extension_steps, typed_zmx_switch_steps, typed_zmx_switch_untracked_steps,
+    typed_zmx_tab_steps, wait_for_workspace,
 };
 use warp::terminal::warpify::settings::{AddedSubshellCommands, SshHostsDenylist};
 
@@ -333,6 +333,35 @@ pub fn test_typed_ssh_subshell_behind_password() -> Builder {
         } else {
             Vec::new()
         })
+}
+
+/// Switching zmx sessions from the toolbar's menu when the toolbar has lost track of the
+/// session its tab is in, in a remote shell that ZapNG warpified: the terminal moves, and no
+/// attach is typed into the session it was in. Runs where a `zmx` is on the test's PATH.
+pub fn test_typed_ssh_zmx_switch_untracked() -> Builder {
+    start_in_english();
+    take_subshells_for_remote();
+    let can_run = || can_start_local_sshd() && test_zmx().is_some();
+    if can_run() {
+        // A short name: the sockets of the test's zmx sessions live under it.
+        let directory =
+            std::env::temp_dir().join(format!("zap-ng-zmx-untracked-{}", std::process::id()));
+        start_local_sshd(&directory);
+    }
+    Builder::new()
+        .with_real_display()
+        .with_user_defaults(HashMap::from([(
+            "SshExtensionInstallModeSetting".to_owned(),
+            "\"never_install\"".to_owned(),
+        )]))
+        .set_should_run_test(can_run)
+        .with_timeout(Duration::from_secs(4 * 60))
+        .with_cleanup(|_| {
+            kill_test_zmx_session();
+            stop_local_sshd();
+        })
+        .with_step(wait_for_workspace())
+        .with_steps(typed_zmx_switch_untracked_steps("en"))
 }
 
 /// Switching a terminal to another zmx session from its zmx menu, while a second client that

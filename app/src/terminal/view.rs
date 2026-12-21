@@ -16796,6 +16796,11 @@ impl TerminalView {
         Some(items)
     }
 
+    /// The zmx session this terminal's client is in now, as zmx reports it.
+    pub(crate) fn zmx_session(&self) -> Option<String> {
+        self.model.lock().zmx_session().map(str::to_owned)
+    }
+
     /// The zmx session this terminal's client is in and the id zmx reported for that client,
     /// which a switch asked of zmx beside the terminal names to move this client alone.
     pub(crate) fn zmx_client(&self) -> Option<(String, String)> {
