@@ -12443,9 +12443,19 @@ impl TerminalView {
                     ctx.emit(Event::ZmxSessionAttached(session));
                     self.refresh_zmx_sessions(ctx);
                     self.maybe_warpify_zmx_shell(ctx);
-                } else if let Some(line) = self.zmx_reattach_line.take() {
-                    // The client detached for a switch: the shell it ran in attaches again.
-                    self.execute_command_or_set_pending(&line, ctx);
+                } else {
+                    // The terminal has left its session, and the agent running there stays
+                    // behind. Its input closes before anything is typed: the block that ran
+                    // the agent is completed only after this event, and until then the input
+                    // would take the line below as a prompt for the agent.
+                    self.close_cli_agent_rich_input(CLIAgentRichInputCloseReason::Other, ctx);
+                    CLIAgentSessionsModel::handle(ctx).update(ctx, |sessions_model, ctx| {
+                        sessions_model.remove_session(self.view_id, ctx);
+                    });
+                    if let Some(line) = self.zmx_reattach_line.take() {
+                        // The client detached for a switch: the shell it ran in attaches again.
+                        self.execute_command_or_set_pending(&line, ctx);
+                    }
                 }
                 self.redraw_zmx_chips(ctx);
             }

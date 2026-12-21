@@ -9617,3 +9617,34 @@ fn register_ssh_sessions(app: &mut App) {
     app.add_singleton_model(crate::ssh_profiles::SshAskpass::new);
     app.add_singleton_model(crate::ssh_profiles::SshSessions::new);
 }
+
+#[test]
+fn leaving_a_zmx_session_ends_its_agent_before_the_switch_is_typed() {
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        let _agent_view = FeatureFlag::AgentView.override_enabled(true);
+        let _cli_rich = FeatureFlag::CLIAgentRichInput.override_enabled(true);
+
+        // Claude Code runs in the zmx session the terminal is attached to, its input open.
+        let terminal = open_cli_agent_rich_input_for_agent(&mut app, CLIAgent::Claude);
+        let line = zmx_reattach_line("build");
+
+        // The client detached for a switch to "build", and the model reports that the
+        // terminal has left the session.
+        terminal.update(&mut app, |view, ctx| {
+            view.zmx_reattach_line = Some(line.clone());
+            view.handle_terminal_event(&ModelEvent::ZmxSessionReported, ctx);
+        });
+
+        terminal.read(&app, |view, ctx| {
+            assert!(!view.has_active_cli_agent_input_session(ctx));
+            assert!(
+                CLIAgentSessionsModel::as_ref(ctx)
+                    .session(view.view_id)
+                    .is_none(),
+                "the agent's session ends with the zmx session the terminal left"
+            );
+            assert!(view.input.as_ref(ctx).has_pending_command());
+        });
+    })
+}
