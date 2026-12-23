@@ -222,7 +222,7 @@ A shell started inside an SSH session and Warpified there is served by the exten
 |-------|-------------------|
 | Of the same user: `bash`, `zsh`, the shell of a zmx session | The session's own connection; no new process on the host |
 | Of another user: `su`, `sudo -s` | An extension of its own that runs as that user, so that it reads the files and runs the commands that user may |
-| In a container, or on a further host reached by `ssh` | None |
+| In a container | None |
 
 The extension of another user's shell is started from the first of these that the user can run:
 
@@ -235,6 +235,9 @@ The copy's directory is yours, and others can only read it. It is made when that
 When none of the three can be used, as on a host that mounts those directories `noexec`, that shell works without the extension.
 
 - An SSH login as another user is a new session: its extension is asked about and installed as described above.
+- An `ssh` typed inside the session to a further host is a new session too, and that host gets an extension of its own, asked about and installed as described above. The `ssh` runs on the host you typed it on, with that host's keys and configuration. The login chip shows the way, as in `bastion > dev@staging`, and after `exit` you are back on the host before.
+- A further host gets its extension through the one of the host before it. That needs ZapNG SSH Extension of this version or later there; behind Warp SSH Extension or an earlier version, the `ssh` is plain SSH.
+- If the connection to the host before is lost, the chip of the further host says what it waits for, and its extension comes back with that connection.
 - A shell of another user gets an extension only when ZapNG SSH Extension serves your session, not with Warp SSH Extension.
 - A session that fell back to an earlier version of ZapNG SSH Extension serves such shells only where that version can.
 - The other user's extension is reached through a socket under `/tmp` that accepts that user alone.
