@@ -1703,6 +1703,7 @@ pub(crate) fn initialize_app(
     // settings.toml 与云端 preferences 双向同步,本地化场景下只保留本地 toml 加载。
     let _ = toml_file_path;
     let _ = startup_toml_parse_error_for_syncer;
+    PrivacySettings::handle(ctx).update(ctx, PrivacySettings::update_superseded_default_regexes);
 
     // LogManager must be registered before any subsystem (e.g. MCP, LSP) that creates file-based loggers.
     ctx.add_singleton_model(|_| simple_logger::manager::LogManager::new());

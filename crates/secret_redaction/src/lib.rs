@@ -371,7 +371,8 @@ pub mod regexes {
 
     /// Returns a slice of regex strings that can be used to identify secrets.
     // NOTE: These seed users' synced secret regex lists, which the server also applies. Changing a
-    // pattern here does not update lists that were already seeded.
+    // pattern here does not update lists that were already seeded: add the pattern it replaces to
+    // `SUPERSEDED_DEFAULT_REGEXES` so those lists are brought up to date.
     pub const DEFAULT_REGEXES_WITH_NAMES: &[DefaultRegex] = &[
         DefaultRegex {
             pattern: IPV4_ADDRESS,
@@ -454,6 +455,46 @@ pub mod regexes {
             name: "Warp API Key",
         },
     ];
+
+    /// A pattern that an earlier release seeded into users' lists, and the default pattern that
+    /// replaced it.
+    pub struct SupersededDefaultRegex {
+        pub pattern: &'static str,
+        /// The name the pattern was seeded under.
+        pub name: &'static str,
+        pub replacement: &'static str,
+    }
+
+    pub const SUPERSEDED_DEFAULT_REGEXES: &[SupersededDefaultRegex] = &[
+        SupersededDefaultRegex {
+            pattern: r"\bsk-[a-zA-Z0-9]{48}\b",
+            name: "OpenAI API Key",
+            replacement: OPENAI_API_KEY,
+        },
+        SupersededDefaultRegex {
+            pattern: r"\bsk-ant-api\d{0,2}-[a-zA-Z0-9\-]{80,120}\b",
+            name: "Anthropic API Key",
+            replacement: ANTHROPIC_API_KEY,
+        },
+        SupersededDefaultRegex {
+            pattern: r"\bsk-[a-zA-Z0-9\-]{10,100}\b",
+            name: "Generic SK API Key",
+            replacement: GENERIC_SK_API_KEY,
+        },
+    ];
+
+    /// Returns the default pattern that replaced `regex`, if `regex` is exactly a superseded
+    /// default. A pattern the user renamed or edited is theirs and has no replacement.
+    pub fn replacement_for_superseded_default(
+        regex: &impl RegexDisplayInfo,
+    ) -> Option<&'static str> {
+        SUPERSEDED_DEFAULT_REGEXES
+            .iter()
+            .find(|superseded| {
+                regex.pattern() == superseded.pattern && regex.name() == Some(superseded.name)
+            })
+            .map(|superseded| superseded.replacement)
+    }
 }
 
 #[cfg(test)]
