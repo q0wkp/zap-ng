@@ -228,6 +228,29 @@ impl NotificationsModel {
                         ctx,
                     );
                 }
+                CLIAgentSessionStatus::Cancelled => {
+                    let title = session_context.display_title().unwrap_or_else(|| {
+                        crate::t!(
+                            "notifications-cli-agent-cancelled",
+                            agent = agent.display_name()
+                        )
+                    });
+                    let metadata = TerminalViewMetadata::lookup(*terminal_view_id, ctx);
+                    self.add_notification(
+                        title,
+                        crate::t!("notifications-cancelled-by-user"),
+                        NotificationCategory::Complete,
+                        NotificationSourceAgent::CLI {
+                            agent: *agent,
+                            is_ambient: metadata.is_ambient,
+                        },
+                        NotificationOrigin::CLISession(*terminal_view_id),
+                        *terminal_view_id,
+                        vec![],
+                        metadata.branch,
+                        ctx,
+                    );
+                }
             },
         }
     }

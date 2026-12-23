@@ -43,6 +43,9 @@ pub fn enabled_features() -> HashSet<FeatureFlag> {
     // Issue: box-drawing/block glyphs render procedurally to remove seams between
     // adjacent cells. Enabled on every channel, not only in dogfood builds.
     flags.insert(FeatureFlag::BoxDrawingGlyphs);
+    // An interrupted CLI agent turn resolves to cancelled in every build: Warp's dogfood list,
+    // where this flag began, has no counterpart here.
+    flags.insert(FeatureFlag::CtrlCCancelsThirdPartyHarness);
 
     let extra_flags: &[FeatureFlag] = &[
         #[cfg(feature = "autoupdate")]

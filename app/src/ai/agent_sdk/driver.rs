@@ -2135,7 +2135,8 @@ impl AgentDriver {
                     match status {
                         CLIAgentSessionStatus::Success
                         | CLIAgentSessionStatus::Failed { .. }
-                        | CLIAgentSessionStatus::Blocked { .. } => {
+                        | CLIAgentSessionStatus::Blocked { .. }
+                        | CLIAgentSessionStatus::Cancelled => {
                             if let Some(idle_timeout) = me.idle_on_complete {
                                 if idle_timeout.is_zero() {
                                     harness_exit.cancel_idle_timeout();
