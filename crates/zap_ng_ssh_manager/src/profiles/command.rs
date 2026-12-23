@@ -103,7 +103,7 @@ fn option(args: &mut Vec<String>, name: &str, value: impl std::fmt::Display) {
 }
 
 /// Milliseconds as the whole seconds ssh takes, at least one.
-fn seconds(milliseconds: u32) -> u32 {
+pub(crate) fn seconds(milliseconds: u32) -> u32 {
     ((milliseconds as f64 / 1000.0).round() as u32).max(1)
 }
 

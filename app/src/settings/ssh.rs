@@ -31,7 +31,7 @@ define_settings_group!(SshSettings,
             private: false,
             storage_key: "DefaultSshKeepalive",
             toml_path: "warpify.ssh.default_keepalive",
-            description: "Whether the SSH wrapper sends keepalives (ServerAliveInterval=30, ServerAliveCountMax=6) on connections whose SSH configuration leaves ServerAliveInterval at 0, so that idle sessions survive NAT and firewall timeouts. A keepalive interval set in your SSH configuration or with -o is kept.",
+            description: "Whether the SSH wrapper sends keepalives, with the interval and count of the default SSH profile settings, on connections whose SSH configuration leaves ServerAliveInterval at 0. A keepalive interval set in your SSH configuration or with -o is kept.",
         },
         split_pane_on_same_host: SplitPaneOnSameSshHost {
             type: bool,

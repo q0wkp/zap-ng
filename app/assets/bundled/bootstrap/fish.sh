@@ -816,22 +816,35 @@ if test "$WARP_IS_LOCAL_SHELL_SESSION" = "1"
         # and use printf to convert back to plaintext
         set -l zsh_env_script (printf '%s' 'unsetopt ZLE RCS GLOBAL_RCS; WARP_SESSION_ID='$remote_session_id'; WARP_HONOR_PS1='$WARP_HONOR_PS1'; _hostname=$(command -pv hostname >/dev/null 2>&1 && command -p hostname 2>/dev/null || uname -n); _user=$(command -pv whoami >/dev/null 2>&1 && command -p whoami 2>/dev/null || echo $USER); _msg=$(printf "{\"hook\": \"InitShell\", \"value\": {\"session_id\": $WARP_SESSION_ID, \"shell\": \"zsh\", \"user\": \"%s\", \"hostname\": \"%s\"}}" "$_user" "$_hostname" | command -p od -An -v -tx1 | command -p tr -d " \n"); printf '"'"'\x1b\x50\x24\x64%s\x1b\x5c'"'"' $_msg; unset _hostname _user _msg' | command od -An -v -tx1 | command tr -d ' \n')
 
-        # ssh sends no keepalives while ServerAliveInterval is 0, its default, so a NAT or
-        # firewall that drops idle connections cuts an idle session without either side
-        # noticing. Where the configuration `ssh -G` resolves leaves the interval at 0, probe
-        # the server every 30 seconds, and give up after 6 unanswered probes unless
-        # ServerAliveCountMax was changed from its default of 3. Other values, from ssh_config
-        # or -o, are kept. WARP_SSH_KEEPALIVE=0 turns this off.
-        set -l keepalive_options
-        if test "$WARP_SSH_KEEPALIVE" != "0"
-            set -l ssh_config (command ssh -G $argv 2>/dev/null)
+        # ssh sends no keepalives while ServerAliveInterval is 0, its default, so a lost
+        # network or a NAT that drops idle connections goes unnoticed, and it sets no limit
+        # on connecting without ConnectTimeout. Where the configuration `ssh -G` resolves
+        # leaves the interval at 0, keepalives go out as the SSH manager's defaults set
+        # them: every ZAP_NG_SSH_KEEPALIVE_INTERVAL seconds, given up after
+        # ZAP_NG_SSH_KEEPALIVE_COUNT unanswered unless ServerAliveCountMax was changed from
+        # its default of 3. Where it sets no ConnectTimeout, ZAP_NG_SSH_CONNECT_TIMEOUT
+        # applies. 0 is none, and other values, from ssh_config or -o, are kept.
+        # WARP_SSH_KEEPALIVE=0 turns the keepalives off.
+        set -l connection_options
+        set -l ssh_config (command ssh -G $argv 2>/dev/null)
+        set -l keepalive_interval "$ZAP_NG_SSH_KEEPALIVE_INTERVAL"
+        test -n "$keepalive_interval"; or set keepalive_interval 0
+        if test "$WARP_SSH_KEEPALIVE" != "0"; and test "$keepalive_interval" != "0"
             set -l server_alive_interval (printf '%s\n' $ssh_config | command sed -n 's/^serveraliveinterval //p')
             if test "$server_alive_interval" = "0"
-                set -a keepalive_options -o ServerAliveInterval=30
+                set -a connection_options -o ServerAliveInterval=$keepalive_interval
                 set -l server_alive_count_max (printf '%s\n' $ssh_config | command sed -n 's/^serveralivecountmax //p')
-                if test "$server_alive_count_max" = "3"
-                    set -a keepalive_options -o ServerAliveCountMax=6
+                if test -n "$ZAP_NG_SSH_KEEPALIVE_COUNT"; and test "$server_alive_count_max" = "3"
+                    set -a connection_options -o ServerAliveCountMax=$ZAP_NG_SSH_KEEPALIVE_COUNT
                 end
+            end
+        end
+        set -l connect_timeout "$ZAP_NG_SSH_CONNECT_TIMEOUT"
+        test -n "$connect_timeout"; or set connect_timeout 0
+        if test "$connect_timeout" != "0"
+            set -l configured_timeout (printf '%s\n' $ssh_config | command sed -n 's/^connecttimeout //p')
+            if test "$configured_timeout" = "none"
+                set -a connection_options -o ConnectTimeout=$connect_timeout
             end
         end
         # Optionally attach to an existing ControlMaster the user already
@@ -878,7 +891,7 @@ if test "$WARP_IS_LOCAL_SHELL_SESSION" = "1"
         # the remote shell is the Bourne shell to avoid asking it to parse later lines that use syntax it doesn't
         # support.
         command ssh -o ControlMaster=$control_master_mode -o ControlPath="$control_path" \
-        $keepalive_options -t $argv \
+        $connection_options -t $argv \
 "
 export TERM_PROGRAM='WarpTerminal'
 # Mark the remote side of a Warp-managed SSH session so the bootstrap
