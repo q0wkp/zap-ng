@@ -19,6 +19,7 @@ use uuid::Uuid;
 
 use super::directory_names::{create_free_directory, directory_name, free_name};
 use super::document::{Profile, ProfilesDocument};
+use super::memory::MemoryOwner;
 use super::state::ManagerState;
 
 /// The name of the profiles directory in the configuration directory.
@@ -247,6 +248,28 @@ impl ProfileStore {
     pub fn profile_directory(&self, id: &str) -> Option<PathBuf> {
         let stored = self.profiles.get(id)?;
         Some(self.profiles_directory().join(&stored.directory))
+    }
+
+    /// The memory file of `owner`, whether or not it exists yet; `None` for a profile that
+    /// is not stored.
+    pub fn memory_path_of(&self, owner: &MemoryOwner) -> Option<PathBuf> {
+        match owner {
+            MemoryOwner::Profile(id) => self.memory_path(id),
+            MemoryOwner::OpenSsh(alias) => Some(self.openssh_memory_path(alias)),
+        }
+    }
+
+    /// Everyone who has a memory directory: the stored profiles, and the `~/.ssh/config`
+    /// hosts that were given one.
+    pub fn memory_owners(&self) -> Vec<MemoryOwner> {
+        let mut owners: Vec<MemoryOwner> = self
+            .profiles
+            .keys()
+            .cloned()
+            .map(MemoryOwner::Profile)
+            .collect();
+        owners.extend(self.openssh_aliases().into_iter().map(MemoryOwner::OpenSsh));
+        owners
     }
 
     /// The memory file of the stored profile `id`, whether or not it exists yet.

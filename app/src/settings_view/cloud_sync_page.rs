@@ -1050,7 +1050,8 @@ impl CloudSyncPageView {
         ctx: &mut ViewContext<Self>,
     ) {
         match event {
-            SshProfilesEvent::Changed => {
+            // The hosts' memory files are synced with the profiles.
+            SshProfilesEvent::Changed | SshProfilesEvent::MemoryChanged => {
                 if self.suppress_auto_upload > 0 {
                     self.suppress_auto_upload -= 1;
                     return;

@@ -117,16 +117,35 @@ fn a_profiles_menu_offers_what_can_be_done_with_it() {
     use ProfileMenuEntry::*;
     assert_eq!(
         profile_menu_entries(&profile_row(ProfileOrigin::Stored, false)),
-        [Edit, Run, RunInSplitPane, Sftp, Duplicate, Hide, Delete]
+        [
+            Edit,
+            Run,
+            RunInSplitPane,
+            Sftp,
+            Duplicate,
+            Memory,
+            Hide,
+            Delete
+        ]
     );
     assert_eq!(
         profile_menu_entries(&profile_row(ProfileOrigin::Stored, true)),
-        [Edit, Run, RunInSplitPane, Sftp, Duplicate, Show, Delete]
+        [
+            Edit,
+            Run,
+            RunInSplitPane,
+            Sftp,
+            Duplicate,
+            Memory,
+            Show,
+            Delete
+        ]
     );
-    // A profile that is not the user's own is copied, never deleted.
+    // A profile that is not the user's own is copied, never deleted. A host of
+    // `~/.ssh/config` has a memory; the program's template is no host.
     assert_eq!(
         profile_menu_entries(&profile_row(ProfileOrigin::Imported, false)),
-        [Run, RunInSplitPane, Sftp, NewFromThis, Hide]
+        [Run, RunInSplitPane, Sftp, NewFromThis, Memory, Hide]
     );
     assert_eq!(
         profile_menu_entries(&profile_row(ProfileOrigin::BuiltIn, true)),

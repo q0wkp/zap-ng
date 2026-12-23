@@ -256,10 +256,19 @@ fn the_menus_offer_what_each_row_allows() {
                     "SFTP",
                     "Edit profile",
                     "Duplicate",
+                    "Edit memory",
                     "Hide",
                     "Delete"
                 ]
             );
+            let MenuItem::Item(memory) = &stored[5] else {
+                panic!("expected an item");
+            };
+            assert!(!memory.is_disabled());
+            assert!(matches!(
+                memory.on_select_action(),
+                Some(SshProfileTreeAction::EditMemory(profile)) if profile == "p-web"
+            ));
             // A stored profile can be moved: out of its group, or into another; the group it
             // is in is listed and cannot be chosen.
             let Some(MenuItem::Submenu {
@@ -294,6 +303,7 @@ fn the_menus_offer_what_each_row_allows() {
                     "SFTP",
                     "Edit profile",
                     "Duplicate",
+                    "Edit memory",
                     "Hide"
                 ]
             );
@@ -308,6 +318,11 @@ fn the_menus_offer_what_each_row_allows() {
                 panic!("expected an item");
             };
             assert!(edit.is_disabled());
+            // A host of ~/.ssh/config has a memory of its own, under its alias.
+            let MenuItem::Item(memory) = &built_in[5] else {
+                panic!("expected an item");
+            };
+            assert!(!memory.is_disabled());
             assert!(
                 !built_in
                     .iter()

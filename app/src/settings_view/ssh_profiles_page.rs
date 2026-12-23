@@ -48,6 +48,7 @@ use crate::settings::{
     DEFAULT_SESSION_TOOLBAR_HIDE_DELAY_MS, SESSION_TOOLBAR_HIDE_DELAY_MS_RANGE, SshSettings,
 };
 use crate::ssh_profiles::icons::{group_icon, icon_by_name, profile_icon, tint};
+use crate::ssh_profiles::memory::memory_file_to_edit;
 use crate::ssh_profiles::{LoadError, SshEditTarget, SshProfiles, SshProfilesEvent, widgets};
 use crate::ui_components::buttons::icon_button_with_color;
 use crate::ui_components::dialog::{Dialog, dialog_styles};
@@ -135,6 +136,8 @@ pub(crate) enum ProfileMenuEntry {
     Duplicate,
     /// What "Duplicate" is named for a profile that cannot be edited itself.
     NewFromThis,
+    /// Opens the memory file of the profile's host.
+    Memory,
     Hide,
     Show,
     Delete,
@@ -156,12 +159,16 @@ pub(crate) fn profile_menu_entries(row: &ProfileRow) -> Vec<ProfileMenuEntry> {
         } else {
             ProfileMenuEntry::NewFromThis
         },
-        if row.hidden {
-            ProfileMenuEntry::Show
-        } else {
-            ProfileMenuEntry::Hide
-        },
     ]);
+    // The program's own template is no host.
+    if row.origin != ProfileOrigin::BuiltIn {
+        entries.push(ProfileMenuEntry::Memory);
+    }
+    entries.push(if row.hidden {
+        ProfileMenuEntry::Show
+    } else {
+        ProfileMenuEntry::Hide
+    });
     if stored {
         entries.push(ProfileMenuEntry::Delete);
     }
@@ -204,6 +211,8 @@ pub enum SshProfilesPageAction {
     LaunchInSplitPane(String),
     /// Opens the SFTP file browser of the profile of that id.
     OpenSftp(String),
+    /// Opens the memory file of the host of the profile of that id.
+    EditMemory(String),
     ToggleProfileMenu(String),
     SetHidden {
         id: String,
@@ -325,6 +334,7 @@ impl SshProfilesPageView {
                     me.sync_option_editors(ctx);
                 }
                 SshProfilesEvent::StateChanged => me.refresh_rows(ctx),
+                SshProfilesEvent::MemoryChanged => {}
             }
             ctx.notify();
         });
@@ -669,6 +679,11 @@ impl SshProfilesPageView {
                         Icon::Copy,
                         SshProfilesPageAction::NewProfileFrom(id.clone()),
                     ),
+                    ProfileMenuEntry::Memory => (
+                        crate::t!("ssh-profiles-edit-memory"),
+                        Icon::Notebook,
+                        SshProfilesPageAction::EditMemory(id.clone()),
+                    ),
                     ProfileMenuEntry::Hide => (
                         crate::t!("ssh-profiles-settings-hide"),
                         Icon::EyeOff,
@@ -818,6 +833,13 @@ impl SshProfilesPageView {
             SshProfilesPageAction::OpenSftp(id) => profiles
                 .find(id)
                 .map(|profile| WorkspaceAction::OpenSshProfileSftp(Box::new(profile.clone()))),
+            SshProfilesPageAction::EditMemory(id) => profiles
+                .find(id)
+                .and_then(|profile| memory_file_to_edit(profile, profiles))
+                .map(|full_path| WorkspaceAction::OpenFileInNewTab {
+                    full_path,
+                    line_and_column: None,
+                }),
             SshProfilesPageAction::NewProfileFrom(id) => profiles.find(id).map(|base| {
                 edit(SshEditTarget::Profile(
                     profiles.document().new_profile_from(base),
@@ -1009,6 +1031,7 @@ impl TypedActionView for SshProfilesPageView {
             SshProfilesPageAction::Launch(_)
             | SshProfilesPageAction::LaunchInSplitPane(_)
             | SshProfilesPageAction::OpenSftp(_)
+            | SshProfilesPageAction::EditMemory(_)
             | SshProfilesPageAction::NewProfileFrom(_)
             | SshProfilesPageAction::EditGroup(_)
             | SshProfilesPageAction::EditGlobalDefaults => self.close_menus(),

@@ -37,6 +37,7 @@ use zap_ng_ssh_manager::profiles::{
     parent_row, template_profile, tree_is_empty, tree_rows,
 };
 
+use super::memory::{memory_file_to_edit, memory_path_of_profile};
 use super::zmx_sessions::{ZmxHost, ZmxListing, ZmxSessions, installed_locally};
 use super::{SshEditTarget, SshProfiles, SshProfilesEvent, icons, widgets, zmx_view};
 use crate::editor::{
@@ -135,6 +136,8 @@ pub enum SshProfileTreeAction {
     EditProfile(String),
     /// Opens the editor on a copy of the profile of that id.
     DuplicateProfile(String),
+    /// Opens the memory file of the host of the profile of that id.
+    EditMemory(String),
     HideProfile(String),
     AskDeleteProfile(String),
     ToggleGroup(String),
@@ -369,6 +372,7 @@ impl SshProfileTree {
 
         ctx.subscribe_to_model(&SshProfiles::handle(ctx), |me, _, event, ctx| match event {
             SshProfilesEvent::Changed | SshProfilesEvent::StateChanged => me.refresh_rows(ctx),
+            SshProfilesEvent::MemoryChanged => {}
         });
 
         let zmx_name_editor =
@@ -947,6 +951,13 @@ impl SshProfileTree {
                         Some(Icon::Copy),
                         SshProfileTreeAction::DuplicateProfile(id.clone()),
                     )
+                    .into_item(),
+                    item(
+                        crate::t!("ssh-profiles-edit-memory"),
+                        Some(Icon::Notebook),
+                        SshProfileTreeAction::EditMemory(id.clone()),
+                    )
+                    .with_disabled(memory_path_of_profile(&row.profile, profiles).is_none())
                     .into_item(),
                     item(
                         crate::t!("ssh-profiles-tree-hide"),
@@ -2194,6 +2205,21 @@ impl TypedActionView for SshProfileTree {
                 }
             }
             SshProfileTreeAction::DuplicateProfile(id) => self.duplicate_profile(id, ctx),
+            SshProfileTreeAction::EditMemory(id) => {
+                let profiles = SshProfiles::as_ref(ctx);
+                let path = profiles
+                    .find(id)
+                    .and_then(|profile| memory_file_to_edit(profile, profiles));
+                if let Some(full_path) = path {
+                    self.dispatch_to_workspace(
+                        WorkspaceAction::OpenFileInNewTab {
+                            full_path,
+                            line_and_column: None,
+                        },
+                        ctx,
+                    );
+                }
+            }
             SshProfileTreeAction::HideProfile(id) => {
                 SshProfiles::handle(ctx).update(ctx, |profiles, ctx| {
                     profiles.update(ctx, |document| document.set_hidden(id, true));

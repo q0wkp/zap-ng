@@ -354,6 +354,11 @@ impl TrackedSession {
         self.zmx_session.as_deref()
     }
 
+    /// The `ssh` the user typed, when the session is one.
+    pub fn typed_ssh(&self) -> Option<&TypedSsh> {
+        self.typed.as_ref().map(|typed| &typed.ssh)
+    }
+
     /// Whether the session is an `ssh` the user typed, not a profile's.
     pub fn is_typed(&self) -> bool {
         self.typed.is_some()

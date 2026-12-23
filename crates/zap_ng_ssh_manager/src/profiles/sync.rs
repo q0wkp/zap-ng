@@ -3,17 +3,19 @@
 
 //! The SSH profiles as a section of the settings sync: the profiles with their groups,
 //! defaults and options as one document, and the secrets the keychain holds for its
-//! profiles, credentials and keys, each encrypted with the sync token.
+//! profiles, credentials and keys and the hosts' memory files, each of these encrypted with
+//! the sync token.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 use zap_ng_sync::{SyncDataProvider, SyncEngineError, crypto};
 
 use super::document::ProfilesDocument;
+use super::memory::{MemoryOwner, read_memory};
 use super::questions::{SecretSlot, passphrase_slot};
-use super::store::{load_profiles, save_profiles};
+use super::store::{ProfileStore, load_profiles, save_profiles, write_text};
 use crate::secrets::{SecretKind, SshSecretStore};
 
 /// The section's name in the synced file.
@@ -26,11 +28,22 @@ struct SyncedSecret {
     value: String,
 }
 
+/// One host's memory file: whose it is ([`MemoryOwner::key`]) and its text, encrypted.
+#[derive(Debug, Serialize, Deserialize)]
+struct SyncedMemory {
+    owner: String,
+    value: String,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 struct SyncedProfiles {
     document: ProfilesDocument,
     #[serde(default)]
     secrets: Vec<SyncedSecret>,
+    /// The memory files that are not empty. `None` in an upload that knew of no memories,
+    /// which says nothing about them: a download of it leaves the local ones as they are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    memories: Option<Vec<SyncedMemory>>,
 }
 
 fn kind_name(kind: SecretKind) -> &'static str {
@@ -173,7 +186,28 @@ impl<S: SshSecretStore> SyncDataProvider for ProfilesSyncProvider<S> {
                     .map_err(|error| SyncEngineError::Crypto(error.to_string()))?,
             });
         }
-        serde_json::to_value(SyncedProfiles { document, secrets }).map_err(provider_error)
+        let (store, _) = ProfileStore::open(&self.path);
+        let mut memories = Vec::new();
+        for owner in store.memory_owners() {
+            let Some(path) = store.memory_path_of(&owner) else {
+                continue;
+            };
+            let text = read_memory(&path);
+            if text.trim().is_empty() {
+                continue;
+            }
+            memories.push(SyncedMemory {
+                owner: owner.key(),
+                value: crypto::encrypt(token, &text)
+                    .map_err(|error| SyncEngineError::Crypto(error.to_string()))?,
+            });
+        }
+        serde_json::to_value(SyncedProfiles {
+            document,
+            secrets,
+            memories: Some(memories),
+        })
+        .map_err(provider_error)
     }
 
     fn apply_data(&self, token: &str, data: &serde_json::Value) -> Result<(), SyncEngineError> {
@@ -189,6 +223,18 @@ impl<S: SshSecretStore> SyncDataProvider for ProfilesSyncProvider<S> {
                 .map_err(|error| SyncEngineError::Crypto(error.to_string()))?;
             secrets.push((secret.owner.clone(), kind, value));
         }
+        let memories = match &synced.memories {
+            Some(memories) => {
+                let mut texts = BTreeMap::new();
+                for memory in memories {
+                    let text = crypto::decrypt(token, &memory.value)
+                        .map_err(|error| SyncEngineError::Crypto(error.to_string()))?;
+                    texts.insert(MemoryOwner::from_key(&memory.owner), text.to_string());
+                }
+                Some(texts)
+            }
+            None => None,
+        };
         // What the profiles here had and the downloaded ones no longer have is removed.
         let downloaded: BTreeSet<(String, &str)> = secrets
             .iter()
@@ -207,7 +253,37 @@ impl<S: SshSecretStore> SyncDataProvider for ProfilesSyncProvider<S> {
                 .set(owner, *kind, value)
                 .map_err(provider_error)?;
         }
-        save_profiles(&self.path, &synced.document).map_err(provider_error)
+        save_profiles(&self.path, &synced.document).map_err(provider_error)?;
+        let Some(memories) = memories else {
+            return Ok(());
+        };
+        // Every memory here becomes the downloaded one: written where there is one, removed
+        // where there is none.
+        let (store, _) = ProfileStore::open(&self.path);
+        let mut owners: BTreeSet<MemoryOwner> = store.memory_owners().into_iter().collect();
+        owners.extend(memories.keys().cloned());
+        for owner in owners {
+            // The memory of a profile the download does not have went with the profile.
+            let Some(path) = store.memory_path_of(&owner) else {
+                continue;
+            };
+            match memories.get(&owner) {
+                Some(text) => write_text(&path, text).map_err(provider_error)?,
+                None => {
+                    if let Err(error) = std::fs::remove_file(&path)
+                        && error.kind() != std::io::ErrorKind::NotFound
+                    {
+                        return Err(provider_error(error));
+                    }
+                    if matches!(owner, MemoryOwner::OpenSsh(_))
+                        && let Some(directory) = path.parent()
+                    {
+                        let _ = std::fs::remove_dir(directory);
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 }
 

@@ -83,11 +83,17 @@ fn a_manager_file_that_cannot_be_read_is_never_overwritten() {
 fn nothing_is_written_until_the_profiles_of_an_earlier_version_are_converted() {
     let directory = tempfile::tempdir().unwrap();
     let (profiles, state) = paths(&directory);
+    let openssh = Profile {
+        id: "b".to_string(),
+        name: "bastion".to_string(),
+        openssh_alias: Some("bastion".to_string()),
+        ..Default::default()
+    };
     let mut model = SshProfiles::load(
         profiles.clone(),
         state,
         Some(legacy()),
-        Vec::new(),
+        vec![openssh.clone()],
         Some("line 3".to_owned()),
     );
     assert_eq!(
@@ -96,6 +102,8 @@ fn nothing_is_written_until_the_profiles_of_an_earlier_version_are_converted() {
     );
     model.document.profiles.push(stored("n", ""));
     model.save();
+    let memory = crate::ssh_profiles::memory::memory_file_to_edit(&openssh, &model);
+    assert_eq!(memory, None);
     assert!(!profiles.exists());
 }
 
@@ -156,6 +164,67 @@ fn a_damaged_profile_is_reported_and_the_others_stay_usable() {
             assert!(model.unreadable().is_empty());
             assert_eq!(model.document().profiles.len(), 2);
             // Nothing changed since: the views are not told again.
+            assert!(!model.reload(ctx));
+        });
+    });
+}
+
+#[test]
+fn a_change_to_a_memory_file_is_told_once_and_apart_from_the_profiles() {
+    use warpui::App;
+    use zap_ng_ssh_manager::profiles::MemoryOwner;
+
+    use crate::ssh_profiles::memory::{memory_file_to_edit, memory_path_of_profile};
+
+    App::test((), |mut app| async move {
+        let directory = tempfile::tempdir().unwrap();
+        let (profiles, state) = paths(&directory);
+        let document = ProfilesDocument {
+            profiles: vec![stored("a", "")],
+            ..Default::default()
+        };
+        zap_ng_ssh_manager::profiles::save_profiles(&profiles, &document).unwrap();
+        let alias = Profile {
+            id: "openssh-config:x".into(),
+            name: "bastion".into(),
+            is_builtin: true,
+            openssh_alias: Some("bastion".into()),
+            ..Default::default()
+        };
+
+        let model = app.add_model({
+            let profiles = profiles.clone();
+            let builtins = vec![template_profile(), alias.clone()];
+            move |_| SshProfiles::load(profiles, state, None, builtins, None)
+        });
+        model.update(&mut app, |model, ctx| {
+            let a = model.find("a").unwrap().clone();
+            let file = memory_file_to_edit(&a, model).unwrap();
+            assert_eq!(
+                file,
+                profile_file(&profiles, "a").with_file_name("memory.md")
+            );
+            // An empty file, made for the editor, is no change.
+            assert_eq!(std::fs::read_to_string(&file).unwrap(), "");
+            assert!(!model.reload(ctx));
+
+            std::fs::write(&file, "- the disk is small\n").unwrap();
+            assert!(model.reload(ctx));
+            assert!(!model.reload(ctx));
+
+            // A host of ~/.ssh/config gets its directory with its memory file; the
+            // template has none.
+            let file = memory_file_to_edit(&alias, model).unwrap();
+            assert_eq!(
+                Some(file.clone()),
+                model.memory_path(&MemoryOwner::OpenSsh("bastion".into()))
+            );
+            assert!(file.ends_with("openssh/bastion/memory.md"));
+            assert_eq!(memory_path_of_profile(&template_profile(), model), None);
+
+            // Deleting the profile takes its memory along, as part of that change.
+            model.update(ctx, |document| document.profiles.clear());
+            assert!(!profile_file(&profiles, "a").parent().unwrap().exists());
             assert!(!model.reload(ctx));
         });
     });

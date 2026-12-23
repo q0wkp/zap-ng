@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::profiles::document::{Profile, SharedCredential};
+use crate::profiles::store::SSH_DIRECTORY_NAME;
 use crate::secrets::test_support::InMemorySecretStore;
 
 fn document() -> ProfilesDocument {
@@ -24,7 +25,10 @@ fn document() -> ProfilesDocument {
 }
 
 fn machine(directory: &tempfile::TempDir, name: &str) -> ProfilesSyncProvider<InMemorySecretStore> {
-    ProfilesSyncProvider::new(directory.path().join(name), InMemorySecretStore::default())
+    ProfilesSyncProvider::new(
+        directory.path().join(name).join(SSH_DIRECTORY_NAME),
+        InMemorySecretStore::default(),
+    )
 }
 
 fn secret(
@@ -42,7 +46,7 @@ fn secret(
 #[test]
 fn the_profiles_and_their_secrets_reach_another_machine() {
     let directory = tempfile::tempdir().unwrap();
-    let here = machine(&directory, "here.toml");
+    let here = machine(&directory, "here");
     save_profiles(&here.path, &document()).unwrap();
     here.store.set("p", SecretKind::Password, "pw").unwrap();
     here.store
@@ -58,7 +62,7 @@ fn the_profiles_and_their_secrets_reach_another_machine() {
     assert!(!data.to_string().contains("\"pw\""));
     assert!(!data.to_string().contains("key-words"));
 
-    let there = machine(&directory, "there.toml");
+    let there = machine(&directory, "there");
     there.apply_data("token", &data).unwrap();
     assert_eq!(load_profiles(&there.path).unwrap(), document());
     assert_eq!(
@@ -79,12 +83,12 @@ fn the_profiles_and_their_secrets_reach_another_machine() {
 #[test]
 fn a_wrong_token_changes_nothing() {
     let directory = tempfile::tempdir().unwrap();
-    let here = machine(&directory, "here.toml");
+    let here = machine(&directory, "here");
     save_profiles(&here.path, &document()).unwrap();
     here.store.set("p", SecretKind::Password, "pw").unwrap();
     let data = here.collect_data("token").unwrap();
 
-    let there = machine(&directory, "there.toml");
+    let there = machine(&directory, "there");
     there.store.set("p", SecretKind::Password, "kept").unwrap();
     assert!(there.apply_data("other", &data).is_err());
     assert!(!there.path.exists());
@@ -97,11 +101,11 @@ fn a_wrong_token_changes_nothing() {
 #[test]
 fn a_secret_removed_on_one_machine_is_removed_on_the_other() {
     let directory = tempfile::tempdir().unwrap();
-    let here = machine(&directory, "here.toml");
+    let here = machine(&directory, "here");
     save_profiles(&here.path, &document()).unwrap();
     let data = here.collect_data("token").unwrap();
 
-    let there = machine(&directory, "there.toml");
+    let there = machine(&directory, "there");
     let mut old = document();
     old.profiles.push(Profile {
         id: "gone".into(),
@@ -160,6 +164,109 @@ fn deleting_a_profiles_secrets_leaves_those_it_shares_with_others() {
     ] {
         assert!(store.get("p", kind).unwrap().is_none());
     }
+}
+
+fn memory_path(
+    provider: &ProfilesSyncProvider<InMemorySecretStore>,
+    owner: &MemoryOwner,
+) -> PathBuf {
+    ProfileStore::open(&provider.path)
+        .0
+        .memory_path_of(owner)
+        .unwrap()
+}
+
+#[test]
+fn the_memories_reach_another_machine_encrypted() {
+    let directory = tempfile::tempdir().unwrap();
+    let profile = MemoryOwner::Profile("p".into());
+    let alias = MemoryOwner::OpenSsh("bastion".into());
+    let here = machine(&directory, "here");
+    save_profiles(&here.path, &document()).unwrap();
+    std::fs::write(memory_path(&here, &profile), "- the disk is small\n").unwrap();
+    let alias_file = memory_path(&here, &alias);
+    std::fs::create_dir_all(alias_file.parent().unwrap()).unwrap();
+    std::fs::write(&alias_file, "- jump host\n").unwrap();
+
+    let data = here.collect_data("token").unwrap();
+    assert!(!data.to_string().contains("the disk is small"));
+    assert!(!data.to_string().contains("jump host"));
+
+    // There the profile has another name, so another directory, and a memory of its own.
+    let there = machine(&directory, "there");
+    let mut renamed = document();
+    renamed.profiles[0].name = "frontend".into();
+    save_profiles(&there.path, &renamed).unwrap();
+    std::fs::write(memory_path(&there, &profile), "stale").unwrap();
+    there.apply_data("token", &data).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(memory_path(&there, &profile)).unwrap(),
+        "- the disk is small\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(memory_path(&there, &alias)).unwrap(),
+        "- jump host\n"
+    );
+    assert!(
+        memory_path(&there, &profile)
+            .parent()
+            .unwrap()
+            .ends_with("web")
+    );
+}
+
+#[test]
+fn a_memory_emptied_on_one_machine_is_removed_on_the_other() {
+    let directory = tempfile::tempdir().unwrap();
+    let profile = MemoryOwner::Profile("p".into());
+    let alias = MemoryOwner::OpenSsh("bastion".into());
+    let here = machine(&directory, "here");
+    save_profiles(&here.path, &document()).unwrap();
+    std::fs::write(memory_path(&here, &profile), "  \n").unwrap();
+    let data = here.collect_data("token").unwrap();
+
+    let there = machine(&directory, "there");
+    save_profiles(&there.path, &document()).unwrap();
+    std::fs::write(memory_path(&there, &profile), "stale").unwrap();
+    let alias_file = memory_path(&there, &alias);
+    std::fs::create_dir_all(alias_file.parent().unwrap()).unwrap();
+    std::fs::write(&alias_file, "stale").unwrap();
+    there.apply_data("token", &data).unwrap();
+    assert!(!memory_path(&there, &profile).exists());
+    assert!(!alias_file.parent().unwrap().exists());
+}
+
+#[test]
+fn an_upload_that_knew_no_memories_leaves_them_alone() {
+    let directory = tempfile::tempdir().unwrap();
+    let profile = MemoryOwner::Profile("p".into());
+    let here = machine(&directory, "here");
+    save_profiles(&here.path, &document()).unwrap();
+    let mut data = here.collect_data("token").unwrap();
+    data.as_object_mut().unwrap().remove("memories").unwrap();
+
+    let there = machine(&directory, "there");
+    save_profiles(&there.path, &document()).unwrap();
+    std::fs::write(memory_path(&there, &profile), "kept").unwrap();
+    there.apply_data("token", &data).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(memory_path(&there, &profile)).unwrap(),
+        "kept"
+    );
+}
+
+#[test]
+fn a_memory_that_cannot_be_decrypted_changes_nothing() {
+    let directory = tempfile::tempdir().unwrap();
+    let profile = MemoryOwner::Profile("p".into());
+    let here = machine(&directory, "here");
+    save_profiles(&here.path, &document()).unwrap();
+    std::fs::write(memory_path(&here, &profile), "- note\n").unwrap();
+    let data = here.collect_data("token").unwrap();
+
+    let there = machine(&directory, "there");
+    assert!(there.apply_data("other", &data).is_err());
+    assert!(!there.path.exists());
 }
 
 #[test]

@@ -12,6 +12,7 @@ pub mod editor_form;
 pub mod foreground;
 pub mod icons;
 pub mod launch;
+pub mod memory;
 mod model;
 pub mod password_prompt;
 pub mod port_forward_block;

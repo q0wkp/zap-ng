@@ -5,14 +5,15 @@
 //! every change to disk and tells the views, and read again when their files change under
 //! it (a hand edit, a download of the settings sync).
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use warpui::{Entity, ModelContext, ModelHandle, SingletonEntity};
 use zap_ng_ssh_manager::profiles::sync::delete_profile_secrets;
 use zap_ng_ssh_manager::profiles::{
-    LegacyHosts, ManagerState, Profile, ProfileStore, ProfilesDocument, SSH_DIRECTORY_NAME,
-    STATE_FILE_NAME, UnreadableProfile, import_openssh_profiles, load_state, migrate_legacy_hosts,
-    read_legacy_hosts, save_state, template_profile,
+    LegacyHosts, ManagerState, MemoryOwner, Profile, ProfileStore, ProfilesDocument,
+    SSH_DIRECTORY_NAME, STATE_FILE_NAME, UnreadableProfile, import_openssh_profiles, load_state,
+    migrate_legacy_hosts, read_legacy_hosts, read_memory, save_state, template_profile,
 };
 use zap_ng_ssh_manager::{KeychainSecretStore, SshSecretStore};
 
@@ -36,6 +37,8 @@ pub struct SshProfiles {
     not_converted: Option<String>,
     /// Where the profiles' secrets are kept: the keychain.
     secrets: Box<dyn SshSecretStore>,
+    /// The memory files as they were last read, by which a change to one is told.
+    memories: BTreeMap<MemoryOwner, String>,
 }
 
 /// Why the profiles are not there.
@@ -54,6 +57,8 @@ pub enum SshProfilesEvent {
     Changed,
     /// The recent profiles or the folded groups changed.
     StateChanged,
+    /// A host's memory file changed, and nothing else.
+    MemoryChanged,
 }
 
 impl Entity for SshProfiles {
@@ -189,8 +194,10 @@ impl SshProfiles {
             load_error,
             not_converted,
             secrets: Box::new(KeychainSecretStore),
+            memories: BTreeMap::new(),
         };
         model.document = document;
+        model.memories = model.read_memories();
         if let Some(legacy) = legacy {
             model.add_legacy_hosts(legacy);
         }
@@ -295,6 +302,8 @@ impl SshProfiles {
         if let Err(error) = self.store.save(&self.document) {
             log::error!("ssh profiles: {}", error.for_log());
         }
+        // A deleted profile's memory went with it: that is this change, not one more.
+        self.memories = self.read_memories();
     }
 
     pub fn document(&self) -> &ProfilesDocument {
@@ -391,6 +400,39 @@ impl SshProfiles {
     /// of the settings sync), and tells the views when they differ from what is held.
     /// Returns whether they did.
     pub fn reload(&mut self, ctx: &mut ModelContext<Self>) -> bool {
+        let changed = self.reload_document(ctx);
+        let memories = self.read_memories();
+        let memories_changed = memories != self.memories;
+        self.memories = memories;
+        if memories_changed && !changed {
+            ctx.emit(SshProfilesEvent::MemoryChanged);
+        }
+        changed || memories_changed
+    }
+
+    /// The memory file of `owner`, there or not; `None` for a profile that is not stored, and
+    /// while the profiles of an earlier version are not converted: the file would make the
+    /// directory they are to be converted into.
+    pub fn memory_path(&self, owner: &MemoryOwner) -> Option<std::path::PathBuf> {
+        if matches!(self.load_error, Some(LoadError::NotConverted(_))) {
+            return None;
+        }
+        self.store.memory_path_of(owner)
+    }
+
+    /// The memory files that hold something, by owner.
+    fn read_memories(&self) -> BTreeMap<MemoryOwner, String> {
+        self.store
+            .memory_owners()
+            .into_iter()
+            .filter_map(|owner| {
+                let text = read_memory(&self.store.memory_path_of(&owner)?);
+                (!text.trim().is_empty()).then_some((owner, text))
+            })
+            .collect()
+    }
+
+    fn reload_document(&mut self, ctx: &mut ModelContext<Self>) -> bool {
         let unreadable = self.store.unreadable().to_vec();
         let (document, load_error) = match self.store.load() {
             Ok(document) => {

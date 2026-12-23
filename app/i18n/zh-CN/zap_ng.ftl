@@ -4121,6 +4121,7 @@ ssh-profiles-settings-keybinding = 打开设置：配置与连接
 ssh-profiles-settings-load-error = 配置文件读取失败，所做的修改不会保存：{ $error }
 ssh-profiles-settings-not-converted = 旧版的 SSH 配置转换失败，所做的修改不会保存：{ $error }。下次启动时会重试。
 ssh-profiles-settings-unreadable-profile = 配置目录“{ $directory }”读取失败，已跳过：{ $error }
+ssh-profiles-edit-memory = 编辑记忆
 ssh-profiles-settings-tab-profiles = 配置
 ssh-profiles-settings-tab-advanced = 高级
 ssh-profiles-settings-filter = 筛选
