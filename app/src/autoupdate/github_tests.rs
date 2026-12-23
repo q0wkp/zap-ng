@@ -56,3 +56,26 @@ fn test_release_file_found_by_its_version() {
     );
     assert!(release.find_asset("ZapNG-x86_64.AppImage").is_none());
 }
+
+#[test]
+fn test_release_notes_url_of_a_release() {
+    let page = "https://github.com/q0wkp/zap-ng/releases/tag/v2026.12.14.1";
+    assert_eq!(release_notes_url(Some("v2026.12.14.1")), page);
+    assert_eq!(release_notes_url(Some("2026.12.14.1")), page);
+    assert_eq!(
+        release_notes_url(Some("v2026.07.09.2-mod.1.1")),
+        "https://github.com/q0wkp/zap-ng/releases/tag/v2026.07.09.2-mod.1.1"
+    );
+}
+
+#[test]
+fn test_release_notes_url_without_a_release() {
+    let releases = "https://github.com/q0wkp/zap-ng/releases";
+    assert_eq!(release_notes_url(None), releases);
+    assert_eq!(release_notes_url(Some("99999")), releases);
+    assert_eq!(release_notes_url(Some("local-build")), releases);
+    assert_eq!(
+        release_notes_url(Some("v0.2026.12.14.08.04.stable_01/../..")),
+        releases
+    );
+}

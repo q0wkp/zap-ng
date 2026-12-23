@@ -6055,7 +6055,11 @@ impl Workspace {
             );
             ctx.notify();
         });
-        self.check_for_changelog(ChangelogRequestType::UserAction, ctx);
+        // ZapNG publishes its release notes with each release on GitHub, not through Warp's
+        // changelog service.
+        ctx.open_url(&crate::autoupdate::github::release_notes_url(
+            ChannelState::app_version(),
+        ));
     }
 
     fn send_feedback(&mut self, ctx: &mut ViewContext<Self>) {

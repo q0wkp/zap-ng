@@ -66,8 +66,27 @@ pub(crate) fn release_page_url() -> String {
         .unwrap_or_else(|| format!("https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/latest"))
 }
 
+/// The page with the release notes of the build whose version is `app_version` (with or without
+/// its `v`): the page of that version's release. A version that is not a release's, as a
+/// development build has, gets the page that lists the releases.
+pub(crate) fn release_notes_url(app_version: Option<&str>) -> String {
+    let releases = format!("https://github.com/{REPO_OWNER}/{REPO_NAME}/releases");
+    let version = app_version
+        .map(|version| version.trim_start_matches('v'))
+        .filter(|version| {
+            // Only what a tag is made of goes into the address.
+            version
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+                && channel_versions::ParsedVersion::try_from(*version).is_ok()
+        });
+    match version {
+        Some(version) => format!("{releases}/tag/{}", release_tag(version)),
+        None => releases,
+    }
+}
+
 /// The tag of the release `version` (a version without its `v`), as it was published.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(crate) fn release_tag(version: &str) -> String {
     cached_release()
         .filter(|release| release.version() == version)
