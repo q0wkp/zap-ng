@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: kept the breadcrumb's mouse states between renders so hovering no longer re-renders without end; renamed the Warp and Zap names to ZapNG; opened the browser on an SSH profile, connected by the system's ssh.
+// Modified by q0wkp in 2026: kept the breadcrumb's mouse states between renders so hovering no longer re-renders without end; renamed the Warp and Zap names to ZapNG; opened the browser on an SSH profile, connected by the system's ssh; showed the reason of a failed connection, operation or transfer in the panel, with a button that copies the whole error.
 
 //! SFTP 浏览器主视图
 //!
@@ -15,10 +15,12 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use instant::Instant;
 use pathfinder_geometry::vector::Vector2F;
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::icons::Icon;
-use warpui::r#async::SpawnedFutureHandle;
+use warpui::r#async::{SpawnedFutureHandle, Timer};
+use warpui::clipboard::ClipboardContent;
 use warpui::elements::{
     Align, Border, ChildAnchor, ChildView, ClippedScrollStateHandle, ClippedScrollable,
     ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, DispatchEventResult, Element,
@@ -38,8 +40,8 @@ use super::sftp_backend::{LiveSftpBackend, SftpBackend};
 use super::sftp_ops;
 use super::sftp_ops::{SftpLaunch, SshProcess, normalize_remote_path};
 use super::types::{
-    ConnectionState, Dialog, FileEntry, FileEntryType, TransferDirection, TransferState,
-    TransferTask,
+    ConnectionState, Dialog, Failure, FailureSource, FileEntry, FileEntryType, TransferDirection,
+    TransferState, TransferTask, failure_detail, from_to,
 };
 use crate::editor::{
     EditorView, Event as EditorEvent, SingleLineEditorOptions, TextColors, TextOptions,
@@ -50,6 +52,10 @@ use crate::pane_group::{BackingView, PaneConfiguration, PaneEvent};
 use crate::ssh_profiles::connection::{command_options, login_as};
 use crate::ssh_profiles::{SshAskpass, SshProfiles};
 use crate::view_components::DismissibleToast;
+use crate::view_components::copyable_text_field::{
+    COPY_FEEDBACK_DURATION, CopyButtonPlacement, CopyableTextFieldConfig,
+    render_copyable_text_field,
+};
 use crate::workspace::ToastStack;
 
 /// 工具栏按钮尺寸
@@ -134,6 +140,10 @@ pub enum SftpBrowserAction {
     ToggleTransferPanel,
     /// 确认关闭传输面板（取消所有传输并清空记录）
     ConfirmCloseTransferPanel,
+    /// Copies the whole error of a failure the panel shows.
+    CopyFailure(FailureSource),
+    /// Takes the panel's last failed operation off the panel.
+    DismissFailure,
 }
 
 /// What an SFTP browser is opened on.
@@ -254,6 +264,19 @@ pub struct SftpBrowserView {
     transfer_handles: HashMap<usize, SpawnedFutureHandle>,
     /// 拖拽批量上传时的待处理队列
     pending_uploads: Vec<PathBuf>,
+    // ---- failures ----
+    /// Everything ssh said when the connection failed, of which the panel shows the end.
+    pub(crate) connection_detail: Option<String>,
+    /// The last operation on the directory that failed, shown until the next one.
+    pub(crate) failure: Option<Failure>,
+    /// The failure whose error was copied last, and when: its button shows a check mark for
+    /// a moment.
+    pub(crate) copied: Option<(FailureSource, Instant)>,
+    /// The copy button of a failed connection.
+    connection_copy_btn: MouseStateHandle,
+    /// The copy and dismiss buttons of a failed operation.
+    failure_copy_btn: MouseStateHandle,
+    failure_dismiss_btn: MouseStateHandle,
 }
 
 impl SftpBrowserView {
@@ -306,6 +329,12 @@ impl SftpBrowserView {
             refresh_handle: None,
             transfer_handles: HashMap::new(),
             pending_uploads: Vec::new(),
+            connection_detail: None,
+            failure: None,
+            copied: None,
+            connection_copy_btn: MouseStateHandle::default(),
+            failure_copy_btn: MouseStateHandle::default(),
+            failure_dismiss_btn: MouseStateHandle::default(),
         };
 
         // 订阅重命名编辑器事件
@@ -537,13 +566,13 @@ impl SftpBrowserView {
             }
         }
 
+        self.connection_detail = None;
         let started = Self::sftp_launch(&self.target, ctx)
             .and_then(|launch| SshProcess::spawn(&launch).map_err(|error| error.localized()));
         let process = match started {
             Ok(process) => process,
             Err(message) => {
-                self.connection = ConnectionState::Failed(message.clone());
-                self.show_error_toast(message, ctx);
+                self.connection = ConnectionState::Failed(message);
                 ctx.notify();
                 return;
             }
@@ -575,9 +604,16 @@ impl SftpBrowserView {
                         me.refresh_dir(ctx);
                     }
                     Ok(Err(e)) => {
-                        me._session = None;
+                        // The error keeps the end of what ssh said; the copy button gives
+                        // all of it.
+                        let said = me
+                            ._session
+                            .take()
+                            .map(|process| process.said())
+                            .unwrap_or_default();
+                        let said = if said.is_empty() { vec![] } else { vec![said] };
+                        me.connection_detail = Some(failure_detail(&e.localized(), &said));
                         me.connection = ConnectionState::Failed(e.localized());
-                        me.show_error_toast(e.localized(), ctx);
                     }
                     Err(_) => {
                         // JoinError（被 abort 或 panic）
@@ -631,13 +667,16 @@ impl SftpBrowserView {
         };
 
         self.is_loading = true;
+        // A new look at the directory: what failed before it is no longer shown.
+        self.failure = None;
         ctx.notify();
 
         let path = self.current_path.clone();
+        let listed = path.clone();
         self.refresh_handle = self.run_blocking(
             ctx,
             move || sftp.list_dir(&path),
-            |me, result, ctx| {
+            move |me, result, ctx| {
                 me.is_loading = false;
                 match result {
                     Ok(Ok(mut entries)) => {
@@ -663,10 +702,18 @@ impl SftpBrowserView {
                         me.sync_row_mouse_handles();
                     }
                     Ok(Err(e)) => {
-                        me.show_error_toast(
-                            crate::t!("sftp-error-list-dir", error = e.localized()),
-                            ctx,
-                        );
+                        // The entries of the directory shown before are not this one's.
+                        me.entries.clear();
+                        me.selected.clear();
+                        me.sync_row_mouse_handles();
+                        me.failure = Some(Failure {
+                            summary: crate::t!("sftp-error-list-dir", error = e.reason()),
+                            detail: failure_detail(
+                                &crate::t!("sftp-error-list-dir", error = e.localized()),
+                                &[listed.display().to_string()],
+                            ),
+                            listing: true,
+                        });
                     }
                     Err(_) => {}
                 }
@@ -707,6 +754,60 @@ impl SftpBrowserView {
             let toast = DismissibleToast::error(message).with_object_id("sftp_error".to_string());
             toast_stack.add_ephemeral_toast(toast, window_id, ctx);
         });
+    }
+
+    /// Shows a failed operation on the panel: `sentence` names the operation around the
+    /// error it is given, and `asked` are the paths the operation was given.
+    fn show_failure(
+        &mut self,
+        sentence: impl Fn(String) -> String,
+        error: &sftp_ops::SftpOpsError,
+        asked: &[String],
+    ) {
+        self.failure = Some(Failure {
+            summary: sentence(error.reason()),
+            detail: failure_detail(&sentence(error.localized()), asked),
+            listing: false,
+        });
+    }
+
+    /// What the copy button of the failure `source` copies, if the panel still shows it.
+    pub(crate) fn failure_text(&self, source: FailureSource) -> Option<String> {
+        match source {
+            FailureSource::Connection => match &self.connection {
+                ConnectionState::Failed(message) => Some(
+                    self.connection_detail
+                        .clone()
+                        .unwrap_or_else(|| message.clone()),
+                ),
+                ConnectionState::Connecting
+                | ConnectionState::Connected
+                | ConnectionState::Disconnected => None,
+            },
+            FailureSource::Operation => self.failure.as_ref().map(|failure| failure.detail.clone()),
+            FailureSource::Transfer(id) => {
+                let task = self.transfers.iter().find(|task| task.id == id)?;
+                match &task.state {
+                    TransferState::Failed(reason) => Some(
+                        task.failure_detail
+                            .clone()
+                            .unwrap_or_else(|| reason.clone()),
+                    ),
+                    TransferState::Pending
+                    | TransferState::InProgress
+                    | TransferState::Completed
+                    | TransferState::Cancelled => None,
+                }
+            }
+        }
+    }
+
+    /// When the failure `source` was copied, while its button still shows the check mark.
+    fn copied_at(&self, source: FailureSource) -> Option<&Instant> {
+        self.copied
+            .as_ref()
+            .filter(|(copied, _)| *copied == source)
+            .map(|(_, at)| at)
     }
 
     /// 导航到指定路径并更新历史记录
@@ -823,6 +924,10 @@ impl SftpBrowserView {
         self.is_loading = true;
         ctx.notify();
 
+        let asked: Vec<String> = paths
+            .iter()
+            .map(|path| path.display().to_string())
+            .collect();
         self.run_blocking(
             ctx,
             move || -> Result<(), sftp_ops::SftpOpsError> {
@@ -846,11 +951,13 @@ impl SftpBrowserView {
                         me.refresh_dir(ctx);
                     }
                     Ok(Err(e)) => {
-                        me.show_error_toast(
-                            crate::t!("sftp-error-delete", error = e.localized()),
-                            ctx,
-                        );
+                        // Some of the entries may be gone: list again, then say what failed.
                         me.refresh_dir(ctx);
+                        me.show_failure(
+                            |error| crate::t!("sftp-error-delete", error = error),
+                            &e,
+                            &asked,
+                        );
                     }
                     Err(_) => {
                         // 被取消
@@ -1063,10 +1170,18 @@ impl SftpBrowserView {
     }
 
     /// 渲染连接状态（非连接时）
-    fn render_connection_state(&self, appearance: &Appearance) -> Box<dyn Element> {
+    fn render_connection_state(&self, app: &AppContext) -> Box<dyn Element> {
+        let appearance = Appearance::as_ref(app);
         let (msg, icon) = match &self.connection {
             ConnectionState::Connecting => (crate::t!("sftp-status-connecting"), Icon::Loading),
-            ConnectionState::Failed(err) => (err.clone(), Icon::AlertCircle),
+            ConnectionState::Failed(err) => {
+                return self.render_centered_failure(
+                    err,
+                    FailureSource::Connection,
+                    self.connection_copy_btn.clone(),
+                    app,
+                );
+            }
             ConnectionState::Disconnected => {
                 (crate::t!("sftp-status-disconnected"), Icon::AlertCircle)
             }
@@ -1076,6 +1191,108 @@ impl SftpBrowserView {
         };
 
         render_centered_status(icon, &msg, 12.0, appearance)
+    }
+
+    /// A failure that takes the place of what the panel would list: an icon, the reason
+    /// wrapped so that a narrow panel shows all of it, and the button that copies the whole
+    /// error.
+    fn render_centered_failure(
+        &self,
+        message: &str,
+        source: FailureSource,
+        copy_btn: MouseStateHandle,
+        app: &AppContext,
+    ) -> Box<dyn Element> {
+        let appearance = Appearance::as_ref(app);
+        let theme = appearance.theme();
+        let text_color = theme.sub_text_color(theme.background());
+
+        let icon_el = ConstrainedBox::new(Icon::AlertCircle.to_warpui_icon(text_color).finish())
+            .with_width(24.0)
+            .with_height(24.0)
+            .finish();
+        let message_el = render_copyable_text_field(
+            CopyableTextFieldConfig::new(message)
+                .with_font_size(appearance.ui_font_size())
+                .with_text_color(text_color.into())
+                .with_wrap_text(true)
+                .with_icon_size(14.0)
+                .with_copy_button_placement(CopyButtonPlacement::NextToText)
+                .with_mouse_state(copy_btn)
+                .with_last_copied_at(self.copied_at(source)),
+            move |ctx| ctx.dispatch_typed_action(SftpBrowserAction::CopyFailure(source)),
+            app,
+        );
+
+        let content = Flex::row()
+            .with_cross_axis_alignment(CrossAxisAlignment::Center)
+            .with_spacing(12.0)
+            .with_child(icon_el)
+            .with_child(Shrinkable::new(1.0, message_el).finish())
+            .with_main_axis_size(MainAxisSize::Min)
+            .finish();
+
+        Align::new(Container::new(content).with_uniform_padding(24.0).finish()).finish()
+    }
+
+    /// The panel's last failed operation, on one line above the entries: the reason, cut
+    /// where the panel is too narrow, the button that copies the whole error and the one
+    /// that takes the line away.
+    fn render_failure(&self, failure: &Failure, app: &AppContext) -> Box<dyn Element> {
+        let appearance = Appearance::as_ref(app);
+        let theme = appearance.theme();
+        let error_color = theme.ui_error_color();
+
+        let icon_el = ConstrainedBox::new(
+            Icon::AlertCircle
+                .to_warpui_icon(error_color.into())
+                .finish(),
+        )
+        .with_width(14.0)
+        .with_height(14.0)
+        .finish();
+        let message_el = render_copyable_text_field(
+            CopyableTextFieldConfig::new(failure.summary.clone())
+                .with_font_size(appearance.ui_font_size())
+                .with_text_color(error_color)
+                .with_icon_size(14.0)
+                .with_mouse_state(self.failure_copy_btn.clone())
+                .with_last_copied_at(self.copied_at(FailureSource::Operation)),
+            |ctx| {
+                ctx.dispatch_typed_action(SftpBrowserAction::CopyFailure(FailureSource::Operation))
+            },
+            app,
+        );
+        let dismiss_color = theme.sub_text_color(theme.background());
+        let dismiss_el = Hoverable::new(self.failure_dismiss_btn.clone(), move |_| {
+            let icon_el = ConstrainedBox::new(Icon::X.to_warpui_icon(dismiss_color).finish())
+                .with_width(12.0)
+                .with_height(12.0)
+                .finish();
+            Container::new(icon_el).with_uniform_padding(2.0).finish()
+        })
+        .with_cursor(Cursor::PointingHand)
+        .on_click(|ctx, _, _| {
+            ctx.dispatch_typed_action(SftpBrowserAction::DismissFailure);
+        })
+        .finish();
+
+        Container::new(
+            Flex::row()
+                .with_cross_axis_alignment(CrossAxisAlignment::Center)
+                .with_spacing(6.0)
+                .with_child(icon_el)
+                .with_child(Shrinkable::new(1.0, message_el).finish())
+                .with_child(SavePosition::new(dismiss_el, "sftp_btn:dismiss_failure").finish())
+                .finish(),
+        )
+        .with_padding_left(8.0)
+        .with_padding_right(8.0)
+        .with_padding_top(4.0)
+        .with_padding_bottom(4.0)
+        .with_corner_radius(CornerRadius::with_all(Radius::Pixels(4.0)))
+        .with_background(theme.surface_2())
+        .finish()
     }
 
     /// 渲染文件列表
@@ -1128,11 +1345,12 @@ impl SftpBrowserView {
     }
 
     /// 渲染传输面板
-    fn render_transfers(&self, appearance: &Appearance) -> Box<dyn Element> {
+    fn render_transfers(&self, app: &AppContext) -> Box<dyn Element> {
         super::transfer_panel::render_transfer_panel(
             &self.transfers,
-            appearance,
+            self.copied.as_ref(),
             self.transfer_panel_close_btn.clone(),
+            app,
         )
     }
 
@@ -1230,6 +1448,7 @@ impl SftpBrowserView {
 
             let local_path = local_path.to_path_buf();
             let remote_path = remote_path.to_path_buf();
+            let asked = [from_to(&local_path, &remote_path)];
             if let Some(handle) = self.run_blocking(
                 ctx,
                 move || {
@@ -1251,7 +1470,12 @@ impl SftpBrowserView {
                                 if matches!(e, super::sftp_ops::SftpOpsError::Cancelled) {
                                     t.state = TransferState::Cancelled;
                                 } else {
-                                    t.state = TransferState::Failed(e.localized());
+                                    // The row shows the reason; its copy button gives the rest.
+                                    t.state = TransferState::Failed(e.reason());
+                                    t.failure_detail = Some(failure_detail(
+                                        &crate::t!("sftp-error-upload", error = e.localized()),
+                                        &asked,
+                                    ));
                                 }
                                 t.transferred = transferred.load(Ordering::SeqCst);
                             }
@@ -1272,10 +1496,6 @@ impl SftpBrowserView {
                         }
                         Ok(Err(e)) => {
                             log::error!("sftp: 上传失败: {e}");
-                            me.show_error_toast(
-                                crate::t!("sftp-error-upload", error = e.localized()),
-                                ctx,
-                            );
                             ctx.notify();
                         }
                         Err(_) => {
@@ -1289,9 +1509,12 @@ impl SftpBrowserView {
         } else {
             if let Some(t) = self.transfers.iter_mut().find(|t| t.id == task_id) {
                 t.state = TransferState::Failed(crate::t!("sftp-error-not-connected"));
+                t.failure_detail = Some(failure_detail(
+                    &crate::t!("sftp-error-upload-not-connected"),
+                    &[from_to(local_path, remote_path)],
+                ));
             }
             log::error!("sftp: 上传失败: 未连接到服务器");
-            self.show_error_toast(crate::t!("sftp-error-upload-not-connected"), ctx);
             ctx.notify();
         }
     }
@@ -1333,6 +1556,7 @@ impl SftpBrowserView {
 
             let remote_path = remote_path.to_path_buf();
             let local_path = local_path.to_path_buf();
+            let asked = [from_to(&remote_path, &local_path)];
             if let Some(handle) = self.run_blocking(
                 ctx,
                 move || {
@@ -1354,7 +1578,12 @@ impl SftpBrowserView {
                                 if matches!(e, super::sftp_ops::SftpOpsError::Cancelled) {
                                     t.state = TransferState::Cancelled;
                                 } else {
-                                    t.state = TransferState::Failed(e.localized());
+                                    // The row shows the reason; its copy button gives the rest.
+                                    t.state = TransferState::Failed(e.reason());
+                                    t.failure_detail = Some(failure_detail(
+                                        &crate::t!("sftp-error-download", error = e.localized()),
+                                        &asked,
+                                    ));
                                 }
                                 t.transferred = transferred.load(Ordering::SeqCst);
                             }
@@ -1370,10 +1599,6 @@ impl SftpBrowserView {
 
                     if let Ok(Err(e)) = &result {
                         log::error!("sftp: 下载失败: {e}");
-                        me.show_error_toast(
-                            crate::t!("sftp-error-download", error = e.localized()),
-                            ctx,
-                        );
                     }
                     ctx.notify();
                 },
@@ -1383,9 +1608,12 @@ impl SftpBrowserView {
         } else {
             if let Some(t) = self.transfers.iter_mut().find(|t| t.id == task_id) {
                 t.state = TransferState::Failed(crate::t!("sftp-error-not-connected"));
+                t.failure_detail = Some(failure_detail(
+                    &crate::t!("sftp-error-download-not-connected"),
+                    &[from_to(remote_path, local_path)],
+                ));
             }
             log::error!("sftp: 下载失败: 未连接到服务器");
-            self.show_error_toast(crate::t!("sftp-error-download-not-connected"), ctx);
             ctx.notify();
         }
     }
@@ -1591,7 +1819,9 @@ impl TypedActionView for SftpBrowserView {
                     if let Some(sftp) = &self.sftp {
                         let sftp = sftp.clone();
                         let original_path = original_path.clone();
+                        let asked = [from_to(&original_path, &new_path)];
                         self.dialog = None;
+                        self.failure = None;
                         ctx.notify();
                         self.run_blocking(
                             ctx,
@@ -1602,9 +1832,10 @@ impl TypedActionView for SftpBrowserView {
                                         me.refresh_dir(ctx);
                                     }
                                     Ok(Err(e)) => {
-                                        me.show_error_toast(
-                                            crate::t!("sftp-error-rename", error = e.localized()),
-                                            ctx,
+                                        me.show_failure(
+                                            |error| crate::t!("sftp-error-rename", error = error),
+                                            &e,
+                                            &asked,
                                         );
                                     }
                                     Err(_) => {}
@@ -1636,7 +1867,9 @@ impl TypedActionView for SftpBrowserView {
 
                     if let Some(sftp) = &self.sftp {
                         let sftp = sftp.clone();
+                        let asked = [folder_path.display().to_string()];
                         self.dialog = None;
+                        self.failure = None;
                         ctx.notify();
                         self.run_blocking(
                             ctx,
@@ -1647,12 +1880,12 @@ impl TypedActionView for SftpBrowserView {
                                         me.refresh_dir(ctx);
                                     }
                                     Ok(Err(e)) => {
-                                        me.show_error_toast(
-                                            crate::t!(
-                                                "sftp-error-create-folder",
-                                                error = e.localized()
-                                            ),
-                                            ctx,
+                                        me.show_failure(
+                                            |error| {
+                                                crate::t!("sftp-error-create-folder", error = error)
+                                            },
+                                            &e,
+                                            &asked,
                                         );
                                     }
                                     Err(_) => {}
@@ -1770,7 +2003,9 @@ impl TypedActionView for SftpBrowserView {
                     if let Some(sftp) = &self.sftp {
                         let sftp = sftp.clone();
                         let source = source.clone();
+                        let asked = [from_to(&source, &target_path)];
                         self.dialog = None;
+                        self.failure = None;
                         ctx.notify();
                         self.run_blocking(
                             ctx,
@@ -1781,9 +2016,10 @@ impl TypedActionView for SftpBrowserView {
                                         me.refresh_dir(ctx);
                                     }
                                     Ok(Err(e)) => {
-                                        me.show_error_toast(
-                                            crate::t!("sftp-error-move", error = e.localized()),
-                                            ctx,
+                                        me.show_failure(
+                                            |error| crate::t!("sftp-error-move", error = error),
+                                            &e,
+                                            &asked,
                                         );
                                     }
                                     Err(_) => {}
@@ -1834,6 +2070,32 @@ impl TypedActionView for SftpBrowserView {
                 self.dialog = None;
                 ctx.notify();
             }
+            SftpBrowserAction::CopyFailure(source) => {
+                let source = *source;
+                if let Some(text) = self.failure_text(source) {
+                    ctx.clipboard().write(ClipboardContent::plain_text(text));
+                    self.copied = Some((source, Instant::now()));
+                    // The button shows a check mark for a moment, then is a button again.
+                    ctx.spawn(
+                        async move { Timer::after(COPY_FEEDBACK_DURATION).await },
+                        |me, _, ctx| {
+                            if me
+                                .copied
+                                .as_ref()
+                                .is_some_and(|(_, at)| at.elapsed() >= COPY_FEEDBACK_DURATION)
+                            {
+                                me.copied = None;
+                            }
+                            ctx.notify();
+                        },
+                    );
+                    ctx.notify();
+                }
+            }
+            SftpBrowserAction::DismissFailure => {
+                self.failure = None;
+                ctx.notify();
+            }
             SftpBrowserAction::DragFilesEnter => {
                 self.is_drag_hovering = true;
                 ctx.notify();
@@ -1882,7 +2144,7 @@ impl View for SftpBrowserView {
             return Flex::column()
                 .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
                 .with_main_axis_size(MainAxisSize::Max)
-                .with_child(self.render_connection_state(appearance))
+                .with_child(self.render_connection_state(app))
                 .finish();
         }
 
@@ -1918,9 +2180,34 @@ impl View for SftpBrowserView {
                 .finish(),
         );
 
+        // A failed operation that left the entries as they are: one line above them.
+        if let Some(failure) = self.failure.as_ref().filter(|failure| !failure.listing) {
+            col.add_child(
+                Container::new(self.render_failure(failure, app))
+                    .with_padding_left(PANEL_PADDING)
+                    .with_padding_right(PANEL_PADDING)
+                    .with_padding_bottom(4.0)
+                    .finish(),
+            );
+        }
+
         // 5. 加载中 / 文件列表
         if self.is_loading {
             col.add_child(Shrinkable::new(1.0, self.render_loading(appearance)).finish());
+        } else if let Some(failure) = self.failure.as_ref().filter(|failure| failure.listing) {
+            // The directory could not be listed: the reason stands where its entries would.
+            col.add_child(
+                Shrinkable::new(
+                    1.0,
+                    self.render_centered_failure(
+                        &failure.summary,
+                        FailureSource::Operation,
+                        self.failure_copy_btn.clone(),
+                        app,
+                    ),
+                )
+                .finish(),
+            );
         } else {
             let file_list = self.render_file_list(appearance);
             let scrollbar_color = theme.disabled_text_color(theme.background()).into();
@@ -1942,7 +2229,7 @@ impl View for SftpBrowserView {
 
         // 8. 传输面板浮动层
         if !self.transfers.is_empty() && !self.transfer_panel_hidden {
-            let panel_el = Container::new(self.render_transfers(appearance))
+            let panel_el = Container::new(self.render_transfers(app))
                 .with_padding_left(PANEL_PADDING)
                 .with_padding_right(PANEL_PADDING)
                 .with_padding_bottom(PANEL_PADDING)

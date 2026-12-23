@@ -172,7 +172,9 @@ pub fn render_context_menu(state: &ContextMenuState, appearance: &Appearance) ->
             | SftpBrowserAction::ConfirmMove
             | SftpBrowserAction::CancelTransfer(_)
             | SftpBrowserAction::ToggleTransferPanel
-            | SftpBrowserAction::ConfirmCloseTransferPanel => "sftp_ctx:unknown",
+            | SftpBrowserAction::ConfirmCloseTransferPanel
+            | SftpBrowserAction::CopyFailure(_)
+            | SftpBrowserAction::DismissFailure => "sftp_ctx:unknown",
         };
         let mouse_state = state.item_states.get(index).cloned().unwrap_or_default();
         let el = render_menu_item(

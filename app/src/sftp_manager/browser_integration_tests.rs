@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; tested what a failed connection, operation or transfer shows and copies.
 
 //! SFTP 浏览器 UI 集成测试
 //!
@@ -20,7 +20,9 @@ use warpui::platform::WindowStyle;
 
 use super::browser::{SftpBrowserAction, SftpBrowserView};
 use super::sftp_backend::{InMemorySftpBackend, SftpBackend};
-use super::types::{ConnectionState, Dialog, FileEntryType, TransferDirection, TransferState};
+use super::types::{
+    ConnectionState, Dialog, FailureSource, FileEntryType, TransferDirection, TransferState,
+};
 use crate::settings_view::keybindings::KeybindingChangedNotifier;
 use crate::test_util::settings::initialize_settings_for_tests;
 
@@ -1860,6 +1862,362 @@ fn test_render_after_multiple_operations() {
             assert!(matches!(v.connection, ConnectionState::Connected));
             assert!(!v.entries.is_empty());
             assert!(v.search_filter.is_none());
+        });
+    });
+}
+
+// ============================================================
+// Failures: the reason on the panel, the whole error on its copy button
+// ============================================================
+
+/// A server on which the user may look at `/` and nothing else: every other request is
+/// refused as OpenSSH's server refuses it, and an upload fails as it does on a full disk.
+struct RefusingBackend;
+
+fn refused(path: &std::path::Path) -> super::sftp_ops::SftpOpsError {
+    zap_ng_sftp::SftpError::PermissionDenied(path.display().to_string()).into()
+}
+
+impl SftpBackend for RefusingBackend {
+    fn list_dir(
+        &self,
+        path: &std::path::Path,
+    ) -> Result<Vec<super::types::FileEntry>, super::sftp_ops::SftpOpsError> {
+        if path != std::path::Path::new("/") {
+            return Err(refused(path));
+        }
+        let entry = |name: &str, file_type| super::types::FileEntry {
+            name: name.to_string(),
+            path: PathBuf::from(format!("/{name}")),
+            file_type,
+            size: 3,
+            modified: None,
+            permissions: None,
+        };
+        Ok(vec![
+            entry("a.txt", FileEntryType::File),
+            entry("private", FileEntryType::Directory),
+        ])
+    }
+
+    fn delete_file(&self, path: &std::path::Path) -> Result<(), super::sftp_ops::SftpOpsError> {
+        Err(refused(path))
+    }
+
+    fn delete_dir_recursive(
+        &self,
+        path: &std::path::Path,
+    ) -> Result<(), super::sftp_ops::SftpOpsError> {
+        Err(refused(path))
+    }
+
+    fn create_dir(&self, path: &std::path::Path) -> Result<(), super::sftp_ops::SftpOpsError> {
+        Err(refused(path))
+    }
+
+    fn rename(
+        &self,
+        old_path: &std::path::Path,
+        _new_path: &std::path::Path,
+    ) -> Result<(), super::sftp_ops::SftpOpsError> {
+        Err(refused(old_path))
+    }
+
+    fn realpath(&self, path: &std::path::Path) -> Result<PathBuf, super::sftp_ops::SftpOpsError> {
+        Ok(path.to_path_buf())
+    }
+
+    fn stat(
+        &self,
+        path: &std::path::Path,
+    ) -> Result<super::types::FileEntry, super::sftp_ops::SftpOpsError> {
+        Err(refused(path))
+    }
+
+    fn upload_file(
+        &self,
+        _local_path: &std::path::Path,
+        remote_path: &std::path::Path,
+        _progress_cb: Option<&super::sftp_ops::ProgressCallback>,
+        _cancel_flag: Option<&std::sync::atomic::AtomicBool>,
+    ) -> Result<(), super::sftp_ops::SftpOpsError> {
+        Err(zap_ng_sftp::SftpError::Status {
+            message: "Failure".into(),
+            path: format!("{}.sftp_partial", remote_path.display()),
+        }
+        .into())
+    }
+
+    fn download_file(
+        &self,
+        remote_path: &std::path::Path,
+        _local_path: &std::path::Path,
+        _progress_cb: Option<&super::sftp_ops::ProgressCallback>,
+        _cancel_flag: Option<&std::sync::atomic::AtomicBool>,
+    ) -> Result<(), super::sftp_ops::SftpOpsError> {
+        Err(refused(remote_path))
+    }
+}
+
+/// A browser connected to the refusing server, showing `/`.
+fn create_refused_view(
+    app: &mut warpui::App,
+) -> (warpui::WindowId, warpui::ViewHandle<SftpBrowserView>) {
+    let (window_id, view) = create_view(app);
+    view.update(app, |v, ctx| {
+        v.set_backend_for_test(Arc::new(RefusingBackend), PathBuf::from("/"), ctx);
+    });
+    (window_id, view)
+}
+
+/// Lays the browser out and paints it, as a window 480 wide would.
+fn paint(app: &mut warpui::App, window_id: warpui::WindowId) {
+    let presenter = app.presenter(window_id).expect("a presenter");
+    let mut updated = warpui::EntityIdSet::default();
+    updated.insert(app.root_view_id(window_id).expect("a root view"));
+    app.update(|ctx| {
+        let mut presenter = presenter.borrow_mut();
+        presenter.invalidate(
+            warpui::WindowInvalidation {
+                updated,
+                ..Default::default()
+            },
+            ctx,
+        );
+        presenter.build_scene(
+            pathfinder_geometry::vector::vec2f(480., 360.),
+            1.,
+            None,
+            ctx,
+        );
+    });
+}
+
+/// A transfer that fails says why on its row, in the server's words, and its copy button
+/// gives the whole error with the two paths.
+#[test]
+fn test_a_failed_transfer_shows_its_reason_and_copies_the_whole_error() {
+    warpui::App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        let local_dir = tempfile::tempdir().expect("a directory");
+        let local_file = local_dir.path().join("new.bin");
+        std::fs::write(&local_file, b"data").unwrap();
+        let (window_id, view) = create_refused_view(&mut app);
+
+        view.update(&mut app, |v, ctx| {
+            v.handle_action(
+                &SftpBrowserAction::ExecuteUpload(local_file.to_string_lossy().to_string()),
+                ctx,
+            );
+        });
+
+        let whole = format!(
+            "Upload failed: Operation error: Failure: /new.bin.sftp_partial\n{} -> /new.bin",
+            local_file.display()
+        );
+        let id = view.read(&app, |v, _| {
+            let task = &v.transfers[0];
+            assert!(
+                matches!(&task.state, TransferState::Failed(reason)
+                    if reason == "Failure: /new.bin.sftp_partial"),
+                "the row's reason: {:?}",
+                task.state
+            );
+            assert_eq!(task.failure_detail.as_deref(), Some(whole.as_str()));
+            task.id
+        });
+        paint(&mut app, window_id);
+
+        view.update(&mut app, |v, ctx| {
+            v.handle_action(
+                &SftpBrowserAction::CopyFailure(FailureSource::Transfer(id)),
+                ctx,
+            );
+            assert_eq!(ctx.clipboard().read().plain_text, whole);
+            assert!(matches!(
+                v.copied,
+                Some((FailureSource::Transfer(copied), _)) if copied == id
+            ));
+        });
+        paint(&mut app, window_id);
+
+        // A download is refused in the same way.
+        view.update(&mut app, |v, ctx| {
+            v.handle_action(
+                &SftpBrowserAction::DownloadSaveAs {
+                    index: 1,
+                    local_path: local_dir.path().join("a.txt").to_string_lossy().to_string(),
+                },
+                ctx,
+            );
+        });
+        view.read(&app, |v, _| {
+            let task = &v.transfers[1];
+            assert!(matches!(&task.state, TransferState::Failed(reason)
+                    if reason == "Permission denied: /a.txt"));
+            assert_eq!(
+                v.failure_text(FailureSource::Transfer(task.id)),
+                Some(format!(
+                    "Download failed: Operation error: Permission denied: /a.txt\n/a.txt -> {}",
+                    local_dir.path().join("a.txt").display()
+                ))
+            );
+        });
+    });
+}
+
+/// A directory that cannot be listed shows the reason where its entries would be, none of
+/// the entries of the directory shown before, and nothing of it once the user has left.
+#[test]
+fn test_a_directory_that_cannot_be_listed_shows_the_reason_in_place_of_its_entries() {
+    warpui::App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        let (window_id, view) = create_refused_view(&mut app);
+
+        view.update(&mut app, |v, ctx| {
+            assert_eq!(v.entries.len(), 2);
+            v.handle_action(
+                &SftpBrowserAction::NavigateTo(PathBuf::from("/private")),
+                ctx,
+            );
+        });
+        view.read(&app, |v, _| {
+            let failure = v.failure.as_ref().expect("a failure");
+            assert!(failure.listing);
+            assert_eq!(
+                failure.summary,
+                "Failed to list directory: Permission denied: /private"
+            );
+            assert_eq!(
+                failure.detail,
+                "Failed to list directory: Operation error: Permission denied: /private\n/private"
+            );
+            assert!(v.entries.is_empty());
+            assert!(v.selected.is_empty());
+        });
+        paint(&mut app, window_id);
+
+        view.update(&mut app, |v, ctx| {
+            v.handle_action(
+                &SftpBrowserAction::CopyFailure(FailureSource::Operation),
+                ctx,
+            );
+            assert_eq!(
+                ctx.clipboard().read().plain_text,
+                "Failed to list directory: Operation error: Permission denied: /private\n/private"
+            );
+            v.handle_action(&SftpBrowserAction::GoBack, ctx);
+        });
+        view.read(&app, |v, _| {
+            assert!(v.failure.is_none());
+            assert_eq!(v.entries.len(), 2);
+        });
+    });
+}
+
+/// A delete, a rename and a new folder that the server refuses each leave a line above the
+/// entries that says why, with the paths on its copy button; the line goes when dismissed
+/// and when the directory is listed again.
+#[test]
+fn test_a_refused_operation_shows_its_reason_above_the_entries() {
+    warpui::App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        let (window_id, view) = create_refused_view(&mut app);
+
+        // The directory sorts first: `a.txt` is the second entry.
+        view.update(&mut app, |v, ctx| {
+            v.handle_action(&SftpBrowserAction::DeleteEntry(1), ctx);
+            v.handle_action(&SftpBrowserAction::ConfirmDelete, ctx);
+        });
+        view.read(&app, |v, _| {
+            let failure = v.failure.as_ref().expect("a failure");
+            assert!(!failure.listing);
+            assert_eq!(failure.summary, "Delete failed: Permission denied: /a.txt");
+            assert_eq!(
+                failure.detail,
+                "Delete failed: Operation error: Permission denied: /a.txt\n/a.txt"
+            );
+            assert_eq!(v.entries.len(), 2);
+        });
+        paint(&mut app, window_id);
+
+        view.update(&mut app, |v, ctx| {
+            v.handle_action(&SftpBrowserAction::DismissFailure, ctx);
+            assert!(v.failure.is_none());
+
+            v.handle_action(&SftpBrowserAction::RenameEntry(1), ctx);
+            v.rename_editor
+                .update(ctx, |editor, ctx| editor.set_buffer_text("b.txt", ctx));
+            v.handle_action(&SftpBrowserAction::ConfirmRename, ctx);
+        });
+        view.read(&app, |v, _| {
+            let failure = v.failure.as_ref().expect("a failure");
+            assert_eq!(failure.summary, "Rename failed: Permission denied: /a.txt");
+            assert_eq!(
+                failure.detail,
+                "Rename failed: Operation error: Permission denied: /a.txt\n/a.txt -> /b.txt"
+            );
+        });
+
+        view.update(&mut app, |v, ctx| {
+            v.handle_action(&SftpBrowserAction::NewFolder, ctx);
+            v.new_folder_editor
+                .update(ctx, |editor, ctx| editor.set_buffer_text("new", ctx));
+            v.handle_action(&SftpBrowserAction::ConfirmNewFolder, ctx);
+        });
+        view.read(&app, |v, _| {
+            let failure = v.failure.as_ref().expect("a failure");
+            assert_eq!(
+                failure.summary,
+                "Failed to create folder: Permission denied: /new"
+            );
+            assert_eq!(
+                failure.detail,
+                "Failed to create folder: Operation error: Permission denied: /new\n/new"
+            );
+        });
+
+        // Listing the directory again takes the line away.
+        view.update(&mut app, |v, ctx| {
+            v.handle_action(&SftpBrowserAction::Refresh, ctx);
+            assert!(v.failure.is_none());
+        });
+    });
+}
+
+/// A connection that failed shows what ssh said last, and its copy button gives everything
+/// ssh said.
+#[test]
+fn test_a_failed_connection_copies_everything_ssh_said() {
+    warpui::App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        let (window_id, view) = create_view(&mut app);
+
+        view.update(&mut app, |v, ctx| {
+            v.connection = ConnectionState::Failed(
+                "Connection error: root@example.com: Permission denied (publickey).".into(),
+            );
+            v.connection_detail = Some(
+                "Connection error: root@example.com: Permission denied (publickey).\n\
+                 Warning: Permanently added 'example.com' (ED25519) to the list of known hosts.\n\
+                 root@example.com: Permission denied (publickey)."
+                    .into(),
+            );
+            ctx.notify();
+        });
+        paint(&mut app, window_id);
+
+        view.update(&mut app, |v, ctx| {
+            v.handle_action(
+                &SftpBrowserAction::CopyFailure(FailureSource::Connection),
+                ctx,
+            );
+            assert_eq!(
+                ctx.clipboard().read().plain_text,
+                "Connection error: root@example.com: Permission denied (publickey).\n\
+                 Warning: Permanently added 'example.com' (ED25519) to the list of known hosts.\n\
+                 root@example.com: Permission denied (publickey)."
+            );
         });
     });
 }

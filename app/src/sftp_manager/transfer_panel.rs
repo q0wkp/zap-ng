@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: kept the cancel button's hover state across renders; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: kept the cancel button's hover state across renders; renamed the Warp and Zap names to ZapNG; showed a failed transfer's reason on its row, with a button that copies the whole error.
 
 //! 传输面板渲染组件
 //!
@@ -9,18 +9,22 @@
 //! author: logic
 //! date: 2026-05-26
 
+use instant::Instant;
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::icons::Icon;
-use warpui::Element;
 use warpui::elements::{
     Clipped, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, Hoverable,
     MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, SavePosition,
     Shrinkable, Text,
 };
 use warpui::platform::Cursor;
+use warpui::{AppContext, Element, SingletonEntity};
 
 use crate::sftp_manager::browser::SftpBrowserAction;
-use crate::sftp_manager::types::{TransferDirection, TransferState, TransferTask};
+use crate::sftp_manager::types::{FailureSource, TransferDirection, TransferState, TransferTask};
+use crate::view_components::copyable_text_field::{
+    CopyableTextFieldConfig, render_copyable_text_field,
+};
 
 /// 进度条高度
 const PROGRESS_BAR_HEIGHT: f32 = 4.0;
@@ -130,7 +134,12 @@ fn render_progress_bar(progress: u8, appearance: &Appearance) -> Box<dyn Element
 }
 
 /// 渲染单个传输行
-fn render_transfer_row(task: &TransferTask, appearance: &Appearance) -> Box<dyn Element> {
+fn render_transfer_row(
+    task: &TransferTask,
+    copied_at: Option<&Instant>,
+    app: &AppContext,
+) -> Box<dyn Element> {
+    let appearance = Appearance::as_ref(app);
     // 方向图标
     let dir_icon = render_direction_icon(&task.direction, appearance);
 
@@ -195,6 +204,21 @@ fn render_transfer_row(task: &TransferTask, appearance: &Appearance) -> Box<dyn 
         col.add_child(bar);
     }
 
+    // A failed task says why under its name, cut where the panel is too narrow; the button
+    // copies the whole error and the two paths.
+    if let TransferState::Failed(reason) = &task.state {
+        let source = FailureSource::Transfer(task.id);
+        col.add_child(render_copyable_text_field(
+            CopyableTextFieldConfig::new(reason.clone())
+                .with_font_size(appearance.ui_font_size())
+                .with_text_color(appearance.theme().ui_error_color())
+                .with_mouse_state(task.copy_btn_state.clone())
+                .with_last_copied_at(copied_at),
+            move |ctx| ctx.dispatch_typed_action(SftpBrowserAction::CopyFailure(source)),
+            app,
+        ));
+    }
+
     Container::new(col.finish())
         .with_padding_top(4.0)
         .with_padding_bottom(4.0)
@@ -204,11 +228,15 @@ fn render_transfer_row(task: &TransferTask, appearance: &Appearance) -> Box<dyn 
 /// 渲染文件传输面板（主入口）
 ///
 /// 始终显示传输任务列表，标题栏右侧包含关闭按钮。
+/// `copied` is the failure whose error was copied last, and when: the copy button of that
+/// transfer shows a check mark for a moment.
 pub fn render_transfer_panel(
     transfers: &[TransferTask],
-    appearance: &Appearance,
+    copied: Option<&(FailureSource, Instant)>,
     close_btn_state: MouseStateHandle,
+    app: &AppContext,
 ) -> Box<dyn Element> {
+    let appearance = Appearance::as_ref(app);
     let theme = appearance.theme();
     let text_color = theme.active_ui_text_color();
     let ui_font = appearance.ui_font_family();
@@ -259,7 +287,10 @@ pub fn render_transfer_panel(
             .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
             .with_spacing(4.0);
         for task in transfers {
-            let row = render_transfer_row(task, appearance);
+            let copied_at = copied
+                .filter(|(source, _)| *source == FailureSource::Transfer(task.id))
+                .map(|(_, at)| at);
+            let row = render_transfer_row(task, copied_at, app);
             inner.add_child(row);
         }
         inner.finish()

@@ -161,8 +161,20 @@ fn a_refusal_names_the_file_and_the_reason() {
     ));
     assert!(matches!(
         sftp.remove_dir(Path::new("/full")),
-        Err(SftpError::General(message)) if message == "/full: Directory not empty"
+        Err(SftpError::Status { message, path })
+            if message == "Directory not empty" && path == "/full"
     ));
+}
+
+/// A status reads with the server's own words first, so that a line cut short still gives the
+/// reason; a status without words gives its number.
+#[test]
+fn a_status_reads_with_the_servers_message_first() {
+    let (sftp, _) = scripted(&[], &[status(0, 4, "Failure"), status(1, 4, "")]);
+    let failed = sftp.create_dir(Path::new("/srv/full/new")).unwrap_err();
+    assert_eq!(failed.to_string(), "Failure: /srv/full/new");
+    let failed = sftp.remove_file(Path::new("/srv/a")).unwrap_err();
+    assert_eq!(failed.to_string(), "status 4: /srv/a");
 }
 
 #[test]

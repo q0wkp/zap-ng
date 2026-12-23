@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: kept the cancel button's mouse state in each transfer task so its hover state survives re-rendering; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: kept the cancel button's mouse state in each transfer task so its hover state survives re-rendering; renamed the Warp and Zap names to ZapNG; kept what a failed operation or transfer shows and what its copy button copies.
 
 //! SFTP 管理器 UI 层类型定义
 //!
@@ -80,6 +80,11 @@ pub struct TransferTask {
     /// because a state made anew on every render reports a hover change each frame while the
     /// pointer is over the button, which re-renders without end.
     pub cancel_btn_state: MouseStateHandle,
+    /// What the copy button of a failed task copies: the whole error and the two paths. The
+    /// reason the row shows is in [`TransferState::Failed`].
+    pub failure_detail: Option<String>,
+    /// Mouse state of that copy button, kept with the task as the cancel button's is.
+    pub copy_btn_state: MouseStateHandle,
 }
 
 impl TransferTask {
@@ -101,6 +106,8 @@ impl TransferTask {
             state: TransferState::Pending,
             cancel_flag: Arc::new(AtomicBool::new(false)),
             cancel_btn_state: MouseStateHandle::default(),
+            failure_detail: None,
+            copy_btn_state: MouseStateHandle::default(),
         }
     }
 
@@ -163,6 +170,46 @@ pub enum ConnectionState {
     Connected,
     Disconnected,
     Failed(String),
+}
+
+/// An operation on the panel's directory that failed (listing it, deleting, renaming, moving,
+/// creating a folder), as the panel shows it until the next operation or until it is dismissed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Failure {
+    /// The line the panel shows: the operation and the reason, in the server's words.
+    pub summary: String,
+    /// What the copy button copies: the whole error and the paths the operation was given.
+    pub detail: String,
+    /// Whether the directory could not be listed, so that the panel has no entries to show
+    /// and shows the failure in their place.
+    pub listing: bool,
+}
+
+/// The failure a copy button copies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FailureSource {
+    /// The connection that could not be made.
+    Connection,
+    /// The panel's last failed operation.
+    Operation,
+    /// The failed transfer with this id.
+    Transfer(usize),
+}
+
+/// The text a failure's copy button copies: the whole message, then a line for each path
+/// the operation was given.
+pub fn failure_detail(message: &str, paths: &[String]) -> String {
+    let mut detail = message.trim_end().to_string();
+    for path in paths {
+        detail.push('\n');
+        detail.push_str(path);
+    }
+    detail
+}
+
+/// The line of a failure's detail that names where something was to go from and to.
+pub fn from_to(from: &std::path::Path, to: &std::path::Path) -> String {
+    format!("{} -> {}", from.display(), to.display())
 }
 
 /// 格式化文件大小为人类可读字符串

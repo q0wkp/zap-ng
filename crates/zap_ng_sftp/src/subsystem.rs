@@ -317,8 +317,14 @@ fn status_error(reply: &[u8], what: &Path) -> SftpError {
     match code {
         FX_NO_SUCH_FILE => SftpError::NoSuchFile(what),
         FX_PERMISSION_DENIED => SftpError::PermissionDenied(what),
-        _ if message.is_empty() => SftpError::General(format!("{what}: status {code}")),
-        _ => SftpError::General(format!("{what}: {message}")),
+        _ if message.is_empty() => SftpError::Status {
+            message: format!("status {code}"),
+            path: what,
+        },
+        _ => SftpError::Status {
+            message,
+            path: what,
+        },
     }
 }
 

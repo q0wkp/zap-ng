@@ -62,6 +62,35 @@ fn test_sftp_ops_error_from_sftp_error() {
     assert!(matches!(ops_err, SftpOpsError::Operation(_)));
 }
 
+/// The reason shown beside a failed operation is what the server, the system or ssh said,
+/// on one line and without the kind of error in front.
+#[test]
+fn the_reason_of_an_error_is_one_line_of_what_was_said() {
+    let refused: SftpOpsError =
+        zap_ng_sftp::SftpError::PermissionDenied("/srv/a.txt".into()).into();
+    assert_eq!(refused.reason(), "Permission denied: /srv/a.txt");
+    let full: SftpOpsError = zap_ng_sftp::SftpError::Status {
+        message: "Failure".into(),
+        path: "/srv/a.txt.sftp_partial".into(),
+    }
+    .into();
+    assert_eq!(full.reason(), "Failure: /srv/a.txt.sftp_partial");
+    assert_eq!(
+        SftpOpsError::LocalIo("No space left on device (os error 28)".into()).reason(),
+        "No space left on device (os error 28)"
+    );
+    // Of ssh's lines the last names why it gave up.
+    let ssh = SftpOpsError::Connection(
+        "Warning: Permanently added 'example.com' (ED25519) to the list of known hosts.\n\
+         root@example.com: Permission denied (publickey,password)."
+            .into(),
+    );
+    assert_eq!(
+        ssh.reason(),
+        "root@example.com: Permission denied (publickey,password)."
+    );
+}
+
 #[test]
 fn what_ssh_said_last_is_the_reason_it_gave_up() {
     let refused = "Warning: Permanently added 'example.com' (ED25519) to the list of known hosts.\r\n\

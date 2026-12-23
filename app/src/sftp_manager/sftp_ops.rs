@@ -75,6 +75,23 @@ impl SftpOpsError {
             SftpOpsError::Cancelled => crate::t!("sftp-ops-error-cancelled"),
         }
     }
+
+    /// The reason alone, on one line, for a place that already says which operation failed:
+    /// the server's or the system's words without the kind of error in front, and of what
+    /// ssh said, its last line, which names why it gave up.
+    pub fn reason(&self) -> String {
+        let said = match self {
+            SftpOpsError::Connection(msg) => msg.lines().rev().find(|line| !line.trim().is_empty()),
+            SftpOpsError::Operation(msg)
+            | SftpOpsError::LocalIo(msg)
+            | SftpOpsError::NoCredentials(msg) => msg.lines().find(|line| !line.trim().is_empty()),
+            SftpOpsError::Cancelled => None,
+        };
+        match said {
+            Some(line) => line.trim().to_string(),
+            None => self.localized(),
+        }
+    }
 }
 
 impl From<zap_ng_sftp::SftpError> for SftpOpsError {
@@ -207,6 +224,15 @@ impl SshProcess {
                 )))
             }
         }
+    }
+
+    /// Everything ssh has written to its error output so far, of which a failed connection's
+    /// error keeps only the end.
+    pub fn said(&self) -> String {
+        self.errors
+            .lock()
+            .map(|errors| String::from_utf8_lossy(&errors).trim().to_string())
+            .unwrap_or_default()
     }
 
     /// Ends the process at once, and with it the session and whatever waits on it: the

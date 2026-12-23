@@ -9,8 +9,8 @@ use std::rc::Rc;
 use pathfinder_geometry::vector::vec2f;
 use warpui::platform::WindowStyle;
 use warpui::{
-    App, AppContext, Entity, EntityIdSet, Event, Presenter, SingletonEntity, TypedActionView, View,
-    ViewContext, WindowInvalidation,
+    App, AppContext, Entity, EntityIdSet, Event, Presenter, TypedActionView, View, ViewContext,
+    WindowInvalidation,
 };
 
 use super::*;
@@ -52,8 +52,7 @@ impl View for TransferPanelTestView {
 
     /// 渲染测试用传输面板
     fn render(&self, app: &AppContext) -> Box<dyn Element> {
-        let appearance = Appearance::as_ref(app);
-        render_transfer_panel(&self.transfers, appearance, self.close_btn_state.clone())
+        render_transfer_panel(&self.transfers, None, self.close_btn_state.clone(), app)
     }
 }
 
