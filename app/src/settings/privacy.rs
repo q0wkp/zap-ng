@@ -10,6 +10,7 @@ use std::sync::Arc;
 use anyhow::Result;
 use regex::Regex;
 use secret_redaction::RegexDisplayInfo;
+use secret_redaction::regexes::replacement_for_superseded_default;
 use serde::{Deserialize, Serialize};
 use settings::macros::{define_settings_group, maybe_define_setting, register_settings_events};
 use settings::{RespectUserSyncSetting, Setting, SupportedPlatforms, SyncToCloud};
@@ -85,6 +86,41 @@ impl PartialEq for CustomSecretRegex {
 }
 
 impl settings_value::SettingsValue for CustomSecretRegex {}
+
+/// Returns `regexes` with every superseded default replaced by the default pattern that took its
+/// place, or `None` if it holds none. A superseded default whose replacement is already in the list
+/// is dropped instead, so the list never gains a duplicate.
+fn replace_superseded_default_regexes(
+    regexes: &[CustomSecretRegex],
+) -> Option<Vec<CustomSecretRegex>> {
+    let mut found_superseded = false;
+    let mut updated: Vec<CustomSecretRegex> = Vec::with_capacity(regexes.len());
+    for regex in regexes {
+        let Some(replacement) = replacement_for_superseded_default(regex) else {
+            updated.push(regex.clone());
+            continue;
+        };
+        let replacement = match Regex::new(replacement) {
+            Ok(pattern) => CustomSecretRegex {
+                pattern,
+                name: regex.name.clone(),
+            },
+            Err(_) => {
+                report_error!(
+                    "Failed to compile default regex",
+                    extra: { "pattern" => %replacement }
+                );
+                updated.push(regex.clone());
+                continue;
+            }
+        };
+        found_superseded = true;
+        if !regexes.contains(&replacement) && !updated.contains(&replacement) {
+            updated.push(replacement);
+        }
+    }
+    found_superseded.then_some(updated)
+}
 
 // ZapNG 闭源遥测剥离:三个隐私开关默认值 true → false。原 ZapNG 默认开是商业产品的
 // "选择退出"模式;ZapNG 已物理切断遥测、崩溃上报、云端对话存储三条外发链路,
@@ -213,6 +249,14 @@ impl PrivacySettings {
     /// unaware that it is registered as a singleton model.
     pub fn register_singleton(ctx: &mut AppContext) {
         let handle = ctx.add_singleton_model(PrivacySettings::new);
+
+        // A list synced from a client that predates a default's replacement, or reloaded from the
+        // settings file, can bring the superseded default back.
+        ctx.subscribe_to_model(&handle, |handle, event, ctx| {
+            if let PrivacySettingsChangedEvent::CustomSecretRegexList { .. } = event {
+                handle.update(ctx, Self::update_superseded_default_regexes);
+            }
+        });
 
         register_settings_events!(
             PrivacySettings,
@@ -559,6 +603,23 @@ impl PrivacySettings {
         ctx.notify();
     }
 
+    /// Brings default regexes that were seeded into the user's list before a later release
+    /// replaced them up to date. Regexes the user wrote, renamed or edited are left as they are.
+    pub(crate) fn update_superseded_default_regexes(&mut self, ctx: &mut ModelContext<Self>) {
+        let Some(updated_list) = replace_superseded_default_regexes(&self.user_secret_regex_list)
+        else {
+            return;
+        };
+
+        if self
+            .user_secret_regex_list
+            .set_value(updated_list, ctx)
+            .is_err()
+        {
+            report_error!("Failed to serialize updated default regexes to custom secret regex list")
+        }
+    }
+
     /// Disables the default regex trigger, so that it will not be executed.
     pub fn disable_default_regex_trigger(&mut self, ctx: &mut ModelContext<Self>) {
         if self
@@ -692,3 +753,7 @@ impl Entity for PrivacySettings {
 }
 
 impl SingletonEntity for PrivacySettings {}
+
+#[cfg(test)]
+#[path = "privacy_tests.rs"]
+mod tests;

@@ -200,3 +200,95 @@ fn test_jwt() {
     assert_regex_match_not_found(regexes::JWT, missing_periods);
     assert_regex_match_not_found(regexes::JWT, not_a_jwt);
 }
+
+struct SavedRegex {
+    pattern: &'static str,
+    name: Option<&'static str>,
+}
+
+impl RegexDisplayInfo for SavedRegex {
+    fn pattern(&self) -> &str {
+        self.pattern
+    }
+
+    fn name(&self) -> Option<&str> {
+        self.name
+    }
+}
+
+#[test]
+fn test_superseded_defaults_are_replaced_by_current_defaults() {
+    for superseded in regexes::SUPERSEDED_DEFAULT_REGEXES {
+        let regexes::SupersededDefaultRegex {
+            pattern,
+            name,
+            replacement,
+        } = superseded;
+        assert!(Regex::new(pattern).is_ok(), "{pattern}");
+        assert!(
+            regexes::DEFAULT_REGEXES_WITH_NAMES
+                .iter()
+                .any(|default| default.pattern == *replacement && default.name == *name),
+            "{name} is not replaced by a current default"
+        );
+        assert!(
+            regexes::DEFAULT_REGEXES_WITH_NAMES
+                .iter()
+                .all(|default| default.pattern != *pattern),
+            "{pattern} is still a default"
+        );
+        assert_eq!(
+            regexes::replacement_for_superseded_default(&SavedRegex {
+                pattern,
+                name: Some(name),
+            }),
+            Some(*replacement)
+        );
+    }
+}
+
+#[test]
+fn test_seeded_api_key_patterns_have_replacements() {
+    for (pattern, name, replacement) in [
+        (
+            r"\bsk-[a-zA-Z0-9]{48}\b",
+            "OpenAI API Key",
+            regexes::OPENAI_API_KEY,
+        ),
+        (
+            r"\bsk-ant-api\d{0,2}-[a-zA-Z0-9\-]{80,120}\b",
+            "Anthropic API Key",
+            regexes::ANTHROPIC_API_KEY,
+        ),
+        (
+            r"\bsk-[a-zA-Z0-9\-]{10,100}\b",
+            "Generic SK API Key",
+            regexes::GENERIC_SK_API_KEY,
+        ),
+    ] {
+        assert_eq!(
+            regexes::replacement_for_superseded_default(&SavedRegex {
+                pattern,
+                name: Some(name),
+            }),
+            Some(replacement)
+        );
+    }
+}
+
+#[test]
+fn test_edited_patterns_have_no_replacement() {
+    let superseded = &regexes::SUPERSEDED_DEFAULT_REGEXES[0];
+    for (pattern, name) in [
+        (superseded.pattern, Some("My OpenAI key")),
+        (superseded.pattern, None),
+        (r"\bsk-[a-zA-Z0-9]{40}\b", Some(superseded.name)),
+        (superseded.replacement, Some(superseded.name)),
+    ] {
+        assert_eq!(
+            regexes::replacement_for_superseded_default(&SavedRegex { pattern, name }),
+            None,
+            "{pattern} named {name:?}"
+        );
+    }
+}
