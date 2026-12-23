@@ -4,23 +4,24 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Modified by q0wkp in 2026: restored with the Privacy page.
 
-use crate::editor::Event as EditorEvent;
-use crate::editor::{
-    EditorView, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions, TextOptions,
-};
-use crate::modal::{Modal, ModalViewState};
 use regex::Regex;
 use warp_core::ui::appearance::Appearance;
 use warp_editor::editor::NavigationKey;
-use warpui::elements::{CrossAxisAlignment, Expanded, MainAxisSize};
+use warpui::elements::{
+    ChildView, Container, CrossAxisAlignment, Empty, Expanded, Flex, MainAxisSize,
+    MouseStateHandle, ParentElement, Text,
+};
+use warpui::ui_components::button::ButtonVariant;
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
-    elements::{ChildView, Container, Empty, Flex, MouseStateHandle, ParentElement, Text},
-    ui_components::{
-        button::ButtonVariant,
-        components::{Coords, UiComponent, UiComponentStyles},
-    },
 };
+
+use crate::editor::{
+    EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions,
+    TextOptions,
+};
+use crate::modal::{Modal, ModalViewState};
 
 const LABEL_FONT_SIZE: f32 = 12.;
 

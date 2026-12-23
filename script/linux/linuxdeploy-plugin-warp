@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 # SPDX-FileCopyrightText: 2026 q0wkp
 # SPDX-License-Identifier: AGPL-3.0-only
-# Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; kept the oss channel alone, dropping Warp's local, dev, preview and stable channels.
+# Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; kept the oss channel alone, dropping Warp's local, dev, preview and stable channels; copied the license texts into the AppDir.
 
 #
 # linuxdeploy input plugin for restructuring the AppDir to match ZapNG's
@@ -24,6 +24,8 @@
 #                               install layout inside the AppDir (e.g.
 #                               "/opt/zap-ng").
 #   WARP_BUNDLED_RESOURCES_DIR: Path to the staged resources directory to copy.
+#   WARP_LICENSES_DIR:          Path to the staged usr/share/licenses directory
+#                               to copy.
 
 set -e
 
@@ -48,7 +50,7 @@ if [ -z "$APPDIR" ]; then
   exit 1
 fi
 
-for var in WARP_BINARY_NAME WARP_OPT_DIR WARP_BUNDLED_RESOURCES_DIR; do
+for var in WARP_BINARY_NAME WARP_OPT_DIR WARP_BUNDLED_RESOURCES_DIR WARP_LICENSES_DIR; do
   if [ -z "${!var}" ]; then
     echo "ERROR: $var environment variable is not set" >&2
     exit 1
@@ -57,6 +59,11 @@ done
 
 if [ ! -d "$WARP_BUNDLED_RESOURCES_DIR" ]; then
   echo "ERROR: Bundled resources directory does not exist: $WARP_BUNDLED_RESOURCES_DIR" >&2
+  exit 1
+fi
+
+if [ ! -d "$WARP_LICENSES_DIR" ]; then
+  echo "ERROR: Licenses directory does not exist: $WARP_LICENSES_DIR" >&2
   exit 1
 fi
 
@@ -87,5 +94,11 @@ DEST_RESOURCES="$OPT_DIR/resources"
 echo "Copying bundled resources to $DEST_RESOURCES"
 mkdir -p "$DEST_RESOURCES"
 cp -R "$WARP_BUNDLED_RESOURCES_DIR/." "$DEST_RESOURCES/"
+
+# Copy the license texts to usr/share/licenses/, where the packages have them.
+DEST_LICENSES="$APPDIR/usr/share/licenses"
+echo "Copying license texts to $DEST_LICENSES"
+mkdir -p "$DEST_LICENSES"
+cp -R "$WARP_LICENSES_DIR/." "$DEST_LICENSES/"
 
 echo "Successfully restructured AppDir for ZapNG"

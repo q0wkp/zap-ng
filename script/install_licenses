@@ -1,0 +1,84 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 q0wkp
+# SPDX-License-Identifier: AGPL-3.0-only
+
+#
+# Puts ZapNG's license texts where a package ships them.
+#
+# Usage:
+#   install_licenses <destination_directory>
+#   install_licenses --copyright-file <file> <third_party_notices_path>
+#
+# The first form copies LICENSE and the files of the LICENSES directory into
+# the destination directory, as LICENSE and LICENSES/<name>. It serves the
+# formats that keep a directory of license files (pacman, rpm, the AppImage,
+# the macOS app).
+#
+# The second form writes the same texts into one file, the copyright file of a
+# Debian package. <third_party_notices_path> is where the installed package has
+# the notices of the third-party components (THIRD_PARTY_LICENSES.txt, which
+# prepare_bundled_resources generates); the file names it.
+#
+# The texts of the third-party components are not copied here: every bundle
+# carries them in its resources directory already.
+
+set -eu
+
+SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
+REPO_ROOT=$(cd "$SCRIPT_DIR/.." && pwd)
+
+usage() {
+  echo "Usage: $0 <destination_directory>" >&2
+  echo "       $0 --copyright-file <file> <third_party_notices_path>" >&2
+  exit 1
+}
+
+if [ ! -f "$REPO_ROOT/LICENSE" ] || [ ! -d "$REPO_ROOT/LICENSES" ]; then
+  echo "Error: LICENSE or LICENSES not found in $REPO_ROOT" >&2
+  exit 1
+fi
+
+# The names of the files of LICENSES, one a line, in a fixed order whatever
+# the locale. A name with a line break in it is not expected there.
+LICENSE_NAMES=$(cd "$REPO_ROOT/LICENSES" && find . -maxdepth 1 -type f | sed 's|^\./||' | LC_ALL=C sort)
+if [ -z "$LICENSE_NAMES" ]; then
+  echo "Error: $REPO_ROOT/LICENSES holds no file" >&2
+  exit 1
+fi
+
+RULE=--------------------------------------------------------------------------------
+
+if [ "${1:-}" = "--copyright-file" ]; then
+  [ $# -eq 3 ] || usage
+  OUTPUT=$2
+  THIRD_PARTY_NOTICES=$3
+  mkdir -p "$(dirname "$OUTPUT")"
+  {
+    printf 'ZapNG\nSource: https://github.com/q0wkp/zap-ng\n\n'
+    printf 'ZapNG is licensed under the GNU Affero General Public License, version 3\n'
+    printf '(AGPL-3.0-only). The parts that carry another license, and the code ZapNG\n'
+    printf 'took from other projects, are under the licenses whose texts follow the\n'
+    printf 'AGPL below, each under the name of its file in the LICENSES directory of\n'
+    printf 'the source.\n\n'
+    printf 'The notices of the third-party components built into ZapNG are in\n%s.\n' "$THIRD_PARTY_NOTICES"
+    printf '\n%s\n%s\n\n' "LICENSE" "$RULE"
+    cat "$REPO_ROOT/LICENSE"
+    printf '%s\n' "$LICENSE_NAMES" | while IFS= read -r name; do
+      printf '\n%s\n%s\n\n' "LICENSES/$name" "$RULE"
+      cat "$REPO_ROOT/LICENSES/$name"
+    done
+  } > "$OUTPUT"
+  chmod 644 "$OUTPUT"
+  exit 0
+fi
+
+[ $# -eq 1 ] || usage
+DEST_DIR=$1
+
+mkdir -p "$DEST_DIR/LICENSES"
+cp "$REPO_ROOT/LICENSE" "$DEST_DIR/LICENSE"
+chmod 644 "$DEST_DIR/LICENSE"
+printf '%s\n' "$LICENSE_NAMES" | while IFS= read -r name; do
+  cp "$REPO_ROOT/LICENSES/$name" "$DEST_DIR/LICENSES/$name"
+  chmod 644 "$DEST_DIR/LICENSES/$name"
+done

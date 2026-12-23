@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 # SPDX-FileCopyrightText: 2026 q0wkp
 # SPDX-License-Identifier: AGPL-3.0-only
-# Modified by q0wkp in 2026: declared the minimum glibc the package needs and fixed building the Arch package with its dependencies; renamed the Warp and Zap names to ZapNG; kept the oss channel alone, dropping Warp's local, dev, preview and stable channels.
+# Modified by q0wkp in 2026: declared the minimum glibc the package needs and fixed building the Arch package with its dependencies; renamed the Warp and Zap names to ZapNG; kept the oss channel alone, dropping Warp's local, dev, preview and stable channels; put the license texts into the package.
 
 #
 # Builds an Arch Linux package as part of the bundling process.
@@ -57,6 +57,8 @@ mkdir -p "$PKGDIR"
 mkdir "$PKGDIR/stage"
 OPT_DIR="/opt/$PACKAGE_NAME"
 source "$WORKSPACE_ROOT_DIR/script/linux/bundle_install" "$PKGDIR/stage"
+# The license texts, where pacman packages keep them.
+"$WORKSPACE_ROOT_DIR/script/install_licenses" "$PKGDIR/stage/usr/share/licenses/$PACKAGE_NAME"
 tar cvf "$PKGDIR/data.tar" -C "$PKGDIR/stage" .
 
 # The oldest glibc that runs the packaged binaries, which the build system's glibc decides.

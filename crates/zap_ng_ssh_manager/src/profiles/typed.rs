@@ -8,7 +8,7 @@
 //! typed one has none.
 
 use super::document::Profile;
-use super::settings::ProfileSettings;
+use super::settings::{ProfileSettings, ResolvedSettings};
 
 /// What the ssh gives the user once it has logged in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -151,6 +151,49 @@ pub fn parse_typed_ssh(line: &str, tokens: &[String]) -> Option<TypedSsh> {
     })
 }
 
+/// The keepalive and connect timeout the Warpify wrapper gives an ssh typed into a local
+/// shell where the user's ssh configuration sets none: the SSH manager's defaults, which
+/// every profile inherits too, in whole seconds as ssh takes them. An interval or a timeout
+/// of 0 is none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TypedSshTimeouts {
+    pub keepalive_interval: u32,
+    pub keepalive_count_max: u32,
+    pub connect_timeout: u32,
+}
+
+impl TypedSshTimeouts {
+    pub fn of(defaults: &ResolvedSettings) -> Self {
+        let seconds = |milliseconds| match milliseconds {
+            0 => 0,
+            milliseconds => super::command::seconds(milliseconds),
+        };
+        Self {
+            keepalive_interval: seconds(defaults.keepalive_interval),
+            keepalive_count_max: defaults.keepalive_count_max,
+            connect_timeout: seconds(defaults.ready_timeout),
+        }
+    }
+
+    /// The environment variables that carry them to the wrapper in a local shell.
+    pub fn env(&self) -> [(&'static str, String); 3] {
+        [
+            (
+                "ZAP_NG_SSH_KEEPALIVE_INTERVAL",
+                self.keepalive_interval.to_string(),
+            ),
+            (
+                "ZAP_NG_SSH_KEEPALIVE_COUNT",
+                self.keepalive_count_max.to_string(),
+            ),
+            (
+                "ZAP_NG_SSH_CONNECT_TIMEOUT",
+                self.connect_timeout.to_string(),
+            ),
+        ]
+    }
+}
+
 /// The arguments the Warpify wrapper of ZapNG's shell integration gave the ssh it ran for
 /// the user: the user's own, and the control socket the wrapper made the ssh listen at.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -160,8 +203,9 @@ pub struct UnwrappedArgs {
 }
 
 /// Takes off what the Warpify wrapper adds to the arguments `args` of a running ssh: its
-/// control socket and keepalive options and `-t` in front, the script that sets the remote
-/// shell up at the end (`ssh -o ControlMaster=.. -o ControlPath=.. [-o ServerAlive..] -t
+/// control socket, keepalive and connect timeout options and `-t` in front, the script that
+/// sets the remote shell up at the end (`ssh -o ControlMaster=.. -o ControlPath=..
+/// [-o ServerAlive..] [-o ConnectTimeout=..] -t
 /// <the user's arguments> <script>`). Arguments of an ssh the wrapper did not run come back
 /// as they are.
 pub fn without_warpify_wrapper(args: &[String]) -> UnwrappedArgs {
@@ -188,6 +232,7 @@ pub fn without_warpify_wrapper(args: &[String]) -> UnwrappedArgs {
             control_path = Some(path.to_string());
         } else if !value.starts_with("ServerAliveInterval=")
             && !value.starts_with("ServerAliveCountMax=")
+            && !value.starts_with("ConnectTimeout=")
         {
             break;
         }

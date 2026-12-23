@@ -10,63 +10,50 @@ use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use pathfinder_geometry::vector::vec2f;
-
+use regex::Regex;
+use secret_redaction::{RegexDisplayInfo, regexes};
+use settings::Setting as _;
+use warp_core::send_telemetry_from_ctx;
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::WarpTheme;
 use warp_core::ui::theme::color::internal_colors;
 use warpui::r#async::{SpawnedFutureHandle, Timer};
-
-use regex::Regex;
-use settings::Setting as _;
-use warp_core::ui::theme::WarpTheme;
 use warpui::elements::{
     ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty, Expanded, Flex,
     Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, Radius, Rect,
     Shrinkable, Text,
 };
+use warpui::fonts::Weight;
 use warpui::keymap::ContextPredicate;
 use warpui::platform::Cursor;
 use warpui::ui_components::button::{ButtonVariant, TextAndIcon, TextAndIconAlignment};
-use warpui::ui_components::{
-    components::{Coords, UiComponent, UiComponentStyles},
-    switch::SwitchStateHandle,
-};
+use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
+use warpui::ui_components::switch::SwitchStateHandle;
 use warpui::{
     Action, AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView,
     UpdateModel, View, ViewContext, ViewHandle,
 };
 
-use crate::settings::CustomSecretRegex;
+use super::privacy::{AddRegexModal, AddRegexModalEvent};
+use super::settings_page::{
+    HEADER_PADDING, LocalOnlyIconState, MatchData, PAGE_PADDING, PageTitle, PageType,
+    SettingsPageMeta, SettingsPageViewHandle, SettingsWidget, TOGGLE_BUTTON_RIGHT_PADDING,
+    render_sub_header,
+};
+use super::{SettingsAction, SettingsSection, ToggleSettingActionPair, flags};
+use crate::modal::{Modal, ModalEvent, ModalViewState};
+use crate::report_if_error;
+use crate::server::telemetry::TelemetryEvent;
+use crate::settings::{CustomSecretRegex, PrivacySettings};
 use crate::settings_view::privacy::AddRegexModalViewState;
 use crate::terminal::safe_mode_settings::{
-    SecretDisplayMode, SecretDisplayModeSetting, get_effective_secret_display_mode,
+    SafeModeEnabled, SafeModeSettings, SecretDisplayMode, SecretDisplayModeSetting,
+    get_effective_secret_display_mode,
 };
 use crate::ui_components::buttons::icon_button;
 use crate::view_components::{Dropdown, DropdownItem};
-use crate::{
-    report_if_error,
-    server::telemetry::TelemetryEvent,
-    settings::PrivacySettings,
-    terminal::safe_mode_settings::{SafeModeEnabled, SafeModeSettings},
-    workspaces::user_workspaces::UserWorkspaces,
-};
-use secret_redaction::{RegexDisplayInfo, regexes};
-use warp_core::send_telemetry_from_ctx;
-use warp_core::ui::appearance::Appearance;
-use warp_core::ui::icons::Icon;
-
-use super::{
-    SettingsAction, SettingsSection, ToggleSettingActionPair, flags,
-    privacy::{AddRegexModal, AddRegexModalEvent},
-    settings_page::{
-        HEADER_PADDING, SettingsPageMeta, SettingsPageViewHandle, TOGGLE_BUTTON_RIGHT_PADDING,
-        render_sub_header,
-    },
-    settings_page::{
-        LocalOnlyIconState, MatchData, PAGE_PADDING, PageTitle, PageType, SettingsWidget,
-    },
-};
-
-use crate::modal::{Modal, ModalEvent, ModalViewState};
-use warpui::fonts::Weight;
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 const FONT_SIZE: f32 = 12.;
 const CONTENT_FONT_SIZE: f32 = 12.;

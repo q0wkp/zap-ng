@@ -19,6 +19,7 @@ use warp_completer::completer::{
     PreparedSuggestion, Priority, Suggestion, SuggestionResults, SuggestionType,
 };
 use warp_completer::meta::Span;
+use warp_features::FeatureFlag;
 use warpui::r#async::Timer;
 use warpui::keymap::Keystroke;
 use warpui::{AppContext, Event, SingletonEntity, ViewContext, WeakViewHandle};
@@ -34,7 +35,6 @@ use crate::editor::{
 };
 use crate::input_suggestions::TabCompletionsPreselectOption;
 use crate::settings::InputSettings;
-use warp_features::FeatureFlag;
 
 /// How long after the last edit the candidates are computed again.
 pub(super) const DEBOUNCE: Duration = Duration::from_millis(50);

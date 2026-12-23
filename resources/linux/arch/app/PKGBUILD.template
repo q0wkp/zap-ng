@@ -4,7 +4,7 @@ pkgrel=@@RELEASE@@
 pkgdesc="ZapNG, a community fork of the Rust-based Warp terminal"
 arch=('@@ARCH@@')
 url="https://github.com/q0wkp/zap-ng"
-license=('custom')
+license=('AGPL-3.0-only' 'MIT')
 depends=(
 	'alsa-lib'
 	'curl'

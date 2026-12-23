@@ -798,6 +798,16 @@ impl<S> TerminalManager<S> {
             OsString::from("WARP_SSH_KEEPALIVE"),
             OsString::from(if default_ssh_keepalive { "1" } else { "0" }),
         );
+        // And the keepalive and connect timeout it adds: the SSH manager's defaults, which
+        // every profile inherits too, in seconds; 0 for none.
+        let ssh_timeouts = zap_ng_ssh_manager::profiles::TypedSshTimeouts::of(
+            &crate::ssh_profiles::SshProfiles::as_ref(ctx)
+                .document()
+                .inherited("", false, true),
+        );
+        for (name, value) in ssh_timeouts.env() {
+            env_vars.insert(OsString::from(name), OsString::from(value));
+        }
 
         // Read by the SSH wrapper, which runs plain `ssh` for a host one of these regular
         // expressions matches, a line each.

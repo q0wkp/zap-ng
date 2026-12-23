@@ -136,7 +136,11 @@ fn takes_off_what_the_warpify_wrapper_adds() {
         "-o",
         "ControlPath=/tmp/warp_ssh_1",
         "-o",
-        "ServerAliveInterval=30",
+        "ServerAliveInterval=5",
+        "-o",
+        "ServerAliveCountMax=10",
+        "-o",
+        "ConnectTimeout=20",
         "-t",
         "-p",
         "2222",
@@ -186,4 +190,54 @@ fn its_master_listens_at_the_socket_with_the_connection_arguments() {
     assert!(args.contains(&"ControlMaster=yes".to_string()));
     assert!(args.contains(&"ControlPath=/tmp/s".to_string()));
     assert_eq!(&args[args.len() - 3..], ["-p", "2222", "web-1"]);
+}
+
+#[test]
+fn a_typed_ssh_takes_the_ssh_managers_defaults_in_seconds() {
+    // Tabby's defaults: a keepalive every 5 s, given up after 10, no connect timeout.
+    assert_eq!(
+        TypedSshTimeouts::of(&ResolvedSettings::default()),
+        TypedSshTimeouts {
+            keepalive_interval: 5,
+            keepalive_count_max: 10,
+            connect_timeout: 0,
+        }
+    );
+    let defaults = ResolvedSettings {
+        keepalive_interval: 400,
+        keepalive_count_max: 3,
+        ready_timeout: 2500,
+        ..ResolvedSettings::default()
+    };
+    // Rounded to whole seconds, never down to none.
+    assert_eq!(
+        TypedSshTimeouts::of(&defaults),
+        TypedSshTimeouts {
+            keepalive_interval: 1,
+            keepalive_count_max: 3,
+            connect_timeout: 3,
+        }
+    );
+    let none = ResolvedSettings {
+        keepalive_interval: 0,
+        ..ResolvedSettings::default()
+    };
+    assert_eq!(TypedSshTimeouts::of(&none).keepalive_interval, 0);
+}
+
+#[test]
+fn the_wrapper_reads_the_defaults_from_its_environment() {
+    let timeouts = TypedSshTimeouts {
+        keepalive_interval: 5,
+        keepalive_count_max: 10,
+        connect_timeout: 0,
+    };
+    assert_eq!(
+        timeouts.env(),
+        [
+            ("ZAP_NG_SSH_KEEPALIVE_INTERVAL", "5".to_string()),
+            ("ZAP_NG_SSH_KEEPALIVE_COUNT", "10".to_string()),
+            ("ZAP_NG_SSH_CONNECT_TIMEOUT", "0".to_string()),
+        ]
+    );
 }
