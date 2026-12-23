@@ -280,7 +280,7 @@ pub enum RemoteSessionState {
         /// replaced or removed, killing the subprocess via
         /// `kill_on_drop`.
         #[cfg(not(target_family = "wasm"))]
-        _child: async_process::Child,
+        _child: crate::transport::ConnectionProcess,
         /// See type-level doc.
         #[cfg(not(target_family = "wasm"))]
         control_path: ControlPath,
@@ -297,7 +297,7 @@ pub enum RemoteSessionState {
         identity_key: String,
         /// The transport's owning `Child`. See `Initializing::_child`.
         #[cfg(not(target_family = "wasm"))]
-        _child: async_process::Child,
+        _child: crate::transport::ConnectionProcess,
         /// See type-level doc.
         #[cfg(not(target_family = "wasm"))]
         control_path: ControlPath,
@@ -3356,26 +3356,17 @@ impl RemoteServerManager {
     /// Captures the exit status from a `Child` process, if available.
     #[cfg(not(target_family = "wasm"))]
     fn capture_exit_status(
-        child: &mut async_process::Child,
+        child: &mut crate::transport::ConnectionProcess,
         session_id: SessionId,
     ) -> Option<RemoteServerExitStatus> {
-        match child.try_status() {
+        match child.try_exit_status() {
             Ok(Some(status)) => {
-                let code = status.code();
-                #[cfg(unix)]
-                let signal_killed = {
-                    use std::os::unix::process::ExitStatusExt;
-                    status.signal().is_some()
-                };
-                #[cfg(not(unix))]
-                let signal_killed = false;
                 log::warn!(
-                    "Remote server process exited: session={session_id:?} code={code:?} signal_killed={signal_killed}"
+                    "Remote server process exited: session={session_id:?} code={:?} signal_killed={}",
+                    status.code,
+                    status.signal_killed
                 );
-                Some(RemoteServerExitStatus {
-                    code,
-                    signal_killed,
-                })
+                Some(status)
             }
             Ok(None) => {
                 log::warn!(
@@ -3404,27 +3395,22 @@ impl RemoteServerManager {
     /// `None` due to the timing race.
     #[cfg(not(target_family = "wasm"))]
     async fn await_exit_status(
-        mut child: async_process::Child,
+        mut child: crate::transport::ConnectionProcess,
         session_id: SessionId,
     ) -> Option<RemoteServerExitStatus> {
-        match child.status().with_timeout(EXIT_STATUS_WAIT_TIMEOUT).await {
+        match child
+            .exit_status()
+            .with_timeout(EXIT_STATUS_WAIT_TIMEOUT)
+            .await
+        {
             Ok(Ok(status)) => {
-                let code = status.code();
-                #[cfg(unix)]
-                let signal_killed = {
-                    use std::os::unix::process::ExitStatusExt;
-                    status.signal().is_some()
-                };
-                #[cfg(not(unix))]
-                let signal_killed = false;
                 log::info!(
                     "Remote server process exited (async): session={session_id:?} \
-                     code={code:?} signal_killed={signal_killed}"
+                     code={:?} signal_killed={}",
+                    status.code,
+                    status.signal_killed
                 );
-                Some(RemoteServerExitStatus {
-                    code,
-                    signal_killed,
-                })
+                Some(status)
             }
             Ok(Err(e)) => {
                 log::warn!(

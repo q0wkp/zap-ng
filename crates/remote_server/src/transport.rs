@@ -270,6 +270,71 @@ pub enum ControlPath {
     None,
 }
 
+/// ZapNG: the process whose streams back a connection: a local subprocess, or the command
+/// at the far end of a tunnel through another host's SSH extension. Dropping either stops
+/// it.
+#[cfg(not(target_family = "wasm"))]
+#[derive(Debug)]
+pub enum ConnectionProcess {
+    Child(async_process::Child),
+    Tunnel(crate::client::tunnel::TunnelProcess),
+}
+
+#[cfg(not(target_family = "wasm"))]
+impl From<async_process::Child> for ConnectionProcess {
+    fn from(child: async_process::Child) -> Self {
+        Self::Child(child)
+    }
+}
+
+#[cfg(not(target_family = "wasm"))]
+impl ConnectionProcess {
+    fn exit_of_child(status: std::process::ExitStatus) -> RemoteServerExitStatus {
+        #[cfg(unix)]
+        let signal_killed = {
+            use std::os::unix::process::ExitStatusExt;
+            status.signal().is_some()
+        };
+        #[cfg(not(unix))]
+        let signal_killed = false;
+        RemoteServerExitStatus {
+            code: status.code(),
+            signal_killed,
+        }
+    }
+
+    fn exit_of_tunnel(exit: crate::client::tunnel::TunnelExit) -> RemoteServerExitStatus {
+        use crate::client::tunnel::TunnelExit;
+        match exit {
+            TunnelExit::Exited(code) => RemoteServerExitStatus {
+                code,
+                signal_killed: code.is_none(),
+            },
+            // As an `ssh` that lost its connection ends.
+            TunnelExit::Lost => RemoteServerExitStatus {
+                code: Some(crate::nested::CONNECTION_LOST_EXIT_CODE),
+                signal_killed: false,
+            },
+        }
+    }
+
+    /// How the process ended, if it has.
+    pub fn try_exit_status(&mut self) -> std::io::Result<Option<RemoteServerExitStatus>> {
+        match self {
+            Self::Child(child) => Ok(child.try_status()?.map(Self::exit_of_child)),
+            Self::Tunnel(process) => Ok(process.try_status().map(Self::exit_of_tunnel)),
+        }
+    }
+
+    /// Waits for the process to end.
+    pub async fn exit_status(&mut self) -> std::io::Result<RemoteServerExitStatus> {
+        match self {
+            Self::Child(child) => Ok(Self::exit_of_child(child.status().await?)),
+            Self::Tunnel(process) => Ok(Self::exit_of_tunnel(process.status().await)),
+        }
+    }
+}
+
 /// A successful return from [`RemoteTransport::connect`].
 ///
 /// Bundles the live [`RemoteServerClient`] and its [`ClientEvent`]
@@ -301,7 +366,7 @@ pub struct Connection {
     ///
     /// [`RemoteServerManager`]: crate::manager::RemoteServerManager
     #[cfg(not(target_family = "wasm"))]
-    pub child: async_process::Child,
+    pub child: ConnectionProcess,
     /// For transports that multiplex through a local SSH
     /// `ControlMaster` socket: the socket path tagged with master
     /// ownership, which decides whether explicit teardown (after the

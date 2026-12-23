@@ -84,6 +84,9 @@ message SessionScopedRequest {
     DeleteFile delete_file = 1007;
     ReadFileContextRequest read_file_context = 1008;
     SaveBuffer save_buffer = 1009;
+    // ZapNG: a byte stream to a host reached by `ssh` from this one (see the
+    // tunnel messages at the end of this file).
+    OpenTunnel open_tunnel = 1010;
   }
 }
 
@@ -101,6 +104,10 @@ message Notification {
     UpdateGitStatus update_git_status = 8;
     UpdateGitHubPrInfo update_github_pr_info = 9;
     UpdateGitHubRepoInfo update_github_repo_info = 10;
+    // ZapNG: the client's side of a tunnel.
+    TunnelInput tunnel_input = 1000;
+    TunnelWindow tunnel_window = 1001;
+    CloseTunnel close_tunnel = 1002;
   }
 }
 // Top-level envelope for all server → client messages.
@@ -151,6 +158,11 @@ message ServerMessage {
     GitHubPrInfoPush github_pr_info_push = 35;
     GitHubRepositoryInfoPush github_repository_info_push = 36;
     RipgrepSearchResponse ripgrep_search_response = 37;
+    // ZapNG: the server's side of a tunnel.
+    OpenTunnelResponse open_tunnel_response = 1006;
+    TunnelOutput tunnel_output = 1007;
+    TunnelWindow tunnel_window = 1008;
+    TunnelClosed tunnel_closed = 1009;
   }
 }
 
@@ -193,6 +205,10 @@ message Abort {
 message InitializeResponse {
   string server_version = 1;
   string host_id = 2;
+  // ZapNG: what this server can do beyond the requests every ZapNG server
+  // knows. "tunnel": the tunnel messages. A server that sends none (an older
+  // ZapNG SSH Extension, Warp SSH Extension) is asked for none of them.
+  repeated string capabilities = 1000;
 }
 
 // Sent by the client after the SSH session has been bootstrapped.
@@ -832,4 +848,87 @@ message WriteFileChunkResponse {
 // the client should show a conflict resolution banner.
 message BufferConflictDetected {
   string path = 1;
+}
+
+// ── Tunnels (ZapNG) ───────────────────────────────────────────────
+//
+// A tunnel is a byte stream between the client and a command on a further
+// host, reached from this one through an OpenSSH connection the user's own
+// `ssh` made here: the server runs
+// `ssh -o ControlPath=<control_path> placeholder@placeholder <command>` and
+// carries its standard input, output and error. It belongs to the connection
+// that opened it and ends with it. Each direction of each stream has a
+// window: a side sends no more bytes than the other has granted.
+
+enum TunnelPurpose {
+  // Run `command` on the further host.
+  TUNNEL_PURPOSE_COMMAND = 0;
+  // Ask the ControlMaster at `control_path` to exit (`ssh -O exit`).
+  TUNNEL_PURPOSE_STOP_MASTER = 1;
+}
+
+enum TunnelStream {
+  TUNNEL_STREAM_STDIN = 0;
+  TUNNEL_STREAM_STDOUT = 1;
+  TUNNEL_STREAM_STDERR = 2;
+}
+
+message OpenTunnel {
+  // Chosen by the client, unique among the tunnels of its connection.
+  uint64 tunnel_id = 1;
+  // The ControlMaster socket on this host.
+  string control_path = 2;
+  TunnelPurpose purpose = 3;
+  string command = 4;
+  // How many bytes of standard output, and as many of standard error, the
+  // server may send before the client grants more.
+  uint32 window = 5;
+}
+
+message OpenTunnelSuccess {
+  // How many bytes of standard input the client may send before the server
+  // grants more.
+  uint32 window = 1;
+}
+
+message OpenTunnelResponse {
+  oneof result {
+    OpenTunnelSuccess success = 1;
+    string error = 2;
+  }
+}
+
+// Client → server: bytes for the command's standard input. `eof` closes it.
+message TunnelInput {
+  uint64 tunnel_id = 1;
+  bytes data = 2;
+  bool eof = 3;
+}
+
+// Server → client push: bytes the command wrote. `eof` ends that stream.
+message TunnelOutput {
+  uint64 tunnel_id = 1;
+  TunnelStream stream = 2;
+  bytes data = 3;
+  bool eof = 4;
+}
+
+// Either way: the receiver of `stream` took `credit` bytes out of its
+// buffer, and the sender may send as many more.
+message TunnelWindow {
+  uint64 tunnel_id = 1;
+  TunnelStream stream = 2;
+  uint32 credit = 3;
+}
+
+// Client → server: stop the command and forget the tunnel.
+message CloseTunnel {
+  uint64 tunnel_id = 1;
+}
+
+// Server → client push: the command ended, after both of its output streams.
+message TunnelClosed {
+  uint64 tunnel_id = 1;
+  // Absent when a signal ended it.
+  optional int32 exit_code = 2;
 }

@@ -22,6 +22,9 @@ pub mod server_buffer_tracker;
 pub mod server_model;
 #[cfg(not(target_family = "wasm"))]
 pub mod ssh_transport;
+// ZapNG: the daemon's side of the tunnels to further hosts.
+#[cfg(unix)]
+mod tunnels;
 #[cfg(unix)]
 pub mod unix;
 

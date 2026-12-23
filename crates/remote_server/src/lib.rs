@@ -3,6 +3,9 @@ pub mod client;
 pub mod codebase_index_proto;
 pub mod host_response;
 pub mod manager;
+// ZapNG: hosts reached by an `ssh` typed inside an SSH session.
+#[cfg(not(target_family = "wasm"))]
+pub mod nested;
 pub mod protocol;
 pub mod repo_metadata_proto;
 pub mod setup;

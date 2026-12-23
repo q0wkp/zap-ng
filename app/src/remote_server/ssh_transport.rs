@@ -877,6 +877,21 @@ impl RemoteTransport for SshTransport {
         let remote_proxy_command = self.remote_proxy_command();
         let relay_started = self.relay.as_ref().map(|relay| relay.started.clone());
         Box::pin(async move {
+            // ZapNG: the socket of an `ssh` typed inside an SSH session lies on that
+            // session's host, whose SSH extension starts the proxy from there.
+            if let Some(route) = ::remote_server::nested::route_for(&socket_path) {
+                let mut connection = route.connect(&remote_proxy_command, &executor).await?;
+                if let Some(relay_started) = relay_started {
+                    let _ = relay_started.try_send(());
+                }
+                connection.control_path = if warp_owns_control_master {
+                    ControlPath::WarpManaged(socket_path)
+                } else {
+                    ControlPath::UserOwned(socket_path)
+                };
+                return Ok(connection);
+            }
+
             let mut args = ssh_args(&socket_path);
             args.push(remote_proxy_command);
 
@@ -918,7 +933,7 @@ impl RemoteTransport for SshTransport {
                 event_rx,
                 failure_rx,
                 host_response_rx,
-                child,
+                child: child.into(),
                 // Tag the socket with master ownership. Teardown only runs
                 // `ssh -O exit` against Warp-managed masters; a user-owned
                 // (external) master must be left running when the Warp

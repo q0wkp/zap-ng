@@ -67,6 +67,20 @@ impl CommandExecutor for RemoteCommandExecutor {
         }
         command_str.push_str(command);
 
+        // ZapNG: the socket of an `ssh` typed inside an SSH session lies on that session's
+        // host, and the command goes through that host's SSH extension.
+        if let Some(route) = ::remote_server::nested::route_for(&self.control_socket_path) {
+            return route
+                .run(
+                    &command_str,
+                    futures::io::empty(),
+                    ::remote_server::nested::COMMAND_TIMEOUT,
+                )
+                .await
+                .map(|output| output.into())
+                .map_err(|e| anyhow!(e));
+        }
+
         let ssh_args = [
             "-q",
             "-o",

@@ -45,6 +45,8 @@ fn test_model_with_diff_states(diff_states: ModelHandle<RemoteDiffStateManager>)
         github_repo_models: HashMap::new(),
         git_status_subscribers: HashMap::new(),
         git_status_repo_by_conn: HashMap::new(),
+        #[cfg(unix)]
+        tunnels: Default::default(),
     }
 }
 

@@ -345,6 +345,9 @@ pub struct ServerModel {
     /// at a time), so a navigation can move its subscription and a disconnect
     /// can drop it.
     git_status_repo_by_conn: HashMap<ConnectionId, StandardizedPath>,
+    /// ZapNG: the tunnels to hosts reached by `ssh` from this one, by connection.
+    #[cfg(unix)]
+    tunnels: super::tunnels::Tunnels,
 }
 
 impl Entity for ServerModel {
@@ -383,6 +386,8 @@ impl ServerModel {
             github_repo_models: HashMap::new(),
             git_status_subscribers: HashMap::new(),
             git_status_repo_by_conn: HashMap::new(),
+            #[cfg(unix)]
+            tunnels: Default::default(),
         };
         // Subscribe to FileModel and RepoMetadataModel events
         // file operation results and repo metadata pushes are forwarded to all
@@ -843,6 +848,9 @@ impl ServerModel {
         if self.connection_senders.remove(&conn_id).is_none() {
             return;
         }
+        // ZapNG: a tunnel ends with the connection that opened it.
+        #[cfg(unix)]
+        self.tunnels.close_connection(conn_id);
         // Drop this connection from all open server-local buffers; orphaned
         // buffers (no remaining connections) are deallocated by the tracker.
         #[cfg(feature = "local_fs")]
@@ -1078,6 +1086,10 @@ impl ServerModel {
                     Some(session_scoped_request::Message::GetDiffState(m)) => {
                         self.handle_get_diff_state(m, &request_id, conn_id, ctx)
                     }
+                    // ZapNG: a byte stream to a host reached by `ssh` from this one.
+                    Some(session_scoped_request::Message::OpenTunnel(m)) => {
+                        self.handle_open_tunnel(m, conn_id, ctx)
+                    }
                     None => {
                         log::warn!(
                             "SessionScopedRequest with no inner message (request_id={request_id})"
@@ -1130,6 +1142,25 @@ impl ServerModel {
                     Some(notification::Message::UpdateGithubRepoInfo(m)) => {
                         self.handle_update_github_repo_info(m, ctx);
                     }
+                    // ZapNG: the client's side of a tunnel.
+                    #[cfg(unix)]
+                    Some(notification::Message::TunnelInput(m)) => {
+                        self.tunnels.input(conn_id, m);
+                    }
+                    #[cfg(unix)]
+                    Some(notification::Message::TunnelWindow(m)) => {
+                        self.tunnels.window(conn_id, m);
+                    }
+                    #[cfg(unix)]
+                    Some(notification::Message::CloseTunnel(m)) => {
+                        self.tunnels.close(conn_id, m.tunnel_id);
+                    }
+                    #[cfg(not(unix))]
+                    Some(
+                        notification::Message::TunnelInput(_)
+                        | notification::Message::TunnelWindow(_)
+                        | notification::Message::CloseTunnel(_),
+                    ) => {}
                     None => {
                         log::warn!("Notification with no inner message (request_id={request_id})");
                     }
@@ -1353,8 +1384,47 @@ impl ServerModel {
             InitializeResponse {
                 server_version,
                 host_id: self.host_id.clone(),
+                // ZapNG: what the client may ask for beyond the base protocol.
+                capabilities: if cfg!(unix) {
+                    vec![::remote_server::client::tunnel::CAPABILITY.to_owned()]
+                } else {
+                    Vec::new()
+                },
             },
         ))
+    }
+
+    /// ZapNG: starts the command of a tunnel for the connection that asked.
+    fn handle_open_tunnel(
+        &mut self,
+        request: ::remote_server::proto::OpenTunnel,
+        conn_id: ConnectionId,
+        ctx: &mut ModelContext<Self>,
+    ) -> HandlerOutcome {
+        #[cfg(unix)]
+        let response = match self.connection_senders.get(&conn_id) {
+            Some(conn_tx) => self.tunnels.open(
+                conn_id,
+                request,
+                conn_tx.clone(),
+                &ctx.background_executor(),
+            ),
+            None => ::remote_server::proto::OpenTunnelResponse {
+                result: Some(::remote_server::proto::open_tunnel_response::Result::Error(
+                    "the connection is closed".to_owned(),
+                )),
+            },
+        };
+        #[cfg(not(unix))]
+        let response = {
+            let _ = (request, conn_id, ctx);
+            ::remote_server::proto::OpenTunnelResponse {
+                result: Some(::remote_server::proto::open_tunnel_response::Result::Error(
+                    "tunnels are not supported on this platform".to_owned(),
+                )),
+            }
+        };
+        HandlerOutcome::Sync(server_message::Message::OpenTunnelResponse(response))
     }
 
     /// Applies the auth token from an `Initialize` message.

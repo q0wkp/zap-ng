@@ -40,6 +40,9 @@ use crate::protocol::{self, ProtocolError, RequestId};
 use crate::repo_metadata_proto::{proto_snapshot_to_update, proto_to_repo_metadata_update};
 use crate::setup::ServerFlavor;
 
+// ZapNG: byte streams to a further host, carried on this client's connection.
+pub mod tunnel;
+
 /// Default request timeout (2 minutes).
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
 
@@ -234,6 +237,11 @@ pub struct RemoteServerClient {
     /// Whether the server at the other end is Warp's official one, which knows the requests
     /// of Warp's protocol alone. Set once, before the first request.
     official_server: AtomicBool,
+
+    /// ZapNG: the tunnels open on this connection, and whether the server said it knows
+    /// their messages.
+    tunnels: Arc<tunnel::TunnelTable>,
+    tunnel_capable: AtomicBool,
 }
 struct PendingRequestGuard<'a> {
     client: &'a RemoteServerClient,
@@ -318,6 +326,7 @@ impl RemoteServerClient {
         let (failure_tx, failure_rx) = async_channel::unbounded::<RequestFailedEvent>();
         let (host_response_tx, host_response_rx) = async_channel::unbounded::<ServerMessage>();
         let disconnected = Arc::new(AtomicBool::new(false));
+        let tunnels = Arc::new(tunnel::TunnelTable::default());
 
         executor
             .spawn(Self::writer_task(
@@ -334,6 +343,7 @@ impl RemoteServerClient {
                 event_tx,
                 Arc::clone(&disconnected),
                 host_response_tx.clone(),
+                Arc::clone(&tunnels),
             ))
             .detach();
 
@@ -345,6 +355,8 @@ impl RemoteServerClient {
                 failure_tx,
                 host_response_tx,
                 official_server: AtomicBool::new(false),
+                tunnels,
+                tunnel_capable: AtomicBool::new(false),
             },
             event_rx,
             failure_rx,
@@ -422,7 +434,15 @@ impl RemoteServerClient {
         let response = self.send_request_internal(request_id, msg).await?;
 
         match response.message {
-            Some(server_message::Message::InitializeResponse(resp)) => Ok(resp),
+            Some(server_message::Message::InitializeResponse(resp)) => {
+                self.tunnel_capable.store(
+                    resp.capabilities
+                        .iter()
+                        .any(|capability| capability == tunnel::CAPABILITY),
+                    Ordering::Release,
+                );
+                Ok(resp)
+            }
             other => {
                 safe_error!(
                     safe: ("Remote server unexpected response for Initialize"),
@@ -1402,6 +1422,7 @@ impl RemoteServerClient {
         event_tx: async_channel::Sender<ClientEvent>,
         disconnected: Arc<AtomicBool>,
         host_response_tx: async_channel::Sender<ServerMessage>,
+        tunnels: Arc<tunnel::TunnelTable>,
     ) {
         let mut reader = futures::io::BufReader::new(reader);
         loop {
@@ -1409,6 +1430,10 @@ impl RemoteServerClient {
                 Ok(msg) => {
                     let request_id = RequestId::from(msg.request_id.clone());
                     if request_id.is_empty() {
+                        // ZapNG: what belongs to a tunnel goes to its streams.
+                        let Some(msg) = tunnels.take_push(msg) else {
+                            continue;
+                        };
                         // Push message — convert to a domain event and forward.
                         if let Some(event) = Self::push_message_to_event(msg)
                             && event_tx.send(event).await.is_err()
@@ -1495,6 +1520,7 @@ impl RemoteServerClient {
 
         // Notify all pending requests that the connection is gone.
         pending_requests.clear();
+        tunnels.close_all();
 
         // Signal disconnection as the final event.
         let _ = event_tx.send(ClientEvent::Disconnected).await;

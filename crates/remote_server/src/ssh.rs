@@ -90,6 +90,11 @@ pub async fn stop_control_master(control_path: &ControlPath) {
         }
         ControlPath::None => return,
     };
+    // ZapNG: a master on another host is stopped there.
+    if let Some(route) = crate::nested::route_for(socket_path) {
+        route.stop_master(STOP_CONTROL_MASTER_TIMEOUT).await;
+        return;
+    }
     let args = ssh_args(socket_path);
     let result = async {
         Command::new("ssh")
@@ -142,6 +147,12 @@ pub async fn run_ssh_command(
     remote_command: &str,
     timeout: Duration,
 ) -> Result<Output, SshCommandError> {
+    // ZapNG: the socket of an `ssh` typed inside an SSH session lies on that session's host.
+    if let Some(route) = crate::nested::route_for(socket_path) {
+        return route
+            .run(remote_command, futures::io::empty(), timeout)
+            .await;
+    }
     async {
         Command::new("ssh")
             .args(ssh_args(socket_path))
@@ -173,6 +184,11 @@ pub async fn run_ssh_script(
     timeout: Duration,
 ) -> Result<Output, SshCommandError> {
     use std::process::Stdio;
+
+    // ZapNG: as in `run_ssh_command`.
+    if let Some(route) = crate::nested::route_for(socket_path) {
+        return route.run("bash -s", script.as_bytes(), timeout).await;
+    }
 
     let mut child = Command::new("ssh")
         .args(ssh_args(socket_path))
@@ -219,6 +235,23 @@ pub async fn scp_upload(
     remote_path: &str,
     timeout: Duration,
 ) -> anyhow::Result<()> {
+    // ZapNG: no `scp` reaches a socket on another host; the file goes through the tunnel
+    // into `cat` there. `remote_path` is given to the remote shell as it is, so that a
+    // leading `~/` means the home directory, as it does to `scp`.
+    if let Some(route) = crate::nested::route_for(socket_path) {
+        let file = async_fs_file(local_path).await?;
+        let output = route
+            .run(&format!("cat > {remote_path}"), file, timeout)
+            .await
+            .map_err(|e| anyhow!("upload failed: {e}"))?;
+        anyhow::ensure!(
+            output.status.success(),
+            "upload failed (exit {:?}): {}",
+            output.status.code(),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return Ok(());
+    }
     let output = async {
         Command::new("scp")
             // -C:压缩传输。dev 模式上传的 remote-server 二进制有数百 MB,
@@ -255,4 +288,11 @@ pub async fn scp_upload(
             stderr
         ))
     }
+}
+
+/// ZapNG: `path` opened for reading on the blocking thread pool.
+async fn async_fs_file(path: &Path) -> anyhow::Result<impl futures::io::AsyncRead + Unpin> {
+    let file =
+        std::fs::File::open(path).map_err(|e| anyhow!("could not open {}: {e}", path.display()))?;
+    Ok(futures::io::AllowStdIo::new(std::io::BufReader::new(file)))
 }
