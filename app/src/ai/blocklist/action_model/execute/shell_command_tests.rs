@@ -499,7 +499,7 @@ async fn wait_until_completion(
     executor: &ModelHandle<ShellCommandExecutor>,
     block_id: BlockId,
 ) -> (ActionResult, Duration) {
-    let started = std::time::Instant::now();
+    let started = instant::Instant::now();
     let wait = executor.update(app, |executor, ctx| {
         executor.action_result_future(
             BlockSelector::Id(block_id),
