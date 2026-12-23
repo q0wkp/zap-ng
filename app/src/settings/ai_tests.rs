@@ -56,6 +56,20 @@ fn auto_approve_denylist_bypass_defaults_on_and_is_available_in_gui_settings() {
     assert!(surfaces.includes(SettingsMode::Gui));
 }
 
+#[test]
+fn the_command_blacklist_ships_empty_and_is_stored_in_zap_ng_toml() {
+    let setting = AgentCommandBlacklist::new(None);
+    assert!(setting.value().is_empty());
+    let path = AgentCommandBlacklist::toml_path().unwrap();
+    assert_eq!(
+        crate::settings::zap_ng_file::ZAP_NG_SETTINGS
+            .iter()
+            .find(|(setting_path, _)| *setting_path == path)
+            .map(|(_, file_path)| *file_path),
+        Some("agent.command_blacklist")
+    );
+}
+
 // FocusedTerminalInfo Tests
 
 #[test]

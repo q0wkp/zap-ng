@@ -65,7 +65,7 @@ use crate::ai::blocklist::inline_action::inline_action_header::{
 use crate::ai::blocklist::model::{AIBlockModel, AIBlockModelHelper};
 use crate::ai::blocklist::{
     AIBlock, BlocklistAIActionEvent, BlocklistAIActionModel, BlocklistAIHistoryModel,
-    ClientIdentifiers,
+    ClientIdentifiers, command_blacklist,
 };
 use crate::ai::mcp::TemplatableMCPServerManager;
 use crate::cmd_or_ctrl_shift;
@@ -2017,6 +2017,12 @@ impl View for RequestedCommandView {
 
         if let Some(explanation) = explanation {
             content.add_child(explanation);
+        }
+
+        if let Some(notice) =
+            command_blacklist::render_blocked_notice(action_status.as_ref(), appearance)
+        {
+            content.add_child(notice);
         }
 
         if should_render_mcp_content {

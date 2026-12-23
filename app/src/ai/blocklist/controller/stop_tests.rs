@@ -122,6 +122,59 @@ fn a_declined_action_tells_the_model_that_the_user_declined_it() {
 }
 
 #[test]
+fn a_blacklisted_action_tells_the_model_that_it_is_forbidden() {
+    use ai::agent::action_result::RequestCommandOutputResult;
+
+    use crate::ai::blocklist::command_blacklist::{
+        BLOCKED_INPUT_REASON, BLOCKED_INPUT_TOOL_RESULT,
+    };
+
+    let input = cancelled_result(AIAgentActionResultType::DeniedByHook {
+        reason: BLOCKED_INPUT_REASON.to_owned(),
+    });
+    for declined_by_user in [false, true] {
+        let message =
+            BlocklistAIController::byop_action_result_message("req-1", &input, declined_by_user);
+        assert_eq!(message.server_message_data, BLOCKED_INPUT_TOOL_RESULT);
+        assert_eq!(
+            message.server_message_data,
+            r#"{"status":"permission_denied"}"#
+        );
+    }
+
+    // A hook's own denial keeps its text.
+    let hook = cancelled_result(AIAgentActionResultType::DeniedByHook {
+        reason: "rm is not allowed here".to_owned(),
+    });
+    let message = BlocklistAIController::byop_action_result_message("req-1", &hook, false);
+    assert!(
+        message
+            .server_message_data
+            .contains("rm is not allowed here"),
+        "{}",
+        message.server_message_data
+    );
+
+    // A blocked command carries its result in the message, which the request builder writes
+    // as `permission_denied` with the command.
+    let command = cancelled_result(AIAgentActionResultType::RequestCommandOutput(
+        RequestCommandOutputResult::Denylisted {
+            command: "rm -rf /".to_owned(),
+        },
+    ));
+    let message = BlocklistAIController::byop_action_result_message("req-1", &command, false);
+    assert!(message.server_message_data.is_empty());
+    let content: serde_json::Value = serde_json::from_str(
+        &crate::ai::agent_providers::tools::serialize_result(tool_result_of(&message)),
+    )
+    .unwrap();
+    assert_eq!(
+        content,
+        serde_json::json!({ "status": "permission_denied", "command": "rm -rf /" })
+    );
+}
+
+#[test]
 fn a_declined_action_with_a_result_of_its_own_keeps_it() {
     use ai::agent::action_result::SuggestPromptResult;
 

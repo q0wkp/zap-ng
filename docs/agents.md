@@ -78,6 +78,19 @@ The first `[[model]]` rule that matches a model applies, yours before the built-
 
 An edit applies to the next request. A file that cannot be used falls back to the built-in prompt.
 
+## Blocked commands
+
+Blocked commands, in Settings > ZapNG Agent, lists commands the agent may never run: not with your approval, not on auto-approve, and not through the allowlist. What you type yourself is not checked.
+
+Each entry is a regular expression that must match a whole command. A command line is split at `|`, `&&`, `||`, `;`, `&`, line breaks and `$(...)`, and each command is checked without its leading `VAR=value` assignments. In `zap-ng.toml`:
+
+```toml
+[agent]
+command_blacklist = ['rm -rf /.*', '(sudo +)?mkfs.*']
+```
+
+The list guards against mistakes and is not a sandbox. It does not see what a script, an alias, `sh -c '...'` or `eval` runs, nor a command behind `sudo` or `env` unless the entry allows for the prefix.
+
 <a id="claude-code-and-codex"></a>
 
 ## Claude Code and Codex

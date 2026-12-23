@@ -62,6 +62,10 @@ pub const ZAP_NG_SETTINGS: &[Route] = &[
         "general.persist_conversations",
         "agent.persist_conversations",
     ),
+    (
+        "agents.warp_agent.permissions.command_blacklist",
+        "agent.command_blacklist",
+    ),
     // Other vendors' CLI agents.
     ("agents.third_party.default_cli_agent", "cli_agents.default"),
     ("agents.third_party.per_agent", "cli_agents.per_agent"),

@@ -853,6 +853,13 @@ impl BlocklistAIPermissions {
         terminal_view_id: Option<EntityId>,
         ctx: &AppContext,
     ) -> CommandExecutionPermission {
+        // ZapNG: a blacklisted command is never auto-executed, whatever comes below.
+        if super::command_blacklist::is_blacklisted(command, escape_char, ctx) {
+            return CommandExecutionPermission::Denied(
+                CommandExecutionPermissionDeniedReason::ExplicitlyDenylisted,
+            );
+        }
+
         // Normalize line continuations based on shell type.
         // POSIX shells (bash/zsh/fish) use backslash, PowerShell uses backtick.
         let normalized_command = match escape_char {

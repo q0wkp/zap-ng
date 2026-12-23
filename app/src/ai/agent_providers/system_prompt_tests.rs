@@ -220,6 +220,15 @@ fn every_model_is_told_what_a_declined_action_means() {
         );
         assert!(section.contains("another route"), "{section}");
         assert!(section.contains("ask the user"), "{section}");
+        let blocked = serde_json::from_str::<serde_json::Value>(
+            crate::ai::blocklist::command_blacklist::BLOCKED_INPUT_TOOL_RESULT,
+        )
+        .unwrap()["status"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert!(section.contains(&format!("`{blocked}`")), "{section}");
+        assert!(section.contains("cannot be approved"), "{section}");
     }
 }
 

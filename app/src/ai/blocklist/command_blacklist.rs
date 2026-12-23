@@ -1,0 +1,219 @@
+// SPDX-FileCopyrightText: 2026 q0wkp
+// SPDX-License-Identifier: AGPL-3.0-only
+
+//! The command blacklist: commands the agent is never allowed to run.
+//!
+//! Warp's command denylist only makes the agent ask first: a denylisted command runs once the
+//! user approves it, and auto-approve can skip the question. The blacklist is the list that
+//! refuses. A command on it is turned down before any permission, hook or approval is looked at,
+//! so no mode, allowlist or button can let it through. It governs the agent alone: what the user
+//! types in the terminal is not checked.
+//!
+//! Matching is the denylist's: each entry is a regular expression that must match a whole
+//! command, and a command line is taken apart first (pipelines, `&&`, `||`, `;`, newlines and
+//! subshells), so that every command in it is checked, with leading `VAR=value` assignments
+//! removed. It reads the command line only. What a script, an alias, `sh -c '...'` or `eval`
+//! runs is not seen, nor is a command behind `sudo` or `env` unless the entry allows for the
+//! prefix: the list guards against mistakes and is not a sandbox.
+
+use ai::agent::action::AIAgentActionType;
+use ai::agent::action_result::{AIAgentActionResultType, RequestCommandOutputResult};
+use cloud_object_models::AgentModeCommandExecutionPredicate;
+use settings::Setting as _;
+use warp_completer::parsers::simple::{command_without_leading_env_vars, decompose_command};
+use warp_core::ui::appearance::Appearance;
+use warp_core::ui::theme::color::internal_colors;
+use warp_errors::report_if_error;
+use warp_util::path::{EscapeChar, ShellFamily};
+use warpui::elements::{Container, Element, Text};
+use warpui::{AppContext, ModelHandle, SingletonEntity};
+
+use super::action_model::AIActionStatus;
+use crate::ai::agent::AIAgentAction;
+use crate::settings::AISettings;
+use crate::terminal::model::session::active_session::ActiveSession;
+
+/// The reason carried by the result of a write to a running command that was blocked.
+pub const BLOCKED_INPUT_REASON: &str =
+    "Blocked by the user's command blacklist. Do not attempt it by another route.";
+
+/// What ZapNG's own agent gets as the result of a blocked write to a running command. A blocked
+/// command's result has the same status, with the command beside it; the `tool_declined` section
+/// of the system prompt says what to do about it.
+pub const BLOCKED_INPUT_TOOL_RESULT: &str = r#"{"status":"permission_denied"}"#;
+
+/// Whether `command`, or any command it is composed of, matches an entry of `blacklist`.
+pub fn matches(
+    blacklist: &[AgentModeCommandExecutionPredicate],
+    command: &str,
+    escape_char: EscapeChar,
+) -> bool {
+    if blacklist.is_empty() {
+        return false;
+    }
+    let joined = join_continued_lines(command, escape_char);
+    let (commands, _) = decompose_command(&joined, escape_char);
+    commands.iter().any(|command| {
+        let without_env_vars = command_without_leading_env_vars(command, escape_char)
+            .filter(|command| !command.is_empty());
+        let command = without_env_vars
+            .as_deref()
+            .unwrap_or(command.as_str())
+            .trim();
+        blacklist.iter().any(|entry| entry.matches(command))
+    })
+}
+
+/// `command` with its continued lines joined as the shell joins them: the escape character and
+/// the line break after it go, so `rm -r\` + `f /` is `rm -rf /`. Blanks on either side of the
+/// join become one space, so that an entry written with single spaces matches a command
+/// continued after a space.
+fn join_continued_lines(command: &str, escape_char: EscapeChar) -> String {
+    let continuation = match escape_char {
+        EscapeChar::Backslash => "\\\n",
+        EscapeChar::Backtick => "`\n",
+    };
+    let mut pieces = command.split(continuation);
+    let mut joined = pieces.next().unwrap_or_default().to_owned();
+    for piece in pieces {
+        let before = joined.trim_end_matches([' ', '\t']).len();
+        let after = piece.trim_start_matches([' ', '\t']);
+        let had_blank = before < joined.len() || after.len() < piece.len();
+        joined.truncate(before);
+        if had_blank {
+            joined.push(' ');
+        }
+        joined.push_str(after);
+    }
+    joined
+}
+
+/// Whether text written to a running command holds a line that matches `blacklist`: a shell or
+/// a REPL running in that command would execute the line. Text sent in pieces is not put
+/// together.
+pub fn input_matches(
+    blacklist: &[AgentModeCommandExecutionPredicate],
+    input: &[u8],
+    escape_char: EscapeChar,
+) -> bool {
+    if blacklist.is_empty() {
+        return false;
+    }
+    String::from_utf8_lossy(input)
+        .split(['\n', '\r'])
+        .filter(|line| !line.trim().is_empty())
+        .any(|line| matches(blacklist, line, escape_char))
+}
+
+/// Whether the user's blacklist forbids the agent to run `command`.
+pub fn is_blacklisted(command: &str, escape_char: EscapeChar, ctx: &AppContext) -> bool {
+    matches(
+        &AISettings::as_ref(ctx).agent_command_blacklist,
+        command,
+        escape_char,
+    )
+}
+
+/// Adds the regular expression `pattern` to the user's blacklist.
+pub fn add(pattern: &str, ctx: &mut AppContext) {
+    let entry = match AgentModeCommandExecutionPredicate::new_regex(pattern) {
+        Ok(entry) => entry,
+        Err(e) => {
+            log::warn!("Not a regular expression for the command blacklist: {e}");
+            return;
+        }
+    };
+    AISettings::handle(ctx).update(ctx, |settings, ctx| {
+        let mut blacklist = settings.agent_command_blacklist.value().clone();
+        if !blacklist.contains(&entry) {
+            blacklist.push(entry);
+            report_if_error!(settings.agent_command_blacklist.set_value(blacklist, ctx));
+        }
+    });
+}
+
+/// Removes `entry` from the user's blacklist.
+pub fn remove(entry: &AgentModeCommandExecutionPredicate, ctx: &mut AppContext) {
+    AISettings::handle(ctx).update(ctx, |settings, ctx| {
+        let mut blacklist = settings.agent_command_blacklist.value().clone();
+        blacklist.retain(|existing| existing != entry);
+        report_if_error!(settings.agent_command_blacklist.set_value(blacklist, ctx));
+    });
+}
+
+/// The result `action` ends with when the blacklist forbids it, and `None` when it may go on to
+/// the permission checks. Without a known shell the command is read as a POSIX shell's.
+pub fn blocked_result(
+    action: &AIAgentAction,
+    active_session: &ModelHandle<ActiveSession>,
+    ctx: &AppContext,
+) -> Option<AIAgentActionResultType> {
+    let blacklist = &AISettings::as_ref(ctx).agent_command_blacklist;
+    if blacklist.is_empty() {
+        return None;
+    }
+    let escape_char = active_session
+        .as_ref(ctx)
+        .shell_type(ctx)
+        .map(|shell| ShellFamily::from(shell).escape_char())
+        .unwrap_or(EscapeChar::Backslash);
+    match &action.action {
+        AIAgentActionType::RequestCommandOutput { command, .. } => {
+            matches(blacklist, command, escape_char).then(|| {
+                AIAgentActionResultType::RequestCommandOutput(
+                    RequestCommandOutputResult::Denylisted {
+                        command: command.clone(),
+                    },
+                )
+            })
+        }
+        AIAgentActionType::WriteToLongRunningShellCommand { input, .. } => {
+            input_matches(blacklist, input, escape_char).then(|| {
+                AIAgentActionResultType::DeniedByHook {
+                    reason: BLOCKED_INPUT_REASON.to_owned(),
+                }
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Whether `result` is the one [`blocked_result`] gives a blocked write to a running command.
+pub fn is_blocked_input_result(result: &AIAgentActionResultType) -> bool {
+    matches!(result, AIAgentActionResultType::DeniedByHook { reason } if reason == BLOCKED_INPUT_REASON)
+}
+
+/// The line a command's card shows under its header when the command was blocked.
+pub fn render_blocked_notice(
+    status: Option<&AIActionStatus>,
+    appearance: &Appearance,
+) -> Option<Box<dyn Element>> {
+    let result = status?.finished_result()?;
+    if !matches!(
+        result.result,
+        AIAgentActionResultType::RequestCommandOutput(
+            RequestCommandOutputResult::Denylisted { .. }
+        )
+    ) {
+        return None;
+    }
+    let theme = appearance.theme();
+    Some(
+        Container::new(
+            Text::new(
+                crate::t!("ai-requested-command-blacklisted"),
+                appearance.ui_font_family(),
+                appearance.ui_font_body(),
+            )
+            .with_color(internal_colors::text_sub(theme, theme.surface_1()))
+            .finish(),
+        )
+        .with_horizontal_padding(16.)
+        .with_vertical_padding(8.)
+        .finish(),
+    )
+}
+
+#[cfg(test)]
+#[path = "command_blacklist_tests.rs"]
+mod tests;

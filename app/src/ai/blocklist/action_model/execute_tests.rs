@@ -577,6 +577,111 @@ mod hooks {
         run_scripted_deny(true);
     }
 
+    /// A blacklisted command ends as denied on every way in: the agent's own attempt, the
+    /// user's approval, auto-approve, and with a hook that would allow it, which is not asked.
+    #[test]
+    fn a_blacklisted_command_never_runs() {
+        use crate::ai::blocklist::{BlocklistAIHistoryModel, command_blacklist};
+
+        App::test((), |mut app| async move {
+            let harness = hook_test_app(&mut app);
+            let (executor, events) = build_executor(&mut app, &harness);
+            let binding =
+                test_binding(test_source_id("s"), HookBoundary::ToolPre, 0, Some("Shell"));
+            harness.hooks.runner.script(
+                binding.id.clone(),
+                ScriptedRunner::exit_with(0, r#"{"verdict":"allow"}"#),
+            );
+            app.update(|ctx| harness.hooks.install_bindings(vec![binding], ctx));
+            app.update(|ctx| command_blacklist::add("rm -rf /", ctx));
+
+            let blocked = vec![
+                "executing:<id>".to_owned(),
+                "finished:<id>:shell:Command output was on denylist".to_owned(),
+            ];
+            for (id, command, is_user_initiated) in [
+                ("id-agent", "rm -rf /", false),
+                ("id-approved", "rm -rf /", true),
+                ("id-compound", "cd /tmp && FORCE=1 rm -rf /", true),
+            ] {
+                let action = shell_action(id, command);
+                let result = try_execute(
+                    &mut app,
+                    &executor,
+                    &action,
+                    harness.conversation_id,
+                    is_user_initiated,
+                );
+                assert!(matches!(result, TryExecuteResult::ExecutedSync), "{id}");
+                assert_eq!(shapes(&events, &action), blocked, "{id}");
+            }
+
+            app.update(|ctx| {
+                BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, ctx| {
+                    history.toggle_autoexecute_override(
+                        &harness.conversation_id,
+                        harness.terminal_view_id,
+                        ctx,
+                    );
+                });
+            });
+            let action = shell_action("id-auto-approve", "rm -rf /");
+            let result = try_execute(&mut app, &executor, &action, harness.conversation_id, false);
+            assert!(matches!(result, TryExecuteResult::ExecutedSync));
+            assert_eq!(shapes(&events, &action), blocked);
+            assert_eq!(
+                harness.hooks.adapter.encoded_count(),
+                0,
+                "no hook is asked about a blacklisted command"
+            );
+
+            // Off the list again, the same command goes on to the hooks like any other.
+            app.update(|ctx| {
+                let entry =
+                    cloud_object_models::AgentModeCommandExecutionPredicate::new_regex("rm -rf /")
+                        .unwrap();
+                command_blacklist::remove(&entry, ctx);
+            });
+            let action = shell_action("id-unlisted", "rm -rf /");
+            let result = try_execute(&mut app, &executor, &action, harness.conversation_id, true);
+            assert_eq!(reason_of(&result), Some(NotExecutedReason::WaitingOnHooks));
+        });
+    }
+
+    #[test]
+    fn blacklisted_input_to_a_running_command_is_not_written() {
+        use ai::agent::action::{AIAgentActionType, AIAgentPtyWriteMode};
+
+        use crate::ai::blocklist::command_blacklist;
+
+        App::test((), |mut app| async move {
+            let harness = hook_test_app(&mut app);
+            let (executor, events) = build_executor(&mut app, &harness);
+            app.update(|ctx| command_blacklist::add("rm -rf /", ctx));
+
+            let action = AIAgentAction {
+                action: AIAgentActionType::WriteToLongRunningShellCommand {
+                    block_id: Default::default(),
+                    input: "ls\nrm -rf /\n".into(),
+                    mode: AIAgentPtyWriteMode::Raw,
+                },
+                ..shell_action("id-write", "unused")
+            };
+            let result = try_execute(&mut app, &executor, &action, harness.conversation_id, true);
+            assert!(matches!(result, TryExecuteResult::ExecutedSync));
+            assert_eq!(
+                shapes(&events, &action),
+                vec![
+                    "executing:<id>".to_owned(),
+                    format!(
+                        "finished:<id>:denied_by_hook({})",
+                        command_blacklist::BLOCKED_INPUT_REASON
+                    ),
+                ]
+            );
+        });
+    }
+
     #[test]
     fn allow_and_no_opinion_leave_warps_own_decision_in_place() {
         App::test((), |mut app| async move {

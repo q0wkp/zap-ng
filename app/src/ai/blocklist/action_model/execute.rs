@@ -81,6 +81,7 @@ use warpui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonE
 
 use crate::BlocklistAIHistoryModel;
 use crate::ai::agent::{AIAgentAction, AIAgentActionResult, CancellationReason, ServerOutputId};
+use crate::ai::blocklist::command_blacklist;
 use crate::ai::blocklist::hooks::pre_tool::{self, PendingDispatch, PreToolLookup};
 use crate::ai::blocklist::hooks::tool_result;
 use crate::terminal::TerminalModel;
@@ -478,6 +479,13 @@ impl BlocklistAIActionExecutor {
                 reason: NotExecutedReason::WaitingOnSharer,
                 action: Box::new(action),
             };
+        }
+
+        // ZapNG: a command on the blacklist ends here, before hooks, permissions and approval.
+        if let Some(result) = command_blacklist::blocked_result(&action, &self.active_session, ctx)
+        {
+            self.finish_sync(action, result, conversation_id, ctx);
+            return TryExecuteResult::ExecutedSync;
         }
 
         let hook_effects = match pre_tool::begin_or_lookup(

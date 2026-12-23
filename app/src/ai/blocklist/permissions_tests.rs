@@ -1320,3 +1320,60 @@ fn test_denylist_matches_multiline_commands() {
         });
     })
 }
+
+/// ZapNG's command blacklist comes before auto-approve and the allowlist, which the denylist
+/// does not.
+#[test]
+fn a_blacklisted_command_is_never_autoexecuted() {
+    use crate::ai::blocklist::command_blacklist;
+
+    App::test((), |mut app| async move {
+        let PermissionsTestState {
+            convo_id,
+            permissions,
+            history,
+            profile_model,
+            terminal_view_id,
+            ..
+        } = initialize_permissions_test(&mut app);
+
+        profile_model.update(&mut app, |model, ctx| {
+            model.add_to_command_allowlist(
+                model.active_profile(Some(terminal_view_id), ctx).id(),
+                &AgentModeCommandExecutionPredicate::new_regex("rm .*").unwrap(),
+                ctx,
+            );
+        });
+        history.update(&mut app, |history, ctx| {
+            history.toggle_autoexecute_override(&convo_id, terminal_view_id, ctx);
+        });
+        let permission = |app: &App, command: &str| {
+            permissions.read(app, |model, ctx| {
+                model.can_autoexecute_command(
+                    &convo_id,
+                    command,
+                    EscapeChar::Backslash,
+                    false,
+                    None,
+                    Some(terminal_view_id),
+                    ctx,
+                )
+            })
+        };
+        assert!(permission(&app, "rm -rf /").is_allowed());
+
+        app.update(|ctx| command_blacklist::add("rm -rf /", ctx));
+        for command in ["rm -rf /", "ls && FORCE=1 rm -rf /"] {
+            assert!(
+                matches!(
+                    permission(&app, command),
+                    CommandExecutionPermission::Denied(
+                        CommandExecutionPermissionDeniedReason::ExplicitlyDenylisted
+                    )
+                ),
+                "{command}"
+            );
+        }
+        assert!(permission(&app, "rm -rf /tmp/build").is_allowed());
+    })
+}

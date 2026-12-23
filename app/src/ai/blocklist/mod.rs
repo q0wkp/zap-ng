@@ -3,6 +3,7 @@ mod action_model;
 pub mod agent_view;
 pub mod block;
 pub mod code_block;
+pub(crate) mod command_blacklist;
 mod context_model;
 mod controller;
 pub(crate) mod conversation_selection;

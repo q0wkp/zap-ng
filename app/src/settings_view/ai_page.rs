@@ -57,10 +57,10 @@ use super::{
 };
 #[cfg(not(target_family = "wasm"))]
 use crate::ai::aws_credentials::refresh_aws_credentials;
-use crate::ai::blocklist::BlocklistAIPermissions;
 use crate::ai::blocklist::agent_view::agent_input_footer::editor::{
     AgentToolbarEditorMode, AgentToolbarInlineEditor,
 };
+use crate::ai::blocklist::{BlocklistAIPermissions, command_blacklist};
 use crate::ai::execution_profiles::model_menu_items::available_model_menu_items;
 use crate::ai::execution_profiles::profiles::{
     AIExecutionProfilesModel, AIExecutionProfilesModelEvent,
@@ -77,8 +77,8 @@ use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
 use crate::editor::{EditorOptions, InteractionState, SingleLineEditorOptions, TextColors};
 use crate::modal::{Modal, ModalEvent, ModalViewState};
 use crate::settings::{
-    AIAutoDetectionEnabled, AICommandDenylist, AISettingsChangedEvent, AgentHarnessDefault,
-    AgentModeCodingPermissionsType, AgentModeCommandExecutionDenylist,
+    AIAutoDetectionEnabled, AICommandDenylist, AISettingsChangedEvent, AgentCommandBlacklist,
+    AgentHarnessDefault, AgentModeCodingPermissionsType, AgentModeCommandExecutionDenylist,
     AgentModeQuerySuggestionsEnabled, AutoApproveBypassesCommandDenylist, AwsBedrockAutoLogin,
     AwsBedrockCredentialsEnabled, EnableAiCommandSearchHashTrigger, FileBasedMcpEnabled,
     GitOperationsAutogenEnabled, IncludeAgentCommandsInHistory, InputSettings,
@@ -601,6 +601,8 @@ pub struct AISettingsPageView {
     command_execution_allowlist_mouse_state_handles: Vec<MouseStateHandle>,
     command_execution_denylist_editor: ViewHandle<SubmittableTextInput>,
     command_execution_denylist_mouse_state_handles: Vec<MouseStateHandle>,
+    command_blacklist_editor: ViewHandle<SubmittableTextInput>,
+    command_blacklist_mouse_state_handles: Vec<MouseStateHandle>,
     cli_agent_footer_command_editor: ViewHandle<SubmittableTextInput>,
     cli_agent_footer_command_mouse_state_handles: Vec<MouseStateHandle>,
     cli_agent_footer_command_agent_dropdowns: Vec<ViewHandle<Dropdown<AISettingsPageAction>>>,
@@ -968,6 +970,23 @@ impl AISettingsPageView {
             }
         });
 
+        let command_blacklist_editor = ctx.add_typed_action_view(|ctx| {
+            let mut input =
+                SubmittableTextInput::new(ctx).validate_on_edit(|s| Regex::new(s).is_ok());
+            input.set_placeholder_text(crate::t!("settings-ai-regex-example-placeholder"), ctx);
+            input
+        });
+        Self::update_editor_interaction_state(
+            command_blacklist_editor.as_ref(ctx).editor().clone(),
+            is_any_ai_enabled,
+            ctx,
+        );
+        ctx.subscribe_to_view(&command_blacklist_editor, |_, _, event, ctx| {
+            if let SubmittableTextInputEvent::Submit(s) = event {
+                command_blacklist::add(s, ctx);
+            }
+        });
+
         let cli_agent_footer_command_editor = ctx.add_typed_action_view(|ctx| {
             let mut input =
                 SubmittableTextInput::new(ctx).validate_on_edit(|s| Regex::new(s).is_ok());
@@ -1105,6 +1124,11 @@ impl AISettingsPageView {
                         ctx,
                     );
                     Self::update_editor_interaction_state(
+                        me.command_blacklist_editor.as_ref(ctx).editor().clone(),
+                        is_enabled,
+                        ctx,
+                    );
+                    Self::update_editor_interaction_state(
                         me.command_execution_allowlist_editor
                             .as_ref(ctx)
                             .editor()
@@ -1198,6 +1222,14 @@ impl AISettingsPageView {
                 AISettingsChangedEvent::AgentModeCommandExecutionDenylist { .. } => {
                     me.command_execution_denylist_mouse_state_handles = AISettings::as_ref(ctx)
                         .agent_mode_command_execution_denylist
+                        .value()
+                        .iter()
+                        .map(|_| Default::default())
+                        .collect();
+                }
+                AISettingsChangedEvent::AgentCommandBlacklist { .. } => {
+                    me.command_blacklist_mouse_state_handles = AISettings::as_ref(ctx)
+                        .agent_command_blacklist
                         .value()
                         .iter()
                         .map(|_| Default::default())
@@ -1484,6 +1516,12 @@ impl AISettingsPageView {
             .iter()
             .map(|_| Default::default())
             .collect();
+        let command_blacklist_mouse_state_handles = AISettings::as_ref(ctx)
+            .agent_command_blacklist
+            .value()
+            .iter()
+            .map(|_| Default::default())
+            .collect();
         let cli_agent_footer_command_mouse_state_handles = AISettings::as_ref(ctx)
             .cli_agent_footer_enabled_commands
             .value()
@@ -1716,6 +1754,8 @@ impl AISettingsPageView {
             command_execution_denylist_editor,
             command_execution_allowlist_mouse_state_handles,
             command_execution_denylist_mouse_state_handles,
+            command_blacklist_editor,
+            command_blacklist_mouse_state_handles,
             cli_agent_footer_command_editor,
             cli_agent_footer_command_mouse_state_handles,
             cli_agent_footer_command_agent_dropdowns: Self::create_cli_agent_dropdowns(ctx),
@@ -2857,6 +2897,7 @@ pub enum AISettingsPageAction {
     RemoveCLIAgentToolbarEnabledCommand(String),
     RemoveFromCommandExecutionAllowlist(AgentModeCommandExecutionPredicate),
     RemoveFromCommandExecutionDenylist(AgentModeCommandExecutionPredicate),
+    RemoveFromCommandBlacklist(AgentModeCommandExecutionPredicate),
     OpenAIFactCollection,
     OpenMCPServerCollection,
     OpenExecutionProfileEditor(ExecutionProfileId),
@@ -3509,6 +3550,9 @@ impl TypedActionView for AISettingsPageView {
                 BlocklistAIPermissions::handle(ctx).update(ctx, |model, ctx| {
                     report_if_error!(model.remove_command_from_denylist(cmd, ctx));
                 })
+            }
+            AISettingsPageAction::RemoveFromCommandBlacklist(cmd) => {
+                command_blacklist::remove(cmd, ctx);
             }
             AISettingsPageAction::OpenAIFactCollection => {
                 ctx.emit(AISettingsPageEvent::OpenAIFactCollection)
@@ -4671,6 +4715,49 @@ fn render_ai_list(
         .with_child(setting_header)
         .with_child(Container::new(description).with_margin_bottom(-8.).finish())
         .with_child(input_list)
+        .finish()
+}
+
+/// ZapNG's command blacklist: the commands the agent may never run.
+fn render_command_blacklist(
+    view: &AISettingsPageView,
+    ai_settings: &AISettings,
+    appearance: &Appearance,
+    app: &AppContext,
+) -> Box<dyn Element> {
+    let is_any_ai_enabled = ai_settings.is_any_ai_enabled(app);
+    let list = render_input_list(
+        None,
+        ai_settings
+            .agent_command_blacklist
+            .value()
+            .iter()
+            .cloned()
+            .zip(view.command_blacklist_mouse_state_handles.clone())
+            .rev()
+            .map(|(cmd, mouse_state_handle)| InputListItem {
+                item: cmd.to_string(),
+                mouse_state_handle,
+                on_remove_action: AISettingsPageAction::RemoveFromCommandBlacklist(cmd),
+            }),
+        Some(&view.command_blacklist_editor),
+        !is_any_ai_enabled,
+        appearance,
+    );
+    let description = render_ai_setting_description(
+        crate::t!("settings-ai-command-blacklist-description"),
+        is_any_ai_enabled,
+        app,
+    );
+    Flex::column()
+        .with_child(render_ai_setting_label::<AgentCommandBlacklist>(
+            crate::t!("settings-ai-command-blacklist"),
+            is_any_ai_enabled,
+            &view.local_only_icon_tooltip_states,
+            app,
+        ))
+        .with_child(Container::new(description).with_margin_bottom(-8.).finish())
+        .with_child(list)
         .finish()
 }
 
@@ -6168,7 +6255,7 @@ impl SettingsWidget for AIInputWidget {
     type View = AISettingsPageView;
 
     fn search_terms(&self) -> &str {
-        "zapng agent ai input natural language detection autodetection prompt terminal command commands history shell executed execution queue interrupt steer next turn submission submit auto-queue response while responding default long-running long running lrc auto-approve fast forward denylist permissions # hash pound trigger ai command search shorthand shell comment"
+        "zapng agent ai input natural language detection autodetection prompt terminal command commands history shell executed execution queue interrupt steer next turn submission submit auto-queue response while responding default long-running long running lrc auto-approve fast forward denylist blacklist blocked commands permissions # hash pound trigger ai command search shorthand shell comment"
     }
 
     fn render(
@@ -6280,6 +6367,8 @@ impl SettingsWidget for AIInputWidget {
                 ))
                 .finish(),
         );
+
+        widget_children.push(render_command_blacklist(view, ai_settings, appearance, app));
 
         if FeatureFlag::QueueSlashCommand.is_enabled() {
             widget_children.push(render_dropdown_item(

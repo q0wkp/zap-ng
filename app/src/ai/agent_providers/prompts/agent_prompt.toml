@@ -315,7 +315,7 @@ name = "tool_declined"
 order = 2300
 when = "always"
 text = '''
-Declined actions: a tool result with status `declined_by_user` means the user rejected or stopped that action, not that it failed. Do not attempt the same effect by another route (another command, another tool, a script). Continue with the parts of the task that do not depend on it; when the task cannot go on without it, stop and ask the user how to proceed.
+Declined actions: a tool result with status `declined_by_user` means the user rejected or stopped that action, not that it failed. Do not attempt the same effect by another route (another command, another tool, a script). Continue with the parts of the task that do not depend on it; when the task cannot go on without it, stop and ask the user how to proceed. A result with status `permission_denied` means the user's settings forbid that command or input: it was not run and cannot be approved. Treat it the same way.
 '''
 
 [[section]]
