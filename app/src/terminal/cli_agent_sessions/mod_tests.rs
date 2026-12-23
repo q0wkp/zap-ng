@@ -1268,10 +1268,72 @@ fn prompt_submit_event_disarms_pending_cancel() {
 }
 
 #[test]
-fn tool_complete_event_disarms_pending_cancel() {
-    // ToolComplete only drives a status transition when the session is
-    // Blocked, but any plugin traffic must still disarm the window.
-    assert_event_disarms_pending_cancel(rich_event(CLIAgentEventType::ToolComplete));
+fn tool_complete_does_not_disarm_pending_cancel() {
+    // A tool that was already running when the user interrupted still
+    // reports `tool_complete` afterwards, so unlike other plugin events it
+    // says nothing about whether the turn goes on. If it disarmed the
+    // window, or moved a `Blocked` session back to `InProgress`, the
+    // interrupted session would stay stuck as running.
+    App::test((), |mut app| async move {
+        app.add_singleton_model(|ctx| AppExecutionMode::new(ExecutionMode::Sdk, false, ctx));
+        let model = app.add_singleton_model(|_| CLIAgentSessionsModel::new());
+        let view_id = EntityId::new();
+        model.update(&mut app, |m, ctx| {
+            m.set_session(
+                view_id,
+                cli_agent_session(CLIAgentSessionStatus::InProgress, true),
+                ctx,
+            );
+            m.update_from_event(view_id, &rich_event(CLIAgentEventType::PromptSubmit), ctx);
+            m.update_from_event(
+                view_id,
+                &rich_event(CLIAgentEventType::PermissionRequest),
+                ctx,
+            );
+            m.observe_ctrl_c_write_with_window(view_id, TEST_WINDOW, ctx);
+            m.update_from_event(view_id, &rich_event(CLIAgentEventType::ToolComplete), ctx);
+        });
+        model.read(&app, |m, _| {
+            assert!(
+                matches!(
+                    m.session(view_id).map(|s| &s.status),
+                    Some(CLIAgentSessionStatus::Blocked { .. })
+                ),
+                "a ToolComplete inside the window must not change the status"
+            );
+        });
+
+        Timer::after(TEST_WINDOW + TEST_WINDOW_BUFFER).await;
+
+        model.read(&app, |m, _| {
+            assert_eq!(
+                m.session(view_id).map(|s| &s.status),
+                Some(&CLIAgentSessionStatus::Cancelled),
+                "a ToolComplete must not disarm the pending-cancel window"
+            );
+        });
+
+        model.update(&mut app, |m, ctx| {
+            m.update_from_event(view_id, &rich_event(CLIAgentEventType::ToolComplete), ctx);
+        });
+        model.read(&app, |m, _| {
+            assert_eq!(
+                m.session(view_id).map(|s| &s.status),
+                Some(&CLIAgentSessionStatus::Cancelled),
+                "a ToolComplete after the window lapsed must not resume the session"
+            );
+        });
+
+        model.update(&mut app, |m, ctx| {
+            m.update_from_event(view_id, &rich_event(CLIAgentEventType::PromptSubmit), ctx);
+        });
+        model.read(&app, |m, _| {
+            assert_eq!(
+                m.session(view_id).map(|s| &s.status),
+                Some(&CLIAgentSessionStatus::InProgress)
+            );
+        });
+    });
 }
 
 #[test]
@@ -1543,4 +1605,52 @@ fn second_ctrl_c_while_armed_reuses_the_existing_window() {
             );
         });
     });
+}
+
+/// Registers an InProgress+rich session of `agent` that has seen
+/// `prompt_submit`, and returns whether writing `bytes` to its PTY as user
+/// input arms the pending-cancel window.
+fn arms_on_user_write(agent: CLIAgent, bytes: &'static [u8]) -> bool {
+    App::test((), |mut app| async move {
+        let model = app.add_singleton_model(|_| CLIAgentSessionsModel::new());
+        let view_id = EntityId::new();
+        model.update(&mut app, |m, ctx| {
+            m.set_session(
+                view_id,
+                CLIAgentSession {
+                    agent,
+                    ..cli_agent_session(CLIAgentSessionStatus::InProgress, true)
+                },
+                ctx,
+            );
+            m.update_from_event(view_id, &rich_event(CLIAgentEventType::PromptSubmit), ctx);
+            m.observe_user_pty_write_with_window(view_id, bytes, TEST_WINDOW, ctx);
+        });
+        model.read(&app, |m, _| {
+            m.has_pending_or_resolved_ctrl_c_cancel(view_id)
+        })
+    })
+}
+
+#[test]
+fn ctrl_c_arms_pending_cancel_only_as_a_lone_byte() {
+    assert!(arms_on_user_write(CLIAgent::Claude, b"\x03"));
+    assert!(arms_on_user_write(CLIAgent::Codex, b"\x03"));
+    // Pasted or typed-ahead input that merely contains the byte is not the
+    // user pressing Ctrl-C.
+    assert!(!arms_on_user_write(CLIAgent::Claude, b"a\x03"));
+    assert!(!arms_on_user_write(CLIAgent::Claude, b"q"));
+}
+
+#[test]
+fn escape_arms_pending_cancel_for_codex_only() {
+    // Codex interrupts its turn on Escape; the Kitty keyboard protocol,
+    // which Codex enables, encodes the key as CSI 27 u.
+    assert!(arms_on_user_write(CLIAgent::Codex, b"\x1b"));
+    assert!(arms_on_user_write(CLIAgent::Codex, b"\x1b[27u"));
+    // An arrow key starts with the Escape byte but is not the Escape key.
+    assert!(!arms_on_user_write(CLIAgent::Codex, b"\x1b[A"));
+    // In other agents Escape may only dismiss a menu.
+    assert!(!arms_on_user_write(CLIAgent::Claude, b"\x1b"));
+    assert!(!arms_on_user_write(CLIAgent::Claude, b"\x1b[27u"));
 }

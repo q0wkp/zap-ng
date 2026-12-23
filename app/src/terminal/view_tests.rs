@@ -8257,14 +8257,14 @@ fn focus_reporting_writes_focus_events_in_normal_screen() {
 
 /// Registers a rich-status-capable, `InProgress` CLI agent session that has
 /// already observed a `prompt_submit` -- the state a real working third-party
-/// harness turn is in -- so `observe_ctrl_c_write` is able to arm.
-fn register_armable_cli_agent_session(app: &mut App, view_id: EntityId) {
+/// harness turn is in -- so `observe_user_pty_write` is able to arm.
+fn register_armable_cli_agent_session(app: &mut App, view_id: EntityId, agent: CLIAgent) {
     let cli_sessions = CLIAgentSessionsModel::handle(app);
     cli_sessions.update(app, |sessions, ctx| {
         sessions.set_session(
             view_id,
             CLIAgentSession {
-                agent: CLIAgent::Claude,
+                agent,
                 status: CLIAgentSessionStatus::InProgress,
                 session_context: CLIAgentSessionContext::default(),
                 input_state: CLIAgentInputState::Closed,
@@ -8284,7 +8284,7 @@ fn register_armable_cli_agent_session(app: &mut App, view_id: EntityId) {
             view_id,
             &CLIAgentEvent {
                 v: 1,
-                agent: CLIAgent::Claude,
+                agent,
                 event: CLIAgentEventType::PromptSubmit,
                 session_id: None,
                 cwd: None,
@@ -8314,7 +8314,7 @@ fn ctrl_c_from_shared_viewer_forwards_and_arms_cancel_window() {
             });
         });
 
-        register_armable_cli_agent_session(&mut app, view_id);
+        register_armable_cli_agent_session(&mut app, view_id, CLIAgent::Claude);
         terminal.update(&mut app, |view, ctx| {
             view.model.lock().simulate_long_running_block("claude", "");
             view.write_viewer_bytes_to_pty(vec![0x03], ctx);
@@ -8335,6 +8335,69 @@ fn ctrl_c_from_shared_viewer_forwards_and_arms_cancel_window() {
     })
 }
 
+/// Registers an armable session of `agent` on a new terminal running a
+/// long-running command, runs `write` on the terminal view, and returns the
+/// bytes that reached the pty and whether the cancel window is armed.
+fn pty_writes_and_cancel_window_after(
+    agent: CLIAgent,
+    write: impl FnOnce(&mut TerminalView, &mut ViewContext<TerminalView>) + 'static,
+) -> (Vec<Vec<u8>>, bool) {
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        let _flag = FeatureFlag::CtrlCCancelsThirdPartyHarness.override_enabled(true);
+        let terminal = add_window_with_terminal(&mut app, None);
+        let view_id = terminal.id();
+        let pty_writes: Rc<RefCell<Vec<Vec<u8>>>> = Rc::new(RefCell::new(Vec::new()));
+        let writes = pty_writes.clone();
+        app.update(|ctx| {
+            ctx.subscribe_to_view(&terminal, move |_, event, _| {
+                if let Event::WriteBytesToPty { bytes } = event {
+                    writes.borrow_mut().push(bytes.to_vec());
+                }
+            });
+        });
+
+        register_armable_cli_agent_session(&mut app, view_id, agent);
+        terminal.update(&mut app, |view, ctx| {
+            view.model.lock().simulate_long_running_block("agent", "");
+            write(view, ctx);
+        });
+
+        let armed = CLIAgentSessionsModel::handle(&app).read(&app, |sessions, _| {
+            sessions.has_pending_or_resolved_ctrl_c_cancel(view_id)
+        });
+        let pty_writes = pty_writes.borrow().clone();
+        (pty_writes, armed)
+    })
+}
+
+#[test]
+fn ctrl_c_from_local_keyboard_forwards_and_arms_cancel_window() {
+    let (pty_writes, armed) =
+        pty_writes_and_cancel_window_after(CLIAgent::Claude, |view, ctx| view.ctrl_c(ctx));
+    assert_eq!(
+        pty_writes,
+        vec![vec![0x03]],
+        "Ctrl-C must still be forwarded to the pty unchanged"
+    );
+    assert!(
+        armed,
+        "Ctrl-C typed into a working rich-status session should arm the cancel window"
+    );
+}
+
+#[test]
+fn escape_from_local_keyboard_arms_cancel_window_for_codex() {
+    let (pty_writes, armed) = pty_writes_and_cancel_window_after(CLIAgent::Codex, |view, ctx| {
+        view.keydown_on_terminal("\x1b", ctx)
+    });
+    assert_eq!(pty_writes, vec![vec![0x1b]]);
+    assert!(
+        armed,
+        "Escape typed into a working Codex session should arm the cancel window"
+    );
+}
+
 #[test]
 fn ctrl_c_from_shared_viewer_rejected_by_agent_in_control_does_not_arm_cancel_window() {
     App::test((), |mut app| async move {
@@ -8352,7 +8415,7 @@ fn ctrl_c_from_shared_viewer_rejected_by_agent_in_control_does_not_arm_cancel_wi
             });
         });
 
-        register_armable_cli_agent_session(&mut app, view_id);
+        register_armable_cli_agent_session(&mut app, view_id, CLIAgent::Claude);
         terminal.update(&mut app, |view, ctx| {
             {
                 let mut model = view.model.lock();

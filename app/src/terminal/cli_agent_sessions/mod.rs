@@ -23,7 +23,7 @@ use crate::ai::blocklist::InputConfig;
 
 /// How long to wait, after observing a synthesized Ctrl-C write to a working
 /// CLI agent session's PTY, for further plugin activity before concluding the
-/// interrupt silently cancelled the session. See `observe_ctrl_c_write`.
+/// interrupt silently cancelled the session. See `observe_user_pty_write`.
 pub const CTRL_C_CANCEL_WINDOW: Duration = Duration::from_secs(2);
 
 const NEEDS_INPUT_STATUS_MESSAGE: &str = "Agent requires user input";
@@ -51,7 +51,7 @@ pub enum CLIAgentSessionStatus {
     },
     /// The user interrupted the session with Ctrl-C and no further plugin
     /// activity was observed within the grace window (see
-    /// `observe_ctrl_c_write`). Not terminal: a later `prompt_submit`
+    /// `observe_user_pty_write`). Not terminal: a later `prompt_submit`
     /// returns the session to `InProgress` like any other resumed turn.
     Cancelled,
 }
@@ -379,9 +379,24 @@ impl CLIAgentSessionsModelEvent {
     }
 }
 
+/// The Escape key as the Kitty keyboard protocol encodes it once an application has asked for
+/// escape codes to be disambiguated.
+const KITTY_ESCAPE_KEYPRESS: &[u8] = b"\x1b[27u";
+
+/// Whether `bytes`, one write of user input to the PTY, are the keypress that interrupts a turn
+/// of `agent`: Ctrl-C alone, and for Codex also Escape alone. Other agents' Escape is left out,
+/// since it may only dismiss a menu.
+fn is_interrupt_keypress(agent: CLIAgent, bytes: &[u8]) -> bool {
+    match bytes {
+        [0x03] => true,
+        [0x1b] | KITTY_ESCAPE_KEYPRESS => agent == CLIAgent::Codex,
+        _ => false,
+    }
+}
+
 /// Per-session state for a Ctrl-C-initiated pending cancellation. Kept
 /// separate from `CLIAgentSession` because it is synthesized entirely
-/// client-side (see `observe_ctrl_c_write`) rather than reported by the
+/// client-side (see `observe_user_pty_write`) rather than reported by the
 /// plugin protocol.
 #[derive(Default)]
 struct CtrlCCancelState {
@@ -406,7 +421,7 @@ pub struct CLIAgentSessionsModel {
     /// Tracks (agent, remote_host) pairs where an auto plugin operation (install or update) has failed.
     /// Shared across all views so failure in one tab is reflected everywhere.
     plugin_auto_failures: HashSet<(CLIAgent, Option<String>)>,
-    /// Ctrl-C pending-cancel state, keyed by terminal view. See `observe_ctrl_c_write`.
+    /// Ctrl-C pending-cancel state, keyed by terminal view. See `observe_user_pty_write`.
     ctrl_c_cancel_state: HashMap<EntityId, CtrlCCancelState>,
     /// Source of `CtrlCCancelState::armed_token` values. Monotonically increasing;
     /// never reused, so a stale callback can never alias a newer window.
@@ -561,8 +576,27 @@ impl CLIAgentSessionsModel {
         // the grace window, leaving the session stuck exactly like the bug
         // this feature exists to fix. `apply_event` still treats `IdlePrompt`
         // as a no-op for status, independent of this.
-        if !matches!(event.event, CLIAgentEventType::IdlePrompt) {
-            self.abort_pending_cancel(terminal_view_id);
+        //
+        // A `ToolComplete` inside the window is no such evidence either: a tool that was
+        // already running when the user interrupted still reports its completion afterwards.
+        // It is dropped whole, so it cannot return a `Blocked` session to `InProgress` on its
+        // way to `Cancelled`.
+        match event.event {
+            CLIAgentEventType::IdlePrompt => {}
+            CLIAgentEventType::ToolComplete => {
+                if self.has_pending_cancel(terminal_view_id) {
+                    return;
+                }
+            }
+            CLIAgentEventType::SessionStart
+            | CLIAgentEventType::PromptSubmit
+            | CLIAgentEventType::Stop
+            | CLIAgentEventType::StopFailure
+            | CLIAgentEventType::PermissionRequest
+            | CLIAgentEventType::PermissionReplied
+            | CLIAgentEventType::QuestionAsked
+            | CLIAgentEventType::NeedsInput
+            | CLIAgentEventType::Unknown(_) => self.abort_pending_cancel(terminal_view_id),
         }
         if matches!(event.event, CLIAgentEventType::PromptSubmit) {
             self.ctrl_c_cancel_state
@@ -613,10 +647,11 @@ impl CLIAgentSessionsModel {
         }
     }
 
-    /// Observes a Ctrl-C byte (`0x03`) written to this session's PTY.
+    /// Observes user input written to this session's PTY, for the keypress
+    /// that interrupts the agent's turn (see `is_interrupt_keypress`).
     ///
     /// This is observation only: the caller is responsible for forwarding the
-    /// byte to the PTY unchanged and immediately, regardless of what this
+    /// bytes to the PTY unchanged and immediately, regardless of what this
     /// does. If the session is currently interruptible — `InProgress` or
     /// `Blocked`, rich-status-capable (excludes the Codex OSC 9 fallback),
     /// and has seen at least one `prompt_submit` (guarding against the
@@ -624,14 +659,31 @@ impl CLIAgentSessionsModel {
     /// started) — arms a grace window after which the session resolves to
     /// `Cancelled` if no disarming plugin activity arrives first (any event
     /// except `IdlePrompt`, which is evidence of idleness rather than
-    /// aliveness; see `update_from_event`). A second Ctrl-C while a window
-    /// is already armed reuses it rather than resetting the clock.
-    pub fn observe_ctrl_c_write(
+    /// aliveness, and `ToolComplete`, which a tool running at the interrupt
+    /// still reports; see `update_from_event`). A second interrupt while a
+    /// window is already armed reuses it rather than resetting the clock.
+    pub fn observe_user_pty_write(
         &mut self,
         terminal_view_id: EntityId,
+        bytes: &[u8],
         ctx: &mut ModelContext<Self>,
     ) {
-        self.observe_ctrl_c_write_with_window(terminal_view_id, CTRL_C_CANCEL_WINDOW, ctx);
+        self.observe_user_pty_write_with_window(terminal_view_id, bytes, CTRL_C_CANCEL_WINDOW, ctx);
+    }
+
+    fn observe_user_pty_write_with_window(
+        &mut self,
+        terminal_view_id: EntityId,
+        bytes: &[u8],
+        window: Duration,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let Some(session) = self.sessions.get(&terminal_view_id) else {
+            return;
+        };
+        if is_interrupt_keypress(session.agent, bytes) {
+            self.observe_ctrl_c_write_with_window(terminal_view_id, window, ctx);
+        }
     }
 
     fn observe_ctrl_c_write_with_window(
@@ -654,11 +706,7 @@ impl CLIAgentSessionsModel {
         if !can_arm {
             return;
         }
-        if self
-            .ctrl_c_cancel_state
-            .get(&terminal_view_id)
-            .is_some_and(|state| state.pending_cancel.is_some())
-        {
+        if self.has_pending_cancel(terminal_view_id) {
             return;
         }
 
@@ -718,6 +766,12 @@ impl CLIAgentSessionsModel {
         }
     }
 
+    fn has_pending_cancel(&self, terminal_view_id: EntityId) -> bool {
+        self.ctrl_c_cancel_state
+            .get(&terminal_view_id)
+            .is_some_and(|state| state.pending_cancel.is_some())
+    }
+
     /// Sets `status` to `Cancelled` and emits `StatusChanged`, unless the
     /// session has already moved past `InProgress`/`Blocked` or no longer
     /// exists.
@@ -754,9 +808,7 @@ impl CLIAgentSessionsModel {
         ) {
             return true;
         }
-        self.ctrl_c_cancel_state
-            .get(&terminal_view_id)
-            .is_some_and(|state| state.pending_cancel.is_some())
+        self.has_pending_cancel(terminal_view_id)
     }
 
     pub fn open_input(
