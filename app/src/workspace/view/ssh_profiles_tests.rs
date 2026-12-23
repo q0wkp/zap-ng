@@ -1,0 +1,175 @@
+// SPDX-FileCopyrightText: 2026 q0wkp
+// SPDX-License-Identifier: AGPL-3.0-only
+
+use warpui::{App, SingletonEntity, ViewHandle};
+use zap_ng_ssh_manager::profiles::Profile;
+
+use crate::settings_view::SettingsSection;
+use crate::ssh_profiles::{SshLaunchPlacement, SshPromptEvent, SshSessions};
+use crate::terminal::TerminalView;
+use crate::workspace::Workspace;
+use crate::workspace::view::tests::{initialize_app, mock_workspace};
+
+/// A profile that names its user, and so connects without asking.
+fn profile(id: &str) -> Profile {
+    profile_of_user(id, "pi")
+}
+
+/// A profile whose user is set to nobody: who to log in as is asked first. (A profile that
+/// leaves the setting out takes the default user instead.)
+fn anonymous_profile(id: &str) -> Profile {
+    profile_of_user(id, "")
+}
+
+fn profile_of_user(id: &str, user: &str) -> Profile {
+    let mut profile = Profile {
+        id: id.into(),
+        name: id.into(),
+        ..Default::default()
+    };
+    profile.settings.host = Some("web.lan".into());
+    profile.settings.user = Some(user.into());
+    profile
+}
+
+/// The number of tabs, and of panes in the active one.
+fn layout(app: &App, workspace: &ViewHandle<Workspace>) -> (usize, usize) {
+    workspace.read(app, |workspace, ctx| {
+        (
+            workspace.tab_count(),
+            workspace.active_tab_pane_group().as_ref(ctx).pane_count(),
+        )
+    })
+}
+
+/// The terminal of the active tab's focused pane.
+fn focused_terminal(app: &App, workspace: &ViewHandle<Workspace>) -> ViewHandle<TerminalView> {
+    workspace.read(app, |workspace, ctx| {
+        let pane_group = workspace.active_tab_pane_group().as_ref(ctx);
+        pane_group
+            .terminal_view_from_pane_id(pane_group.focused_pane_id(ctx), ctx)
+            .expect("the focused pane is a terminal")
+    })
+}
+
+/// The id of the profile whose session was started in `terminal`, with its ssh's questions
+/// answered for it.
+fn session_profile(app: &App, terminal: &ViewHandle<TerminalView>) -> Option<String> {
+    let id = terminal.id();
+    app.read(|ctx| {
+        SshSessions::as_ref(ctx).session(id)?;
+        terminal
+            .as_ref(ctx)
+            .launched_ssh_profile()
+            .map(|launch| launch.profile_id.clone())
+    })
+}
+
+#[test]
+fn a_profile_run_in_a_split_pane_connects_beside_the_focused_terminal() {
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        let workspace = mock_workspace(&mut app);
+        assert_eq!(layout(&app, &workspace), (1, 1));
+        let first = focused_terminal(&app, &workspace);
+
+        workspace.update(&mut app, |workspace, ctx| {
+            workspace.launch_ssh_profile_in_split_pane(&profile("p-web"), ctx);
+        });
+
+        // The tab is the same one, with a second pane that has the focus and the session.
+        assert_eq!(layout(&app, &workspace), (1, 2));
+        let split = focused_terminal(&app, &workspace);
+        assert_ne!(split.id(), first.id());
+        assert_eq!(session_profile(&app, &split).as_deref(), Some("p-web"));
+        assert_eq!(session_profile(&app, &first), None);
+    });
+}
+
+#[test]
+fn a_profile_run_the_plain_way_opens_a_tab() {
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        let workspace = mock_workspace(&mut app);
+
+        workspace.update(&mut app, |workspace, ctx| {
+            workspace.launch_ssh_profile(&profile("p-web"), true, ctx);
+        });
+
+        assert_eq!(layout(&app, &workspace), (2, 1));
+        let terminal = focused_terminal(&app, &workspace);
+        assert_eq!(session_profile(&app, &terminal).as_deref(), Some("p-web"));
+    });
+}
+
+#[test]
+fn a_split_pane_asked_for_beside_a_pane_that_is_no_terminal_opens_a_tab() {
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        let workspace = mock_workspace(&mut app);
+        workspace.update(&mut app, |workspace, ctx| {
+            workspace.show_settings_with_section(Some(SettingsSection::SshProfiles), ctx);
+        });
+        let before = layout(&app, &workspace);
+        workspace.read(&app, |workspace, ctx| {
+            let pane_group = workspace.active_tab_pane_group().as_ref(ctx);
+            assert!(
+                pane_group
+                    .focused_pane_id(ctx)
+                    .as_terminal_pane_id()
+                    .is_none(),
+                "the settings have the focus"
+            );
+        });
+
+        workspace.update(&mut app, |workspace, ctx| {
+            workspace.launch_ssh_profile_in_split_pane(&profile("p-web"), ctx);
+        });
+
+        assert_eq!(layout(&app, &workspace), (before.0 + 1, 1));
+        let terminal = focused_terminal(&app, &workspace);
+        assert_eq!(session_profile(&app, &terminal).as_deref(), Some("p-web"));
+    });
+}
+
+#[test]
+fn a_profile_that_asks_for_its_user_still_lands_in_the_split_pane() {
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        let workspace = mock_workspace(&mut app);
+
+        workspace.update(&mut app, |workspace, ctx| {
+            workspace.launch_ssh_profile_in_split_pane(&anonymous_profile("p-anon"), ctx);
+        });
+        // Nothing opens before the user is named.
+        assert_eq!(layout(&app, &workspace), (1, 1));
+        let request = workspace.read(&app, |workspace, ctx| {
+            workspace
+                .ssh_prompt
+                .as_ref(ctx)
+                .shown_username_request()
+                .cloned()
+                .expect("the user name is asked for")
+        });
+        assert_eq!(request.placement, SshLaunchPlacement::SplitPane);
+
+        workspace.update(&mut app, |workspace, ctx| {
+            workspace.handle_ssh_prompt_event(
+                &SshPromptEvent::Username {
+                    request: Box::new(request),
+                    user: Some("pi".into()),
+                },
+                ctx,
+            );
+        });
+
+        assert_eq!(layout(&app, &workspace), (1, 2));
+        let split = focused_terminal(&app, &workspace);
+        let asked_user = split.read(&app, |view, _| {
+            view.launched_ssh_profile()
+                .and_then(|launch| launch.asked_user.clone())
+        });
+        assert_eq!(asked_user.as_deref(), Some("pi"));
+        assert_eq!(session_profile(&app, &split).as_deref(), Some("p-anon"));
+    });
+}

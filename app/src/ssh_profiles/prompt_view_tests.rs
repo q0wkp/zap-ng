@@ -53,6 +53,7 @@ fn username_request() -> UsernameRequest {
             ..Default::default()
         },
         note_recent: true,
+        placement: Default::default(),
         profile_name: "web".into(),
         host: "web.lan".into(),
     }

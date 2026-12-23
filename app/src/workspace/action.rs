@@ -263,6 +263,8 @@ pub enum WorkspaceAction {
         profile: Box<zap_ng_ssh_manager::profiles::Profile>,
         note_recent: bool,
     },
+    /// Splits the focused terminal pane and connects the new pane to an SSH profile.
+    LaunchSshProfileInSplitPane(Box<zap_ng_ssh_manager::profiles::Profile>),
     /// Opens a tab connected to an SSH profile that attaches to the host's zmx session of
     /// that full name, creating it when there is none. `asked_user` is the login a session of
     /// the profile was already given, for a profile that asks for one on every connection.
@@ -888,6 +890,7 @@ impl WorkspaceAction {
             | TogglePortForwards
             | OpenSshProfileSelector
             | LaunchSshProfile { .. }
+            | LaunchSshProfileInSplitPane(_)
             | LaunchSshProfileInZmx { .. }
             | OpenLocalZmxSession(_)
             | OpenSshProfileSftp(_)

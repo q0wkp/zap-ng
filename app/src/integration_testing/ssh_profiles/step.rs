@@ -115,7 +115,7 @@ where
     on_view::<V, _>(name, move |view, ctx| view.handle_action(&action, ctx))
 }
 
-fn tree(name: &str, action: SshProfileTreeAction) -> TestStep {
+pub(super) fn tree(name: &str, action: SshProfileTreeAction) -> TestStep {
     act::<SshProfileTree>(name, action)
 }
 
@@ -131,7 +131,7 @@ fn page(name: &str, action: SshProfilesPageAction) -> TestStep {
     act::<SshProfilesPageView>(name, action)
 }
 
-fn prompt(name: &str, action: SshPromptAction) -> TestStep {
+pub(super) fn prompt(name: &str, action: SshPromptAction) -> TestStep {
     act::<SshPromptView>(name, action)
 }
 
@@ -986,6 +986,7 @@ fn ask_username(tag: &str) -> Vec<TestStep> {
                 host: profile.settings.host.clone().unwrap_or_default(),
                 profile,
                 note_recent: false,
+                placement: Default::default(),
             };
             prompt.ask_username(request, ctx);
         }),

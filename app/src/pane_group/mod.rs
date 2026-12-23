@@ -3431,6 +3431,30 @@ impl PaneGroup {
         new_pane_id
     }
 
+    /// Splits a terminal pane off the focused pane for a session of an SSH profile, which the
+    /// caller starts in it: its local shell gets `env_vars`, through which ssh finds the
+    /// program that shows its questions. As in a tab the SSH manager opens, the default
+    /// session mode isn't applied to that shell, which is only there to run `ssh`.
+    pub fn add_terminal_pane_for_ssh_launch(
+        &mut self,
+        direction: Direction,
+        env_vars: HashMap<OsString, OsString>,
+        ctx: &mut ViewContext<Self>,
+    ) -> TerminalPaneId {
+        let new_pane_id = self.add_session_with_default_session_mode_behavior(
+            direction,
+            Some(self.focused_pane_id(ctx)),
+            self.active_session_id(ctx),
+            None, /* chosen_shell */
+            env_vars,
+            None, /* conversation_restoration */
+            DefaultSessionModeBehavior::Ignore,
+            ctx,
+        );
+        ctx.emit(Event::AppStateChanged);
+        new_pane_id
+    }
+
     /// Splits a terminal pane off `base_pane_id` for a split the user asked for without picking a
     /// shell. When `base_pane_id` is a terminal whose shell is in an SSH session started from a
     /// local shell, the new pane opens on the same host (see

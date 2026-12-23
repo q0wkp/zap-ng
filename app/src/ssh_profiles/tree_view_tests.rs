@@ -220,6 +220,19 @@ fn the_tree_lists_filters_folds_selects_and_launches() {
                 ]
             );
         });
+        // The menu's "Run in split pane" asks the workspace for a split, not for a tab.
+        view.update(&mut app, |view, ctx| {
+            let tabs = launched(view).len();
+            view.handle_action(
+                &SshProfileTreeAction::LaunchInSplitPane("p-web".into()),
+                ctx,
+            );
+            assert_eq!(launched(view).len(), tabs);
+            assert!(matches!(
+                view.dispatched.last(),
+                Some(WorkspaceAction::LaunchSshProfileInSplitPane(profile)) if profile.id == "p-web"
+            ));
+        });
         build_scene(&mut app, window_id);
     });
 }
@@ -236,7 +249,15 @@ fn the_menus_offer_what_each_row_allows() {
             let stored = menu(Some(TreeRowId::Profile("p-web".into())));
             assert_eq!(
                 labels(&stored),
-                ["Run", "SFTP", "Edit profile", "Duplicate", "Hide", "Delete"]
+                [
+                    "Run",
+                    "Run in split pane",
+                    "SFTP",
+                    "Edit profile",
+                    "Duplicate",
+                    "Hide",
+                    "Delete"
+                ]
             );
             // A stored profile can be moved: out of its group, or into another; the group it
             // is in is listed and cannot be chosen.
@@ -266,9 +287,23 @@ fn the_menus_offer_what_each_row_allows() {
             let built_in = menu(Some(TreeRowId::Profile("openssh-config:box".into())));
             assert_eq!(
                 labels(&built_in),
-                ["Run", "SFTP", "Edit profile", "Duplicate", "Hide"]
+                [
+                    "Run",
+                    "Run in split pane",
+                    "SFTP",
+                    "Edit profile",
+                    "Duplicate",
+                    "Hide"
+                ]
             );
-            let MenuItem::Item(edit) = &built_in[2] else {
+            let MenuItem::Item(split) = &built_in[1] else {
+                panic!("expected an item");
+            };
+            assert!(matches!(
+                split.on_select_action(),
+                Some(SshProfileTreeAction::LaunchInSplitPane(id)) if id == "openssh-config:box"
+            ));
+            let MenuItem::Item(edit) = &built_in[3] else {
                 panic!("expected an item");
             };
             assert!(edit.is_disabled());

@@ -11,12 +11,13 @@ use zap_ng_ssh_manager::profiles::{
     Profile, asks_for_user, reattach_after_login_line, zmx_reattach_line,
 };
 
-use super::{DismissibleToast, NewTerminalOptions, PanesLayout, Workspace};
+use super::{DismissibleToast, NewTerminalOptions, PaneGroupDirection, PanesLayout, Workspace};
 use crate::settings_view::SettingsSection;
 use crate::ssh_profiles::{
-    SshProfileSelector, SshProfileSelectorEvent, SshProfiles, SshPromptEvent, UsernameRequest,
-    plan_ssh_launch,
+    SshLaunchPlacement, SshProfileSelector, SshProfileSelectorEvent, SshProfiles, SshPromptEvent,
+    UsernameRequest, plan_ssh_launch,
 };
+use crate::terminal::TerminalView;
 
 impl Workspace {
     /// Opens a tab connected to `profile`. `note_recent` puts the profile at the head of the
@@ -28,12 +29,34 @@ impl Workspace {
         note_recent: bool,
         ctx: &mut ViewContext<Self>,
     ) {
+        self.launch_ssh_profile_placed(profile, note_recent, SshLaunchPlacement::NewTab, ctx);
+    }
+
+    /// Connects to `profile` in a pane split off the active tab's focused terminal, as
+    /// [`Self::launch_ssh_profile`] does in a tab; in a tab too where the focused pane is no
+    /// terminal.
+    pub fn launch_ssh_profile_in_split_pane(
+        &mut self,
+        profile: &Profile,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        self.launch_ssh_profile_placed(profile, true, SshLaunchPlacement::SplitPane, ctx);
+    }
+
+    fn launch_ssh_profile_placed(
+        &mut self,
+        profile: &Profile,
+        note_recent: bool,
+        placement: SshLaunchPlacement,
+        ctx: &mut ViewContext<Self>,
+    ) {
         let request = {
             let document = SshProfiles::as_ref(ctx).document();
             let resolved = document.resolve(profile);
             asks_for_user(document, &resolved).then(|| UsernameRequest {
                 profile: profile.clone(),
                 note_recent,
+                placement,
                 profile_name: resolved.name.clone(),
                 host: resolved.settings.host.clone(),
             })
@@ -42,7 +65,7 @@ impl Workspace {
             Some(request) => self.ssh_prompt.update(ctx, |prompt, ctx| {
                 prompt.ask_username(request, ctx);
             }),
-            None => self.launch_ssh_profile_as(profile, None, note_recent, None, ctx),
+            None => self.launch_ssh_profile_as(profile, None, note_recent, None, placement, ctx),
         }
     }
 
@@ -58,7 +81,14 @@ impl Workspace {
         ctx: &mut ViewContext<Self>,
     ) {
         if asked_user.is_some() {
-            self.launch_ssh_profile_as(profile, asked_user, false, Some(session), ctx);
+            self.launch_ssh_profile_as(
+                profile,
+                asked_user,
+                false,
+                Some(session),
+                SshLaunchPlacement::NewTab,
+                ctx,
+            );
             return;
         }
         let request = {
@@ -67,6 +97,7 @@ impl Workspace {
             asks_for_user(document, &resolved).then(|| UsernameRequest {
                 profile: profile.clone(),
                 note_recent: false,
+                placement: SshLaunchPlacement::NewTab,
                 profile_name: resolved.name.clone(),
                 host: resolved.settings.host.clone(),
             })
@@ -79,7 +110,14 @@ impl Workspace {
                     prompt.ask_username(request, ctx);
                 });
             }
-            None => self.launch_ssh_profile_as(profile, None, false, Some(session), ctx),
+            None => self.launch_ssh_profile_as(
+                profile,
+                None,
+                false,
+                Some(session),
+                SshLaunchPlacement::NewTab,
+                ctx,
+            ),
         }
     }
 
@@ -126,6 +164,7 @@ impl Workspace {
             asks_for_user(document, &resolved).then(|| UsernameRequest {
                 profile: profile.clone(),
                 note_recent: false,
+                placement: SshLaunchPlacement::NewTab,
                 profile_name: resolved.name.clone(),
                 host: resolved.settings.host.clone(),
             })
@@ -187,6 +226,7 @@ impl Workspace {
                                 Some(user.clone()),
                                 request.note_recent,
                                 for_zmx.as_deref(),
+                                request.placement,
                                 ctx,
                             );
                         }
@@ -203,8 +243,9 @@ impl Workspace {
         ctx.notify();
     }
 
-    /// Opens a tab connected to `profile`, logging in as `asked_user` when the user was
-    /// asked for one, otherwise as the profile says. With `zmx_session` the tab attaches to
+    /// Opens a tab connected to `profile`, or with [`SshLaunchPlacement::SplitPane`] a pane
+    /// split off the focused terminal, logging in as `asked_user` when the user was asked
+    /// for one, otherwise as the profile says. With `zmx_session` the session attaches to
     /// that zmx session of the host once logged in.
     fn launch_ssh_profile_as(
         &mut self,
@@ -212,6 +253,7 @@ impl Workspace {
         asked_user: Option<String>,
         note_recent: bool,
         zmx_session: Option<&str>,
+        placement: SshLaunchPlacement,
         ctx: &mut ViewContext<Self>,
     ) {
         let plan = match plan_ssh_launch(profile, asked_user, ctx) {
@@ -233,23 +275,25 @@ impl Workspace {
                 return;
             }
         };
-        self.add_tab_with_pane_layout(
-            PanesLayout::SingleTerminal(Box::new(NewTerminalOptions {
-                env_vars: plan.env_vars.clone(),
-                hide_homepage: true,
-                ..Default::default()
-            })),
-            Arc::new(HashMap::new()),
-            plan.title.clone(),
-            ctx,
-        );
-
-        let pane_group = self.active_tab_pane_group();
-        let focused_pane_id = pane_group.as_ref(ctx).focused_pane_id(ctx);
-        let Some(terminal_view) = pane_group
-            .as_ref(ctx)
-            .terminal_view_from_pane_id(focused_pane_id, ctx)
-        else {
+        let split = match placement {
+            SshLaunchPlacement::SplitPane => self.split_pane_for_ssh_launch(&plan.env_vars, ctx),
+            SshLaunchPlacement::NewTab => None,
+        };
+        let terminal_view = split.or_else(|| {
+            self.add_tab_with_pane_layout(
+                PanesLayout::SingleTerminal(Box::new(NewTerminalOptions {
+                    env_vars: plan.env_vars.clone(),
+                    hide_homepage: true,
+                    ..Default::default()
+                })),
+                Arc::new(HashMap::new()),
+                plan.title.clone(),
+                ctx,
+            );
+            let pane_group = self.active_tab_pane_group().as_ref(ctx);
+            pane_group.terminal_view_from_pane_id(pane_group.focused_pane_id(ctx), ctx)
+        });
+        let Some(terminal_view) = terminal_view else {
             log::warn!(
                 "ssh profiles: no terminal in the tab opened for {}",
                 profile.name
@@ -267,6 +311,29 @@ impl Workspace {
             SshProfiles::handle(ctx)
                 .update(ctx, |profiles, ctx| profiles.note_launch(profile, ctx));
         }
+    }
+
+    /// Splits a pane off the active tab's focused terminal, to the right as the app's other
+    /// splits go by default, whose local shell starts with `env_vars`. `None`, with nothing
+    /// split, where the focused pane is no terminal.
+    fn split_pane_for_ssh_launch(
+        &mut self,
+        env_vars: &HashMap<std::ffi::OsString, std::ffi::OsString>,
+        ctx: &mut ViewContext<Self>,
+    ) -> Option<ViewHandle<TerminalView>> {
+        let pane_group = self.active_tab_pane_group().clone();
+        pane_group
+            .as_ref(ctx)
+            .focused_pane_id(ctx)
+            .as_terminal_pane_id()?;
+        pane_group.update(ctx, |pane_group, ctx| {
+            let pane_id = pane_group.add_terminal_pane_for_ssh_launch(
+                PaneGroupDirection::Right,
+                env_vars.clone(),
+                ctx,
+            );
+            pane_group.terminal_view_from_pane_id(pane_id, ctx)
+        })
     }
 
     pub(super) fn build_ssh_profile_selector(
@@ -349,3 +416,7 @@ impl Workspace {
         self.show_settings_with_section(Some(SettingsSection::SshProfiles), ctx);
     }
 }
+
+#[cfg(test)]
+#[path = "ssh_profiles_tests.rs"]
+mod tests;

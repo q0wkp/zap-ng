@@ -110,10 +110,22 @@ pub struct SshLaunchPlan {
     pub title: Option<String>,
 }
 
+/// Where the session of a profile being connected to opens.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SshLaunchPlacement {
+    /// A new tab.
+    #[default]
+    NewTab,
+    /// A pane split off the active tab's focused terminal; a new tab where the focused pane
+    /// is no terminal.
+    SplitPane,
+}
+
 /// Plans a connection to `profile`, logging in as `asked_user` when the user was asked for
 /// one, otherwise as the profile says. The questions of the ssh it starts are answered for
 /// this launch from then on. Every way a profile's session starts in a new terminal goes
-/// through here: a new tab, a pane split from a session, a pane restored with its window.
+/// through here: a new tab, a new split pane, a pane split from a session, a pane restored
+/// with its window.
 pub fn plan_ssh_launch<V: View>(
     profile: &Profile,
     asked_user: Option<String>,

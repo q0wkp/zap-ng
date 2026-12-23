@@ -117,6 +117,8 @@ pub enum SshProfileTreeAction {
     ClickRow(TreeRowId),
     /// Connects to the profile of that id.
     Launch(String),
+    /// Connects to the profile of that id in a pane split off the focused terminal.
+    LaunchInSplitPane(String),
     /// Opens the SFTP file browser of the profile of that id.
     OpenSftp(String),
     LaunchSelected,
@@ -614,6 +616,16 @@ impl SshProfileTree {
         );
     }
 
+    fn launch_in_split_pane(&mut self, id: &str, ctx: &mut ViewContext<Self>) {
+        let Some(profile) = self.profile_row(id).map(|row| row.profile.clone()) else {
+            return;
+        };
+        self.dispatch_to_workspace(
+            WorkspaceAction::LaunchSshProfileInSplitPane(Box::new(profile)),
+            ctx,
+        );
+    }
+
     fn open_sftp(&mut self, id: &str, ctx: &mut ViewContext<Self>) {
         let Some(profile) = self.profile_row(id).map(|row| row.profile.clone()) else {
             return;
@@ -905,6 +917,12 @@ impl SshProfileTree {
                         crate::t!("ssh-profiles-tree-run"),
                         Some(Icon::Play),
                         SshProfileTreeAction::Launch(id.clone()),
+                    )
+                    .into_item(),
+                    item(
+                        crate::t!("ssh-profiles-tree-run-in-split-pane"),
+                        Some(Icon::LayoutAlt01),
+                        SshProfileTreeAction::LaunchInSplitPane(id.clone()),
                     )
                     .into_item(),
                     item(
@@ -2129,6 +2147,7 @@ impl TypedActionView for SshProfileTree {
                 }
             }
             SshProfileTreeAction::Launch(id) => self.launch(id, ctx),
+            SshProfileTreeAction::LaunchInSplitPane(id) => self.launch_in_split_pane(id, ctx),
             SshProfileTreeAction::OpenSftp(id) => self.open_sftp(id, ctx),
             SshProfileTreeAction::LaunchSelected => self.launch_selected(ctx),
             SshProfileTreeAction::MoveSelection(delta) => self.move_selection(*delta, ctx),

@@ -34,7 +34,7 @@ use zap_ng_ssh_manager::profiles::{
     SshPrompt, links_in, offers_remember, prompt_input, saved_secret_was_rejected,
 };
 
-use super::{ChangedHostKeyQuestion, SshAskpass, SshAskpassEvent, widgets};
+use super::{ChangedHostKeyQuestion, SshAskpass, SshAskpassEvent, SshLaunchPlacement, widgets};
 use crate::editor::{
     EditorView, Event as EditorEvent, SingleLineEditorOptions, TextColors, TextOptions,
 };
@@ -62,6 +62,8 @@ pub struct UsernameRequest {
     pub profile: Profile,
     /// Passed back with the answer: whether the launch counts among the recent ones.
     pub note_recent: bool,
+    /// Passed back with the answer: where the session opens.
+    pub placement: SshLaunchPlacement,
     /// The profile's name and host, for the dialog.
     pub profile_name: String,
     pub host: String,
@@ -331,6 +333,15 @@ impl SshPromptView {
     pub fn ask_username(&mut self, request: UsernameRequest, ctx: &mut ViewContext<Self>) {
         self.usernames.push_back(request);
         self.sync(ctx);
+    }
+
+    /// The profile whose user name is being asked for.
+    #[cfg(test)]
+    pub(crate) fn shown_username_request(&self) -> Option<&UsernameRequest> {
+        match self.shown.as_ref()? {
+            Shown::Username(request) => Some(request),
+            _ => None,
+        }
     }
 
     fn editor(&self) -> Option<&ViewHandle<EditorView>> {

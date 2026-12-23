@@ -21,11 +21,11 @@ use std::time::Duration;
 use settings::Setting as _;
 use warp::integration_testing::ssh_profiles::{
     PASSWORD_THEN_SHELL_PATTERN, can_start_local_sshd, kill_test_zmx_session,
-    profile_network_outage_steps, profile_reconnect_steps, start_in_english, start_local_sshd,
-    stop_local_sshd, sudo_needs_no_password, take_subshells_for_remote,
-    test_ssh_extension_is_installed, test_zmx, typed_denylisted_host_steps,
-    typed_network_outage_steps, typed_reconnect_steps, typed_ssh_steps,
-    typed_subshell_behind_password_steps, typed_subshells_extension_steps,
+    profile_network_outage_steps, profile_reconnect_steps, profile_split_pane_steps,
+    start_in_english, start_in_simplified_chinese, start_local_sshd, stop_local_sshd,
+    sudo_needs_no_password, take_subshells_for_remote, test_ssh_extension_is_installed, test_zmx,
+    typed_denylisted_host_steps, typed_network_outage_steps, typed_reconnect_steps,
+    typed_ssh_steps, typed_subshell_behind_password_steps, typed_subshells_extension_steps,
     typed_zmx_click_while_busy_steps, typed_zmx_shared_extension_steps, typed_zmx_switch_steps,
     typed_zmx_switch_untracked_steps, typed_zmx_tab_steps, wait_for_workspace,
 };
@@ -97,6 +97,42 @@ pub fn test_ssh_profile_reconnects() -> Builder {
         .with_cleanup(|_| stop_local_sshd())
         .with_step(wait_for_workspace())
         .with_steps(profile_reconnect_steps("en"))
+}
+
+/// A profile run in a split pane from the menu of its row in the tree connects in a pane
+/// beside the terminal, its ssh's questions shown by the application.
+pub fn test_ssh_profile_in_split_pane() -> Builder {
+    start_in_english();
+    profile_in_split_pane("en")
+}
+
+/// [`test_ssh_profile_in_split_pane`] with the Simplified Chinese texts.
+pub fn test_ssh_profile_in_split_pane_zh_cn() -> Builder {
+    start_in_simplified_chinese();
+    profile_in_split_pane("zh")
+}
+
+fn profile_in_split_pane(tag: &str) -> Builder {
+    if can_start_local_sshd() {
+        let directory =
+            std::env::temp_dir().join(format!("zap-ng-profile-split-{}", std::process::id()));
+        start_local_sshd(&directory);
+    }
+    Builder::new()
+        .with_real_display()
+        .with_user_defaults(HashMap::from([(
+            "EnableSshWarpification".to_owned(),
+            "false".to_owned(),
+        )]))
+        .set_should_run_test(can_start_local_sshd)
+        .with_timeout(Duration::from_secs(5 * 60))
+        .with_cleanup(|_| stop_local_sshd())
+        .with_step(wait_for_workspace())
+        .with_steps(if can_start_local_sshd() {
+            profile_split_pane_steps(tag)
+        } else {
+            Vec::new()
+        })
 }
 
 /// A tab opened from a profile whose network goes down, silently as a real one does,

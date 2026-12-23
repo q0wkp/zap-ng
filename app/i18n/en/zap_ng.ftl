@@ -4250,6 +4250,7 @@ ssh-profiles-tree-ungrouped = Ungrouped
 ssh-profiles-tree-built-in = Built-in
 ssh-profiles-tree-imported = Imported from .ssh/config
 ssh-profiles-tree-run = Run
+ssh-profiles-tree-run-in-split-pane = Run in split pane
 ssh-profiles-tree-edit-profile = Edit profile
 ssh-profiles-tree-duplicate = Duplicate
 ssh-profiles-tree-hide = Hide
