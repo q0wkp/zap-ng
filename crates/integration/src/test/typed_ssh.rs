@@ -25,7 +25,7 @@ use warp::integration_testing::ssh_profiles::{
     profile_split_pane_steps, start_in_english, start_in_simplified_chinese, start_local_sshd,
     stop_local_sshd, sudo_needs_no_password, take_subshells_for_remote,
     test_ssh_extension_is_installed, test_zmx, typed_denylisted_host_steps, typed_disconnect_steps,
-    typed_network_outage_steps, typed_reconnect_steps, typed_ssh_steps,
+    typed_nested_ssh_steps, typed_network_outage_steps, typed_reconnect_steps, typed_ssh_steps,
     typed_subshell_behind_password_steps, typed_subshells_extension_steps,
     typed_zmx_click_while_busy_steps, typed_zmx_disconnect_steps, typed_zmx_shared_extension_steps,
     typed_zmx_switch_steps, typed_zmx_switch_untracked_steps, typed_zmx_tab_steps,
@@ -347,6 +347,35 @@ pub fn test_typed_ssh_zmx_shares_ssh_extension() -> Builder {
         // Its steps type the ssh to the test's sshd, which runs only where the test can.
         .with_steps(if can_run() {
             typed_zmx_shared_extension_steps("en-extension")
+        } else {
+            Vec::new()
+        })
+}
+
+/// An `ssh` typed inside an ssh session that the ssh extension serves: the further host gets
+/// the extension through the first one. It runs where the test's host has an extension
+/// built from the tree under test.
+pub fn test_typed_ssh_nested_uses_ssh_extension() -> Builder {
+    start_in_english();
+    let can_run = || can_start_local_sshd() && test_ssh_extension_is_installed();
+    if can_run() {
+        let directory =
+            std::env::temp_dir().join(format!("zap-ng-nested-ssh-{}", std::process::id()));
+        start_local_sshd(&directory);
+    }
+    Builder::new()
+        .with_real_display()
+        .with_user_defaults(HashMap::from([(
+            "SshExtensionInstallModeSetting".to_owned(),
+            "\"always_install\"".to_owned(),
+        )]))
+        .set_should_run_test(can_run)
+        .with_timeout(Duration::from_secs(5 * 60))
+        .with_cleanup(|_| stop_local_sshd())
+        .with_step(wait_for_workspace())
+        // Its steps type the ssh to the test's sshd, which runs only where the test can.
+        .with_steps(if can_run() {
+            typed_nested_ssh_steps("en-nested")
         } else {
             Vec::new()
         })

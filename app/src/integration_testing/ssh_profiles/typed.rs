@@ -1921,3 +1921,155 @@ pub fn typed_subshell_behind_password_steps(tag: &str) -> Vec<TestStep> {
     }
     steps
 }
+
+/// What the terminal's prompt stands at: the session there, the hop recorded for it when
+/// an `ssh` typed inside an SSH session started it, and whether an ssh extension serves it.
+fn session_at_prompt(
+    app: &App,
+    window_id: WindowId,
+) -> Option<(
+    std::sync::Arc<crate::terminal::model::session::Session>,
+    Option<::remote_server::nested::Hop>,
+    bool,
+)> {
+    let terminal = first_view::<TerminalView>(app, window_id)?;
+    app.read(|ctx| {
+        let view = terminal.as_ref(ctx);
+        if view.is_long_running() {
+            return None;
+        }
+        let session = view.sessions(ctx).get(view.active_block_session_id()?)?;
+        let served = ::remote_server::manager::RemoteServerManager::as_ref(ctx)
+            .client_for_session(session.id())
+            .is_some();
+        Some((
+            session.clone(),
+            ::remote_server::nested::hop(session.id()),
+            served,
+        ))
+    })
+}
+
+/// The user a command run through the further host's extension reported.
+static NESTED_HOP_USER: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+/// The session of the first hop, to see the prompt come back to it.
+static FIRST_HOP_SESSION: std::sync::Mutex<Option<warp_core::SessionId>> =
+    std::sync::Mutex::new(None);
+
+/// An `ssh` typed in the shell of an SSH session that the ssh extension serves: the new
+/// session gets an extension of its own through the first one's, a command runs through
+/// it, and after `exit` the prompt is the first session's again, still served.
+pub fn typed_nested_ssh_steps(tag: &str) -> Vec<TestStep> {
+    let login_user = std::env::var("USER").unwrap_or_default();
+    let mut steps = vec![wait_until_bootstrapped_single_pane_for_tab(0)];
+    steps.extend(run_and_wait_open(typed_command("", ""), TypedKind::Shell));
+    steps.push(wait_for_warpified_remote_shell());
+    steps.push(
+        TestStep::new("The ssh extension serves the first hop")
+            .set_timeout(Duration::from_secs(60))
+            .set_on_failure_handler("print the logs", print_logs)
+            .add_named_assertion("the first hop is served", |app, window_id| {
+                let at_prompt = session_at_prompt(app, window_id);
+                let served = matches!(&at_prompt, Some((_, None, true)));
+                if let Some((session, ..)) = at_prompt.filter(|_| served) {
+                    *FIRST_HOP_SESSION.lock().expect("the session's lock") = Some(session.id());
+                }
+                async_assert!(served, "Expected the ssh extension to serve the first hop")
+            }),
+    );
+    steps.push(shot(tag, "nested-01-first-hop"));
+
+    let second_hop = typed_command("", "");
+    steps.push(
+        TestStep::new("Type the ssh again, in the remote shell")
+            .with_action(move |app, window_id, _| {
+                if let Some(terminal) = first_view::<TerminalView>(app, window_id) {
+                    terminal.update(app, |view, ctx| {
+                        view.execute_command_or_set_pending(&second_hop, ctx);
+                    });
+                }
+            })
+            .set_post_step_pause(Duration::from_secs(2)),
+    );
+    steps.push(
+        TestStep::new("The further host gets the ssh extension through the first")
+            .set_timeout(Duration::from_secs(90))
+            .set_on_failure_handler("print the logs", print_logs)
+            .add_named_assertion("the second hop is served", |app, window_id| {
+                let first = *FIRST_HOP_SESSION.lock().expect("the session's lock");
+                let at_prompt = session_at_prompt(app, window_id);
+                let seen = at_prompt
+                    .as_ref()
+                    .map(|(session, hop, served)| (session.id(), hop.clone(), *served));
+                let served = at_prompt.is_some_and(|(session, hop, served)| {
+                    served
+                        && Some(session.id()) != first
+                        && hop.is_some_and(|hop| !hop.blocked && hop.path.len() == 2)
+                });
+                async_assert!(
+                    served,
+                    "Expected a session behind {first:?} that the ssh extension serves, found {seen:?}"
+                )
+            })
+            .set_post_step_pause(Duration::from_secs(1)),
+    );
+    steps.push(
+        TestStep::new("Run a command through the further host's extension")
+            .set_timeout(Duration::from_secs(20))
+            .set_on_failure_handler("print the logs", print_logs)
+            .with_action(|app, window_id, _| {
+                let Some((session, Some(_), true)) = session_at_prompt(app, window_id) else {
+                    return;
+                };
+                std::thread::spawn(move || {
+                    let output =
+                        futures::executor::block_on(session.execute_command("id -un", None, None));
+                    let user = output
+                        .ok()
+                        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned());
+                    *NESTED_HOP_USER.lock().expect("the user's lock") = user;
+                });
+            })
+            .add_named_assertion("the command ran on the host", move |_, _| {
+                let user = NESTED_HOP_USER.lock().expect("the user's lock").clone();
+                async_assert!(
+                    user.as_deref() == Some(login_user.as_str()),
+                    "Expected the command to run as {login_user}, found {user:?}"
+                )
+            }),
+    );
+    steps.extend(complete_a_name_steps(tag, "nested-02-second-hop"));
+
+    steps.push(
+        TestStep::new("Type 'exit' in the further host's shell")
+            .with_action(|app, window_id, _| {
+                if let Some(terminal) = first_view::<TerminalView>(app, window_id) {
+                    terminal.update(app, |view, ctx| {
+                        view.execute_command_or_set_pending("exit", ctx);
+                    });
+                }
+            })
+            .set_post_step_pause(Duration::from_secs(2)),
+    );
+    steps.push(
+        TestStep::new("The prompt is the first hop's again")
+            .set_timeout(Duration::from_secs(60))
+            .set_on_failure_handler("print the logs", print_logs)
+            .add_named_assertion("the first hop is still served", |app, window_id| {
+                let first = *FIRST_HOP_SESSION.lock().expect("the session's lock");
+                let at_prompt = session_at_prompt(app, window_id);
+                let seen = at_prompt
+                    .as_ref()
+                    .map(|(session, hop, served)| (session.id(), hop.clone(), *served));
+                let back = at_prompt.is_some_and(|(session, hop, served)| {
+                    served && Some(session.id()) == first && hop.is_none()
+                });
+                async_assert!(
+                    back,
+                    "Expected the prompt of {first:?}, served by its extension, found {seen:?}"
+                )
+            }),
+    );
+    steps.extend(complete_a_name_steps(tag, "nested-03-back"));
+    steps
+}
