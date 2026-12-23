@@ -204,7 +204,6 @@ integration_tests! {
     test_private_public_settings_routing_with_flag_enabled,
     test_private_settings_preloaded_and_not_leaked_to_toml,
     test_history_command_is_linked_to_local_workflow,
-    #[ignore = "Affected by agent_view feature flag UI changes"]
     test_up_arrow_history_enters_shift_tab_for_workflow,
 
     test_websocket_begins_on_startup,
