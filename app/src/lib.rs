@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: registered the port forwards and stopped them on quit, loaded plugins and ran their deferred calls at start-up, and removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG; removed the app's API key, read only on Warp's removed dogfood channels; removed the config-directory migration of Warp's removed Preview channel; passed key events to Tab's press and release tracking.
+// Modified by q0wkp in 2026: registered the port forwards and stopped them on quit, loaded plugins and ran their deferred calls at start-up, and removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG; removed the app's API key, read only on Warp's removed dogfood channels; removed the config-directory migration of Warp's removed Preview channel; passed key events to Tab's press and release tracking; added the permission setup.
 
 // Suppress warnings about rustdoc style.
 #![allow(clippy::doc_lazy_continuation)]
@@ -58,6 +58,7 @@ mod notebooks;
 mod notification;
 mod notifications;
 mod palette;
+mod permission_setup;
 mod persistence;
 mod platform;
 #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]

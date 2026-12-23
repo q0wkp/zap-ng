@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added the multi-line command confirmation dialog state, and dropped the window argument the terminal background helpers needed only for Windows; removed the launch modal from the open-modal check; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added the multi-line command confirmation dialog state, and dropped the window argument the terminal background helpers needed only for Windows; removed the launch modal from the open-modal check; renamed the Warp and Zap names to ZapNG; added the permission setup's state.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -122,6 +122,9 @@ pub struct WorkspaceState {
     pub is_session_config_modal_open: bool,
     pub is_new_worktree_modal_open: bool,
     pub is_remove_tab_config_dialog_open: bool,
+    /// Whether the permission setup is open. It is closed only by its own buttons, so
+    /// closing every modal leaves it as it is.
+    pub is_permission_setup_open: bool,
     /// Whether the transcript details panel is open (WASM only, for conversation transcript viewing).
     pub is_transcript_details_panel_open: bool,
     tab_being_renamed: Option<usize>, // The index of the tab being renamed
@@ -162,6 +165,7 @@ impl WorkspaceState {
             || self.is_session_config_modal_open
             || self.is_new_worktree_modal_open
             || self.is_remove_tab_config_dialog_open
+            || self.is_permission_setup_open
     }
 
     /// Returns whether any modal (sitting over terminal views) is open.

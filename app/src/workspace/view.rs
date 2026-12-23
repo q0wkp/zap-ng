@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added plugin loading and the Zap import offer, SSH endpoint checks, the port forwarding panel, a multi-line command confirmation dialog, a confirmation of a tab close that may have been accidental, a BYOP request inspector and update banners; pointed the help links at ZapNG's docs and removed the Slack and privacy policy entries; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG; removed a log line of Warp's removed dogfood channels.
+// Modified by q0wkp in 2026: added plugin loading and the Zap import offer, SSH endpoint checks, the port forwarding panel, a multi-line command confirmation dialog, a confirmation of a tab close that may have been accidental, a BYOP request inspector and update banners; pointed the help links at ZapNG's docs and removed the Slack and privacy policy entries; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG; removed a log line of Warp's removed dogfood channels; added the permission setup.
 
 pub(crate) mod codex_modal;
 pub mod conversation_list;
@@ -13,6 +13,7 @@ pub mod global_search;
 pub(crate) mod launch_modal;
 pub(crate) mod left_panel;
 pub(crate) mod onboarding;
+pub(crate) mod permission_setup;
 pub(crate) mod right_panel;
 pub(crate) mod server_file_browser;
 pub(crate) mod ssh_profiles;
@@ -1024,6 +1025,8 @@ pub struct Workspace {
     ssh_profile_selector: ViewHandle<crate::ssh_profiles::SshProfileSelector>,
     /// The dialog that edits an SSH profile, a profile group or the profiles' defaults.
     ssh_profile_editor: ViewHandle<crate::ssh_profiles::SshProfileEditor>,
+    /// The dialog that asks for the macOS permissions.
+    permission_setup: ViewHandle<crate::permission_setup::PermissionSetupView>,
     toast_stack: ViewHandle<DismissibleToastStack<WorkspaceAction>>,
     agent_toast_stack: ViewHandle<AgentToastStack>,
     update_toast_stack: ViewHandle<DismissibleToastStack<WorkspaceAction>>,
@@ -2758,6 +2761,11 @@ impl Workspace {
         ctx.subscribe_to_view(&ssh_profile_editor, |me, _, event, ctx| {
             me.handle_ssh_profile_editor_event(event, ctx);
         });
+        let permission_setup =
+            ctx.add_typed_action_view(crate::permission_setup::PermissionSetupView::new);
+        ctx.subscribe_to_view(&permission_setup, |me, _, event, ctx| {
+            me.handle_permission_setup_event(event, ctx);
+        });
 
         let require_login_modal = Self::build_require_login_modal(ctx);
 
@@ -3205,6 +3213,7 @@ impl Workspace {
             ssh_zmx_awaiting_user: Vec::new(),
             ssh_profile_selector,
             ssh_profile_editor,
+            permission_setup,
             lightbox_view: None,
             hoa_onboarding_flow: None,
             hoa_vtabs_callout_pinned_position: None,
@@ -3233,6 +3242,7 @@ impl Workspace {
         // any) read from `GlobalResourceHandles`. Subsequent updates are
         // pushed by `subscribe_to_settings_errors` and `dismiss_workspace_banner`.
         ws.sync_settings_error_state_into_settings_pane(ctx);
+        ws.open_permission_setup_at_first_launch(ctx);
 
         let weak_handle = ctx.handle();
         WorkspaceRegistry::handle(ctx).update(ctx, |registry, _| {
@@ -23501,6 +23511,7 @@ impl TypedActionView for Workspace {
             OpenSshProfileSftp(profile) => self.open_ssh_profile_sftp(profile, ctx),
             EditSshProfile(target) => self.open_ssh_profile_editor(target, ctx),
             OpenSshProfilesSettings => self.open_ssh_profiles_settings(ctx),
+            OpenPermissionSetup => self.open_permission_setup(ctx),
             ToggleSshManager => {
                 let is_showing =
                     self.left_panel_view.as_ref(ctx).active_view() == ToolPanelView::SshManager;
@@ -24821,6 +24832,10 @@ impl View for Workspace {
         // Above the selector and the editor: a question may arrive while one is open.
         if self.ssh_prompt.as_ref(app).is_showing() {
             stack.add_child(ChildView::new(&self.ssh_prompt).finish());
+        }
+
+        if self.permission_setup.as_ref(app).is_open() {
+            stack.add_child(ChildView::new(&self.permission_setup).finish());
         }
 
         if let Some(lightbox_view) = &self.lightbox_view {

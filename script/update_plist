@@ -103,6 +103,7 @@ USAGE_DESCRIPTIONS=(
   "NSRemindersFullAccessUsageDescription|A program in ZapNG wants full access to your reminders.|ZapNG 中的程序想要完全访问你的提醒事项。"
   "NSLocationUsageDescription|A program in ZapNG wants to use your location information.|ZapNG 中的程序想要使用你的位置信息。"
   "NSPhotoLibraryUsageDescription|A program in ZapNG wants to use your photo library.|ZapNG 中的程序想要使用你的照片图库。"
+  "NSLocalNetworkUsageDescription|A program in ZapNG wants to reach devices on your local network.|ZapNG 中的程序想要访问本地网络上的设备。"
 )
 plist_dir="$(dirname "$WARP_PLIST_PATH")"
 strings_file=""

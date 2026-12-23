@@ -6276,3 +6276,26 @@ acp-harness-fallback-notice = ZapNG: { $cause }, so { $harness } runs in the ter
 
 # Agent notification plugin: the automatic install failed, and the run continues without it.
 harness-plugin-install-failed = ZapNG could not install the agent notification plugin: { $error }. The run continues, but notifications from this agent may be missing.
+
+# Permission setup (macOS): the dialog that asks for the system permissions, and its entry in the Privacy settings.
+permission-setup-title = Grant Permissions
+permission-setup-keybinding = Set Up System Permissions
+permission-setup-full-disk-access = Full Disk Access
+permission-setup-full-disk-access-description = Programs in the terminal can read and write every file without asking each time
+permission-setup-local-network = Local Network
+permission-setup-local-network-description = Reach hosts and devices on your local network with ssh, curl and others
+permission-setup-developer-tools = Developer Tools
+permission-setup-developer-tools-description = Programs you build start without waiting for a security scan
+permission-setup-notifications = Notifications
+permission-setup-notifications-description = Get notified when a command finishes or an agent needs you
+permission-setup-accessibility = Accessibility
+permission-setup-accessibility-description = Programs in the terminal can press keys and control windows
+permission-setup-optional = Optional
+permission-setup-allow = Allow
+permission-setup-open-settings = Open Settings
+permission-setup-granted = On
+permission-setup-done = Done
+permission-setup-add-to-list-hint = Turn on ZapNG in the list. If it isn't there, drag ZapNG from Finder into it.
+settings-privacy-permissions-label = System permissions
+settings-privacy-permissions-description = Full Disk Access, local network and the other macOS permissions
+settings-privacy-permissions-button = Check

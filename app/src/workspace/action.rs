@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added the action that shows the port forwarding panel and actions for the multi-line command confirmation dialog, the request inspector and the confirmation of a tab close that may have been accidental, and passed the default CLI agent to new sessions; removed the Slack and privacy policy actions; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added the action that shows the port forwarding panel and actions for the multi-line command confirmation dialog, the request inspector and the confirmation of a tab close that may have been accidental, and passed the default CLI agent to new sessions; removed the Slack and privacy policy actions; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG; added the action that opens the permission setup.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -278,6 +278,8 @@ pub enum WorkspaceAction {
     EditSshProfile(Box<crate::ssh_profiles::SshEditTarget>),
     /// Opens the settings on the SSH profiles.
     OpenSshProfilesSettings,
+    /// Opens the dialog that asks for the macOS permissions.
+    OpenPermissionSetup,
     /// 打开/关闭左侧 panel 的 Skill 管理器视图(ZapNG 独有)。
     ToggleSkillManager,
     AddTabWithShell {
@@ -1102,6 +1104,7 @@ impl WorkspaceAction {
             ExportLogsToPath => false,
             // The inspector pane is not persisted.
             OpenByopRequestInspector => false,
+            OpenPermissionSetup => false,
             #[cfg(target_os = "macos")]
             SampleProcess => false,
             #[cfg(target_os = "macos")]

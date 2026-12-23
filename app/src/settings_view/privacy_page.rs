@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: restored the Privacy page with its secret redaction section, leaving out app analytics, crash reports and the privacy policy link.
+// Modified by q0wkp in 2026: restored the Privacy page with its secret redaction section, leaving out app analytics, crash reports and the privacy policy link; added the entry to the permission setup.
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -46,7 +46,7 @@ use crate::modal::{Modal, ModalEvent, ModalViewState};
 use crate::report_if_error;
 use crate::server::telemetry::TelemetryEvent;
 use crate::settings::{CustomSecretRegex, PrivacySettings};
-use crate::settings_view::privacy::AddRegexModalViewState;
+use crate::settings_view::privacy::{AddRegexModalViewState, PermissionSetupWidget};
 use crate::terminal::safe_mode_settings::{
     SafeModeEnabled, SafeModeSettings, SecretDisplayMode, SecretDisplayModeSetting,
     get_effective_secret_display_mode,
@@ -181,8 +181,10 @@ impl PrivacyPageView {
     }
 
     fn build_page() -> PageType<Self> {
-        let widgets: Vec<Box<dyn SettingsWidget<View = Self>>> =
-            vec![Box::new(SecretRedactionWidget::default())];
+        let widgets: Vec<Box<dyn SettingsWidget<View = Self>>> = vec![
+            Box::new(PermissionSetupWidget::default()),
+            Box::new(SecretRedactionWidget::default()),
+        ];
         PageType::new_uncategorized(
             widgets,
             Some(PageTitle::new(crate::t_static!(

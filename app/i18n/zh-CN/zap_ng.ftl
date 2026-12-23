@@ -6067,3 +6067,26 @@ acp-harness-fallback-notice = ZapNG：{ $cause }，因此 { $harness } 改为在
 
 # Agent notification plugin: the automatic install failed, and the run continues without it.
 harness-plugin-install-failed = ZapNG 无法安装智能体通知插件：{ $error }。运行将继续，但可能收不到该智能体的通知。
+
+# Permission setup (macOS): the dialog that asks for the system permissions, and its entry in the Privacy settings.
+permission-setup-title = 授予权限
+permission-setup-keybinding = 设置系统权限
+permission-setup-full-disk-access = 完全磁盘访问权限
+permission-setup-full-disk-access-description = 终端里的程序可以读写所有文件，不再逐个询问
+permission-setup-local-network = 本地网络
+permission-setup-local-network-description = 用 ssh、curl 等连接局域网里的主机和设备
+permission-setup-developer-tools = 开发者工具
+permission-setup-developer-tools-description = 自己编译的程序启动时不用等安全扫描
+permission-setup-notifications = 通知
+permission-setup-notifications-description = 命令跑完或智能体需要你时发通知
+permission-setup-accessibility = 辅助功能
+permission-setup-accessibility-description = 终端里的程序可以模拟按键、控制窗口
+permission-setup-optional = 可选
+permission-setup-allow = 允许
+permission-setup-open-settings = 去设置
+permission-setup-granted = 已开启
+permission-setup-done = 完成
+permission-setup-add-to-list-hint = 打开列表里 ZapNG 的开关；列表里没有的话，把访达中的 ZapNG 拖进去
+settings-privacy-permissions-label = 系统权限
+settings-privacy-permissions-description = 完全磁盘访问权限、本地网络等 macOS 权限
+settings-privacy-permissions-button = 检查

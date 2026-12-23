@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: registered the multi-line command confirmation dialog and added the action and keybinding that open the BYOP request inspector; removed the Slack and privacy policy bindings; kept the binding that opens the Privacy page; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: registered the multi-line command confirmation dialog and added the action and keybinding that open the BYOP request inspector; removed the Slack and privacy policy bindings; kept the binding that opens the Privacy page; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG; registered the permission setup and its binding.
 
 mod action;
 mod active_session;
@@ -100,6 +100,7 @@ pub fn init(app: &mut AppContext) {
     crate::ssh_profiles::prompt_view::init(app);
     crate::ssh_profiles::tree_view::init(app);
     crate::ssh_profiles::editor::init(app);
+    crate::permission_setup::init(app);
     view::global_search::view::GlobalSearchView::init(app);
     view::right_panel::RightPanelView::init(app);
     header_toolbar_editor::init(app);
@@ -1532,6 +1533,14 @@ fn add_open_setting_pages_as_editable_binding(app: &mut AppContext) {
             BindingDescription::new(crate::t!("ssh-profiles-settings-keybinding")),
             WorkspaceAction::OpenSshProfilesSettings,
         )
+        .with_group(bindings::BindingGroup::Settings.as_str())
+        .with_context_predicate(id!("Workspace")),
+        EditableBinding::new(
+            "workspace:open_permission_setup",
+            BindingDescription::new(crate::t!("permission-setup-keybinding")),
+            WorkspaceAction::OpenPermissionSetup,
+        )
+        .with_enabled(crate::permission_setup::is_supported)
         .with_group(bindings::BindingGroup::Settings.as_str())
         .with_context_predicate(id!("Workspace")),
         EditableBinding::new(
