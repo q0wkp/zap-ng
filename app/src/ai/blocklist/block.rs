@@ -2649,6 +2649,18 @@ impl AIBlock {
         }
     }
 
+    /// Turns auto-approve on for this conversation and for the conversations started later in
+    /// the same terminal pane.
+    fn enable_autoexecute_override_for_session(&mut self, ctx: &mut ViewContext<Self>) {
+        BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, ctx| {
+            history.enable_autoexecute_override_for_terminal_surface(
+                &self.client_ids.conversation_id,
+                self.terminal_view_id,
+                ctx,
+            );
+        });
+    }
+
     fn mark_ask_user_question_speedbump_as_shown(ctx: &mut ViewContext<Self>) {
         AISettings::handle(ctx).update(ctx, |ai_settings, ctx| {
             if let Err(err) = ai_settings
@@ -2772,6 +2784,9 @@ impl AIBlock {
                 }
                 CodeDiffViewEvent::EnableAutoexecuteMode => {
                     me.enable_autoexecute_override(ctx);
+                }
+                CodeDiffViewEvent::EnableAutoexecuteModeForSession => {
+                    me.enable_autoexecute_override_for_session(ctx);
                 }
                 CodeDiffViewEvent::Rejected => {
                     me.cancel_action(&action_id_clone, ctx);
@@ -3058,6 +3073,9 @@ impl AIBlock {
             RequestedCommandViewEvent::EnableAutoexecuteMode => {
                 self.enable_autoexecute_override(ctx);
             }
+            RequestedCommandViewEvent::EnableAutoexecuteModeForSession => {
+                self.enable_autoexecute_override_for_session(ctx);
+            }
             RequestedCommandViewEvent::Rejected => {
                 self.cancel_action(action_id, ctx);
                 self.yield_requested_action_focus_if_focused(&view, ctx);
@@ -3234,6 +3252,9 @@ impl AIBlock {
             }
             RequestedCommandViewEvent::EnableAutoexecuteMode => {
                 self.enable_autoexecute_override(ctx);
+            }
+            RequestedCommandViewEvent::EnableAutoexecuteModeForSession => {
+                self.enable_autoexecute_override_for_session(ctx);
             }
             // There's nothing to do here for MCP tool calls; their expanded state
             // doesn't change the blocklist like it does for requested commands, and they

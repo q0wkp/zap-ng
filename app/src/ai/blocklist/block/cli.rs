@@ -601,6 +601,9 @@ impl CLISubagentView {
                         .with_key_shortcut_label(Some(AUTO_APPROVE_KEYSTROKE.displayed()))
                         .with_on_select_action(CLISubagentAction::ExecuteAndAutoApprove)
                         .into_item(),
+                    MenuItemFields::new_multiline(crate::t!("ai-block-auto-approve-session"), 2)
+                        .with_on_select_action(CLISubagentAction::ExecuteAndAutoApproveForSession)
+                        .into_item(),
                 ],
                 ctx,
             );
@@ -1050,6 +1053,19 @@ impl CLISubagentView {
             });
         }
     }
+
+    /// Turns auto-approve on for this conversation and for the conversations started later in
+    /// the same terminal pane.
+    fn enable_autoexecute_override_for_session(&mut self, ctx: &mut ViewContext<Self>) {
+        BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, ctx| {
+            history.enable_autoexecute_override_for_terminal_surface(
+                &self.conversation_id,
+                self.terminal_view_id,
+                ctx,
+            );
+        });
+    }
+
     fn toggle_allow_menu(&mut self, ctx: &mut ViewContext<Self>) {
         self.is_allow_menu_open = !self.is_allow_menu_open;
         if self.is_allow_menu_open {
@@ -2084,6 +2100,7 @@ pub enum CLISubagentAction {
     OpenCodeBlock(CodeSource),
     ExecuteBlockedAction,
     ExecuteAndAutoApprove,
+    ExecuteAndAutoApproveForSession,
     RejectBlockedAction { should_user_take_over: bool },
     TakeControlOfRunningCommand,
     ToggleAllowMenu,
@@ -2130,6 +2147,10 @@ impl TypedActionView for CLISubagentView {
                     return;
                 }
                 self.handle_execute_blocked_action(true, ctx);
+            }
+            CLISubagentAction::ExecuteAndAutoApproveForSession => {
+                self.handle_execute_blocked_action(true, ctx);
+                self.enable_autoexecute_override_for_session(ctx);
             }
             CLISubagentAction::RejectBlockedAction {
                 should_user_take_over,

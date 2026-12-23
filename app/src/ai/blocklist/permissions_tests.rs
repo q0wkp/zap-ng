@@ -580,6 +580,79 @@ fn test_can_autoexecute_command_auto_approve_bypasses_user_denylist() {
 }
 
 #[test]
+fn test_can_autoexecute_command_session_auto_approve_respects_local_denylist() {
+    App::test((), |mut app| async move {
+        let PermissionsTestState {
+            convo_id,
+            permissions,
+            history,
+            profile_model,
+            terminal_view_id,
+            ..
+        } = initialize_permissions_test(&mut app);
+
+        profile_model.update(&mut app, |model, ctx| {
+            model.add_to_command_denylist(
+                model.active_profile(Some(terminal_view_id), ctx).id(),
+                &AgentModeCommandExecutionPredicate::new_regex("rm .*").unwrap(),
+                ctx,
+            );
+        });
+        app.update(|ctx| {
+            AISettings::handle(ctx).update(ctx, |settings, ctx| {
+                settings
+                    .auto_approve_bypasses_command_denylist
+                    .set_value(false, ctx)
+                    .expect("setting should update");
+            });
+        });
+        // A conversation started after auto-approve was turned on for the session inherits it.
+        let later_convo_id = history.update(&mut app, |history, ctx| {
+            history.enable_autoexecute_override_for_terminal_surface(
+                &convo_id,
+                terminal_view_id,
+                ctx,
+            );
+            history.start_new_conversation(terminal_view_id, false, false, ctx)
+        });
+
+        permissions.read(&app, |model, ctx| {
+            let denied = model.can_autoexecute_command(
+                &later_convo_id,
+                "rm important.txt",
+                EscapeChar::Backslash,
+                false,
+                None,
+                Some(terminal_view_id),
+                ctx,
+            );
+            assert!(matches!(
+                denied,
+                CommandExecutionPermission::Denied(
+                    CommandExecutionPermissionDeniedReason::ExplicitlyDenylisted
+                )
+            ));
+
+            let allowed = model.can_autoexecute_command(
+                &later_convo_id,
+                "echo hello",
+                EscapeChar::Backslash,
+                false,
+                None,
+                Some(terminal_view_id),
+                ctx,
+            );
+            assert!(matches!(
+                allowed,
+                CommandExecutionPermission::Allowed(
+                    CommandExecutionPermissionAllowedReason::RunToCompletion
+                )
+            ));
+        });
+    })
+}
+
+#[test]
 fn test_can_autoexecute_command_auto_approve_respects_local_denylist_when_bypass_disabled() {
     App::test((), |mut app| async move {
         let PermissionsTestState {
@@ -835,6 +908,62 @@ fn test_can_use_mcp_server_auto_approve_respects_denylist() {
             // Any other server runs without asking.
             assert!(model.can_use_mcp_server(
                 &convo_id,
+                Some(other_uuid),
+                Some(terminal_view_id),
+                ctx
+            ));
+        });
+    })
+}
+
+#[test]
+fn test_can_use_mcp_server_session_auto_approve_respects_denylist() {
+    App::test((), |mut app| async move {
+        let PermissionsTestState {
+            convo_id,
+            permissions,
+            history,
+            profile_model,
+            terminal_view_id,
+            ..
+        } = initialize_permissions_test(&mut app);
+
+        let server_uuid = Uuid::new_v4();
+        let other_uuid = Uuid::new_v4();
+
+        profile_model.update(&mut app, |model, ctx| {
+            model.set_mcp_permissions(
+                model.active_profile(Some(terminal_view_id), ctx).id(),
+                &ActionPermission::AlwaysAsk,
+                ctx,
+            );
+            model.add_to_mcp_denylist(
+                model.active_profile(Some(terminal_view_id), ctx).id(),
+                &server_uuid,
+                ctx,
+            );
+        });
+        // A conversation started after auto-approve was turned on for the session inherits it.
+        let later_convo_id = history.update(&mut app, |history, ctx| {
+            history.enable_autoexecute_override_for_terminal_surface(
+                &convo_id,
+                terminal_view_id,
+                ctx,
+            );
+            history.start_new_conversation(terminal_view_id, false, false, ctx)
+        });
+
+        permissions.read(&app, |model, ctx| {
+            // A denylisted server still asks first under the session's auto-approve.
+            assert!(!model.can_use_mcp_server(
+                &later_convo_id,
+                Some(server_uuid),
+                Some(terminal_view_id),
+                ctx
+            ));
+            // Any other server runs without asking.
+            assert!(model.can_use_mcp_server(
+                &later_convo_id,
                 Some(other_uuid),
                 Some(terminal_view_id),
                 ctx

@@ -165,28 +165,36 @@ impl ConversationSelection for AgentViewConversationSelection {
         &self,
         app: &AppContext,
     ) -> AIConversationAutoexecuteMode {
+        let history = BlocklistAIHistoryModel::as_ref(app);
         self.selected_conversation_id(app)
             .as_ref()
-            .and_then(|conversation_id| {
-                BlocklistAIHistoryModel::as_ref(app).conversation(conversation_id)
-            })
+            .and_then(|conversation_id| history.conversation(conversation_id))
             .map(|conversation| conversation.autoexecute_override())
-            .unwrap_or_default()
+            .unwrap_or_else(|| {
+                history.autoexecute_override_for_new_conversation(self.terminal_surface_id)
+            })
     }
 
     fn toggle_pending_query_autoexecute(
         &mut self,
         ctx: &mut ModelContext<Box<dyn ConversationSelection>>,
     ) {
-        if let Some(conversation_id) = self.selected_conversation_id(ctx) {
-            BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, ctx| {
-                history.toggle_autoexecute_override(
+        let selected_conversation_id = self.selected_conversation_id(ctx);
+        BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, ctx| {
+            match selected_conversation_id {
+                Some(conversation_id) => history.toggle_autoexecute_override(
                     &conversation_id,
                     self.terminal_surface_id,
                     ctx,
-                );
-            });
-        }
+                ),
+                // Without a selected conversation, the button shows what the next conversation
+                // starts with, which can only be turned off here.
+                None => history.disable_autoexecute_override_for_terminal_surface(
+                    self.terminal_surface_id,
+                    ctx,
+                ),
+            }
+        });
     }
 
     fn handle_history_event(

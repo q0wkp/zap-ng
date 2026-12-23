@@ -125,6 +125,9 @@ fn requested_edit_accept_label() -> String {
 fn requested_edit_accept_and_autoexecute_label() -> String {
     crate::t!("ai-block-auto-approve")
 }
+fn requested_edit_accept_and_autoexecute_for_session_label() -> String {
+    crate::t!("ai-block-auto-approve-session")
+}
 fn requested_edit_edit_label() -> String {
     crate::t!("common-edit")
 }
@@ -244,6 +247,8 @@ struct CodeDiffViewMouseStates {
 pub enum CodeDiffViewEvent {
     TryAccept,
     EnableAutoexecuteMode,
+    /// Also starts later conversations of the same terminal pane with auto-approve on.
+    EnableAutoexecuteModeForSession,
     Rejected,
     Pane(PaneEvent),
     EditModeChanged {
@@ -323,6 +328,7 @@ pub enum Direction {
 pub enum CodeDiffViewAction {
     TryAccept,
     AcceptAndAutoExecute,
+    AcceptAndAutoExecuteForSession,
     AcceptPassiveDiffAndContinueWithAgent,
     IterateOnPassiveDiffWithAgent,
     Reject,
@@ -492,8 +498,15 @@ impl CodeDiffView {
             .with_on_select_action(CodeDiffViewAction::AcceptAndAutoExecute)
             .into_item();
 
+            let auto_for_session_item = MenuItemFields::new_multiline(
+                requested_edit_accept_and_autoexecute_for_session_label(),
+                2,
+            )
+            .with_on_select_action(CodeDiffViewAction::AcceptAndAutoExecuteForSession)
+            .into_item();
+
             self.accept_split_button_menu.update(ctx, |menu, ctx| {
-                menu.set_items(vec![accept_item, auto_item], ctx);
+                menu.set_items(vec![accept_item, auto_item, auto_for_session_item], ctx);
             });
         }
         self.accept_split_button_menu
@@ -2670,6 +2683,14 @@ impl TypedActionView for CodeDiffView {
                 {
                     // Then, request enabling auto-execute mode
                     ctx.emit(CodeDiffViewEvent::EnableAutoexecuteMode);
+                }
+            }
+            CodeDiffViewAction::AcceptAndAutoExecuteForSession => {
+                if self
+                    .try_accept_action_with_selection(AcceptSelection::AndAutoExecute, ctx)
+                    .is_ok()
+                {
+                    ctx.emit(CodeDiffViewEvent::EnableAutoexecuteModeForSession);
                 }
             }
             CodeDiffViewAction::AcceptPassiveDiffAndContinueWithAgent => {

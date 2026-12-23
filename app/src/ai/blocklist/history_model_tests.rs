@@ -24,7 +24,9 @@ use super::{
     PersistedAIInputType, convert_persisted_conversation_to_ai_conversation_with_metadata,
 };
 use crate::ai::agent::api::ServerConversationToken;
-use crate::ai::agent::conversation::{AIConversation, ConversationStatus};
+use crate::ai::agent::conversation::{
+    AIConversation, AIConversationAutoexecuteMode, ConversationStatus,
+};
 use crate::ai::agent::task::helper::MessageExt;
 use crate::ai::agent::{
     AIAgentExchange, AIAgentExchangeId, AIAgentInput, AIAgentOutputStatus, FinishedAIAgentOutput,
@@ -2826,5 +2828,122 @@ fn fork_exact_reconciles_fork_point_client_tool_calls() {
             result_for(orphan_id).is_none(),
             "no result may be synthesized outside the fork-point exchange"
         );
+    });
+}
+
+#[test]
+fn session_autoexecute_override_applies_to_later_conversations_of_the_terminal_surface() {
+    App::test((), |mut app| async move {
+        initialize_history_model_test_app(&mut app);
+        let terminal_view_id = EntityId::new();
+        let other_terminal_view_id = EntityId::new();
+        let history_model = app.add_singleton_model(|_| BlocklistAIHistoryModel::new_for_test());
+
+        history_model.update(&mut app, |history, ctx| {
+            let conversation_id =
+                history.start_new_conversation(terminal_view_id, false, false, ctx);
+            assert_eq!(
+                history.autoexecute_override_for_new_conversation(terminal_view_id),
+                AIConversationAutoexecuteMode::RespectUserSettings
+            );
+
+            history.enable_autoexecute_override_for_terminal_surface(
+                &conversation_id,
+                terminal_view_id,
+                ctx,
+            );
+
+            let is_autoexecute = |history: &BlocklistAIHistoryModel, id: &AIConversationId| {
+                history
+                    .conversation(id)
+                    .expect("conversation exists")
+                    .autoexecute_any_action()
+            };
+            assert!(is_autoexecute(history, &conversation_id));
+            assert_eq!(
+                history.autoexecute_override_for_new_conversation(terminal_view_id),
+                AIConversationAutoexecuteMode::RunToCompletion
+            );
+
+            let later_conversation_id =
+                history.start_new_conversation(terminal_view_id, false, false, ctx);
+            assert!(is_autoexecute(history, &later_conversation_id));
+
+            // Other terminal surfaces and shared-session viewer conversations are unaffected.
+            let other_surface_conversation_id =
+                history.start_new_conversation(other_terminal_view_id, false, false, ctx);
+            assert!(!is_autoexecute(history, &other_surface_conversation_id));
+            let viewer_conversation_id =
+                history.start_new_conversation(terminal_view_id, false, true, ctx);
+            assert!(!is_autoexecute(history, &viewer_conversation_id));
+        });
+    });
+}
+
+#[test]
+fn turning_autoexecute_override_off_clears_session_autoexecute_override() {
+    App::test((), |mut app| async move {
+        initialize_history_model_test_app(&mut app);
+        let terminal_view_id = EntityId::new();
+        let history_model = app.add_singleton_model(|_| BlocklistAIHistoryModel::new_for_test());
+
+        history_model.update(&mut app, |history, ctx| {
+            let conversation_id =
+                history.start_new_conversation(terminal_view_id, false, false, ctx);
+            history.enable_autoexecute_override_for_terminal_surface(
+                &conversation_id,
+                terminal_view_id,
+                ctx,
+            );
+
+            history.toggle_autoexecute_override(&conversation_id, terminal_view_id, ctx);
+
+            assert_eq!(
+                history.autoexecute_override_for_new_conversation(terminal_view_id),
+                AIConversationAutoexecuteMode::RespectUserSettings
+            );
+            let later_conversation_id =
+                history.start_new_conversation(terminal_view_id, false, false, ctx);
+            assert!(
+                !history
+                    .conversation(&later_conversation_id)
+                    .expect("conversation exists")
+                    .autoexecute_any_action()
+            );
+        });
+    });
+}
+
+#[test]
+fn clearing_conversations_clears_session_autoexecute_override() {
+    App::test((), |mut app| async move {
+        initialize_history_model_test_app(&mut app);
+        let terminal_view_id = EntityId::new();
+        let history_model = app.add_singleton_model(|_| BlocklistAIHistoryModel::new_for_test());
+
+        history_model.update(&mut app, |history, ctx| {
+            let conversation_id =
+                history.start_new_conversation(terminal_view_id, false, false, ctx);
+            history.enable_autoexecute_override_for_terminal_surface(
+                &conversation_id,
+                terminal_view_id,
+                ctx,
+            );
+
+            history.clear_conversations_for_terminal_surface(terminal_view_id, ctx);
+
+            assert_eq!(
+                history.autoexecute_override_for_new_conversation(terminal_view_id),
+                AIConversationAutoexecuteMode::RespectUserSettings
+            );
+            let later_conversation_id =
+                history.start_new_conversation(terminal_view_id, false, false, ctx);
+            assert!(
+                !history
+                    .conversation(&later_conversation_id)
+                    .expect("conversation exists")
+                    .autoexecute_any_action()
+            );
+        });
     });
 }

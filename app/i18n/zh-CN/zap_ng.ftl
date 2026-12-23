@@ -300,6 +300,7 @@ ai-block-show-credit-usage-details = 显示额度使用详情
 ai-block-follow-up-existing-conversation = 跟进已有对话
 ai-block-accept = 接受
 ai-block-auto-approve = 自动批准
+ai-block-auto-approve-session = 本会话自动批准
 ai-rule-add-rule = 添加规则
 ai-rule-edit-rule = 编辑规则
 ai-rule-delete-rule = 删除规则

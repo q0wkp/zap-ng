@@ -303,6 +303,7 @@ ai-block-show-credit-usage-details = Show credit usage details
 ai-block-follow-up-existing-conversation = Follow up with existing conversation
 ai-block-accept = Accept
 ai-block-auto-approve = Auto-approve
+ai-block-auto-approve-session = Auto-approve for this session
 ai-rule-add-rule = Add rule
 ai-rule-edit-rule = Edit rule
 ai-rule-delete-rule = Delete rule

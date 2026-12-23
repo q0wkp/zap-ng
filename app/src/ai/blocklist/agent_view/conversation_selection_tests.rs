@@ -7,6 +7,7 @@ use warpui::r#async::executor::Background;
 use warpui::{App, EntityId};
 
 use super::{AgentViewConversationSelection, classify_gui_list_entry};
+use crate::ai::agent::conversation::AIConversationAutoexecuteMode;
 use crate::ai::agent_conversations_model::{
     AgentConversationEntryId, AgentConversationListEntryState,
 };
@@ -19,6 +20,7 @@ use crate::terminal::color::{self, Colors};
 use crate::terminal::model::test_utils::block_size;
 use crate::terminal::view::ambient_agent::AmbientAgentViewModel;
 use crate::test_util::settings::initialize_settings_for_tests;
+use crate::{GlobalResourceHandles, GlobalResourceHandlesProvider};
 #[test]
 fn gui_list_policy_classifies_selected_entry() {
     let entry_id = AgentConversationEntryId::Conversation(AIConversationId::new());
@@ -123,6 +125,86 @@ fn gui_selection_delegates_to_agent_view() {
         });
         agent_view_controller.read(&app, |controller, _| {
             assert!(controller.is_active());
+        });
+    });
+}
+
+#[test]
+fn gui_pending_query_shows_and_clears_session_autoexecute_override() {
+    App::test((), |mut app| async move {
+        initialize_settings_for_tests(&mut app);
+        let global_resource_handles = GlobalResourceHandles::mock(&mut app);
+        app.add_singleton_model(|_| GlobalResourceHandlesProvider::new(global_resource_handles));
+        let history = app.add_singleton_model(|_| BlocklistAIHistoryModel::new_for_test());
+        let terminal_surface_id = EntityId::new();
+        let terminal_model = Arc::new(FairMutex::new(TerminalModel::new_for_test(
+            block_size(),
+            color::List::from(&Colors::default()),
+            ChannelEventListener::new_for_test(),
+            Arc::new(Background::default()),
+            false,
+            None,
+            false,
+            false,
+            None,
+        )));
+        let ambient_agent_view_model =
+            app.add_model(|ctx| AmbientAgentViewModel::new(terminal_surface_id, false, ctx));
+        let ephemeral_message_model = app.add_model(|_| EphemeralMessageModel::new());
+        let agent_view_controller = app.add_model(|ctx| {
+            AgentViewController::new(
+                terminal_model,
+                terminal_surface_id,
+                ambient_agent_view_model,
+                ephemeral_message_model,
+                ctx,
+            )
+        });
+        let selection = app.add_model(|ctx| {
+            Box::new(AgentViewConversationSelection::new(
+                terminal_surface_id,
+                agent_view_controller.clone(),
+                ctx,
+            )) as Box<dyn ConversationSelection>
+        });
+        let conversation_id = history.update(&mut app, |history, ctx| {
+            let conversation_id =
+                history.start_new_conversation(terminal_surface_id, false, false, ctx);
+            history.enable_autoexecute_override_for_terminal_surface(
+                &conversation_id,
+                terminal_surface_id,
+                ctx,
+            );
+            conversation_id
+        });
+
+        // No conversation is selected, so the pending query shows what a new one starts with.
+        selection.read(&app, |selection, ctx| {
+            assert_eq!(selection.selected_conversation_id(ctx), None);
+            assert_eq!(
+                selection.pending_query_autoexecute_override(ctx),
+                AIConversationAutoexecuteMode::RunToCompletion
+            );
+        });
+
+        selection.update(&mut app, |selection, ctx| {
+            selection.toggle_pending_query_autoexecute(ctx);
+        });
+
+        selection.read(&app, |selection, ctx| {
+            assert_eq!(
+                selection.pending_query_autoexecute_override(ctx),
+                AIConversationAutoexecuteMode::RespectUserSettings
+            );
+        });
+        // The conversation that turned it on keeps its own mode.
+        history.read(&app, |history, _| {
+            assert!(
+                history
+                    .conversation(&conversation_id)
+                    .expect("conversation exists")
+                    .autoexecute_any_action()
+            );
         });
     });
 }
