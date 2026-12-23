@@ -125,9 +125,39 @@ A persistent forward shows its state or the error that stopped it (a local port 
 
 ### Where profiles are stored
 
-The profiles are in `ssh-profiles.toml` beside the settings files, their passwords and passphrases in the system keychain.
+The profiles are in the directory `ssh` beside the settings files, their passwords and passphrases in the system keychain.
 
-Settings > Cloud Sync keeps both, encrypted, in a secret gist on GitHub or Gitee. Upload overwrites the gist and Download replaces every local profile; neither can be undone.
+| Path under `ssh/` | Holds |
+|-------------------|-------|
+| `profiles/<NAME>/profile.toml` | One profile. The directory is named after the profile and follows a rename; the profile is told by the `id` in the file |
+| `profiles/<NAME>/memory.md` | The [memory](#host-memory) of that host |
+| `openssh/<ALIAS>/memory.md` | The memory of a host of `~/.ssh/config` |
+| `manager.toml` | The groups, the defaults, the shared credentials and the manager's options |
+
+The files can be edited by hand, and a change is read at once. A `profile.toml` that cannot be read leaves out that profile alone; Settings > SSH profiles names it and the error.
+
+After an update or an import, an `ssh-profiles.toml` beside the settings files is converted into the directory on start and kept as `ssh-profiles.toml.bak`. One that cannot be read stays as it is: Settings > SSH profiles shows the error, and changes to profiles are not saved until the file is repaired and ZapNG restarted. The layout, the conversion and the sync are described in full in [Where SSH profiles and host memory are kept](design/ssh-profile-storage.md).
+
+Settings > Cloud Sync keeps the profiles, their secrets and the host memories in a secret gist on GitHub or Gitee, the secrets and the memories encrypted. Upload overwrites the gist and Download replaces every local profile and memory; neither can be undone.
+
+<a id="host-memory"></a>
+
+### Host memory
+
+Each host can have a memory: a text file of what holds for that host (where things are, how it is deployed, what to avoid). In an SSH session on the host, ZapNG's own agent is given it.
+
+| To | Do |
+|----|----|
+| Read or change it | Edit memory, in the profile's menu in the SSH panel or in Settings > SSH profiles, opens the file in the editor |
+| Have the agent add to it | Ask for it in the conversation, such as "remember that deploys here go through make". The agent appends one line, and only when asked; it never writes passwords, tokens or keys |
+
+| Session | Memory |
+|---------|--------|
+| Opened from a profile or a host of `~/.ssh/config` | That host's |
+| An `ssh` typed in a terminal | That of the one profile with the same host and port (and user, when the command names one), else that of the `~/.ssh/config` host named |
+| A quick connect, or a typed `ssh` that fits no profile or several | None; saving the host as a profile gives it one |
+
+The agent is sent at most 8,192 bytes of a memory, from its beginning, and the agent's notes are refused once the file would pass that. Claude Code and Codex get no memory. A profile's Notes field is separate and never sent to a model.
 
 <a id="ssh-extension"></a>
 

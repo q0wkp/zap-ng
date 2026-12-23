@@ -78,6 +78,8 @@ The first `[[model]]` rule that matches a model applies, yours before the built-
 
 An edit applies to the next request. A file that cannot be used falls back to the built-in prompt.
 
+In an SSH session, ZapNG's own agent is also given the [memory of that host](ssh.md#host-memory), and adds to it when you ask it to remember something for the host.
+
 ## Commands that need approval
 
 Commands that need approval, in an agent profile's permissions, lists commands the agent asks about before it runs them, also on auto-approve. It starts with entries such as `rm`, `curl`, `ssh` and the shells.
