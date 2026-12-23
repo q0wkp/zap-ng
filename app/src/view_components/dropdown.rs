@@ -463,6 +463,24 @@ where
         })
     }
 
+    /// Returns a clone of the concrete item action for the currently selected
+    /// item, if any.
+    #[cfg(test)]
+    pub fn selected_action(&self) -> Option<A>
+    where
+        A: Clone,
+    {
+        let DropdownAction::SelectActionAndClose(action) =
+            self.selected_item.as_ref()?.item_on_select_action()?
+        else {
+            return None;
+        };
+        // Deref the `Box<dyn DropdownItemAction>` to the inner trait object
+        // before `as_any`: the blanket `Action` impl also covers `Box<_>`, so
+        // calling `as_any` on the box would downcast the box, not the action.
+        (**action).as_any().downcast_ref::<A>().cloned()
+    }
+
     fn selected_item(&self, ctx: &mut ViewContext<Self>) -> Option<MenuItem<DropdownAction>> {
         self.dropdown
             .read(ctx, |dropdown, _| dropdown.selected_item())

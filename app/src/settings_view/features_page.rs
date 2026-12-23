@@ -41,7 +41,9 @@ use {
     warpui::platform::linux::windowing_system_is_customizable,
 };
 
-use super::keybindings::KeyBindingModifyingState;
+use super::keybindings::{
+    KeyBindingModifyingState, KeybindingChangedEvent, KeybindingChangedNotifier,
+};
 #[cfg(feature = "local_tty")]
 use super::settings_page::render_sub_sub_header;
 use super::settings_page::{
@@ -2667,6 +2669,22 @@ impl FeaturesPageView {
 
         // The state for this dropdown is initialized by `refresh_tab_behavior_state`.
         let tab_behavior_dropdown = ctx.add_typed_action_view(Dropdown::new);
+
+        // The tab behavior is derived from these two keybindings, which can also be changed
+        // outside of this page (e.g. from the keybindings page) while it stays open.
+        ctx.subscribe_to_model(
+            &KeybindingChangedNotifier::handle(ctx),
+            |me, _, event, ctx| {
+                let KeybindingChangedEvent::BindingChanged { binding_name, .. } = event;
+                if binding_name == OPEN_COMPLETIONS_KEYBINDING_NAME
+                    || binding_name == ACCEPT_AUTOSUGGESTION_KEYBINDING_NAME
+                {
+                    me.refresh_tab_behavior_state(ctx);
+                    me.refresh_tab_behavior_dropdown(ctx);
+                    ctx.notify();
+                }
+            },
+        );
 
         let ctrl_tab_behavior_dropdown = ctx.add_typed_action_view(Dropdown::new);
         Self::update_ctrl_tab_behavior_dropdown(ctrl_tab_behavior_dropdown.clone(), ctx);
