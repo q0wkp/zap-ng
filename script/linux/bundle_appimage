@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 # SPDX-FileCopyrightText: 2026 q0wkp
 # SPDX-License-Identifier: AGPL-3.0-only
-# Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; kept the oss channel alone, dropping Warp's local, dev, preview and stable channels.
+# Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; kept the oss channel alone, dropping Warp's local, dev, preview and stable channels; put the license texts into the AppImage.
 
 #
 # Builds an AppImage as part of the bundling process.
@@ -58,6 +58,8 @@ mkdir -p "$STAGE_DIR"
 # Populate the directory with the package contents, in the appropriate
 # locations.
 source "$WORKSPACE_ROOT_DIR/script/linux/bundle_install" "$STAGE_DIR"
+# The license texts, which the warp plugin below copies into the AppDir.
+"$WORKSPACE_ROOT_DIR/script/install_licenses" "$STAGE_DIR/usr/share/licenses/$PACKAGE_NAME"
 
 # Modify the "Exec=" line in the .desktop file so the AppImage entrypoint
 # directly invokes the binary copied inside the AppImage (no /usr/bin symlink
@@ -82,6 +84,7 @@ echo "Running linuxdeploy to create the AppImage"
 export WARP_BINARY_NAME="$BINARY_NAME"
 export WARP_OPT_DIR="$OPT_DIR"
 export WARP_BUNDLED_RESOURCES_DIR="${STAGE_DIR}${OPT_DIR}/resources"
+export WARP_LICENSES_DIR="$STAGE_DIR/usr/share/licenses"
 export PATH="$WORKSPACE_ROOT_DIR/script/linux:$PATH"
 linuxdeploy \
   --appdir "$APP_DIR" \

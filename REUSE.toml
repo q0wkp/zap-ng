@@ -340,13 +340,13 @@ path = ["crates/remote_server/src/install_remote_server.sh"]
 SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by q0wkp in 2026: declared the minimum glibc version and the alsa-lib, wayland and xz dependencies the Arch package needs; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: declared the minimum glibc version and the alsa-lib, wayland and xz dependencies the Arch package needs; renamed the Warp and Zap names to ZapNG; named the licenses by their SPDX identifiers.
 [[annotations]]
 path = ["resources/linux/arch/app/PKGBUILD.template"]
 SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]
 SPDX-License-Identifier = "AGPL-3.0-only"
 
-# Modified by q0wkp in 2026: declared the minimum glibc version the Arch package needs; renamed the Warp and Zap names to ZapNG.
+# Modified by q0wkp in 2026: declared the minimum glibc version the Arch package needs; renamed the Warp and Zap names to ZapNG; named the licenses by their SPDX identifiers.
 [[annotations]]
 path = ["resources/linux/arch/cli/PKGBUILD.template"]
 SPDX-FileCopyrightText = ["Copyright (C) 2020-2026 Denver Technologies, Inc.", "2026 The Zap Authors (https://github.com/zerx-lab/zap)", "2026 q0wkp"]

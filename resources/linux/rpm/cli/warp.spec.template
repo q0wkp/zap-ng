@@ -51,6 +51,9 @@ OPT_DIR="@@OPT_DIR@@" @@WORKSPACEROOT@@/script/linux/bundle_install %{buildroot}
 mkdir -p %{buildroot}%{_bindir}
 ln -s @@OPT_DIR@@/@@BINARY_NAME@@ %{buildroot}%{_bindir}/@@BINARY_NAME@@
 
+# The license texts, which the %license entry below marks as such.
+@@WORKSPACEROOT@@/script/install_licenses %{buildroot}%{_datadir}/licenses/%{name}
+
 ###############################################################################
 # Files listing - what files will end up in the package?
 ###############################################################################
@@ -58,6 +61,9 @@ ln -s @@OPT_DIR@@/@@BINARY_NAME@@ %{buildroot}%{_bindir}/@@BINARY_NAME@@
 
 # Most things go into this directory.
 @@OPT_DIR@@
+
+# The license texts.
+%license %{_datadir}/licenses/%{name}
 
 # We also install a symlink in the system bin directory.
 %{_bindir}/@@BINARY_NAME@@

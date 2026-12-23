@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 # SPDX-FileCopyrightText: 2026 q0wkp
 # SPDX-License-Identifier: AGPL-3.0-only
-# Modified by q0wkp in 2026: wrote the DMG layout itself when create-dmg skips Finder, pointed the autoupdate comment at the q0wkp release repository; renamed the Warp and Zap names to ZapNG; kept the oss channel alone, dropping Warp's local, dev, preview and stable channels.
+# Modified by q0wkp in 2026: wrote the DMG layout itself when create-dmg skips Finder, pointed the autoupdate comment at the q0wkp release repository; renamed the Warp and Zap names to ZapNG; kept the oss channel alone, dropping Warp's local, dev, preview and stable channels; put the license texts into the app.
 
 #
 # Bundle the application for distribution.
@@ -611,6 +611,8 @@ if [[ "$ARTIFACT" == "app" ]]; then
     SCHEMA_CARGO_TARGET=""
   fi
   "$WORKSPACE_ROOT_DIR/script/prepare_bundled_resources" "$BUNDLED_RESOURCES_DIR" "$RELEASE_CHANNEL" "$CARGO_PROFILE" "$FEATURES" "$SCHEMA_CARGO_TARGET"
+  # The license texts, beside the third-party notices the step above generates.
+  "$WORKSPACE_ROOT_DIR/script/install_licenses" "$BUNDLED_RESOURCES_DIR"
 
   "$WORKSPACE_ROOT_DIR/script/compile_icon" "$RELEASE_CHANNEL" "$BUNDLE_DIR/$WARP_APP_NAME.app"
 

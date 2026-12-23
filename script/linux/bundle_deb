@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 # SPDX-FileCopyrightText: 2026 q0wkp
 # SPDX-License-Identifier: AGPL-3.0-only
-# Modified by q0wkp in 2026: computed the minimum glibc version of the packaged binaries and filled it into the package control file; renamed the Warp and Zap names to ZapNG; kept the oss channel alone, dropping Warp's local, dev, preview and stable channels.
+# Modified by q0wkp in 2026: computed the minimum glibc version of the packaged binaries and filled it into the package control file; renamed the Warp and Zap names to ZapNG; kept the oss channel alone, dropping Warp's local, dev, preview and stable channels; wrote the license texts into the package as its copyright file.
 
 #
 # Builds a .deb package as part of the bundling process.
@@ -61,6 +61,9 @@ mkdir -p "$PKGDIR"
 # Populate the directory with the package contents, in the appropriate
 # locations.
 source "$WORKSPACE_ROOT_DIR/script/linux/bundle_install" "$PKGDIR"
+# The license texts, as the package's copyright file.
+"$WORKSPACE_ROOT_DIR/script/install_licenses" --copyright-file \
+    "$PKGDIR/usr/share/doc/$PACKAGE_NAME/copyright" "$OPT_DIR/resources/THIRD_PARTY_LICENSES.txt"
 
 # The oldest glibc that runs the packaged binaries, which the build system's glibc decides.
 GLIBC_VERSION="$("$WORKSPACE_ROOT_DIR/script/linux/min_glibc_version" "$PKGDIR")"

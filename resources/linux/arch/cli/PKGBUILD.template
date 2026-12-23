@@ -4,7 +4,7 @@ pkgrel=@@RELEASE@@
 pkgdesc="ZapNG CLI — community fork of Warp's local orchestration platform"
 arch=('@@ARCH@@')
 url="https://github.com/q0wkp/zap-ng"
-license=('custom')
+license=('AGPL-3.0-only' 'MIT')
 depends=(
 	'curl'
 	'glibc>=@@GLIBC_VERSION@@'
