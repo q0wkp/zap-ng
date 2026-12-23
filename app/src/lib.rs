@@ -724,6 +724,10 @@ pub fn run() -> Result<()> {
 
 /// Runs an integration test using the provided test driver.
 pub fn run_integration_test(driver: TestDriver) -> Result<()> {
+    // The integration binary does not come through `run`, which loads the texts: without them
+    // every label is its message key, and the tests look menu items up by their English label.
+    // A test that wants another language loads it before it gets here, and that one stays.
+    i18n::init(Some("en"));
     let is_integration_test = std::env::var("WARP_INTEGRATION").is_ok();
     let launch = LaunchMode::Test {
         driver: Box::new(Some(driver)),
