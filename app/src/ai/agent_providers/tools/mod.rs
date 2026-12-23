@@ -31,6 +31,7 @@ pub mod documents;
 pub mod edit;
 pub mod exa;
 pub mod files;
+pub mod host_memory;
 pub mod long_shell;
 pub mod markers;
 pub mod mcp;
@@ -153,6 +154,8 @@ pub const REGISTRY: &[&OpenAiTool] = &[
     &markers::TRANSFER_SHELL_CONTROL,
     // 本地 todo list(BYOP 自合成 Message::UpdateTodos,不走 protobuf executor)
     &todowrite::TODOWRITE,
+    // The memory of the SSH host, written only when the user asks; answered by chat_stream.
+    &host_memory::REMEMBER_FOR_SSH_HOST,
     // BYOP-only 网络工具:不映射到 protobuf executor variant,由 chat_stream
     // 在 parse_incoming_tool_call 之前按 name 拦截,直接调 web_runtime 跑 HTTP。
     // gating:profile.web_search_enabled=false 时,build_tools_array 会过滤掉。

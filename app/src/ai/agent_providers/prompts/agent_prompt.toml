@@ -295,6 +295,14 @@ text = '''
 '''
 
 [[section]]
+name = "tool_host_memory"
+order = 2050
+when = "always"
+text = '''
+`remember_for_ssh_host`: call it only when the user asks you to remember or note something for the SSH host the terminal is on, never on your own initiative, and never with a password, token or key.
+'''
+
+[[section]]
 name = "tool_web_search"
 order = 2100
 when = "always"

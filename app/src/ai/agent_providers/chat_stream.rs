@@ -1597,6 +1597,16 @@ fn build_chat_request(
                 None => runtime_context_start.push(snapshot.text.clone()),
             }
         }
+        // The SSH host's memory follows the runtime context of the same place.
+        for snapshot in state.host_memory() {
+            match &snapshot.after_message_id {
+                Some(id) => runtime_context_after
+                    .entry(id.clone())
+                    .or_default()
+                    .push(snapshot.text.clone()),
+                None => runtime_context_start.push(snapshot.text.clone()),
+            }
+        }
     }
     for text in runtime_context_start {
         messages.push(ChatMessage::user(text));
@@ -3087,6 +3097,33 @@ pub(crate) fn runtime_context_text(params: &RequestParams) -> String {
     prompt_renderer::render_runtime_context(context, &tools, plan_mode, &params.user_rules)
 }
 
+/// What the model is told once the terminal is not in an SSH session of a host with a
+/// memory any more, after a memory was given.
+pub(crate) const HOST_MEMORY_ENDED_TEXT: &str = "<system-reminder>\nThis terminal is not in \
+an SSH session of a host with a memory now. A host memory given earlier in this conversation \
+does not apply to what is run from here on.\n</system-reminder>";
+
+/// The memory of the SSH host the request's terminal is on, as the user-role context
+/// message appended after the history; `None` outside a session of a host with a memory.
+/// The controller records it in the conversation's compaction sidecar when it differs from
+/// the latest one, so it never enters the system prompt. A memory longer than the limit is
+/// cut as `context_excerpt` says.
+pub(crate) fn host_memory_context_text(params: &RequestParams) -> Option<String> {
+    let host = params.host_memory.as_ref()?;
+    let excerpt = zap_ng_ssh_manager::profiles::context_excerpt(&host.text);
+    let body = if excerpt.is_empty() {
+        "The memory is empty.".to_owned()
+    } else {
+        format!("What it holds:\n\n{excerpt}")
+    };
+    Some(format!(
+        "<system-reminder>\nThis terminal is in an SSH session on the host \"{}\". The user \
+         keeps a memory for this host: notes that hold for it, kept on the user's own machine, \
+         not on the host. {body}\n</system-reminder>",
+        host.name
+    ))
+}
+
 fn build_tools_array(params: &RequestParams) -> Vec<GenaiTool> {
     // ZapNG A2:LRC tag-in 场景剔除 `run_shell_command`,迫使模型选 PTY 操作类工具。
     //
@@ -3965,6 +4002,7 @@ pub async fn generate_byop_output(
     let mcp_context = params.mcp_context.clone();
     let listed_skills = listed_skills(&params);
     let redact_secrets = params.should_redact_secrets;
+    let host_memory = params.host_memory.clone();
     let tool_names_for_extract = available_tool_names(&params);
 
     // ⚠️ BYOP 持久化关键:warp 自家路径下,以下 ClientAction 都是 server 端 emit
@@ -4563,6 +4601,7 @@ pub async fn generate_byop_output(
                     if call.fn_name != tools::webfetch::TOOL_NAME
                         && call.fn_name != tools::websearch::TOOL_NAME
                         && call.fn_name != tools::todowrite::TOOL_NAME
+                        && call.fn_name != tools::host_memory::TOOL_NAME
                         && is_offered_tool(&tool_names_for_extract, &call.fn_name)
                     {
                         if let Some(msg_id) = tool_msg_ids.get(&call.call_id).cloned() {
@@ -5084,6 +5123,31 @@ pub async fn generate_byop_output(
                         ));
                     }
                 }
+                continue;
+            }
+
+            // The memory of the SSH host: answered here, like todowrite, with a carrier
+            // call and its result for the next request.
+            if call.fn_name == tools::host_memory::TOOL_NAME {
+                let args_str = if call.fn_arguments.is_string() {
+                    call.fn_arguments.as_str().unwrap_or("").to_owned()
+                } else {
+                    call.fn_arguments.to_string()
+                };
+                let result = tools::host_memory::run(&args_str, host_memory.as_ref());
+                final_messages.push(make_tool_call_carrier_message(
+                    &current_task_id,
+                    &request_id,
+                    &call.call_id,
+                    &call.fn_name,
+                    &args_str,
+                ));
+                final_messages.push(make_tool_call_result_message(
+                    &current_task_id,
+                    &request_id,
+                    call.call_id.clone(),
+                    result.to_string(),
+                ));
                 continue;
             }
 

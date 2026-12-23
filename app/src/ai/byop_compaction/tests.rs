@@ -448,6 +448,52 @@ fn an_unchanged_runtime_context_is_not_recorded_twice() {
 }
 
 #[test]
+fn the_host_memory_is_recorded_when_it_changes_and_once_when_it_ends() {
+    let mut state = CompactionState::default();
+    // A conversation that never met a host with a memory carries nothing.
+    assert!(!state.record_host_memory(None, None, "ended"));
+    assert!(state.host_memory().is_empty());
+
+    assert!(state.record_host_memory(Some("m1".into()), Some("mem-1".into()), "ended"));
+    assert!(!state.record_host_memory(Some("m2".into()), Some("mem-1".into()), "ended"));
+    assert!(state.record_host_memory(Some("m3".into()), Some("mem-2".into()), "ended"));
+    // Leaving the session is told once.
+    assert!(state.record_host_memory(Some("m4".into()), None, "ended"));
+    assert!(!state.record_host_memory(Some("m5".into()), None, "ended"));
+    assert!(state.record_host_memory(Some("m6".into()), Some("mem-2".into()), "ended"));
+    let texts: Vec<&str> = state
+        .host_memory()
+        .iter()
+        .map(|snapshot| snapshot.text.as_str())
+        .collect();
+    assert_eq!(texts, ["mem-1", "mem-2", "ended", "mem-2"]);
+    // The runtime context is recorded apart from it.
+    assert!(state.runtime_context().is_empty());
+}
+
+#[test]
+fn a_host_memory_a_compaction_shadows_is_recorded_again() {
+    let mut state = CompactionState::default();
+    state.record_host_memory(Some("m1".into()), Some("mem".into()), "ended");
+    let hidden: std::collections::HashSet<String> = ["m1".to_string()].into();
+    state.prune_runtime_context(&hidden);
+    assert!(state.host_memory().is_empty());
+    assert!(state.record_host_memory(Some("m9".into()), Some("mem".into()), "ended"));
+}
+
+#[test]
+fn a_state_stored_without_host_memory_still_reads() {
+    let mut value = serde_json::to_value(CompactionState::default()).unwrap();
+    value
+        .as_object_mut()
+        .unwrap()
+        .remove("host_memory")
+        .unwrap();
+    let state: CompactionState = serde_json::from_value(value).unwrap();
+    assert!(state.host_memory().is_empty());
+}
+
+#[test]
 fn compaction_drops_the_snapshots_it_shadows() {
     let mut state = CompactionState::default();
     state.record_runtime_context(None, "baseline".into());

@@ -499,3 +499,119 @@ fn a_switch_to_an_external_agent_and_back_keeps_the_prefix() {
         "the external turn did not reach ZapNG's request builder"
     );
 }
+
+fn host_memory(text: &str) -> crate::ssh_profiles::memory::HostMemory {
+    crate::ssh_profiles::memory::HostMemory {
+        owner: zap_ng_ssh_manager::profiles::MemoryOwner::Profile("p".to_owned()),
+        name: "web-1".to_owned(),
+        path: std::path::PathBuf::from("/nowhere/ssh/profiles/web-1/memory.md"),
+        text: text.to_owned(),
+    }
+}
+
+/// Entering an SSH session, an edit of the host's memory and leaving the session each
+/// append one context message; the system prompt, the tool definitions and everything sent
+/// before stay the same bytes.
+#[test]
+fn the_host_memory_only_ever_extends_the_request() {
+    let mut messages: Vec<api::Message> = Vec::new();
+    let mut state = byop_compaction::state::CompactionState::default();
+    // Per step: the memory the terminal's host has, and how many memory snapshots the
+    // conversation holds once the request is built.
+    let steps: [(Option<&str>, usize); 6] = [
+        (None, 0),
+        (Some("- the disk is small"), 1),
+        (Some("- the disk is small"), 1),
+        (Some("- the disk is small\n- deploys go through make"), 2),
+        (None, 3),
+        (None, 3),
+    ];
+    let mut requests: Vec<ChatRequest> = Vec::new();
+    for (step, (memory, snapshots)) in steps.into_iter().enumerate() {
+        let query = format!("step {step}");
+        let mut p = params(
+            vec![user_input(&query, "/repo", 1)],
+            vec![task("task-1", messages.clone())],
+        );
+        p.host_memory = memory.map(host_memory);
+        let after = messages.last().map(|message| message.id.clone());
+        record_context(&p, &mut state, after.clone());
+        state.record_host_memory(after, host_memory_context_text(&p), HOST_MEMORY_ENDED_TEXT);
+        assert_eq!(state.host_memory().len(), snapshots, "step {step}");
+        p.compaction_state = Some(state.clone());
+        requests.push(build(&p));
+
+        let request_id = format!("req-{step}");
+        messages.push(make_user_query_message("task-1", &request_id, query, &[]));
+        messages.push(make_agent_output_message(
+            "task-1",
+            &request_id,
+            "Done.".to_owned(),
+        ));
+    }
+
+    for (step, pair) in requests.windows(2).enumerate() {
+        assert_starts_with(&pair[0], &pair[1], &format!("step {step} -> {}", step + 1));
+        assert_eq!(pair[0].system, pair[1].system, "system prompt, step {step}");
+        assert_eq!(
+            serde_json::to_vec(&pair[0].tools).unwrap(),
+            serde_json::to_vec(&pair[1].tools).unwrap(),
+            "tool definitions, step {step}"
+        );
+    }
+    let first = &requests[0];
+    let last = requests.last().unwrap();
+    // The tool is defined from the first request on, outside SSH too.
+    let tools = serde_json::to_string(&first.tools).unwrap();
+    assert!(tools.contains(tools::host_memory::TOOL_NAME));
+    // The memory is in the messages, never in the system prompt.
+    assert!(
+        !last
+            .system
+            .as_deref()
+            .unwrap_or_default()
+            .contains("the disk is small")
+    );
+    let wire = serde_json::to_string(&last.messages).unwrap();
+    assert_eq!(
+        wire.matches("This terminal is in an SSH session on the host")
+            .count(),
+        2
+    );
+    assert_eq!(wire.matches("deploys go through make").count(), 1);
+    assert_eq!(
+        wire.matches("does not apply to what is run from here on")
+            .count(),
+        1
+    );
+    assert!(
+        !serde_json::to_string(&first.messages)
+            .unwrap()
+            .contains("SSH session")
+    );
+}
+
+#[test]
+fn a_long_host_memory_is_sent_cut_and_an_empty_one_is_named_empty() {
+    let mut p = params(
+        vec![user_input("q", "/repo", 1)],
+        vec![task("task-1", vec![])],
+    );
+    assert_eq!(host_memory_context_text(&p), None);
+
+    p.host_memory = Some(host_memory(""));
+    let text = host_memory_context_text(&p).unwrap();
+    assert!(text.starts_with(
+        "<system-reminder>\nThis terminal is in an SSH session on the host \"web-1\"."
+    ));
+    assert!(text.ends_with("The memory is empty.\n</system-reminder>"));
+
+    let limit = zap_ng_ssh_manager::profiles::MEMORY_CONTEXT_LIMIT;
+    let long = "- a line of the memory\n".repeat(limit / 10);
+    p.host_memory = Some(host_memory(&long));
+    let text = host_memory_context_text(&p).unwrap();
+    assert!(text.len() < limit + 600);
+    assert!(text.contains("[Memory cut here: "));
+    // The same file gives the same text, so an unchanged memory is not sent again.
+    assert_eq!(host_memory_context_text(&p).unwrap(), text);
+}

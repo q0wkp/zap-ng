@@ -155,6 +155,9 @@ pub struct RequestParams {
     pub compaction_limit: Option<crate::ai::byop_compaction::overflow::ModelLimit>,
     /// ZapNG BYOP repair sidecar 快照。serializer 只读使用,不在请求构造中反序列化持久化 JSON。
     pub byop_repair_state: crate::ai::byop_readiness::RepairStateStatus,
+    /// The memory of the host the terminal is in an SSH session of, read when the request
+    /// was built: ZapNG's own agent gets it as appended context and may add a note to it.
+    pub host_memory: Option<crate::ssh_profiles::memory::HostMemory>,
     /// ZapNG BYOP 专用:本轮是否需要模拟上游 CreateTask 流程来升级 optimistic CLI subtask。
     /// 只有用户刚 tag-in 的首轮需要;已存在 CLI subagent 的后续轮只复用 task,不能重复 spawn。
     pub lrc_should_spawn_subagent: bool,
@@ -252,6 +255,7 @@ impl RequestParams {
             compaction_config: None,
             compaction_limit: None,
             byop_repair_state: Default::default(),
+            host_memory: None,
             lrc_should_spawn_subagent: false,
         }
     }
@@ -455,6 +459,8 @@ impl RequestParams {
             compaction_config: None,
             compaction_limit: None,
             byop_repair_state: Default::default(),
+            host_memory: terminal_view_id
+                .and_then(|id| crate::ssh_profiles::memory::host_memory_for_terminal(id, app)),
         }
     }
 }

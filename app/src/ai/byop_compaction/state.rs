@@ -89,6 +89,11 @@ pub struct CompactionState {
     /// Appended runtime-context snapshots, in the order they were recorded.
     #[serde(default)]
     runtime_context: Vec<RuntimeContextSnapshot>,
+    /// Appended snapshots of the SSH host's memory, in the order they were recorded. They
+    /// are apart from the runtime context so that a change of one does not send the other
+    /// again.
+    #[serde(default)]
+    host_memory: Vec<RuntimeContextSnapshot>,
 }
 
 impl Default for CompactionState {
@@ -98,6 +103,7 @@ impl Default for CompactionState {
             markers: HashMap::new(),
             completed: Vec::new(),
             runtime_context: Vec::new(),
+            host_memory: Vec::new(),
         }
     }
 }
@@ -135,16 +141,50 @@ impl CompactionState {
         true
     }
 
+    /// The host memory snapshots to replay, in order.
+    pub fn host_memory(&self) -> &[RuntimeContextSnapshot] {
+        &self.host_memory
+    }
+
+    /// Record what the model is to know of the SSH host's memory after `after_message_id`:
+    /// `text` in a session of a host with a memory, `None` elsewhere. A text equal to the
+    /// latest snapshot adds nothing. `None` adds `ended_text` once, and only after a
+    /// snapshot that gave a memory, so that a conversation that never met one carries
+    /// nothing. Returns whether a snapshot was added.
+    pub fn record_host_memory(
+        &mut self,
+        after_message_id: Option<String>,
+        text: Option<String>,
+        ended_text: &str,
+    ) -> bool {
+        let latest = self
+            .host_memory
+            .last()
+            .map(|snapshot| snapshot.text.as_str());
+        let text = match text {
+            Some(text) if latest != Some(text.as_str()) => text,
+            None if latest.is_some_and(|latest| latest != ended_text) => ended_text.to_owned(),
+            _ => return false,
+        };
+        self.host_memory.push(RuntimeContextSnapshot {
+            after_message_id,
+            text,
+        });
+        true
+    }
+
     /// Drop snapshots a compaction shadows: a snapshot anchored to a hidden message would
     /// otherwise be lost mid-history. The baseline snapshot (`None`) stays where it is, before
     /// the checkpoint, so the cached prefix through it is still reused and the first shadowed
     /// piece of the next request is the first replaced conversation message.
     pub fn prune_runtime_context(&mut self, hidden: &HashSet<String>) {
-        self.runtime_context
-            .retain(|snapshot| match &snapshot.after_message_id {
-                Some(id) => !hidden.contains(id),
-                None => true,
-            });
+        let kept = |snapshot: &RuntimeContextSnapshot| match &snapshot.after_message_id {
+            Some(id) => !hidden.contains(id),
+            None => true,
+        };
+        self.runtime_context.retain(kept);
+        // The next request records the host's memory again when its snapshot went.
+        self.host_memory.retain(kept);
     }
 
     pub fn marker(&self, msg_id: &str) -> Option<&MessageMarker> {

@@ -3596,22 +3596,31 @@ impl BlocklistAIController {
         // `should_compact_before_sending`), never before every request.
         let runtime_context =
             crate::ai::agent_providers::chat_stream::runtime_context_text(&request_params);
-        if !runtime_context.is_empty() {
-            history_model.update(ctx, |history_model, _ctx| {
-                if let Some(convo) = history_model.conversation_mut(&conversation_id) {
-                    let hidden = convo.compaction_state.hidden_message_ids();
-                    let after_message_id = convo
-                        .all_linearized_messages()
-                        .into_iter()
-                        .rev()
-                        .find(|message| !hidden.contains(&message.id))
-                        .map(|message| message.id.clone());
+        // The memory of the SSH host goes the same way, as a snapshot of its own: entering
+        // or leaving a session, or an edited memory file, appends one message.
+        let host_memory =
+            crate::ai::agent_providers::chat_stream::host_memory_context_text(&request_params);
+        history_model.update(ctx, |history_model, _ctx| {
+            if let Some(convo) = history_model.conversation_mut(&conversation_id) {
+                let hidden = convo.compaction_state.hidden_message_ids();
+                let after_message_id = convo
+                    .all_linearized_messages()
+                    .into_iter()
+                    .rev()
+                    .find(|message| !hidden.contains(&message.id))
+                    .map(|message| message.id.clone());
+                if !runtime_context.is_empty() {
                     convo
                         .compaction_state
-                        .record_runtime_context(after_message_id, runtime_context);
+                        .record_runtime_context(after_message_id.clone(), runtime_context);
                 }
-            });
-        }
+                convo.compaction_state.record_host_memory(
+                    after_message_id,
+                    host_memory,
+                    crate::ai::agent_providers::chat_stream::HOST_MEMORY_ENDED_TEXT,
+                );
+            }
+        });
         if let Some(convo) = history_model.as_ref(ctx).conversation(&conversation_id) {
             request_params.compaction_state = Some(convo.compaction_state.clone());
             request_params.byop_repair_state = convo.byop_repair_state.clone();
