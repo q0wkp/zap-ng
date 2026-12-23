@@ -21,6 +21,8 @@ use fontconfig::{
     FC_WEIGHT_SEMIBOLD, FC_WEIGHT_THIN, FontSet, Fontconfig, ObjectSet, Pattern, list_fonts,
     sort_fonts,
 };
+use fontconfig_sys::FcMatchPattern;
+use fontconfig_sys::statics::LIB;
 use itertools::Itertools;
 
 use super::font_handle::{Error as FontDataError, FontHandle};
@@ -150,6 +152,17 @@ impl FontconfigLoader {
         pattern.add_string(FC_FAMILY, &name);
         pattern.add_integer(FC_WEIGHT, to_fontconfig_weight(properties.weight));
         pattern.add_integer(FC_SLANT, to_fontconfig_style(properties.style));
+
+        // Apply the user's Fontconfig rules, then the defaults, to the pattern before sorting, as
+        // `fc-match` does. A bare pattern is sorted without the configuration's aliases and
+        // `prefer` lists, so the fallbacks of a family Fontconfig does not know came in the order
+        // the fonts were scanned, not the order the user configured.
+        //
+        // SAFETY: `pattern` owns a valid `FcPattern`, and a null config means the current one.
+        unsafe {
+            (LIB.FcConfigSubstitute)(std::ptr::null_mut(), pattern.as_mut_ptr(), FcMatchPattern);
+            (LIB.FcDefaultSubstitute)(pattern.as_mut_ptr());
+        }
 
         let mut object_set = ObjectSet::new(&self.fc);
         object_set.add(FC_FAMILY);
