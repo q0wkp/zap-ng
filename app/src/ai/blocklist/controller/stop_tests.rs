@@ -74,3 +74,107 @@ fn stopping_a_conversation_drops_the_prompt_held_for_its_tool_calls() {
         });
     });
 }
+
+fn cancelled_result(result: AIAgentActionResultType) -> AIAgentActionResult {
+    AIAgentActionResult {
+        id: ai_types::AIAgentActionId::from("call-1".to_owned()),
+        task_id: TaskId::new("task-1".to_owned()),
+        result,
+    }
+}
+
+fn tool_result_of(message: &warp_multi_agent_api::Message) -> &message::ToolCallResult {
+    match message.message.as_ref() {
+        Some(message::Message::ToolCallResult(result)) => result,
+        other => panic!("expected a tool call result, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_declined_action_tells_the_model_that_the_user_declined_it() {
+    use ai::agent::action_result::{RequestCommandOutputResult, RequestFileEditsResult};
+
+    for result in [
+        AIAgentActionResultType::RequestCommandOutput(
+            RequestCommandOutputResult::CancelledBeforeExecution,
+        ),
+        AIAgentActionResultType::RequestFileEdits(RequestFileEditsResult::Cancelled),
+    ] {
+        let result = cancelled_result(result);
+
+        let declined = BlocklistAIController::byop_action_result_message("req-1", &result, true);
+        assert_eq!(
+            declined.server_message_data,
+            r#"{"status":"declined_by_user"}"#
+        );
+        assert_eq!(tool_result_of(&declined).tool_call_id, "call-1");
+        assert!(tool_result_of(&declined).result.is_none());
+
+        let cancelled = BlocklistAIController::byop_action_result_message("req-1", &result, false);
+        let content: serde_json::Value =
+            serde_json::from_str(&cancelled.server_message_data).unwrap();
+        assert_eq!(content["status"], "cancelled", "{content}");
+        assert!(
+            !cancelled.server_message_data.contains("declined"),
+            "a cancellation the user did not make must not read as a refusal: {content}"
+        );
+    }
+}
+
+#[test]
+fn a_declined_action_with_a_result_of_its_own_keeps_it() {
+    use ai::agent::action_result::SuggestPromptResult;
+
+    let result = cancelled_result(AIAgentActionResultType::SuggestPrompt(
+        SuggestPromptResult::Cancelled,
+    ));
+    let message = BlocklistAIController::byop_action_result_message("req-1", &result, true);
+    assert!(tool_result_of(&message).result.is_some());
+    assert!(message.server_message_data.is_empty());
+}
+
+#[test]
+fn only_an_action_the_user_cancelled_is_remembered_as_declined() {
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        let terminal = add_window_with_terminal(&mut app, None);
+        let rejected = ai_types::AIAgentActionId::from("rejected".to_owned());
+        let superseded = ai_types::AIAgentActionId::from("superseded".to_owned());
+
+        let conversation_id = terminal.update(&mut app, |terminal, ctx| {
+            terminal.ai_controller().update(ctx, |controller, ctx| {
+                let conversation_id = controller.bind_native_prompt_conversation(None, ctx);
+                controller.action_model.update(ctx, |_, ctx| {
+                    ctx.emit(BlocklistAIActionEvent::FinishedAction {
+                        action_id: rejected.clone(),
+                        conversation_id,
+                        cancellation_reason: Some(CancellationReason::ManuallyCancelled),
+                    });
+                    ctx.emit(BlocklistAIActionEvent::FinishedAction {
+                        action_id: superseded.clone(),
+                        conversation_id,
+                        cancellation_reason: Some(CancellationReason::FollowUpSubmitted {
+                            is_for_same_conversation: true,
+                        }),
+                    });
+                });
+                conversation_id
+            })
+        });
+
+        terminal.update(&mut app, |terminal, ctx| {
+            terminal.ai_controller().update(ctx, |controller, _| {
+                assert!(
+                    controller
+                        .byop_declined_actions
+                        .contains(conversation_id, &rejected)
+                );
+                assert!(
+                    !controller
+                        .byop_declined_actions
+                        .contains(conversation_id, &superseded)
+                );
+            });
+        });
+    });
+}

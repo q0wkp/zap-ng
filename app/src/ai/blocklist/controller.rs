@@ -476,6 +476,9 @@ pub struct BlocklistAIController {
     /// Conversations whose next request is the resend of a request held back for compaction,
     /// which is not checked for compaction again.
     byop_compaction_resends: HashSet<AIConversationId>,
+    /// ZapNG: the actions the user rejected or stopped, kept until their results are written
+    /// into the conversation's history, where they say so to the model.
+    byop_declined_actions: crate::ai::agent_providers::tools::declined::DeclinedActions,
     /// Streams whose turn ended over the auto-compaction threshold: once a stream ends with no
     /// tool call left to run, its conversation is summarized.
     byop_auto_compaction_due: HashSet<ResponseStreamId>,
@@ -607,13 +610,18 @@ impl BlocklistAIController {
     ) -> Self {
         ctx.subscribe_to_model(&action_model, move |me, _, event, ctx| {
             let BlocklistAIActionEvent::FinishedAction {
+                action_id,
                 conversation_id,
                 cancellation_reason,
-                ..
             } = event
             else {
                 return;
             };
+            me.byop_declined_actions.observe_finished_action(
+                *conversation_id,
+                action_id,
+                *cancellation_reason,
+            );
             // `FinalizedExternally` (e.g. shell exit) means the conversation status and message
             // is set elsewhere through a dedicated path, so we must not trigger a follow-up or update conversation status here.
             let cancellation_outcome =
@@ -858,6 +866,7 @@ impl BlocklistAIController {
             pending_byop_requests: HashMap::new(),
             byop_requests_awaiting_compaction: HashMap::new(),
             byop_compaction_resends: HashSet::new(),
+            byop_declined_actions: Default::default(),
             byop_auto_compaction_due: HashSet::new(),
             byop_overflow_retries: HashSet::new(),
             rewinds_in_progress: HashSet::new(),
@@ -3676,6 +3685,8 @@ impl BlocklistAIController {
         ctx: &mut ModelContext<Self>,
     ) -> anyhow::Result<()> {
         if crate::ai::agent_providers::lookup_byop(ctx, &request_params.model).is_none() {
+            self.byop_declined_actions
+                .forget_conversation(conversation_data.id);
             return Ok(());
         }
 
@@ -3763,6 +3774,9 @@ impl BlocklistAIController {
             match report.state {
                 crate::ai::byop_readiness::ReadinessState::Ready
                 | crate::ai::byop_readiness::ReadinessState::AcceptedHistoryRepair { .. } => {
+                    // Every cancelled result of this request is in the history by now.
+                    self.byop_declined_actions
+                        .forget_conversation(conversation_data.id);
                     return Ok(());
                 }
                 crate::ai::byop_readiness::ReadinessState::NeedsCancellationCommit {
@@ -4050,7 +4064,12 @@ impl BlocklistAIController {
             grouped_messages
                 .entry(result.task_id.clone())
                 .or_default()
-                .push(Self::byop_action_result_message(&request_id, result));
+                .push(Self::byop_action_result_message(
+                    &request_id,
+                    result,
+                    self.byop_declined_actions
+                        .contains(conversation_id, &result.id),
+                ));
         }
 
         let mut appended = 0;
@@ -4212,7 +4231,12 @@ impl BlocklistAIController {
             grouped_messages
                 .entry(result.task_id.clone())
                 .or_default()
-                .push(Self::byop_action_result_message(&request_id, result));
+                .push(Self::byop_action_result_message(
+                    &request_id,
+                    result,
+                    self.byop_declined_actions
+                        .contains(conversation_id, &result.id),
+                ));
         }
 
         let mut appended = 0;
@@ -4335,13 +4359,20 @@ impl BlocklistAIController {
             })
     }
 
+    /// `declined_by_user`: the user rejected or stopped the action, which a cancelled result
+    /// then says in place of the plain cancellation.
     fn byop_action_result_message(
         request_id: &str,
         result: &AIAgentActionResult,
+        declined_by_user: bool,
     ) -> warp_multi_agent_api::Message {
         let structured_result =
             crate::ai::agent_providers::tools::action_result_to_msg_result(result);
-        let server_message_data = if structured_result.is_none() {
+        let server_message_data = if structured_result.is_some() {
+            String::new()
+        } else if declined_by_user && result.result.is_cancelled() {
+            crate::ai::agent_providers::tools::declined::DECLINED_BY_USER_RESULT.to_owned()
+        } else {
             let status = if result.result.is_cancelled() {
                 "cancelled"
             } else {
@@ -4356,8 +4387,6 @@ impl BlocklistAIController {
                     .to_string()
                 },
             )
-        } else {
-            String::new()
         };
 
         warp_multi_agent_api::Message {

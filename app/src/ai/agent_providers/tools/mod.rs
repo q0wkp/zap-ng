@@ -26,6 +26,7 @@
 
 pub mod ask;
 pub mod coerce;
+pub mod declined;
 pub mod documents;
 pub mod edit;
 pub mod exa;

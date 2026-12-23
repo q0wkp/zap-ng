@@ -101,6 +101,7 @@ fn default_model_gets_the_full_prompt_with_parallel_tool_calls() {
             "tool_todo",
             "tool_web_search",
             "tool_web_fetch",
+            "tool_declined",
             "thinking_language",
         ]
     );
@@ -188,12 +189,38 @@ fn ollama_gets_the_lean_prompt_whatever_the_model() {
             "tool_todo",
             "tool_web_search",
             "tool_web_fetch",
+            "tool_declined",
             "thinking_language",
         ]
     );
     let lean = prompt(default(), "qwen2.5-coder", AgentProviderApiType::Ollama);
     let full = prompt(default(), "qwen2.5-coder", AgentProviderApiType::OpenAi);
     assert!(lean.len() < full.len(), "{} vs {}", lean.len(), full.len());
+}
+
+#[test]
+fn every_model_is_told_what_a_declined_action_means() {
+    use crate::ai::agent_providers::tools::declined::DECLINED_BY_USER_RESULT;
+
+    let status =
+        serde_json::from_str::<serde_json::Value>(DECLINED_BY_USER_RESULT).unwrap()["status"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+    for api_type in [AgentProviderApiType::OpenAi, AgentProviderApiType::Ollama] {
+        let text = prompt(default(), "qwen2.5-coder", api_type);
+        let section = text
+            .split("\n\n")
+            .find(|section| section.starts_with("Declined actions:"))
+            .unwrap_or_else(|| panic!("{api_type:?}: {text}"));
+        assert!(section.contains(&format!("`{status}`")), "{section}");
+        assert!(
+            section.contains("the user rejected or stopped"),
+            "{section}"
+        );
+        assert!(section.contains("another route"), "{section}");
+        assert!(section.contains("ask the user"), "{section}");
+    }
 }
 
 #[test]
