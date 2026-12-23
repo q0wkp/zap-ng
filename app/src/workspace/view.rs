@@ -23504,9 +23504,11 @@ impl TypedActionView for Workspace {
                 profile,
                 note_recent,
             } => self.launch_ssh_profile(profile, *note_recent, ctx),
-            LaunchSshProfileInZmx { profile, session } => {
-                self.launch_ssh_profile_in_zmx(profile, session, ctx)
-            }
+            LaunchSshProfileInZmx {
+                profile,
+                session,
+                asked_user,
+            } => self.launch_ssh_profile_in_zmx(profile, session, asked_user.clone(), ctx),
             OpenLocalZmxSession(session) => self.open_local_zmx_session(session, ctx),
             OpenSshProfileSftp(profile) => self.open_ssh_profile_sftp(profile, ctx),
             EditSshProfile(target) => self.open_ssh_profile_editor(target, ctx),

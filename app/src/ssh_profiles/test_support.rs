@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! A secret store in memory, for tests that must not touch the keychain: the unit tests and
-//! the integration tests, which run the whole app.
+//! the integration tests, which run the whole app. For the unit tests, also a terminal with
+//! an open SSH session and a record of what is written into it.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -68,4 +69,72 @@ impl SshSecretStore for MemorySecretStore {
             .remove(&(node_id.to_string(), kind_name(kind)));
         Ok(())
     }
+}
+
+/// A terminal in a window of its own that an SSH session is shown open in, launched as a
+/// quick connect to a host: the session takes commands, and a tab can be opened for it
+/// again. No ssh runs.
+#[cfg(test)]
+pub fn terminal_with_open_session(
+    app: &mut warpui::App,
+) -> warpui::ViewHandle<crate::terminal::TerminalView> {
+    use warpui::SingletonEntity;
+    use zap_ng_ssh_manager::profiles::{BackspaceMode, Profile, ProfileSettings, SessionSetup};
+
+    use super::session::SshConnection;
+    use super::{SshAskpass, SshProfileLaunch, SshProfiles, SshSessions, ZmxSessions};
+
+    crate::test_util::terminal::initialize_app_for_terminal_view(app);
+    app.add_singleton_model(|_| SshProfiles::mock());
+    app.add_singleton_model(SshAskpass::new);
+    app.add_singleton_model(SshSessions::new);
+    app.add_singleton_model(ZmxSessions::new);
+    let terminal = crate::test_util::terminal::add_window_with_terminal(app, None);
+    let profile = Profile {
+        name: "web".into(),
+        settings: ProfileSettings {
+            host: Some("web.example.com".into()),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let line = "ssh web.example.com".to_string();
+    let connection = SshConnection {
+        line: line.clone(),
+        name: "web".into(),
+        host: "web.example.com".into(),
+        port: 22,
+        user: None,
+        control_path: "/nonexistent/zap-ng-test-socket".into(),
+        shares_connection: false,
+        title: None,
+        setup: SessionSetup::default(),
+        backspace: BackspaceMode::Backspace,
+        forwards: Vec::new(),
+    };
+    terminal.update(app, |view, _| {
+        view.set_ssh_profile_launch(SshProfileLaunch::new(&profile, None, line));
+    });
+    SshSessions::handle(app).update(app, |sessions, ctx| {
+        sessions.show_open_for_test(&terminal, connection, ctx);
+    });
+    terminal
+}
+
+/// Records what is written into `terminal` from here on.
+#[cfg(test)]
+pub fn record_pty_writes(
+    app: &mut warpui::App,
+    terminal: &warpui::ViewHandle<crate::terminal::TerminalView>,
+) -> std::rc::Rc<std::cell::RefCell<Vec<Vec<u8>>>> {
+    let written = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let writes = written.clone();
+    app.update(|ctx| {
+        ctx.subscribe_to_view(terminal, move |_, event, _| {
+            if let crate::terminal::Event::WriteBytesToPty { bytes } = event {
+                writes.borrow_mut().push(bytes.to_vec());
+            }
+        });
+    });
+    written
 }

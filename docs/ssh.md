@@ -64,10 +64,10 @@ A tab with an SSH session has a toolbar above the terminal. It names the host, r
 
 | In the zmx list | Does |
 |-----------------|------|
-| A click on a session | Moves the tab into it |
-| Detach the other clients | zmx detaches every client, and the tab attaches again by itself |
+| A click on a session | Moves the tab into it without typing anything into a program the tab runs: zmx moves the tab's client, or a Warpified shell that waits at an empty prompt attaches. Where neither can be done, a new tab opens attached to the session, and this tab is left as it is |
+| Detach the other clients | zmx detaches every client, and the tab attaches again by itself; where its shell is not Warpified, a new tab attaches |
 | Kill | Ends the session and every program in it, after asking |
-| Create and attach | Starts a session of the name typed, in the tab |
+| Create and attach | Starts a session of the name typed, and gets into it as a click on a session does |
 
 <a id="when-a-session-ends"></a>
 

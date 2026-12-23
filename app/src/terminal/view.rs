@@ -16899,7 +16899,7 @@ impl TerminalView {
 
     /// Whether the terminal attached to its zmx session in a block of its own, a `zmx attach`
     /// run by a shell ZapNG knows, whose end tells that the client has left.
-    fn zmx_attach_is_a_block(&self) -> bool {
+    pub(crate) fn zmx_attach_is_a_block(&self) -> bool {
         let model = self.model.lock();
         let Some(attaching) = model.zmx_attaching_session() else {
             return false;

@@ -26,8 +26,8 @@ use warp::integration_testing::ssh_profiles::{
     test_ssh_extension_is_installed, test_zmx, typed_denylisted_host_steps,
     typed_network_outage_steps, typed_reconnect_steps, typed_ssh_steps,
     typed_subshell_behind_password_steps, typed_subshells_extension_steps,
-    typed_zmx_shared_extension_steps, typed_zmx_switch_steps, typed_zmx_switch_untracked_steps,
-    typed_zmx_tab_steps, wait_for_workspace,
+    typed_zmx_click_while_busy_steps, typed_zmx_shared_extension_steps, typed_zmx_switch_steps,
+    typed_zmx_switch_untracked_steps, typed_zmx_tab_steps, wait_for_workspace,
 };
 use warp::terminal::warpify::settings::{AddedSubshellCommands, SshHostsDenylist};
 
@@ -362,6 +362,38 @@ pub fn test_typed_ssh_zmx_switch_untracked() -> Builder {
         })
         .with_step(wait_for_workspace())
         .with_steps(typed_zmx_switch_untracked_steps("en"))
+}
+
+/// A click on a session in the toolbar's zmx menu while a program runs in the remote shell of
+/// a typed `ssh` that is in no zmx session: a new tab attaches, and the program is given
+/// nothing. Runs where a `zmx` is on the test's PATH.
+pub fn test_typed_ssh_zmx_click_while_busy() -> Builder {
+    start_in_english();
+    let can_run = || can_start_local_sshd() && test_zmx().is_some();
+    if can_run() {
+        // A short name: the sockets of the test's zmx sessions live under it.
+        let directory =
+            std::env::temp_dir().join(format!("zap-ng-zmx-busy-{}", std::process::id()));
+        start_local_sshd(&directory);
+    }
+    Builder::new()
+        .with_real_display()
+        .with_user_defaults(HashMap::from([(
+            "EnableSshWarpification".to_owned(),
+            "false".to_owned(),
+        )]))
+        .set_should_run_test(can_run)
+        .with_timeout(Duration::from_secs(3 * 60))
+        .with_cleanup(|_| {
+            kill_test_zmx_session();
+            stop_local_sshd();
+        })
+        .with_step(wait_for_workspace())
+        .with_steps(if can_run() {
+            typed_zmx_click_while_busy_steps("en")
+        } else {
+            Vec::new()
+        })
 }
 
 /// Switching a terminal to another zmx session from its zmx menu, while a second client that

@@ -762,6 +762,7 @@ impl SshProfileTree {
                 WorkspaceAction::LaunchSshProfileInZmx {
                     profile: Box::new(profile),
                     session: session.to_string(),
+                    asked_user: None,
                 }
             }
         };

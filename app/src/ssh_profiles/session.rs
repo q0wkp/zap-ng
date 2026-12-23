@@ -806,7 +806,7 @@ impl SshSessions {
 
     /// Shows `terminal` as running `connection` with the session open and the profile's
     /// ports forwarded, without starting ssh: nothing follows the terminal's output.
-    #[cfg(feature = "integration_tests")]
+    #[cfg(any(test, feature = "integration_tests"))]
     pub(crate) fn show_open_for_test(
         &mut self,
         terminal: &ViewHandle<TerminalView>,
@@ -845,7 +845,7 @@ impl SshSessions {
     }
 
     /// Shows the terminal `id` as attached to the zmx session `name`.
-    #[cfg(feature = "integration_tests")]
+    #[cfg(any(test, feature = "integration_tests"))]
     pub(crate) fn show_in_zmx_for_test(
         &mut self,
         id: EntityId,
@@ -1012,6 +1012,41 @@ impl SshSessions {
                 view.active_session_is_local(ctx) == Some(false) && !view.is_long_running()
             })
         })
+    }
+
+    /// Whether a line can be run in the remote shell of the terminal `id` without disturbing
+    /// anything: the shell has ZapNG's input, no command runs or waits to run in it, and the
+    /// input is empty. A remote shell without ZapNG's input never counts: what runs in it
+    /// is not known here.
+    pub fn is_at_idle_remote_prompt(&self, id: EntityId, ctx: &AppContext) -> bool {
+        self.terminal_view(id, ctx).is_some_and(|terminal| {
+            terminal.read(ctx, |view, ctx| {
+                view.active_session_is_local(ctx) == Some(false)
+                    && !view.is_long_running()
+                    && !view.runs_command()
+                    && !view.has_pending_command_or_awaiting_completion(ctx)
+                    && view.input().as_ref(ctx).buffer_text(ctx).is_empty()
+            })
+        })
+    }
+
+    /// Whether the remote shell of the terminal `id` has ZapNG's input, so that a command
+    /// that ends in it is seen to end.
+    pub fn remote_shell_has_input(&self, id: EntityId, ctx: &AppContext) -> bool {
+        self.terminal_view(id, ctx).is_some_and(|terminal| {
+            terminal.read(ctx, |view, ctx| {
+                view.active_session_is_local(ctx) == Some(false)
+            })
+        })
+    }
+
+    /// The login the user gave for the session in the terminal `id`, when its profile asks
+    /// for one on every connection.
+    pub fn asked_user(&self, id: EntityId, ctx: &AppContext) -> Option<String> {
+        if self.sessions.get(&id)?.is_typed() {
+            return None;
+        }
+        self.launch(id, ctx)?.asked_user
     }
 
     /// Whether the terminal stands at its local shell's prompt with nothing running.
@@ -1451,21 +1486,26 @@ impl SshSessions {
             .map(|(_, tracked)| tracked.connection.control_path.clone())
     }
 
-    /// Runs `line` in the remote shell of the terminal `id`: through ZapNG's input where the
-    /// shell has it and waits with nothing typed, otherwise typed into the shell with Enter.
-    pub fn run_in_remote_shell(&mut self, id: EntityId, line: &str, ctx: &mut ModelContext<Self>) {
-        let at_empty_prompt = self.is_at_empty_remote_prompt(id, ctx);
+    /// Runs `line` in the remote shell of the terminal `id` through ZapNG's input, when that
+    /// shell waits at its prompt with nothing typed, and says whether it did. Anywhere else
+    /// nothing is run and nothing is typed: a line written to the terminal would be read by
+    /// whatever program has it.
+    pub fn run_in_remote_shell(
+        &mut self,
+        id: EntityId,
+        line: &str,
+        ctx: &mut ModelContext<Self>,
+    ) -> bool {
+        if !self.is_at_idle_remote_prompt(id, ctx) {
+            return false;
+        }
         let Some(terminal) = self.terminal_view(id, ctx) else {
-            return;
+            return false;
         };
-        let line = line.to_string();
         terminal.update(ctx, |view, ctx| {
-            if at_empty_prompt {
-                view.execute_command_or_set_pending(&line, ctx);
-            } else {
-                view.write_to_pty(format!("{line}\r").into_bytes(), ctx);
-            }
+            view.execute_command_or_set_pending(line, ctx);
         });
+        true
     }
 
     /// The user's command to reconnect the session in the terminal `id`.
@@ -1758,6 +1798,15 @@ impl SshSessions {
         ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
             toast_stack.add_ephemeral_toast(toast, window_id, ctx);
         });
+    }
+
+    /// Tells the user that the profile of the terminal `id` is gone, so that nothing more
+    /// can be opened for its host.
+    pub fn tell_profile_is_missing(&mut self, id: EntityId, ctx: &mut ModelContext<Self>) {
+        if let Some(terminal) = self.terminal_view(id, ctx) {
+            let message = crate::t!("ssh-profiles-terminal-profile-missing");
+            self.toast(&terminal, DismissibleToast::error(message), ctx);
+        }
     }
 
     /// Forwards `forward` over the live connection of the terminal `id`.

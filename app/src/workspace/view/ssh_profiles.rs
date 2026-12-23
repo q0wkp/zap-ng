@@ -47,13 +47,20 @@ impl Workspace {
     }
 
     /// Opens a tab connected to `profile` that attaches to the host's zmx session `session`
-    /// (a full name) once logged in, in place of the profile's own zmx session.
+    /// (a full name) once logged in, in place of the profile's own zmx session. With
+    /// `asked_user`, the login a session of the profile was already given, the user is not
+    /// asked for one again.
     pub fn launch_ssh_profile_in_zmx(
         &mut self,
         profile: &Profile,
         session: &str,
+        asked_user: Option<String>,
         ctx: &mut ViewContext<Self>,
     ) {
+        if asked_user.is_some() {
+            self.launch_ssh_profile_as(profile, asked_user, false, Some(session), ctx);
+            return;
+        }
         let request = {
             let document = SshProfiles::as_ref(ctx).document();
             let resolved = document.resolve(profile);

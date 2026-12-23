@@ -1412,6 +1412,104 @@ pub fn typed_zmx_switch_untracked_steps(tag: &str) -> Vec<TestStep> {
     steps
 }
 
+/// The terminal the busy-terminal test runs its program in.
+static BUSY_TERMINAL: std::sync::Mutex<Option<warpui::EntityId>> = std::sync::Mutex::new(None);
+
+/// The terminal [`BUSY_TERMINAL`] names, and the zmx session each other terminal of the
+/// window reports.
+fn busy_terminal_and_the_others(
+    app: &mut App,
+    window_id: WindowId,
+) -> (
+    Option<warpui::ViewHandle<TerminalView>>,
+    Vec<Option<String>>,
+) {
+    let busy = BUSY_TERMINAL.lock().ok().and_then(|id| *id);
+    let terminals = app
+        .views_of_type::<TerminalView>(window_id)
+        .unwrap_or_default();
+    let others = app.read(|ctx| {
+        terminals
+            .iter()
+            .filter(|terminal| Some(terminal.id()) != busy)
+            .map(|terminal| terminal.as_ref(ctx).zmx_session())
+            .collect()
+    });
+    let busy = terminals
+        .into_iter()
+        .find(|terminal| Some(terminal.id()) == busy);
+    (busy, others)
+}
+
+/// A program runs in the remote shell of a typed `ssh` that is in no zmx session: a click on
+/// a session in the toolbar's zmx menu opens a new tab attached to it, and nothing is typed
+/// into the program.
+pub fn typed_zmx_click_while_busy_steps(tag: &str) -> Vec<TestStep> {
+    let mut steps = vec![wait_until_bootstrapped_single_pane_for_tab(0)];
+    steps.extend(run_and_wait_open(typed_command("", ""), TypedKind::Shell));
+    steps.extend([
+        // A program that shows what is typed into it, as an agent's prompt takes it.
+        TestStep::new("Run a program in the remote shell")
+            .with_action(|app, window_id, _| {
+                if let Some(terminal) = first_view::<TerminalView>(app, window_id) {
+                    if let Ok(mut busy) = BUSY_TERMINAL.lock() {
+                        *busy = Some(terminal.id());
+                    }
+                    terminal.update(app, |view, ctx| {
+                        view.write_to_pty(b"cat\r".to_vec(), ctx);
+                    });
+                }
+            })
+            .set_post_step_pause(Duration::from_secs(2)),
+        toolbar(
+            "Click a session in the zmx menu",
+            SshSessionToolbarAction::SwitchZmx(TEST_ZMX_SESSION.to_owned()),
+        )
+        .set_timeout(Duration::from_secs(60))
+        .set_on_failure_handler("print the logs", print_logs)
+        .add_named_assertion("a new tab is in the session", |app, window_id| {
+            let (_, others) = busy_terminal_and_the_others(app, window_id);
+            async_assert!(
+                others
+                    .iter()
+                    .any(|session| session.as_deref() == Some(TEST_ZMX_SESSION)),
+                "Expected another terminal in {TEST_ZMX_SESSION}, found {others:?}"
+            )
+        })
+        .set_post_step_pause(Duration::from_secs(2)),
+        shot(tag, "zmx-05-new-tab-while-busy"),
+        TestStep::new("See what the program was given")
+            .set_timeout(Duration::from_secs(5))
+            .add_named_assertion("the program is left as it was", |app, window_id| {
+                let (busy, _) = busy_terminal_and_the_others(app, window_id);
+                let seen = busy.map(|terminal| {
+                    app.read(|ctx| {
+                        let view = terminal.as_ref(ctx);
+                        let model = view.model.lock();
+                        let output = model
+                            .block_list()
+                            .active_block()
+                            .output_grid()
+                            .contents_to_string_with_secrets_unobfuscated(false, None);
+                        (
+                            view.is_long_running(),
+                            model.zmx_session().map(str::to_owned),
+                            output,
+                        )
+                    })
+                });
+                let untouched = seen.as_ref().is_some_and(|(running, session, output)| {
+                    *running && session.is_none() && !output.contains("zmx")
+                });
+                async_assert!(
+                    untouched,
+                    "Expected the program to run on with nothing typed into it, found {seen:?}"
+                )
+            }),
+    ]);
+    steps
+}
+
 /// The output of the command running in the terminal, when one runs.
 fn running_output(app: &App, window_id: WindowId) -> Option<String> {
     let terminal = first_view::<TerminalView>(app, window_id)?;

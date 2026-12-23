@@ -64,3 +64,36 @@ fn the_address_names_the_user_only_when_one_is_known() {
     connection.user = None;
     assert_eq!(connection.address(), "web.example.com:2222");
 }
+
+#[test]
+fn a_line_for_the_remote_shell_is_never_typed_into_a_running_program() {
+    use warpui::App;
+
+    use super::super::test_support::{record_pty_writes, terminal_with_open_session};
+
+    App::test((), |mut app| async move {
+        let terminal = terminal_with_open_session(&mut app);
+        let written = record_pty_writes(&mut app, &terminal);
+        // A program has the terminal, as vim or an agent does.
+        terminal.update(&mut app, |view, _| {
+            view.model.lock().simulate_long_running_block("vim", "");
+        });
+
+        let id = terminal.id();
+        let ran = SshSessions::handle(&app).update(&mut app, |sessions, ctx| {
+            assert!(!sessions.is_at_idle_remote_prompt(id, ctx));
+            sessions.run_in_remote_shell(id, "zmx attach api", ctx)
+        });
+
+        assert!(!ran, "nothing waits for a line at a prompt");
+        assert!(
+            written.borrow().is_empty(),
+            "the line was written into the program: {:?}",
+            written.borrow()
+        );
+        terminal.read(&app, |view, ctx| {
+            assert!(view.input().as_ref(ctx).buffer_text(ctx).is_empty());
+            assert!(!view.has_pending_command_or_awaiting_completion(ctx));
+        });
+    })
+}
