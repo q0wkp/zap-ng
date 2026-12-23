@@ -6465,6 +6465,67 @@ fn test_workflow_argument_tab_with_syntax_highlighting() {
 }
 
 #[test]
+fn test_shift_tab_selects_first_workflow_argument_from_inline_history_menu() {
+    let _inline_history_menu = FeatureFlag::InlineHistoryMenu.override_enabled(true);
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+
+        let terminal = add_window_with_bootstrapped_terminal(&mut app, None, None).await;
+        let input = terminal.read(&app, |terminal, _| terminal.input().clone());
+
+        let workflow =
+            Workflow::new("test", "sed -i '' '/{{pattern}}/d' {{file}}").with_arguments(vec![
+                Argument::new("pattern", ArgumentType::Text),
+                Argument::new("file", ArgumentType::Text),
+            ]);
+
+        input.update(&mut app, |input, ctx| input.open_inline_history_menu(ctx));
+        // Selecting a history entry that is linked to a workflow puts the entry into the input
+        // as that workflow, with the menu still open.
+        input.update(&mut app, |input, ctx| {
+            input.insert_workflow_into_input(
+                WorkflowType::Local(workflow),
+                WorkflowSource::Global,
+                WorkflowSelectionSource::UpArrowHistory,
+                None,
+                Some("sed -i '' '/hello/d' foo"),
+                None,
+                false,
+                ctx,
+            );
+        });
+
+        input.read(&app, |input, ctx| {
+            assert!(
+                input
+                    .suggestions_mode_model
+                    .as_ref(ctx)
+                    .is_inline_history_menu()
+            );
+            assert_eq!(input.buffer_text(ctx), "sed -i '' '/hello/d' foo");
+        });
+
+        input.update(&mut app, |input, ctx| input.input_shift_tab(ctx));
+        input.read(&app, |input, ctx| {
+            let selected_text = input
+                .editor
+                .read(ctx, |editor, ctx| editor.selected_text(ctx));
+            assert_eq!(selected_text, "hello");
+            assert!(input.suggestions_mode_model.as_ref(ctx).is_closed());
+        });
+
+        // With the menu closed, shift-tab moves on to the next argument.
+        input.update(&mut app, |input, ctx| input.input_shift_tab(ctx));
+        input.read(&app, |input, ctx| {
+            let selected_text = input
+                .editor
+                .read(ctx, |editor, ctx| editor.selected_text(ctx));
+            assert_eq!(selected_text, "foo");
+        });
+    })
+}
+
+#[test]
 fn test_workflow_view_does_not_panic() {
     App::test((), |mut app| async move {
         initialize_app(&mut app);

@@ -12066,6 +12066,7 @@ impl Input {
                 else if matches!(
                     self.suggestions_mode_model.as_ref(ctx).mode(),
                     InputSuggestionsMode::HistoryUp { .. }
+                        | InputSuggestionsMode::InlineHistoryMenu { .. }
                 ) {
                     info_view
                         .selected_workflow_state
