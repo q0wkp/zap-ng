@@ -9,7 +9,10 @@ use super::*;
 /// Tests that manipulate env vars must hold this lock to avoid races.
 static ENV_LOCK: Mutex<()> = Mutex::new(());
 
+/// Removes the proxy variables and sets the proxy mode to `System`, the mode in which
+/// `resolve_proxy` reads them. The mode is process-wide too, so `ENV_LOCK` covers it.
 fn clear_proxy_env() {
+    set_proxy_mode(ProxyMode::System);
     for var in [
         "HTTPS_PROXY",
         "https_proxy",
@@ -24,6 +27,13 @@ fn clear_proxy_env() {
             env::remove_var(var);
         }
     }
+}
+
+fn set_proxy_mode(mode: ProxyMode) {
+    set_global_proxy_config(ProxyConfig {
+        mode,
+        ..Default::default()
+    });
 }
 
 fn wss_uri(host: &str) -> http::Uri {
@@ -164,6 +174,56 @@ fn resolve_proxy_rejects_https_proxy_urls() {
     let err_msg = format!("{err:#}");
     assert!(err_msg.contains("Invalid proxy URL configured in HTTPS_PROXY"));
     assert!(err_msg.contains("HTTPS proxy URLs are not supported"));
+    clear_proxy_env();
+}
+
+// -- proxy mode tests --
+
+#[test]
+fn resolve_proxy_ignores_env_vars_when_mode_is_off() {
+    let _lock = ENV_LOCK.lock();
+    clear_proxy_env();
+    unsafe {
+        env::set_var("HTTPS_PROXY", "http://proxy.corp:3128");
+    }
+    unsafe {
+        env::set_var("HTTP_PROXY", "http://proxy.corp:8080");
+    }
+    set_proxy_mode(ProxyMode::Off);
+
+    assert!(resolved_proxy_tls("example.com").is_none());
+    assert!(resolved_proxy_plain("example.com").is_none());
+    clear_proxy_env();
+}
+
+#[test]
+fn proxy_mode_is_off_by_default() {
+    assert_eq!(ProxyConfig::default().mode, ProxyMode::Off);
+}
+
+#[test]
+fn resolve_proxy_uses_custom_url_instead_of_env_vars() {
+    let _lock = ENV_LOCK.lock();
+    clear_proxy_env();
+    unsafe {
+        env::set_var("HTTPS_PROXY", "http://env.corp:3128");
+    }
+    set_global_proxy_config(ProxyConfig {
+        mode: ProxyMode::Custom,
+        url: "http://custom.corp:7777".to_string(),
+        username: "user".to_string(),
+        password: "secret".to_string(),
+        no_proxy: "localhost, .internal.corp".to_string(),
+    });
+
+    let info = resolved_proxy_tls("example.com").expect("should resolve");
+    assert_eq!(info.host, "custom.corp");
+    assert_eq!(info.port, 7777);
+    assert_eq!(info.basic_auth, Some(BASE64.encode("user:secret")));
+    assert!(resolved_proxy_plain("example.com").is_some());
+
+    assert!(resolved_proxy_tls("localhost").is_none());
+    assert!(resolved_proxy_tls("foo.internal.corp").is_none());
     clear_proxy_env();
 }
 
