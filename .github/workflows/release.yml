@@ -307,25 +307,28 @@ jobs:
       # with cargo zigbuild, so it runs on any x86_64 Linux whatever its libc.
       - name: Install zig and cargo-zigbuild (Linux)
         if: runner.os == 'Linux'
+        env:
+          ARCH: ${{ matrix.arch }}
         run: |
-          rustup target add x86_64-unknown-linux-musl
-          zig_version=0.13.0
+          rustup target add "$ARCH-unknown-linux-musl"
+          # The versions the ssh-extension job builds the aarch64 CLI with.
+          zig_version=0.17.1
           mkdir -p "$HOME/.local/zig"
-          curl -fsSL "https://ziglang.org/download/$zig_version/zig-linux-x86_64-$zig_version.tar.xz" \
+          curl -fsSL "https://ziglang.org/download/$zig_version/zig-$ARCH-linux-$zig_version.tar.xz" \
             | tar -xJ -C "$HOME/.local/zig" --strip-components=1
           echo "$HOME/.local/zig" >> "$GITHUB_PATH"
-          cargo install --locked cargo-zigbuild --version ^0.19
+          cargo install --locked cargo-zigbuild --version ^0.25
 
       - name: Build the CLI (Linux)
         id: cli_linux
         if: runner.os == 'Linux'
         env:
-          APPIMAGE_EXTRACT_AND_RUN: 1
+          ARCH: ${{ matrix.arch }}
           USE_ZIGBUILD: "true"
           PKG_CONFIG_ALLOW_CROSS: 1
         run: |
-          script/bundle --channel "$CHANNEL" --arch x86_64 --artifact cli --packages none \
-            --target x86_64-unknown-linux-musl
+          script/bundle --channel "$CHANNEL" --arch "$ARCH" --artifact cli --packages none \
+            --target "$ARCH-unknown-linux-musl"
 
       - name: Pack the CLI (Linux)
         if: runner.os == 'Linux'
