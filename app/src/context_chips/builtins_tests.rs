@@ -138,3 +138,29 @@ fn test_node_version() {
         Some("v18.0.0")
     );
 }
+
+#[test]
+fn the_ssh_chip_shows_the_hosts_on_the_way_before_the_login() {
+    assert_eq!(
+        super::ssh_access_path(None, "dev@bastion".to_owned()),
+        "dev@bastion"
+    );
+    assert_eq!(
+        super::ssh_access_path(
+            Some(vec!["bastion".to_owned(), "staging".to_owned()]),
+            "dev@staging".to_owned()
+        ),
+        "bastion > dev@staging"
+    );
+    assert_eq!(
+        super::ssh_access_path(
+            Some(vec![
+                "bastion".to_owned(),
+                "staging".to_owned(),
+                "db".to_owned()
+            ]),
+            "root@db".to_owned()
+        ),
+        "bastion > staging > root@db"
+    );
+}

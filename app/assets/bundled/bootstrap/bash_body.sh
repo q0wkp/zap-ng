@@ -1137,9 +1137,10 @@ if [ -z "$WARP_BOOTSTRAPPED" ]; then
       fi
     }
 
-    # The SSH logic only applies to local sessions, because we don't yet have support for bootstrapping
-    # recursive SSH sessions.
-    if [[ $WARP_IS_LOCAL_SHELL_SESSION == "1" ]]; then
+    # The SSH logic applies to local sessions, and to the shell of an SSH session that ZapNG
+    # tells so (ZAP_NG_NESTED_SSH): there an ssh typed in the shell is a further hop, whose
+    # ControlMaster socket lies on this host and is reached through this host's SSH extension.
+    if [[ $WARP_IS_LOCAL_SHELL_SESSION == "1" || $ZAP_NG_NESTED_SSH == "1" ]]; then
         # This helper function determines whether the user's ssh arguments imply
         # creation of a non-interactive session or otherwise would conflict with
         # our SSH wrapper.  Returns 0 for an interactive session; >0 otherwise.
@@ -1253,11 +1254,30 @@ if [ -z "$WARP_BOOTSTRAPPED" ]; then
             # master is alive with `ssh -O check`. Both probes are local-only
             # commands. On any failure we fall back to creating a Warp-owned
             # master, preserving the existing behavior.
+            if [[ $ZAP_NG_NESTED_SSH == "1" ]]; then
+                # The socket's directory is the user's own, made here if the host has none yet. Without
+                # one, or without the number of this shell's session, the hop is plain SSH.
+                case "$SSH_SOCKET_DIR" in
+                    /*) [[ -d "$SSH_SOCKET_DIR" ]] || command -p mkdir -p -m 700 "$SSH_SOCKET_DIR" 2>/dev/null ;;
+                esac
+                case "$SSH_SOCKET_DIR/$WARP_SESSION_ID" in
+                    /*/[0-9]*) ;;
+                    *) command ssh "${@:1}"; return ;;
+                esac
+                if [[ ! -d "$SSH_SOCKET_DIR" || ! -w "$SSH_SOCKET_DIR" ]]; then
+                    command ssh "${@:1}"
+                    return
+                fi
+            fi
             local control_path="$SSH_SOCKET_DIR/$WARP_SESSION_ID"
             local control_master_mode="yes"
             local external_control_master="false"
             if [[ "$WARP_SSH_REUSE_CONTROL_MASTER" == "1" ]]; then
                 local user_control_path=$(command ssh -G "${@:1}" 2>/dev/null | command -p sed -n 's/^controlpath //p')
+                # A socket on this host is named to ZapNG by its absolute path.
+                if [[ $ZAP_NG_NESTED_SSH == "1" && "$user_control_path" != /* ]]; then
+                    user_control_path=""
+                fi
                 case "$user_control_path" in
                     "" | none)
                         # No ControlPath configured for this destination.
@@ -1285,6 +1305,13 @@ if [ -z "$WARP_BOOTSTRAPPED" ]; then
                         fi
                         ;;
                 esac
+            fi
+
+            # The socket as ZapNG is told of it. One on a host is named by the session of the shell
+            # the ssh was typed in, which says whose SSH extension reaches it.
+            local hook_control_path="$control_path"
+            if [[ $ZAP_NG_NESTED_SSH == "1" ]]; then
+                hook_control_path="/zap-ng-nested/$WARP_SESSION_ID$control_path"
             fi
 
             # Find the remote login shell before sending the bootstrap below. sshd runs a remote
@@ -1349,7 +1376,7 @@ test -n '$WARP_CLIENT_VERSION' && export WARP_CLIENT_VERSION='$WARP_CLIENT_VERSI
 # Only forward the protocol version if it was set locally (i.e. the HOANotifications feature flag is on).
 test -n '$WARP_CLI_AGENT_PROTOCOL_VERSION' && export WARP_CLI_AGENT_PROTOCOL_VERSION='$WARP_CLI_AGENT_PROTOCOL_VERSION'
 
-hook="'$(printf "{\"hook\": \"SSH\", \"value\": {\"socket_path\": \"'$control_path'\", \"remote_shell\": \"%s\", \"session_id\": '"$WARP_SESSION_ID"', \"remote_session_id\": '"$remote_session_id"', \"external_control_master\": '"$external_control_master"'}}" "${SHELL##*/}" | command -p od -An -v -tx1 | command -p tr -d " \n")'"
+hook="'$(printf "{\"hook\": \"SSH\", \"value\": {\"socket_path\": \"'$hook_control_path'\", \"remote_shell\": \"%s\", \"session_id\": '"$WARP_SESSION_ID"', \"remote_session_id\": '"$remote_session_id"', \"external_control_master\": '"$external_control_master"'}}" "${SHELL##*/}" | command -p od -An -v -tx1 | command -p tr -d " \n")'"
 printf '$OSC_START$DCS_JSON_MARKER$OSC_PARAM_SEPARATOR%s$OSC_END' "'$hook'"
 
 if test "'"${SHELL##*/}" != "bash" -a "${SHELL##*/}" != "zsh"'"; then

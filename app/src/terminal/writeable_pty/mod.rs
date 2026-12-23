@@ -1,6 +1,9 @@
 #[cfg(not(target_family = "wasm"))]
 mod bootstrap_file;
 pub mod command_history;
+// ZapNG: the `ssh` wrapper in the shell of an SSH session.
+#[cfg(not(target_family = "wasm"))]
+mod nested_ssh;
 pub mod pty_controller;
 #[cfg(not(target_family = "wasm"))]
 pub mod remote_server_controller;

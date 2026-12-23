@@ -96,6 +96,18 @@ pub struct RemoteServerController<T: EventLoopSender> {
     /// The subshells of other users of the host (`sudo -s`, `su`) that are served through a
     /// relay, each with the command that starts its user's proxy from its shell.
     relayed_sessions: HashMap<SessionId, String>,
+    /// ZapNG: the sessions of this pane that an `ssh` typed inside another SSH session
+    /// started, each with what connects it again.
+    nested_hops: HashMap<SessionId, NestedHop>,
+}
+
+/// ZapNG: how a session on a further host is connected to its SSH extension.
+struct NestedHop {
+    /// The session of the shell the `ssh` was typed in.
+    parent: SessionId,
+    /// The name of the connection's ControlMaster socket (`remote_server::nested`).
+    socket_path: PathBuf,
+    warp_owns_control_master: bool,
 }
 
 /// What a subshell prints before the path of the extension's binary that its user can run.
@@ -162,6 +174,7 @@ impl<T: EventLoopSender> RemoteServerController<T> {
             }
             RemoteServerManagerEvent::SessionConnected { session_id, .. } => {
                 me.on_session_connected(*session_id, ctx);
+                me.on_nested_parent_changed(*session_id, ctx);
             }
             RemoteServerManagerEvent::SessionConnectionFailed { session_id, .. } => {
                 me.relayed_sessions.remove(session_id);
@@ -176,10 +189,23 @@ impl<T: EventLoopSender> RemoteServerController<T> {
                 {
                     me.connected_ssh = None;
                 }
+                if me.nested_hops.remove(session_id).is_some() {
+                    ::remote_server::nested::forget_hop(*session_id);
+                }
+                me.on_nested_parent_changed(*session_id, ctx);
+            }
+            RemoteServerManagerEvent::SessionDisconnected {
+                session_id,
+                exit_status,
+                ..
+            } => {
+                me.on_nested_hop_disconnected(*session_id, exit_status.as_ref());
+                me.on_nested_parent_changed(*session_id, ctx);
+            }
+            RemoteServerManagerEvent::SessionReconnected { session_id, .. } => {
+                me.on_nested_parent_changed(*session_id, ctx);
             }
             RemoteServerManagerEvent::SessionConnecting { .. }
-            | RemoteServerManagerEvent::SessionDisconnected { .. }
-            | RemoteServerManagerEvent::SessionReconnected { .. }
             | RemoteServerManagerEvent::HostConnected { .. }
             | RemoteServerManagerEvent::HostDisconnected { .. }
             | RemoteServerManagerEvent::RemoteAgentContextSnapshot { .. }
@@ -217,6 +243,132 @@ impl<T: EventLoopSender> RemoteServerController<T> {
             server_choice: Default::default(),
             connected_ssh: None,
             relayed_sessions: HashMap::new(),
+            nested_hops: HashMap::new(),
+        }
+    }
+
+    /// ZapNG: whether the SSH session `info` describes, started by an `ssh` typed in the
+    /// shell of the session `parent`, can be given the SSH extension through that
+    /// session's. It can when `parent` is a session of this pane around the new one, which
+    /// keeps a shell from naming a connection that is not its own, and when the extension
+    /// serving `parent` has tunnels. The hop is recorded then.
+    fn accept_nested_hop(
+        &mut self,
+        parent: SessionId,
+        info: &SessionInfo,
+        socket_path: &std::path::Path,
+        warp_owns_control_master: bool,
+        ctx: &mut ModelContext<Self>,
+    ) -> bool {
+        let sessions = self.model_event_dispatcher.as_ref(ctx).sessions().clone();
+        let path = sessions.read(ctx, |sessions, _| {
+            let around = info
+                .spawning_session_id
+                .map(|spawning| sessions.sessions_around(spawning))
+                .unwrap_or_default();
+            if !around.contains(&parent) {
+                return None;
+            }
+            // From the outermost session inwards, the hosts the sessions are on.
+            let mut path: Vec<String> = Vec::new();
+            for session in around.iter().rev().filter_map(|id| sessions.get(*id)) {
+                let hostname = session.hostname();
+                if !session.is_local() && path.last().map(String::as_str) != Some(hostname) {
+                    path.push(hostname.to_owned());
+                }
+            }
+            path.push(info.hostname.clone());
+            Some(path)
+        });
+        let Some(path) = path else {
+            log::warn!(
+                "An ssh named session {parent:?}, which is not around it: session={:?}",
+                info.session_id
+            );
+            return false;
+        };
+        let client = RemoteServerManager::as_ref(ctx)
+            .client_for_session(parent)
+            .filter(|client| client.supports_tunnels())
+            .cloned();
+        let Some(client) = client else {
+            return false;
+        };
+        ::remote_server::nested::set_parent_client(parent, Some(client));
+        ::remote_server::nested::record_hop(info.session_id, parent, path);
+        self.nested_hops.insert(
+            info.session_id,
+            NestedHop {
+                parent,
+                socket_path: socket_path.to_owned(),
+                warp_owns_control_master,
+            },
+        );
+        true
+    }
+
+    /// ZapNG: a hop whose tunnel was lost with the connection it goes through waits for
+    /// that connection.
+    fn on_nested_hop_disconnected(
+        &mut self,
+        session_id: SessionId,
+        exit_status: Option<&::remote_server::manager::RemoteServerExitStatus>,
+    ) {
+        if !self.nested_hops.contains_key(&session_id) {
+            return;
+        }
+        let lost_with_parent = exit_status.and_then(|status| status.code)
+            == Some(::remote_server::nested::CONNECTION_LOST_EXIT_CODE);
+        ::remote_server::nested::set_hop_blocked(session_id, lost_with_parent);
+    }
+
+    /// ZapNG: the connection of a session changed. The hops that go through it get its
+    /// client, or lose it; one that waited for it is connected again once it is back. That
+    /// hop's own connection then does the same for the hops behind it, so a chain comes
+    /// back from the first host outwards.
+    fn on_nested_parent_changed(&mut self, changed: SessionId, ctx: &mut ModelContext<Self>) {
+        if self.nested_hops.is_empty() {
+            return;
+        }
+        let mut reconnect = Vec::new();
+        {
+            let mgr = RemoteServerManager::as_ref(ctx);
+            for (session_id, hop) in &self.nested_hops {
+                if *session_id == changed {
+                    continue;
+                }
+                let client = mgr
+                    .client_for_session(hop.parent)
+                    .filter(|client| client.supports_tunnels())
+                    .cloned();
+                let parent_is_back = client.is_some();
+                ::remote_server::nested::set_parent_client(hop.parent, client);
+                let waits =
+                    ::remote_server::nested::hop(*session_id).is_some_and(|hop| hop.blocked);
+                if parent_is_back
+                    && waits
+                    && matches!(
+                        mgr.session(*session_id),
+                        Some(::remote_server::manager::RemoteSessionState::Disconnected)
+                    )
+                {
+                    reconnect.push((
+                        *session_id,
+                        hop.socket_path.clone(),
+                        hop.warp_owns_control_master,
+                    ));
+                }
+            }
+        }
+        for (session_id, socket_path, warp_owns_control_master) in reconnect {
+            log::info!("Connecting again through the parent host: session={session_id:?}");
+            ::remote_server::nested::set_hop_blocked(session_id, false);
+            self.connect_session_for_current_identity(
+                session_id,
+                socket_path,
+                warp_owns_control_master,
+                ctx,
+            );
         }
     }
 
@@ -457,6 +609,16 @@ impl<T: EventLoopSender> RemoteServerController<T> {
             return;
         };
         let session_id = info.session_id;
+        // ZapNG: an `ssh` typed inside an SSH session. Where its host cannot be reached
+        // through that session's SSH extension, it is a plain SSH session.
+        if let Some((parent, _)) = ::remote_server::nested::parse(socket_path) {
+            let (socket_path, warp_owns_control_master) =
+                (socket_path.clone(), !external_control_master);
+            if !self.accept_nested_hop(parent, &info, &socket_path, warp_owns_control_master, ctx) {
+                self.flush_stashed_bootstrap(info, ctx);
+                return;
+            }
+        }
         let label = if info.user.is_empty() {
             info.hostname.clone()
         } else {

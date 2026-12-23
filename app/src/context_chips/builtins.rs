@@ -101,10 +101,24 @@ pub fn ssh_session(ctx: &GeneratorContext) -> Option<ChipValue> {
         )
     {
         let user = session.user();
-        Some(ChipValue::Text(format!("{}@{}", user, session.hostname())))
+        let login = format!("{}@{}", user, session.hostname());
+        // ZapNG: a session reached through other hosts shows the way to it.
+        Some(ChipValue::Text(ssh_access_path(
+            ::remote_server::nested::hop(session.id()).map(|hop| hop.path),
+            login,
+        )))
     } else {
         None
     }
+}
+
+/// ZapNG: what the SSH chip shows: `login`, after the hosts on the way to it when the
+/// session was reached through other hosts (`path`, which ends with the session's own).
+fn ssh_access_path(path: Option<Vec<String>>, login: String) -> String {
+    let mut parts = path.unwrap_or_default();
+    parts.pop();
+    parts.push(login);
+    parts.join(" > ")
 }
 
 /// Generator function for Subshell session chip.

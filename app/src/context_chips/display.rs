@@ -68,30 +68,45 @@ impl PromptDisplay {
     /// compatibility mode, always; ZapNG's own only where the settings ask for it.
     /// `None` for a session no extension serves. The two names are the same in every language.
     fn render_ssh_extension_chip(&self, app: &AppContext) -> Option<Box<dyn Element>> {
-        let flavor = RemoteServerManager::as_ref(app)
-            .client_for_session(self.session_context.as_ref()?.session.id())?
-            .server_flavor();
-        let (icon, name, tooltip) = match flavor {
-            ServerFlavor::Warp => (
-                Icon::WarpOfficialLogo,
-                "Warp SSH Extension",
-                crate::t!("context-chip-ssh-extension-warp"),
-            ),
-            ServerFlavor::ZapNg => {
-                if !*SshSettings::as_ref(app).show_ssh_extension_chip.value() {
-                    return None;
+        let session_id = self.session_context.as_ref()?.session.id();
+        let appearance = Appearance::as_ref(app);
+        let mut color = appearance.theme().ansi_fg_blue();
+        // ZapNG: a session on a further host whose way there lost its connection says what
+        // it waits for, whatever the settings show otherwise.
+        let waiting_for = ::remote_server::nested::hop(session_id)
+            .filter(|hop| hop.blocked)
+            .and_then(|hop| hop.path.iter().rev().nth(1).cloned());
+        let (icon, name, tooltip) = if let Some(host) = waiting_for {
+            color = appearance.theme().ansi_fg_yellow();
+            (
+                Icon::ZapNgLogo,
+                crate::t!("context-chip-ssh-extension-waiting", host = host.as_str()),
+                crate::t!("context-chip-ssh-extension-waiting-tooltip"),
+            )
+        } else {
+            let flavor = RemoteServerManager::as_ref(app)
+                .client_for_session(session_id)?
+                .server_flavor();
+            match flavor {
+                ServerFlavor::Warp => (
+                    Icon::WarpOfficialLogo,
+                    "Warp SSH Extension".to_owned(),
+                    crate::t!("context-chip-ssh-extension-warp"),
+                ),
+                ServerFlavor::ZapNg => {
+                    if !*SshSettings::as_ref(app).show_ssh_extension_chip.value() {
+                        return None;
+                    }
+                    (
+                        Icon::ZapNgLogo,
+                        "ZapNG SSH Extension".to_owned(),
+                        crate::t!("context-chip-ssh-extension-zap-ng"),
+                    )
                 }
-                (
-                    Icon::ZapNgLogo,
-                    "ZapNG SSH Extension",
-                    crate::t!("context-chip-ssh-extension-zap-ng"),
-                )
             }
         };
-        let appearance = Appearance::as_ref(app);
-        let color = appearance.theme().ansi_fg_blue();
         let hoverable = Hoverable::new(self.ssh_extension_mouse_state.clone(), move |state| {
-            let config = UdiChipConfig::new_with_icon(icon, color, name.to_owned())
+            let config = UdiChipConfig::new_with_icon(icon, color, name.clone())
                 .with_hovered(state.is_hovered());
             let mut stack = Stack::new().with_child(render_udi_chip(config, appearance));
             if state.is_hovered() {

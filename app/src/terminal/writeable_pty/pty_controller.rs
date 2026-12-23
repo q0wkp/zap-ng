@@ -346,6 +346,17 @@ impl<T: EventLoopSender> PtyController<T> {
         }
         let shell_type = pending_session_info.shell.shell_type();
 
+        // ZapNG: in a shell on a host, turn on the `ssh` wrapper where an `ssh` typed
+        // there can get the SSH extension too.
+        #[cfg(not(target_family = "wasm"))]
+        if let Some(preamble) = super::nested_ssh::preamble_for_session(
+            pending_session_info,
+            self.sessions.as_ref(ctx),
+            ctx,
+        ) {
+            self.write_bytes(preamble.into_bytes(), ctx);
+        }
+
         let bootstrap = script_for_shell(shell_type, &crate::ASSETS);
         self.write_bootstrap_script_to_shell(pending_session_info, ctx, shell_type, bootstrap);
     }
