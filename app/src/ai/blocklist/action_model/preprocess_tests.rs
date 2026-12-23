@@ -1,5 +1,3 @@
-use std::collections::HashSet;
-
 use ai::agent::action::AIAgentActionType;
 use ai_types::{AIAgentActionId, TaskId};
 
@@ -32,10 +30,8 @@ fn test_single_batch_done() {
     let mut actions = PendingPreprocessedActions::default();
     let action_id = generate_new_action_id();
 
-    let mut action_ids = HashSet::new();
-    action_ids.insert(action_id.clone());
-
-    let preprocess_id = actions.insert_preprocess_action_batch(action_ids);
+    let preprocess_id =
+        actions.insert_preprocess_action_batch(vec![create_test_action(action_id.clone())]);
 
     let test_action = create_test_action(action_id.clone());
     let result_actions = vec![test_action.clone()];
@@ -56,19 +52,16 @@ fn test_multiple_batches() {
 
     // Insert three batches.
     let action_id1 = generate_new_action_id();
-    let mut action_ids1 = HashSet::new();
-    action_ids1.insert(action_id1.clone());
-    let preprocess_id1 = actions.insert_preprocess_action_batch(action_ids1);
+    let preprocess_id1 =
+        actions.insert_preprocess_action_batch(vec![create_test_action(action_id1.clone())]);
 
     let action_id2 = generate_new_action_id();
-    let mut action_ids2 = HashSet::new();
-    action_ids2.insert(action_id2.clone());
-    let preprocess_id2 = actions.insert_preprocess_action_batch(action_ids2);
+    let preprocess_id2 =
+        actions.insert_preprocess_action_batch(vec![create_test_action(action_id2.clone())]);
 
     let action_id3 = generate_new_action_id();
-    let mut action_ids3 = HashSet::new();
-    action_ids3.insert(action_id3.clone());
-    let preprocess_id3 = actions.insert_preprocess_action_batch(action_ids3);
+    let preprocess_id3 =
+        actions.insert_preprocess_action_batch(vec![create_test_action(action_id3.clone())]);
 
     // Process the last batch. Should return nothing since the batch is not done.
     let test_action3 = create_test_action(action_id3.clone());
@@ -100,4 +93,29 @@ fn test_multiple_batches() {
     assert_eq!(queued_actions[0].id, action_id1);
     assert_eq!(queued_actions[1].id, action_id2);
     assert_eq!(queued_actions[2].id, action_id3);
+}
+
+#[test]
+fn take_all_returns_pending_and_finished_batches_in_order() {
+    let mut actions = PendingPreprocessedActions::default();
+    let action_id1 = generate_new_action_id();
+    let preprocess_id1 =
+        actions.insert_preprocess_action_batch(vec![create_test_action(action_id1.clone())]);
+    let action_id2 = generate_new_action_id();
+    let preprocess_id2 =
+        actions.insert_preprocess_action_batch(vec![create_test_action(action_id2.clone())]);
+    // The second batch finishes while the first is still preprocessing.
+    actions.handle_preprocess_actions_result(
+        preprocess_id2.clone(),
+        vec![create_test_action(action_id2.clone())],
+    );
+
+    let taken = actions.take_all();
+    assert_eq!(
+        taken.iter().map(|action| &action.id).collect::<Vec<_>>(),
+        vec![&action_id1, &action_id2]
+    );
+    assert!(!actions.has_batch(&preprocess_id1));
+    assert!(!actions.has_batch(&preprocess_id2));
+    assert!(!actions.contains(&action_id1));
 }

@@ -799,17 +799,19 @@ impl BlocklistAIPermissions {
         terminal_view_id: Option<EntityId>,
         ctx: &AppContext,
     ) -> bool {
+        let denylisted = uuid_of_mcp_server
+            .is_some_and(|uid| self.get_mcp_denylist(ctx, terminal_view_id).contains(&uid));
+
+        // Auto-approve does not lift the denylist: a denylisted server still asks first.
         if BlocklistAIHistoryModel::as_ref(ctx)
             .conversation(conversation_id)
             .is_some_and(|convo| convo.autoexecute_any_action())
         {
-            return true;
+            return !denylisted;
         }
 
         let allowlisted = uuid_of_mcp_server
             .is_some_and(|uid| self.get_mcp_allowlist(ctx, terminal_view_id).contains(&uid));
-        let denylisted = uuid_of_mcp_server
-            .is_some_and(|uid| self.get_mcp_denylist(ctx, terminal_view_id).contains(&uid));
 
         match self.get_mcp_permissions_setting(ctx, terminal_view_id) {
             ActionPermission::AgentDecides | ActionPermission::Unknown => {

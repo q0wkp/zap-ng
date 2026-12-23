@@ -884,14 +884,57 @@ if test "$WARP_IS_LOCAL_SHELL_SESSION" = "1"
             end
         end
 
+        # Find the remote login shell before sending the bootstrap below. sshd runs a remote
+        # command with the login shell's -c, and a login shell that is not a POSIX shell (fish,
+        # csh, nushell, PowerShell) cannot parse the script that picks the shell, so the session
+        # would end before it started. Every shell can run this echo. The probe goes through the
+        # same ControlMaster, left running for the session (ControlPersist) so that the session
+        # does not authenticate again.
+        set -l owns_master false
+        set -l probe_master_options -o ControlPath="$control_path"
+        if test "$control_master_mode" = "yes"
+            set -a probe_master_options -o ControlMaster=yes -o ControlPersist=60 $connection_options
+            set owns_master true
+        else
+            set -a probe_master_options -o ControlMaster=no
+        end
+        set -l probe_output (command ssh $probe_master_options $argv 'echo __WARP_REMOTE_SHELL__$SHELL' </dev/null)
+        set -l probe_status $status
+        if not command ssh -O check -o ControlPath="$control_path" $argv >/dev/null 2>&1
+            # The connection itself failed; ssh has said why.
+            return $probe_status
+        end
+        # The marked line is the one the echo printed, after any banner of the host's.
+        set -l remote_shell ""
+        for probe_line in $probe_output
+            set probe_line (string trim --right --chars=\r -- "$probe_line")
+            if string match --quiet -- '__WARP_REMOTE_SHELL__*' "$probe_line"
+                set remote_shell (string replace -- '__WARP_REMOTE_SHELL__' '' "$probe_line" | string replace --regex -- '^.*/' '')
+            end
+        end
+        switch "$remote_shell"
+            case bash zsh sh dash ash '*ksh' yash busybox
+            case '*'
+                if test -z "$remote_shell"
+                    set remote_shell unknown
+                end
+                echo "Shell integration is not available for this host's login shell ($remote_shell); connecting with plain SSH." >&2
+                command ssh -o ControlMaster=no -o ControlPath="$control_path" -t $argv
+                set -l plain_status $status
+                if test "$owns_master" = "true"
+                    command ssh -O exit -o ControlPath="$control_path" $argv >/dev/null 2>&1
+                end
+                return $plain_status
+        end
+
         # Note that in this command, we're passing a string to the remote shell. Any variable expansions need to be
         # escaped with "''" to avoid the local shell from expanding them before they're passed to the remote shell.
         # We check the SHELL env var and use shell string manipulation to get the contents after the last slash to
         # determine what shell is the login shell on the remote machine.  We perform a preliminary check to see if
         # the remote shell is the Bourne shell to avoid asking it to parse later lines that use syntax it doesn't
         # support.
-        command ssh -o ControlMaster=$control_master_mode -o ControlPath="$control_path" \
-        $connection_options -t $argv \
+        command ssh -o ControlMaster=no -o ControlPath="$control_path" \
+        -t $argv \
 "
 export TERM_PROGRAM='WarpTerminal'
 # Mark the remote side of a Warp-managed SSH session so the bootstrap
@@ -962,6 +1005,11 @@ TMPPREFIX="'$HOME/.zshtmp-'" WARP_SSH_RCFILES="'${ZDOTDIR:-$HOME}'" ZDOTDIR="'$W
     ;;
 esac
 "
+        set -l session_status $status
+        if test "$owns_master" = "true"
+            command ssh -O exit -o ControlPath="$control_path" $argv >/dev/null 2>&1
+        end
+        return $session_status
     end
 
     function ssh

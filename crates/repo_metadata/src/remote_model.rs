@@ -9,17 +9,18 @@
 //! there is no syncing or indexing — state is populated externally (e.g. by a future
 //! remote client model or via test helpers).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use futures::future::{self, BoxFuture, FutureExt as _};
 use warp_util::host_id::HostId;
+use warp_util::standardized_path::StandardizedPath;
 use warpui_core::ModelContext;
 
 use super::local_model::collect_contents_recursive;
 use crate::RepoMetadataError;
 use crate::file_tree_store::{FileTreeEntry, FileTreeState};
-use crate::file_tree_update::{MetadataUpdateType, RepoMetadataUpdate};
+use crate::file_tree_update::{MetadataUpdateType, RepoMetadataUpdate, RepoNodeMetadata};
 use crate::local_model::{GetContentsArgs, IndexedRepoState, RepoContents};
 use crate::repository_identifier::RemoteRepositoryIdentifier;
 use crate::standing_queries::{StandingQueryResults, StandingQueryResultsDelta};
@@ -227,6 +228,40 @@ impl RemoteRepoMetadataModel {
         for id in ids_to_remove {
             self.remove_repository(&id, ctx);
         }
+    }
+
+    /// Applies the listing of one directory loaded from the remote server: the update holds every
+    /// child the directory has now, so the children the tree still holds and the listing lacks were
+    /// removed on the host and are removed here too, before the listing is applied.
+    pub fn apply_directory_listing(
+        &mut self,
+        host_id: &HostId,
+        dir_path: &StandardizedPath,
+        update: &RepoMetadataUpdate,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let mut update = update.clone();
+        let tree = self
+            .repositories
+            .iter()
+            .find(|(id, _)| id.host_id == *host_id && id.path == update.repo_path)
+            .and_then(|(_, state)| match state {
+                IndexedRepoState::Indexed(state) => Some(&state.entry),
+                _ => None,
+            });
+        if let Some(tree) = tree {
+            let listed: HashSet<&StandardizedPath> = update
+                .update_entries
+                .iter()
+                .flat_map(|entry| entry.subtree_metadata.iter().map(RepoNodeMetadata::path))
+                .collect();
+            update.remove_entries.extend(
+                tree.child_paths(dir_path)
+                    .filter(|child| !listed.contains(child.as_ref()))
+                    .map(|child| child.as_ref().clone()),
+            );
+        }
+        self.apply_incremental_update(host_id, &update, ctx);
     }
 
     /// Applies an incremental update received from the remote server.

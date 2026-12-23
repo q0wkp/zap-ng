@@ -442,6 +442,21 @@ impl RepoMetadataModel {
         });
     }
 
+    /// Applies the listing of one directory loaded from a remote host, removing the children it
+    /// no longer has.
+    pub fn apply_remote_directory_listing(
+        &self,
+        host_id: &HostId,
+        dir_path: &StandardizedPath,
+        update: &RepoMetadataUpdate,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let host_id = host_id.clone();
+        self.remote.update(ctx, |remote, ctx| {
+            remote.apply_directory_listing(&host_id, dir_path, update, ctx);
+        });
+    }
+
     /// Removes all remote repositories for the given host (e.g. on disconnect).
     pub fn remove_remote_repositories_for_host(
         &self,

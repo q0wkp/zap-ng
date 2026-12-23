@@ -12,8 +12,8 @@ use warpui::{App, TypedActionView, ViewHandle};
 
 use super::{
     COLLAPSED_MAX_CHARS, COLLAPSED_MAX_LINES, DismissibleToast, DismissibleToastAction,
-    DismissibleToastStack, ToastFlavor, is_expand_toggle_keystroke, toast_message_is_truncated,
-    truncate_toast_message,
+    DismissibleToastStack, ToastFlavor, is_expand_toggle_keystroke, toast_message_height_is_capped,
+    toast_message_is_truncated, truncate_toast_message,
 };
 
 fn stack_handle(app: &mut App) -> ViewHandle<DismissibleToastStack<()>> {
@@ -23,6 +23,18 @@ fn stack_handle(app: &mut App) -> ViewHandle<DismissibleToastStack<()>> {
     });
     stack
 }
+#[test]
+fn only_a_message_with_show_more_is_held_to_the_collapsed_height() {
+    // Short enough to get no "Show more" button, long enough to wrap past two lines in a toast.
+    let short = "The attachment is too large to send. Compress it or split it into smaller parts, then send it again.";
+    assert!(!toast_message_is_truncated(short));
+    assert!(!toast_message_height_is_capped(short, false));
+
+    let long = "x".repeat(COLLAPSED_MAX_CHARS * 2);
+    assert!(toast_message_height_is_capped(&long, false));
+    assert!(!toast_message_height_is_capped(&long, true));
+}
+
 #[test]
 fn newline_heavy_message_is_truncated_to_collapsed_lines() {
     let message = "line one\nline two\nline three";

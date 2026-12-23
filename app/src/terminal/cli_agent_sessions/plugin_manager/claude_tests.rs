@@ -182,3 +182,51 @@ fn installed_version_returns_none_when_file_missing() {
     let dir = tempfile::tempdir().unwrap();
     assert_eq!(installed_version(dir.path()), None);
 }
+
+fn write_installed_plugin(claude_dir: &std::path::Path) {
+    let plugins_dir = claude_dir.join("plugins");
+    fs::create_dir_all(&plugins_dir).unwrap();
+    let json = serde_json::json!({
+        "plugins": {
+            "warp@claude-code-warp": [{"version": "1.0.0"}]
+        }
+    });
+    fs::write(
+        plugins_dir.join("installed_plugins.json"),
+        serde_json::to_string(&json).unwrap(),
+    )
+    .unwrap();
+}
+
+#[test]
+fn not_installed_when_plugin_disabled_in_claude_code() {
+    let dir = tempfile::tempdir().unwrap();
+    write_installed_plugin(dir.path());
+    let settings = serde_json::json!({
+        "enabledPlugins": { "warp@claude-code-warp": false }
+    });
+    fs::write(
+        dir.path().join("settings.json"),
+        serde_json::to_string(&settings).unwrap(),
+    )
+    .unwrap();
+
+    assert!(!check_installed(dir.path()));
+}
+
+#[test]
+fn installed_when_plugin_enabled_or_unlisted_in_claude_code_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    write_installed_plugin(dir.path());
+    assert!(check_installed(dir.path()));
+
+    let settings = serde_json::json!({
+        "enabledPlugins": { "warp@claude-code-warp": true, "other@market": false }
+    });
+    fs::write(
+        dir.path().join("settings.json"),
+        serde_json::to_string(&settings).unwrap(),
+    )
+    .unwrap();
+    assert!(check_installed(dir.path()));
+}

@@ -292,8 +292,9 @@ fn proto_to_entry_update(
     })
 }
 
-/// Converts a `LoadRepoMetadataDirectoryResponse` proto into a `RepoMetadataUpdate`
-/// (with no removals) that can be applied to a `RemoteRepoMetadataModel`.
+/// Converts a `LoadRepoMetadataDirectoryResponse` proto into a `RepoMetadataUpdate` with no
+/// removals: `RemoteRepoMetadataModel::apply_directory_listing` adds those, from the children the
+/// listing no longer has.
 pub fn proto_load_repo_metadata_directory_response_to_update(
     resp: &proto::LoadRepoMetadataDirectoryResponse,
 ) -> Option<RepoMetadataUpdate> {

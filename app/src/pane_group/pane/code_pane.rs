@@ -5,7 +5,6 @@
 // Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
 
 #[cfg(feature = "local_fs")]
-use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warp_util::path::LineAndColumnArg;
 use warpui::{AppContext, ModelHandle, SingletonEntity, View, ViewContext, ViewHandle};
 
@@ -127,19 +126,17 @@ impl PaneContent for CodePane {
                 CodeViewEvent::Pane(pane_event) => {
                     pane_group.handle_pane_event(pane_id, pane_event, ctx)
                 }
-                CodeViewEvent::TabChanged { file_path, .. } => {
-                    if let Some(path) = file_path {
+                CodeViewEvent::TabChanged { location, .. } => {
+                    if let Some(loc) = location {
                         pane_group.active_file_model().update(ctx, |model, ctx| {
-                            model.active_file_changed(path.clone(), ctx);
+                            model.active_file_changed(loc.clone(), ctx);
                         });
                     }
                 }
                 CodeViewEvent::FileOpened { location, .. } => {
-                    if let LocalOrRemotePath::Local(file_path) = &location {
-                        pane_group.active_file_model().update(ctx, |model, ctx| {
-                            model.active_file_changed(file_path.clone(), ctx);
-                        });
-                    }
+                    pane_group.active_file_model().update(ctx, |model, ctx| {
+                        model.active_file_changed(location.clone(), ctx);
+                    });
 
                     // Track the opened file in the OpenedFilesModel
                     #[cfg(feature = "local_fs")]

@@ -53,6 +53,7 @@ impl OneTimeModalModel {
                         settings.mark_feature_intro_seen(intro.id.as_key(), ctx);
                     }
                 });
+                hoa_onboarding::mark_hoa_onboarding_completed(ctx);
             }
         });
 

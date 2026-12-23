@@ -252,6 +252,7 @@ fn block_completed_event(id: BlockId, exit_code: i32) -> Event {
             ..Default::default()
         }),
         is_local: true,
+        save_for_restore: true,
     }
 }
 

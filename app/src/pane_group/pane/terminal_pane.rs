@@ -590,10 +590,15 @@ fn handle_terminal_view_event(
             Event::AppStateChanged => {
                 ctx.emit(pane_group::Event::AppStateChanged);
             }
-            Event::BlockCompleted { block, is_local } => {
+            Event::BlockCompleted {
+                block,
+                is_local,
+                save_for_restore,
+            } => {
                 match group.terminal_session_by_id(pane_id) {
                     Some(pane) => {
-                        if *GeneralSettings::as_ref(ctx).restore_session
+                        if *save_for_restore
+                            && *GeneralSettings::as_ref(ctx).restore_session
                             && AppExecutionMode::as_ref(ctx).can_save_session()
                             && let Some(sender) = &group.model_event_sender
                         {

@@ -16,6 +16,8 @@
 //! 4. Connect to `server.sock` and bridge stdin/stdout to the socket using
 //!    the existing 4-byte length-prefixed frame format.
 
+use std::collections::HashSet;
+use std::ffi::OsString;
 use std::fs::Permissions;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::io::AsRawFd;
@@ -90,6 +92,61 @@ fn cleanup_old_versions(identity_key: &str) {
     }
 }
 
+/// Removes, on a thread of its own so that the connection does not wait,
+/// the binaries other client versions installed beside this one that no
+/// process runs. A version that still runs goes on a later connection.
+/// Nothing is removed when the running processes' executables can't be
+/// read, nor by an unversioned install.
+fn cleanup_old_binaries() {
+    let spawned = std::thread::Builder::new()
+        .name("remove-old-binaries".to_owned())
+        .spawn(|| {
+            let Ok(current) = std::env::current_exe() else {
+                return;
+            };
+            let (Some(dir), Some(current_name)) = (
+                current.parent(),
+                current.file_name().and_then(|name| name.to_str()),
+            ) else {
+                return;
+            };
+            if !setup::is_versioned_binary_name(current_name) {
+                return;
+            }
+            let running = running_executable_names();
+            // This proxy is among them, unless the executables can't be read.
+            if !running.contains(std::ffi::OsStr::new(current_name)) {
+                log::warn!("Proxy: running executables not readable, keeping old binaries");
+                return;
+            }
+            for name in setup::remove_old_binaries(dir, current_name, &running) {
+                log::info!("Proxy: removed old binary {name}");
+            }
+        });
+    if let Err(e) = spawned {
+        log::warn!("Proxy: could not start removing old binaries: {e}");
+    }
+}
+
+/// The file names of the executables of the processes this user can see.
+fn running_executable_names() -> HashSet<OsString> {
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+
+    let mut system = System::new();
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::All,
+        true,
+        ProcessRefreshKind::nothing()
+            .without_tasks()
+            .with_exe(UpdateKind::Always),
+    );
+    system
+        .processes()
+        .values()
+        .filter_map(|process| process.exe()?.file_name().map(OsString::from))
+        .collect()
+}
+
 /// Ensures the daemon directory exists with owner-only permissions.
 pub(super) fn ensure_private_daemon_dir(path: &std::path::Path) -> anyhow::Result<()> {
     std::fs::create_dir_all(path)?;
@@ -144,6 +201,7 @@ pub(super) fn ensure_daemon(identity_key: &str) -> anyhow::Result<PathBuf> {
     // Clean up socket/PID files from previous daemon versions so stale
     // daemons left over after autoupdate don't linger.
     cleanup_old_versions(identity_key);
+    cleanup_old_binaries();
 
     // ---- Acquire exclusive flock on the PID file --------------------------------
     //

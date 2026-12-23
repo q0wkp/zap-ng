@@ -497,7 +497,9 @@ use crate::util::bindings::{
     CustomAction, custom_tag_to_keystroke, keybinding_name_to_display_string,
     keybinding_name_to_keystroke, set_custom_keybinding,
 };
-use crate::util::clipboard::clipboard_content_with_escaped_paths;
+use crate::util::clipboard::{
+    cli_agent_reads_clipboard_image, clipboard_content_with_escaped_paths,
+};
 #[cfg(feature = "local_fs")]
 use crate::util::file::external_editor::{EditorSettings, settings::EditorLayout};
 #[cfg(feature = "local_fs")]
@@ -1646,6 +1648,9 @@ pub enum Event {
     BlockCompleted {
         block: Arc<SerializedBlock>,
         is_local: bool,
+        /// Whether the block is saved for session restoration. The shell's start-up output is
+        /// not: the restored session's new shell prints it again.
+        save_for_restore: bool,
     },
     /// A zmx client in this terminal attached to the session of this name, or was switched
     /// to it, as zmx reported it.
@@ -12114,6 +12119,7 @@ impl TerminalView {
                             })),
                             ctx,
                         ),
+                        save_for_restore: true,
                     });
                 } else if let BlockType::Background(serialized_block) = block_type {
                     // Because background output blocks are before the active block, they need to be saved
@@ -12125,6 +12131,7 @@ impl TerminalView {
                             None,
                             ctx,
                         ),
+                        save_for_restore: true,
                     });
                 } else if let BlockType::BootstrapVisible(serialized_block) = block_type {
                     // Re-compute the focus after the visible bootstrap block has completed.
@@ -12136,6 +12143,7 @@ impl TerminalView {
                             None,
                             ctx,
                         ),
+                        save_for_restore: false,
                     });
                 }
 
@@ -13014,6 +13022,12 @@ impl TerminalView {
         let remote_host = self.active_session_remote_host(ctx);
         let should_auto_toggle_input =
             *AISettings::as_ref(ctx).auto_open_rich_input_on_cli_agent_start;
+        #[cfg(not(target_family = "wasm"))]
+        let minimum_version = plugin_manager_for(agent).map(|m| m.minimum_plugin_version());
+        #[cfg(target_family = "wasm")]
+        let minimum_version = None;
+        let plugin_version =
+            CLIAgentSessionsModel::plugin_version_for_registration(notification, minimum_version);
         // Seed context from the event that caused registration before the
         // listener subscribes to future events.
         CLIAgentSessionsModel::handle(ctx).update(ctx, |sessions_model, ctx| {
@@ -13023,7 +13037,7 @@ impl TerminalView {
                 notification.cwd.clone(),
                 notification.project.clone(),
                 notification.session_id.clone(),
-                notification.payload.plugin_version.clone(),
+                plugin_version,
                 remote_host,
                 should_auto_toggle_input,
                 listener,
@@ -15787,7 +15801,7 @@ impl TerminalView {
         } else {
             let clipboard_content = ctx.clipboard().read();
 
-            if is_cli_agent_paste && clipboard_content.has_image_data() {
+            if is_cli_agent_paste && cli_agent_reads_clipboard_image(&clipboard_content) {
                 // Claude Code pastes an image on `Ctrl+V` (SYN).
                 self.write_user_bytes_to_pty(vec![0x16], ctx);
                 return;

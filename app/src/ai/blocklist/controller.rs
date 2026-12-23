@@ -646,8 +646,12 @@ impl BlocklistAIController {
 
             // An action that finishes after its conversation was failed (by an agent hook that
             // ended the run while the action was being decided) must not send its result or
-            // move the conversation out of `Error`.
-            if !driver.owns_turn_lifecycle() || has_failed {
+            // move the conversation out of `Error`. Nor after the user stopped it: the results
+            // wait for the user's next message.
+            if !driver.owns_turn_lifecycle()
+                || has_failed
+                || action_model.is_conversation_stopped(*conversation_id)
+            {
                 return;
             }
 
@@ -4795,7 +4799,7 @@ impl BlocklistAIController {
         });
         if !is_passive_request {
             history_model.update(ctx, |history_model, ctx| {
-                history_model.set_active_conversation_id(
+                history_model.mark_active_conversation_id(
                     conversation_data.id,
                     self.terminal_surface_id,
                     ctx,

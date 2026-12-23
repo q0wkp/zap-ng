@@ -161,10 +161,12 @@ impl FontconfigLoader {
         // reduces the overall set of fallback fonts we need to load.
         let sort_fonts = sort_fonts(&pattern, true /* trim */);
 
-        // Skip the first font, since this is considered the primary "font" we're trying to match.
+        // Keep the first font: when the requested family is not one Fontconfig knows (a font we
+        // bundle and load from memory), the first is the system font substituted for it, often the
+        // only one covering scripts such as CJK, and trimming has already dropped the fonts after it
+        // that cover the same characters. When it is the requested font itself, the caller drops it.
         let fallback_fonts = sort_fonts
             .iter()
-            .skip(1)
             .filter_map(|pattern| {
                 // Fallback fonts we load aren't guaranteed to support english.
                 // Also, parse_font already has logging for parsing, so we log there.
@@ -370,3 +372,7 @@ fn to_fontconfig_style(style: Style) -> c_int {
         Style::Italic => FC_SLANT_ITALIC,
     }
 }
+
+#[cfg(test)]
+#[path = "linux_tests.rs"]
+mod tests;

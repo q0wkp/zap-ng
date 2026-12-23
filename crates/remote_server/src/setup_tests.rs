@@ -1325,6 +1325,87 @@ fn install_script_installs_binary_and_global_resources() {
     fs::remove_dir_all(test_root).unwrap();
 }
 
+#[test]
+fn is_versioned_binary_name_takes_only_versioned_binaries() {
+    let name = binary_name();
+    for versioned in [
+        format!("{name}-v0.2026.12.10.08.08.stable_01"),
+        format!("{name}-v1"),
+        format!("{name}-0.1.0"),
+    ] {
+        assert!(is_versioned_binary_name(&versioned), "{versioned}");
+    }
+    for other in [
+        name.to_owned(),
+        format!("{name}-"),
+        format!("{name}-v"),
+        format!("{name}-upload-1234.tar.gz"),
+        format!("{name}-v0.3.0.tar.gz"),
+        format!("{name}-notes"),
+        format!("{name}-v1 x"),
+        format!("{name}v1"),
+        "0123abcd".to_owned(),
+        BUNDLED_RESOURCES_DIR_NAME.to_owned(),
+    ] {
+        assert!(!is_versioned_binary_name(&other), "{other}");
+    }
+}
+
+/// The binaries other versions left are removed, except one that still
+/// runs; nothing else in the directory is touched, and an unversioned
+/// binary removes nothing.
+#[cfg(unix)]
+#[test]
+fn remove_old_binaries_keeps_running_and_other_files() {
+    let dir = std::env::temp_dir().join(format!(
+        "remote-server-old-binaries-{}",
+        uuid::Uuid::new_v4()
+    ));
+    fs::create_dir_all(dir.join("0123abcd")).unwrap();
+    let name = binary_name();
+    let current = format!("{name}-v0.9.0");
+    let old = [format!("{name}-v0.1.0"), format!("{name}-0.5")];
+    let running = format!("{name}-v0.2.0");
+    let kept = [
+        current.clone(),
+        running.clone(),
+        name.to_owned(),
+        format!("{name}-upload-1234.tar.gz"),
+        format!("{name}-v0.3.0.tar.gz"),
+        format!("{name}-notes"),
+    ];
+    for file in old.iter().chain(&kept) {
+        fs::write(dir.join(file), "").unwrap();
+    }
+    fs::create_dir(dir.join(format!("{name}-v0.6.0"))).unwrap();
+    std::os::unix::fs::symlink(dir.join(&old[0]), dir.join(format!("{name}-v0.4.0"))).unwrap();
+    let running_names = [std::ffi::OsString::from(&running)].into_iter().collect();
+
+    assert!(remove_old_binaries(&dir, name, &running_names).is_empty());
+    assert!(
+        dir.join(&old[0]).is_file(),
+        "an unversioned binary removed {}",
+        old[0]
+    );
+
+    let mut removed = remove_old_binaries(&dir, &current, &running_names);
+    removed.sort();
+    let mut expected = old.to_vec();
+    expected.sort();
+    assert_eq!(removed, expected);
+    for file in &old {
+        assert!(!dir.join(file).exists(), "{file} was not removed");
+    }
+    for file in &kept {
+        assert!(dir.join(file).is_file(), "{file} was removed");
+    }
+    assert!(dir.join(format!("{name}-v0.6.0")).is_dir());
+    assert!(dir.join(format!("{name}-v0.4.0")).is_symlink());
+    assert!(dir.join("0123abcd").is_dir());
+
+    fs::remove_dir_all(dir).unwrap();
+}
+
 #[cfg(unix)]
 #[test]
 fn install_script_tolerates_tarball_without_resources() {

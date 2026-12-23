@@ -1252,3 +1252,83 @@ async fn http_client_sends_default_user_agent_unless_configured() {
     );
     assert_eq!(configured, "custom-agent/1.0");
 }
+
+#[tokio::test]
+async fn http_client_keeps_configured_headers_from_other_origins() {
+    let api_keys = Arc::new(Mutex::new(Vec::new()));
+    let captured = api_keys.clone();
+    let target = Router::new().route(
+        "/mcp",
+        post(move |headers: HeaderMap| {
+            captured.lock().expect("api key capture").push(
+                headers
+                    .get("x-api-key")
+                    .and_then(|v| v.to_str().ok())
+                    .map(ToString::to_string),
+            );
+            async { StatusCode::OK }
+        }),
+    );
+    let (target_url, target_server) = serve_http_router(target).await;
+    let redirect_to = target_url.clone();
+    let redirecting = Router::new()
+        .route(
+            "/elsewhere",
+            post(move || {
+                let location = redirect_to.clone();
+                async move {
+                    (
+                        StatusCode::TEMPORARY_REDIRECT,
+                        [(http::header::LOCATION, location)],
+                    )
+                }
+            }),
+        )
+        .route(
+            "/here",
+            post(|| async {
+                (
+                    StatusCode::TEMPORARY_REDIRECT,
+                    [(http::header::LOCATION, "/mcp")],
+                )
+            }),
+        )
+        .route("/mcp", post(|| async { StatusCode::OK }));
+    let (redirecting_url, redirecting_server) = serve_http_router(redirecting).await;
+    let base = redirecting_url.trim_end_matches("/mcp").to_owned();
+
+    let with_key = build_client_with_headers(&headers(&[("X-API-Key", "secret")]))
+        .expect("client should build");
+    let error = with_key
+        .post(format!("{base}/elsewhere"))
+        .send()
+        .await
+        .expect_err("a redirect to another origin is not followed");
+    assert!(
+        error.is_redirect(),
+        "expected a redirect error, got {error}"
+    );
+    let same_origin = with_key
+        .post(format!("{base}/here"))
+        .send()
+        .await
+        .expect("a redirect within the origin is followed");
+    assert_eq!(same_origin.status(), StatusCode::OK);
+
+    let without_headers = build_client_with_headers(&headers(&[])).expect("client should build");
+    let followed = without_headers
+        .post(format!("{base}/elsewhere"))
+        .send()
+        .await
+        .expect("without configured headers, the redirect is followed");
+    assert_eq!(followed.status(), StatusCode::OK);
+    redirecting_server.abort();
+    target_server.abort();
+
+    let api_keys = api_keys.lock().expect("api key capture").clone();
+    assert_eq!(
+        api_keys,
+        vec![None],
+        "the key never reaches the other origin"
+    );
+}
