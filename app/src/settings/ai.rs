@@ -2059,7 +2059,8 @@ define_settings_group!(AISettings, settings: [
     // Whether fast forward / auto-approve can run commands that match the command denylist.
     auto_approve_bypasses_command_denylist: AutoApproveBypassesCommandDenylist {
         type: bool,
-        default: true,
+        // ZapNG: off, so a denylisted command asks under auto-approve too (Warp: on).
+        default: false,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
         surface: settings::SettingSurfaces::GUI,

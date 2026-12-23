@@ -37,9 +37,9 @@ fn create_test_request_limit_info(
 }
 
 #[test]
-fn auto_approve_denylist_bypass_defaults_on_and_is_available_in_gui_settings() {
+fn auto_approve_denylist_bypass_defaults_off_and_is_available_in_gui_settings() {
     let setting = AutoApproveBypassesCommandDenylist::new(None);
-    assert!(*setting.value());
+    assert!(!*setting.value());
     assert_eq!(
         AutoApproveBypassesCommandDenylist::toml_path(),
         Some("agents.warp_agent.other.auto_approve_bypasses_command_denylist")

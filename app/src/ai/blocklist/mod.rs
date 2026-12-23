@@ -1,6 +1,7 @@
 //! This module contains model, controller, and view logic for Blocklist AI.
 mod action_model;
 pub mod agent_view;
+pub(crate) mod approval_memory;
 pub mod block;
 pub mod code_block;
 pub(crate) mod command_blacklist;

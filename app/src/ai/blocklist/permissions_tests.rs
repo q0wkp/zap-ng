@@ -554,6 +554,16 @@ fn test_can_autoexecute_command_auto_approve_bypasses_user_denylist() {
             );
         });
 
+        // The bypass is off by default in ZapNG.
+        app.update(|ctx| {
+            AISettings::handle(ctx).update(ctx, |settings, ctx| {
+                settings
+                    .auto_approve_bypasses_command_denylist
+                    .set_value(true, ctx)
+                    .unwrap();
+            });
+        });
+
         // Enable auto-approve for this conversation.
         history.update(&mut app, |history, ctx| {
             history.toggle_autoexecute_override(&convo_id, terminal_view_id, ctx);
@@ -1347,6 +1357,15 @@ fn a_blacklisted_command_is_never_autoexecuted() {
         history.update(&mut app, |history, ctx| {
             history.toggle_autoexecute_override(&convo_id, terminal_view_id, ctx);
         });
+        // With the bypass on, auto-approve runs what the denylist holds (`rm` by default).
+        app.update(|ctx| {
+            AISettings::handle(ctx).update(ctx, |settings, ctx| {
+                settings
+                    .auto_approve_bypasses_command_denylist
+                    .set_value(true, ctx)
+                    .unwrap();
+            });
+        });
         let permission = |app: &App, command: &str| {
             permissions.read(app, |model, ctx| {
                 model.can_autoexecute_command(
@@ -1375,5 +1394,201 @@ fn a_blacklisted_command_is_never_autoexecuted() {
             );
         }
         assert!(permission(&app, "rm -rf /tmp/build").is_allowed());
+    })
+}
+
+/// ZapNG: under auto-approve, the per-task one and the one for the session, a command on the
+/// approval list still asks by default.
+#[test]
+fn a_denylisted_command_asks_under_both_auto_approve_modes_by_default() {
+    for for_session in [false, true] {
+        App::test((), move |mut app| async move {
+            let PermissionsTestState {
+                convo_id,
+                permissions,
+                history,
+                profile_model,
+                terminal_view_id,
+                ..
+            } = initialize_permissions_test(&mut app);
+            profile_model.update(&mut app, |model, ctx| {
+                model.add_to_command_denylist(
+                    model.active_profile(Some(terminal_view_id), ctx).id(),
+                    &AgentModeCommandExecutionPredicate::new_regex("rm .*").unwrap(),
+                    ctx,
+                );
+            });
+            history.update(&mut app, |history, ctx| {
+                if for_session {
+                    history.enable_autoexecute_override_for_terminal_surface(
+                        &convo_id,
+                        terminal_view_id,
+                        ctx,
+                    );
+                } else {
+                    history.toggle_autoexecute_override(&convo_id, terminal_view_id, ctx);
+                }
+            });
+            permissions.read(&app, |model, ctx| {
+                let permission = |command: &str| {
+                    model.can_autoexecute_command(
+                        &convo_id,
+                        command,
+                        EscapeChar::Backslash,
+                        false,
+                        None,
+                        Some(terminal_view_id),
+                        ctx,
+                    )
+                };
+                assert!(matches!(
+                    permission("rm important.txt"),
+                    CommandExecutionPermission::Denied(
+                        CommandExecutionPermissionDeniedReason::ExplicitlyDenylisted
+                    )
+                ));
+                assert!(matches!(
+                    permission("ls"),
+                    CommandExecutionPermission::Allowed(
+                        CommandExecutionPermissionAllowedReason::RunToCompletion
+                    )
+                ));
+            });
+        })
+    }
+}
+
+/// ZapNG: an approval-list entry remembered for a pane no longer asks there, with and without
+/// auto-approve; other entries, other panes and the blacklist are as before, and clearing the
+/// pane's conversations forgets it.
+#[test]
+fn a_remembered_denylist_entry_stops_asking_in_its_pane_only() {
+    use crate::ai::blocklist::{approval_memory, command_blacklist};
+
+    App::test((), |mut app| async move {
+        let PermissionsTestState {
+            convo_id,
+            permissions,
+            history,
+            profile_model,
+            terminal_view_id,
+            ..
+        } = initialize_permissions_test(&mut app);
+        let other_pane = EntityId::new();
+        let other_convo = history.update(&mut app, |history, ctx| {
+            history.start_new_conversation(other_pane, false, false, ctx)
+        });
+        profile_model.update(&mut app, |model, ctx| {
+            let profile = model
+                .active_profile(Some(terminal_view_id), ctx)
+                .id()
+                .clone();
+            for pattern in ["make .*", "git push.*"] {
+                model.add_to_command_denylist(
+                    &profile,
+                    &AgentModeCommandExecutionPredicate::new_regex(pattern).unwrap(),
+                    ctx,
+                );
+            }
+            // Everything else runs without asking, so only the approval list stops a command.
+            model.set_execute_commands(&profile, &ActionPermission::AlwaysAllow, ctx);
+        });
+        let permission = |app: &App, convo: &AIConversationId, pane: EntityId, command: &str| {
+            permissions.read(app, |model, ctx| {
+                model.can_autoexecute_command(
+                    convo,
+                    command,
+                    EscapeChar::Backslash,
+                    false,
+                    None,
+                    Some(pane),
+                    ctx,
+                )
+            })
+        };
+        let asks = |app: &App, convo: &AIConversationId, pane: EntityId, command: &str| {
+            matches!(
+                permission(app, convo, pane, command),
+                CommandExecutionPermission::Denied(
+                    CommandExecutionPermissionDeniedReason::ExplicitlyDenylisted
+                )
+            )
+        };
+        assert!(asks(&app, &convo_id, terminal_view_id, "make all"));
+        let stored_entries = profile_model.read(&app, |model, ctx| {
+            model
+                .active_profile(Some(terminal_view_id), ctx)
+                .data()
+                .command_denylist
+                .len()
+        });
+
+        // An unchecked box remembers nothing.
+        let mut choice = approval_memory::ApprovalChoice::default();
+        app.update(|ctx| approval_memory::on_accepted(&choice, &convo_id, "make all", ctx));
+        assert!(asks(&app, &convo_id, terminal_view_id, "make all"));
+        assert!(app.read(|ctx| approval_memory::offers_choice(&convo_id, "make all", ctx)));
+        assert!(!app.read(|ctx| approval_memory::offers_choice(&convo_id, "ls", ctx)));
+
+        choice.checked = true;
+        app.update(|ctx| approval_memory::on_accepted(&choice, &convo_id, "make all", ctx));
+        assert!(permission(&app, &convo_id, terminal_view_id, "make test").is_allowed());
+        assert!(
+            permission(&app, &convo_id, terminal_view_id, "ls && FOO=1 make test").is_allowed()
+        );
+        assert!(!app.read(|ctx| approval_memory::offers_choice(&convo_id, "make test", ctx)));
+        // Another entry, and a command that also matches another entry, still ask.
+        assert!(asks(&app, &convo_id, terminal_view_id, "git push origin"));
+        assert!(asks(
+            &app,
+            &convo_id,
+            terminal_view_id,
+            "make test && git push"
+        ));
+        // Another pane still asks.
+        assert!(asks(&app, &other_convo, other_pane, "make test"));
+
+        // It holds under auto-approve too.
+        history.update(&mut app, |history, ctx| {
+            history.toggle_autoexecute_override(&convo_id, terminal_view_id, ctx);
+        });
+        assert!(matches!(
+            permission(&app, &convo_id, terminal_view_id, "make test"),
+            CommandExecutionPermission::Allowed(
+                CommandExecutionPermissionAllowedReason::RunToCompletion
+            )
+        ));
+        assert!(asks(&app, &convo_id, terminal_view_id, "git push origin"));
+
+        // The blacklist is not touched by it.
+        app.update(|ctx| command_blacklist::add("rm -rf /", ctx));
+        assert!(asks(&app, &convo_id, terminal_view_id, "rm -rf /"));
+        assert!(app.read(|ctx| command_blacklist::is_blacklisted(
+            "rm -rf /",
+            EscapeChar::Backslash,
+            ctx
+        )));
+
+        // Nothing was written to the stored lists.
+        profile_model.read(&app, |model, ctx| {
+            let profile = model.active_profile(Some(terminal_view_id), ctx);
+            assert_eq!(profile.data().command_denylist.len(), stored_entries);
+            assert!(
+                !profile
+                    .data()
+                    .command_allowlist
+                    .iter()
+                    .any(|entry| entry.matches("make test"))
+            );
+        });
+
+        // Clearing the pane's conversations forgets the choice.
+        history.update(&mut app, |history, ctx| {
+            history.clear_conversations_for_terminal_surface(terminal_view_id, ctx);
+        });
+        let convo_id = history.update(&mut app, |history, ctx| {
+            history.start_new_conversation(terminal_view_id, false, false, ctx)
+        });
+        assert!(asks(&app, &convo_id, terminal_view_id, "make test"));
     })
 }

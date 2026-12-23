@@ -3730,6 +3730,7 @@ ai-mcp-tree-cancelled = 已取消
 ai-mcp-tree-copy-json = 复制 JSON
 ai-requested-command-explain = 解释
 ai-requested-command-blacklisted = 已拦截：命令在黑名单中。
+ai-requested-command-remember-approval = 此窗格内不再询问这类命令
 ai-command-explanation-loading = 正在请 { $model } 解释这条命令…
 ai-command-explanation-failed = 无法解释这条命令：{ $error }
 ai-command-explanation-no-model = 智能体没有配置 AI 提供商。

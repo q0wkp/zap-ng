@@ -3813,6 +3813,7 @@ ai-mcp-tree-cancelled = Cancelled
 ai-mcp-tree-copy-json = Copy JSON
 ai-requested-command-explain = Explain
 ai-requested-command-blacklisted = Blocked: this command is on your blocked commands list.
+ai-requested-command-remember-approval = Don't ask again for commands like this in this pane
 ai-command-explanation-loading = Asking { $model } to explain this command…
 ai-command-explanation-failed = Could not explain this command: { $error }
 ai-command-explanation-no-model = no AI provider is configured for the agent.

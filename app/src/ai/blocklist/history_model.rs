@@ -207,6 +207,10 @@ pub struct BlocklistAIHistoryModel {
     /// terminal surface's conversations or turning auto-approve off there removes its entry.
     autoexecute_terminal_surface_ids: HashSet<EntityId>,
 
+    /// The approval-list entries the user chose not to be asked about again, by terminal
+    /// surface. Kept in memory only, and cleared with the surface's conversations.
+    approval_memory: super::approval_memory::ApprovalMemory,
+
     /// A set of terminal surfaces that are read-only conversation transcript viewers.
     /// This is view/UI state (not conversation state) and is used to filter transcript viewer
     /// conversations out of local history and navigation.
@@ -1608,6 +1612,7 @@ impl BlocklistAIHistoryModel {
     ) {
         self.autoexecute_terminal_surface_ids
             .remove(&terminal_surface_id);
+        self.approval_memory.forget(terminal_surface_id);
         // Cancel the active stream when we clear conversations for this terminal surface.
         let active_conversation_id = self
             .active_conversation_for_terminal_surface
@@ -2047,6 +2052,14 @@ impl BlocklistAIHistoryModel {
                 terminal_surface_id,
             });
         }
+    }
+
+    pub fn approval_memory(&self) -> &super::approval_memory::ApprovalMemory {
+        &self.approval_memory
+    }
+
+    pub fn approval_memory_mut(&mut self) -> &mut super::approval_memory::ApprovalMemory {
+        &mut self.approval_memory
     }
 
     /// Returns the autoexecute override a new conversation in the given terminal surface starts

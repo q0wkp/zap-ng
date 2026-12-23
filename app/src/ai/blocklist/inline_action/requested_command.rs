@@ -65,7 +65,7 @@ use crate::ai::blocklist::inline_action::inline_action_header::{
 use crate::ai::blocklist::model::{AIBlockModel, AIBlockModelHelper};
 use crate::ai::blocklist::{
     AIBlock, BlocklistAIActionEvent, BlocklistAIActionModel, BlocklistAIHistoryModel,
-    ClientIdentifiers, command_blacklist,
+    ClientIdentifiers, approval_memory, command_blacklist,
 };
 use crate::ai::mcp::TemplatableMCPServerManager;
 use crate::cmd_or_ctrl_shift;
@@ -309,6 +309,7 @@ pub enum RequestedCommandViewAction {
     Accept,
     AcceptAndAutoExecute,
     AcceptAndAutoExecuteForSession,
+    ToggleRememberApproval,
     ToggleAcceptMenu,
     Reject,
     Explain,
@@ -424,6 +425,8 @@ pub struct RequestedCommandView {
 
     autoexecute_readonly_commands_speedbump_checkbox_handle: MouseStateHandle,
     manage_autonomy_settings_link_handle: MouseStateHandle,
+    // ZapNG: "don't ask again in this pane" for a command on the approval list.
+    approval_choice: approval_memory::ApprovalChoice,
 
     // Selection support for MCP tool call detail text
     mcp_content_selection_handle: SelectionHandle,
@@ -716,6 +719,7 @@ impl RequestedCommandView {
             derived_from_citations: Default::default(),
             citation_state_handles: Default::default(),
             autoexecute_readonly_commands_speedbump_checkbox_handle: Default::default(),
+            approval_choice: Default::default(),
             manage_autonomy_settings_link_handle,
             block_model,
             action_model: action_model.clone(),
@@ -787,6 +791,7 @@ impl RequestedCommandView {
     /// auto-execute) to ensure user edits are not lost.
     pub fn commit_and_get_command_text(&mut self, ctx: &mut ViewContext<Self>) -> String {
         self.commit_editor_contents(ctx);
+        self.remember_approval_if_chosen(ctx);
         self.command_text.clone()
     }
 
@@ -1326,6 +1331,28 @@ impl RequestedCommandView {
                 .or_default();
         }
         self.derived_from_citations = citations.to_vec();
+    }
+
+    /// ZapNG: whether the card shows the "don't ask again in this pane" checkbox.
+    fn offers_approval_choice(&self, status: Option<&AIActionStatus>, app: &AppContext) -> bool {
+        self.action_type.is_requested_command()
+            && status.is_some_and(|status| status.is_blocked())
+            && approval_memory::offers_choice(
+                &self.client_ids.conversation_id,
+                &self.command_text,
+                app,
+            )
+    }
+
+    fn remember_approval_if_chosen(&mut self, ctx: &mut ViewContext<Self>) {
+        if self.action_type.is_requested_command() {
+            approval_memory::on_accepted(
+                &self.approval_choice,
+                &self.client_ids.conversation_id,
+                &self.command_text,
+                ctx,
+            );
+        }
     }
 
     pub fn set_autonomy_setting_speedbump(
@@ -2019,6 +2046,14 @@ impl View for RequestedCommandView {
             content.add_child(explanation);
         }
 
+        if self.offers_approval_choice(action_status.as_ref(), app) {
+            content.add_child(approval_memory::render_choice(
+                &self.approval_choice,
+                RequestedCommandViewAction::ToggleRememberApproval,
+                app,
+            ));
+        }
+
         if let Some(notice) =
             command_blacklist::render_blocked_notice(action_status.as_ref(), appearance)
         {
@@ -2451,17 +2486,24 @@ impl TypedActionView for RequestedCommandView {
         match action {
             RequestedCommandViewAction::Accept => {
                 self.commit_editor_contents(ctx);
+                self.remember_approval_if_chosen(ctx);
                 self.discard_explanation();
                 ctx.emit(RequestedCommandViewEvent::Accepted);
             }
             RequestedCommandViewAction::AcceptAndAutoExecute => {
                 self.commit_editor_contents(ctx);
+                self.remember_approval_if_chosen(ctx);
                 self.discard_explanation();
                 ctx.emit(RequestedCommandViewEvent::Accepted);
                 ctx.emit(RequestedCommandViewEvent::EnableAutoexecuteMode);
             }
+            RequestedCommandViewAction::ToggleRememberApproval => {
+                self.approval_choice.checked = !self.approval_choice.checked;
+                ctx.notify();
+            }
             RequestedCommandViewAction::AcceptAndAutoExecuteForSession => {
                 self.commit_editor_contents(ctx);
+                self.remember_approval_if_chosen(ctx);
                 ctx.emit(RequestedCommandViewEvent::Accepted);
                 ctx.emit(RequestedCommandViewEvent::EnableAutoexecuteModeForSession);
             }

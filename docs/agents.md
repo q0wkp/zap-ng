@@ -78,6 +78,13 @@ The first `[[model]]` rule that matches a model applies, yours before the built-
 
 An edit applies to the next request. A file that cannot be used falls back to the built-in prompt.
 
+## Commands that need approval
+
+Commands that need approval, in an agent profile's permissions, lists commands the agent asks about before it runs them, also on auto-approve. It starts with entries such as `rm`, `curl`, `ssh` and the shells.
+
+- To stop the questions for one entry, check Don't ask again for commands like this in this pane on the card, then accept. Commands that match that entry then run without asking in that pane, and a split of it asks again. ZapNG forgets the choice when it restarts or the pane's conversations are cleared.
+- Let auto-approve run commands that need approval, in Settings > ZapNG Agent, stops the questions under auto-approve.
+
 ## Blocked commands
 
 Blocked commands, in Settings > ZapNG Agent, lists commands the agent may never run: not with your approval, not on auto-approve, and not through the allowlist. What you type yourself is not checked.

@@ -896,6 +896,8 @@ impl BlocklistAIPermissions {
             // Without the bypass, enforce both the organization and user denylists.
             self.get_execute_commands_denylist(ctx, terminal_view_id)
         };
+        // ZapNG: entries the user chose not to be asked about again in this pane.
+        let denylist = super::approval_memory::without_remembered(denylist, terminal_view_id, ctx);
         if commands_for_denylist
             .iter()
             .any(|c| denylist.iter().any(|d| d.matches(c)))
