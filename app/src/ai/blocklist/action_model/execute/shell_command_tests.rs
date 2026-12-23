@@ -418,6 +418,9 @@ fn preemption_logic_covers_until_completion_timeout() {
         }
     ));
 
+    // A stalled command has not finished either.
+    assert!(compute_is_preempted(Stalled, UntilCompletion));
+
     // ForceRefresh 总是抢占,与 delay 无关。
     assert!(compute_is_preempted(ForceRefresh, UntilCompletion));
     assert!(compute_is_preempted(ForceRefresh, Default));
@@ -438,6 +441,184 @@ fn preemption_logic_covers_until_completion_timeout() {
         Timeout,
         DurationDelay(Duration::from_secs(1))
     ));
+}
+
+#[test]
+fn waiting_until_completion_is_capped_as_every_agent_wait() {
+    assert_eq!(
+        ShellCommandExecutor::UNTIL_COMPLETION_STALL_POLICY.max_wait,
+        ShellCommandExecutor::MAX_AGENT_DELAY_DURATION
+    );
+    assert_eq!(
+        ShellCommandExecutor::MAX_AGENT_DELAY_DURATION,
+        Duration::from_secs(120)
+    );
+}
+
+/// An executor whose terminal runs a command, waited on with `policy`.
+fn executor_waiting_with(
+    app: &mut App,
+    policy: StallPolicy,
+    prepare: impl FnOnce(&mut TerminalModel),
+) -> (ModelHandle<ShellCommandExecutor>, BlockId) {
+    let sessions = app.add_model(|_| Sessions::new_for_test());
+    let (_tx, rx) = unbounded();
+    let dispatcher = app.add_model(|ctx| ModelEventDispatcher::new(rx, sessions.clone(), ctx));
+    let active_session = app.add_model(|ctx| ActiveSession::new(sessions, dispatcher.clone(), ctx));
+    let model = Arc::new(FairMutex::new(TerminalModel::mock(None, None)));
+    let block_id = {
+        let mut model = model.lock();
+        prepare(&mut model);
+        model.active_block_id().clone()
+    };
+    let executor = app.add_model(|ctx| {
+        let mut executor =
+            ShellCommandExecutor::new(active_session, model, &dispatcher, EntityId::new(), ctx);
+        executor.stall_policy = policy;
+        executor
+    });
+    (executor, block_id)
+}
+
+/// Thresholds short enough for a test; a wait that ends for another reason than the one under
+/// test would take `SLOW`.
+const SLOW: Duration = Duration::from_secs(20);
+const QUICK: Duration = Duration::from_millis(40);
+
+fn quick_policy() -> StallPolicy {
+    StallPolicy {
+        check_interval: Duration::from_millis(5),
+        alt_screen_grace: SLOW,
+        quiet_period: SLOW,
+        max_wait: SLOW,
+    }
+}
+
+async fn wait_until_completion(
+    app: &mut App,
+    executor: &ModelHandle<ShellCommandExecutor>,
+    block_id: BlockId,
+) -> (ActionResult, Duration) {
+    let started = std::time::Instant::now();
+    let wait = executor.update(app, |executor, ctx| {
+        executor.action_result_future(
+            BlockSelector::Id(block_id),
+            ActionResultDelay::UntilCompletion,
+            ctx,
+        )
+    });
+    let result = wait.await;
+    (result, started.elapsed())
+}
+
+#[test]
+fn waiting_until_completion_returns_a_snapshot_of_a_full_screen_program() {
+    App::test((), |mut app| async move {
+        let policy = StallPolicy {
+            alt_screen_grace: QUICK,
+            ..quick_policy()
+        };
+        let (executor, block_id) = executor_waiting_with(&mut app, policy, |model| {
+            model.simulate_long_running_block("vim notes.txt", "");
+            model.enter_alt_screen(true);
+        });
+
+        let (result, elapsed) = wait_until_completion(&mut app, &executor, block_id).await;
+
+        assert!(elapsed < SLOW / 2, "the wait took {elapsed:?}");
+        assert!(matches!(
+            result,
+            ActionResult::LongRunningCommandSnapshot {
+                is_alt_screen_active: true,
+                is_preempted: true,
+                ..
+            }
+        ));
+    });
+}
+
+#[test]
+fn waiting_until_completion_returns_a_snapshot_of_a_command_gone_quiet() {
+    App::test((), |mut app| async move {
+        let policy = StallPolicy {
+            quiet_period: QUICK,
+            ..quick_policy()
+        };
+        let (executor, block_id) = executor_waiting_with(&mut app, policy, |model| {
+            model.simulate_long_running_block("sudo make install", "Password: ");
+        });
+
+        let (result, elapsed) = wait_until_completion(&mut app, &executor, block_id).await;
+
+        assert!(elapsed < SLOW / 2, "the wait took {elapsed:?}");
+        let ActionResult::LongRunningCommandSnapshot {
+            grid_contents,
+            is_alt_screen_active: false,
+            is_preempted: true,
+            ..
+        } = result
+        else {
+            panic!("a command waiting for input must come back as a snapshot");
+        };
+        assert!(grid_contents.contains("Password: "), "{grid_contents:?}");
+    });
+}
+
+#[test]
+fn waiting_until_completion_ends_at_the_cap_for_a_command_that_keeps_going() {
+    App::test((), |mut app| async move {
+        let policy = StallPolicy {
+            max_wait: QUICK,
+            ..quick_policy()
+        };
+        let (executor, block_id) = executor_waiting_with(&mut app, policy, |model| {
+            model.simulate_long_running_block("npm run dev", "listening");
+        });
+
+        let (result, elapsed) = wait_until_completion(&mut app, &executor, block_id).await;
+
+        assert!(elapsed >= QUICK, "the wait took {elapsed:?}");
+        assert!(elapsed < SLOW / 2, "the wait took {elapsed:?}");
+        assert!(matches!(
+            result,
+            ActionResult::LongRunningCommandSnapshot {
+                is_preempted: true,
+                ..
+            }
+        ));
+    });
+}
+
+/// The model polls a command that came back as a snapshot; that must not ask the user each time.
+#[test]
+fn polling_a_running_command_needs_no_approval() {
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        let (executor, block_id) = executor_waiting_with(&mut app, quick_policy(), |model| {
+            model.simulate_long_running_block("cargo build", "Compiling");
+        });
+        let action = AIAgentAction {
+            id: "poll".to_owned().into(),
+            task_id: TaskId::new("root".into()),
+            requires_result: true,
+            action: AIAgentActionType::ReadShellCommandOutput {
+                block_id,
+                delay: Some(ShellCommandDelay::OnCompletion),
+            },
+        };
+
+        let autoexecutes = executor.update(&mut app, |executor, ctx| {
+            executor.should_autoexecute(
+                ExecuteActionInput {
+                    action: &action,
+                    conversation_id: AIConversationId::new(),
+                },
+                ctx,
+            )
+        });
+
+        assert!(autoexecutes);
+    });
 }
 
 const ALL_SHELL_TYPES: [ShellType; 4] = [

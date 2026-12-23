@@ -142,3 +142,52 @@ fn a_busy_terminal_is_reported_to_the_model_as_busy() {
     assert_eq!(json["command"], "ls");
     assert_eq!(json["running_command_id"], "running-block");
 }
+
+fn description(tool: &str) -> &'static str {
+    lookup(tool).expect("a registered tool").description
+}
+
+/// The model learns only from these static texts that a command it waits on can come back still
+/// running, so they have to say when, and what to do then.
+#[test]
+fn run_shell_command_says_when_a_waited_command_comes_back_running() {
+    let description = description("run_shell_command");
+
+    assert_eq!(
+        crate::ai::blocklist::ShellCommandExecutor::MAX_AGENT_DELAY_DURATION,
+        std::time::Duration::from_secs(120)
+    );
+    assert!(description.contains("it has run for two minutes"));
+    assert!(description.contains("done no work for about a minute"));
+    assert!(description.contains("it has opened a full-screen program"));
+    assert!(description.contains("Do NOT run it again"));
+    assert!(description.contains("poll it with `read_shell_command_output`"));
+    assert!(description.contains("quit it with `write_to_long_running_shell_command`"));
+}
+
+#[test]
+fn run_shell_command_tells_the_model_not_to_start_interactive_programs() {
+    let description = description("run_shell_command");
+
+    assert!(description.contains("# Interactive programs"));
+    assert!(description.contains("Do NOT start a REPL"));
+    assert!(!description.contains("interactive REPLs"));
+    assert!(!description.contains("hang forever"));
+}
+
+#[test]
+fn the_follow_up_tools_take_any_running_command() {
+    for tool in [
+        "read_shell_command_output",
+        "write_to_long_running_shell_command",
+    ] {
+        let first_line = description(tool).lines().next().expect("a description");
+        assert!(
+            first_line.contains("any command for which `run_shell_command` returned"),
+            "{tool}: {first_line}"
+        );
+    }
+    assert!(
+        description("read_shell_command_output").contains("Never start the command a second time")
+    );
+}

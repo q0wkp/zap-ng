@@ -22,6 +22,7 @@ use futures::channel::oneshot;
 use futures::future::BoxFuture;
 use futures::{FutureExt, select};
 use futures_lite::pin;
+use instant::Instant;
 use itertools::Itertools;
 use parking_lot::FairMutex;
 use warp_core::command::ExitCode;
@@ -34,6 +35,7 @@ use warp_util::path::ShellFamily;
 use warpui::r#async::{Spawnable, Timer};
 use warpui::{Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 
+use super::lrc_activity::stall::{StallDetector, StallObservation, StallPolicy};
 use super::lrc_activity::{LrcActivityMonitor, SAMPLE_INTERVAL};
 use super::{ActionExecution, AnyActionExecution, ExecuteActionInput, PreprocessActionInput};
 use crate::TelemetryEvent;
@@ -94,6 +96,8 @@ pub struct ShellCommandExecutor {
     /// Liveness signals for the long-running commands this agent is monitoring.
     /// Shared with the snapshot futures, which have no `ModelContext`.
     activity_monitor: Arc<LrcActivityMonitor>,
+    /// When a command run with `wait_until_completion` comes back as a snapshot.
+    stall_policy: StallPolicy,
 }
 
 impl ShellCommandExecutor {
@@ -102,15 +106,12 @@ impl ShellCommandExecutor {
     /// to finite `ShellCommandDelay::Duration` requests and to  
     /// `ShellCommandDelay::OnCompletion`, which would otherwise wait indefinitely.  
     pub const MAX_AGENT_DELAY_DURATION: Duration = Duration::from_secs(120);
-    /// 「pager 卡死防御」:`wait_until_completion=true`(`ActionResultDelay::UntilCompletion`)
-    /// 路径的最终兜底超时,仅用于防止 `turn_off_pager_for_command` 被用户 shell 配置
-    /// 绕过(`~/.zshrc` `export PAGER=less`、`git config --global core.pager less` 等)
-    /// 后 agent 永久挂起的极端情况。
-    ///
-    /// **不是**通用的命令超时:30 分钟刻意远超 `MAX_AGENT_DELAY_DURATION`,以避免误伤
-    /// `cargo build --release` / `docker build` / 大型 `npm install` 等合法长任务。
-    /// 触发时通过 `is_preempted=true` 把快照标记为抢占,而非"命令完成"。
-    pub const MAX_UNTIL_COMPLETION_DURATION: Duration = Duration::from_secs(30 * 60);
+    /// When a command run with `wait_until_completion=true` (`ActionResultDelay::UntilCompletion`)
+    /// is handed back as a snapshot while it still runs: when it looks stalled (it waits for
+    /// input, as a pager does that got past `turn_off_pager_for_command`), and at the latest
+    /// after `MAX_AGENT_DELAY_DURATION`, as every other wait of the agent's.
+    const UNTIL_COMPLETION_STALL_POLICY: StallPolicy =
+        StallPolicy::capped_at(Self::MAX_AGENT_DELAY_DURATION);
 
     pub fn new(
         active_session: ModelHandle<ActiveSession>,
@@ -129,6 +130,7 @@ impl ShellCommandExecutor {
             terminal_view_id,
             control_handback_sender: None,
             activity_monitor: Arc::new(LrcActivityMonitor::new()),
+            stall_policy: Self::UNTIL_COMPLETION_STALL_POLICY,
         }
     }
 
@@ -309,8 +311,8 @@ impl ShellCommandExecutor {
     ///    版本调整优先级或第三方 pager wrapper 的边角情况。对非 git 命令完全无害,
     ///    因此无需检测首 token。
     ///
-    /// 即便上述都失效,`action_result_future` 的 `MAX_UNTIL_COMPLETION_DURATION` 兜底
-    /// 会保证 agent 不会**永久**挂起。
+    /// Should all of this fail, `action_result_future` notices that the command has stalled and
+    /// hands the agent a snapshot (`UNTIL_COMPLETION_STALL_POLICY`).
     fn turn_off_pager_for_command(&self, command: &str, ctx: &mut ModelContext<Self>) -> String {
         wrap_command_without_pager(self.active_session.as_ref(ctx).shell_type(ctx), command)
     }
@@ -680,6 +682,7 @@ impl ShellCommandExecutor {
 
         // Create a future that resolves when we should send a result to the agent.
         let terminal_model = self.terminal_model.clone();
+        let stall_policy = self.stall_policy;
 
         async move {
             let _monitoring = monitoring;
@@ -719,28 +722,48 @@ impl ShellCommandExecutor {
                     _ = timeout => WakeReason::Timeout,
                 }
             } else {
-                // ActionResultDelay::UntilCompletion 路径原本是无超时的。加上 `MAX_UNTIL_COMPLETION_DURATION`
-                // 硬兜底,防止 `turn_off_pager_for_command` 被用户 shell 配置绕过后 agent
-                // 永久挂起(见 #138)。超时触发走下面 `compute_is_preempted` 的
-                // `(Timeout, UntilCompletion)` 分支,被标记为抢占。
-                let hard_timeout = Timer::after(Self::MAX_UNTIL_COMPLETION_DURATION).fuse();
+                // `ActionResultDelay::UntilCompletion` waits for the command to finish, but not
+                // on a command that will not finish by itself: one that looks stalled (a prompt,
+                // a pager, a full-screen program) and one still running after
+                // `stall_policy.max_wait` come back as a snapshot, marked preempted by
+                // `compute_is_preempted`, and the command is left running.
+                let hard_timeout = Timer::after(stall_policy.max_wait).fuse();
                 pin!(hard_timeout);
-                select! {
-                    val = block_metadata_received_rx => match val {
-                        Ok(_) => WakeReason::BlockFinished,
-                        Err(_) => return ActionResult::Cancelled,
-                    },
-                    val = force_refresh_rx => match val {
-                        Ok(_) => WakeReason::ForceRefresh,
-                        Err(_) => return ActionResult::Cancelled,
-                    },
-                    _ = hard_timeout => WakeReason::Timeout,
+                let mut stall_detector = StallDetector::new(stall_policy, Instant::now());
+                loop {
+                    let stall_check = Timer::after(stall_policy.check_interval).fuse();
+                    pin!(stall_check);
+                    select! {
+                        val = block_metadata_received_rx => match val {
+                            Ok(_) => break WakeReason::BlockFinished,
+                            Err(_) => return ActionResult::Cancelled,
+                        },
+                        val = force_refresh_rx => match val {
+                            Ok(_) => break WakeReason::ForceRefresh,
+                            Err(_) => return ActionResult::Cancelled,
+                        },
+                        _ = hard_timeout => break WakeReason::Timeout,
+                        _ = stall_check => {
+                            let model = terminal_model.lock();
+                            // A finished block is reported by `block_metadata_received_rx`.
+                            let Some(block) = block_selector
+                                .get_block(&model)
+                                .filter(|block| !block.finished())
+                            else {
+                                continue;
+                            };
+                            let observation = StallObservation::of(&model, block, &monitor);
+                            if stall_detector.has_stalled(observation, Instant::now()) {
+                                break WakeReason::Stalled;
+                            }
+                        },
+                    }
                 }
             };
 
             // Mark the snapshot as preempted if woken early, allowing the server to distinguish
             // true completion from a forced client poll (`ForceRefresh`), a timeout during
-            // `on_completion`, or the `UntilCompletion` pager-hang safety-net timeout.
+            // `on_completion`, or an `UntilCompletion` wait ended by a stall or its timeout.
             //
             // 注: `RequestCommandOutputResult::LongRunningCommandSnapshot` 目前没有 `is_preempted`
             // 字段(与 `ReadShellCommandOutputResult` / `TransferShellCommandControlToUserResult` 不同),
@@ -897,6 +920,9 @@ enum WakeReason {
     /// the agent-set poll timer. Treated as a preemption so the server does  
     /// not interpret the early snapshot as a completion.  
     ForceRefresh,
+    /// The command looks like it is waiting for input, so waiting longer won't help. The agent
+    /// gets a snapshot and decides what to do with the command.
+    Stalled,
 }
 
 /// 计算快照是否应被标记为抢占(`is_preempted=true`)。提取为纯函数使其能被
@@ -905,9 +931,10 @@ enum WakeReason {
 /// 抢占语义:server 将快照视为"提前看一眼",而非"命令完成"。满足以下任一:
 /// - `ForceRefresh`(用户 Check now 手动触发)
 /// - `Timeout` 且 delay 为 `OnCompletion`(超过 agent 订的 on-completion 超时)
-/// - `Timeout` 且 delay 为 `UntilCompletion`(命中 pager 卡死兜底超时,见 #138)
+/// - `Timeout` 且 delay 为 `UntilCompletion`(等待达到上限,命令仍在运行)
+/// - `Stalled`(命令疑似在等待输入)
 fn compute_is_preempted(wake: WakeReason, delay: ActionResultDelay) -> bool {
-    matches!(wake, WakeReason::ForceRefresh)
+    matches!(wake, WakeReason::ForceRefresh | WakeReason::Stalled)
         || matches!(
             (wake, delay),
             (WakeReason::Timeout, ActionResultDelay::OnCompletion { .. })
@@ -1374,8 +1401,9 @@ fn wrap_command_without_pager(shell_type: Option<ShellType>, command: &str) -> S
             let closer = if closer_on_own_line { "\n}" } else { " }" };
             format!("& {{ {POWERSHELL_NO_PAGER_PRELUDE}; {command}{closer}")
         }
-        // 未知 shell 无法安全装饰,直接放过 —— 此路径下 pager 抑制完全无效,只能
-        // 依靠 MAX_UNTIL_COMPLETION_DURATION 兜底超时避免永久挂起。
+        // An unknown shell can't be wrapped safely, so the command passes as it is and no pager
+        // is turned off: only the stall detection of `action_result_future` then keeps the agent
+        // from waiting on a pager.
         None => command.to_owned(),
     }
 }

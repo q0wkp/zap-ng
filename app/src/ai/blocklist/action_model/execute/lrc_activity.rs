@@ -12,6 +12,8 @@
 //! Only local sessions are sampled; remote sessions report no activity.
 
 mod sampler;
+// ZapNG: stall detection for commands the agent waits on until completion.
+pub mod stall;
 
 use std::collections::HashMap;
 use std::sync::Arc;

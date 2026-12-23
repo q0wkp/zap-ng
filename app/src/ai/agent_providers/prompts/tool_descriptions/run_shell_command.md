@@ -6,13 +6,28 @@ IMPORTANT: This tool is for terminal operations like git, npm, docker, build/tes
 
 # Long-running commands (CRITICAL)
 
-For dev servers, watchers, `tail -f`, interactive REPLs, or any process that does **not exit on its own**, you MUST set `wait_until_complete=false`. Otherwise the current turn will hang forever waiting for the command to terminate.
+For dev servers, watchers, `tail -f`, or any process that does **not exit on its own**, you MUST set `wait_until_complete=false`.
 
-When `wait_until_complete=false`, the tool returns a `LongRunningCommandSnapshot` with a `command_id`. Use it for follow-ups:
+When `wait_until_complete=false`, the tool returns a `LongRunningCommandSnapshot` (`status: "running"`) with a `command_id` right away. Use it for follow-ups:
 - `read_shell_command_output` — fetch latest stdout
 - `write_to_long_running_shell_command` — send stdin / control bytes (for example Ctrl-C to terminate)
 
 For one-shot commands (`ls`, `git status`, `cargo test`, etc.) keep the default `wait_until_complete=true`.
+
+# A command that comes back still running
+
+A command run with `wait_until_complete=true` is also returned as a `LongRunningCommandSnapshot` (`status: "running"`, with a `command_id`) while it is still running, when one of these holds:
+- it has run for two minutes;
+- it has printed nothing new and its processes have done no work for about a minute;
+- it has opened a full-screen program (`is_alt_screen_active` is true).
+
+Such a command has NOT finished and has NOT failed. Do NOT run it again: a second copy would run beside the first. Read `output`, `is_alt_screen_active` and `activity`, then:
+- A command that is only slow (a long build, a test suite, a download): poll it with `read_shell_command_output` and the `command_id` repeatedly, until the result is `status: "completed"`. Polling needs no approval from the user.
+- A program that waits for input (a prompt, a pager, an editor): answer it or quit it with `write_to_long_running_shell_command`.
+
+# Interactive programs
+
+Nobody is typing at this terminal, so a program that waits for keyboard input never finishes by itself. Do NOT start a REPL, a TUI, an editor, a pager, a client's interactive shell or a setup wizard to get a piece of work done. Use the program's non-interactive form instead: `python -c`, `psql -c`, `sqlite3 db "query"`, `ssh host command`, `git --no-pager`, or flags such as `--yes`, `--no-input`, `--batch`. If a program has no such form, say so instead of guessing.
 
 # Approval flags
 

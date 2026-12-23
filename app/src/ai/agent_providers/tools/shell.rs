@@ -19,9 +19,10 @@ struct Args {
     uses_pager: bool,
     #[serde(default)]
     is_risky: bool,
-    /// `None`(缺省 / true)= 等命令完成后再返回;`Some(false)` = 启动后立刻返回
-    /// 一个 LongRunningCommandSnapshot,后续可用 read/write_to_long_running_*
-    /// 工具继续交互(适合 dev server / tail -f 类持续运行命令)。
+    /// `None` or `Some(true)`: return when the command finishes, or with a
+    /// LongRunningCommandSnapshot once it stalls or has run for two minutes. `Some(false)`:
+    /// return a LongRunningCommandSnapshot right after the start (dev servers, `tail -f`); the
+    /// read/write_to_long_running_* tools then go on with the command.
     #[serde(default)]
     wait_until_complete: Option<bool>,
 }
@@ -51,7 +52,7 @@ fn parameters() -> Value {
             },
             "wait_until_complete": {
                 "type": "boolean",
-                "description": "Defaults to true (return only once the command finishes, suited to one-shot commands). Commands that never exit on their own — dev servers, background processes, tail -f, interactive REPLs — MUST set this to false, otherwise the current turn hangs forever waiting for a result. With false it returns a LongRunningCommandSnapshot immediately, and later turns keep interacting via read/write_to_long_running_shell_command.",
+                "description": "Defaults to true (return once the command finishes, suited to one-shot commands; a command still running after two minutes, or one that stalls waiting for input, is returned as a LongRunningCommandSnapshot instead). Commands that never exit on their own — dev servers, background processes, tail -f — MUST set this to false. With false it returns a LongRunningCommandSnapshot immediately, and later turns keep interacting via read/write_to_long_running_shell_command.",
                 "default": true
             }
         },

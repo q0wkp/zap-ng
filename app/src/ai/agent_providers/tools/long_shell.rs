@@ -36,7 +36,7 @@ fn write_parameters() -> Value {
         "properties": {
             "command_id": {
                 "type": "string",
-                "description": "The long-running command id previously returned by run_shell_command."
+                "description": "The command_id of a running command, as returned by run_shell_command."
             },
             "input": {
                 "type": "string",
@@ -176,7 +176,7 @@ fn read_parameters() -> Value {
             },
             "delay_seconds": {
                 "type": "integer",
-                "description": "Optional: return the current snapshot after the given number of seconds; if omitted, wait until the command completes.",
+                "description": "Optional: return the current snapshot after the given number of seconds (at most 120); if omitted, wait until the command completes, for at most two minutes.",
                 "minimum": 0
             }
         },
