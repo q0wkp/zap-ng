@@ -1,32 +1,51 @@
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! The application's SSH profiles: read once at start, changed only through this model, which
-//! writes every change to disk and tells the views.
+//! The application's SSH profiles: read at start, changed through this model, which writes
+//! every change to disk and tells the views, and read again when their files change under
+//! it (a hand edit, a download of the settings sync).
 
 use std::path::PathBuf;
 
-use warpui::{Entity, ModelContext, SingletonEntity};
+use warpui::{Entity, ModelContext, ModelHandle, SingletonEntity};
 use zap_ng_ssh_manager::profiles::sync::delete_profile_secrets;
 use zap_ng_ssh_manager::profiles::{
-    LegacyHosts, ManagerState, PROFILES_FILE_NAME, Profile, ProfilesDocument, STATE_FILE_NAME,
-    import_openssh_profiles, load_profiles, load_state, migrate_legacy_hosts, read_legacy_hosts,
-    save_profiles, save_state, template_profile,
+    LegacyHosts, ManagerState, Profile, ProfileStore, ProfilesDocument, SSH_DIRECTORY_NAME,
+    STATE_FILE_NAME, UnreadableProfile, import_openssh_profiles, load_state, migrate_legacy_hosts,
+    read_legacy_hosts, save_state, template_profile,
 };
 use zap_ng_ssh_manager::{KeychainSecretStore, SshSecretStore};
+
+use crate::warp_managed_paths_watcher::{
+    WarpManagedPathsWatcher, WarpManagedPathsWatcherEvent, repository_update_touches_prefix,
+};
 
 pub struct SshProfiles {
     document: ProfilesDocument,
     state: ManagerState,
     /// The template and the hosts of `~/.ssh/config`.
     builtins: Vec<Profile>,
-    profiles_path: PathBuf,
+    /// The profiles directory, and what was last read from or written to each file in it.
+    store: ProfileStore,
     state_path: PathBuf,
-    /// Why the profiles file could not be read. While it is set nothing is written, so that a
-    /// file the user damaged by hand is not replaced by an empty one.
-    load_error: Option<String>,
+    /// Why the profiles are not there. While it is set nothing is written, so that a file
+    /// the user damaged by hand is not replaced by an empty one.
+    load_error: Option<LoadError>,
+    /// Why the profiles as an earlier version kept them could not be converted, on this
+    /// start.
+    not_converted: Option<String>,
     /// Where the profiles' secrets are kept: the keychain.
     secrets: Box<dyn SshSecretStore>,
+}
+
+/// Why the profiles are not there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LoadError {
+    /// `manager.toml` could not be read.
+    Unreadable(String),
+    /// There is no profiles directory, and what an earlier version kept them in could not be
+    /// converted into one. A directory made now would be taken for the converted one.
+    NotConverted(String),
 }
 
 #[derive(Clone, Debug)]
@@ -80,52 +99,95 @@ pub(crate) fn legacy_hosts_in_database() -> Option<LegacyHosts> {
         .ok()
 }
 
+/// The error of a profiles directory `root` that is not there because the profiles of an
+/// earlier version could not be converted, for the reason `not_converted`. Once it is there,
+/// from a download of the settings sync, it is what counts.
+fn not_converted_error(root: &std::path::Path, not_converted: Option<&str>) -> Option<LoadError> {
+    let reason = not_converted.filter(|_| !root.exists())?;
+    Some(LoadError::NotConverted(reason.to_owned()))
+}
+
 impl SshProfiles {
     /// Reads the profiles and the state from the configuration and state directories. The
     /// hosts of the earlier SSH manager are added as profiles the first time.
-    pub fn new() -> Self {
+    pub fn new(ctx: &mut ModelContext<Self>) -> Self {
+        ctx.subscribe_to_model(
+            &WarpManagedPathsWatcher::handle(ctx),
+            Self::handle_files_changed,
+        );
         Self::load(
-            warp_core::paths::config_local_dir().join(PROFILES_FILE_NAME),
+            warp_core::paths::config_local_dir().join(SSH_DIRECTORY_NAME),
             warp_core::paths::state_dir().join(STATE_FILE_NAME),
             legacy_hosts_in_database(),
             read_builtins(),
+            crate::plugins::migration_error("ssh").map(str::to_owned),
         )
+    }
+
+    /// Reads the profiles again when a file under their directory changed. The model's own
+    /// writes come back here too, and read as what it holds.
+    fn handle_files_changed(
+        &mut self,
+        _: ModelHandle<WarpManagedPathsWatcher>,
+        event: &WarpManagedPathsWatcherEvent,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let WarpManagedPathsWatcherEvent::FilesChanged(update) = event;
+        let root = self.store.root();
+        let canonical = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+        if repository_update_touches_prefix(update, root)
+            || repository_update_touches_prefix(update, &canonical)
+        {
+            self.reload(ctx);
+        }
     }
 
     /// The profiles kept under `directory`, with no built-in ones: for the tests of the views.
     #[cfg(test)]
     pub(crate) fn in_directory(directory: &std::path::Path) -> Self {
         Self::load(
-            directory.join(PROFILES_FILE_NAME),
+            directory.join(SSH_DIRECTORY_NAME),
             directory.join(STATE_FILE_NAME),
             None,
             Vec::new(),
+            None,
         )
     }
 
+    /// The model on the profiles directory `root`. `not_converted` is why the profiles of an
+    /// earlier version could not be converted into it, if they could not.
     pub(super) fn load(
-        profiles_path: PathBuf,
+        root: PathBuf,
         state_path: PathBuf,
         legacy: Option<LegacyHosts>,
         builtins: Vec<Profile>,
+        not_converted: Option<String>,
     ) -> Self {
-        let (document, load_error) = match load_profiles(&profiles_path) {
-            Ok(document) => (document, None),
+        let (store, document) = ProfileStore::open(&root);
+        let (document, load_error) = match document {
+            Ok(document) => (
+                document,
+                not_converted_error(&root, not_converted.as_deref()),
+            ),
             Err(error) => {
-                log::error!("ssh profiles: {error}");
-                (ProfilesDocument::default(), Some(error.to_string()))
+                log::error!("ssh profiles: {}", error.for_log());
+                (
+                    ProfilesDocument::default(),
+                    Some(LoadError::Unreadable(error.to_string())),
+                )
             }
         };
         let state = load_state(&state_path)
-            .inspect_err(|error| log::warn!("ssh profiles: {error}"))
+            .inspect_err(|error| log::warn!("ssh profiles: {}", error.for_log()))
             .unwrap_or_default();
         let mut model = Self {
             document: ProfilesDocument::default(),
             state,
             builtins,
-            profiles_path,
+            store,
             state_path,
             load_error,
+            not_converted,
             secrets: Box::new(KeychainSecretStore),
         };
         model.document = document;
@@ -152,7 +214,7 @@ impl SshProfiles {
         self.save();
         self.state.migrated.extend(legacy.ids().map(str::to_string));
         if let Err(error) = save_state(&self.state_path, &self.state) {
-            log::warn!("ssh profiles: {error}");
+            log::warn!("ssh profiles: {}", error.for_log());
         }
         added
     }
@@ -180,10 +242,11 @@ impl SshProfiles {
         secrets: Box<dyn SshSecretStore>,
     ) -> Self {
         let mut model = Self::load(
-            directory.join(PROFILES_FILE_NAME),
+            directory.join(SSH_DIRECTORY_NAME),
             directory.join(STATE_FILE_NAME),
             None,
             builtins,
+            None,
         );
         model.secrets = secrets;
         model
@@ -196,14 +259,10 @@ impl SshProfiles {
         document: ProfilesDocument,
         builtins: Vec<Profile>,
     ) -> Self {
-        let profiles_path = directory.join(PROFILES_FILE_NAME);
-        save_profiles(&profiles_path, &document).expect("the profiles file can be written");
-        Self::load(
-            profiles_path,
-            directory.join(STATE_FILE_NAME),
-            None,
-            builtins,
-        )
+        let root = directory.join(SSH_DIRECTORY_NAME);
+        zap_ng_ssh_manager::profiles::save_profiles(&root, &document)
+            .expect("the profiles can be written");
+        Self::load(root, directory.join(STATE_FILE_NAME), None, builtins, None)
     }
 
     /// A model without profiles, for tests of views that only need one to exist. Its files,
@@ -213,10 +272,11 @@ impl SshProfiles {
         let directory =
             std::env::temp_dir().join(format!("zap-ng-ssh-profiles-test-{}", uuid::Uuid::new_v4()));
         Self::load(
-            directory.join(PROFILES_FILE_NAME),
+            directory.join(SSH_DIRECTORY_NAME),
             directory.join(STATE_FILE_NAME),
             None,
             vec![zap_ng_ssh_manager::profiles::template_profile()],
+            None,
         )
     }
 
@@ -226,12 +286,14 @@ impl SshProfiles {
         self.secrets = secrets;
     }
 
-    fn save(&self) {
+    /// Writes the files of what changed. Nothing is written while the profiles could not
+    /// be read.
+    fn save(&mut self) {
         if self.load_error.is_some() {
             return;
         }
-        if let Err(error) = save_profiles(&self.profiles_path, &self.document) {
-            log::error!("ssh profiles: {error}");
+        if let Err(error) = self.store.save(&self.document) {
+            log::error!("ssh profiles: {}", error.for_log());
         }
     }
 
@@ -247,9 +309,15 @@ impl SshProfiles {
         &self.builtins
     }
 
-    /// Why the profiles file could not be read, if it could not.
-    pub fn load_error(&self) -> Option<&str> {
-        self.load_error.as_deref()
+    /// Why the profiles are not there, if they are not.
+    pub fn load_error(&self) -> Option<&LoadError> {
+        self.load_error.as_ref()
+    }
+
+    /// The profiles' directories that could not be read as profiles: each is left out, and
+    /// left as it is on disk.
+    pub fn unreadable(&self) -> &[UnreadableProfile] {
+        self.store.unreadable()
     }
 
     /// The stored or built-in profile of that id.
@@ -281,7 +349,7 @@ impl SshProfiles {
     ) -> R {
         let result = change(&mut self.state);
         if let Err(error) = save_state(&self.state_path, &self.state) {
-            log::warn!("ssh profiles: {error}");
+            log::warn!("ssh profiles: {}", error.for_log());
         }
         ctx.emit(SshProfilesEvent::StateChanged);
         result
@@ -319,25 +387,40 @@ impl SshProfiles {
         self.update_state(ctx, |state| state.note_launch(profile, limit));
     }
 
-    /// Reads the profiles file again, after something else wrote it (a download of the
-    /// settings sync), and tells the views.
-    pub fn reload(&mut self, ctx: &mut ModelContext<Self>) {
-        match load_profiles(&self.profiles_path) {
+    /// Reads the profiles again, after something else wrote them (a hand edit, a download
+    /// of the settings sync), and tells the views when they differ from what is held.
+    /// Returns whether they did.
+    pub fn reload(&mut self, ctx: &mut ModelContext<Self>) -> bool {
+        let unreadable = self.store.unreadable().to_vec();
+        let (document, load_error) = match self.store.load() {
             Ok(document) => {
-                self.document = document;
-                self.load_error = None;
+                let error = not_converted_error(self.store.root(), self.not_converted.as_deref());
+                (document, error)
             }
             Err(error) => {
-                log::error!("ssh profiles: {error}");
-                self.load_error = Some(error.to_string());
+                log::error!("ssh profiles: {}", error.for_log());
+                // The profiles held stay shown; nothing is written until the file reads.
+                (
+                    self.document.clone(),
+                    Some(LoadError::Unreadable(error.to_string())),
+                )
             }
+        };
+        if document == self.document
+            && load_error == self.load_error
+            && unreadable == self.store.unreadable()
+        {
+            return false;
         }
+        self.document = document;
+        self.load_error = load_error;
         ctx.emit(SshProfilesEvent::Changed);
+        true
     }
 
-    /// Where the profiles are stored.
-    pub fn profiles_path(&self) -> &std::path::Path {
-        &self.profiles_path
+    /// The directory the profiles are stored in.
+    pub fn root(&self) -> &std::path::Path {
+        self.store.root()
     }
 
     /// Reads `~/.ssh/config` again.

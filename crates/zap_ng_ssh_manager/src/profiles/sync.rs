@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! The SSH profiles as a section of the settings sync: the profiles file as it is, and the
-//! secrets the keychain holds for its profiles, credentials and keys, each encrypted with the
-//! sync token.
+//! The SSH profiles as a section of the settings sync: the profiles with their groups,
+//! defaults and options as one document, and the secrets the keychain holds for its
+//! profiles, credentials and keys, each encrypted with the sync token.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -115,12 +115,26 @@ pub fn secret_slots(document: &ProfilesDocument) -> Vec<SecretSlot> {
 pub struct ProfilesSyncProvider<S> {
     path: PathBuf,
     store: S,
+    /// Why an earlier version's profiles are not in `path` yet.
+    not_converted: Option<String>,
 }
 
 impl<S> ProfilesSyncProvider<S> {
-    /// Syncs the profiles file at `path` and the secrets `store` holds for it.
+    /// Syncs the profiles directory at `path` and the secrets `store` holds for it.
     pub fn new(path: PathBuf, store: S) -> Self {
-        Self { path, store }
+        Self {
+            path,
+            store,
+            not_converted: None,
+        }
+    }
+
+    /// The same, where the profiles of an earlier version could not be converted for the
+    /// reason given, if there is one: until there is a profiles directory nothing is
+    /// uploaded, since that would replace the synced profiles by none.
+    pub fn with_not_converted(mut self, reason: Option<String>) -> Self {
+        self.not_converted = reason;
+        self
     }
 }
 
@@ -134,6 +148,11 @@ impl<S: SshSecretStore> SyncDataProvider for ProfilesSyncProvider<S> {
     }
 
     fn collect_data(&self, token: &str) -> Result<serde_json::Value, SyncEngineError> {
+        if let Some(reason) = &self.not_converted
+            && !self.path.exists()
+        {
+            return Err(provider_error(reason));
+        }
         let document = load_profiles(&self.path).map_err(provider_error)?;
         let mut secrets = Vec::new();
         for (owner, kind) in secret_slots(&document) {

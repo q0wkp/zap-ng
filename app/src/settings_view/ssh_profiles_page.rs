@@ -48,7 +48,7 @@ use crate::settings::{
     DEFAULT_SESSION_TOOLBAR_HIDE_DELAY_MS, SESSION_TOOLBAR_HIDE_DELAY_MS_RANGE, SshSettings,
 };
 use crate::ssh_profiles::icons::{group_icon, icon_by_name, profile_icon, tint};
-use crate::ssh_profiles::{SshEditTarget, SshProfiles, SshProfilesEvent, widgets};
+use crate::ssh_profiles::{LoadError, SshEditTarget, SshProfiles, SshProfilesEvent, widgets};
 use crate::ui_components::buttons::icon_button_with_color;
 use crate::ui_components::dialog::{Dialog, dialog_styles};
 use crate::ui_components::tab_selector::{SettingsTab, render_tab_selector};
@@ -1244,7 +1244,37 @@ impl SettingsWidget for SshProfilesWidget {
             column.add_child(
                 Container::new(
                     Text::new(
-                        crate::t!("ssh-profiles-settings-load-error", error = error),
+                        match error {
+                            LoadError::Unreadable(error) => {
+                                crate::t!(
+                                    "ssh-profiles-settings-load-error",
+                                    error = error.as_str()
+                                )
+                            }
+                            LoadError::NotConverted(error) => crate::t!(
+                                "ssh-profiles-settings-not-converted",
+                                error = error.as_str()
+                            ),
+                        },
+                        appearance.ui_font_family(),
+                        appearance.ui_font_size(),
+                    )
+                    .with_color(appearance.theme().ui_error_color())
+                    .finish(),
+                )
+                .with_margin_bottom(12.)
+                .finish(),
+            );
+        }
+        for unreadable in SshProfiles::as_ref(app).unreadable() {
+            column.add_child(
+                Container::new(
+                    Text::new(
+                        crate::t!(
+                            "ssh-profiles-settings-unreadable-profile",
+                            directory = unreadable.directory.as_str(),
+                            error = unreadable.reason.as_str()
+                        ),
                         appearance.ui_font_family(),
                         appearance.ui_font_size(),
                     )

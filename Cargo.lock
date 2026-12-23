@@ -17146,9 +17146,11 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "toml 0.8.23",
  "toml_edit 0.25.12+spec-1.1.0",
  "wasmtime",
  "wasmtime-wasi",
+ "zap_ng_ssh_manager",
 ]
 
 [[package]]

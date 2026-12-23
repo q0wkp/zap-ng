@@ -11,6 +11,7 @@ pub mod app_forwards;
 pub mod askpass;
 pub mod command;
 pub mod dialogs;
+mod directory_names;
 pub mod document;
 pub mod known_hosts;
 pub mod list;
@@ -97,7 +98,9 @@ pub use settings::{
 };
 pub use state::ManagerState;
 pub use store::{
-    PROFILES_FILE_NAME, STATE_FILE_NAME, StoreError, load_profiles, load_state, save_profiles,
+    MANAGER_FILE_NAME, MEMORY_FILE_NAME, OPENSSH_DIRECTORY_NAME, PROFILE_FILE_NAME,
+    PROFILES_DIRECTORY_NAME, ProfileStore, SSH_DIRECTORY_NAME, STATE_FILE_NAME, StoreError,
+    UnreadableProfile, load_profiles, load_state, openssh_directory_name, save_profiles,
     save_state,
 };
 pub use tree::{

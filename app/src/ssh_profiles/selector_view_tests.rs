@@ -7,7 +7,7 @@ use pathfinder_geometry::vector::vec2f;
 use warpui::platform::WindowStyle;
 use warpui::{App, EntityIdSet, WindowId, WindowInvalidation};
 use zap_ng_ssh_manager::profiles::{
-    PROFILES_FILE_NAME, ProfileGroup, ProfilesDocument, STATE_FILE_NAME, save_profiles,
+    ProfileGroup, ProfilesDocument, SSH_DIRECTORY_NAME, STATE_FILE_NAME, save_profiles,
 };
 
 use super::*;
@@ -55,11 +55,11 @@ fn open_selector(
     initialize_settings_for_tests(app);
     app.add_singleton_model(|_| Appearance::mock());
     app.add_singleton_model(|_| KeybindingChangedNotifier::mock());
-    let profiles_path = directory.path().join(PROFILES_FILE_NAME);
+    let profiles_path = directory.path().join(SSH_DIRECTORY_NAME);
     let state_path = directory.path().join(STATE_FILE_NAME);
     save_profiles(&profiles_path, &document).unwrap();
     app.add_singleton_model(move |_| {
-        SshProfiles::load(profiles_path, state_path, None, Vec::new())
+        SshProfiles::load(profiles_path, state_path, None, Vec::new(), None)
     });
 
     let (window_id, selector) = app.add_window(WindowStyle::NotStealFocus, SshProfileSelector::new);

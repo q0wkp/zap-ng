@@ -1,0 +1,160 @@
+# SPDX-FileCopyrightText: 2026 q0wkp
+# SPDX-License-Identifier: AGPL-3.0-only
+
+# Hosts of the lab. Edited by hand now and then.
+[options]
+show_recent_profiles = 7
+show_builtin_profiles = false
+warn_on_close = true
+verify_host_keys = false
+agent_path = "/run/user/1000/agent.sock"
+x11_display = ":1"
+hidden = ["22222222-0000-4000-8000-000000000002", "ssh-config:bastion"]
+
+[defaults]
+keepalive_interval = 30000
+private_keys = ["~/.ssh/id_ed25519"]
+term = "xterm-ghostty"
+
+[[groups]]
+id = "group-prod"
+name = "Production / 生产"
+icon = "server"
+color = "#d9534f"
+
+[groups.defaults]
+user = "deploy"
+credential = "cred-ops"
+
+[[groups]]
+id = "group-eu"
+name = "EU"
+parent = "group-prod"
+
+[[credentials]]
+id = "cred-ops"
+label = "ops"
+username = "ops"
+kind = "password"
+
+[[credentials]]
+id = "cred-key"
+label = "key"
+username = "root"
+kind = "key"
+key_path = "/keys/ops"
+
+# Everything there is to set.
+[[profiles]]
+id = "11111111-0000-4000-8000-000000000001"
+name = "web"
+group = "group-prod"
+icon = "database"
+color = "#5cb85c"
+disable_dynamic_title = false
+behavior_on_session_end = "reconnect"
+clear_service_messages_on_connect = false
+terminal_color_scheme = "Dracula"
+host = "web.example.com"
+port = 2222
+user = "$DEPLOY_USER"
+auth = "public-key"
+private_keys = ["/keys/%h", "/keys/second"]
+keepalive_interval = 0
+keepalive_count_max = 3
+ready_timeout = 20000
+x11 = true
+skip_banner = true
+jump_host = "33333333-0000-4000-8000-000000000003"
+agent_forward = true
+warn_on_close = "no"
+kex = ["curve25519-sha256"]
+host_key = ["ssh-ed25519"]
+cipher = ["aes256-gcm@openssh.com"]
+hmac = ["hmac-sha2-256"]
+compression = ["none"]
+proxy_command = "nc -X 5 -x proxy:1080 %h %p"
+socks_proxy_host = "socks.example.com"
+socks_proxy_port = 1081
+http_proxy_host = "http.example.com"
+http_proxy_port = 8081
+reuse_session = false
+backspace = "ctrl-h"
+cwd = "/srv/www"
+remember_cwd = true
+term = "screen-256color"
+zmx_session = "main"
+notes = """
+Restart with "systemctl restart www".
+C:\\not\\a\\path and a = sign, [brackets] and # no comment
+"""
+credential = "cred-key"
+
+[[profiles.forwarded_ports]]
+type = "local"
+host = "127.0.0.1"
+port = 8000
+target_address = "127.0.0.1"
+target_port = 80
+description = "the site"
+
+[[profiles.forwarded_ports]]
+type = "dynamic"
+host = "127.0.0.1"
+port = 1080
+target_address = ""
+target_port = 0
+description = ""
+
+[[profiles.scripts]]
+expect = "password:"
+send = "uptime\n"
+is_regex = true
+optional = true
+
+# The same name in another case, hidden.
+[[profiles]]
+id = "22222222-0000-4000-8000-000000000002"
+name = "Web"
+host = "web2.example.com"
+
+[[profiles]]
+id = "33333333-0000-4000-8000-000000000003"
+name = "web"
+group = "group-eu"
+host = "10.0.0.3"
+
+[[profiles]]
+id = "44444444-0000-4000-8000-000000000004"
+name = "../../etc/passwd: a\\b*?\"<>|"
+host = "10.0.0.4"
+
+[[profiles]]
+id = "55555555-0000-4000-8000-000000000005"
+name = "."
+host = "10.0.0.5"
+
+[[profiles]]
+id = "66666666-0000-4000-8000-000000000006"
+name = ""
+host = "10.0.0.6"
+
+[[profiles]]
+id = "77777777-0000-4000-8000-000000000007"
+name = "数据库 主库 🐘"
+host = "10.0.0.7"
+
+[[profiles]]
+id = "88888888-0000-4000-8000-000000000008"
+name = "a very long name that goes on 非常长的名字 a very long name that goes on 非常长的名字 a very long name that goes on"
+host = "10.0.0.8"
+
+[[profiles]]
+id = "99999999-0000-4000-8000-000000000009"
+name = "web-2"
+host = "10.0.0.9"
+
+[[profiles]]
+id = "aaaaaaaa-0000-4000-8000-00000000000a"
+name = "CON"
+host = "10.0.0.10"

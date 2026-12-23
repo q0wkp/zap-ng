@@ -1,0 +1,147 @@
+// SPDX-FileCopyrightText: 2026 q0wkp
+// SPDX-License-Identifier: AGPL-3.0-only
+
+//! Migration 1: the SSH profiles, from the one file `ssh-profiles.toml` into the directory
+//! `ssh/`, where each profile has a directory of its own and `manager.toml` holds the rest.
+//!
+//! The tables are moved as they stand, whatever keys they hold: this does not know the
+//! settings of a profile, so a later change to them is a later migration's and leaves this one
+//! as it is.
+
+use std::collections::BTreeSet;
+use std::fs::File;
+use std::io::Write as _;
+use std::path::Path;
+
+use toml_edit::{DocumentMut, Item, Table, Value};
+
+use crate::directory_names::{create_free_directory, directory_name};
+use crate::migrations::Work;
+
+/// The directories that hold ZapNG's settings: Linux's, and macOS's.
+const CONFIG_DIRECTORIES: &[&str] = &[".config/zap-ng", ".zap-ng"];
+
+const SINGLE_FILE: &str = "ssh-profiles.toml";
+/// What the single file is kept as once it was converted.
+const BACKUP_FILE: &str = "ssh-profiles.toml.bak";
+const DIRECTORY: &str = "ssh";
+/// The directory until it is whole.
+const UNFINISHED_DIRECTORY: &str = "ssh.migrating";
+
+pub fn split_single_file(work: &mut Work) -> Result<(), String> {
+    for directory in CONFIG_DIRECTORIES {
+        convert(&work.home.join(directory))?;
+    }
+    Ok(())
+}
+
+/// Converts the single file in the configuration directory `config`, if there is one: the new
+/// directory is written whole under another name and moved into place, then the single file is
+/// renamed. Where the directory is in place already the file was converted before, and only
+/// renaming it may be left to do.
+fn convert(config: &Path) -> Result<(), String> {
+    let single = config.join(SINGLE_FILE);
+    let directory = config.join(DIRECTORY);
+    let unfinished = config.join(UNFINISHED_DIRECTORY);
+    let failed = |what: &str, error: std::io::Error| format!("{what}: {error}");
+
+    // What a conversion that was stopped left behind.
+    if unfinished.exists() {
+        std::fs::remove_dir_all(&unfinished)
+            .map_err(|error| failed(UNFINISHED_DIRECTORY, error))?;
+    }
+    if !directory.exists() {
+        let text = match std::fs::read(&single) {
+            Ok(bytes) => String::from_utf8(bytes)
+                .map_err(|_| format!("{SINGLE_FILE} is not valid UTF-8 text"))?,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(failed(SINGLE_FILE, error)),
+        };
+        let (manager, profiles) = split(&text)?;
+        let written = write(&unfinished, &manager, profiles)
+            .and_then(|()| std::fs::rename(&unfinished, &directory));
+        if let Err(error) = written {
+            let _ = std::fs::remove_dir_all(&unfinished);
+            return Err(failed(DIRECTORY, error));
+        }
+    }
+    // The file is not read again under either name; an earlier backup is not replaced. Where
+    // it can't be renamed it stays under its name, and the profiles are in place all the same.
+    if single.exists() && !config.join(BACKUP_FILE).exists() {
+        let _ = std::fs::rename(&single, config.join(BACKUP_FILE));
+    }
+    Ok(())
+}
+
+/// The text of `manager.toml`, and the table of each profile, from the text of the single file.
+fn split(text: &str) -> Result<(String, Vec<Table>), String> {
+    let mut document: DocumentMut = text.parse().map_err(|error| parse_error(text, &error))?;
+    let not_a_list = || format!("{SINGLE_FILE}: profiles is not a list of tables");
+    let mut profiles: Vec<Table> = match document.remove("profiles") {
+        None => Vec::new(),
+        Some(Item::ArrayOfTables(profiles)) => profiles.into_iter().collect(),
+        Some(Item::Value(Value::Array(profiles))) => profiles
+            .into_iter()
+            .map(|profile| match profile {
+                Value::InlineTable(profile) => Ok(profile.into_table()),
+                _ => Err(not_a_list()),
+            })
+            .collect::<Result<_, _>>()?,
+        Some(_) => return Err(not_a_list()),
+    };
+    // Two profiles of one id can't both be kept under it. One without gets an id of its own
+    // when it is read.
+    let mut ids = BTreeSet::new();
+    for profile in &mut profiles {
+        let id = profile.get("id").and_then(Item::as_str).map(str::to_owned);
+        if id.is_some_and(|id| !ids.insert(id)) {
+            profile.remove("id");
+        }
+    }
+    Ok((document.to_string(), profiles))
+}
+
+/// Where in the file it can't be read, and why, without quoting the line, which may hold a
+/// secret.
+fn parse_error(text: &str, error: &toml_edit::TomlError) -> String {
+    let message = error.message().trim_end();
+    match error.span() {
+        Some(span) => {
+            let line = text.as_bytes()[..span.start.min(text.len())]
+                .iter()
+                .filter(|byte| **byte == b'\n')
+                .count()
+                + 1;
+            format!("{SINGLE_FILE}, line {line}: {message}")
+        }
+        None => format!("{SINGLE_FILE}: {message}"),
+    }
+}
+
+fn write(directory: &Path, manager: &str, profiles: Vec<Table>) -> std::io::Result<()> {
+    std::fs::create_dir_all(directory)?;
+    write_file(&directory.join("manager.toml"), manager)?;
+    let directory = directory.join("profiles");
+    let mut taken = BTreeSet::new();
+    for profile in profiles {
+        let name = profile.get("name").and_then(Item::as_str).unwrap_or("");
+        let name = create_free_directory(&directory, &directory_name(name), &mut taken)?;
+        write_file(
+            &directory.join(name).join("profile.toml"),
+            DocumentMut::from(profile).to_string().trim_start(),
+        )?;
+    }
+    Ok(())
+}
+
+/// Writes a new file through to the disk, so that the directory is not moved into place before
+/// what it holds.
+fn write_file(path: &Path, text: &str) -> std::io::Result<()> {
+    let mut file = File::create(path)?;
+    file.write_all(text.as_bytes())?;
+    file.sync_all()
+}
+
+#[cfg(test)]
+#[path = "ssh_profiles_tests.rs"]
+mod tests;

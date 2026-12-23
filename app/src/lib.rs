@@ -1605,7 +1605,7 @@ pub(crate) fn initialize_app(
     ctx.add_singleton_model(|_| NetworkStatus::new());
     ctx.add_singleton_model(|_| SystemStats::new());
     ctx.add_singleton_model(|_| KeybindingChangedNotifier::new());
-    ctx.add_singleton_model(|_| crate::ssh_profiles::SshProfiles::new());
+    ctx.add_singleton_model(crate::ssh_profiles::SshProfiles::new);
     plugins::import_ssh_hosts(ctx);
     ctx.add_singleton_model(crate::ssh_profiles::SshAskpass::new);
     ctx.add_singleton_model(crate::ssh_profiles::SshSessions::new);

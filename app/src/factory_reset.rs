@@ -106,9 +106,9 @@ fn remove_secrets(app: &mut AppContext) {
     // The SSH profiles' are saved under the ids of the profiles, the shared credentials and
     // the keys.
     use zap_ng_ssh_manager::profiles::sync::secret_slots;
-    use zap_ng_ssh_manager::profiles::{PROFILES_FILE_NAME, load_profiles};
+    use zap_ng_ssh_manager::profiles::{SSH_DIRECTORY_NAME, load_profiles};
     use zap_ng_ssh_manager::secrets::SshSecretStore as _;
-    match load_profiles(&warp_core::paths::config_local_dir().join(PROFILES_FILE_NAME)) {
+    match load_profiles(&warp_core::paths::config_local_dir().join(SSH_DIRECTORY_NAME)) {
         Ok(document) => {
             for (owner, kind) in secret_slots(&document) {
                 if let Err(error) = zap_ng_ssh_manager::KeychainSecretStore.delete(&owner, kind) {
@@ -116,7 +116,13 @@ fn remove_secrets(app: &mut AppContext) {
                 }
             }
         }
-        Err(error) => log::warn!("Can't read the SSH profiles to remove their secrets: {error}"),
+        Err(error) => log::warn!(
+            "Can't read the SSH profiles to remove their secrets: {}",
+            error.for_log()
+        ),
+    }
+    if crate::plugins::migration_error("ssh").is_some() {
+        log::warn!("The secrets of SSH profiles that could not be converted are not removed");
     }
     if let Err(error) = app.secure_storage().remove_all_values() {
         log::warn!("Can't remove the saved secrets: {error}");

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use zap_ng_ssh_manager::profiles::{PROFILE_FILE_NAME, PROFILES_DIRECTORY_NAME, load_profiles};
 use zap_ng_ssh_manager::{AuthType, NodeKind, SshNode, SshServerInfo};
 
 use super::*;
@@ -25,45 +26,152 @@ fn legacy() -> LegacyHosts {
 
 fn paths(directory: &tempfile::TempDir) -> (PathBuf, PathBuf) {
     (
-        directory.path().join(PROFILES_FILE_NAME),
+        directory.path().join(SSH_DIRECTORY_NAME),
         directory.path().join(STATE_FILE_NAME),
     )
+}
+
+/// The file of the profile whose directory is `name`.
+fn profile_file(root: &std::path::Path, name: &str) -> PathBuf {
+    root.join(PROFILES_DIRECTORY_NAME)
+        .join(name)
+        .join(PROFILE_FILE_NAME)
 }
 
 #[test]
 fn the_earlier_hosts_become_profiles_and_are_written_once() {
     let directory = tempfile::tempdir().unwrap();
     let (profiles, state) = paths(&directory);
-    let model = SshProfiles::load(profiles.clone(), state.clone(), Some(legacy()), Vec::new());
+    let model = SshProfiles::load(
+        profiles.clone(),
+        state.clone(),
+        Some(legacy()),
+        Vec::new(),
+        None,
+    );
     assert_eq!(model.document().profiles.len(), 1);
     assert_eq!(load_profiles(&profiles).unwrap(), *model.document());
 
-    let written = std::fs::metadata(&profiles).unwrap().modified().unwrap();
-    let again = SshProfiles::load(profiles.clone(), state, Some(legacy()), Vec::new());
+    let file = profile_file(&profiles, "web");
+    let written = std::fs::metadata(&file).unwrap().modified().unwrap();
+    let again = SshProfiles::load(profiles.clone(), state, Some(legacy()), Vec::new(), None);
     assert_eq!(again.document(), model.document());
     assert_eq!(
-        std::fs::metadata(&profiles).unwrap().modified().unwrap(),
+        std::fs::metadata(&file).unwrap().modified().unwrap(),
         written
     );
 }
 
 #[test]
-fn a_profiles_file_that_cannot_be_read_is_never_overwritten() {
+fn a_manager_file_that_cannot_be_read_is_never_overwritten() {
     let directory = tempfile::tempdir().unwrap();
     let (profiles, state) = paths(&directory);
-    std::fs::write(&profiles, "[[profiles]\n").unwrap();
-    let model = SshProfiles::load(profiles.clone(), state, Some(legacy()), Vec::new());
-    assert!(model.load_error().is_some());
+    let manager = profiles.join("manager.toml");
+    std::fs::create_dir_all(&profiles).unwrap();
+    std::fs::write(&manager, "[[groups]\n").unwrap();
+    let mut model = SshProfiles::load(profiles, state, Some(legacy()), Vec::new(), None);
+    assert!(matches!(model.load_error(), Some(LoadError::Unreadable(_))));
     assert!(model.document().profiles.is_empty());
+    model.document.profiles.push(stored("n", ""));
     model.save();
-    assert_eq!(std::fs::read_to_string(&profiles).unwrap(), "[[profiles]\n");
+    assert_eq!(std::fs::read_to_string(&manager).unwrap(), "[[groups]\n");
+}
+
+/// A directory made now would be taken for the converted one on the next start, and the
+/// profiles of the earlier version would be gone.
+#[test]
+fn nothing_is_written_until_the_profiles_of_an_earlier_version_are_converted() {
+    let directory = tempfile::tempdir().unwrap();
+    let (profiles, state) = paths(&directory);
+    let mut model = SshProfiles::load(
+        profiles.clone(),
+        state,
+        Some(legacy()),
+        Vec::new(),
+        Some("line 3".to_owned()),
+    );
+    assert_eq!(
+        model.load_error(),
+        Some(&LoadError::NotConverted("line 3".to_owned()))
+    );
+    model.document.profiles.push(stored("n", ""));
+    model.save();
+    assert!(!profiles.exists());
+}
+
+/// A download of the settings sync brings the profiles in the present form.
+#[test]
+fn a_profiles_directory_that_is_there_counts_whatever_was_not_converted() {
+    let directory = tempfile::tempdir().unwrap();
+    let (profiles, state) = paths(&directory);
+    let document = ProfilesDocument {
+        profiles: vec![stored("n", "")],
+        ..Default::default()
+    };
+    zap_ng_ssh_manager::profiles::save_profiles(&profiles, &document).unwrap();
+    let model = SshProfiles::load(profiles, state, None, Vec::new(), Some("line 3".to_owned()));
+    assert_eq!(model.load_error(), None);
+    assert_eq!(model.document(), &document);
+}
+
+#[test]
+fn a_damaged_profile_is_reported_and_the_others_stay_usable() {
+    use warpui::App;
+
+    App::test((), |mut app| async move {
+        let directory = tempfile::tempdir().unwrap();
+        let (profiles, state) = paths(&directory);
+        let document = ProfilesDocument {
+            profiles: vec![stored("a", ""), stored("b", "")],
+            ..Default::default()
+        };
+        zap_ng_ssh_manager::profiles::save_profiles(&profiles, &document).unwrap();
+        let damaged = profile_file(&profiles, "b");
+        std::fs::write(&damaged, "name = \"b\n").unwrap();
+
+        let model = app.add_model({
+            let profiles = profiles.clone();
+            move |_| SshProfiles::load(profiles, state, None, Vec::new(), None)
+        });
+        model.update(&mut app, |model, ctx| {
+            assert!(model.load_error().is_none());
+            assert_eq!(model.document().profiles.len(), 1);
+            assert_eq!(model.unreadable().len(), 1);
+            assert_eq!(model.unreadable()[0].directory, "b");
+            // The others are still written, and the damaged file is left as it is.
+            model.update(ctx, |document| {
+                document.profiles[0].settings.port = Some(2200)
+            });
+        });
+        assert_eq!(std::fs::read_to_string(&damaged).unwrap(), "name = \"b\n");
+        assert_eq!(
+            load_profiles(&profiles).unwrap().profiles[0].settings.port,
+            Some(2200)
+        );
+
+        // Repaired by hand, it is read again without a restart.
+        std::fs::write(&damaged, "id = \"b\"\nname = \"b\"\n").unwrap();
+        model.update(&mut app, |model, ctx| {
+            assert!(model.reload(ctx));
+            assert!(model.unreadable().is_empty());
+            assert_eq!(model.document().profiles.len(), 2);
+            // Nothing changed since: the views are not told again.
+            assert!(!model.reload(ctx));
+        });
+    });
 }
 
 #[test]
 fn a_profile_is_found_among_the_stored_and_the_built_in_ones() {
     let directory = tempfile::tempdir().unwrap();
     let (profiles, state) = paths(&directory);
-    let model = SshProfiles::load(profiles, state, Some(legacy()), vec![template_profile()]);
+    let model = SshProfiles::load(
+        profiles,
+        state,
+        Some(legacy()),
+        vec![template_profile()],
+        None,
+    );
     assert_eq!(
         model.find("s1").map(|profile| profile.name.as_str()),
         Some("web")
@@ -80,11 +188,17 @@ fn a_profile_is_found_among_the_stored_and_the_built_in_ones() {
 fn a_migrated_profile_deleted_since_does_not_come_back() {
     let directory = tempfile::tempdir().unwrap();
     let (profiles, state) = paths(&directory);
-    let mut model = SshProfiles::load(profiles.clone(), state.clone(), Some(legacy()), Vec::new());
+    let mut model = SshProfiles::load(
+        profiles.clone(),
+        state.clone(),
+        Some(legacy()),
+        Vec::new(),
+        None,
+    );
     assert!(model.document.delete_profile("s1").is_some());
     model.save();
 
-    let again = SshProfiles::load(profiles, state, Some(legacy()), Vec::new());
+    let again = SshProfiles::load(profiles, state, Some(legacy()), Vec::new(), None);
     assert!(again.document().profiles.is_empty());
 }
 
@@ -157,7 +271,7 @@ fn the_hosts_of_an_imported_install_become_profiles_under_their_own_ids() {
         let (profiles, state) = paths(&directory);
         let model = app.add_model({
             let (profiles, state) = (profiles.clone(), state.clone());
-            move |_| SshProfiles::load(profiles, state, None, Vec::new())
+            move |_| SshProfiles::load(profiles, state, None, Vec::new(), None)
         });
 
         // The secrets Zap saved are copied under these ids, so the profiles keep them.
@@ -177,7 +291,7 @@ fn the_hosts_of_an_imported_install_become_profiles_under_their_own_ids() {
             model.import_legacy_hosts(legacy(), ctx)
         });
         assert_eq!(added, 0);
-        let again = SshProfiles::load(profiles, state, Some(legacy()), Vec::new());
+        let again = SshProfiles::load(profiles, state, Some(legacy()), Vec::new(), None);
         assert_eq!(again.document().profiles.len(), 1);
     });
 }

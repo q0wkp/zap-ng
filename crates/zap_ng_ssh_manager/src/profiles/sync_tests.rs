@@ -161,3 +161,17 @@ fn deleting_a_profiles_secrets_leaves_those_it_shares_with_others() {
         assert!(store.get("p", kind).unwrap().is_none());
     }
 }
+
+#[test]
+fn nothing_is_uploaded_until_the_profiles_of_an_earlier_version_are_converted() {
+    let directory = tempfile::tempdir().unwrap();
+    let here = machine(&directory, "here").with_not_converted(Some("line 3".into()));
+    let error = here.collect_data("token").unwrap_err();
+    assert!(error.to_string().contains("line 3"), "{error}");
+    // A download puts the synced profiles in place, and they are uploaded again.
+    let there = machine(&directory, "there");
+    save_profiles(&there.path, &document()).unwrap();
+    let data = there.collect_data("token").unwrap();
+    here.apply_data("token", &data).unwrap();
+    assert!(here.collect_data("token").is_ok());
+}

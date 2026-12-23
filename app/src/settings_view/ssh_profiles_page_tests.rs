@@ -452,7 +452,7 @@ fn the_advanced_options_are_written_to_the_profiles() {
         let written = zap_ng_ssh_manager::profiles::load_profiles(
             &directory
                 .path()
-                .join(zap_ng_ssh_manager::profiles::PROFILES_FILE_NAME),
+                .join(zap_ng_ssh_manager::profiles::SSH_DIRECTORY_NAME),
         )
         .unwrap();
         assert_eq!(written.options.show_recent_profiles, 7);

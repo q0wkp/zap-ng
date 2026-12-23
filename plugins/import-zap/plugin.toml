@@ -31,6 +31,11 @@ zh-CN = "Zap 升级助手"
 en = "Imports a Zap install, and converts old ZapNG configuration even while turned off."
 zh-CN = "导入 Zap 的设置和数据，并转换旧版 ZapNG 的配置。关闭后仍会转换旧配置。"
 
+# The steps of the hook "migrate", oldest first. A step keeps its number for good.
+[[migrations]]
+step = 1
+part = "ssh"
+
 [[actions]]
 hook = "import"
 

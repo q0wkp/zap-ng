@@ -32,7 +32,11 @@ pub struct Work<'a> {
 }
 
 /// Every step there is, oldest first.
-pub const STEPS: &[Step] = &[];
+pub const STEPS: &[Step] = &[Step {
+    number: 1,
+    part: "ssh",
+    run: crate::ssh_profiles::split_single_file,
+}];
 
 /// The payload of the hook: the steps to run, in order.
 #[derive(Deserialize)]

@@ -83,9 +83,10 @@ fn sync_engine() -> SyncEngine<GistClient> {
 /// The synced section that carries the SSH profiles and their secrets.
 fn ssh_profiles_provider() -> ProfilesSyncProvider<KeychainSecretStore> {
     ProfilesSyncProvider::new(
-        warp_core::paths::config_local_dir().join(zap_ng_ssh_manager::profiles::PROFILES_FILE_NAME),
+        warp_core::paths::config_local_dir().join(zap_ng_ssh_manager::profiles::SSH_DIRECTORY_NAME),
         KeychainSecretStore,
     )
+    .with_not_converted(crate::plugins::migration_error("ssh").map(str::to_owned))
 }
 
 fn localize_gist_error(error: &GistClientError) -> String {
@@ -618,9 +619,11 @@ impl CloudSyncPageView {
                         move |view, result, ctx| {
                             match &result {
                                 Ok(SyncResult::Success { .. }) => {
-                                    view.suppress_auto_upload = 1;
-                                    SshProfiles::handle(ctx)
+                                    // The watcher of the profiles' files may have read the
+                                    // download already; then no change is told now.
+                                    let changed = SshProfiles::handle(ctx)
                                         .update(ctx, |profiles, ctx| profiles.reload(ctx));
+                                    view.suppress_auto_upload = u8::from(changed);
                                     view.refresh_sync_cache();
                                     ctx.notify();
                                 }
@@ -1285,9 +1288,9 @@ impl TypedActionView for CloudSyncPageView {
                         // 非冲突结局:清掉 conflict_token,避免 PAT 长期驻留在 view 内存
                         self.conflict_token.clear();
                         if direction == SyncDirection::Download {
-                            self.suppress_auto_upload = 1;
-                            SshProfiles::handle(ctx)
+                            let changed = SshProfiles::handle(ctx)
                                 .update(ctx, |profiles, ctx| profiles.reload(ctx));
+                            self.suppress_auto_upload = u8::from(changed);
                         }
                     }
                     Ok(SyncResult::Conflict {

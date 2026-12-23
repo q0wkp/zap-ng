@@ -11,8 +11,12 @@
 //! Nothing of the Zap install is changed. Files ZapNG already has are replaced, so the import
 //! is meant for a ZapNG that has not been used yet.
 
+// The application names the profiles' directories by the same code.
+#[path = "../../../crates/zap_ng_ssh_manager/src/profiles/directory_names.rs"]
+mod directory_names;
 mod import;
 pub mod migrations;
+mod ssh_profiles;
 
 pub use import::{
     detect, import_files, import_settings, rename_values, settings_modified, split_settings,
