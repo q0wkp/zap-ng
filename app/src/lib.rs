@@ -1952,6 +1952,9 @@ pub(crate) fn app_callbacks(is_integration_test: bool) -> warpui::platform::AppC
             crate::ssh_profiles::SshSessions::handle(ctx).update(ctx, |sessions, _| {
                 sessions.end_own_connections_for_quit();
             });
+            crate::ssh_profiles::SshAskpass::handle(ctx).update(ctx, |askpass, _| {
+                askpass.remove_socket_for_quit();
+            });
 
             // We want to tear down the terminal server before relaunching for
             // autoupdate, to ensure we're not running any extra Warp processes

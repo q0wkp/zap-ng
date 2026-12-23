@@ -5,6 +5,7 @@
 //! and connect to them.
 
 mod askpass;
+mod askpass_directory;
 pub mod connection;
 pub mod editor;
 pub mod editor_form;

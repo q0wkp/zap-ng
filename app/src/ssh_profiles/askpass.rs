@@ -12,7 +12,7 @@
 //! key was removed when the new one was accepted, so that the host can be connected to again.
 
 use std::io::{Read, Write};
-use std::os::unix::net::{UnixListener, UnixStream};
+use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::Duration;
@@ -26,6 +26,8 @@ use zap_ng_ssh_manager::profiles::{
     Question, Questions, SshPrompt, asks_about_accepted_key, forget_changed_host_key,
     last_known_key, prompt_answer, user_known_hosts_files,
 };
+
+use super::askpass_directory::{self, SocketDirectory};
 
 /// How long ssh is given to record a host key accepted for one connection, and how often
 /// the known hosts files are looked at meanwhile. ssh writes the key right after it reads
@@ -67,10 +69,12 @@ pub struct SshAskpass {
     /// The changed keys the user accepted, each with the answer to give when ssh asks about
     /// that key on the connection made next. An entry is used once.
     accepted_host_keys: Vec<(ChangedHostKey, PromptChoice)>,
-    /// The socket, in a directory only this user can enter. `None` when it could not be made:
-    /// ssh then asks in the terminal, as it does without ZapNG.
+    /// The socket, in a directory only this user can enter. `None` when it could not be made
+    /// and once the application quits: ssh then asks in the terminal, as it does without
+    /// ZapNG.
     socket: Option<PathBuf>,
-    _directory: Option<tempfile::TempDir>,
+    /// The socket's directory, removed when the application quits.
+    directory: Option<SocketDirectory>,
 }
 
 #[derive(Clone, Debug)]
@@ -129,23 +133,18 @@ impl SshAskpass {
             next_changed_host_key_id: 1,
             accepted_host_keys: Vec::new(),
             socket: None,
-            _directory: None,
+            directory: None,
         };
-        let directory = match tempfile::Builder::new().prefix("zap-ng-askpass-").tempdir() {
-            Ok(directory) => directory,
-            Err(error) => {
-                log::warn!("ssh profiles: no directory for the askpass socket: {error}");
-                return model;
-            }
-        };
-        let path = directory.path().join("askpass.sock");
-        let listener = match UnixListener::bind(&path) {
-            Ok(listener) => listener,
+        // What a ZapNG that ended without quitting left behind goes first.
+        askpass_directory::remove_stale();
+        let (directory, listener) = match SocketDirectory::create() {
+            Ok(created) => created,
             Err(error) => {
                 log::warn!("ssh profiles: could not listen for ssh's questions: {error}");
                 return model;
             }
         };
+        let path = directory.socket();
         let (incoming_tx, incoming_rx) = async_channel::unbounded::<Incoming>();
         let spawned = std::thread::Builder::new()
             .name("ssh-askpass".into())
@@ -165,8 +164,19 @@ impl SshAskpass {
         }
         let _ = ctx.spawn_stream_local(incoming_rx, Self::on_incoming, |_, _| {});
         model.socket = Some(path);
-        model._directory = Some(directory);
+        model.directory = Some(directory);
         model
+    }
+
+    /// Removes the socket and its directory: the application quits, and it ends without
+    /// dropping this model. ssh started after this asks in the terminal.
+    pub fn remove_socket_for_quit(&mut self) {
+        self.socket = None;
+        if let Some(directory) = self.directory.take()
+            && let Err(error) = directory.remove()
+        {
+            log::warn!("ssh profiles: could not remove the askpass socket's directory: {error}");
+        }
     }
 
     fn on_incoming(&mut self, (request, reply): Incoming, ctx: &mut ModelContext<Self>) {
@@ -456,3 +466,7 @@ impl SshAskpass {
         ctx.emit(SshAskpassEvent::PendingChanged);
     }
 }
+
+#[cfg(test)]
+#[path = "askpass_tests.rs"]
+mod tests;
