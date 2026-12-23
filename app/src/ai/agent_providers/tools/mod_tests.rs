@@ -191,3 +191,32 @@ fn the_follow_up_tools_take_any_running_command() {
         description("read_shell_command_output").contains("Never start the command a second time")
     );
 }
+
+fn run_shell_command_finished(output: &str) -> api::message::tool_call_result::Result {
+    api::message::tool_call_result::Result::RunShellCommand(api::RunShellCommandResult {
+        command: "ssh host".to_owned(),
+        result: Some(api::run_shell_command_result::Result::CommandFinished(
+            api::ShellCommandFinished {
+                output: output.to_owned(),
+                ..Default::default()
+            },
+        )),
+        ..Default::default()
+    })
+}
+
+#[test]
+fn finished_ssh_command_with_a_live_session_is_not_reported_as_completed() {
+    let established = format!("Last login: today{SSH_SESSION_ESTABLISHED_NOTE}");
+    let value =
+        (shell::RUN_SHELL_COMMAND.result_to_json)(&run_shell_command_finished(&established))
+            .expect("a run_shell_command result");
+    assert_eq!(value["status"], "ssh_session_established");
+    assert_eq!(value["output"], established);
+
+    let value = (shell::RUN_SHELL_COMMAND.result_to_json)(&run_shell_command_finished(
+        "Connection to host closed.",
+    ))
+    .expect("a run_shell_command result");
+    assert_eq!(value["status"], "completed");
+}

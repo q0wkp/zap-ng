@@ -91,7 +91,7 @@ fn result_to_json(result: &api::message::tool_call_result::Result) -> Option<Val
     };
     let value = match &r.result {
         Some(ShellR::CommandFinished(f)) => json!({
-            "status": "completed",
+            "status": super::finished_command_status(&f.output),
             "command": r.command,
             "exit_code": f.exit_code,
             "output": f.output,

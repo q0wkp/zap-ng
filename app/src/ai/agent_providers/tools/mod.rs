@@ -49,6 +49,7 @@ use warp_multi_agent_api as api;
 
 use super::chat_stream::TRUNCATED_OUTPUT_ERROR;
 use crate::ai::agent::AIAgentActionResult;
+use crate::ai::blocklist::SSH_SESSION_ESTABLISHED_NOTE;
 
 /// 一条 tool 的双向适配描述。
 ///
@@ -68,6 +69,17 @@ pub struct OpenAiTool {
     /// 把 ToolCallResult 中对应该 tool 的 `Result` variant 转成给上游模型可读的 JSON。
     /// 没有匹配的 variant 时返回 `None`(让调用方 fallback 到 generic 序列化)。
     pub result_to_json: fn(&api::message::tool_call_result::Result) -> Option<Value>,
+}
+
+/// The `status` a finished shell command is given. The block of an `ssh` command is finished by the
+/// remote shell that takes over the terminal, while `ssh` itself keeps running: such a result is
+/// not called `completed`, which a model reads as `ssh` having exited.
+pub(crate) fn finished_command_status(output: &str) -> &'static str {
+    if output.contains(SSH_SESSION_ESTABLISHED_NOTE) {
+        "ssh_session_established"
+    } else {
+        "completed"
+    }
 }
 
 /// Serializes process-tree liveness evidence attached to a long-running

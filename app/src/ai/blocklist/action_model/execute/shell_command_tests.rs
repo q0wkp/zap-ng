@@ -14,6 +14,7 @@ use ai_types::{AIConversationId, TaskId};
 use async_channel::unbounded;
 use futures::channel::oneshot;
 use parking_lot::FairMutex;
+use warp_terminal::model::ansi::{ExitShellValue, Handler as _, InitShellValue, SSHValue};
 use warp_terminal::model::{BlockId, BlockIndex};
 use warpui::{App, EntityId};
 
@@ -775,5 +776,219 @@ fn block_working_directory_updated_does_not_drain_finish_senders() {
             0,
             "BlockMetadataReceived should drain the finish senders"
         );
+    });
+}
+
+fn shell_command_executor(
+    app: &mut App,
+) -> (
+    ModelHandle<ShellCommandExecutor>,
+    ModelHandle<ModelEventDispatcher>,
+    Arc<FairMutex<TerminalModel>>,
+) {
+    let terminal_view_id = EntityId::new();
+    let sessions = app.add_model(|_| Sessions::new_for_test());
+    let (_model_events_tx, model_events_rx) = unbounded();
+    let model_event_dispatcher =
+        app.add_model(|ctx| ModelEventDispatcher::new(model_events_rx, sessions.clone(), ctx));
+    let active_session =
+        app.add_model(|ctx| ActiveSession::new(sessions, model_event_dispatcher.clone(), ctx));
+    let terminal_model = Arc::new(FairMutex::new(TerminalModel::mock(None, None)));
+    let executor = app.add_model(|ctx| {
+        ShellCommandExecutor::new(
+            active_session,
+            terminal_model.clone(),
+            &model_event_dispatcher,
+            terminal_view_id,
+            ctx,
+        )
+    });
+    (executor, model_event_dispatcher, terminal_model)
+}
+
+fn read_shell_command_output(
+    executor: &ModelHandle<ShellCommandExecutor>,
+    block_id: &BlockId,
+    app: &mut App,
+) -> AIAgentActionResultType {
+    let action = AIAgentAction {
+        id: AIAgentActionId::from(format!("read-{block_id}")),
+        task_id: TaskId::new("read-shell-output".to_owned()),
+        action: AIAgentActionType::ReadShellCommandOutput {
+            block_id: block_id.clone(),
+            delay: Some(ShellCommandDelay::OnCompletion),
+        },
+        requires_result: true,
+    };
+    let execution: AnyActionExecution = executor.update(app, |executor, ctx| {
+        executor
+            .execute(
+                ExecuteActionInput {
+                    action: &action,
+                    conversation_id: AIConversationId::new(),
+                },
+                ctx,
+            )
+            .into()
+    });
+    let AnyActionExecution::Sync(result) = execution else {
+        panic!("expected a synchronous read of a finished block");
+    };
+    result
+}
+
+/// Has an agent run `ssh host` in the active block and the remote shell announce itself, returning
+/// the `ssh` command's block.
+fn start_agent_ssh_session(model: &mut TerminalModel, remote_session_id: u64) -> BlockId {
+    model.simulate_block("ls", "");
+    model
+        .block_list_mut()
+        .active_block_mut()
+        .set_agent_interaction_mode_for_requested_command(
+            "ssh".to_owned().into(),
+            None,
+            AIConversationId::new(),
+        );
+    model.simulate_long_running_block("ssh host", "Last login: today");
+    let ssh_block_id = model.active_block_id().clone();
+    model.ssh(SSHValue {
+        remote_session_id: Some(remote_session_id),
+        ..Default::default()
+    });
+    model.init_shell(InitShellValue {
+        session_id: remote_session_id.into(),
+        shell: "bash".into(),
+        ..Default::default()
+    });
+    ssh_block_id
+}
+
+fn finished_output(result: AIAgentActionResultType) -> String {
+    match result {
+        AIAgentActionResultType::ReadShellCommandOutput(
+            ReadShellCommandOutputResult::CommandFinished { output, .. },
+        )
+        | AIAgentActionResultType::TransferShellCommandControlToUser(
+            TransferShellCommandControlToUserResult::CommandFinished { output, .. },
+        ) => output,
+        other => panic!("expected a finished command, got {other:?}"),
+    }
+}
+
+#[test]
+fn ssh_command_output_says_the_connection_is_established_until_the_session_ends() {
+    App::test((), |mut app| async move {
+        let (executor, _dispatcher, model) = shell_command_executor(&mut app);
+        let ssh_block_id = start_agent_ssh_session(&mut model.lock(), 7);
+
+        let connected = finished_output(read_shell_command_output(
+            &executor,
+            &ssh_block_id,
+            &mut app,
+        ));
+        assert!(connected.ends_with(SSH_SESSION_ESTABLISHED_NOTE));
+        assert!(!connected.contains(SSH_SESSION_ENDED_NOTE));
+
+        model.lock().exit_shell(ExitShellValue {
+            session_id: 7.into(),
+        });
+
+        let ended = finished_output(read_shell_command_output(
+            &executor,
+            &ssh_block_id,
+            &mut app,
+        ));
+        assert!(ended.ends_with(SSH_SESSION_ENDED_NOTE));
+        assert!(!ended.contains(SSH_SESSION_ESTABLISHED_NOTE));
+
+        // The agent is told once that the session ended.
+        let afterwards = finished_output(read_shell_command_output(
+            &executor,
+            &ssh_block_id,
+            &mut app,
+        ));
+        assert_eq!(afterwards, "Last login: today");
+    });
+}
+
+fn transfer_control_to_user(
+    executor: &ModelHandle<ShellCommandExecutor>,
+    app: &mut App,
+) -> AnyActionExecution {
+    let action = AIAgentAction {
+        id: "transfer-control".to_owned().into(),
+        task_id: TaskId::new("root".into()),
+        requires_result: true,
+        action: AIAgentActionType::TransferShellCommandControlToUser {
+            reason: "Enter the sudo password".to_owned(),
+        },
+    };
+    executor.update(app, |executor, ctx| {
+        executor
+            .execute(
+                ExecuteActionInput {
+                    action: &action,
+                    conversation_id: AIConversationId::new(),
+                },
+                ctx,
+            )
+            .into()
+    })
+}
+
+#[test]
+fn control_transfer_hands_a_live_agent_ssh_session_to_the_user() {
+    App::test((), |mut app| async move {
+        let (executor, dispatcher, model) = shell_command_executor(&mut app);
+        let events = Rc::new(RefCell::new(Vec::new()));
+        let observed = events.clone();
+        app.update(|ctx| {
+            ctx.subscribe_to_model(&executor, move |_, event: &ShellCommandExecutorEvent, _| {
+                observed.borrow_mut().push(event.clone());
+            });
+        });
+
+        // With no running command and no SSH session there is nothing to hand over.
+        model.lock().simulate_block("ls", "");
+        assert!(matches!(
+            transfer_control_to_user(&executor, &mut app),
+            AnyActionExecution::Sync(AIAgentActionResultType::TransferShellCommandControlToUser(
+                TransferShellCommandControlToUserResult::Error(ShellCommandError::BlockNotFound),
+            ))
+        ));
+        assert!(events.borrow().is_empty());
+
+        let ssh_block_id = start_agent_ssh_session(&mut model.lock(), 7);
+        let AnyActionExecution::Async {
+            execute_future,
+            on_complete,
+        } = transfer_control_to_user(&executor, &mut app)
+        else {
+            panic!("handing over a live SSH session must wait for the session to end");
+        };
+        assert!(matches!(
+            events.borrow().as_slice(),
+            [ShellCommandExecutorEvent::TransferSshSessionToUser]
+        ));
+
+        model.lock().exit_shell(ExitShellValue {
+            session_id: 7.into(),
+        });
+        dispatcher.update(&mut app, |_, ctx| {
+            ctx.emit(ModelEvent::ExitShell {
+                session_id: 7.into(),
+            });
+        });
+        let finished = execute_future.await;
+        let result = app.update(|ctx| on_complete(finished, ctx));
+
+        let AIAgentActionResultType::TransferShellCommandControlToUser(
+            TransferShellCommandControlToUserResult::CommandFinished { block_id, .. },
+        ) = &result
+        else {
+            panic!("the ended session must report the ssh command as finished, got {result:?}");
+        };
+        assert_eq!(block_id, &ssh_block_id);
+        assert!(finished_output(result).ends_with(SSH_SESSION_ENDED_NOTE));
     });
 }

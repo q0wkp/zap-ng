@@ -220,7 +220,7 @@ fn read_result_to_json(result: &api::message::tool_call_result::Result) -> Optio
             "activity": super::long_running_activity_to_json(s.activity.as_ref()),
         }),
         Some(ReadR::CommandFinished(f)) => json!({
-            "status": "completed",
+            "status": super::finished_command_status(&f.output),
             "command": r.command,
             "command_id": f.command_id,
             "exit_code": f.exit_code,

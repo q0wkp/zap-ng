@@ -62,6 +62,7 @@ pub use request_file_edits::{
 };
 pub(crate) use request_file_edits::{FileReadResult, MalformedFinalLineProxyEvent, apply_edits};
 use serde::{Deserialize, Serialize};
+pub(crate) use shell_command::SSH_SESSION_ESTABLISHED_NOTE;
 pub use shell_command::{ShellCommandExecutor, ShellCommandExecutorEvent};
 pub use suggest_new_conversation::NewConversationDecision;
 use suggest_new_conversation::SuggestNewConversationExecutor;

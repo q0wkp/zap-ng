@@ -28,6 +28,7 @@ pub mod secrets;
 pub mod early_output;
 pub mod kitty_placeholder;
 pub(in crate::terminal) mod lifecycle;
+pub mod live_ssh_sessions;
 pub mod session;
 pub mod terminal_model;
 #[cfg(test)]

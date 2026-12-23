@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use ai::agent::action::{AIAgentActionType, AIAgentPtyWriteMode, ShellCommandDelay};
@@ -27,7 +28,7 @@ use itertools::Itertools;
 use parking_lot::FairMutex;
 use warp_core::command::ExitCode;
 use warp_core::execution_mode::AppExecutionMode;
-use warp_core::send_telemetry_from_ctx;
+use warp_core::{SessionId, send_telemetry_from_ctx};
 use warp_features::FeatureFlag;
 use warp_terminal::model::BlockId;
 use warp_terminal::shell::ShellType;
@@ -46,6 +47,7 @@ use crate::terminal::event::BlockMetadataReceivedEvent;
 use crate::terminal::model::block::{
     Block, BlockState, CURSOR_MARKER, formatted_terminal_contents_for_input,
 };
+use crate::terminal::model::live_ssh_sessions::LiveSshSession;
 use crate::terminal::model::session::SessionType;
 use crate::terminal::model::session::active_session::ActiveSession;
 use crate::terminal::model_events::{ModelEvent, ModelEventDispatcher};
@@ -98,6 +100,47 @@ pub struct ShellCommandExecutor {
     activity_monitor: Arc<LrcActivityMonitor>,
     /// When a command run with `wait_until_completion` comes back as a snapshot.
     stall_policy: StallPolicy,
+    /// The transfer of an agent-started SSH session to the user that is waiting for the session to
+    /// end.
+    ssh_session_handoff: Option<SshSessionHandoff>,
+    /// How many ended agent-started SSH sessions the agent has been told about, shared with the
+    /// poll futures (which have no `ModelContext`).
+    reported_ssh_session_ends: Arc<AtomicUsize>,
+}
+
+struct SshSessionHandoff {
+    action_id: AIAgentActionId,
+    session_id: SessionId,
+    session_ended_sender: oneshot::Sender<()>,
+}
+
+/// Appended to the output of an `ssh` command whose block the remote shell finished, since the
+/// block's exit code alone reads as `ssh` having exited.
+pub(crate) const SSH_SESSION_ESTABLISHED_NOTE: &str = "\n[The SSH connection is established and \
+    its remote shell is still running. Commands that follow run on the remote host until that \
+    shell exits.]";
+
+/// Appended to the first command output the agent reads after an SSH session it started has ended.
+const SSH_SESSION_ENDED_NOTE: &str = "\n[The SSH session to the remote host has \
+    ended. Commands that follow run in the shell that started it.]";
+
+/// Returns the output of a finished block for the agent, with a note where an agent-started SSH
+/// session changes which host the commands that follow run on.
+fn finished_block_output(
+    model: &TerminalModel,
+    block: &Block,
+    reported_ssh_session_ends: &AtomicUsize,
+) -> String {
+    let mut output = agent_shell_command_block_output(block);
+    let ssh_sessions = model.live_ssh_sessions();
+    let ended_count = ssh_sessions.ended_agent_session_count();
+    if reported_ssh_session_ends.swap(ended_count, Ordering::Relaxed) != ended_count {
+        output.push_str(SSH_SESSION_ENDED_NOTE);
+    }
+    if ssh_sessions.is_live_block(block.id()) {
+        output.push_str(SSH_SESSION_ESTABLISHED_NOTE);
+    }
+    output
 }
 
 impl ShellCommandExecutor {
@@ -131,6 +174,8 @@ impl ShellCommandExecutor {
             control_handback_sender: None,
             activity_monitor: Arc::new(LrcActivityMonitor::new()),
             stall_policy: Self::UNTIL_COMPLETION_STALL_POLICY,
+            ssh_session_handoff: None,
+            reported_ssh_session_ends: Arc::new(AtomicUsize::new(0)),
         }
     }
 
@@ -183,6 +228,13 @@ impl ShellCommandExecutor {
         event: &ModelEvent,
         _ctx: &mut ModelContext<Self>,
     ) {
+        if matches!(
+            event,
+            ModelEvent::BlockMetadataReceived(_) | ModelEvent::ExitShell { .. }
+        ) {
+            self.resolve_ssh_session_handoff_if_ended();
+        }
+
         // We wait for precmd for the block _after_ the requested command's block so that
         // downstream checks for current working directory are fresh. The precmd hook is when
         // the shell relays current working directory to warp.
@@ -420,7 +472,8 @@ impl ShellCommandExecutor {
                     );
                 };
                 if block.finished() {
-                    let output: String = agent_shell_command_block_output(block);
+                    let output =
+                        finished_block_output(&model, block, &self.reported_ssh_session_ends);
                     let exit_code = block.exit_code();
                     let start_ts = block.start_ts().cloned();
                     let completed_ts = block.completed_ts().cloned();
@@ -478,7 +531,8 @@ impl ShellCommandExecutor {
                 };
                 if block.finished() {
                     let command = block.command_with_secrets_unobfuscated(false);
-                    let output: String = block.output_with_secrets_unobfuscated();
+                    let output =
+                        finished_block_output(&model, block, &self.reported_ssh_session_ends);
                     let exit_code = block.exit_code();
                     let start_ts = block.start_ts().cloned();
                     let completed_ts = block.completed_ts().cloned();
@@ -522,13 +576,53 @@ impl ShellCommandExecutor {
             AIAgentActionType::TransferShellCommandControlToUser { reason } => {
                 let active_block = model.block_list().active_block();
                 if !active_block.is_active_and_long_running() {
-                    return ActionExecution::Sync(
-                        AIAgentActionResultType::TransferShellCommandControlToUser(
-                            TransferShellCommandControlToUserResult::Error(
-                                ShellCommandError::BlockNotFound,
+                    // An agent-started `ssh` whose remote shell has taken over the terminal is
+                    // still the agent's to hand over, although its block reads as finished.
+                    let Some(ssh_session) =
+                        model.live_ssh_sessions().innermost_agent_started().cloned()
+                    else {
+                        return ActionExecution::Sync(
+                            AIAgentActionResultType::TransferShellCommandControlToUser(
+                                TransferShellCommandControlToUserResult::Error(
+                                    ShellCommandError::BlockNotFound,
+                                ),
                             ),
-                        ),
-                    );
+                        );
+                    };
+                    drop(model);
+
+                    let session_ended_rx = self.begin_ssh_session_handoff(action_id, &ssh_session);
+                    ctx.emit(ShellCommandExecutorEvent::TransferSshSessionToUser);
+
+                    let terminal_model = self.terminal_model.clone();
+                    let reported_ssh_session_ends = self.reported_ssh_session_ends.clone();
+                    let transfer_future = async move {
+                        if session_ended_rx.await.is_err() {
+                            return ActionResult::Cancelled;
+                        }
+                        let model = terminal_model.lock();
+                        match model.block_list().block_with_id(&ssh_session.block_id) {
+                            Some(block) => ActionResult::CommandFinished {
+                                block_id: block.id().clone(),
+                                output: finished_block_output(
+                                    &model,
+                                    block,
+                                    &reported_ssh_session_ends,
+                                ),
+                                exit_code: block.exit_code(),
+                                start_ts: block.start_ts().cloned(),
+                                completed_ts: block.completed_ts().cloned(),
+                            },
+                            None => ActionResult::BlockNotFound,
+                        }
+                    };
+                    return ActionExecution::new_async(transfer_future, move |result, ctx| {
+                        if let Some(handle) = handle.upgrade(ctx) {
+                            handle.update(ctx, |me, _| me.ssh_session_handoff = None);
+                        }
+
+                        action_result_for_transfer_shell_command_control_to_user(result)
+                    });
                 }
 
                 let block_id = active_block.id().clone();
@@ -649,6 +743,35 @@ impl ShellCommandExecutor {
         }
     }
 
+    /// Registers the transfer of an agent-started SSH session to the user, returning the receiver
+    /// that resolves once the session has ended.
+    fn begin_ssh_session_handoff(
+        &mut self,
+        action_id: AIAgentActionId,
+        ssh_session: &LiveSshSession,
+    ) -> oneshot::Receiver<()> {
+        let (session_ended_sender, session_ended_rx) = oneshot::channel();
+        self.ssh_session_handoff = Some(SshSessionHandoff {
+            action_id,
+            session_id: ssh_session.session_id,
+            session_ended_sender,
+        });
+        session_ended_rx
+    }
+
+    fn resolve_ssh_session_handoff_if_ended(&mut self) {
+        let is_ended = self.ssh_session_handoff.as_ref().is_some_and(|handoff| {
+            !self
+                .terminal_model
+                .lock()
+                .live_ssh_sessions()
+                .is_live(handoff.session_id)
+        });
+        if is_ended && let Some(handoff) = self.ssh_session_handoff.take() {
+            let _ = handoff.session_ended_sender.send(());
+        }
+    }
+
     /// Called when user hands control back to agent after TransferShellCommandControlToUser.
     pub fn notify_control_handed_back(&mut self) {
         if let Some(sender) = self.control_handback_sender.take() {
@@ -683,6 +806,7 @@ impl ShellCommandExecutor {
         // Create a future that resolves when we should send a result to the agent.
         let terminal_model = self.terminal_model.clone();
         let stall_policy = self.stall_policy;
+        let reported_ssh_session_ends = self.reported_ssh_session_ends.clone();
 
         async move {
             let _monitoring = monitoring;
@@ -781,7 +905,11 @@ impl ShellCommandExecutor {
                         monitor.forget(block.id());
                         ActionResult::CommandFinished {
                             block_id: block.id().clone(),
-                            output: agent_shell_command_block_output(block),
+                            output: finished_block_output(
+                                &model,
+                                block,
+                                &reported_ssh_session_ends,
+                            ),
                             exit_code: block.exit_code(),
                             start_ts: block.start_ts().cloned(),
                             completed_ts: block.completed_ts().cloned(),
@@ -829,6 +957,13 @@ impl ShellCommandExecutor {
     }
 
     pub(super) fn cancel_execution(&mut self, id: &AIAgentActionId, _ctx: &mut ModelContext<Self>) {
+        if self
+            .ssh_session_handoff
+            .as_ref()
+            .is_some_and(|handoff| handoff.action_id == *id)
+        {
+            self.ssh_session_handoff = None;
+        }
         // RequestedCommand 路径以 action id 为 selector,无条件清理。
         // 不能依赖 `is_active_and_long_running()` 守卫:命令派生后 ~50ms
         // (LONG_RUNNING_COMMAND_DURATION_MS) 窗口内守卫为 false,会导致 senders 残留,
@@ -1332,6 +1467,9 @@ pub enum ShellCommandExecutorEvent {
         action_id: AIAgentActionId,
         reason: String,
     },
+    /// Emitted when the agent requests to hand the remote shell of an SSH session it started to
+    /// the user.
+    TransferSshSessionToUser,
 }
 
 impl Entity for ShellCommandExecutor {

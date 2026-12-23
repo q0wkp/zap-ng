@@ -179,6 +179,45 @@ fn enter_agent_view_for_navigation(
     })
 }
 
+#[test]
+fn ssh_session_transfer_returns_the_user_to_the_terminal_input() {
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        FeatureFlag::AgentView.set_enabled(true);
+        // With autodetection on, leaving the agent view alone would leave the input unlocked.
+        AISettings::handle(&app).update(&mut app, |ai_settings, ctx| {
+            let _ = ai_settings
+                .nld_in_terminal_enabled_internal
+                .set_value(true, ctx);
+            assert!(ai_settings.is_nld_in_terminal_enabled(ctx));
+        });
+        let terminal = add_window_with_terminal(&mut app, None);
+
+        terminal.update(&mut app, |view, ctx| {
+            enter_agent_view_for_navigation(view, ctx);
+        });
+        terminal.update(&mut app, |view, ctx| {
+            view.ai_action_model
+                .as_ref(ctx)
+                .shell_command_executor(ctx)
+                .update(ctx, |_, ctx| {
+                    ctx.emit(ShellCommandExecutorEvent::TransferSshSessionToUser);
+                });
+        });
+
+        terminal.read(&app, |view, ctx| {
+            assert!(!view.agent_view_controller().as_ref(ctx).is_active());
+            assert_eq!(
+                view.ai_input_model().as_ref(ctx).input_config(),
+                InputConfig {
+                    input_type: InputType::Shell,
+                    is_locked: true,
+                }
+            );
+        });
+    });
+}
+
 fn append_inputs_to_conversation_and_handle_event(
     view: &mut TerminalView,
     conversation_id: AIConversationId,

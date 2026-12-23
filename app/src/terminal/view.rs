@@ -7546,6 +7546,27 @@ impl TerminalView {
                     );
                 });
             }
+            ShellCommandExecutorEvent::TransferSshSessionToUser => {
+                // The remote shell is waiting at its prompt, so the user takes over in the
+                // terminal input rather than inside a running block.
+                // Leaving the agent view restores the input the user's autodetection setting
+                // asks for, which is not locked to shell mode when autodetection is on.
+                self.ai_input_model.update(ctx, |input_model, _| {
+                    input_model.set_locks_shell_input_on_conversation_deactivation(true);
+                });
+                self.agent_view_controller.update(ctx, |controller, ctx| {
+                    controller.exit_agent_view_without_confirmation(ctx);
+                });
+                if self.agent_view_controller.as_ref(ctx).is_active() {
+                    self.ai_input_model.update(ctx, |input_model, _| {
+                        input_model.set_locks_shell_input_on_conversation_deactivation(false);
+                    });
+                }
+                self.input.update(ctx, |input, ctx| {
+                    input.set_input_mode_terminal(/* steal_focus */ true, ctx);
+                });
+                self.redetermine_global_focus(ctx);
+            }
         }
     }
 

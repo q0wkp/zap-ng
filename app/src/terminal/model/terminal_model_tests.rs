@@ -5,6 +5,7 @@
 
 use std::fs;
 
+use ai_types::AIConversationId;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use chrono::{DateTime, Local};
 use vec1::vec1;
@@ -2534,4 +2535,123 @@ fn synchronized_updates_wake_the_main_thread_once() {
     // The change of bracketed paste is listened for.
     terminal.process_bytes("\x1b[?2004h\x1b[?2004l");
     assert_eq!(mode_events(), [ansi::Mode::BracketedPaste; 2]);
+}
+
+/// Runs `ssh host` in the active block and has the remote shell announce itself, returning the
+/// `ssh` command's block.
+fn start_ssh_session(terminal: &mut TerminalModel, remote_session_id: u64) -> BlockId {
+    terminal.simulate_long_running_block("ssh host", "");
+    let ssh_block_id = terminal.active_block_id().clone();
+    terminal.ssh(SSHValue {
+        remote_session_id: Some(remote_session_id),
+        ..Default::default()
+    });
+    terminal.init_shell(InitShellValue {
+        session_id: remote_session_id.into(),
+        shell: "bash".into(),
+        ..Default::default()
+    });
+    ssh_block_id
+}
+
+#[test]
+fn ssh_command_block_stands_for_a_live_session_until_exit_shell() {
+    let mut terminal = TerminalModel::mock(None, None);
+    terminal.simulate_block("ls", "");
+    let ssh_block_id = start_ssh_session(&mut terminal, 7);
+
+    let ssh_block = terminal.block_list().block_with_id(&ssh_block_id).unwrap();
+    assert!(ssh_block.finished());
+    assert!(terminal.live_ssh_sessions().is_live(7.into()));
+    assert!(terminal.live_ssh_sessions().is_live_block(&ssh_block_id));
+    assert_eq!(terminal.live_ssh_sessions().innermost_agent_started(), None);
+
+    terminal.exit_shell(ExitShellValue {
+        session_id: 7.into(),
+    });
+
+    assert!(!terminal.live_ssh_sessions().is_live(7.into()));
+    assert!(!terminal.live_ssh_sessions().is_live_block(&ssh_block_id));
+}
+
+#[test]
+fn agent_requested_ssh_command_starts_an_agent_started_session() {
+    let mut terminal = TerminalModel::mock(None, None);
+    terminal.simulate_block("ls", "");
+    terminal
+        .block_list_mut()
+        .active_block_mut()
+        .set_agent_interaction_mode_for_requested_command(
+            "ssh".to_owned().into(),
+            None,
+            AIConversationId::new(),
+        );
+    let ssh_block_id = start_ssh_session(&mut terminal, 7);
+
+    let session = terminal
+        .live_ssh_sessions()
+        .innermost_agent_started()
+        .expect("the agent's ssh command opened the session");
+    assert_eq!(session.block_id, ssh_block_id);
+    assert_eq!(terminal.live_ssh_sessions().ended_agent_session_count(), 0);
+
+    terminal.exit_shell(ExitShellValue {
+        session_id: 7.into(),
+    });
+    assert_eq!(terminal.live_ssh_sessions().ended_agent_session_count(), 1);
+}
+
+#[test]
+fn ssh_session_ends_when_the_spawning_shell_reports_a_command() {
+    let mut terminal = TerminalModel::mock(None, None);
+    terminal.simulate_block("ls", "");
+    let spawning_session_id = terminal
+        .block_list()
+        .active_block()
+        .session_id()
+        .expect("the prompt's precmd carried the local session");
+    start_ssh_session(&mut terminal, 7);
+    assert!(terminal.live_ssh_sessions().is_live(7.into()));
+
+    // The remote shell went away without an `ExitShell` hook, and `ssh` returned.
+    terminal.command_finished(CommandFinishedValue {
+        completion_metadata: CompletionMetadata {
+            exit_code: ExitCode::from(255),
+            next_block_id: BlockId::new(),
+        },
+        session_id: Some(spawning_session_id.as_u64()),
+    });
+
+    assert!(!terminal.live_ssh_sessions().is_live(7.into()));
+}
+
+#[test]
+fn subshell_that_is_not_ssh_starts_no_live_ssh_session() {
+    let mut terminal = TerminalModel::mock(None, None);
+    terminal.simulate_block("ls", "");
+    terminal.simulate_long_running_block("bash", "");
+    terminal.init_shell(InitShellValue {
+        session_id: 7.into(),
+        shell: "bash".into(),
+        is_subshell: true,
+        ..Default::default()
+    });
+
+    assert!(!terminal.live_ssh_sessions().is_live(7.into()));
+}
+
+#[test]
+fn ssh_warpified_as_a_subshell_starts_a_live_ssh_session() {
+    let mut terminal = TerminalModel::mock(None, None);
+    terminal.simulate_block("ls", "");
+    terminal.simulate_long_running_block("ssh host", "");
+    let ssh_block_id = terminal.active_block_id().clone();
+    terminal.init_shell(InitShellValue {
+        session_id: 7.into(),
+        shell: "bash".into(),
+        is_subshell: true,
+        ..Default::default()
+    });
+
+    assert!(terminal.live_ssh_sessions().is_live_block(&ssh_block_id));
 }
