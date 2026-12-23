@@ -33,7 +33,8 @@ pub use action_model::BlocklistAIActionModel;
 pub(crate) use action_model::{
     BlocklistAIActionEvent, FileReadResult, PromptSuggestionExecutor,
     PromptSuggestionExecutorEvent, ReadFileContextResult, RequestFileEditsFormatKind,
-    ShellCommandExecutor, ShellCommandExecutorEvent, apply_edits, read_local_file_context,
+    SSH_SESSION_ESTABLISHED_NOTE, ShellCommandExecutor, ShellCommandExecutorEvent, apply_edits,
+    read_local_file_context,
 };
 #[cfg(any(test, feature = "integration_tests"))]
 pub(crate) use block::model::testing::FakeAIBlockModel;

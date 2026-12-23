@@ -40,7 +40,8 @@ pub use execute::{
     read_local_file_context,
 };
 pub(crate) use execute::{
-    FileReadResult, MalformedFinalLineProxyEvent, apply_edits, coerce_integer_args,
+    FileReadResult, MalformedFinalLineProxyEvent, SSH_SESSION_ESTABLISHED_NOTE, apply_edits,
+    coerce_integer_args,
 };
 use futures::future::{BoxFuture, join_all};
 use itertools::Itertools;

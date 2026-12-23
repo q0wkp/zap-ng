@@ -28,11 +28,11 @@ use warp_errors::report_if_error;
 use warp_features::FeatureFlag;
 use warpui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 
-use super::ConversationSelectionHandle;
 use super::context_model::BlocklistAIContextModel;
 use super::history_model::BlocklistAIHistoryModel;
 use super::input_mode_policy::{InputModePolicyHandle, PolicyConfigUpdate};
 use super::telemetry_banner::should_collect_ai_ugc_telemetry;
+use super::{ConversationSelectionEvent, ConversationSelectionHandle};
 use crate::input_classifier::InputClassifierModel;
 use crate::settings::{AISettings, AISettingsChangedEvent, InputBoxType, InputSettings};
 use crate::terminal::cli_agent_sessions::{
@@ -137,6 +137,10 @@ pub struct BlocklistAIInputModel {
     /// if a persistent lock is in place and a buffer is submitted.
     was_lock_set_with_empty_buffer: bool,
 
+    /// Whether the next deactivation of the selected conversation locks the input to shell mode,
+    /// whatever the policy would restore.
+    locks_shell_input_on_conversation_deactivation: bool,
+
     conversation_selection: ConversationSelectionHandle,
 
     /// Handle to the per-surface context model. Used to read pending image / file attachments
@@ -212,6 +216,19 @@ impl BlocklistAIInputModel {
         });
 
         ctx.subscribe_to_model(&conversation_selection, |me, _, event, ctx| {
+            if matches!(event, ConversationSelectionEvent::Deactivated { .. })
+                && std::mem::take(&mut me.locks_shell_input_on_conversation_deactivation)
+            {
+                me.set_input_config(
+                    InputConfig {
+                        input_type: InputType::Shell,
+                        is_locked: true,
+                    },
+                    /* is_input_buffer_empty */ false,
+                    ctx,
+                );
+                return;
+            }
             if let Some(update) =
                 me.policy
                     .config_on_conversation_selection_changed(event, me.input_config(), ctx)
@@ -229,6 +246,7 @@ impl BlocklistAIInputModel {
             last_ai_autodetection_ts: None,
             last_explicit_input_type_set_at: None,
             was_lock_set_with_empty_buffer: false,
+            locks_shell_input_on_conversation_deactivation: false,
             autodetect_abort_handle: None,
             model,
         }
@@ -297,6 +315,13 @@ impl BlocklistAIInputModel {
             return;
         }
         self.set_input_config_internal(new_config, ctx);
+    }
+
+    /// Sets whether the next deactivation of the selected conversation leaves the input locked to
+    /// shell mode, rather than in the state the policy restores (which follows the user's
+    /// autodetection setting). For a deactivation that hands the terminal to the user.
+    pub fn set_locks_shell_input_on_conversation_deactivation(&mut self, locks: bool) {
+        self.locks_shell_input_on_conversation_deactivation = locks;
     }
 
     /// Swaps between Agent/Shell input types while preserving lock state. Temporarily disables

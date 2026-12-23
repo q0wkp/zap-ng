@@ -122,6 +122,8 @@ fn transfer_result_to_json(result: &api::message::tool_call_result::Result) -> O
 pub static TRANSFER_SHELL_CONTROL: OpenAiTool = OpenAiTool {
     name: "transfer_shell_command_control_to_user",
     description: "Hand PTY control of the current long-running shell command back to the user. \
+                  With no command running, it hands over the remote shell of an SSH session you \
+                  opened with ssh, and returns once that session has ended. \
                   Use when the command needs manual interaction and the situation is not suited to \
                   write_to_long_running_shell_command (interactive logins, or cases where you must see live \
                   terminal echo to decide the next step). \

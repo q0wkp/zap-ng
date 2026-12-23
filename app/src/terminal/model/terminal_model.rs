@@ -70,6 +70,7 @@ use super::lifecycle::{
     BlockLifecycleCoordinator, CommandStartKind, IgnoreReason, LifecycleAction, LifecycleInput,
     LifecycleSnapshot, LifecycleTransition, PreexecObservation, StartCommandOutcome,
 };
+use super::live_ssh_sessions::{LiveSshSession, LiveSshSessions};
 use super::session::{BootstrapSessionType, InBandCommandOutputReceiver};
 use crate::ai::blocklist::SerializedBlockListItem;
 use crate::ssh_profiles::password_prompt::PasswordPromptWatch;
@@ -416,6 +417,8 @@ pub struct TerminalModel {
     /// stored between when an SSH connection is initiated (the `SSH` hook executed on the local
     /// machine) and when the remote shell sends the `InitShell` DCS.
     pending_ssh_wrapper_session: Option<SSHValue>,
+
+    live_ssh_sessions: LiveSshSessions,
 
     /// The path of the shell binary used for the pending shell session, if any. This is
     /// temporarily stored between the spawning of the child shell process and bootstrap completion.
@@ -1130,6 +1133,7 @@ impl TerminalModel {
             override_colors: color::OverrideList::empty(),
             event_proxy,
             pending_ssh_wrapper_session: None,
+            live_ssh_sessions: LiveSshSessions::default(),
             pending_shell_launch_data: None,
             active_shell_launch_data: None,
             pending_session_info: None,
@@ -1625,6 +1629,10 @@ impl TerminalModel {
 
     pub fn has_pending_ssh_session(&self) -> bool {
         self.pending_ssh_wrapper_session.is_some()
+    }
+
+    pub fn live_ssh_sessions(&self) -> &LiveSshSessions {
+        &self.live_ssh_sessions
     }
 
     pub fn pending_shell_type(&self) -> Option<ShellType> {
@@ -2740,6 +2748,13 @@ impl TerminalModel {
                 .any(|block| block.grid_handler().has_placement_of_image(image_id))
     }
 
+    fn end_live_ssh_sessions_spawned_by(&mut self, hook_session_id: Option<u64>) {
+        if let Some(session_id) = hook_session_id {
+            self.live_ssh_sessions
+                .end_spawned_by(SessionId::from(session_id));
+        }
+    }
+
     /// Registers a client-generated session ID so that DCS hooks carrying
     /// this ID will be accepted by the integrity check.
     pub fn register_session_id(&mut self, session_id: SessionId) {
@@ -3195,6 +3210,7 @@ impl ansi::Handler for TerminalModel {
     }
 
     fn command_finished(&mut self, data: CommandFinishedValue) {
+        self.end_live_ssh_sessions_spawned_by(data.session_id);
         let disposition = self
             .block_list
             .classify_next_block_id(&data.completion_metadata.next_block_id);
@@ -3230,6 +3246,7 @@ impl ansi::Handler for TerminalModel {
     }
 
     fn precmd_with_completion_metadata(&mut self, data: PrecmdValue) {
+        self.end_live_ssh_sessions_spawned_by(data.prompt_metadata.session_id);
         let disposition = self
             .block_list
             .classify_next_block_id(&data.completion_metadata.next_block_id);
@@ -3256,6 +3273,7 @@ impl ansi::Handler for TerminalModel {
     }
 
     fn prompt_only_precmd(&mut self, data: PromptMetadata) {
+        self.end_live_ssh_sessions_spawned_by(data.session_id);
         let transition = self.plan_lifecycle_transition(
             LifecycleInput::PromptOnlyPrecmd,
             None,
@@ -3367,6 +3385,7 @@ impl ansi::Handler for TerminalModel {
             "Received ExitShell hook from shell for session_id: {:?}",
             data.session_id
         );
+        self.live_ssh_sessions.end(data.session_id);
         self.event_proxy.send_app_event(Event::ExitShell {
             session_id: data.session_id,
         });
@@ -3416,6 +3435,11 @@ impl ansi::Handler for TerminalModel {
                 .is_some()
                 .then(|| self.block_list().active_block().command_to_string());
 
+            let is_ssh_session = self.pending_ssh_wrapper_session.is_some()
+                || subshell_info
+                    .as_ref()
+                    .is_some_and(|info| info.ssh_connection_info.is_some());
+            let session_id = data.session_id;
             let mut pending_session_info = SessionInfo::create_pending(
                 shell_type,
                 data,
@@ -3428,6 +3452,18 @@ impl ansi::Handler for TerminalModel {
             self.pending_session_info = Some(pending_session_info.clone());
 
             if self.block_list().is_bootstrapped() {
+                if is_ssh_session {
+                    // The remote shell takes over the terminal from here, and `reinit_shell`
+                    // finishes the `ssh` command's block although `ssh` keeps running.
+                    let ssh_block = self.block_list().active_block();
+                    let session = LiveSshSession {
+                        session_id,
+                        block_id: ssh_block.id().clone(),
+                        spawning_session_id: ssh_block.session_id(),
+                        is_agent_started: ssh_block.is_agent_requested_command(),
+                    };
+                    self.live_ssh_sessions.begin(session);
+                }
                 self.block_list_mut().reinit_shell();
             }
 
