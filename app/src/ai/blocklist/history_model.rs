@@ -34,7 +34,8 @@ use super::controller::response_stream::ResponseStreamId;
 use super::persistence::{PersistedAIInput, PersistedAIInputType};
 use crate::ai::agent::api::ServerConversationToken;
 use crate::ai::agent::conversation::{
-    AIConversation, ConversationDriver, ConversationStatus, UpdateConversationError,
+    AIConversation, AIConversationAutoexecuteMode, ConversationDriver, ConversationStatus,
+    UpdateConversationError,
 };
 use crate::ai::agent::task::helper::{MessageExt, ToolCallExt};
 use crate::ai::agent::{
@@ -199,6 +200,12 @@ pub struct BlocklistAIHistoryModel {
 
     /// A set of terminal surfaces that are shared ambient agent sessions.
     ambient_agent_terminal_surface_ids: HashSet<EntityId>,
+
+    /// A set of terminal surfaces whose new conversations start with auto-approve on.
+    ///
+    /// This is only kept in memory: it is not restored with the conversations, and clearing a
+    /// terminal surface's conversations or turning auto-approve off there removes its entry.
+    autoexecute_terminal_surface_ids: HashSet<EntityId>,
 
     /// A set of terminal surfaces that are read-only conversation transcript viewers.
     /// This is view/UI state (not conversation state) and is used to filter transcript viewer
@@ -877,7 +884,11 @@ impl BlocklistAIHistoryModel {
         ctx: &mut ModelContext<Self>,
     ) -> AIConversationId {
         let mut new_conversation = AIConversation::new(is_viewing_shared_session);
-        if is_autoexecute_override {
+        let inherits_autoexecute_override = !is_viewing_shared_session
+            && self
+                .autoexecute_terminal_surface_ids
+                .contains(&terminal_surface_id);
+        if is_autoexecute_override || inherits_autoexecute_override {
             new_conversation.toggle_autoexecute_override();
         }
         let new_conversation_id = new_conversation.id();
@@ -1595,6 +1606,8 @@ impl BlocklistAIHistoryModel {
         terminal_surface_id: EntityId,
         ctx: &mut ModelContext<Self>,
     ) {
+        self.autoexecute_terminal_surface_ids
+            .remove(&terminal_surface_id);
         // Cancel the active stream when we clear conversations for this terminal surface.
         let active_conversation_id = self
             .active_conversation_for_terminal_surface
@@ -1989,9 +2002,67 @@ impl BlocklistAIHistoryModel {
 
         conversation.toggle_autoexecute_override();
         conversation.write_updated_conversation_state(ctx);
+        if !conversation.autoexecute_any_action() {
+            self.autoexecute_terminal_surface_ids
+                .remove(&terminal_surface_id);
+        }
         ctx.emit(BlocklistAIHistoryEvent::UpdatedAutoexecuteOverride {
             terminal_surface_id,
         });
+    }
+
+    /// Turns auto-approve on for the given conversation and for every conversation started
+    /// later in the given terminal surface.
+    pub fn enable_autoexecute_override_for_terminal_surface(
+        &mut self,
+        conversation_id: &AIConversationId,
+        terminal_surface_id: EntityId,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        self.autoexecute_terminal_surface_ids
+            .insert(terminal_surface_id);
+        if self
+            .conversation(conversation_id)
+            .is_some_and(|conversation| !conversation.autoexecute_any_action())
+        {
+            self.toggle_autoexecute_override(conversation_id, terminal_surface_id, ctx);
+        } else {
+            ctx.emit(BlocklistAIHistoryEvent::UpdatedAutoexecuteOverride {
+                terminal_surface_id,
+            });
+        }
+    }
+
+    /// Stops new conversations in the given terminal surface from starting with auto-approve on.
+    pub fn disable_autoexecute_override_for_terminal_surface(
+        &mut self,
+        terminal_surface_id: EntityId,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        if self
+            .autoexecute_terminal_surface_ids
+            .remove(&terminal_surface_id)
+        {
+            ctx.emit(BlocklistAIHistoryEvent::UpdatedAutoexecuteOverride {
+                terminal_surface_id,
+            });
+        }
+    }
+
+    /// Returns the autoexecute override a new conversation in the given terminal surface starts
+    /// with.
+    pub fn autoexecute_override_for_new_conversation(
+        &self,
+        terminal_surface_id: EntityId,
+    ) -> AIConversationAutoexecuteMode {
+        if self
+            .autoexecute_terminal_surface_ids
+            .contains(&terminal_surface_id)
+        {
+            AIConversationAutoexecuteMode::RunToCompletion
+        } else {
+            AIConversationAutoexecuteMode::RespectUserSettings
+        }
     }
 
     /// Truncates a conversation from the given exchange ID, removing all exchanges

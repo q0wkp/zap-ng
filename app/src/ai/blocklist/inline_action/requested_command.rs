@@ -291,9 +291,13 @@ impl RequestedActionViewType {
 pub enum RequestedCommandViewEvent {
     Accepted,
     EnableAutoexecuteMode,
+    /// Also starts later conversations of the same terminal pane with auto-approve on.
+    EnableAutoexecuteModeForSession,
     Rejected,
     Stopped,
-    UpdatedExpansionState { is_expanded: bool },
+    UpdatedExpansionState {
+        is_expanded: bool,
+    },
     TextSelected,
     CopiedEmptyText,
     EditorFocused,
@@ -304,6 +308,7 @@ pub enum RequestedCommandViewEvent {
 pub enum RequestedCommandViewAction {
     Accept,
     AcceptAndAutoExecute,
+    AcceptAndAutoExecuteForSession,
     ToggleAcceptMenu,
     Reject,
     Explain,
@@ -859,8 +864,15 @@ impl RequestedCommandView {
             .with_on_select_action(RequestedCommandViewAction::AcceptAndAutoExecute)
             .into_item();
 
+            let auto_for_session_item =
+                MenuItemFields::new_multiline(crate::t!("ai-block-auto-approve-session"), 2)
+                    .with_on_select_action(
+                        RequestedCommandViewAction::AcceptAndAutoExecuteForSession,
+                    )
+                    .into_item();
+
             self.accept_split_button_menu.update(ctx, |menu, ctx| {
-                menu.set_items(vec![accept_item, auto_item], ctx);
+                menu.set_items(vec![accept_item, auto_item, auto_for_session_item], ctx);
             });
             self.accept_split_button_menu
                 .update(ctx, |menu, ctx| menu.set_selected_by_index(0, ctx));
@@ -2441,6 +2453,11 @@ impl TypedActionView for RequestedCommandView {
                 self.discard_explanation();
                 ctx.emit(RequestedCommandViewEvent::Accepted);
                 ctx.emit(RequestedCommandViewEvent::EnableAutoexecuteMode);
+            }
+            RequestedCommandViewAction::AcceptAndAutoExecuteForSession => {
+                self.commit_editor_contents(ctx);
+                ctx.emit(RequestedCommandViewEvent::Accepted);
+                ctx.emit(RequestedCommandViewEvent::EnableAutoexecuteModeForSession);
             }
             RequestedCommandViewAction::ToggleAcceptMenu => {
                 self.toggle_accept_split_button_menu(ctx)
