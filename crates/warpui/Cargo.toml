@@ -202,6 +202,8 @@ fontconfig = { version = "0.8.0", features = ["dlopen"] }
 font-kit = { workspace = true, default-features = false, features = [
     "source-fontconfig-dlopen",
 ] }
+# The raw bindings `fontconfig` is built on, for the calls it keeps private.
+fontconfig-sys = { package = "yeslogic-fontconfig-sys", version = "5.0.0", features = ["dlopen"] }
 futures-lite.workspace = true
 nix = { workspace = true, features = ["user"] }
 notify-rust = "4.10.0"
@@ -213,6 +215,7 @@ x11-dl = "2.21.0"
 zbus.workspace = true
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dev-dependencies]
+tempfile.workspace = true
 virtual-fs.workspace = true
 
 [build-dependencies]
