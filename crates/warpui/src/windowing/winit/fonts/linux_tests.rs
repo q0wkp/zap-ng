@@ -21,14 +21,12 @@ fn fallback_fonts_keep_the_font_substituted_for_an_unknown_family() {
         // No fonts installed: nothing to fall back to.
         return;
     };
-    if FontconfigLoader::parse_font(&first, ValidateFontSupportsEn::No).is_err() {
+    let substitute = first.filename().map(ToOwned::to_owned);
+    if FontconfigLoader::parse_font(first, ValidateFontSupportsEn::No).is_err() {
         // A font the loader cannot use (a bitmap font) is left out whatever the order.
         return;
     }
-    let substitute = first
-        .filename()
-        .expect("a parsed font has a file")
-        .to_owned();
+    let substitute = substitute.expect("a parsed font has a file");
 
     let fallbacks = loader
         .fallback_fonts(UNKNOWN_FAMILY, Properties::default())
