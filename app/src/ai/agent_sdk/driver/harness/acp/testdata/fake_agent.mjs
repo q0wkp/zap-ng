@@ -13,7 +13,9 @@
 // `session/update` notifications before answering `session/load`. With `--request-log`, every
 // request the agent receives is appended to that file as one JSON object per line: a counted
 // `id`, the `method`, and its `params`, prompt text included. A test can therefore read exactly
-// what the client handed over, and which method a second process used to reopen the session.
+// what the client handed over, and which method a second process used to reopen the session. The
+// client's answers to the agent's own permission requests are appended too, with the `outcome` and
+// the `toolCallId` it is about in place of `params`.
 // The session id is stable when one is passed in, which is what lets a second process prove it
 // reopened the same session. `--linger-on-close` makes the agent ignore EOF on stdin and SIGINT
 // and keep running until it is killed, the way some real adapters leave a child process behind; a
@@ -59,6 +61,18 @@ function logRequest(message) {
     params: message.params ?? null,
   };
   appendFileSync(requestLog, `${JSON.stringify(record)}\n`);
+}
+
+async function requestPermission(params) {
+  const { outcome } = await request("session/request_permission", params);
+  if (requestLog) {
+    requestCount += 1;
+    const { toolCallId } = params.toolCall;
+    const record = { id: requestCount, method: "session/request_permission", toolCallId, outcome };
+    appendFileSync(requestLog, `${JSON.stringify(record)}\n`);
+  }
+  process.stderr.write(`permission outcome: ${JSON.stringify(outcome)}\n`);
+  return outcome;
 }
 
 function send(message) {
@@ -121,7 +135,7 @@ async function runTurn(prompt) {
     rawInput: { command: "ls -1 | head -5" },
   });
 
-  const permission = await request("session/request_permission", {
+  await requestPermission({
     sessionId,
     toolCall: {
       toolCallId,
@@ -135,7 +149,6 @@ async function runTurn(prompt) {
       { optionId: "reject-once", name: "Reject", kind: "reject_once" },
     ],
   });
-  process.stderr.write(`permission outcome: ${JSON.stringify(permission.outcome)}\n`);
 
   update({ sessionUpdate: "tool_call_update", toolCallId, status: "in_progress" });
   await sleep(delayMs);
@@ -213,8 +226,7 @@ async function runTurn(prompt) {
 /** Asks for an edit announced before, a plan and a fetch, in the shapes real adapters use. */
 async function askQuestions(update) {
   const ask = async (toolCall, options) => {
-    const { outcome } = await request("session/request_permission", { sessionId, toolCall, options });
-    process.stderr.write(`permission outcome: ${JSON.stringify(outcome)}\n`);
+    const outcome = await requestPermission({ sessionId, toolCall, options });
     const isAllowed = options.some((o) => o.optionId === outcome.optionId && o.kind.startsWith("allow"));
     update({
       sessionUpdate: "tool_call_update",

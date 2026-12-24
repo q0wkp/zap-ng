@@ -231,7 +231,7 @@ impl NumberShortcutButtons {
             .map(|selected_button_index| self.button_position_id(selected_button_index))
     }
 
-    fn button_position_id(&self, index: usize) -> String {
+    pub(crate) fn button_position_id(&self, index: usize) -> String {
         format!(
             "number_shortcut_buttons_{}_{}",
             self.self_handle.id(),

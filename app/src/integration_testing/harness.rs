@@ -213,6 +213,20 @@ pub fn set_default_agent(app: &mut App, value: crate::settings::AgentHarnessDefa
     });
 }
 
+/// Has the terminal's new conversations start with auto-approve on, so that a permission request
+/// of an agent does not stop a test about something else.
+pub fn auto_approve_new_conversations(app: &mut App, terminal_view_id: EntityId) {
+    BlocklistAIHistoryModel::handle(app).update(app, |history, ctx| {
+        // No conversation has this id: only the ones to come are meant.
+        let conversation_id = AIConversationId::new();
+        history.enable_autoexecute_override_for_terminal_surface(
+            &conversation_id,
+            terminal_view_id,
+            ctx,
+        );
+    });
+}
+
 /// Sets the prompt submission behavior used when a prompt arrives while the agent is answering.
 pub fn set_prompt_submission_mode(app: &mut App, mode: PromptSubmissionMode) {
     AISettings::handle(app).update(app, |settings, ctx| {

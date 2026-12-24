@@ -40,6 +40,9 @@ use warpui_core::{SingletonEntity, async_assert};
 
 use super::{Builder, new_builder};
 
+mod permission_card;
+pub use permission_card::*;
+
 const FAKE_MODEL_ID: &str = "fake-model";
 const FAKE_PROVIDER_ID: &str = "fake-provider";
 
@@ -271,6 +274,9 @@ struct AcpSandbox {
     /// Have the fake adapters ignore EOF on stdin and stay alive until signalled, like a real
     /// adapter that leaves a child process behind. The app must still evict it on a switch.
     linger_on_close: bool,
+    /// Have the fake adapters ask for permissions of several kinds, which the test answers. The
+    /// other tests run with auto-approve on.
+    asks_questions: bool,
 }
 
 impl AcpSandbox {
@@ -281,6 +287,7 @@ impl AcpSandbox {
             node: find_node_on_path(),
             install_adapters: true,
             linger_on_close: false,
+            asks_questions: false,
         }
     }
 
@@ -296,6 +303,13 @@ impl AcpSandbox {
     fn stubborn() -> Self {
         Self {
             linger_on_close: true,
+            ..Self::new()
+        }
+    }
+
+    fn asking() -> Self {
+        Self {
+            asks_questions: true,
             ..Self::new()
         }
     }
@@ -340,7 +354,7 @@ impl AcpSandbox {
                     &dir.join(format!("{program}.jsonl")),
                     &dir.join(format!("{program}.pid")),
                     session,
-                    self.linger_on_close,
+                    &self.adapter_flags(),
                 );
             }
         }
@@ -367,6 +381,16 @@ impl AcpSandbox {
         };
         utils.set_env("PATH", Some(old_path));
         *self.dir.lock().unwrap() = Some(dir);
+    }
+
+    fn adapter_flags(&self) -> String {
+        [
+            (self.linger_on_close, " --linger-on-close"),
+            (self.asks_questions, " --questions"),
+        ]
+        .into_iter()
+        .filter_map(|(is_on, flag)| is_on.then_some(flag))
+        .collect()
     }
 
     fn claude_log(&self) -> AdapterLog {
@@ -465,13 +489,8 @@ fn write_wrapper(
     log: &Path,
     pid_file: &Path,
     session_id: &str,
-    linger_on_close: bool,
+    flags: &str,
 ) {
-    let linger = if linger_on_close {
-        " --linger-on-close"
-    } else {
-        ""
-    };
     let contents = format!(
         "#!/bin/sh\necho $$ > {}\nexec {} {} --request-log {} --session-id {} --resume --delay-ms 5{} \"$@\"\n",
         shell_quote(pid_file),
@@ -479,7 +498,7 @@ fn write_wrapper(
         shell_quote(script),
         shell_quote(log),
         session_id,
-        linger,
+        flags,
     );
     write_executable(&dir.join(program), &contents);
 }
@@ -1105,6 +1124,7 @@ fn agent_choice_builder() -> Builder {
 fn harness_builder(sandbox: AcpSandbox, fake: &FakeModel) -> Builder {
     let setup_sandbox = sandbox.clone();
     let skip_sandbox = sandbox.clone();
+    let auto_approves = !sandbox.asks_questions;
     agent_choice_builder()
         .set_should_run_test(move || {
             let needs_node = skip_sandbox.install_adapters && skip_sandbox.node_missing();
@@ -1118,6 +1138,16 @@ fn harness_builder(sandbox: AcpSandbox, fake: &FakeModel) -> Builder {
             warp::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab(0),
         )
         .with_step(install_fake_provider(fake))
+        .with_step(
+            TestStep::new("Answer permission requests by auto-approve").with_action(
+                move |app, window_id, _| {
+                    if auto_approves {
+                        let terminal_view = single_terminal_view_for_tab(app, window_id, 0);
+                        harness::auto_approve_new_conversations(app, terminal_view.id());
+                    }
+                },
+            ),
+        )
         .with_step(assert_provider_has_model(fake))
 }
 

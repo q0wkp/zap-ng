@@ -302,6 +302,23 @@ fn auto_approve_position_id(options: &ViewHandle<NumberShortcutButtons>) -> Stri
     format!("external_question_auto_approve_{}", options.id())
 }
 
+#[cfg(feature = "integration_tests")]
+impl ExternalQuestionView {
+    /// Where the option at `index` was last drawn, for tests that click it.
+    pub(crate) fn option_position_id(&self, index: usize, app: &AppContext) -> String {
+        self.options.as_ref(app).button_position_id(index)
+    }
+
+    /// The part of the window the options are shown in; those scrolled out lie outside it.
+    pub(crate) fn options_list_position_id(&self) -> String {
+        options_list_position_id(&self.options)
+    }
+
+    pub(crate) fn auto_approve_position_id(&self) -> String {
+        auto_approve_position_id(&self.options)
+    }
+}
+
 /// The header's button that turns auto-approve on.
 struct AutoApproveButton {
     button: CompactibleActionButton,
