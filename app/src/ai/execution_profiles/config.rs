@@ -462,8 +462,12 @@ struct ExecutionProfileFile {
     ask_user_question: FileAskUserQuestionPermission,
     #[schemars(description = "Permission to launch child agents.")]
     run_agents: FileRunAgentsPermission,
+    // ZapNG keeps the command lists for every profile together. These hold what could not be
+    // moved there, which must stay with the profile when it is saved, and nothing else.
+    #[serde(skip_serializing_if = "is_built_in_denylist")]
     #[schemars(description = "Command patterns that must always require approval.")]
     command_denylist: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schemars(description = "Command patterns that may execute without approval.")]
     command_allowlist: Vec<String>,
     #[schemars(description = "Directories that may be read without approval.")]
@@ -498,6 +502,11 @@ struct ExecutionProfileFile {
     autosync_plans_to_warp_drive: bool,
     #[schemars(description = "Whether the web-search tool is available.")]
     web_search_enabled: bool,
+}
+
+/// Whether a profile without the key `command_denylist` reads as having this one.
+fn is_built_in_denylist(denylist: &[String]) -> bool {
+    denylist == ExecutionProfileFile::default().command_denylist
 }
 
 impl Default for ExecutionProfileFile {

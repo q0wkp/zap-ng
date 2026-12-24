@@ -32,6 +32,7 @@ The steps there are:
 | 1 | `ssh` | `ssh-profiles.toml` | The directory `ssh/` |
 | 2 | `ssh` | The tables `ssh_nodes`, `ssh_servers` and `ssh_onekey_credentials` of the database | Profiles, groups and shared credentials in `ssh/`; after an import, the hosts' saved passwords are copied too |
 | 3 | `left-panel` | The tab name `ZapDrive` in the table `panels`, which Zap wrote | `WarpDrive` |
+| 4 | `command-permissions` | The agent's command lists in `settings.toml` and in the profiles in the database, and the deny list's earlier name | The [lists in `zap-ng.toml`](#the-agents-command-lists) that hold for every profile |
 
 Only shipped plugins are asked: the `[[migrations]]` of a plugin the user installed are ignored.
 
@@ -78,6 +79,8 @@ All steps to run are asked for in one call of the hook, so the component is load
 - What a step took from the database stays there, so nothing is lost while the new form is written. Where that would
   have it taken again, as after an import, the step notes what it took: step 2 lists the ids under `migrated` in
   `ssh-profiles-state.toml`, a key ZapNG keeps without reading it, so a profile the user deleted does not come back.
+  Step 4 is the exception: it takes the lists out of the profiles in the database once they are in the file, since
+  Warp's code would otherwise move them into `settings.toml` on the same start.
 - A step works on the files as TOML tables, not through ZapNG's present types. Those follow the present form: a
   step that shared them would drop every key that a later redesign renames, before that redesign's own step sees it.
 - An error names the file and the line and says what is wrong, without quoting the line, which may hold a secret.
@@ -157,6 +160,35 @@ change a value an earlier step of the same start changed fails, and goes through
 
 The trait `MigrationData` stands between the runner and `Database`, so data from another source needs an
 implementation of its two functions and no change to the runner.
+
+## The agent's command lists
+
+ZapNG keeps the commands the agent may run, asks about and may never run in three lists for all profiles, under
+`[agent]` in `zap-ng.toml`. Step 4 fills them from every place where an earlier version kept such a list:
+
+| Place | Lists | When it counts |
+|-------|-------|----------------|
+| `command_allowlist` and `command_denylist` of each profile under `agents.execution_profiles` in `settings.toml` | Allow, ask | Whenever the file has profiles |
+| The same keys of the profiles in the database | Allow, ask | When the file has no profiles. Otherwise the database holds an old copy, which only loses its lists |
+| `agent_mode_command_execution_allowlist` and `agent_mode_command_execution_denylist` under `agents.profiles` in `settings.toml` | Allow, ask | When neither the file nor the database has a default profile, which ZapNG would make from them. Otherwise nothing reads them, and they stay |
+| `agent.command_blacklist` in `zap-ng.toml` | Deny | Always |
+
+- The entries are united, those already in `zap-ng.toml` first, so nothing a profile had is lost. One that a profile
+  allowed and another asked about is on both lists, and the ask list goes before the allow list.
+- An ask list missing from one profile stands for the built-in entries when another profile has a list, since that is
+  what the profile asked about. When no profile has one, the ask list is not touched.
+- A list that would hold just what ZapNG starts with is not written, so that later changes to the built-in entries
+  reach whoever never changed it. An empty `command_blacklist` is dropped for the same reason: it was the default.
+- What was taken is removed from its place. Run again, as after an import, the step finds nothing there and does not
+  bring back what the user has removed from the new lists.
+- `zap-ng.toml` is moved into place before `settings.toml`, and the database is changed last. A run that was stopped in
+  between unites the same entries again, which changes nothing.
+- ZapNG saves a profile without its lists when they are the built-in ones (`ExecutionProfileFile` in
+  `app/src/ai/execution_profiles/config.rs`), and with them otherwise. The first keeps the lists that were taken from
+  being written again, and the second keeps those that could not be converted yet when the user edits the profile.
+
+Until the conversion succeeds the agent goes by the lists in `zap-ng.toml` or the built-in ones, and Settings > Command
+permissions shows why.
 
 ## Adding a migration
 

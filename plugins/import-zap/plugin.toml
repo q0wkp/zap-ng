@@ -46,6 +46,11 @@ step = 3
 part = "left-panel"
 tables = ["panels"]
 
+[[migrations]]
+step = 4
+part = "command-permissions"
+tables = ["generic_string_objects", "object_metadata"]
+
 [[actions]]
 hook = "import"
 

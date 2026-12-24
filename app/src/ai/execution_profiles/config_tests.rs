@@ -56,6 +56,33 @@ fn file_collection_round_trips_multiple_profiles() {
 }
 
 #[test]
+fn a_profile_is_saved_with_the_command_lists_that_are_its_own_alone() {
+    let mut config = ExecutionProfilesConfig::default();
+    let id = ExecutionProfileId::default_profile();
+    let file_value = config.to_file_value();
+    assert_eq!(file_value["default"].get("command_denylist"), None);
+    assert_eq!(file_value["default"].get("command_allowlist"), None);
+    assert_eq!(
+        ExecutionProfilesConfig::from_file_value(&file_value),
+        Some(config.clone())
+    );
+
+    let entry = |entry| AgentModeCommandExecutionPredicate::new_regex(entry).unwrap();
+    let profile = config.profile_mut(&id).unwrap();
+    profile.command_denylist = vec![entry("git push.*")];
+    profile.command_allowlist = vec![entry("ls")];
+    let file_value = config.to_file_value();
+    assert_eq!(
+        file_value["default"]["command_denylist"],
+        serde_json::json!(["git push.*"])
+    );
+    assert_eq!(
+        file_value["default"]["command_allowlist"],
+        serde_json::json!(["ls"])
+    );
+}
+
+#[test]
 fn file_collection_rejects_invalid_values_as_a_unit() {
     for value in [
         serde_json::json!({"custom": {"name": "Missing default"}}),

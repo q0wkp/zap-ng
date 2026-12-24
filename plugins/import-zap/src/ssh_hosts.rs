@@ -85,7 +85,7 @@ pub fn add_database_hosts(work: &mut Work) -> Result<(), String> {
 
 /// The first of `directories` there is under `home`: the host offers the ones of its own
 /// system alone.
-fn first_directory(home: &Path, directories: &[&str]) -> PathBuf {
+pub(crate) fn first_directory(home: &Path, directories: &[&str]) -> PathBuf {
     directories
         .iter()
         .map(|directory| home.join(directory))
@@ -241,7 +241,7 @@ impl Server {
 }
 
 /// The TOML file at `path`, which errors name `name`; empty where there is none.
-fn read_document(path: &Path, name: &str) -> Result<DocumentMut, String> {
+pub(crate) fn read_document(path: &Path, name: &str) -> Result<DocumentMut, String> {
     let text = match std::fs::read(path) {
         Ok(bytes) => {
             String::from_utf8(bytes).map_err(|_| format!("{name} is not valid UTF-8 text"))?

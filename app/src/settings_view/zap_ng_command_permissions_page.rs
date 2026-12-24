@@ -10,7 +10,7 @@ use regex::Regex;
 use settings::{Setting as _, ToggleableSetting as _};
 use warp_core::ui::appearance::Appearance;
 use warp_errors::report_if_error;
-use warpui::elements::{Container, Element, Flex, MouseStateHandle, ParentElement};
+use warpui::elements::{Container, Element, Flex, MouseStateHandle, ParentElement, Text};
 use warpui::ui_components::components::UiComponent;
 use warpui::ui_components::switch::SwitchStateHandle;
 use warpui::{AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle};
@@ -260,7 +260,8 @@ impl From<ViewHandle<CommandPermissionsPageView>> for SettingsPageViewHandle {
     }
 }
 
-/// The page's title, and a note when a workspace manages a list.
+/// The page's title, why the lists of an earlier version are not here if they could not be
+/// converted, and a note when a workspace manages a list.
 struct HeaderWidget;
 
 impl SettingsWidget for HeaderWidget {
@@ -280,6 +281,22 @@ impl SettingsWidget for HeaderWidget {
             &SettingsSection::AgentCommandPermissions.to_string(),
             appearance,
         ));
+        if let Some(error) = crate::plugins::migration_error("command-permissions") {
+            let message = crate::t!("settings-ai-command-lists-not-converted", error = error);
+            column.add_child(
+                Container::new(
+                    Text::new(
+                        message,
+                        appearance.ui_font_family(),
+                        appearance.ui_font_size(),
+                    )
+                    .with_color(appearance.theme().ui_error_color())
+                    .finish(),
+                )
+                .with_margin_bottom(LIST_BOTTOM_MARGIN)
+                .finish(),
+            );
+        }
         let policy = UserWorkspaces::as_ref(app).ai_autonomy_settings();
         if policy.has_override_for_execute_commands_allowlist()
             || policy.has_override_for_execute_commands_denylist()

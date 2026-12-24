@@ -85,6 +85,11 @@ pub const STEPS: &[Step] = &[
         part: "left-panel",
         run: crate::left_panel::rename_zap_tab,
     },
+    Step {
+        number: 4,
+        part: "command-permissions",
+        run: crate::command_lists::make_lists_global,
+    },
 ];
 
 /// The payload of the hook: the steps to run, in order.

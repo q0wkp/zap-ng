@@ -23,7 +23,6 @@ mod ssh_profiles;
 #[cfg(test)]
 mod test_support;
 
-pub use command_lists::{merge_command_lists, CommandLists};
 pub use import::{
     detect, import_files, import_settings, rename_values, settings_modified, split_settings,
     Report, DIRECTORIES,

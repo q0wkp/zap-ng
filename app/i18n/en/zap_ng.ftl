@@ -1171,6 +1171,7 @@ settings-ai-allow-auto-approve-bypass-command-denylist = Let auto-approve run co
 settings-ai-require-approval-denylisted-commands = Ask before commands on the ask list in auto-approve
 settings-ai-command-blacklist = Command deny list
 settings-ai-command-blacklist-description = The agent never runs these commands, even with your approval.
+settings-ai-command-lists-not-converted = The command lists of an earlier version could not be converted: { $error }. ZapNG will try again on the next start.
 settings-ai-autodetect-agent-prompts = Autodetect agent prompts in terminal input
 settings-ai-autodetect-terminal-commands = Autodetect terminal commands in agent input
 settings-ai-natural-language-detection = Natural language detection

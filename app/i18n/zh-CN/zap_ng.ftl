@@ -1156,6 +1156,7 @@ settings-ai-allow-auto-approve-bypass-command-denylist = 自动批准时直接�
 settings-ai-require-approval-denylisted-commands = 自动批准时，询问列表中的命令仍要批准
 settings-ai-command-blacklist = 命令拒绝列表
 settings-ai-command-blacklist-description = 智能体不能执行这些命令，批准了也不行。
+settings-ai-command-lists-not-converted = 旧版的命令列表转换失败：{ $error }。下次启动时会重试。
 settings-ai-autodetect-agent-prompts = 在终端输入中自动检测智能体提示
 settings-ai-autodetect-terminal-commands = 在智能体输入中自动检测终端命令
 settings-ai-natural-language-detection = 自然语言检测

@@ -32,6 +32,14 @@ const PROFILES: &str = include_str!("fixtures/ssh-profiles.toml");
 /// The tables as the versions that last used them had them, and hosts in them.
 const LATEST_TABLES: &str = include_str!("fixtures/ssh-hosts.sql");
 
+/// The tables that hold the agent's profiles, as every version has had them.
+const OBJECT_TABLES: &str = "
+    CREATE TABLE generic_string_objects (id INTEGER PRIMARY KEY NOT NULL, data TEXT NOT NULL);
+    CREATE TABLE object_metadata (
+        id INTEGER PRIMARY KEY NOT NULL, is_pending BOOLEAN NOT NULL DEFAULT 0,
+        object_type TEXT NOT NULL, server_id TEXT, client_id TEXT,
+        shareable_object_id INTEGER NOT NULL);";
+
 /// The keychain: the secrets Zap saved for SSH hosts, and those copied from there.
 #[derive(Default)]
 struct Keychain {
@@ -156,6 +164,22 @@ impl Install {
         .call(&self.plugin, hook, payload, "", Duration::from_secs(60))
     }
 
+    fn settings(&self) -> PathBuf {
+        self.config().join("settings.toml")
+    }
+
+    fn zap_ng(&self) -> PathBuf {
+        self.config().join("zap-ng.toml")
+    }
+
+    /// The list `key` that holds for every profile; `None` where the file has none.
+    fn list(&self, key: &str) -> Option<Vec<String>> {
+        let text = std::fs::read_to_string(self.zap_ng()).unwrap_or_default();
+        let settings: toml::Table = toml::from_str(&text).unwrap();
+        let list = settings.get("agent")?.get(key)?.clone();
+        Some(list.try_into().unwrap())
+    }
+
     /// The names in the configuration directory.
     fn configuration(&self) -> Vec<String> {
         let mut names: Vec<String> = std::fs::read_dir(self.config())
@@ -227,7 +251,7 @@ fn the_profiles_read_as_before_and_the_old_file_is_kept() {
     assert_eq!(by_id(load_profiles(&install.ssh()).unwrap()), before);
     assert_eq!(std::fs::read_to_string(install.backup()).unwrap(), PROFILES);
     assert!(!install.single_file().exists());
-    assert_eq!(install.record(), "3");
+    assert_eq!(install.record(), "4");
     // What was one private file is nobody else's now either.
     for (path, mode) in modes(&install.ssh()) {
         assert_eq!(mode & 0o077, 0, "{}", path.display());
@@ -332,7 +356,7 @@ fn an_import_brings_an_earlier_form_that_is_converted_on_the_same_start() {
     // A new install, which has nothing recorded but the newest step.
     std::fs::remove_file(install.single_file()).unwrap();
     assert_eq!(install.start(true), []);
-    assert_eq!((install.record().as_str(), install.calls()), ("3", 0));
+    assert_eq!((install.record().as_str(), install.calls()), ("4", 0));
 
     run_migrations_again(&install.work(), "import-zap").unwrap();
     std::fs::write(install.single_file(), PROFILES).unwrap();
@@ -341,7 +365,7 @@ fn an_import_brings_an_earlier_form_that_is_converted_on_the_same_start() {
         by_id(load_profiles(&install.ssh()).unwrap()),
         read_single_file(PROFILES)
     );
-    assert_eq!((install.record().as_str(), install.calls()), ("3", 1));
+    assert_eq!((install.record().as_str(), install.calls()), ("4", 1));
 }
 
 #[test]
@@ -373,7 +397,7 @@ fn the_hosts_in_the_database_become_profiles_and_stay_there() {
     let rows = "SELECT group_concat(node_id || host) AS text FROM ssh_servers";
     let before = select(&install.database(), rows);
     assert_eq!(install.start(false), []);
-    assert_eq!(install.record(), "3");
+    assert_eq!(install.record(), "4");
 
     let document = load_profiles(&install.ssh()).unwrap();
     let ids: BTreeSet<&str> = document
@@ -499,7 +523,7 @@ fn a_database_that_cannot_be_read_is_told_and_tried_again() {
             .iter()
             .map(|failure| (failure.step, failure.part.as_str()))
             .collect::<Vec<_>>(),
-        [(2, "ssh"), (3, "left-panel")]
+        [(2, "ssh"), (3, "left-panel"), (4, "command-permissions")]
     );
     assert!(failures[0].error.starts_with("the database can't be read"));
     // What needs no database was done.
@@ -510,7 +534,7 @@ fn a_database_that_cannot_be_read_is_told_and_tried_again() {
     execute(&install.database(), LATEST_TABLES);
     assert_eq!(install.start(false), []);
     assert_eq!(load_profiles(&install.ssh()).unwrap().profiles.len(), 13);
-    assert_eq!(install.record(), "3");
+    assert_eq!(install.record(), "4");
 }
 
 #[test]
@@ -600,4 +624,296 @@ fn of_processes_starting_together_one_takes_the_hosts() {
         }
     });
     assert_eq!(install.calls(), 1);
+}
+
+/// Statements that store a profile of this name with these entries in its two lists.
+fn stored_profile(name: &str, allow: &[&str], ask: &[&str]) -> String {
+    let entries = |list: &[&str]| -> String {
+        let entries: Vec<String> = list
+            .iter()
+            .map(|entry| format!(r#"{{"AnchoredRegex":"^{entry}$"}}"#))
+            .collect();
+        entries.join(",")
+    };
+    let is_default = name == "Default";
+    format!(
+        r#"INSERT INTO generic_string_objects (data) VALUES (
+            '{{"name":"{name}","is_default_profile":{is_default},"command_denylist":[{}],"command_allowlist":[{}],"web_search_enabled":true}}');
+        INSERT INTO object_metadata (object_type, client_id, shareable_object_id) VALUES (
+            'GENERIC_STRING_JSON_AIEXECUTIONPROFILE', '{name}', last_insert_rowid());"#,
+        entries(ask),
+        entries(allow),
+    )
+}
+
+/// The profiles in the database that still have a list.
+fn stored_lists(database: &Path) -> Vec<String> {
+    select(
+        database,
+        "SELECT data AS text FROM generic_string_objects WHERE data LIKE '%command_%list%'",
+    )
+}
+
+fn texts(entries: &[&str]) -> Option<Vec<String>> {
+    Some(entries.iter().map(ToString::to_string).collect())
+}
+
+/// What an earlier version wrote for one profile.
+const ONE_PROFILE: &str = r#"# mine
+[agents.execution_profiles.default]
+name = "Default"
+command_denylist = ["git push.*"]
+command_allowlist = ["git status", "make .*"]
+web_search_enabled = true # yes
+"#;
+
+#[test]
+fn the_command_lists_of_one_profile_in_the_file_hold_for_all() {
+    let Some(install) = Install::new() else {
+        return;
+    };
+    std::fs::write(install.settings(), ONE_PROFILE).unwrap();
+    assert_eq!(install.start(false), []);
+    assert_eq!(install.record(), "4");
+    assert_eq!(
+        install.list("command_allow_list"),
+        texts(&["git status", "make .*"])
+    );
+    assert_eq!(install.list("command_ask_list"), texts(&["git push.*"]));
+    assert_eq!(
+        std::fs::read_to_string(install.settings()).unwrap(),
+        "# mine\n[agents.execution_profiles.default]\nname = \"Default\"\n\
+         web_search_enabled = true # yes\n"
+    );
+
+    // What the user removes since stays away, on the next start and when all steps run again.
+    std::fs::write(
+        install.zap_ng(),
+        "[agent]\ncommand_allow_list = []\ncommand_ask_list = []\n",
+    )
+    .unwrap();
+    assert_eq!(install.start(false), []);
+    assert_eq!(install.calls(), 1);
+    run_migrations_again(&install.work(), "import-zap").unwrap();
+    assert_eq!(install.start(false), []);
+    assert_eq!(install.calls(), 2);
+    assert_eq!(install.list("command_allow_list"), texts(&[]));
+    assert_eq!(install.list("command_ask_list"), texts(&[]));
+}
+
+/// An entry on one profile's allow list and another's ask list is on both, and the ask list goes
+/// before the allow list.
+#[test]
+fn the_command_lists_of_several_profiles_become_one() {
+    let Some(install) = Install::new() else {
+        return;
+    };
+    let second = "[agents.execution_profiles.profile-1]\n\
+        command_denylist = [\"make .*\", \"git push.*\"]\ncommand_allowlist = [\"ls\"]\n";
+    std::fs::write(install.settings(), format!("{ONE_PROFILE}\n{second}")).unwrap();
+    std::fs::write(
+        install.zap_ng(),
+        "[agent]\ncommand_blacklist = [\"mkfs.*\"]\n",
+    )
+    .unwrap();
+    assert_eq!(install.start(false), []);
+    assert_eq!(
+        install.list("command_allow_list"),
+        texts(&["git status", "make .*", "ls"])
+    );
+    assert_eq!(
+        install.list("command_ask_list"),
+        texts(&["git push.*", "make .*"])
+    );
+    assert_eq!(install.list("command_deny_list"), texts(&["mkfs.*"]));
+    assert_eq!(install.list("command_blacklist"), None);
+    assert_eq!(install.configuration(), ["settings.toml", "zap-ng.toml"]);
+}
+
+#[test]
+fn command_lists_left_out_or_at_their_default_stay_at_it() {
+    let Some(install) = Install::new() else {
+        return;
+    };
+    let built_in = [
+        "bash", "fish", "pwsh", "sh", "zsh", "curl", "eval", "exec", "source", "wget", "dig",
+        "nslookup", "host", "ssh", "scp", "rsync", "telnet", "rm",
+    ]
+    .map(|command| format!(r"{command}(\s.*)?"));
+    std::fs::write(
+        install.settings(),
+        format!(
+            "[agents.execution_profiles.default]\nname = \"Default\"\n\n\
+             [agents.execution_profiles.b]\ncommand_denylist = {built_in:?}\n\
+             command_allowlist = []\n"
+        ),
+    )
+    .unwrap();
+    assert_eq!(install.start(false), []);
+    assert_eq!(install.configuration(), ["settings.toml"]);
+    assert_eq!(
+        std::fs::read_to_string(install.settings()).unwrap(),
+        "[agents.execution_profiles.default]\nname = \"Default\"\n\n\
+         [agents.execution_profiles.b]\n"
+    );
+}
+
+#[test]
+fn the_command_lists_of_profiles_in_the_database_hold_for_all() {
+    let Some(install) = Install::with_database(&format!(
+        "{OBJECT_TABLES} {} {}
+        INSERT INTO generic_string_objects (data) VALUES ('{{\"command_allowlist\":1}}');
+        INSERT INTO object_metadata (object_type, shareable_object_id) VALUES (
+            'GENERIC_STRING_JSON_PREFERENCE', last_insert_rowid());",
+        stored_profile("Default", &["git status"], &["git push.*"]),
+        stored_profile("Second", &["ls"], &["rm .*"]),
+    )) else {
+        return;
+    };
+    assert_eq!(install.start(false), []);
+    assert_eq!(
+        install.list("command_allow_list"),
+        texts(&["git status", "ls"])
+    );
+    assert_eq!(
+        install.list("command_ask_list"),
+        texts(&["git push.*", "rm .*"])
+    );
+    // The profiles are there for ZapNG to move, with everything but the lists.
+    assert_eq!(
+        stored_lists(&install.database()),
+        [r#"{"command_allowlist":1}"#]
+    );
+    assert_eq!(
+        select(
+            &install.database(),
+            "SELECT group_concat(json_extract(data, '$.name') || json_extract(data, \
+             '$.web_search_enabled')) AS text FROM generic_string_objects WHERE id < 3"
+        ),
+        ["Default1,Second1"]
+    );
+}
+
+#[test]
+fn the_command_lists_in_the_file_go_before_those_left_in_the_database() {
+    let Some(install) = Install::with_database(&format!(
+        "{OBJECT_TABLES} {}",
+        stored_profile("Default", &["removed since"], &["rm .*"])
+    )) else {
+        return;
+    };
+    std::fs::write(install.settings(), ONE_PROFILE).unwrap();
+    assert_eq!(install.start(false), []);
+    assert_eq!(
+        install.list("command_allow_list"),
+        texts(&["git status", "make .*"])
+    );
+    assert_eq!(install.list("command_ask_list"), texts(&["git push.*"]));
+    assert!(stored_lists(&install.database()).is_empty());
+}
+
+#[test]
+fn command_lists_in_a_file_that_cannot_be_read_wait_for_its_repair() {
+    let broken = ONE_PROFILE.replace("name = \"Default\"", "name = \"Default");
+    let Some(install) = Install::with_database(&format!(
+        "{OBJECT_TABLES} {}",
+        stored_profile("Default", &["removed since"], &["rm .*"])
+    )) else {
+        return;
+    };
+    std::fs::write(install.settings(), &broken).unwrap();
+    let failures = install.start(false);
+    assert_eq!(failures.len(), 1);
+    assert_eq!(
+        (failures[0].step, failures[0].part.as_str()),
+        (4, "command-permissions")
+    );
+    assert!(
+        failures[0].error.starts_with("settings.toml, line 3: "),
+        "{}",
+        failures[0].error
+    );
+    assert_eq!(install.record(), "3");
+    assert_eq!(std::fs::read_to_string(install.settings()).unwrap(), broken);
+    assert_eq!(install.configuration(), ["settings.toml"]);
+    assert_eq!(stored_lists(&install.database()).len(), 1);
+
+    std::fs::write(install.settings(), ONE_PROFILE).unwrap();
+    assert_eq!(install.start(false), []);
+    assert_eq!(install.record(), "4");
+    assert_eq!(
+        install.list("command_allow_list"),
+        texts(&["git status", "make .*"])
+    );
+}
+
+#[test]
+fn an_import_brings_the_command_lists_of_zaps_profiles_once() {
+    let Some(install) = Install::new() else {
+        return;
+    };
+    // The user has lists of their own in ZapNG already.
+    std::fs::write(
+        install.zap_ng(),
+        "[agent]\ncommand_allow_list = [\"cargo test\"]\n",
+    )
+    .unwrap();
+    assert_eq!(install.start(false), []);
+
+    let zap = install.home.path().join(".local/state/zap");
+    let zap_config = install.home.path().join(".config/zap");
+    std::fs::create_dir_all(&zap).unwrap();
+    std::fs::create_dir_all(&zap_config).unwrap();
+    std::fs::write(
+        zap_config.join("settings.toml"),
+        "[agents.profiles]\nagent_mode_command_execution_allowlist = [\"replaced\"]\n",
+    )
+    .unwrap();
+    execute(
+        &zap.join("warp.sqlite"),
+        &format!(
+            "PRAGMA journal_mode = WAL; {OBJECT_TABLES} {}",
+            stored_profile("Default", &["git status"], &["git push.*"])
+        ),
+    );
+    run_migrations_again(&install.work(), "import-zap").unwrap();
+    let report = install.call("import", r#"{"settings_routes":[]}"#).unwrap();
+    assert!(report.contains(r#""errors":[]"#), "{report}");
+    assert_eq!(install.start(false), []);
+    assert_eq!(
+        install.list("command_allow_list"),
+        texts(&["cargo test", "git status"])
+    );
+    assert_eq!(install.list("command_ask_list"), texts(&["git push.*"]));
+
+    // Zap's settings alone, imported again, do not bring back what the user removed.
+    let mine = "[agent]\ncommand_ask_list = []\n";
+    std::fs::write(install.zap_ng(), mine).unwrap();
+    run_migrations_again(&install.work(), "import-zap").unwrap();
+    install
+        .call("import", r#"{"settings_routes":[],"only_settings":true}"#)
+        .unwrap();
+    assert_eq!(install.start(false), []);
+    assert_eq!(std::fs::read_to_string(install.zap_ng()).unwrap(), mine);
+}
+
+/// As dotfiles kept elsewhere are often put in place. The plugin reaches ZapNG's directories alone.
+#[test]
+fn command_lists_in_a_file_linked_from_elsewhere_are_told_and_left_there() {
+    let Some(install) = Install::new() else {
+        return;
+    };
+    let elsewhere = install.home.path().join("dotfiles.toml");
+    std::fs::write(&elsewhere, ONE_PROFILE).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, install.settings()).unwrap();
+    let failures = install.start(false);
+    assert_eq!(failures.len(), 1);
+    assert_eq!(failures[0].step, 4);
+    assert!(
+        failures[0].error.starts_with("settings.toml: "),
+        "{}",
+        failures[0].error
+    );
+    assert_eq!(std::fs::read_to_string(&elsewhere).unwrap(), ONE_PROFILE);
+    assert_eq!(install.configuration(), ["settings.toml"]);
 }
