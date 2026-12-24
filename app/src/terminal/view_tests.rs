@@ -4500,7 +4500,6 @@ fn test_control_master_banner_permanent_dismissal_persists() {
                 ctx,
             );
             assert!(!view.control_master_error_banner_state.is_open);
-            assert!(!view.control_master_error_banner_suppressed);
             assert_eq!(
                 ctx.private_user_preferences()
                     .read_value(CONTROL_MASTER_BANNER_SUPPRESSED_KEY)
@@ -4517,7 +4516,6 @@ fn test_control_master_banner_permanent_dismissal_persists() {
                 ctx,
             );
             assert!(!view.control_master_error_banner_state.is_open);
-            assert!(view.control_master_error_banner_suppressed);
             assert_eq!(
                 ctx.private_user_preferences()
                     .read_value(CONTROL_MASTER_BANNER_SUPPRESSED_KEY)
@@ -4530,7 +4528,8 @@ fn test_control_master_banner_permanent_dismissal_persists() {
 }
 
 // Regression test for GH#3548 / GH#6093: once the banner has been permanently
-// dismissed it must not reopen on subsequent sessions.
+// dismissed it must not reopen on subsequent sessions, until it is turned on again in the
+// settings, which reaches the terminals already open.
 #[test]
 fn test_control_master_banner_suppressed_does_not_reopen() {
     App::test((), |mut app| async move {
@@ -4538,16 +4537,59 @@ fn test_control_master_banner_suppressed_does_not_reopen() {
         let terminal =
             MockTerminalManager::create_new_terminal_view_window_for_test(&mut app, None);
 
-        terminal.update(&mut app, |view, _ctx| {
+        terminal.update(&mut app, |view, ctx| {
+            let should_open = |has_remote_server, ctx: &AppContext| {
+                TerminalView::should_open_control_master_banner(has_remote_server, ctx)
+            };
             // With no remote server and no prior dismissal, the banner may open.
-            view.control_master_error_banner_suppressed = false;
-            assert!(view.should_open_control_master_banner(/* has_remote_server */ false));
+            assert!(should_open(/* has_remote_server */ false, ctx));
             // A remote server makes the CTA irrelevant, so it stays closed.
-            assert!(!view.should_open_control_master_banner(/* has_remote_server */ true));
+            assert!(!should_open(/* has_remote_server */ true, ctx));
 
-            // Once permanently dismissed it must never reopen, even without a remote server.
-            view.control_master_error_banner_suppressed = true;
-            assert!(!view.should_open_control_master_banner(false));
+            // Once permanently dismissed it must not reopen, even without a remote server.
+            view.handle_controlmaster_error_banner_event(
+                &BannerEvent::Dismiss(DismissalType::Permanent),
+                ctx,
+            );
+            assert!(!should_open(false, ctx));
+
+            ctx.private_user_preferences()
+                .remove_value(CONTROL_MASTER_BANNER_SUPPRESSED_KEY)
+                .unwrap();
+            assert!(should_open(false, ctx));
+        });
+    })
+}
+
+#[test]
+fn restoring_the_clipboard_permission_brings_its_banner_back_in_an_open_terminal() {
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        let terminal =
+            MockTerminalManager::create_new_terminal_view_window_for_test(&mut app, None);
+
+        terminal.update(&mut app, |view, ctx| {
+            view.show_osc52_clipboard_blocked_banner(Osc52ClipboardBlockedType::Write, ctx);
+            assert!(view.osc52_clipboard_blocked_type.is_some());
+            view.handle_osc52_clipboard_banner_event(
+                &BannerEvent::Dismiss(DismissalType::Permanent),
+                ctx,
+            );
+            view.show_osc52_clipboard_blocked_banner(Osc52ClipboardBlockedType::Write, ctx);
+            assert!(view.osc52_clipboard_blocked_type.is_none());
+        });
+
+        let clipboard = crate::settings_view::zap_ng_remembered_choices::ALL
+            .iter()
+            .find(|entry| entry.id == "osc52-clipboard-access")
+            .unwrap();
+        app.update(|app| (clipboard.restore)(app));
+        terminal.update(&mut app, |view, ctx| {
+            view.show_osc52_clipboard_blocked_banner(Osc52ClipboardBlockedType::Write, ctx);
+            assert_eq!(
+                view.osc52_clipboard_blocked_type,
+                Some(Osc52ClipboardBlockedType::Write)
+            );
         });
     })
 }

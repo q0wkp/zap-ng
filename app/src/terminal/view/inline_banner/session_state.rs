@@ -29,11 +29,13 @@ impl ByoLlmAuthBannerSessionState {
         // Subscribe to changes in the permanent dismissal setting
         ctx.subscribe_to_model(&AISettings::handle(ctx), |state, _, event, ctx| {
             if let AISettingsChangedEvent::AwsBedrockLoginBannerDismissed { .. } = event {
+                // Turned off, the banner goes everywhere; turned on again, it also shows where
+                // it was closed for this session.
                 let permanently_dismissed = *AISettings::as_ref(ctx)
                     .aws_bedrock_login_banner_dismissed
                     .value();
-                if permanently_dismissed && !state.dismissed {
-                    state.dismissed = true;
+                if permanently_dismissed != state.dismissed {
+                    state.dismissed = permanently_dismissed;
                     ctx.notify();
                 }
             }
@@ -61,3 +63,7 @@ impl Entity for ByoLlmAuthBannerSessionState {
 }
 
 impl SingletonEntity for ByoLlmAuthBannerSessionState {}
+
+#[cfg(test)]
+#[path = "session_state_tests.rs"]
+mod tests;

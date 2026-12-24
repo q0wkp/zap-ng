@@ -23,16 +23,16 @@ The interface is available in English, Chinese, Japanese and Russian. It follows
 
 ## Confirmations & tips
 
-Settings > Confirmations & tips lists what ZapNG remembers of a ticked Don't show again, a dismissed banner or tip and an Always allow:
+Settings > Confirmations & tips lists what ZapNG has stopped asking or showing after a ticked Don't show again, a dismissed banner or tip, or an Always allow:
 
 | Group | Holds |
 |-------|-------|
 | Confirmations | Questions that were turned off: before quitting, before closing a tab on a quick click, before reconnecting or disconnecting an SSH session, those of the [Zap import](importing-from-zap.md), and the dialog after a language change |
-| Permissions | What is allowed without asking: clipboard access for terminal programs, the AWS Bedrock login command, and in the agent's profiles reading files, writing to running commands and going on without asking questions |
-| Per host | The SSH extension chosen for a host, and the CLI agent plugin hints dismissed there |
+| Permissions | What is allowed or blocked without asking: clipboard access for terminal programs, the AWS Bedrock login command, and in the agent's profiles reading files, writing to running commands and going on without asking questions |
+| Per host | What to do about the SSH extension, and the CLI agent plugin hints dismissed, each host on a line of its own |
 | Banners and tips | The banners, hints and introductions that were dismissed |
 
-A row whose choice is remembered has a button, Ask Again or Show Again, that forgets it, and Restore All… forgets every one after asking. The switches on the other settings pages hold the same values. A banner that was restored appears the next time its occasion comes, some only in a new session or after a restart.
+A restored question, banner or tip comes back on its next occasion, some only in a new session or after a restart.
 
 Three things are managed elsewhere: saved SSH passwords in the profile editor, accepted host keys in ssh's `known_hosts`, and an ignored suggestion by running its command again.
 

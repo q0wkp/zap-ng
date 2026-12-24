@@ -105,7 +105,7 @@ pub(crate) mod settings_page;
 mod warp_drive_page;
 mod warpify_page;
 mod zap_ng_command_permissions_page;
-mod zap_ng_remembered_choices;
+pub(crate) mod zap_ng_remembered_choices;
 mod zap_ng_remembered_choices_page;
 
 #[cfg(not(target_family = "wasm"))]

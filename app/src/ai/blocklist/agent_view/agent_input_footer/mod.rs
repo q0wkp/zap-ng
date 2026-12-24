@@ -638,7 +638,13 @@ impl AgentInputFooter {
             ctx.notify()
         });
         ctx.subscribe_to_model(&AISettings::handle(ctx), |_, _, event, ctx| {
-            if let AISettingsChangedEvent::AIAutoDetectionEnabled { .. } = event {
+            // The chips of a CLI agent's plugin come back when their dismissal is taken back.
+            if matches!(
+                event,
+                AISettingsChangedEvent::AIAutoDetectionEnabled { .. }
+                    | AISettingsChangedEvent::PluginInstallChipDismissedMap { .. }
+                    | AISettingsChangedEvent::PluginUpdateChipDismissedForVersionMap { .. }
+            ) {
                 ctx.notify()
             }
         });

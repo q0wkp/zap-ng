@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use warpui::App;
 
@@ -12,6 +12,12 @@ fn entry(id: &str) -> &'static RememberedChoice {
     ALL.iter()
         .find(|entry| entry.id == id)
         .unwrap_or_else(|| panic!("no entry {id}"))
+}
+
+fn write_private_flag(key: &str, app: &AppContext) {
+    app.private_user_preferences()
+        .write_value(key, "true".to_owned())
+        .unwrap();
 }
 
 /// The entries that need nothing but the settings. Left out: the agent's permissions, kept in
@@ -133,26 +139,31 @@ fn a_dismissed_banner_is_listed_as_remembered_and_restoring_it_shows_it_again() 
 }
 
 #[test]
-fn a_banner_silenced_in_the_private_store_is_restored_by_removing_its_key() {
+fn a_blocked_clipboard_access_is_silenced_by_two_things_and_restoring_takes_both_back() {
     App::test((), |mut app| async move {
         initialize_settings_for_tests(&mut app);
-        let banner = entry("osc52-blocked-banner");
-        let key = crate::terminal::view::OSC52_CLIPBOARD_BANNER_SUPPRESSED_KEY;
+        let clipboard = entry("osc52-clipboard-access");
         app.read(|app| {
-            assert_eq!((banner.state)(app), State::Open);
-            app.private_user_preferences()
-                .write_value(key, "true".to_owned())
-                .unwrap();
-            assert!((banner.state)(app).is_kept());
+            assert_eq!((clipboard.state)(app), State::Open);
+            // Denied, and the banner that asks about it closed for good.
+            write_private_flag(OSC52_CLIPBOARD_BANNER_SUPPRESSED_KEY, app);
+            assert!((clipboard.state)(app).is_kept());
         });
 
-        app.update(|app| (banner.restore)(app));
+        // Always allowed on top of it: restoring only that would leave nothing that asks.
+        TerminalSettings::handle(&app).update(&mut app, |settings, ctx| {
+            settings
+                .osc52_clipboard_access
+                .set_value(Osc52ClipboardAccess::WriteOnly, ctx)
+                .unwrap();
+        });
+        app.update(|app| (clipboard.restore)(app));
         app.read(|app| {
-            assert_eq!(
-                app.private_user_preferences().read_value(key).unwrap(),
-                None
-            );
-            assert_eq!((banner.state)(app), State::Open);
+            assert!(!private_flag_is_set(
+                OSC52_CLIPBOARD_BANNER_SUPPRESSED_KEY,
+                app
+            ));
+            assert_eq!((clipboard.state)(app), State::Open);
         });
     });
 }
@@ -206,6 +217,292 @@ fn a_permission_given_for_good_is_withdrawn_by_restoring_it() {
                 Osc52ClipboardAccess::Deny
             );
         });
+    });
+}
+
+fn remember_extension(host: &str, choice: SshExtensionChoice, app: &mut App) {
+    SshSettings::handle(app).update(app, |settings, ctx| {
+        settings.remember_extension_choice(host, Some(choice), ctx);
+    });
+}
+
+#[test]
+fn a_host_is_forgotten_alone_and_the_others_stay() {
+    App::test((), |mut app| async move {
+        initialize_settings_for_tests(&mut app);
+        remember_extension("me@one.example", SshExtensionChoice::ZapNg, &mut app);
+        remember_extension("me@two.example", SshExtensionChoice::None, &mut app);
+        let per_host = entry("ssh-extension-by-host").per_host.as_ref().unwrap();
+
+        app.update(|app| {
+            let lines = (per_host.lines)(app);
+            assert_eq!(names(&lines), ["me@one.example", "me@two.example"]);
+            assert_ne!(lines[0].choice, lines[1].choice);
+            per_host.restore(&lines[0], app);
+            assert_eq!(names(&(per_host.lines)(app)), ["me@two.example"]);
+        });
+    });
+}
+
+fn names(lines: &[Line]) -> Vec<&str> {
+    lines.iter().map(|line| line.name.as_str()).collect()
+}
+
+#[test]
+fn what_silences_the_ssh_extension_for_every_host_is_listed_and_restored_with_the_hosts() {
+    App::test((), |mut app| async move {
+        initialize_settings_for_tests(&mut app);
+        remember_extension("me@one.example", SshExtensionChoice::ZapNg, &mut app);
+        WarpifySettings::handle(&app).update(&mut app, |settings, ctx| {
+            settings
+                .ssh_extension_install_mode
+                .set_value(SshExtensionInstallMode::NeverInstall, ctx)
+                .unwrap();
+        });
+        SshSettings::handle(&app).update(&mut app, |settings, ctx| {
+            settings
+                .prefer_official_extension
+                .set_value(true, ctx)
+                .unwrap();
+        });
+        let extension = entry("ssh-extension-by-host");
+        let per_host = extension.per_host.as_ref().unwrap();
+
+        app.update(|app| {
+            // A host forgotten alone still falls under the general setting, which stays listed.
+            let lines = (per_host.lines)(app);
+            assert_eq!(lines.len(), 3);
+            per_host.restore(&lines[0], app);
+            assert_eq!((per_host.lines)(app).len(), 2);
+            assert_eq!(
+                (extension.state)(app),
+                State::Kept(Some(SshExtensionInstallMode::NeverInstall.display_name()))
+            );
+
+            (extension.restore)(app);
+            assert_eq!((extension.state)(app), State::Open);
+            assert_eq!(
+                *WarpifySettings::as_ref(app)
+                    .ssh_extension_install_mode
+                    .value(),
+                SshExtensionInstallMode::AlwaysAsk
+            );
+            assert!(!*SshSettings::as_ref(app).prefer_official_extension);
+        });
+    });
+}
+
+#[test]
+fn a_plugin_hint_names_the_agent_and_the_host_and_is_restored_for_that_pair_alone() {
+    App::test((), |mut app| async move {
+        initialize_settings_for_tests(&mut app);
+        AISettings::handle(&app).update(&mut app, |settings, ctx| {
+            let versions = HashMap::from([
+                ("claude@me@one.example".to_owned(), "1.2.0".to_owned()),
+                ("codex@me@one.example".to_owned(), "1.2.0".to_owned()),
+                ("claude".to_owned(), "1.3.0".to_owned()),
+            ]);
+            settings
+                .plugin_update_chip_dismissed_for_version_map
+                .set_value(versions, ctx)
+                .unwrap();
+        });
+        let update = entry("cli-agent-plugin-update");
+        let per_host = update.per_host.as_ref().unwrap();
+
+        app.update(|app| {
+            let lines = (per_host.lines)(app);
+            let agents: Vec<&str> = lines
+                .iter()
+                .map(|line| line.agent.as_ref().unwrap().1.as_str())
+                .collect();
+            assert_eq!(
+                agents,
+                [
+                    CLIAgent::Claude.display_name(),
+                    CLIAgent::Claude.display_name(),
+                    CLIAgent::Codex.display_name()
+                ]
+            );
+            // This computer first, then the hosts.
+            assert_eq!(names(&lines)[1..], ["me@one.example", "me@one.example"]);
+            assert_eq!(lines[0].choice.as_deref(), Some("1.3.0"));
+            // One host and this computer, whatever the number of agents.
+            match (update.state)(app) {
+                State::Kept(Some(detail)) => assert!(detail.contains('2'), "{detail}"),
+                state => panic!("{state:?}"),
+            }
+
+            per_host.restore(&lines[1], app);
+            let mut left: Vec<String> = AISettings::as_ref(app)
+                .plugin_update_chip_dismissed_for_version_map
+                .value()
+                .keys()
+                .cloned()
+                .collect();
+            left.sort();
+            assert_eq!(left, ["claude", "codex@me@one.example"]);
+        });
+    });
+}
+
+/// Sets a field of a settings group.
+macro_rules! set {
+    ($app:expr, $settings:ty, $field:ident, $value:expr) => {
+        <$settings>::handle($app).update($app, |settings, ctx| {
+            settings.$field.set_value($value, ctx).unwrap();
+        })
+    };
+}
+
+/// Silences the entry `id` the way the user does it where the thing itself appears.
+fn silence(id: &str, app: &mut AppContext) {
+    let profiles = AIExecutionProfilesModel::handle(app);
+    let profile = profiles.as_ref(app).default_profile_id();
+    match id {
+        "quit-warning" => set!(app, GeneralSettings, show_warning_before_quitting, false),
+        "quick-tab-close" => set!(app, TabSettings, confirm_quick_tab_close, false),
+        "ssh-reconnect" => set!(app, SshSettings, confirm_reconnect, false),
+        "ssh-disconnect" => set!(app, SshSettings, confirm_disconnect, false),
+        "zap-import-synced-gist" => {
+            set!(
+                app,
+                ZapImportSettings,
+                synced_gist,
+                ZapImportSyncedGist::Copy
+            )
+        }
+        "language-restart-notice" => set!(app, LanguageSettings, show_restart_notice, false),
+        "osc52-clipboard-access" => write_private_flag(OSC52_CLIPBOARD_BANNER_SUPPRESSED_KEY, app),
+        "agent-read-files" => profiles.update(app, |model, ctx| {
+            model.set_read_files(&profile, &ActionPermission::AlwaysAllow, ctx)
+        }),
+        "agent-write-to-commands" => profiles.update(app, |model, ctx| {
+            model.set_write_to_pty(&profile, &WriteToPtyPermission::AlwaysAllow, ctx)
+        }),
+        "agent-ask-questions" => profiles.update(app, |model, ctx| {
+            model.set_ask_user_question(&profile, AskUserQuestionPermission::Never, ctx)
+        }),
+        "aws-bedrock-auto-login" => set!(app, AISettings, aws_bedrock_auto_login, true),
+        "ssh-extension-by-host" => SshSettings::handle(app).update(app, |settings, ctx| {
+            settings.remember_extension_choice(
+                "me@one.example",
+                Some(SshExtensionChoice::None),
+                ctx,
+            )
+        }),
+        "cli-agent-plugin-install" => set!(
+            app,
+            AISettings,
+            plugin_install_chip_dismissed_map,
+            HashMap::from([("claude".to_owned(), true)])
+        ),
+        "cli-agent-plugin-update" => set!(
+            app,
+            AISettings,
+            plugin_update_chip_dismissed_for_version_map,
+            HashMap::from([("claude".to_owned(), "1.0.0".to_owned())])
+        ),
+        "terminal-help-block" => {
+            set!(app, TerminalSettings, show_terminal_zero_state_block, false)
+        }
+        "agent-shortcut-hints" => set!(app, InputSettings, show_agent_zero_state_hints, false),
+        "use-agent-footer" => set!(
+            app,
+            AISettings,
+            should_render_use_agent_footer_for_user_commands,
+            false
+        ),
+        "suggested-rules" => set!(app, AISettings, rule_suggestions_enabled_internal, false),
+        "suggested-code-banners" => {
+            set!(app, AISettings, code_suggestions_enabled_internal, false)
+        }
+        "ssh-completions-banner" => write_private_flag(CONTROL_MASTER_BANNER_SUPPRESSED_KEY, app),
+        "default-shell-banner" => set!(
+            app,
+            GeneralSettings,
+            user_default_shell_unsupported_banner_state,
+            BannerState::Dismissed
+        ),
+        "vim-keybindings-banner" => set!(
+            app,
+            VimBannerSettings,
+            vim_keybindings_banner_state,
+            BannerState::Dismissed
+        ),
+        "emacs-bindings-banner" => set!(
+            app,
+            EmacsBindingsSettings,
+            emacs_bindings_banner_state,
+            BannerState::Dismissed
+        ),
+        "open-markdown-banner" => set!(
+            app,
+            GeneralSettings,
+            open_in_warp_banner_dismissed_for_markdown,
+            true
+        ),
+        "open-code-banner" => set!(
+            app,
+            GeneralSettings,
+            open_in_warp_banner_dismissed_for_code_and_text,
+            true
+        ),
+        "aws-bedrock-login-banner" => {
+            set!(app, AISettings, aws_bedrock_login_banner_dismissed, true)
+        }
+        "voice-input-introduction" => set!(
+            app,
+            AISettings,
+            dismissed_voice_input_new_feature_popup,
+            true
+        ),
+        "code-tools-introduction" => set!(
+            app,
+            CodeSettings,
+            dismissed_code_toolbelt_new_feature_popup,
+            true
+        ),
+        "welcome-tips" => set!(
+            app,
+            GeneralSettings,
+            welcome_tips_skipped_or_completed,
+            true
+        ),
+        "notifications-introduction" => set!(
+            app,
+            SessionSettings,
+            notifications,
+            NotificationsSettings {
+                mode: NotificationsMode::Dismissed,
+                ..Default::default()
+            }
+        ),
+        "permission-setup" => write_private_flag("ZapNGPermissionSetupCompleted", app),
+        _ => panic!("say here how the user silences {id}"),
+    }
+}
+
+#[test]
+fn every_entry_silenced_by_the_user_is_open_again_once_restored() {
+    App::test((), |mut app| async move {
+        crate::workspace::view::tests::initialize_app(&mut app);
+        for entry in ALL {
+            // The import plugin's questions are kept in the `zap-ng.toml` of whoever runs the
+            // tests.
+            if matches!(entry.id, "zap-import" | "zap-import-update")
+                || app.read(|app| (entry.state)(app) == State::Absent)
+            {
+                continue;
+            }
+            // Each step in an update of its own: the profiles follow the settings by an event.
+            app.update(|app| (entry.restore)(app));
+            app.read(|app| assert_eq!((entry.state)(app), State::Open, "{}", entry.id));
+            app.update(|app| silence(entry.id, app));
+            app.read(|app| assert!((entry.state)(app).is_kept(), "{}", entry.id));
+            app.update(|app| (entry.restore)(app));
+            app.read(|app| assert_eq!((entry.state)(app), State::Open, "{}", entry.id));
+        }
     });
 }
 

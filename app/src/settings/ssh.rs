@@ -235,7 +235,7 @@ impl SshSettings {
             }
         }
         if let Err(error) = self.extension_by_host.set_value(by_host, ctx) {
-            log::warn!("Can't save the SSH extension chosen for {host}: {error:#}");
+            log::warn!("Can't save the SSH extension chosen for a host: {error:#}");
         }
     }
 }

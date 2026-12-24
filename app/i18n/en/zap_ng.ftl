@@ -6321,7 +6321,7 @@ settings-remembered-none = Nothing is remembered
 settings-remembered-count = { $count } remembered
 settings-remembered-restore-all = Restore All…
 settings-remembered-restore-all-title = Restore all confirmations and tips?
-settings-remembered-restore-all-body = Every question is asked again, every banner and tip is shown again, and what was always allowed is asked about again.
+settings-remembered-restore-all-body = ZapNG asks again, permissions included, and shows hidden tips again.
 settings-remembered-restore-all-confirm = Restore All
 settings-remembered-group-confirmations = Confirmations
 settings-remembered-group-permissions = Permissions
@@ -6339,6 +6339,9 @@ settings-remembered-count-profiles = { $count ->
         [one] 1 profile
        *[other] { $count } profiles
     }
+settings-remembered-always-blocked = Always block
+settings-remembered-ssh-extension = SSH extension
+settings-remembered-other-hosts = Other hosts
 settings-remembered-zap-import-synced-gist = Zap's cloud sync when importing
 settings-remembered-language-restart-notice = Restart notice after changing the language
 settings-remembered-agent-read-files = Agent reads files
@@ -6347,7 +6350,6 @@ settings-remembered-agent-ask-questions = Agent asks questions
 settings-remembered-aws-bedrock-auto-login = AWS Bedrock login command
 settings-remembered-cli-agent-plugin-install = CLI agent plugin install hint
 settings-remembered-cli-agent-plugin-update = CLI agent plugin update hint
-settings-remembered-osc52-blocked-banner = Clipboard access blocked (OSC 52)
 settings-remembered-ssh-completions-banner = SSH completions not working
 settings-remembered-default-shell-banner = Default shell not supported
 settings-remembered-vim-keybindings-banner = Vim keybindings

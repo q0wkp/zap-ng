@@ -4,15 +4,23 @@
 //! What ZapNG remembers of the user's "don't ask again", "don't show again" and "always allow":
 //! one table, [`ALL`], that the settings page "Confirmations & tips" lists.
 //!
+//! Restoring an entry brings the question itself back, on its next occasion: never a state that
+//! the user can only leave by finding another setting. What silences the same question a second
+//! time (a banner closed for good behind a permission, a general setting behind a host's) is
+//! restored by the same entry.
+//!
 //! An entry reads and writes the value the rest of ZapNG reads (a setting, a key of the private
 //! store, an execution profile), never a copy of it. A new remembered choice is one more entry
 //! of the table: a setting takes one line with [`setting!`], anything else a
 //! [`RememberedChoice`] written out.
 
+use std::collections::{BTreeSet, HashMap};
+
 use cloud_object_models::{
     AIExecutionProfile, ActionPermission, AskUserQuestionPermission, WriteToPtyPermission,
 };
 use settings::Setting as _;
+use warp_core::ui::icons::Icon;
 use warp_core::user_preferences::GetUserPreferences as _;
 use warp_errors::report_if_error;
 use warpui::{AppContext, Entity, SingletonEntity, ViewContext};
@@ -23,11 +31,20 @@ use crate::banner::BannerState;
 use crate::settings::language::LanguageSettings;
 use crate::settings::zap_import::{ZapImportSettings, ZapImportSyncedGist};
 use crate::settings::{
-    AISettings, CodeSettings, EmacsBindingsSettings, InputSettings, SshSettings, VimBannerSettings,
+    AISettings, CodeSettings, EmacsBindingsSettings, InputSettings, SshExtensionChoice,
+    SshSettings, VimBannerSettings,
 };
+use crate::terminal::cli_agent::CLIAgent;
 use crate::terminal::general_settings::GeneralSettings;
-use crate::terminal::session_settings::{NotificationsMode, SessionSettings};
+use crate::terminal::session_settings::{
+    NotificationsMode, NotificationsSettings, SessionSettings,
+};
 use crate::terminal::settings::{Osc52ClipboardAccess, TerminalSettings};
+use crate::terminal::view::{
+    CONTROL_MASTER_BANNER_SUPPRESSED_KEY, OSC52_CLIPBOARD_BANNER_SUPPRESSED_KEY,
+    private_flag_is_set,
+};
+use crate::terminal::warpify::settings::{SshExtensionInstallMode, WarpifySettings};
 use crate::workspace::tab_settings::TabSettings;
 
 /// The groups the page lists the entries under, in this order.
@@ -87,6 +104,41 @@ impl State {
     }
 }
 
+/// One line of an entry that keeps a choice for each host.
+pub struct Line {
+    key: LineKey,
+    /// The CLI agent the choice is about, in an entry that keeps one for each agent too.
+    pub agent: Option<(Option<Icon>, String)>,
+    /// The host, as a person knows it.
+    pub name: String,
+    /// What was chosen, where it can be one thing or another.
+    pub choice: Option<String>,
+}
+
+/// What a line's choice is kept under. It has no `Debug`, so that no host's name gets into the
+/// log through it.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum LineKey {
+    /// A key of the entry's map.
+    Kept(String),
+    /// What is done with every host that has no choice of its own.
+    OtherHosts,
+    /// Warp's SSH extension is used wherever a host has it.
+    WarpExtensionFirst,
+}
+
+/// The lines of an entry that keeps a choice for each host, and what forgets one of them.
+pub struct PerHost {
+    pub lines: fn(&AppContext) -> Vec<Line>,
+    restore: fn(&LineKey, &mut AppContext),
+}
+
+impl PerHost {
+    pub fn restore(&self, line: &Line, app: &mut AppContext) {
+        (self.restore)(&line.key, app);
+    }
+}
+
 /// One remembered choice.
 pub struct RememberedChoice {
     /// A name of its own, for tests and logs.
@@ -99,6 +151,8 @@ pub struct RememberedChoice {
     pub state: fn(&AppContext) -> State,
     /// Forgets the choice: ZapNG asks or shows again.
     pub restore: fn(&mut AppContext),
+    /// For an entry that keeps a choice for each host.
+    pub per_host: Option<PerHost>,
     /// Has the page drawn again when the stored value changes elsewhere.
     pub watch: fn(&mut ViewContext<RememberedChoicesPageView>),
 }
@@ -139,6 +193,7 @@ macro_rules! setting {
                     report_if_error!(settings.$field.set_value(value, ctx));
                 });
             },
+            per_host: None,
             watch: watch_model::<$settings>,
         }
     };
@@ -177,19 +232,12 @@ macro_rules! private_key {
             group: $group,
             kind: $kind,
             label: |_| crate::t!($label),
-            state: |app| State::kept_if(private_key_is_set(app, $key)),
+            state: |app| State::kept_if(private_flag_is_set($key, app)),
             restore: |app| clear_private_key(app, $key),
+            per_host: None,
             watch: watch_nothing,
         }
     };
-}
-
-fn private_key_is_set(app: &AppContext, key: &str) -> bool {
-    app.private_user_preferences()
-        .read_value(key)
-        .ok()
-        .flatten()
-        .is_some_and(|value| value == "true")
 }
 
 fn clear_private_key(app: &AppContext, key: &str) {
@@ -198,16 +246,174 @@ fn clear_private_key(app: &AppContext, key: &str) {
     }
 }
 
-/// How many of something a choice is remembered for, in the interface's words.
-fn count_of_hosts(count: usize) -> State {
-    if count == 0 {
-        State::Open
-    } else {
-        State::Kept(Some(crate::t!(
+/// What an entry that keeps `lines` holds: for how many hosts, or where it holds only what is
+/// done with all of them, what that is.
+fn state_of_lines(lines: &[Line]) -> State {
+    let hosts: BTreeSet<&str> = lines
+        .iter()
+        .filter(|line| matches!(line.key, LineKey::Kept(_)))
+        .map(|line| line.name.as_str())
+        .collect();
+    match (lines.first(), hosts.len()) {
+        (None, _) => State::Open,
+        (Some(line), 0) => State::Kept(line.choice.clone()),
+        (Some(_), count) => State::Kept(Some(crate::t!(
             "settings-remembered-count-hosts",
             count = count
-        )))
+        ))),
     }
+}
+
+// The SSH extension: what was remembered for a host comes first, then the general settings,
+// each of which can keep the question from being asked.
+
+fn ssh_extension_lines(app: &AppContext) -> Vec<Line> {
+    let ssh = SshSettings::as_ref(app);
+    let mut by_host: Vec<_> = ssh.extension_by_host.value().iter().collect();
+    by_host.sort();
+    let mut lines: Vec<Line> = by_host
+        .into_iter()
+        .map(|(host, choice)| Line {
+            key: LineKey::Kept(host.clone()),
+            agent: None,
+            name: host.clone(),
+            choice: Some(match SshExtensionChoice::parse(choice) {
+                Some(SshExtensionChoice::ZapNg) => {
+                    crate::t!("settings-warpify-remembered-zap-ng")
+                }
+                Some(SshExtensionChoice::Warp) => crate::t!("settings-warpify-remembered-warp"),
+                Some(SshExtensionChoice::None) => crate::t!("settings-warpify-remembered-none"),
+                None => choice.clone(),
+            }),
+        })
+        .collect();
+    let mode = *WarpifySettings::as_ref(app)
+        .ssh_extension_install_mode
+        .value();
+    if mode != SshExtensionInstallMode::AlwaysAsk {
+        lines.push(Line {
+            key: LineKey::OtherHosts,
+            agent: None,
+            name: crate::t!("settings-remembered-other-hosts"),
+            choice: Some(mode.display_name()),
+        });
+    }
+    if *ssh.prefer_official_extension {
+        lines.push(Line {
+            key: LineKey::WarpExtensionFirst,
+            agent: None,
+            name: crate::t!("settings-features-prefer-official-ssh-extension"),
+            choice: None,
+        });
+    }
+    lines
+}
+
+fn restore_ssh_extension(line: &LineKey, app: &mut AppContext) {
+    match line {
+        LineKey::Kept(host) => SshSettings::handle(app).update(app, |settings, ctx| {
+            settings.remember_extension_choice(host, None, ctx);
+        }),
+        LineKey::OtherHosts => WarpifySettings::handle(app).update(app, |settings, ctx| {
+            report_if_error!(
+                settings
+                    .ssh_extension_install_mode
+                    .set_value(SshExtensionInstallMode::AlwaysAsk, ctx)
+            );
+        }),
+        LineKey::WarpExtensionFirst => SshSettings::handle(app).update(app, |settings, ctx| {
+            report_if_error!(settings.prefer_official_extension.set_value(false, ctx));
+        }),
+    }
+}
+
+// The hints about a CLI agent's plugin are closed for one agent on one host.
+
+/// A line for each `<agent>` (on this computer) or `<agent>@<host>` that is a key of `kept`,
+/// with the choice beside it. This computer comes first.
+fn plugin_hint_lines<'a>(kept: impl Iterator<Item = (&'a String, Option<String>)>) -> Vec<Line> {
+    let mut kept: Vec<_> = kept
+        .map(|(key, choice)| {
+            // A host may hold an `@` of its own (`user@host`), an agent's command does not.
+            let (agent, host) = match key.split_once('@') {
+                Some((agent, host)) => (agent, Some(host)),
+                None => (key.as_str(), None),
+            };
+            (host, agent, key, choice)
+        })
+        .collect();
+    kept.sort();
+    kept.into_iter()
+        .map(|(host, agent, key, choice)| Line {
+            key: LineKey::Kept(key.clone()),
+            agent: Some(
+                enum_iterator::all::<CLIAgent>()
+                    .find(|known| known.command_prefix() == agent)
+                    .map(|known| (known.icon(), known.display_name().to_owned()))
+                    .unwrap_or_else(|| (None, agent.to_owned())),
+            ),
+            name: host.map_or_else(
+                || crate::t!("ssh-profiles-zmx-this-computer"),
+                str::to_owned,
+            ),
+            choice,
+        })
+        .collect()
+}
+
+fn plugin_install_lines(app: &AppContext) -> Vec<Line> {
+    plugin_hint_lines(
+        AISettings::as_ref(app)
+            .plugin_install_chip_dismissed_map
+            .value()
+            .iter()
+            .filter(|(_, dismissed)| **dismissed)
+            .map(|(key, _)| (key, None)),
+    )
+}
+
+/// With the version whose update was turned down.
+fn plugin_update_lines(app: &AppContext) -> Vec<Line> {
+    plugin_hint_lines(
+        AISettings::as_ref(app)
+            .plugin_update_chip_dismissed_for_version_map
+            .value()
+            .iter()
+            .filter(|(_, version)| !version.is_empty())
+            .map(|(key, version)| (key, Some(version.clone()))),
+    )
+}
+
+/// An entry kept as a map of [`AISettings`] from an agent and a host to a hint that was closed.
+macro_rules! plugin_hint {
+    ($id:literal, $label:literal, $field:ident, $lines:expr $(,)?) => {
+        RememberedChoice {
+            id: $id,
+            group: Group::PerHost,
+            kind: Kind::Notice,
+            label: |_| crate::t!($label),
+            state: |app| state_of_lines(&$lines(app)),
+            restore: |app| {
+                AISettings::handle(app).update(app, |settings, ctx| {
+                    report_if_error!(settings.$field.set_value(HashMap::default(), ctx));
+                });
+            },
+            per_host: Some(PerHost {
+                lines: $lines,
+                restore: |line, app| {
+                    let LineKey::Kept(key) = line else {
+                        return;
+                    };
+                    AISettings::handle(app).update(app, |settings, ctx| {
+                        let mut kept = settings.$field.value().clone();
+                        kept.remove(key);
+                        report_if_error!(settings.$field.set_value(kept, ctx));
+                    });
+                },
+            }),
+            watch: watch_model::<AISettings>,
+        }
+    };
 }
 
 // The questions of the plugin that imports a Zap install are settings of its manifest, which
@@ -219,7 +425,10 @@ fn plugin_setting(key: &str) -> Option<crate::plugins::SettingInfo> {
     let (plugins, _) = crate::plugins::list();
     plugins
         .into_iter()
-        .find(|plugin| plugin.id == ZAP_IMPORT_PLUGIN)?
+        // Turned off or not loaded, the plugin asks nothing whatever its settings say.
+        .find(|plugin| {
+            plugin.id == ZAP_IMPORT_PLUGIN && plugin.enabled && plugin.not_loaded.is_none()
+        })?
         .settings
         .into_iter()
         .find(|setting| setting.key == key)
@@ -259,6 +468,7 @@ macro_rules! plugin_question {
             label: |_| plugin_setting_label($key),
             state: |_| plugin_setting_state($key),
             restore: |app| restore_plugin_setting($key, app),
+            per_host: None,
             watch: watch_model::<crate::user_config::WarpConfig>,
         }
     };
@@ -324,6 +534,7 @@ macro_rules! profile_permission {
                     }
                 });
             },
+            per_host: None,
             watch: watch_model::<AIExecutionProfilesModel>,
         }
     };
@@ -367,12 +578,20 @@ pub static ALL: &[RememberedChoice] = &[
         LanguageSettings, show_restart_notice, kept_when: false,
     ),
     // Permissions.
-    setting!(
-        "osc52-clipboard-access", Group::Permissions, Kind::Question,
-        "settings-features-osc52-clipboard-access",
-        TerminalSettings, osc52_clipboard_access,
-        state: |value: &Osc52ClipboardAccess| match value {
-            Osc52ClipboardAccess::Deny => State::Open,
+    RememberedChoice {
+        id: "osc52-clipboard-access",
+        group: Group::Permissions,
+        kind: Kind::Question,
+        label: |_| crate::t!("settings-features-osc52-clipboard-access"),
+        // While access is denied, the banner of a blocked access is what asks for it.
+        state: |app| match TerminalSettings::as_ref(app).osc52_clipboard_access.value() {
+            Osc52ClipboardAccess::Deny => {
+                if private_flag_is_set(OSC52_CLIPBOARD_BANNER_SUPPRESSED_KEY, app) {
+                    State::Kept(Some(crate::t!("settings-remembered-always-blocked")))
+                } else {
+                    State::Open
+                }
+            }
             Osc52ClipboardAccess::WriteOnly => {
                 State::Kept(Some(crate::t!("settings-features-osc52-write-only")))
             }
@@ -380,8 +599,19 @@ pub static ALL: &[RememberedChoice] = &[
                 State::Kept(Some(crate::t!("settings-features-osc52-read-write")))
             }
         },
-        restored: |_: &Osc52ClipboardAccess| Osc52ClipboardAccess::Deny,
-    ),
+        restore: |app| {
+            clear_private_key(app, OSC52_CLIPBOARD_BANNER_SUPPRESSED_KEY);
+            TerminalSettings::handle(app).update(app, |settings, ctx| {
+                report_if_error!(
+                    settings
+                        .osc52_clipboard_access
+                        .set_value(Osc52ClipboardAccess::Deny, ctx)
+                );
+            });
+        },
+        per_host: None,
+        watch: watch_model::<TerminalSettings>,
+    },
     profile_permission!(
         "agent-read-files",
         "settings-remembered-agent-read-files",
@@ -412,26 +642,37 @@ pub static ALL: &[RememberedChoice] = &[
         AISettings, aws_bedrock_auto_login, kept_when: true,
     ),
     // Choices made host by host.
-    setting!(
-        "ssh-extension-by-host", Group::PerHost, Kind::Question,
-        "settings-warpify-remembered-hosts",
-        SshSettings, extension_by_host,
-        state: |value: &std::collections::HashMap<String, String>| count_of_hosts(value.len()),
-        restored: |_: &std::collections::HashMap<String, String>| Default::default(),
-    ),
-    setting!(
-        "cli-agent-plugin-install", Group::PerHost, Kind::Notice,
+    RememberedChoice {
+        id: "ssh-extension-by-host",
+        group: Group::PerHost,
+        kind: Kind::Question,
+        label: |_| crate::t!("settings-remembered-ssh-extension"),
+        state: |app| state_of_lines(&ssh_extension_lines(app)),
+        restore: |app| {
+            for line in ssh_extension_lines(app) {
+                restore_ssh_extension(&line.key, app);
+            }
+        },
+        per_host: Some(PerHost {
+            lines: ssh_extension_lines,
+            restore: restore_ssh_extension,
+        }),
+        watch: |ctx| {
+            watch_model::<SshSettings>(ctx);
+            watch_model::<WarpifySettings>(ctx);
+        },
+    },
+    plugin_hint!(
+        "cli-agent-plugin-install",
         "settings-remembered-cli-agent-plugin-install",
-        AISettings, plugin_install_chip_dismissed_map,
-        state: |value: &std::collections::HashMap<String, bool>| count_of_hosts(value.len()),
-        restored: |_: &std::collections::HashMap<String, bool>| Default::default(),
+        plugin_install_chip_dismissed_map,
+        plugin_install_lines,
     ),
-    setting!(
-        "cli-agent-plugin-update", Group::PerHost, Kind::Notice,
+    plugin_hint!(
+        "cli-agent-plugin-update",
         "settings-remembered-cli-agent-plugin-update",
-        AISettings, plugin_update_chip_dismissed_for_version_map,
-        state: |value: &std::collections::HashMap<String, String>| count_of_hosts(value.len()),
-        restored: |_: &std::collections::HashMap<String, String>| Default::default(),
+        plugin_update_chip_dismissed_for_version_map,
+        plugin_update_lines,
     ),
     // Banners and tips.
     switch!(
@@ -460,18 +701,11 @@ pub static ALL: &[RememberedChoice] = &[
         AISettings, code_suggestions_enabled_internal, kept_when: false,
     ),
     private_key!(
-        "osc52-blocked-banner",
-        Group::BannersAndTips,
-        Kind::Notice,
-        "settings-remembered-osc52-blocked-banner",
-        crate::terminal::view::OSC52_CLIPBOARD_BANNER_SUPPRESSED_KEY,
-    ),
-    private_key!(
         "ssh-completions-banner",
         Group::BannersAndTips,
         Kind::Notice,
         "settings-remembered-ssh-completions-banner",
-        crate::terminal::view::CONTROL_MASTER_BANNER_SUPPRESSED_KEY,
+        CONTROL_MASTER_BANNER_SUPPRESSED_KEY,
     ),
     banner!(
         "default-shell-banner",
@@ -511,6 +745,7 @@ pub static ALL: &[RememberedChoice] = &[
                 );
             });
         },
+        per_host: None,
         watch: watch_model::<EmacsBindingsSettings>,
     },
     switch!(
@@ -547,11 +782,11 @@ pub static ALL: &[RememberedChoice] = &[
         "notifications-introduction", Group::BannersAndTips, Kind::Notice,
         "settings-remembered-notifications-introduction",
         SessionSettings, notifications,
-        state: |value: &crate::terminal::session_settings::NotificationsSettings| {
+        state: |value: &NotificationsSettings| {
             State::kept_if(value.mode == NotificationsMode::Dismissed)
         },
-        restored: |value: &crate::terminal::session_settings::NotificationsSettings| {
-            crate::terminal::session_settings::NotificationsSettings {
+        restored: |value: &NotificationsSettings| {
+            NotificationsSettings {
                 mode: NotificationsMode::Unset,
                 ..value.clone()
             }
@@ -570,6 +805,7 @@ pub static ALL: &[RememberedChoice] = &[
             State::kept_if(crate::permission_setup::was_closed(app))
         },
         restore: |app| crate::permission_setup::open_by_itself_again(app),
+        per_host: None,
         watch: watch_nothing,
     },
 ];

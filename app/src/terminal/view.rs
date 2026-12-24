@@ -656,6 +656,16 @@ pub(crate) const OSC52_CLIPBOARD_BANNER_SUPPRESSED_KEY: &str = "Osc52ClipboardBa
 /// ControlMaster / "completions are not working" banner.
 pub(crate) const CONTROL_MASTER_BANNER_SUPPRESSED_KEY: &str = "ControlMasterBannerSuppressed";
 
+/// Whether a key of the private store holds `true`. The store tells nobody of a change, so
+/// what the user can turn back on in the settings is read at each use, never kept.
+pub(crate) fn private_flag_is_set(key: &str, app: &AppContext) -> bool {
+    app.private_user_preferences()
+        .read_value(key)
+        .ok()
+        .flatten()
+        .is_some_and(|value| value == "true")
+}
+
 /// Which type of OSC 52 clipboard operation was blocked.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 enum Osc52ClipboardBlockedType {
@@ -2536,8 +2546,6 @@ pub struct TerminalView {
 
     control_master_error_banner: ViewHandle<Banner<TerminalAction>>,
     control_master_error_banner_state: ControlMasterErrorBannerState,
-    /// Whether the user has permanently dismissed the control master error banner.
-    control_master_error_banner_suppressed: bool,
 
     /// Banner to show if we detect a configuration in the user's rc files that
     /// is incompatible with Warp.
@@ -2553,8 +2561,6 @@ pub struct TerminalView {
     osc52_clipboard_blocked_banner: ViewHandle<Banner<TerminalAction>>,
     /// Which type of clipboard operation was blocked (if the banner is visible).
     osc52_clipboard_blocked_type: Option<Osc52ClipboardBlockedType>,
-    /// Whether the user has permanently dismissed the clipboard blocked banner.
-    osc52_clipboard_banner_suppressed: bool,
 
     pane_configuration: ModelHandle<PaneConfiguration>,
     focus_handle: Option<PaneFocusHandle>,
@@ -3936,20 +3942,6 @@ impl TerminalView {
             me.handle_osc52_clipboard_banner_event(event, ctx);
         });
 
-        let osc52_clipboard_banner_suppressed = ctx
-            .private_user_preferences()
-            .read_value(OSC52_CLIPBOARD_BANNER_SUPPRESSED_KEY)
-            .ok()
-            .flatten()
-            .is_some_and(|v| v == "true");
-
-        let control_master_error_banner_suppressed = ctx
-            .private_user_preferences()
-            .read_value(CONTROL_MASTER_BANNER_SUPPRESSED_KEY)
-            .ok()
-            .flatten()
-            .is_some_and(|v| v == "true");
-
         let windowing_state_handle = WindowManager::handle(ctx);
         ctx.subscribe_to_model(&windowing_state_handle, |me, _handle, evt, ctx| match evt {
             windowing::StateEvent::ValueChanged { current, previous } => {
@@ -4233,10 +4225,8 @@ impl TerminalView {
             ssh_backspace: None,
             control_master_error_banner,
             control_master_error_banner_state: Default::default(),
-            control_master_error_banner_suppressed,
             osc52_clipboard_blocked_banner,
             osc52_clipboard_blocked_type: None,
-            osc52_clipboard_banner_suppressed,
             pane_configuration,
             focus_handle: None,
             sessions,
@@ -9576,7 +9566,11 @@ impl TerminalView {
         // session, then forgot that we already showed it for the outer session.  This
         // probably won't happen often, but it's something that we might want to clean
         // up eventually.
-        if self.control_master_error_banner_state.associated_session_id != active_session_id {
+        // While the banner is turned off for good nothing is noted of the session, so that it
+        // shows in this very session once it is turned on again.
+        if self.control_master_error_banner_state.associated_session_id != active_session_id
+            && !private_flag_is_set(CONTROL_MASTER_BANNER_SUPPRESSED_KEY, ctx)
+        {
             let has_remote_server = active_session_id.is_some_and(|session_id| {
                 self.sessions
                     .as_ref(ctx)
@@ -9596,7 +9590,7 @@ impl TerminalView {
             // active — the CTA to enable the SSH extension is irrelevant — or when
             // the user has permanently dismissed it.
             self.control_master_error_banner_state = ControlMasterErrorBannerState {
-                is_open: self.should_open_control_master_banner(has_remote_server),
+                is_open: Self::should_open_control_master_banner(has_remote_server, ctx),
                 associated_session_id: active_session_id,
             };
 
@@ -9609,8 +9603,8 @@ impl TerminalView {
     /// The control master / completions banner should open only when the session has no
     /// remote server (the CTA to enable the SSH extension would be irrelevant otherwise)
     /// and the user has not permanently dismissed it via "Don't show me again".
-    fn should_open_control_master_banner(&self, has_remote_server: bool) -> bool {
-        !has_remote_server && !self.control_master_error_banner_suppressed
+    fn should_open_control_master_banner(has_remote_server: bool, ctx: &AppContext) -> bool {
+        !has_remote_server && !private_flag_is_set(CONTROL_MASTER_BANNER_SUPPRESSED_KEY, ctx)
     }
 
     fn read_from_clipboard(
@@ -22336,7 +22330,7 @@ impl TerminalView {
         blocked_type: Osc52ClipboardBlockedType,
         ctx: &mut ViewContext<Self>,
     ) {
-        if self.osc52_clipboard_banner_suppressed {
+        if private_flag_is_set(OSC52_CLIPBOARD_BANNER_SUPPRESSED_KEY, ctx) {
             return;
         }
         // Dedup: if already showing the same type, do not re-show.
@@ -22372,7 +22366,6 @@ impl TerminalView {
             }
             BannerEvent::Dismiss(DismissalType::Permanent) => {
                 self.osc52_clipboard_blocked_type = None;
-                self.osc52_clipboard_banner_suppressed = true;
                 let _ = ctx
                     .private_user_preferences()
                     .write_value(OSC52_CLIPBOARD_BANNER_SUPPRESSED_KEY, "true".to_owned());
@@ -22513,8 +22506,7 @@ impl TerminalView {
                 ctx.notify();
             }
             BannerEvent::Dismiss(DismissalType::Permanent) => {
-                self.control_master_error_banner_state.is_open = false;
-                self.control_master_error_banner_suppressed = true;
+                self.control_master_error_banner_state = Default::default();
                 let _ = ctx
                     .private_user_preferences()
                     .write_value(CONTROL_MASTER_BANNER_SUPPRESSED_KEY, "true".to_owned());

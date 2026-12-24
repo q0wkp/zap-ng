@@ -6,29 +6,46 @@
 //! them all. What it lists is the table of [`super::zap_ng_remembered_choices`].
 
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
+use warp_core::ui::theme::Fill as ThemeFill;
 use warp_core::ui::theme::color::internal_colors;
 use warpui::elements::{
-    Container, CrossAxisAlignment, Element, Flex, MouseStateHandle, ParentElement,
+    ConstrainedBox, Container, CrossAxisAlignment, Element, Flex, Hoverable, MouseStateHandle,
+    ParentElement, Shrinkable, Text,
 };
 use warpui::modals::{AlertDialogWithCallbacks, ModalButton};
+use warpui::platform::Cursor;
+use warpui::text_layout::ClipConfig;
 use warpui::ui_components::button::ButtonVariant;
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::{AppContext, Entity, TypedActionView, View, ViewContext, ViewHandle};
 
 use super::settings_page::{
     MatchData, PageType, SettingsPageMeta, SettingsPageViewHandle, SettingsWidget,
-    render_body_item, render_page_title, render_sub_header,
+    build_toggle_element, render_body_item, render_body_item_label, render_page_title,
+    render_sub_header,
 };
-use super::zap_ng_remembered_choices::{self as choices, Group, Kind, RememberedChoice, State};
+use super::zap_ng_remembered_choices::{
+    self as choices, Group, Kind, Line, RememberedChoice, State,
+};
 use super::{LocalOnlyIconState, SettingsSection, ToggleState};
 
 /// The space between a group and the next one.
 const GROUP_BOTTOM_MARGIN: f32 = 16.;
+/// How far the lines of a row opened up are set in.
+const LINE_INDENT: f32 = 16.;
+/// The space between what stands beside a button and the button.
+const BUTTON_GAP: f32 = 12.;
+const ICON_SIZE: f32 = 16.;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum RememberedChoicesPageAction {
     /// Forget the choice at this place of the table.
     Restore(usize),
+    /// Show or hide the lines of the row at this place of the table, one a host.
+    ToggleLines(usize),
+    /// Forget one line of a row. By their places: a host's name would end up in the log.
+    RestoreLine { row: usize, line: usize },
     /// Ask whether to forget every choice.
     AskToRestoreAll,
     /// Forget every choice: the answer to the question above.
@@ -40,6 +57,42 @@ struct Row {
     label: String,
     state: State,
     button_state: MouseStateHandle,
+    /// One for each host, in an entry that keeps a choice for each.
+    lines: Vec<Line>,
+    /// The state of each line's button.
+    line_button_states: Vec<MouseStateHandle>,
+    /// Whether the lines are shown.
+    is_open: bool,
+    toggle_state: MouseStateHandle,
+}
+
+impl Row {
+    fn new() -> Self {
+        Self {
+            label: String::new(),
+            state: State::Absent,
+            button_state: MouseStateHandle::default(),
+            lines: Vec::new(),
+            line_button_states: Vec::new(),
+            is_open: false,
+            toggle_state: MouseStateHandle::default(),
+        }
+    }
+
+    fn read(&mut self, entry: &RememberedChoice, app: &AppContext) {
+        self.label = (entry.label)(app);
+        self.state = (entry.state)(app);
+        self.lines = entry
+            .per_host
+            .as_ref()
+            .map(|per_host| (per_host.lines)(app))
+            .unwrap_or_default();
+        self.line_button_states
+            .resize_with(self.lines.len(), Default::default);
+        if self.lines.is_empty() {
+            self.is_open = false;
+        }
+    }
 }
 
 pub struct RememberedChoicesPageView {
@@ -60,14 +113,7 @@ impl RememberedChoicesPageView {
         }
         let mut view = Self {
             page: PageType::new_uncategorized(widgets, None),
-            rows: choices::ALL
-                .iter()
-                .map(|_| Row {
-                    label: String::new(),
-                    state: State::Absent,
-                    button_state: MouseStateHandle::default(),
-                })
-                .collect(),
+            rows: choices::ALL.iter().map(|_| Row::new()).collect(),
         };
         view.read_entries(ctx);
         view
@@ -75,8 +121,7 @@ impl RememberedChoicesPageView {
 
     fn read_entries(&mut self, app: &AppContext) {
         for (row, entry) in self.rows.iter_mut().zip(choices::ALL) {
-            row.label = (entry.label)(app);
-            row.state = (entry.state)(app);
+            row.read(entry, app);
         }
     }
 
@@ -140,6 +185,20 @@ impl TypedActionView for RememberedChoicesPageView {
                     (entry.restore)(ctx);
                 }
             }
+            RememberedChoicesPageAction::ToggleLines(index) => {
+                if let Some(row) = self.rows.get_mut(*index) {
+                    row.is_open = !row.is_open;
+                }
+            }
+            RememberedChoicesPageAction::RestoreLine { row, line } => {
+                let per_host = choices::ALL
+                    .get(*row)
+                    .and_then(|entry| entry.per_host.as_ref());
+                let line = self.rows.get(*row).and_then(|row| row.lines.get(*line));
+                if let (Some(per_host), Some(line)) = (per_host, line) {
+                    per_host.restore(line, ctx);
+                }
+            }
             RememberedChoicesPageAction::AskToRestoreAll => {
                 self.ask_to_restore_all(ctx);
                 return;
@@ -165,6 +224,12 @@ impl View for RememberedChoicesPageView {
 impl SettingsPageMeta for RememberedChoicesPageView {
     fn section() -> SettingsSection {
         SettingsSection::ConfirmationsAndTips
+    }
+
+    /// The private store tells nobody of a change: what is kept there is read when the page
+    /// is opened.
+    fn on_page_selected(&mut self, _allow_steal_focus: bool, ctx: &mut ViewContext<Self>) {
+        self.refresh(ctx);
     }
 
     fn should_render(&self, _ctx: &AppContext) -> bool {
@@ -221,7 +286,7 @@ fn render_button(
         .with_text_label(label)
         .with_style(UiComponentStyles::default().set_padding(Coords::uniform(6.)))
         .build()
-        .on_click(move |ctx, _, _| ctx.dispatch_typed_action(action.clone()))
+        .on_click(move |ctx, _, _| ctx.dispatch_typed_action(action))
         .finish()
 }
 
@@ -239,6 +304,136 @@ pub(super) fn restore_text(kind: Kind) -> String {
         Kind::Question => crate::t!("settings-remembered-ask-again"),
         Kind::Notice => crate::t!("settings-remembered-show-again"),
     }
+}
+
+/// The name of a row with lines, which shows or hides them.
+fn render_toggle(index: usize, row: &Row, appearance: &Appearance) -> Box<dyn Element> {
+    let theme = appearance.theme();
+    let color = internal_colors::text_sub(theme, theme.surface_1());
+    let chevron = if row.is_open {
+        Icon::ChevronDown
+    } else {
+        Icon::ChevronRight
+    };
+    let label = render_body_item_label::<RememberedChoicesPageAction>(
+        row.label.clone(),
+        None,
+        None,
+        LocalOnlyIconState::Hidden,
+        ToggleState::Enabled,
+        appearance,
+    );
+    Hoverable::new(row.toggle_state.clone(), move |_| {
+        Flex::row()
+            .with_cross_axis_alignment(CrossAxisAlignment::Center)
+            .with_child(label)
+            .with_child(
+                Container::new(render_icon(chevron, color.into()))
+                    .with_margin_left(4.)
+                    .finish(),
+            )
+            .finish()
+    })
+    .with_cursor(Cursor::PointingHand)
+    .on_click(move |ctx, _, _| {
+        ctx.dispatch_typed_action(RememberedChoicesPageAction::ToggleLines(index))
+    })
+    .finish()
+}
+
+fn render_icon(icon: Icon, color: ThemeFill) -> Box<dyn Element> {
+    ConstrainedBox::new(icon.to_warpui_icon(color).finish())
+        .with_width(ICON_SIZE)
+        .with_height(ICON_SIZE)
+        .finish()
+}
+
+/// One host of a row opened up: the agent it is about, if any, the host, and what was chosen
+/// beside the button that forgets it.
+fn render_line(
+    line: &Line,
+    kind: Kind,
+    button_state: MouseStateHandle,
+    action: RememberedChoicesPageAction,
+    appearance: &Appearance,
+) -> Box<dyn Element> {
+    let theme = appearance.theme();
+    let mut name = Flex::row().with_cross_axis_alignment(CrossAxisAlignment::Center);
+    if let Some((icon, agent)) = &line.agent {
+        if let Some(icon) = icon {
+            name.add_child(
+                Container::new(render_icon(*icon, theme.active_ui_text_color()))
+                    .with_margin_right(6.)
+                    .finish(),
+            );
+        }
+        name.add_child(
+            Container::new(
+                Text::new_inline(
+                    agent.clone(),
+                    appearance.ui_font_family(),
+                    appearance.ui_font_body(),
+                )
+                .with_color(theme.active_ui_text_color().into())
+                .finish(),
+            )
+            .with_margin_right(8.)
+            .finish(),
+        );
+    }
+    let host_color = if line.agent.is_some() {
+        internal_colors::text_sub(theme, theme.surface_1())
+    } else {
+        theme.active_ui_text_color().into()
+    };
+    name.add_child(
+        Shrinkable::new(
+            1.,
+            Text::new_inline(
+                line.name.clone(),
+                appearance.ui_font_family(),
+                appearance.ui_font_body(),
+            )
+            .with_color(host_color)
+            .with_clip(ClipConfig::ellipsis())
+            .finish(),
+        )
+        .finish(),
+    );
+    Container::new(build_toggle_element(
+        name.finish(),
+        render_kept(line.choice.as_ref(), kind, button_state, action, appearance),
+        appearance,
+        None,
+    ))
+    .with_margin_left(LINE_INDENT)
+    .finish()
+}
+
+/// What stands at the end of a row or line whose choice is remembered: which choice, or for
+/// how many, and the button that forgets it.
+fn render_kept(
+    detail: Option<&String>,
+    kind: Kind,
+    button_state: MouseStateHandle,
+    action: RememberedChoicesPageAction,
+    appearance: &Appearance,
+) -> Box<dyn Element> {
+    let mut control = Flex::row().with_cross_axis_alignment(CrossAxisAlignment::Center);
+    if let Some(detail) = detail {
+        control.add_child(
+            Container::new(render_state_text(detail.clone(), appearance))
+                .with_margin_right(BUTTON_GAP)
+                .finish(),
+        );
+    }
+    control.add_child(render_button(
+        restore_text(kind),
+        button_state,
+        action,
+        appearance,
+    ));
+    control.finish()
 }
 
 /// The page's title, how many choices are remembered and the button that forgets them all.
@@ -342,39 +537,56 @@ impl SettingsWidget for GroupWidget {
             Flex::column().with_child(render_sub_header(appearance, self.group.title(), None));
         for (index, entry, row) in rows {
             let control = match &row.state {
-                State::Kept(detail) => {
-                    let mut control =
-                        Flex::row().with_cross_axis_alignment(CrossAxisAlignment::Center);
-                    // Which choice, or for how many hosts or profiles.
-                    if let Some(detail) = detail {
-                        control.add_child(
-                            Container::new(render_state_text(detail.clone(), appearance))
-                                .with_margin_right(12.)
-                                .finish(),
-                        );
-                    }
-                    control.add_child(render_button(
-                        restore_text(entry.kind),
-                        row.button_state.clone(),
-                        RememberedChoicesPageAction::Restore(index),
-                        appearance,
-                    ));
-                    control.finish()
-                }
+                State::Kept(detail) => render_kept(
+                    detail.as_ref(),
+                    entry.kind,
+                    row.button_state.clone(),
+                    RememberedChoicesPageAction::Restore(index),
+                    appearance,
+                ),
                 State::Open | State::Absent => render_state_text(open_text(entry.kind), appearance),
             };
-            column.add_child(render_body_item::<RememberedChoicesPageAction>(
-                row.label.clone(),
-                None,
-                LocalOnlyIconState::Hidden,
-                ToggleState::Enabled,
-                appearance,
+            if row.lines.is_empty() {
+                column.add_child(render_body_item::<RememberedChoicesPageAction>(
+                    row.label.clone(),
+                    None,
+                    LocalOnlyIconState::Hidden,
+                    ToggleState::Enabled,
+                    appearance,
+                    control,
+                    None,
+                ));
+                continue;
+            }
+            column.add_child(build_toggle_element(
+                render_toggle(index, row, appearance),
                 control,
+                appearance,
                 None,
             ));
+            if row.is_open {
+                for (place, (line, state)) in
+                    row.lines.iter().zip(&row.line_button_states).enumerate()
+                {
+                    column.add_child(render_line(
+                        line,
+                        entry.kind,
+                        state.clone(),
+                        RememberedChoicesPageAction::RestoreLine {
+                            row: index,
+                            line: place,
+                        },
+                        appearance,
+                    ));
+                }
+            }
         }
         Container::new(column.finish())
             .with_margin_bottom(GROUP_BOTTOM_MARGIN)
             .finish()
     }
 }
+
+#[cfg(test)]
+#[path = "zap_ng_remembered_choices_page_tests.rs"]
+mod tests;
