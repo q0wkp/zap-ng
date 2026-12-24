@@ -10230,3 +10230,61 @@ fn a_zmx_session_entered_on_another_host_is_not_switched_in_the_terminal() {
         });
     })
 }
+
+/// Opens a menu of a local shell outside zmx, which `menu` makes, and asserts that it offers to
+/// move the shell into a zmx session. The menu is made with the terminal's model locked, so a
+/// second lock on the way hangs the test.
+#[cfg(all(unix, feature = "local_tty"))]
+fn assert_menu_offers_to_move_into_zmx(
+    menu: fn(&TerminalView, &mut ViewContext<TerminalView>) -> Vec<MenuItem<TerminalAction>>,
+) {
+    use crate::terminal::model::session::SessionInfo;
+
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        let terminal = add_window_with_terminal(&mut app, None);
+
+        let items = terminal.update(&mut app, |view, ctx| {
+            view.sessions.update(ctx, |sessions, _| {
+                sessions.register_session_for_test(SessionInfo::new_for_test().with_id(1));
+            });
+            view.active_block_metadata = Some(BlockMetadata::new(Some(SessionId::from(1)), None));
+            view.on_pty_started(0, ctx);
+            menu(view, ctx)
+        });
+
+        assert!(items.iter().any(|item| {
+            matches!(
+                item.item_on_select_action(),
+                Some(TerminalAction::ContextMenu(
+                    ContextMenuAction::MoveIntoZmxSession
+                ))
+            )
+        }));
+    })
+}
+
+#[test]
+#[cfg(all(unix, feature = "local_tty"))]
+fn the_block_list_menu_opens_where_the_shell_can_move_into_zmx() {
+    assert_menu_offers_to_move_into_zmx(|view, ctx| {
+        let outside_a_block = BlockListMenuSource::OutsideBlockRightClick {
+            position_in_terminal_view: Vector2F::zero(),
+        };
+        view.context_menu_items(&outside_a_block, ctx)
+    });
+}
+
+#[test]
+#[cfg(all(unix, feature = "local_tty"))]
+fn the_input_menu_opens_where_the_shell_can_move_into_zmx() {
+    assert_menu_offers_to_move_into_zmx(|view, ctx| view.input_context_menu_items(ctx));
+}
+
+#[test]
+#[cfg(all(unix, feature = "local_tty"))]
+fn the_alt_screen_menu_opens_where_the_shell_can_move_into_zmx() {
+    assert_menu_offers_to_move_into_zmx(|view, ctx| {
+        view.rebuild_alt_screen_context_menu_items(ctx)
+    });
+}

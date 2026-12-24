@@ -7728,11 +7728,18 @@ impl TerminalView {
     /// viewers and conversation transcript viewers as non-local even when
     /// their session hasn't been joined yet.
     pub fn session_is_local<C: ModelAsRef>(&self, session_id: SessionId, ctx: &C) -> bool {
-        let forced_non_local = {
-            let model = self.model.lock();
-            model.is_shared_session_viewer() || model.is_conversation_transcript_viewer()
-        };
-        !forced_non_local
+        self.session_is_local_in(&self.model.lock(), session_id, ctx)
+    }
+
+    /// The same for a caller that holds the terminal's own model locked, `model`.
+    fn session_is_local_in<C: ModelAsRef>(
+        &self,
+        model: &TerminalModel,
+        session_id: SessionId,
+        ctx: &C,
+    ) -> bool {
+        !model.is_shared_session_viewer()
+            && !model.is_conversation_transcript_viewer()
             && self
                 .sessions
                 .as_ref(ctx)
@@ -16503,8 +16510,7 @@ impl TerminalView {
             }
 
             let current_shell = model.shell_launch_state().available_shell();
-            let pane_context_menu_items =
-                self.pane_context_menu_items(current_shell, model.zmx_session(), ctx);
+            let pane_context_menu_items = self.pane_context_menu_items(current_shell, &model, ctx);
             // Only add the separator if there's something before and after it.
             if !items.is_empty() && !pane_context_menu_items.is_empty() {
                 items.push(MenuItem::Separator);
@@ -16598,16 +16604,16 @@ impl TerminalView {
         items
     }
 
-    /// `zmx_session` is the zmx session the active block is attached to, if any.
+    /// `model` is the terminal's own, which the caller holds locked: nothing here may lock it.
     fn pane_context_menu_items(
         &self,
         shell: Option<AvailableShell>,
-        zmx_session: Option<&str>,
+        model: &TerminalModel,
         ctx: &mut ViewContext<Self>,
     ) -> Vec<MenuItem<TerminalAction>> {
         let mut items = vec![];
 
-        if let Some(current) = zmx_session {
+        if let Some(current) = model.zmx_session() {
             items.extend(
                 self.zmx_sessions
                     .iter()
@@ -16628,7 +16634,7 @@ impl TerminalView {
             if !items.is_empty() {
                 items.push(MenuItem::Separator);
             }
-        } else if self.can_move_into_zmx(ctx) {
+        } else if self.can_move_into_zmx(model, ctx) {
             items.push(
                 MenuItemFields::new(crate::t!("menu-zmx-move-into-session"))
                     .with_on_select_action(TerminalAction::ContextMenu(
@@ -16967,26 +16973,28 @@ impl TerminalView {
     }
 
     /// Whether the terminal's shell can move into a zmx session: a shell of this computer that
-    /// ZapNG runs itself, outside any zmx session and any SSH profile's connection.
-    fn can_move_into_zmx<C: ModelAsRef>(&self, ctx: &C) -> bool {
+    /// ZapNG runs itself, outside any zmx session and any SSH profile's connection. `model` is
+    /// the terminal's own, which the caller holds locked: nothing here may lock it.
+    fn can_move_into_zmx<C: ModelAsRef>(&self, model: &TerminalModel, ctx: &C) -> bool {
         if self.pty_fd.is_none()
             || self.ssh_session_toolbar.is_some()
-            || self.active_session_is_local(ctx) != Some(true)
+            || !self
+                .active_block_session_id()
+                .is_some_and(|id| self.session_is_local_in(model, id, ctx))
         {
             return false;
         }
-        let model = self.model.lock();
         model.zmx_session().is_none() && model.zmx_attaching_session().is_none()
     }
 
     /// Moves the terminal's shell, with the program running in it, into a new zmx session
     /// named after that program, or after the directory, once zmx is known to take it.
     fn move_into_zmx_session(&mut self, ctx: &mut ViewContext<Self>) {
-        if !self.can_move_into_zmx(ctx) {
-            return;
-        }
         let command = {
             let model = self.model.lock();
+            if !self.can_move_into_zmx(&model, ctx) {
+                return;
+            }
             let block = model.block_list().active_block();
             block.is_executing().then(|| block.command_to_string())
         };
@@ -17269,8 +17277,7 @@ impl TerminalView {
         }
         // Section 5: All Pane related
         let current_shell = model.shell_launch_state().available_shell();
-        let pane_context_menu_items =
-            self.pane_context_menu_items(current_shell, model.zmx_session(), ctx);
+        let pane_context_menu_items = self.pane_context_menu_items(current_shell, &model, ctx);
         if !pane_context_menu_items.is_empty() {
             items.push(MenuItem::Separator);
             items.extend(pane_context_menu_items);
@@ -17433,8 +17440,7 @@ impl TerminalView {
 
         // ZapNG:删除 session_sharing_context_menu_items(云端 shared session 入口)
         let current_shell = model.shell_launch_state().available_shell();
-        let mut pane_context_menu_items =
-            self.pane_context_menu_items(current_shell, model.zmx_session(), ctx);
+        let mut pane_context_menu_items = self.pane_context_menu_items(current_shell, &model, ctx);
         if !menu_items.is_empty() && !pane_context_menu_items.is_empty() {
             menu_items.push(MenuItem::Separator);
         }
