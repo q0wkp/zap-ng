@@ -693,7 +693,6 @@ fn a_switch_is_awaited_only_until_the_terminal_reports_that_its_client_left() {
 #[test]
 fn a_client_that_could_not_be_detached_is_told_and_nothing_is_typed() {
     use super::super::test_support::{record_pty_writes, terminal_with_open_session};
-    use super::super::zmx_sessions::CommandFailure;
     use crate::workspace::ToastStackEvent;
 
     warpui::App::test((), |mut app| async move {
@@ -744,5 +743,89 @@ fn a_client_that_could_not_be_detached_is_told_and_nothing_is_typed() {
             assert_eq!(told, vec![text.to_string()]);
         }
         assert!(written.borrow().is_empty());
+    })
+}
+
+#[test]
+fn a_switch_of_a_client_that_is_gone_opens_a_new_tab() {
+    use super::super::test_support::{record_pty_writes, terminal_with_open_session};
+    use crate::workspace::ToastStackEvent;
+
+    warpui::App::test((), |mut app| async move {
+        crate::i18n::init(Some("en"));
+        let terminal = terminal_with_open_session(&mut app);
+        app.add_singleton_model(|_| ToastStack);
+        let told = std::rc::Rc::new(std::cell::Cell::new(0));
+        let tells = told.clone();
+        app.update(|ctx| {
+            ctx.subscribe_to_model(&ToastStack::handle(ctx), move |_, event, _| {
+                if matches!(event, ToastStackEvent::AddEphemeralToast { .. }) {
+                    tells.set(tells.get() + 1);
+                }
+            });
+        });
+        let toolbar = toolbar_of(&mut app, &terminal);
+        let written = record_pty_writes(&mut app, &terminal);
+        // The terminal still shows the session its client was in.
+        terminal.update(&mut app, |view, _| {
+            let mut model = view.model.lock();
+            model.simulate_long_running_block("ssh web.example.com", "");
+            model.process_bytes(
+                "\x1b]1337;SetUserVar=zmx_session=ZGV2\x07\x1b]1337;SetUserVar=zmx_client=Nw==\x07",
+            );
+        });
+
+        for (status, way, messages) in [
+            // zmx has no such client.
+            (Some(2), ZmxSwitchWay::NewTab, 0),
+            // zmx knows no such request, and typing here is not safe.
+            (Some(126), ZmxSwitchWay::NewTab, 0),
+            // The host was not reached, or zmx failed otherwise.
+            (Some(255), ZmxSwitchWay::Nothing, 1),
+            (Some(1), ZmxSwitchWay::Nothing, 1),
+            (None, ZmxSwitchWay::Nothing, 1),
+        ] {
+            told.set(0);
+            let failure = CommandFailure {
+                status,
+                message: "error".into(),
+            };
+            let taken = toolbar.update(&mut app, |toolbar, ctx| {
+                toolbar.on_switch_failed("api", &failure, ctx)
+            });
+            assert_eq!((taken, told.get()), (way, messages), "{status:?}");
+        }
+        assert!(written.borrow().is_empty());
+        terminal.read(&app, |view, ctx| {
+            assert_eq!(view.zmx_session().as_deref(), Some("dev"));
+            assert!(view.input().as_ref(ctx).buffer_text(ctx).is_empty());
+        });
+    })
+}
+
+#[test]
+fn a_failed_switch_is_over_for_the_tab() {
+    use super::super::test_support::terminal_with_open_session;
+
+    warpui::App::test((), |mut app| async move {
+        let terminal = terminal_with_open_session(&mut app);
+        let toolbar = toolbar_of(&mut app, &terminal);
+        toolbar.update(&mut app, |toolbar, ctx| {
+            toolbar.zmx_switching = Some("api".into());
+            let host = toolbar.zmx_host(ctx).expect("the tab has a session");
+            let event = ZmxSessionsEvent::Finished {
+                host,
+                name: "api".into(),
+                operation: ZmxOperation::Switch,
+                result: Err(CommandFailure {
+                    status: Some(2),
+                    message: "error".into(),
+                }),
+            };
+            toolbar.on_zmx_event(&event, ctx);
+            assert_eq!(toolbar.zmx_switching, None);
+            // Nothing is waited for in this terminal either.
+            assert_eq!(toolbar.zmx_confirming, None);
+        });
     })
 }

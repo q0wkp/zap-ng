@@ -475,6 +475,7 @@ impl ZmxSessions {
         target: &str,
         ctx: &mut ModelContext<Self>,
     ) {
+        // Why it failed is only told by the event, as for a client that is detached.
         let command = zmx::switch_client_command(current, client, target);
         self.change(host, route, target, ZmxOperation::Switch, command, ctx);
     }
@@ -521,7 +522,7 @@ impl ZmxSessions {
             let state = me.hosts.entry(host.clone()).or_default();
             state.busy.retain(|busy| *busy != name);
             if let Err(failure) = &result
-                && operation != ZmxOperation::DetachClient
+                && !matches!(operation, ZmxOperation::Switch | ZmxOperation::DetachClient)
             {
                 state.failure = Some(failure.message.clone());
             }

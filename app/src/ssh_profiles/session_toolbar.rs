@@ -49,7 +49,7 @@ use zap_ng_ssh_manager::profiles::{
 use super::session::{SshSessions, SshSessionsEvent, TrackedSession};
 use super::toolbar_reveal::{Reveal, RevealHandle, ToolbarReveal};
 use super::zmx_sessions::{
-    ZmxHost, ZmxListing, ZmxOperation, ZmxRoute, ZmxSessions, ZmxSessionsEvent,
+    CommandFailure, ZmxHost, ZmxListing, ZmxOperation, ZmxRoute, ZmxSessions, ZmxSessionsEvent,
 };
 use super::{widgets, zmx_view};
 use crate::editor::{
@@ -58,7 +58,7 @@ use crate::editor::{
 use crate::menu::{Event as MenuEvent, Menu, MenuItem, MenuItemFields};
 use crate::settings::SshSettings;
 use crate::terminal::TerminalView;
-use crate::terminal::zmx::{self, SessionInfo};
+use crate::terminal::zmx::{self, ClientRequestFailure, SessionInfo};
 use crate::ui_components::buttons::icon_button;
 use crate::view_components::DismissibleToast;
 use crate::workspace::{ToastStack, Workspace, WorkspaceAction, WorkspaceRegistry};
@@ -78,8 +78,8 @@ const REATTACH_DELAY: Duration = Duration::from_millis(800);
 /// How many times it looks before it gives the shell up as busy.
 const REATTACH_LOOKS: usize = 5;
 /// How long after zmx was asked to move the tab's client the terminal is given to report
-/// the new session. zmx answers the request the same whether or not it still has that
-/// client, and a zmx whose client does not report leaving leaves a terminal that left its
+/// the new session. An older zmx answers the request the same whether or not it still has
+/// that client, and a zmx whose client does not report leaving leaves a terminal that left its
 /// session unseen to be told only by its silence.
 const SWITCH_CONFIRM_DELAY: Duration = Duration::from_secs(3);
 
@@ -926,15 +926,11 @@ impl SshSessionToolbar {
                 result,
             } if *host == own_host && self.zmx_switching.as_ref() == Some(name) => {
                 self.zmx_switching = None;
-                if result.is_ok() {
-                    self.confirm_switch_later(name.clone(), ctx);
-                } else {
-                    // zmx could not be asked to move the client.
-                    let way = zmx_switch_way(ZmxSwitchState {
-                        names_client: false,
-                        ..self.zmx_switch_state(ctx)
-                    });
-                    self.switch_zmx_by(way, name, ctx);
+                match result {
+                    Ok(()) => self.confirm_switch_later(name.clone(), ctx),
+                    Err(failure) => {
+                        self.on_switch_failed(name, failure, ctx);
+                    }
                 }
             }
             ZmxSessionsEvent::Finished {
@@ -969,6 +965,34 @@ impl SshSessionToolbar {
                 self.reattach_later(name.clone(), 1, ctx);
             }
             _ => {}
+        }
+    }
+
+    /// Gets the user into the zmx session `name` all the same after zmx did not move this
+    /// tab's client there, and says how; or tells the user why not. A client that zmx says
+    /// is gone leaves what the terminal runs now unknown, so the terminal is left as it is.
+    fn on_switch_failed(
+        &mut self,
+        name: &str,
+        failure: &CommandFailure,
+        ctx: &mut ViewContext<Self>,
+    ) -> ZmxSwitchWay {
+        match zmx::client_request_failure(failure.status) {
+            ClientRequestFailure::NoSuchClient => {
+                self.switch_zmx_by(ZmxSwitchWay::NewTab, name, ctx)
+            }
+            ClientRequestFailure::Unsupported => {
+                let way = zmx_switch_way(ZmxSwitchState {
+                    names_client: false,
+                    ..self.zmx_switch_state(ctx)
+                });
+                self.switch_zmx_by(way, name, ctx)
+            }
+            ClientRequestFailure::Other => {
+                let error = failure.message.as_str();
+                self.show_error(crate::t!("terminal-zmx-switch-failed", error = error), ctx);
+                ZmxSwitchWay::Nothing
+            }
         }
     }
 

@@ -295,7 +295,7 @@ fn switch_command_fails_on_a_zmx_that_does_not_know_the_client() {
         .status()
         .unwrap();
 
-    assert!(!status.success());
+    assert_eq!(status.code(), Some(super::CLIENT_UNSUPPORTED_STATUS));
     assert!(!record.exists(), "zmx was asked to attach");
 }
 
@@ -442,4 +442,16 @@ fn a_client_that_is_gone_is_told_from_other_failures() {
     ] {
         assert_eq!(client_request_failure(status), failure, "{status:?}");
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn switch_command_passes_on_how_zmx_failed() {
+    let stub = r#"case "$1" in
+        help) echo '  ZMX_CLIENT  Client id';;
+        *) echo 'error: no client 3 in session "dev"' >&2; exit 2;;
+    esac"#;
+    let (status, _, stderr) = run_with_stub_zmx(&switch_client_command("dev", "3", "api"), stub);
+    assert_eq!(status, Some(2));
+    assert_eq!(stderr, "error: no client 3 in session \"dev\"\n");
 }

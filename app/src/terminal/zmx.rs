@@ -76,12 +76,14 @@ pub fn parse_session_names(output: &str) -> Vec<String> {
 /// the session to switch the client `ZMX_CLIENT` names, which is why this can run beside the
 /// terminal instead of in it. Both names are full session names, as zmx reports them, so the
 /// prefix zmx would add is cleared. A zmx whose help does not list `ZMX_CLIENT` would ignore it
-/// and switch the session's leader, which need not be this terminal: the command fails instead,
-/// before running it.
+/// and switch the session's leader, which need not be this terminal: the command ends with
+/// [`CLIENT_UNSUPPORTED_STATUS`] instead, before running it. How it failed otherwise is read by
+/// [`client_request_failure`].
 pub fn switch_client_command(current: &str, client: &str, target: &str) -> String {
     sh_command(
-        "zmx help </dev/null 2>/dev/null | grep -q ZMX_CLIENT || exit 1; \
-         ZMX_SESSION=\"$1\" ZMX_CLIENT=\"$2\" ZMX_SESSION_PREFIX= zmx attach \"$3\" >/dev/null 2>&1",
+        "command -v zmx >/dev/null 2>&1 || exit 127; \
+         zmx help </dev/null 2>/dev/null | grep -q ZMX_CLIENT || exit 126; \
+         ZMX_SESSION=\"$1\" ZMX_CLIENT=\"$2\" ZMX_SESSION_PREFIX= zmx attach \"$3\" >/dev/null",
         &[current, client, target],
     )
 }

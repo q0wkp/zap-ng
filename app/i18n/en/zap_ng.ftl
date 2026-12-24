@@ -2713,6 +2713,7 @@ menu-zmx-detach = Detach from zmx session { $name }
 menu-zmx-move-into-session = Move into a zmx session
 terminal-zmx-move-failed = Couldn't move into zmx: { $error }
 terminal-zmx-move-unsupported = This zmx can't take over a terminal. Update zmx.
+terminal-zmx-switch-failed = Couldn't switch zmx sessions: { $error }
 terminal-zmx-detach-gone = This terminal is no longer in zmx session { $name }
 terminal-zmx-detach-unsupported = This zmx can't detach a single terminal. Update zmx.
 terminal-zmx-detach-failed = Couldn't detach from zmx: { $error }

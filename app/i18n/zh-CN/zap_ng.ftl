@@ -2641,6 +2641,7 @@ menu-zmx-detach = 从 zmx 会话 { $name } 断开
 menu-zmx-move-into-session = 移入 zmx 会话
 terminal-zmx-move-failed = 没能移入 zmx：{ $error }
 terminal-zmx-move-unsupported = 这个版本的 zmx 不能接管终端，请更新 zmx
+terminal-zmx-switch-failed = 没能切换 zmx 会话：{ $error }
 terminal-zmx-detach-gone = 这个终端已经不在 zmx 会话 { $name } 中
 terminal-zmx-detach-unsupported = 这个版本的 zmx 不能单独断开一个终端，请更新 zmx
 terminal-zmx-detach-failed = 没能从 zmx 断开：{ $error }
