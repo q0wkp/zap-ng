@@ -597,7 +597,7 @@ mod hooks {
 
             let blocked = vec![
                 "executing:<id>".to_owned(),
-                "finished:<id>:shell:Command output was on denylist".to_owned(),
+                "finished:<id>:shell:Command was on the command ask list or deny list".to_owned(),
             ];
             for (id, command, is_user_initiated) in [
                 ("id-agent", "rm -rf /srv", false),

@@ -9,7 +9,6 @@ use std::path::PathBuf;
 
 use ai::llm_id::LLMId;
 use anyhow::Context as _;
-use cloud_object_models::AgentModeCommandExecutionPredicate;
 use cloud_objects::cloud_object::{GenericStringObjectFormat, JsonObjectType};
 use cloud_objects::drive::CloudObjectTypeAndId;
 use cloud_objects::ids::{ClientId, GenericStringObjectId, SyncId};
@@ -1407,58 +1406,6 @@ impl AIExecutionProfilesModel {
         );
     }
 
-    pub fn add_to_command_allowlist(
-        &mut self,
-        profile_id: &ExecutionProfileId,
-        predicate: &AgentModeCommandExecutionPredicate,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        self.edit_profile_internal(
-            profile_id,
-            |profile| {
-                if !profile.command_allowlist.contains(predicate) {
-                    profile.command_allowlist.push(predicate.clone());
-                    return true;
-                }
-                false
-            },
-            ctx,
-        );
-
-        send_telemetry_from_ctx!(
-            TelemetryEvent::AIExecutionProfileAddedToAllowlist {
-                list_type: "command".to_string(),
-                value: predicate.to_string(),
-            },
-            ctx
-        );
-    }
-
-    pub fn remove_from_command_allowlist(
-        &mut self,
-        profile_id: &ExecutionProfileId,
-        predicate: &AgentModeCommandExecutionPredicate,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        self.edit_profile_internal(
-            profile_id,
-            |profile| {
-                let original_len = profile.command_allowlist.len();
-                profile.command_allowlist.retain(|p| p != predicate);
-                profile.command_allowlist.len() != original_len
-            },
-            ctx,
-        );
-
-        send_telemetry_from_ctx!(
-            TelemetryEvent::AIExecutionProfileRemovedFromAllowlist {
-                list_type: "command".to_string(),
-                value: predicate.to_string(),
-            },
-            ctx
-        );
-    }
-
     pub fn add_to_directory_allowlist(
         &mut self,
         profile_id: &ExecutionProfileId,
@@ -1506,58 +1453,6 @@ impl AIExecutionProfilesModel {
             TelemetryEvent::AIExecutionProfileRemovedFromAllowlist {
                 list_type: "directory".to_string(),
                 value: path.to_string_lossy().to_string(),
-            },
-            ctx
-        );
-    }
-
-    pub fn add_to_command_denylist(
-        &mut self,
-        profile_id: &ExecutionProfileId,
-        predicate: &AgentModeCommandExecutionPredicate,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        self.edit_profile_internal(
-            profile_id,
-            |profile| {
-                if !profile.command_denylist.contains(predicate) {
-                    profile.command_denylist.push(predicate.clone());
-                    return true;
-                }
-                false
-            },
-            ctx,
-        );
-
-        send_telemetry_from_ctx!(
-            TelemetryEvent::AIExecutionProfileAddedToDenylist {
-                list_type: "command".to_string(),
-                value: predicate.to_string(),
-            },
-            ctx
-        );
-    }
-
-    pub fn remove_from_command_denylist(
-        &mut self,
-        profile_id: &ExecutionProfileId,
-        predicate: &AgentModeCommandExecutionPredicate,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        self.edit_profile_internal(
-            profile_id,
-            |profile| {
-                let original_len = profile.command_denylist.len();
-                profile.command_denylist.retain(|p| p != predicate);
-                profile.command_denylist.len() != original_len
-            },
-            ctx,
-        );
-
-        send_telemetry_from_ctx!(
-            TelemetryEvent::AIExecutionProfileRemovedFromDenylist {
-                list_type: "command".to_string(),
-                value: predicate.to_string(),
             },
             ctx
         );

@@ -57,18 +57,38 @@ fn auto_approve_denylist_bypass_defaults_off_and_is_available_in_gui_settings() 
 }
 
 #[test]
-fn the_command_blacklist_ships_with_entries_and_is_stored_in_zap_ng_toml() {
+fn the_command_lists_are_stored_in_zap_ng_toml() {
+    for (setting_path, file_path) in [
+        (
+            AgentCommandAllowlist::toml_path(),
+            "agent.command_allow_list",
+        ),
+        (AgentCommandDenylist::toml_path(), "agent.command_ask_list"),
+        (
+            AgentCommandBlacklist::toml_path(),
+            "agent.command_deny_list",
+        ),
+    ] {
+        assert_eq!(
+            crate::settings::zap_ng_file::ZAP_NG_SETTINGS
+                .iter()
+                .find(|(path, _)| Some(*path) == setting_path)
+                .map(|(_, path)| *path),
+            Some(file_path)
+        );
+    }
+}
+
+#[test]
+fn the_allow_list_ships_empty_and_the_others_with_entries() {
+    assert!(AgentCommandAllowlist::new(None).value().is_empty());
+    assert_eq!(
+        *AgentCommandDenylist::new(None).value(),
+        *DEFAULT_COMMAND_EXECUTION_DENYLIST
+    );
     assert_eq!(
         *AgentCommandBlacklist::new(None).value(),
         *crate::ai::blocklist::command_blacklist::SHIPPED_BLACKLIST
-    );
-    let path = AgentCommandBlacklist::toml_path().unwrap();
-    assert_eq!(
-        crate::settings::zap_ng_file::ZAP_NG_SETTINGS
-            .iter()
-            .find(|(setting_path, _)| *setting_path == path)
-            .map(|(_, file_path)| *file_path),
-        Some("agent.command_deny_list")
     );
 }
 

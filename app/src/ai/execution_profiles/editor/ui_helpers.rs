@@ -11,7 +11,7 @@ use warp_core::ui::appearance::Appearance;
 use warp_core::ui::icons::Icon;
 use warp_features::FeatureFlag;
 use warpui::elements::{
-    ChildAnchor, ChildView, ConstrainedBox, Container, CrossAxisAlignment, Flex, Hoverable,
+    Align, ChildAnchor, ChildView, ConstrainedBox, Container, CrossAxisAlignment, Flex, Hoverable,
     MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor,
     ParentElement, ParentOffsetBounds, Shrinkable, Stack, Text,
 };
@@ -25,10 +25,11 @@ use crate::ai::agent_providers::custom_prompts;
 use crate::ai::execution_profiles::prompt_overrides::PromptSlot;
 use crate::editor::EditorView;
 use crate::settings::AISettings;
-use crate::settings_view::{InputListItem, render_input_list, render_separator};
+use crate::settings_view::{InputListItem, SettingsSection, render_input_list, render_separator};
 use crate::view_components::{
     Dropdown, DropdownItemAction, FilterableDropdown, SubmittableTextInput,
 };
+use crate::workspace::WorkspaceAction;
 
 pub fn workspace_override_tooltip_message() -> String {
     crate::t!("settings-exec-profile-editor-workspace-override-tooltip")
@@ -437,30 +438,7 @@ pub fn render_permissions_section(
             .clone(),
     ));
 
-    match profile_data.execute_commands {
-        ActionPermission::AlwaysAllow => {
-            column.add_child(render_command_denylist_section(
-                view,
-                profile_data,
-                appearance,
-                app,
-            ));
-        }
-        ActionPermission::AlwaysAsk => {
-            column.add_child(render_command_allowlist_section(
-                view,
-                profile_data,
-                appearance,
-                app,
-            ));
-        }
-        ActionPermission::AgentDecides | ActionPermission::Unknown => {
-            column.add_children([
-                render_command_allowlist_section(view, profile_data, appearance, app),
-                render_command_denylist_section(view, profile_data, appearance, app),
-            ]);
-        }
-    }
+    column.add_child(render_command_permissions_link(view, appearance));
 
     let interact_label = crate::t!("settings-exec-profile-editor-interact-running-commands");
     column.add_child(render_permission_row(
@@ -663,60 +641,32 @@ fn render_directory_allowlist_section(
             .clone(),
     )
 }
-fn render_command_allowlist_section(
+
+/// ZapNG: the command lists are the same for every profile and have a settings page of their own.
+fn render_command_permissions_link(
     view: &ExecutionProfileEditorView,
-    profile_data: &AIExecutionProfile,
     appearance: &Appearance,
-    app: &warpui::AppContext,
 ) -> Box<dyn Element> {
-    let ai_settings = AISettings::as_ref(app);
-    let is_editable = ai_settings.is_command_allowlist_editable(app);
-
-    let label = crate::t!("settings-exec-profile-editor-command-allowlist");
-    let desc = crate::t!("settings-exec-profile-editor-command-allowlist-desc");
-    render_list_section(
-        &label,
-        &desc,
-        &profile_data.command_allowlist,
-        &view.command_allowlist_mouse_state_handles,
-        Some(&view.command_allowlist_editor),
-        None,
-        |predicate| ExecutionProfileEditorViewAction::RemoveFromCommandAllowlist { predicate },
-        |item| item.to_string(),
-        appearance,
-        is_editable,
-        view.tooltip_mouse_state_handles
-            .command_allowlist_editor_tooltip_mouse_state
-            .clone(),
-    )
-}
-
-fn render_command_denylist_section(
-    view: &ExecutionProfileEditorView,
-    profile_data: &AIExecutionProfile,
-    appearance: &Appearance,
-    app: &warpui::AppContext,
-) -> Box<dyn Element> {
-    let ai_settings = AISettings::as_ref(app);
-    let is_editable = ai_settings.is_command_denylist_editable(app);
-
-    let label = crate::t!("settings-exec-profile-editor-command-denylist");
-    let desc = crate::t!("settings-exec-profile-editor-command-denylist-desc");
-    render_list_section(
-        &label,
-        &desc,
-        &profile_data.command_denylist,
-        &view.command_denylist_mouse_state_handles,
-        Some(&view.command_denylist_editor),
-        None,
-        |predicate| ExecutionProfileEditorViewAction::RemoveFromCommandDenylist { predicate },
-        |item| item.to_string(),
-        appearance,
-        is_editable,
-        view.tooltip_mouse_state_handles
-            .command_denylist_editor_tooltip_mouse_state
-            .clone(),
-    )
+    let link = appearance
+        .ui_builder()
+        .link(
+            SettingsSection::AgentCommandPermissions.to_string(),
+            None,
+            Some(Box::new(|ctx| {
+                ctx.dispatch_typed_action(WorkspaceAction::ShowSettingsPage(
+                    SettingsSection::AgentCommandPermissions,
+                ));
+            })),
+            view.tooltip_mouse_state_handles
+                .command_permissions_link_mouse_state
+                .clone(),
+        )
+        .soft_wrap(false)
+        .build()
+        .finish();
+    Container::new(Align::new(link).left().finish())
+        .with_margin_bottom(16.)
+        .finish()
 }
 
 fn display_mcp_name(uuid: &Uuid, app: &AppContext) -> String {

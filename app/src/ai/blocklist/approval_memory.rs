@@ -1,15 +1,15 @@
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! "Don't ask again in this pane" for commands on the approval list.
+//! "Don't ask again in this pane" for commands on the command ask list.
 //!
-//! The approval list is Warp's command denylist: a command that matches one of its entries
+//! The ask list is Warp's command denylist: a command that matches one of its entries
 //! stops and asks, also under auto-approve. The card that asks has a checkbox, and accepting
 //! with it checked remembers the entries the command matched for that terminal pane: later
 //! commands that match only remembered entries are no longer stopped by the list there. Other
 //! entries still ask, as does every other reason to ask, and so does every other pane, a split
 //! of this one included. The memory is not stored: it is gone on restart and when the pane's
-//! conversations are cleared. It never reaches the blacklist, the allowlist or a list an
+//! conversations are cleared. It never reaches the deny list, the allow list or a list an
 //! organization manages.
 
 use std::collections::HashMap;
@@ -31,7 +31,7 @@ use warpui::{Action, AppContext, EntityId, SingletonEntity};
 use super::{BlocklistAIHistoryModel, BlocklistAIPermissions};
 use crate::workspaces::user_workspaces::UserWorkspaces;
 
-/// The approval-list entries the user chose not to be asked about again, by terminal pane.
+/// The ask-list entries the user chose not to be asked about again, by terminal pane.
 #[derive(Default)]
 pub struct ApprovalMemory {
     by_pane: HashMap<EntityId, Vec<AgentModeCommandExecutionPredicate>>,
@@ -73,7 +73,7 @@ pub struct ApprovalChoice {
     checkbox: MouseStateHandle,
 }
 
-/// Whether the approval list in force is the user's own: a list an organization manages, and a
+/// Whether the ask list in force is the user's own: a list an organization manages, and a
 /// sandbox's, always ask.
 fn list_is_the_users(app: &AppContext) -> bool {
     !AppExecutionMode::as_ref(app).is_sandboxed()
@@ -83,32 +83,32 @@ fn list_is_the_users(app: &AppContext) -> bool {
             .is_none()
 }
 
-/// `approval_list` without the entries remembered for `pane`.
+/// `ask_list` without the entries remembered for `pane`.
 pub fn without_remembered(
-    approval_list: Vec<AgentModeCommandExecutionPredicate>,
+    ask_list: Vec<AgentModeCommandExecutionPredicate>,
     pane: Option<EntityId>,
     app: &AppContext,
 ) -> Vec<AgentModeCommandExecutionPredicate> {
     let Some(pane) = pane else {
-        return approval_list;
+        return ask_list;
     };
     if !list_is_the_users(app) {
-        return approval_list;
+        return ask_list;
     }
     let memory = BlocklistAIHistoryModel::as_ref(app).approval_memory();
-    approval_list
+    ask_list
         .into_iter()
         .filter(|entry| !memory.is_remembered(pane, entry))
         .collect()
 }
 
-/// The entries of `approval_list` that `command`, or a command it is composed of, matches.
+/// The entries of `ask_list` that `command`, or a command it is composed of, matches.
 pub fn matching_entries(
-    approval_list: &[AgentModeCommandExecutionPredicate],
+    ask_list: &[AgentModeCommandExecutionPredicate],
     command: &str,
     escape_char: EscapeChar,
 ) -> Vec<AgentModeCommandExecutionPredicate> {
-    if approval_list.is_empty() {
+    if ask_list.is_empty() {
         return Vec::new();
     }
     let joined = match escape_char {
@@ -124,14 +124,14 @@ pub fn matching_entries(
                 .unwrap_or_else(|| command.clone())
         })
         .collect::<Vec<_>>();
-    approval_list
+    ask_list
         .iter()
         .filter(|entry| commands.iter().any(|command| entry.matches(command)))
         .cloned()
         .collect()
 }
 
-/// The pane of `conversation_id` and the entries of the user's approval list that still make
+/// The pane of `conversation_id` and the entries of the user's ask list that still make
 /// `command` ask there. Empty when the list is not the reason the command asks, or not the
 /// user's own. The command is read as a POSIX shell's.
 fn asking_entries(
@@ -144,12 +144,12 @@ fn asking_entries(
     }
     let pane = BlocklistAIHistoryModel::as_ref(app)
         .terminal_surface_id_for_conversation(conversation_id)?;
-    let approval_list = without_remembered(
+    let ask_list = without_remembered(
         BlocklistAIPermissions::as_ref(app).get_execute_commands_denylist(app, Some(pane)),
         Some(pane),
         app,
     );
-    let entries = matching_entries(&approval_list, command, EscapeChar::Backslash);
+    let entries = matching_entries(&ask_list, command, EscapeChar::Backslash);
     (!entries.is_empty()).then_some((pane, entries))
 }
 
@@ -177,7 +177,7 @@ pub fn on_accepted(
     });
 }
 
-/// The checkbox row under a command card that asks because of the approval list.
+/// The checkbox row under a command card that asks because of the ask list.
 pub fn render_choice<A: Action + Clone>(
     choice: &ApprovalChoice,
     on_toggled: A,

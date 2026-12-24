@@ -207,7 +207,7 @@ pub struct BlocklistAIHistoryModel {
     /// terminal surface's conversations or turning auto-approve off there removes its entry.
     autoexecute_terminal_surface_ids: HashSet<EntityId>,
 
-    /// The approval-list entries the user chose not to be asked about again, by terminal
+    /// The ask-list entries the user chose not to be asked about again, by terminal
     /// surface. Kept in memory only, and cleared with the surface's conversations.
     approval_memory: super::approval_memory::ApprovalMemory,
 

@@ -104,6 +104,7 @@ pub(crate) mod settings_page;
 // `terminal::view::ambient_agent::first_time_setup` 与 `cloud_environments` 一同下线。
 mod warp_drive_page;
 mod warpify_page;
+mod zap_ng_command_permissions_page;
 mod zap_ng_remembered_choices;
 mod zap_ng_remembered_choices_page;
 
@@ -242,6 +243,8 @@ pub enum SettingsSection {
     #[default]
     WarpAgent,
     AgentProfiles,
+    /// Which commands the agent may run, for every profile.
+    AgentCommandPermissions,
     AgentMCPServers,
     /// 自定义 AI 提供商配置(BYOP),Agents 二级菜单的 Providers 子页。
     AgentProviders,
@@ -284,6 +287,9 @@ impl Display for SettingsSection {
             SettingsSection::AI => crate::t!("settings-section-ai"),
             SettingsSection::WarpAgent => crate::t!("settings-section-warp-agent"),
             SettingsSection::AgentProfiles => crate::t!("settings-section-agent-profiles"),
+            SettingsSection::AgentCommandPermissions => {
+                crate::t!("settings-section-agent-command-permissions")
+            }
             SettingsSection::AgentMCPServers => crate::t!("settings-section-agent-mcp-servers"),
             SettingsSection::AgentProviders => crate::t!("settings-section-agent-providers"),
             SettingsSection::Knowledge => crate::t!("settings-section-knowledge"),
@@ -322,6 +328,7 @@ impl SettingsSection {
             self,
             Self::WarpAgent
                 | Self::AgentProfiles
+                | Self::AgentCommandPermissions
                 | Self::AgentMCPServers
                 | Self::AgentProviders
                 | Self::Knowledge
@@ -335,6 +342,8 @@ impl SettingsSection {
         match self {
             // AgentMCPServers renders the standalone MCPServers page directly.
             Self::AgentMCPServers => Self::MCPServers,
+            // AgentCommandPermissions is a page of its own too.
+            Self::AgentCommandPermissions => Self::AgentCommandPermissions,
             // All other AI subpages render within the AI page.
             s if s.is_ai_subpage() => Self::AI,
             // EditorAndCodeReview is the only label still pointing at the Code page.
@@ -350,6 +359,7 @@ impl SettingsSection {
         &[
             Self::WarpAgent,
             Self::AgentProfiles,
+            Self::AgentCommandPermissions,
             Self::AgentProviders,
             Self::AgentMCPServers,
             Self::Knowledge,
@@ -377,6 +387,7 @@ impl FromStr for SettingsSection {
             // This page was called "Oz" at one point, keep for backward compatibility.
             "Oz" | "Warp Agent" | "ZapNG Agent" => Ok(Self::WarpAgent),
             "Profiles" | "AgentProfiles" => Ok(Self::AgentProfiles),
+            "Command permissions" | "AgentCommandPermissions" => Ok(Self::AgentCommandPermissions),
             "MCP servers" | "AgentMCPServers" => Ok(Self::AgentMCPServers),
             "Providers" | "AgentProviders" => Ok(Self::AgentProviders),
             "Knowledge" => Ok(Self::Knowledge),
@@ -1087,6 +1098,7 @@ macro_rules! update_page {
             SettingsPageViewHandle::CloudSync(handle) => $ctx.update_view(handle, $update),
             SettingsPageViewHandle::Plugins(handle) => $ctx.update_view(handle, $update),
             SettingsPageViewHandle::RememberedChoices(handle) => $ctx.update_view(handle, $update),
+            SettingsPageViewHandle::CommandPermissions(handle) => $ctx.update_view(handle, $update),
             SettingsPageViewHandle::SshProfiles(handle) => $ctx.update_view(handle, $update),
         }
     };
@@ -1275,6 +1287,9 @@ impl SettingsView {
         ));
         settings_pages.push(SettingsPage::new(ctx.add_typed_action_view(
             zap_ng_remembered_choices_page::RememberedChoicesPageView::new,
+        )));
+        settings_pages.push(SettingsPage::new(ctx.add_typed_action_view(
+            zap_ng_command_permissions_page::CommandPermissionsPageView::new,
         )));
         settings_pages.push(SettingsPage::new(
             ctx.add_typed_action_view(ssh_profiles_page::SshProfilesPageView::new),
@@ -1965,7 +1980,10 @@ impl SettingsView {
         // and auto-expand the umbrella containing it.
         if section.is_subpage() {
             // AI subpages: update the AI page's subpage mode.
-            if section.is_ai_subpage() && section != SettingsSection::AgentMCPServers {
+            if section.is_ai_subpage()
+                && section != SettingsSection::AgentMCPServers
+                && section != SettingsSection::AgentCommandPermissions
+            {
                 let subpage = AISubpage::from_section(section);
                 self.ai_page_handle.update(ctx, |view, ctx| {
                     view.set_active_subpage(subpage, ctx);
@@ -2035,6 +2053,7 @@ impl SettingsView {
             SettingsPageViewHandle::CloudSync(v) => v.as_ref(app).should_render(app),
             SettingsPageViewHandle::Plugins(v) => v.as_ref(app).should_render(app),
             SettingsPageViewHandle::RememberedChoices(v) => v.as_ref(app).should_render(app),
+            SettingsPageViewHandle::CommandPermissions(v) => v.as_ref(app).should_render(app),
             SettingsPageViewHandle::SshProfiles(v) => v.as_ref(app).should_render(app),
         }
     }

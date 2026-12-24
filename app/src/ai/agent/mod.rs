@@ -1330,7 +1330,7 @@ impl<'a> std::fmt::Display for MarkdownActionResult<'a> {
                 RequestCommandOutputResult::Denylisted { command } => {
                     write!(
                         f,
-                        "\nCommand ({command}) was on denylist and so was not allowed to run"
+                        "\nCommand ({command}) is on the user's command ask list or deny list and was not run"
                     )
                 }
             },

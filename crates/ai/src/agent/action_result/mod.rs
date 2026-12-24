@@ -273,7 +273,7 @@ impl Display for RequestCommandOutputResult {
                 write!(f, "Command output cancelled")
             }
             RequestCommandOutputResult::Denylisted { .. } => {
-                write!(f, "Command output was on denylist")
+                write!(f, "Command was on the command ask list or deny list")
             }
             RequestCommandOutputResult::TerminalBusy { block_id, .. } => {
                 write!(

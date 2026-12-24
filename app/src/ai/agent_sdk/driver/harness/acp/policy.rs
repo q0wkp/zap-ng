@@ -3,9 +3,9 @@
 //!
 //! Runs are unattended, so anything the native executor would *ask* the user about is allowed
 //! here, and the policy's verdict is logged instead. Only what the native executor refuses
-//! outright is refused: commands on the user's or organization's execution denylist, and writes
-//! to protected files. Surfacing a blocked action for a shared-session viewer to approve is a
-//! separate piece of work.
+//! outright is refused: commands on the user's or organization's command ask list or deny list,
+//! and writes to protected files. Surfacing a blocked action for a shared-session viewer to
+//! approve is a separate piece of work.
 use std::path::PathBuf;
 
 use warp_util::path::EscapeChar;
@@ -102,7 +102,7 @@ impl PolicyRequest {
                 CommandExecutionPermission::Denied(
                     CommandExecutionPermissionDeniedReason::ExplicitlyDenylisted,
                 ) => PolicyDecision::Deny {
-                    reason: "the command matches the execution denylist".to_owned(),
+                    reason: "the command matches the command ask list or deny list".to_owned(),
                 },
                 CommandExecutionPermission::Denied(reason) => {
                     log::info!(

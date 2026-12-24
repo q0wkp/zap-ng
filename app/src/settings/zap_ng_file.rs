@@ -62,6 +62,15 @@ pub const ZAP_NG_SETTINGS: &[Route] = &[
         "general.persist_conversations",
         "agent.persist_conversations",
     ),
+    // Which commands the agent may run.
+    (
+        "agents.warp_agent.permissions.command_allow_list",
+        "agent.command_allow_list",
+    ),
+    (
+        "agents.warp_agent.permissions.command_ask_list",
+        "agent.command_ask_list",
+    ),
     (
         "agents.warp_agent.permissions.command_deny_list",
         "agent.command_deny_list",

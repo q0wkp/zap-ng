@@ -9,11 +9,8 @@ use std::path::{Path, PathBuf};
 use ai::api_keys::{ApiKeyManager, ApiKeyManagerEvent};
 use ai::llm_id::LLMId;
 use ai::paths::host_native_absolute_path;
-use cloud_object_models::{
-    AIExecutionProfile, ActionPermission, AgentModeCommandExecutionPredicate, WriteToPtyPermission,
-};
+use cloud_object_models::{AIExecutionProfile, ActionPermission, WriteToPtyPermission};
 use itertools::Itertools;
-use regex::Regex;
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::icons::Icon;
 use warpui::elements::{
@@ -75,9 +72,9 @@ struct TooltipMouseStateHandles {
     computer_use_tooltip_mouse_state: MouseStateHandle,
     ask_user_question_tooltip_mouse_state: MouseStateHandle,
     call_mcp_servers_tooltip_mouse_state: MouseStateHandle,
+    // ZapNG: the link to the page that holds the command lists.
+    command_permissions_link_mouse_state: MouseStateHandle,
     // Separate mouse state handles for text input editors (for workspace override tooltips)
-    command_allowlist_editor_tooltip_mouse_state: MouseStateHandle,
-    command_denylist_editor_tooltip_mouse_state: MouseStateHandle,
     directory_allowlist_editor_tooltip_mouse_state: MouseStateHandle,
     mcp_allowlist_editor_tooltip_mouse_state: MouseStateHandle,
     mcp_denylist_editor_tooltip_mouse_state: MouseStateHandle,
@@ -142,18 +139,6 @@ pub enum ExecutionProfileEditorViewAction {
     },
     SetAskUserQuestion {
         permission: super::AskUserQuestionPermission,
-    },
-    AddToCommandAllowlist {
-        predicate: AgentModeCommandExecutionPredicate,
-    },
-    RemoveFromCommandAllowlist {
-        predicate: AgentModeCommandExecutionPredicate,
-    },
-    AddToCommandDenylist {
-        predicate: AgentModeCommandExecutionPredicate,
-    },
-    RemoveFromCommandDenylist {
-        predicate: AgentModeCommandExecutionPredicate,
     },
     AddToDirectoryAllowlist {
         path: PathBuf,
@@ -221,11 +206,7 @@ pub struct ExecutionProfileEditorView {
     call_mcp_servers_dropdown: ViewHandle<Dropdown<ExecutionProfileEditorViewAction>>,
     computer_use_dropdown: ViewHandle<Dropdown<ExecutionProfileEditorViewAction>>,
     ask_user_question_dropdown: ViewHandle<Dropdown<ExecutionProfileEditorViewAction>>,
-    command_allowlist_editor: ViewHandle<SubmittableTextInput>,
-    command_denylist_editor: ViewHandle<SubmittableTextInput>,
     directory_allowlist_editor: ViewHandle<SubmittableTextInput>,
-    command_allowlist_mouse_state_handles: Vec<MouseStateHandle>,
-    command_denylist_mouse_state_handles: Vec<MouseStateHandle>,
     directory_allowlist_mouse_state_handles: Vec<MouseStateHandle>,
     mcp_allowlist_dropdown: ViewHandle<FilterableDropdown<ExecutionProfileEditorViewAction>>,
     mcp_allowlist_mouse_state_handles: Vec<MouseStateHandle>,
@@ -544,32 +525,6 @@ impl ExecutionProfileEditorView {
                 ctx.dispatch_typed_action(ExecutionProfileEditorViewAction::EditPromptConfig);
             })
         });
-        let command_allowlist_editor = ctx.add_typed_action_view(|ctx| {
-            let mut input =
-                SubmittableTextInput::new(ctx).validate_on_edit(|s| Regex::new(s).is_ok());
-            input.set_placeholder_text(crate::t!("settings-ai-regex-example-placeholder"), ctx);
-            input
-        });
-
-        let command_allowlist_mouse_state_handles = profile_data
-            .command_allowlist
-            .iter()
-            .map(|_| Default::default())
-            .collect();
-
-        let command_denylist_editor = ctx.add_typed_action_view(|ctx| {
-            let mut input =
-                SubmittableTextInput::new(ctx).validate_on_edit(|s| Regex::new(s).is_ok());
-            input.set_placeholder_text(crate::t!("settings-ai-regex-example-placeholder"), ctx);
-            input
-        });
-
-        let command_denylist_mouse_state_handles = profile_data
-            .command_denylist
-            .iter()
-            .map(|_| Default::default())
-            .collect();
-
         let directory_allowlist_editor = ctx.add_typed_action_view(|ctx| {
             let mut input = SubmittableTextInput::new(ctx).validate_on_submit(|s| {
                 let expanded = host_native_absolute_path(s, &None);
@@ -643,11 +598,7 @@ impl ExecutionProfileEditorView {
             call_mcp_servers_dropdown,
             computer_use_dropdown,
             ask_user_question_dropdown,
-            command_allowlist_editor,
-            command_denylist_editor,
             directory_allowlist_editor,
-            command_allowlist_mouse_state_handles,
-            command_denylist_mouse_state_handles,
             directory_allowlist_mouse_state_handles,
             mcp_allowlist_dropdown,
             mcp_allowlist_mouse_state_handles,
@@ -685,42 +636,6 @@ impl ExecutionProfileEditorView {
                 }
             });
         }
-
-        ctx.subscribe_to_view(&view.command_allowlist_editor, |view, _, event, ctx| {
-            if let SubmittableTextInputEvent::Submit(s) = event {
-                let predicate = match AgentModeCommandExecutionPredicate::new_regex(s) {
-                    Ok(regex) => regex,
-                    Err(e) => {
-                        log::warn!(
-                            "Failed to convert string to regex for cmd execution allowlist: {e}"
-                        );
-                        return;
-                    }
-                };
-                AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles_model, ctx| {
-                    profiles_model.add_to_command_allowlist(&view.profile_id, &predicate, ctx);
-                });
-                ctx.notify();
-            }
-        });
-
-        ctx.subscribe_to_view(&view.command_denylist_editor, |view, _, event, ctx| {
-            if let SubmittableTextInputEvent::Submit(s) = event {
-                let predicate = match AgentModeCommandExecutionPredicate::new_regex(s) {
-                    Ok(regex) => regex,
-                    Err(e) => {
-                        log::warn!(
-                            "Failed to convert string to regex for cmd execution denylist: {e}"
-                        );
-                        return;
-                    }
-                };
-                AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles_model, ctx| {
-                    profiles_model.add_to_command_denylist(&view.profile_id, &predicate, ctx);
-                });
-                ctx.notify();
-            }
-        });
 
         ctx.subscribe_to_view(&view.directory_allowlist_editor, |view, _, event, ctx| {
             if let SubmittableTextInputEvent::Submit(s) = event {
@@ -939,18 +854,6 @@ impl ExecutionProfileEditorView {
         let app = ctx;
         let permissions = BlocklistAIPermissions::as_ref(app);
         let current_permissions = permissions.permissions_profile_for_id(app, &self.profile_id);
-
-        self.command_allowlist_mouse_state_handles = current_permissions
-            .command_allowlist
-            .iter()
-            .map(|_| Default::default())
-            .collect();
-
-        self.command_denylist_mouse_state_handles = current_permissions
-            .command_denylist
-            .iter()
-            .map(|_| Default::default())
-            .collect();
 
         self.directory_allowlist_mouse_state_handles = current_permissions
             .directory_allowlist
@@ -1453,19 +1356,6 @@ impl ExecutionProfileEditorView {
         let ai_autonomy_settings = workspace.as_ref(ctx).ai_autonomy_settings();
 
         Self::update_editor_interaction_state(
-            view.command_denylist_editor.as_ref(ctx).editor().clone(),
-            is_any_ai_enabled && !ai_autonomy_settings.has_override_for_execute_commands_denylist(),
-            ctx,
-        );
-
-        Self::update_editor_interaction_state(
-            view.command_allowlist_editor.as_ref(ctx).editor().clone(),
-            is_any_ai_enabled
-                && !ai_autonomy_settings.has_override_for_execute_commands_allowlist(),
-            ctx,
-        );
-
-        Self::update_editor_interaction_state(
             view.directory_allowlist_editor.as_ref(ctx).editor().clone(),
             is_any_ai_enabled && !ai_autonomy_settings.has_override_for_read_files_allowlist(),
             ctx,
@@ -1735,30 +1625,6 @@ impl TypedActionView for ExecutionProfileEditorView {
             ExecutionProfileEditorViewAction::SetAskUserQuestion { permission } => {
                 AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles_model, ctx| {
                     profiles_model.set_ask_user_question(&self.profile_id, *permission, ctx);
-                });
-                ctx.notify();
-            }
-            ExecutionProfileEditorViewAction::AddToCommandAllowlist { predicate } => {
-                AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles_model, ctx| {
-                    profiles_model.add_to_command_allowlist(&self.profile_id, predicate, ctx);
-                });
-                ctx.notify();
-            }
-            ExecutionProfileEditorViewAction::RemoveFromCommandAllowlist { predicate } => {
-                AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles_model, ctx| {
-                    profiles_model.remove_from_command_allowlist(&self.profile_id, predicate, ctx);
-                });
-                ctx.notify();
-            }
-            ExecutionProfileEditorViewAction::AddToCommandDenylist { predicate } => {
-                AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles_model, ctx| {
-                    profiles_model.add_to_command_denylist(&self.profile_id, predicate, ctx);
-                });
-                ctx.notify();
-            }
-            ExecutionProfileEditorViewAction::RemoveFromCommandDenylist { predicate } => {
-                AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles_model, ctx| {
-                    profiles_model.remove_from_command_denylist(&self.profile_id, predicate, ctx);
                 });
                 ctx.notify();
             }

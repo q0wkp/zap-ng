@@ -57,10 +57,10 @@ use super::{
 };
 #[cfg(not(target_family = "wasm"))]
 use crate::ai::aws_credentials::refresh_aws_credentials;
+use crate::ai::blocklist::BlocklistAIPermissions;
 use crate::ai::blocklist::agent_view::agent_input_footer::editor::{
     AgentToolbarEditorMode, AgentToolbarInlineEditor,
 };
-use crate::ai::blocklist::{BlocklistAIPermissions, command_blacklist};
 use crate::ai::execution_profiles::model_menu_items::available_model_menu_items;
 use crate::ai::execution_profiles::profiles::{
     AIExecutionProfilesModel, AIExecutionProfilesModelEvent,
@@ -77,16 +77,16 @@ use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
 use crate::editor::{EditorOptions, InteractionState, SingleLineEditorOptions, TextColors};
 use crate::modal::{Modal, ModalEvent, ModalViewState};
 use crate::settings::{
-    AIAutoDetectionEnabled, AICommandDenylist, AISettingsChangedEvent, AgentCommandBlacklist,
-    AgentHarnessDefault, AgentModeCodingPermissionsType, AgentModeCommandExecutionDenylist,
-    AgentModeQuerySuggestionsEnabled, AutoApproveBypassesCommandDenylist, AwsBedrockAutoLogin,
-    AwsBedrockCredentialsEnabled, EnableAiCommandSearchHashTrigger, FileBasedMcpEnabled,
-    GitOperationsAutogenEnabled, IncludeAgentCommandsInHistory, InputSettings,
-    IntelligentAutosuggestionsEnabled, LongRunningCommandSubmissionMode, MemoryEnabled,
-    NLDInTerminalEnabled, NaturalLanguageAutosuggestionsEnabled, PromptSubmissionMode,
-    RuleSuggestionsEnabled, ShouldRenderCLIAgentToolbar,
-    ShouldRenderUseAgentToolbarForUserCommands, ShowAgentTips, ShowAgentZeroStateHints,
-    ShowConversationHistory, ShowHintText, ThinkingDisplayMode, VoiceInputEnabled,
+    AIAutoDetectionEnabled, AICommandDenylist, AISettingsChangedEvent, AgentHarnessDefault,
+    AgentModeCodingPermissionsType, AgentModeCommandExecutionDenylist,
+    AgentModeQuerySuggestionsEnabled, AwsBedrockAutoLogin, AwsBedrockCredentialsEnabled,
+    EnableAiCommandSearchHashTrigger, FileBasedMcpEnabled, GitOperationsAutogenEnabled,
+    IncludeAgentCommandsInHistory, InputSettings, IntelligentAutosuggestionsEnabled,
+    LongRunningCommandSubmissionMode, MemoryEnabled, NLDInTerminalEnabled,
+    NaturalLanguageAutosuggestionsEnabled, PromptSubmissionMode, RuleSuggestionsEnabled,
+    ShouldRenderCLIAgentToolbar, ShouldRenderUseAgentToolbarForUserCommands, ShowAgentTips,
+    ShowAgentZeroStateHints, ShowConversationHistory, ShowHintText, ThinkingDisplayMode,
+    VoiceInputEnabled,
 };
 use crate::terminal::CLIAgent;
 use crate::terminal::cli_agent::{CLIAgentInstallEvent, CLIAgentInstallModel};
@@ -601,8 +601,6 @@ pub struct AISettingsPageView {
     command_execution_allowlist_mouse_state_handles: Vec<MouseStateHandle>,
     command_execution_denylist_editor: ViewHandle<SubmittableTextInput>,
     command_execution_denylist_mouse_state_handles: Vec<MouseStateHandle>,
-    command_blacklist_editor: ViewHandle<SubmittableTextInput>,
-    command_blacklist_mouse_state_handles: Vec<MouseStateHandle>,
     cli_agent_footer_command_editor: ViewHandle<SubmittableTextInput>,
     cli_agent_footer_command_mouse_state_handles: Vec<MouseStateHandle>,
     cli_agent_footer_command_agent_dropdowns: Vec<ViewHandle<Dropdown<AISettingsPageAction>>>,
@@ -620,13 +618,8 @@ pub struct AISettingsPageView {
     directory_allowlist_editor: ViewHandle<SubmittableTextInput>,
 
     // Allowlisting commands (default profile)
-    command_allowlist_mouse_state_handles: Vec<MouseStateHandle>,
-    command_allowlist_editor: ViewHandle<SubmittableTextInput>,
 
     // Denylisting commands (default profile)
-    command_denylist_mouse_state_handles: Vec<MouseStateHandle>,
-    command_denylist_editor: ViewHandle<SubmittableTextInput>,
-
     mcp_allowlist_mouse_state_handles: Vec<MouseStateHandle>,
     mcp_allowlist_dropdown: ViewHandle<FilterableDropdown<AISettingsPageAction>>,
 
@@ -665,7 +658,6 @@ impl AISettingsPageView {
         let is_any_ai_enabled = AISettings::as_ref(ctx).is_any_ai_enabled(ctx);
 
         let workspace = UserWorkspaces::handle(ctx);
-        let ai_autonomy_settings = workspace.as_ref(ctx).ai_autonomy_settings();
         ctx.subscribe_to_model(&workspace, |me, workspace, event, ctx| {
             if let UserWorkspacesEvent::TeamsChanged = event {
                 me.refresh_all_execution_profile_ui(ctx);
@@ -673,20 +665,6 @@ impl AISettingsPageView {
 
                 let is_any_ai_enabled = AISettings::as_ref(ctx).is_any_ai_enabled(ctx);
                 let ai_autonomy_settings = workspace.as_ref(ctx).ai_autonomy_settings();
-
-                Self::update_editor_interaction_state(
-                    me.command_denylist_editor.as_ref(ctx).editor().clone(),
-                    is_any_ai_enabled
-                        && !ai_autonomy_settings.has_override_for_execute_commands_denylist(),
-                    ctx,
-                );
-
-                Self::update_editor_interaction_state(
-                    me.command_allowlist_editor.as_ref(ctx).editor().clone(),
-                    is_any_ai_enabled
-                        && !ai_autonomy_settings.has_override_for_execute_commands_allowlist(),
-                    ctx,
-                );
 
                 Self::update_editor_interaction_state(
                     me.directory_allowlist_editor.as_ref(ctx).editor().clone(),
@@ -970,23 +948,6 @@ impl AISettingsPageView {
             }
         });
 
-        let command_blacklist_editor = ctx.add_typed_action_view(|ctx| {
-            let mut input =
-                SubmittableTextInput::new(ctx).validate_on_edit(|s| Regex::new(s).is_ok());
-            input.set_placeholder_text(crate::t!("settings-ai-regex-example-placeholder"), ctx);
-            input
-        });
-        Self::update_editor_interaction_state(
-            command_blacklist_editor.as_ref(ctx).editor().clone(),
-            is_any_ai_enabled,
-            ctx,
-        );
-        ctx.subscribe_to_view(&command_blacklist_editor, |_, _, event, ctx| {
-            if let SubmittableTextInputEvent::Submit(s) = event {
-                command_blacklist::add(s, ctx);
-            }
-        });
-
         let cli_agent_footer_command_editor = ctx.add_typed_action_view(|ctx| {
             let mut input =
                 SubmittableTextInput::new(ctx).validate_on_edit(|s| Regex::new(s).is_ok());
@@ -1124,11 +1085,6 @@ impl AISettingsPageView {
                         ctx,
                     );
                     Self::update_editor_interaction_state(
-                        me.command_blacklist_editor.as_ref(ctx).editor().clone(),
-                        is_enabled,
-                        ctx,
-                    );
-                    Self::update_editor_interaction_state(
                         me.command_execution_allowlist_editor
                             .as_ref(ctx)
                             .editor()
@@ -1153,20 +1109,6 @@ impl AISettingsPageView {
                     Self::update_editor_interaction_state(
                         me.directory_allowlist_editor.as_ref(ctx).editor().clone(),
                         is_enabled && !ai_autonomy_settings.has_override_for_read_files_allowlist(),
-                        ctx,
-                    );
-
-                    Self::update_editor_interaction_state(
-                        me.command_denylist_editor.as_ref(ctx).editor().clone(),
-                        is_enabled
-                            && !ai_autonomy_settings.has_override_for_execute_commands_denylist(),
-                        ctx,
-                    );
-
-                    Self::update_editor_interaction_state(
-                        me.command_allowlist_editor.as_ref(ctx).editor().clone(),
-                        is_enabled
-                            && !ai_autonomy_settings.has_override_for_execute_commands_allowlist(),
                         ctx,
                     );
 
@@ -1222,14 +1164,6 @@ impl AISettingsPageView {
                 AISettingsChangedEvent::AgentModeCommandExecutionDenylist { .. } => {
                     me.command_execution_denylist_mouse_state_handles = AISettings::as_ref(ctx)
                         .agent_mode_command_execution_denylist
-                        .value()
-                        .iter()
-                        .map(|_| Default::default())
-                        .collect();
-                }
-                AISettingsChangedEvent::AgentCommandBlacklist { .. } => {
-                    me.command_blacklist_mouse_state_handles = AISettings::as_ref(ctx)
-                        .agent_command_blacklist
                         .value()
                         .iter()
                         .map(|_| Default::default())
@@ -1516,12 +1450,6 @@ impl AISettingsPageView {
             .iter()
             .map(|_| Default::default())
             .collect();
-        let command_blacklist_mouse_state_handles = AISettings::as_ref(ctx)
-            .agent_command_blacklist
-            .value()
-            .iter()
-            .map(|_| Default::default())
-            .collect();
         let cli_agent_footer_command_mouse_state_handles = AISettings::as_ref(ctx)
             .cli_agent_footer_enabled_commands
             .value()
@@ -1565,83 +1493,6 @@ impl AISettingsPageView {
                     let profile_id = profile.id();
 
                     model.add_to_directory_allowlist(profile_id, &PathBuf::from(expanded), ctx);
-                });
-                ctx.notify();
-            }
-        });
-
-        let command_denylist_mouse_state_handles = current_permission
-            .command_denylist
-            .iter()
-            .map(|_| Default::default())
-            .collect();
-
-        let command_denylist_editor = ctx.add_typed_action_view(|ctx| {
-            let mut input =
-                SubmittableTextInput::new(ctx).validate_on_edit(|s| Regex::new(s).is_ok());
-            input.set_placeholder_text(crate::t!("settings-ai-regex-example-placeholder"), ctx);
-            input
-        });
-        Self::update_editor_interaction_state(
-            command_denylist_editor.as_ref(ctx).editor().clone(),
-            is_any_ai_enabled && !ai_autonomy_settings.has_override_for_execute_commands_denylist(),
-            ctx,
-        );
-
-        ctx.subscribe_to_view(&command_denylist_editor, |_, _, event, ctx| {
-            if let SubmittableTextInputEvent::Submit(s) = event {
-                let predicate = match AgentModeCommandExecutionPredicate::new_regex(s) {
-                    Ok(regex) => regex,
-                    Err(e) => {
-                        log::warn!(
-                            "Failed to convert string to regex for cmd execution denylist: {e}"
-                        );
-                        return;
-                    }
-                };
-                AIExecutionProfilesModel::handle(ctx).update(ctx, |model, ctx| {
-                    let profile = model.default_profile(ctx);
-                    let profile_id = profile.id();
-                    model.add_to_command_denylist(profile_id, &predicate, ctx);
-                });
-                ctx.notify();
-            }
-        });
-
-        let command_allowlist_mouse_state_handles = current_permission
-            .command_allowlist
-            .iter()
-            .map(|_| Default::default())
-            .collect();
-
-        let command_allowlist_editor = ctx.add_typed_action_view(|ctx| {
-            let mut input =
-                SubmittableTextInput::new(ctx).validate_on_edit(|s| Regex::new(s).is_ok());
-            input.set_placeholder_text(crate::t!("settings-ai-regex-example-placeholder"), ctx);
-            input
-        });
-        Self::update_editor_interaction_state(
-            command_allowlist_editor.as_ref(ctx).editor().clone(),
-            is_any_ai_enabled
-                && !ai_autonomy_settings.has_override_for_execute_commands_allowlist(),
-            ctx,
-        );
-
-        ctx.subscribe_to_view(&command_allowlist_editor, |_, _, event, ctx| {
-            if let SubmittableTextInputEvent::Submit(s) = event {
-                let predicate = match AgentModeCommandExecutionPredicate::new_regex(s) {
-                    Ok(regex) => regex,
-                    Err(e) => {
-                        log::warn!(
-                            "Failed to convert string to regex for cmd execution allowlist: {e}"
-                        );
-                        return;
-                    }
-                };
-                AIExecutionProfilesModel::handle(ctx).update(ctx, |model, ctx| {
-                    let profile = model.default_profile(ctx);
-                    let profile_id = profile.id();
-                    model.add_to_command_allowlist(profile_id, &predicate, ctx);
                 });
                 ctx.notify();
             }
@@ -1754,8 +1605,6 @@ impl AISettingsPageView {
             command_execution_denylist_editor,
             command_execution_allowlist_mouse_state_handles,
             command_execution_denylist_mouse_state_handles,
-            command_blacklist_editor,
-            command_blacklist_mouse_state_handles,
             cli_agent_footer_command_editor,
             cli_agent_footer_command_mouse_state_handles,
             cli_agent_footer_command_agent_dropdowns: Self::create_cli_agent_dropdowns(ctx),
@@ -1778,10 +1627,6 @@ impl AISettingsPageView {
             mcp_permissions_dropdown_menu,
             directory_allowlist_mouse_state_handles,
             directory_allowlist_editor,
-            command_denylist_mouse_state_handles,
-            command_denylist_editor,
-            command_allowlist_mouse_state_handles,
-            command_allowlist_editor,
             mcp_allowlist_dropdown,
             mcp_allowlist_mouse_state_handles,
             mcp_denylist_dropdown,
@@ -2484,18 +2329,6 @@ impl AISettingsPageView {
             .map(|_| Default::default())
             .collect();
 
-        self.command_denylist_mouse_state_handles = blocklist_permissions
-            .get_execute_commands_denylist(ctx, None)
-            .iter()
-            .map(|_| Default::default())
-            .collect();
-
-        self.command_allowlist_mouse_state_handles = blocklist_permissions
-            .get_execute_commands_allowlist(ctx, None)
-            .iter()
-            .map(|_| Default::default())
-            .collect();
-
         self.mcp_allowlist_mouse_state_handles = blocklist_permissions
             .get_mcp_allowlist(ctx, None)
             .iter()
@@ -2897,7 +2730,6 @@ pub enum AISettingsPageAction {
     RemoveCLIAgentToolbarEnabledCommand(String),
     RemoveFromCommandExecutionAllowlist(AgentModeCommandExecutionPredicate),
     RemoveFromCommandExecutionDenylist(AgentModeCommandExecutionPredicate),
-    RemoveFromCommandBlacklist(AgentModeCommandExecutionPredicate),
     OpenAIFactCollection,
     OpenMCPServerCollection,
     OpenExecutionProfileEditor(ExecutionProfileId),
@@ -2921,8 +2753,6 @@ pub enum AISettingsPageAction {
     SetWriteToPty(WriteToPtyPermission),
     SetMCPPermissions(ActionPermission),
     RemoveFromProfileDirectoryAllowlist(PathBuf),
-    RemoveFromProfileCommandDenylist(AgentModeCommandExecutionPredicate),
-    RemoveFromProfileCommandAllowlist(AgentModeCommandExecutionPredicate),
     ToggleShowBaseModelPickerInPrompt,
     AddToMCPAllowlist(uuid::Uuid),
     RemoveFromMCPAllowlist(uuid::Uuid),
@@ -3551,9 +3381,6 @@ impl TypedActionView for AISettingsPageView {
                     report_if_error!(model.remove_command_from_denylist(cmd, ctx));
                 })
             }
-            AISettingsPageAction::RemoveFromCommandBlacklist(cmd) => {
-                command_blacklist::remove(cmd, ctx);
-            }
             AISettingsPageAction::OpenAIFactCollection => {
                 ctx.emit(AISettingsPageEvent::OpenAIFactCollection)
             }
@@ -3720,24 +3547,6 @@ impl TypedActionView for AISettingsPageView {
                         &PathBuf::from(path_buf),
                         ctx,
                     );
-                });
-                ctx.notify();
-            }
-            AISettingsPageAction::RemoveFromProfileCommandDenylist(cmd) => {
-                AIExecutionProfilesModel::handle(ctx).update(ctx, |model, ctx| {
-                    let profile = model.default_profile(ctx);
-                    let profile_id = profile.id();
-
-                    model.remove_from_command_denylist(profile_id, cmd, ctx);
-                });
-                ctx.notify();
-            }
-            AISettingsPageAction::RemoveFromProfileCommandAllowlist(command) => {
-                AIExecutionProfilesModel::handle(ctx).update(ctx, |model, ctx| {
-                    let profile = model.default_profile(ctx);
-                    let profile_id = profile.id();
-
-                    model.remove_from_command_allowlist(profile_id, command, ctx);
                 });
                 ctx.notify();
             }
@@ -4718,49 +4527,6 @@ fn render_ai_list(
         .finish()
 }
 
-/// ZapNG's command blacklist: the commands the agent may never run.
-fn render_command_blacklist(
-    view: &AISettingsPageView,
-    ai_settings: &AISettings,
-    appearance: &Appearance,
-    app: &AppContext,
-) -> Box<dyn Element> {
-    let is_any_ai_enabled = ai_settings.is_any_ai_enabled(app);
-    let list = render_input_list(
-        None,
-        ai_settings
-            .agent_command_blacklist
-            .value()
-            .iter()
-            .cloned()
-            .zip(view.command_blacklist_mouse_state_handles.clone())
-            .rev()
-            .map(|(cmd, mouse_state_handle)| InputListItem {
-                item: cmd.to_string(),
-                mouse_state_handle,
-                on_remove_action: AISettingsPageAction::RemoveFromCommandBlacklist(cmd),
-            }),
-        Some(&view.command_blacklist_editor),
-        !is_any_ai_enabled,
-        appearance,
-    );
-    let description = render_ai_setting_description(
-        crate::t!("settings-ai-command-blacklist-description"),
-        is_any_ai_enabled,
-        app,
-    );
-    Flex::column()
-        .with_child(render_ai_setting_label::<AgentCommandBlacklist>(
-            crate::t!("settings-ai-command-blacklist"),
-            is_any_ai_enabled,
-            &view.local_only_icon_tooltip_states,
-            app,
-        ))
-        .with_child(Container::new(description).with_margin_bottom(-8.).finish())
-        .with_child(list)
-        .finish()
-}
-
 struct ZapNGAgentHeaderWidget;
 
 impl SettingsWidget for ZapNGAgentHeaderWidget {
@@ -5706,8 +5472,7 @@ impl AgentsWidget {
 
         let execute_commands_setting =
             BlocklistAIPermissions::as_ref(app).get_execute_commands_setting(app, None);
-        let mut execute_commands_flex = Flex::column().with_main_axis_size(MainAxisSize::Min);
-        execute_commands_flex.add_child(self.render_execution_profile_dropdown(
+        let execute_commands = self.render_execution_profile_dropdown(
             &crate::t!("settings-ai-execute-commands"),
             Icon::Terminal,
             execute_commands_setting.description(),
@@ -5715,39 +5480,7 @@ impl AgentsWidget {
             ai_settings,
             appearance,
             app,
-        ));
-
-        if execute_commands_setting == ActionPermission::AlwaysAsk
-            || execute_commands_setting == ActionPermission::AgentDecides
-        {
-            let command_allowlist =
-                BlocklistAIPermissions::as_ref(app).get_execute_commands_allowlist(app, None);
-            execute_commands_flex.add_child(
-                Container::new(Self::render_command_allowlist(
-                    command_allowlist,
-                    view,
-                    ai_settings,
-                    appearance,
-                    app,
-                ))
-                .with_margin_bottom(8.)
-                .finish(),
-            );
-        }
-
-        if execute_commands_setting != ActionPermission::AlwaysAsk {
-            let command_denylist = Container::new(Self::render_command_denylist(
-                BlocklistAIPermissions::as_ref(app).get_execute_commands_denylist(app, None),
-                view,
-                ai_settings,
-                appearance,
-                app,
-            ))
-            .with_margin_bottom(8.)
-            .finish();
-            execute_commands_flex.add_child(command_denylist);
-        }
-        let execute_commands = execute_commands_flex.finish();
+        );
 
         let mut widget_children = vec![permissions_subheader];
 
@@ -5851,71 +5584,6 @@ impl AgentsWidget {
         )
         .with_margin_bottom(12.)
         .finish()
-    }
-
-    fn render_command_denylist(
-        command_denylist: Vec<AgentModeCommandExecutionPredicate>,
-        view: &AISettingsPageView,
-        ai_settings: &AISettings,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let list = render_input_list(
-            None,
-            command_denylist
-                .into_iter()
-                .zip(view.command_denylist_mouse_state_handles.clone())
-                .rev()
-                .map(|(cmd, mouse_state_handle)| InputListItem {
-                    item: cmd.to_string(),
-                    mouse_state_handle,
-                    on_remove_action: AISettingsPageAction::RemoveFromProfileCommandDenylist(cmd),
-                }),
-            Some(&view.command_denylist_editor),
-            !ai_settings.is_command_denylist_editable(app),
-            appearance,
-        );
-        render_ai_list(
-            &crate::t!("settings-ai-command-denylist"),
-            &crate::t!("settings-ai-command-denylist-description"),
-            list,
-            view,
-            ai_settings,
-            app,
-        )
-    }
-
-    fn render_command_allowlist(
-        command_allowlist: Vec<AgentModeCommandExecutionPredicate>,
-        view: &AISettingsPageView,
-        ai_settings: &AISettings,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let list = render_input_list(
-            None,
-            command_allowlist
-                .into_iter()
-                .zip(view.command_allowlist_mouse_state_handles.clone())
-                .rev()
-                .map(|(cmd, mouse_state_handle)| InputListItem {
-                    item: cmd.to_string(),
-                    mouse_state_handle,
-                    on_remove_action: AISettingsPageAction::RemoveFromProfileCommandAllowlist(cmd),
-                }),
-            Some(&view.command_allowlist_editor),
-            !ai_settings.is_command_allowlist_editable(app),
-            appearance,
-        );
-
-        render_ai_list(
-            &crate::t!("settings-ai-command-allowlist"),
-            &crate::t!("settings-ai-command-allowlist-description"),
-            list,
-            view,
-            ai_settings,
-            app,
-        )
     }
 
     fn render_directory_allowlist(
@@ -6248,14 +5916,13 @@ struct AIInputWidget {
     // 「显示 Agent 快捷键提示」开关对应的 switch 状态句柄。
     show_agent_zero_state_hints_toggle: SwitchStateHandle,
     include_agent_commands_in_history_toggle: SwitchStateHandle,
-    auto_approve_bypasses_command_denylist_toggle: SwitchStateHandle,
 }
 
 impl SettingsWidget for AIInputWidget {
     type View = AISettingsPageView;
 
     fn search_terms(&self) -> &str {
-        "zapng agent ai input natural language detection autodetection prompt terminal command commands history shell executed execution queue interrupt steer next turn submission submit auto-queue response while responding default long-running long running lrc auto-approve fast forward denylist blacklist blocked commands permissions # hash pound trigger ai command search shorthand shell comment"
+        "zapng agent ai input natural language detection autodetection prompt terminal command commands history shell executed execution queue interrupt steer next turn submission submit auto-queue response while responding default long-running long running lrc # hash pound trigger ai command search shorthand shell comment"
     }
 
     fn render(
@@ -6346,29 +6013,6 @@ impl SettingsWidget for AIInputWidget {
             &view.local_only_icon_tooltip_states,
             app,
         ));
-
-        widget_children.push(
-            Flex::column()
-                .with_child(
-                    render_ai_setting_toggle::<AutoApproveBypassesCommandDenylist>(
-                        crate::t!("settings-ai-allow-auto-approve-bypass-command-denylist"),
-                        AISettingsPageAction::ToggleAutoApproveBypassesCommandDenylist,
-                        *ai_settings.auto_approve_bypasses_command_denylist,
-                        is_any_ai_enabled,
-                        self.auto_approve_bypasses_command_denylist_toggle.clone(),
-                        &view.local_only_icon_tooltip_states,
-                        app,
-                    ),
-                )
-                .with_child(render_ai_setting_description(
-                    crate::t!("settings-ai-auto-approve-bypass-command-denylist-description"),
-                    is_any_ai_enabled,
-                    app,
-                ))
-                .finish(),
-        );
-
-        widget_children.push(render_command_blacklist(view, ai_settings, appearance, app));
 
         if FeatureFlag::QueueSlashCommand.is_enabled() {
             widget_children.push(render_dropdown_item(

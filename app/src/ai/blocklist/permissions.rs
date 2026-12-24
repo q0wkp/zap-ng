@@ -24,6 +24,7 @@ use warp_util::path::EscapeChar;
 use warpui::{AppContext, Entity, EntityId, ModelContext, SingletonEntity};
 
 use super::BlocklistAIHistoryModel;
+use super::command_lists::{self, CommandList};
 use crate::ai::execution_profiles::ExecutionProfileId;
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 #[cfg(not(target_family = "wasm"))]
@@ -379,15 +380,9 @@ impl BlocklistAIPermissions {
         let autonomy_settings = Self::workspace_autonomy_settings(ctx);
         let execute_commands_workspace_allowlist = autonomy_settings.execute_commands_allowlist;
 
-        execute_commands_workspace_allowlist.unwrap_or_else(|| {
-            let profiles_model = AIExecutionProfilesModel::as_ref(ctx);
-            profiles_model
-                .get_profile_by_id(profile_id, ctx)
-                .unwrap_or_else(|| profiles_model.default_profile(ctx))
-                .data()
-                .command_allowlist
-                .clone()
-        })
+        // ZapNG: the lists are the same for every profile.
+        execute_commands_workspace_allowlist
+            .unwrap_or_else(|| command_lists::entries(CommandList::Allow, profile_id, ctx))
     }
 
     /// Returns an allowlist of command regexes that AM should be able to auto-execute.
@@ -410,17 +405,10 @@ impl BlocklistAIPermissions {
     ) -> Vec<AgentModeCommandExecutionPredicate> {
         let autonomy_settings = Self::workspace_autonomy_settings(ctx);
 
+        // ZapNG: the lists are the same for every profile.
         autonomy_settings
             .execute_commands_denylist
-            .unwrap_or_else(|| {
-                let profiles_model = AIExecutionProfilesModel::as_ref(ctx);
-                profiles_model
-                    .get_profile_by_id(profile_id, ctx)
-                    .unwrap_or_else(|| profiles_model.default_profile(ctx))
-                    .data()
-                    .command_denylist
-                    .clone()
-            })
+            .unwrap_or_else(|| command_lists::entries(CommandList::Ask, profile_id, ctx))
     }
 
     /// Returns a denylist of command regexes that AM should not auto-execute.
@@ -853,7 +841,7 @@ impl BlocklistAIPermissions {
         terminal_view_id: Option<EntityId>,
         ctx: &AppContext,
     ) -> CommandExecutionPermission {
-        // ZapNG: a blacklisted command is never auto-executed, whatever comes below.
+        // ZapNG: a command on the deny list is never auto-executed, whatever comes below.
         if super::command_blacklist::is_blacklisted(command, escape_char, ctx) {
             return CommandExecutionPermission::Denied(
                 CommandExecutionPermissionDeniedReason::ExplicitlyDenylisted,
@@ -983,10 +971,7 @@ impl BlocklistAIPermissions {
         command: AgentModeCommandExecutionPredicate,
         ctx: &mut ModelContext<Self>,
     ) -> Result<()> {
-        AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles, ctx| {
-            let profile_id = profiles.default_profile_id();
-            profiles.add_to_command_allowlist(&profile_id, &command, ctx);
-        });
+        command_lists::add(CommandList::Allow, command, ctx);
         Ok(())
     }
 
@@ -998,10 +983,7 @@ impl BlocklistAIPermissions {
         command: &AgentModeCommandExecutionPredicate,
         ctx: &mut ModelContext<Self>,
     ) -> Result<()> {
-        AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles, ctx| {
-            let profile_id = profiles.default_profile_id();
-            profiles.remove_from_command_allowlist(&profile_id, command, ctx);
-        });
+        command_lists::remove(CommandList::Allow, command, ctx);
         Ok(())
     }
 
@@ -1011,10 +993,7 @@ impl BlocklistAIPermissions {
         command: AgentModeCommandExecutionPredicate,
         ctx: &mut ModelContext<Self>,
     ) -> Result<()> {
-        AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles, ctx| {
-            let profile_id = profiles.default_profile_id();
-            profiles.add_to_command_denylist(&profile_id, &command, ctx);
-        });
+        command_lists::add(CommandList::Ask, command, ctx);
         Ok(())
     }
 
@@ -1026,10 +1005,7 @@ impl BlocklistAIPermissions {
         command: &AgentModeCommandExecutionPredicate,
         ctx: &mut ModelContext<Self>,
     ) -> Result<()> {
-        AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles, ctx| {
-            let profile_id = profiles.default_profile_id();
-            profiles.remove_from_command_denylist(&profile_id, command, ctx);
-        });
+        command_lists::remove(CommandList::Ask, command, ctx);
         Ok(())
     }
 

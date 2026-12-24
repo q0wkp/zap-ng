@@ -49,6 +49,7 @@ use super::scripting_page::ScriptingSettingsPageView;
 use super::ssh_profiles_page::SshProfilesPageView;
 use super::warp_drive_page::WarpDriveSettingsPageView;
 use super::warpify_page::WarpifyPageView;
+use super::zap_ng_command_permissions_page::CommandPermissionsPageView;
 use super::zap_ng_remembered_choices_page::RememberedChoicesPageView;
 use crate::settings::CloudPreferencesSettings;
 use crate::view_components::{Dropdown, DropdownItemAction, SubmittableTextInput};
@@ -122,6 +123,7 @@ pub enum SettingsPageViewHandle {
     Plugins(ViewHandle<PluginsPageView>),
     /// What ZapNG remembers of "don't ask again", "don't show again" and "always allow".
     RememberedChoices(ViewHandle<RememberedChoicesPageView>),
+    CommandPermissions(ViewHandle<CommandPermissionsPageView>),
     /// The SSH profiles and the options of SSH connections.
     SshProfiles(ViewHandle<SshProfilesPageView>),
 }
@@ -148,6 +150,7 @@ impl SettingsPageViewHandle {
             CloudSync(view_handle) => ChildView::new(view_handle).finish(),
             Plugins(view_handle) => ChildView::new(view_handle).finish(),
             RememberedChoices(view_handle) => ChildView::new(view_handle).finish(),
+            CommandPermissions(view_handle) => ChildView::new(view_handle).finish(),
             SshProfiles(view_handle) => ChildView::new(view_handle).finish(),
         }
     }

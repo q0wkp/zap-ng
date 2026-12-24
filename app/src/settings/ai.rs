@@ -2067,7 +2067,31 @@ define_settings_group!(AISettings, settings: [
         surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "agents.warp_agent.other.auto_approve_bypasses_command_denylist",
-        description: "Whether auto-approve bypasses the command denylist.",
+        description: "Whether auto-approve runs the commands on the command ask list without asking.",
+    }
+
+    // ZapNG: the command allow list and the command ask list, the same for every profile. The
+    // lists a profile stores are not read. See `crate::ai::blocklist::command_lists`.
+    agent_command_allowlist: AgentCommandAllowlist {
+        type: Vec<AgentModeCommandExecutionPredicate>,
+        default: Vec::new(),
+        supported_platforms: SupportedPlatforms::ALL,
+        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::ALL,
+        private: false,
+        toml_path: "agents.warp_agent.permissions.command_allow_list",
+        description: "Commands that the agent runs without asking.",
+    }
+
+    agent_command_denylist: AgentCommandDenylist {
+        type: Vec<AgentModeCommandExecutionPredicate>,
+        default: DEFAULT_COMMAND_EXECUTION_DENYLIST.clone(),
+        supported_platforms: SupportedPlatforms::ALL,
+        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::ALL,
+        private: false,
+        toml_path: "agents.warp_agent.permissions.command_ask_list",
+        description: "Commands that the agent asks about before running them.",
     }
 
     // The command deny list: commands the agent must never run, whatever its permissions and even

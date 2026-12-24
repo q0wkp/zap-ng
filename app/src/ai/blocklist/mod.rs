@@ -6,6 +6,7 @@ pub mod block;
 pub mod code_block;
 pub(crate) mod command_blacklist;
 mod command_forms;
+pub(crate) mod command_lists;
 mod context_model;
 mod controller;
 pub(crate) mod conversation_selection;

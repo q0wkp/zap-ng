@@ -56,6 +56,7 @@ use crate::ai::agent_sdk::driver::hooks::{
 };
 use crate::ai::agent_sdk::driver::terminal::TerminalDriver;
 use crate::ai::agent_sdk::driver::{AgentDriver, AgentDriverError, SDKConversationOutputStatus};
+use crate::ai::blocklist::command_lists::{self, CommandList};
 use crate::ai::blocklist::{BlocklistAIActionModel, BlocklistAIHistoryModel};
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::terminal::event::BlockMetadataReceivedEvent;
@@ -352,15 +353,9 @@ async fn end_running_command(
     finished_result(app, model, action).await;
 }
 
-fn add_to_denylist(app: &mut App, harness: &HookTestApp, pattern: &str) {
+fn add_to_denylist(app: &mut App, pattern: &str) {
     let predicate = AgentModeCommandExecutionPredicate::new_regex(pattern).unwrap();
-    AIExecutionProfilesModel::handle(app).update(app, |profiles, ctx| {
-        let profile_id = profiles
-            .active_profile(Some(harness.terminal_view_id), ctx)
-            .id()
-            .clone();
-        profiles.add_to_command_denylist(&profile_id, &predicate, ctx);
-    });
+    app.update(|ctx| command_lists::add(CommandList::Ask, predicate, ctx));
 }
 
 fn is_denylisted(result: &AIAgentActionResultType) -> bool {
@@ -415,7 +410,7 @@ esac"#,
         end_running_command(&mut app, &model, conversation, &make).await;
 
         // Adding the same command to Warp's denylist still refuses it.
-        add_to_denylist(&mut app, &harness, "make .*");
+        add_to_denylist(&mut app, "make .*");
         let conversation = new_conversation(&mut app, &harness);
         let make = shell_action("make", "make docs");
         queue(&mut app, &model, conversation, vec![make.clone()]);

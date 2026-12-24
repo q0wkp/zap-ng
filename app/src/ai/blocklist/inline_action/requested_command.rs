@@ -425,7 +425,7 @@ pub struct RequestedCommandView {
 
     autoexecute_readonly_commands_speedbump_checkbox_handle: MouseStateHandle,
     manage_autonomy_settings_link_handle: MouseStateHandle,
-    // ZapNG: "don't ask again in this pane" for a command on the approval list.
+    // ZapNG: "don't ask again in this pane" for a command on the ask list.
     approval_choice: approval_memory::ApprovalChoice,
 
     // Selection support for MCP tool call detail text

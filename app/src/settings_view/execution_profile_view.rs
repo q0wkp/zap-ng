@@ -339,35 +339,6 @@ impl View for ExecutionProfileView {
                             ),
                         ));
 
-                        match profile.execute_commands {
-                            ActionPermission::AlwaysAllow => {
-                                permissions_column.add_child(render_command_denylist(
-                                    &profile,
-                                    appearance,
-                                    is_any_ai_enabled,
-                                ));
-                            }
-                            ActionPermission::AlwaysAsk => {
-                                permissions_column.add_child(render_command_allowlist(
-                                    &profile,
-                                    appearance,
-                                    is_any_ai_enabled,
-                                ));
-                            }
-                            ActionPermission::AgentDecides | ActionPermission::Unknown => {
-                                permissions_column.add_child(render_command_allowlist(
-                                    &profile,
-                                    appearance,
-                                    is_any_ai_enabled,
-                                ));
-                                permissions_column.add_child(render_command_denylist(
-                                    &profile,
-                                    appearance,
-                                    is_any_ai_enabled,
-                                ));
-                            }
-                        }
-
                         permissions_column.add_child(with_standard_vertical_margin(
                             render_write_to_pty_permission_line_with_icon(
                                 Icon::Workflow,
@@ -618,17 +589,6 @@ fn render_pathbuf_allowlist_row(
     is_ai_enabled: bool,
 ) -> Box<dyn Element> {
     let items_str: Vec<String> = items.iter().map(|p| p.display().to_string()).collect();
-    render_allowlist_denylist_row(icon, label, &items_str, appearance, is_ai_enabled)
-}
-
-fn render_command_predicate_row(
-    icon: Icon,
-    label: String,
-    items: &[cloud_object_models::AgentModeCommandExecutionPredicate],
-    appearance: &Appearance,
-    is_ai_enabled: bool,
-) -> Box<dyn Element> {
-    let items_str: Vec<String> = items.iter().map(|c| c.to_string()).collect();
     render_allowlist_denylist_row(icon, label, &items_str, appearance, is_ai_enabled)
 }
 
@@ -888,34 +848,6 @@ fn render_directory_allowlist(
         Icon::Check,
         crate::t!("settings-exec-profile-directory-allowlist"),
         &profile.directory_allowlist,
-        appearance,
-        is_ai_enabled,
-    ))
-}
-
-fn render_command_allowlist(
-    profile: &cloud_object_models::AIExecutionProfile,
-    appearance: &Appearance,
-    is_ai_enabled: bool,
-) -> Box<dyn Element> {
-    with_standard_vertical_margin(render_command_predicate_row(
-        Icon::Check,
-        crate::t!("settings-exec-profile-command-allowlist"),
-        &profile.command_allowlist,
-        appearance,
-        is_ai_enabled,
-    ))
-}
-
-fn render_command_denylist(
-    profile: &cloud_object_models::AIExecutionProfile,
-    appearance: &Appearance,
-    is_ai_enabled: bool,
-) -> Box<dyn Element> {
-    with_standard_vertical_margin(render_command_predicate_row(
-        Icon::SlashCircle,
-        crate::t!("settings-exec-profile-command-denylist"),
-        &profile.command_denylist,
         appearance,
         is_ai_enabled,
     ))

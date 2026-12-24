@@ -43,9 +43,13 @@ const PAGE_SCROLL: f32 = 600.;
 
 /// The settings pages, in the order of the sidebar, with the name each picture takes. The
 /// MCP servers page is reached through the Agents subpage that shows it.
-const SETTINGS_PAGES: [(SettingsSection, &str); 19] = [
+const SETTINGS_PAGES: [(SettingsSection, &str); 20] = [
     (SettingsSection::WarpAgent, "agent"),
     (SettingsSection::AgentProfiles, "agent-profiles"),
+    (
+        SettingsSection::AgentCommandPermissions,
+        "agent-command-permissions",
+    ),
     (SettingsSection::AgentProviders, "agent-providers"),
     (SettingsSection::AgentMCPServers, "agent-mcp-servers"),
     (SettingsSection::Knowledge, "knowledge"),

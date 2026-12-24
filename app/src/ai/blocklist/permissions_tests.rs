@@ -18,6 +18,7 @@ use warpui::{App, EntityId, ModelHandle, SingletonEntity};
 
 use super::{BlocklistAIHistoryModel, BlocklistAIPermissions};
 use crate::ai::blocklist::CommandExecutionPermissionAllowedReason;
+use crate::ai::blocklist::command_lists::{self, CommandList};
 use crate::ai::blocklist::permissions::{
     CommandExecutionPermission, CommandExecutionPermissionDeniedReason, FileReadPermission,
     FileReadPermissionAllowedReason, FileWritePermission, FileWritePermissionAllowedReason,
@@ -92,6 +93,11 @@ fn initialize_permissions_test_with_mode(
         user_workspaces,
         profile_model,
     }
+}
+
+fn add_entry(app: &mut App, list: CommandList, pattern: &str) {
+    let entry = AgentModeCommandExecutionPredicate::new_regex(pattern).unwrap();
+    app.update(|ctx| command_lists::add(list, entry, ctx));
 }
 
 #[test]
@@ -360,19 +366,12 @@ fn test_can_autoexecute_command_denylist_precedence() {
         let PermissionsTestState {
             convo_id,
             permissions,
-            profile_model,
             terminal_view_id,
             ..
         } = initialize_permissions_test(&mut app);
 
         // Set up profile with denylist
-        profile_model.update(&mut app, |model, ctx| {
-            model.add_to_command_denylist(
-                model.active_profile(Some(terminal_view_id), ctx).id(),
-                &AgentModeCommandExecutionPredicate::new_regex("rm .*").unwrap(),
-                ctx,
-            );
-        });
+        add_entry(&mut app, CommandList::Ask, "rm .*");
 
         // Test that profile denylist is respected when no workspace denylist
         permissions.read(&app, |model, ctx| {
@@ -413,12 +412,8 @@ fn test_can_autoexecute_command_denylist_matches_env_prefixed_commands() {
                 .id()
                 .clone();
             model.set_execute_commands(&profile_id, &ActionPermission::AlwaysAllow, ctx);
-            model.add_to_command_denylist(
-                &profile_id,
-                &AgentModeCommandExecutionPredicate::new_regex("rm .*").unwrap(),
-                ctx,
-            );
         });
+        add_entry(&mut app, CommandList::Ask, "rm .*");
 
         for command in [
             "X=1 rm file.txt",
@@ -485,12 +480,8 @@ fn test_can_autoexecute_command_allowlist_precedence() {
                 &ActionPermission::AlwaysAsk,
                 ctx,
             );
-            model.add_to_command_allowlist(
-                model.active_profile(Some(terminal_view_id), ctx).id(),
-                &AgentModeCommandExecutionPredicate::new_regex("git .*").unwrap(),
-                ctx,
-            );
         });
+        add_entry(&mut app, CommandList::Allow, "git .*");
 
         // Test that profile allowlist is respected when no workspace allowlist
         permissions.read(&app, |model, ctx| {
@@ -540,19 +531,12 @@ fn test_can_autoexecute_command_auto_approve_bypasses_user_denylist() {
             convo_id,
             permissions,
             history,
-            profile_model,
             terminal_view_id,
             ..
         } = initialize_permissions_test(&mut app);
 
         // Add a denylist rule that matches the test command.
-        profile_model.update(&mut app, |model, ctx| {
-            model.add_to_command_denylist(
-                model.active_profile(Some(terminal_view_id), ctx).id(),
-                &AgentModeCommandExecutionPredicate::new_regex("rm .*").unwrap(),
-                ctx,
-            );
-        });
+        add_entry(&mut app, CommandList::Ask, "rm .*");
 
         // The bypass is off by default in ZapNG.
         app.update(|ctx| {
@@ -596,18 +580,11 @@ fn test_can_autoexecute_command_session_auto_approve_respects_local_denylist() {
             convo_id,
             permissions,
             history,
-            profile_model,
             terminal_view_id,
             ..
         } = initialize_permissions_test(&mut app);
 
-        profile_model.update(&mut app, |model, ctx| {
-            model.add_to_command_denylist(
-                model.active_profile(Some(terminal_view_id), ctx).id(),
-                &AgentModeCommandExecutionPredicate::new_regex("rm .*").unwrap(),
-                ctx,
-            );
-        });
+        add_entry(&mut app, CommandList::Ask, "rm .*");
         app.update(|ctx| {
             AISettings::handle(ctx).update(ctx, |settings, ctx| {
                 settings
@@ -669,18 +646,11 @@ fn test_can_autoexecute_command_auto_approve_respects_local_denylist_when_bypass
             convo_id,
             permissions,
             history,
-            profile_model,
             terminal_view_id,
             ..
         } = initialize_permissions_test(&mut app);
 
-        profile_model.update(&mut app, |model, ctx| {
-            model.add_to_command_denylist(
-                model.active_profile(Some(terminal_view_id), ctx).id(),
-                &AgentModeCommandExecutionPredicate::new_regex("rm .*").unwrap(),
-                ctx,
-            );
-        });
+        add_entry(&mut app, CommandList::Ask, "rm .*");
         app.update(|ctx| {
             AISettings::handle(ctx).update(ctx, |settings, ctx| {
                 settings
@@ -1226,19 +1196,12 @@ fn test_denylist_matches_multiline_commands() {
         let PermissionsTestState {
             convo_id,
             permissions,
-            profile_model,
             terminal_view_id,
             ..
         } = initialize_permissions_test(&mut app);
 
         // Add denylist rule for rm
-        profile_model.update(&mut app, |model, ctx| {
-            model.add_to_command_denylist(
-                model.active_profile(Some(terminal_view_id), ctx).id(),
-                &AgentModeCommandExecutionPredicate::new_regex("rm .*").unwrap(),
-                ctx,
-            );
-        });
+        add_entry(&mut app, CommandList::Ask, "rm .*");
 
         // Single-line rm command should be denied
         permissions.read(&app, |model, ctx| {
@@ -1331,7 +1294,7 @@ fn test_denylist_matches_multiline_commands() {
     })
 }
 
-/// ZapNG's command blacklist comes before auto-approve and the allowlist, which the denylist
+/// ZapNG's command deny list comes before auto-approve and the allow list, which the ask list
 /// does not.
 #[test]
 fn a_blacklisted_command_is_never_autoexecuted() {
@@ -1342,22 +1305,15 @@ fn a_blacklisted_command_is_never_autoexecuted() {
             convo_id,
             permissions,
             history,
-            profile_model,
             terminal_view_id,
             ..
         } = initialize_permissions_test(&mut app);
 
-        profile_model.update(&mut app, |model, ctx| {
-            model.add_to_command_allowlist(
-                model.active_profile(Some(terminal_view_id), ctx).id(),
-                &AgentModeCommandExecutionPredicate::new_regex("rm .*").unwrap(),
-                ctx,
-            );
-        });
+        add_entry(&mut app, CommandList::Allow, "rm .*");
         history.update(&mut app, |history, ctx| {
             history.toggle_autoexecute_override(&convo_id, terminal_view_id, ctx);
         });
-        // With the bypass on, auto-approve runs what the denylist holds (`rm` by default).
+        // With the bypass on, auto-approve runs what the ask list holds (`rm` by default).
         app.update(|ctx| {
             AISettings::handle(ctx).update(ctx, |settings, ctx| {
                 settings
@@ -1398,7 +1354,7 @@ fn a_blacklisted_command_is_never_autoexecuted() {
 }
 
 /// ZapNG: under auto-approve, the per-task one and the one for the session, a command on the
-/// approval list still asks by default.
+/// ask list still asks by default.
 #[test]
 fn a_denylisted_command_asks_under_both_auto_approve_modes_by_default() {
     for for_session in [false, true] {
@@ -1407,17 +1363,10 @@ fn a_denylisted_command_asks_under_both_auto_approve_modes_by_default() {
                 convo_id,
                 permissions,
                 history,
-                profile_model,
                 terminal_view_id,
                 ..
             } = initialize_permissions_test(&mut app);
-            profile_model.update(&mut app, |model, ctx| {
-                model.add_to_command_denylist(
-                    model.active_profile(Some(terminal_view_id), ctx).id(),
-                    &AgentModeCommandExecutionPredicate::new_regex("rm .*").unwrap(),
-                    ctx,
-                );
-            });
+            add_entry(&mut app, CommandList::Ask, "rm .*");
             history.update(&mut app, |history, ctx| {
                 if for_session {
                     history.enable_autoexecute_override_for_terminal_surface(
@@ -1458,8 +1407,8 @@ fn a_denylisted_command_asks_under_both_auto_approve_modes_by_default() {
     }
 }
 
-/// ZapNG: an approval-list entry remembered for a pane no longer asks there, with and without
-/// auto-approve; other entries, other panes and the blacklist are as before, and clearing the
+/// ZapNG: an ask-list entry remembered for a pane no longer asks there, with and without
+/// auto-approve; other entries, other panes and the deny list are as before, and clearing the
 /// pane's conversations forgets it.
 #[test]
 fn a_remembered_denylist_entry_stops_asking_in_its_pane_only() {
@@ -1483,16 +1432,12 @@ fn a_remembered_denylist_entry_stops_asking_in_its_pane_only() {
                 .active_profile(Some(terminal_view_id), ctx)
                 .id()
                 .clone();
-            for pattern in ["make .*", "git push.*"] {
-                model.add_to_command_denylist(
-                    &profile,
-                    &AgentModeCommandExecutionPredicate::new_regex(pattern).unwrap(),
-                    ctx,
-                );
-            }
-            // Everything else runs without asking, so only the approval list stops a command.
+            // Everything else runs without asking, so only the ask list stops a command.
             model.set_execute_commands(&profile, &ActionPermission::AlwaysAllow, ctx);
         });
+        for pattern in ["make .*", "git push.*"] {
+            add_entry(&mut app, CommandList::Ask, pattern);
+        }
         let permission = |app: &App, convo: &AIConversationId, pane: EntityId, command: &str| {
             permissions.read(app, |model, ctx| {
                 model.can_autoexecute_command(
@@ -1515,13 +1460,15 @@ fn a_remembered_denylist_entry_stops_asking_in_its_pane_only() {
             )
         };
         assert!(asks(&app, &convo_id, terminal_view_id, "make all"));
-        let stored_entries = profile_model.read(&app, |model, ctx| {
-            model
-                .active_profile(Some(terminal_view_id), ctx)
-                .data()
-                .command_denylist
-                .len()
-        });
+        let stored_lists = |app: &App| {
+            AISettings::handle(app).read(app, |settings, _| {
+                (
+                    settings.agent_command_denylist.value().clone(),
+                    settings.agent_command_allowlist.value().clone(),
+                )
+            })
+        };
+        let lists_before = stored_lists(&app);
 
         // An unchecked box remembers nothing.
         let mut choice = approval_memory::ApprovalChoice::default();
@@ -1569,17 +1516,7 @@ fn a_remembered_denylist_entry_stops_asking_in_its_pane_only() {
         )));
 
         // Nothing was written to the stored lists.
-        profile_model.read(&app, |model, ctx| {
-            let profile = model.active_profile(Some(terminal_view_id), ctx);
-            assert_eq!(profile.data().command_denylist.len(), stored_entries);
-            assert!(
-                !profile
-                    .data()
-                    .command_allowlist
-                    .iter()
-                    .any(|entry| entry.matches("make test"))
-            );
-        });
+        assert_eq!(stored_lists(&app), lists_before);
 
         // Clearing the pane's conversations forgets the choice.
         history.update(&mut app, |history, ctx| {
@@ -1589,5 +1526,151 @@ fn a_remembered_denylist_entry_stops_asking_in_its_pane_only() {
             history.start_new_conversation(terminal_view_id, false, false, ctx)
         });
         assert!(asks(&app, &convo_id, terminal_view_id, "make test"));
+    })
+}
+
+/// ZapNG: only the deny list is matched without the wrappers in front of a command.
+#[test]
+fn wrappers_are_stripped_for_the_deny_list_only() {
+    use crate::ai::blocklist::command_blacklist;
+
+    App::test((), |mut app| async move {
+        let PermissionsTestState {
+            convo_id,
+            permissions,
+            profile_model,
+            terminal_view_id,
+            ..
+        } = initialize_permissions_test(&mut app);
+        add_entry(&mut app, CommandList::Allow, "make test");
+        add_entry(&mut app, CommandList::Ask, "make deploy");
+        app.update(|ctx| command_blacklist::add("make wipe", ctx));
+        let permission_with = |app: &mut App, setting: ActionPermission, command: &str| {
+            profile_model.update(app, |model, ctx| {
+                let profile_id = model
+                    .active_profile(Some(terminal_view_id), ctx)
+                    .id()
+                    .clone();
+                model.set_execute_commands(&profile_id, &setting, ctx);
+            });
+            permissions.read(app, |model, ctx| {
+                model.can_autoexecute_command(
+                    &convo_id,
+                    command,
+                    EscapeChar::Backslash,
+                    false,
+                    None,
+                    Some(terminal_view_id),
+                    ctx,
+                )
+            })
+        };
+        let is_listed = |permission: &CommandExecutionPermission| {
+            matches!(
+                permission,
+                CommandExecutionPermission::Denied(
+                    CommandExecutionPermissionDeniedReason::ExplicitlyDenylisted
+                )
+            )
+        };
+
+        let ask = ActionPermission::AlwaysAsk;
+        assert!(permission_with(&mut app, ask, "make test").is_allowed());
+        assert!(!permission_with(&mut app, ask, "nice -n 5 make test").is_allowed());
+
+        let allow = ActionPermission::AlwaysAllow;
+        assert!(is_listed(&permission_with(&mut app, allow, "make deploy")));
+        assert!(permission_with(&mut app, allow, "nice -n 5 make deploy").is_allowed());
+
+        for command in ["make wipe", "nice -n 5 make wipe"] {
+            assert!(
+                is_listed(&permission_with(&mut app, allow, command)),
+                "{command}"
+            );
+        }
+    })
+}
+
+/// ZapNG: a sandboxed run still runs what is on the user's ask list, and the deny list holds
+/// there too.
+#[test]
+fn a_sandboxed_run_runs_what_is_on_the_ask_list() {
+    App::test((), |mut app| async move {
+        let PermissionsTestState {
+            convo_id,
+            permissions,
+            terminal_view_id,
+            ..
+        } = initialize_permissions_test_sandboxed(&mut app);
+        add_entry(&mut app, CommandList::Ask, "make deploy");
+        permissions.read(&app, |model, ctx| {
+            let is_allowed = |command: &str| {
+                model
+                    .can_autoexecute_command(
+                        &convo_id,
+                        command,
+                        EscapeChar::Backslash,
+                        false,
+                        None,
+                        Some(terminal_view_id),
+                        ctx,
+                    )
+                    .is_allowed()
+            };
+            assert!(is_allowed("make deploy"));
+            assert!(is_allowed("rm -rf build"));
+            assert!(!is_allowed("rm -rf /"));
+        });
+    })
+}
+
+/// ZapNG: the lists answer the same under every profile.
+#[test]
+fn a_command_gets_the_same_answer_under_another_profile() {
+    App::test((), |mut app| async move {
+        let PermissionsTestState {
+            permissions,
+            history,
+            profile_model,
+            terminal_view_id,
+            ..
+        } = initialize_permissions_test(&mut app);
+        add_entry(&mut app, CommandList::Allow, "make test");
+        add_entry(&mut app, CommandList::Ask, "make deploy");
+        let other_pane = EntityId::new();
+        profile_model.update(&mut app, |model, ctx| {
+            let other = model.create_profile(ctx).unwrap();
+            model.set_active_profile(other_pane, other, ctx);
+        });
+        for pane in [terminal_view_id, other_pane] {
+            let conversation = history.update(&mut app, |history, ctx| {
+                history.start_new_conversation(pane, false, false, ctx)
+            });
+            permissions.read(&app, |model, ctx| {
+                let permission = |command: &str| {
+                    model.can_autoexecute_command(
+                        &conversation,
+                        command,
+                        EscapeChar::Backslash,
+                        false,
+                        None,
+                        Some(pane),
+                        ctx,
+                    )
+                };
+                assert!(matches!(
+                    permission("make test"),
+                    CommandExecutionPermission::Allowed(
+                        CommandExecutionPermissionAllowedReason::ExplicitlyAllowlisted
+                    )
+                ));
+                assert!(matches!(
+                    permission("make deploy"),
+                    CommandExecutionPermission::Denied(
+                        CommandExecutionPermissionDeniedReason::ExplicitlyDenylisted
+                    )
+                ));
+            });
+        }
     })
 }

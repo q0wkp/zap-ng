@@ -68,7 +68,7 @@ pub mod text {
                     RequestCommandOutputResult::Denylisted { .. } => {
                         writeln!(
                             w,
-                            "Command was not allowed to run due to presence on denylist"
+                            "Command was not run: it is on the command ask list or deny list"
                         )
                     }
                 },
@@ -787,7 +787,7 @@ pub mod json {
                     }
                     RequestCommandOutputResult::Denylisted { .. } => Some(JsonMessage::ToolError {
                         error: Cow::Borrowed(
-                            "Command was not allowed to run due to presence on denylist",
+                            "Command was not run: it is on the command ask list or deny list",
                         ),
                     }),
                     RequestCommandOutputResult::TerminalBusy { .. } => {

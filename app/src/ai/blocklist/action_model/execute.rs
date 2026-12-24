@@ -482,7 +482,7 @@ impl BlocklistAIActionExecutor {
             };
         }
 
-        // ZapNG: a command on the blacklist ends here, before hooks, permissions and approval.
+        // ZapNG: a command on the deny list ends here, before hooks, permissions and approval.
         if let Some(result) = command_blacklist::blocked_result(&action, &self.active_session, ctx)
         {
             self.finish_sync(action, result, conversation_id, ctx);
