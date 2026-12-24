@@ -13,6 +13,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use super::document::{Profile, ProfilesDocument};
+use super::prompts::is_connection_remark;
 use super::settings::{ForwardType, ForwardedPort, ProfileSettings};
 use super::store::{StoreError, load_file, save_file};
 use super::typed::{OPTIONS_WITH_VALUE, TypedKind, TypedSsh, parse_typed_ssh};
@@ -305,7 +306,7 @@ pub fn classify_forward_line(line: &str) -> ForwardLine {
         "cannot listen to port",
         "Could not request local forwarding",
         "remote port forwarding failed",
-        "Could not request dynamic forwarding",
+        "Could not request remote forwarding",
     ];
     if FORWARD_FAILURES
         .iter()
@@ -320,7 +321,7 @@ pub fn classify_forward_line(line: &str) -> ForwardLine {
     if line.starts_with("debug") || line.starts_with("OpenSSH_") || line.is_empty() {
         return ForwardLine::Debug;
     }
-    if line.starts_with("Warning: Permanently added") {
+    if is_connection_remark(line) {
         return ForwardLine::Debug;
     }
     ForwardLine::Message(line.to_string())

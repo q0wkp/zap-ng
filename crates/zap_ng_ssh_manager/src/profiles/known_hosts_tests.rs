@@ -173,6 +173,12 @@ fn a_key_type_is_named_as_ssh_names_it() {
     assert_eq!(key_type_name("ssh-rsa"), "RSA");
     assert_eq!(key_type_name("rsa-sha2-512"), "RSA");
     assert_eq!(key_type_name("ssh-dss"), "DSA");
+    // The name of OpenSSH 10.4 and 10.5, and that of 10.6.
+    assert_eq!(
+        key_type_name("ssh-mldsa44-ed25519@openssh.com"),
+        "MLDSA44-ED25519"
+    );
+    assert_eq!(key_type_name("ssh-mldsa44-ed25519"), "MLDSA44-ED25519");
     assert_eq!(key_type_name("sk-ssh-ed25519@openssh.com"), "ED25519-SK");
     assert_eq!(
         key_type_name("sk-ecdsa-sha2-nistp256@openssh.com"),

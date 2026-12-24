@@ -151,6 +151,17 @@ fn tells_what_ssh_says() {
         classify_forward_line("Warning: Permanently added 'web-1' (ED25519) to the list"),
         ForwardLine::Debug
     );
+    // OpenSSH 10.1 and later say so on every connection to an older server.
+    assert_eq!(
+        classify_forward_line(
+            "** The server may need to be upgraded. See https://openssh.com/pq.html\r"
+        ),
+        ForwardLine::Debug
+    );
+    assert_eq!(
+        classify_forward_line("Could not request remote forwarding."),
+        ForwardLine::ForwardFailed("Could not request remote forwarding.".into())
+    );
 }
 
 #[test]

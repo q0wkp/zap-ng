@@ -3,7 +3,7 @@
 
 use super::*;
 
-// The texts are those of OpenSSH 9.6p1.
+// The texts are those of OpenSSH 9.6p1, and of 10.5p1 where a name says so.
 const UNKNOWN_HOST: &str = "The authenticity of host 'web.example.com (10.0.0.7)' can't be established.\nED25519 key fingerprint is SHA256:mVPwvezndPv/ARoIadVY98vAC0g+P/5633yTC4d/wXE.\nThis key is not known by any other names.\nAre you sure you want to continue connecting (yes/no/[fingerprint])? ";
 
 const CHANGED: &str = "@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\r\n@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\r\n@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\r\nIT IS POSSIBLE THAT SOMEONE IS DOING SOMETHING NASTY!\r\nSomeone could be eavesdropping on you right now (man-in-the-middle attack)!\r\nIt is also possible that a host key has just been changed.\r\nThe fingerprint for the ED25519 key sent by the remote host is\r\nSHA256:mVPwvezndPv/ARoIadVY98vAC0g+P/5633yTC4d/wXE.\r\nPlease contact your system administrator.\r\nAdd correct host key in /home/me/.ssh/known_hosts to get rid of this message.\r\nOffending ECDSA key in /home/me/.ssh/known_hosts:12\r\n  remove with:\r\n  ssh-keygen -f \"/home/me/.ssh/known_hosts\" -R \"[web.example.com]:2222\"\r\nHost key for [web.example.com]:2222 has changed and you have requested strict checking.\r\nHost key verification failed.\r\n";
@@ -18,6 +18,55 @@ fn an_unknown_host_is_a_host_key_question() {
             fingerprint: "SHA256:mVPwvezndPv/ARoIadVY98vAC0g+P/5633yTC4d/wXE".into(),
         }
     );
+}
+
+/// Since OpenSSH 10.1: a colon before the fingerprint and no full stop after it.
+const UNKNOWN_HOST_10_5: &str = "The authenticity of host '[127.0.0.1]:56199 ([127.0.0.1]:56199)' can't be established.\nED25519 key fingerprint is: SHA256:mVPwvezndPv/ARoIadVY98vAC0g+P/5633yTC4d/wXE\nThis key is not known by any other names.\nAre you sure you want to continue connecting (yes/no/[fingerprint])? ";
+
+#[test]
+fn an_unknown_host_is_a_host_key_question_in_the_wording_of_openssh_10() {
+    // ssh asks it without saying that it wants yes or no.
+    for confirm in [false, true] {
+        assert_eq!(
+            parse_prompt(UNKNOWN_HOST_10_5, confirm),
+            SshPrompt::HostKey {
+                host: "[127.0.0.1]:56199".into(),
+                key_type: "ED25519".into(),
+                fingerprint: "SHA256:mVPwvezndPv/ARoIadVY98vAC0g+P/5633yTC4d/wXE".into(),
+            }
+        );
+    }
+}
+
+#[test]
+fn an_unknown_key_of_a_host_with_other_keys_is_a_host_key_question() {
+    for (is, end) in [("is", "."), ("is:", "")] {
+        let text = format!(
+            "The authenticity of host 'web (10.0.0.7)' can't be established\nbut keys of different type are already known for this host.\nMLDSA44-ED25519 key fingerprint {is} SHA256:abc{end}\nNo matching host key fingerprint found in DNS.\nThis key is not known by any other names.\nAre you sure you want to continue connecting (yes/no/[fingerprint])? "
+        );
+        assert_eq!(
+            parse_prompt(&text, false),
+            SshPrompt::HostKey {
+                host: "web".into(),
+                key_type: "MLDSA44-ED25519".into(),
+                fingerprint: "SHA256:abc".into(),
+            },
+            "{text:?}"
+        );
+    }
+}
+
+#[test]
+fn a_host_key_question_in_unknown_words_is_answered_with_yes_or_no() {
+    for text in [
+        "Warning: the ED25519 host key for 'web' differs from the key for the IP address '10.0.0.7'\nOffending key for IP in /home/me/.ssh/known_hosts:3\nAre you sure you want to continue connecting (yes/no)?",
+        "The host 'web' is new, with the key SHA256:abc\nDo you want to continue connecting (yes/no/[fingerprint])?",
+    ] {
+        assert_eq!(
+            parse_prompt(text, false),
+            SshPrompt::Confirm { text: text.into() }
+        );
+    }
 }
 
 #[test]
@@ -49,6 +98,37 @@ fn a_passphrase_question_names_the_key() {
             key: "/home/me/.ssh/id_ed25519".into(),
         }
     );
+}
+
+#[test]
+fn a_passphrase_question_of_ssh_add_names_the_key() {
+    for text in [
+        "Enter passphrase for /home/me/.ssh/id_ed25519: ",
+        "Enter passphrase for /home/me/.ssh/id_ed25519 (will confirm each use): ",
+        "Bad passphrase, try again for /home/me/.ssh/id_ed25519: ",
+        "Bad passphrase, try again for /home/me/.ssh/id_ed25519 (will confirm each use): ",
+    ] {
+        assert_eq!(
+            parse_prompt(text, false),
+            SshPrompt::Passphrase {
+                key: "/home/me/.ssh/id_ed25519".into(),
+            },
+            "{text:?}"
+        );
+    }
+}
+
+#[test]
+fn a_security_key_s_pin_is_passed_on_as_it_is() {
+    for text in [
+        "Enter PIN for ED25519-SK key SHA256:abc:",
+        "Enter PIN and confirm user presence for ED25519-SK key SHA256:abc:",
+    ] {
+        assert_eq!(
+            parse_prompt(text, false),
+            SshPrompt::Other { text: text.into() }
+        );
+    }
 }
 
 #[test]
@@ -86,6 +166,13 @@ fn a_changed_host_key_is_read_from_the_refusal() {
             line: 12,
         })
     );
+    // The colon OpenSSH 10.1 put before the fingerprint in the other question.
+    let with_colon = CHANGED.replace("remote host is\r\n", "remote host is:\r\n");
+    assert_ne!(with_colon, CHANGED);
+    assert_eq!(
+        parse_changed_host_key(&with_colon),
+        parse_changed_host_key(CHANGED)
+    );
     assert_eq!(
         parse_changed_host_key("Host key verification failed.\n"),
         None
@@ -104,6 +191,39 @@ fn a_rejection_is_recognised() {
         "Permission denied, please try again.\n"
     ));
     assert!(!authentication_was_rejected("Last login: today\n"));
+}
+
+#[test]
+fn remarks_made_while_connecting_are_told_from_failures() {
+    for line in [
+        "** WARNING: connection is not using a post-quantum key exchange algorithm.\r",
+        "** This session may be vulnerable to \"store now, decrypt later\" attacks.",
+        "** The server may need to be upgraded. See https://openssh.com/pq.html",
+        "WARNING: rekeyed connection is not using a post-quantum key exchange algorithm: \"curve25519-sha256\"",
+        "Warning: Permanently added 'web' (ED25519) to the list of known hosts.",
+        "Warning: this server does not support rekeying.",
+        "This session will eventually fail",
+    ] {
+        assert!(is_connection_remark(line), "{line:?}");
+    }
+    for line in [
+        "ssh: connect to host web port 22: Connection refused",
+        "deploy@web: Permission denied (publickey).",
+        "Warning: Identity file /home/me/key not accessible: No such file or directory.",
+        "",
+    ] {
+        assert!(!is_connection_remark(line), "{line:?}");
+    }
+}
+
+#[test]
+fn a_security_key_is_waited_for_until_it_is_touched() {
+    let asked = "Confirm user presence for key ED25519-SK SHA256:abc\r\n";
+    assert!(waits_for_security_key(asked));
+    assert!(!waits_for_security_key(&format!(
+        "{asked}User presence confirmed\r\n"
+    )));
+    assert!(!waits_for_security_key(""));
 }
 
 #[test]

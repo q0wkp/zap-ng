@@ -2,12 +2,13 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added a check for a plain ssh command that can be replayed verbatim to open a split on the same host, with tests; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added a check for a plain ssh command that can be replayed verbatim to open a split on the same host, with tests; renamed the Warp and Zap names to ZapNG; takes ssh's remarks while it connects for no sign of a finished login.
 
 use std::path::Path;
 
 use lazy_static::lazy_static;
 use regex::Regex;
+use zap_ng_ssh_manager::profiles::is_connection_remark;
 
 /// Converts a multiline bash or zsh script to one line by turning newlines into semicolons or
 /// deleting them, as appropriate.
@@ -73,6 +74,7 @@ pub fn check_ssh_login_state(block_output: &str) -> SshLoginState {
             || line.contains("Confirm user presence")
             || line.starts_with("Enter ")
             || line.starts_with("Allow ")
+            || is_connection_remark(line)
         {
             SshLoginState::Authenticating
         } else if PROMPT_REGEX.is_match(line) {

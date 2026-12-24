@@ -191,3 +191,22 @@ fn replayable_ssh_command_rejects_shell_syntax() {
         assert!(replayable_ssh_command(command).is_none(), "{command:?}");
     }
 }
+
+#[test]
+fn ssh_remarks_while_connecting_are_no_finished_login() {
+    for output in [
+        "Warning: Permanently added 'web' (ED25519) to the list of known hosts.",
+        "** WARNING: connection is not using a post-quantum key exchange algorithm.\n** This session may be vulnerable to \"store now, decrypt later\" attacks.\n** The server may need to be upgraded. See https://openssh.com/pq.html",
+        "Enter PIN and confirm user presence for ED25519-SK key SHA256:abc: ",
+        "Confirm user presence for key ED25519-SK SHA256:abc",
+    ] {
+        assert!(
+            matches!(check_ssh_login_state(output), SshLoginState::Authenticating),
+            "{output:?}"
+        );
+    }
+    assert!(matches!(
+        check_ssh_login_state("** The server may need to be upgraded.\nWelcome"),
+        SshLoginState::NonSshOutput
+    ));
+}

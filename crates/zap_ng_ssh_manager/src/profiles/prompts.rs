@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! What ssh asks and says while connecting, read so that the interface can show a dialog of
-//! its own for each question.
+//! its own for each question. The texts were compared with the source of OpenSSH 9.0 to
+//! 10.6; what stands around the values (a colon, a full stop) may change between releases.
 
 use std::sync::LazyLock;
 
@@ -21,16 +22,20 @@ pub enum SshPrompt {
     Password { user: String, host: String },
     /// The passphrase of the private key at `key`.
     Passphrase { key: String },
-    /// A yes-or-no question other than the host key's.
+    /// A yes-or-no question other than the host key's, or one about a host key that names no
+    /// key to show.
     Confirm { text: String },
     /// Anything else, as keyboard-interactive authentication asks: a one-time code, a
     /// password under another wording.
     Other { text: String },
 }
 
+// `ED25519 key fingerprint is SHA256:....` up to OpenSSH 10.0, `ED25519 key fingerprint is:
+// SHA256:...` since 10.1. `established` ends the sentence only when no key of another type
+// is known for the host.
 static HOST_KEY: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"(?s)authenticity of host '([^']*)' can't be established\..*?(\S+) key fingerprint is (\S+?)\.?\s",
+        r"(?s)authenticity of host '([^']*)' can't be established.*?(\S+) key fingerprint is\s*:?\s+(\S+?)\.?\s",
     )
     .expect("a valid pattern")
 });
@@ -38,8 +43,15 @@ static PASSWORD: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^\(?(?:(.*)@)?([^@\s]+?)\)?'s password:\s*$").expect("a valid pattern")
 });
 static PASSPHRASE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^Enter passphrase for (?:key )?'?(.*?)'?:\s*$").expect("a valid pattern")
+    // ssh asks for `key '<path>'`, ssh-add for the bare path, and again after a wrong answer.
+    Regex::new(
+        r"^(?:Enter passphrase|Bad passphrase, try again) for (?:key )?'?(.*?)'?(?: \(will confirm each use\))?:\s*$",
+    )
+    .expect("a valid pattern")
 });
+/// How ssh ends a question about a host key, whatever it says before: it wants `yes` or `no`,
+/// and does not say so in `SSH_ASKPASS_PROMPT`.
+const HOST_KEY_CHOICE: &str = "continue connecting (yes/no";
 
 /// The host of a host-key question without the address ssh adds to it: `web (10.0.0.1)`.
 fn host_name(text: &str) -> String {
@@ -57,7 +69,7 @@ pub fn parse_prompt(text: &str, confirm: bool) -> SshPrompt {
             fingerprint: found[3].to_string(),
         };
     }
-    if confirm {
+    if confirm || text.contains(HOST_KEY_CHOICE) {
         return SshPrompt::Confirm {
             text: trimmed.to_string(),
         };
@@ -122,7 +134,7 @@ pub struct ChangedHostKey {
 }
 
 static CHANGED_FINGERPRINT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"fingerprint for the (\S+) key sent by the remote host is\s+(\S+?)\.?\s")
+    Regex::new(r"fingerprint for the (\S+) key sent by the remote host is\s*:?\s+(\S+?)\.?\s")
         .expect("a valid pattern")
 });
 static OFFENDING: LazyLock<Regex> =
@@ -154,6 +166,29 @@ pub fn authentication_was_rejected(output: &str) -> bool {
         let line = line.trim();
         line.contains("Permission denied (") || line.ends_with("Too many authentication failures")
     })
+}
+
+/// Whether `line` is a remark ssh makes while it connects, and goes on: it tells neither that
+/// the login failed nor that it is done.
+pub fn is_connection_remark(line: &str) -> bool {
+    let line = line.trim();
+    // The three lines about a key exchange that is not post-quantum, since OpenSSH 10.1.
+    line.starts_with("** ")
+        || line.contains("not using a post-quantum key exchange")
+        || line.starts_with("Warning: Permanently added")
+        // Two lines about an old server, since 10.3.
+        || line.contains("this server does not support rekeying")
+        || line.starts_with("This session will eventually fail")
+}
+
+/// Whether `output`, what an ssh run in a terminal printed last, ends with its request to
+/// touch the security key.
+pub fn waits_for_security_key(output: &str) -> bool {
+    output
+        .split(['\n', '\r'])
+        .map(str::trim)
+        .rfind(|line| !line.is_empty())
+        .is_some_and(|line| line.to_lowercase().starts_with("confirm user presence"))
 }
 
 /// What to do about a password question.

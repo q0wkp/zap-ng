@@ -97,7 +97,10 @@ pub struct KnownKey {
 /// names (`ssh-ed25519` is `ED25519`).
 pub fn key_type_name(algorithm: &str) -> String {
     let security_key = algorithm.starts_with("sk-");
-    let base = if algorithm.contains("ed25519") {
+    let base = if algorithm.contains("mldsa44-ed25519") {
+        // OpenSSH's composite of both, since 10.4.
+        "MLDSA44-ED25519".to_string()
+    } else if algorithm.contains("ed25519") {
         "ED25519".to_string()
     } else if algorithm.contains("ecdsa") {
         "ECDSA".to_string()

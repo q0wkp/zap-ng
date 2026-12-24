@@ -32,9 +32,10 @@ use warpui::{
 use zap_ng_ssh_manager::profiles::{
     BackspaceMode, ChangedHostKeyChoice, CommandError, ControlOperation, ForwardedPort, Forwards,
     Launch, Profile, Session, SessionEffect, SessionEnd, SessionEndBehavior, SessionSetup,
-    SessionState, TypedKind, TypedSsh, control_args, master_args, own_control_path,
-    parse_typed_ssh, reattach_after_login_line, resolve_destination, ssh_command,
-    typed_password_question, typed_password_slot, without_warpify_wrapper, zmx_reattach_line,
+    SessionState, TypedKind, TypedSsh, control_args, is_connection_remark, master_args,
+    own_control_path, parse_typed_ssh, reattach_after_login_line, resolve_destination, ssh_command,
+    typed_password_question, typed_password_slot, waits_for_security_key, without_warpify_wrapper,
+    zmx_reattach_line,
 };
 use zap_ng_ssh_manager::{KeychainSecretStore, SshSecretStore};
 use zeroize::Zeroizing;
@@ -237,7 +238,7 @@ pub fn ensure_master(
     Err(output
         .lines()
         .map(str::trim)
-        .rfind(|line| !line.is_empty())
+        .rfind(|line| !line.is_empty() && !is_connection_remark(line))
         .map(str::to_owned)
         .unwrap_or_else(|| crate::t!("ssh-profiles-zmx-command-failed")))
 }
@@ -1349,6 +1350,7 @@ impl SshSessions {
                     && typed.started.elapsed() >= QUIET_LOGIN
                     && !tail.contains("yes/no")
                     && !tail.trim_end().ends_with(':')
+                    && !waits_for_security_key(&tail)
             }
         }
     }
