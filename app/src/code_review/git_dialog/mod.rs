@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; ssh's refusal counts whatever methods it lists, and macOS's timeout as a network error.
 
 //! Unified dialog for git operations (commit / push / create PR).
 //!
@@ -130,12 +130,15 @@ fn user_facing_git_error(raw: &str) -> String {
     {
         crate::t!("code-review-git-error-no-remote")
     } else if lower.contains("authentication failed")
-        || lower.contains("permission denied (publickey)")
+        // ssh lists every method the server takes: `(publickey,password)`.
+        || lower.contains("permission denied (publickey")
     {
         crate::t!("code-review-git-error-auth")
     } else if lower.contains("could not resolve host")
         || lower.contains("network is unreachable")
         || lower.contains("connection timed out")
+        // The same error in macOS's words.
+        || lower.contains("operation timed out")
     {
         crate::t!("code-review-git-error-network")
     } else if lower.contains("repository not found") {
@@ -871,3 +874,7 @@ impl TypedActionView for GitDialog {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "mod_tests.rs"]
+mod tests;
