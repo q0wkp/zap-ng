@@ -5,6 +5,7 @@
 //! sshd the test runs on this computer, as the user running the test, on a port of its own,
 //! with keys made for the test. Nothing of the user's ssh configuration is read or changed.
 
+use std::io::Write as _;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -39,11 +40,11 @@ use crate::ssh_profiles::zmx_sessions::ZmxListing;
 use crate::ssh_profiles::{
     SshProfiles, SshPromptView, SshSessionToolbar, SshSessions, ZmxSessions,
 };
-use crate::terminal::TerminalView;
 use crate::terminal::model::session::SessionType;
 use crate::terminal::model::session::command_executor::remote_server_executor::RemoteServerCommandExecutor;
 use crate::terminal::view::TerminalAction;
 use crate::terminal::warpify::settings::WarpifySettings;
+use crate::terminal::{TerminalView, zmx};
 use crate::workspace::WorkspaceAction;
 
 /// Where the test's sshd keeps its keys and configuration, and the port it listens on.
@@ -76,6 +77,34 @@ fn keygen(path: &Path) {
     assert!(status.success(), "ssh-keygen made {}", path.display());
 }
 
+/// Writes, in `directory`, what makes the zsh of the test's host find `zmx` before any other,
+/// such as one the user has installed, and returns the directory zsh is to read it from. Only
+/// the `.zshenv` is the test's: the rest of the user's own startup files run as ever. It has to
+/// be zsh that does it, since a PATH handed to the shell is made anew by those files.
+fn write_zsh_startup_file(directory: &Path, zmx: &Path) -> PathBuf {
+    let bin = zmx.parent().expect("zmx is in a directory");
+    let startup = format!(
+        r#"unset ZDOTDIR
+[[ -r ~/.zshenv ]] && source ~/.zshenv
+path=({bin} $path)
+# The files an interactive shell reads after this one may put others first again.
+if [[ -o interactive ]]; then
+  _zap_ng_test_zmx_first() {{
+    path=({bin} $path)
+    precmd_functions=(${{precmd_functions:#_zap_ng_test_zmx_first}})
+    unfunction _zap_ng_test_zmx_first
+  }}
+  precmd_functions+=(_zap_ng_test_zmx_first)
+fi
+"#,
+        bin = shell_words::quote(&bin.display().to_string())
+    );
+    let zsh_directory = directory.join("zsh");
+    std::fs::create_dir_all(&zsh_directory).expect("the directory of zsh's startup file");
+    std::fs::write(zsh_directory.join(".zshenv"), startup).expect("zsh's startup file");
+    zsh_directory
+}
+
 /// Starts an sshd in `directory` that lets in the user running the test with a key made for
 /// it, on 127.0.0.1 alone. It runs before the test's steps are made, since they name its
 /// port and key. Its directory is recorded as the test run's: the sshd, and the zmx sessions
@@ -92,12 +121,16 @@ pub fn start_local_sshd(directory: &Path) {
     .expect("the client's key can be authorized");
     let port = free_port();
     // ZMX_DIR reaches every session, so that the zmx commands ZapNG runs outside the terminal
-    // find the test's zmx sessions as the shell in it does.
+    // find the test's zmx sessions as the shell in it does. sshd takes one SetEnv line alone.
+    let zsh_directory = test_zmx()
+        .map(|zmx| write_zsh_startup_file(&directory, &zmx))
+        .map(|zsh| format!(" ZDOTDIR={}", zsh.display()))
+        .unwrap_or_default();
     let config = format!(
         "Port {port}\nListenAddress 127.0.0.1\nHostKey {dir}/host\n\
          AuthorizedKeysFile {dir}/authorized_keys\nPidFile {dir}/sshd.pid\nUsePAM no\n\
          StrictModes no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\n\
-         Subsystem sftp /usr/libexec/sftp-server\nSetEnv ZMX_DIR={dir}/zmx\n",
+         Subsystem sftp /usr/libexec/sftp-server\nSetEnv ZMX_DIR={dir}/zmx{zsh_directory}\n",
         dir = directory.display()
     );
     std::fs::write(directory.join("sshd_config"), config).expect("the sshd's configuration");
@@ -1116,6 +1149,63 @@ pub fn test_zmx() -> Option<PathBuf> {
         .find(|candidate| candidate.is_file())
 }
 
+/// Checks that the test's host runs the zmx of [`test_zmx`], both in the commands ZapNG runs on
+/// it beside the terminal and at the prompt of its login shell. With another zmx, such as an
+/// older one the user has installed, a test could pass by what ZapNG falls back to.
+fn assert_host_runs_test_zmx() {
+    const LISTING: &str = "ZMX_SESSION_PREFIX= zmx list --short 2>/dev/null";
+    const LOOKUP: &str = "command -v zmx";
+
+    let expected = test_zmx().expect("the test finds zmx");
+    let expected = expected.display().to_string();
+    let listing = zmx::list_sessions_command();
+    assert!(listing.contains(LISTING), "zmx is run by {listing:?}");
+    let beside_the_terminal = listing.replace(LISTING, LOOKUP);
+    let found = output_on_host(
+        &typed_command(
+            "-T ",
+            &format!(" {}", shell_words::quote(&beside_the_terminal)),
+        ),
+        "",
+    );
+    assert_eq!(found.trim(), expected, "the zmx ZapNG runs on the host");
+
+    // The space keeps the line out of the user's shell history where the shell is set so. The
+    // brackets tell the answer from the line itself, which the terminal shows too.
+    let typed = format!(" echo \"[$({LOOKUP})]\"; exit\n");
+    let shown = output_on_host(&typed_command("-tt ", ""), &typed);
+    assert!(
+        shown.contains(&format!("[{expected}]")),
+        "the login shell of the host should run {expected}, but it showed {shown:?}"
+    );
+}
+
+/// What `ssh`, a command line, prints when `typed` is typed into it.
+fn output_on_host(ssh: &str, typed: &str) -> String {
+    let mut child = Command::new("sh")
+        .args(["-c", ssh])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit())
+        .spawn()
+        .expect("ssh runs");
+    // Dropped at the end of the statement, which closes the input.
+    child
+        .stdin
+        .take()
+        .expect("ssh's input")
+        .write_all(typed.as_bytes())
+        .expect("ssh takes the input");
+    let output = child.wait_with_output().expect("ssh's output");
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+/// The step that runs [`assert_host_runs_test_zmx`], before anything is attached.
+fn check_zmx_of_the_host() -> TestStep {
+    TestStep::new("Check that the host runs the test's zmx")
+        .with_action(|_, _, _| assert_host_runs_test_zmx())
+}
+
 /// The directory the test's zmx keeps its sessions in, apart from the user's own.
 fn test_zmx_dir() -> PathBuf {
     LOCAL_SSHD
@@ -1397,7 +1487,10 @@ fn attach_test_zmx_steps_with(tag: &str, warpified_ssh: bool, ssh: String) -> Ve
         test_zmx_dir().display(),
         bin.display()
     );
-    let mut steps = vec![wait_until_bootstrapped_single_pane_for_tab(0)];
+    let mut steps = vec![
+        wait_until_bootstrapped_single_pane_for_tab(0),
+        check_zmx_of_the_host(),
+    ];
     steps.extend(run_and_wait_open(ssh, TypedKind::Shell));
     if warpified_ssh {
         steps.push(wait_for_warpified_remote_shell());
@@ -1808,7 +1901,10 @@ fn busy_terminal_and_the_others(
 /// a session in the toolbar's zmx menu opens a new tab attached to it, and nothing is typed
 /// into the program.
 pub fn typed_zmx_click_while_busy_steps(tag: &str) -> Vec<TestStep> {
-    let mut steps = vec![wait_until_bootstrapped_single_pane_for_tab(0)];
+    let mut steps = vec![
+        wait_until_bootstrapped_single_pane_for_tab(0),
+        check_zmx_of_the_host(),
+    ];
     steps.extend(run_and_wait_open(typed_command("", ""), TypedKind::Shell));
     steps.extend([
         // A program that shows what is typed into it, as an agent's prompt takes it.
