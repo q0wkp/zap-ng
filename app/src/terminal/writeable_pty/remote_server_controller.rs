@@ -90,9 +90,10 @@ pub struct RemoteServerController<T: EventLoopSender> {
     preinstall_check: Option<PreinstallCheckResult>,
     /// Which server the current SSH connection's transports settled on.
     server_choice: ServerChoice,
-    /// The SSH wrapper session the extension serves in this pane, with the ControlMaster
-    /// socket of its connection.
-    connected_ssh: Option<(SessionId, PathBuf)>,
+    /// The SSH wrapper sessions the extension serves in this pane, each with the ControlMaster
+    /// socket of its connection and the server that one settled on: the first host's, and
+    /// those of the hosts behind it.
+    connected_ssh: HashMap<SessionId, (PathBuf, ServerChoice)>,
     /// The subshells of other users of the host (`sudo -s`, `su`) that are served through a
     /// relay, each with the command that starts its user's proxy from its shell.
     relayed_sessions: HashMap<SessionId, String>,
@@ -182,13 +183,7 @@ impl<T: EventLoopSender> RemoteServerController<T> {
             }
             RemoteServerManagerEvent::SessionDeregistered { session_id } => {
                 me.relayed_sessions.remove(session_id);
-                if me
-                    .connected_ssh
-                    .as_ref()
-                    .is_some_and(|(connected, _)| connected == session_id)
-                {
-                    me.connected_ssh = None;
-                }
+                me.connected_ssh.remove(session_id);
                 if me.nested_hops.remove(session_id).is_some() {
                     ::remote_server::nested::forget_hop(*session_id);
                 }
@@ -241,7 +236,7 @@ impl<T: EventLoopSender> RemoteServerController<T> {
             remote_platform: None,
             preinstall_check: None,
             server_choice: Default::default(),
-            connected_ssh: None,
+            connected_ssh: HashMap::new(),
             relayed_sessions: HashMap::new(),
             nested_hops: HashMap::new(),
         }
@@ -382,22 +377,29 @@ impl<T: EventLoopSender> RemoteServerController<T> {
         if !FeatureFlag::SshRemoteServer.is_enabled() {
             return;
         }
-        let Some((ssh_session_id, control_socket)) = self.connected_ssh.clone() else {
+        let sessions = self.model_event_dispatcher.as_ref(ctx).sessions().clone();
+        let ssh_session = sessions.as_ref(ctx).ssh_wrapper_session_of(session_id);
+        let Some((ssh_session, (control_socket, server_choice))) =
+            ssh_session.and_then(|session| {
+                Some((
+                    session.clone(),
+                    self.connected_ssh.get(&session.id())?.clone(),
+                ))
+            })
+        else {
             return;
         };
-        let sessions = self.model_event_dispatcher.as_ref(ctx).sessions().clone();
         let subshell = sessions.read(ctx, |sessions, ctx| {
             let manager = RemoteServerManager::as_ref(ctx);
             let session = sessions.get(session_id)?;
             session.subshell_info().as_ref()?;
             // Not one that shares a connection, and only inside the session served here.
             if manager.session(session_id).is_some()
-                || manager.client_for_session(ssh_session_id).is_none()
+                || manager.client_for_session(ssh_session.id()).is_none()
             {
                 return None;
             }
-            let ssh_session = sessions.ssh_wrapper_session_of(session_id)?;
-            if ssh_session.id() != ssh_session_id || ssh_session.user() == session.user() {
+            if ssh_session.user() == session.user() {
                 return None;
             }
             Some((
@@ -411,6 +413,8 @@ impl<T: EventLoopSender> RemoteServerController<T> {
             return;
         };
 
+        // An `ssh` to a further host may have settled on another since.
+        self.server_choice = server_choice;
         let auth_context = self.build_auth_context(ctx);
         let Some(binary) = self
             .new_transport(control_socket.clone(), auth_context, false)
@@ -921,7 +925,8 @@ impl<T: EventLoopSender> RemoteServerController<T> {
         };
 
         if let IsSSHWrapperSession::Yes { socket_path, .. } = &session_info.is_ssh_wrapper_session {
-            self.connected_ssh = Some((session_id, socket_path.clone()));
+            let connected = (socket_path.clone(), self.server_choice.clone());
+            self.connected_ssh.insert(session_id, connected);
         }
 
         // Flush the stashed bootstrap now that the server is connected.
