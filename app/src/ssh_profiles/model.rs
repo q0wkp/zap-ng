@@ -23,6 +23,9 @@ use crate::warp_managed_paths_watcher::{
 
 pub struct SshProfiles {
     document: ProfilesDocument,
+    /// The directory of a [`Self::mock`]'s files, removed with the model.
+    #[cfg(test)]
+    _temp_directory: Option<tempfile::TempDir>,
     state: ManagerState,
     /// The template and the hosts of `~/.ssh/config`.
     builtins: Vec<Profile>,
@@ -165,6 +168,8 @@ impl SshProfiles {
             .unwrap_or_default();
         let mut model = Self {
             document: ProfilesDocument::default(),
+            #[cfg(test)]
+            _temp_directory: None,
             state,
             builtins,
             store,
@@ -211,11 +216,17 @@ impl SshProfiles {
     }
 
     /// A model without profiles, for tests of views that only need one to exist. Its files,
-    /// written when something changes it, go to a directory of its own.
+    /// written when something changes it, go to a directory of its own that ends with it.
     #[cfg(test)]
     pub fn mock() -> Self {
-        let directory =
-            std::env::temp_dir().join(format!("zap-ng-ssh-profiles-test-{}", uuid::Uuid::new_v4()));
+        let directory = tempfile::tempdir().expect("a temporary directory can be made");
+        let mut model = Self::mock_in(directory.path());
+        model._temp_directory = Some(directory);
+        model
+    }
+
+    #[cfg(test)]
+    fn mock_in(directory: &std::path::Path) -> Self {
         Self::load(
             directory.join(SSH_DIRECTORY_NAME),
             directory.join(STATE_FILE_NAME),

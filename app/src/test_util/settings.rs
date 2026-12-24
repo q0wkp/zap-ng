@@ -83,11 +83,9 @@ pub fn initialize_settings_for_tests_with_mode_and_headlessness(
     crate::settings::CloudSyncSettings::register(app);
     crate::settings::AutoupdateSettings::register(app);
     // The cloud sync page reads the gist sync's records as soon as it is built, and that panics without a
-    // path. An empty file will do: a read finds no table and logs it. Only the first path set in a process counts.
-    zap_ng_ssh_manager::set_database_path(std::env::temp_dir().join(format!(
-        "zap_ng_ssh_manager_test_{}.sqlite",
-        std::process::id()
-    )));
+    // path. An empty database in memory will do: a read finds no table and logs it. Only the first path set in a
+    // process counts.
+    zap_ng_ssh_manager::set_database_path(":memory:".into());
 
     AccessibilitySettings::register(app);
     app.update(AISettings::register_and_subscribe_to_events);

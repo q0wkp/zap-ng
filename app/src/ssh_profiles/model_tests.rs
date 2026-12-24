@@ -220,6 +220,17 @@ fn stored(id: &str, group: &str) -> Profile {
 }
 
 #[test]
+fn the_files_of_a_mock_go_with_it() {
+    let model = SshProfiles::mock();
+    let directory = model.state_path.parent().unwrap().to_path_buf();
+    assert!(directory.exists());
+
+    drop(model);
+
+    assert!(!directory.exists());
+}
+
+#[test]
 fn deleting_a_profile_deletes_its_secrets_and_no_others() {
     use warpui::App;
     use zap_ng_ssh_manager::{SecretKind, SshSecretStore};
