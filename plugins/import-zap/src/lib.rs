@@ -80,6 +80,8 @@ mod guest {
             match file {
                 ConfigFile::Settings => Self::Settings,
                 ConfigFile::ZapNg => Self::ZapNg,
+                ConfigFile::SshProfiles => Self::SshProfiles,
+                ConfigFile::SshManager => Self::SshManager,
                 ConfigFile::ImportedSettings => Self::ImportedSettings,
             }
         }

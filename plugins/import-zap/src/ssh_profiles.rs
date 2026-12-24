@@ -16,7 +16,8 @@ use std::path::Path;
 use toml_edit::{DocumentMut, Item, Table, Value};
 
 use crate::directory_names::{create_free_directory, directory_name};
-use crate::migrations::Work;
+use crate::migrations::{ConfigFile, ConfigFiles, Work};
+use crate::ssh_hosts::first_directory;
 
 /// The directories that hold ZapNG's settings: Linux's, and macOS's.
 pub(crate) const CONFIG_DIRECTORIES: &[&str] = &[".config/zap-ng", ".zap-ng"];
@@ -29,18 +30,22 @@ pub(crate) const DIRECTORY: &str = "ssh";
 pub(crate) const UNFINISHED_DIRECTORY: &str = "ssh.migrating";
 
 pub fn split_single_file(work: &mut Work) -> Result<(), String> {
-    for directory in CONFIG_DIRECTORIES {
-        convert(&work.machine.home.join(directory))?;
-    }
-    Ok(())
+    let machine = work.machine;
+    let config = first_directory(machine.home, CONFIG_DIRECTORIES);
+    convert(&config, machine.config_files)
+}
+
+/// Whether the single file is in the configuration directory `config`, or a link that stands for
+/// it, wherever that leads.
+pub(crate) fn has_single_file(config: &Path) -> bool {
+    config.join(SINGLE_FILE).symlink_metadata().is_ok()
 }
 
 /// Converts the single file in the configuration directory `config`, if there is one: the new
 /// directory is written whole under another name and moved into place, then the single file is
 /// renamed. Where the directory is in place already the file was converted before, and only
-/// renaming it may be left to do.
-fn convert(config: &Path) -> Result<(), String> {
-    let single = config.join(SINGLE_FILE);
+/// renaming it may be left to do. Of a link, the link is renamed and what it leads to stays.
+fn convert(config: &Path, files: &dyn ConfigFiles) -> Result<(), String> {
     let directory = config.join(DIRECTORY);
     let unfinished = config.join(UNFINISHED_DIRECTORY);
     let failed = |what: &str, error: std::io::Error| format!("{what}: {error}");
@@ -51,11 +56,8 @@ fn convert(config: &Path) -> Result<(), String> {
             .map_err(|error| failed(UNFINISHED_DIRECTORY, error))?;
     }
     if !directory.exists() {
-        let text = match std::fs::read(&single) {
-            Ok(bytes) => String::from_utf8(bytes)
-                .map_err(|_| format!("{SINGLE_FILE} is not valid UTF-8 text"))?,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-            Err(error) => return Err(failed(SINGLE_FILE, error)),
+        let Some(text) = files.read(ConfigFile::SshProfiles)? else {
+            return Ok(());
         };
         let (manager, profiles) = split(&text)?;
         let written = write(&unfinished, &manager, profiles)
@@ -67,8 +69,9 @@ fn convert(config: &Path) -> Result<(), String> {
     }
     // The file is not read again under either name; an earlier backup is not replaced. Where
     // it can't be renamed it stays under its name, and the profiles are in place all the same.
-    if single.exists() && !config.join(BACKUP_FILE).exists() {
-        let _ = std::fs::rename(&single, config.join(BACKUP_FILE));
+    let backup = config.join(BACKUP_FILE);
+    if has_single_file(config) && backup.symlink_metadata().is_err() {
+        let _ = std::fs::rename(config.join(SINGLE_FILE), backup);
     }
     Ok(())
 }

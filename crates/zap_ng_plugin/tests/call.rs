@@ -114,6 +114,8 @@ fn fixture_with_placed<const N: usize>(
             config_files: ConfigPaths {
                 settings: home.path().join("settings.toml"),
                 zap_ng: home.path().join("zap-ng.toml"),
+                ssh_profiles: home.path().join("ssh-profiles.toml"),
+                ssh_manager: home.path().join("manager.toml"),
                 imported_settings: home.path().join("old.toml"),
             },
         },

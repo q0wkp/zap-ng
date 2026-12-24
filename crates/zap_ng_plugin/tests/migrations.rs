@@ -264,6 +264,8 @@ impl Install {
         if let Some(Some(placed)) = self.placed.get(".config/zap-ng") {
             files.settings = placed.join("settings.toml");
             files.zap_ng = placed.join("zap-ng.toml");
+            files.ssh_profiles = placed.join("ssh-profiles.toml");
+            files.ssh_manager = placed.join("ssh/manager.toml");
         }
         files
     }
@@ -1426,4 +1428,169 @@ fn an_import_reads_and_replaces_linked_settings() {
     assert_eq!(read("zap.toml"), zap);
     assert!(install.settings().is_symlink() && install.zap_ng().is_symlink());
     assert_eq!(names(&dotfiles), ["mine.toml", "zap-ng.toml", "zap.toml"]);
+}
+
+#[test]
+fn a_linked_profiles_file_is_converted_and_stays_in_the_repository() {
+    let Some(install) = Install::with_database(LATEST_TABLES) else {
+        return;
+    };
+    let dotfiles = install.dotfiles();
+    let file = dotfiles.join("profiles.toml");
+    symlink("../../dotfiles/linked.toml", install.single_file()).unwrap();
+    symlink("profiles.toml", dotfiles.join("linked.toml")).unwrap();
+
+    // The hosts of the database do not go first, or the file would be taken for converted.
+    let failures = install.start(false);
+    let told: Vec<(u32, &str)> = failures
+        .iter()
+        .map(|failure| (failure.step, failure.error.as_str()))
+        .collect();
+    assert_eq!(
+        told,
+        [
+            (
+                1,
+                "ssh-profiles.toml is a link to a file that does not exist"
+            ),
+            (2, "ssh-profiles.toml has to be converted first"),
+        ]
+    );
+    assert!(!install.ssh().exists() && install.single_file().is_symlink());
+
+    std::fs::write(&file, PROFILES).unwrap();
+    // It is only read.
+    set_mode(&file, 0o444);
+    set_mode(&dotfiles, 0o555);
+    let failures = install.start(false);
+    set_mode(&dotfiles, 0o755);
+    assert_eq!(failures, []);
+    assert_eq!(install.record(), "5");
+
+    let before = read_single_file(PROFILES);
+    let after = load_profiles(&install.ssh()).unwrap();
+    for profile in &before.profiles {
+        assert_eq!(after.profile(&profile.id), Some(profile));
+    }
+    assert_eq!(after.profiles.len(), before.profiles.len() + 3);
+    // As everybody's file it has another name now: the link, not what it leads to.
+    assert!(!install.single_file().is_symlink() && install.backup().is_symlink());
+    assert_eq!(std::fs::read_to_string(install.backup()).unwrap(), PROFILES);
+    assert_eq!(names(&dotfiles), ["linked.toml", "profiles.toml"]);
+}
+
+#[test]
+fn hosts_are_added_to_a_linked_manager_file() {
+    let Some(install) = Install::with_database(LATEST_TABLES) else {
+        return;
+    };
+    let file = install.dotfiles().join("ssh.toml");
+    let mine = "# mine\n[options]\nshow_recent_profiles = 9\n";
+    std::fs::create_dir(install.ssh()).unwrap();
+    let link = install.ssh().join("manager.toml");
+    symlink(&file, &link).unwrap();
+    let failures = install.start(false);
+    let told: Vec<(u32, &str)> = failures
+        .iter()
+        .map(|failure| (failure.step, failure.error.as_str()))
+        .collect();
+    let missing = "manager.toml is a link to a file that does not exist";
+    assert_eq!(told, [(2, missing), (5, missing)]);
+    std::fs::write(&file, mine).unwrap();
+    set_mode(&file, 0o444);
+    if std::fs::File::options().write(true).open(&file).is_err() {
+        let failures = install.start(false);
+        assert_eq!(failures.len(), 1, "{failures:?}");
+        assert_eq!(failures[0].step, 2);
+        assert!(
+            failures[0]
+                .error
+                .starts_with("ssh: manager.toml can't be written: "),
+            "{}",
+            failures[0].error
+        );
+        assert_eq!(names(&install.ssh()), ["manager.toml"]);
+        assert_eq!(install.configuration(), ["ssh"]);
+    }
+
+    set_mode(&file, 0o644);
+    // What a run that was stopped left.
+    std::fs::write(install.dotfiles().join(".ssh.toml.zap-ng-unfinished"), "#").unwrap();
+    assert_eq!(install.start(false), []);
+    assert!(link.is_symlink());
+    assert_eq!(names(&install.dotfiles()), ["ssh.toml"]);
+    let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o644);
+    assert!(std::fs::read_to_string(&file).unwrap().starts_with(mine));
+    let document = load_profiles(&install.ssh()).unwrap();
+    assert_eq!(document.options.show_recent_profiles, 9);
+    assert_eq!(document.group_path("f2"), ["prod", "eu"]);
+    assert!(document.credential("c1").is_some());
+    assert_eq!(document.profiles.len(), 3);
+}
+
+#[test]
+fn hosts_are_not_added_through_a_linked_profiles_directory() {
+    let Some(install) = Install::with_database(LATEST_TABLES) else {
+        return;
+    };
+    let directory = install.dotfiles().join("ssh");
+    std::fs::create_dir_all(directory.join("profiles")).unwrap();
+    std::fs::write(directory.join("manager.toml"), "# mine\n").unwrap();
+    symlink(&directory, install.ssh()).unwrap();
+    let failures = install.start(false);
+    let steps: Vec<u32> = failures.iter().map(|failure| failure.step).collect();
+    // Which hosts there are is needed to delete their old passphrases, too.
+    assert_eq!(steps, [2, 5]);
+    for failure in &failures {
+        assert!(
+            failure.error.starts_with("ssh/profiles: "),
+            "{}",
+            failure.error
+        );
+    }
+    assert!(install.ssh().is_symlink());
+    assert_eq!(install.configuration(), ["ssh"]);
+    assert_eq!(names(&directory), ["manager.toml", "profiles"]);
+    assert_eq!(
+        std::fs::read_to_string(directory.join("manager.toml")).unwrap(),
+        "# mine\n"
+    );
+}
+
+#[test]
+fn old_passphrases_of_credentials_in_a_linked_manager_file_are_deleted_once() {
+    let Some(mut install) = Install::new() else {
+        return;
+    };
+    install.keychain = Arc::new(Keychain {
+        own: Service::with(&[
+            "mine:passphrase",
+            "mine:onekey_password",
+            "other:passphrase",
+        ]),
+        ..Default::default()
+    });
+    let file = install.dotfiles().join("ssh.toml");
+    let text =
+        "[[credentials]]\nid = \"mine\"\nlabel = \"ops\"\nusername = \"ops\"\nkind = \"key\"\n";
+    std::fs::write(&file, text).unwrap();
+    // It is only read.
+    set_mode(&file, 0o444);
+    std::fs::create_dir(install.ssh()).unwrap();
+    let link = install.ssh().join("manager.toml");
+    symlink(&file, &link).unwrap();
+
+    assert_eq!(install.start(false), []);
+    assert_eq!(install.record(), "5");
+    let keychain = &install.keychain;
+    assert_eq!(
+        keychain.own.accounts(),
+        ["mine:onekey_password", "other:passphrase"]
+    );
+    assert!(link.is_symlink());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+
+    assert_eq!(install.start(false), []);
+    assert_eq!(keychain.deletions.load(Ordering::SeqCst), 1);
 }

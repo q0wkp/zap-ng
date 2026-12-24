@@ -17,9 +17,10 @@ use std::path::{Path, PathBuf};
 use toml_edit::{value, Array, ArrayOfTables, DocumentMut, Item, Table, TableLike, Value};
 
 use crate::directory_names::{create_free_directory, directory_name, free_name};
-use crate::migrations::{Row, Work};
+use crate::migrations::{ConfigFile, ConfigFiles, Row, Work};
 use crate::ssh_profiles::{
-    parse_error, write_file, CONFIG_DIRECTORIES, DIRECTORY, SINGLE_FILE, UNFINISHED_DIRECTORY,
+    has_single_file, parse_error, write_file, CONFIG_DIRECTORIES, DIRECTORY, SINGLE_FILE,
+    UNFINISHED_DIRECTORY,
 };
 
 /// The directories that hold ZapNG's state: Linux's, and macOS's.
@@ -61,7 +62,7 @@ pub fn add_database_hosts(work: &mut Work) -> Result<(), String> {
         let mut migrated = migrated_ids(&state)?;
         hosts.leave_out(&migrated);
         if hosts.ids().next().is_some() {
-            add(&config, &hosts, machine.user)?;
+            add(&config, machine.config_files, &hosts, machine.user)?;
             // Only now: whatever stops the step before this has it add what is still missing.
             migrated.extend(ids.iter().cloned());
             state[MIGRATED] = value(migrated.into_iter().collect::<Array>());
@@ -72,7 +73,7 @@ pub fn add_database_hosts(work: &mut Work) -> Result<(), String> {
 
     let pending = machine.work_dir.join(SECRETS_PENDING_FILE);
     if pending.exists() {
-        let kept = Kept::read(machine.home)?;
+        let kept = Kept::read(machine.home, machine.config_files)?;
         let failed = |error| format!("the passwords saved in Zap can't be copied: {error}");
         for id in ids.iter().filter(|id| kept.ids.contains(*id)) {
             for kind in SECRET_KINDS {
@@ -100,7 +101,7 @@ pub fn add_database_hosts(work: &mut Work) -> Result<(), String> {
 
 /// The first of `directories` there is under `home`: the host offers the ones of its own
 /// system alone.
-fn first_directory(home: &Path, directories: &[&str]) -> PathBuf {
+pub(crate) fn first_directory(home: &Path, directories: &[&str]) -> PathBuf {
     directories
         .iter()
         .map(|directory| home.join(directory))
@@ -289,6 +290,11 @@ fn read_document(path: &Path, name: &str) -> Result<DocumentMut, String> {
     parse_document(&text, name)
 }
 
+/// The text of `manager.toml`, which may be a link to a file elsewhere; empty where there is none.
+fn read_manager(files: &dyn ConfigFiles) -> Result<String, String> {
+    Ok(files.read(ConfigFile::SshManager)?.unwrap_or_default())
+}
+
 /// The TOML document `text`, the file `name` in errors.
 pub(crate) fn parse_document(text: &str, name: &str) -> Result<DocumentMut, String> {
     text.parse()
@@ -375,13 +381,14 @@ pub(crate) struct Kept {
 
 impl Kept {
     /// What there is in the `ssh/` of the home directory `home`.
-    pub fn read(home: &Path) -> Result<Self, String> {
-        Self::read_directory(&first_directory(home, CONFIG_DIRECTORIES).join(DIRECTORY))
+    pub fn read(home: &Path, files: &dyn ConfigFiles) -> Result<Self, String> {
+        let directory = first_directory(home, CONFIG_DIRECTORIES).join(DIRECTORY);
+        Self::read_directory(&directory, files)
     }
 
-    fn read_directory(directory: &Path) -> Result<Self, String> {
+    fn read_directory(directory: &Path, files: &dyn ConfigFiles) -> Result<Self, String> {
         let mut kept = Self::default();
-        let manager = read_document(&directory.join(MANAGER_FILE), MANAGER_FILE)?;
+        let manager = parse_document(&read_manager(files)?, MANAGER_FILE)?;
         for credential in tables(&manager, "credentials") {
             kept.ids.extend(id_of(credential).map(str::to_owned));
             let key = credential.get("key_path").and_then(Item::as_str);
@@ -434,9 +441,14 @@ pub(crate) fn every_id(work: &Work) -> Result<BTreeSet<String>, String> {
 /// where there is none. What is there under an id already stays as it is.
 ///
 /// Everything is written in a directory beside it first. A new `ssh/` is moved into place whole;
-/// into one that is there, `manager.toml` is moved before the profiles, each of which is whole,
-/// and the next run adds those a crash kept out.
-fn add(config: &Path, hosts: &Hosts, local_user: &str) -> Result<(), String> {
+/// into one that is there, `manager.toml` is replaced before the profiles are moved, each of which
+/// is whole, and the next run adds those a crash kept out.
+fn add(
+    config: &Path,
+    files: &dyn ConfigFiles,
+    hosts: &Hosts,
+    local_user: &str,
+) -> Result<(), String> {
     let directory = config.join(DIRECTORY);
     let unfinished = config.join(UNFINISHED_DIRECTORY);
     let failed = |error: std::io::Error| format!("{DIRECTORY}: {error}");
@@ -445,12 +457,13 @@ fn add(config: &Path, hosts: &Hosts, local_user: &str) -> Result<(), String> {
             .map_err(|error| format!("{UNFINISHED_DIRECTORY}: {error}"))?;
     }
     let is_new = !directory.exists();
-    if is_new && config.join(SINGLE_FILE).exists() {
+    if is_new && has_single_file(config) {
         // Migration 1 would take a directory made now for its own work.
         return Err(format!("{SINGLE_FILE} has to be converted first"));
     }
 
-    let mut manager = read_document(&directory.join(MANAGER_FILE), MANAGER_FILE)?;
+    let old_manager = read_manager(files)?;
+    let mut manager = parse_document(&old_manager, MANAGER_FILE)?;
     for credential in &hosts.credentials {
         if !has(&manager, "credentials", &credential.id) {
             push(&mut manager, "credentials", credential.table())?;
@@ -469,7 +482,7 @@ fn add(config: &Path, hosts: &Hosts, local_user: &str) -> Result<(), String> {
         names: mut taken,
         profiles: kept,
         ..
-    } = Kept::read_directory(&directory)?;
+    } = Kept::read_directory(&directory, files)?;
     let mut profiles = Vec::new();
     for server in hosts
         .servers
@@ -482,7 +495,7 @@ fn add(config: &Path, hosts: &Hosts, local_user: &str) -> Result<(), String> {
 
     let put_in_place = || -> std::io::Result<()> {
         std::fs::create_dir_all(&unfinished)?;
-        write_file(&unfinished.join(MANAGER_FILE), &manager.to_string())?;
+        let manager = manager.to_string();
         let staged = unfinished.join("profiles");
         let mut names = Vec::new();
         for (name, profile) in profiles {
@@ -494,9 +507,14 @@ fn add(config: &Path, hosts: &Hosts, local_user: &str) -> Result<(), String> {
             names.push(name);
         }
         if is_new {
+            write_file(&unfinished.join(MANAGER_FILE), &manager)?;
             return std::fs::rename(&unfinished, &directory);
         }
-        std::fs::rename(unfinished.join(MANAGER_FILE), directory.join(MANAGER_FILE))?;
+        if manager != old_manager {
+            files
+                .replace(&[(ConfigFile::SshManager, manager)])
+                .map_err(std::io::Error::other)?;
+        }
         let kept = directory.join("profiles");
         std::fs::create_dir_all(&kept)?;
         for name in names {

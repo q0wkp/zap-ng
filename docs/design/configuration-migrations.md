@@ -22,7 +22,7 @@ the configuration does not grow with each redesign.
 | The steps | `STEPS` in `plugins/import-zap/src/migrations.rs`, each step in a file of its own | The conversions |
 | The record | `plugins/import-zap/migrated` in ZapNG's state directory | The number of the last step done, as text. It is also the lock between processes |
 | The runner | `Migrations` in `crates/zap_ng_plugin/src/migrations.rs` | Compares the record with the list, calls the hook, records what was done |
-| The configuration files | `ConfigPaths` in `crates/zap_ng_plugin/src/config_files.rs` | Reads and replaces `settings.toml` and `zap-ng.toml` for a step, also where they are links |
+| The configuration files | `ConfigPaths` in `crates/zap_ng_plugin/src/config_files.rs` | Reads and replaces the configuration files a user may keep as links, for a step |
 | The database | `Database` in `crates/zap_ng_plugin/src/database.rs` | Gives a step the rows of the tables it needs, and stores the values it changes |
 | The application's side | `migrate_configuration` in `app/src/plugins/mod.rs` | Runs the migrations of the shipped plugins on start and keeps the failures for the interface |
 
@@ -88,8 +88,8 @@ All steps to run are asked for in one call of the hook, so the component is load
   step that shared them would drop every key that a later redesign renames, before that redesign's own step sees it.
 - An error names the file and the line and says what is wrong, without quoting the line, which may hold a secret.
   It is for the interface; the log gets the step's number and part alone.
-- Files a step makes are readable by the user alone. A `settings.toml` or `zap-ng.toml` that was there keeps its owner
-  and permissions.
+- Files a step makes are readable by the user alone. A `settings.toml`, `zap-ng.toml` or `ssh/manager.toml` that was there
+  keeps its owner and permissions.
 
 ## Results
 
@@ -172,11 +172,18 @@ and the like may move it, and which of them belong to the other operating system
 
 ## Linked configuration files
 
-Users who keep their configuration in a repository often have `settings.toml` or `zap-ng.toml` as a link into it. The
-sandbox gives a plugin whole directories, and a link that leads out of them can't be opened there. Giving the plugin the
-directory the link leads to would open the rest of the repository to it, so the application does the reading and
-writing instead: the plugin asks through host functions for a file by its role (`settings`, `zap-ng`, and
-`imported-settings` for Zap's, which is only read), and the application follows the link.
+Users who keep their configuration in a repository often have its files as links into it. The sandbox gives a plugin
+whole directories, and a link that leads out of them can't be opened there. Giving the plugin the directory the link
+leads to would open the rest of the repository to it, so the application does the reading and writing instead: the
+plugin asks through host functions for a file by its role, and the application follows the link.
+
+| Role | File | Used by |
+|------|------|---------|
+| `settings` | `settings.toml` | Step 4 and the import |
+| `zap-ng` | `zap-ng.toml` | Step 4 and the import |
+| `ssh-profiles` | `ssh-profiles.toml`, only read | Step 1 |
+| `ssh-manager` | `ssh/manager.toml` | Steps 2 and 5 |
+| `imported-settings` | Zap's `settings.toml`, only read | The import |
 
 A plugin can neither name nor learn a path this way, since the errors hold the file's name alone. The functions
 answer only in the hooks that the manifest lists as `config_files` under `[capabilities]`, and only shipped plugins may
@@ -195,15 +202,18 @@ gone once the step ends, and what a killed ZapNG left there is removed when the 
 | The link leads to a missing file | The step fails: the file may be on a disk that is not there now, and taking it for an empty one would record the step as done |
 | The link leads to a directory, or in a circle | The step fails |
 | Both files lead to the same one | The step fails if it would change both, since the second text would replace the first |
+| `ssh-profiles.toml` is a link | It is converted like a file, and then the link is renamed to `ssh-profiles.toml.bak`. The file it leads to stays as it is, so it may be read-only |
+| `ssh/` or `ssh/profiles/` is a link out of the configuration directory | Step 2 fails if there are hosts to add: the application gives access to single files, not to directories |
 
-ZapNG follows these links as well when it saves settings (`write_file_atomically` in
-`crates/warpui_extras/src/user_preferences/mod.rs`), and makes a missing file where the link leads.
+ZapNG follows links as well when it saves settings (`write_file_atomically` in
+`crates/warpui_extras/src/user_preferences/mod.rs`) and the files of the SSH profiles (`write_text` in
+`crates/zap_ng_ssh_manager/src/profiles/store.rs`), and makes a missing file where the link leads.
 
 ## What a step can read
 
 | Data | How a step gets it | What is missing |
 |------|--------------------|-----------------|
-| `settings.toml` and `zap-ng.toml` | `work.machine.config_files`, whose `read` gives the text and whose `replace` writes one or both | A file that is not there reads as none. A key that is not in the file is not in the parsed table. A key that holds the default value is, so the two are told apart, which ZapNG's own settings types do not do |
+| The [files that may be links](#linked-configuration-files) | `work.machine.config_files`, whose `read` gives the text and whose `replace` writes one or several | A file that is not there reads as none. A key that is not in the file is not in the parsed table. A key that holds the default value is, so the two are told apart, which ZapNG's own settings types do not do |
 | Every other file in ZapNG's directories | Under `work.machine.home`, read and written by the step itself | A link out of these directories can't be opened |
 | Rows of the database | `work.rows("<table>")`, for a table listed under `tables` in the step's manifest entry | A table the database does not have reads as one without rows, and a column it does not have is not in the row; a null is there as null |
 | Settings ZapNG keeps out of `settings.toml` | On Linux, in `user_preferences.json` in the configuration directory, as a file | On macOS they are in the system's preferences, which a step can't reach |

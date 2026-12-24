@@ -10,7 +10,7 @@
 
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, Read as _, Seek as _, Write as _};
-use std::os::unix::fs::{MetadataExt as _, fchown};
+use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, fchown};
 use std::path::{Path, PathBuf};
 
 use crate::host::ConfigFile;
@@ -22,6 +22,10 @@ pub struct ConfigPaths {
     pub settings: PathBuf,
     /// The application's `zap-ng.toml`.
     pub zap_ng: PathBuf,
+    /// The file that held every SSH profile in earlier versions, which is only read.
+    pub ssh_profiles: PathBuf,
+    /// The file beside the SSH profiles that holds what they share.
+    pub ssh_manager: PathBuf,
     /// The `settings.toml` of the application an import takes them from, which is only read.
     pub imported_settings: PathBuf,
 }
@@ -48,6 +52,8 @@ impl ConfigPaths {
         match file {
             ConfigFile::Settings => &self.settings,
             ConfigFile::ZapNg => &self.zap_ng,
+            ConfigFile::SshProfiles => &self.ssh_profiles,
+            ConfigFile::SshManager => &self.ssh_manager,
             ConfigFile::ImportedSettings => &self.imported_settings,
         }
     }
@@ -116,8 +122,12 @@ impl ConfigPaths {
     ) -> Result<Prepared<'a>, String> {
         let path = self.path(file);
         let name = file_name(path);
-        if file == ConfigFile::ImportedSettings {
-            return Err(format!("the imported {name} is only read"));
+        match file {
+            ConfigFile::ImportedSettings => {
+                return Err(format!("the imported {name} is only read"));
+            }
+            ConfigFile::SshProfiles => return Err(format!("{name} is only read")),
+            ConfigFile::Settings | ConfigFile::ZapNg | ConfigFile::SshManager => {}
         }
         let failed = |error: io::Error| format!("{name} can't be written: {error}");
         let target = target_of(path).map_err(failed)?;
@@ -135,7 +145,7 @@ impl ConfigPaths {
 
     /// Removes what a [`Self::replace`] that was stopped left beside the files.
     pub(crate) fn remove_unfinished(&self) {
-        for path in [&self.settings, &self.zap_ng] {
+        for path in [&self.settings, &self.zap_ng, &self.ssh_manager] {
             if let Ok(target) = target_of(path) {
                 let _ = fs::remove_file(unfinished_path(&target));
             }
@@ -211,6 +221,8 @@ fn prepare_way(target: &Path, text: &str) -> io::Result<Way> {
     let mut file = match File::options()
         .write(true)
         .create_new(true)
+        // A new file is the user's alone; one that was there gives its permissions below.
+        .mode(0o600)
         .open(&unfinished)
     {
         Ok(file) => file,

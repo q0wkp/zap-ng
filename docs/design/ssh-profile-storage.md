@@ -90,7 +90,8 @@ outside `A-Z a-z 0-9 . _ -` written as `%XX`: the name maps back to exactly one 
 ## Writing
 
 `ProfileStore` keeps what it last read or wrote of each file. A save compares the document with that and writes
-only the files whose text differs, each to a temporary file in its directory that is then renamed over it.
+only the files whose text differs, each to a temporary file in its directory that is then renamed over it. Where the user
+made one of the files a link, the link stays and the file it leads to is replaced, with its owner and permissions.
 
 1. `manager.toml` is written when the options, defaults, groups or credentials changed.
 2. Each changed or new profile gets its `profile.toml`; a new profile gets a directory first.
@@ -122,7 +123,8 @@ before ZapNG reads the profiles. When migrations run, and what becomes of one th
 2. The whole layout is written into `ssh.migrating/` beside it: each table of `profiles` into a directory of its
    own, the rest into `manager.toml`.
 3. That directory is renamed to `ssh/`.
-4. `ssh-profiles.toml` is renamed to `ssh-profiles.toml.bak`.
+4. `ssh-profiles.toml` is renamed to `ssh-profiles.toml.bak`. Of a link, the link is renamed and the file it leads to
+   stays as it is.
 
 A crash before step 3 leaves the single file as the only state, and the next start begins again after removing the
 half-written directory. A crash between 3 and 4 leaves both; `ssh/` wins, and the next start does step 4. ZapNG
@@ -140,10 +142,11 @@ state directory, `plugins/import-zap/migrated`.
 Versions before the single file, and Zap, kept the hosts in tables of the database. Migration 2
 (`plugins/import-zap/src/ssh_hosts.rs`) adds them to `ssh/`: a folder becomes a group, a server a profile and a
 credential a shared credential, each under the id it had, so its saved password stays its own. It writes them into
-`ssh.migrating/` first. A new `ssh/` is moved into place whole; into one that is there, `manager.toml` is moved
-first and then each profile's directory, and a run that was stopped is completed by the next. What `ssh/` already
-holds under an id is left as it is, and an id that was added once is not added again. While `ssh-profiles.toml` can't
-be converted, the hosts wait for it. Settings > SSH profiles shows why hosts could not be added.
+`ssh.migrating/` first. A new `ssh/` is moved into place whole; into one that is there, `manager.toml` is replaced
+first, through a link where it is one, and then each profile's directory is moved in. A run that was stopped is
+completed by the next. What `ssh/` already holds under an id is left as it is, and an id that was added once is not
+added again. While `ssh-profiles.toml` can't be converted, the hosts wait for it. Settings > SSH profiles shows why
+hosts could not be added.
 
 ## Sync
 

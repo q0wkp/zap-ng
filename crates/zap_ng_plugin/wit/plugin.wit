@@ -16,6 +16,11 @@ interface host {
         settings,
         /// ZapNG's `zap-ng.toml`.
         zap-ng,
+        /// ZapNG's `ssh-profiles.toml`, which earlier versions kept the SSH profiles in; only
+        /// read.
+        ssh-profiles,
+        /// ZapNG's `ssh/manager.toml`.
+        ssh-manager,
         /// The `settings.toml` of the application an import takes them from; only read.
         imported-settings,
     }

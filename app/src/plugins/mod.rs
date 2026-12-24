@@ -37,6 +37,7 @@ use zap_ng_plugin::{
 };
 pub use zap_ng_plugin::{Origin, SkipReason};
 use zap_ng_ssh_manager::SshSecretStoreError;
+use zap_ng_ssh_manager::profiles::{MANAGER_FILE_NAME, SSH_DIRECTORY_NAME};
 
 /// The file, in the plugins' working directory, of the calls to make on the next start.
 const DEFERRED_CALLS_FILE_NAME: &str = "deferred-calls.json";
@@ -468,14 +469,17 @@ fn placed_directories() -> BTreeMap<String, Option<PathBuf>> {
 
 fn host() -> Result<PluginHost> {
     let home = dirs::home_dir().ok_or_else(|| anyhow!("no home directory"))?;
+    let config = warp_core::paths::config_local_dir();
     PluginHost::new(
         HostDirs {
             home: home.clone(),
             work: work_dir(),
             placed: placed_directories(),
             config_files: ConfigPaths {
-                settings: warp_core::paths::config_local_dir().join("settings.toml"),
+                settings: config.join("settings.toml"),
                 zap_ng: crate::settings::zap_ng_file::zap_ng_settings_file_path(),
+                ssh_profiles: config.join("ssh-profiles.toml"),
+                ssh_manager: config.join(SSH_DIRECTORY_NAME).join(MANAGER_FILE_NAME),
                 imported_settings: home.join(zap_import::ZAP_SETTINGS_FILE),
             },
         },

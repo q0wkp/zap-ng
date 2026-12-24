@@ -16,7 +16,7 @@ ZapNG 本身只读取当前格式。所有旧格式只有插件了解，因此�
 | 各个步骤 | `plugins/import-zap/src/migrations.rs` 中的 `STEPS`，每个步骤位于单独的文件中 | 具体的转换 |
 | 记录 | ZapNG 状态目录中的 `plugins/import-zap/migrated` | 最后完成的步骤的编号，以文本形式保存。它同时也是进程之间的锁 |
 | 运行器 | `crates/zap_ng_plugin/src/migrations.rs` 中的 `Migrations` | 比较记录和列表，调用钩子，并记录已完成的操作 |
-| 配置文件 | `crates/zap_ng_plugin/src/config_files.rs` 中的 `ConfigPaths` | 为步骤读取和替换 `settings.toml` 与 `zap-ng.toml`，它们是链接时也一样 |
+| 配置文件 | `crates/zap_ng_plugin/src/config_files.rs` 中的 `ConfigPaths` | 为步骤读取和替换用户可能做成链接的配置文件 |
 | 数据库 | `crates/zap_ng_plugin/src/database.rs` 中的 `Database` | 把步骤所需各表的行交给它，并保存它修改的值 |
 | 应用侧 | `app/src/plugins/mod.rs` 中的 `migrate_configuration` | 在启动时运行随附插件的迁移，并保留失败信息供界面显示 |
 
@@ -72,7 +72,7 @@ ZapNG 本身只读取当前格式。所有旧格式只有插件了解，因此�
 - 步骤从数据库中取出的内容仍留在数据库中，因此写入新格式期间不会丢失任何内容。如果这样会使同样的内容被再次取出（例如在导入之后），步骤会记下自己取过什么：步骤 2 把这些 id 列在 `ssh-profiles-state.toml` 的 `migrated` 下，ZapNG 会保留这个键，但不读取它，因此用户删除的配置不会重新出现。步骤 4 是例外：这些列表写进文件后，它会把它们从数据库中的执行配置里移除，否则 Warp 的代码会在同一次启动时把它们移入 `settings.toml`。
 - 步骤把文件当作 TOML 表来处理，不使用 ZapNG 当前的类型。这些类型遵循当前格式。如果某个步骤共用这些类型，那么之后某次重新设计所重命名的每个键，都会在负责那次重新设计的步骤看到它之前，被这个步骤丢掉。
 - 错误会指出文件和行号，并说明错在哪里，但不会引用该行的内容，因为该行可能包含机密。它供界面使用；日志只记录该步骤的编号和所属部分。
-- 步骤生成的文件只有用户本人可读。已有的 `settings.toml` 或 `zap-ng.toml` 会保留所有者和权限。
+- 步骤生成的文件只有用户本人可读。已有的 `settings.toml`、`zap-ng.toml` 或 `ssh/manager.toml` 会保留所有者和权限。
 
 ## 结果
 
@@ -129,7 +129,15 @@ Zap 为 SSH 主机保存的机密由步骤 2 复制，因为只有从导入的�
 
 ## 链接的配置文件
 
-把配置保存在仓库中的用户，常常会把 `settings.toml` 或 `zap-ng.toml` 做成指向该仓库的链接。沙箱提供给插件的是整个目录，指向这些目录之外的链接无法在沙箱内打开。如果把链接所指向的目录交给插件，插件就能访问仓库的其余部分，因此改由应用负责读写：插件通过宿主函数按用途请求文件（`settings`、`zap-ng`，以及代表 Zap 设置文件的 `imported-settings`，后者只读），由应用跟随链接。
+把配置保存在仓库中的用户，常常会把配置文件做成指向该仓库的链接。沙箱提供给插件的是整个目录，指向这些目录之外的链接无法在沙箱内打开。如果把链接所指向的目录交给插件，插件就能访问仓库的其余部分，因此改由应用负责读写：插件通过宿主函数按角色请求文件，由应用跟随链接。
+
+| 角色 | 文件 | 使用方 |
+|------|------|---------|
+| `settings` | `settings.toml` | 步骤 4 和导入 |
+| `zap-ng` | `zap-ng.toml` | 步骤 4 和导入 |
+| `ssh-profiles` | `ssh-profiles.toml`，只读 | 步骤 1 |
+| `ssh-manager` | `ssh/manager.toml` | 步骤 2 和 5 |
+| `imported-settings` | Zap 的 `settings.toml`，只读 | 导入 |
 
 插件既无法通过这种方式指定路径，也无从获知路径，因为错误信息中只有文件名。这些函数只在清单的 `[capabilities]` 下以 `config_files` 列出的钩子中响应，而且只有随附插件才能拥有 `[capabilities]`。
 
@@ -143,14 +151,16 @@ Zap 为 SSH 主机保存的机密由步骤 2 复制，因为只有从导入的�
 | 链接指向不存在的文件 | 该步骤会失败，因为文件可能位于当前未接入的磁盘上；若把它当作空文件，这一步就会被记为已完成 |
 | 链接指向目录，或形成循环 | 该步骤会失败 |
 | 两个配置文件指向同一个文件 | 如果这一步会同时改动这两个文件，它就会失败，因为后写入的内容会覆盖先写入的内容 |
+| `ssh-profiles.toml` 是链接 | 像普通文件一样转换，随后该链接会被重命名为 `ssh-profiles.toml.bak`。链接所指向的文件保持原样，因此它可以是只读的 |
+| `ssh/` 或 `ssh/profiles/` 是指向配置目录之外的链接 | 有主机需要添加时，步骤 2 会失败，因为应用只提供对单个文件的访问，不提供对目录的访问 |
 
-ZapNG 在保存设置时也会跟随这些链接（`crates/warpui_extras/src/user_preferences/mod.rs` 中的 `write_file_atomically`），并在链接所指向的位置创建缺失的文件。
+ZapNG 在保存设置（`crates/warpui_extras/src/user_preferences/mod.rs` 中的 `write_file_atomically`）和 SSH 配置的各个文件（`crates/zap_ng_ssh_manager/src/profiles/store.rs` 中的 `write_text`）时，也会跟随链接，并在链接所指向的位置创建缺失的文件。
 
 ## 步骤可以读取的数据
 
 | 数据 | 步骤如何获取 | 没有时是什么样 |
 |------|--------------|----------------|
-| `settings.toml` 和 `zap-ng.toml` | 通过 `work.machine.config_files`：`read` 返回内容，`replace` 写入其中一个或两个文件 | 不存在的文件读取结果为无。文件中不存在的键不会出现在解析后的表里；值为默认值的键也会出现，因此可以区分这两种情况，而 ZapNG 自身的设置类型做不到这一点 |
+| [可能是链接的文件](#链接的配置文件) | 通过 `work.machine.config_files`：`read` 返回内容，`replace` 写入其中一个或多个文件 | 不存在的文件读取结果为无。文件中不存在的键不会出现在解析后的表里；值为默认值的键也会出现，因此可以区分这两种情况，而 ZapNG 自身的设置类型做不到这一点 |
 | ZapNG 各目录中的其他所有文件 | 位于 `work.machine.home` 下，由步骤自行读写 | 指向这些目录之外的链接无法打开 |
 | 数据库中的行 | 对步骤的清单条目中 `tables` 下列出的表，通过 `work.rows("<table>")` 获取 | 数据库中不存在的表会读取为一张没有行的表，不存在的列不会出现在行里；null 会原样保留为 null |
 | ZapNG 存放在 `settings.toml` 之外的设置 | 在 Linux 上，以文件形式存放在配置目录下的 `user_preferences.json` 中 | 在 macOS 上，这些设置位于系统的偏好设置中，步骤无法访问 |

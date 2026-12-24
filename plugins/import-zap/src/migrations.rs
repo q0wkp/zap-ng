@@ -30,6 +30,10 @@ pub enum ConfigFile {
     Settings,
     /// ZapNG's `zap-ng.toml`.
     ZapNg,
+    /// ZapNG's `ssh-profiles.toml`, which is only read.
+    SshProfiles,
+    /// ZapNG's `ssh/manager.toml`.
+    SshManager,
     /// Zap's `settings.toml`, which is only read.
     ImportedSettings,
 }

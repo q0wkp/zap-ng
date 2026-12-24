@@ -11,6 +11,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
+use std::os::unix::fs::{MetadataExt as _, fchown};
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -104,18 +105,73 @@ fn serialize<T: Serialize>(path: &Path, value: &T) -> Result<String, StoreError>
 }
 
 /// Writes `text` to the file at `path` whole: to a temporary file beside it, moved into
-/// place, so that a reader never sees half of it.
+/// place, so that a reader never sees half of it. Where a link is at `path`, the link stays and
+/// the file it leads to gets the text.
 pub(super) fn write_text(path: &Path, text: &str) -> Result<(), StoreError> {
     let write = |source| StoreError::Write {
         path: path.to_path_buf(),
         source,
     };
+    if path.is_symlink() {
+        return linked_file(path)
+            .and_then(|target| write_linked(&target, text))
+            .map_err(write);
+    }
     let directory = path.parent().unwrap_or(Path::new("."));
     std::fs::create_dir_all(directory).map_err(write)?;
     let mut file = tempfile::NamedTempFile::new_in(directory).map_err(write)?;
     file.write_all(text.as_bytes()).map_err(write)?;
     file.persist(path).map_err(|error| write(error.error))?;
     Ok(())
+}
+
+/// The file the link at `path` leads to, through other links, also where there is none yet.
+fn linked_file(path: &Path) -> std::io::Result<PathBuf> {
+    match std::fs::canonicalize(path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        result => return result,
+    }
+    // Links in a circle are another error, so this ends.
+    let mut path = path.to_path_buf();
+    while let Ok(link) = std::fs::read_link(&path) {
+        path = path.parent().unwrap_or(Path::new("/")).join(link);
+    }
+    Ok(path)
+}
+
+/// Writes `text` to `target`, a file of the user's outside the profiles directory: it keeps its
+/// owner and permissions, and is written over where another can't be moved into its place.
+fn write_linked(target: &Path, text: &str) -> std::io::Result<()> {
+    let directory = target.parent().unwrap_or(Path::new("/"));
+    let existing = match std::fs::metadata(target) {
+        // One that is not to be written is not replaced either.
+        Ok(existing) => {
+            std::fs::OpenOptions::new().write(true).open(target)?;
+            Some(existing)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            std::fs::create_dir_all(directory)?;
+            None
+        }
+        Err(error) => return Err(error),
+    };
+    let mut file = match tempfile::NamedTempFile::new_in(directory) {
+        Ok(file) => file,
+        Err(_) if existing.is_some() => return std::fs::write(target, text),
+        Err(error) => return Err(error),
+    };
+    file.write_all(text.as_bytes())?;
+    if let Some(existing) = existing {
+        if fchown(file.as_file(), Some(existing.uid()), Some(existing.gid())).is_err() {
+            return std::fs::write(target, text);
+        }
+        file.as_file().set_permissions(existing.permissions())?;
+    }
+    match file.persist(target) {
+        Ok(_) => Ok(()),
+        // A file that is a mount point can't be replaced.
+        Err(_) => std::fs::write(target, text),
+    }
 }
 
 /// Reads the file at `path`. A file that does not exist reads as the default value.

@@ -12,6 +12,8 @@ pub fn config_files(home: &Path) -> ConfigPaths {
     ConfigPaths {
         settings: home.join(".config/zap-ng/settings.toml"),
         zap_ng: home.join(".config/zap-ng/zap-ng.toml"),
+        ssh_profiles: home.join(".config/zap-ng/ssh-profiles.toml"),
+        ssh_manager: home.join(".config/zap-ng/ssh/manager.toml"),
         imported_settings: home.join(".config/zap/settings.toml"),
     }
 }

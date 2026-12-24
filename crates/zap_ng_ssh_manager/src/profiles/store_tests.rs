@@ -421,3 +421,77 @@ fn the_state_reads_back_as_it_was_written() {
     save_state(&path, &state).unwrap();
     assert_eq!(load_state(&path).unwrap(), state);
 }
+
+#[test]
+fn saving_through_a_link_changes_the_file_it_leads_to() {
+    use std::os::unix::fs::{PermissionsExt as _, symlink};
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = root(&directory);
+    save_profiles(&root, &sample()).unwrap();
+    let dotfiles = directory.path().join("dotfiles");
+    std::fs::create_dir(&dotfiles).unwrap();
+    let linked = [
+        (root.join(MANAGER_FILE_NAME), "ssh.toml"),
+        (profile_file(&root, &directories(&root)[0]), "host.toml"),
+    ];
+    for (path, name) in &linked {
+        let file = dotfiles.join(name);
+        std::fs::rename(path, &file).unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+        // The second through another link, and each relative to its own directory.
+        symlink(name, dotfiles.join(format!("{name}.link"))).unwrap();
+        symlink(dotfiles.join(format!("{name}.link")), path).unwrap();
+    }
+
+    let mut document = sample();
+    document.options.show_recent_profiles = 9;
+    for profile in &mut document.profiles {
+        profile.settings.port = Some(2022);
+    }
+    save_profiles(&root, &document).unwrap();
+    assert_eq!(by_id(load_profiles(&root).unwrap()), by_id(document));
+    for (path, name) in &linked {
+        assert!(path.is_symlink());
+        let file = dotfiles.join(name);
+        assert!(!file.is_symlink());
+        let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o644);
+    }
+    assert_eq!(std::fs::read_dir(&dotfiles).unwrap().count(), 4);
+}
+
+#[test]
+fn a_linked_file_is_made_where_missing_and_left_alone_where_read_only() {
+    use std::os::unix::fs::{PermissionsExt as _, symlink};
+
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("dotfiles/ssh.toml");
+    let link = directory.path().join("manager.toml");
+    symlink("dotfiles/ssh.toml", &link).unwrap();
+    write_text(&link, "made").unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "made");
+
+    let set_mode = |path: &Path, mode| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    set_mode(&file, 0o400);
+    if std::fs::OpenOptions::new().write(true).open(&file).is_ok() {
+        // As root.
+        return;
+    }
+    write_text(&link, "refused").unwrap_err();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "made");
+
+    set_mode(&file, 0o600);
+    set_mode(file.parent().unwrap(), 0o500);
+    let written = write_text(&link, "in place");
+    set_mode(file.parent().unwrap(), 0o700);
+    written.unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "in place");
+
+    std::fs::remove_file(&file).unwrap();
+    symlink("../manager.toml", &file).unwrap();
+    write_text(&link, "a circle").unwrap_err();
+    assert!(link.is_symlink() && file.is_symlink());
+}

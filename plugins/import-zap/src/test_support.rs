@@ -18,6 +18,8 @@ impl PlainFiles<'_> {
         self.0.join(match file {
             ConfigFile::Settings => ".config/zap-ng/settings.toml",
             ConfigFile::ZapNg => ".config/zap-ng/zap-ng.toml",
+            ConfigFile::SshProfiles => ".config/zap-ng/ssh-profiles.toml",
+            ConfigFile::SshManager => ".config/zap-ng/ssh/manager.toml",
             ConfigFile::ImportedSettings => ".config/zap/settings.toml",
         })
     }
@@ -27,7 +29,11 @@ impl ConfigFiles for PlainFiles<'_> {
     fn read(&self, file: ConfigFile) -> Result<Option<String>, String> {
         let path = self.path(file);
         path.exists()
-            .then(|| std::fs::read_to_string(path).map_err(|error| error.to_string()))
+            .then(|| {
+                let name = path.file_name().unwrap().to_string_lossy().into_owned();
+                String::from_utf8(std::fs::read(&path).unwrap())
+                    .map_err(|_| format!("{name} is not valid UTF-8 text"))
+            })
             .transpose()
     }
 

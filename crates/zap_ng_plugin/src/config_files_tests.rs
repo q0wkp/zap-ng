@@ -21,6 +21,8 @@ impl Files {
         let paths = ConfigPaths {
             settings: config.join("settings.toml"),
             zap_ng: config.join("zap-ng.toml"),
+            ssh_profiles: config.join("ssh-profiles.toml"),
+            ssh_manager: config.join("ssh/manager.toml"),
             imported_settings: directory.path().join("old/settings.toml"),
         };
         Self { directory, paths }
@@ -202,9 +204,17 @@ fn what_a_stopped_run_left_is_removed_and_the_imported_file_only_read() {
     files.paths.remove_unfinished();
     assert_eq!(files.names("dotfiles"), ["mine.toml"]);
 
-    let error = files
-        .paths
-        .replace(&[(ConfigFile::ImportedSettings, "new".to_owned())])
-        .unwrap_err();
-    assert_eq!(error, "the imported settings.toml is only read");
+    for (file, expected) in [
+        (
+            ConfigFile::ImportedSettings,
+            "the imported settings.toml is only read",
+        ),
+        (ConfigFile::SshProfiles, "ssh-profiles.toml is only read"),
+    ] {
+        let error = files
+            .paths
+            .replace(&[(file, "new".to_owned())])
+            .unwrap_err();
+        assert_eq!(error, expected);
+    }
 }

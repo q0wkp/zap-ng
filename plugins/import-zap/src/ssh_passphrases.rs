@@ -11,7 +11,7 @@ use crate::migrations::Work;
 use crate::ssh_hosts::{every_id, Kept};
 
 pub fn delete_those_under_ids(work: &mut Work) -> Result<(), String> {
-    let kept = Kept::read(work.machine.home)?;
+    let kept = Kept::read(work.machine.home, work.machine.config_files)?;
     if let Some(error) = kept.unreadable {
         // Its id is not known, so its passphrase would be left behind.
         return Err(error);
