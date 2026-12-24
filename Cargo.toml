@@ -446,6 +446,10 @@ split-debuginfo = "unpacked"
 [profile.dev.package]
 # Improve the performance of core terminal logic.
 zap_ng_terminal.opt-level = 3
+# Compile a plugin's component in a fraction of the time, which every call of a plugin takes.
+cranelift-codegen.opt-level = 3
+cranelift-frontend.opt-level = 3
+regalloc2.opt-level = 3
 # Minimize the runtime overhead of CPU profiling at the cost of a small
 # increase in compile time for this crate.
 backtrace.opt-level = 3
