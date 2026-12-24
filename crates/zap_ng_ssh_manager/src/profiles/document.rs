@@ -268,6 +268,14 @@ impl ProfilesDocument {
 
     /// The profile with what it inherits filled in.
     pub fn resolve(&self, profile: &Profile) -> ResolvedProfile {
+        let mut settings = profile
+            .settings
+            .over(&self.inherited(&profile.group, false, false));
+        if profile.openssh_alias.is_some() && profile.settings.user.is_none() {
+            // ssh's own configuration says who logs in there: the default user of the
+            // profiles, which its command never names, is not who does.
+            settings.user.clear();
+        }
         ResolvedProfile {
             id: profile.id.clone(),
             name: profile.name.clone(),
@@ -276,9 +284,7 @@ impl ProfilesDocument {
             is_builtin: profile.is_builtin,
             openssh_alias: profile.openssh_alias.clone(),
             ssh_options: profile.ssh_options.clone(),
-            settings: profile
-                .settings
-                .over(&self.inherited(&profile.group, false, false)),
+            settings,
         }
     }
 

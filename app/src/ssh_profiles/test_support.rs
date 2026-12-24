@@ -111,6 +111,7 @@ pub fn terminal_with_open_session(
         setup: SessionSetup::default(),
         backspace: BackspaceMode::Backspace,
         forwards: Vec::new(),
+        configured_args: None,
     };
     terminal.update(app, |view, _| {
         view.set_ssh_profile_launch(SshProfileLaunch::new(&profile, None, line));

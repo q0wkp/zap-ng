@@ -117,6 +117,20 @@ pub fn asks_for_password(text: &str) -> bool {
     text.to_lowercase().contains("password")
 }
 
+/// Whose password `prompt` asks for: ssh names the user in its own password question, and
+/// before what a host asks by keyboard-interactive, as `(user@host) Password:`.
+pub fn asked_user(prompt: &SshPrompt) -> Option<&str> {
+    let user = match prompt {
+        SshPrompt::Password { user, .. } => user.as_str(),
+        SshPrompt::Other { text } => {
+            let (address, _) = text.strip_prefix('(')?.split_once(')')?;
+            address.rsplit_once('@')?.0
+        }
+        _ => return None,
+    };
+    (!user.is_empty()).then_some(user)
+}
+
 /// Whether `output`, what an ssh run in a terminal printed last, ends with its question for
 /// the password of `user` on one of `hosts`: `user@host's password:`, or keyboard-interactive's
 /// `(user@host) Password:`. A key's passphrase, or a password asked for another user or host

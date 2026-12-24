@@ -13,7 +13,8 @@ use super::askpass::{AskpassReply, AskpassRequest, NOTICE_KIND};
 use super::command::{LoginUser, key_path, login_user};
 use super::document::{CredentialKind, ProfilesDocument, ResolvedProfile};
 use super::prompts::{
-    PasswordAnswer, PasswordPrompts, SshPrompt, asks_for_password, parse_notice, parse_prompt,
+    PasswordAnswer, PasswordPrompts, SshPrompt, asked_user, asks_for_password, parse_notice,
+    parse_prompt,
 };
 use super::settings::AuthMethod;
 use super::typed::TypedSsh;
@@ -135,6 +136,9 @@ pub struct Launch {
     /// The arguments its ssh is started with, by which ssh can be asked what it would do
     /// (`ssh -G`); empty when not known.
     pub ssh_args: Vec<String>,
+    /// The password's slot is named after the address, and who logs in there is left to
+    /// ssh: its question says it, and the slot is that user's.
+    user_from_ssh: bool,
     passwords: PasswordPrompts,
     passphrases: HashMap<String, PasswordPrompts>,
 }
@@ -144,8 +148,21 @@ impl Launch {
         Self {
             profile_name: profile.name.clone(),
             password: Some(password_slot(document, profile, user)),
+            user_from_ssh: profile.id.is_empty() && user.is_empty(),
             ..Default::default()
         }
+    }
+
+    /// The slot of the password `prompt` asks for; `None` where it cannot be told whose
+    /// password that is.
+    fn slot_asked_for(&self, prompt: &SshPrompt) -> Option<SecretSlot> {
+        let (id, kind) = self.password.clone()?;
+        // A shared credential's password is the same whoever ssh logs in as.
+        if !self.user_from_ssh || kind != SecretKind::Password {
+            return Some((id, kind));
+        }
+        let user = asked_user(prompt)?;
+        Some((format!("{id}{user}"), kind))
     }
 }
 
@@ -238,7 +255,7 @@ impl<S: SshSecretStore> Questions<S> {
             profile_name = launch.profile_name.clone();
             let mut answer = None;
             if asks_password {
-                if let Some(slot) = launch.password.clone() {
+                if let Some(slot) = launch.slot_asked_for(&prompt) {
                     answer = Some(launch.passwords.next(self.saved(&slot)));
                     remember = Some(slot);
                 }

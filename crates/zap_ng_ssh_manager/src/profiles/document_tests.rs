@@ -275,3 +275,23 @@ fn a_profile_saved_without_a_name_is_named_after_its_address() {
     assert_eq!(resolved.suggested_name(), "root@example.com:22");
     assert_eq!(resolved.description(), "example.com");
 }
+
+#[test]
+fn who_logs_in_to_a_host_of_sshs_configuration_is_not_the_default_user() {
+    let mut document = ProfilesDocument::default();
+    document.defaults.user = Some("global".into());
+    // Its command names no user, so that ssh decides.
+    assert_eq!(document.resolve(&imported("box")).settings.user, "");
+    let mut named = imported("box");
+    named.settings.user = Some("me".into());
+    assert_eq!(document.resolve(&named).settings.user, "me");
+    // A stored profile's command names the default.
+    assert_eq!(document.resolve(&profile("a", "")).settings.user, "global");
+    assert_eq!(
+        ProfilesDocument::default()
+            .resolve(&profile("a", ""))
+            .settings
+            .user,
+        "root"
+    );
+}

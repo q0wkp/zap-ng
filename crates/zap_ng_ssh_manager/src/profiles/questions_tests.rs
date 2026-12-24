@@ -381,3 +381,31 @@ fn a_key_is_named_as_ssh_names_it_in_its_question() {
     }
     assert_eq!(path_in_question("~/.ssh/id", None), "~/.ssh/id");
 }
+
+#[test]
+fn a_password_is_that_of_the_user_ssh_asks_it_for_where_the_command_names_none() {
+    let document = ProfilesDocument::default();
+    let profile = document.resolve(&typed("ssh -p 2222 web.lan").profile());
+    let slot = |user: &str| (format!("ssh@web.lan:2222/{user}"), SecretKind::Password);
+    for question in ["me@web.lan's password: ", "(me@web.lan) Password: "] {
+        let mut questions = Questions::new(InMemorySecretStore::default());
+        for (user, password) in [("root", "root's"), ("me", "mine")] {
+            let (id, kind) = slot(user);
+            questions.store().set(&id, kind, password).unwrap();
+        }
+        questions.register(
+            "t",
+            Launch::new(&document, &profile, &profile.settings.user),
+        );
+        assert_eq!(
+            questions.receive(&request("t", question)),
+            Outcome::Reply(AskpassReply::Answer("mine".into())),
+            "{question}"
+        );
+        let again = ask(questions.receive(&request("t", question)));
+        assert_eq!(again.remember, Some(slot("me")), "{question}");
+        // Whose password this is cannot be told: none is offered, and none is kept.
+        let unnamed = ask(questions.receive(&request("t", "Password: ")));
+        assert_eq!((unnamed.prefill, unnamed.remember), (None, None));
+    }
+}

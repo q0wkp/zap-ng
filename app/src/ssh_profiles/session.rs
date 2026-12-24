@@ -113,6 +113,10 @@ pub struct SshConnection {
     pub backspace: BackspaceMode,
     /// The ports the profile forwards from the start.
     pub forwards: Vec<ForwardedPort>,
+    /// The arguments of the ssh, where its own configuration says where it leads and how
+    /// its connection is shared: for a host of the user's ssh configuration, and for where a
+    /// typed ssh leads.
+    pub configured_args: Option<Vec<String>>,
 }
 
 impl SshConnection {
@@ -175,6 +179,10 @@ pub fn prepare_connection(
         setup: SessionSetup::of(&resolved.settings),
         backspace: resolved.settings.backspace,
         forwards: resolved.settings.forwarded_ports.clone(),
+        configured_args: resolved
+            .openssh_alias
+            .is_some()
+            .then(|| launch.ssh_args.clone()),
     };
     Ok((connection, launch))
 }
@@ -545,6 +553,7 @@ impl SshSessions {
             typed: None,
         };
         self.watch(terminal, tracked, ctx);
+        self.look_up_destination(terminal.id(), ctx);
     }
 
     /// Watches the command that just started in `terminal`, whose pseudo-terminal is `fd`,
@@ -754,8 +763,8 @@ impl SshSessions {
             setup: setup.clone(),
             backspace: BackspaceMode::default(),
             forwards: Vec::new(),
+            configured_args: Some(typed.connection_args()),
         };
-        let args = typed.connection_args();
         let mut session = Session::new(setup);
         // The command already runs: this is its start.
         session.command_started();
@@ -795,7 +804,20 @@ impl SshSessions {
         self.load_typed_password(id, ctx);
         terminal.update(ctx, |view, ctx| view.ensure_ssh_session_toolbar(ctx));
         self.poll_open(id, 1, ctx);
-        // Where the destination really leads, as ssh's configuration says, for the toolbar.
+        self.look_up_destination(id, ctx);
+    }
+
+    /// Asks ssh where the connection of the terminal `id` really leads and who logs in there,
+    /// where its configuration says so, for the toolbar. It connects to nothing.
+    fn look_up_destination(&mut self, id: EntityId, ctx: &mut ModelContext<Self>) {
+        let Some(args) = self
+            .sessions
+            .get(&id)
+            .and_then(|tracked| tracked.connection.configured_args.clone())
+        else {
+            return;
+        };
+        let asked = args.clone();
         let _ = ctx.spawn(
             async move {
                 tokio::task::spawn_blocking(move || {
@@ -821,10 +843,10 @@ impl SshSessions {
                 let Some(tracked) = me.sessions.get_mut(&id) else {
                     return;
                 };
-                if !tracked.is_typed() {
+                let connection = &mut tracked.connection;
+                if connection.configured_args.as_ref() != Some(&asked) {
                     return;
                 }
-                let connection = &mut tracked.connection;
                 if let Some(host) = resolved.host {
                     connection.host = host;
                 }
@@ -2025,6 +2047,7 @@ impl SshSessions {
         let line = connection.line.clone();
         tracked.connection = connection;
         ctx.emit(SshSessionsEvent::Changed(id));
+        self.look_up_destination(id, ctx);
         // The terminal tells its session by the line that started it.
         launched.command = line.clone();
         terminal.update(ctx, |view, ctx| {

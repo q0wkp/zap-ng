@@ -59,6 +59,7 @@ fn the_address_names_the_user_only_when_one_is_known() {
         setup: SessionSetup::default(),
         backspace: BackspaceMode::Backspace,
         forwards: Vec::new(),
+        configured_args: None,
     };
     assert_eq!(connection.address(), "me@web.example.com:2222");
     connection.user = None;
@@ -471,5 +472,54 @@ fn a_zmx_session_its_client_reports_leaving_is_forgotten_at_once() {
                 None
             );
         });
+    })
+}
+
+#[test]
+fn a_tab_whose_command_names_no_user_shows_who_ssh_logs_in_as() {
+    use warpui::App;
+
+    use super::super::test_support::terminal_with_open_session;
+
+    // Read in place of the user's own configuration.
+    let config = tempfile::NamedTempFile::new().expect("a configuration");
+    std::fs::write(
+        config.path(),
+        "Host box\n  HostName 192.0.2.7\n  Port 2222\n  User deploy\n",
+    )
+    .expect("the configuration is written");
+    let tokens = ["ssh", "-F", &config.path().display().to_string(), "box"].map(str::to_string);
+    let profile = parse_typed_ssh(&shell_words::join(&tokens), &tokens)
+        .expect("a typed ssh")
+        .profile();
+
+    App::test((), |mut app| async move {
+        let terminal = terminal_with_open_session(&mut app);
+        let id = terminal.id();
+        let connection = SshSessions::handle(&app).update(&mut app, |_, ctx| {
+            prepare_connection(&profile, None, ctx)
+                .expect("a connection")
+                .0
+        });
+        assert_eq!(connection.address(), "box:22", "the user is not known yet");
+
+        SshSessions::handle(&app).update(&mut app, |sessions, ctx| {
+            sessions.track(&terminal, connection, None, true, ctx);
+        });
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let address = SshSessions::handle(&app).read(&app, |sessions, _| {
+                sessions
+                    .session(id)
+                    .expect("the session")
+                    .connection()
+                    .address()
+            });
+            if address == "deploy@192.0.2.7:2222" {
+                break;
+            }
+            assert!(Instant::now() < deadline, "still {address}");
+            Timer::after(Duration::from_millis(50)).await;
+        }
     })
 }
