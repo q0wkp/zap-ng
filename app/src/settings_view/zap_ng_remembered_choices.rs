@@ -28,6 +28,8 @@ use warpui::{AppContext, Entity, SingletonEntity, ViewContext};
 use super::zap_ng_remembered_choices_page::RememberedChoicesPageView;
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::banner::BannerState;
+use crate::global_resource_handles::GlobalResourceHandlesProvider;
+use crate::resource_center::reset_tips_and_write_to_user_defaults;
 use crate::settings::language::LanguageSettings;
 use crate::settings::zap_import::{ZapImportSettings, ZapImportSyncedGist};
 use crate::settings::{
@@ -41,10 +43,11 @@ use crate::terminal::session_settings::{
 };
 use crate::terminal::settings::{Osc52ClipboardAccess, TerminalSettings};
 use crate::terminal::view::{
-    CONTROL_MASTER_BANNER_SUPPRESSED_KEY, OSC52_CLIPBOARD_BANNER_SUPPRESSED_KEY,
-    private_flag_is_set,
+    ALIAS_EXPANSION_BANNER_SEEN_KEY, CONTROL_MASTER_BANNER_SUPPRESSED_KEY,
+    OSC52_CLIPBOARD_BANNER_SUPPRESSED_KEY, private_flag_is_set,
 };
 use crate::terminal::warpify::settings::{SshExtensionInstallMode, WarpifySettings};
+use crate::workspace::OneTimeModalModel;
 use crate::workspace::tab_settings::TabSettings;
 
 /// The groups the page lists the entries under, in this order.
@@ -763,35 +766,6 @@ pub static ALL: &[RememberedChoice] = &[
         "settings-remembered-aws-bedrock-login-banner",
         AISettings, aws_bedrock_login_banner_dismissed, kept_when: true,
     ),
-    switch!(
-        "voice-input-introduction", Group::BannersAndTips, Kind::Notice,
-        "settings-remembered-voice-input-introduction",
-        AISettings, dismissed_voice_input_new_feature_popup, kept_when: true,
-    ),
-    switch!(
-        "code-tools-introduction", Group::BannersAndTips, Kind::Notice,
-        "settings-remembered-code-tools-introduction",
-        CodeSettings, dismissed_code_toolbelt_new_feature_popup, kept_when: true,
-    ),
-    switch!(
-        "welcome-tips", Group::BannersAndTips, Kind::Notice,
-        "settings-remembered-welcome-tips",
-        GeneralSettings, welcome_tips_skipped_or_completed, kept_when: true,
-    ),
-    setting!(
-        "notifications-introduction", Group::BannersAndTips, Kind::Notice,
-        "settings-remembered-notifications-introduction",
-        SessionSettings, notifications,
-        state: |value: &NotificationsSettings| {
-            State::kept_if(value.mode == NotificationsMode::Dismissed)
-        },
-        restored: |value: &NotificationsSettings| {
-            NotificationsSettings {
-                mode: NotificationsMode::Unset,
-                ..value.clone()
-            }
-        },
-    ),
     RememberedChoice {
         id: "permission-setup",
         group: Group::BannersAndTips,
@@ -823,6 +797,62 @@ pub fn restore_all<'a>(
         }
     }
     restored
+}
+
+/// Starts the tutorials over: what teaches ZapNG once and then notes that it was seen. The
+/// walkthrough of the features opens now, everything else on its next occasion.
+///
+/// Told apart from the entries of [`ALL`] by one question: does it teach ZapNG, or did the user
+/// turn off something they knew?
+pub fn reset_tutorials(app: &mut AppContext) {
+    clear_private_key(app, ALIAS_EXPANSION_BANNER_SEEN_KEY);
+    AISettings::handle(app).update(app, |settings, ctx| {
+        // The offer to set a repository up for the agent, noted for each repository.
+        report_if_error!(
+            settings
+                .agent_mode_setup_banner_shown_for_repo_paths
+                .set_value(Vec::new(), ctx)
+        );
+        // The introduction of voice input shows the first times the agent is opened, as long as
+        // it was not closed and voice input was not used.
+        report_if_error!(
+            settings
+                .dismissed_voice_input_new_feature_popup
+                .set_value(false, ctx)
+        );
+        report_if_error!(settings.entered_agent_mode_num_times.set_value(0, ctx));
+        report_if_error!(
+            settings
+                .explicitly_interacted_with_voice
+                .set_value(false, ctx)
+        );
+    });
+    CodeSettings::handle(app).update(app, |settings, ctx| {
+        report_if_error!(
+            settings
+                .dismissed_code_toolbelt_new_feature_popup
+                .set_value(false, ctx)
+        );
+    });
+    let welcome_tips = GlobalResourceHandlesProvider::as_ref(app)
+        .get()
+        .tips_completed
+        .clone();
+    welcome_tips.update(app, |tips, ctx| {
+        reset_tips_and_write_to_user_defaults(tips, ctx);
+        ctx.notify();
+    });
+    SessionSettings::handle(app).update(app, |settings, ctx| {
+        // Only what closed the introduction: on or off is the user's own setting.
+        if settings.notifications.mode == NotificationsMode::Dismissed {
+            let unset = NotificationsSettings {
+                mode: NotificationsMode::Unset,
+                ..settings.notifications.value().clone()
+            };
+            report_if_error!(settings.notifications.set_value(unset, ctx));
+        }
+    });
+    OneTimeModalModel::handle(app).update(app, |model, ctx| model.replay_hoa_onboarding(ctx));
 }
 
 #[cfg(test)]

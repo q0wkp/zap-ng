@@ -21,6 +21,15 @@ pub fn has_completed_hoa_onboarding(ctx: &AppContext) -> bool {
         .unwrap_or(false)
 }
 
+pub fn forget_hoa_onboarding_completed(ctx: &AppContext) {
+    if let Err(error) = ctx
+        .private_user_preferences()
+        .remove_value(HAS_COMPLETED_HOA_ONBOARDING_KEY)
+    {
+        log::warn!("Can't remove {HAS_COMPLETED_HOA_ONBOARDING_KEY}: {error}");
+    }
+}
+
 pub fn mark_hoa_onboarding_completed(ctx: &AppContext) {
     let _ = ctx.private_user_preferences().write_value(
         HAS_COMPLETED_HOA_ONBOARDING_KEY,

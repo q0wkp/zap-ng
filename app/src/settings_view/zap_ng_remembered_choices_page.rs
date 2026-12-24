@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! The settings page that lists what ZapNG remembers of the user's "don't ask again", "don't
-//! show again" and "always allow", each with a button that forgets it, and one that forgets
-//! them all. What it lists is the table of [`super::zap_ng_remembered_choices`].
+//! show again" and "always allow", each with a button that forgets it, one that forgets them
+//! all, and one that starts the tutorials over. What it lists is the table of
+//! [`super::zap_ng_remembered_choices`].
 
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::icons::Icon;
@@ -50,6 +51,8 @@ pub enum RememberedChoicesPageAction {
     AskToRestoreAll,
     /// Forget every choice: the answer to the question above.
     RestoreAll,
+    /// Start the tutorials over.
+    ResetTutorials,
 }
 
 /// What the page shows of one entry of the table.
@@ -205,6 +208,10 @@ impl TypedActionView for RememberedChoicesPageView {
             }
             RememberedChoicesPageAction::RestoreAll => {
                 choices::restore_all(choices::ALL, ctx);
+            }
+            RememberedChoicesPageAction::ResetTutorials => {
+                choices::reset_tutorials(ctx);
+                return;
             }
         }
         self.refresh(ctx);
@@ -436,10 +443,12 @@ fn render_kept(
     control.finish()
 }
 
-/// The page's title, how many choices are remembered and the button that forgets them all.
+/// The page's title, how many choices are remembered, and the buttons that forget them all and
+/// that start the tutorials over.
 #[derive(Default)]
 struct HeaderWidget {
     restore_all_state: MouseStateHandle,
+    reset_tutorials_state: MouseStateHandle,
 }
 
 impl SettingsWidget for HeaderWidget {
@@ -447,7 +456,7 @@ impl SettingsWidget for HeaderWidget {
 
     fn search_terms(&self) -> &str {
         "confirmations tips remembered choices don't ask again don't show again always allow \
-         restore reset banners"
+         restore reset banners tutorials introductions walkthrough"
     }
 
     fn render(
@@ -457,18 +466,28 @@ impl SettingsWidget for HeaderWidget {
         _app: &AppContext,
     ) -> Box<dyn Element> {
         let kept = view.kept_count();
-        let (label, control) = if kept == 0 {
-            (crate::t!("settings-remembered-none"), Flex::row().finish())
+        let mut control = Flex::row()
+            .with_cross_axis_alignment(CrossAxisAlignment::Center)
+            .with_child(render_button(
+                crate::t!("settings-remembered-reset-tutorials"),
+                self.reset_tutorials_state.clone(),
+                RememberedChoicesPageAction::ResetTutorials,
+                appearance,
+            ));
+        let label = if kept == 0 {
+            crate::t!("settings-remembered-none")
         } else {
-            (
-                crate::t!("settings-remembered-count", count = kept),
-                render_button(
+            control.add_child(
+                Container::new(render_button(
                     crate::t!("settings-remembered-restore-all"),
                     self.restore_all_state.clone(),
                     RememberedChoicesPageAction::AskToRestoreAll,
                     appearance,
-                ),
-            )
+                ))
+                .with_margin_left(BUTTON_GAP)
+                .finish(),
+            );
+            crate::t!("settings-remembered-count", count = kept)
         };
         Flex::column()
             .with_child(render_page_title(
@@ -482,7 +501,7 @@ impl SettingsWidget for HeaderWidget {
                     LocalOnlyIconState::Hidden,
                     ToggleState::Enabled,
                     appearance,
-                    control,
+                    control.finish(),
                     None,
                 ))
                 .with_margin_bottom(GROUP_BOTTOM_MARGIN)
@@ -512,7 +531,7 @@ impl SettingsWidget for GroupWidget {
             Group::PerHost => "host ssh extension remembered cli agent plugin install update",
             Group::BannersAndTips => {
                 "banners tips show again help block shortcut hints use agent footer suggested \
-                 rules code vim emacs markdown notifications welcome voice permission setup"
+                 rules code vim emacs markdown permission setup"
             }
         }
     }

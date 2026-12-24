@@ -40,6 +40,7 @@ use crate::view_components::callout_bubble::{
     CalloutArrowDirection, CalloutArrowPosition, CalloutBubbleConfig, callout_body_color,
     callout_checkbox, callout_label_color, callout_title_color, render_callout_bubble,
 };
+use crate::workspace::header_toolbar_item::HeaderToolbarItemKind;
 use crate::workspace::tab_settings::TabSettings;
 
 const CALLOUT_WIDTH: f32 = 480.;
@@ -286,6 +287,11 @@ impl HoaOnboardingFlow {
 
         self.step = match self.step {
             HoaOnboardingStep::WelcomeBanner => HoaOnboardingStep::VerticalTabsCallout,
+            // The callout points at the inbox's button: without the button it would not be
+            // drawn, while the window waits for it.
+            HoaOnboardingStep::VerticalTabsCallout if !inbox_button_is_shown(ctx) => {
+                HoaOnboardingStep::TabConfig
+            }
             HoaOnboardingStep::VerticalTabsCallout => HoaOnboardingStep::AgentInboxCallout,
             HoaOnboardingStep::AgentInboxCallout => HoaOnboardingStep::TabConfig,
             HoaOnboardingStep::TabConfig => {
@@ -546,6 +552,15 @@ impl HoaOnboardingFlow {
 
         Flex::column().with_child(body).with_child(footer).finish()
     }
+}
+
+/// Whether the agent inbox has its button in the header toolbar.
+fn inbox_button_is_shown(app: &AppContext) -> bool {
+    let inbox = HeaderToolbarItemKind::NotificationsMailbox;
+    inbox.is_available(app)
+        && TabSettings::as_ref(app)
+            .header_toolbar_chip_selection
+            .contains_item(&inbox)
 }
 
 impl Entity for HoaOnboardingFlow {

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use settings::Setting as _;
 use warp_core::user_preferences::GetUserPreferences as _;
 use warpui::{App, SingletonEntity as _};
 
@@ -82,4 +83,54 @@ fn the_name_of_the_section_is_read_back() {
     let section = SettingsSection::ConfirmationsAndTips;
     assert_eq!("ConfirmationsAndTips".parse(), Ok(section));
     assert_eq!(format!("{section:?}").parse(), Ok(section));
+}
+
+#[test]
+fn resetting_the_tutorials_opens_the_walkthrough_and_the_tabs_go_back_after_it() {
+    App::test((), |mut app| async move {
+        use warp_features::FeatureFlag;
+
+        use crate::workspace::OneTimeModalModel;
+        use crate::workspace::tab_settings::TabSettings;
+
+        let _flags = [
+            FeatureFlag::HOAOnboardingFlow,
+            FeatureFlag::HOANotifications,
+            FeatureFlag::VerticalTabs,
+            FeatureFlag::TabConfigs,
+        ]
+        .map(|flag| flag.override_enabled(true));
+        initialize_app(&mut app);
+        let workspace = mock_workspace(&mut app);
+        TabSettings::handle(&app).update(&mut app, |settings, ctx| {
+            settings.use_vertical_tabs.set_value(false, ctx).unwrap();
+        });
+        let (window_id, page) = workspace.update(&mut app, |_, ctx| {
+            (
+                ctx.window_id(),
+                ctx.add_typed_action_view(RememberedChoicesPageView::new),
+            )
+        });
+        OneTimeModalModel::handle(&app).update(&mut app, |model, ctx| {
+            model.update_target_window_id(window_id, ctx);
+        });
+
+        // Twice: it opens as often as it is asked for.
+        for _ in 0..2 {
+            page.update(&mut app, |page, ctx| {
+                page.handle_action(&RememberedChoicesPageAction::ResetTutorials, ctx);
+            });
+            workspace.read(&app, |workspace, ctx| {
+                assert!(workspace.shows_hoa_onboarding());
+                assert!(*TabSettings::as_ref(ctx).use_vertical_tabs);
+            });
+            workspace.update(&mut app, |workspace, ctx| {
+                workspace.dismiss_hoa_onboarding(ctx);
+            });
+            workspace.read(&app, |workspace, ctx| {
+                assert!(!workspace.shows_hoa_onboarding());
+                assert!(!*TabSettings::as_ref(ctx).use_vertical_tabs);
+            });
+        }
+    });
 }

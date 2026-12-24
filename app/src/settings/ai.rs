@@ -2748,9 +2748,9 @@ impl AISettings {
     /// Handles first-time voice input setup when user clicks the voice button.
     ///
     /// If the user hasn't explicitly interacted with voice yet:
-    /// - Sets the default voice input toggle key based on the OS
+    /// - Sets the default voice input toggle key based on the OS, unless a key was chosen
     /// - Marks `explicitly_interacted_with_voice` as true
-    /// - Returns `Some(toggle_key)` so the caller can show a toast
+    /// - Returns `Some(toggle_key)`, if there is a key, so the caller can show a toast
     ///
     /// If the user has already interacted with voice, returns `None`.
     pub fn maybe_setup_first_time_voice(
@@ -2761,21 +2761,21 @@ impl AISettings {
             return None;
         }
 
-        let voice_input_toggle_key = match OperatingSystem::get() {
-            OperatingSystem::Mac => VoiceInputToggleKey::Fn,
-            OperatingSystem::Windows | OperatingSystem::Linux | OperatingSystem::Other(_) => {
-                VoiceInputToggleKey::AltRight
-            }
-        };
-
-        report_if_error!(
-            self.voice_input_toggle_key
-                .set_value(voice_input_toggle_key, ctx)
-        );
+        // A key is already chosen when the tutorials were reset after it was.
+        if !self.voice_input_toggle_key.is_value_explicitly_set() {
+            let default_key = match OperatingSystem::get() {
+                OperatingSystem::Mac => VoiceInputToggleKey::Fn,
+                OperatingSystem::Windows | OperatingSystem::Linux | OperatingSystem::Other(_) => {
+                    VoiceInputToggleKey::AltRight
+                }
+            };
+            report_if_error!(self.voice_input_toggle_key.set_value(default_key, ctx));
+        }
 
         report_if_error!(self.explicitly_interacted_with_voice.set_value(true, ctx));
 
-        Some(voice_input_toggle_key)
+        let toggle_key = *self.voice_input_toggle_key.value();
+        (!matches!(toggle_key, VoiceInputToggleKey::None)).then_some(toggle_key)
     }
 
     pub fn add_cli_agent_footer_enabled_command(

@@ -23271,6 +23271,19 @@ impl TerminalView {
                 // determines if we need git status updates.
                 self.update_git_status_subscription(ctx);
             }
+            SessionSettingsChangedEvent::Notifications { .. } => {
+                // The introduction of the notifications was closed here and has been reset: it
+                // shows again on its next occasion.
+                if SessionSettings::as_ref(ctx).notifications.mode == NotificationsMode::Unset
+                    && matches!(
+                        self.inline_banners_state.notifications_discovery_banner,
+                        NotificationsDiscoveryBanner::Closed
+                    )
+                {
+                    self.inline_banners_state.notifications_discovery_banner =
+                        NotificationsDiscoveryBanner::Unset;
+                }
+            }
             SessionSettingsChangedEvent::CLIAgentToolbarChipSelectionSetting { .. } => {
                 // Force-close rich input when the Rich Input chip is removed so
                 // it doesn't linger open with no toolbar button to manage it.

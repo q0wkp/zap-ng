@@ -4595,6 +4595,38 @@ fn restoring_the_clipboard_permission_brings_its_banner_back_in_an_open_terminal
 }
 
 #[test]
+fn resetting_the_notifications_introduction_reaches_a_terminal_that_closed_it() {
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        let terminal =
+            MockTerminalManager::create_new_terminal_view_window_for_test(&mut app, None);
+
+        terminal.update(&mut app, |view, ctx| {
+            view.notifications_discovery_banner_action(
+                NotificationsDiscoveryBannerAction::Close,
+                ctx,
+            );
+        });
+        let is_closed = |view: &TerminalView| {
+            matches!(
+                view.inline_banners_state.notifications_discovery_banner,
+                NotificationsDiscoveryBanner::Closed
+            )
+        };
+        terminal.read(&app, |view, _| assert!(is_closed(view)));
+
+        SessionSettings::handle(&app).update(&mut app, |settings, ctx| {
+            let unset = NotificationsSettings {
+                mode: NotificationsMode::Unset,
+                ..settings.notifications.value().clone()
+            };
+            settings.notifications.set_value(unset, ctx).unwrap();
+        });
+        terminal.read(&app, |view, _| assert!(!is_closed(view)));
+    })
+}
+
+#[test]
 fn test_bash_vim_banner_already_shown() {
     App::test((), |mut app| async move {
         initialize_app_for_terminal_view(&mut app);

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use std::collections::HashSet;
+use std::path::PathBuf;
 
 use warpui::App;
 
@@ -451,33 +452,6 @@ fn silence(id: &str, app: &mut AppContext) {
         "aws-bedrock-login-banner" => {
             set!(app, AISettings, aws_bedrock_login_banner_dismissed, true)
         }
-        "voice-input-introduction" => set!(
-            app,
-            AISettings,
-            dismissed_voice_input_new_feature_popup,
-            true
-        ),
-        "code-tools-introduction" => set!(
-            app,
-            CodeSettings,
-            dismissed_code_toolbelt_new_feature_popup,
-            true
-        ),
-        "welcome-tips" => set!(
-            app,
-            GeneralSettings,
-            welcome_tips_skipped_or_completed,
-            true
-        ),
-        "notifications-introduction" => set!(
-            app,
-            SessionSettings,
-            notifications,
-            NotificationsSettings {
-                mode: NotificationsMode::Dismissed,
-                ..Default::default()
-            }
-        ),
         "permission-setup" => write_private_flag("ZapNGPermissionSetupCompleted", app),
         _ => panic!("say here how the user silences {id}"),
     }
@@ -502,6 +476,95 @@ fn every_entry_silenced_by_the_user_is_open_again_once_restored() {
             app.read(|app| assert!((entry.state)(app).is_kept(), "{}", entry.id));
             app.update(|app| (entry.restore)(app));
             app.read(|app| assert_eq!((entry.state)(app), State::Open, "{}", entry.id));
+        }
+    });
+}
+
+#[test]
+fn the_tutorials_start_over_and_leave_the_users_own_settings_alone() {
+    App::test((), |mut app| async move {
+        crate::workspace::view::tests::initialize_app(&mut app);
+        app.update(|app| {
+            write_private_flag(ALIAS_EXPANSION_BANNER_SEEN_KEY, app);
+            set!(
+                app,
+                AISettings,
+                agent_mode_setup_banner_shown_for_repo_paths,
+                vec![PathBuf::from("/tmp/repository")]
+            );
+            set!(
+                app,
+                AISettings,
+                dismissed_voice_input_new_feature_popup,
+                true
+            );
+            set!(app, AISettings, entered_agent_mode_num_times, 100);
+            set!(app, AISettings, explicitly_interacted_with_voice, true);
+            set!(
+                app,
+                CodeSettings,
+                dismissed_code_toolbelt_new_feature_popup,
+                true
+            );
+            set!(
+                app,
+                GeneralSettings,
+                welcome_tips_skipped_or_completed,
+                true
+            );
+            set!(
+                app,
+                SessionSettings,
+                notifications,
+                NotificationsSettings {
+                    mode: NotificationsMode::Dismissed,
+                    ..Default::default()
+                }
+            );
+            // Not a tutorial: something the user turned off.
+            set!(app, GeneralSettings, show_warning_before_quitting, false);
+
+            reset_tutorials(app);
+
+            assert!(!private_flag_is_set(ALIAS_EXPANSION_BANNER_SEEN_KEY, app));
+            let ai = AISettings::as_ref(app);
+            assert!(
+                ai.agent_mode_setup_banner_shown_for_repo_paths
+                    .value()
+                    .is_empty()
+            );
+            assert!(!*ai.dismissed_voice_input_new_feature_popup);
+            assert_eq!(*ai.entered_agent_mode_num_times, 0);
+            assert!(!*ai.explicitly_interacted_with_voice);
+            assert!(!*CodeSettings::as_ref(app).dismissed_code_toolbelt_new_feature_popup);
+            assert!(!*GeneralSettings::as_ref(app).welcome_tips_skipped_or_completed);
+            assert_eq!(
+                SessionSettings::as_ref(app).notifications.mode,
+                NotificationsMode::Unset
+            );
+            assert!(!*GeneralSettings::as_ref(app).show_warning_before_quitting);
+        });
+    });
+}
+
+#[test]
+fn starting_the_tutorials_over_does_not_touch_notifications_that_are_on_or_off() {
+    App::test((), |mut app| async move {
+        crate::workspace::view::tests::initialize_app(&mut app);
+        for mode in [NotificationsMode::Enabled, NotificationsMode::Disabled] {
+            app.update(|app| {
+                set!(
+                    app,
+                    SessionSettings,
+                    notifications,
+                    NotificationsSettings {
+                        mode,
+                        ..Default::default()
+                    }
+                );
+                reset_tutorials(app);
+                assert_eq!(SessionSettings::as_ref(app).notifications.mode, mode);
+            });
         }
     });
 }

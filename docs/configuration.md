@@ -30,9 +30,11 @@ Settings > Confirmations & tips lists what ZapNG has stopped asking or showing a
 | Confirmations | Questions that were turned off: before quitting, before closing a tab on a quick click, before reconnecting or disconnecting an SSH session, those of the [Zap import](importing-from-zap.md), and the dialog after a language change |
 | Permissions | What is allowed or blocked without asking: clipboard access for terminal programs, the AWS Bedrock login command, and in the agent's profiles reading files, writing to running commands and going on without asking questions |
 | Per host | What to do about the SSH extension, and the CLI agent plugin hints dismissed, each host on a line of its own |
-| Banners and tips | The banners, hints and introductions that were dismissed |
+| Banners and tips | The banners and hints that were dismissed |
 
 A restored question, banner or tip comes back on its next occasion, some only in a new session or after a restart.
+
+Reset Tutorials opens the walkthrough of vertical tabs, the agent inbox and tab configs, and starts the resource center's tips over. The introductions of alias expansion, voice input and notifications, and the agent's offer to set up a repository, come back on their next occasion.
 
 Three things are managed elsewhere: saved SSH passwords in the profile editor, accepted host keys in ssh's `known_hosts`, and an ignored suggestion by running its command again.
 

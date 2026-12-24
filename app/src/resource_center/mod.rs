@@ -280,6 +280,27 @@ pub fn complete_tips_and_write_to_user_defaults(
     });
 }
 
+/// Starts the welcome tips over: none is used, and they are neither skipped nor completed.
+pub fn reset_tips_and_write_to_user_defaults(
+    tips_completed: &mut TipsCompleted,
+    ctx: &mut AppContext,
+) {
+    tips_completed.features_used.clear();
+    tips_completed.skipped_or_completed = false;
+    GeneralSettings::handle(ctx).update(ctx, |general_settings, ctx| {
+        report_if_error!(
+            general_settings
+                .welcome_tips_features_used
+                .set_value(Default::default(), ctx)
+        );
+        report_if_error!(
+            general_settings
+                .welcome_tips_skipped_or_completed
+                .set_value(false, ctx)
+        );
+    });
+}
+
 impl TipsCompleted {
     pub fn new(features_used: HashSet<Tip>, skipped_or_completed: bool) -> Self {
         Self {

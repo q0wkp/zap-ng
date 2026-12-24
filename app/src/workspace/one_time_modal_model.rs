@@ -126,6 +126,13 @@ impl OneTimeModalModel {
         self.set_hoa_onboarding_open(false, ctx);
     }
 
+    /// Shows the HOA onboarding flow once more, now: it opens by itself only when the user's
+    /// authentication completes, which ZapNG's local user never goes through.
+    pub fn replay_hoa_onboarding(&mut self, ctx: &mut ModelContext<Self>) {
+        hoa_onboarding::forget_hoa_onboarding_completed(ctx);
+        self.check_and_trigger_hoa_onboarding(ctx);
+    }
+
     /// Returns true if any one-time modal is currently open.
     pub fn is_any_modal_open(&self) -> bool {
         self.is_hoa_onboarding_open && self.target_window_id.is_some()

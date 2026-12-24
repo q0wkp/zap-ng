@@ -1071,6 +1071,9 @@ pub struct Workspace {
     /// Pinned position for the vertical tabs callout so it doesn't move when
     /// the user toggles between vertical and horizontal tabs.
     hoa_vtabs_callout_pinned_position: Option<Vector2F>,
+    /// Whether the tabs were vertical, and their panel open, before the HOA onboarding flow
+    /// turned both on. Taken back when the flow ends, unless the user chose a layout in it.
+    tabs_before_hoa_onboarding: Option<(bool, bool)>,
     /// When true, this workspace was created to receive a transferred PaneGroup.
     /// The placeholder tab will be replaced when adopt_transferred_pane_group is called.
     pending_pane_group_transfer: bool,
@@ -2259,6 +2262,11 @@ impl Workspace {
         // even if the user quits mid-flow.
         mark_hoa_onboarding_completed(ctx);
 
+        self.tabs_before_hoa_onboarding.get_or_insert((
+            *TabSettings::as_ref(ctx).use_vertical_tabs,
+            self.vertical_tabs_panel_open,
+        ));
+
         // Enable vertical tabs and open the panel so Step 2 has something to anchor to.
         TabSettings::handle(ctx).update(ctx, |settings, ctx| {
             let _ = settings.use_vertical_tabs.set_value(true, ctx);
@@ -2275,6 +2283,9 @@ impl Workspace {
         let flow = ctx.add_typed_action_view(HoaOnboardingFlow::new);
         ctx.subscribe_to_view(&flow, |me, _, event, ctx| match event {
             HoaOnboardingFlowEvent::StepChanged | HoaOnboardingFlowEvent::TabLayoutToggled => {
+                if matches!(event, HoaOnboardingFlowEvent::TabLayoutToggled) {
+                    me.tabs_before_hoa_onboarding = None;
+                }
                 if me.hoa_vtabs_callout_pinned_position.is_none() {
                     me.hoa_vtabs_callout_pinned_position = ctx
                         .element_position_by_id(VERTICAL_TABS_PANEL_POSITION_ID)
@@ -2304,10 +2315,12 @@ impl Workspace {
         match event {
             HoaOnboardingFlowEvent::Completed(Some(selection)) => {
                 self.hoa_onboarding_flow = None;
+                self.restore_tabs_before_hoa_onboarding(ctx);
                 self.handle_session_config_completed(selection, ctx);
             }
             HoaOnboardingFlowEvent::Completed(None) | HoaOnboardingFlowEvent::Dismissed => {
                 self.hoa_onboarding_flow = None;
+                self.restore_tabs_before_hoa_onboarding(ctx);
             }
             HoaOnboardingFlowEvent::StepChanged | HoaOnboardingFlowEvent::TabLayoutToggled => {
                 return;
@@ -2316,6 +2329,29 @@ impl Workspace {
 
         self.focus_active_tab(ctx);
         ctx.notify();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn shows_hoa_onboarding(&self) -> bool {
+        self.hoa_onboarding_flow.is_some()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn dismiss_hoa_onboarding(&mut self, ctx: &mut ViewContext<Self>) {
+        self.handle_hoa_onboarding_event(&HoaOnboardingFlowEvent::Dismissed, ctx);
+    }
+
+    /// Puts the tabs back where they were before the HOA onboarding flow showed them
+    /// vertically, unless the user chose a layout in it.
+    fn restore_tabs_before_hoa_onboarding(&mut self, ctx: &mut ViewContext<Self>) {
+        let Some((vertical, panel_open)) = self.tabs_before_hoa_onboarding.take() else {
+            return;
+        };
+        TabSettings::handle(ctx).update(ctx, |settings, ctx| {
+            report_if_error!(settings.use_vertical_tabs.set_value(vertical, ctx));
+        });
+        self.vertical_tabs_panel_open = panel_open;
+        self.sync_window_button_visibility(ctx);
     }
 
     pub(crate) fn show_session_config_modal(&mut self, ctx: &mut ViewContext<Self>) {
@@ -3217,6 +3253,7 @@ impl Workspace {
             lightbox_view: None,
             hoa_onboarding_flow: None,
             hoa_vtabs_callout_pinned_position: None,
+            tabs_before_hoa_onboarding: None,
             pending_pane_group_transfer: false,
             suppress_detach_panes_on_window_close: false,
             is_tab_drag_preview: false,
