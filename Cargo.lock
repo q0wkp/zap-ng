@@ -6547,6 +6547,7 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "cfg-if",
+ "command",
  "futures",
  "gloo",
  "http 1.4.2",

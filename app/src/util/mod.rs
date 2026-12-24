@@ -5,6 +5,7 @@
 // Modified by q0wkp in 2026: removed the Windows-only modules, including VM detection.
 
 pub mod bindings;
+pub(crate) mod child_proxy;
 pub mod clipboard;
 pub mod extensions;
 #[cfg(feature = "local_fs")]

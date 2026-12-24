@@ -7,6 +7,8 @@ use remote_server::setup;
 use remote_server::transport::{Error, ReleaseDownloadError};
 use warpui::r#async::FutureExt as _;
 
+use crate::util::child_proxy::follow_proxy_setting;
+
 const REMOTE_SERVER_TARBALL_CACHE_FILE_NAME: &str = "zap-ng.tar.gz";
 
 const REMOTE_SERVER_TARBALL_DOWNLOAD_ATTEMPTS: usize = 3;
@@ -260,7 +262,9 @@ async fn download_remote_server_tarball_with_retries(
 /// long with [`ReleaseDownloadError::TimedOut`], any other with [`ReleaseDownloadError::Failed`].
 async fn download_release_file(download_url: &str, path: &Path) -> anyhow::Result<()> {
     let output = async {
-        command::r#async::Command::new("curl")
+        let mut curl = command::r#async::Command::new("curl");
+        follow_proxy_setting(&mut curl, Some(download_url));
+        curl
             // Silent but for errors: curl's progress meter would only fill the error message.
             .arg("-fsSL")
             .arg("--connect-timeout")
@@ -305,8 +309,9 @@ async fn download_release_file(download_url: &str, path: &Path) -> anyhow::Resul
 /// server of: the tag in the URL that the releases' `latest` page redirects to.
 async fn latest_release_tag() -> anyhow::Result<String> {
     let output = async {
-        command::r#async::Command::new("curl")
-            .args(["-fsSLI", "--connect-timeout", "15", "-o", "/dev/null"])
+        let mut curl = command::r#async::Command::new("curl");
+        follow_proxy_setting(&mut curl, Some(setup::LATEST_RELEASE_URL));
+        curl.args(["-fsSLI", "--connect-timeout", "15", "-o", "/dev/null"])
             .args(["-w", "%{url_effective}"])
             .arg(setup::LATEST_RELEASE_URL)
             .kill_on_drop(true)

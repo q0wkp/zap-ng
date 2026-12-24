@@ -29,6 +29,7 @@ use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warpui::{AppContext, SingletonEntity as _};
 
 use super::SkillManager;
+use crate::util::child_proxy::follow_proxy_setting;
 use crate::warp_managed_paths_watcher::warp_managed_skill_dirs;
 
 const SKILL_FILE_NAME: &str = "SKILL.md";
@@ -199,7 +200,9 @@ pub async fn clone_repo_for_skill(
         target_dir.display()
     );
 
-    let output = AsyncCommand::new("git")
+    let mut command = AsyncCommand::new("git");
+    follow_proxy_setting(&mut command, Some(&repo_url));
+    let output = command
         .arg("clone")
         .arg(&repo_url)
         .arg(&target_dir)

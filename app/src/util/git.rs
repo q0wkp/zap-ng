@@ -11,7 +11,7 @@ use anyhow::{Result, anyhow};
 use warp_core::safe_warn;
 use warp_util::git::run_git_command;
 #[cfg(feature = "local_fs")]
-use warp_util::git::run_git_command_with_env;
+use warp_util::git::{run_git_command_with_env, run_git_command_with_vars};
 
 #[cfg(test)]
 #[path = "git_tests.rs"]
@@ -712,10 +712,12 @@ pub async fn run_commit(
 /// `path_env` is forwarded so the LFS `pre-push` hook can find `git-lfs`.
 #[cfg(feature = "local_fs")]
 pub async fn run_push(repo_path: &Path, branch: &str, path_env: Option<&str>) -> Result<String> {
-    run_git_command_with_env(
+    let mut vars = http_client::current_proxy_config().child_env(None);
+    vars.extend(path_env.map(|path| ("PATH", Some(path.to_owned()))));
+    run_git_command_with_vars(
         repo_path,
         &["push", "--set-upstream", "origin", branch],
-        path_env,
+        vars,
     )
     .await
 }
@@ -831,6 +833,7 @@ async fn run_gh_command(repo_path: &Path, args: &[&str], path_env: Option<&str>)
         .stderr(Stdio::piped())
         .env("HOMEBREW_NO_AUTO_UPDATE", "1")
         .kill_on_drop(true);
+    crate::util::child_proxy::follow_proxy_setting(&mut cmd, None);
     if let Some(path_env) = path_env {
         cmd.env("PATH", path_env);
     }

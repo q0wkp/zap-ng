@@ -28,7 +28,7 @@ cfg_if::cfg_if! {
 use warp_core::channel::ChannelState;
 use warp_core::send_telemetry_from_ctx;
 use warp_features::FeatureFlag;
-use warp_util::git::run_git_command;
+use warp_util::git::{run_git_command, run_git_command_with_vars};
 #[cfg(not(target_arch = "wasm32"))]
 use warpui::AppContext;
 use warpui::r#async::SpawnedFutureHandle;
@@ -1464,7 +1464,8 @@ impl LocalDiffStateModel {
         // Fetch the branch from origin. This creates / updates the remote-tracking
         // ref `origin/<branch>` without altering the working tree.
         log::warn!("Base branch '{branch}' not found locally, fetching from origin");
-        run_git_command(repo_path, &["fetch", "origin", branch]).await?;
+        let proxy = http_client::current_proxy_config().child_env(None);
+        run_git_command_with_vars(repo_path, &["fetch", "origin", branch], proxy).await?;
 
         // Retry with the now-available remote-tracking ref.
         Self::get_merge_base(repo_path, &origin_branch).await

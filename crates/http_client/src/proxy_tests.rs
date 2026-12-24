@@ -303,3 +303,79 @@ fn set_and_read_global_config_roundtrip() {
     assert_eq!(read_back.password, cfg.password);
     assert_eq!(read_back.no_proxy, cfg.no_proxy);
 }
+
+#[test]
+fn a_program_gets_the_setting_through_its_environment() {
+    let setting = ProxySetting::hold();
+    let destination = Url::parse("https://example.com/").unwrap();
+    let env = |config: &ProxyConfig| config.child_env(Some(&destination));
+
+    let off = env(&config(ProxyMode::Off));
+    assert_eq!(off.len(), 8);
+    assert!(off.iter().all(|(_, value)| value.is_none()));
+
+    let custom = env(&ProxyConfig {
+        username: "us@er".to_string(),
+        password: "p:w".to_string(),
+        no_proxy: " .internal, 10.0.0.0/8,".to_string(),
+        ..custom("proxy.corp:8080")
+    });
+    let value = |name: &str| {
+        let (_, value) = custom.iter().find(|(var, _)| *var == name).unwrap();
+        value.as_deref().unwrap()
+    };
+    assert_eq!(
+        value("https_proxy"),
+        "http://us%40er:p%3Aw@proxy.corp:8080/"
+    );
+    assert_eq!(value("ALL_PROXY"), value("https_proxy"));
+    assert_eq!(
+        value("no_proxy"),
+        "localhost,127.0.0.1,::1,.internal,10.0.0.0/8"
+    );
+
+    setting.set_env("https_proxy", "http://env.corp:3128");
+    setting.set_env("no_proxy", ".internal");
+    let system = config(ProxyMode::System);
+    let exceptions = Some("localhost,127.0.0.1,::1,.internal".to_string());
+    let for_destination = env(&system);
+    assert!(for_destination.contains(&("https_proxy", Some("http://env.corp:3128/".to_string()))));
+    assert!(for_destination.contains(&("no_proxy", exceptions.clone())));
+    // Without a destination the program is left to read the proxy variables itself.
+    assert_eq!(
+        system.child_env(None),
+        [("no_proxy", exceptions.clone()), ("NO_PROXY", exceptions)]
+    );
+    setting.set_env("no_proxy", "a.example, *");
+    assert!(env(&system).contains(&("no_proxy", Some("*".to_string()))));
+}
+
+/// Runs `program` with the environment the setting gives it, whatever comes of it.
+fn run(program: &str, args: &[&str], url: &str) {
+    let mut command = command::blocking::Command::new(program);
+    command.args(args).arg(url).stdin(command::Stdio::null());
+    for (name, value) in current_proxy_config().child_env(Url::parse(url).ok().as_ref()) {
+        match value {
+            Some(value) => command.env(name, value),
+            None => command.env_remove(name),
+        };
+    }
+    let _ = command.output().expect("the program runs");
+}
+
+#[test]
+fn curl_and_git_follow_the_setting() {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    for (program, args) in [
+        ("curl", &["-q", "-sS", "--max-time", "20"][..]),
+        ("git", &["ls-remote"][..]),
+    ] {
+        if !std::env::split_paths(&path).any(|dir| dir.join(program).is_file()) {
+            eprintln!("skipped: {program} is not installed");
+            continue;
+        }
+        runtime().block_on(assert_follows_the_setting(async |url| {
+            run(program, args, &url);
+        }));
+    }
+}

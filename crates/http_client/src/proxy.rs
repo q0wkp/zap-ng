@@ -93,6 +93,49 @@ impl ProxyConfig {
         proxy_url(&intercept)
     }
 
+    /// The proxy variables for a program that makes connections of its own (`curl`, `git`): the value
+    /// of each that is to be set, or `None` where it is to be removed. The credentials go this way
+    /// because every user of the machine can read a program's arguments.
+    ///
+    /// In `System` the program is told the proxy for `destination`; where that is not known, it finds
+    /// the proxy in the environment, and not in the system settings of macOS.
+    pub fn child_env(&self, destination: Option<&Url>) -> Vec<(&'static str, Option<String>)> {
+        const PROXY: [&str; 6] = [
+            "http_proxy",
+            "HTTP_PROXY",
+            "https_proxy",
+            "HTTPS_PROXY",
+            "all_proxy",
+            "ALL_PROXY",
+        ];
+        const NO_PROXY: [&str; 2] = ["no_proxy", "NO_PROXY"];
+        let all = |names: &[&'static str], value: Option<String>| {
+            names
+                .iter()
+                .map(|name| (*name, value.clone()))
+                .collect::<Vec<_>>()
+        };
+
+        if self.mode == ProxyMode::Off {
+            return [all(&PROXY, None), all(&NO_PROXY, None)].concat();
+        }
+        let (proxy, no_proxy) = match self.custom_url() {
+            Some(proxy) => (Some(proxy), self.no_proxy.clone()),
+            None => (
+                destination.and_then(|url| self.proxy_for(url)),
+                NO_PROXY
+                    .iter()
+                    .find_map(|name| std::env::var(name).ok())
+                    .unwrap_or_default(),
+            ),
+        };
+        let mut vars = all(&NO_PROXY, Some(with_this_machine(&no_proxy)));
+        if let Some(proxy) = proxy {
+            vars.extend(all(&PROXY, Some(proxy.into())));
+        }
+        vars
+    }
+
     fn matcher(&self) -> Option<Matcher> {
         match self.mode {
             ProxyMode::Off => None,
@@ -121,6 +164,23 @@ impl ProxyConfig {
                 .build(),
         )
     }
+}
+
+/// The list of exceptions `no_proxy` for a program, with this machine on it.
+fn with_this_machine(no_proxy: &str) -> String {
+    let hosts = no_proxy
+        .split(',')
+        .map(str::trim)
+        .filter(|host| !host.is_empty());
+    // `curl` takes a `*` only where it stands alone.
+    if hosts.clone().any(|host| host == "*") {
+        return "*".to_owned();
+    }
+    ["localhost", "127.0.0.1", "::1"]
+        .into_iter()
+        .chain(hosts)
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 /// The URL of a matched proxy, with the credentials that the matcher keeps apart from it.

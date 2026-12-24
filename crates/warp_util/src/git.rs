@@ -18,6 +18,18 @@ pub async fn run_git_command_with_env(
     args: &[&str],
     path_env: Option<&str>,
 ) -> Result<String> {
+    let vars = path_env.map(|path| ("PATH", Some(path.to_owned())));
+    run_git_command_with_vars(repo_path, args, vars).await
+}
+
+/// Like [`run_git_command`] but sets the given variables on the child, or removes those without a
+/// value.
+#[cfg(not(target_family = "wasm"))]
+pub async fn run_git_command_with_vars(
+    repo_path: &Path,
+    args: &[&str],
+    vars: impl IntoIterator<Item = (&'static str, Option<String>)>,
+) -> Result<String> {
     use command::Stdio;
     use command::r#async::Command;
 
@@ -34,8 +46,11 @@ pub async fn run_git_command_with_env(
         .stderr(Stdio::piped())
         .env("GIT_OPTIONAL_LOCKS", "0")
         .kill_on_drop(true);
-    if let Some(path_env) = path_env {
-        cmd.env("PATH", path_env);
+    for (name, value) in vars {
+        match value {
+            Some(value) => cmd.env(name, value),
+            None => cmd.env_remove(name),
+        };
     }
     let output = cmd
         .output()
@@ -66,6 +81,15 @@ pub async fn run_git_command_with_env(
     _repo_path: &Path,
     _args: &[&str],
     _path_env: Option<&str>,
+) -> Result<String> {
+    Err(anyhow!("Not supported on wasm"))
+}
+
+#[cfg(target_family = "wasm")]
+pub async fn run_git_command_with_vars(
+    _repo_path: &Path,
+    _args: &[&str],
+    _vars: impl IntoIterator<Item = (&'static str, Option<String>)>,
 ) -> Result<String> {
     Err(anyhow!("Not supported on wasm"))
 }

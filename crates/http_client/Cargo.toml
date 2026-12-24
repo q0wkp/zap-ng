@@ -47,6 +47,7 @@ rustls = { workspace = true, optional = true }
 websocket.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+command.workspace = true
 # 仅用于单测: 装载 rustls 默认 crypto provider,避免 reqwest::ClientBuilder::build()
 # 在裸单测进程里 panic。生产代码中该安装动作由 `app/src/lib.rs::init_common` 负责。
 rustls.workspace = true
