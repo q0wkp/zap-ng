@@ -19,11 +19,12 @@
 //! They land in `<DIRECTORY>/<test name>/<time of the run>/`, named by view and state.
 //! Nothing here connects anywhere or reaches the keychain: the profiles name hosts that do
 //! not exist, their secrets are kept in memory, and every question is declined. Where the
-//! computer running the test has zmx, two zmx sessions are created on it for the pictures
-//! and ended afterwards.
+//! computer running the test has zmx, two zmx sessions are created on it for the pictures,
+//! apart from the user's in a `ZMX_DIR` of the test's own, and ended afterwards.
 
 use std::time::Duration;
 
+use warp::integration_testing::leftovers;
 use warp::integration_testing::ssh_profiles::{
     changed_host_key_steps, editor_brief_steps, editor_steps, empty_state_steps,
     prompt_brief_steps, prompt_steps, resize_window, seed_profiles, selector_brief_steps,
@@ -43,7 +44,10 @@ fn builder() -> Builder {
     Builder::new()
         .with_real_display()
         .with_timeout(Duration::from_secs(10 * 60))
-        .with_setup(|utils| write_openssh_config(&utils.test_dir()))
+        .with_setup(|utils| {
+            write_openssh_config(&utils.test_dir());
+            utils.set_env("ZMX_DIR", Some(leftovers::make_zmx_dir("ui")));
+        })
         .with_step(wait_for_workspace())
         .with_step(seed_profiles())
 }

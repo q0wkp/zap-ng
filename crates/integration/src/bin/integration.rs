@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the Windows-only home directory check and one Windows-only test; added the tests of the session toolbar of a typed ssh and of the alias preview; added the test of Tabby's color schemes; added the test of moving a shell into zmx; added the tests of Tab bound to both autosuggestions and completions; renamed the Warp and Zap names to ZapNG; removed the test of the config-directory migration of Warp's removed Preview channel; registered the tests of the permission setup.
+// Modified by q0wkp in 2026: removed the Windows-only home directory check and one Windows-only test; added the tests of the session toolbar of a typed ssh and of the alias preview; added the test of Tabby's color schemes; added the test of moving a shell into zmx; added the tests of Tab bound to both autosuggestions and completions; renamed the Warp and Zap names to ZapNG; removed the test of the config-directory migration of Warp's removed Preview channel; registered the tests of the permission setup; recorded what a test run makes, and added the option that removes what ended runs left.
 
 use std::collections::HashMap;
 use std::env;
@@ -11,6 +11,7 @@ use anyhow::Result;
 use clap::Parser;
 use integration::Builder;
 use integration::test::*;
+use warp::integration_testing::leftovers;
 use warp_cli::WorkerCommand;
 use warp_core::AppId;
 use warp_core::channel::{Channel, ChannelConfig, ChannelState};
@@ -23,8 +24,16 @@ pub struct Args {
     #[command(subcommand)]
     command: Option<WorkerCommand>,
 
+    /// Instead of running a test, remove what test runs that no longer live left behind: their
+    /// sshd, their zmx sessions and their directories. Starting a test does this too.
+    #[arg(long)]
+    remove_leftovers: bool,
+
     /// Integration test name.
-    #[arg(value_name = "INTEGRATION_TEST_NAME", required = true)]
+    #[arg(
+        value_name = "INTEGRATION_TEST_NAME",
+        required_unless_present = "remove_leftovers"
+    )]
     // This is an Option<String> because it's not set if a subcommand is requested.
     integration_test_name: Option<String>,
 }
@@ -78,6 +87,13 @@ pub fn main() -> Result<()> {
         }
     }
 
+    let all_gone = leftovers::remove_dead_runs();
+    if args.remove_leftovers {
+        std::process::exit(if all_gone { 0 } else { 1 });
+    }
+    // Before the test is built, which may start its sshd.
+    leftovers::start_run();
+
     let tests = register_tests();
     let test_name = args
         .integration_test_name
@@ -101,6 +117,7 @@ pub fn main() -> Result<()> {
                 "Integration test binary should have set an ORIGINAL_HOME environment variable",
             );
             assert_ne!(home, original_home, "HOME should not be the same as ORIGINAL_HOME!");
+            leftovers::record_directory(std::path::Path::new(&home));
         } else {
             unimplemented!("Need to add support for hermetic integration tests for the current platform!");
         }

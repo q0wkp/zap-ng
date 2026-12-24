@@ -3,7 +3,8 @@
 
 //! Ends a test that runs past its limit, and says on standard error, which outlives the test's
 //! directory and its log, which step it stood at. It runs on a thread of its own, so that a main
-//! thread that hangs does not hold it up; where that thread hangs is printed on macOS.
+//! thread that hangs does not hold it up; where that thread hangs is printed on macOS. What the
+//! test registered with [`at_test_end`] is then run, on another thread and for a while only.
 
 use instant::{Duration, Instant};
 use parking_lot::Mutex;
@@ -13,6 +14,40 @@ const TIMEOUT_EXIT_CODE: i32 = 2;
 
 /// The step that runs, and since when; `None` until the first one starts.
 static CURRENT_STEP: Mutex<Option<(String, Instant)>> = Mutex::new(None);
+
+/// How long what runs at the end of a test is given when the limit ends it.
+const AT_END_WITHIN: Duration = Duration::from_secs(60);
+
+/// What runs when the test ends, however the driver or the limit ends it.
+static AT_END: Mutex<Vec<fn()>> = Mutex::new(Vec::new());
+
+/// Has `clean_up` run when the test ends, after the test's own cleanup. When the limit ends the
+/// test it runs on another thread, wherever the main thread is, even inside `clean_up`: it must
+/// not wait for anything the main thread may hold, and must stand running twice at once.
+pub fn at_test_end(clean_up: fn()) {
+    AT_END.lock().push(clean_up);
+}
+
+/// Runs what [`at_test_end`] registered.
+pub(super) fn run_at_end() {
+    let registered = AT_END.lock().clone();
+    for clean_up in registered {
+        clean_up();
+    }
+}
+
+/// Runs what [`at_test_end`] registered on a thread of its own, and waits for it no longer than
+/// `within`. False when it was not done by then.
+fn run_at_end_within(within: Duration) -> bool {
+    let (done, wait) = std::sync::mpsc::channel();
+    let spawned = std::thread::Builder::new()
+        .name("test-timeout-cleanup".to_string())
+        .spawn(move || {
+            run_at_end();
+            let _ = done.send(());
+        });
+    spawned.is_ok() && wait.recv_timeout(within).is_ok()
+}
 
 /// A step starts: a test ended from now on stood at it.
 pub(super) fn step_started(name: &str) {
@@ -37,6 +72,9 @@ pub(super) fn start(test_name: &str, timeout: Duration) {
             eprintln!("\n{message}");
             #[cfg(target_os = "macos")]
             print_stacks();
+            if !run_at_end_within(AT_END_WITHIN) {
+                eprintln!("the test's cleanup was not done within {AT_END_WITHIN:?}");
+            }
             std::process::exit(TIMEOUT_EXIT_CODE);
         });
 }

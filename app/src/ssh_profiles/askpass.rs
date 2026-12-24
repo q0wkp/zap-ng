@@ -145,6 +145,10 @@ impl SshAskpass {
             }
         };
         let path = directory.socket();
+        #[cfg(feature = "integration_tests")]
+        if let Some(directory) = path.parent() {
+            crate::integration_testing::leftovers::record_directory(directory);
+        }
         let (incoming_tx, incoming_rx) = async_channel::unbounded::<Incoming>();
         let spawned = std::thread::Builder::new()
             .name("ssh-askpass".into())

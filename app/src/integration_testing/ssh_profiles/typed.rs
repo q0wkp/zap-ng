@@ -23,6 +23,7 @@ use super::disconnect::stop_during_attempt_steps;
 use super::network::{network_down, network_port, network_up};
 use super::step::{first_view, open_settings_page, page, press, prompt, shot, toolbar, tree};
 use crate::integration_testing::input::{input_contains_string, tab_completions_menu_is_open};
+use crate::integration_testing::leftovers;
 use crate::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
 use crate::integration_testing::view_getters::{single_input_view_for_tab, workspace_view};
 use crate::settings_view::ssh_profiles_page::SshProfilesPageAction;
@@ -74,10 +75,11 @@ fn keygen(path: &Path) {
 
 /// Starts an sshd in `directory` that lets in the user running the test with a key made for
 /// it, on 127.0.0.1 alone. It runs before the test's steps are made, since they name its
-/// port and key.
+/// port and key. Its directory is recorded as the test run's: the sshd, and the zmx sessions
+/// in the `zmx` there, are ended with the run, however that ends.
 pub fn start_local_sshd(directory: &Path) {
     let directory = directory.to_path_buf();
-    std::fs::create_dir_all(&directory).expect("the sshd's directory can be made");
+    leftovers::make_directory(&directory).expect("the sshd's directory can be made");
     keygen(&directory.join("host"));
     keygen(&directory.join("client"));
     std::fs::copy(
@@ -144,6 +146,12 @@ pub(super) fn sshd_directory() -> &'static Path {
 /// The port the test's sshd listens on.
 pub(super) fn sshd_port() -> u16 {
     LOCAL_SSHD.get().expect("the test's sshd runs").port
+}
+
+/// The file ssh keeps the host keys of the test's sshd in, when the test runs one.
+pub fn test_known_hosts_file() -> Option<String> {
+    let sshd = LOCAL_SSHD.get()?;
+    Some(sshd.directory.join("known_hosts").display().to_string())
 }
 
 /// Whether this computer has an sshd the test can start.

@@ -24,6 +24,11 @@ for i in {1..100}; do
 done
 ```
 
+A test removes what it put on the computer when it ends, also when its time limit ends it: its directories, its sshd, its zmx sessions. What a test that crashed or was killed left behind goes when the next one starts, or with:
+```sh
+cargo run -p integration --bin integration -- --remove-leftovers
+```
+
 ## Environment variables
 
 | Variable | Effect |
@@ -69,7 +74,7 @@ pub fn test_open_settings() -> Builder {
 }
 ```
 
-`TestStep` is defined in [crates/warpui_core/src/integration/step.rs](../../warpui_core/src/integration/step.rs) (`with_keystrokes`, `with_input_string`, `with_click_on_saved_position`, `with_action`, ...). The ready-made steps and assertions are in `app/src/integration_testing/`. A whole test fails after 2 minutes.
+`TestStep` is defined in [crates/warpui_core/src/integration/step.rs](../../warpui_core/src/integration/step.rs) (`with_keystrokes`, `with_input_string`, `with_click_on_saved_position`, `with_action`, ...). A test that needs a directory of its own outside its home makes it with `leftovers::make_directory`, so that it is removed with the run. The ready-made steps and assertions are in `app/src/integration_testing/`. A whole test fails after 2 minutes.
 
 ## `assert!` or `async_assert!`
 An assertion is called again and again until it returns `AssertionOutcome::Success` or the step's timeout runs out.

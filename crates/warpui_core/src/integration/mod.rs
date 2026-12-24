@@ -28,6 +28,7 @@ pub use step::{
 };
 pub use video_recorder::{VideoRecorder, save_captured_frame_as_png};
 use warp_errors::report_error;
+pub use watchdog::at_test_end;
 
 #[macro_export]
 macro_rules! async_assert {

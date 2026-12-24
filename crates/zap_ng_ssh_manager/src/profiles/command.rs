@@ -60,6 +60,8 @@ pub struct CommandOptions {
     /// connection: nothing else connects over it, but the connection can be told through it
     /// to forward ports while it runs.
     pub own_control_path: Option<String>,
+    /// The file host keys are checked against and recorded in, in place of ssh's own choice.
+    pub known_hosts_file: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -337,6 +339,8 @@ impl Builder<'_> {
         if !self.options.verify_host_keys {
             option(args, "StrictHostKeyChecking", "no");
             option(args, "UserKnownHostsFile", "/dev/null");
+        } else if let Some(file) = &self.options.known_hosts_file {
+            option(args, "UserKnownHostsFile", file);
         }
         if matches!(purpose, Purpose::Hop | Purpose::Forward) {
             // A hop only carries the connection; a forward holds its ports on a connection

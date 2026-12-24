@@ -210,6 +210,28 @@ fn host_keys_are_not_checked_when_turned_off() {
 }
 
 #[test]
+fn a_known_hosts_file_stands_in_for_sshs_own_where_keys_are_checked() {
+    let options = CommandOptions {
+        known_hosts_file: Some("/run/zap/known_hosts".into()),
+        ..verify()
+    };
+    let document = ProfilesDocument::default();
+    let profile = profile("h", |s| s.reuse_session = Some(false));
+    assert_eq!(
+        args_with(&document, &profile, None, &options).join(" "),
+        "-o UserKnownHostsFile=/run/zap/known_hosts -- h"
+    );
+    let unchecked = CommandOptions {
+        verify_host_keys: false,
+        ..options
+    };
+    assert_eq!(
+        args_with(&document, &profile, None, &unchecked).join(" "),
+        "-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -- h"
+    );
+}
+
+#[test]
 fn a_shared_socket_is_named_only_for_a_profile_that_reuses_its_session() {
     let options = CommandOptions {
         control_path: Some("/run/zap/%C".into()),

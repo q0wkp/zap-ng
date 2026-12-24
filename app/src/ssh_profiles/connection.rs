@@ -41,6 +41,10 @@ pub fn command_options(
         proxy_helper: std::env::current_exe()
             .ok()
             .map(|program| program.to_string_lossy().to_string()),
+        // A test's host keys stay out of the user's own file: ssh finds that one without
+        // `HOME`.
+        #[cfg(feature = "integration_tests")]
+        known_hosts_file: crate::integration_testing::ssh_profiles::test_known_hosts_file(),
         ..Default::default()
     }
 }

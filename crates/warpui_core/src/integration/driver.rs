@@ -256,6 +256,7 @@ impl TestDriver {
     pub async fn run_test_and_cleanup(mut self, mut app: App) {
         if !(self.should_run_test)() {
             log::info!("Skipping test ...");
+            watchdog::run_at_end();
             app.as_mut()
                 .terminate_app(TerminationMode::ForceTerminate, None);
             return;
@@ -511,6 +512,7 @@ impl TestDriver {
         (self.cleanup)(&mut self.test_setup);
         self.test_setup.cleanup_env();
         self.test_setup.cleanup_dir();
+        watchdog::run_at_end();
     }
 
     fn export_runtime_tags(&self) {
@@ -718,6 +720,7 @@ impl TestDriver {
                     log::info!("Test step '{}' canceled, running on_finish...", step.name());
                     self.run_on_finish_and_export_tags(app, window_id).await;
                     log::info!("on_finish complete, exiting");
+                    watchdog::run_at_end();
                     std::process::exit(0);
                 }
                 AssertionOutcome::PreconditionFailed(msg) => {

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; added the zmx move steps; removed the test of the config-directory migration of Warp's removed Preview channel; added the permission setup steps.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; added the zmx move steps; removed the test of the config-directory migration of Warp's removed Preview channel; added the permission setup steps; added the removal of what a test run leaves behind.
 
 use std::borrow::Cow;
 
@@ -25,6 +25,7 @@ pub mod harness;
 pub mod input;
 pub mod keybindings;
 pub mod launch_configs;
+pub mod leftovers;
 pub mod navigation_palette;
 pub mod notebook;
 pub mod pane_group;
