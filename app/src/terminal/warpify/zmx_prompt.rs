@@ -2,33 +2,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! When the Warpify script may be typed into the shell of a zmx session: once the shell's line
-//! editor reads. Before that the terminal in the session collects whole lines and keeps the
-//! start of a long one alone, 1024 bytes on macOS and 4096 on Linux, so that a shell still
-//! starting would get a part of the script and never its Enter.
+//! editor reads, as [`super::prompt_watch`] says of any shell.
 //!
 //! Three signs, the surest that can be had first:
 //! - bracketed paste turned on: zsh, fish and bash from 5.1 do so whenever they start reading,
 //!   and zmx passes it on to a terminal that attaches later;
 //! - the mode of the terminal in the session, read beside this one on the host, for a shell
 //!   that says nothing (macOS's bash 3.2, or bracketed paste turned off);
-//! - a prompt left on the screen, where nothing can run beside the terminal.
+//! - a prompt that stands still on the screen, where nothing can run beside the terminal.
 
 use std::time::Duration;
 
 use warp_terminal::shell::ShellType;
 
 use super::foreground_shell::{ForegroundProgram, ProcessTable};
+use super::prompt_watch::{CursorLine, LIMIT, ShellPromptWatch};
 
-/// The watch ends after 10 minutes without a prompt.
-const LIMIT: Duration = Duration::from_secs(600);
 /// The shortest and the longest time between two looks at the terminal in the session. In
 /// between it grows with the time waited.
 const LOOK_AGAIN: (Duration, Duration) = (Duration::from_millis(500), Duration::from_secs(5));
-/// How long the screen stands still before what it shows counts as the prompt of a bash.
-const STILL: Duration = Duration::from_secs(1);
-/// The same for a zsh or fish, which nearly always says that it reads: a theme may draw a
-/// prompt long before that.
-const STILL_THOUGH_SILENT: Duration = Duration::from_secs(10);
 
 /// What to do now about the shell of a zmx session that is to be warpified.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,16 +52,8 @@ pub struct ZmxPromptWatch {
     shell_type: ShellType,
     /// When to look at the terminal in the session next; `None` where that cannot be done.
     next_look: Option<Duration>,
-    /// The line the cursor stands in, and since when it has been the same.
-    line: Option<(CursorLine, Duration)>,
-}
-
-/// The line the cursor stands in.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct CursorLine {
-    pub row: usize,
-    /// What it holds before the cursor.
-    pub before_cursor: String,
+    /// What the screen tells, where nothing else can be seen.
+    screen: ShellPromptWatch,
 }
 
 impl ZmxPromptWatch {
@@ -78,7 +62,7 @@ impl ZmxPromptWatch {
             session,
             shell_type,
             next_look: Some(Duration::ZERO),
-            line: None,
+            screen: ShellPromptWatch::of_starting_shell(Some(shell_type)),
         }
     }
 
@@ -108,18 +92,11 @@ impl ZmxPromptWatch {
                 Step::Wait
             };
         }
-        let line = line();
-        let since = match &self.line {
-            Some((seen, since)) if *seen == line => *since,
-            _ => waited,
-        };
-        let still = match self.shell_type {
-            ShellType::Bash => STILL,
-            ShellType::Zsh | ShellType::Fish | ShellType::PowerShell => STILL_THOUGH_SILENT,
-        };
-        let at_prompt = may_be_prompt(&line.before_cursor) && waited - since >= still;
-        self.line = Some((line, since));
-        if at_prompt { Step::Type } else { Step::Wait }
+        if self.screen.prompt_stands_still(waited, line()) {
+            Step::Type
+        } else {
+            Step::Wait
+        }
     }
 
     /// Takes what a look at the terminal in the session showed `waited` after the shell was
@@ -138,13 +115,6 @@ impl ZmxPromptWatch {
             }
         }
     }
-}
-
-/// Whether a line that the output stopped in can be a prompt, and not a question a startup
-/// file asks (a passphrase) or a word on what it does.
-fn may_be_prompt(before_cursor: &str) -> bool {
-    let text = before_cursor.trim_end();
-    !text.is_empty() && !text.ends_with([':', '?', '.', '\u{2026}'])
 }
 
 /// Whether the line editor of the shell `shell_pid` reads, from what

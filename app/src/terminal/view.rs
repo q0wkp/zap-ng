@@ -676,8 +676,6 @@ pub const ALIAS_EXPANSION_BANNER_SEEN_KEY: &str = "AliasExpansionBannerSeen";
 
 /// The time given to zmx to bring up a session before its shell is looked at for its prompt.
 const ZMX_SESSION_DELAY: Duration = Duration::from_secs(1);
-/// How often a subshell that is to be warpified without asking is looked at for its prompt.
-const SUBSHELL_PROMPT_POLL_INTERVAL: Duration = Duration::from_millis(50);
 /// The watch for a subshell's prompt ends after 10 minutes without one.
 const SUBSHELL_PROMPT_MAX_POLLS: u32 = 12_000;
 /// After a look at the process table that found no shell reading, the next one waits half a
@@ -9833,7 +9831,7 @@ impl TerminalView {
                 self.trigger_subshell_bootstrap(Some(shell_type), false, ctx);
             }
             Step::Wait => {
-                self.watch_for_zmx_prompt(watch, found, SUBSHELL_PROMPT_POLL_INTERVAL, ctx);
+                self.watch_for_zmx_prompt(watch, found, prompt_watch::LOOK_INTERVAL, ctx);
             }
             Step::Look => {
                 let shell = self.zmx_attaching_shell(ctx);
@@ -26880,7 +26878,7 @@ impl TerminalView {
             return;
         }
         self.subshell_prompt_watch = Some(ctx.spawn_abortable(
-            Timer::after(SUBSHELL_PROMPT_POLL_INTERVAL),
+            Timer::after(prompt_watch::LOOK_INTERVAL),
             move |me, _, ctx| {
                 let Some((says_it_waits, reads_key_by_key)) =
                     me.subshell_line_editor_signs(&block_id)

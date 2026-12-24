@@ -19,7 +19,7 @@ use warp_terminal::shell::ShellType;
 /// The time between two looks at the shell.
 pub const LOOK_INTERVAL: Duration = Duration::from_millis(50);
 /// The wait ends after 10 minutes without a prompt.
-const LIMIT: Duration = Duration::from_secs(600);
+pub const LIMIT: Duration = Duration::from_secs(600);
 /// How long the line editor has to go on reading in the same row. A program that started the
 /// shell may have typed a command ahead, which runs at the first prompt: `poetry shell` sources
 /// the project's virtualenv that way.
@@ -149,7 +149,7 @@ impl ShellPromptWatch {
     }
 
     /// Whether `line`, seen `waited` after the wait began, is a prompt that has stood still.
-    fn prompt_stands_still(&mut self, waited: Duration, line: CursorLine) -> bool {
+    pub fn prompt_stands_still(&mut self, waited: Duration, line: CursorLine) -> bool {
         let since = match &self.line {
             Some((seen, since)) if *seen == line => *since,
             _ => waited,
