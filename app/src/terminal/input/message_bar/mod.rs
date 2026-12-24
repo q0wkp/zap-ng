@@ -54,15 +54,6 @@ impl Message {
         }
     }
 
-    /// Appends text to the last item if it's a Text item, otherwise adds a new text item.
-    pub fn append_text(&mut self, text: &str) {
-        if let Some(MessageItem::Text { content, .. }) = self.items.last_mut() {
-            *content = Cow::Owned(format!("{}{}", content, text));
-        } else {
-            self.items.push(MessageItem::text(text.to_owned()));
-        }
-    }
-
     /// Sets the color override for all text items in the message.
     pub fn with_text_color(mut self, color: ColorU) -> Self {
         for item in &mut self.items {

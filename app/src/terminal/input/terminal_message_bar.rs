@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; translated its hints.
 
 use std::sync::Arc;
 
@@ -131,15 +131,7 @@ impl View for TerminalInputMessageBar {
             .or_else(|| DefaultMessageProducer.produce_message(args))
             .unwrap_or_default();
 
-        let transformers: [Box<dyn MessageTransformer<TerminalMessageArgs<'_>>>; 3] = [
-            Box::new(AttachedBlocksMessageTransformer),
-            Box::new(AttachedTextSelectionMessageTransformer),
-            Box::new(AutodetectedPromptMessageTransformer),
-        ];
-
-        for transformer in transformers {
-            transformer.transform_message(&mut message, args);
-        }
+        AutodetectedPromptMessageTransformer.transform_message(&mut message, args);
 
         Container::new(render_terminal_message(message, app))
             .with_padding_bottom(8.)
@@ -163,6 +155,110 @@ impl<'a> TerminalMessageArgs<'a> {
             && self.input_model.is_ai_input_enabled()
             && !self.input_model.is_input_type_locked()
     }
+
+    /// What goes with the next message to the agent.
+    fn attached(&self) -> Attached {
+        let block_ids = self.context_model.pending_context_block_ids();
+        if block_ids.is_empty() {
+            return match self.context_model.pending_context_selected_text() {
+                Some(_) => Attached::TextSelection,
+                None => Attached::Nothing,
+            };
+        }
+        block_ids
+            .iter()
+            .find_map(|id| self.terminal_model.block_list().block_with_id(id))
+            .map_or(Attached::Nothing, |block| Attached::Blocks {
+                command: truncated_command_for_block(&block.command_to_string()),
+                others: block_ids.len() - 1,
+            })
+    }
+}
+
+/// What the hint says is attached to the next message to the agent.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Attached {
+    Nothing,
+    /// The command of one of the attached blocks, and how many more there are.
+    Blocks {
+        command: String,
+        others: usize,
+    },
+    TextSelection,
+}
+
+/// A hint that also says what is attached. Each is a whole message for each kind of
+/// attachment, since languages order its parts differently.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Hint {
+    NewConversation,
+    PlanWithAgent,
+    ContinueConversation,
+    NewAgentConversation,
+    /// The same without a key bound to it.
+    AgentForNewConversation,
+}
+
+impl Hint {
+    fn text(self, attached: Attached) -> String {
+        match (self, attached) {
+            (Hint::NewConversation, Attached::Nothing) => {
+                crate::t!("terminal-message-new-conversation")
+            }
+            (Hint::NewConversation, Attached::Blocks { command, others }) => crate::t!(
+                "terminal-message-new-conversation-with-blocks",
+                command = command,
+                others = others
+            ),
+            (Hint::NewConversation, Attached::TextSelection) => {
+                crate::t!("terminal-message-new-conversation-with-selection")
+            }
+            (Hint::PlanWithAgent, Attached::Nothing) => {
+                crate::t!("terminal-message-plan-with-agent")
+            }
+            (Hint::PlanWithAgent, Attached::Blocks { command, others }) => crate::t!(
+                "terminal-message-plan-with-agent-with-blocks",
+                command = command,
+                others = others
+            ),
+            (Hint::PlanWithAgent, Attached::TextSelection) => {
+                crate::t!("terminal-message-plan-with-agent-with-selection")
+            }
+            (Hint::ContinueConversation, Attached::Nothing) => {
+                crate::t!("terminal-message-continue-conversation")
+            }
+            (Hint::ContinueConversation, Attached::Blocks { command, others }) => crate::t!(
+                "terminal-message-continue-conversation-with-blocks",
+                command = command,
+                others = others
+            ),
+            (Hint::ContinueConversation, Attached::TextSelection) => {
+                crate::t!("terminal-message-continue-conversation-with-selection")
+            }
+            (Hint::NewAgentConversation, Attached::Nothing) => {
+                crate::t!("terminal-message-new-agent-conversation")
+            }
+            (Hint::NewAgentConversation, Attached::Blocks { command, others }) => crate::t!(
+                "terminal-message-new-agent-conversation-with-blocks",
+                command = command,
+                others = others
+            ),
+            (Hint::NewAgentConversation, Attached::TextSelection) => {
+                crate::t!("terminal-message-new-agent-conversation-with-selection")
+            }
+            (Hint::AgentForNewConversation, Attached::Nothing) => {
+                crate::t!("terminal-message-agent-for-new-conversation")
+            }
+            (Hint::AgentForNewConversation, Attached::Blocks { command, others }) => crate::t!(
+                "terminal-message-agent-for-new-conversation-with-blocks",
+                command = command,
+                others = others
+            ),
+            (Hint::AgentForNewConversation, Attached::TextSelection) => {
+                crate::t!("terminal-message-agent-for-new-conversation-with-selection")
+            }
+        }
+    }
 }
 
 struct ErroredBlockMessageProducer;
@@ -177,12 +273,21 @@ impl MessageProvider<TerminalMessageArgs<'_>> for ErroredBlockMessageProducer {
             return None;
         }
         let keystroke = keybinding_name_to_keystroke(SELECT_PREVIOUS_BLOCK_ACTION_NAME, args.app)?;
+        let command = truncated_command_for_block(&block.command_to_string());
+        let text = if args.context_model.pending_context_selected_text().is_some() {
+            crate::t!(
+                "terminal-message-attach-output-as-context-with-selection",
+                command = command
+            )
+        } else {
+            crate::t!(
+                "terminal-message-attach-output-as-context",
+                command = command
+            )
+        };
         Some(Message::new(vec![
             MessageItem::keystroke(keystroke),
-            MessageItem::text(crate::t!(
-                "terminal-message-attach-output-as-context",
-                command = truncated_command_for_block(&block.command_to_string())
-            )),
+            MessageItem::text(text),
         ]))
     }
 }
@@ -208,7 +313,7 @@ impl MessageProvider<TerminalMessageArgs<'_>> for AgentMessageProducer {
                     key: "enter".to_owned(),
                     ..Default::default()
                 }),
-                MessageItem::text(crate::t!("terminal-message-new-conversation")),
+                MessageItem::text(Hint::NewConversation.text(args.attached())),
             ])
             .with_color(message_magenta(theme)),
         )
@@ -239,7 +344,7 @@ impl MessageProvider<TerminalMessageArgs<'_>> for PlanMessageProducer {
                     key: "enter".to_owned(),
                     ..Default::default()
                 }),
-                MessageItem::text(crate::t!("terminal-message-plan-with-agent")),
+                MessageItem::text(Hint::PlanWithAgent.text(args.attached())),
             ])
             .with_color(message_magenta(theme)),
         )
@@ -261,7 +366,7 @@ impl MessageProvider<TerminalMessageArgs<'_>> for ContinueConversationMessagePro
         let keystroke = keybinding_name_to_keystroke(commands::CONVERSATIONS.name, args.app)?;
         Some(Message::new(vec![
             MessageItem::keystroke(keystroke),
-            MessageItem::text(crate::t!("terminal-message-continue-conversation")),
+            MessageItem::text(Hint::ContinueConversation.text(args.attached())),
         ]))
     }
 }
@@ -348,12 +453,12 @@ impl MessageProvider<TerminalMessageArgs<'_>> for DefaultMessageProducer {
         if let Some(keystroke) = keystroke {
             Some(Message::new(vec![
                 MessageItem::keystroke(keystroke),
-                MessageItem::text(crate::t!("terminal-message-new-agent-conversation")),
+                MessageItem::text(Hint::NewAgentConversation.text(args.attached())),
             ]))
         } else {
-            Some(Message::new(vec![MessageItem::text(crate::t!(
-                "terminal-message-agent-for-new-conversation"
-            ))]))
+            Some(Message::new(vec![MessageItem::text(
+                Hint::AgentForNewConversation.text(args.attached()),
+            )]))
         }
     }
 }
@@ -437,56 +542,12 @@ impl MessageTransformer<TerminalMessageArgs<'_>> for AutodetectedPromptMessageTr
     }
 }
 
-struct AttachedBlocksMessageTransformer;
-impl MessageTransformer<TerminalMessageArgs<'_>> for AttachedBlocksMessageTransformer {
-    fn transform_message(&self, message: &mut Message, args: TerminalMessageArgs<'_>) -> bool {
-        let context_block_ids = args.context_model.pending_context_block_ids();
-        if context_block_ids.is_empty() {
-            return false;
-        }
-
-        let Some(block_command) = context_block_ids
-            .iter()
-            .find_map(|id| args.terminal_model.block_list().block_with_id(id))
-            .map(|block| truncated_command_for_block(&block.command_to_string()))
-        else {
-            return false;
-        };
-
-        if context_block_ids.len() == 1 {
-            message.append_text(format!(" with `{}` attached", block_command).as_str());
-        } else {
-            let text = if context_block_ids.len() == 2 {
-                format!(" with `{}` and 1 other command attached", block_command)
-            } else {
-                format!(
-                    " with `{}` and {} other commands attached",
-                    block_command,
-                    context_block_ids.len().saturating_sub(1)
-                )
-            };
-            message.append_text(text.as_str());
-        }
-
-        true
-    }
-}
-
-struct AttachedTextSelectionMessageTransformer;
-impl MessageTransformer<TerminalMessageArgs<'_>> for AttachedTextSelectionMessageTransformer {
-    fn transform_message(&self, message: &mut Message, args: TerminalMessageArgs<'_>) -> bool {
-        if args.context_model.pending_context_selected_text().is_none()
-            || !args.context_model.pending_context_block_ids().is_empty()
-        {
-            return false;
-        }
-        message.append_text(" with text selection attached");
-        true
-    }
-}
-
 fn message_magenta(theme: &WarpTheme) -> ColorU {
     let mut color = theme.ansi_fg_magenta();
     color.a = (255. * 0.65) as u8;
     color
 }
+
+#[cfg(test)]
+#[path = "terminal_message_bar_tests.rs"]
+mod tests;

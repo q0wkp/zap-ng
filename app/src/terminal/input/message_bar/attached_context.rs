@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; translated its hints.
 
 //! Shared message producers for displaying attached blocks/text context.
 
@@ -63,26 +63,20 @@ impl<Args: AttachedContextArgs + Copy> MessageProvider<Args> for AttachedBlocksM
             })
             .map(|cmd| truncated_command_for_block(&cmd))?;
 
-        let message_text = if context_block_ids.len() == 1 {
-            format!("`{}` attached as context", block_command)
-        } else if context_block_ids.len() == 2 {
-            format!(
-                "`{}` and 1 other command attached as context",
-                block_command
-            )
-        } else {
-            format!(
-                "`{}` and {} other commands attached as context",
-                block_command,
-                context_block_ids.len().saturating_sub(1)
-            )
-        };
+        let others: usize = context_block_ids.len() - 1;
+        let message_text = crate::t!(
+            "terminal-message-blocks-attached",
+            command = block_command,
+            others = others
+        );
 
         let mut items = vec![MessageItem::text(message_text)];
 
         // Always show ESC hint in agent view, make it clickable
         if args.agent_view_controller().is_active() {
-            items.push(MessageItem::text(", "));
+            items.push(MessageItem::text(crate::t!(
+                "terminal-message-attached-separator"
+            )));
             items.push(MessageItem::clickable(
                 vec![
                     MessageItem::keystroke(Keystroke {
@@ -132,7 +126,9 @@ impl<Args: AttachedContextArgs + Copy> MessageProvider<Args>
 
         // Always show ESC hint in agent view, make it clickable
         if args.agent_view_controller().is_active() {
-            items.push(MessageItem::text(", "));
+            items.push(MessageItem::text(crate::t!(
+                "terminal-message-attached-separator"
+            )));
             items.push(MessageItem::clickable(
                 vec![
                     MessageItem::keystroke(Keystroke {

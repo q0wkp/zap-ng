@@ -504,12 +504,42 @@ terminal-input-search-indexed-repos = Search indexed repos
 terminal-input-search-plans = Search plans
 terminal-input-choose-agent-model = Choose agent model
 terminal-message-new-agent-conversation = {" "}new /agent conversation
+terminal-message-new-agent-conversation-with-blocks = { $others ->
+        [0] {" "}new /agent conversation with `{ $command }` attached
+        [one] {" "}new /agent conversation with `{ $command }` and 1 other command attached
+       *[other] {" "}new /agent conversation with `{ $command }` and { $others } other commands attached
+    }
+terminal-message-new-agent-conversation-with-selection = {" "}new /agent conversation with text selection attached
 terminal-message-agent-for-new-conversation = /agent for new conversation
+terminal-message-agent-for-new-conversation-with-blocks = { $others ->
+        [0] /agent for new conversation with `{ $command }` attached
+        [one] /agent for new conversation with `{ $command }` and 1 other command attached
+       *[other] /agent for new conversation with `{ $command }` and { $others } other commands attached
+    }
+terminal-message-agent-for-new-conversation-with-selection = /agent for new conversation with text selection attached
 terminal-message-selected-text-attached = selected text attached as context
+terminal-message-blocks-attached = { $others ->
+        [0] `{ $command }` attached as context
+        [one] `{ $command }` and 1 other command attached as context
+       *[other] `{ $command }` and { $others } other commands attached as context
+    }
+terminal-message-attached-separator = ,{" "}
 terminal-message-to-remove = {" "}to remove
 terminal-message-to-dismiss = {" "}to dismiss
 terminal-message-plan-with-agent = {" "}plan with agent
+terminal-message-plan-with-agent-with-blocks = { $others ->
+        [0] {" "}plan with agent with `{ $command }` attached
+        [one] {" "}plan with agent with `{ $command }` and 1 other command attached
+       *[other] {" "}plan with agent with `{ $command }` and { $others } other commands attached
+    }
+terminal-message-plan-with-agent-with-selection = {" "}plan with agent with text selection attached
 terminal-message-continue-conversation = {" "}to continue conversation
+terminal-message-continue-conversation-with-blocks = { $others ->
+        [0] {" "}to continue conversation with `{ $command }` attached
+        [one] {" "}to continue conversation with `{ $command }` and 1 other command attached
+       *[other] {" "}to continue conversation with `{ $command }` and { $others } other commands attached
+    }
+terminal-message-continue-conversation-with-selection = {" "}to continue conversation with text selection attached
 terminal-message-to-execute = {" "}to execute
 terminal-message-to-send = {" "}to send
 terminal-message-open-conversation-title = {" "}to open '{ $title }'
@@ -519,9 +549,14 @@ terminal-message-to-navigate = {" "}to navigate
 terminal-message-to-cycle-tabs = {" "}to cycle tabs
 terminal-message-to-select = {" "}to select
 terminal-message-to-edit = {" "}to edit
+terminal-message-to-rewind = {" "}to rewind
+terminal-message-conversation-directory-missing = couldn't find original conversation directory{" "}
+terminal-message-conversation-directory-changed = changed directory to continue conversation{" "}
+terminal-message-change-repos = {" "}change repos
 terminal-message-select-save-profile = {" "}select and save to profile
 terminal-message-open-plan = {" "}open plan
 terminal-message-attach-output-as-context = {" "}attach `{ $command }` output as agent context
+terminal-message-attach-output-as-context-with-selection = {" "}attach `{ $command }` output as agent context with text selection attached
 terminal-starting-shell = Starting shell...
 terminal-input-no-skills-found = No skills found
 terminal-model-specs-title = Model Specs
@@ -3551,6 +3586,12 @@ auth-browser-token-placeholder = Browser auth token
 requested-script-expand-to-show = Expand to show script
 common-hide = Hide
 terminal-message-new-conversation = {" "}new conversation
+terminal-message-new-conversation-with-blocks = { $others ->
+        [0] {" "}new conversation with `{ $command }` attached
+        [one] {" "}new conversation with `{ $command }` and 1 other command attached
+       *[other] {" "}new conversation with `{ $command }` and { $others } other commands attached
+    }
+terminal-message-new-conversation-with-selection = {" "}new conversation with text selection attached
 agent-message-bar-again-send-to-agent = again to send to agent
 
 # =============================================================================

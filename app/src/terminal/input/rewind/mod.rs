@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; translated its hints.
 
 //! Inline menu for selecting rewind points in a conversation.
 //! Used by the `/rewind` slash command to let users select which point to rewind to.
@@ -28,7 +28,7 @@ impl InlineMenuAction for SelectRewindPoint {
                 key: "enter".to_owned(),
                 ..Default::default()
             }),
-            MessageItem::text("rewind"),
+            MessageItem::text(crate::t!("terminal-message-to-rewind")),
         ];
 
         items.extend(default_navigation_message_items(&args));

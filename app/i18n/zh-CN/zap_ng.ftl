@@ -501,12 +501,37 @@ terminal-input-search-indexed-repos = 搜索已索引仓库
 terminal-input-search-plans = 搜索计划
 terminal-input-choose-agent-model = 选择智能体模型
 terminal-message-new-agent-conversation = {" "}新建 /agent 对话
-terminal-message-agent-for-new-conversation = /agent 用于新建对话
+terminal-message-new-agent-conversation-with-blocks = { $others ->
+        [0] {" "}新建 /agent 对话，附带 `{ $command }`
+       *[other] {" "}新建 /agent 对话，附带 `{ $command }` 和另外 { $others } 条命令
+    }
+terminal-message-new-agent-conversation-with-selection = {" "}新建 /agent 对话，附带所选文本
+terminal-message-agent-for-new-conversation = 输入 /agent 新建对话
+terminal-message-agent-for-new-conversation-with-blocks = { $others ->
+        [0] 输入 /agent 新建对话，附带 `{ $command }`
+       *[other] 输入 /agent 新建对话，附带 `{ $command }` 和另外 { $others } 条命令
+    }
+terminal-message-agent-for-new-conversation-with-selection = 输入 /agent 新建对话，附带所选文本
 terminal-message-selected-text-attached = 已将所选文本附加为上下文
-terminal-message-to-remove = {" "}以移除
+terminal-message-blocks-attached = { $others ->
+        [0] 已将 `{ $command }` 附加为上下文
+       *[other] 已将 `{ $command }` 和另外 { $others } 条命令附加为上下文
+    }
+terminal-message-attached-separator = ，
+terminal-message-to-remove = {" "}移除
 terminal-message-to-dismiss = {" "}以关闭
 terminal-message-plan-with-agent = {" "}让智能体规划
+terminal-message-plan-with-agent-with-blocks = { $others ->
+        [0] {" "}让智能体规划，附带 `{ $command }`
+       *[other] {" "}让智能体规划，附带 `{ $command }` 和另外 { $others } 条命令
+    }
+terminal-message-plan-with-agent-with-selection = {" "}让智能体规划，附带所选文本
 terminal-message-continue-conversation = {" "}继续对话
+terminal-message-continue-conversation-with-blocks = { $others ->
+        [0] {" "}继续对话，附带 `{ $command }`
+       *[other] {" "}继续对话，附带 `{ $command }` 和另外 { $others } 条命令
+    }
+terminal-message-continue-conversation-with-selection = {" "}继续对话，附带所选文本
 terminal-message-to-execute = {" "}执行
 terminal-message-to-send = {" "}发送
 terminal-message-open-conversation-title = {" "}打开“{ $title }”
@@ -516,9 +541,14 @@ terminal-message-to-navigate = {" "}导航
 terminal-message-to-cycle-tabs = {" "}切换标签页
 terminal-message-to-select = {" "}选择
 terminal-message-to-edit = {" "}编辑
+terminal-message-to-rewind = {" "}回退
+terminal-message-conversation-directory-missing = 找不到对话原来的目录{" "}
+terminal-message-conversation-directory-changed = 已切换到对话所在目录{" "}
+terminal-message-change-repos = {" "}更换仓库
 terminal-message-select-save-profile = {" "}选择并保存到配置
 terminal-message-open-plan = {" "}打开计划
 terminal-message-attach-output-as-context = {" "}将 `{ $command }` 的输出附加为智能体上下文
+terminal-message-attach-output-as-context-with-selection = {" "}将 `{ $command }` 的输出附加为智能体上下文，已附带所选文本
 terminal-starting-shell = 正在启动 shell...
 terminal-input-no-skills-found = 未找到技能
 terminal-model-specs-title = 模型规格
@@ -3448,6 +3478,11 @@ auth-browser-token-placeholder = 浏览器认证 token
 requested-script-expand-to-show = 展开以显示脚本
 common-hide = 隐藏
 terminal-message-new-conversation = {" "}新建对话
+terminal-message-new-conversation-with-blocks = { $others ->
+        [0] {" "}新建对话，附带 `{ $command }`
+       *[other] {" "}新建对话，附带 `{ $command }` 和另外 { $others } 条命令
+    }
+terminal-message-new-conversation-with-selection = {" "}新建对话，附带所选文本
 agent-message-bar-again-send-to-agent = 再次发送给智能体
 
 # =============================================================================

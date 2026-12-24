@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; removed the loading of a conversation from a debug link, available only on Warp's removed dogfood channels.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; removed the loading of a conversation from a debug link, available only on Warp's removed dogfood channels; translated its hints.
 
 use std::path::Path;
 use std::rc::Rc;
@@ -901,18 +901,22 @@ impl TerminalView {
 
         match &restore_context_state {
             RestorationDirState::MissingOriginalDir => {
-                items.push(MessageItem::text(
-                    "couldn't find original conversation directory ",
-                ));
+                items.push(MessageItem::text(crate::t!(
+                    "terminal-message-conversation-directory-missing"
+                )));
                 items.push(open_repo_hint.clone());
-                items.push(MessageItem::text(" change repos"));
+                items.push(MessageItem::text(crate::t!(
+                    "terminal-message-change-repos"
+                )));
             }
             RestorationDirState::NeedsCd { .. } => {
-                items.push(MessageItem::text(
-                    "changed directory to continue conversation ",
-                ));
+                items.push(MessageItem::text(crate::t!(
+                    "terminal-message-conversation-directory-changed"
+                )));
                 items.push(open_repo_hint.clone());
-                items.push(MessageItem::text(" change repos"));
+                items.push(MessageItem::text(crate::t!(
+                    "terminal-message-change-repos"
+                )));
             }
             RestorationDirState::Unchanged | RestorationDirState::SkippedNonLocalConversation => {}
         }
