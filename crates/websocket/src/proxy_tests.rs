@@ -227,6 +227,76 @@ fn resolve_proxy_uses_custom_url_instead_of_env_vars() {
     clear_proxy_env();
 }
 
+// -- this machine --
+
+const THIS_MACHINE: [&str; 9] = [
+    "localhost",
+    "LocalHost.",
+    "api.localhost",
+    "127.0.0.1",
+    "127.8.9.10",
+    "[::1]",
+    "0.0.0.0",
+    "[::]",
+    "[::ffff:127.0.0.1]",
+];
+
+#[test]
+fn is_this_machine_takes_loopback_names_and_addresses() {
+    for host in THIS_MACHINE {
+        assert!(is_this_machine(host), "{host}");
+    }
+    for host in ["::1", "::", "::ffff:127.0.0.1", "127.1"] {
+        assert!(is_this_machine(host), "{host}");
+    }
+}
+
+#[test]
+fn is_this_machine_leaves_out_look_alikes_and_other_hosts() {
+    for host in [
+        "",
+        "localhost.example.com",
+        "notlocalhost",
+        "127.example.com",
+        "127.0.0.1.example.com",
+        "128.0.0.1",
+        "192.168.1.20",
+        "10.0.0.1",
+        "[fe80::1]",
+        "[::ffff:128.0.0.1]",
+        "example.com",
+    ] {
+        assert!(!is_this_machine(host), "{host}");
+    }
+}
+
+#[test]
+fn resolve_proxy_reaches_this_machine_directly() {
+    let _lock = ENV_LOCK.lock();
+    clear_proxy_env();
+    unsafe {
+        env::set_var("HTTPS_PROXY", "http://proxy.corp:3128");
+        env::set_var("HTTP_PROXY", "http://proxy.corp:3128");
+    }
+    let custom = ProxyConfig {
+        mode: ProxyMode::Custom,
+        url: "http://custom.corp:7777".to_string(),
+        ..Default::default()
+    };
+    for custom in [None, Some(custom)] {
+        if let Some(custom) = custom {
+            set_global_proxy_config(custom);
+        }
+        for host in THIS_MACHINE {
+            assert!(resolved_proxy_tls(host).is_none(), "{host}");
+            assert!(resolved_proxy_plain(host).is_none(), "{host}");
+        }
+        assert!(resolved_proxy_tls("localhost.example.com").is_some());
+        assert!(resolved_proxy_plain("192.168.1.20:8080").is_some());
+    }
+    clear_proxy_env();
+}
+
 // -- NO_PROXY tests --
 
 #[test]

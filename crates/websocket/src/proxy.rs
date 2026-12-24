@@ -10,11 +10,13 @@
 //! `ProxyMode::Custom` 或 `Off`,则直接应用;如果是 `ProxyMode::System`,则
 //! fallback 到原有的环境变量解析逻辑(`HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY` /
 //! `NO_PROXY`)。这样设置页的 Custom URL / Off 能覆盖到 WebSocket。见 Issue #72。
+//! Connections to this machine go direct in every mode.
 //!
 //! TODO: Switch to tungstenite's native proxy support once it is available and remove this
 //! module: <https://github.com/snapview/tungstenite-rs/pull/530>
 
 use std::env;
+use std::net::IpAddr;
 use std::sync::{OnceLock, RwLock};
 use std::time::Duration;
 
@@ -27,7 +29,7 @@ use hyper_util::rt::TokioIo;
 use percent_encoding::percent_decode_str;
 use tokio::net::TcpStream;
 use tokio::time::timeout;
-use url::Url;
+use url::{Host, Url};
 
 /// 代理模式镜像。与 `http_client::ProxyMode` 一一对应,只是为了避免
 /// `websocket -> http_client -> zap_ng_core -> websocket` 的循环依赖,这里本地镜像一份。
@@ -35,7 +37,7 @@ use url::Url;
 /// `websocket::set_global_proxy_config` 保证两路保持一致。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ProxyMode {
-    /// 与 `http_client::ProxyMode` 一致:默认 `Off`。
+    /// Holds until the app has read the settings, as in `http_client::ProxyMode`.
     #[default]
     Off,
     System,
@@ -81,6 +83,28 @@ fn current_proxy_config() -> ProxyConfig {
     }
 }
 
+/// Whether `host`, as a URL names it (an IPv6 address with or without its brackets), is this
+/// machine: `localhost`, a name under `.localhost`, or a loopback or unspecified address.
+///
+/// `http_client` uses it too; it lives here because `http_client` depends on this crate.
+pub fn is_this_machine(host: &str) -> bool {
+    let ip = match host.parse::<IpAddr>() {
+        Ok(ip) => ip,
+        Err(_) => match Host::parse(host) {
+            Ok(Host::Domain(domain)) => {
+                let name = domain.strip_suffix('.').unwrap_or(&domain);
+                return name == "localhost" || name.ends_with(".localhost");
+            }
+            Ok(Host::Ipv4(ip)) => ip.into(),
+            Ok(Host::Ipv6(ip)) => ip.into(),
+            Err(_) => return false,
+        },
+    };
+    // An IPv4-mapped IPv6 address counts as the IPv4 address it holds.
+    let ip = ip.to_canonical();
+    ip.is_loopback() || ip.is_unspecified()
+}
+
 const PROXY_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const PROXY_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -95,7 +119,7 @@ pub struct ProxyInfo {
 
 /// Returns proxy info if a proxy should be used for the given target URI.
 ///
-/// 优先级:
+/// This machine never gets one ([`is_this_machine`]). For other hosts:
 /// 1. 读取 `http_client::current_proxy_config()`:
 ///    - `Custom`: 使用设置页填入的 URL / auth / no_proxy。
 ///    - `Off`: 返回 `None`。
@@ -106,6 +130,9 @@ pub struct ProxyInfo {
 ///    - `NO_PROXY` / `no_proxy` is checked to bypass the proxy for specific hosts.
 pub fn resolve_proxy(uri: &http::Uri) -> anyhow::Result<Option<ProxyInfo>> {
     let target_host = uri.host().unwrap_or_default();
+    if is_this_machine(target_host) {
+        return Ok(None);
+    }
 
     // 优先走全局设置(与 http_client 镇 mirror,避免循环依赖)。
     let global_cfg = current_proxy_config();

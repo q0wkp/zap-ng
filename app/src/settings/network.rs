@@ -5,8 +5,9 @@
 //! MCP OAuth、cloud workflow fetch 等出站 HTTP/WS 请求。
 //!
 //! 三个字段:
-//! - `proxy_mode`: `system` / `custom` / `off`(默认 `system`,等价 reqwest 的
-//!   既有行为)。
+//! - `proxy_mode`: `system` (the default: the `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY`
+//!   variables, then the macOS system settings) / `custom` / `off`. Requests to this machine go
+//!   direct in every mode.
 //! - `proxy_url`:`Custom` 模式下使用,例如 `http://proxy.corp:8080`。
 //! - `proxy_no_proxy`:逗号分隔的 host 例外列表,例如 `localhost,127.0.0.1,.internal`。
 //!
@@ -37,14 +38,14 @@ use settings::{SupportedPlatforms, SyncToCloud};
     settings_value::SettingsValue,
 )]
 #[schemars(
-    description = "The HTTP proxy mode: off disables it entirely (the default); system follows the system/environment; custom uses an explicit URL.",
+    description = "The HTTP proxy mode: system follows the system/environment (the default); custom uses an explicit URL; off disables it entirely. Requests to this machine never use a proxy.",
     rename_all = "snake_case"
 )]
 pub enum ProxyMode {
-    /// 强制禁用代理,包括环境变量。默认项;避免 reqwest 探测出的意外系统代理干扰本地调用。
-    #[default]
+    /// 强制禁用代理,包括环境变量。
     Off,
-    /// 跟随系统代理 / 环境变量(reqwest 默认行为)。
+    /// 跟随系统代理 / 环境变量。
+    #[default]
     System,
     /// 使用用户填写的 URL。
     Custom,
@@ -73,13 +74,13 @@ impl ProxyMode {
 define_settings_group!(NetworkSettings, settings: [
     proxy_mode: ProxyModeSetting {
         type: ProxyMode,
-        default: ProxyMode::Off,
+        default: ProxyMode::System,
         supported_platforms: SupportedPlatforms::DESKTOP,
         sync_to_cloud: SyncToCloud::Never,
         surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "network.proxy_mode",
-        description: "The HTTP proxy mode: off (default) / system / custom.",
+        description: "The HTTP proxy mode: system (default) / custom / off.",
     },
     proxy_url: ProxyUrlSetting {
         type: String,
@@ -112,3 +113,7 @@ define_settings_group!(NetworkSettings, settings: [
         description: "A comma-separated list of host exceptions, for example localhost,127.0.0.1,.internal.",
     },
 ]);
+
+#[cfg(test)]
+#[path = "network_tests.rs"]
+mod tests;

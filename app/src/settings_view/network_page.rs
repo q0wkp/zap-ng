@@ -60,6 +60,13 @@ fn read_system_proxy_env() -> (String, String, String) {
     (read("HTTPS_PROXY"), read("HTTP_PROXY"), read("NO_PROXY"))
 }
 
+/// The host and port of the proxy the environment names, which the connection test probes in
+/// System mode.
+fn system_proxy_to_probe() -> Option<(String, u16)> {
+    let (https, http, _) = read_system_proxy_env();
+    parse_host_port(if https.is_empty() { &http } else { &https })
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum NetworkPageAction {
     /// dropdown 选择了某个 ProxyMode 项,持久化到 settings。
@@ -434,13 +441,7 @@ fn spawn_test_connection(
             // 优先从环境变量读系统代理(跨平台的最小集),能读到则走 TCP
             // 探测;读不到(macOS SCDynamicStore / Windows WinINET 仅 reqwest 内部
             // 使用)则退化 HTTP 探测公网。
-            let (sys_https, sys_http, _) = read_system_proxy_env();
-            let sys_proxy = if !sys_https.is_empty() {
-                sys_https
-            } else {
-                sys_http
-            };
-            if let Some((host, port)) = parse_host_port(&sys_proxy) {
+            if let Some((host, port)) = system_proxy_to_probe() {
                 spawn_tcp_probe(host, port, timeout, ctx);
             } else {
                 spawn_http_probe(timeout, ctx);
@@ -768,11 +769,14 @@ impl SettingsWidget for NetworkPageWidget {
             test_button = test_button.disable();
         }
 
-        // Idle 提示文案需要与当前模式匹配:Custom 测代理连通性,System/Off 测出网连通性。
+        // The idle text names the probe that `spawn_test_connection` would run.
         let mode = *NetworkSettings::as_ref(_app).proxy_mode.value();
         let result_text: String = match &view.test_state {
             TestState::Idle => match mode {
                 ProxyMode::Custom => crate::t!("settings-network-test-idle-tcp"),
+                ProxyMode::System if system_proxy_to_probe().is_some() => {
+                    crate::t!("settings-network-test-idle-tcp")
+                }
                 ProxyMode::System | ProxyMode::Off => {
                     crate::t!("settings-network-test-idle-http", url = PUBLIC_PROBE_URL)
                 }

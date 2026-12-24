@@ -10,12 +10,13 @@
 //!
 //! 设计要点:
 //! - 三档 [`ProxyMode`]:`System` / `Custom` / `Off`。
-//! - `System` 退回 reqwest 默认行为;workspace 的 reqwest 已启用
-//!   `system-proxy` + `macos-system-configuration` features,因此 macOS 读
-//!   SystemConfiguration、Linux 读 `HTTP_PROXY` 等环境变量,
-//!   无需自己实现。
+//! - `System` reads `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and `NO_PROXY`, and on macOS the
+//!   system settings for what the variables leave unset.
 //! - `Custom` 显式指定 URL / basic auth / no_proxy 列表。
 //! - `Off` 调用 [`reqwest::ClientBuilder::no_proxy`],完全禁用代理(含环境变量)。
+//!
+//! Requests to this machine ([`websocket::is_this_machine`]) go direct in every mode.
+//! [`ProxyConfig::reqwest_proxy`] is the one rule for all reqwest clients that follow the setting.
 //!
 //! 应用通过 [`set_global_proxy_config`] 在启动 / 设置变更时注入配置,
 //! 后续所有 [`crate::Client::new`] 调用会读取该全局值并应用到 reqwest。
@@ -25,16 +26,22 @@
 
 use std::sync::{OnceLock, RwLock};
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
+use hyper_util::client::proxy::matcher::{Intercept, Matcher};
+use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
+use reqwest::Url;
+
 /// 全局代理模式。
 ///
-/// 默认项为 `Off`:避免在 app 层 settings 还未注入之前,冷启动期间构造的
-/// `Client` 走上 reqwest 探测到的意外系统代理。app::ProxyMode 同一默认。
+/// `Off` holds until the app has read the settings, whose own default is `System`: a client made
+/// before that, or in a unit test, uses no proxy.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ProxyMode {
-    /// 禁用代理,包括环境变量。默认项。
+    /// 禁用代理,包括环境变量。
     #[default]
     Off,
-    /// 完全跟随系统 / 环境变量(reqwest 默认行为)。
+    /// 跟随系统 / 环境变量。
     System,
     /// 使用 [`ProxyConfig::url`] 中显式配置的代理。
     Custom,
@@ -53,7 +60,7 @@ impl ProxyMode {
         match s.to_ascii_lowercase().as_str() {
             "system" => ProxyMode::System,
             "custom" => ProxyMode::Custom,
-            // off / disabled / none / 未知 都退回 Off(默认),避免意外走系统代理。
+            // off / disabled / none / 未知 都退回 Off,避免意外走系统代理。
             _ => ProxyMode::Off,
         }
     }
@@ -76,44 +83,90 @@ pub struct ProxyConfig {
 
 impl ProxyConfig {
     /// 将本配置应用到 `reqwest::ClientBuilder`。
-    ///
-    /// 出错时(`Custom` 模式但 URL 不合法)在日志中告警并退回 reqwest 默认行为,
-    /// 不让 `Client::new()` panic。
-    pub fn apply(&self, mut builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
-        match self.mode {
-            ProxyMode::System => builder,
-            ProxyMode::Off => builder.no_proxy(),
-            ProxyMode::Custom => {
-                let trimmed = self.url.trim();
-                if trimmed.is_empty() {
-                    log::warn!("HTTP 代理设置为 Custom 但 URL 为空,退回 reqwest 默认(读系统代理)");
-                    return builder;
-                }
-
-                let proxy_result = reqwest::Proxy::all(trimmed);
-                let mut proxy = match proxy_result {
-                    Ok(p) => p,
-                    Err(err) => {
-                        log::warn!("HTTP 代理 URL '{trimmed}' 无效({err}),退回 reqwest 默认");
-                        return builder;
-                    }
-                };
-
-                if !self.username.is_empty() || !self.password.is_empty() {
-                    proxy = proxy.basic_auth(&self.username, &self.password);
-                }
-
-                if !self.no_proxy.trim().is_empty()
-                    && let Some(no_proxy) = reqwest::NoProxy::from_string(self.no_proxy.trim())
-                {
-                    proxy = proxy.no_proxy(Some(no_proxy));
-                }
-
-                builder = builder.proxy(proxy);
-                builder
-            }
+    pub fn apply(&self, builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
+        match self.reqwest_proxy() {
+            Some(proxy) => builder.proxy(proxy),
+            None => builder.no_proxy(),
         }
     }
+
+    /// The proxy rule of this configuration, or `None` when no proxy is to be used at all.
+    ///
+    /// A `Custom` configuration without a valid URL follows the system, with a warning in the log.
+    pub fn reqwest_proxy(&self) -> Option<reqwest::Proxy> {
+        let matcher = self.matcher()?;
+        Some(reqwest::Proxy::custom(move |url| proxy_for(&matcher, url)))
+    }
+
+    fn matcher(&self) -> Option<Matcher> {
+        match self.mode {
+            ProxyMode::Off => None,
+            ProxyMode::System => Some(Matcher::from_system()),
+            ProxyMode::Custom => Some(self.custom_matcher().unwrap_or_else(Matcher::from_system)),
+        }
+    }
+
+    fn custom_matcher(&self) -> Option<Matcher> {
+        let trimmed = self.url.trim();
+        if trimmed.is_empty() {
+            log::warn!("HTTP 代理设置为 Custom 但 URL 为空,退回系统代理");
+            return None;
+        }
+        let Some(mut url) = parse_proxy_url(trimmed) else {
+            log::warn!("HTTP 代理 URL '{trimmed}' 无效,退回系统代理");
+            return None;
+        };
+        if !self.username.is_empty() || !self.password.is_empty() {
+            set_credentials(&mut url, &self.username, &self.password);
+        }
+        Some(
+            Matcher::builder()
+                .all(url.as_str())
+                .no(self.no_proxy.trim())
+                .build(),
+        )
+    }
+}
+
+/// The proxy for a request to `url`, or `None` when it goes direct.
+fn proxy_for(matcher: &Matcher, url: &Url) -> Option<Url> {
+    if websocket::is_this_machine(url.host_str()?) {
+        return None;
+    }
+    let intercept = matcher.intercept(&url.as_str().parse().ok()?)?;
+    proxy_url(&intercept)
+}
+
+/// The URL of a matched proxy, with the credentials that the matcher keeps apart from it.
+fn proxy_url(intercept: &Intercept) -> Option<Url> {
+    let mut url = Url::parse(&intercept.uri().to_string()).ok()?;
+    if let Some((username, password)) = intercept.raw_auth() {
+        set_credentials(&mut url, username, password);
+    } else if let Some(header) = intercept.basic_auth() {
+        let encoded = header.to_str().ok()?.strip_prefix("Basic ")?;
+        let userinfo = String::from_utf8(BASE64.decode(encoded).ok()?).ok()?;
+        let (username, password) = userinfo.split_once(':')?;
+        set_credentials(&mut url, username, password);
+    }
+    Some(url)
+}
+
+/// Encodes the credentials itself, since `Url` leaves a `%` in them as it is.
+fn set_credentials(url: &mut Url, username: &str, password: &str) {
+    let encode = |text| utf8_percent_encode(text, NON_ALPHANUMERIC).to_string();
+    // Fails only for a URL without a host, which is no proxy's.
+    let _ = url.set_username(&encode(username));
+    let _ = url.set_password(Some(&encode(password)));
+}
+
+/// Parses a proxy URL, taking one without a scheme (`proxy.corp:8080`) for an HTTP proxy.
+fn parse_proxy_url(raw: &str) -> Option<Url> {
+    let url = if raw.contains("://") {
+        Url::parse(raw)
+    } else {
+        Url::parse(&format!("http://{raw}"))
+    };
+    url.ok().filter(Url::has_host)
 }
 
 static GLOBAL_PROXY_CONFIG: OnceLock<RwLock<ProxyConfig>> = OnceLock::new();

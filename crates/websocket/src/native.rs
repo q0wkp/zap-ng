@@ -29,6 +29,7 @@ static CLIENT_CONFIG: std::sync::LazyLock<Result<Arc<rustls::ClientConfig>, rust
 /// When `HTTPS_PROXY`, `HTTP_PROXY`, or `ALL_PROXY` environment variables are set,
 /// the connection is tunneled through the specified HTTP proxy using the CONNECT method.
 /// The `NO_PROXY` environment variable is respected to bypass the proxy for specific hosts.
+/// This applies in the `System` proxy mode; see [`proxy::resolve_proxy`] for the others.
 pub async fn connect(request: impl IntoClientRequest + Unpin) -> anyhow::Result<WebSocket> {
     let request = request.into_client_request()?;
     let tls_connector = Some(TlsConnector::from(CLIENT_CONFIG.clone()?));

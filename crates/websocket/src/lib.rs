@@ -17,7 +17,7 @@ use futures_util::{SinkExt, TryStreamExt, future};
 // `app::settings::network` / `app::settings::init` 通过 `websocket::ProxyMode`
 // 直接引用。
 #[cfg(not(target_family = "wasm"))]
-pub use imp::proxy::{ProxyConfig, ProxyMode, set_global_proxy_config};
+pub use imp::proxy::{ProxyConfig, ProxyMode, is_this_machine, set_global_proxy_config};
 #[cfg(not(target_family = "wasm"))]
 use itertools::Itertools;
 use thiserror::Error;
