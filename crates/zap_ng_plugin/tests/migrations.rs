@@ -1594,3 +1594,59 @@ fn old_passphrases_of_credentials_in_a_linked_manager_file_are_deleted_once() {
     assert_eq!(install.start(false), []);
     assert_eq!(keychain.deletions.load(Ordering::SeqCst), 1);
 }
+
+/// A profile whose file the plugin can't open has an id all the same, and its old passphrase
+/// would be left behind for good.
+#[test]
+fn old_passphrases_stay_until_every_linked_profile_can_be_read() {
+    let Some(mut install) = Install::new() else {
+        return;
+    };
+    let accounts = ["here:passphrase", "linked:passphrase"];
+    install.keychain = Arc::new(Keychain {
+        own: Service::with(&accounts),
+        ..Default::default()
+    });
+    let profiles = install.ssh().join("profiles");
+    std::fs::create_dir_all(profiles.join("here")).unwrap();
+    std::fs::write(profiles.join("here/profile.toml"), "id = \"here\"\n").unwrap();
+    let linked = install.dotfiles().join("linked");
+    std::fs::create_dir(&linked).unwrap();
+    let text = "id = \"linked\"\nname = \"linked\"\nhost = \"linked.lan\"\n";
+    std::fs::write(linked.join("profile.toml"), text).unwrap();
+    let start_failing = |shown: &str| {
+        let failures = install.start(false);
+        assert_eq!(failures.len(), 1, "{failures:?}");
+        assert_eq!(
+            (failures[0].step, failures[0].part.as_str()),
+            (5, "ssh-passphrases")
+        );
+        let error = &failures[0].error;
+        assert!(error.starts_with(shown), "{error}");
+        assert_eq!(install.record(), "4");
+        assert_eq!(install.keychain.own.accounts(), accounts);
+    };
+
+    // The file is a link.
+    let directory = profiles.join("linked");
+    std::fs::create_dir(&directory).unwrap();
+    symlink(linked.join("profile.toml"), directory.join("profile.toml")).unwrap();
+    assert!(
+        load_profiles(&install.ssh())
+            .unwrap()
+            .profile("linked")
+            .is_some()
+    );
+    start_failing("ssh/profiles/linked/profile.toml: ");
+    // Its directory is one.
+    std::fs::remove_dir_all(&directory).unwrap();
+    symlink(&linked, &directory).unwrap();
+    start_failing("ssh/profiles/linked: ");
+    assert_eq!(install.keychain.deletions.load(Ordering::SeqCst), 0);
+
+    std::fs::remove_file(&directory).unwrap();
+    std::fs::rename(&linked, &directory).unwrap();
+    assert_eq!(install.start(false), []);
+    assert_eq!(install.record(), "5");
+    assert!(install.keychain.own.accounts().is_empty());
+}

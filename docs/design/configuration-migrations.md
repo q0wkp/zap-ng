@@ -144,7 +144,8 @@ for each once more, and the answer can be remembered.
 
 - The ids come from the profiles and shared credentials in `ssh/`, from the rows of the database and from the list
   `migrated` in `ssh-profiles-state.toml`, which also has hosts deleted since. While a profile or `manager.toml` can't
-  be read, its ids are not known and the step waits.
+  be read, its ids are not known and the step waits. That includes a link that leads nowhere or out of the directories
+  the plugin is given.
 - The plugin passes the ids alone, and the host function `delete-ssh-passphrases` adds the rest of the name. It leaves
   out an id that begins with `key:`, as a key's own entry does. So no other kind of secret can be deleted, nor anything in
   Zap's service `zap.ssh`, which Zap may still use.
@@ -203,7 +204,8 @@ gone once the step ends, and what a killed ZapNG left there is removed when the 
 | The link leads to a directory, or in a circle | The step fails |
 | Both files lead to the same one | The step fails if it would change both, since the second text would replace the first |
 | `ssh-profiles.toml` is a link | It is converted like a file, and then the link is renamed to `ssh-profiles.toml.bak`. The file it leads to stays as it is, so it may be read-only |
-| `ssh/` or `ssh/profiles/` is a link out of the configuration directory | Step 2 fails if there are hosts to add: the application gives access to single files, not to directories |
+| `ssh/` or `ssh/profiles/` is a link out of the configuration directory | Step 2 fails if there are hosts to add, and step 5 in any case: the application gives access to single files, not to directories |
+| A `profile.toml`, or a profile's own directory, is a link out of the configuration directory | Step 5 fails on every start until the profile itself is there, since a passphrase saved under its id would be left behind. Step 2 can't tell the profile's id, so it adds a host of the database that has the same one |
 
 ZapNG follows links as well when it saves settings (`write_file_atomically` in
 `crates/warpui_extras/src/user_preferences/mod.rs`) and the files of the SSH profiles (`write_text` in

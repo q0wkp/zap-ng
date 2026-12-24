@@ -278,13 +278,19 @@ impl Server {
     }
 }
 
-/// The TOML file at `path`, which errors name `name`; empty where there is none.
+/// The TOML file at `path`, which errors name `name`; empty where there is none. A link that
+/// leads to no file is an error: the file may be on a disk that is not there now.
 fn read_document(path: &Path, name: &str) -> Result<DocumentMut, String> {
     let text = match std::fs::read(path) {
         Ok(bytes) => {
             String::from_utf8(bytes).map_err(|_| format!("{name} is not valid UTF-8 text"))?
         }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            if path.is_symlink() {
+                return Err(format!("{name} is a link to a file that does not exist"));
+            }
+            String::new()
+        }
         Err(error) => return Err(format!("{name}: {error}")),
     };
     parse_document(&text, name)
@@ -374,8 +380,8 @@ pub(crate) struct Kept {
     pub ids: BTreeSet<String>,
     /// The paths of the private keys that the profiles and the credentials name.
     keys: BTreeSet<String>,
-    /// What is wrong with a profile that can't be read. The application shows it to the user,
-    /// and it stays as it is.
+    /// What is wrong with a profile that can't be read, such as a link out of the directories the
+    /// plugin is given. It stays as it is, and its id is not known.
     pub unreadable: Option<String>,
 }
 
@@ -396,17 +402,29 @@ impl Kept {
         }
 
         let failed = |error: std::io::Error| format!("{DIRECTORY}/profiles: {error}");
-        let entries = match std::fs::read_dir(directory.join("profiles")) {
+        let profiles = directory.join("profiles");
+        let entries = match std::fs::read_dir(&profiles) {
             Ok(entries) => entries,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(kept),
+            Err(error)
+                if error.kind() == std::io::ErrorKind::NotFound
+                    && !directory.is_symlink()
+                    && !profiles.is_symlink() =>
+            {
+                return Ok(kept);
+            }
             Err(error) => return Err(failed(error)),
         };
         for entry in entries {
             let entry = entry.map_err(failed)?;
             let name = entry.file_name().to_string_lossy().into_owned();
             kept.names.insert(name.to_lowercase());
-            if !entry.path().is_dir() {
-                continue;
+            match entry.path().metadata() {
+                Ok(metadata) if metadata.is_dir() => {}
+                Ok(_) => continue,
+                Err(error) => {
+                    kept.unreadable = Some(format!("{DIRECTORY}/profiles/{name}: {error}"));
+                    continue;
+                }
             }
             let shown = format!("{DIRECTORY}/profiles/{name}/{PROFILE_FILE}");
             match read_document(&entry.path().join(PROFILE_FILE), &shown) {

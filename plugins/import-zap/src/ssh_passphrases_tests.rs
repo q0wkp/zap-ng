@@ -66,3 +66,37 @@ fn a_keychain_that_refuses_and_a_profile_that_cannot_be_read_leave_the_step_undo
     );
     assert!(home.deleted.borrow().is_empty());
 }
+
+#[test]
+fn a_link_that_leads_nowhere_is_not_taken_for_a_missing_profile() {
+    let missing = "/nowhere/to/be/found";
+    for (link, shown) in [
+        (
+            "profiles/web/profile.toml",
+            "ssh/profiles/web/profile.toml is a link to a file that does not exist",
+        ),
+        ("profiles/web", "ssh/profiles/web: "),
+        ("profiles", "ssh/profiles: "),
+        ("", "ssh/profiles: "),
+    ] {
+        let home = Home::new();
+        let link = home.config().join("ssh").join(link);
+        let link = link.components().collect::<std::path::PathBuf>();
+        std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(missing, &link).unwrap();
+        let error = home.run(5, &json!({})).unwrap_err();
+        assert!(error.starts_with(shown), "{error}");
+        assert!(home.deleted.borrow().is_empty());
+    }
+}
+
+#[test]
+fn a_linked_file_beside_the_profiles_is_none() {
+    let home = Home::new();
+    write(&home, "profiles/web/profile.toml", "id = \"p1\"\n");
+    let notes = home.path().join("notes.txt");
+    std::fs::write(&notes, "").unwrap();
+    std::os::unix::fs::symlink(notes, home.config().join("ssh/profiles/notes")).unwrap();
+    home.run(5, &json!({})).unwrap();
+    assert_eq!(*home.deleted.borrow(), [["p1"]]);
+}
