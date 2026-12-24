@@ -51,7 +51,7 @@ pub fn send_request(
             "local control endpoint is disabled for this instance",
         )
     })?;
-    let client = reqwest::blocking::Client::new();
+    let client = client()?;
     let response = client
         .post(endpoint.url())
         .header("Authorization", credential.authorization_value())
@@ -86,6 +86,21 @@ pub fn send_request(
         format!("local-control request failed with HTTP {status}"),
         text,
     ))
+}
+
+/// The endpoint is on this machine, which no proxy reaches.
+#[cfg(not(target_family = "wasm"))]
+fn client() -> Result<reqwest::blocking::Client, ControlError> {
+    reqwest::blocking::Client::builder()
+        .no_proxy()
+        .build()
+        .map_err(|err| {
+            ControlError::with_details(
+                ErrorCode::TransportUnavailable,
+                "failed to build the local-control HTTP client",
+                err.to_string(),
+            )
+        })
 }
 
 /// Fails closed on platforms without a native local-control HTTP transport.
