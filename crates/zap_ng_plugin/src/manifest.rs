@@ -145,6 +145,10 @@ pub struct Capabilities {
     /// The system keychain, through the host's secret functions.
     #[serde(default)]
     pub secrets: bool,
+    /// The hooks in which the plugin reads and replaces the application's configuration files
+    /// through the host's functions, which follow a link out of the directories it was given.
+    #[serde(default)]
+    pub config_files: Vec<String>,
 }
 
 /// Something of a plugin the user can turn on or off: a switch in the plugin settings, whose
@@ -164,7 +168,10 @@ pub struct Setting {
 
 impl Capabilities {
     pub fn is_empty(&self) -> bool {
-        self.read.is_empty() && self.write.is_empty() && !self.secrets
+        self.read.is_empty()
+            && self.write.is_empty()
+            && !self.secrets
+            && self.config_files.is_empty()
     }
 }
 
@@ -261,6 +268,11 @@ impl Manifest {
         {
             if grant.is_empty() || !is_inside(Path::new(grant)) {
                 bail!("the directory {grant:?} must be a path inside the home directory");
+            }
+        }
+        for hook in &manifest.capabilities.config_files {
+            if !manifest.hooks.contains(hook) {
+                bail!("the configuration files are asked for in {hook:?}, a hook not listed");
             }
         }
         Ok(manifest)

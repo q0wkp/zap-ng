@@ -10,6 +10,16 @@ interface host {
         error,
     }
 
+    /// A configuration file that ZapNG names and finds itself.
+    enum config-file {
+        /// ZapNG's `settings.toml`.
+        settings,
+        /// ZapNG's `zap-ng.toml`.
+        zap-ng,
+        /// The `settings.toml` of the application an import takes them from; only read.
+        imported-settings,
+    }
+
     /// Writes a line to ZapNG's log, under the plugin's name.
     log: func(level: log-level, message: string);
 
@@ -42,6 +52,21 @@ interface host {
     /// user is asked for nothing: this fails where the keychain is locked. An id without a
     /// passphrase is no failure. Needs the `secrets` capability.
     delete-ssh-passphrases: func(ids: list<string>) -> result<_, string>;
+
+    /// Reads a configuration file, through a link wherever it leads; none where there is no
+    /// such file. A link to a missing file is an error. This and the next two functions work
+    /// only in the hooks the manifest lists under the capability `config_files`, and their
+    /// errors name the file, never its path.
+    read-config-file: func(file: config-file) -> result<option<string>, string>;
+
+    /// When a configuration file was last modified, in seconds since 1970; none where there is
+    /// no such file.
+    config-file-modified: func(file: config-file) -> result<option<u64>, string>;
+
+    /// Replaces the text of configuration files, in the order given, once every one of them is
+    /// known to be writable. A link stays a link and the file it leads to is changed, with its
+    /// owner and permissions kept.
+    replace-config-files: func(files: list<tuple<config-file, string>>) -> result<_, string>;
 }
 
 world plugin {

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use super::*;
+use crate::test_support::PlainFiles;
 
 fn routes() -> Vec<(String, String)> {
     [
@@ -164,7 +165,7 @@ fn the_directories_of_a_zap_install_are_copied() {
     );
 
     assert_eq!(detect(home), [".zap", ".config/zap", ".local/state/zap"]);
-    let report = import_files(home, &routes(), &values());
+    let report = import_files(home, &PlainFiles(home), &routes(), &values());
     assert_eq!(report.errors, [""; 0]);
     assert_eq!((report.files, report.settings_moved), (5, 4));
 
@@ -188,60 +189,33 @@ fn the_directories_of_a_zap_install_are_copied() {
 }
 
 #[test]
-fn the_time_zaps_settings_were_modified_is_that_of_the_newest_settings_file() {
-    let home = tempfile::tempdir().unwrap();
-    let home = home.path();
-    assert_eq!(settings_modified(home), None);
-    std::fs::create_dir_all(home.join(".zap/themes")).unwrap();
-    std::fs::create_dir_all(home.join(".config/zap")).unwrap();
-    // Another file of the directory is no setting.
-    std::fs::write(home.join(".zap/themes/mine.yaml"), "a").unwrap();
-    assert_eq!(settings_modified(home), None);
-
-    let at = |seconds: u64| std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds);
-    for (file, seconds) in [
-        (".zap/settings.toml", 1_700_000_000),
-        (".config/zap/settings.toml", 1_800_000_000),
-    ] {
-        std::fs::write(home.join(file), ZAP_SETTINGS).unwrap();
-        std::fs::File::options()
-            .write(true)
-            .open(home.join(file))
-            .unwrap()
-            .set_modified(at(seconds))
-            .unwrap();
-    }
-    assert_eq!(settings_modified(home), Some(1_800_000_000));
-}
-
-#[test]
 fn importing_only_the_settings_leaves_the_other_files() {
     let home = tempfile::tempdir().unwrap();
     let home = home.path();
-    std::fs::create_dir_all(home.join(".zap/themes")).unwrap();
-    std::fs::write(home.join(".zap/settings.toml"), ZAP_SETTINGS).unwrap();
-    std::fs::write(home.join(".zap/themes/mine.yaml"), "zap's").unwrap();
-    std::fs::create_dir_all(home.join(".zap-ng/themes")).unwrap();
-    std::fs::write(home.join(".zap-ng/settings.toml"), "old = true\n").unwrap();
-    std::fs::write(home.join(".zap-ng/themes/mine.yaml"), "zap-ng's").unwrap();
+    std::fs::create_dir_all(home.join(".config/zap/themes")).unwrap();
+    std::fs::write(home.join(".config/zap/settings.toml"), ZAP_SETTINGS).unwrap();
+    std::fs::write(home.join(".config/zap/themes/mine.yaml"), "zap's").unwrap();
+    std::fs::create_dir_all(home.join(".config/zap-ng/themes")).unwrap();
+    std::fs::write(home.join(".config/zap-ng/settings.toml"), "old = true\n").unwrap();
+    std::fs::write(home.join(".config/zap-ng/themes/mine.yaml"), "zap-ng's").unwrap();
     std::fs::write(
-        home.join(".zap-ng/zap-ng.toml"),
+        home.join(".config/zap-ng/zap-ng.toml"),
         "[plugins.import-zap.config]\nask_to_update = false\n",
     )
     .unwrap();
 
-    let report = import_settings(home, &routes(), &values());
+    let report = import_settings(&PlainFiles(home), &routes(), &values());
     assert_eq!(report.errors, Vec::<String>::new());
     assert_eq!(report.files, 1);
     assert!(report.settings_moved > 0);
 
-    let settings = std::fs::read_to_string(home.join(".zap-ng/settings.toml")).unwrap();
+    let settings = std::fs::read_to_string(home.join(".config/zap-ng/settings.toml")).unwrap();
     assert!(settings.contains("Dracula") && !settings.contains("old = true"));
     assert_eq!(
-        std::fs::read_to_string(home.join(".zap-ng/themes/mine.yaml")).unwrap(),
+        std::fs::read_to_string(home.join(".config/zap-ng/themes/mine.yaml")).unwrap(),
         "zap-ng's"
     );
     // What zap-ng.toml held stays, beside the settings moved into it.
-    let zap_ng = std::fs::read_to_string(home.join(".zap-ng/zap-ng.toml")).unwrap();
+    let zap_ng = std::fs::read_to_string(home.join(".config/zap-ng/zap-ng.toml")).unwrap();
     assert!(zap_ng.contains("ask_to_update = false") && zap_ng.contains("proxy"));
 }

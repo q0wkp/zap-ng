@@ -10,12 +10,14 @@
 //! A plugin can also provide a name that other plugins require, such as a language runtime, and
 //! is then loaded before them.
 
+mod config_files;
 mod database;
 mod host;
 mod load_order;
 mod manifest;
 mod migrations;
 
+pub use config_files::ConfigPaths;
 pub use database::Database;
 pub use host::{GUEST_HOME_DIR, GUEST_WORK_DIR, HostDirs, HostServices, PluginHost};
 pub use load_order::{SkipReason, Skipped, load_order};

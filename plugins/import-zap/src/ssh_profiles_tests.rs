@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use super::*;
 use crate::migrations::Machine;
+use crate::test_support::PlainFiles;
 
 const PROFILES: &str = r##"[options]
 show_recent_profiles = 5
@@ -59,6 +60,7 @@ fn run(home: &tempfile::TempDir) -> Result<(), String> {
             home: home.path(),
             work_dir: home.path(),
             user: "",
+            config_files: &PlainFiles(home.path()),
             copy_ssh_secret: &|_, _| panic!("this step copies no secret"),
             copy_ssh_passphrase: &|_, _, _| panic!("this step copies no secret"),
             delete_ssh_passphrases: &|_| panic!("this step deletes no secret"),

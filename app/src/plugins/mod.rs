@@ -32,8 +32,8 @@ pub use zap_import::{
     offer_zap_import, offer_zap_import_again, take_next_dialog, zap_gist_takeover,
 };
 use zap_ng_plugin::{
-    Database, HostDirs, HostServices, MIGRATE_HOOK, MigrationFailure, Migrations, Plugin,
-    PluginHost, discover, load_order, run_migrations_again,
+    ConfigPaths, Database, HostDirs, HostServices, MIGRATE_HOOK, MigrationFailure, Migrations,
+    Plugin, PluginHost, discover, load_order, run_migrations_again,
 };
 pub use zap_ng_plugin::{Origin, SkipReason};
 use zap_ng_ssh_manager::SshSecretStoreError;
@@ -467,11 +467,17 @@ fn placed_directories() -> BTreeMap<String, Option<PathBuf>> {
 }
 
 fn host() -> Result<PluginHost> {
+    let home = dirs::home_dir().ok_or_else(|| anyhow!("no home directory"))?;
     PluginHost::new(
         HostDirs {
-            home: dirs::home_dir().ok_or_else(|| anyhow!("no home directory"))?,
+            home: home.clone(),
             work: work_dir(),
             placed: placed_directories(),
+            config_files: ConfigPaths {
+                settings: warp_core::paths::config_local_dir().join("settings.toml"),
+                zap_ng: crate::settings::zap_ng_file::zap_ng_settings_file_path(),
+                imported_settings: home.join(zap_import::ZAP_SETTINGS_FILE),
+            },
         },
         Arc::new(AppHostServices),
     )

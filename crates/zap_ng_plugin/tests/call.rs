@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
-use zap_ng_plugin::{HostDirs, HostServices, Manifest, Origin, Plugin, PluginHost};
+use zap_ng_plugin::{ConfigPaths, HostDirs, HostServices, Manifest, Origin, Plugin, PluginHost};
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -111,6 +111,11 @@ fn fixture_with_placed<const N: usize>(
             home: home.path().to_owned(),
             work: home.path().join("work"),
             placed: placed.into(),
+            config_files: ConfigPaths {
+                settings: home.path().join("settings.toml"),
+                zap_ng: home.path().join("zap-ng.toml"),
+                imported_settings: home.path().join("old.toml"),
+            },
         },
         secrets.clone(),
     )
@@ -248,6 +253,33 @@ fn the_keychain_needs_the_capability() {
     assert_eq!(
         *with.secrets.written.lock().unwrap(),
         [("key".to_owned(), "value".to_owned())]
+    );
+}
+
+#[test]
+fn the_configuration_files_are_there_in_the_hooks_that_ask_for_them() {
+    let Some(without) = fixture("") else { return };
+    let error = without.call("config-file", "text").unwrap_err();
+    assert!(
+        error.contains("doesn't ask for the configuration files"),
+        "{error}"
+    );
+    assert!(!without.home.path().join("settings.toml").exists());
+
+    let mut with = fixture("").unwrap();
+    with.plugin.manifest.capabilities.config_files = vec!["config-file".to_owned()];
+    let home = with.home.path();
+    std::fs::write(home.join("old.toml"), "old").unwrap();
+    assert_eq!(with.call("config-file", "text").unwrap(), "old");
+    assert_eq!(
+        std::fs::read_to_string(home.join("settings.toml")).unwrap(),
+        "text"
+    );
+    // The file of the other application is only read.
+    with.call("config-file", "").unwrap_err();
+    assert_eq!(
+        std::fs::read_to_string(home.join("old.toml")).unwrap(),
+        "old"
     );
 }
 

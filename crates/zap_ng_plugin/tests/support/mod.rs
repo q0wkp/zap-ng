@@ -5,7 +5,16 @@
 
 use std::path::Path;
 
-use zap_ng_plugin::{Origin, Plugin, discover};
+use zap_ng_plugin::{ConfigPaths, Origin, Plugin, discover};
+
+/// The configuration files under `home`, as on Linux.
+pub fn config_files(home: &Path) -> ConfigPaths {
+    ConfigPaths {
+        settings: home.join(".config/zap-ng/settings.toml"),
+        zap_ng: home.join(".config/zap-ng/zap-ng.toml"),
+        imported_settings: home.join(".config/zap/settings.toml"),
+    }
+}
 
 /// Builds the plugin for wasm32-wasip2 and puts it under `home` as an install has it. `None`,
 /// with a note, where that target isn't installed.

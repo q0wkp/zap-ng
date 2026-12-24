@@ -19,11 +19,13 @@ fn manifest_with_everything() {
     let manifest = Manifest::parse(&format!(
         "{MINIMAL}wasm = \"plugin.wasm\"\nhooks = [\"first-run\"]\nprovides = [\"runtime:python\"]\n\
          requires = [\"runtime:wasi\"]\nenabled_by_default = false\n\
-         [capabilities]\nread = [\".zap\"]\nwrite = [\".zap-ng\"]\nsecrets = true\n"
+         [capabilities]\nread = [\".zap\"]\nwrite = [\".zap-ng\"]\nsecrets = true\n\
+         config_files = [\"first-run\"]\n"
     ))
     .unwrap();
     assert_eq!(manifest.hooks, ["first-run"]);
     assert_eq!(manifest.capabilities.read, [".zap"]);
+    assert_eq!(manifest.capabilities.config_files, ["first-run"]);
     assert!(manifest.capabilities.secrets && !manifest.enabled_by_default);
 }
 
@@ -44,6 +46,10 @@ fn bad_manifests_are_refused() {
         (
             format!("{MINIMAL}[capabilities]\nwrite = [\"a/../../b\"]\n"),
             "inside the home",
+        ),
+        (
+            format!("{MINIMAL}[capabilities]\nconfig_files = [\"first-run\"]\n"),
+            "a hook not listed",
         ),
         (format!("{MINIMAL}surprise = 1\n"), "unknown field"),
         (MINIMAL.replace("Demo", ""), "name must not be empty"),

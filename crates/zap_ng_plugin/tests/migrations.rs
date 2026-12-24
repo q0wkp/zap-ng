@@ -9,7 +9,7 @@
 #![allow(clippy::redundant_field_names)]
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -18,8 +18,8 @@ use std::time::Duration;
 use diesel::connection::SimpleConnection as _;
 use diesel::{Connection as _, QueryableByName, RunQueryDsl as _, SqliteConnection};
 use zap_ng_plugin::{
-    Database, HostDirs, HostServices, MIGRATE_HOOK, MigrationFailure, Migrations, Plugin,
-    PluginHost, run_migrations_again,
+    ConfigPaths, Database, HostDirs, HostServices, MIGRATE_HOOK, MigrationFailure, Migrations,
+    Plugin, PluginHost, run_migrations_again,
 };
 use zap_ng_ssh_manager::profiles::askpass::{AskpassReply, AskpassRequest};
 use zap_ng_ssh_manager::profiles::{
@@ -251,10 +251,52 @@ impl Install {
                 home: self.home.path().to_owned(),
                 work: self.work(),
                 placed: self.placed.clone(),
+                config_files: self.config_files(),
             },
             self.keychain.clone(),
         )?
         .call(&self.plugin, hook, payload, "", Duration::from_secs(60))
+    }
+
+    /// The configuration files, in the directory that stands for the usual one.
+    fn config_files(&self) -> ConfigPaths {
+        let mut files = support::config_files(self.home.path());
+        if let Some(Some(placed)) = self.placed.get(".config/zap-ng") {
+            files.settings = placed.join("settings.toml");
+            files.zap_ng = placed.join("zap-ng.toml");
+        }
+        files
+    }
+
+    /// The user's repository, which no directory the plugin is given reaches.
+    fn dotfiles(&self) -> PathBuf {
+        let dotfiles = self.home.path().join("dotfiles");
+        std::fs::create_dir_all(&dotfiles).unwrap();
+        dotfiles
+    }
+
+    /// An install whose `settings.toml` is a link into the repository, where it holds a
+    /// profile's lists.
+    fn with_linked_settings() -> Option<Self> {
+        let install = Self::new()?;
+        let file = install.dotfiles().join("mine.toml");
+        std::fs::write(&file, ONE_PROFILE).unwrap();
+        symlink(file, install.settings()).unwrap();
+        Some(install)
+    }
+
+    /// Starts and returns why the command lists were not converted.
+    fn start_failing(&self) -> String {
+        let mut failures = self.start(false);
+        assert_eq!(failures.len(), 1, "{failures:?}");
+        let failure = failures.remove(0);
+        assert_eq!(
+            (failure.step, failure.part.as_str()),
+            (4, "command-permissions")
+        );
+        let home = self.home.path().to_string_lossy().into_owned();
+        assert!(!failure.error.contains(&home), "{}", failure.error);
+        failure.error
     }
 
     fn settings(&self) -> PathBuf {
@@ -275,17 +317,22 @@ impl Install {
 
     /// The names in the configuration directory.
     fn configuration(&self) -> Vec<String> {
-        let mut names: Vec<String> = std::fs::read_dir(self.config())
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-            .collect();
-        names.sort();
-        names
+        names(&self.config())
     }
 
     fn calls(&self) -> usize {
         self.calls.load(Ordering::SeqCst)
     }
+}
+
+/// The names in `directory`.
+fn names(directory: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(directory)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
 }
 
 fn execute(database: &Path, statements: &str) {
@@ -1142,23 +1189,241 @@ fn an_import_brings_the_command_lists_of_zaps_profiles_once() {
     assert_eq!(std::fs::read_to_string(install.zap_ng()).unwrap(), mine);
 }
 
-/// As dotfiles kept elsewhere are often put in place. The plugin reaches ZapNG's directories alone.
+/// What is left of [`ONE_PROFILE`] once its lists are taken.
+const ONE_PROFILE_WITHOUT_LISTS: &str = "# mine\n[agents.execution_profiles.default]\n\
+    name = \"Default\"\nweb_search_enabled = true # yes\n";
+
+fn set_mode(path: &Path, mode: u32) {
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+}
+
 #[test]
-fn command_lists_in_a_file_linked_from_elsewhere_are_told_and_left_there() {
+fn a_linked_settings_file_is_converted_where_it_is() {
+    let Some(install) = Install::with_linked_settings() else {
+        return;
+    };
+    // The other steps go the way they go for everybody.
+    std::fs::write(install.single_file(), PROFILES).unwrap();
+    let file = install.dotfiles().join("mine.toml");
+    set_mode(&file, 0o644);
+    assert_eq!(install.start(false), []);
+    assert_eq!(install.record(), "5");
+    assert!(install.settings().is_symlink());
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        ONE_PROFILE_WITHOUT_LISTS
+    );
+    assert_eq!(
+        std::fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+        0o644
+    );
+    assert_eq!(names(&install.dotfiles()), ["mine.toml"]);
+    assert_eq!(
+        install.list("command_allow_list"),
+        texts(&["git status", "make .*"])
+    );
+    assert_eq!(
+        by_id(load_profiles(&install.ssh()).unwrap()),
+        read_single_file(PROFILES)
+    );
+    assert_eq!(install.start(false), []);
+    assert_eq!(install.calls(), 1);
+}
+
+#[test]
+fn both_files_linked_through_other_links_are_converted() {
     let Some(install) = Install::new() else {
         return;
     };
-    let elsewhere = install.home.path().join("dotfiles.toml");
-    std::fs::write(&elsewhere, ONE_PROFILE).unwrap();
-    std::os::unix::fs::symlink(&elsewhere, install.settings()).unwrap();
-    let failures = install.start(false);
-    assert_eq!(failures.len(), 1);
-    assert_eq!(failures[0].step, 4);
-    assert!(
-        failures[0].error.starts_with("settings.toml: "),
-        "{}",
-        failures[0].error
+    let dotfiles = install.dotfiles();
+    std::fs::create_dir(dotfiles.join("zap-ng")).unwrap();
+    std::fs::write(dotfiles.join("zap-ng/settings.toml"), ONE_PROFILE).unwrap();
+    std::fs::write(
+        dotfiles.join("zap-ng/zap-ng.toml"),
+        "# lists\n[agent]\ncommand_blacklist = [\"mkfs.*\"]\n",
+    )
+    .unwrap();
+    // A relative link, to a link, through a linked directory.
+    symlink("dotfiles/zap-ng", install.home.path().join("current")).unwrap();
+    symlink("../current/settings.toml", dotfiles.join("chained.toml")).unwrap();
+    symlink("../../dotfiles/chained.toml", install.settings()).unwrap();
+    symlink("../../current/zap-ng.toml", install.zap_ng()).unwrap();
+
+    assert_eq!(install.start(false), []);
+    assert!(install.settings().is_symlink() && install.zap_ng().is_symlink());
+    assert!(dotfiles.join("chained.toml").is_symlink());
+    assert_eq!(install.list("command_deny_list"), texts(&["mkfs.*"]));
+    assert_eq!(install.list("command_ask_list"), texts(&["git push.*"]));
+    assert_eq!(
+        std::fs::read_to_string(dotfiles.join("zap-ng/settings.toml")).unwrap(),
+        ONE_PROFILE_WITHOUT_LISTS
     );
-    assert_eq!(std::fs::read_to_string(&elsewhere).unwrap(), ONE_PROFILE);
+    assert_eq!(
+        names(&dotfiles.join("zap-ng")),
+        ["settings.toml", "zap-ng.toml"]
+    );
+    assert_eq!(install.configuration(), ["settings.toml", "zap-ng.toml"]);
+}
+
+#[test]
+fn a_linked_configuration_directory_is_converted_where_it_is() {
+    let Some(install) = Install::new() else {
+        return;
+    };
+    let directory = install.dotfiles().join("zap-ng");
+    std::fs::create_dir(&directory).unwrap();
+    std::fs::write(directory.join("settings.toml"), ONE_PROFILE).unwrap();
+    std::fs::write(directory.join("ssh-profiles.toml"), PROFILES).unwrap();
+    std::fs::remove_dir(install.config()).unwrap();
+    symlink(&directory, install.config()).unwrap();
+    assert_eq!(install.start(false), []);
+    assert!(install.config().is_symlink());
+    assert_eq!(
+        names(&directory),
+        [
+            "settings.toml",
+            "ssh",
+            "ssh-profiles.toml.bak",
+            "zap-ng.toml"
+        ]
+    );
+    assert_eq!(install.list("command_ask_list"), texts(&["git push.*"]));
+}
+
+#[test]
+fn a_link_that_leads_to_no_file_is_told_and_tried_again() {
+    let Some(install) = Install::new() else {
+        return;
+    };
+    let file = install.dotfiles().join("mine.toml");
+    symlink(&file, install.settings()).unwrap();
+    assert_eq!(
+        install.start_failing(),
+        "settings.toml is a link to a file that does not exist"
+    );
+    assert_eq!(install.record(), "3");
+    assert!(install.settings().is_symlink() && !file.exists());
+
+    std::fs::create_dir(&file).unwrap();
+    assert_eq!(install.start_failing(), "settings.toml is not a file");
+    std::fs::remove_dir(&file).unwrap();
+
+    symlink(install.settings(), &file).unwrap();
+    let error = install.start_failing();
+    assert!(error.contains("symbolic links"), "{error}");
+    std::fs::remove_file(&file).unwrap();
+
+    std::fs::write(&file, ONE_PROFILE).unwrap();
+    assert_eq!(install.start(false), []);
+    assert_eq!(install.record(), "5");
+    assert_eq!(install.list("command_ask_list"), texts(&["git push.*"]));
+}
+
+#[test]
+fn a_linked_file_that_cannot_be_written_leaves_both_as_they_were() {
+    let Some(install) = Install::with_linked_settings() else {
+        return;
+    };
+    let file = install.dotfiles().join("mine.toml");
+    set_mode(&file, 0o444);
+    if std::fs::File::options().write(true).open(&file).is_ok() {
+        // As root.
+        return;
+    }
+    let error = install.start_failing();
+    assert!(
+        error.starts_with("settings.toml can't be written: "),
+        "{error}"
+    );
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), ONE_PROFILE);
     assert_eq!(install.configuration(), ["settings.toml"]);
+    assert_eq!(names(&install.dotfiles()), ["mine.toml"]);
+
+    // Without the lists in it there is nothing left to write.
+    set_mode(&file, 0o644);
+    std::fs::write(&file, ONE_PROFILE_WITHOUT_LISTS).unwrap();
+    set_mode(&file, 0o444);
+    assert_eq!(install.start(false), []);
+}
+
+#[test]
+fn a_linked_file_in_a_directory_that_cannot_be_written_is_converted() {
+    let Some(install) = Install::with_linked_settings() else {
+        return;
+    };
+    set_mode(&install.dotfiles(), 0o555);
+    let failures = install.start(false);
+    set_mode(&install.dotfiles(), 0o755);
+    assert_eq!(failures, []);
+    assert_eq!(
+        std::fs::read_to_string(install.settings()).unwrap(),
+        ONE_PROFILE_WITHOUT_LISTS
+    );
+    assert_eq!(names(&install.dotfiles()), ["mine.toml"]);
+}
+
+#[test]
+fn a_run_stopped_at_a_linked_file_is_completed_and_leaves_nothing_beside_it() {
+    let Some(install) = Install::with_linked_settings() else {
+        return;
+    };
+    // The new lists were in place, and the linked file only written under another name.
+    std::fs::write(
+        install.zap_ng(),
+        "[agent]\ncommand_allow_list = [\"git status\", \"make .*\"]\n\
+         command_ask_list = [\"git push.*\"]\n",
+    )
+    .unwrap();
+    let left = install.dotfiles().join(".mine.toml.zap-ng-unfinished");
+    std::fs::write(&left, "# mi").unwrap();
+    assert_eq!(install.start(false), []);
+    assert_eq!(names(&install.dotfiles()), ["mine.toml"]);
+    assert_eq!(
+        std::fs::read_to_string(install.settings()).unwrap(),
+        ONE_PROFILE_WITHOUT_LISTS
+    );
+    assert_eq!(
+        install.list("command_allow_list"),
+        texts(&["git status", "make .*"])
+    );
+
+    // Also where nothing is left to convert.
+    std::fs::write(&left, "# mi").unwrap();
+    run_migrations_again(&install.work(), "import-zap").unwrap();
+    assert_eq!(install.start(false), []);
+    assert_eq!(names(&install.dotfiles()), ["mine.toml"]);
+}
+
+#[test]
+fn an_import_reads_and_replaces_linked_settings() {
+    let Some(install) = Install::with_linked_settings() else {
+        return;
+    };
+    let dotfiles = install.dotfiles();
+    let zap = "[network]\nproxy_url = \"http://proxy\"\n\n[appearance]\ntheme = \"Dark\"\n";
+    std::fs::write(dotfiles.join("zap.toml"), zap).unwrap();
+    std::fs::write(dotfiles.join("zap-ng.toml"), "# mine\n").unwrap();
+    symlink(dotfiles.join("zap-ng.toml"), install.zap_ng()).unwrap();
+    let zap_config = install.home.path().join(".config/zap");
+    std::fs::create_dir_all(&zap_config).unwrap();
+    symlink(dotfiles.join("zap.toml"), zap_config.join("settings.toml")).unwrap();
+
+    let modified = install.call("settings-modified", "").unwrap();
+    assert!(modified.parse::<u64>().unwrap() > 0);
+    let report = install
+        .call(
+            "import",
+            r#"{"settings_routes":[["network.proxy_url","network.proxy.url"]]}"#,
+        )
+        .unwrap();
+    assert_eq!(
+        report,
+        r#"{"files":1,"settings_moved":1,"settings_renamed":0,"secrets":0,"errors":[]}"#
+    );
+    let read = |name: &str| std::fs::read_to_string(dotfiles.join(name)).unwrap();
+    assert_eq!(read("mine.toml"), "[appearance]\ntheme = \"Dark\"\n");
+    assert!(read("zap-ng.toml").contains("url = \"http://proxy\""));
+    assert_eq!(read("zap.toml"), zap);
+    assert!(install.settings().is_symlink() && install.zap_ng().is_symlink());
+    assert_eq!(names(&dotfiles), ["mine.toml", "zap-ng.toml", "zap.toml"]);
 }

@@ -100,7 +100,7 @@ pub fn add_database_hosts(work: &mut Work) -> Result<(), String> {
 
 /// The first of `directories` there is under `home`: the host offers the ones of its own
 /// system alone.
-pub(crate) fn first_directory(home: &Path, directories: &[&str]) -> PathBuf {
+fn first_directory(home: &Path, directories: &[&str]) -> PathBuf {
     directories
         .iter()
         .map(|directory| home.join(directory))
@@ -278,7 +278,7 @@ impl Server {
 }
 
 /// The TOML file at `path`, which errors name `name`; empty where there is none.
-pub(crate) fn read_document(path: &Path, name: &str) -> Result<DocumentMut, String> {
+fn read_document(path: &Path, name: &str) -> Result<DocumentMut, String> {
     let text = match std::fs::read(path) {
         Ok(bytes) => {
             String::from_utf8(bytes).map_err(|_| format!("{name} is not valid UTF-8 text"))?
@@ -286,8 +286,13 @@ pub(crate) fn read_document(path: &Path, name: &str) -> Result<DocumentMut, Stri
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(error) => return Err(format!("{name}: {error}")),
     };
+    parse_document(&text, name)
+}
+
+/// The TOML document `text`, the file `name` in errors.
+pub(crate) fn parse_document(text: &str, name: &str) -> Result<DocumentMut, String> {
     text.parse()
-        .map_err(|error| parse_error(name, &text, &error))
+        .map_err(|error| parse_error(name, text, &error))
 }
 
 /// Writes the file at `path` whole: under another name first, then moved into place.

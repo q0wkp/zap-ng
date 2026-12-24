@@ -24,6 +24,13 @@ pub(super) const PLUGIN_ID: &str = "import-zap";
 /// The keychain service Zap stored its secrets under.
 pub(super) const ZAP_KEYCHAIN_SERVICE: &str = "dev.zap.Zap";
 
+/// Zap's settings file, relative to the home directory.
+pub(super) const ZAP_SETTINGS_FILE: &str = if cfg!(target_os = "macos") {
+    ".zap/settings.toml"
+} else {
+    ".config/zap/settings.toml"
+};
+
 /// The settings whose value Zap wrote under a name of its own, where ZapNG reads Warp's: the
 /// setting's path in `settings.toml`, the value Zap wrote and the value ZapNG reads. Zap named
 /// the choice of its own editor `zap`.

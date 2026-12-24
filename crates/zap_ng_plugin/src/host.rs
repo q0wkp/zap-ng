@@ -13,7 +13,8 @@ use wasmtime::component::{Component, HasSelf, Linker, ResourceTable};
 use wasmtime::{Config, Engine, Store};
 use wasmtime_wasi::{DirPerms, FilePerms, WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
 
-use crate::manifest::{Origin, Plugin};
+use crate::config_files::ConfigPaths;
+use crate::manifest::{MIGRATE_HOOK, Origin, Plugin};
 
 mod bindings {
     wasmtime::component::bindgen!({
@@ -22,6 +23,7 @@ mod bindings {
     });
 }
 
+pub(crate) use bindings::zap_ng::plugin::host::ConfigFile;
 use bindings::zap_ng::plugin::host::{Host, LogLevel};
 
 /// The directory a plugin's own working directory appears at, inside the plugin.
@@ -60,6 +62,8 @@ pub struct HostDirs {
     /// a directory granted for writing, relative to the home directory, and the directory that
     /// stands for it; `None` for one this system has no use for, which is then not offered.
     pub placed: BTreeMap<String, Option<PathBuf>>,
+    /// The configuration files the application reads and writes for a plugin that asks for them.
+    pub config_files: ConfigPaths,
 }
 
 pub struct PluginHost {
@@ -75,6 +79,8 @@ struct State {
     plugin_id: String,
     config: String,
     may_use_secrets: bool,
+    /// `None` where the plugin did not ask for them in this hook.
+    config_files: Option<ConfigPaths>,
     services: Arc<dyn HostServices>,
 }
 
@@ -131,6 +137,18 @@ impl Host for State {
         self.check_secrets()?;
         self.services.delete_ssh_passphrases(&ids)
     }
+
+    fn read_config_file(&mut self, file: ConfigFile) -> Result<Option<String>, String> {
+        self.config_files()?.read(file)
+    }
+
+    fn config_file_modified(&mut self, file: ConfigFile) -> Result<Option<u64>, String> {
+        Ok(self.config_files()?.modified(file))
+    }
+
+    fn replace_config_files(&mut self, files: Vec<(ConfigFile, String)>) -> Result<(), String> {
+        self.config_files()?.replace(&files)
+    }
 }
 
 impl State {
@@ -140,6 +158,12 @@ impl State {
         } else {
             Err("the plugin's manifest doesn't ask for the secrets capability".to_owned())
         }
+    }
+
+    fn config_files(&self) -> Result<&ConfigPaths, String> {
+        self.config_files.as_ref().ok_or_else(|| {
+            "the plugin's manifest doesn't ask for the configuration files in this hook".to_owned()
+        })
     }
 }
 
@@ -218,12 +242,26 @@ impl PluginHost {
             .map_err(runtime_error)
             .with_context(|| format!("can't load {}", wasm_path.display()))?;
 
+        let config_files = plugin
+            .manifest
+            .capabilities
+            .config_files
+            .iter()
+            .any(|asking| asking == hook)
+            .then(|| self.dirs.config_files.clone());
+        if hook == MIGRATE_HOOK
+            && let Some(config_files) = &config_files
+        {
+            // One process at a time migrates, and it does so again after it was stopped.
+            config_files.remove_unfinished();
+        }
         let state = State {
             wasi: self.wasi_ctx(plugin)?,
             table: ResourceTable::new(),
             plugin_id: id.clone(),
             config: config.to_owned(),
             may_use_secrets: plugin.manifest.capabilities.secrets,
+            config_files,
             services: self.services.clone(),
         };
         let mut store = Store::new(&self.engine, state);

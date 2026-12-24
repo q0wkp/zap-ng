@@ -25,8 +25,7 @@ mod ssh_profiles;
 mod test_support;
 
 pub use import::{
-    detect, import_files, import_settings, rename_values, settings_modified, split_settings,
-    Report, DIRECTORIES,
+    detect, import_files, import_settings, rename_values, split_settings, Report, DIRECTORIES,
 };
 pub use ssh_hosts::note_import;
 
@@ -43,7 +42,7 @@ mod guest {
 
     use zap_ng::plugin::host;
 
-    use crate::migrations::Machine;
+    use crate::migrations::{ConfigFile, ConfigFiles, Machine};
 
     /// The keychain service Zap stored its secrets under.
     const ZAP_KEYCHAIN_SERVICE: &str = "dev.zap.Zap";
@@ -73,6 +72,33 @@ mod guest {
         only_settings: bool,
     }
 
+    /// The configuration files, as the host reads and writes them.
+    struct HostConfigFiles;
+
+    impl From<ConfigFile> for host::ConfigFile {
+        fn from(file: ConfigFile) -> Self {
+            match file {
+                ConfigFile::Settings => Self::Settings,
+                ConfigFile::ZapNg => Self::ZapNg,
+                ConfigFile::ImportedSettings => Self::ImportedSettings,
+            }
+        }
+    }
+
+    impl ConfigFiles for HostConfigFiles {
+        fn read(&self, file: ConfigFile) -> Result<Option<String>, String> {
+            host::read_config_file(file.into())
+        }
+
+        fn replace(&self, files: &[(ConfigFile, String)]) -> Result<(), String> {
+            let files: Vec<(host::ConfigFile, String)> = files
+                .iter()
+                .map(|(file, text)| ((*file).into(), text.clone()))
+                .collect();
+            host::replace_config_files(&files)
+        }
+    }
+
     struct ImportZap;
 
     impl Guest for ImportZap {
@@ -85,9 +111,11 @@ mod guest {
                     serde_json::to_string(&found).map_err(|error| error.to_string())
                 }
                 // Empty when Zap has no settings file.
-                "settings-modified" => Ok(crate::settings_modified(home)
-                    .map(|seconds| seconds.to_string())
-                    .unwrap_or_default()),
+                "settings-modified" => Ok(host::config_file_modified(
+                    host::ConfigFile::ImportedSettings,
+                )?
+                .map(|seconds| seconds.to_string())
+                .unwrap_or_default()),
                 "import" => {
                     let request: ImportRequest =
                         serde_json::from_str(&payload).map_err(|error| error.to_string())?;
@@ -99,13 +127,14 @@ mod guest {
                     };
                     let mut report = if request.only_settings {
                         crate::import_settings(
-                            home,
+                            &HostConfigFiles,
                             &request.settings_routes,
                             &request.settings_values,
                         )
                     } else {
                         crate::import_files(
                             home,
+                            &HostConfigFiles,
                             &request.settings_routes,
                             &request.settings_values,
                         )
@@ -151,6 +180,7 @@ mod guest {
                         home,
                         work_dir,
                         user: &std::env::var("USER").unwrap_or_default(),
+                        config_files: &HostConfigFiles,
                         copy_ssh_secret: &host::copy_ssh_secret,
                         copy_ssh_passphrase: &host::copy_ssh_passphrase,
                         delete_ssh_passphrases: &host::delete_ssh_passphrases,

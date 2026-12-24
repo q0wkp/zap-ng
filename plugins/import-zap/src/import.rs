@@ -6,6 +6,8 @@ use std::path::Path;
 use serde::Serialize;
 use toml_edit::{DocumentMut, Item, Table};
 
+use crate::migrations::{ConfigFile, ConfigFiles};
+
 /// Zap's directories and ZapNG's directory for the same, relative to the home directory. The
 /// first is in the home directory on every system, the next three are Linux's, the last macOS's.
 pub const DIRECTORIES: &[(&str, &str)] = &[
@@ -52,100 +54,100 @@ pub fn detect(home: &Path) -> Vec<&'static str> {
         .collect()
 }
 
-/// The file of a Zap directory that holds the settings.
+/// The file that holds the settings, in Zap and in ZapNG. The host copies it for the plugin.
 const SETTINGS_FILE_NAME: &str = "settings.toml";
 
-/// Copies Zap's directories under `home` to ZapNG's, then gives each copied `settings.toml` the
-/// values ZapNG reads and splits it.
+/// Copies Zap's directories under `home` to ZapNG's, and its settings as [`import_settings`]
+/// does.
 pub fn import_files(
     home: &Path,
+    config_files: &dyn ConfigFiles,
     settings_routes: &[(String, String)],
     settings_values: &[(String, String, String)],
 ) -> Report {
     let mut report = Report::default();
     for (zap, zap_ng) in DIRECTORIES {
         let from = home.join(zap);
-        if !from.is_dir() {
-            continue;
+        if from.is_dir() {
+            copy_dir(
+                &from,
+                &home.join(zap_ng),
+                &|name| name == SETTINGS_FILE_NAME,
+                &mut report,
+            );
         }
-        let to = home.join(zap_ng);
-        copy_dir(&from, &to, &mut report);
-        adapt_settings(&to, settings_routes, settings_values, &mut report);
     }
+    copy_settings(config_files, settings_routes, settings_values, &mut report);
     report
 }
 
-/// Copies only Zap's settings files under `home` to ZapNG's directories, replacing ZapNG's, and
-/// adapts each as [`import_files`] does. Everything else ZapNG has is left as it is.
+/// Copies only Zap's settings to ZapNG's `settings.toml`, replacing what it holds: with the
+/// values ZapNG reads, and with the settings that belong in `zap-ng.toml` moved there.
+/// Everything else ZapNG has is left as it is.
 pub fn import_settings(
-    home: &Path,
+    config_files: &dyn ConfigFiles,
     settings_routes: &[(String, String)],
     settings_values: &[(String, String, String)],
 ) -> Report {
     let mut report = Report::default();
-    for (zap, zap_ng) in DIRECTORIES {
-        let from = home.join(zap).join(SETTINGS_FILE_NAME);
-        if !from.is_file() {
-            continue;
-        }
-        let to = home.join(zap_ng);
-        let copied = std::fs::create_dir_all(&to)
-            .and_then(|()| std::fs::copy(&from, to.join(SETTINGS_FILE_NAME)));
-        match copied {
-            Ok(_) => report.files += 1,
-            Err(error) => {
-                report.errors.push(format!("{}: {error}", from.display()));
-                continue;
-            }
-        }
-        adapt_settings(&to, settings_routes, settings_values, &mut report);
-    }
+    copy_settings(config_files, settings_routes, settings_values, &mut report);
     report
 }
 
-/// Gives the `settings.toml` copied into `to`, if there is one, the values ZapNG reads, and
-/// moves the settings that belong in `zap-ng.toml` there.
-fn adapt_settings(
-    to: &Path,
-    settings_routes: &[(String, String)],
-    settings_values: &[(String, String, String)],
+fn copy_settings(
+    config_files: &dyn ConfigFiles,
+    routes: &[(String, String)],
+    values: &[(String, String, String)],
     report: &mut Report,
 ) {
-    let settings = to.join(SETTINGS_FILE_NAME);
-    if !settings.is_file() {
-        return;
+    let mut settings = match config_files.read(ConfigFile::ImportedSettings) {
+        Ok(Some(settings)) => settings,
+        Ok(None) => return,
+        Err(error) => {
+            report.errors.push(format!("Zap's {error}"));
+            return;
+        }
+    };
+    match rename_values(&settings, values) {
+        Ok((renamed_settings, renamed)) => {
+            settings = renamed_settings;
+            report.settings_renamed = renamed;
+        }
+        Err(error) => report.errors.push(format!("{SETTINGS_FILE_NAME}: {error}")),
     }
-    match rename_values_file(&settings, settings_values) {
-        Ok(renamed) => report.settings_renamed += renamed,
-        Err(error) => report
-            .errors
-            .push(format!("{}: {error}", settings.display())),
-    }
-    match split_settings_file(&settings, &to.join("zap-ng.toml"), settings_routes) {
-        Ok(moved) => report.settings_moved += moved,
-        Err(error) => report
-            .errors
-            .push(format!("{}: {error}", settings.display())),
-    }
-}
-
-/// When the newest of Zap's settings files under `home` was last modified, in seconds since
-/// 1970; `None` when Zap has no settings file.
-pub fn settings_modified(home: &Path) -> Option<u64> {
-    DIRECTORIES
-        .iter()
-        .filter_map(|(zap, _)| {
-            std::fs::metadata(home.join(zap).join(SETTINGS_FILE_NAME))
-                .and_then(|metadata| metadata.modified())
-                .ok()?
-                .duration_since(std::time::UNIX_EPOCH)
-                .ok()
+    let split = config_files
+        .read(ConfigFile::ZapNg)
+        .and_then(|zap_ng| {
+            split_settings(&settings, &zap_ng.unwrap_or_default(), routes)
+                .map_err(|error| format!("{SETTINGS_FILE_NAME}: {error}"))
         })
-        .map(|since_epoch| since_epoch.as_secs())
-        .max()
+        .and_then(|(settings, zap_ng, moved)| {
+            if moved > 0 {
+                config_files.replace(&[
+                    (ConfigFile::ZapNg, zap_ng),
+                    (ConfigFile::Settings, settings),
+                ])?;
+            }
+            Ok(moved)
+        });
+    match split {
+        Ok(moved) if moved > 0 => {
+            report.files += 1;
+            report.settings_moved = moved;
+            return;
+        }
+        Ok(_) => {}
+        Err(error) => report.errors.push(error),
+    }
+    // Nothing to move, or no way to: the settings ZapNG reads from `settings.toml` still come.
+    match config_files.replace(&[(ConfigFile::Settings, settings)]) {
+        Ok(()) => report.files += 1,
+        Err(error) => report.errors.push(error),
+    }
 }
 
-fn copy_dir(from: &Path, to: &Path, report: &mut Report) {
+/// Copies what is in `from`, but for the names directly in it that `is_left_out` says.
+fn copy_dir(from: &Path, to: &Path, is_left_out: &dyn Fn(&str) -> bool, report: &mut Report) {
     if let Err(error) = std::fs::create_dir_all(to) {
         report.errors.push(format!("{}: {error}", to.display()));
         return;
@@ -159,7 +161,8 @@ fn copy_dir(from: &Path, to: &Path, report: &mut Report) {
     };
     for entry in entries.flatten() {
         let name = entry.file_name();
-        if is_left_behind(&name.to_string_lossy()) {
+        let name_text = name.to_string_lossy();
+        if is_left_behind(&name_text) || is_left_out(&name_text) {
             continue;
         }
         let (source, target) = (entry.path(), to.join(&name));
@@ -168,7 +171,7 @@ fn copy_dir(from: &Path, to: &Path, report: &mut Report) {
             continue;
         };
         if file_type.is_dir() {
-            copy_dir(&source, &target, report);
+            copy_dir(&source, &target, &|_| false, report);
         } else if file_type.is_file() {
             match std::fs::copy(&source, &target) {
                 Ok(_) => report.files += 1,
@@ -176,15 +179,6 @@ fn copy_dir(from: &Path, to: &Path, report: &mut Report) {
             }
         }
     }
-}
-
-fn rename_values_file(settings: &Path, values: &[(String, String, String)]) -> Result<u64, String> {
-    let text = std::fs::read_to_string(settings).map_err(|error| error.to_string())?;
-    let (text, renamed) = rename_values(&text, values)?;
-    if renamed > 0 {
-        std::fs::write(settings, text).map_err(|error| error.to_string())?;
-    }
-    Ok(renamed)
 }
 
 /// Replaces, in the text of a `settings.toml`, the values Zap wrote under a name of its own:
@@ -223,25 +217,6 @@ fn get_mut<'a>(table: &'a mut Table, path: &[&str]) -> Option<&'a mut Item> {
         return Some(item);
     }
     get_mut(item.as_table_mut()?, rest)
-}
-
-fn split_settings_file(
-    settings: &Path,
-    zap_ng: &Path,
-    routes: &[(String, String)],
-) -> Result<u64, String> {
-    let settings_text = std::fs::read_to_string(settings).map_err(|error| error.to_string())?;
-    let zap_ng_text = match std::fs::read_to_string(zap_ng) {
-        Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(error.to_string()),
-    };
-    let (settings_text, zap_ng_text, moved) = split_settings(&settings_text, &zap_ng_text, routes)?;
-    if moved > 0 {
-        std::fs::write(zap_ng, zap_ng_text).map_err(|error| error.to_string())?;
-        std::fs::write(settings, settings_text).map_err(|error| error.to_string())?;
-    }
-    Ok(moved)
 }
 
 /// Moves the routed settings out of the text of a `settings.toml` into the text of a

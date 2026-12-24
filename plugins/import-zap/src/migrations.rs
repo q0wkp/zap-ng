@@ -22,6 +22,26 @@ pub struct Step {
     pub run: fn(&mut Work) -> Result<(), String>,
 }
 
+/// A configuration file the host reads and writes for the plugin, since it may be a link to a
+/// file the plugin does not reach.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConfigFile {
+    /// ZapNG's `settings.toml`.
+    Settings,
+    /// ZapNG's `zap-ng.toml`.
+    ZapNg,
+    /// Zap's `settings.toml`, which is only read.
+    ImportedSettings,
+}
+
+/// The configuration files. An error names the file it is about.
+pub trait ConfigFiles {
+    /// The text of `file`; `None` where there is no such file.
+    fn read(&self, file: ConfigFile) -> Result<Option<String>, String>;
+    /// Gives the files these texts, in this order, or changes none where one can't be written.
+    fn replace(&self, files: &[(ConfigFile, String)]) -> Result<(), String>;
+}
+
 /// The computer the steps run on, as the host shows it.
 pub struct Machine<'a> {
     /// The home directory, which holds the directories `plugin.toml` asks for.
@@ -30,6 +50,7 @@ pub struct Machine<'a> {
     pub work_dir: &'a Path,
     /// The user's login name; empty where nothing says it.
     pub user: &'a str,
+    pub config_files: &'a dyn ConfigFiles,
     /// Copies the secret saved for an SSH host under a key of another application's keychain
     /// service to ZapNG's, and says whether there was one.
     pub copy_ssh_secret: &'a dyn Fn(&str, &str) -> Result<bool, String>,

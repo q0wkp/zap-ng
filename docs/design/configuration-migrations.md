@@ -22,6 +22,7 @@ the configuration does not grow with each redesign.
 | The steps | `STEPS` in `plugins/import-zap/src/migrations.rs`, each step in a file of its own | The conversions |
 | The record | `plugins/import-zap/migrated` in ZapNG's state directory | The number of the last step done, as text. It is also the lock between processes |
 | The runner | `Migrations` in `crates/zap_ng_plugin/src/migrations.rs` | Compares the record with the list, calls the hook, records what was done |
+| The configuration files | `ConfigPaths` in `crates/zap_ng_plugin/src/config_files.rs` | Reads and replaces `settings.toml` and `zap-ng.toml` for a step, also where they are links |
 | The database | `Database` in `crates/zap_ng_plugin/src/database.rs` | Gives a step the rows of the tables it needs, and stores the values it changes |
 | The application's side | `migrate_configuration` in `app/src/plugins/mod.rs` | Runs the migrations of the shipped plugins on start and keeps the failures for the interface |
 
@@ -76,7 +77,8 @@ All steps to run are asked for in one call of the hook, so the component is load
 - A step's number never changes, and numbers only rise.
 - A step looks for the old form itself and succeeds when there is none, so that any step can run again.
 - A step leaves either the old form or the new one, whole, wherever it is stopped: it writes the new form under
-  another name, moves it into place, and only then puts the old one aside.
+  another name, moves it into place, and only then puts the old one aside. The one exception is a
+  [linked file](#linked-configuration-files) that can't be replaced.
 - What a step took from the database stays there, so nothing is lost while the new form is written. Where that would
   have it taken again, as after an import, the step notes what it took: step 2 lists the ids under `migrated` in
   `ssh-profiles-state.toml`, a key ZapNG keeps without reading it, so a profile the user deleted does not come back.
@@ -86,7 +88,8 @@ All steps to run are asked for in one call of the hook, so the component is load
   step that shared them would drop every key that a later redesign renames, before that redesign's own step sees it.
 - An error names the file and the line and says what is wrong, without quoting the line, which may hold a secret.
   It is for the interface; the log gets the step's number and part alone.
-- Files a step makes are readable by the user alone.
+- Files a step makes are readable by the user alone. A `settings.toml` or `zap-ng.toml` that was there keeps its owner
+  and permissions.
 
 ## Results
 
@@ -107,6 +110,9 @@ does, nothing may be written there while there is an error.
 ## After an import
 
 An import of Zap puts files in place that may be in any earlier form, whatever step this computer had reached.
+The import reads Zap's `settings.toml` and replaces ZapNG's through the same functions as the steps, so either may be
+a [link](#linked-configuration-files). Any other link in Zap's directories is left out.
+
 Before the import begins, the record is set to 0 (`run_migrations_again`), so every step runs right after it, on the
 same start. An import that is interrupted leaves the record at 0 for the next start.
 
@@ -164,11 +170,41 @@ The manifest names ZapNG's directories as they are by default, relative to the h
 The application tells the host where each one is on this computer (`placed` in `HostDirs`), since `XDG_CONFIG_HOME`
 and the like may move it, and which of them belong to the other operating system and are not offered.
 
+## Linked configuration files
+
+Users who keep their configuration in a repository often have `settings.toml` or `zap-ng.toml` as a link into it. The
+sandbox gives a plugin whole directories, and a link that leads out of them can't be opened there. Giving the plugin the
+directory the link leads to would open the rest of the repository to it, so the application does the reading and
+writing instead: the plugin asks through host functions for a file by its role (`settings`, `zap-ng`, and
+`imported-settings` for Zap's, which is only read), and the application follows the link.
+
+A plugin can neither name nor learn a path this way, since the errors hold the file's name alone. The functions
+answer only in the hooks that the manifest lists as `config_files` under `[capabilities]`, and only shipped plugins may
+have capabilities.
+
+`replace` first writes the new text of every file beside it, as `.<name>.zap-ng-unfinished`, then moves each over its
+file, `zap-ng.toml` before `settings.toml`. If one can't be written, none is changed. The text stands beside the file
+the link leads to, in the user's repository, since a file can be moved over another only within one file system. It is
+gone once the step ends, and what a killed ZapNG left there is removed when the migrations run on the next start.
+
+| Case | What happens |
+|------|--------------|
+| A link, through other links or a linked directory, relative or not | The file it leads to is converted, and every link stays |
+| The directory of the file can't be written, the file belongs to another user, or it is a mount point | The file is written over where it is, which keeps its owner. A crash in the middle of that can leave a mixture of both texts; on a full disk the old text is put back |
+| The file is read-only | The step fails. It goes through once the file can be written, or once the old keys are gone from it |
+| The link leads to a missing file | The step fails: the file may be on a disk that is not there now, and taking it for an empty one would record the step as done |
+| The link leads to a directory, or in a circle | The step fails |
+| Both files lead to the same one | The step fails if it would change both, since the second text would replace the first |
+
+ZapNG follows these links as well when it saves settings (`write_file_atomically` in
+`crates/warpui_extras/src/user_preferences/mod.rs`), and makes a missing file where the link leads.
+
 ## What a step can read
 
 | Data | How a step gets it | What is missing |
 |------|--------------------|-----------------|
-| `settings.toml`, `zap-ng.toml` and every other file in ZapNG's directories | Under `work.machine.home`, read and written by the step itself | A key that is not in the file is not in the parsed table. A key that holds the default value is, so the two are told apart, which ZapNG's own settings types do not do |
+| `settings.toml` and `zap-ng.toml` | `work.machine.config_files`, whose `read` gives the text and whose `replace` writes one or both | A file that is not there reads as none. A key that is not in the file is not in the parsed table. A key that holds the default value is, so the two are told apart, which ZapNG's own settings types do not do |
+| Every other file in ZapNG's directories | Under `work.machine.home`, read and written by the step itself | A link out of these directories can't be opened |
 | Rows of the database | `work.rows("<table>")`, for a table listed under `tables` in the step's manifest entry | A table the database does not have reads as one without rows, and a column it does not have is not in the row; a null is there as null |
 | Settings ZapNG keeps out of `settings.toml` | On Linux, in `user_preferences.json` in the configuration directory, as a file | On macOS they are in the system's preferences, which a step can't reach |
 | The user's login name | `work.machine.user` | Empty |

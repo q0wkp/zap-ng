@@ -15,14 +15,12 @@
 //! they are not the built-in ones.
 
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value as Json};
 use toml_edit::{value, Array, DocumentMut, Item, Table, TableLike, Value};
 
-use crate::migrations::{Change, Work};
-use crate::ssh_hosts::{first_directory, read_document};
-use crate::ssh_profiles::{write_file, CONFIG_DIRECTORIES};
+use crate::migrations::{Change, ConfigFile, Work};
+use crate::ssh_hosts::parse_document;
 
 const SETTINGS_FILE: &str = "settings.toml";
 const ZAP_NG_FILE: &str = "zap-ng.toml";
@@ -70,10 +68,11 @@ const OLD_BUILT_IN_ALLOW: [&str; 6] = [
 ];
 
 pub fn make_lists_global(work: &mut Work) -> Result<(), String> {
-    let config = first_directory(work.machine.home, CONFIG_DIRECTORIES);
-    let (settings_path, zap_ng_path) = (config.join(SETTINGS_FILE), config.join(ZAP_NG_FILE));
-    let mut settings = read_document(&settings_path, SETTINGS_FILE)?;
-    let mut zap_ng = read_document(&zap_ng_path, ZAP_NG_FILE)?;
+    let files = work.machine.config_files;
+    let old_settings = files.read(ConfigFile::Settings)?.unwrap_or_default();
+    let old_zap_ng = files.read(ConfigFile::ZapNg)?.unwrap_or_default();
+    let mut settings = parse_document(&old_settings, SETTINGS_FILE)?;
+    let mut zap_ng = parse_document(&old_zap_ng, ZAP_NG_FILE)?;
     let stored = stored_profiles(work);
 
     let profiles = match take_profiles(&mut settings)? {
@@ -91,10 +90,17 @@ pub fn make_lists_global(work: &mut Work) -> Result<(), String> {
     rename_deny_list(&mut zap_ng)?;
 
     // The new lists first: stopped between the two, the next run merges the same again.
-    replace_files(&[
-        (&zap_ng_path, ZAP_NG_FILE, zap_ng.to_string()),
-        (&settings_path, SETTINGS_FILE, settings.to_string()),
-    ])?;
+    let changed: Vec<(ConfigFile, String)> = [
+        (ConfigFile::ZapNg, old_zap_ng, zap_ng.to_string()),
+        (ConfigFile::Settings, old_settings, settings.to_string()),
+    ]
+    .into_iter()
+    .filter(|(_, old, new)| old != new)
+    .map(|(file, _, new)| (file, new))
+    .collect();
+    if !changed.is_empty() {
+        files.replace(&changed)?;
+    }
     work.changes
         .extend(stored.into_iter().filter_map(StoredProfile::without_lists));
     Ok(())
@@ -336,48 +342,6 @@ fn set_list(zap_ng: &mut DocumentMut, key: &str, entries: &[String]) -> Result<(
         }
     }
     Ok(())
-}
-
-/// Replaces each of `files` whose text is another now, in this order, once all of them are
-/// written under other names.
-fn replace_files(files: &[(&Path, &str, String)]) -> Result<(), String> {
-    let mut unfinished = Vec::new();
-    let mut result = Ok(());
-    for (path, name, text) in files {
-        if std::fs::read_to_string(path).is_ok_and(|there| there == *text)
-            || (text.is_empty() && !path.exists())
-        {
-            continue;
-        }
-        let target = linked_file(path);
-        let mut new = target.clone().into_os_string();
-        new.push(".migrating");
-        let new = PathBuf::from(new);
-        result = write_file(&new, text).map_err(|error| format!("{name}: {error}"));
-        unfinished.push((new, target, *name));
-        if result.is_err() {
-            break;
-        }
-    }
-    for (new, target, name) in &unfinished {
-        if result.is_ok() {
-            result = std::fs::rename(new, target).map_err(|error| format!("{name}: {error}"));
-        }
-    }
-    if result.is_err() {
-        for (new, ..) in &unfinished {
-            let _ = std::fs::remove_file(new);
-        }
-    }
-    result
-}
-
-/// The file that stands at `path`: what it links to, where it is a link, which so stays one.
-fn linked_file(path: &Path) -> PathBuf {
-    match (std::fs::read_link(path), path.parent()) {
-        (Ok(target), Some(directory)) => directory.join(target),
-        _ => path.to_owned(),
-    }
 }
 
 /// A pair of lists. An entry is a regular expression without anchors, as the settings files

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use super::*;
+use crate::test_support::PlainFiles;
 
 #[test]
 fn the_manifest_lists_the_steps_there_are() {
@@ -65,6 +66,7 @@ fn a_step_that_fails_does_not_stop_the_next_and_data_goes_both_ways() {
         home: Path::new("/nowhere"),
         work_dir: Path::new("/nowhere"),
         user: "",
+        config_files: &PlainFiles(Path::new("/nowhere")),
         copy_ssh_secret: &|_, _| Ok(false),
         copy_ssh_passphrase: &|_, _, _| Ok(false),
         delete_ssh_passphrases: &|_| Ok(()),

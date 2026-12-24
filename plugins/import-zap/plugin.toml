@@ -22,6 +22,8 @@ write = [
     "Library/Application Support/dev.q0wkp.zapng",
 ]
 secrets = true
+# Each may be a link to a file elsewhere, which ZapNG reads and writes for the plugin.
+config_files = ["import", "settings-modified", "migrate"]
 
 [name]
 en = "Zap Upgrade Assistant"

@@ -418,31 +418,10 @@ fn a_run_stopped_between_the_two_files_is_completed_by_the_next() {
     let whole = home(settings, "");
     run(&whole).unwrap();
 
-    // The new lists were in place, and settings.toml was only written under another name.
+    // The new lists were in place, and settings.toml was as before.
     let stopped = home(settings, &text(&whole, ZAP_NG_FILE));
-    std::fs::write(stopped.config().join("settings.toml.migrating"), "[agen").unwrap();
     run(&stopped).unwrap();
     for name in [SETTINGS_FILE, ZAP_NG_FILE] {
         assert_eq!(text(&stopped, name), text(&whole, name));
     }
-    assert_eq!(std::fs::read_dir(stopped.config()).unwrap().count(), 2);
-}
-
-#[test]
-fn a_settings_file_that_is_a_link_stays_one() {
-    let home = Home::new();
-    let file = home.config().join("mine.toml");
-    std::fs::write(
-        &file,
-        "[agents.execution_profiles.default]\ncommand_allowlist = [\"ls\"]\n",
-    )
-    .unwrap();
-    let link = home.config().join(SETTINGS_FILE);
-    std::os::unix::fs::symlink("mine.toml", &link).unwrap();
-    run(&home).unwrap();
-    assert!(link.is_symlink());
-    assert_eq!(
-        std::fs::read_to_string(file).unwrap(),
-        "[agents.execution_profiles.default]\n"
-    );
 }

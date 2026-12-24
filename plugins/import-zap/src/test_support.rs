@@ -8,7 +8,39 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
-use crate::migrations::{migrate, Machine};
+use crate::migrations::{migrate, ConfigFile, ConfigFiles, Machine};
+
+/// The configuration files in a home directory, as on Linux, read and written where they are.
+pub struct PlainFiles<'a>(pub &'a Path);
+
+impl PlainFiles<'_> {
+    fn path(&self, file: ConfigFile) -> PathBuf {
+        self.0.join(match file {
+            ConfigFile::Settings => ".config/zap-ng/settings.toml",
+            ConfigFile::ZapNg => ".config/zap-ng/zap-ng.toml",
+            ConfigFile::ImportedSettings => ".config/zap/settings.toml",
+        })
+    }
+}
+
+impl ConfigFiles for PlainFiles<'_> {
+    fn read(&self, file: ConfigFile) -> Result<Option<String>, String> {
+        let path = self.path(file);
+        path.exists()
+            .then(|| std::fs::read_to_string(path).map_err(|error| error.to_string()))
+            .transpose()
+    }
+
+    fn replace(&self, files: &[(ConfigFile, String)]) -> Result<(), String> {
+        for (file, text) in files {
+            let path = self.path(*file);
+            std::fs::create_dir_all(path.parent().unwrap())
+                .and_then(|()| std::fs::write(path, text))
+                .map_err(|error| error.to_string())?;
+        }
+        Ok(())
+    }
+}
 
 /// A home directory with ZapNG's directories in it, as on Linux.
 pub struct Home {
@@ -84,6 +116,7 @@ impl Home {
                 home: self.path(),
                 work_dir: &self.work_dir(),
                 user: "me",
+                config_files: &PlainFiles(self.path()),
                 copy_ssh_secret: &copy_ssh_secret,
                 copy_ssh_passphrase: &copy_ssh_passphrase,
                 delete_ssh_passphrases: &delete_ssh_passphrases,

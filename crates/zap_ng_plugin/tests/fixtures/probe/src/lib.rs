@@ -24,6 +24,13 @@ impl Guest for Probe {
                 host::write_secret("key", &payload)?;
                 Ok(host::read_secret("old-service", "key")?.unwrap_or_default())
             }
+            // Writes the settings, or with no text the other application's, which it answers with.
+            "config-file" => {
+                let imported = host::ConfigFile::ImportedSettings;
+                let file = if payload.is_empty() { imported } else { host::ConfigFile::Settings };
+                host::replace_config_files(&[(file, payload)])?;
+                Ok(host::read_config_file(imported)?.unwrap_or_default())
+            }
             "trap" => panic!("the probe was asked to trap"),
             "spin" => loop {
                 std::hint::spin_loop();

@@ -57,6 +57,7 @@ fn a_zap_install_is_imported() {
             home: home.to_owned(),
             work: home.join("work"),
             placed: Default::default(),
+            config_files: support::config_files(home),
         },
         keychain.clone(),
     )
