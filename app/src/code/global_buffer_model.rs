@@ -759,6 +759,28 @@ impl GlobalBufferModel {
         }
     }
 
+    /// Takes the empty buffer of a file that is not there as its content, so that the first save
+    /// makes the file.
+    #[cfg(feature = "local_fs")]
+    pub fn start_missing_file(&mut self, file_id: FileId, ctx: &mut ModelContext<Self>) {
+        let Some(state) = self.buffers.get_mut(&file_id) else {
+            return;
+        };
+        let Some(buffer) = state.buffer.upgrade(ctx).filter(|_| !state.is_loaded()) else {
+            return;
+        };
+        let content_version = buffer.as_ref(ctx).version();
+        state.set_base_content_version(content_version);
+        FileModel::handle(ctx).update(ctx, |file_model, ctx| {
+            file_model.set_version(file_id, content_version);
+            file_model.watch_missing_file(file_id, ctx);
+        });
+        ctx.emit(GlobalBufferModelEvent::BufferLoaded {
+            file_id,
+            content_version,
+        });
+    }
+
     /// Save the content of a tracked buffer.
     ///
     /// For local buffers, saves to disk via `FileModel`.

@@ -37,7 +37,7 @@ use zap_ng_ssh_manager::profiles::{
     parent_row, template_profile, tree_is_empty, tree_rows,
 };
 
-use super::memory::{memory_file_to_edit, memory_path_of_profile};
+use super::memory::memory_path_of_profile;
 use super::zmx_sessions::{ZmxHost, ZmxListing, ZmxSessions, installed_locally};
 use super::{SshEditTarget, SshProfiles, SshProfilesEvent, icons, widgets, zmx_view};
 use crate::editor::{
@@ -2212,7 +2212,7 @@ impl TypedActionView for SshProfileTree {
                 let profiles = SshProfiles::as_ref(ctx);
                 let path = profiles
                     .find(id)
-                    .and_then(|profile| memory_file_to_edit(profile, profiles));
+                    .and_then(|profile| memory_path_of_profile(profile, profiles));
                 if let Some(full_path) = path {
                     self.dispatch_to_workspace(
                         WorkspaceAction::OpenFileInNewTab {

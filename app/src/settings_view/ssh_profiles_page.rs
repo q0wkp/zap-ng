@@ -48,7 +48,7 @@ use crate::settings::{
     DEFAULT_SESSION_TOOLBAR_HIDE_DELAY_MS, SESSION_TOOLBAR_HIDE_DELAY_MS_RANGE, SshSettings,
 };
 use crate::ssh_profiles::icons::{group_icon, icon_by_name, profile_icon, tint};
-use crate::ssh_profiles::memory::memory_file_to_edit;
+use crate::ssh_profiles::memory::memory_path_of_profile;
 use crate::ssh_profiles::{LoadError, SshEditTarget, SshProfiles, SshProfilesEvent, widgets};
 use crate::ui_components::buttons::icon_button_with_color;
 use crate::ui_components::dialog::{Dialog, dialog_styles};
@@ -839,7 +839,7 @@ impl SshProfilesPageView {
                 .map(|profile| WorkspaceAction::OpenSshProfileSftp(Box::new(profile.clone()))),
             SshProfilesPageAction::EditMemory(id) => profiles
                 .find(id)
-                .and_then(|profile| memory_file_to_edit(profile, profiles))
+                .and_then(|profile| memory_path_of_profile(profile, profiles))
                 .map(|full_path| WorkspaceAction::OpenFileInNewTab {
                     full_path,
                     line_and_column: None,

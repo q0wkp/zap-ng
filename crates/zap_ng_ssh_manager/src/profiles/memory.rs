@@ -354,19 +354,6 @@ pub fn append_note(path: &Path, note: &str, create_directory: bool) -> Result<()
     write_text(path, &text).map_err(|error| MemoryError::Write(error.to_string()))
 }
 
-/// Makes the memory file at `path`, empty, when there is none, so that an editor can open
-/// it.
-pub fn ensure_memory_file(path: &Path) -> std::io::Result<()> {
-    if let Some(directory) = path.parent() {
-        std::fs::create_dir_all(directory)?;
-    }
-    std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)
-        .map(|_| ())
-}
-
 #[cfg(test)]
 #[path = "memory_tests.rs"]
 mod tests;

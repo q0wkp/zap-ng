@@ -257,15 +257,11 @@ fn a_directory_is_made_only_where_asked() {
 }
 
 #[test]
-fn an_empty_file_is_made_for_the_editor_and_an_existing_one_is_kept() {
+fn reading_makes_nothing() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("openssh").join("a").join("memory.md");
-    ensure_memory_file(&path).unwrap();
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), "");
-    std::fs::write(&path, "kept").unwrap();
-    ensure_memory_file(&path).unwrap();
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), "kept");
-    assert_eq!(read_memory(&directory.path().join("none")), "");
+    assert_eq!(read_memory(&path), "");
+    assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 0);
 }
 
 fn target(host: &str) -> NestedTarget {

@@ -219,20 +219,21 @@ impl SshProfiles {
     /// written when something changes it, go to a directory of its own that ends with it.
     #[cfg(test)]
     pub fn mock() -> Self {
-        let directory = tempfile::tempdir().expect("a temporary directory can be made");
-        let mut model = Self::mock_in(directory.path());
-        model._temp_directory = Some(directory);
-        model
+        Self::mock_with(vec![zap_ng_ssh_manager::profiles::template_profile()])
     }
 
+    /// The same with the built-in profiles `builtins`.
     #[cfg(test)]
-    fn mock_in(directory: &std::path::Path) -> Self {
-        Self::load(
-            directory.join(SSH_DIRECTORY_NAME),
-            directory.join(STATE_FILE_NAME),
-            vec![zap_ng_ssh_manager::profiles::template_profile()],
+    pub(crate) fn mock_with(builtins: Vec<Profile>) -> Self {
+        let directory = tempfile::tempdir().expect("a temporary directory can be made");
+        let mut model = Self::load(
+            directory.path().join(SSH_DIRECTORY_NAME),
+            directory.path().join(STATE_FILE_NAME),
+            builtins,
             None,
-        )
+        );
+        model._temp_directory = Some(directory);
+        model
     }
 
     /// Keeps the profiles' secrets in `secrets` and not in the keychain.

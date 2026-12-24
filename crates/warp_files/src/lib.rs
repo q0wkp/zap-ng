@@ -426,6 +426,26 @@ impl FileModel {
         file_id
     }
 
+    /// Watches a file that was not there when it was opened, once the directory it goes into is
+    /// there, and reads it if it has appeared meanwhile.
+    pub fn watch_missing_file(&mut self, file_id: FileId, ctx: &mut ModelContext<Self>) {
+        let Some(FileBackend::Local(file)) = self.file_state.get_mut(file_id) else {
+            return;
+        };
+        if file.subscribes_to_updates() {
+            return;
+        }
+        let (Some(path), Some(watch_path)) = (file.path.clone(), file.watch_path()) else {
+            return;
+        };
+        if !watch_path.is_dir() {
+            return;
+        }
+        file.watcher_type = WatcherType::Individual(watch_path.clone());
+        self.register_individual_watcher(&watch_path, ctx);
+        self.reload_file_paths(HashSet::from([path]), ctx);
+    }
+
     /// Watches `watch_path` for the benefit of one individually-watched file.
     fn register_individual_watcher(&mut self, watch_path: &Path, ctx: &mut ModelContext<Self>) {
         self.watcher.update(ctx, |watcher, _ctx| {

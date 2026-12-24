@@ -68,8 +68,8 @@ pub use list::{
 pub use login_script::{LoginScripts, unescape};
 pub use memory::{
     MEMORY_CONTEXT_LIMIT, MEMORY_NOTE_LIMIT, MemoryError, MemoryOwner, NestedTarget, append_note,
-    context_excerpt, ensure_memory_file, holds_private_key, launched_memory_owner,
-    nested_memory_owner, read_memory, typed_memory_owner,
+    context_excerpt, holds_private_key, launched_memory_owner, nested_memory_owner, read_memory,
+    typed_memory_owner,
 };
 pub use openssh::{
     IMPORTED_GROUP_NAME, default_private_keys, import_openssh_profiles, imported_profile_id,

@@ -59,7 +59,7 @@ fn nothing_is_written_until_the_profiles_of_an_earlier_version_are_converted() {
     assert_eq!(model.conversion_error(), None);
     model.document.profiles.push(stored("n", ""));
     model.save();
-    let memory = crate::ssh_profiles::memory::memory_file_to_edit(&openssh, &model);
+    let memory = crate::ssh_profiles::memory::memory_path_of_profile(&openssh, &model);
     assert_eq!(memory, None);
     assert!(!profiles.exists());
 }
@@ -132,7 +132,7 @@ fn a_change_to_a_memory_file_is_told_once_and_apart_from_the_profiles() {
     use warpui::App;
     use zap_ng_ssh_manager::profiles::MemoryOwner;
 
-    use crate::ssh_profiles::memory::{memory_file_to_edit, memory_path_of_profile};
+    use crate::ssh_profiles::memory::memory_path_of_profile;
 
     App::test((), |mut app| async move {
         let directory = tempfile::tempdir().unwrap();
@@ -157,27 +157,29 @@ fn a_change_to_a_memory_file_is_told_once_and_apart_from_the_profiles() {
         });
         model.update(&mut app, |model, ctx| {
             let a = model.find("a").unwrap().clone();
-            let file = memory_file_to_edit(&a, model).unwrap();
+            let file = memory_path_of_profile(&a, model).unwrap();
             assert_eq!(
                 file,
                 profile_file(&profiles, "a").with_file_name("memory.md")
             );
-            // An empty file, made for the editor, is no change.
-            assert_eq!(std::fs::read_to_string(&file).unwrap(), "");
+            assert!(!file.exists());
+            // An empty file is no change.
+            std::fs::write(&file, "").unwrap();
             assert!(!model.reload(ctx));
 
             std::fs::write(&file, "- the disk is small\n").unwrap();
             assert!(model.reload(ctx));
             assert!(!model.reload(ctx));
 
-            // A host of ~/.ssh/config gets its directory with its memory file; the
-            // template has none.
-            let file = memory_file_to_edit(&alias, model).unwrap();
+            // A host of ~/.ssh/config gets its directory with the first save; the template
+            // has none.
+            let file = memory_path_of_profile(&alias, model).unwrap();
             assert_eq!(
                 Some(file.clone()),
                 model.memory_path(&MemoryOwner::OpenSsh("bastion".into()))
             );
             assert!(file.ends_with("openssh/bastion/memory.md"));
+            assert!(!file.parent().unwrap().exists());
             assert_eq!(memory_path_of_profile(&template_profile(), model), None);
 
             // Deleting the profile takes its memory along, as part of that change.

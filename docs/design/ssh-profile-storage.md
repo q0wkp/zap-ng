@@ -279,6 +279,12 @@ there is no index of hosts.
 ### Editing
 
 Edit memory, in a profile's menu in the SSH panel and in Settings > SSH profiles, opens `memory.md` in ZapNG's
-code editor in a new tab
-(`WorkspaceAction::OpenFileInNewTab`), creating an empty file first. Saving there is a file change like any
-other: the next request of a conversation on that host sends the new text.
+code editor in a new tab (`WorkspaceAction::OpenFileInNewTab`). Saving there is a file change like any other: the
+next request of a conversation on that host sends the new text.
+
+A host without a memory has no file, since opening one to look at it should leave nothing behind. The editor then
+starts empty, and the first save with text in it makes the file, and the directory of a host of `~/.ssh/config`.
+Closing the tab without writing anything, or saving it empty, makes neither. `is_memory_file`
+(`app/src/ssh_profiles/memory.rs`) tells the code view which missing files to open so, also when a window is
+restored; any other missing file is reported as an error and its tab closes. When the agent writes the first note
+while the tab is open, the note appears in it.

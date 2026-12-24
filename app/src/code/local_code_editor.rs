@@ -724,6 +724,7 @@ impl LocalCodeEditorView {
                     if !*success {
                         ctx.notify();
                     } else {
+                        me.is_new_file = false;
                         me.base_content_version = Some(*content_version);
                     }
                 }
@@ -733,6 +734,7 @@ impl LocalCodeEditorView {
                     // Consume the auto-save marker: suppress the toast for
                     // auto-saves, show it for manual (cmd-s) saves.
                     let auto_saved = std::mem::take(&mut me.auto_save_in_flight);
+                    me.is_new_file = false;
                     me.base_content_version = Some(*content_version);
                     me.has_remote_conflict = false;
                     ctx.emit(LocalCodeEditorEvent::FileSaved { auto_saved });

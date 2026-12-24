@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 use warp_core::SessionId;
 use warpui::{AppContext, EntityId, SingletonEntity};
 use zap_ng_ssh_manager::profiles::{
-    MemoryOwner, NestedTarget, Profile, ensure_memory_file, launched_memory_owner,
-    nested_memory_owner, read_memory, typed_memory_owner,
+    MemoryOwner, NestedTarget, Profile, launched_memory_owner, nested_memory_owner, read_memory,
+    typed_memory_owner,
 };
 
 use super::{SshProfiles, SshSessions};
@@ -37,13 +37,17 @@ pub fn memory_path_of_profile(profile: &Profile, profiles: &SshProfiles) -> Opti
     profiles.memory_path(&launched_memory_owner(profile)?)
 }
 
-/// The memory file of `profile`, made empty when it is not there, for an editor to open.
-pub fn memory_file_to_edit(profile: &Profile, profiles: &SshProfiles) -> Option<PathBuf> {
-    let path = memory_path_of_profile(profile, profiles)?;
-    ensure_memory_file(&path)
-        .inspect_err(|error| log::warn!("ssh profiles: could not make a memory file: {error}"))
-        .ok()?;
-    Some(path)
+/// Whether `path` is the memory file of a stored profile or a host of `~/.ssh/config`, there
+/// or not.
+pub fn is_memory_file(path: &Path, ctx: &AppContext) -> bool {
+    if !ctx.has_singleton_model::<SshProfiles>() {
+        return false;
+    }
+    let profiles = SshProfiles::as_ref(ctx);
+    let stored = profiles.document().profiles.iter();
+    stored
+        .chain(profiles.builtins())
+        .any(|profile| memory_path_of_profile(profile, profiles).as_deref() == Some(path))
 }
 
 /// The host the shell a terminal's agent works in is on.
