@@ -25632,7 +25632,11 @@ impl TerminalView {
             DetachZmxClient => self.detach_zmx_client(ctx),
             MoveIntoZmxSession => self.move_into_zmx_session(ctx),
             EditPrompt => self.edit_prompt(ctx),
-            ToggleAutoApproveForSession => self.toggle_auto_approve_for_session(ctx),
+            ToggleAutoApproveForSession => {
+                self.toggle_auto_approve_for_session(ctx);
+                // Else the closed menu keeps the focus, and Enter chooses the item again.
+                self.close_context_menu(ctx, true);
+            }
             EditAgentToolbar => {
                 if FeatureFlag::AgentToolbarEditor.is_enabled() {
                     ctx.emit(Event::OpenAgentToolbarEditor);

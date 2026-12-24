@@ -146,11 +146,11 @@ Without its adapter an agent runs in the terminal, and follow-ups cannot carry f
 
 ### Permissions of Claude Code and Codex
 
-With their ACP adapters, Claude Code and Codex follow the permission rules in their own settings. When one of them asks for a permission, a card shows the request with the agent's own choices. If you send a message instead of answering, the request is refused.
+With their ACP adapters, Claude Code and Codex follow the permission rules in their own settings. When one of them asks for a permission, a card shows the request with the agent's own choices. The agent input is back once you have answered.
 
 Codex starts in its Auto review mode, where it decides on most requests itself.
 
-To let requests through without a card, turn on auto-approve in the agent input. Auto-approve for this session, in the right-click menu below the input, also covers the pane's later conversations. Three kinds of request are held back:
+To let requests through without a card, turn on auto-approve in the agent input. Auto-approve for this session, on the card and in the right-click menu below the input, also covers the pane's later conversations. Three kinds of request are held back:
 
 | Request | Under auto-approve |
 |---------|--------------------|

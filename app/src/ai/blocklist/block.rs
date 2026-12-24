@@ -134,7 +134,9 @@ use crate::ai::blocklist::inline_action::aws_bedrock_credentials_error::{
 };
 use crate::ai::blocklist::inline_action::code_diff_view;
 use crate::ai::blocklist::inline_action::code_diff_view::convert_file_edits_to_file_diffs;
-use crate::ai::blocklist::inline_action::external_question_view::{self, ExternalQuestionView};
+use crate::ai::blocklist::inline_action::external_question_view::{
+    self, ExternalQuestionView, ExternalQuestionViewEvent,
+};
 use crate::ai::blocklist::inline_action::requested_command::{
     self, RequestedActionViewType, RequestedCommand, RequestedCommandView,
     RequestedCommandViewEvent,
@@ -3298,8 +3300,20 @@ impl AIBlock {
             return;
         }
         let action_model = self.action_model.clone();
+        let conversation_id = self.client_ids.conversation_id;
         let view = ctx.add_typed_action_view(|ctx| {
-            ExternalQuestionView::new(action_id.clone(), request, action_model, ctx)
+            ExternalQuestionView::new(
+                action_id.clone(),
+                conversation_id,
+                request,
+                action_model,
+                ctx,
+            )
+        });
+        ctx.subscribe_to_view(&view, |me, _, event, ctx| match event {
+            ExternalQuestionViewEvent::AutoApproveForSession => {
+                me.enable_autoexecute_override_for_session(ctx);
+            }
         });
         self.external_question_views.insert(action_id.clone(), view);
         ctx.notify();

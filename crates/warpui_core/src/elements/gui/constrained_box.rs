@@ -17,6 +17,7 @@ use crate::text::{IsRect, SelectionDirection, SelectionType};
 pub struct ConstrainedBox {
     child: Box<dyn Element>,
     constraint: SizeConstraint,
+    max_window_height_fraction: Option<f32>,
 }
 
 impl ConstrainedBox {
@@ -27,7 +28,14 @@ impl ConstrainedBox {
                 min: Vector2F::zero(),
                 max: Vector2F::splat(f32::INFINITY),
             },
+            max_window_height_fraction: None,
         }
+    }
+
+    /// ZapNG: also keeps the height within this fraction of the window's.
+    pub fn with_max_window_height_fraction(mut self, fraction: f32) -> Self {
+        self.max_window_height_fraction = Some(fraction);
+        self
     }
 
     pub fn with_max_width(mut self, max_width: f32) -> Self {
@@ -72,6 +80,10 @@ impl Element for ConstrainedBox {
     ) -> Vector2F {
         constraint.min = constraint.min.max(self.constraint.min);
         constraint.max = constraint.max.min(self.constraint.max);
+        if let Some(fraction) = self.max_window_height_fraction {
+            let max_height = constraint.max.y().min(ctx.window_size.y() * fraction);
+            constraint.max.set_y(max_height);
+        }
         constraint.min = constraint.min.min(constraint.max);
 
         self.child.layout(constraint, ctx, app)

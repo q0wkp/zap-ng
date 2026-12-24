@@ -6,13 +6,16 @@
 //! It takes the place of the tool call's own card while the question is open. The header says who
 //! asks, the body what for, and below stand the agent's own choices, in its words and order. The
 //! first one is highlighted, as in the agents' terminal programs, which put their default first.
+//!
+//! The agent input is hidden meanwhile, and with it the switches for auto-approve, so the header
+//! has one of its own.
 
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use ai::diff_validation::{DiffDelta, DiffType};
-use ai_types::AIAgentActionId;
+use ai_types::{AIAgentActionId, AIConversationId};
 use similar::{DiffOp, TextDiff};
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::icons::Icon;
@@ -23,7 +26,8 @@ use warp_util::standardized_path::StandardizedPath;
 use warpui::elements::new_scrollable::SingleAxisConfig;
 use warpui::elements::{
     Border, ChildView, Clipped, ClippedScrollStateHandle, ConstrainedBox, Container, CornerRadius,
-    CrossAxisAlignment, Fill, Flex, MouseStateHandle, NewScrollable, ParentElement, Radius, Text,
+    CrossAxisAlignment, Fill, Flex, MouseStateHandle, NewScrollable, ParentElement, Radius,
+    SavePosition, Text,
 };
 use warpui::keymap::FixedBinding;
 use warpui::{
@@ -42,6 +46,7 @@ use crate::ai::blocklist::block::number_shortcut_buttons::{
 use crate::ai::blocklist::block::view_impl::{
     CONTENT_HORIZONTAL_PADDING, CONTENT_ITEM_VERTICAL_MARGIN,
 };
+use crate::ai::blocklist::history_model::{BlocklistAIHistoryEvent, BlocklistAIHistoryModel};
 use crate::ai::blocklist::inline_action::ask_user_question_view::render_text_with_markdown_support;
 use crate::ai::blocklist::inline_action::inline_action_header::{
     HeaderConfig, INLINE_ACTION_HORIZONTAL_PADDING, InteractionMode,
@@ -52,11 +57,15 @@ use crate::code::inline_diff::InlineDiffView;
 use crate::editor::InteractionState;
 use crate::view_components::action_button::{ButtonSize, KeystrokeSource, NakedTheme};
 use crate::view_components::compactible_action_button::{
-    CompactibleActionButton, SMALL_SIZE_SWITCH_THRESHOLD,
+    CompactibleActionButton, LARGE_SIZE_SWITCH_THRESHOLD, RenderCompactibleActionButton,
+    SMALL_SIZE_SWITCH_THRESHOLD,
 };
 
 const MAX_BODY_HEIGHT: f32 = 400.;
 const MAX_OPTIONS_HEIGHT: f32 = 280.;
+/// The same as fractions of the window's height, for windows too low for those.
+const MAX_BODY_WINDOW_FRACTION: f32 = 0.3;
+const MAX_OPTIONS_WINDOW_FRACTION: f32 = 0.25;
 const VERTICAL_SPACING: f32 = 12.;
 /// How many unchanged lines are shown around a change.
 const CONTEXT_LINES: usize = 3;
@@ -76,15 +85,24 @@ pub(crate) enum ExternalQuestionViewAction {
     /// Answers with the agent's option at this index.
     Choose(usize),
     Reject,
+    AutoApproveForSession,
+}
+
+pub(crate) enum ExternalQuestionViewEvent {
+    /// Auto-approve is to be on for this conversation and the later ones of the same pane, which
+    /// also answers this question, unless a rule of ZapNG's holds it back.
+    AutoApproveForSession,
 }
 
 pub(crate) struct ExternalQuestionView {
     action_id: AIAgentActionId,
+    conversation_id: AIConversationId,
     request: ExternalPermissionRequest,
     action_model: ModelHandle<BlocklistAIActionModel>,
     /// The changes to each file of the question, in its order.
     diffs: Vec<Vec<ViewHandle<InlineDiffView>>>,
     options: ViewHandle<NumberShortcutButtons>,
+    auto_approve_button: CompactibleActionButton,
     reject_button: CompactibleActionButton,
     body_scroll: ClippedScrollStateHandle,
     options_scroll: ClippedScrollStateHandle,
@@ -93,6 +111,7 @@ pub(crate) struct ExternalQuestionView {
 impl ExternalQuestionView {
     pub(crate) fn new(
         action_id: AIAgentActionId,
+        conversation_id: AIConversationId,
         request: ExternalPermissionRequest,
         action_model: ModelHandle<BlocklistAIActionModel>,
         ctx: &mut ViewContext<Self>,
@@ -132,6 +151,15 @@ impl ExternalQuestionView {
             NumberShortcutButtons::new_with_config(builders, Some(0), config, ctx)
         });
 
+        let auto_approve_button = CompactibleActionButton::new(
+            crate::t!("ai-block-auto-approve-session"),
+            None,
+            ButtonSize::InlineActionHeader,
+            ExternalQuestionViewAction::AutoApproveForSession,
+            Icon::FastForward,
+            Arc::new(NakedTheme),
+            ctx,
+        );
         let reject_button = CompactibleActionButton::new(
             crate::t!("common-reject"),
             Some(KeystrokeSource::Fixed(CTRL_C_KEYSTROKE.clone())),
@@ -142,12 +170,21 @@ impl ExternalQuestionView {
             ctx,
         );
 
+        // The button goes away once auto-approve is on, also when this question stays.
+        ctx.subscribe_to_model(&BlocklistAIHistoryModel::handle(ctx), |_, _, event, ctx| {
+            if let BlocklistAIHistoryEvent::UpdatedAutoexecuteOverride { .. } = event {
+                ctx.notify();
+            }
+        });
+
         Self {
             action_id,
+            conversation_id,
             request,
             action_model,
             diffs,
             options,
+            auto_approve_button,
             reject_button,
             body_scroll: ClippedScrollStateHandle::default(),
             options_scroll,
@@ -156,6 +193,12 @@ impl ExternalQuestionView {
 
     pub(crate) fn request(&self) -> &ExternalPermissionRequest {
         &self.request
+    }
+
+    fn is_auto_approving(&self, app: &AppContext) -> bool {
+        BlocklistAIHistoryModel::as_ref(app)
+            .conversation(&self.conversation_id)
+            .is_some_and(|conversation| conversation.autoexecute_any_action())
     }
 
     fn answer(&self, answer: ExternalAnswer, ctx: &mut ViewContext<Self>) {
@@ -219,7 +262,7 @@ impl ExternalQuestionView {
         self.scrollable(
             column.finish(),
             self.body_scroll.clone(),
-            MAX_BODY_HEIGHT,
+            (MAX_BODY_HEIGHT, MAX_BODY_WINDOW_FRACTION),
             appearance,
         )
     }
@@ -228,7 +271,7 @@ impl ExternalQuestionView {
         &self,
         content: Box<dyn Element>,
         handle: ClippedScrollStateHandle,
-        max_height: f32,
+        (max_height, window_fraction): (f32, f32),
         appearance: &Appearance,
     ) -> Box<dyn Element> {
         let theme = appearance.theme();
@@ -245,7 +288,33 @@ impl ExternalQuestionView {
         .finish();
         ConstrainedBox::new(Clipped::new(scrollable).finish())
             .with_max_height(max_height)
+            .with_max_window_height_fraction(window_fraction)
             .finish()
+    }
+}
+
+/// Where the parts of the card that belong to `options` are drawn.
+fn options_list_position_id(options: &ViewHandle<NumberShortcutButtons>) -> String {
+    format!("external_question_options_{}", options.id())
+}
+
+fn auto_approve_position_id(options: &ViewHandle<NumberShortcutButtons>) -> String {
+    format!("external_question_auto_approve_{}", options.id())
+}
+
+/// The header's button that turns auto-approve on.
+struct AutoApproveButton {
+    button: CompactibleActionButton,
+    position_id: String,
+}
+
+impl RenderCompactibleActionButton for AutoApproveButton {
+    fn render_expanded_button(&self) -> Box<dyn Element> {
+        SavePosition::new(self.button.render_expanded_button(), &self.position_id).finish()
+    }
+
+    fn render_compact_button(&self) -> Box<dyn Element> {
+        SavePosition::new(self.button.render_compact_button(), &self.position_id).finish()
     }
 }
 
@@ -342,7 +411,7 @@ fn line_deltas(old_text: &str, new_text: &str) -> Vec<DiffDelta> {
 }
 
 impl Entity for ExternalQuestionView {
-    type Event = ();
+    type Event = ExternalQuestionViewEvent;
 }
 
 impl View for ExternalQuestionView {
@@ -353,6 +422,16 @@ impl View for ExternalQuestionView {
     fn render(&self, app: &AppContext) -> Box<dyn Element> {
         let appearance = Appearance::as_ref(app);
         let theme = appearance.theme();
+        let mut action_buttons: Vec<Rc<dyn RenderCompactibleActionButton>> = Vec::new();
+        let mut size_switch_threshold = SMALL_SIZE_SWITCH_THRESHOLD;
+        if !self.is_auto_approving(app) {
+            action_buttons.push(Rc::new(AutoApproveButton {
+                button: self.auto_approve_button.clone(),
+                position_id: auto_approve_position_id(&self.options),
+            }));
+            size_switch_threshold = LARGE_SIZE_SWITCH_THRESHOLD;
+        }
+        action_buttons.push(Rc::new(self.reject_button.clone()));
         let header = HeaderConfig::new(
             crate::t!(
                 "ai-external-question-title",
@@ -363,8 +442,8 @@ impl View for ExternalQuestionView {
         .with_icon(yellow_stop_icon(appearance))
         .with_corner_radius_override(CornerRadius::with_top(Radius::Pixels(7.)))
         .with_interaction_mode(InteractionMode::ActionButtons {
-            action_buttons: vec![Rc::new(self.reject_button.clone())],
-            size_switch_threshold: SMALL_SIZE_SWITCH_THRESHOLD,
+            action_buttons,
+            size_switch_threshold,
         })
         .render(app);
 
@@ -373,12 +452,15 @@ impl View for ExternalQuestionView {
             .with_padding_left(INLINE_ACTION_HORIZONTAL_PADDING)
             .with_padding_right(INLINE_ACTION_HORIZONTAL_PADDING)
             .finish();
-        let options = Container::new(self.scrollable(
+        let options_list = self.scrollable(
             ChildView::new(&self.options).finish(),
             self.options_scroll.clone(),
-            MAX_OPTIONS_HEIGHT,
+            (MAX_OPTIONS_HEIGHT, MAX_OPTIONS_WINDOW_FRACTION),
             appearance,
-        ))
+        );
+        let options = Container::new(
+            SavePosition::new(options_list, &options_list_position_id(&self.options)).finish(),
+        )
         .with_padding_left(INLINE_ACTION_HORIZONTAL_PADDING)
         .with_padding_right(INLINE_ACTION_HORIZONTAL_PADDING)
         .with_padding_bottom(VERTICAL_SPACING)
@@ -420,6 +502,10 @@ impl TypedActionView for ExternalQuestionView {
                 ExternalAnswer::Chosen(option.clone())
             }
             ExternalQuestionViewAction::Reject => ExternalAnswer::Refused,
+            ExternalQuestionViewAction::AutoApproveForSession => {
+                ctx.emit(ExternalQuestionViewEvent::AutoApproveForSession);
+                return;
+            }
         };
         self.answer(answer, ctx);
     }

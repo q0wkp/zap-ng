@@ -114,7 +114,7 @@ fn answer_to(action: ExternalQuestionViewAction) -> ExternalAnswer {
             )
         });
         let (_, view) = app.add_window(warpui::platform::WindowStyle::NotStealFocus, |ctx| {
-            ExternalQuestionView::new(id, request, model, ctx)
+            ExternalQuestionView::new(id, conversation_id, request, model, ctx)
         });
         view.update(&mut app, |view, ctx| view.handle_action(&action, ctx));
         tx.send(question.answer.try_recv().unwrap().unwrap())
