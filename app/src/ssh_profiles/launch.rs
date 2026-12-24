@@ -116,8 +116,8 @@ pub enum SshLaunchPlacement {
     /// A new tab.
     #[default]
     NewTab,
-    /// A pane split off the active tab's focused terminal; a new tab where the focused pane
-    /// is no terminal.
+    /// A pane split off the active tab's focused pane, whatever that pane shows; a new tab
+    /// where the pane group splits nothing.
     SplitPane,
 }
 

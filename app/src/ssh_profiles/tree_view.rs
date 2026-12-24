@@ -621,7 +621,10 @@ impl SshProfileTree {
             return;
         };
         self.dispatch_to_workspace(
-            WorkspaceAction::LaunchSshProfileInSplitPane(Box::new(profile)),
+            WorkspaceAction::LaunchSshProfileInSplitPane {
+                profile: Box::new(profile),
+                note_recent: true,
+            },
             ctx,
         );
     }

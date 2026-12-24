@@ -117,21 +117,54 @@ fn a_profiles_menu_offers_what_can_be_done_with_it() {
     use ProfileMenuEntry::*;
     assert_eq!(
         profile_menu_entries(&profile_row(ProfileOrigin::Stored, false)),
-        [Edit, Run, Sftp, Duplicate, Hide, Delete]
+        [Edit, Run, RunInSplitPane, Sftp, Duplicate, Hide, Delete]
     );
     assert_eq!(
         profile_menu_entries(&profile_row(ProfileOrigin::Stored, true)),
-        [Edit, Run, Sftp, Duplicate, Show, Delete]
+        [Edit, Run, RunInSplitPane, Sftp, Duplicate, Show, Delete]
     );
     // A profile that is not the user's own is copied, never deleted.
     assert_eq!(
         profile_menu_entries(&profile_row(ProfileOrigin::Imported, false)),
-        [Run, Sftp, NewFromThis, Hide]
+        [Run, RunInSplitPane, Sftp, NewFromThis, Hide]
     );
     assert_eq!(
         profile_menu_entries(&profile_row(ProfileOrigin::BuiltIn, true)),
-        [Run, Sftp, NewFromThis, Show]
+        [Run, RunInSplitPane, Sftp, NewFromThis, Show]
     );
+}
+
+#[test]
+fn a_profiles_menu_runs_it_in_a_split_pane_under_the_trees_name() {
+    crate::i18n::init(Some("en"));
+    let mut row = profile_row(ProfileOrigin::Imported, false);
+    row.profile.id = "openssh-config:box".into();
+    let items = SshProfilesPageView::profile_menu_items(&row);
+    let labels: Vec<_> = items
+        .iter()
+        .filter_map(|item| match item {
+            MenuItem::Item(fields) => Some(fields.label().to_string()),
+            _ => None,
+        })
+        .collect();
+    // Right under "Run", as in the tree's menu.
+    assert_eq!(
+        labels,
+        [
+            "Run",
+            "Run in split pane",
+            "SFTP",
+            "New profile from this one",
+            "Hide"
+        ]
+    );
+    let MenuItem::Item(split) = &items[1] else {
+        panic!("expected an item");
+    };
+    assert!(matches!(
+        split.on_select_action(),
+        Some(SshProfilesPageAction::LaunchInSplitPane(id)) if id == "openssh-config:box"
+    ));
 }
 
 #[test]
@@ -464,6 +497,20 @@ fn connecting_and_editing_are_handed_to_the_workspace() {
             // Connecting from the settings leaves the recent profiles alone.
             match view.workspace_action(&SshProfilesPageAction::Launch("p-web".into()), app) {
                 Some(WorkspaceAction::LaunchSshProfile {
+                    profile,
+                    note_recent,
+                }) => {
+                    assert_eq!(profile.id, "p-web");
+                    assert!(!note_recent);
+                }
+                other => panic!("unexpected action: {other:?}"),
+            }
+            // So does connecting in a split pane, which the workspace splits off the settings.
+            match view.workspace_action(
+                &SshProfilesPageAction::LaunchInSplitPane("p-web".into()),
+                app,
+            ) {
+                Some(WorkspaceAction::LaunchSshProfileInSplitPane {
                     profile,
                     note_recent,
                 }) => {

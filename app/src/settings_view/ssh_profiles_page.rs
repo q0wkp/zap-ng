@@ -128,6 +128,8 @@ pub(crate) enum ProfileMenuEntry {
     /// Opens the editor on the profile; only for one of the user's own.
     Edit,
     Run,
+    /// Connects in a pane split off the focused one, which from here is the settings.
+    RunInSplitPane,
     /// Opens the profile's SFTP file browser.
     Sftp,
     Duplicate,
@@ -147,6 +149,7 @@ pub(crate) fn profile_menu_entries(row: &ProfileRow) -> Vec<ProfileMenuEntry> {
     }
     entries.extend([
         ProfileMenuEntry::Run,
+        ProfileMenuEntry::RunInSplitPane,
         ProfileMenuEntry::Sftp,
         if stored {
             ProfileMenuEntry::Duplicate
@@ -197,6 +200,8 @@ pub enum SshProfilesPageAction {
     DeleteGroup(String),
     ClickProfile(String),
     Launch(String),
+    /// Connects to the profile of that id in a pane split off the focused one.
+    LaunchInSplitPane(String),
     /// Opens the SFTP file browser of the profile of that id.
     OpenSftp(String),
     ToggleProfileMenu(String),
@@ -643,6 +648,12 @@ impl SshProfilesPageView {
                         Icon::Play,
                         SshProfilesPageAction::Launch(id.clone()),
                     ),
+                    // The tree's own item, under the same name.
+                    ProfileMenuEntry::RunInSplitPane => (
+                        crate::t!("ssh-profiles-tree-run-in-split-pane"),
+                        Icon::LayoutAlt01,
+                        SshProfilesPageAction::LaunchInSplitPane(id.clone()),
+                    ),
                     ProfileMenuEntry::Sftp => (
                         crate::t!("ssh-profiles-sftp-open"),
                         Icon::Folder,
@@ -792,6 +803,14 @@ impl SshProfilesPageView {
                 profiles
                     .find(id)
                     .map(|profile| WorkspaceAction::LaunchSshProfile {
+                        profile: Box::new(profile.clone()),
+                        note_recent: false,
+                    })
+            }
+            SshProfilesPageAction::LaunchInSplitPane(id) => {
+                profiles
+                    .find(id)
+                    .map(|profile| WorkspaceAction::LaunchSshProfileInSplitPane {
                         profile: Box::new(profile.clone()),
                         note_recent: false,
                     })
@@ -988,6 +1007,7 @@ impl TypedActionView for SshProfilesPageView {
             }
             // Carried out by the workspace above, when what they name still exists.
             SshProfilesPageAction::Launch(_)
+            | SshProfilesPageAction::LaunchInSplitPane(_)
             | SshProfilesPageAction::OpenSftp(_)
             | SshProfilesPageAction::NewProfileFrom(_)
             | SshProfilesPageAction::EditGroup(_)

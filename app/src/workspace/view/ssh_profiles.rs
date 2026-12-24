@@ -32,15 +32,16 @@ impl Workspace {
         self.launch_ssh_profile_placed(profile, note_recent, SshLaunchPlacement::NewTab, ctx);
     }
 
-    /// Connects to `profile` in a pane split off the active tab's focused terminal, as
-    /// [`Self::launch_ssh_profile`] does in a tab; in a tab too where the focused pane is no
-    /// terminal.
+    /// Connects to `profile` in a pane split off the active tab's focused pane, whatever that
+    /// pane shows (a terminal, the settings, a file), as [`Self::launch_ssh_profile`] does in
+    /// a tab.
     pub fn launch_ssh_profile_in_split_pane(
         &mut self,
         profile: &Profile,
+        note_recent: bool,
         ctx: &mut ViewContext<Self>,
     ) {
-        self.launch_ssh_profile_placed(profile, true, SshLaunchPlacement::SplitPane, ctx);
+        self.launch_ssh_profile_placed(profile, note_recent, SshLaunchPlacement::SplitPane, ctx);
     }
 
     fn launch_ssh_profile_placed(
@@ -244,7 +245,7 @@ impl Workspace {
     }
 
     /// Opens a tab connected to `profile`, or with [`SshLaunchPlacement::SplitPane`] a pane
-    /// split off the focused terminal, logging in as `asked_user` when the user was asked
+    /// split off the focused pane, logging in as `asked_user` when the user was asked
     /// for one, otherwise as the profile says. With `zmx_session` the session attaches to
     /// that zmx session of the host once logged in.
     fn launch_ssh_profile_as(
@@ -313,19 +314,16 @@ impl Workspace {
         }
     }
 
-    /// Splits a pane off the active tab's focused terminal, to the right as the app's other
-    /// splits go by default, whose local shell starts with `env_vars`. `None`, with nothing
-    /// split, where the focused pane is no terminal.
+    /// Splits a terminal pane off the active tab's focused pane, whatever that pane shows, to
+    /// the right as the app's other splits go by default; its local shell starts with
+    /// `env_vars`, and it takes the focus. `None`, with no pane left behind, where the pane
+    /// group could not split (the focused pane is not in its layout).
     fn split_pane_for_ssh_launch(
         &mut self,
         env_vars: &HashMap<std::ffi::OsString, std::ffi::OsString>,
         ctx: &mut ViewContext<Self>,
     ) -> Option<ViewHandle<TerminalView>> {
         let pane_group = self.active_tab_pane_group().clone();
-        pane_group
-            .as_ref(ctx)
-            .focused_pane_id(ctx)
-            .as_terminal_pane_id()?;
         pane_group.update(ctx, |pane_group, ctx| {
             let pane_id = pane_group.add_terminal_pane_for_ssh_launch(
                 PaneGroupDirection::Right,

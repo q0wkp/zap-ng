@@ -230,7 +230,8 @@ fn the_tree_lists_filters_folds_selects_and_launches() {
             assert_eq!(launched(view).len(), tabs);
             assert!(matches!(
                 view.dispatched.last(),
-                Some(WorkspaceAction::LaunchSshProfileInSplitPane(profile)) if profile.id == "p-web"
+                Some(WorkspaceAction::LaunchSshProfileInSplitPane { profile, note_recent: true })
+                    if profile.id == "p-web"
             ));
         });
         build_scene(&mut app, window_id);

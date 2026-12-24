@@ -13,17 +13,18 @@ use std::time::Duration;
 
 use command::blocking::Command;
 use warpui::integration::TestStep;
-use warpui::{App, SingletonEntity, WindowId, async_assert};
+use warpui::{App, SingletonEntity, TypedActionView, WindowId, async_assert};
 use zap_ng_ssh_manager::profiles::{
     AuthMethod, ForwardType, ForwardedPort, Profile, ProfileSettings, ProfilesDocument,
     SessionState, TreeRowId, TypedKind,
 };
 
 use super::network::{network_down, network_port, network_up};
-use super::step::{first_view, press, prompt, shot, toolbar, tree};
+use super::step::{first_view, open_settings_page, page, press, prompt, shot, toolbar, tree};
 use crate::integration_testing::input::{input_contains_string, tab_completions_menu_is_open};
 use crate::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
 use crate::integration_testing::view_getters::{single_input_view_for_tab, workspace_view};
+use crate::settings_view::ssh_profiles_page::SshProfilesPageAction;
 use crate::sftp_manager::SftpBrowserView;
 use crate::ssh_profiles::prompt_view::SshPromptAction;
 use crate::ssh_profiles::session_toolbar::SshSessionToolbarAction;
@@ -665,8 +666,9 @@ fn tabs_and_panes(app: &mut App, window_id: WindowId) -> (usize, usize) {
     })
 }
 
-/// "Run in split pane" in the menu of a profile's row in the tree connects the profile in a
-/// pane beside the terminal, in the same tab. Host keys are checked here, so that ssh asks
+/// "Run in split pane" in the menu of a profile's row connects the profile in a pane beside
+/// the focused one, in the same tab: from the tree beside the terminal, from the settings
+/// page's list beside the settings. Host keys are checked here, so that ssh asks
 /// about the test sshd's key: the question shows only when the new pane's shell has the
 /// environment through which ssh reaches the application.
 pub fn profile_split_pane_steps(tag: &str) -> Vec<TestStep> {
@@ -737,7 +739,70 @@ pub fn profile_split_pane_steps(tag: &str) -> Vec<TestStep> {
             })
             .set_post_step_pause(Duration::from_secs(1)),
         shot(tag, "profile-split-03-open"),
+        // The same item in the settings page's list splits beside the settings.
+        open_settings_page(),
+        page(
+            "Open the menu of the profile's row in the settings",
+            SshProfilesPageAction::ToggleProfileMenu(TEST_PROFILE.to_owned()),
+        ),
+        shot(tag, "profile-split-04-settings-menu"),
+        page(
+            "Run the profile in a split pane from the settings",
+            SshProfilesPageAction::LaunchInSplitPane(TEST_PROFILE.to_owned()),
+        ),
+        TestStep::new("Wait for the pane beside the settings")
+            .set_timeout(Duration::from_secs(60))
+            .set_on_failure_handler("print the logs", print_logs)
+            .add_named_assertion(
+                "the settings' tab has a second pane, a terminal with the focus",
+                |app, window_id| {
+                    let seen = tabs_and_panes(app, window_id);
+                    let focused = focused_session_state(app, window_id);
+                    async_assert!(
+                        seen == (2, 2) && focused.is_some(),
+                        "Expected the settings' tab to hold two panes, the focused one a \
+                         session of the profile; found {seen:?}, {focused:?}"
+                    )
+                },
+            )
+            .set_post_step_pause(Duration::from_secs(1)),
+        // The key was accepted for one connection only, so ssh may ask again.
+        TestStep::new("Accept the host key again if ssh asks")
+            .with_action(|app, window_id, _| {
+                if let Some(prompt) = first_view::<SshPromptView>(app, window_id)
+                    && prompt.read(app, |prompt, _| prompt.is_showing())
+                {
+                    prompt.update(app, |prompt, ctx| {
+                        prompt.handle_action(&SshPromptAction::AcceptOnce, ctx);
+                    });
+                }
+            })
+            .set_post_step_pause(Duration::from_secs(1)),
+        TestStep::new("Wait for the session beside the settings to open")
+            .set_timeout(Duration::from_secs(60))
+            .set_on_failure_handler("print the logs", print_logs)
+            .add_named_assertion("the session is open", |app, window_id| {
+                let seen = focused_session_state(app, window_id);
+                async_assert!(
+                    seen == Some(SessionState::Open),
+                    "Expected the session beside the settings to open, found {seen:?}"
+                )
+            })
+            .set_post_step_pause(Duration::from_secs(1)),
+        shot(tag, "profile-split-05-beside-settings"),
     ]
+}
+
+/// The state of the SSH session in the focused pane of the tab in front, if that pane is a
+/// terminal with one.
+fn focused_session_state(app: &mut App, window_id: WindowId) -> Option<SessionState> {
+    let workspace = workspace_view(app, window_id);
+    app.read(|ctx| {
+        let pane_group = workspace.as_ref(ctx).active_tab_pane_group().as_ref(ctx);
+        let terminal =
+            pane_group.terminal_view_from_pane_id(pane_group.focused_pane_id(ctx), ctx)?;
+        Some(SshSessions::as_ref(ctx).session(terminal.id())?.state())
+    })
 }
 
 /// Opens a tab from the profile of the test's sshd, through the test's network when

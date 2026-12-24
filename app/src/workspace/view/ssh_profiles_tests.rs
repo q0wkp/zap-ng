@@ -1,14 +1,14 @@
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use warpui::{App, SingletonEntity, ViewHandle};
+use warpui::{App, SingletonEntity, TypedActionView, ViewHandle};
 use zap_ng_ssh_manager::profiles::Profile;
 
 use crate::settings_view::SettingsSection;
 use crate::ssh_profiles::{SshLaunchPlacement, SshPromptEvent, SshSessions};
 use crate::terminal::TerminalView;
-use crate::workspace::Workspace;
 use crate::workspace::view::tests::{initialize_app, mock_workspace};
+use crate::workspace::{Workspace, WorkspaceAction};
 
 /// A profile that names its user, and so connects without asking.
 fn profile(id: &str) -> Profile {
@@ -74,7 +74,7 @@ fn a_profile_run_in_a_split_pane_connects_beside_the_focused_terminal() {
         let first = focused_terminal(&app, &workspace);
 
         workspace.update(&mut app, |workspace, ctx| {
-            workspace.launch_ssh_profile_in_split_pane(&profile("p-web"), ctx);
+            workspace.launch_ssh_profile_in_split_pane(&profile("p-web"), true, ctx);
         });
 
         // The tab is the same one, with a second pane that has the focus and the session.
@@ -103,7 +103,7 @@ fn a_profile_run_the_plain_way_opens_a_tab() {
 }
 
 #[test]
-fn a_split_pane_asked_for_beside_a_pane_that_is_no_terminal_opens_a_tab() {
+fn a_profile_run_in_a_split_pane_connects_beside_the_settings() {
     App::test((), |mut app| async move {
         initialize_app(&mut app);
         let workspace = mock_workspace(&mut app);
@@ -111,24 +111,81 @@ fn a_split_pane_asked_for_beside_a_pane_that_is_no_terminal_opens_a_tab() {
             workspace.show_settings_with_section(Some(SettingsSection::SshProfiles), ctx);
         });
         let before = layout(&app, &workspace);
-        workspace.read(&app, |workspace, ctx| {
-            let pane_group = workspace.active_tab_pane_group().as_ref(ctx);
+        let settings = workspace.read(&app, |workspace, ctx| {
+            let focused = workspace
+                .active_tab_pane_group()
+                .as_ref(ctx)
+                .focused_pane_id(ctx);
             assert!(
-                pane_group
-                    .focused_pane_id(ctx)
-                    .as_terminal_pane_id()
-                    .is_none(),
+                focused.as_terminal_pane_id().is_none(),
                 "the settings have the focus"
             );
+            focused
         });
 
         workspace.update(&mut app, |workspace, ctx| {
-            workspace.launch_ssh_profile_in_split_pane(&profile("p-web"), ctx);
+            workspace.launch_ssh_profile_in_split_pane(&profile("p-web"), false, ctx);
         });
 
-        assert_eq!(layout(&app, &workspace), (before.0 + 1, 1));
-        let terminal = focused_terminal(&app, &workspace);
-        assert_eq!(session_profile(&app, &terminal).as_deref(), Some("p-web"));
+        // No tab is added: the settings stay where they are, with the session in a new pane
+        // to their right that has the focus.
+        assert_eq!(layout(&app, &workspace), (before.0, before.1 + 1));
+        let split = focused_terminal(&app, &workspace);
+        assert_eq!(session_profile(&app, &split).as_deref(), Some("p-web"));
+        workspace.read(&app, |workspace, ctx| {
+            let pane_group = workspace.active_tab_pane_group().as_ref(ctx);
+            let panes = pane_group.visible_pane_ids();
+            let settings_at = panes.iter().position(|pane| *pane == settings);
+            let split_at = panes
+                .iter()
+                .position(|pane| *pane == pane_group.focused_pane_id(ctx));
+            assert!(settings_at.is_some(), "the settings pane is still there");
+            assert_eq!(split_at, settings_at.map(|index| index + 1));
+        });
+    });
+}
+
+#[test]
+fn a_profile_run_in_a_split_pane_from_the_settings_page_splits_beside_them() {
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        let workspace = mock_workspace(&mut app);
+        workspace.update(&mut app, |workspace, ctx| {
+            workspace.show_settings_with_section(Some(SettingsSection::SshProfiles), ctx);
+        });
+        let before = layout(&app, &workspace);
+
+        // What the settings page's menu item asks of the workspace.
+        workspace.update(&mut app, |workspace, ctx| {
+            workspace.handle_action(
+                &WorkspaceAction::LaunchSshProfileInSplitPane {
+                    profile: Box::new(profile("p-web")),
+                    note_recent: false,
+                },
+                ctx,
+            );
+        });
+
+        assert_eq!(layout(&app, &workspace), (before.0, before.1 + 1));
+        let split = focused_terminal(&app, &workspace);
+        assert_eq!(session_profile(&app, &split).as_deref(), Some("p-web"));
+    });
+}
+
+#[test]
+fn a_profile_that_cannot_connect_leaves_no_split_pane_behind() {
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        let workspace = mock_workspace(&mut app);
+        // A profile without a host has nothing to connect to.
+        let mut hostless = profile("p-nowhere");
+        hostless.settings.host = None;
+
+        workspace.update(&mut app, |workspace, ctx| {
+            workspace.launch_ssh_profile_in_split_pane(&hostless, true, ctx);
+        });
+
+        assert_eq!(layout(&app, &workspace), (1, 1));
     });
 }
 
@@ -139,7 +196,7 @@ fn a_profile_that_asks_for_its_user_still_lands_in_the_split_pane() {
         let workspace = mock_workspace(&mut app);
 
         workspace.update(&mut app, |workspace, ctx| {
-            workspace.launch_ssh_profile_in_split_pane(&anonymous_profile("p-anon"), ctx);
+            workspace.launch_ssh_profile_in_split_pane(&anonymous_profile("p-anon"), true, ctx);
         });
         // Nothing opens before the user is named.
         assert_eq!(layout(&app, &workspace), (1, 1));

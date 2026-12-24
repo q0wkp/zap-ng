@@ -127,7 +127,7 @@ fn editor(name: &str, action: SshProfileEditorAction) -> TestStep {
     act::<SshProfileEditor>(name, action)
 }
 
-fn page(name: &str, action: SshProfilesPageAction) -> TestStep {
+pub(super) fn page(name: &str, action: SshProfilesPageAction) -> TestStep {
     act::<SshProfilesPageView>(name, action)
 }
 
@@ -772,7 +772,7 @@ pub fn editor_brief_steps(tag: &str) -> Vec<TestStep> {
     steps
 }
 
-fn open_settings_page() -> TestStep {
+pub(super) fn open_settings_page() -> TestStep {
     workspace(
         "Open the settings on the SSH profiles",
         WorkspaceAction::OpenSshProfilesSettings,

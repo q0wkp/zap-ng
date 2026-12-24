@@ -14,12 +14,12 @@ The hosts of `~/.ssh/config` are listed too, in the group Imported from .ssh/con
 
 | To | Do |
 |----|----|
-| Browse the profiles | Open the tree in the left panel (`ctrl-5` on macOS, `alt-5` on Linux). A double click or Enter connects in a new tab, and Run in split pane, in the menu of a row, in a pane to the right of the focused terminal. The menu also edits, duplicates, moves, hides or deletes the profile, and opens its files over SFTP |
+| Browse the profiles | Open the tree in the left panel (`ctrl-5` on macOS, `alt-5` on Linux). A double click or Enter connects in a new tab, and Run in split pane, in the menu of a row, in a pane to the right of the focused pane, whatever it shows (a terminal, the settings, a file). The menu also edits, duplicates, moves, hides or deletes the profile, and opens its files over SFTP |
 | Get back into a zmx session | In the tree, the arrow before a profile lists its host's zmx sessions; This computer, at the top when zmx is installed here, lists the local ones. A click on a session opens a tab attached to it, New zmx session creates one by name, and a session's buttons detach its clients or end it |
 | Keep a running local shell in zmx | Right-click the terminal, Move into a zmx session: the shell and the program in it go on in a new session named after the program, and the pane attaches to it. Needs a zmx whose `zmx help` lists `--pty-fd` |
 | Go to another zmx session from a terminal | The chip with the session's name, at the bottom right of the terminal, lists the other zmx sessions, as a right click on the terminal does. Choosing one moves the terminal into it without typing anything into a program the terminal runs; where that cannot be done, a new tab opens attached to the session, and the terminal is left as it is |
 | Connect quickly | Open the selector (`cmd-e` on macOS, `alt-shift-e` on Linux), type a part of a name or host, and press Enter. An address typed there, `[<USER>@]<HOST>[:<PORT>]`, connects without a profile |
-| Manage them all | Settings > SSH profiles lists every profile and group, creates one from scratch or from an existing one, and holds the defaults and the options of the manager |
+| Manage them all | Settings > SSH profiles lists every profile and group, creates one from scratch or from an existing one, and holds the defaults and the options of the manager. The menu of a profile there runs it as well: Run in a new tab, Run in split pane in a pane to the right of the settings |
 
 <a id="editing-a-profile"></a>
 
