@@ -731,6 +731,12 @@ impl SshSessionToolbar {
         self.own_zmx_session(app)
     }
 
+    /// Whether the menu of the toolbar's last button is open, for the tests.
+    #[cfg(feature = "integration_tests")]
+    pub(crate) fn more_is_open(&self) -> bool {
+        self.more_open
+    }
+
     fn refresh_zmx(&mut self, ctx: &mut ViewContext<Self>) {
         let (Some(host), Some(route)) = (self.zmx_host(ctx), self.zmx_route(ctx)) else {
             return;

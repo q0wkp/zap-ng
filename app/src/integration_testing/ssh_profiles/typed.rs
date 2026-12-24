@@ -19,6 +19,7 @@ use zap_ng_ssh_manager::profiles::{
     SessionState, TreeRowId, TypedKind,
 };
 
+use super::disconnect::stop_during_attempt_steps;
 use super::network::{network_down, network_port, network_up};
 use super::step::{first_view, open_settings_page, page, press, prompt, shot, toolbar, tree};
 use crate::integration_testing::input::{input_contains_string, tab_completions_menu_is_open};
@@ -135,6 +136,11 @@ pub fn stop_local_sshd() {
     let _ = std::fs::remove_dir_all(&sshd.directory);
 }
 
+/// The directory of the test's sshd, removed after the test.
+pub(super) fn sshd_directory() -> &'static Path {
+    &LOCAL_SSHD.get().expect("the test's sshd runs").directory
+}
+
 /// The port the test's sshd listens on.
 pub(super) fn sshd_port() -> u16 {
     LOCAL_SSHD.get().expect("the test's sshd runs").port
@@ -171,7 +177,7 @@ fn typed_command_over_network() -> String {
 }
 
 /// The session of the first terminal that has one, as `read` sees it.
-fn with_session<T>(
+pub(super) fn with_session<T>(
     app: &mut App,
     window_id: WindowId,
     read: impl FnOnce(Option<&crate::ssh_profiles::session::TrackedSession>) -> T,
@@ -248,7 +254,7 @@ fn test_forward() -> ForwardedPort {
 
 /// Types `line` into the local shell and waits until the toolbar follows the ssh it runs,
 /// as open and of the kind `kind`.
-fn run_and_wait_open(line: String, kind: TypedKind) -> Vec<TestStep> {
+pub(super) fn run_and_wait_open(line: String, kind: TypedKind) -> Vec<TestStep> {
     vec![
         // An SFTP pane opened before has the focus.
         TestStep::new("Focus the terminal").with_action(|app, window_id, _| {
@@ -807,7 +813,7 @@ fn focused_session_state(app: &mut App, window_id: WindowId) -> Option<SessionSt
 
 /// Opens a tab from the profile of the test's sshd, through the test's network when
 /// `over_network`, and waits until its session is open.
-fn open_profile_steps(over_network: bool) -> Vec<TestStep> {
+pub(super) fn open_profile_steps(over_network: bool) -> Vec<TestStep> {
     vec![
         wait_until_bootstrapped_single_pane_for_tab(0),
         seed_sshd_profile_with(over_network),
@@ -858,16 +864,19 @@ fn network_outage_steps(tag: &str, name: &str) -> Vec<TestStep> {
     ]
 }
 
-/// A tab opened from a profile whose network goes down connects again once it is back.
+/// A tab opened from a profile whose network goes down connects again once it is back; down
+/// once more, Stop reconnecting ends the attempt that runs.
 pub fn profile_network_outage_steps(tag: &str) -> Vec<TestStep> {
     let mut steps = open_profile_steps(true);
     steps.extend(network_outage_steps(tag, "profile-outage"));
+    steps.extend(stop_during_attempt_steps(tag, "profile-outage-03-stopped"));
     steps
 }
 
 /// An `ssh` typed into the local shell, attached to a zmx session on the host, whose
 /// network goes down: once it is back, the ssh connects again and attaches to the same zmx
-/// session, whose shell ZapNG warpifies again.
+/// session, whose shell ZapNG warpifies again. Down once more, Stop reconnecting ends the
+/// attempt that runs.
 pub fn typed_network_outage_steps(tag: &str) -> Vec<TestStep> {
     let mut steps = attach_test_zmx_steps_with(tag, false, typed_command_over_network());
     steps.extend(network_outage_steps(tag, "typed-outage"));
@@ -894,6 +903,7 @@ pub fn typed_network_outage_steps(tag: &str) -> Vec<TestStep> {
             .set_post_step_pause(Duration::from_secs(1)),
     );
     steps.push(shot(tag, "typed-outage-03-zmx-again"));
+    steps.extend(stop_during_attempt_steps(tag, "typed-outage-04-stopped"));
     steps
 }
 
@@ -916,7 +926,7 @@ fn test_zmx_dir() -> PathBuf {
 }
 
 /// The zmx session the test attaches to.
-const TEST_ZMX_SESSION: &str = "zap-ng-test";
+pub(super) const TEST_ZMX_SESSION: &str = "zap-ng-test";
 
 /// The zmx session the switch test moves the terminal to.
 const TEST_ZMX_TARGET: &str = "zap-ng-test-2";
@@ -946,7 +956,7 @@ pub fn kill_test_zmx_session() {
 }
 
 /// The number of clients zmx lists for the test's session `name`.
-fn test_zmx_clients(name: &str) -> Option<u32> {
+pub(super) fn test_zmx_clients(name: &str) -> Option<u32> {
     let output = Command::new(test_zmx()?)
         .arg("list")
         .env("ZMX_DIR", test_zmx_dir())
@@ -1173,7 +1183,7 @@ pub fn typed_subshells_extension_steps(tag: &str) -> Vec<TestStep> {
 /// Types the `ssh`, attaches to a zmx session in the remote shell and waits until ZapNG has
 /// warpified the shell inside it. With `warpified_ssh` the remote shell is warpified first,
 /// and the attach runs there as a command of its own, as the session toolbar runs it.
-fn attach_test_zmx_steps(tag: &str, warpified_ssh: bool) -> Vec<TestStep> {
+pub(super) fn attach_test_zmx_steps(tag: &str, warpified_ssh: bool) -> Vec<TestStep> {
     attach_test_zmx_steps_with(tag, warpified_ssh, typed_command("", ""))
 }
 

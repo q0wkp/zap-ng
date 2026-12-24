@@ -6,12 +6,14 @@
 //! the steps that follow an `ssh` typed into a terminal to a local sshd, and those that
 //! run a typed forward as one of the program's.
 
+mod disconnect;
 mod forwards;
 mod network;
 mod seed;
 mod step;
 mod typed;
 
+pub use disconnect::*;
 pub use forwards::*;
 pub use seed::*;
 pub use step::*;

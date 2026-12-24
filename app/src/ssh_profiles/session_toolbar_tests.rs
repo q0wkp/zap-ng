@@ -252,7 +252,7 @@ fn the_menu_opens_and_closes_at_its_button_and_holds_the_toolbar() {
             assert!(toolbar.more_open);
             // A toolbar that hides stays while its menu is open.
             assert!(toolbar.is_revealed());
-            assert_eq!(toolbar.more_menu.as_ref(ctx).items().len(), 1);
+            assert_eq!(toolbar.more_menu.as_ref(ctx).items().len(), 2);
         });
 
         toolbar.update(&mut app, |toolbar, ctx| {

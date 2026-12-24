@@ -21,15 +21,18 @@ use std::time::Duration;
 use settings::Setting as _;
 use warp::integration_testing::ssh_profiles::{
     PASSWORD_THEN_SHELL_PATTERN, can_start_local_sshd, kill_test_zmx_session,
-    profile_network_outage_steps, profile_reconnect_steps, profile_split_pane_steps,
-    start_in_english, start_in_simplified_chinese, start_local_sshd, stop_local_sshd,
-    sudo_needs_no_password, take_subshells_for_remote, test_ssh_extension_is_installed, test_zmx,
-    typed_denylisted_host_steps, typed_network_outage_steps, typed_reconnect_steps,
-    typed_ssh_steps, typed_subshell_behind_password_steps, typed_subshells_extension_steps,
-    typed_zmx_click_while_busy_steps, typed_zmx_shared_extension_steps, typed_zmx_switch_steps,
-    typed_zmx_switch_untracked_steps, typed_zmx_tab_steps, wait_for_workspace,
+    profile_disconnect_steps, profile_network_outage_steps, profile_reconnect_steps,
+    profile_split_pane_steps, start_in_english, start_in_simplified_chinese, start_local_sshd,
+    stop_local_sshd, sudo_needs_no_password, take_subshells_for_remote,
+    test_ssh_extension_is_installed, test_zmx, typed_denylisted_host_steps, typed_disconnect_steps,
+    typed_network_outage_steps, typed_reconnect_steps, typed_ssh_steps,
+    typed_subshell_behind_password_steps, typed_subshells_extension_steps,
+    typed_zmx_click_while_busy_steps, typed_zmx_disconnect_steps, typed_zmx_shared_extension_steps,
+    typed_zmx_switch_steps, typed_zmx_switch_untracked_steps, typed_zmx_tab_steps,
+    wait_for_workspace,
 };
 use warp::terminal::warpify::settings::{AddedSubshellCommands, SshHostsDenylist};
+use warpui_core::integration::TestStep;
 
 use crate::Builder;
 
@@ -136,7 +139,8 @@ fn profile_in_split_pane(tag: &str) -> Builder {
 }
 
 /// A tab opened from a profile whose network goes down, silently as a real one does,
-/// connects again by itself once it is back.
+/// connects again by itself once it is back; down once more, Stop reconnecting ends the
+/// attempt that runs and leaves the tab at its local shell.
 pub fn test_ssh_profile_network_outage() -> Builder {
     start_in_english();
     if can_start_local_sshd() {
@@ -151,7 +155,7 @@ pub fn test_ssh_profile_network_outage() -> Builder {
             "false".to_owned(),
         )]))
         .set_should_run_test(can_start_local_sshd)
-        .with_timeout(Duration::from_secs(3 * 60))
+        .with_timeout(Duration::from_secs(4 * 60))
         .with_cleanup(|_| stop_local_sshd())
         .with_step(wait_for_workspace())
         .with_steps(profile_network_outage_steps("en"))
@@ -159,6 +163,7 @@ pub fn test_ssh_profile_network_outage() -> Builder {
 
 /// An `ssh` typed into the local shell and attached to a zmx session on the host, whose
 /// network goes down silently: once it is back, it connects again into the same zmx session.
+/// Down once more, Stop reconnecting ends the attempt that runs.
 /// Runs where a `zmx` is on the test's PATH.
 pub fn test_typed_ssh_network_outage() -> Builder {
     start_in_english();
@@ -175,13 +180,85 @@ pub fn test_typed_ssh_network_outage() -> Builder {
             "false".to_owned(),
         )]))
         .set_should_run_test(can_run)
-        .with_timeout(Duration::from_secs(3 * 60))
+        .with_timeout(Duration::from_secs(4 * 60))
         .with_cleanup(|_| {
             kill_test_zmx_session();
             stop_local_sshd();
         })
         .with_step(wait_for_workspace())
         .with_steps(typed_network_outage_steps("en"))
+}
+
+/// Disconnect in the More menu of a tab opened from a profile: Cancel leaves the session and
+/// gives it the keys, and the other answer leaves the tab at its local shell, with the keys
+/// and nothing connecting again.
+pub fn test_ssh_profile_disconnect() -> Builder {
+    start_in_english();
+    disconnect("zap-ng-profile-disc", || profile_disconnect_steps("en"))
+}
+
+/// [`test_ssh_profile_disconnect`] with the Simplified Chinese texts.
+pub fn test_ssh_profile_disconnect_zh_cn() -> Builder {
+    start_in_simplified_chinese();
+    disconnect("zap-ng-profile-disc-zh", || profile_disconnect_steps("zh"))
+}
+
+/// [`test_ssh_profile_disconnect`] for an `ssh` typed into the local shell.
+pub fn test_typed_ssh_disconnect() -> Builder {
+    start_in_english();
+    disconnect("zap-ng-typed-disc", || typed_disconnect_steps("en"))
+}
+
+/// The test of Disconnect made of `steps`, with its sshd in a directory named from `name`.
+fn disconnect(name: &str, steps: impl FnOnce() -> Vec<TestStep>) -> Builder {
+    let can_run = can_start_local_sshd();
+    if can_run {
+        start_local_sshd(&std::env::temp_dir().join(format!("{name}-{}", std::process::id())));
+    }
+    Builder::new()
+        .with_real_display()
+        .with_user_defaults(HashMap::from([(
+            "EnableSshWarpification".to_owned(),
+            "false".to_owned(),
+        )]))
+        .set_should_run_test(can_start_local_sshd)
+        .with_timeout(Duration::from_secs(3 * 60))
+        .with_cleanup(|_| stop_local_sshd())
+        .with_step(wait_for_workspace())
+        // The steps are made also where the test does not run, and need the sshd.
+        .with_steps(if can_run { steps() } else { Vec::new() })
+}
+
+/// Disconnect in a zmx session on the host, reached by a typed `ssh`, where a program records
+/// every key it is given: the program and its session go on, and it was given nothing. Runs
+/// where a `zmx` is on the test's PATH.
+pub fn test_typed_ssh_disconnect_in_zmx() -> Builder {
+    start_in_english();
+    let can_run = || can_start_local_sshd() && test_zmx().is_some();
+    if can_run() {
+        // A short name: zmx's socket lies in this directory, and its path has a limit.
+        let directory =
+            std::env::temp_dir().join(format!("zap-ng-zmx-disc-{}", std::process::id()));
+        start_local_sshd(&directory);
+    }
+    Builder::new()
+        .with_real_display()
+        .with_user_defaults(HashMap::from([(
+            "EnableSshWarpification".to_owned(),
+            "false".to_owned(),
+        )]))
+        .set_should_run_test(can_run)
+        .with_timeout(Duration::from_secs(4 * 60))
+        .with_cleanup(|_| {
+            kill_test_zmx_session();
+            stop_local_sshd();
+        })
+        .with_step(wait_for_workspace())
+        .with_steps(if can_run() {
+            typed_zmx_disconnect_steps("en")
+        } else {
+            Vec::new()
+        })
 }
 
 /// Tab completions in the shell of a zmx session that ZapNG warpified, reached by an `ssh`
