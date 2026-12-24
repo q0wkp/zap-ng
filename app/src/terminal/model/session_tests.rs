@@ -189,3 +189,87 @@ fn test_malicious_histfile_path_does_not_execute_injected_commands() {
         );
     });
 }
+
+#[test]
+fn only_shells_of_the_same_host_and_user_stay_with_the_first_remote_login() {
+    let entered_by = |command: &str, for_zmx: bool| SubshellInitializationInfo {
+        spawning_command: command.to_owned(),
+        was_triggered_by_rc_file_snippet: false,
+        env_var_collection_name: None,
+        warpified_for_zmx: for_zmx,
+        ssh_connection_info: parse_interactive_ssh_command(command),
+    };
+    let remote = |id: u64, spawning_session_id: u64, host: &str, user: &str| SessionInfo {
+        session_type: BootstrapSessionType::WarpifiedRemote,
+        spawning_session_id: Some(SessionId::from(spawning_session_id)),
+        ..SessionInfo::new_for_test()
+            .with_id(id)
+            .with_hostname(host.to_owned())
+            .with_user(user.to_owned())
+    };
+
+    let mut sessions = Sessions::new_for_test();
+    sessions.register_session_for_test(SessionInfo::new_for_test().with_id(1));
+    // The shell `ssh web` reached from the local shell.
+    sessions.register_session_for_test(SessionInfo {
+        subshell_info: Some(entered_by("ssh web", false)),
+        ..remote(2, 1, "web", "me")
+    });
+    // The shell of a zmx session there, and a plain shell started in that one.
+    sessions.register_session_for_test(SessionInfo {
+        subshell_info: Some(entered_by("zmx attach dev", true)),
+        ..remote(3, 2, "web", "me")
+    });
+    sessions.register_session_for_test(SessionInfo {
+        subshell_info: Some(entered_by("bash -l", false)),
+        ..remote(4, 3, "web", "me")
+    });
+    // Another ssh from the host, to a second host.
+    sessions.register_session_for_test(SessionInfo {
+        subshell_info: Some(entered_by("ssh db", false)),
+        ..remote(5, 2, "db", "me")
+    });
+    // A shell on the second host, and the shell of a zmx session there.
+    sessions.register_session_for_test(SessionInfo {
+        subshell_info: Some(entered_by("zsh", false)),
+        ..remote(6, 5, "db", "me")
+    });
+    sessions.register_session_for_test(SessionInfo {
+        subshell_info: Some(entered_by("zmx attach dev", true)),
+        ..remote(7, 5, "db", "me")
+    });
+    // An alias for an ssh to a host that reports the same name and user.
+    sessions.register_session_for_test(SessionInfo {
+        subshell_info: Some(entered_by("standby", false)),
+        ..remote(8, 2, "web", "me")
+    });
+    // Another user on the host.
+    sessions.register_session_for_test(SessionInfo {
+        subshell_info: Some(entered_by("sudo -s", false)),
+        ..remote(9, 2, "web", "root")
+    });
+    // A shell that reports another host though a shell's name started it.
+    sessions.register_session_for_test(SessionInfo {
+        subshell_info: Some(entered_by("bash", false)),
+        ..remote(10, 2, "box", "me")
+    });
+    // A remote session started from none that is known.
+    sessions.register_session_for_test(SessionInfo {
+        spawning_session_id: None,
+        ..remote(11, 1, "web", "me")
+    });
+
+    let stays = |id: u64| sessions.stays_with_first_remote_login(SessionId::from(id));
+    assert!(stays(2));
+    assert!(stays(3));
+    assert!(stays(4));
+    assert!(!stays(5), "a second host");
+    assert!(!stays(6), "a shell on the second host");
+    assert!(!stays(7), "a zmx session of the second host");
+    assert!(!stays(8), "a command that is no shell");
+    assert!(!stays(9), "another user");
+    assert!(!stays(10), "another host name");
+    assert!(!stays(11), "started from no known session");
+    assert!(!stays(1), "the local shell is no remote login");
+    assert!(!stays(12), "a session not known here");
+}

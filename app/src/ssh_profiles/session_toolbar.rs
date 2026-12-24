@@ -112,13 +112,25 @@ pub(crate) struct ZmxSwitchState {
     pub attach_is_a_block: bool,
     /// The remote shell has ZapNG's input, runs nothing and has nothing typed.
     pub at_idle_prompt: bool,
+    /// The shell an attach would run in is not known to be on the host the sessions are
+    /// listed from, as the user they are listed for: it was entered from that host's shell
+    /// by another ssh, by sudo or su, or into a container.
+    pub on_another_host: bool,
 }
 
 /// The way into another zmx session that types nothing into a program: a line is only ever
 /// run through ZapNG's input by a shell known to wait for one. Where the tab cannot be moved
 /// so, a new tab is opened, since what runs in a terminal without ZapNG's input is not known.
 pub(crate) fn zmx_switch_way(state: ZmxSwitchState) -> ZmxSwitchWay {
-    if state.in_session {
+    if state.on_another_host {
+        // An attach run there would look for the session on the wrong host, and zmx on the
+        // listed host has no client of this terminal to move.
+        if state.has_route {
+            ZmxSwitchWay::NewTab
+        } else {
+            ZmxSwitchWay::Nothing
+        }
+    } else if state.in_session {
         if state.names_client && state.has_route {
             ZmxSwitchWay::ByClient
         } else if state.attach_is_a_block {
@@ -792,6 +804,8 @@ impl SshSessionToolbar {
             has_route,
             attach_is_a_block: terminal.is_some_and(|terminal| terminal.zmx_attach_is_a_block()),
             at_idle_prompt: sessions.is_at_idle_remote_prompt(id, ctx),
+            on_another_host: terminal
+                .is_some_and(|terminal| terminal.zmx_attach_shell_left_ssh_host(ctx)),
         }
     }
 

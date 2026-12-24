@@ -16918,7 +16918,25 @@ impl TerminalView {
                 .is_some_and(|session| session.is_local()),
             attach_is_a_block: self.zmx_attach_is_a_block(),
             at_idle_prompt: false,
+            // The attach would run in the shell that ran the terminal's own, where the
+            // menu's sessions were listed.
+            on_another_host: false,
         }
+    }
+
+    /// Whether the shell that an attach to a zmx session would run in (the one that ran
+    /// the attach the terminal is in, or else the one at the prompt) is a remote shell not
+    /// known to be on the host the tab's ssh reached, as the user it logged in as: it was
+    /// entered from that host's shell by another ssh, by sudo or su, or into a container.
+    /// The zmx sessions listed for the tab are not that shell's.
+    pub(crate) fn zmx_attach_shell_left_ssh_host(&self, ctx: &AppContext) -> bool {
+        let attaching = self.model.lock().zmx_attaching_session();
+        let Some(id) = attaching.or_else(|| self.active_block_session_id()) else {
+            return false;
+        };
+        let sessions = self.sessions.as_ref(ctx);
+        let is_local = sessions.get(id).is_some_and(|session| session.is_local());
+        !is_local && !sessions.stays_with_first_remote_login(id)
     }
 
     /// Moves this terminal to the zmx session `target` as a user does by hand: the client

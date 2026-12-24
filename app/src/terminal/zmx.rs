@@ -348,6 +348,23 @@ pub fn runs_attach(command: &str) -> bool {
     })
 }
 
+/// Whether a command line is one shell ZapNG warpifies and nothing else, as `bash` or
+/// `/bin/zsh -l` is: a line that starts another shell of the same user on the same host.
+pub fn runs_only_a_shell(command: &str) -> bool {
+    if command.contains([';', '&', '|', '\n', '<', '>', '$', '`', '(']) {
+        return false;
+    }
+    let Some((executable, arguments)) = next_word(command) else {
+        return false;
+    };
+    // An option leaves the shell a shell; a word is a script or a command for it to run.
+    warpifiable_shell(executable).is_some()
+        && !executable.starts_with('-')
+        && arguments
+            .split_whitespace()
+            .all(|argument| argument.starts_with('-') && argument != "-c")
+}
+
 fn next_word(text: &str) -> Option<(&str, &str)> {
     let text = text.trim_start();
     if text.is_empty() {

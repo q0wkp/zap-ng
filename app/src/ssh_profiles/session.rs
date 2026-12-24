@@ -1009,11 +1009,14 @@ impl SshSessions {
     /// Whether a line can be run in the remote shell of the terminal `id` without disturbing
     /// anything: the shell has ZapNG's input, no command runs or waits to run in it, and the
     /// input is empty. A remote shell without ZapNG's input never counts: what runs in it
-    /// is not known here.
+    /// is not known here. Nor does a shell entered from the session's own by another ssh,
+    /// by sudo or su, or into a container: the line is meant for the session's host and
+    /// user.
     pub fn is_at_idle_remote_prompt(&self, id: EntityId, ctx: &AppContext) -> bool {
         self.terminal_view(id, ctx).is_some_and(|terminal| {
             terminal.read(ctx, |view, ctx| {
                 view.active_session_is_local(ctx) == Some(false)
+                    && !view.zmx_attach_shell_left_ssh_host(ctx)
                     && !view.is_long_running()
                     && !view.runs_command()
                     && !view.has_pending_command_or_awaiting_completion(ctx)

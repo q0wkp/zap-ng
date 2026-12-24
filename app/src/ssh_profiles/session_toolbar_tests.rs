@@ -470,3 +470,31 @@ fn a_session_chosen_in_the_terminals_own_menu_goes_by_the_rule_of_the_list() {
         );
     })
 }
+
+#[test]
+fn a_shell_on_another_host_never_attaches() {
+    // Whatever else holds, the attach is not run where the sessions were not listed, and
+    // zmx on the listed host is not asked to move a client it does not have.
+    for in_session in [false, true] {
+        for names_client in [false, true] {
+            for attach_is_a_block in [false, true] {
+                for at_idle_prompt in [false, true] {
+                    let state = ZmxSwitchState {
+                        in_session,
+                        names_client,
+                        attach_is_a_block,
+                        at_idle_prompt,
+                        has_route: true,
+                        on_another_host: true,
+                    };
+                    assert_eq!(zmx_switch_way(state), ZmxSwitchWay::NewTab, "{state:?}");
+                    let state = ZmxSwitchState {
+                        has_route: false,
+                        ..state
+                    };
+                    assert_eq!(zmx_switch_way(state), ZmxSwitchWay::Nothing, "{state:?}");
+                }
+            }
+        }
+    }
+}

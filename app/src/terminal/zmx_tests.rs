@@ -353,3 +353,25 @@ fn create_on_pty_command_names_the_session_in_full() {
     assert_eq!(status, Some(0));
     assert_eq!(stderr, "||create --pty-fd 3 it's\n");
 }
+
+#[test]
+fn a_line_that_is_one_shell_starts_a_shell_of_the_same_host_and_user() {
+    for line in ["bash", "zsh -l", "/usr/bin/fish", " bash --norc -i "] {
+        assert!(super::runs_only_a_shell(line), "{line}");
+    }
+    for line in [
+        "",
+        "ssh db",
+        "sudo -s",
+        "su",
+        "docker exec -it box bash",
+        "bash -c 'ssh db'",
+        "bash deploy.sh",
+        "bash; ssh db",
+        "bash && ssh db",
+        "exec bash",
+        "standby",
+    ] {
+        assert!(!super::runs_only_a_shell(line), "{line}");
+    }
+}

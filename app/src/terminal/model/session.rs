@@ -275,6 +275,47 @@ impl Sessions {
         }
     }
 
+    /// Whether the remote session `session_id` is known to run on the host that an `ssh` of a
+    /// local shell reached, as the user that `ssh` logged in as: it is that shell, or was
+    /// entered from it through shells alone (a plain `bash`, `zsh` or `fish`, the shell of a
+    /// zmx session), each reporting the same host and user. Any other command on the way
+    /// (another `ssh`, also behind an alias, `sudo`, `su`, a container's shell) can lead to
+    /// another host or user, where a command meant for the first would run in the wrong
+    /// place; so can a session not known here, or one started from none.
+    pub fn stays_with_first_remote_login(&self, session_id: SessionId) -> bool {
+        let Some(mut session) = self.get(session_id) else {
+            return false;
+        };
+        if session.is_local() {
+            return false;
+        }
+        let mut seen = vec![session.id()];
+        loop {
+            let Some(spawning_session) =
+                session.info.spawning_session_id.and_then(|id| self.get(id))
+            else {
+                return false;
+            };
+            if spawning_session.is_local() {
+                return true;
+            }
+            let entered_by_a_shell = session.subshell_info().as_ref().is_some_and(|info| {
+                info.ssh_connection_info.is_none()
+                    && (info.warpified_for_zmx
+                        || crate::terminal::zmx::runs_only_a_shell(&info.spawning_command))
+            });
+            if !entered_by_a_shell
+                || spawning_session.info.hostname != session.info.hostname
+                || spawning_session.info.user != session.info.user
+                || seen.contains(&spawning_session.id())
+            {
+                return false;
+            }
+            seen.push(spawning_session.id());
+            session = spawning_session;
+        }
+    }
+
     /// `session_id` and the sessions it was started in, one inside the other.
     pub fn sessions_around(&self, session_id: SessionId) -> Vec<SessionId> {
         let mut around = vec![];

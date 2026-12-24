@@ -10098,3 +10098,135 @@ fn the_zmx_menu_of_an_ssh_tab_leaves_the_switch_to_the_sessions_toolbar() {
         );
     })
 }
+
+/// A terminal with an open SSH session to `web`, its toolbar, and the Warpified shells the
+/// user went through: the local one (1), the one `ssh web` reached (2), and the one a
+/// second `ssh db`, typed there, reached (3). The shell `at_prompt` waits at its prompt.
+fn ssh_tab_at_the_prompt_of(
+    app: &mut App,
+    at_prompt: u64,
+) -> (
+    ViewHandle<TerminalView>,
+    ViewHandle<crate::ssh_profiles::SshSessionToolbar>,
+) {
+    use crate::ssh_profiles::test_support::terminal_with_open_session;
+    use crate::terminal::model::session::{BootstrapSessionType, SessionInfo};
+    use crate::terminal::model::terminal_model::SubshellInitializationInfo;
+    use crate::terminal::ssh::util::parse_interactive_ssh_command;
+
+    let terminal = terminal_with_open_session(app);
+    let toolbar = terminal.update(app, |view, ctx| {
+        let remote = |id: u64, spawning: u64, host: &str, command: &str| SessionInfo {
+            session_type: BootstrapSessionType::WarpifiedRemote,
+            spawning_session_id: Some(SessionId::from(spawning)),
+            subshell_info: Some(SubshellInitializationInfo {
+                spawning_command: command.to_owned(),
+                was_triggered_by_rc_file_snippet: false,
+                env_var_collection_name: None,
+                warpified_for_zmx: false,
+                ssh_connection_info: parse_interactive_ssh_command(command),
+            }),
+            ..SessionInfo::new_for_test()
+                .with_id(id)
+                .with_hostname(host.to_owned())
+                .with_user("me".to_owned())
+        };
+        view.sessions.update(ctx, |sessions, _| {
+            sessions.register_session_for_test(SessionInfo::new_for_test().with_id(1));
+            sessions.register_session_for_test(remote(2, 1, "web", "ssh web.example.com"));
+            sessions.register_session_for_test(remote(3, 2, "db", "ssh db"));
+        });
+        view.active_block_metadata =
+            Some(BlockMetadata::new(Some(SessionId::from(at_prompt)), None));
+        view.ensure_ssh_session_toolbar(ctx);
+        view.ssh_session_toolbar()
+            .cloned()
+            .expect("the terminal has its session's toolbar")
+    });
+    (terminal, toolbar)
+}
+
+#[test]
+fn a_zmx_session_of_the_tabs_host_is_never_attached_from_a_shell_on_another_host() {
+    use crate::ssh_profiles::SshSessions;
+    use crate::ssh_profiles::session_toolbar::ZmxSwitchWay;
+    use crate::ssh_profiles::test_support::record_pty_writes;
+
+    App::test((), |mut app| async move {
+        // The shell of the second host waits at its prompt with nothing typed.
+        let (terminal, toolbar) = ssh_tab_at_the_prompt_of(&mut app, 3);
+        let written = record_pty_writes(&mut app, &terminal);
+        terminal.read(&app, |view, ctx| {
+            assert_eq!(view.active_session_is_local(ctx), Some(false));
+            assert!(view.zmx_attach_shell_left_ssh_host(ctx));
+        });
+
+        // A click on a session of the list, which is the first host's.
+        let way = toolbar.update(&mut app, |toolbar, ctx| toolbar.switch_zmx("api", ctx));
+        // The attach after Detach the other clients, and any other line for the host.
+        let id = terminal.id();
+        let ran = SshSessions::handle(&app).update(&mut app, |sessions, ctx| {
+            assert!(!sessions.is_at_idle_remote_prompt(id, ctx));
+            sessions.run_in_remote_shell(id, "zmx attach api", ctx)
+        });
+
+        assert_eq!(way, ZmxSwitchWay::NewTab);
+        assert!(!ran);
+        assert!(
+            written.borrow().is_empty(),
+            "the second host's shell was written into: {:?}",
+            written.borrow()
+        );
+        terminal.read(&app, |view, ctx| {
+            assert!(view.input.as_ref(ctx).buffer_text(ctx).is_empty());
+            assert!(!view.has_pending_command_or_awaiting_completion(ctx));
+        });
+    })
+}
+
+#[test]
+fn the_shell_the_tabs_ssh_reached_is_on_the_tabs_host() {
+    App::test((), |mut app| async move {
+        let (terminal, _toolbar) = ssh_tab_at_the_prompt_of(&mut app, 2);
+        terminal.read(&app, |view, ctx| {
+            assert_eq!(view.active_session_is_local(ctx), Some(false));
+            assert!(!view.zmx_attach_shell_left_ssh_host(ctx));
+        });
+    })
+}
+
+#[test]
+fn a_zmx_session_entered_on_another_host_is_not_switched_in_the_terminal() {
+    use crate::ssh_profiles::session_toolbar::ZmxSwitchWay;
+    use crate::ssh_profiles::test_support::record_pty_writes;
+
+    App::test((), |mut app| async move {
+        let (terminal, toolbar) = ssh_tab_at_the_prompt_of(&mut app, 3);
+        // `zmx attach dev`, typed in the second host's shell, runs there: its end would be
+        // seen, and the attach that followed would run on the second host.
+        terminal.update(&mut app, |view, _| {
+            let mut model = view.model.lock();
+            model.simulate_long_running_block("zmx attach dev", "");
+            model
+                .block_list_mut()
+                .active_block_mut()
+                .set_session_id(SessionId::from(3));
+            model.process_bytes("\x1b]1337;SetUserVar=zmx_session=ZGV2\x07");
+            assert_eq!(model.zmx_session(), Some("dev"));
+        });
+        assert!(terminal.read(&app, |view, _| view.zmx_attach_is_a_block()));
+        let written = record_pty_writes(&mut app, &terminal);
+
+        let way = toolbar.update(&mut app, |toolbar, ctx| toolbar.switch_zmx("api", ctx));
+
+        assert_eq!(way, ZmxSwitchWay::NewTab);
+        assert!(
+            written.borrow().is_empty(),
+            "the terminal was written into: {:?}",
+            written.borrow()
+        );
+        terminal.read(&app, |view, _| {
+            assert_eq!(view.zmx_reattach_line, None);
+        });
+    })
+}
