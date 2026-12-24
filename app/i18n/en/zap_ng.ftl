@@ -6310,3 +6310,49 @@ permission-setup-add-to-list-hint = Turn on ZapNG in the list. If it isn't there
 settings-privacy-permissions-label = System permissions
 settings-privacy-permissions-description = Full Disk Access, local network and the other macOS permissions
 settings-privacy-permissions-button = Check
+
+# --- Settings: remembered choices ---
+settings-section-remembered-choices = Remembered choices
+settings-remembered-none = Nothing is remembered
+settings-remembered-count = { $count } remembered
+settings-remembered-restore-all = Restore All…
+settings-remembered-restore-all-title = Restore all remembered choices?
+settings-remembered-restore-all-body = Every question is asked again, every banner and tip is shown again, and what was always allowed is asked about again.
+settings-remembered-restore-all-confirm = Restore All
+settings-remembered-group-confirmations = Confirmations
+settings-remembered-group-permissions = Permissions
+settings-remembered-group-per-host = Per host
+settings-remembered-group-banners = Banners and tips
+settings-remembered-state-asks = Asks
+settings-remembered-state-shown = Shown
+settings-remembered-ask-again = Ask Again
+settings-remembered-show-again = Show Again
+settings-remembered-count-hosts = { $count ->
+        [one] 1 host
+       *[other] { $count } hosts
+    }
+settings-remembered-count-profiles = { $count ->
+        [one] 1 profile
+       *[other] { $count } profiles
+    }
+settings-remembered-zap-import-synced-gist = Zap's cloud sync when importing
+settings-remembered-language-restart-notice = Restart notice after changing the language
+settings-remembered-agent-read-files = Agent reads files
+settings-remembered-agent-write-to-commands = Agent interacts with running commands
+settings-remembered-agent-ask-questions = Agent asks questions
+settings-remembered-aws-bedrock-auto-login = AWS Bedrock login command
+settings-remembered-cli-agent-plugin-install = CLI agent plugin install hint
+settings-remembered-cli-agent-plugin-update = CLI agent plugin update hint
+settings-remembered-osc52-blocked-banner = Clipboard access blocked (OSC 52)
+settings-remembered-ssh-completions-banner = SSH completions not working
+settings-remembered-default-shell-banner = Default shell not supported
+settings-remembered-vim-keybindings-banner = Vim keybindings
+settings-remembered-emacs-bindings-banner = Ctrl-A and Ctrl-E as cursor keys
+settings-remembered-open-markdown-banner = Open Markdown files in ZapNG
+settings-remembered-open-code-banner = Open code and text files in ZapNG
+settings-remembered-aws-bedrock-login-banner = AWS Bedrock login
+settings-remembered-voice-input-introduction = Voice input introduction
+settings-remembered-code-tools-introduction = Code tools introduction
+settings-remembered-welcome-tips = Welcome tips
+settings-remembered-notifications-introduction = Notifications introduction
+settings-remembered-permission-setup = Permission setup at startup

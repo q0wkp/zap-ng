@@ -21,6 +21,21 @@ A change to either file takes effect without a restart. Settings changes most of
 
 The interface is available in English, Chinese, Japanese and Russian. It follows the system's language until you choose one in Settings > Appearance; some texts change at once, and all of them after a restart. A note under the setting says so until ZapNG has restarted, and a dialog says it once at the change; ticking Don't show again there turns the dialog off.
 
+## Remembered choices
+
+Settings > Remembered choices lists what ZapNG remembers of a ticked Don't show again, a dismissed banner or tip and an Always allow:
+
+| Group | Holds |
+|-------|-------|
+| Confirmations | Questions that were turned off: before quitting, before closing a tab on a quick click, before reconnecting an SSH session, those of the [Zap import](importing-from-zap.md), and the dialog after a language change |
+| Permissions | What is allowed without asking: clipboard access for terminal programs, the AWS Bedrock login command, and in the agent's profiles reading files, writing to running commands and going on without asking questions |
+| Per host | The SSH extension chosen for a host, and the CLI agent plugin hints dismissed there |
+| Banners and tips | The banners, hints and introductions that were dismissed |
+
+A row whose choice is remembered has a button, Ask Again or Show Again, that forgets it, and Restore All… forgets every one after asking. The switches on the other settings pages hold the same values. A banner that was restored appears the next time its occasion comes, some only in a new session or after a restart.
+
+Three things are managed elsewhere: saved SSH passwords in the profile editor, accepted host keys in ssh's `known_hosts`, and an ignored suggestion by running its command again.
+
 ## Themes
 
 Settings > Appearance > Themes lists the themes on two tabs, and its search finds themes on the tab shown.

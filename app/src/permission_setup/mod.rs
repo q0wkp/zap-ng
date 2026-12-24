@@ -54,6 +54,18 @@ fn mark_completed(ctx: &AppContext) {
     write_flag(ctx, COMPLETED_KEY);
 }
 
+/// Whether the dialog was closed once, so that it no longer opens by itself.
+pub fn was_closed(ctx: &AppContext) -> bool {
+    read_flag(ctx, COMPLETED_KEY)
+}
+
+/// Has the dialog open by itself again, in the first window of the next launch.
+pub fn open_by_itself_again(ctx: &AppContext) {
+    if let Err(error) = ctx.private_user_preferences().remove_value(COMPLETED_KEY) {
+        log::warn!("Could not remove {COMPLETED_KEY}: {error}");
+    }
+}
+
 fn local_network_was_asked(ctx: &AppContext) -> bool {
     read_flag(ctx, LOCAL_NETWORK_ASKED_KEY)
 }
