@@ -169,7 +169,8 @@ pub fn plan_ssh_launch_again<V: View>(
         return None;
     };
     plan_ssh_launch(&profile, launch.asked_user.clone(), ctx)
-        .inspect_err(|error| log::warn!("ssh profiles: {error}"))
+        // The error names the host.
+        .inspect_err(|_| log::warn!("ssh profiles: a session could not be opened again"))
         .ok()
 }
 

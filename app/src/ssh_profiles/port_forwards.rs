@@ -108,7 +108,7 @@ impl PortForwards {
     pub fn new(_ctx: &mut ModelContext<Self>) -> Self {
         let path = warp_core::paths::config_local_dir().join(APP_FORWARDS_FILE_NAME);
         let file = load_app_forwards(&path).unwrap_or_else(|error| {
-            log::warn!("port forwards: {error}");
+            log::warn!("port forwards: {}", error.for_log());
             AppForwardsFile::default()
         });
         Self {
@@ -302,7 +302,7 @@ impl PortForwards {
                 .collect(),
         };
         if let Err(error) = save_app_forwards(path, &file) {
-            log::warn!("port forwards: {error}");
+            log::warn!("port forwards: {}", error.for_log());
         }
     }
 

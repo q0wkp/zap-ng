@@ -534,7 +534,10 @@ impl SshSessions {
             },
             move |me, args, ctx| {
                 let id = terminal.id();
-                log::debug!("ssh profiles: look {look} at the running command found {args:?}");
+                log::debug!(
+                    "ssh profiles: look {look} at the running command found an ssh: {}",
+                    args.is_some()
+                );
                 if me.ssh_watches.get(&id) != Some(&generation) {
                     return;
                 }
@@ -567,10 +570,7 @@ impl SshSessions {
                 });
                 match found {
                     Some((typed, control_path)) => {
-                        log::info!(
-                            "ssh profiles: the running command started an ssh to {}",
-                            typed.destination
-                        );
+                        log::info!("ssh profiles: the running command started an ssh");
                         me.ssh_watches.remove(&id);
                         me.adopt_typed_with(&view, typed, control_path, ctx);
                     }

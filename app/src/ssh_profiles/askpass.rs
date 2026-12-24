@@ -301,11 +301,9 @@ impl SshAskpass {
         (question, choice, removed): ForgottenKey,
         ctx: &mut ModelContext<Self>,
     ) {
-        if let Err(error) = &removed {
-            log::warn!(
-                "ssh profiles: could not remove the known key of {}: {error}",
-                question.changed.host
-            );
+        if removed.is_err() {
+            // What ssh-keygen says names the host.
+            log::warn!("ssh profiles: could not remove a host's known key");
         } else if let Some(answer) = choice.answer_for_new_key() {
             self.accepted_host_keys
                 .push((question.changed.clone(), answer));
