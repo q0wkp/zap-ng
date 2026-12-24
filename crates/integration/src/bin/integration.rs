@@ -307,6 +307,7 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
     register_test!(test_typed_ssh_denylisted_host_is_left_alone);
     register_test!(test_typed_ssh_subshell_behind_password);
     register_test!(test_typed_ssh_zmx_switch);
+    register_test!(test_typed_ssh_zmx_slow_shell);
     register_test!(test_typed_ssh_zmx_switch_untracked);
     register_test!(test_typed_ssh_zmx_click_while_busy);
     register_test!(test_move_shell_into_zmx);

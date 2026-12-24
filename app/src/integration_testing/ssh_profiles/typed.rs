@@ -82,10 +82,29 @@ fn keygen(path: &Path) {
 /// such as one the user has installed, and returns the directory zsh is to read it from. Only
 /// the `.zshenv` is the test's: the rest of the user's own startup files run as ever. It has to
 /// be zsh that does it, since a PATH handed to the shell is made anew by those files.
-fn write_zsh_startup_file(directory: &Path, zmx: &Path) -> PathBuf {
+///
+/// With `slow_start`, the shells of zmx sessions take that long to start. zsh then reads all
+/// its startup files from the directory, also in the sessions, and those source the user's.
+fn write_zsh_startup_file(directory: &Path, zmx: &Path, slow_start: Option<Duration>) -> PathBuf {
     let bin = zmx.parent().expect("zmx is in a directory");
+    let zsh_directory = directory.join("zsh");
+    std::fs::create_dir_all(&zsh_directory).expect("the directory of zsh's startup file");
+    let from_here = if let Some(slow_start) = slow_start {
+        for file in [".zprofile", ".zshrc", ".zlogin"] {
+            let sleep = if file == ".zshrc" {
+                format!("[[ -n $ZMX_SESSION ]] && sleep {}\n", slow_start.as_secs())
+            } else {
+                String::new()
+            };
+            let startup = format!("{sleep}[[ -r ~/{file} ]] && source ~/{file}\n");
+            std::fs::write(zsh_directory.join(file), startup).expect("zsh's startup file");
+        }
+        ""
+    } else {
+        "unset ZDOTDIR"
+    };
     let startup = format!(
-        r#"unset ZDOTDIR
+        r#"{from_here}
 [[ -r ~/.zshenv ]] && source ~/.zshenv
 path=({bin} $path)
 # The files an interactive shell reads after this one may put others first again.
@@ -100,8 +119,6 @@ fi
 "#,
         bin = shell_words::quote(&bin.display().to_string())
     );
-    let zsh_directory = directory.join("zsh");
-    std::fs::create_dir_all(&zsh_directory).expect("the directory of zsh's startup file");
     std::fs::write(zsh_directory.join(".zshenv"), startup).expect("zsh's startup file");
     zsh_directory
 }
@@ -111,6 +128,15 @@ fi
 /// port and key. Its directory is recorded as the test run's: the sshd, and the zmx sessions
 /// in the `zmx` there, are ended with the run, however that ends.
 pub fn start_local_sshd(directory: &Path) {
+    start_local_sshd_with(directory, None);
+}
+
+/// [`start_local_sshd`], on whose host the shell of a zmx session takes `slow_start` to start.
+pub fn start_local_sshd_with_slow_zmx_shells(directory: &Path, slow_start: Duration) {
+    start_local_sshd_with(directory, Some(slow_start));
+}
+
+fn start_local_sshd_with(directory: &Path, slow_start: Option<Duration>) {
     let directory = directory.to_path_buf();
     leftovers::make_directory(&directory).expect("the sshd's directory can be made");
     keygen(&directory.join("host"));
@@ -124,7 +150,7 @@ pub fn start_local_sshd(directory: &Path) {
     // ZMX_DIR reaches every session, so that the zmx commands ZapNG runs outside the terminal
     // find the test's zmx sessions as the shell in it does. sshd takes one SetEnv line alone.
     let zsh_directory = test_zmx()
-        .map(|zmx| write_zsh_startup_file(&directory, &zmx))
+        .map(|zmx| write_zsh_startup_file(&directory, &zmx, slow_start))
         .map(|zsh| format!(" ZDOTDIR={}", zsh.display()))
         .unwrap_or_default();
     let config = format!(
@@ -1722,48 +1748,56 @@ fn note_shell_before_switch() -> TestStep {
 }
 
 /// Waits, after a switch, until the shell in the other zmx session is warpified and stands at an
-/// empty prompt. The bootstrap is typed into it a second after the switch, and the terminal
+/// empty prompt. The bootstrap is typed into it once it stands at its prompt, and the terminal
 /// shows it until the shell runs it. Until then the shell of the session left still counts as
 /// the terminal's, a warpified one, so it is told from the new one by its session.
 fn wait_for_warpified_zmx_target() -> TestStep {
+    wait_for_warpified_zmx_session(TEST_ZMX_TARGET)
+}
+
+/// [`wait_for_warpified_zmx_target`], for a switch to the session `target`.
+fn wait_for_warpified_zmx_session(target: &'static str) -> TestStep {
     TestStep::new("Wait for the shell in the other zmx session to be warpified")
         .set_timeout(Duration::from_secs(30))
         .set_on_failure_handler("print the last blocks", |app, window_id| {
             print_last_blocks(app, window_id);
             print_logs(app, window_id)
         })
-        .add_named_assertion("the other shell is at an empty prompt", |app, window_id| {
-            let left = *SHELL_BEFORE_SWITCH.lock().expect("no step has panicked");
-            let state = first_view::<TerminalView>(app, window_id).map(|terminal| {
-                app.read(|ctx| {
-                    let view = terminal.as_ref(ctx);
-                    // Before the model is locked: it locks the model itself.
-                    let running = view.is_long_running();
-                    let input = view.input().as_ref(ctx).buffer_text(ctx);
-                    let model = view.model.lock();
-                    let active = model.block_list().active_block();
-                    let shell = active.session_id();
-                    let warpified = model.zmx_session() == Some(TEST_ZMX_TARGET)
-                        && model.block_list().is_bootstrapped()
-                        && active.has_received_precmd()
-                        && shell.is_some()
-                        && shell != left
-                        && shell != model.zmx_attaching_session();
-                    (warpified, running, active.command_to_string(), input)
-                })
-            });
-            let at_empty_prompt =
-                state
-                    .as_ref()
-                    .is_some_and(|(warpified, running, command, input)| {
-                        *warpified && !running && command.trim().is_empty() && input.is_empty()
-                    });
-            async_assert!(
-                at_empty_prompt,
-                "Expected the shell in {TEST_ZMX_TARGET} to be warpified with nothing typed, \
+        .add_named_assertion(
+            "the other shell is at an empty prompt",
+            move |app, window_id| {
+                let left = *SHELL_BEFORE_SWITCH.lock().expect("no step has panicked");
+                let state = first_view::<TerminalView>(app, window_id).map(|terminal| {
+                    app.read(|ctx| {
+                        let view = terminal.as_ref(ctx);
+                        // Before the model is locked: it locks the model itself.
+                        let running = view.is_long_running();
+                        let input = view.input().as_ref(ctx).buffer_text(ctx);
+                        let model = view.model.lock();
+                        let active = model.block_list().active_block();
+                        let shell = active.session_id();
+                        let warpified = model.zmx_session() == Some(target)
+                            && model.block_list().is_bootstrapped()
+                            && active.has_received_precmd()
+                            && shell.is_some()
+                            && shell != left
+                            && shell != model.zmx_attaching_session();
+                        (warpified, running, active.command_to_string(), input)
+                    })
+                });
+                let at_empty_prompt =
+                    state
+                        .as_ref()
+                        .is_some_and(|(warpified, running, command, input)| {
+                            *warpified && !running && command.trim().is_empty() && input.is_empty()
+                        });
+                async_assert!(
+                    at_empty_prompt,
+                    "Expected the shell in {target} to be warpified with nothing typed, \
                  found (warpified, running, command, input) {state:?}"
-            )
-        })
+                )
+            },
+        )
         .set_post_step_pause(Duration::from_secs(1))
 }
 
@@ -1795,6 +1829,7 @@ fn print_last_blocks(app: &mut App, window_id: WindowId) {
 
 /// With a second client attached to the test's zmx session and leading it, switching the
 /// terminal to another session from its zmx menu moves the terminal, not the other client.
+/// The shell there is warpified, as is the first one when the terminal is switched back to it.
 pub fn typed_zmx_switch_steps(tag: &str) -> Vec<TestStep> {
     let mut steps = attach_test_zmx_steps(tag, false);
     steps.extend([
@@ -1880,6 +1915,21 @@ pub fn typed_zmx_switch_steps(tag: &str) -> Vec<TestStep> {
         }),
         wait_for_warpified_zmx_target(),
         shot(tag, "zmx-03-switched"),
+        note_shell_before_switch(),
+        toolbar_on_listed_host("Switch back from the zmx menu", |host| {
+            SshSessionToolbarAction::SwitchZmx(host, TEST_ZMX_SESSION.to_owned())
+        })
+        .set_timeout(Duration::from_secs(30))
+        .add_named_assertion("the terminal is in the first session", |app, window_id| {
+            let session = reported_zmx_session(app, window_id);
+            async_assert!(
+                session.as_deref() == Some(TEST_ZMX_SESSION),
+                "Expected the terminal in {TEST_ZMX_SESSION}, found {session:?}"
+            )
+        })
+        .set_on_failure_handler("print the logs", print_logs),
+        wait_for_warpified_zmx_session(TEST_ZMX_SESSION),
+        shot(tag, "zmx-03b-switched-back"),
     ]);
     steps
 }

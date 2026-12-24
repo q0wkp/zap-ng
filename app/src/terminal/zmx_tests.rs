@@ -6,8 +6,8 @@ use warp_terminal::shell::ShellType;
 use super::{
     Age, SessionInfo, age, attach_command, create_on_pty_command, detach_session_command,
     is_valid_session_name, kill_session_command, list_details_command, list_sessions_command,
-    move_check_command, moved_session_name, parse_session_list, parse_session_names, runs_attach,
-    short_path, switch_client_command, warpifiable_shell,
+    look_at_terminal_command, move_check_command, moved_session_name, parse_session_list,
+    parse_session_names, runs_attach, short_path, switch_client_command, warpifiable_shell,
 };
 
 #[test]
@@ -219,6 +219,13 @@ fn the_commands_name_sessions_in_full_and_report_a_missing_zmx() {
     assert!(kill_session_command("a b").ends_with(" sh 'a b'"));
     assert!(detach_session_command("x").contains("ZMX_SESSION=\"$1\""));
     assert!(list_details_command().contains("unset ZMX_SESSION;"));
+}
+
+#[test]
+fn the_terminal_in_a_session_is_looked_at_by_its_shell() {
+    let command = look_at_terminal_command(70);
+    assert!(command.starts_with("sh -lc '"), "{command}");
+    assert!(command.ends_with(" sh 70"), "{command}");
 }
 
 #[test]

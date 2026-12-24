@@ -2227,7 +2227,6 @@ fn a_zmx_client_that_reports_leaving_ends_the_session_while_its_block_runs() {
     assert_eq!(model.zmx_session(), None);
     assert_eq!(model.zmx_client(), None);
     assert_eq!(model.zmx_foreground(), None);
-    assert_eq!(model.zmx_shell_in_foreground(), None);
     assert!(model.zmx_attaching_session().is_none());
     assert_eq!(zmx_session_events(&event_rx), ["reported", "left"]);
 
@@ -2330,6 +2329,76 @@ fn a_shell_attached_to_through_zmx_is_warpified_once_per_session() {
         "\x1b]1337;SetUserVar=zmx_session=YnVpbGQ=\x07\x1b]1337;SetUserVar=zmx_foreground=enNo\x07",
     );
     assert_eq!(model.zmx_shell_to_warpify(), Some(ShellType::Zsh));
+}
+
+#[test]
+fn a_zmx_shell_counts_as_warpified_only_once_the_bootstrap_is_written() {
+    let mut model = TerminalModel::mock(None, None);
+    model.simulate_long_running_block("zmx attach dev", "");
+    // "dev", then "zsh".
+    let dev =
+        "\x1b]1337;SetUserVar=zmx_session=ZGV2\x07\x1b]1337;SetUserVar=zmx_foreground=enNo\x07";
+    model.process_bytes(dev);
+    model.await_zmx_shell();
+    // A wait that ends without a prompt leaves the shell to a later one.
+    assert_eq!(model.zmx_shell_to_warpify(), Some(ShellType::Zsh));
+    model.set_zmx_session_warpified();
+    assert_eq!(model.zmx_shell_to_warpify(), None);
+
+    // Switched to "build", whose shell is still starting, and back.
+    model.process_bytes(
+        "\x1b]1337;SetUserVar=zmx_session=YnVpbGQ=\x07\x1b]1337;SetUserVar=zmx_foreground=YmFzaA==\x07",
+    );
+    model.await_zmx_shell();
+    assert_eq!(model.zmx_shell_to_warpify(), Some(ShellType::Bash));
+    model.process_bytes(dev);
+    assert_eq!(model.zmx_shell_to_warpify(), Some(ShellType::Zsh));
+    model.set_zmx_session_warpified();
+    assert_eq!(model.zmx_shell_to_warpify(), None);
+}
+
+#[test]
+fn a_line_editor_waits_until_it_says_otherwise_or_the_terminal_is_reset() {
+    let mut model = TerminalModel::mock(None, None);
+    model.simulate_long_running_block("zmx attach dev", "");
+    assert!(!model.line_editor_says_it_waits());
+    model.process_bytes("\x1b[?2004h");
+    assert!(model.line_editor_says_it_waits());
+    model.process_bytes("\x1b[?2004l");
+    assert!(!model.line_editor_says_it_waits());
+
+    // A zmx client that is switched resets the terminal before it draws the next session,
+    // whose shell has said nothing yet.
+    model.process_bytes("\x1b[?2004h");
+    model.process_bytes("\x1bc\x1b[0m\x1b[2J\x1b[H");
+    assert!(!model.line_editor_says_it_waits());
+}
+
+#[test]
+fn the_cursors_line_is_the_one_last_printed_to() {
+    let mut model = TerminalModel::mock(None, None);
+    model.simulate_long_running_block("zmx attach dev", "");
+    model.process_bytes("Last login: today\r\nme@host:~$ ");
+    let line = model.cursor_line();
+    assert_eq!(line.before_cursor.trim_end(), "me@host:~$");
+    model.process_bytes("\r\n");
+    let next = model.cursor_line();
+    assert_eq!(next.before_cursor.trim_end(), "");
+    assert_eq!(next.row, line.row + 1);
+}
+
+#[test]
+fn a_prompt_wider_than_the_terminal_is_read_whole() {
+    let mut model = TerminalModel::mock(None, None);
+    assert_eq!(model.block_list().size().columns(), 7);
+    model.simulate_long_running_block("zmx attach dev", "");
+    // Only the blank after the prompt goes into the cursor's row.
+    model.process_bytes("hello\r\n~/work$ ");
+    assert_eq!(model.cursor_line().before_cursor.trim_end(), "~/work$");
+    // The prompt takes three rows.
+    model.process_bytes("\r\nme@host:~/work/zap$ ");
+    let line = model.cursor_line();
+    assert_eq!(line.before_cursor.trim_end(), "me@host:~/work/zap$");
 }
 
 #[test]

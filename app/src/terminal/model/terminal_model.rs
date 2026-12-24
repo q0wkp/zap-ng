@@ -35,10 +35,10 @@ use warp_terminal::model::block_filter::BlockFilterQuery;
 use warp_terminal::model::blockgrid::BlockGrid;
 use warp_terminal::model::completions::{ShellCompletion, ShellCompletionUpdate};
 use warp_terminal::model::escape_sequences::ModeProvider;
-use warp_terminal::model::grid::IndexRegion;
 use warp_terminal::model::grid::grid_handler::{
     ContainsPoint, FragmentBoundary, GridHandler, Link, PossiblePath, TermMode,
 };
+use warp_terminal::model::grid::{IndexRegion, RespectDisplayedOutput};
 use warp_terminal::model::image_map::StoredImageMetadata;
 use warp_terminal::model::index::{Point, VisibleRow};
 use warp_terminal::model::iterm_image::{ITermImage, ITermImageMetadata};
@@ -89,6 +89,7 @@ use crate::terminal::shared_session::protocol::{
     AICommandMetadata, OrderedTerminalEventType, ParticipantId, SessionSourceType,
 };
 use crate::terminal::ssh::util::{InteractiveSshCommand, SshLoginState};
+use crate::terminal::warpify::zmx_prompt::CursorLine;
 use crate::terminal::{
     BlockPadding, ShellHost, ShellLaunchState, SizeUpdate, SizeUpdateReason, color, ssh, zmx,
 };
@@ -474,6 +475,9 @@ pub struct TerminalModel {
     /// ZapNG has written the bootstrap into the shell of a zmx session, and the subshell it
     /// starts is that one.
     zmx_bootstrap_pending: bool,
+
+    /// Bracketed paste was turned on, and neither turned off nor reset with the terminal since.
+    bracketed_paste_since_reset: bool,
     env_var_collection_name: Option<String>,
 
     /// Whether or not the underlying shell process has terminated.
@@ -1147,6 +1151,7 @@ impl TerminalModel {
             is_receiving_kitty_image_data: IsReceivingKittyActionData::No,
             did_receive_rc_file_dcs: None,
             zmx_bootstrap_pending: false,
+            bracketed_paste_since_reset: false,
             handled_exit: false,
             zmx: zmx::Attachment::default(),
             zmx_outer: Vec::new(),
@@ -2028,21 +2033,50 @@ impl TerminalModel {
             .zmx
             .warpified_session
             .as_deref()
-            .is_some_and(|warpified| warpified != session);
+            .is_some_and(|warpified| warpified != session || self.zmx.awaits_shell);
         ((attach_block_running && self.zmx.warpified_session.is_none()) || switched)
             .then_some(shell_type)
     }
 
-    /// The zmx session the terminal is attached to and the shell zmx last reported in its
-    /// foreground, when that is one ZapNG warpifies there.
-    pub fn zmx_shell_in_foreground(&self) -> Option<(&str, ShellType)> {
-        let shell_type = zmx::warpifiable_shell(self.zmx.foreground.as_deref()?)?;
-        Some((self.zmx.session.as_deref()?, shell_type))
+    /// Notes that the shell of the zmx session the terminal is attached to is still to be
+    /// warpified, once it is at its prompt.
+    pub fn await_zmx_shell(&mut self) {
+        self.zmx.awaits_shell = self.zmx.warpified_session.is_some();
     }
 
-    /// Notes that the shell of the zmx session the terminal is attached to is being warpified.
+    /// Notes that the shell of the zmx session the terminal is attached to is being warpified:
+    /// the bootstrap is written into it.
     pub fn set_zmx_session_warpified(&mut self) {
         self.zmx.warpified_session = self.zmx.session.clone();
+        self.zmx.awaits_shell = false;
+    }
+
+    /// Whether bracketed paste was turned on since the terminal was last reset. The shells'
+    /// line editors turn it on whenever they start to read, and a zmx client resets the
+    /// terminal when it leaves a session: what the shell of the session before said is gone.
+    pub fn line_editor_says_it_waits(&self) -> bool {
+        self.bracketed_paste_since_reset
+    }
+
+    /// The line the cursor stands in, whole where it is wrapped: of a long prompt in a narrow
+    /// pane the cursor's own row may hold only the end, or the blank after it.
+    pub fn cursor_line(&mut self) -> CursorLine {
+        let Some(block) = self.block_list.printing_block_mut() else {
+            return CursorLine::default();
+        };
+        let grid = block.grid_handler();
+        let cursor = grid.cursor_point();
+        CursorLine {
+            row: cursor.row,
+            before_cursor: grid.bounds_to_string(
+                grid.line_search_left(cursor),
+                cursor,
+                false,
+                RespectObfuscatedSecrets::No,
+                false,
+                RespectDisplayedOutput::No,
+            ),
+        }
     }
 
     /// Notes that the bootstrap is being written into the shell of the zmx session, so that the
@@ -3151,6 +3185,7 @@ impl ansi::Handler for TerminalModel {
     fn reset_state(&mut self) {
         self.title_stack = Vec::new();
         self.title = None;
+        self.bracketed_paste_since_reset = false;
 
         self.alt_screen.reset_state();
         self.block_list.reset_state();
@@ -3176,6 +3211,9 @@ impl ansi::Handler for TerminalModel {
 
         self.alt_screen.set_mode(mode);
         self.block_list.set_mode(mode);
+        if mode == ansi::Mode::BracketedPaste {
+            self.bracketed_paste_since_reset = true;
+        }
         if Self::is_mode_watched(mode) {
             self.emit_handler_event(HandlerEvent::SetMode { mode });
         }
@@ -3198,6 +3236,9 @@ impl ansi::Handler for TerminalModel {
 
         self.alt_screen.unset_mode(mode);
         self.block_list.unset_mode(mode);
+        if mode == ansi::Mode::BracketedPaste {
+            self.bracketed_paste_since_reset = false;
+        }
         if Self::is_mode_watched(mode) {
             self.emit_handler_event(HandlerEvent::UnsetMode { mode });
         }

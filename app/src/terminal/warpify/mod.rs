@@ -8,6 +8,7 @@ pub mod render;
 pub mod settings;
 pub mod success_block;
 pub mod trigger_state;
+pub mod zmx_prompt;
 
 use channel_versions::overrides::TargetOS;
 use warp_terminal::shell::ShellType;

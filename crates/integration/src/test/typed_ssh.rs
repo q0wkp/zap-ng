@@ -23,14 +23,14 @@ use warp::integration_testing::ssh_profiles::{
     PASSWORD_THEN_SHELL_PATTERN, SharedBy, can_start_local_sshd, configured_host_steps,
     kill_test_zmx_session, profile_disconnect_steps, profile_network_outage_steps,
     profile_reconnect_steps, profile_split_pane_steps, start_in_english,
-    start_in_simplified_chinese, start_local_sshd, stop_local_sshd, sudo_needs_no_password,
-    take_subshells_for_remote, test_ssh_extension_is_installed, test_zmx,
-    typed_denylisted_host_steps, typed_disconnect_steps, typed_nested_ssh_steps,
-    typed_network_outage_steps, typed_reconnect_steps, typed_ssh_steps, typed_ssh_that_asks_steps,
-    typed_subshell_behind_password_steps, typed_subshells_extension_steps,
-    typed_zmx_click_while_busy_steps, typed_zmx_disconnect_steps, typed_zmx_shared_extension_steps,
-    typed_zmx_switch_steps, typed_zmx_switch_untracked_steps, typed_zmx_tab_steps,
-    wait_for_workspace,
+    start_in_simplified_chinese, start_local_sshd, start_local_sshd_with_slow_zmx_shells,
+    stop_local_sshd, sudo_needs_no_password, take_subshells_for_remote,
+    test_ssh_extension_is_installed, test_zmx, typed_denylisted_host_steps, typed_disconnect_steps,
+    typed_nested_ssh_steps, typed_network_outage_steps, typed_reconnect_steps, typed_ssh_steps,
+    typed_ssh_that_asks_steps, typed_subshell_behind_password_steps,
+    typed_subshells_extension_steps, typed_zmx_click_while_busy_steps, typed_zmx_disconnect_steps,
+    typed_zmx_shared_extension_steps, typed_zmx_switch_steps, typed_zmx_switch_untracked_steps,
+    typed_zmx_tab_steps, wait_for_workspace,
 };
 use warp::terminal::warpify::settings::{AddedSubshellCommands, SshHostsDenylist};
 use warpui_core::integration::TestStep;
@@ -638,4 +638,30 @@ pub fn test_typed_ssh_zmx_switch() -> Builder {
         })
         .with_step(wait_for_workspace())
         .with_steps(typed_zmx_switch_steps("en"))
+}
+
+/// [`test_typed_ssh_zmx_switch`] with shells that take four seconds to start, as one with many
+/// plugins does: the shell attached to first and the one switched to are both warpified.
+pub fn test_typed_ssh_zmx_slow_shell() -> Builder {
+    start_in_english();
+    let can_run = || can_start_local_sshd() && test_zmx().is_some();
+    if can_run() {
+        let directory =
+            std::env::temp_dir().join(format!("zap-ng-zmx-slow-{}", std::process::id()));
+        start_local_sshd_with_slow_zmx_shells(&directory, Duration::from_secs(4));
+    }
+    Builder::new()
+        .with_real_display()
+        .with_user_defaults(HashMap::from([(
+            "EnableSshWarpification".to_owned(),
+            "false".to_owned(),
+        )]))
+        .set_should_run_test(can_run)
+        .with_timeout(Duration::from_secs(3 * 60))
+        .with_cleanup(|_| {
+            kill_test_zmx_session();
+            stop_local_sshd();
+        })
+        .with_step(wait_for_workspace())
+        .with_steps(typed_zmx_switch_steps("slow"))
 }

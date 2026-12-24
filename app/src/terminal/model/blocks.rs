@@ -1653,6 +1653,16 @@ impl BlockList {
         }
     }
 
+    /// The block that holds what the terminal prints now: the active one, or the background
+    /// block while no command runs. `None` when nothing was printed since the last command.
+    pub(super) fn printing_block_mut(&mut self) -> Option<&mut Block> {
+        if self.is_early_output() {
+            self.background_block_mut()
+        } else {
+            Some(self.active_block_mut())
+        }
+    }
+
     /// The setter for Block::block_banner needs to update the block_heights SumTree in order to
     /// keep that data structure in sync.
     pub(in crate::terminal) fn set_active_block_banner(

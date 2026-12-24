@@ -50,6 +50,9 @@ pub struct Attachment {
     pub ssh_login: Option<SessionId>,
     /// The zmx session whose shell was warpified, while the client stays attached.
     pub warpified_session: Option<String>,
+    /// Whether the client has since been switched to a session whose shell is still to be
+    /// warpified. The shell warpified before is joined anew when it is switched back.
+    pub awaits_shell: bool,
 }
 
 /// Whether the value of [`FEATURES_USER_VAR`] says that the session detaches one client.
@@ -122,6 +125,18 @@ pub fn list_details_command() -> String {
         "command -v zmx >/dev/null 2>&1 || exit 127; unset ZMX_SESSION; \
          ZMX_SESSION_PREFIX= zmx list",
         &[],
+    )
+}
+
+/// The command that prints the settings of the terminal in a zmx session, whose shell is the
+/// process `shell_pid`, and then the processes of the host.
+pub fn look_at_terminal_command(shell_pid: u32) -> String {
+    sh_command(
+        &format!(
+            "set -- $(ps -o tty= -p \"$1\") && stty -a < \"/dev/$1\" && {}",
+            super::warpify::foreground_shell::PROCESS_TABLE_COMMAND
+        ),
+        &[&shell_pid.to_string()],
     )
 }
 

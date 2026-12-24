@@ -10685,6 +10685,90 @@ fn an_older_zmx_is_left_by_its_key_where_its_client_takes_it() {
     })
 }
 
+/// Tells the view that zmx reports `name` in the foreground of its session.
+fn report_zmx_foreground(app: &mut App, terminal: &ViewHandle<TerminalView>, name: &str) {
+    use base64::Engine as _;
+    let value = base64::engine::general_purpose::STANDARD.encode(name);
+    terminal.update(app, |view, ctx| {
+        view.model
+            .lock()
+            .process_bytes(format!("\x1b]1337;SetUserVar=zmx_foreground={value}\x07").as_str());
+        view.handle_terminal_event(&ModelEvent::ZmxForegroundReported, ctx);
+    });
+}
+
+/// How many times the line that warpifies a shell was typed.
+fn typed_bootstraps(written: &RefCell<Vec<Vec<u8>>>) -> usize {
+    written
+        .borrow()
+        .iter()
+        .filter(|bytes| String::from_utf8_lossy(bytes).contains("WARP_BOOTSTRAPPED"))
+        .count()
+}
+
+/// Turns bracketed paste on, as a line editor does when it starts to read.
+fn line_editor_starts(app: &mut App, terminal: &ViewHandle<TerminalView>) {
+    terminal.update(app, |view, _| {
+        view.model.lock().process_bytes("\x1b[?2004h");
+    });
+}
+
+#[test]
+fn the_shell_of_a_zmx_session_is_warpified_once_it_is_at_its_prompt() {
+    use crate::ssh_profiles::test_support::record_pty_writes;
+
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        let terminal = add_window_with_terminal(&mut app, None);
+        // Nothing can look at the session beside a terminal that a script attached.
+        attach_to_zmx_by(&mut app, &terminal, "work dev");
+        let written = record_pty_writes(&mut app, &terminal);
+
+        report_zmx_foreground(&mut app, &terminal, "zsh");
+        Timer::after(Duration::from_millis(1500)).await;
+        assert_eq!(typed_bootstraps(&written), 0, "the shell is still starting");
+        terminal.read(&app, |view, _| {
+            assert!(view.model.lock().zmx_shell_to_warpify().is_some());
+        });
+
+        line_editor_starts(&mut app, &terminal);
+        Timer::after(Duration::from_millis(500)).await;
+        assert_eq!(typed_bootstraps(&written), 1);
+
+        // Another report of the same shell types nothing.
+        report_zmx_foreground(&mut app, &terminal, "zsh");
+        Timer::after(Duration::from_millis(1500)).await;
+        assert_eq!(typed_bootstraps(&written), 1);
+    })
+}
+
+#[test]
+fn a_wait_for_a_zmx_shell_ends_with_a_program_and_starts_again_after_it() {
+    use crate::ssh_profiles::test_support::record_pty_writes;
+
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        let terminal = add_window_with_terminal(&mut app, None);
+        attach_to_zmx_by(&mut app, &terminal, "work dev");
+        let written = record_pty_writes(&mut app, &terminal);
+
+        report_zmx_foreground(&mut app, &terminal, "zsh");
+        report_zmx_foreground(&mut app, &terminal, "claude");
+        // The program reads pasted text too.
+        line_editor_starts(&mut app, &terminal);
+        Timer::after(Duration::from_millis(1500)).await;
+        assert_eq!(
+            typed_bootstraps(&written),
+            0,
+            "Claude Code has the terminal"
+        );
+
+        report_zmx_foreground(&mut app, &terminal, "zsh");
+        Timer::after(Duration::from_millis(1500)).await;
+        assert_eq!(typed_bootstraps(&written), 1);
+    })
+}
+
 #[test]
 fn detaching_in_an_ssh_tab_is_left_to_the_sessions_toolbar() {
     use crate::ssh_profiles::test_support::{record_pty_writes, terminal_with_open_session};

@@ -183,7 +183,7 @@ use warp_util::path::LineAndColumnArg;
 use warp_util::path::ShellFamily;
 use warpui::accessibility::{AccessibilityContent, ActionAccessibilityContent, WarpA11yRole};
 use warpui::assets::asset_cache::{AssetCache, AssetCacheEvent};
-use warpui::r#async::{SpawnedFutureHandle, Timer};
+use warpui::r#async::{FutureExt as _, SpawnedFutureHandle, Timer};
 use warpui::clipboard::ClipboardContent;
 use warpui::clipboard_utils::get_image_filepaths_from_paths;
 use warpui::elements::new_scrollable::{
@@ -492,6 +492,7 @@ use crate::terminal::view::zero_state_block::TerminalViewZeroStateBlock;
 use crate::terminal::warpify::SubshellSource;
 use crate::terminal::warpify::render::render_subshell_separator;
 use crate::terminal::warpify::settings::WarpifySettings;
+use crate::terminal::warpify::zmx_prompt::{self, Asked, Step, ZmxPromptWatch};
 use crate::terminal::waterfall_gap_element::WaterfallGapElement;
 use crate::terminal::writeable_pty::{PtyIntent, PtyIntentEvent, TerminalSurface};
 use crate::terminal::{
@@ -693,6 +694,8 @@ const SUBSHELL_PROMPT_MAX_POLLS: u32 = 12_000;
 /// After a look at the process table that found no shell reading, the next one waits half a
 /// second, counted in polls.
 const SUBSHELL_PROMPT_POLLS_AFTER_A_LOOK: u32 = 10;
+/// How long a look at the terminal in a zmx session may take before it counts as impossible.
+const ZMX_LOOK_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Binding names to be customized if the user indicates they prefer
 /// Emacs-style keybindings instead of IDE-style keybindings.
@@ -2709,6 +2712,8 @@ pub struct TerminalView {
     pending_auto_bootstrap_shell_type: Option<ShellType>,
     /// The poll that warpifies the running command's subshell once it waits for input.
     subshell_prompt_watch: Option<SpawnedFutureHandle>,
+    /// The wait for the prompt of a zmx session's shell that is to be warpified.
+    zmx_prompt_watch: Option<(ZmxPromptWatch, SpawnedFutureHandle)>,
     env_vars: Vec<EnvVar>,
 
     show_snackbar: bool,
@@ -4305,6 +4310,7 @@ impl TerminalView {
             onboarding_callout_view: None,
             pending_auto_bootstrap_shell_type: None,
             subshell_prompt_watch: None,
+            zmx_prompt_watch: None,
             pending_env_var_collection: None,
             env_vars: Vec::new(),
             show_snackbar: true,
@@ -9716,48 +9722,126 @@ impl TerminalView {
     /// when zmx switches the terminal to another session. A shell warpified before it was
     /// detached is taken back with the new session's ID.
     fn maybe_warpify_zmx_shell(&mut self, ctx: &mut ViewContext<Self>) {
-        let (session, shell_type) = {
-            let mut model = self.model.lock();
-            let Some(shell_type) = model.zmx_shell_to_warpify() else {
-                return;
-            };
-            // Never warpify for agent-requested commands.
-            if model
-                .block_list()
-                .active_block()
-                .agent_interaction_metadata()
-                .is_some()
-            {
-                return;
-            }
-            model.set_zmx_session_warpified();
-            (
-                model.zmx_session().unwrap_or_default().to_owned(),
-                shell_type,
-            )
+        let Some((session, shell_type)) = self.zmx_shell_to_type_into() else {
+            return;
         };
+        if self
+            .zmx_prompt_watch
+            .as_ref()
+            .is_some_and(|(watch, _)| watch.is_for(&session, shell_type))
+        {
+            return;
+        }
+        self.stop_watching_for_zmx_prompt();
+        self.model.lock().await_zmx_shell();
         // As for a subshell warpified automatically, give zmx a moment to bring up the session
-        // before writing to it; a block that ends meanwhile aborts this. The bootstrap is typed
-        // into whatever runs in the session's foreground, so it is written only if that is
-        // still the same shell of the same session: never into a program started or switched to
-        // meanwhile, such as Claude Code.
-        let auto_warpify_abort_handle = ctx.spawn_abortable(
-            Timer::after(Duration::from_millis(AUTO_WARPIFY_DELAY)),
+        // before writing to it.
+        self.watch_for_zmx_prompt(
+            ZmxPromptWatch::new(session, shell_type),
+            Instant::now(),
+            Duration::from_millis(AUTO_WARPIFY_DELAY),
+            ctx,
+        );
+    }
+
+    /// The zmx session the terminal is attached to and its shell, when that shell is in the
+    /// foreground and is to be warpified.
+    fn zmx_shell_to_type_into(&self) -> Option<(String, ShellType)> {
+        let model = self.model.lock();
+        let shell_type = model.zmx_shell_to_warpify()?;
+        // Never warpify for agent-requested commands.
+        if model
+            .block_list()
+            .active_block()
+            .agent_interaction_metadata()
+            .is_some()
+        {
+            return None;
+        }
+        Some((model.zmx_session()?.to_owned(), shell_type))
+    }
+
+    /// Warpifies the shell `watch` waits for once it is at its prompt; asks again after `delay`.
+    /// The bootstrap is typed into whatever runs in the session's foreground, so the wait ends
+    /// without it when that is no longer the same shell of the same session: never into a
+    /// program started or switched to meanwhile, such as Claude Code. The next report of zmx
+    /// that a shell is in the foreground starts another wait.
+    fn watch_for_zmx_prompt(
+        &mut self,
+        watch: ZmxPromptWatch,
+        found: Instant,
+        delay: Duration,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        let handle = ctx.spawn_abortable(
+            Timer::after(delay),
             move |me, _, ctx| {
-                let unchanged = me
-                    .model
-                    .lock()
-                    .zmx_shell_in_foreground()
-                    .is_some_and(|now| now == (session.as_str(), shell_type));
-                if unchanged {
-                    me.model.lock().expect_zmx_bootstrap();
-                    me.trigger_subshell_bootstrap(Some(shell_type), false, ctx);
-                }
+                me.ask_for_zmx_prompt(found, Asked::Anew, ctx);
             },
             |_, _| (),
         );
-        self.warpify_state
-            .add_auto_warpify_abort_handle(auto_warpify_abort_handle);
+        self.zmx_prompt_watch = Some((watch, handle));
+    }
+
+    /// Takes the next step of the wait for the prompt of a zmx session's shell.
+    fn ask_for_zmx_prompt(&mut self, found: Instant, asked: Asked, ctx: &mut ViewContext<Self>) {
+        let Some((mut watch, _)) = self.zmx_prompt_watch.take() else {
+            return;
+        };
+        let Some((session, shell_type)) = self
+            .zmx_shell_to_type_into()
+            .filter(|(session, shell_type)| watch.is_for(session, *shell_type))
+        else {
+            return;
+        };
+        let step = {
+            let mut model = self.model.lock();
+            let waited = found.elapsed();
+            let says_it_waits = model.line_editor_says_it_waits();
+            match asked {
+                Asked::AfterLook(line_editor_reads) if !says_it_waits => {
+                    watch.looked(waited, line_editor_reads)
+                }
+                Asked::Anew | Asked::AfterLook(_) => {
+                    watch.next_step(waited, says_it_waits, || model.cursor_line())
+                }
+            }
+        };
+        match step {
+            Step::Type => {
+                self.model.lock().expect_zmx_bootstrap();
+                self.trigger_subshell_bootstrap(Some(shell_type), false, ctx);
+            }
+            Step::Wait => {
+                self.watch_for_zmx_prompt(watch, found, SUBSHELL_PROMPT_POLL_INTERVAL, ctx);
+            }
+            Step::Look => {
+                let shell = self.zmx_attaching_shell(ctx);
+                let handle = ctx.spawn_abortable(
+                    async move {
+                        look_at_zmx_shell(shell?, session)
+                            .with_timeout(ZMX_LOOK_TIMEOUT)
+                            .await
+                            .ok()
+                            .flatten()
+                    },
+                    move |me, line_editor_reads, ctx| {
+                        me.ask_for_zmx_prompt(found, Asked::AfterLook(line_editor_reads), ctx);
+                    },
+                    |_, _| (),
+                );
+                self.zmx_prompt_watch = Some((watch, handle));
+            }
+            Step::GiveUp => {
+                log::info!("The shell of a zmx session showed no prompt and is not warpified");
+            }
+        }
+    }
+
+    fn stop_watching_for_zmx_prompt(&mut self) {
+        if let Some((_, handle)) = self.zmx_prompt_watch.take() {
+            handle.abort();
+        }
     }
 
     /// Turns the active session into a bootstrapped subshell by writing the InitShell DCS hook
@@ -9775,6 +9859,9 @@ impl TerminalView {
             abort_handle.abort();
         }
         self.stop_watching_for_subshell_prompt();
+        self.stop_watching_for_zmx_prompt();
+        // From here on the shell of the zmx session around it, if any, counts as warpified.
+        self.model.lock().set_zmx_session_warpified();
 
         // Record the active long-running block so we can hide it later once the remote
         // actually confirms subshell bootstrap is in progress.
@@ -29466,6 +29553,28 @@ fn maybe_wrap_terminal_element_in_scrollable(
         }
         (false, false) => element.finish(),
     }
+}
+
+/// Whether the line editor of the shell in the zmx session `name` reads, told from the terminal
+/// that the shell has there. `beside` is the shell that attached to it, whose commands run
+/// beside its terminal on the same host. `None` when that cannot be seen.
+async fn look_at_zmx_shell(beside: Arc<Session>, name: String) -> Option<bool> {
+    let sessions = beside
+        .execute_command(&zmx::list_details_command(), None, None)
+        .await
+        .ok()?;
+    let shell_pid = zmx::parse_session_list(&String::from_utf8_lossy(&sessions.stdout))
+        .into_iter()
+        .find(|session| session.name == name)?
+        .pid?;
+    let seen = beside
+        .execute_command(&zmx::look_at_terminal_command(shell_pid), None, None)
+        .await
+        .ok()?;
+    zmx_prompt::line_editor_reads(
+        &String::from_utf8_lossy(&seen.stdout),
+        i32::try_from(shell_pid).ok()?,
+    )
 }
 
 /// Returns `true` when the Rich Input chip is present in the user's CLI agent
