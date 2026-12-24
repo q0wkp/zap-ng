@@ -9929,3 +9929,172 @@ fn leaving_a_zmx_session_ends_its_agent_before_the_switch_is_typed() {
         });
     })
 }
+
+/// Puts `terminal` into the zmx session "dev", as zmx reports it while `command` runs in
+/// a shell of this computer that ZapNG knows.
+fn attach_to_zmx_by(app: &mut App, terminal: &ViewHandle<TerminalView>, command: &str) {
+    use crate::terminal::model::session::SessionInfo;
+
+    terminal.update(app, |view, ctx| {
+        let shell = SessionInfo::new_for_test();
+        let shell_id = shell.session_id;
+        view.sessions.update(ctx, |sessions, _| {
+            sessions.register_session_for_test(shell);
+        });
+        let mut model = view.model.lock();
+        model.simulate_long_running_block(command, "");
+        model
+            .block_list_mut()
+            .active_block_mut()
+            .set_session_id(shell_id);
+        model.process_bytes("\x1b]1337;SetUserVar=zmx_session=ZGV2\x07");
+        assert_eq!(model.zmx_session(), Some("dev"));
+    });
+}
+
+#[test]
+fn the_zmx_menu_moves_a_terminal_whose_attach_is_a_command_of_its_shell() {
+    use crate::ssh_profiles::session_toolbar::ZmxSwitchWay;
+    use crate::ssh_profiles::test_support::record_pty_writes;
+
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        let terminal = add_window_with_terminal(&mut app, None);
+        attach_to_zmx_by(&mut app, &terminal, "zmx attach dev");
+        let written = record_pty_writes(&mut app, &terminal);
+
+        let way = terminal.update(&mut app, |view, ctx| view.switch_zmx_from_menu("api", ctx));
+
+        assert_eq!(way, Some(ZmxSwitchWay::InTerminal));
+        // zmx's own detach key and nothing else: the attach runs through the input once
+        // the client is seen to have ended.
+        assert_eq!(*written.borrow(), vec![vec![0x1c]]);
+        terminal.read(&app, |view, _| {
+            assert_eq!(view.zmx_reattach_line, Some(zmx_reattach_line("api")));
+        });
+    })
+}
+
+#[test]
+fn the_zmx_menu_opens_a_tab_where_the_end_of_the_attach_is_not_seen() {
+    use crate::ssh_profiles::session_toolbar::ZmxSwitchWay;
+    use crate::ssh_profiles::test_support::record_pty_writes;
+
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        let terminal = add_window_with_terminal(&mut app, None);
+        // A script of the user's attached: what has the terminal once the client detaches,
+        // the script or the shell's prompt, is not known.
+        attach_to_zmx_by(&mut app, &terminal, "work dev");
+        let written = record_pty_writes(&mut app, &terminal);
+
+        let way = terminal.update(&mut app, |view, ctx| view.switch_zmx_from_menu("api", ctx));
+        // Longer than a client was once given to detach before the line was typed.
+        Timer::after(Duration::from_millis(700)).await;
+
+        assert_eq!(way, Some(ZmxSwitchWay::NewTab));
+        assert!(
+            written.borrow().is_empty(),
+            "the menu wrote into the terminal: {:?}",
+            written.borrow()
+        );
+        terminal.read(&app, |view, ctx| {
+            assert_eq!(view.zmx_reattach_line, None);
+            assert!(view.input.as_ref(ctx).buffer_text(ctx).is_empty());
+            assert!(!view.input.as_ref(ctx).has_pending_command());
+        });
+    })
+}
+
+#[test]
+fn the_zmx_menu_does_nothing_where_the_sessions_are_not_known_to_be_local() {
+    use crate::ssh_profiles::session_toolbar::ZmxSwitchWay;
+    use crate::ssh_profiles::test_support::record_pty_writes;
+
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        let terminal = add_window_with_terminal(&mut app, None);
+        // zmx reported a session in a shell ZapNG knows nothing of.
+        terminal.update(&mut app, |view, _| {
+            let mut model = view.model.lock();
+            model.simulate_long_running_block("work dev", "");
+            model.process_bytes("\x1b]1337;SetUserVar=zmx_session=ZGV2\x07");
+            assert_eq!(model.zmx_session(), Some("dev"));
+        });
+        let written = record_pty_writes(&mut app, &terminal);
+
+        let way = terminal.update(&mut app, |view, ctx| view.switch_zmx_from_menu("api", ctx));
+        Timer::after(Duration::from_millis(700)).await;
+
+        assert_eq!(way, Some(ZmxSwitchWay::Nothing));
+        assert!(
+            written.borrow().is_empty(),
+            "the menu wrote into the terminal: {:?}",
+            written.borrow()
+        );
+    })
+}
+
+#[test]
+fn a_zmx_switch_in_the_terminal_types_nothing_where_the_clients_end_is_not_seen() {
+    use crate::ssh_profiles::test_support::record_pty_writes;
+
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        let terminal = add_window_with_terminal(&mut app, None);
+        attach_to_zmx_by(&mut app, &terminal, "work dev");
+        let written = record_pty_writes(&mut app, &terminal);
+
+        terminal.update(&mut app, |view, ctx| view.switch_zmx_session("api", ctx));
+        // Longer than a client was once given to detach before the line was typed.
+        Timer::after(Duration::from_millis(700)).await;
+
+        assert!(
+            written.borrow().is_empty(),
+            "the switch wrote into the terminal: {:?}",
+            written.borrow()
+        );
+        terminal.read(&app, |view, _| {
+            assert_eq!(view.zmx_reattach_line, None);
+        });
+    })
+}
+
+#[test]
+fn the_zmx_menu_of_an_ssh_tab_leaves_the_switch_to_the_sessions_toolbar() {
+    use crate::ssh_profiles::test_support::{record_pty_writes, terminal_with_open_session};
+
+    App::test((), |mut app| async move {
+        let terminal = terminal_with_open_session(&mut app);
+        let written = record_pty_writes(&mut app, &terminal);
+        let asked = Rc::new(RefCell::new(Vec::new()));
+        let asks = asked.clone();
+        app.update(|ctx| {
+            ctx.subscribe_to_view(&terminal, move |_, event, _| {
+                if let Event::ZmxSwitchAsked(name) = event {
+                    asks.borrow_mut().push(name.clone());
+                }
+            });
+        });
+        // Claude Code runs in the zmx session "dev" of the host, reached by a script the
+        // user ran in the remote shell.
+        terminal.update(&mut app, |view, ctx| {
+            view.ensure_ssh_session_toolbar(ctx);
+            let mut model = view.model.lock();
+            model.simulate_long_running_block("ssh web.example.com", "");
+            model.process_bytes("\x1b]1337;SetUserVar=zmx_session=ZGV2\x07");
+            assert_eq!(model.zmx_session(), Some("dev"));
+        });
+
+        let way = terminal.update(&mut app, |view, ctx| view.switch_zmx_from_menu("api", ctx));
+        Timer::after(Duration::from_millis(700)).await;
+
+        assert_eq!(way, None);
+        assert_eq!(*asked.borrow(), vec!["api".to_string()]);
+        assert!(
+            written.borrow().is_empty(),
+            "the menu wrote into the program: {:?}",
+            written.borrow()
+        );
+    })
+}

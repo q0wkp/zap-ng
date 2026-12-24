@@ -86,8 +86,9 @@ impl PortForwardsPanel {
             ctx.notify();
         });
         ctx.subscribe_to_model(&SshSessions::handle(ctx), |_, _, event, ctx| {
-            let SshSessionsEvent::Changed(_) = event;
-            ctx.notify();
+            if matches!(event, SshSessionsEvent::Changed(_)) {
+                ctx.notify();
+            }
         });
         let forward = ForwardFields::default();
         let editors = PORT_FIELDS

@@ -82,7 +82,7 @@ const SWITCH_CONFIRM_DELAY: Duration = Duration::from_secs(3);
 
 /// How a click on a zmx session of the list gets the user into it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum ZmxSwitchWay {
+pub(crate) enum ZmxSwitchWay {
     /// Not at all: the tab's connection is not open.
     Nothing,
     /// zmx moves the tab's own client, asked over the tab's connection: nothing passes
@@ -100,7 +100,7 @@ pub(super) enum ZmxSwitchWay {
 
 /// What the choice of a [`ZmxSwitchWay`] depends on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) struct ZmxSwitchState {
+pub(crate) struct ZmxSwitchState {
     /// The terminal is in a zmx session, by what zmx reports or the toolbar recorded.
     pub in_session: bool,
     /// zmx told the terminal the id of its client, by which zmx can move it.
@@ -117,7 +117,7 @@ pub(super) struct ZmxSwitchState {
 /// The way into another zmx session that types nothing into a program: a line is only ever
 /// run through ZapNG's input by a shell known to wait for one. Where the tab cannot be moved
 /// so, a new tab is opened, since what runs in a terminal without ZapNG's input is not known.
-pub(super) fn zmx_switch_way(state: ZmxSwitchState) -> ZmxSwitchWay {
+pub(crate) fn zmx_switch_way(state: ZmxSwitchState) -> ZmxSwitchWay {
     if state.in_session {
         if state.names_client && state.has_route {
             ZmxSwitchWay::ByClient
@@ -446,12 +446,18 @@ fn badge(appearance: &Appearance, text: String, color: ColorU) -> Box<dyn Elemen
 
 impl SshSessionToolbar {
     pub fn new(terminal_id: EntityId, ctx: &mut ViewContext<Self>) -> Self {
-        ctx.subscribe_to_model(&SshSessions::handle(ctx), move |me, _, event, ctx| {
-            let SshSessionsEvent::Changed(id) = event;
-            if *id == me.terminal_id {
-                me.on_session_changed(ctx);
-            }
-        });
+        ctx.subscribe_to_model(
+            &SshSessions::handle(ctx),
+            move |me, _, event, ctx| match event {
+                SshSessionsEvent::Changed(id) if *id == me.terminal_id => {
+                    me.on_session_changed(ctx);
+                }
+                SshSessionsEvent::ZmxSwitchAsked(id, name) if *id == me.terminal_id => {
+                    me.switch_zmx(name, ctx);
+                }
+                SshSessionsEvent::Changed(_) | SshSessionsEvent::ZmxSwitchAsked(..) => {}
+            },
+        );
         let forward = ForwardFields::default();
         let editors = PORT_FIELDS
             .into_iter()
@@ -792,7 +798,7 @@ impl SshSessionToolbar {
     /// Gets the user into the zmx session `name`, and says how: this tab moves to it where
     /// that types nothing into a program, otherwise a new tab attaches to it and this tab
     /// is left as it is.
-    fn switch_zmx(&mut self, name: &str, ctx: &mut ViewContext<Self>) -> ZmxSwitchWay {
+    pub(crate) fn switch_zmx(&mut self, name: &str, ctx: &mut ViewContext<Self>) -> ZmxSwitchWay {
         let current = SshSessions::as_ref(ctx)
             .terminal_view(self.terminal_id, ctx)
             .and_then(|terminal| terminal.as_ref(ctx).zmx_session())

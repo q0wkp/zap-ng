@@ -435,3 +435,38 @@ fn reconnecting_with_the_box_clear_asks_again_next_time() {
         });
     })
 }
+
+#[test]
+fn a_session_chosen_in_the_terminals_own_menu_goes_by_the_rule_of_the_list() {
+    use super::super::test_support::{record_pty_writes, terminal_with_open_session};
+
+    warpui::App::test((), |mut app| async move {
+        let terminal = terminal_with_open_session(&mut app);
+        let toolbar = toolbar_of(&mut app, &terminal);
+        let written = record_pty_writes(&mut app, &terminal);
+        // A program runs in the zmx session "dev", whose client zmx cannot name and whose
+        // end cannot be seen; the toolbar's list is open.
+        terminal.update(&mut app, |view, _| {
+            let mut model = view.model.lock();
+            model.simulate_long_running_block("ssh web.example.com", "");
+            model.process_bytes("\x1b]1337;SetUserVar=zmx_session=ZGV2\x07");
+            assert_eq!(model.zmx_session(), Some("dev"));
+        });
+        toolbar.update(&mut app, |toolbar, _| toolbar.zmx_open = true);
+
+        // The SSH sessions hear from the terminal that a session was chosen in its menu, while
+        // they are being updated, as every event of a terminal reaches them.
+        SshSessions::handle(&app).update(&mut app, |sessions, ctx| {
+            let chosen = crate::terminal::Event::ZmxSwitchAsked("api".into());
+            sessions.on_terminal_event(&terminal, &chosen, ctx);
+        });
+
+        // The toolbar took a way, as after a click in its list, and that way wrote nothing.
+        assert!(!toolbar.read(&app, |toolbar, _| toolbar.zmx_open));
+        assert!(
+            written.borrow().is_empty(),
+            "the menu wrote into the terminal: {:?}",
+            written.borrow()
+        );
+    })
+}

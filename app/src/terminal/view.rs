@@ -376,6 +376,7 @@ use crate::settings_view::keybindings::KeybindingChangedNotifier;
 use crate::settings_view::mcp_servers_page::MCPServersSettingsPage;
 use crate::settings_view::{SettingsSection, flags};
 use crate::ssh_profiles::launch::launch_of_session;
+use crate::ssh_profiles::session_toolbar::{ZmxSwitchState, ZmxSwitchWay, zmx_switch_way};
 use crate::ssh_profiles::{SshProfileLaunch, SshProfiles};
 use crate::terminal::alias::{AliasedCommand, check_for_alias_async};
 use crate::terminal::alias_preview::expand_command_aliases;
@@ -676,9 +677,6 @@ const SUBSHELL_PROMPT_MAX_POLLS: u32 = 12_000;
 /// After a look at the process table that found no shell reading, the next one waits half a
 /// second, counted in polls.
 const SUBSHELL_PROMPT_POLLS_AFTER_A_LOOK: u32 = 10;
-
-/// How long a zmx client is given to detach before the shell it ran in is typed into.
-const ZMX_DETACH_DELAY_MS: u64 = 500;
 
 /// Binding names to be customized if the user indicates they prefer
 /// Emacs-style keybindings instead of IDE-style keybindings.
@@ -1655,6 +1653,10 @@ pub enum Event {
     /// A zmx client in this terminal attached to the session of this name, or was switched
     /// to it, as zmx reported it.
     ZmxSessionAttached(String),
+    /// The zmx session of this name was chosen in the terminal's own menu, in a terminal
+    /// that runs an SSH session: the session's toolbar gets the user into it, as a click
+    /// in its own list does.
+    ZmxSwitchAsked(String),
     /// The terminal's shell is to move into the new zmx session of this name, which the
     /// pane then shows in its place.
     MoveIntoZmx {
@@ -16862,35 +16864,88 @@ impl TerminalView {
         ))
     }
 
-    /// Moves this terminal to the zmx session `target` as a user does by hand: the client
-    /// detaches, and the shell it ran in attaches to `target`. A switch asked of zmx from here,
-    /// without a connection known to reach the host, could run on another machine; and one
-    /// that names no client moves the session's leader, the client that typed last, which
-    /// need not be this one.
-    pub(crate) fn switch_zmx_session(&mut self, target: &str, ctx: &mut ViewContext<Self>) {
+    /// Gets the user into the zmx session `target`, chosen in the terminal's own menu, and
+    /// says how; `None` where the toolbar of the SSH session that runs here is left to do
+    /// it, by the rule of its own list. Either way nothing is typed into a program: this
+    /// terminal moves only where its client's end is seen, and otherwise a new tab attaches
+    /// to `target` and this terminal is left as it is.
+    pub(crate) fn switch_zmx_from_menu(
+        &mut self,
+        target: &str,
+        ctx: &mut ViewContext<Self>,
+    ) -> Option<ZmxSwitchWay> {
         if self
             .model
             .lock()
             .zmx_session()
             .is_none_or(|current| current == target)
         {
+            return Some(ZmxSwitchWay::Nothing);
+        }
+        let runs_ssh_session = self.ssh_session_toolbar.is_some()
+            && crate::ssh_profiles::SshSessions::as_ref(ctx)
+                .session(self.view_id)
+                .is_some();
+        if runs_ssh_session {
+            // The toolbar moves this terminal, which cannot be done from inside the
+            // terminal's own update.
+            ctx.emit(Event::ZmxSwitchAsked(target.to_owned()));
+            return None;
+        }
+        let way = zmx_switch_way(self.own_zmx_switch_state(ctx));
+        match way {
+            ZmxSwitchWay::InTerminal => self.switch_zmx_session(target, ctx),
+            ZmxSwitchWay::NewTab => {
+                ctx.dispatch_typed_action(&WorkspaceAction::OpenLocalZmxSession(target.to_owned()));
+            }
+            // The sessions are not known to be this computer's, so no tab can be opened
+            // for one; the other two ways are the toolbar's.
+            ZmxSwitchWay::Nothing | ZmxSwitchWay::ByClient | ZmxSwitchWay::AtPrompt => {}
+        }
+        Some(way)
+    }
+
+    /// What the way into another zmx session depends on, in a terminal that runs no SSH
+    /// session. Nothing here asks zmx to move a client, and a tab can be opened for a
+    /// session only of this computer: the menu's sessions are those zmx lists where the
+    /// attaching shell runs.
+    fn own_zmx_switch_state(&self, ctx: &AppContext) -> ZmxSwitchState {
+        ZmxSwitchState {
+            in_session: true,
+            names_client: false,
+            has_route: self
+                .zmx_command_session(ctx)
+                .is_some_and(|session| session.is_local()),
+            attach_is_a_block: self.zmx_attach_is_a_block(),
+            at_idle_prompt: false,
+        }
+    }
+
+    /// Moves this terminal to the zmx session `target` as a user does by hand: the client
+    /// detaches at zmx's own key, and the shell it ran in attaches to `target` through
+    /// ZapNG's input once the client is seen to have ended. Where that end cannot be seen
+    /// (the attach is no command of a shell ZapNG knows), nothing is written: what would
+    /// read a line typed after the detach is not known.
+    pub(crate) fn switch_zmx_session(&mut self, target: &str, ctx: &mut ViewContext<Self>) {
+        if self
+            .model
+            .lock()
+            .zmx_session()
+            .is_none_or(|current| current == target)
+            || !self.zmx_attach_is_a_block()
+        {
             return;
         }
-        let line = zmx_reattach_line(target);
-        let attached_in_a_block = self.zmx_attach_is_a_block();
-        if attached_in_a_block {
-            self.zmx_reattach_line = Some(line.clone());
-        }
+        self.zmx_reattach_line = Some(zmx_reattach_line(target));
         // zmx's own key for detaching the client it is typed into.
         self.write_to_pty(vec![0x1c], ctx);
-        if !attached_in_a_block {
-            // The shell the client ran in has no blocks, so nothing tells when the client has
-            // left: the line is typed into it once the client has had time to.
-            let _ = ctx.spawn(
-                Timer::after(Duration::from_millis(ZMX_DETACH_DELAY_MS)),
-                move |me, _, ctx| me.write_to_pty(format!("{line}\r").into_bytes(), ctx),
-            );
-        }
+    }
+
+    /// The toolbar of the SSH session that runs here.
+    pub(crate) fn ssh_session_toolbar(
+        &self,
+    ) -> Option<&ViewHandle<crate::ssh_profiles::SshSessionToolbar>> {
+        self.ssh_session_toolbar.as_ref()
     }
 
     /// Whether the terminal's shell can move into a zmx session: a shell of this computer that
@@ -24830,7 +24885,9 @@ impl TerminalView {
             ToggleBookmark => self.bookmark_selected_block(ctx),
             CopyPrompt { position, part } => self.copy_prompt(position, part, ctx),
             CopyRprompt => self.copy_rprompt(ctx),
-            SwitchZmxSession { session } => self.switch_zmx_session(session, ctx),
+            SwitchZmxSession { session } => {
+                self.switch_zmx_from_menu(session, ctx);
+            }
             // zmx's own key for detaching the client it is typed into; the session and every
             // program in it go on running.
             DetachZmxClient => self.write_to_pty(vec![0x1c], ctx),

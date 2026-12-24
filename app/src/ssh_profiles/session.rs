@@ -370,6 +370,9 @@ pub enum SshSessionsEvent {
     /// The session in this terminal changed: its state, or the ports its connection
     /// forwards.
     Changed(EntityId),
+    /// The user chose this zmx session in the menu of the terminal itself. The terminal's
+    /// toolbar gets them into it, by the one rule for both lists.
+    ZmxSwitchAsked(EntityId, String),
 }
 
 #[derive(Default)]
@@ -1061,7 +1064,7 @@ impl SshSessions {
             .and_then(super::foreground::terminal_mode)
     }
 
-    fn on_terminal_event(
+    pub(super) fn on_terminal_event(
         &mut self,
         terminal: &ViewHandle<TerminalView>,
         event: &TerminalEvent,
@@ -1119,6 +1122,11 @@ impl SshSessions {
                     // The toolbar marks the session the tab is in.
                     ctx.emit(SshSessionsEvent::Changed(id));
                 }
+            }
+            // Left to the toolbar through an event: it reads the sessions, which it cannot
+            // while they are being updated here.
+            TerminalEvent::ZmxSwitchAsked(name) => {
+                ctx.emit(SshSessionsEvent::ZmxSwitchAsked(id, name.clone()));
             }
             TerminalEvent::BlockCompleted {
                 block, is_local, ..
