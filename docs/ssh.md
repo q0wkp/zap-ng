@@ -61,7 +61,7 @@ A tab with an SSH session has a toolbar above the terminal. It names the host an
 |--------|------|
 | Ports | Lists the forwarded ports; a forward can be added to or removed from the running session |
 | zmx | Lists the host's zmx sessions over the tab's own connection, without logging in again |
-| More | Opens a menu with Reconnect, which closes the tab's connection and connects again. It asks first while the session is connected, and types nothing into the session, so a program running there is not disturbed |
+| More | Opens a menu with Reconnect, which closes the tab's connection and connects again, and Disconnect, which closes it and leaves the tab at its local shell. Both ask first while the session is connected, and type nothing into it: a zmx session goes on running on the host |
 
 Settings > SSH profiles > Advanced holds the toolbar's options.
 
@@ -71,6 +71,7 @@ Settings > SSH profiles > Advanced holds the toolbar's options.
 | Delay before the session toolbar hides (ms) | How long the toolbar stays after the pointer has left, 500 ms by default. Listed while the toolbar is not always shown |
 | Animate the session toolbar | On by default. Turned off, the toolbar shows and hides at once instead of sliding. Listed while the toolbar is not always shown |
 | Ask before reconnecting | On by default. Ticking "Don't show again" in the question and choosing Reconnect turns it off |
+| Ask before disconnecting | On by default. Turned off the same way, with Disconnect |
 
 | In the zmx list | Does |
 |-----------------|------|

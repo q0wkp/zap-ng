@@ -210,26 +210,30 @@ fn a_click_in_a_session_whose_clients_end_is_not_seen_types_nothing() {
 }
 
 #[test]
-fn reconnect_stands_in_the_menu_of_the_last_button() {
+fn the_menu_of_the_last_button_offers_disconnect_only_while_ssh_runs() {
     crate::i18n::init(Some("en"));
-    let items = SshSessionToolbar::more_menu_items();
-    let entries: Vec<_> = items
-        .iter()
-        .filter_map(|item| item.fields())
-        .map(|fields| {
-            (
-                fields.label().to_string(),
-                fields.on_select_action().cloned(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        entries,
-        [(
-            "Reconnect".to_string(),
-            Some(SshSessionToolbarAction::Reconnect)
-        )]
+    let entries = |running| -> Vec<_> {
+        SshSessionToolbar::more_menu_items(running)
+            .iter()
+            .filter_map(|item| item.fields())
+            .map(|fields| {
+                (
+                    fields.label().to_string(),
+                    fields.on_select_action().cloned(),
+                )
+            })
+            .collect()
+    };
+    let reconnect = (
+        "Reconnect".to_string(),
+        Some(SshSessionToolbarAction::Reconnect),
     );
+    let disconnect = (
+        "Disconnect".to_string(),
+        Some(SshSessionToolbarAction::Disconnect),
+    );
+    assert_eq!(entries(true), [reconnect.clone(), disconnect]);
+    assert_eq!(entries(false), [reconnect]);
 }
 
 #[test]
@@ -343,11 +347,11 @@ fn the_pointer_coming_back_during_the_wait_keeps_the_toolbar_forward() {
 
 #[test]
 fn reconnect_asks_only_while_a_connection_would_be_lost() {
-    assert!(asks_before_reconnecting(true, true));
+    assert!(asks_before_ending(true, true));
     // The user said not to be asked again.
-    assert!(!asks_before_reconnecting(true, false));
+    assert!(!asks_before_ending(true, false));
     // Ended, or waiting to connect: nothing is lost.
-    assert!(!asks_before_reconnecting(false, true));
+    assert!(!asks_before_ending(false, true));
 }
 
 /// Answers the question as a click on the button `button` does, the box ticked or not.
@@ -369,10 +373,60 @@ fn answer(
     });
 }
 
+/// The question `action` asks about the session in `terminal`.
+fn question_of(
+    action: EndingAction,
+    app: &warpui::App,
+    terminal: &ViewHandle<TerminalView>,
+) -> AlertDialogWithCallbacks<AppModalCallback> {
+    let window_id = app.read(|ctx| terminal.window_id(ctx));
+    ending_question(
+        action,
+        window_id,
+        terminal.id(),
+        "web.example.com:22".into(),
+    )
+}
+
+#[test]
+fn either_answer_gives_the_terminal_the_keys_back() {
+    use super::super::test_support::terminal_with_open_session;
+
+    warpui::App::test((), |mut app| async move {
+        let terminal = terminal_with_open_session(&mut app);
+        let window_id = app.read(|ctx| terminal.window_id(ctx));
+        for action in [EndingAction::Reconnect, EndingAction::Disconnect] {
+            for button in [1, 0] {
+                let dialog = question_of(action, &app, &terminal);
+                // The dialog has the keys while it asks; a view of no other use stands for it.
+                let asking = terminal.update(&mut app, |_, ctx| {
+                    let asking =
+                        ctx.add_typed_action_view(|_| Menu::<SshSessionToolbarAction>::new());
+                    ctx.focus(&asking);
+                    asking
+                });
+                assert_eq!(app.focused_view_id(window_id), Some(asking.id()));
+
+                answer(&mut app, dialog, button, false);
+
+                assert_ne!(app.focused_view_id(window_id), Some(asking.id()));
+                app.read(|ctx| {
+                    assert!(ctx.check_view_or_child_focused(window_id, &terminal.id()));
+                });
+            }
+        }
+    })
+}
+
 #[test]
 fn the_question_names_the_session_and_offers_reconnect_first() {
     crate::i18n::init(Some("en"));
-    let dialog = reconnect_question(EntityId::new(), "deploy@web.example.com:22".into());
+    let dialog = ending_question(
+        EndingAction::Reconnect,
+        WindowId::new(),
+        EntityId::new(),
+        "deploy@web.example.com:22".into(),
+    );
     assert_eq!(dialog.message_text, "Disconnect and reconnect?");
     assert_eq!(dialog.info_text, "deploy@web.example.com:22");
     let buttons: Vec<_> = dialog
@@ -385,13 +439,42 @@ fn the_question_names_the_session_and_offers_reconnect_first() {
 }
 
 #[test]
+fn disconnect_has_a_question_of_its_own_and_turns_off_only_that() {
+    use super::super::test_support::{record_pty_writes, terminal_with_open_session};
+
+    crate::i18n::init(Some("en"));
+    warpui::App::test((), |mut app| async move {
+        let terminal = terminal_with_open_session(&mut app);
+        let written = record_pty_writes(&mut app, &terminal);
+        let dialog = question_of(EndingAction::Disconnect, &app, &terminal);
+        assert_eq!(dialog.message_text, "Disconnect?");
+        assert_eq!(dialog.info_text, "web.example.com:22");
+        assert_eq!(dialog.button_data[0].title, "Disconnect");
+
+        // Backing out keeps the question, whatever the box says.
+        answer(&mut app, dialog, 1, true);
+        SshSettings::handle(&app).read(&app, |settings, _| {
+            assert!(*settings.confirm_disconnect);
+        });
+
+        let dialog = question_of(EndingAction::Disconnect, &app, &terminal);
+        answer(&mut app, dialog, 0, true);
+        SshSettings::handle(&app).read(&app, |settings, _| {
+            assert!(!*settings.confirm_disconnect);
+            assert!(*settings.confirm_reconnect);
+        });
+        assert!(written.borrow().is_empty());
+    })
+}
+
+#[test]
 fn backing_out_with_the_box_ticked_keeps_the_question() {
     use super::super::test_support::{record_pty_writes, terminal_with_open_session};
 
     warpui::App::test((), |mut app| async move {
         let terminal = terminal_with_open_session(&mut app);
         let written = record_pty_writes(&mut app, &terminal);
-        let dialog = reconnect_question(terminal.id(), "web.example.com:22".into());
+        let dialog = question_of(EndingAction::Reconnect, &app, &terminal);
 
         answer(&mut app, dialog, 1, true);
 
@@ -412,7 +495,7 @@ fn reconnecting_with_the_box_ticked_stops_the_question() {
 
     warpui::App::test((), |mut app| async move {
         let terminal = terminal_with_open_session(&mut app);
-        let dialog = reconnect_question(terminal.id(), "web.example.com:22".into());
+        let dialog = question_of(EndingAction::Reconnect, &app, &terminal);
 
         answer(&mut app, dialog, 0, true);
 
@@ -428,7 +511,7 @@ fn reconnecting_with_the_box_clear_asks_again_next_time() {
 
     warpui::App::test((), |mut app| async move {
         let terminal = terminal_with_open_session(&mut app);
-        let dialog = reconnect_question(terminal.id(), "web.example.com:22".into());
+        let dialog = question_of(EndingAction::Reconnect, &app, &terminal);
 
         answer(&mut app, dialog, 0, false);
 

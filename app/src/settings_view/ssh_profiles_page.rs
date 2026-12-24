@@ -231,6 +231,8 @@ pub enum SshProfilesPageAction {
     ToggleAnimateSessionToolbar,
     /// Whether Reconnect in the session toolbar asks first.
     ToggleConfirmReconnect,
+    /// Whether Disconnect in the session toolbar asks first.
+    ToggleConfirmDisconnect,
     ToggleVerifyHostKeys,
     EditGlobalDefaults,
     RestoreGlobalDefaults,
@@ -287,6 +289,7 @@ pub struct SshProfilesPageView {
     pin_toolbar_switch: SwitchStateHandle,
     animate_toolbar_switch: SwitchStateHandle,
     confirm_reconnect_switch: SwitchStateHandle,
+    confirm_disconnect_switch: SwitchStateHandle,
     show_builtin_switch: SwitchStateHandle,
     warn_on_close_switch: SwitchStateHandle,
     verify_host_keys_switch: SwitchStateHandle,
@@ -516,6 +519,7 @@ impl SshProfilesPageView {
             pin_toolbar_switch: Default::default(),
             animate_toolbar_switch: Default::default(),
             confirm_reconnect_switch: Default::default(),
+            confirm_disconnect_switch: Default::default(),
             show_builtin_switch: Default::default(),
             warn_on_close_switch: Default::default(),
             verify_host_keys_switch: Default::default(),
@@ -1012,6 +1016,12 @@ impl TypedActionView for SshProfilesPageView {
                 let asks = !*SshSettings::as_ref(ctx).confirm_reconnect.value();
                 SshSettings::handle(ctx).update(ctx, |settings, ctx| {
                     report_if_error!(settings.confirm_reconnect.set_value(asks, ctx));
+                });
+            }
+            SshProfilesPageAction::ToggleConfirmDisconnect => {
+                let asks = !*SshSettings::as_ref(ctx).confirm_disconnect.value();
+                SshSettings::handle(ctx).update(ctx, |settings, ctx| {
+                    report_if_error!(settings.confirm_disconnect.set_value(asks, ctx));
                 });
             }
             SshProfilesPageAction::ToggleWarnOnClose => {
@@ -1930,6 +1940,15 @@ impl SshProfilesPageView {
                 &self.confirm_reconnect_switch,
                 *SshSettings::as_ref(app).confirm_reconnect.value(),
                 SshProfilesPageAction::ToggleConfirmReconnect,
+            ),
+        ));
+        column.add_child(item(
+            crate::t!("ssh-profiles-settings-confirm-disconnect"),
+            None,
+            switch(
+                &self.confirm_disconnect_switch,
+                *SshSettings::as_ref(app).confirm_disconnect.value(),
+                SshProfilesPageAction::ToggleConfirmDisconnect,
             ),
         ));
         column.add_child(item(

@@ -1189,7 +1189,14 @@ impl SshSessions {
         }
         let effects = tracked.session.ssh_exited(tracked.exit_status);
         let control_path = tracked.connection.control_path.clone();
-        terminal.update(ctx, |view, _| view.set_ssh_backspace(None));
+        let disconnected_by_hand = tracked.session.disconnected_by_hand();
+        terminal.update(ctx, |view, ctx| {
+            view.set_ssh_backspace(None);
+            if disconnected_by_hand {
+                // ssh ends with an error then, which is no failure to mark the tab with.
+                view.clear_failed_state(ctx);
+            }
+        });
         if tracked.is_typed() {
             // A typed ssh whose connection was lost runs again, as a profile's connects
             // again; one that ended otherwise leaves the tab to its local shell, as any
@@ -1523,13 +1530,10 @@ impl SshSessions {
         self.apply(id, effects, ctx);
     }
 
-    /// The user's command to disconnect the session in the terminal `id`: its tab stays.
+    /// The user's command to disconnect the session in the terminal `id`: its tab stays at
+    /// its local shell.
     pub fn disconnect(&mut self, id: EntityId, ctx: &mut ModelContext<Self>) {
-        let Some(tracked) = self.sessions.get_mut(&id) else {
-            return;
-        };
-        let effects = tracked.session.disconnect();
-        self.apply(id, effects, ctx);
+        self.stop(id, Session::disconnect, ctx);
     }
 
     /// Ctrl-c in the terminal `id`: while its session waits to connect again, the attempts
@@ -1561,11 +1565,22 @@ impl SshSessions {
     /// The user's command to stop connecting again after a lost connection: the terminal
     /// stays at its local shell.
     pub fn cancel_reconnect(&mut self, id: EntityId, ctx: &mut ModelContext<Self>) {
+        self.stop(id, Session::cancel_reconnect, ctx);
+    }
+
+    /// Lets the session of the terminal `id` stop as `stop` says, with no attempt to connect
+    /// again left to wait for.
+    fn stop(
+        &mut self,
+        id: EntityId,
+        stop: impl FnOnce(&mut Session) -> Vec<SessionEffect>,
+        ctx: &mut ModelContext<Self>,
+    ) {
         let Some(tracked) = self.sessions.get_mut(&id) else {
             return;
         };
         tracked.retry_at = None;
-        let effects = tracked.session.cancel_reconnect();
+        let effects = stop(&mut tracked.session);
         if tracked.is_typed() && !tracked.session.is_running() {
             // The typed ssh is over: the tab is its local shell's again.
             if let Some(tracked) = self.sessions.remove(&id) {

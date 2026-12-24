@@ -179,6 +179,7 @@ pub const ZAP_NG_SETTINGS: &[Route] = &[
     ("warpify.ssh.extension_by_host", "ssh.extension_by_host"),
     ("warpify.ssh.show_extension_chip", "ssh.show_extension_chip"),
     ("warpify.ssh.confirm_reconnect", "ssh.confirm_reconnect"),
+    ("warpify.ssh.confirm_disconnect", "ssh.confirm_disconnect"),
     (
         "warpify.ssh.session_toolbar.pinned",
         "ssh.session_toolbar.pinned",

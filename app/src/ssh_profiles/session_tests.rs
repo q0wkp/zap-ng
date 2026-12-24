@@ -153,3 +153,31 @@ fn disconnecting_a_running_session_writes_nothing_into_the_terminal() {
         );
     })
 }
+
+#[test]
+fn a_disconnect_answered_after_the_connection_was_lost_stops_the_wait() {
+    use warpui::App;
+
+    use super::super::test_support::{record_pty_writes, terminal_with_open_session};
+
+    App::test((), |mut app| async move {
+        let terminal = terminal_with_open_session(&mut app);
+        let written = record_pty_writes(&mut app, &terminal);
+        let id = terminal.id();
+        SshSessions::handle(&app).update(&mut app, |sessions, ctx| {
+            // The connection is lost while the question is on the screen.
+            let tracked = sessions.sessions.get_mut(&id).expect("the session");
+            let effects = tracked.session.ssh_exited(Some(255));
+            sessions.apply(id, effects, ctx);
+            assert!(sessions.session(id).unwrap().waits_for_retry());
+
+            sessions.disconnect(id, ctx);
+
+            let session = sessions.session(id).expect("the session");
+            assert!(!session.waits_for_retry());
+            assert!(!session.offers_reconnect());
+            assert_eq!(session.retry_in(), None);
+        });
+        assert!(written.borrow().is_empty());
+    })
+}

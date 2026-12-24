@@ -41,6 +41,15 @@ fn reconnect_asks_until_told_otherwise_and_the_answer_is_stored_in_zap_ng_toml()
 }
 
 #[test]
+fn disconnect_asks_until_told_otherwise_and_the_answer_is_stored_in_zap_ng_toml() {
+    assert!(*ConfirmSshDisconnect::new(None).value());
+    assert_eq!(
+        zap_ng_path(ConfirmSshDisconnect::toml_path()),
+        Some("ssh.confirm_disconnect")
+    );
+}
+
+#[test]
 fn the_session_toolbar_slides_until_told_otherwise_and_that_is_stored_in_zap_ng_toml() {
     assert!(*AnimateSshSessionToolbar::new(None).value());
     assert_eq!(

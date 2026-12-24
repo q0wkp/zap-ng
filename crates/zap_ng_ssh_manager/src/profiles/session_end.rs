@@ -44,18 +44,14 @@ pub enum SessionEndAction {
     OfferReconnect,
 }
 
-/// Decides it from the profile's setting, whether the user disconnected by the command for
-/// it, whether the session was ended on purpose from inside, and whether the connection was
-/// lost (ssh ended with its own error, not the remote shell's status).
+/// Decides it from the profile's setting, whether the session was ended on purpose from
+/// inside, and whether the connection was lost (ssh ended with its own error, not the remote
+/// shell's status).
 pub fn on_session_end(
     behavior: SessionEndBehavior,
-    disconnected_by_hand: bool,
     ended_on_purpose: bool,
     connection_lost: bool,
 ) -> SessionEndAction {
-    if disconnected_by_hand {
-        return SessionEndAction::OfferReconnect;
-    }
     match behavior {
         SessionEndBehavior::Close => SessionEndAction::CloseTab,
         SessionEndBehavior::Reconnect => SessionEndAction::Reconnect,
@@ -82,19 +78,13 @@ pub fn connection_was_lost(exit_status: Option<i32>) -> bool {
 pub fn on_ssh_exit(
     was_open: bool,
     behavior: SessionEndBehavior,
-    disconnected_by_hand: bool,
     ended_on_purpose: bool,
     connection_lost: bool,
 ) -> SessionEndAction {
     if !was_open {
         return SessionEndAction::OfferReconnect;
     }
-    on_session_end(
-        behavior,
-        disconnected_by_hand,
-        ended_on_purpose,
-        connection_lost,
-    )
+    on_session_end(behavior, ended_on_purpose, connection_lost)
 }
 
 #[cfg(test)]

@@ -291,14 +291,24 @@ impl Session {
         }
     }
 
-    /// The user's command to disconnect: the tab stays, whatever the profile says.
+    /// The user's command to disconnect: the tab stays at its local shell, whatever the
+    /// profile says. It also calls off what would connect again: a Reconnect that waits for
+    /// ssh to end, and, when ssh ended while the user was being asked, the attempts that
+    /// began since and the offer of the next key.
     pub fn disconnect(&mut self) -> Vec<SessionEffect> {
+        self.reconnect_wanted = false;
+        self.retry = None;
+        self.offers_reconnect = false;
         if !self.running {
             return Vec::new();
         }
         self.disconnected_by_hand = true;
-        self.retry = None;
         vec![SessionEffect::EndSsh]
+    }
+
+    /// Whether the user ended the last connection by the command to disconnect.
+    pub fn disconnected_by_hand(&self) -> bool {
+        self.disconnected_by_hand
     }
 
     /// The user's command to stop connecting again after a lost connection: the tab stays
@@ -374,7 +384,9 @@ impl Session {
         if std::mem::take(&mut self.reconnect_wanted) {
             return vec![SessionEffect::Reconnect];
         }
-        if std::mem::take(&mut self.retry_cancelled) {
+        if self.disconnected_by_hand || self.retry_cancelled {
+            // The user is done with this host: nothing connects again, and no question about
+            // it is asked.
             return Vec::new();
         }
         let mut effects = Vec::new();
@@ -393,7 +405,6 @@ impl Session {
             match on_ssh_exit(
                 self.was_open,
                 self.setup.behavior,
-                self.disconnected_by_hand,
                 self.input.ended_on_purpose(),
                 // ssh stopped by the user's ctrl-c says what a lost connection says.
                 connection_was_lost(exit_status)

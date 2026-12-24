@@ -27,7 +27,7 @@ Settings > Remembered choices lists what ZapNG remembers of a ticked Don't show 
 
 | Group | Holds |
 |-------|-------|
-| Confirmations | Questions that were turned off: before quitting, before closing a tab on a quick click, before reconnecting an SSH session, those of the [Zap import](importing-from-zap.md), and the dialog after a language change |
+| Confirmations | Questions that were turned off: before quitting, before closing a tab on a quick click, before reconnecting or disconnecting an SSH session, those of the [Zap import](importing-from-zap.md), and the dialog after a language change |
 | Permissions | What is allowed without asking: clipboard access for terminal programs, the AWS Bedrock login command, and in the agent's profiles reading files, writing to running commands and going on without asking questions |
 | Per host | The SSH extension chosen for a host, and the CLI agent plugin hints dismissed there |
 | Banners and tips | The banners, hints and introductions that were dismissed |

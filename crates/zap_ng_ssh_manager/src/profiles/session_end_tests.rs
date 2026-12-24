@@ -31,41 +31,27 @@ fn the_setting_decides_what_becomes_of_the_tab() {
     use SessionEndAction as Action;
     use SessionEndBehavior as Behavior;
     assert_eq!(
-        on_session_end(Behavior::Close, false, false, true),
+        on_session_end(Behavior::Close, false, true),
         Action::CloseTab
     );
     assert_eq!(
-        on_session_end(Behavior::Reconnect, false, true, false),
+        on_session_end(Behavior::Reconnect, true, false),
         Action::Reconnect
     );
     assert_eq!(
-        on_session_end(Behavior::Keep, false, false, true),
+        on_session_end(Behavior::Keep, false, true),
         Action::OfferReconnect
     );
+    assert_eq!(on_session_end(Behavior::Auto, true, true), Action::CloseTab);
     assert_eq!(
-        on_session_end(Behavior::Auto, false, true, true),
-        Action::CloseTab
-    );
-    assert_eq!(
-        on_session_end(Behavior::Auto, false, false, true),
+        on_session_end(Behavior::Auto, false, true),
         Action::Reconnect
     );
     // The remote shell ended by itself, not the connection: nothing is tried by itself.
     assert_eq!(
-        on_session_end(Behavior::Auto, false, false, false),
+        on_session_end(Behavior::Auto, false, false),
         Action::OfferReconnect
     );
-}
-
-#[test]
-fn a_session_disconnected_by_hand_never_closes_or_reconnects_by_itself() {
-    use SessionEndBehavior::*;
-    for behavior in [Auto, Keep, Reconnect, Close] {
-        assert_eq!(
-            on_session_end(behavior, true, true, true),
-            SessionEndAction::OfferReconnect
-        );
-    }
 }
 
 #[test]
@@ -73,16 +59,16 @@ fn a_connection_that_never_opened_keeps_its_tab_and_offers_to_connect_again() {
     use SessionEndBehavior::*;
     for behavior in [Auto, Keep, Reconnect, Close] {
         assert_eq!(
-            on_ssh_exit(false, behavior, false, true, true),
+            on_ssh_exit(false, behavior, true, true),
             SessionEndAction::OfferReconnect
         );
     }
     assert_eq!(
-        on_ssh_exit(true, Close, false, false, true),
+        on_ssh_exit(true, Close, false, true),
         SessionEndAction::CloseTab
     );
     assert_eq!(
-        on_ssh_exit(true, Reconnect, false, false, false),
+        on_ssh_exit(true, Reconnect, false, false),
         SessionEndAction::Reconnect
     );
 }

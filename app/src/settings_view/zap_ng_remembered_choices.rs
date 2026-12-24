@@ -347,6 +347,11 @@ pub static ALL: &[RememberedChoice] = &[
         "ssh-profiles-settings-confirm-reconnect",
         SshSettings, confirm_reconnect, kept_when: false,
     ),
+    switch!(
+        "ssh-disconnect", Group::Confirmations, Kind::Question,
+        "ssh-profiles-settings-confirm-disconnect",
+        SshSettings, confirm_disconnect, kept_when: false,
+    ),
     plugin_question!("zap-import", "ask_to_import"),
     plugin_question!("zap-import-update", "ask_to_update"),
     setting!(

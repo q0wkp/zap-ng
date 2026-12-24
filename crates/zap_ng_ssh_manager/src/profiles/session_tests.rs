@@ -261,13 +261,104 @@ fn reconnecting_a_closed_session_starts_at_once() {
 }
 
 #[test]
-fn a_session_disconnected_by_hand_keeps_its_tab() {
-    let (mut session, _) = open(setup(SessionEndBehavior::Close));
+fn a_session_disconnected_by_hand_leaves_its_tab_at_the_local_shell() {
+    use SessionEndBehavior::*;
+    for behavior in [Auto, Keep, Reconnect, Close] {
+        let (mut session, _) = open(setup(behavior));
+        assert_eq!(session.disconnect(), [SessionEffect::EndSsh]);
+        assert!(session.ssh_exited(None).is_empty());
+        // A key typed there goes to the shell and connects nothing.
+        assert!(!session.offers_reconnect());
+        assert!(session.key_pressed().is_empty());
+        // Nothing is left to disconnect.
+        assert!(session.disconnect().is_empty());
+        // Reconnect still connects it again.
+        assert_eq!(session.request_reconnect(), [SessionEffect::Reconnect]);
+    }
+}
+
+#[test]
+fn an_attempt_disconnected_before_it_opened_leaves_the_tab_at_the_local_shell() {
+    let mut session = Session::new(setup(SessionEndBehavior::Reconnect));
+    session.command_started();
     assert_eq!(session.disconnect(), [SessionEffect::EndSsh]);
-    assert!(session.ssh_exited(None).is_empty());
-    assert!(session.offers_reconnect());
-    // Nothing is left to disconnect.
+    assert!(session.ssh_exited(Some(SSH_ERROR_STATUS)).is_empty());
+    assert!(!session.offers_reconnect());
+}
+
+#[test]
+fn a_disconnect_calls_off_a_reconnect_that_waits_for_ssh_to_end() {
+    let (mut session, _) = open(setup(SessionEndBehavior::Auto));
+    assert_eq!(session.request_reconnect(), [SessionEffect::EndSsh]);
+    assert_eq!(session.disconnect(), [SessionEffect::EndSsh]);
+    assert!(session.ssh_exited(Some(SSH_ERROR_STATUS)).is_empty());
+
+    // The other way round, the later command counts too.
+    let (mut session, _) = open(setup(SessionEndBehavior::Auto));
+    session.disconnect();
+    session.request_reconnect();
+    assert_eq!(
+        session.ssh_exited(Some(SSH_ERROR_STATUS)),
+        [SessionEffect::Reconnect]
+    );
+}
+
+#[test]
+fn a_disconnect_after_the_connection_was_lost_stops_the_tries() {
+    // The connection was lost while the user was being asked.
+    let mut session = lost(SessionEndBehavior::Auto);
     assert!(session.disconnect().is_empty());
+    assert_eq!(session.retry(), None);
+    assert!(session.reconnect_due(1).is_empty());
+    assert!(session.key_pressed().is_empty());
+
+    // It ended without being tried again: the next key no longer connects.
+    let (mut session, _) = open(setup(SessionEndBehavior::Keep));
+    session.ssh_exited(Some(SSH_ERROR_STATUS));
+    assert!(session.offers_reconnect());
+    assert!(session.disconnect().is_empty());
+    assert!(session.key_pressed().is_empty());
+}
+
+#[test]
+fn a_disconnect_while_an_attempt_runs_stops_the_tries() {
+    let mut session = lost(SessionEndBehavior::Auto);
+    assert_eq!(session.reconnect_due(1), [SessionEffect::Reconnect]);
+    session.restart();
+    session.command_started();
+    // The attempt is ended by its process: nothing is typed into it.
+    assert_eq!(session.disconnect(), [SessionEffect::EndSsh]);
+    assert!(session.ssh_exited(Some(SSH_ERROR_STATUS)).is_empty());
+    assert_eq!(session.retry(), None);
+    assert!(!session.offers_reconnect());
+}
+
+#[test]
+fn a_disconnect_asks_nothing_about_a_changed_host_key() {
+    let mut session = Session::new(setup(SessionEndBehavior::Auto));
+    session.command_started();
+    session.output(CHANGED.as_bytes(), Instant::now(), prompt);
+    session.disconnect();
+    assert!(session.ssh_exited(Some(SSH_ERROR_STATUS)).is_empty());
+}
+
+#[test]
+fn a_disconnect_does_not_outlast_its_connection() {
+    let (mut session, _) = open(setup(SessionEndBehavior::Auto));
+    session.disconnect();
+    session.ssh_exited(Some(SSH_ERROR_STATUS));
+    assert!(session.disconnected_by_hand());
+    // The next connection, lost by itself, is connected again.
+    session.command_started();
+    assert!(!session.disconnected_by_hand());
+    session.opened(Instant::now(), prompt);
+    assert_eq!(
+        session.ssh_exited(Some(SSH_ERROR_STATUS)),
+        [SessionEffect::ReconnectAfter {
+            attempt: 1,
+            delay: Duration::from_secs(1)
+        }]
+    );
 }
 
 #[test]
@@ -533,5 +624,4 @@ fn a_disconnect_by_hand_is_not_tried_again() {
     session.disconnect();
     assert!(session.ssh_exited(Some(SSH_ERROR_STATUS)).is_empty());
     assert_eq!(session.retry(), None);
-    assert!(session.offers_reconnect());
 }

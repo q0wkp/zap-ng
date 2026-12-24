@@ -3,10 +3,10 @@
 
 //! The toolbar at the top of a terminal that runs an SSH session, a profile's or an `ssh`
 //! the user typed, as Tabby shows it on an SSH tab: whether the session is open, where it
-//! leads, and Reconnect, SFTP and Ports, the last with the list of forwarded ports and the
-//! form that adds one, and zmx, with the host's zmx sessions; Reconnect stands in the menu
-//! of its last button, where a slip of the pointer does not reach it. A setting keeps it in
-//! view, in a row of its own above the terminal so that it covers none of its lines; with
+//! leads, and SFTP and Ports, the last with the list of forwarded ports and the form that
+//! adds one, and zmx, with the host's zmx sessions; Reconnect and Disconnect stand in the
+//! menu of its last button, where a slip of the pointer does not reach them. A setting keeps
+//! it in view, in a row of its own above the terminal so that it covers none of its lines; with
 //! the setting off it lies over the top of the terminal and comes forward while the pointer
 //! is on the tab bar or on the toolbar ([`super::toolbar_reveal`]). It shows what became
 //! of a profile's session that ended, with the offer to connect again at the next key, or the
@@ -56,6 +56,7 @@ use crate::editor::{
 };
 use crate::menu::{Event as MenuEvent, Menu, MenuItem, MenuItemFields};
 use crate::settings::SshSettings;
+use crate::terminal::TerminalView;
 use crate::terminal::zmx::{self, SessionInfo};
 use crate::ui_components::buttons::icon_button;
 use crate::workspace::{Workspace, WorkspaceAction};
@@ -166,44 +167,102 @@ pub(super) const PORT_FIELDS: [PortField; 5] = [
     PortField::Description,
 ];
 
-/// Whether Reconnect asks before it acts: while the session's ssh runs, and the user has
-/// not said to stop asking.
-pub(super) fn asks_before_reconnecting(running: bool, setting: bool) -> bool {
+/// The entries of the More menu that end the connection of the tab.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum EndingAction {
+    Reconnect,
+    Disconnect,
+}
+
+impl EndingAction {
+    fn label(self) -> String {
+        match self {
+            Self::Reconnect => crate::t!("ssh-profiles-session-reconnect"),
+            Self::Disconnect => crate::t!("ssh-profiles-session-disconnect"),
+        }
+    }
+
+    fn question(self) -> String {
+        match self {
+            Self::Reconnect => crate::t!("ssh-profiles-session-reconnect-question"),
+            Self::Disconnect => crate::t!("ssh-profiles-session-disconnect-question"),
+        }
+    }
+
+    /// Whether the user wants to be asked before it.
+    fn setting(self, app: &AppContext) -> bool {
+        let settings = SshSettings::as_ref(app);
+        match self {
+            Self::Reconnect => *settings.confirm_reconnect,
+            Self::Disconnect => *settings.confirm_disconnect,
+        }
+    }
+
+    fn stop_asking(self, app: &mut AppContext) {
+        SshSettings::handle(app).update(app, |settings, ctx| {
+            report_if_error!(match self {
+                Self::Reconnect => settings.confirm_reconnect.set_value(false, ctx),
+                Self::Disconnect => settings.confirm_disconnect.set_value(false, ctx),
+            });
+        });
+    }
+
+    /// Does it to the session in the terminal `id` of the window `window_id`, and gives that
+    /// terminal the keys.
+    fn run(self, window_id: WindowId, id: EntityId, app: &mut AppContext) {
+        SshSessions::handle(app).update(app, |sessions, ctx| match self {
+            Self::Reconnect => sessions.reconnect(id, ctx),
+            Self::Disconnect => sessions.disconnect(id, ctx),
+        });
+        give_keys_to_terminal(window_id, id, app);
+    }
+}
+
+/// Gives the keys to the terminal `id` of the window `window_id`: to what runs in it, or to
+/// its input at a prompt. The terminal is found by its window, since the session of a typed
+/// ssh may be over by now.
+fn give_keys_to_terminal(window_id: WindowId, id: EntityId, app: &mut AppContext) {
+    if let Some(terminal) = app.view_with_id::<TerminalView>(window_id, id) {
+        terminal.update(app, |view, ctx| view.redetermine_global_focus(ctx));
+    }
+}
+
+/// Whether the user is asked before the connection is ended: while the session's ssh runs,
+/// and the user has not said to stop asking.
+pub(super) fn asks_before_ending(running: bool, setting: bool) -> bool {
     running && setting
 }
 
-/// The question Reconnect asks about the session at `address`, in the terminal `id`. The
-/// dialog's box turns the question off for good, but only together with Reconnect: a dialog
-/// keeps a ticked box for every button but its last
-/// ([`warpui::modals::button_keeps_dont_show_again`]), and Cancel is the last, since a user
-/// who backs out has not agreed to reconnect unasked from then on.
-pub(super) fn reconnect_question(
+/// The question `action` asks about the session at `address`, in the terminal `id` of the
+/// window `window_id`. Either answer gives the terminal the keys back: the dialog took them
+/// and leaves them nowhere when it closes. The dialog's box turns the question off for good,
+/// but only together with the action: a dialog keeps a ticked box for every button but its
+/// last ([`warpui::modals::button_keeps_dont_show_again`]), and Cancel is the last, since a
+/// user who backs out has not agreed to it unasked from then on.
+pub(super) fn ending_question(
+    action: EndingAction,
+    window_id: WindowId,
     id: EntityId,
     address: String,
 ) -> AlertDialogWithCallbacks<AppModalCallback> {
     AlertDialogWithCallbacks::for_app(
-        crate::t!("ssh-profiles-session-reconnect-question"),
+        action.question(),
         address,
         vec![
-            ModalButton::for_app(crate::t!("ssh-profiles-session-reconnect"), move |app| {
-                SshSessions::handle(app).update(app, |sessions, ctx| {
-                    sessions.reconnect(id, ctx);
-                });
-            }),
+            ModalButton::for_app(action.label(), move |app| action.run(window_id, id, app)),
             // The last button is the one Escape presses, and the one that keeps no ticked box.
-            ModalButton::for_app(crate::t!("common-cancel"), |_| {}),
+            ModalButton::for_app(crate::t!("common-cancel"), move |app| {
+                give_keys_to_terminal(window_id, id, app)
+            }),
         ],
-        |app| {
-            SshSettings::handle(app).update(app, |settings, ctx| {
-                report_if_error!(settings.confirm_reconnect.set_value(false, ctx));
-            });
-        },
+        move |app| action.stop_asking(app),
     )
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum SshSessionToolbarAction {
     Reconnect,
+    Disconnect,
     OpenSftp,
     TogglePorts,
     ClosePorts,
@@ -567,21 +626,34 @@ impl SshSessionToolbar {
         self.reveal.is_revealed() || self.ports_open || self.zmx_open || self.more_open
     }
 
-    /// The entries of the menu of the toolbar's last button.
-    pub(super) fn more_menu_items() -> Vec<MenuItem<SshSessionToolbarAction>> {
-        vec![
-            MenuItemFields::new(crate::t!("ssh-profiles-session-reconnect"))
+    /// The entries of the menu of the toolbar's last button. Disconnect is there while the
+    /// session's ssh is `running`, since otherwise there is nothing to disconnect.
+    pub(super) fn more_menu_items(running: bool) -> Vec<MenuItem<SshSessionToolbarAction>> {
+        let mut items = vec![
+            MenuItemFields::new(EndingAction::Reconnect.label())
                 .with_icon(Icon::RefreshCcw)
                 .with_on_select_action(Action::Reconnect)
                 .into_item(),
-        ]
+        ];
+        if running {
+            items.push(
+                MenuItemFields::new(EndingAction::Disconnect.label())
+                    .with_icon(Icon::LogOut)
+                    .with_on_select_action(Action::Disconnect)
+                    .into_item(),
+            );
+        }
+        items
     }
 
     fn open_more(&mut self, ctx: &mut ViewContext<Self>) {
         self.ports_open = false;
         self.zmx_open = false;
+        let running = SshSessions::as_ref(ctx)
+            .session(self.terminal_id)
+            .is_some_and(TrackedSession::is_running);
         self.more_menu.update(ctx, |menu, ctx| {
-            menu.set_items(Self::more_menu_items(), ctx);
+            menu.set_items(Self::more_menu_items(running), ctx);
             ctx.notify();
         });
         self.more_open = true;
@@ -944,18 +1016,15 @@ impl SshSessionToolbar {
         ctx.notify();
     }
 
-    /// Connects the session again. While its ssh runs, that ends a live connection, so the
-    /// user is asked first, unless they said not to be asked again; a session that has ended
-    /// or waits to connect has nothing to lose.
-    fn reconnect(&mut self, ctx: &mut ViewContext<Self>) {
+    /// Connects the session again, or disconnects it. While its ssh runs, that ends a live
+    /// connection, so the user is asked first, unless they said not to be asked again; a
+    /// session that has ended or waits to connect has nothing to lose.
+    fn end_connection(&mut self, action: EndingAction, ctx: &mut ViewContext<Self>) {
         let id = self.terminal_id;
         let sessions = SshSessions::as_ref(ctx);
-        let asks = sessions.session(id).is_some_and(|session| {
-            asks_before_reconnecting(
-                session.is_running(),
-                *SshSettings::as_ref(ctx).confirm_reconnect,
-            )
-        });
+        let asks = sessions
+            .session(id)
+            .is_some_and(|session| asks_before_ending(session.is_running(), action.setting(ctx)));
         let address = sessions
             .session(id)
             .map(|session| session.connection().address());
@@ -964,15 +1033,12 @@ impl SshSessionToolbar {
             .and_then(|workspaces| workspaces.into_iter().next());
         match (asks, address, workspace) {
             (true, Some(address), Some(workspace)) => {
-                let dialog = reconnect_question(id, address);
+                let dialog = ending_question(action, self.window_id, id, address);
                 workspace.update(ctx, |workspace, ctx| {
                     workspace.show_native_modal(dialog, ctx);
                 });
             }
-            _ => {
-                SshSessions::handle(ctx).update(ctx, |sessions, ctx| sessions.reconnect(id, ctx));
-                self.focus_terminal(ctx);
-            }
+            _ => action.run(self.window_id, id, ctx),
         }
     }
 
@@ -2056,7 +2122,11 @@ impl TypedActionView for SshSessionToolbar {
         match action {
             Action::Reconnect => {
                 self.more_open = false;
-                self.reconnect(ctx);
+                self.end_connection(EndingAction::Reconnect, ctx);
+            }
+            Action::Disconnect => {
+                self.more_open = false;
+                self.end_connection(EndingAction::Disconnect, ctx);
             }
             Action::KeyPressed => {
                 SshSessions::handle(ctx).update(ctx, |sessions, ctx| sessions.key_pressed(id, ctx));
