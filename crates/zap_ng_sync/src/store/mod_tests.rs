@@ -85,16 +85,20 @@ async fn live_s3_contract() {
     let Some(endpoint) = env("ZAP_NG_TEST_S3_ENDPOINT") else {
         panic!("ZAP_NG_TEST_S3_ENDPOINT is not set");
     };
-    let store = s3::S3Store::new(s3::S3Config {
-        endpoint,
-        region: env("ZAP_NG_TEST_S3_REGION").unwrap_or_else(|| "us-east-1".into()),
-        bucket: env("ZAP_NG_TEST_S3_BUCKET").expect("ZAP_NG_TEST_S3_BUCKET"),
-        prefix: "zap-ng-test".into(),
-        access_key_id: env("ZAP_NG_TEST_S3_ACCESS_KEY_ID").expect("ZAP_NG_TEST_S3_ACCESS_KEY_ID"),
-        secret_access_key: env("ZAP_NG_TEST_S3_SECRET_ACCESS_KEY")
-            .expect("ZAP_NG_TEST_S3_SECRET_ACCESS_KEY"),
-        path_style: env("ZAP_NG_TEST_S3_PATH_STYLE").is_some_and(|v| v == "1"),
-    })
+    let store = s3::S3Store::new(
+        s3::S3Config {
+            endpoint,
+            region: env("ZAP_NG_TEST_S3_REGION").unwrap_or_else(|| "us-east-1".into()),
+            bucket: env("ZAP_NG_TEST_S3_BUCKET").expect("ZAP_NG_TEST_S3_BUCKET"),
+            prefix: "zap-ng-test".into(),
+            access_key_id: env("ZAP_NG_TEST_S3_ACCESS_KEY_ID")
+                .expect("ZAP_NG_TEST_S3_ACCESS_KEY_ID"),
+            secret_access_key: env("ZAP_NG_TEST_S3_SECRET_ACCESS_KEY")
+                .expect("ZAP_NG_TEST_S3_SECRET_ACCESS_KEY"),
+            path_style: env("ZAP_NG_TEST_S3_PATH_STYLE").is_some_and(|v| v == "1"),
+        },
+        reqwest::Client::builder(),
+    )
     .unwrap();
     contract(&store, &run_id()).await;
 }
@@ -106,11 +110,14 @@ async fn live_webdav_contract() {
     let Some(url) = env("ZAP_NG_TEST_WEBDAV_URL") else {
         panic!("ZAP_NG_TEST_WEBDAV_URL is not set");
     };
-    let store = webdav::WebDavStore::new(webdav::WebDavConfig {
-        url,
-        username: env("ZAP_NG_TEST_WEBDAV_USERNAME").unwrap_or_default(),
-        password: env("ZAP_NG_TEST_WEBDAV_PASSWORD").unwrap_or_default(),
-    })
+    let store = webdav::WebDavStore::new(
+        webdav::WebDavConfig {
+            url,
+            username: env("ZAP_NG_TEST_WEBDAV_USERNAME").unwrap_or_default(),
+            password: env("ZAP_NG_TEST_WEBDAV_PASSWORD").unwrap_or_default(),
+        },
+        reqwest::Client::builder(),
+    )
     .unwrap();
     contract(&store, &run_id()).await;
 }

@@ -14,7 +14,7 @@ use aws_sigv4::http_request::{
     SigningSettings, UriPathNormalizationMode, sign,
 };
 use aws_sigv4::sign::v4;
-use reqwest::{Client, Method, StatusCode};
+use reqwest::{Client, ClientBuilder, Method, StatusCode};
 use sha2::{Digest, Sha256};
 use url::Url;
 
@@ -44,7 +44,8 @@ pub struct S3Store {
 }
 
 impl S3Store {
-    pub fn new(config: S3Config) -> Result<Self, StoreError> {
+    /// `http` carries what holds for every connection of the application, its proxy above all.
+    pub fn new(config: S3Config, http: ClientBuilder) -> Result<Self, StoreError> {
         Url::parse(&config.endpoint)
             .map_err(|e| StoreError::Config(format!("endpoint {:?}: {e}", config.endpoint)))?;
         if config.bucket.is_empty() {
@@ -52,7 +53,7 @@ impl S3Store {
         }
         Ok(Self {
             config,
-            client: Client::new(),
+            client: http.build()?,
         })
     }
 

@@ -31,5 +31,6 @@ tokio = { workspace = true, features = ["rt-multi-thread"] }
 url = { workspace = true }
 
 [dev-dependencies]
+http_client = { workspace = true, features = ["test-util"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
 rustls = { workspace = true }

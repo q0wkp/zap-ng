@@ -11,7 +11,7 @@
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use reqwest::{Client, StatusCode};
+use reqwest::{Client, ClientBuilder, StatusCode};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::sync::Mutex;
@@ -50,8 +50,9 @@ fn holds(precondition: &Precondition, current: Option<&Version>) -> bool {
 }
 
 impl GistStore {
-    pub fn new(platform: SyncPlatform, token: String) -> Self {
-        let client = Client::builder()
+    /// `http` carries what holds for every connection of the application, its proxy above all.
+    pub fn new(platform: SyncPlatform, token: String, http: ClientBuilder) -> Self {
+        let client = http
             .user_agent("ZapNG-Terminal")
             .build()
             .expect("failed to build reqwest client for GistStore");

@@ -8,6 +8,7 @@
 // author: logic
 // date: 2026-05-25
 
+use http_client::proxy::client_builder;
 use pathfinder_geometry::vector::vec2f;
 use settings::Setting;
 use warp_core::ui::appearance::Appearance;
@@ -73,7 +74,7 @@ fn localize_sync_error(error: &SyncEngineError) -> String {
 /// The engine that syncs with the account's gist. Where the user chose so when importing a Zap
 /// install, the gist Zap synced to is renamed or copied to be ZapNG's at the first sync.
 fn sync_engine() -> SyncEngine<GistClient> {
-    let client = GistClient::new();
+    let client = GistClient::new(client_builder());
     SyncEngine::with_client(match crate::plugins::zap_gist_takeover() {
         Some(how) => client.taking_over(zap_ng_sync::ZAP_GIST, how),
         None => client,
@@ -1152,7 +1153,7 @@ impl TypedActionView for CloudSyncPageView {
                 let captured_token = token.clone();
                 ctx.spawn(
                     async move {
-                        let client = GistClient::new();
+                        let client = GistClient::new(client_builder());
                         client
                             .validate_token(platform, &token)
                             .await

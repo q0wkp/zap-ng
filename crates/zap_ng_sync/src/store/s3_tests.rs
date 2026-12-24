@@ -3,18 +3,28 @@
 
 use std::time::{Duration, UNIX_EPOCH};
 
+use http_client::proxy::client_builder;
+use http_client::proxy::test_util::{assert_follows_the_setting, install_crypto_provider};
+
 use super::*;
 
 fn store(path_style: bool, prefix: &str) -> S3Store {
-    S3Store::new(S3Config {
-        endpoint: "https://s3.amazonaws.com".into(),
-        region: "us-east-1".into(),
-        bucket: "examplebucket".into(),
-        prefix: prefix.into(),
-        access_key_id: "AKIAIOSFODNN7EXAMPLE".into(),
-        secret_access_key: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY".into(),
-        path_style,
-    })
+    store_with(path_style, prefix, reqwest::Client::builder().no_proxy())
+}
+
+fn store_with(path_style: bool, prefix: &str, http: ClientBuilder) -> S3Store {
+    S3Store::new(
+        S3Config {
+            endpoint: "https://s3.amazonaws.com".into(),
+            region: "us-east-1".into(),
+            bucket: "examplebucket".into(),
+            prefix: prefix.into(),
+            access_key_id: "AKIAIOSFODNN7EXAMPLE".into(),
+            secret_access_key: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY".into(),
+            path_style,
+        },
+        http,
+    )
     .unwrap()
 }
 
@@ -115,4 +125,14 @@ fn parses_list_objects_v2() {
     )
     .unwrap();
     assert_eq!(next, None);
+}
+
+#[tokio::test]
+async fn the_client_follows_the_proxy_setting() {
+    install_crypto_provider();
+    let store = store_with(true, "", client_builder());
+    assert_follows_the_setting(async |url| {
+        let _ = store.client.get(url).send().await;
+    })
+    .await;
 }

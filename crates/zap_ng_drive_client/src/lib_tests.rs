@@ -286,7 +286,7 @@ async fn live_s3_two_devices() {
         };
         async move {
             let store = EncryptedStore::open_with_iterations(
-                S3Store::new(config).unwrap(),
+                S3Store::new(config, reqwest::Client::builder()).unwrap(),
                 "test passphrase",
                 1_000,
             )

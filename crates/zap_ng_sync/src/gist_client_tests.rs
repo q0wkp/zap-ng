@@ -2,6 +2,9 @@
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use http_client::proxy::client_builder;
+use http_client::proxy::test_util::{assert_follows_the_setting, install_crypto_provider};
+
 use super::*;
 
 #[test]
@@ -20,7 +23,7 @@ fn test_auth_header_gitee() {
 async fn test_empty_token_returns_no_token_error() {
     // 测试环境下 rustls 默认 provider 未安装,先安装(忽略重复安装失败)
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-    let client = GistClient::new();
+    let client = GistClient::new(reqwest::Client::builder().no_proxy());
     // validate_token / find_gist / create_gist / update_gist / get_gist_content 应当在 token 为空时立即返回 NoToken,不发起任何 HTTP 请求
     for platform in [SyncPlatform::GitHub, SyncPlatform::Gitee] {
         let r = client.validate_token(platform, "").await;
@@ -94,4 +97,14 @@ fn taking_a_gist_over_gives_it_our_names() {
             "files": { "zap_ng_config.json": { "content": "data" } }
         })
     );
+}
+
+#[tokio::test]
+async fn the_client_follows_the_proxy_setting() {
+    install_crypto_provider();
+    let client = GistClient::new(client_builder());
+    assert_follows_the_setting(async |url| {
+        let _ = client.client.get(url).send().await;
+    })
+    .await;
 }

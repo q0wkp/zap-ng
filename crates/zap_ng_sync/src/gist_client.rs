@@ -10,7 +10,7 @@
 
 use std::time::Duration;
 
-use reqwest::Client;
+use reqwest::{Client, ClientBuilder};
 use serde_json::json;
 use thiserror::Error;
 
@@ -156,18 +156,13 @@ pub struct GistClient {
     takeover: Option<(GistNames, Takeover)>,
 }
 
-impl Default for GistClient {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl GistClient {
-    /// 创建新的 GistClient 实例。
+    /// 创建新的 GistClient 实例。`http` carries what holds for every connection of the application,
+    /// its proxy above all.
     /// build 失败属于不可恢复的运行时错误（TLS backend 初始化失败等),宁可 panic
     /// 也不要静默回退到无 user-agent 的 Client::default() — GitHub 强制要求 UA。
-    pub fn new() -> Self {
-        let client = Client::builder()
+    pub fn new(http: ClientBuilder) -> Self {
+        let client = http
             .user_agent("ZapNG-Terminal")
             .timeout(REQUEST_TIMEOUT)
             .connect_timeout(CONNECT_TIMEOUT)

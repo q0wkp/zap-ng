@@ -9,6 +9,7 @@
 use std::sync::Arc;
 
 use cloud_object_client::ObjectClient;
+use http_client::proxy::client_builder;
 use settings::Setting;
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 use zap_ng_drive_client::DriveObjectClient;
@@ -85,23 +86,30 @@ impl DriveSyncConfig {
     }
 
     async fn open_store(self) -> Result<Arc<dyn ObjectClient>, StoreError> {
+        let http = client_builder();
         let backend = match self.backend {
-            DriveSyncBackend::S3 => AnyStore::S3(S3Store::new(S3Config {
-                endpoint: self.s3_endpoint,
-                region: self.s3_region,
-                bucket: self.s3_bucket,
-                prefix: self.s3_prefix,
-                access_key_id: self.s3_access_key_id,
-                secret_access_key: self.s3_secret_access_key,
-                path_style: self.s3_path_style,
-            })?),
-            DriveSyncBackend::WebDav => AnyStore::WebDav(WebDavStore::new(WebDavConfig {
-                url: self.webdav_url,
-                username: self.webdav_username,
-                password: self.webdav_password,
-            })?),
+            DriveSyncBackend::S3 => AnyStore::S3(S3Store::new(
+                S3Config {
+                    endpoint: self.s3_endpoint,
+                    region: self.s3_region,
+                    bucket: self.s3_bucket,
+                    prefix: self.s3_prefix,
+                    access_key_id: self.s3_access_key_id,
+                    secret_access_key: self.s3_secret_access_key,
+                    path_style: self.s3_path_style,
+                },
+                http,
+            )?),
+            DriveSyncBackend::WebDav => AnyStore::WebDav(WebDavStore::new(
+                WebDavConfig {
+                    url: self.webdav_url,
+                    username: self.webdav_username,
+                    password: self.webdav_password,
+                },
+                http,
+            )?),
             DriveSyncBackend::Gist => {
-                AnyStore::Gist(GistStore::new(self.gist_platform, self.gist_token))
+                AnyStore::Gist(GistStore::new(self.gist_platform, self.gist_token, http))
             }
         };
         let store = EncryptedStore::open(backend, &self.passphrase).await?;

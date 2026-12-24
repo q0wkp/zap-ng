@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use http_client::proxy::client_builder;
+use http_client::proxy::test_util::{assert_follows_the_setting, install_crypto_provider};
+
 use super::*;
 
 /// A PROPFIND answer as Nextcloud sends it: full paths, percent-encoded, the folder itself first.
@@ -54,4 +57,22 @@ fn parses_propfind_with_full_urls() {
             false
         )]
     );
+}
+
+#[tokio::test]
+async fn the_client_follows_the_proxy_setting() {
+    install_crypto_provider();
+    let store = WebDavStore::new(
+        WebDavConfig {
+            url: "http://cloud.invalid/dav".into(),
+            username: String::new(),
+            password: String::new(),
+        },
+        client_builder(),
+    )
+    .unwrap();
+    assert_follows_the_setting(async |url| {
+        let _ = store.client.get(url).send().await;
+    })
+    .await;
 }

@@ -10,7 +10,7 @@
 
 use chrono::Utc;
 
-use crate::gist_client::{GistClient, GistOps};
+use crate::gist_client::GistOps;
 use crate::types::*;
 
 /// 数据提供者 trait，各业务模块实现此 trait 接入同步
@@ -28,21 +28,6 @@ pub trait SyncDataProvider: Send + Sync {
 /// 同步引擎，负责上传/下载同步数据到 Gist
 pub struct SyncEngine<C: GistOps> {
     client: C,
-}
-
-impl Default for SyncEngine<GistClient> {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl SyncEngine<GistClient> {
-    /// 创建新的 SyncEngine 实例（使用真实 GistClient）
-    pub fn new() -> Self {
-        Self {
-            client: GistClient::new(),
-        }
-    }
 }
 
 impl<C: GistOps> SyncEngine<C> {

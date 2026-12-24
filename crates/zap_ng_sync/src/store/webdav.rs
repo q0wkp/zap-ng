@@ -9,7 +9,7 @@
 //! listings walk the folders one PROPFIND level at a time, since many servers refuse `Depth: infinity`.
 
 use percent_encoding::percent_decode_str;
-use reqwest::{Client, Method, StatusCode};
+use reqwest::{Client, ClientBuilder, Method, StatusCode};
 use sha2::{Digest, Sha256};
 use url::Url;
 
@@ -34,7 +34,8 @@ const PROPFIND_BODY: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 <d:propfind xmlns:d="DAV:"><d:prop><d:getetag/><d:resourcetype/></d:prop></d:propfind>"#;
 
 impl WebDavStore {
-    pub fn new(config: WebDavConfig) -> Result<Self, StoreError> {
+    /// `http` carries what holds for every connection of the application, its proxy above all.
+    pub fn new(config: WebDavConfig, http: ClientBuilder) -> Result<Self, StoreError> {
         let mut base = Url::parse(&config.url)
             .map_err(|e| StoreError::Config(format!("URL {:?}: {e}", config.url)))?;
         if !base.path().ends_with('/') {
@@ -44,7 +45,7 @@ impl WebDavStore {
         Ok(Self {
             base,
             config,
-            client: Client::new(),
+            client: http.build()?,
         })
     }
 
