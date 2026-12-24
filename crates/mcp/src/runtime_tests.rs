@@ -8,6 +8,9 @@ use axum::response::IntoResponse;
 use axum::routing::post;
 use axum::{Json, Router};
 use cloud_object_models::{ServerSentEvents, StaticHeader, TransportType};
+use http_client::proxy::test_util::{
+    ProxySetting, REMOTE_URL, TestServer, assert_follows_the_setting, install_crypto_provider,
+};
 use rmcp::model::{
     CallToolRequestParams, DiscoverResult, ErrorCode, ErrorData, Resource, ServerCapabilities, Tool,
 };
@@ -1330,5 +1333,33 @@ async fn http_client_keeps_configured_headers_from_other_origins() {
         api_keys,
         vec![None],
         "the key never reaches the other origin"
+    );
+}
+
+/// The one client behind the transport check, Streamable HTTP and SSE.
+#[tokio::test]
+async fn the_transports_client_follows_the_proxy_setting() {
+    install_crypto_provider();
+    let client = build_client_with_headers(&headers(&[("x-test", "1")])).expect("a client");
+    assert_follows_the_setting(async |url| {
+        let _ = client.get(url).send().await;
+    })
+    .await;
+}
+
+/// The whole way: a remote MCP server is asked through the proxy only.
+#[tokio::test]
+async fn a_remote_server_is_reached_through_the_proxy() {
+    install_crypto_provider();
+    let setting = ProxySetting::hold();
+    let proxy = TestServer::start();
+    setting.set_custom(proxy.address().to_string());
+
+    let _ = determine_transport("srv".into(), REMOTE_URL, &headers(&[]), None).await;
+    assert!(
+        proxy
+            .take()
+            .iter()
+            .any(|head| head.contains(" http://remote.invalid/far "))
     );
 }

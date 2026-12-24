@@ -5,8 +5,10 @@
 // Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use futures::future::BoxFuture;
+use http_client::proxy::client_builder;
 use oauth2::{RefreshToken, TokenResponse as _};
 use rmcp::transport::auth::{
     AuthClient, AuthorizationManager, AuthorizationRequest, CredentialStore,
@@ -20,6 +22,8 @@ use uuid::Uuid;
 use warp_core::channel::ChannelState;
 use warp_errors::report_error;
 use warpui_extras::secure_storage::AppContextExt as _;
+
+use crate::oauth_http::OAuthHttp;
 
 pub const TEMPLATABLE_MCP_CREDENTIALS_KEY: &str = "TemplatableMcpCredentials";
 pub const FILE_BASED_MCP_CREDENTIALS_KEY: &str = "FileBasedMcpCredentials";
@@ -244,7 +248,10 @@ pub async fn make_authenticated_client(
     let client_secret = persisted_credentials
         .as_ref()
         .and_then(|c| c.client_secret.clone());
-    let mut auth_manager = AuthorizationManager::new(resource_url).await?;
+    let oauth_http = OAuthHttp::new(&Url::parse(resource_url)?)?;
+    let mut auth_manager =
+        AuthorizationManager::new_with_oauth_http_client(resource_url, Arc::new(oauth_http))
+            .await?;
     install_persisting_credential_store(
         &mut auth_manager,
         persisted_credentials,
@@ -264,7 +271,8 @@ pub async fn make_authenticated_client(
                     .with_client_secret(client_secret),
             )?;
         }
-        return Ok((AuthClient::new(reqwest::Client::new(), auth_manager), false));
+        let client = client_builder().build()?;
+        return Ok((AuthClient::new(client, auth_manager), false));
     }
 
     // If we're in headless mode and we reach here, it means we either have no credentials
@@ -381,7 +389,8 @@ pub async fn make_authenticated_client(
         AuthError::InternalError("Failed to create authorization manager".to_string())
     })?;
 
-    Ok((AuthClient::new(reqwest::Client::new(), auth_manager), true))
+    let client = client_builder().build()?;
+    Ok((AuthClient::new(client, auth_manager), true))
 }
 
 /// Loads credentials from secure storage at the provided key.

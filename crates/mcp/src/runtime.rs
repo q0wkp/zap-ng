@@ -213,7 +213,7 @@ pub fn build_client_with_headers(
 ) -> Result<reqwest::Client, rmcp::RmcpError> {
     let header_map = build_header_map(headers);
 
-    reqwest::Client::builder()
+    http_client::proxy::client_builder()
         // Set before the configured headers so a user-supplied `User-Agent` wins.
         .user_agent(MCP_USER_AGENT)
         .redirect(redirect_policy(!header_map.is_empty()))

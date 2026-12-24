@@ -79,13 +79,13 @@ impl SseClient for reqwest::Client {
 impl SseClientTransport<reqwest::Client> {
     /// Creates a new transport using reqwest with the specified SSE endpoint.
     ///
-    /// This is a convenience method that creates a transport using the default
-    /// reqwest client.
+    /// This is a convenience method that creates a transport using a default
+    /// reqwest client that follows the proxy setting.
     pub async fn start(
         uri: impl Into<Arc<str>>,
     ) -> Result<Self, SseTransportError<reqwest::Error>> {
         SseClientTransport::start_with_client(
-            reqwest::Client::default(),
+            http_client::proxy::client_builder().build()?,
             SseClientConfig {
                 sse_endpoint: uri.into(),
                 ..Default::default()
