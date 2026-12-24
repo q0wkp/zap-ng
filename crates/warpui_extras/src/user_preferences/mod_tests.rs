@@ -106,6 +106,25 @@ fn atomic_write_keeps_a_symbolic_link_and_replaces_its_target() {
 
 #[cfg(unix)]
 #[test]
+fn atomic_write_creates_the_missing_target_of_a_symbolic_link() {
+    let directory = tempfile::tempdir().expect("failed to create a temporary directory");
+    let link_path = directory.path().join("settings.toml");
+    let second_link = directory.path().join("second.toml");
+    std::os::unix::fs::symlink("second.toml", &link_path).expect("failed to create the link");
+    std::os::unix::fs::symlink("dotfiles/settings.toml", &second_link)
+        .expect("failed to create the link");
+
+    write_file_atomically(&link_path, b"first").expect("the write should succeed");
+
+    assert!(link_path.is_symlink() && second_link.is_symlink());
+    assert_eq!(
+        fs::read(directory.path().join("dotfiles/settings.toml")).expect("failed to read the file"),
+        b"first"
+    );
+}
+
+#[cfg(unix)]
+#[test]
 fn atomic_write_keeps_the_permissions_of_an_existing_file() {
     use std::os::unix::fs::PermissionsExt as _;
 

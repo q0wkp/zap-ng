@@ -34,12 +34,15 @@ pub type Model = Box<dyn UserPreferences>;
 /// to disk, so this does not cover a power loss: preferences are written often, and a sync on
 /// every write would be too slow.
 ///
-/// A symbolic link at `file_path` stays in place and the file it points to is replaced, and an
-/// existing file keeps its permissions. A read-only file is not replaced. Where the temporary
+/// A symbolic link at `file_path` stays in place and the file it points to is replaced, or
+/// created where it is missing, and an existing file keeps its permissions. A read-only file is not replaced. Where the temporary
 /// file can't be created or renamed (a directory that isn't writable, a file that is itself a
 /// mount point), the file is written in place as a fallback.
 fn write_file_atomically(file_path: &Path, data: &[u8]) -> std::io::Result<()> {
-    let target = std::fs::canonicalize(file_path).unwrap_or_else(|_| file_path.to_path_buf());
+    let target = std::fs::canonicalize(file_path).unwrap_or_else(|error| match error.kind() {
+        std::io::ErrorKind::NotFound => link_target(file_path),
+        _ => file_path.to_path_buf(),
+    });
     let parent_dir = target
         .parent()
         .expect("absolute path to file should have parent");
@@ -81,6 +84,15 @@ fn write_file_atomically(file_path: &Path, data: &[u8]) -> std::io::Result<()> {
         return std::fs::write(&target, data);
     }
     Ok(())
+}
+
+/// Returns what the links at `path` lead to, where that does not exist.
+fn link_target(path: &Path) -> PathBuf {
+    let mut path = path.to_path_buf();
+    while let Ok(link) = std::fs::read_link(&path) {
+        path = path.parent().unwrap_or(Path::new("/")).join(link);
+    }
+    path
 }
 
 /// Returns a path in the directory of `target` that no other write uses, in this process or in
