@@ -150,6 +150,14 @@ impl NativeModal {
     }
 }
 
+/// The text at the checkbox: the dialog's own, or the one all dialogs share.
+fn dont_show_again_label(dialog: &AlertDialogWithCallbacks<AppModalCallback>) -> String {
+    dialog
+        .dont_show_again_label
+        .clone()
+        .unwrap_or_else(|| crate::t!("common-dont-show-again-with-period"))
+}
+
 impl Entity for NativeModal {
     type Event = NativeModalEvent;
 }
@@ -177,7 +185,7 @@ impl View for NativeModal {
             .ui_builder()
             .checkbox(self.dont_show_again_mouse_state.clone(), Some(14.))
             .with_label(Span::new(
-                crate::t!("common-dont-show-again-with-period"),
+                dont_show_again_label(alert_dialog),
                 Default::default(),
             ))
             .check(self.dont_show_again)

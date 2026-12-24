@@ -8,7 +8,7 @@ use warpui::modals::{AlertDialogWithCallbacks, AppModalCallback, ModalButton};
 use warpui::platform::WindowStyle;
 use warpui::{App, TypedActionView as _, ViewHandle};
 
-use super::{NativeModal, NativeModalAction};
+use super::{NativeModal, NativeModalAction, dont_show_again_label};
 use crate::test_util::settings::initialize_settings_for_tests;
 
 /// A dialog with a button that confirms and one that cancels, each noting in `log` that it
@@ -83,6 +83,25 @@ fn a_dialog_without_the_box_keeps_nothing() {
         modal.update(&mut app, |modal, _| {
             modal.set_alert_dialog(dialog(&log));
             assert!(modal.offers_dont_show_again());
+        });
+    });
+}
+
+#[test]
+fn the_box_shows_the_dialogs_own_label_or_the_shared_one() {
+    App::test((), |mut app| async move {
+        let modal = modal(&mut app);
+        let log = Rc::new(RefCell::new(Vec::new()));
+        let shown = |modal: &NativeModal| {
+            dont_show_again_label(modal.alert_dialog.as_ref().expect("a dialog is set"))
+        };
+        modal.update(&mut app, |modal, _| {
+            modal.set_alert_dialog(dialog(&log).with_dont_show_again_label("Don't ask again."));
+            assert_eq!(shown(modal), "Don't ask again.");
+
+            // The next dialog, which names no label, has the shared text again.
+            modal.set_alert_dialog(dialog(&log));
+            assert_eq!(shown(modal), "Don't show again.");
         });
     });
 }

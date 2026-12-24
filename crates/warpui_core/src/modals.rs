@@ -44,6 +44,8 @@ pub struct AlertDialogWithCallbacks<F> {
     /// Callback to run if the user clicks the "don't ask again" checkbox. This should prevent that
     /// type of modal in the future.
     pub on_disable: F,
+    /// The checkbox's own label, in place of the shared "Don't show again" text.
+    pub dont_show_again_label: Option<String>,
 }
 
 /// Wraps the button text with its click handler.
@@ -93,7 +95,15 @@ impl AlertDialogWithCallbacks<AppModalCallback> {
             info_text: info_text.into(),
             button_data,
             on_disable: Box::new(on_disable),
+            dont_show_again_label: None,
         }
+    }
+
+    /// Gives the "Don't show again" checkbox a label of its own. Only a dialog drawn in the window
+    /// shows it: a platform-native alert keeps the platform's own label.
+    pub fn with_dont_show_again_label(mut self, label: impl Into<String>) -> Self {
+        self.dont_show_again_label = Some(label.into());
+        self
     }
 }
 
@@ -129,6 +139,7 @@ impl<V: View> AlertDialogWithCallbacks<ViewModalCallback<V>> {
             info_text: info_text.into(),
             button_data,
             on_disable: Box::new(on_disable),
+            dont_show_again_label: None,
         }
     }
 }
