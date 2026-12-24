@@ -1295,6 +1295,28 @@ fn a_refused_edit_stays_as_it_was_refused() {
 }
 
 #[test]
+fn a_call_that_goes_on_after_the_turn_is_described_from_all_that_was_said_of_it() {
+    let mut mapper = mapper();
+    announce_edit(
+        &mut mapper,
+        "edit",
+        json!({ "content": [diff("/a.rs", Some("a"), "b")] }),
+    );
+    mapper.finish_events();
+    mapper.start_segment("req-2".to_owned());
+    let named: ToolCallFields = serde_json::from_value(json!({ "toolCallId": "edit" })).unwrap();
+    let asked = mapper.ask(named);
+    assert_eq!(
+        asked.description.subject,
+        ExternalSubject::Files(vec![ExternalFileChange {
+            path: "/a.rs".to_owned(),
+            texts: Some((Some("a".to_owned()), "b".to_owned())),
+        }])
+    );
+    assert!(mapper.has_unfinished_calls());
+}
+
+#[test]
 fn think_tool_calls_stream_as_reasoning_instead_of_a_tool() {
     let mut mapper = mapper();
     let first = mapper.map_update(update(json!({

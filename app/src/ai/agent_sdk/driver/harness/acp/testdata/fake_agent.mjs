@@ -22,7 +22,8 @@
 // test uses it to prove the app force-kills a bridge that does not leave on its own.
 // `--questions` adds permission requests for an edit, a plan with many long options and a fetch.
 // `--edits` replaces the scripted turn. The agent then edits files beside its request log, and
-// reports that as Claude Code's or Codex's adapter does, whichever the session id names.
+// reports that as Claude Code's or Codex's adapter does, whichever the session id names. A prompt
+// with "background" in it instead ends its turn at once and asks for a command afterwards.
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { tmpdir } from "node:os";
@@ -105,7 +106,7 @@ async function runTurn(prompt) {
     .map((block) => (block.type === "text" ? block.text : `[${block.type}]`))
     .join("\n");
 
-  if (editsFiles) return runEditingTurn();
+  if (editsFiles) return runEditingTurn(promptText);
 
   update({
     sessionUpdate: "agent_thought_chunk",
@@ -241,14 +242,43 @@ const EDIT_OPTIONS = [
 
 let editingTurns = 0;
 
-async function runEditingTurn() {
+async function runEditingTurn(promptText) {
   editingTurns += 1;
+  // A handed-over conversation repeats earlier prompts before the new one.
+  const lastLine = promptText.trimEnd().split("\n").at(-1);
+  if (lastLine.includes("background")) {
+    say(`said-${editingTurns}`, "Started it in the background.");
+    const command = lastLine.includes("remove") ? "rm -r build" : "touch report.txt";
+    setTimeout(() => runLateCommand(`late-${editingTurns}`, command), 1500);
+    return { stopReason: "end_turn" };
+  }
   const directory = join(dirname(requestLog), "project");
   mkdirSync(directory, { recursive: true });
   if (sessionId.includes("codex")) await editLikeCodex(directory);
   else await editLikeClaude(directory);
   say(`done-${editingTurns}`, "All edits are done.");
   return { stopReason: "end_turn" };
+}
+
+/** Goes on after the turn: says what it wants to run, then asks with the call's id and command. */
+async function runLateCommand(toolCallId, command) {
+  const call = { title: "Finish the work", kind: "execute", rawInput: { command } };
+  update({ sessionUpdate: "tool_call", toolCallId, status: "pending", ...call });
+  const outcome = await requestPermission({
+    sessionId,
+    toolCall: { toolCallId, rawInput: { command } },
+    options: [
+      { optionId: "allow-once", name: "Allow once", kind: "allow_once" },
+      { optionId: "reject-once", name: "Reject", kind: "reject_once" },
+    ],
+  });
+  const isAllowed = outcome.optionId === "allow-once";
+  await sleep(delayMs);
+  if (isAllowed) say(`late-${toolCallId}`, `Ran ${command}.`);
+  reportCall(toolCallId, {
+    status: isAllowed ? "completed" : "failed",
+    content: [textContent(isAllowed ? "finished" : "refused")],
+  });
 }
 
 /**

@@ -512,6 +512,8 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
     register_test!(test_agent_choice_no_adapter_names_npm_package);
     register_test!(test_agent_file_edits);
     register_test!(test_agent_file_edits_zh_cn);
+    register_test!(test_agent_late_question);
+    register_test!(test_agent_late_question_zh_cn);
     register_test!(test_agent_permission_card);
     register_test!(test_agent_permission_card_zh_cn);
     register_test!(test_agent_choice_real_codex);

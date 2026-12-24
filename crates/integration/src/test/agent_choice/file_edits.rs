@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! What the conversation shows of files Claude Code and Codex changed, against an edit of ZapNG's
-//! own agent, which waits for the user, in English and in Simplified Chinese. The scripted agents
-//! report their edits as the real adapters do. Each state is photographed where the test runs on a
-//! real display (see [`super::permission_card`]).
+//! own agent, which waits for the user, and the permission an agent asks for after its turn, in
+//! English and in Simplified Chinese. The scripted agents report their edits as the real adapters
+//! do. Each state is photographed where the test runs on a real display (see
+//! [`super::permission_card`]).
 
 use warp::integration_testing::external_edit::{
     name_position_id, open_files, open_files_in_own_editor, own_edit_count, reopen_conversation,
@@ -12,7 +13,9 @@ use warp::integration_testing::external_edit::{
 };
 use warp::integration_testing::ssh_profiles::{resize_window, start_in_simplified_chinese};
 
-use super::permission_card::{assert_told, press, wait_for_question};
+use super::permission_card::{
+    assert_no_question, assert_told, press, right_click_below_the_input, wait_for_question,
+};
 use super::*;
 
 /// The words of the rows, in one language.
@@ -26,6 +29,7 @@ struct Words {
     moved: &'static str,
     failed: &'static str,
     cancelled: &'static str,
+    auto_approve_item: &'static str,
 }
 
 const ENGLISH: Words = Words {
@@ -36,6 +40,7 @@ const ENGLISH: Words = Words {
     moved: "Moved",
     failed: "Couldn't edit",
     cancelled: "Edit cancelled",
+    auto_approve_item: "Auto-approve for this session",
 };
 
 const CHINESE: Words = Words {
@@ -46,6 +51,7 @@ const CHINESE: Words = Words {
     moved: "已移动",
     failed: "修改失败",
     cancelled: "已取消修改",
+    auto_approve_item: "本会话自动批准",
 };
 
 type Row = (&'static str, &'static str, bool);
@@ -228,6 +234,73 @@ fn assert_expanded(file: &'static str, expected: bool) -> TestStep {
     )
 }
 
+/// Questions asked after the end of a turn: answered on the card, refused with Ctrl-C, answered by
+/// auto-approve, and one that auto-approve leaves to the user.
+fn late_question(words: Words) -> Builder {
+    let shot = |name| shot(words, name);
+    let switch_auto_approve = || {
+        TestStep::new("Click Auto-approve for this session in the menu")
+            .with_click_on_saved_position(words.auto_approve_item)
+            .set_post_step_pause(Duration::from_millis(500))
+    };
+    let wait = || wait_for_question("Finish the work", 2, "Allow once", "Reject");
+    let sandbox = AcpSandbox::editing();
+    let log = sandbox.claude_log();
+    let fake = start_fake_model(plain_reply);
+    harness_builder(sandbox, &fake)
+        .with_timeout(Duration::from_secs(4 * 60))
+        .with_step(resize_window(1100., 850.))
+        .with_step(enter_agent_view())
+        .with_step(choose_agent_from_footer(TestHarness::Claude))
+        .with_step(submit_prompt("work in the background"))
+        .with_step(wait_for_last_exchange_text(
+            "Started it in the background",
+            Duration::from_secs(60),
+        ))
+        .with_step(assert_no_question())
+        .with_step(wait())
+        .with_step(shot("08-late-question"))
+        .with_step(press(&["enter"]))
+        .with_step(assert_told(log.clone(), [("late-1", "allow-once")]))
+        .with_step(wait_for_conversation_text("Ran touch report.txt"))
+        .with_step(assert_no_question())
+        .with_step(shot("09-late-answered"))
+        .with_step(submit_prompt("work in the background again"))
+        .with_step(wait())
+        .with_step(press(&["ctrl-c"]))
+        .with_step(assert_told(
+            log.clone(),
+            [("late-1", "allow-once"), ("late-2", "reject-once")],
+        ))
+        .with_step(assert_no_question())
+        .with_step(right_click_below_the_input())
+        .with_step(switch_auto_approve())
+        .with_step(submit_prompt("work in the background for me"))
+        .with_step(assert_told(
+            log.clone(),
+            [
+                ("late-1", "allow-once"),
+                ("late-2", "reject-once"),
+                ("late-3", "allow-once"),
+            ],
+        ))
+        .with_step(assert_no_question())
+        // The command ask list holds under auto-approve.
+        .with_step(submit_prompt("remove it in the background"))
+        .with_step(wait())
+        .with_step(shot("10-late-ask-list"))
+        .with_step(press(&["2"]))
+        .with_step(assert_told(
+            log,
+            [
+                ("late-1", "allow-once"),
+                ("late-2", "reject-once"),
+                ("late-3", "allow-once"),
+                ("late-4", "reject-once"),
+            ],
+        ))
+}
+
 pub fn test_agent_file_edits() -> Builder {
     file_edits(ENGLISH)
 }
@@ -236,4 +309,13 @@ pub fn test_agent_file_edits_zh_cn() -> Builder {
     // Before the builder, which would load the English texts: the first language loaded stays.
     start_in_simplified_chinese();
     file_edits(CHINESE)
+}
+
+pub fn test_agent_late_question() -> Builder {
+    late_question(ENGLISH)
+}
+
+pub fn test_agent_late_question_zh_cn() -> Builder {
+    start_in_simplified_chinese();
+    late_question(CHINESE)
 }

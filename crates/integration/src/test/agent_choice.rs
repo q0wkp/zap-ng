@@ -279,7 +279,7 @@ struct AcpSandbox {
     /// Have the fake adapters ask for permissions of several kinds, which the test answers. The
     /// other tests run with auto-approve on.
     asks_questions: bool,
-    /// Have the fake adapters edit files.
+    /// Have the fake adapters edit files and go on after their turns, as the prompt says.
     edits_files: bool,
 }
 

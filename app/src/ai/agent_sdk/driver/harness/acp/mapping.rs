@@ -599,6 +599,8 @@ pub(super) struct AcpTurnMapper {
     tool_call_announced_in_segment: bool,
     /// The MCP servers the agent was given.
     mcp_servers: KnownMcpServers,
+    /// What the agent reported of calls it has going outside a turn, which are not shown.
+    unshown_calls: HashMap<String, ToolCallFields>,
 }
 
 impl AcpTurnMapper {
@@ -612,6 +614,7 @@ impl AcpTurnMapper {
             todo_list_created: false,
             tool_call_announced_in_segment: false,
             mcp_servers,
+            unshown_calls: HashMap::new(),
         }
     }
 
@@ -711,11 +714,36 @@ impl AcpTurnMapper {
                 state.has_result = true;
                 state.is_cancelled = true;
                 let cancelled = state.cancelled_result();
+                // The agent may go on with the call and ask about it later.
+                self.unshown_calls
+                    .insert(tool_call_id, state.reported.clone());
                 Some(self.result_message(cancelled))
             })
             .collect();
         events.push(TurnEvent::Actions(vec![self.add_messages(messages)]));
         events
+    }
+
+    /// Whether a call the conversation shows has no result yet.
+    pub(super) fn has_unfinished_calls(&self) -> bool {
+        self.tool_calls.values().any(|state| !state.has_result)
+    }
+
+    /// Notes what the agent reports of `call` while no turn is open to show it in, so that a
+    /// permission request that only names the call can be described.
+    pub(super) fn note_unshown_call(&mut self, call: &ToolCallFields) {
+        if matches!(
+            call.status,
+            Some(ToolCallStatus::Completed | ToolCallStatus::Failed)
+        ) {
+            self.unshown_calls.remove(&call.tool_call_id);
+        } else {
+            let known = self
+                .unshown_calls
+                .entry(call.tool_call_id.clone())
+                .or_default();
+            remember(known, call);
+        }
     }
 
     pub(super) fn task_id(&self) -> &str {
@@ -732,6 +760,7 @@ impl AcpTurnMapper {
             .get(&tool_call_id)
             .filter(|state| !state.has_result)
             .map(|state| state.reported.clone())
+            .or_else(|| self.unshown_calls.remove(&tool_call_id))
             .unwrap_or_default();
         remember(&mut known, &call);
 

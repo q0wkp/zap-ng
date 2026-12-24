@@ -17,6 +17,10 @@
 //! agent's updates wait until it is settled, so the question stays the last thing in the
 //! conversation. The questions live in [`TurnDriver::prompt`]: whatever
 //! ends that prompt also takes them back and answers the agent `cancelled`.
+//!
+//! An agent may also ask after its turn has ended, for work it goes on with in the background. The
+//! question then opens a turn of its own ([`TurnDriver::run_late_questions`]), without a prompt,
+//! which lasts until what was asked about is done.
 use std::collections::VecDeque;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -207,7 +211,7 @@ pub(super) struct PermissionQuestion {
     pub reply: oneshot::Sender<ExternalAnswer>,
 }
 
-/// The questions of one prompt turn. Dropping them takes back the one the user sees and answers
+/// The questions of one turn. Dropping them takes back the one the user sees and answers
 /// all of them `cancelled`.
 #[derive(Default)]
 struct Questions {
@@ -438,17 +442,22 @@ impl TurnDriver {
                     self.host.mark_conversation_cancelled().await;
                 }
                 Wake::Cancel(Err(_)) => self.cancels = None,
-                Wake::Notification(Ok(notification)) => log::debug!(
-                    "Ignoring ACP notification {} received between turns",
-                    notification.method
-                ),
+                Wake::Notification(Ok(notification)) => {
+                    log::debug!(
+                        "Not showing ACP notification {} received between turns",
+                        notification.method
+                    );
+                    self.note_between_turns(mapper, notification);
+                }
                 // The agent closed its side, typically because the driver closed ours.
                 Wake::Notification(Err(_)) => break,
                 Wake::LateSteer((_, result)) => self.note_late_steer(result),
-                // Work the agent does outside a turn is not shown, so there is nowhere to ask.
                 Wake::Question(Ok(question)) => {
-                    log::info!("Refusing an ACP permission request made between turns");
-                    let _ = question.reply.send(ExternalAnswer::Refused);
+                    if question.reply.is_canceled() {
+                        continue;
+                    }
+                    log::info!("Asking an ACP permission request made between turns");
+                    turn_result = self.run_late_questions(mapper, *question).await;
                 }
                 Wake::Question(Err(_)) => self.questions = None,
                 Wake::Response(())
@@ -494,6 +503,123 @@ impl TurnDriver {
         self.state.set_settling(false);
         self.run_turn(mapper, PromptInput::FollowUps { interrupted })
             .await
+    }
+
+    /// Opens a turn for a permission the agent asks for with no prompt running, and keeps it open
+    /// until every question is settled and the calls they were about are done. A message or an
+    /// interrupt of the user ends it at once. It never sends `session/cancel`: there is no prompt
+    /// to cancel, and an agent may take it for the next one.
+    async fn run_late_questions(
+        &mut self,
+        mapper: &mut AcpTurnMapper,
+        question: PermissionQuestion,
+    ) -> Result<TurnOutcome> {
+        let next = self.host.begin_turn().await?;
+        mapper.start_segment(next.request_id.clone());
+        self.turn = next;
+        self.state.set_settling(false);
+        self.state.set_in_turn(true);
+        let turn_result = self.settle_late_questions(mapper, question).await;
+        self.close_turn(mapper, &turn_result).await;
+        turn_result
+    }
+
+    async fn settle_late_questions(
+        &mut self,
+        mapper: &mut AcpTurnMapper,
+        question: PermissionQuestion,
+    ) -> Result<TurnOutcome> {
+        let done = Ok(TurnOutcome::Stopped(StopReason::EndTurn));
+        let mut questions = Questions::default();
+        questions.waiting.push_back(question);
+        self.ask_next(mapper, &mut questions).await?;
+        loop {
+            // `ask_next` leaves nothing waiting behind no open question.
+            let is_asking = questions.open.is_some();
+            if !is_asking && !mapper.has_unfinished_calls() {
+                return done;
+            }
+            let wake = select_biased! {
+                interrupt = recv_or_pending(self.cancels.as_ref()).fuse() => {
+                    Wake::<()>::Cancel(interrupt)
+                }
+                outcome = question_settled(&mut questions.open).fuse() => {
+                    Wake::QuestionSettled(outcome)
+                }
+                follow_up = recv_or_pending(self.follow_ups.as_ref()).fuse() => {
+                    Wake::FollowUp(follow_up)
+                }
+                question = recv_or_pending(self.questions.as_ref()).fuse() => {
+                    Wake::Question(question.map(Box::new))
+                }
+                result = next_late_steer(&self.late_steers).fuse() => Wake::LateSteer(result),
+                notification = async {
+                    if is_asking {
+                        future::pending::<()>().await;
+                    }
+                    self.notifications.recv().await
+                }.fuse() => Wake::Notification(notification),
+            };
+            match wake {
+                Wake::Cancel(Ok(ExternalHarnessCancel)) => {
+                    questions.withdraw_all();
+                    return Ok(TurnOutcome::Cancelled);
+                }
+                Wake::Cancel(Err(_)) => self.cancels = None,
+                Wake::QuestionSettled(outcome) => {
+                    // The agent may say nothing more of a call it no longer asks about, which
+                    // would keep the turn open.
+                    if !matches!(outcome, QuestionOutcome::Answered(_))
+                        && let Some(open) = &questions.open
+                    {
+                        let events = mapper.cancel_call(&open.tool_call_id);
+                        self.apply_events(mapper, events).await?;
+                    }
+                    self.settle_question(mapper, &mut questions, outcome)
+                        .await?;
+                }
+                Wake::FollowUp(Ok(prompt)) => {
+                    self.refuse_all(mapper, &mut questions).await?;
+                    self.hold_follow_up(prompt).await;
+                    return done;
+                }
+                Wake::FollowUp(Err(_)) => {
+                    questions.withdraw_all();
+                    self.follow_ups = None;
+                    return done;
+                }
+                Wake::Question(Ok(question)) => {
+                    questions.waiting.push_back(*question);
+                    self.ask_next(mapper, &mut questions).await?;
+                }
+                Wake::Question(Err(_)) => self.questions = None,
+                Wake::LateSteer((_, result)) => self.note_late_steer(result),
+                Wake::Notification(Ok(notification)) => {
+                    self.handle_notification(mapper, notification).await?;
+                }
+                // The agent has gone; the loop between turns ends the run.
+                Wake::Notification(Err(_)) => return done,
+                Wake::Response(()) | Wake::Steer(_) | Wake::Deadline | Wake::Retry => {
+                    unreachable!()
+                }
+            }
+        }
+    }
+
+    /// Keeps what the agent says of its calls outside a turn, for a question that only names one.
+    fn note_between_turns(&self, mapper: &mut AcpTurnMapper, notification: InboundNotification) {
+        if notification.method != protocol::METHOD_SESSION_UPDATE {
+            return;
+        }
+        if let Ok(params) = serde_json::from_value::<SessionUpdateParams>(notification.params)
+            && let SessionUpdate::ToolCall { mut call } | SessionUpdate::ToolCallUpdate { mut call } =
+                params.update
+        {
+            if self.harness == Harness::Codex {
+                unwrap_codex_shell(&mut call);
+            }
+            mapper.note_unshown_call(&call);
+        }
     }
 
     fn pending_follow_ups(&mut self) -> &mut VecDeque<QueuedFollowUp> {
@@ -582,6 +708,18 @@ impl TurnDriver {
         };
         // A turn that failed mid-prompt can leave steers unanswered; they are held like the rest.
         self.hold_steers();
+        self.close_turn(mapper, &turn_result).await;
+        // Follow-ups held through a failed turn go out as the next turn while the agent is still
+        // connected; once it has gone they cannot be delivered.
+        if turn_result.is_err() && self.notifications.is_closed() {
+            self.fail_queued("the agent disconnected before the follow-up could be sent")
+                .await;
+        }
+        turn_result
+    }
+
+    /// Settles what the turn leaves unfinished and finishes its last request stream.
+    async fn close_turn(&mut self, mapper: &mut AcpTurnMapper, turn_result: &Result<TurnOutcome>) {
         let finish_events = mapper.finish_events();
         if let Err(error) = self.apply_events(mapper, finish_events).await {
             log::warn!("Failed to settle ACP tool calls: {error}");
@@ -591,7 +729,7 @@ impl TurnDriver {
         let has_follow_ups = !self.pending_follow_ups().is_empty();
         self.state.set_settling(has_follow_ups);
         let stream_id = self.turn.stream_id.clone();
-        match &turn_result {
+        match turn_result {
             Ok(TurnOutcome::Cancelled) => {
                 let by = if has_follow_ups {
                     TurnCancellation::FollowUp
@@ -622,13 +760,6 @@ impl TurnDriver {
             }
         }
         self.state.set_in_turn(false);
-        // Follow-ups held through a failed turn go out as the next turn while the agent is still
-        // connected; once it has gone they cannot be delivered.
-        if turn_result.is_err() && self.notifications.is_closed() {
-            self.fail_queued("the agent disconnected before the follow-up could be sent")
-                .await;
-        }
-        turn_result
     }
 
     async fn finish_turn(&self, stream_id: ResponseStreamId, finished: StreamFinished) {
@@ -748,17 +879,8 @@ impl TurnDriver {
                 }
                 Wake::Question(Err(_)) => self.questions = None,
                 Wake::QuestionSettled(outcome) => {
-                    if let Some(open) = questions.open.take()
-                        && let QuestionOutcome::Answered(answer) = outcome
-                    {
-                        let is_refusal = answer.is_refusal();
-                        let _ = open.reply.send(answer);
-                        if is_refusal {
-                            let events = mapper.cancel_call(&open.tool_call_id);
-                            self.apply_events(mapper, events).await?;
-                        }
-                    }
-                    self.ask_next(mapper, &mut questions).await?;
+                    self.settle_question(mapper, &mut questions, outcome)
+                        .await?;
                 }
                 // Steers only start while nothing is held, so they never overtake an older
                 // follow-up.
@@ -847,6 +969,26 @@ impl TurnDriver {
         }
         let (_, response) = prompt_fut.await;
         self.settle_response(response, cancel.by.is_some())
+    }
+
+    /// Tells the agent how the open question was settled and puts the next one to the user.
+    async fn settle_question(
+        &mut self,
+        mapper: &mut AcpTurnMapper,
+        questions: &mut Questions,
+        outcome: QuestionOutcome,
+    ) -> Result<()> {
+        if let Some(open) = questions.open.take()
+            && let QuestionOutcome::Answered(answer) = outcome
+        {
+            let is_refusal = answer.is_refusal();
+            let _ = open.reply.send(answer);
+            if is_refusal {
+                let events = mapper.cancel_call(&open.tool_call_id);
+                self.apply_events(mapper, events).await?;
+            }
+        }
+        self.ask_next(mapper, questions).await
     }
 
     /// Puts the next waiting question to the user, unless one is open.

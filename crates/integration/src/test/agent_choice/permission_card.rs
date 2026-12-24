@@ -121,7 +121,7 @@ pub(super) fn wait_for_question(
         )
 }
 
-fn assert_no_question() -> TestStep {
+pub(super) fn assert_no_question() -> TestStep {
     TestStep::new("No question is open").add_named_assertion("no card", |app, window_id| {
         let question = shown_question(app, window_id);
         async_assert!(question.is_none(), "still open: {question:?}")
@@ -155,7 +155,7 @@ fn assert_in_view(index: usize, expected: bool) -> TestStep {
     )
 }
 
-fn right_click_below_the_input() -> TestStep {
+pub(super) fn right_click_below_the_input() -> TestStep {
     TestStep::new("Right-click below the input")
         .with_right_click_on_saved_position_fn(|app, window_id| {
             let terminal_view = single_terminal_view_for_tab(app, window_id, 0);

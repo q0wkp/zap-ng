@@ -2564,6 +2564,20 @@ impl FakeAgent {
         .await;
     }
 
+    /// Reports the call `id` done.
+    async fn complete_call(&mut self, id: &str) {
+        self.send(json!({
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": { "sessionId": SESSION, "update": {
+                "sessionUpdate": "tool_call_update",
+                "toolCallId": id,
+                "status": "completed",
+            } },
+        }))
+        .await;
+    }
+
     /// Reads the next message, which must answer the request `id` with `result`.
     async fn expect_answer(&mut self, id: &str, result: &str) {
         let answer = self.next_message().await;
@@ -2775,17 +2789,112 @@ fn a_question_goes_when_the_agents_process_ends() {
 }
 
 #[test]
-fn a_command_requested_between_turns_is_refused() {
+fn a_command_requested_between_turns_is_asked_in_a_turn_of_its_own() {
+    let (driver, mut mapper, mut fixture) = start_asking();
+    let script = async {
+        let prompt = fixture.agent.next_prompt().await;
+        fixture.finish(&prompt, "end_turn").await;
+        let streams = fixture.host.streams().len();
+        fixture.agent.request_command("p1", "rm a").await;
+        let first = fixture.host.take_asker(1).await;
+        assert!(fixture.state.is_in_turn());
+        assert_eq!(fixture.host.streams().len(), streams + 1);
+        fixture.agent.request_command("p2", "rm b").await;
+        first.answer.send(ExternalAnswer::Chosen(choice())).unwrap();
+        fixture.agent.expect_answer("p1", "approved").await;
+        let second = fixture.host.take_asker(2).await;
+        second.answer.send(ExternalAnswer::Refused).unwrap();
+        fixture.agent.expect_answer("p2", "refused").await;
+
+        // The turn stays open for what the approved call does.
+        fixture.agent.read_barrier().await;
+        assert!(fixture.state.is_in_turn());
+        fixture.agent.send_chunk("working").await;
+        fixture.agent.complete_call("call-p1").await;
+        while fixture.state.is_in_turn() {
+            futures_lite::future::yield_now().await;
+        }
+        fixture.unbind()
+    };
+    let ((host, _), ()) = block_on(join(script, driver.run(&mut mapper)));
+    assert_eq!(host.asked(), ["rm a", "rm b"]);
+    assert!(!was_cancelled(&host), "{:?}", host.events());
+    let texts: Vec<_> = host
+        .streams()
+        .iter()
+        .flat_map(|stream| host.texts_on(stream))
+        .collect();
+    assert_eq!(texts, ["working"]);
+}
+
+#[test]
+fn a_message_sent_instead_of_a_late_answer_refuses_and_starts_the_next_turn() {
     let (driver, mut mapper, mut fixture) = start_asking();
     let script = async {
         let prompt = fixture.agent.next_prompt().await;
         fixture.finish(&prompt, "end_turn").await;
         fixture.agent.request_command("p1", "rm a").await;
+        let asker = fixture.host.take_asker(1).await;
+        fixture.send_follow_up("use trash instead").await;
         fixture.agent.expect_answer("p1", "refused").await;
+        let prompt = fixture.agent.next_prompt().await;
+        assert!(prompt_text(&prompt).ends_with("use trash instead"));
+        assert!(asker.withdrawn.await.is_err());
+        fixture.finish(&prompt, "end_turn").await;
         fixture.unbind()
     };
     let ((host, _), ()) = block_on(join(script, driver.run(&mut mapper)));
-    assert!(host.asked().is_empty());
+    assert!(!was_cancelled(&host), "{:?}", host.events());
+}
+
+#[test]
+fn stopping_a_late_question_takes_it_back_without_cancelling_a_prompt() {
+    let (driver, mut mapper, mut fixture) = start_asking();
+    let script = async {
+        let prompt = fixture.agent.next_prompt().await;
+        fixture.finish(&prompt, "end_turn").await;
+        fixture.agent.request_command("p1", "rm a").await;
+        let asker = fixture.host.take_asker(1).await;
+        fixture.send_interrupt().await;
+        // `session/cancel` would come first or right after.
+        fixture.agent.expect_answer("p1", "cancelled").await;
+        assert!(asker.withdrawn.await.is_err());
+        while fixture.state.is_in_turn() {
+            futures_lite::future::yield_now().await;
+        }
+        fixture.send_follow_up("go on").await;
+        let prompt = fixture.agent.next_prompt().await;
+        fixture.finish(&prompt, "end_turn").await;
+        fixture.unbind()
+    };
+    let ((host, _), ()) = block_on(join(script, driver.run(&mut mapper)));
+    assert!(was_cancelled(&host));
+}
+
+#[test]
+fn a_late_question_the_agent_withdraws_closes_its_turn() {
+    let (driver, mut mapper, mut fixture) = start_asking();
+    let script = async {
+        let prompt = fixture.agent.next_prompt().await;
+        fixture.finish(&prompt, "end_turn").await;
+        fixture.agent.request_command("p1", "rm a").await;
+        let asker = fixture.host.take_asker(1).await;
+        fixture
+            .agent
+            .send(json!({
+                "jsonrpc": "2.0",
+                "method": "$/cancel_request",
+                "params": { "requestId": "p1" },
+            }))
+            .await;
+        assert_eq!(fixture.agent.next_message().await["id"], "p1");
+        assert!(asker.withdrawn.await.is_err());
+        while fixture.state.is_in_turn() {
+            futures_lite::future::yield_now().await;
+        }
+        fixture.unbind()
+    };
+    block_on(join(script, driver.run(&mut mapper)));
 }
 
 #[test]

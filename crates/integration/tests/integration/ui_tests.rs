@@ -303,6 +303,8 @@ integration_tests! {
     test_agent_choice_no_adapter_names_npm_package,
     test_agent_file_edits,
     test_agent_file_edits_zh_cn,
+    test_agent_late_question,
+    test_agent_late_question_zh_cn,
     test_agent_permission_card,
     test_agent_permission_card_zh_cn,
     test_agent_choice_real_codex,
