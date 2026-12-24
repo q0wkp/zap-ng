@@ -120,7 +120,12 @@ impl PluginHost {
         config.macos_use_mach_ports(false);
         let engine = Engine::new(&config).map_err(runtime_error)?;
         let mut linker = Linker::new(&engine);
-        wasmtime_wasi::p2::add_to_linker_sync(&mut linker).map_err(runtime_error)?;
+        // Rust's standard library for wasm32-wasip2 imports `exit-with-code`, which WASI still
+        // calls unstable: without it no plugin built with Rust 1.100 can be loaded.
+        let mut options = wasmtime_wasi::p2::bindings::sync::LinkOptions::default();
+        options.cli_exit_with_code(true);
+        wasmtime_wasi::p2::add_to_linker_with_options_sync(&mut linker, &options)
+            .map_err(runtime_error)?;
         bindings::Plugin::add_to_linker::<_, HasSelf<_>>(&mut linker, |state| state)
             .map_err(runtime_error)?;
         Ok(Self {
