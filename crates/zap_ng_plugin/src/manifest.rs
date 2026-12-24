@@ -12,6 +12,9 @@ use serde::Deserialize;
 /// The name of the manifest file in a plugin's directory.
 pub const MANIFEST_FILE_NAME: &str = "plugin.toml";
 
+/// The hook a plugin's [`Migration`] steps are run by.
+pub const MIGRATE_HOOK: &str = "migrate";
+
 /// The version of the plugin interface this build offers (`wit/plugin.wit`).
 pub const API_VERSION: &str = "0.1";
 
@@ -50,13 +53,28 @@ pub struct Manifest {
     /// What the user can turn on or off in the plugin settings.
     #[serde(default)]
     pub settings: Vec<Setting>,
+    /// The steps by which the plugin converts configuration of earlier versions, oldest first.
+    /// Only those of the plugins shipped with the application are run.
+    #[serde(default)]
+    pub migrations: Vec<Migration>,
+}
+
+/// One step of the hook [`MIGRATE_HOOK`].
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Migration {
+    /// The step's number, which it keeps for good.
+    pub step: u32,
+    /// The part of the configuration it converts, by which the application knows where to say
+    /// that it could not be converted.
+    pub part: String,
 }
 
 /// A text of a manifest: the same in every language, or one for each language.
 ///
 /// ```toml
-/// name = "Import from Zap"
-/// name = { en = "Import from Zap", zh-CN = "从 Zap 导入" }
+/// name = "Zap Upgrade Assistant"
+/// name = { en = "Zap Upgrade Assistant", zh-CN = "Zap 升级助手" }
 /// ```
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(untagged)]
@@ -206,6 +224,19 @@ impl Manifest {
             if setting.title.is_empty() {
                 bail!("the setting {key:?} has no title");
             }
+        }
+        let mut last_step = 0;
+        for migration in &manifest.migrations {
+            if migration.step <= last_step {
+                bail!("the migrations must be listed by rising step numbers, from 1");
+            }
+            last_step = migration.step;
+            if migration.part.is_empty() {
+                bail!("the migration {last_step} names no part of the configuration");
+            }
+        }
+        if last_step > 0 && !manifest.hooks.iter().any(|hook| hook == MIGRATE_HOOK) {
+            bail!("migrations need the hook {MIGRATE_HOOK:?}");
         }
         for grant in manifest
             .capabilities

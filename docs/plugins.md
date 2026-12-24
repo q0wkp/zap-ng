@@ -53,6 +53,7 @@ description = "<What the switch turns on>"
 - A setting's state is `<setting>` in the plugin's configuration, which the plugin reads as TOML text with the host's `plugin-config`; `default` holds while nothing is set.
 - Every call runs a new instance of the component. What a plugin keeps between calls goes into its working directory, `/work`, the only directory it sees.
 - Other directories and the system keychain are given only to the plugins shipped with ZapNG: a plugin of yours whose manifest has `[capabilities]` is not loaded.
+- The plugins shipped with ZapNG also convert configuration of earlier versions, through the hook `migrate` and the `[[migrations]]` of their manifest: [How configuration of earlier versions is converted](design/configuration-migrations.md).
 
 <a id="the-plugin-settings"></a>
 

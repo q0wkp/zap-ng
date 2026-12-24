@@ -92,7 +92,7 @@ fn empty_directory(directory: &Path, keep: &dyn Fn(&Path) -> bool) -> Vec<String
 
 /// Whether `path` is one of the log files, which stay: this start is already writing its own,
 /// and they are no setting.
-fn is_log_file(path: &Path, log_directory: Option<&Path>) -> bool {
+pub(crate) fn is_log_file(path: &Path, log_directory: Option<&Path>) -> bool {
     path.parent()
         .is_some_and(|parent| Some(parent) == log_directory)
         && path

@@ -1,15 +1,18 @@
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! Imports a Zap install into ZapNG: its directories are copied to ZapNG's, the settings ZapNG
-//! keeps in `zap-ng.toml` are moved there, the values Zap wrote under names of its own get the
-//! names ZapNG reads, and the secrets saved in the keychain are copied to
-//! ZapNG's entry.
+//! Imports a Zap install into ZapNG, and turns the configuration of earlier ZapNG versions into
+//! the form ZapNG reads now ([`migrations`]).
+//!
+//! For the import, Zap's directories are copied to ZapNG's, the settings ZapNG keeps in
+//! `zap-ng.toml` are moved there, the values Zap wrote under names of its own get the names
+//! ZapNG reads, and the secrets saved in the keychain are copied to ZapNG's entry.
 //!
 //! Nothing of the Zap install is changed. Files ZapNG already has are replaced, so the import
 //! is meant for a ZapNG that has not been used yet.
 
 mod import;
+pub mod migrations;
 
 pub use import::{
     detect, import_files, import_settings, rename_values, settings_modified, split_settings,
@@ -118,6 +121,7 @@ mod guest {
                     }
                     serde_json::to_string(&report).map_err(|error| error.to_string())
                 }
+                "migrate" => crate::migrations::migrate(home, &payload),
                 other => Err(format!("unknown hook {other}")),
             }
         }

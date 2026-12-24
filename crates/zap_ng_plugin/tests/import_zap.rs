@@ -4,11 +4,12 @@
 //! Runs the plugin in `plugins/import-zap`, as built for wasm32-wasip2, through the host. Where
 //! that target isn't installed the test says so and passes.
 
-use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use zap_ng_plugin::{HostDirs, HostServices, Origin, PluginHost, discover};
+use zap_ng_plugin::{HostDirs, HostServices, PluginHost};
+
+mod support;
 
 #[derive(Default)]
 struct Keychain {
@@ -30,53 +31,20 @@ impl HostServices for Keychain {
 }
 
 #[test]
-#[allow(clippy::disallowed_methods, clippy::disallowed_types)]
 fn a_zap_install_is_imported() {
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/import-zap");
-    let target_dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("import-zap");
-    let output = std::process::Command::new(env!("CARGO"))
-        .args([
-            "build",
-            "--release",
-            "--target",
-            "wasm32-wasip2",
-            "--target-dir",
-        ])
-        .arg(&target_dir)
-        .current_dir(&source)
-        .env_remove("CARGO_TARGET_DIR")
-        .env_remove("RUSTFLAGS")
-        .env_remove("CARGO_ENCODED_RUSTFLAGS")
-        .output()
-        .expect("cargo should run");
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        if stderr.contains("wasm32-wasip2") && stderr.contains("not installed") {
-            eprintln!("skipped: the target wasm32-wasip2 is not installed");
-            return;
-        }
-        panic!("building the plugin failed:\n{stderr}");
-    }
-
     let home = tempfile::tempdir().unwrap();
     let home = home.path();
-    let plugin_dir = home.join("bundled/import-zap");
-    std::fs::create_dir_all(&plugin_dir).unwrap();
-    std::fs::copy(source.join("plugin.toml"), plugin_dir.join("plugin.toml")).unwrap();
-    std::fs::copy(
-        target_dir.join("wasm32-wasip2/release/import_zap.wasm"),
-        plugin_dir.join("import_zap.wasm"),
-    )
-    .unwrap();
-    let (plugins, rejected) = discover(&home.join("bundled"), Origin::Bundled);
-    assert_eq!(rejected, []);
-    let plugin = &plugins[0];
+    let Some(plugin) = support::upgrade_assistant(home) else {
+        return;
+    };
+    let plugin = &plugin;
 
     let keychain = Arc::new(Keychain::default());
     let host = PluginHost::new(
         HostDirs {
             home: home.to_owned(),
             work: home.join("work"),
+            placed: Default::default(),
         },
         keychain.clone(),
     )

@@ -1,8 +1,9 @@
 # SPDX-FileCopyrightText: 2026 q0wkp
 # SPDX-License-Identifier: AGPL-3.0-only
 
-# The plugin that imports a Zap install into ZapNG. It is built on its own for wasm32-wasip2,
-# outside the workspace (script/build_plugins); its logic is also tested natively.
+# The plugin that imports a Zap install into ZapNG and converts the configuration of earlier
+# ZapNG versions. It is built on its own for wasm32-wasip2, outside the workspace
+# (script/build_plugins); its logic is also tested natively.
 [package]
 name = "import_zap"
 version = "0.1.0"

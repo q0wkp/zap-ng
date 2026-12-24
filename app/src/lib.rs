@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: registered the port forwards and stopped them on quit, loaded plugins and ran their deferred calls at start-up, and removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG; removed the app's API key, read only on Warp's removed dogfood channels; removed the config-directory migration of Warp's removed Preview channel; passed key events to Tab's press and release tracking; added the permission setup.
+// Modified by q0wkp in 2026: registered the port forwards and stopped them on quit, loaded plugins, ran their deferred calls and converted the configuration of earlier versions through them at start-up, and removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG; removed the app's API key, read only on Warp's removed dogfood channels; removed the config-directory migration of Warp's removed Preview channel; passed key events to Tab's press and release tracking; added the permission setup.
 
 // Suppress warnings about rustdoc style.
 #![allow(clippy::doc_lazy_continuation)]
@@ -367,6 +367,18 @@ impl LaunchMode {
             | LaunchMode::CommandLine { .. }
             | LaunchMode::RemoteServerProxy
             | LaunchMode::RemoteServerDaemon { .. } => false,
+        }
+    }
+
+    /// Whether this process works with the user's configuration on this machine, as the remote
+    /// server's do not: they serve another machine's ZapNG.
+    #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
+    fn reads_user_configuration(&self) -> bool {
+        match self {
+            LaunchMode::App { .. } | LaunchMode::CommandLine { .. } | LaunchMode::Test { .. } => {
+                true
+            }
+            LaunchMode::RemoteServerProxy | LaunchMode::RemoteServerDaemon { .. } => false,
         }
     }
 
@@ -816,23 +828,13 @@ fn run_internal(mut launch_mode: LaunchMode) -> Result<()> {
         .install_default()
         .expect("must be able to initialize crypto provider for TLS support");
 
-    // SQLite 预热:在 app_builder.run() 调用之前就在后台线程起 init_db()
-    // (连接 + migration),让 SQLite 初始化与后续的 winit / wgpu 初始化
-    // 并发。主线程走到 persistence::initialize 时会接走预热连接。
-    // 仅 LaunchMode::App 需要(CLI / Worker / Test 走另外路径,这些不调用
-    // initialize_app 里的 persistence::initialize)。
+    // Before anything opens the settings or the database: a plugin call left for this
+    // start, such as an import, replaces those files.
+    #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
     if matches!(launch_mode, LaunchMode::App { .. }) {
-        // Before anything opens the settings or the database: a plugin call left for this
-        // start, such as an import, replaces those files.
-        #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
-        {
-            // First: a call left for this start is one of the files it removes.
-            factory_reset::run_pending();
-            plugins::run_deferred_calls();
-        }
-
-        log::info!("Triggering SQLite prewarm in background...");
-        crate::persistence::prewarm_db_in_background();
+        // First: a call left for this start is one of the files it removes.
+        factory_reset::run_pending();
+        plugins::run_deferred_calls();
     }
 
     // For wasm builds we have this special case to parse out the intent
@@ -883,6 +885,24 @@ fn run_internal(mut launch_mode: LaunchMode) -> Result<()> {
                 pre_init_errors.push(err);
             }
         }
+    }
+
+    // Also before anything opens the settings or the database, and only once this process is
+    // known to stay: a running instance that takes the arguments over may be of the version
+    // before an update, with its configuration in the form of that version.
+    #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
+    if launch_mode.reads_user_configuration() {
+        plugins::migrate_configuration();
+    }
+
+    // SQLite 预热:在 app_builder.run() 调用之前就在后台线程起 init_db()
+    // (连接 + migration),让 SQLite 初始化与后续的 winit / wgpu 初始化
+    // 并发。主线程走到 persistence::initialize 时会接走预热连接。
+    // 仅 LaunchMode::App 需要(CLI / Worker / Test 走另外路径,这些不调用
+    // initialize_app 里的 persistence::initialize)。
+    if matches!(launch_mode, LaunchMode::App { .. }) {
+        log::info!("Triggering SQLite prewarm in background...");
+        crate::persistence::prewarm_db_in_background();
     }
 
     // Establish the settings surface (GUI vs TUI) before initializing

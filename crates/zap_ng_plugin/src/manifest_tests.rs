@@ -69,6 +69,24 @@ fn bad_manifests_are_refused() {
             "doesn't list",
         ),
         (
+            format!("{MINIMAL}[[migrations]]\nstep = 1\npart = \"ssh\"\n"),
+            "need the hook",
+        ),
+        (
+            format!(
+                "{MINIMAL}[[migrations]]\nstep = 2\npart = \"a\"\n[[migrations]]\nstep = 2\npart = \"b\"\n"
+            ),
+            "rising step numbers",
+        ),
+        (
+            format!("{MINIMAL}[[migrations]]\nstep = 0\npart = \"a\"\n"),
+            "rising step numbers",
+        ),
+        (
+            format!("{MINIMAL}[[migrations]]\nstep = 1\npart = \"\"\n"),
+            "names no part",
+        ),
+        (
             format!(
                 "{MINIMAL}wasm = \"p.wasm\"\nhooks = [\"a\"]\n[[actions]]\nhook = \"a\"\ntitle = \"\"\n"
             ),

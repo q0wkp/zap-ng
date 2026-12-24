@@ -6,7 +6,7 @@
 
 When it starts, ZapNG looks for a Zap install and asks whether to import it. Import and Restart imports it, Later asks again on the next start, and ticking Don't show again turns the question off.
 
-To be asked at any time, click Import… under the plugin Import from Zap in Settings > Plugins.
+To be asked at any time, click Import… under the plugin Zap Upgrade Assistant in Settings > Plugins.
 
 The import replaces the settings and data ZapNG already has, so run it in a ZapNG that has not been used yet.
 
@@ -50,7 +50,7 @@ Import the Settings and Restart replaces ZapNG's `settings.toml` with Zap's and 
 
 ## Turning the questions off
 
-Each question has a switch under the plugin in Settings > Plugins; ticking Don't show again in a question turns its switch off.
+Each question has a switch under the plugin in Settings > Plugins; ticking Don't show again in a question turns its switch off. Turning the plugin itself off ends both questions and the import; it still converts configuration of earlier ZapNG versions on start.
 
 | Switch | Question |
 |--------|----------|

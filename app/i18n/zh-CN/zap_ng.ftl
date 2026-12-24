@@ -648,6 +648,7 @@ settings-plugins-origin-user = 自行安装
 settings-plugins-not-loaded-same-id = 未加载：另一个插件使用了相同的 id。
 settings-plugins-not-loaded-capabilities = 未加载：它要求访问目录或钥匙串，只有内置插件可以这样做。
 settings-plugins-not-loaded-missing = 未加载：没有已启用的插件提供 { $names }。
+settings-plugins-migration-failed = 旧版配置转换失败：{ $error }
 settings-plugins-unusable-title = 无法作为插件使用的目录
 plugins-action-finished = { $action }：已完成
 plugins-action-failed = { $action }：失败

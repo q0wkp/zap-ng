@@ -3,6 +3,7 @@
 
 //! Running a plugin's component.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -44,6 +45,10 @@ pub struct HostDirs {
     pub home: PathBuf,
     /// The directory holding one working directory per plugin.
     pub work: PathBuf,
+    /// Where the application keeps, on this machine, what a manifest names by its usual place:
+    /// a directory granted for writing, relative to the home directory, and the directory that
+    /// stands for it; `None` for one this system has no use for, which is then not offered.
+    pub placed: BTreeMap<String, Option<PathBuf>>,
 }
 
 pub struct PluginHost {
@@ -231,7 +236,11 @@ impl PluginHost {
         // A directory granted for writing is created; one granted for reading is offered only
         // if it exists.
         for grant in &capabilities.write {
-            let host_dir = self.dirs.home.join(grant);
+            let host_dir = match self.dirs.placed.get(grant) {
+                Some(Some(placed)) => placed.clone(),
+                Some(None) => continue,
+                None => self.dirs.home.join(grant),
+            };
             std::fs::create_dir_all(&host_dir)
                 .with_context(|| format!("can't create {}", host_dir.display()))?;
             builder

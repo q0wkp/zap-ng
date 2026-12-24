@@ -13,10 +13,14 @@
 mod host;
 mod load_order;
 mod manifest;
+mod migrations;
 
 pub use host::{GUEST_HOME_DIR, GUEST_WORK_DIR, HostDirs, HostServices, PluginHost};
 pub use load_order::{SkipReason, Skipped, load_order};
 pub use manifest::{
-    API_VERSION, Action, Capabilities, MANIFEST_FILE_NAME, Manifest, Origin, Plugin, Rejected,
-    Setting, Text, discover,
+    API_VERSION, Action, Capabilities, MANIFEST_FILE_NAME, MIGRATE_HOOK, Manifest, Migration,
+    Origin, Plugin, Rejected, Setting, Text, discover,
+};
+pub use migrations::{
+    FilesOnly, MigrationData, MigrationFailure, Migrations, run_migrations_again,
 };

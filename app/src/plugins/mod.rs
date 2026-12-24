@@ -19,9 +19,9 @@
 
 mod zap_import;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, anyhow};
@@ -31,7 +31,10 @@ use warpui_extras::secure_storage;
 pub use zap_import::{
     import_ssh_hosts, offer_zap_import, offer_zap_import_again, take_next_dialog, zap_gist_takeover,
 };
-use zap_ng_plugin::{HostDirs, HostServices, Plugin, PluginHost, discover, load_order};
+use zap_ng_plugin::{
+    FilesOnly, HostDirs, HostServices, MIGRATE_HOOK, MigrationFailure, Migrations, Plugin,
+    PluginHost, discover, load_order, run_migrations_again,
+};
 pub use zap_ng_plugin::{Origin, SkipReason};
 
 /// The file, in the plugins' working directory, of the calls to make on the next start.
@@ -39,6 +42,9 @@ const DEFERRED_CALLS_FILE_NAME: &str = "deferred-calls.json";
 
 /// How long a call made at startup may take. Importing copies whole directories.
 const DEFERRED_CALL_TIMEOUT: Duration = Duration::from_secs(600);
+
+/// How long converting the configuration of an earlier version may take.
+const MIGRATE_TIMEOUT: Duration = Duration::from_secs(600);
 
 /// How long a call started from the plugin settings may take.
 const ACTION_TIMEOUT: Duration = Duration::from_secs(600);
@@ -137,16 +143,17 @@ pub fn user_plugins_dir() -> Option<PathBuf> {
     warp_core::paths::warp_home_config_dir().map(|dir| dir.join("plugins"))
 }
 
+/// The directory of the plugins shipped with ZapNG.
+fn bundled_plugins_dir() -> Option<PathBuf> {
+    warp_core::paths::bundled_resources_dir().map(|dir| dir.join("bundled").join("plugins"))
+}
+
 /// The plugins on this machine, bundled ones first, and the directories that look like a plugin
 /// but can't be used.
 fn find() -> (Vec<Plugin>, Vec<zap_ng_plugin::Rejected>) {
     // Bundled plugins first: of two with the same id, the first one found is kept.
     let sources = [
-        (
-            warp_core::paths::bundled_resources_dir()
-                .map(|dir| dir.join("bundled").join("plugins")),
-            Origin::Bundled,
-        ),
+        (bundled_plugins_dir(), Origin::Bundled),
         (user_plugins_dir(), Origin::User),
     ];
     let mut found = Vec::new();
@@ -180,6 +187,8 @@ pub struct PluginInfo {
     pub enabled: bool,
     /// Why the plugin is not loaded; `None` for a loaded one.
     pub not_loaded: Option<SkipReason>,
+    /// Why configuration of an earlier version could not be converted, on this start.
+    pub migration_errors: Vec<String>,
     pub actions: Vec<ActionInfo>,
     pub settings: Vec<SettingInfo>,
 }
@@ -267,6 +276,11 @@ fn describe(
                 description: manifest.description.get(languages).to_owned(),
                 origin: plugin.origin,
                 not_loaded,
+                migration_errors: migration_failures()
+                    .iter()
+                    .filter(|(plugin, _)| *plugin == manifest.id)
+                    .map(|(_, failure)| failure.error.clone())
+                    .collect(),
                 actions: manifest
                     .actions
                     .iter()
@@ -394,10 +408,119 @@ pub fn run_action(id: &str, hook: &str) -> Result<String> {
     Plugins::load()?.call(id, hook, "", ACTION_TIMEOUT)
 }
 
+/// ZapNG's directories as a plugin's manifest names them, relative to the home directory, and
+/// where each is on this machine: elsewhere under `XDG_CONFIG_HOME` and the like. The names
+/// of the other system stand for nothing here.
+fn placed_directories() -> BTreeMap<String, Option<PathBuf>> {
+    use warp_core::paths;
+
+    let macos = cfg!(target_os = "macos");
+    [
+        (".zap-ng", paths::warp_home_config_dir()),
+        (".config/zap-ng", (!macos).then(paths::config_local_dir)),
+        (".local/share/zap-ng", (!macos).then(paths::data_dir)),
+        (".local/state/zap-ng", (!macos).then(paths::state_dir)),
+        (
+            "Library/Application Support/dev.q0wkp.zapng",
+            macos.then(paths::state_dir),
+        ),
+    ]
+    .map(|(name, directory)| (name.to_owned(), directory))
+    .into()
+}
+
+fn host() -> Result<PluginHost> {
+    PluginHost::new(
+        HostDirs {
+            home: dirs::home_dir().ok_or_else(|| anyhow!("no home directory"))?,
+            work: work_dir(),
+            placed: placed_directories(),
+        },
+        Arc::new(AppHostServices),
+    )
+}
+
+/// The migrations that failed on this start, each with the id of its plugin.
+static MIGRATION_FAILURES: OnceLock<Vec<(String, MigrationFailure)>> = OnceLock::new();
+
+fn migration_failures() -> &'static [(String, MigrationFailure)] {
+    MIGRATION_FAILURES.get().map_or(&[], Vec::as_slice)
+}
+
+/// Why this part of the configuration, as an earlier version left it, could not be converted
+/// on this start; `None` when it was, or there was nothing to convert. While there is a reason
+/// the old files are still the user's only ones: what reads this part writes nothing.
+pub fn migration_error(part: &str) -> Option<&'static str> {
+    migration_failures()
+        .iter()
+        .find(|(_, failure)| failure.part == part)
+        .map(|(_, failure)| failure.error.as_str())
+}
+
+/// Whether ZapNG was never used on this computer: its directories hold nothing but this
+/// start's log and the plugins' working directory.
+fn is_new_install() -> bool {
+    use warp_core::paths;
+
+    let log_directory = warp_logging::log_directory().ok();
+    let work_dir = work_dir();
+    [
+        paths::warp_home_config_dir(),
+        Some(paths::config_local_dir()),
+        Some(paths::data_dir()),
+        Some(paths::state_dir()),
+    ]
+    .into_iter()
+    .flatten()
+    .filter_map(|directory| std::fs::read_dir(directory).ok())
+    .flatten()
+    .flatten()
+    .map(|entry| entry.path())
+    .all(|path| {
+        path == work_dir || crate::factory_reset::is_log_file(&path, log_directory.as_deref())
+    })
+}
+
+/// Converts what an earlier version left of ZapNG's configuration into the form this one
+/// reads, through the migrations of the plugins shipped with ZapNG. To be called before
+/// anything opens the settings or the database. Where nothing is left to convert this reads
+/// the manifests and a small file, and loads no plugin.
+///
+/// Whether the user turned the plugin off is not asked: ZapNG reads the present form alone, so
+/// the configuration would seem to be gone.
+pub fn migrate_configuration() {
+    let (plugins, rejected) = bundled_plugins_dir()
+        .map(|directory| discover(&directory, Origin::Bundled))
+        .unwrap_or_default();
+    if plugins.is_empty() || !rejected.is_empty() {
+        // A build that is run without its resources, or an incomplete install.
+        log::warn!(
+            "Plugins shipped with ZapNG are missing: configuration of an earlier version may \
+             not be converted"
+        );
+    }
+    let work_dir = work_dir();
+    let mut failures = Vec::new();
+    for plugin in plugins {
+        let migrations = Migrations::new(&plugin, &work_dir);
+        if migrations.are_done() {
+            continue;
+        }
+        let failed = migrations.run(is_new_install, &FilesOnly, |payload| {
+            host()?.call(&plugin, MIGRATE_HOOK, payload, "", MIGRATE_TIMEOUT)
+        });
+        failures.extend(
+            failed
+                .into_iter()
+                .map(|failure| (plugin.manifest.id.clone(), failure)),
+        );
+    }
+    let _ = MIGRATION_FAILURES.set(failures);
+}
+
 impl Plugins {
     /// Finds the plugins and decides which are loaded. Nothing of a plugin runs yet.
     pub fn load() -> Result<Self> {
-        let home = dirs::home_dir().ok_or_else(|| anyhow!("no home directory"))?;
         let settings = PluginSettings::read();
 
         let (found, unusable) = find();
@@ -413,15 +536,8 @@ impl Plugins {
             log::info!("Plugin {} not loaded: {}", skipped.id, skipped.reason);
         }
 
-        let host = PluginHost::new(
-            HostDirs {
-                home,
-                work: work_dir(),
-            },
-            Arc::new(AppHostServices),
-        )?;
         Ok(Self {
-            host,
+            host: host()?,
             plugins,
             settings,
         })
@@ -471,7 +587,7 @@ fn defer_call(call: DeferredCall) -> Result<()> {
 }
 
 /// Makes the calls left for this start. To be called before the settings and the database are
-/// opened. A failed call is logged and not tried again.
+/// opened, and before [`migrate_configuration`]. A failed call is logged and not tried again.
 pub fn run_deferred_calls() {
     let path = work_dir().join(DEFERRED_CALLS_FILE_NAME);
     let Ok(text) = std::fs::read_to_string(&path) else {
@@ -497,6 +613,12 @@ pub fn run_deferred_calls() {
         }
     };
     for call in calls {
+        let is_import = call.plugin == zap_import::PLUGIN_ID && call.hook == "import";
+        if is_import && let Err(error) = run_migrations_again(&work_dir(), &call.plugin) {
+            // Said before the import, so that a crash during it does not lose it: the import
+            // can bring files of an earlier form.
+            log::warn!("Can't have the migrations run after the import: {error:#}");
+        }
         match plugins.call(
             &call.plugin,
             &call.hook,
@@ -505,7 +627,7 @@ pub fn run_deferred_calls() {
         ) {
             Ok(answer) => {
                 log::info!("Plugin {} finished {}: {answer}", call.plugin, call.hook);
-                if call.plugin == zap_import::PLUGIN_ID && call.hook == "import" {
+                if is_import {
                     zap_import::mark_imported();
                     if zap_import::is_settings_update(&call.payload) {
                         continue;

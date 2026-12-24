@@ -17140,8 +17140,10 @@ name = "zap_ng_plugin"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "libc",
  "log",
  "serde",
+ "serde_json",
  "tempfile",
  "tokio",
  "toml_edit 0.25.12+spec-1.1.0",

@@ -2,7 +2,7 @@ id = "import-zap"
 version = "0.1.0"
 api = "0.1"
 wasm = "import_zap.wasm"
-hooks = ["detect", "import", "settings-modified"]
+hooks = ["detect", "import", "settings-modified", "migrate"]
 
 [capabilities]
 # Where Zap kept its files, on Linux and on macOS.
@@ -24,16 +24,12 @@ write = [
 secrets = true
 
 [name]
-en = "Import from Zap"
-zh-CN = "从 Zap 导入"
-ja = "Zap からインポート"
-ru = "Импорт из Zap"
+en = "Zap Upgrade Assistant"
+zh-CN = "Zap 升级助手"
 
 [description]
-en = "Copies the settings, files, data and saved secrets of a Zap install into ZapNG."
-zh-CN = "把 Zap 的设置、文件、数据和已保存的密钥复制到 ZapNG。"
-ja = "Zap の設定、ファイル、データ、保存済みのシークレットを ZapNG にコピーします。"
-ru = "Копирует настройки, файлы, данные и сохранённые секреты установленного Zap в ZapNG."
+en = "Imports a Zap install, and converts old ZapNG configuration even while turned off."
+zh-CN = "导入 Zap 的设置和数据，并转换旧版 ZapNG 的配置。关闭后仍会转换旧配置。"
 
 [[actions]]
 hook = "import"

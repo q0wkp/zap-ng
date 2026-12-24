@@ -74,6 +74,14 @@ struct Fixture {
 }
 
 fn fixture(capabilities: &str) -> Option<Fixture> {
+    fixture_with_placed(capabilities, |_| [])
+}
+
+/// The fixture with a home directory where what the manifest names is kept elsewhere.
+fn fixture_with_placed<const N: usize>(
+    capabilities: &str,
+    placed: impl FnOnce(&Path) -> [(String, Option<PathBuf>); N],
+) -> Option<Fixture> {
     let wasm = probe_wasm()?;
     let home = tempfile::tempdir().unwrap();
     let plugin_dir = home.path().join("plugins/probe");
@@ -85,10 +93,12 @@ fn fixture(capabilities: &str) -> Option<Fixture> {
     ))
     .unwrap();
     let secrets = Arc::new(Secrets::default());
+    let placed = placed(home.path());
     let host = PluginHost::new(
         HostDirs {
             home: home.path().to_owned(),
             work: home.path().join("work"),
+            placed: placed.into(),
         },
         secrets.clone(),
     )
@@ -172,6 +182,31 @@ fn a_plugin_reaches_its_working_directory_and_what_it_was_granted() {
     fixture.call("read", "/etc/hostname").unwrap_err();
     fixture.call("write", "/home/escaped=x").unwrap_err();
     assert!(!home.join("escaped").exists());
+}
+
+#[test]
+fn a_granted_directory_is_the_one_that_stands_for_it() {
+    let Some(fixture) =
+        fixture_with_placed("[capabilities]\nwrite = [\".new\", \".other\"]\n", |home| {
+            [
+                (".new".to_owned(), Some(home.join("elsewhere/new"))),
+                (".other".to_owned(), None),
+            ]
+        })
+    else {
+        return;
+    };
+    let home = fixture.home.path();
+    fixture.call("write", "/home/.new/copied=new").unwrap();
+    assert_eq!(
+        std::fs::read_to_string(home.join("elsewhere/new/copied")).unwrap(),
+        "new"
+    );
+    // One this system has no use for is neither offered nor made.
+    fixture
+        .call("write", "/home/.other/copied=new")
+        .unwrap_err();
+    assert!(!home.join(".new").exists() && !home.join(".other").exists());
 }
 
 /// The application calls plugins from its background executor, whose threads are inside a Tokio

@@ -194,6 +194,20 @@ fn render_note(text: String, appearance: &Appearance) -> Box<dyn Element> {
         .finish()
 }
 
+/// A paragraph that says what went wrong.
+fn render_error(text: String, appearance: &Appearance) -> Box<dyn Element> {
+    appearance
+        .ui_builder()
+        .paragraph(text)
+        .with_style(UiComponentStyles {
+            font_color: Some(appearance.theme().ui_error_color()),
+            font_size: Some(12.),
+            ..Default::default()
+        })
+        .build()
+        .finish()
+}
+
 /// A button with a note beside it saying what it does.
 fn render_button_row(
     button: Box<dyn Element>,
@@ -336,6 +350,12 @@ fn render_plugin(
     ));
     if let Some(reason) = plugin.not_loaded.as_ref().and_then(not_loaded_text) {
         column.add_child(render_note(reason, appearance));
+    }
+    for error in &plugin.migration_errors {
+        column.add_child(render_error(
+            crate::t!("settings-plugins-migration-failed", error = error.as_str()),
+            appearance,
+        ));
     }
     for (setting, switch_state) in plugin.settings.iter().zip(&row.setting_switch_states) {
         let (id, key, enabled) = (plugin.id.clone(), setting.key.clone(), setting.enabled);

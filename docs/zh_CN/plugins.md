@@ -53,6 +53,7 @@ description = "<What the switch turns on>"
 - 开关的状态保存为插件配置里的 `<setting>`，插件用宿主的 `plugin-config` 读到 TOML 文本形式的配置；没有设置过时取 `default`。
 - 每次调用都会运行组件的一个新实例。插件要在两次调用之间保留的东西，得写进它的工作目录 `/work`，这也是它唯一能看到的目录。
 - 其他目录和系统钥匙串只开放给随 ZapNG 附带的插件。你自己的插件如果在清单里写了 `[capabilities]`，就不会被加载。
+- 随 ZapNG 附带的插件还会通过钩子 `migrate` 和清单里的 `[[migrations]]` 转换旧版本的配置，见[旧版本配置如何转换](design/configuration-migrations.md)。
 
 <a id="the-plugin-settings"></a>
 

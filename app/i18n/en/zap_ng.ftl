@@ -656,6 +656,7 @@ settings-plugins-origin-user = installed by you
 settings-plugins-not-loaded-same-id = Not loaded: another plugin has the same id.
 settings-plugins-not-loaded-capabilities = Not loaded: it asks for directories or the keychain, which only built-in plugins may have.
 settings-plugins-not-loaded-missing = Not loaded: no enabled plugin provides { $names }.
+settings-plugins-migration-failed = Configuration from an earlier version could not be converted: { $error }
 settings-plugins-unusable-title = Directories that can't be used as a plugin
 plugins-action-finished = { $action }: finished
 plugins-action-failed = { $action }: failed
