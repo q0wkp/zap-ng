@@ -159,7 +159,7 @@ impl TerminalView {
         });
     }
 
-    pub(super) fn is_pane_focused(&self, app: &AppContext) -> bool {
+    pub(crate) fn is_pane_focused(&self, app: &AppContext) -> bool {
         self.focus_handle.as_ref().is_none_or(|h| h.is_focused(app))
     }
 

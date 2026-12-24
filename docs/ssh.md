@@ -67,7 +67,7 @@ Settings > SSH profiles > Advanced holds the toolbar's options.
 
 | Option | Does |
 |--------|------|
-| Always show the session toolbar | On by default. Turned off, the toolbar slides out from under the tab bar when the pointer moves onto the tab bar, stays while the pointer is on the tab bar or the toolbar, and hides once the pointer has left both |
+| Always show the session toolbar | On by default. Turned off, the toolbar slides out from under the tab bar when the pointer moves onto the tab bar, stays while the pointer is on the tab bar or the toolbar, and hides once the pointer has left both. In a tab with several panes, only the focused pane's toolbar does so |
 | Delay before the session toolbar hides (ms) | How long the toolbar stays after the pointer has left, 500 ms by default. Listed while the toolbar is not always shown |
 | Animate the session toolbar | On by default. Turned off, the toolbar shows and hides at once instead of sliding. Listed while the toolbar is not always shown |
 | Ask before reconnecting | On by default. Ticking "Don't show again" in the question and choosing Reconnect turns it off |

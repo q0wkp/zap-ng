@@ -3,8 +3,11 @@
 
 //! How the session toolbar comes and goes while it is not kept in view: it comes forward
 //! when the pointer moves onto the tab bar, stays while the pointer is on the tab bar or on
-//! the toolbar itself, and leaves once the pointer has been away from both for a while. It
-//! slides down from under the tab bar when it comes and back up when it leaves.
+//! the toolbar itself, and leaves once the pointer has been away from both for a while. In a
+//! tab with several panes the pointer moves only the toolbar of the pane group's focused
+//! pane, so that one toolbar comes forward; when the focus goes to another pane, the pointer
+//! counts as having left the first pane's toolbar. It slides down from under the tab bar when
+//! it comes and back up when it leaves.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -170,7 +173,8 @@ impl Slide {
 
 #[derive(Default)]
 struct RevealState {
-    /// Whether the pointer was on the tab bar or the toolbar at the last mouse event.
+    /// Whether the pointer was on the tab bar or the toolbar at the last mouse event, and the
+    /// toolbar's pane the focused one.
     pointer_inside: bool,
     slide: Slide,
 }
@@ -191,6 +195,7 @@ impl RevealHandle {
 }
 
 type PointerHandler = Box<dyn FnMut(&mut EventContext, bool)>;
+type FocusedPaneCheck = Box<dyn Fn(&AppContext) -> bool>;
 
 /// The toolbar lying over the top of the terminal: it draws `child` slid up out of its own
 /// bounds by as much as it is hidden, and tells when the pointer comes onto the tab bar or
@@ -200,6 +205,7 @@ pub struct ToolbarReveal {
     handle: RevealHandle,
     shown: bool,
     animated: bool,
+    in_focused_pane: FocusedPaneCheck,
     on_pointer: PointerHandler,
     size: Option<Vector2F>,
     origin: Option<Point>,
@@ -209,13 +215,16 @@ pub struct ToolbarReveal {
 
 impl ToolbarReveal {
     /// `shown` says whether the toolbar is to be in view now, `animated` whether it slides
-    /// there or is there at once; `on_pointer` is called with
-    /// whether the pointer is on the tab bar or the toolbar, each time that changes.
+    /// there or is there at once. `in_focused_pane` says whether the toolbar's pane is the
+    /// focused one: it is asked at each mouse event, since the focus moves without the toolbar
+    /// being built anew. `on_pointer` is called with whether the pointer is on the tab bar or
+    /// the toolbar while the pane is focused, each time that changes.
     pub fn new(
         child: Box<dyn Element>,
         handle: RevealHandle,
         shown: bool,
         animated: bool,
+        in_focused_pane: impl Fn(&AppContext) -> bool + 'static,
         on_pointer: impl FnMut(&mut EventContext, bool) + 'static,
     ) -> Self {
         Self {
@@ -223,6 +232,7 @@ impl ToolbarReveal {
             handle,
             shown,
             animated,
+            in_focused_pane: Box::new(in_focused_pane),
             on_pointer: Box::new(on_pointer),
             size: None,
             origin: None,
@@ -299,7 +309,10 @@ impl Element for ToolbarReveal {
         if let Event::MouseMoved { position, .. } = event.raw_event() {
             let tab_bar = ctx.element_position_by_id(TAB_BAR_POSITION_ID);
             let toolbar = self.bounds().filter(|_| self.shown);
-            let inside = pointer_in_zone(*position, tab_bar, toolbar);
+            // A change of the focus redraws the window, which repeats the last mouse move: a
+            // pointer at rest is judged anew too.
+            let inside =
+                pointer_in_zone(*position, tab_bar, toolbar) && (self.in_focused_pane)(app);
             let changed = self.handle.with(|state| {
                 let changed = state.pointer_inside != inside;
                 state.pointer_inside = inside;

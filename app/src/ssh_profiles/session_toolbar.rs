@@ -622,6 +622,14 @@ impl SshSessionToolbar {
         Self::is_pinned(app) && SshSessions::as_ref(app).session(self.terminal_id).is_some()
     }
 
+    /// Whether the terminal `terminal_id` is in the focused pane of its pane group. A list or
+    /// a menu of the toolbar, or a dialog, that takes the keyboard changes nothing about that.
+    fn in_focused_pane(terminal_id: EntityId, app: &AppContext) -> bool {
+        SshSessions::as_ref(app)
+            .terminal_view(terminal_id, app)
+            .is_some_and(|terminal| terminal.as_ref(app).is_pane_focused(app))
+    }
+
     /// Whether the toolbar is in view while no setting keeps it there: the pointer brought
     /// it forward, or a list or a menu of its own is open.
     #[cfg(test)]
@@ -2078,11 +2086,13 @@ impl View for SshSessionToolbar {
         let revealed = if Self::is_pinned(app) {
             bar
         } else {
+            let terminal_id = self.terminal_id;
             ToolbarReveal::new(
                 bar,
                 self.reveal_handle.clone(),
                 stays || self.reveal.is_revealed(),
                 *SshSettings::as_ref(app).animate_session_toolbar,
+                move |app| Self::in_focused_pane(terminal_id, app),
                 |ctx, inside| ctx.dispatch_typed_action(Action::PointerOver(inside)),
             )
             .finish()

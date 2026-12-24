@@ -346,6 +346,47 @@ fn the_pointer_coming_back_during_the_wait_keeps_the_toolbar_forward() {
 }
 
 #[test]
+fn the_toolbar_goes_by_the_pane_groups_focused_pane_and_not_by_the_keyboards_focus() {
+    use super::super::test_support::terminal_with_open_session;
+    use crate::pane_group::focus_state::{PaneFocusHandle, PaneGroupFocusState};
+    use crate::pane_group::pane::{BackingView as _, PaneId, TerminalPaneId};
+
+    warpui::App::test((), |mut app| async move {
+        let terminal = terminal_with_open_session(&mut app);
+        let toolbar = toolbar_of(&mut app, &terminal);
+        let terminal_id = terminal.id();
+        let own: PaneId = TerminalPaneId::dummy_terminal_pane_id().into();
+        let other: PaneId = TerminalPaneId::dummy_terminal_pane_id().into();
+        let show_in = |app: &mut warpui::App, focused: PaneId, is_split: bool| {
+            terminal.update(app, |view, ctx| {
+                let state = ctx.add_model(|_| PaneGroupFocusState::new(focused, None, is_split));
+                view.set_focus_handle(PaneFocusHandle::new(own, state), ctx);
+            });
+        };
+        let in_focused_pane = |app: &warpui::App| {
+            app.read(|ctx| SshSessionToolbar::in_focused_pane(terminal_id, ctx))
+        };
+
+        show_in(&mut app, own, false);
+        assert!(in_focused_pane(&app), "the only pane");
+        show_in(&mut app, own, true);
+        assert!(in_focused_pane(&app), "the focused pane of a split");
+
+        // The list of forwarded ports takes the keyboard with its first field.
+        toolbar.update(&mut app, |toolbar, ctx| {
+            toolbar.handle_action(&SshSessionToolbarAction::TogglePorts, ctx);
+        });
+        assert!(in_focused_pane(&app), "a list of its own has the keyboard");
+
+        show_in(&mut app, other, true);
+        assert!(
+            !in_focused_pane(&app),
+            "another pane of the split is focused"
+        );
+    })
+}
+
+#[test]
 fn reconnect_asks_only_while_a_connection_would_be_lost() {
     assert!(asks_before_ending(true, true));
     // The user said not to be asked again.

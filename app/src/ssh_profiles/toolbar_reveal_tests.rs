@@ -1,6 +1,13 @@
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use std::cell::Cell;
+use std::rc::Rc;
+
+use warpui::elements::{ConstrainedBox, Flex, ParentElement, Rect, SavePosition, Stack};
+use warpui::platform::WindowStyle;
+use warpui::{App, Entity, TypedActionView, View, ViewContext, ViewHandle, WindowId};
+
 use super::*;
 
 fn rect(x: f32, y: f32, width: f32, height: f32) -> RectF {
@@ -159,4 +166,208 @@ fn turning_animation_off_ends_a_slide_under_way() {
     slide.set_shown(true, false, turn);
     assert_eq!(slide.position(turn), 1.);
     assert!(!slide.is_moving(turn));
+}
+
+/// A window with a tab bar, 34 px high, over two panes side by side, each 400 px wide with a
+/// toolbar of 30 px that is not kept in view. The left pane is 0, the right one 1.
+struct TwoPanes {
+    /// The focused pane: a third one, which has no toolbar, where it is neither of the two.
+    focused: Rc<Cell<usize>>,
+    reveals: [Reveal; 2],
+    handles: [RevealHandle; 2],
+    /// The visit whose wait runs since the pointer left each toolbar.
+    waits: [Option<u64>; 2],
+}
+
+#[derive(Debug)]
+struct PointerOver {
+    pane: usize,
+    inside: bool,
+}
+
+const ON_TAB_BAR: (f32, f32) = (600., 10.);
+const ON_LEFT_TOOLBAR: (f32, f32) = (200., 50.);
+const ON_RIGHT_TOOLBAR: (f32, f32) = (600., 50.);
+const BELOW: (f32, f32) = (600., 400.);
+const FILE_PANE: usize = 2;
+
+impl Entity for TwoPanes {
+    type Event = ();
+}
+
+impl View for TwoPanes {
+    fn ui_name() -> &'static str {
+        "TwoPanes"
+    }
+
+    fn render(&self, _: &AppContext) -> Box<dyn Element> {
+        let block = |width: f32, height: f32| {
+            ConstrainedBox::new(Rect::new().finish())
+                .with_width(width)
+                .with_height(height)
+                .finish()
+        };
+        let mut panes = Flex::row();
+        for pane in 0..2 {
+            let focused = self.focused.clone();
+            panes.add_child(
+                ToolbarReveal::new(
+                    block(400., 30.),
+                    self.handles[pane].clone(),
+                    self.reveals[pane].is_revealed(),
+                    false,
+                    move |_| focused.get() == pane,
+                    move |ctx, inside| ctx.dispatch_typed_action(PointerOver { pane, inside }),
+                )
+                .finish(),
+            );
+        }
+        let window = Flex::column()
+            .with_child(SavePosition::new(block(800., 34.), TAB_BAR_POSITION_ID).finish())
+            .with_child(panes.finish())
+            .finish();
+        // Only what a stack draws has its place saved.
+        Stack::new().with_child(window).finish()
+    }
+}
+
+impl TypedActionView for TwoPanes {
+    type Action = PointerOver;
+
+    fn handle_action(&mut self, action: &PointerOver, ctx: &mut ViewContext<Self>) {
+        let reveal = &mut self.reveals[action.pane];
+        self.waits[action.pane] = if action.inside {
+            reveal.pointer_entered();
+            None
+        } else {
+            Some(reveal.pointer_left())
+        };
+        ctx.notify();
+    }
+}
+
+fn two_panes(app: &mut App, focused: usize) -> (WindowId, ViewHandle<TwoPanes>) {
+    app.add_window(WindowStyle::NotStealFocus, |_| TwoPanes {
+        focused: Rc::new(Cell::new(focused)),
+        reveals: Default::default(),
+        handles: Default::default(),
+        waits: Default::default(),
+    })
+}
+
+/// Draws the window anew, with the pointer at `position`.
+fn point_at(
+    app: &mut App,
+    (window_id, panes): &(WindowId, ViewHandle<TwoPanes>),
+    (x, y): (f32, f32),
+) {
+    let moved = Event::MouseMoved {
+        position: vec2f(x, y),
+        cmd: false,
+        shift: false,
+        is_synthetic: false,
+    };
+    app.update(|ctx| ctx.set_last_mouse_move_event(*window_id, moved));
+    panes.update(app, |_, ctx| ctx.notify());
+}
+
+/// Moves the focus to `pane` and draws the window anew, the pointer staying where it is.
+fn focus(app: &mut App, (_, panes): &(WindowId, ViewHandle<TwoPanes>), pane: usize) {
+    panes.update(app, |panes, ctx| {
+        panes.focused.set(pane);
+        ctx.notify();
+    });
+}
+
+/// Lets the waits that run come to their end.
+fn waits_end(app: &mut App, (_, panes): &(WindowId, ViewHandle<TwoPanes>)) {
+    panes.update(app, |panes, ctx| {
+        for (reveal, wait) in panes.reveals.iter_mut().zip(&mut panes.waits) {
+            if let Some(visit) = wait.take() {
+                reveal.hide_due(visit);
+            }
+        }
+        ctx.notify();
+    });
+}
+
+fn revealed(app: &App, (_, panes): &(WindowId, ViewHandle<TwoPanes>)) -> [bool; 2] {
+    panes.read(app, |panes, _| {
+        panes.reveals.map(|reveal| reveal.is_revealed())
+    })
+}
+
+#[test]
+fn the_tab_bar_brings_forward_the_toolbar_of_the_focused_pane_alone() {
+    App::test((), |mut app| async move {
+        let window = two_panes(&mut app, 0);
+        point_at(&mut app, &window, BELOW);
+        assert_eq!(revealed(&app, &window), [false, false]);
+        // The tab bar above the right pane is as good as that above the left one.
+        point_at(&mut app, &window, ON_TAB_BAR);
+        assert_eq!(revealed(&app, &window), [true, false]);
+        // On the way to the toolbar and on it, it stays.
+        point_at(&mut app, &window, ON_LEFT_TOOLBAR);
+        waits_end(&mut app, &window);
+        assert_eq!(revealed(&app, &window), [true, false]);
+        point_at(&mut app, &window, BELOW);
+        assert_eq!(revealed(&app, &window), [true, false]);
+        waits_end(&mut app, &window);
+        assert_eq!(revealed(&app, &window), [false, false]);
+    })
+}
+
+#[test]
+fn no_toolbar_comes_forward_while_a_pane_without_one_is_focused() {
+    App::test((), |mut app| async move {
+        let window = two_panes(&mut app, FILE_PANE);
+        point_at(&mut app, &window, ON_TAB_BAR);
+        assert_eq!(revealed(&app, &window), [false, false]);
+        point_at(&mut app, &window, ON_RIGHT_TOOLBAR);
+        assert_eq!(revealed(&app, &window), [false, false]);
+    })
+}
+
+#[test]
+fn the_focus_moving_under_a_pointer_at_rest_on_the_tab_bar_changes_the_toolbar() {
+    App::test((), |mut app| async move {
+        let window = two_panes(&mut app, 0);
+        point_at(&mut app, &window, ON_TAB_BAR);
+        focus(&mut app, &window, 1);
+        // The left one waits as if the pointer had left it, the right one is there at once.
+        assert_eq!(revealed(&app, &window), [true, true]);
+        waits_end(&mut app, &window);
+        assert_eq!(revealed(&app, &window), [false, true]);
+
+        focus(&mut app, &window, FILE_PANE);
+        waits_end(&mut app, &window);
+        assert_eq!(revealed(&app, &window), [false, false]);
+    })
+}
+
+#[test]
+fn a_pane_focused_away_from_the_tab_bar_waits_for_the_pointers_next_visit() {
+    App::test((), |mut app| async move {
+        let window = two_panes(&mut app, 0);
+        point_at(&mut app, &window, ON_TAB_BAR);
+        point_at(&mut app, &window, ON_LEFT_TOOLBAR);
+        focus(&mut app, &window, 1);
+        assert_eq!(revealed(&app, &window), [true, false]);
+        waits_end(&mut app, &window);
+        assert_eq!(revealed(&app, &window), [false, false]);
+        point_at(&mut app, &window, ON_TAB_BAR);
+        assert_eq!(revealed(&app, &window), [false, true]);
+    })
+}
+
+#[test]
+fn the_focus_coming_back_during_the_wait_keeps_the_toolbar() {
+    App::test((), |mut app| async move {
+        let window = two_panes(&mut app, 0);
+        point_at(&mut app, &window, ON_TAB_BAR);
+        focus(&mut app, &window, 1);
+        focus(&mut app, &window, 0);
+        waits_end(&mut app, &window);
+        assert_eq!(revealed(&app, &window), [true, false]);
+    })
 }
