@@ -1,13 +1,9 @@
-//! Decides on the requests an ACP agent makes of its client: `session/request_permission` and
-//! `fs/write_text_file`.
+//! Decides on the permissions an ACP agent asks its client for (`session/request_permission`).
 //!
 //! The agent follows permission rules of its own and asks where those say so. What it asks goes
 //! to the user as it is, and the user's choice is the answer. Auto-approve answers in the user's
 //! place, and so does an unattended run, where nobody can; then ZapNG's command lists and its
 //! protected files hold for the agent as well (see [`external_permission_verdict`]).
-//!
-//! `fs/write_text_file` carries no question. The agent has decided by its own rules before it
-//! writes, so only a write to a protected file is refused.
 use std::path::PathBuf;
 
 use warp_util::path::EscapeChar;
@@ -20,7 +16,6 @@ use super::protocol::{
 use crate::ai::blocklist::{
     BlocklistAIController, ExternalAnswer, ExternalEffect, ExternalOptionKind,
     ExternalPermissionOption, ExternalPermissionVerdict, external_permission_verdict,
-    writes_protected_file,
 };
 
 /// What the tool call the agent asks about would do, as far as ZapNG has rules about it. The
@@ -112,18 +107,6 @@ pub(super) fn verdict(
         terminal_view_id,
         ctx,
     )
-}
-
-/// Whether a write the agent asks its client to make must be refused.
-pub(super) fn refuses_write(
-    controller: &BlocklistAIController,
-    path: PathBuf,
-    terminal_view_id: EntityId,
-    ctx: &AppContext,
-) -> bool {
-    controller
-        .native_prompt_conversation_id()
-        .is_some_and(|id| writes_protected_file(&id, &[path], terminal_view_id, ctx))
 }
 
 /// What the agent is told. A refusal without a choice takes its narrowest "reject" option, never

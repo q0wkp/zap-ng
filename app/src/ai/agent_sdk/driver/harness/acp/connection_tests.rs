@@ -560,7 +560,7 @@ fn session_not_found_is_recognised_by_its_code_as_the_agent_sends_it() {
 fn agent_requests_are_answered_through_the_handler() {
     let handler: AgentRequestHandler = Arc::new(|method, params| {
         let answer = match method {
-            "fs/read_text_file" => Ok(json!({"content": format!("read {}", params["path"])})),
+            "session/request_permission" => Ok(json!({"outcome": params["options"][0]})),
             other => Err(RpcError::method_not_found(other)),
         };
         future::ready(answer).boxed()
@@ -571,16 +571,16 @@ fn agent_requests_are_answered_through_the_handler() {
             .send(json!({
                 "jsonrpc": "2.0",
                 "id": "agent-1",
-                "method": "fs/read_text_file",
-                "params": {"path": "/tmp/x"},
+                "method": "session/request_permission",
+                "params": {"options": ["first"]},
             }))
             .await;
         let answer = agent.next_message().await;
         assert_eq!(answer["id"], "agent-1");
-        assert_eq!(answer["result"]["content"], "read \"/tmp/x\"");
+        assert_eq!(answer["result"]["outcome"], "first");
 
         agent
-            .send(json!({"jsonrpc": "2.0", "id": 7, "method": "terminal/create", "params": {}}))
+            .send(json!({"jsonrpc": "2.0", "id": 7, "method": "fs/read_text_file", "params": {}}))
             .await;
         let answer = agent.next_message().await;
         assert_eq!(answer["id"], 7);

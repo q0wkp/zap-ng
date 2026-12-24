@@ -42,7 +42,7 @@ pub(crate) use action_model::{
     ExternalQuestion, ExternalSubject, FileReadResult, PromptSuggestionExecutor,
     PromptSuggestionExecutorEvent, ReadFileContextResult, RequestFileEditsFormatKind,
     SSH_SESSION_ESTABLISHED_NOTE, ShellCommandExecutor, ShellCommandExecutorEvent, apply_edits,
-    external_permission_verdict, read_local_file_context, writes_protected_file,
+    external_permission_verdict, read_local_file_context,
 };
 #[cfg(any(test, feature = "integration_tests"))]
 pub(crate) use block::model::testing::FakeAIBlockModel;

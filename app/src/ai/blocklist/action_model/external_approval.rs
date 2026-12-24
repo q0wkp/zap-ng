@@ -211,7 +211,7 @@ pub(crate) fn external_permission_verdict(
 }
 
 /// Whether one of `paths` is a configuration file that ZapNG lets no agent write unasked.
-pub(crate) fn writes_protected_file(
+fn writes_protected_file(
     conversation_id: &AIConversationId,
     paths: &[PathBuf],
     terminal_view_id: EntityId,

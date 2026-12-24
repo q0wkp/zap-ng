@@ -7,7 +7,7 @@ use warp_util::path::EscapeChar;
 use warpui::{App, SingletonEntity};
 
 use super::super::protocol::{PermissionOption, PermissionOutcome, ToolCallFields};
-use super::{effect_of, options_of, outcome_of, refuses_write, verdict};
+use super::{effect_of, options_of, outcome_of, verdict};
 use crate::ai::blocklist::{
     BlocklistAIPermissions, ExternalAnswer, ExternalEffect, ExternalOptionKind,
     ExternalPermissionOption, ExternalPermissionVerdict, command_blacklist,
@@ -108,11 +108,6 @@ fn decide(
             let terminal_view_id = ctx.view_id();
             terminal.ai_controller().update(ctx, |controller, ctx| {
                 controller.bind_native_prompt_conversation(None, ctx);
-                let write = |path: &str| {
-                    refuses_write(controller, PathBuf::from(path), terminal_view_id, ctx)
-                };
-                assert_eq!(write("/repo/.warp/.mcp.json"), !is_sandboxed);
-                assert!(!write("/repo/src/main.rs"));
                 tx.send(verdict(
                     controller,
                     &effect,
@@ -182,9 +177,15 @@ fn an_unattended_run_goes_on_with_what_it_is_offered() {
 }
 
 #[test]
-fn a_deny_list_entry_allowed_in_a_sandbox_runs_there() {
+fn a_sandbox_allows_its_deny_list_entries_and_protected_files() {
     let decide = |effect| decide(ExecutionMode::Sdk, true, effect, options());
     assert!(approves("once", decide(run("scrub disk"))));
+    assert!(approves(
+        "once",
+        decide(ExternalEffect::WriteFiles(vec![PathBuf::from(
+            "/repo/.warp/.mcp.json"
+        )]))
+    ));
     assert!(is_refused(decide(run("wipe disk"))));
 }
 

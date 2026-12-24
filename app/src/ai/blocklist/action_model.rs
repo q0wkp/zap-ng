@@ -49,7 +49,7 @@ pub(crate) use external_approval::ExternalAsker;
 pub(crate) use external_approval::{
     ExternalAnswer, ExternalEffect, ExternalFileChange, ExternalOptionKind,
     ExternalPermissionOption, ExternalPermissionRequest, ExternalPermissionVerdict,
-    ExternalQuestion, ExternalSubject, external_permission_verdict, writes_protected_file,
+    ExternalQuestion, ExternalSubject, external_permission_verdict,
 };
 use futures::future::{BoxFuture, join_all};
 use itertools::Itertools;

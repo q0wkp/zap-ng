@@ -8,9 +8,8 @@
 //! turn.
 //!
 //! The agent is launched in the driver's own terminal session and bridged over a local socket,
-//! so this transport is local-only: the `fs/*` methods act on the driver's file system, which
-//! is the agent's. If the bridge ever spans a remote session they must go through the same
-//! session-aware file I/O as the native `ReadFiles` / `RequestFileEdits` executors.
+//! so this transport is local-only. The agent reads and writes files itself: the client offers
+//! none of the `fs/*` methods, and answers a request for one as it does any unknown method.
 //!
 //! Local testing: `oz agent run --harness codex --harness-transport acp --share team:view
 //! --idle-on-complete 15m --prompt "..."`. For a scripted agent, put a `codex-acp` shim on
@@ -68,9 +67,8 @@ use self::mcp_projection::KnownMcpServers;
 use self::model_config::configure_model_and_thinking_through_acp;
 use self::protocol::{
     CancelParams, ClientCapabilities, ClientInfo, FsCapabilities, InitializeParams,
-    InitializeResponse, McpServer, PROTOCOL_VERSION, ReadTextFileParams, ReadTextFileResponse,
-    RequestPermissionParams, RequestPermissionResponse, SessionCapabilities, SessionRequestMeta,
-    ToolCallFields, WriteTextFileParams,
+    InitializeResponse, McpServer, PROTOCOL_VERSION, RequestPermissionParams,
+    RequestPermissionResponse, SessionCapabilities, SessionRequestMeta, ToolCallFields,
 };
 use self::resume::{
     PhaseClock, ReopenMethod, ResumeMiss, SessionOrigin, open_session, plan_session,
@@ -535,8 +533,8 @@ impl HarnessRunner for AcpHarnessRunner {
                         protocol_version: PROTOCOL_VERSION,
                         client_capabilities: ClientCapabilities {
                             fs: FsCapabilities {
-                                read_text_file: true,
-                                write_text_file: true,
+                                read_text_file: false,
+                                write_text_file: false,
                             },
                             terminal: false,
                         },
@@ -1150,9 +1148,8 @@ impl AgentRequestContext {
     }
 }
 
-/// Answers the requests an ACP agent may make of its client. Runs on the connection's read
-/// loop (a background runtime thread), so file system work is moved to blocking threads to keep
-/// protocol reads flowing.
+/// Answers the requests an ACP agent may make of its client, of which a permission is the only
+/// one. Runs on the connection's read loop (a background runtime thread).
 fn agent_request_handler(context: Arc<AgentRequestContext>) -> connection::AgentRequestHandler {
     Arc::new(move |method, params| {
         let context = context.clone();
@@ -1160,21 +1157,9 @@ fn agent_request_handler(context: Arc<AgentRequestContext>) -> connection::Agent
             protocol::METHOD_REQUEST_PERMISSION => {
                 async move { answer_permission_request(&context, params).await }.boxed()
             }
-            protocol::METHOD_FS_READ_TEXT_FILE => blocking(move || read_text_file(params)).boxed(),
-            protocol::METHOD_FS_WRITE_TEXT_FILE => {
-                async move { write_text_file(&context, params).await }.boxed()
-            }
             other => future::ready(Err(RpcError::method_not_found(other))).boxed(),
         }
     })
-}
-
-async fn blocking(
-    work: impl FnOnce() -> Result<Value, RpcError> + Send + 'static,
-) -> Result<Value, RpcError> {
-    tokio::task::spawn_blocking(work)
-        .await
-        .map_err(RpcError::internal)?
 }
 
 /// Answers a permission request with what the user, or auto-approve in the user's place, chooses
@@ -1240,52 +1225,6 @@ async fn answer_permission_request(
     };
     let outcome = policy::outcome_of(answer, &options);
     serde_json::to_value(RequestPermissionResponse { outcome }).map_err(RpcError::internal)
-}
-
-fn read_text_file(params: Value) -> Result<Value, RpcError> {
-    let params: ReadTextFileParams = serde_json::from_value(params).map_err(RpcError::internal)?;
-    let content = std::fs::read_to_string(&params.path)
-        .with_context(|| format!("reading {}", params.path))
-        .map_err(RpcError::internal)?;
-    let content = match (params.line, params.limit) {
-        (None, None) => content,
-        (line, limit) => {
-            let start = line.unwrap_or(1).saturating_sub(1) as usize;
-            let lines = content.lines().skip(start);
-            match limit {
-                Some(limit) => lines.take(limit as usize).collect::<Vec<_>>().join("\n"),
-                None => lines.collect::<Vec<_>>().join("\n"),
-            }
-        }
-    };
-    serde_json::to_value(ReadTextFileResponse { content }).map_err(RpcError::internal)
-}
-
-async fn write_text_file(context: &AgentRequestContext, params: Value) -> Result<Value, RpcError> {
-    let params: WriteTextFileParams = serde_json::from_value(params).map_err(RpcError::internal)?;
-    let path = PathBuf::from(&params.path);
-    let is_refused = context
-        .consult(move |controller, terminal_view_id, ctx| {
-            policy::refuses_write(controller, path, terminal_view_id, ctx)
-        })
-        .await?;
-    if is_refused {
-        log::warn!("Refusing ACP fs/write_text_file: the path is a protected configuration file");
-        return Err(RpcError::internal(format!(
-            "writing {} is not permitted: the path is a protected configuration file",
-            params.path
-        )));
-    }
-    blocking(move || {
-        if let Some(parent) = Path::new(&params.path).parent() {
-            std::fs::create_dir_all(parent).map_err(RpcError::internal)?;
-        }
-        std::fs::write(&params.path, params.content)
-            .with_context(|| format!("writing {}", params.path))
-            .map_err(RpcError::internal)?;
-        Ok(Value::Null)
-    })
-    .await
 }
 
 /// The extension data that carries `system_prompt` on the request that opens a session, which

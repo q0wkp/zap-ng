@@ -16,8 +16,6 @@ pub(super) const METHOD_SESSION_UPDATE: &str = "session/update";
 pub(super) const METHOD_REQUEST_PERMISSION: &str = "session/request_permission";
 /// Notification that its sender no longer waits for the answer to a request it made.
 pub(super) const METHOD_CANCEL_REQUEST: &str = "$/cancel_request";
-pub(super) const METHOD_FS_READ_TEXT_FILE: &str = "fs/read_text_file";
-pub(super) const METHOD_FS_WRITE_TEXT_FILE: &str = "fs/write_text_file";
 /// Extension shared by the Claude and Codex adapters that adds a prompt to the turn in flight
 /// instead of starting a new one. Not part of ACP v1; the agent advertises it in the `_meta` of
 /// its `initialize` response.
@@ -609,28 +607,6 @@ pub(super) enum PermissionOutcome {
         option_id: String,
     },
     Cancelled,
-}
-
-#[derive(Deserialize, Debug)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct ReadTextFileParams {
-    pub path: String,
-    #[serde(default)]
-    pub line: Option<u32>,
-    #[serde(default)]
-    pub limit: Option<u32>,
-}
-
-#[derive(Serialize)]
-pub(super) struct ReadTextFileResponse {
-    pub content: String,
-}
-
-#[derive(Deserialize, Debug)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct WriteTextFileParams {
-    pub path: String,
-    pub content: String,
 }
 
 #[derive(Serialize)]
