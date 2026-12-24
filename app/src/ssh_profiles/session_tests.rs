@@ -219,6 +219,142 @@ fn begin_attempt(
     }
 }
 
+/// A shell on a pseudo-terminal of its own that runs `script` with job control, as the local
+/// shell of a tab does, and the descriptor the application holds of that terminal. It is an
+/// interactive one: the `sh` of macOS takes `-m` alone for nothing, and its jobs stay in its
+/// own process group.
+fn shell_on_a_terminal(script: &str) -> (std::process::Child, i32) {
+    let (mut master, mut terminal) = (0, 0);
+    // SAFETY: openpty writes the two descriptors it opens; the other arguments may be null.
+    let opened = unsafe {
+        libc::openpty(
+            &mut master,
+            &mut terminal,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
+    };
+    assert_eq!(opened, 0, "a pseudo-terminal");
+    let mut command = command::blocking::Command::new("sh");
+    command.args(["-ic", script]).env_remove("ENV");
+    // SAFETY: between fork and exec only async-signal-safe calls are made.
+    unsafe {
+        command.pre_exec(move || {
+            if libc::setsid() < 0
+                || libc::ioctl(terminal, libc::TIOCSCTTY as _, 0) < 0
+                || (0..3).any(|fd| libc::dup2(terminal, fd) < 0)
+            {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let shell = command.spawn().expect("the shell starts");
+    // SAFETY: the shell has its own copies; nothing here uses this one any more.
+    unsafe { libc::close(terminal) };
+    (shell, master)
+}
+
+#[test]
+fn a_launched_ssh_that_names_no_socket_is_seen_to_log_in_by_its_terminal() {
+    use warpui::App;
+
+    use super::super::foreground::terminal_mode;
+    use super::super::test_support::terminal_with_open_session;
+
+    // What stands in for ssh first reads by the line, as while a password is asked for, and
+    // takes every key itself once it is told to go on.
+    let (mut shell, fd) =
+        shell_on_a_terminal("sh -c 'read answer; stty -icanon -echo; exec sleep 60'; exit");
+    let wait_for = move |canonical: bool| {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !terminal_mode(fd)
+            .is_some_and(|mode| mode.job_in_foreground && mode.canonical == canonical)
+        {
+            assert!(Instant::now() < deadline, "canonical: {canonical}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+
+    App::test((), |mut app| async move {
+        // Its control socket does not exist.
+        let terminal = terminal_with_open_session(&mut app);
+        let id = terminal.id();
+        terminal.update(&mut app, |view, _| view.set_pty_fd_for_test(fd));
+        SshSessions::handle(&app).update(&mut app, |sessions, ctx| {
+            begin_attempt(sessions, id, true, ctx);
+            assert!(!sessions.session(id).expect("the session").is_typed());
+        });
+
+        wait_for(true);
+        SshSessions::handle(&app).read(&app, |sessions, ctx| {
+            assert!(!sessions.terminal_tells_login(id, ctx), "ssh still asks");
+        });
+
+        // SAFETY: the test holds the descriptor, and the bytes outlive the call.
+        assert_eq!(unsafe { libc::write(fd, b"\n".as_ptr().cast(), 1) }, 1);
+        wait_for(false);
+        SshSessions::handle(&app).update(&mut app, |sessions, ctx| {
+            let attempt = sessions.session(id).expect("the session").attempt;
+            sessions.poll_open(id, attempt, ctx);
+        });
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let state = SshSessions::handle(&app).read(&app, |sessions, _| {
+                sessions.session(id).expect("the session").session.state()
+            });
+            if state == SessionState::Open {
+                break;
+            }
+            assert!(Instant::now() < deadline, "still {state:?}");
+            Timer::after(Duration::from_millis(50)).await;
+        }
+    });
+
+    // SAFETY: the shell is the test's own; closing its terminal ends the job in it.
+    unsafe { libc::close(fd) };
+    let _ = shell.kill();
+    let _ = shell.wait();
+}
+
+#[test]
+fn only_a_socket_that_is_there_stands_for_an_open_session_of_a_profile() {
+    use warpui::App;
+    use zap_ng_ssh_manager::profiles::Profile;
+
+    use super::super::test_support::terminal_with_open_session;
+
+    App::test((), |mut app| async move {
+        let terminal = terminal_with_open_session(&mut app);
+        let id = terminal.id();
+        let profile = Profile {
+            id: "p1".into(),
+            ..Default::default()
+        };
+        terminal.update(&mut app, |view, _| {
+            let line = "ssh web.example.com".to_string();
+            view.set_ssh_profile_launch(SshProfileLaunch::new(&profile, None, line));
+        });
+        let socket_of = |app: &App| {
+            SshSessions::handle(app).read(app, |sessions, ctx| {
+                sessions.open_socket_of_profile("p1", ctx)
+            })
+        };
+
+        // The command named no socket: its host is reached with an ssh of its own instead.
+        assert_eq!(socket_of(&app), None);
+
+        let socket = tempfile::NamedTempFile::new().expect("a stand-in for the socket");
+        let path = socket.path().display().to_string();
+        SshSessions::handle(&app).update(&mut app, |sessions, _| {
+            let tracked = sessions.sessions.get_mut(&id).expect("the session");
+            tracked.connection.control_path = path.clone();
+        });
+        assert_eq!(socket_of(&app), Some(path));
+    })
+}
+
 /// Has a toolbar of the session in `terminal` handle `action`.
 fn press_in_toolbar(
     app: &mut warpui::App,

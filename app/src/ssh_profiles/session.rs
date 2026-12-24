@@ -1443,7 +1443,7 @@ impl SshSessions {
                         view.active_session_is_local(ctx) == Some(false)
                     })
                 });
-                if is_live || is_remote || me.typed_logged_in(id, ctx) {
+                if is_live || is_remote || me.terminal_tells_login(id, ctx) {
                     me.on_opened(id, ctx);
                 } else {
                     me.poll_open(id, attempt, ctx);
@@ -1452,15 +1452,16 @@ impl SshSessions {
         );
     }
 
-    /// Whether the typed ssh of the terminal `id` has logged in, as its terminal's mode
-    /// tells: an ssh that opened a remote terminal takes every key itself (the terminal is
-    /// no longer read a line at a time, which it is while ssh asks a password); one that
+    /// Whether the ssh of the terminal `id` has logged in, as its terminal's mode tells: an
+    /// ssh that opened a remote terminal takes every key itself (the terminal is no longer
+    /// read a line at a time, which it is while ssh asks a password); a typed one that
     /// opened none has run a while with what is typed shown and no question pending.
-    fn typed_logged_in(&self, id: EntityId, ctx: &AppContext) -> bool {
+    ///
+    /// For a launched profile this is what tells it when no connection listens at the
+    /// session's control socket: the command to a host of the user's ssh configuration, or
+    /// to where a typed ssh leads, names no socket and leaves sharing to that configuration.
+    fn terminal_tells_login(&self, id: EntityId, ctx: &AppContext) -> bool {
         let Some(tracked) = self.sessions.get(&id) else {
-            return false;
-        };
-        let Some(typed) = tracked.typed.as_ref() else {
             return false;
         };
         let Some(fd) = self
@@ -1475,9 +1476,13 @@ impl SshSessions {
         if !mode.job_in_foreground {
             return false;
         }
-        match typed.ssh.kind {
-            TypedKind::Shell | TypedKind::Command => !mode.canonical,
-            TypedKind::ForwardsOnly | TypedKind::NoTerminal => {
+        match &tracked.typed {
+            Some(typed)
+                if matches!(
+                    typed.ssh.kind,
+                    TypedKind::ForwardsOnly | TypedKind::NoTerminal
+                ) =>
+            {
                 mode.echo
                     && mode.canonical
                     && is_quiet_login(
@@ -1486,6 +1491,8 @@ impl SshSessions {
                         typed.last_output.elapsed(),
                     )
             }
+            // A launched profile opens the remote login shell, in a terminal.
+            Some(_) | None => !mode.canonical,
         }
     }
 
@@ -1642,7 +1649,8 @@ impl SshSessions {
     }
 
     /// The control socket of an open connection of the profile `profile_id`, from any of
-    /// its tabs: commands for its host go over it without asking anything again.
+    /// its tabs: commands for its host go over it without asking anything again. `None` where
+    /// no connection listens, as with an ssh whose command names no socket.
     pub fn open_socket_of_profile(&self, profile_id: &str, ctx: &AppContext) -> Option<String> {
         if profile_id.is_empty() {
             return None;
@@ -1650,11 +1658,13 @@ impl SshSessions {
         self.sessions
             .iter()
             .filter(|(_, tracked)| tracked.session.state() == SessionState::Open)
-            .find(|(id, _)| {
+            .filter(|(id, _)| {
                 self.launch(**id, ctx)
                     .is_some_and(|launch| launch.profile_id == profile_id)
             })
-            .map(|(_, tracked)| tracked.connection.control_path.clone())
+            .map(|(_, tracked)| &tracked.connection.control_path)
+            .find(|control_path| socket_file(control_path).exists())
+            .cloned()
     }
 
     /// Runs `line` in the remote shell of the terminal `id` through ZapNG's input, when that

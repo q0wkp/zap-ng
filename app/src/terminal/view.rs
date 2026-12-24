@@ -9232,6 +9232,12 @@ impl TerminalView {
         self.pty_fd
     }
 
+    /// Gives the terminal the pseudo-terminal `fd`, as if its shell ran there.
+    #[cfg(test)]
+    pub(crate) fn set_pty_fd_for_test(&mut self, fd: i32) {
+        self.pty_fd = Some(fd);
+    }
+
     /// Gives the terminal the toolbar of the SSH session that runs here, unless it has it.
     pub(crate) fn ensure_ssh_session_toolbar(&mut self, ctx: &mut ViewContext<Self>) {
         if self.ssh_session_toolbar.is_some() {
