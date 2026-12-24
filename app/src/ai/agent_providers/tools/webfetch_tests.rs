@@ -1,5 +1,8 @@
 //! `web_runtime::run_webfetch` 单测(mockito,无外网)。
 
+use http_client::proxy::test_util::{
+    ProxySetting, TestServer, assert_follows_the_setting, install_crypto_provider,
+};
 use mockito::{Matcher, Server};
 
 use super::*;
@@ -393,6 +396,75 @@ async fn ssrf_safe_client_builds_with_redirect_policy() {
     // 验证客户端能使用自定义 SSRF 重定向策略和 DNS 解析器成功构建。
     // TODO: mockito 支持重定向后，补充真正的内部 IP 重定向集成测试。
     assert!(client.get("https://example.invalid").build().is_ok());
+}
+
+// ---------------------------------------------------------------------------
+// The proxy setting
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn the_web_client_follows_the_proxy_setting() {
+    install_crypto_provider();
+    let client = build_ssrf_safe_client().expect("build client");
+    assert_follows_the_setting(async |url| {
+        let _ = client.get(url).send().await;
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_proxy_on_this_machine_is_reached_by_its_name() {
+    install_crypto_provider();
+    let setting = ProxySetting::hold();
+    let proxy = TestServer::start();
+    setting.set_custom(format!("http://localhost:{}", proxy.address().port()));
+
+    let client = build_ssrf_safe_client().expect("build client");
+    // The stand-in refuses the tunnel, so the fetch fails after it has reached the proxy.
+    let _ = run_webfetch(&client, args("https://page.invalid/")).await;
+
+    let heads = proxy.take();
+    assert!(
+        heads[0].starts_with("connect page.invalid:443 "),
+        "{heads:?}"
+    );
+}
+
+#[tokio::test]
+async fn internal_targets_are_refused_with_and_without_a_proxy() {
+    install_crypto_provider();
+    let setting = ProxySetting::hold();
+    let proxy = TestServer::start();
+    let client = build_ssrf_safe_client().expect("build client");
+    for custom in [false, true] {
+        if custom {
+            setting.set_custom(format!("http://localhost:{}", proxy.address().port()));
+        }
+        for url in [
+            "https://localhost/",
+            "https://127.0.0.1/",
+            "https://10.0.0.1/",
+            "https://169.254.169.254/latest/meta-data",
+        ] {
+            let error = run_webfetch(&client, args(url)).await.unwrap_err();
+            assert!(error.to_string().contains("blocked IP"), "{url}: {error}");
+        }
+    }
+    assert_eq!(proxy.take(), Vec::<String>::new());
+}
+
+/// Without a proxy that looks names up itself, a name is checked again when it is connected to, so
+/// one that changes its address after the first check is refused.
+#[tokio::test]
+async fn a_name_is_checked_again_when_it_is_connected_to() {
+    install_crypto_provider();
+    let _setting = ProxySetting::hold();
+    let server = TestServer::start();
+    let client = build_ssrf_safe_client().expect("build client");
+    let url = format!("http://localhost:{}/", server.address().port());
+
+    assert!(client.get(url).send().await.is_err());
+    assert_eq!(server.take(), Vec::<String>::new());
 }
 
 // ---------------------------------------------------------------------------

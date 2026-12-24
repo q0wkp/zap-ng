@@ -30,6 +30,8 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
+#[cfg(not(target_arch = "wasm32"))]
+use http_client::proxy::ProxyHost;
 use reqwest::StatusCode;
 use reqwest::header::{ACCEPT, ACCEPT_LANGUAGE, CONTENT_LENGTH, CONTENT_TYPE, USER_AGENT};
 use reqwest::redirect::Policy;
@@ -185,15 +187,22 @@ fn validate_url_not_internal(url_str: &str) -> Result<()> {
 
 /// DNS resolver 在解析阶段过滤被禁止的内部 IP，避免预校验和连接之间的 TOCTOU 间隙。
 ///
+/// The name of the proxy itself is not filtered: the proxy may lie on this machine or an internal
+/// network. An HTTP or `socks5h` proxy looks up the target's name itself, out of this resolver's
+/// sight, and then only [`validate_url_not_internal`] guards the target.
+///
 /// 仅非 WASM 目标可用：reqwest 的 `dns` 模块和 `ClientBuilder::dns_resolver`
 /// 不暴露给 WebAssembly。
 #[cfg(not(target_arch = "wasm32"))]
-struct SsrfSafeResolver;
+struct SsrfSafeResolver {
+    proxy: ProxyHost,
+}
 
 #[cfg(not(target_arch = "wasm32"))]
 impl reqwest::dns::Resolve for SsrfSafeResolver {
     fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
         let host = name.as_str().to_owned();
+        let is_proxy = self.proxy.is(&host);
         Box::pin(async move {
             use std::net::ToSocketAddrs;
             let lookup_host = host.clone();
@@ -201,7 +210,7 @@ impl reqwest::dns::Resolve for SsrfSafeResolver {
                 move || -> std::io::Result<Vec<std::net::SocketAddr>> {
                     Ok((lookup_host.as_str(), 0)
                         .to_socket_addrs()?
-                        .filter(|addr| !is_blocked_ip(addr.ip()))
+                        .filter(|addr| is_proxy || !is_blocked_ip(addr.ip()))
                         .collect())
                 },
             )
@@ -224,6 +233,7 @@ impl reqwest::dns::Resolve for SsrfSafeResolver {
 const MAX_REDIRECT_HOPS: usize = 10;
 
 /// 构建带 SSRF 防护的 reqwest client：
+/// - 走全局代理设置（与 `http_client::Client::new()` 同一规则）
 /// - 自定义 DNS resolver 阻止连接到内部 IP
 /// - 自定义重定向策略强制 HTTPS、校验每一跳并限制总跳数
 ///   (`Policy::custom` 不会继承 reqwest 默认跳数限制)
@@ -248,9 +258,14 @@ pub fn build_ssrf_safe_client() -> Result<reqwest::Client> {
     let builder = reqwest::Client::builder()
         .redirect(policy)
         .pool_idle_timeout(Duration::from_secs(30));
-    // 仅非 WASM 目标接入 SSRF-safe DNS resolver；WebAssembly 不暴露 reqwest DNS 模块。
+    // 仅非 WASM 目标接入代理与 SSRF-safe DNS resolver；WebAssembly 不暴露这两部分 API。
     #[cfg(not(target_arch = "wasm32"))]
-    let builder = builder.dns_resolver(Arc::new(SsrfSafeResolver));
+    let builder = {
+        let proxy = ProxyHost::default();
+        builder
+            .proxy(proxy.current_proxy())
+            .dns_resolver(Arc::new(SsrfSafeResolver { proxy }))
+    };
     builder.build().context("build SSRF-safe reqwest client")
 }
 
