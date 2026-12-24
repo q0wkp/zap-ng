@@ -210,29 +210,3 @@ fn claude_adapter_resolves_under_each_published_name_and_falls_back_when_neither
         );
     }
 }
-
-#[test]
-fn a_permission_answer_picks_the_option_of_its_scope() {
-    let options: Vec<PermissionOption> = serde_json::from_value(json!([
-        { "optionId": "always", "name": "Always", "kind": "allow_always" },
-        { "optionId": "once", "name": "Once", "kind": "allow_once" },
-        { "optionId": "never", "name": "Never", "kind": "reject_always" },
-        { "optionId": "no", "name": "No", "kind": "reject_once" },
-    ]))
-    .unwrap();
-    let chosen = |answer, options: &[PermissionOption]| match permission_outcome(answer, options) {
-        PermissionOutcome::Selected { option_id } => option_id,
-        PermissionOutcome::Cancelled => "cancelled".to_owned(),
-    };
-    assert_eq!(chosen(PermissionAnswer::Allowed, &options), "always");
-    assert_eq!(chosen(PermissionAnswer::Approved, &options), "once");
-    assert_eq!(chosen(PermissionAnswer::Refused, &options), "no");
-    assert_eq!(chosen(PermissionAnswer::Cancelled, &options), "cancelled");
-
-    assert_eq!(chosen(PermissionAnswer::Approved, &options[..1]), "always");
-    assert_eq!(
-        chosen(PermissionAnswer::Refused, &options[..2]),
-        "cancelled",
-        "a refusal never falls back to an option that allows"
-    );
-}

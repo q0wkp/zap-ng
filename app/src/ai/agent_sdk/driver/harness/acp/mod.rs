@@ -25,6 +25,7 @@ mod mcp_projection;
 mod model_config;
 mod policy;
 mod protocol;
+mod question;
 mod resume;
 mod turn_driver;
 mod turn_failure;
@@ -55,7 +56,7 @@ use warp_multi_agent_api::{ClientAction, ResponseEvent, response_event};
 use warp_util::path::{EscapeChar, ShellFamily};
 use warpui::r#async::Timer;
 use warpui::r#async::executor::Background;
-use warpui::{ModelContext, ModelHandle, ModelSpawner, SingletonEntity};
+use warpui::{AppContext, EntityId, ModelContext, ModelHandle, ModelSpawner, SingletonEntity};
 
 use self::attachments::AttachmentResolver;
 use self::bridge::{BridgeListener, bridge_command};
@@ -65,19 +66,17 @@ use self::manifest::HarnessManifest;
 use self::mapping::{AcpTurnMapper, unwrap_codex_shell};
 use self::mcp_projection::KnownMcpServers;
 use self::model_config::configure_model_and_thinking_through_acp;
-use self::policy::{PolicyDecision, PolicyRequest};
 use self::protocol::{
     CancelParams, ClientCapabilities, ClientInfo, FsCapabilities, InitializeParams,
-    InitializeResponse, McpServer, PROTOCOL_VERSION, PermissionOption, PermissionOptionKind,
-    PermissionOutcome, ReadTextFileParams, ReadTextFileResponse, RequestPermissionParams,
-    RequestPermissionResponse, SessionCapabilities, SessionRequestMeta, ToolCallFields,
-    WriteTextFileParams,
+    InitializeResponse, McpServer, PROTOCOL_VERSION, ReadTextFileParams, ReadTextFileResponse,
+    RequestPermissionParams, RequestPermissionResponse, SessionCapabilities, SessionRequestMeta,
+    ToolCallFields, WriteTextFileParams,
 };
 use self::resume::{
     PhaseClock, ReopenMethod, ResumeMiss, SessionOrigin, open_session, plan_session,
 };
 use self::turn_driver::{
-    CommandQuestion, EXIT_CANCEL_DEADLINE, STEER_CANCEL_DEADLINE, STEER_SETTLE_DEADLINE,
+    EXIT_CANCEL_DEADLINE, PermissionQuestion, STEER_CANCEL_DEADLINE, STEER_SETTLE_DEADLINE,
     TurnCancellation, TurnDriver, TurnHost, TurnState, cancel_deadline,
 };
 use super::super::terminal::{CommandHandle, TerminalDriver};
@@ -94,8 +93,9 @@ use super::{
 };
 use crate::ai::agent::CancellationReason;
 use crate::ai::blocklist::{
-    BlocklistAIController, ExternalCommandQuestion, ExternalHarnessCancel, ExternalHarnessPrompt,
-    ExternalHarnessTurn, ResponseStreamId,
+    BlocklistAIController, ExternalAnswer, ExternalEffect, ExternalHarnessCancel,
+    ExternalHarnessPrompt, ExternalHarnessTurn, ExternalPermissionOption,
+    ExternalPermissionRequest, ExternalPermissionVerdict, ExternalQuestion, ResponseStreamId,
 };
 use crate::terminal::CLIAgent;
 
@@ -503,7 +503,7 @@ impl HarnessRunner for AcpHarnessRunner {
             }
         };
         drop(listener);
-        let (question_tx, question_rx) = async_channel::unbounded::<CommandQuestion>();
+        let (question_tx, question_rx) = async_channel::unbounded::<PermissionQuestion>();
         let request_context = Arc::new(AgentRequestContext {
             foreground: foreground.clone(),
             terminal_driver: self.terminal_driver.clone(),
@@ -1002,23 +1002,23 @@ impl TurnHost for DriverTurnHost {
         }
     }
 
-    async fn ask_about_command(
+    async fn ask_permission(
         &self,
         conversation_id: AIConversationId,
         task_id: String,
         tool_call_id: String,
-        command: String,
-    ) -> Result<ExternalCommandQuestion> {
+        request: ExternalPermissionRequest,
+    ) -> Result<ExternalQuestion> {
         let escape_char = self.escape_char;
         with_ai_controller(
             &self.foreground,
             &self.terminal_driver,
             move |controller, ctx| {
-                controller.ask_about_external_command(
+                controller.ask_external_permission(
                     conversation_id,
                     task_id,
                     tool_call_id,
-                    command,
+                    request,
                     escape_char,
                     ctx,
                 )
@@ -1101,25 +1101,31 @@ async fn apply_event(
 }
 
 /// What answering the agent's requests needs from the driver: a way onto the foreground thread
-/// to consult the permission model, the shell whose quoting rules the policy parses commands
-/// with, and the way to the turn driver for what the user has to decide.
+/// to consult the permission model, the shell whose quoting rules commands are parsed with, and the
+/// way to the turn driver for what the user has to decide.
 struct AgentRequestContext {
     foreground: ModelSpawner<AgentDriver>,
     terminal_driver: ModelHandle<TerminalDriver>,
     escape_char: EscapeChar,
     harness: Harness,
-    questions: async_channel::Sender<CommandQuestion>,
+    questions: async_channel::Sender<PermissionQuestion>,
 }
 
 impl AgentRequestContext {
-    /// Has the turn driver ask the user about `command`, which `call` is to run. `None` when the
-    /// question was taken back unanswered.
-    async fn ask(&self, call: ToolCallFields, command: String) -> Option<bool> {
+    /// Has the turn driver put a request to the user. `None` when the question was taken back
+    /// unanswered.
+    async fn ask(
+        &self,
+        call: ToolCallFields,
+        effect: ExternalEffect,
+        options: Vec<ExternalPermissionOption>,
+    ) -> Option<ExternalAnswer> {
         let (reply, answer) = oneshot::channel();
         self.questions
-            .send(CommandQuestion {
+            .send(PermissionQuestion {
                 call,
-                command,
+                effect,
+                options,
                 reply,
             })
             .await
@@ -1127,14 +1133,17 @@ impl AgentRequestContext {
         answer.await.ok()
     }
 
-    async fn evaluate(&self, request: PolicyRequest) -> Result<PolicyDecision, RpcError> {
+    /// Reads off the driver's terminal, given its controller and its id.
+    async fn consult<T: Send + 'static>(
+        &self,
+        read: impl FnOnce(&BlocklistAIController, EntityId, &AppContext) -> T + Send + 'static,
+    ) -> Result<T, RpcError> {
         let terminal_driver = self.terminal_driver.clone();
-        let escape_char = self.escape_char;
         self.foreground
             .spawn(move |_, ctx| {
                 let terminal = terminal_driver.as_ref(ctx).terminal_view().clone();
                 let controller = terminal.as_ref(ctx).ai_controller().clone();
-                request.evaluate(controller.as_ref(ctx), terminal.id(), escape_char, ctx)
+                read(controller.as_ref(ctx), terminal.id(), ctx)
             })
             .await
             .map_err(|_| RpcError::internal("the agent driver is no longer running"))
@@ -1168,94 +1177,69 @@ async fn blocking(
         .map_err(RpcError::internal)?
 }
 
-/// How a permission request is answered.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum PermissionAnswer {
-    /// Nothing the user decides stands against it: the broadest "allow" option.
-    Allowed,
-    /// The user approved it: the narrowest "allow" option. What the user wants to be remembered
-    /// is ZapNG's to keep, since the agent would no longer ask about what it remembers itself.
-    Approved,
-    /// The policy or the user refused it: the narrowest "reject" option.
-    Refused,
-    /// Nobody decides on it any more.
-    Cancelled,
-}
-
-/// Answers the request as Warp's permission policy decides (see [`policy`]), asking the user
-/// where it says so.
+/// Answers a permission request with what the user, or auto-approve in the user's place, chooses
+/// among the agent's options (see [`policy`]).
 async fn answer_permission_request(
     context: &AgentRequestContext,
     params: Value,
 ) -> Result<Value, RpcError> {
-    let mut params: RequestPermissionParams =
-        serde_json::from_value(params).map_err(RpcError::internal)?;
+    let RequestPermissionParams {
+        tool_call: mut call,
+        options,
+    } = serde_json::from_value(params).map_err(RpcError::internal)?;
     if context.harness == Harness::Codex {
-        unwrap_codex_shell(&mut params.tool_call);
+        unwrap_codex_shell(&mut call);
     }
-    let decision = match PolicyRequest::for_tool_call(&params.tool_call) {
-        Some(request) => context.evaluate(request).await?,
-        None => PolicyDecision::Allow,
-    };
+    let options = policy::options_of(options);
     // Titles and option names are the agent's own words and can quote commands or paths, so the
     // log carries neither.
-    let answer = match decision {
-        PolicyDecision::Allow => {
-            log::info!("Allowing an ACP permission request");
-            PermissionAnswer::Allowed
-        }
-        PolicyDecision::Deny { reason } => {
-            log::warn!("Refusing an ACP permission request: {reason}");
-            PermissionAnswer::Refused
-        }
-        PolicyDecision::Ask { command } => {
-            log::info!("Asking the user about an ACP permission request");
-            let answer = match context.ask(params.tool_call, command).await {
-                Some(true) => PermissionAnswer::Approved,
-                Some(false) => PermissionAnswer::Refused,
-                None => PermissionAnswer::Cancelled,
-            };
-            log::info!("The user's decision on an ACP permission request: {answer:?}");
-            answer
+    let answer = if options.is_empty() {
+        log::warn!("Cancelling an ACP permission request that offers no choices");
+        None
+    } else {
+        let effect = policy::effect_of(&call);
+        let escape_char = context.escape_char;
+        let verdict = {
+            let (effect, options) = (effect.clone(), options.clone());
+            context
+                .consult(move |controller, terminal_view_id, ctx| {
+                    policy::verdict(
+                        controller,
+                        &effect,
+                        &options,
+                        terminal_view_id,
+                        escape_char,
+                        ctx,
+                    )
+                })
+                .await?
+        };
+        match verdict {
+            ExternalPermissionVerdict::Approve(option) => {
+                log::info!("Approving an ACP permission request");
+                Some(ExternalAnswer::Chosen(option))
+            }
+            ExternalPermissionVerdict::Refuse { reason } => {
+                log::warn!("Refusing an ACP permission request: {reason}");
+                Some(ExternalAnswer::Refused)
+            }
+            ExternalPermissionVerdict::Ask => {
+                log::info!("Putting an ACP permission request to the user");
+                let answer = context.ask(call, effect, options.clone()).await;
+                log::info!(
+                    "An ACP permission request was {}",
+                    match &answer {
+                        Some(answer) if answer.is_refusal() => "refused",
+                        Some(_) => "granted",
+                        None => "taken back",
+                    }
+                );
+                answer
+            }
         }
     };
-    let outcome = permission_outcome(answer, &params.options);
+    let outcome = policy::outcome_of(answer, &options);
     serde_json::to_value(RequestPermissionResponse { outcome }).map_err(RpcError::internal)
-}
-
-fn permission_outcome(answer: PermissionAnswer, options: &[PermissionOption]) -> PermissionOutcome {
-    let preferred_kinds: &[PermissionOptionKind] = match answer {
-        PermissionAnswer::Allowed => &[
-            PermissionOptionKind::AllowAlways,
-            PermissionOptionKind::AllowOnce,
-        ],
-        PermissionAnswer::Approved => &[
-            PermissionOptionKind::AllowOnce,
-            PermissionOptionKind::AllowAlways,
-        ],
-        PermissionAnswer::Refused => &[
-            PermissionOptionKind::RejectOnce,
-            PermissionOptionKind::RejectAlways,
-        ],
-        PermissionAnswer::Cancelled => &[],
-    };
-    let chosen = preferred_kinds
-        .iter()
-        .find_map(|kind| options.iter().find(|option| option.kind == *kind));
-    let chosen = match answer {
-        // Agents that offer no allow option are answered with whatever they did offer; anything
-        // else would wedge the run.
-        PermissionAnswer::Allowed | PermissionAnswer::Approved => {
-            chosen.or_else(|| options.first())
-        }
-        PermissionAnswer::Refused | PermissionAnswer::Cancelled => chosen,
-    };
-    match chosen {
-        Some(option) => PermissionOutcome::Selected {
-            option_id: option.option_id.clone(),
-        },
-        None => PermissionOutcome::Cancelled,
-    }
 }
 
 fn read_text_file(params: Value) -> Result<Value, RpcError> {
@@ -1279,12 +1263,16 @@ fn read_text_file(params: Value) -> Result<Value, RpcError> {
 
 async fn write_text_file(context: &AgentRequestContext, params: Value) -> Result<Value, RpcError> {
     let params: WriteTextFileParams = serde_json::from_value(params).map_err(RpcError::internal)?;
-    if let PolicyDecision::Deny { reason } =
-        context.evaluate(PolicyRequest::write(&params.path)).await?
-    {
-        log::warn!("Refusing ACP fs/write_text_file: {reason}");
+    let path = PathBuf::from(&params.path);
+    let is_refused = context
+        .consult(move |controller, terminal_view_id, ctx| {
+            policy::refuses_write(controller, path, terminal_view_id, ctx)
+        })
+        .await?;
+    if is_refused {
+        log::warn!("Refusing ACP fs/write_text_file: the path is a protected configuration file");
         return Err(RpcError::internal(format!(
-            "writing {} is not permitted: {reason}",
+            "writing {} is not permitted: the path is a protected configuration file",
             params.path
         )));
     }

@@ -86,6 +86,7 @@ use crate::ai::blocklist::history_model::BlocklistAIHistoryModel;
 use crate::ai::blocklist::inline_action::ask_user_question_view::AskUserQuestionView;
 use crate::ai::blocklist::inline_action::aws_bedrock_credentials_error::AwsBedrockCredentialsErrorView;
 use crate::ai::blocklist::inline_action::create_or_edit_document::CreateOrEditDocumentAction;
+use crate::ai::blocklist::inline_action::external_question_view::ExternalQuestionView;
 use crate::ai::blocklist::inline_action::inline_action_header::{
     HeaderConfig, INLINE_ACTION_HEADER_VERTICAL_PADDING, INLINE_ACTION_HORIZONTAL_PADDING,
     InteractionMode,
@@ -182,6 +183,8 @@ pub(crate) struct Props<'a> {
     pub(super) thinking_display_mode: crate::settings::ThinkingDisplayMode,
     pub(super) conversation_has_imported_comments: bool,
     pub(super) ask_user_question_view: Option<&'a ViewHandle<AskUserQuestionView>>,
+    pub(super) external_question_views:
+        &'a HashMap<AIAgentActionId, ViewHandle<ExternalQuestionView>>,
 }
 
 /// T1-2: 已成功完成的 tool action 卡片是否应被隐藏。
@@ -296,6 +299,21 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                 }
 
                 for output_message in output.messages.iter() {
+                    // A third-party agent's open question stands in for the call it is about.
+                    if let AIAgentOutputMessageType::Action(action) = &output_message.message
+                        && let Some(question) = props.external_question_views.get(&action.id)
+                        && props
+                            .action_model
+                            .as_ref(app)
+                            .external_question(&action.id)
+                            .is_some()
+                    {
+                        should_render_references_section = false;
+                        should_render_footer = false;
+                        should_render_suggestions = false;
+                        output_items.add_child(ChildView::new(question).finish());
+                        continue;
+                    }
                     match &output_message.message {
                         // Skip rendering text and reasoning sections if this is a passive conversation.
                         AIAgentOutputMessageType::Text(_)

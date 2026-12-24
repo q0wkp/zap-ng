@@ -45,9 +45,11 @@ pub(crate) use execute::{
     coerce_integer_args,
 };
 #[cfg(test)]
-pub(crate) use external_approval::ExternalCommandAsker;
+pub(crate) use external_approval::ExternalAsker;
 pub(crate) use external_approval::{
-    ExternalCommandQuestion, ExternalCommandVerdict, external_command_verdict,
+    ExternalAnswer, ExternalEffect, ExternalFileChange, ExternalOptionKind,
+    ExternalPermissionOption, ExternalPermissionRequest, ExternalPermissionVerdict,
+    ExternalQuestion, ExternalSubject, external_permission_verdict, writes_protected_file,
 };
 use futures::future::{BoxFuture, join_all};
 use itertools::Itertools;
@@ -60,7 +62,7 @@ use self::execute::{
     BlocklistAIActionExecutor, BlocklistAIActionExecutorEvent, NotExecutedReason,
     RunningActionPhase, TryExecuteResult,
 };
-use super::BlocklistAIHistoryModel;
+use super::{BlocklistAIHistoryEvent, BlocklistAIHistoryModel};
 use crate::ai::agent::conversation::ConversationStatus;
 use crate::ai::agent::{
     AIAgentAction, AIAgentActionResult, AIAgentExchange, AIAgentInput, CancellationOutcome,
@@ -232,7 +234,8 @@ pub struct BlocklistAIActionModel {
     /// Map from conversation ID to queue of pending [`AIAgentAction`]s.
     pending_actions: HashMap<AIConversationId, VecDeque<AIAgentAction>>,
 
-    /// The pending actions that ask on behalf of a third-party agent, which runs them itself.
+    /// The pending actions that stand for the questions of a third-party agent, which runs its
+    /// tools itself.
     external_approvals: HashMap<AIAgentActionId, external_approval::ExternalApproval>,
 
     /// Map from conversation ID to the currently running action phase, if any.
@@ -313,6 +316,18 @@ impl BlocklistAIActionModel {
                 });
             }
         });
+        ctx.subscribe_to_model(
+            &BlocklistAIHistoryModel::handle(ctx),
+            move |me, _, event, ctx| {
+                if let BlocklistAIHistoryEvent::UpdatedAutoexecuteOverride {
+                    terminal_surface_id,
+                } = event
+                    && *terminal_surface_id == terminal_view_id
+                {
+                    me.reconsider_external_approvals(ctx);
+                }
+            },
+        );
 
         Self {
             pending_actions: Default::default(),
@@ -779,25 +794,38 @@ impl BlocklistAIActionModel {
     ) {
         match reason {
             NotExecutedReason::NeedsConfirmation => {
-                ctx.emit(BlocklistAIActionEvent::ActionBlockedOnUserConfirmation(
-                    action.id.clone(),
-                ));
-                BlocklistAIHistoryModel::handle(ctx).update(ctx, |history_model, ctx| {
-                    let blocked_action_user_friendly_str = action.localized_display_name();
-                    history_model.update_conversation_status(
-                        self.terminal_view_id,
-                        conversation_id,
-                        ConversationStatus::Blocked {
-                            blocked_action: blocked_action_user_friendly_str,
-                        },
-                        ctx,
-                    );
-                });
+                self.block_on_user(
+                    &action.id,
+                    action.localized_display_name(),
+                    conversation_id,
+                    ctx,
+                );
             }
             NotExecutedReason::NotReady
             | NotExecutedReason::WaitingOnSharer
             | NotExecutedReason::WaitingOnHooks => {}
         }
+    }
+
+    /// Has the conversation wait for the user's word on `action_id`.
+    fn block_on_user(
+        &self,
+        action_id: &AIAgentActionId,
+        blocked_action: String,
+        conversation_id: AIConversationId,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        ctx.emit(BlocklistAIActionEvent::ActionBlockedOnUserConfirmation(
+            action_id.clone(),
+        ));
+        BlocklistAIHistoryModel::handle(ctx).update(ctx, |history_model, ctx| {
+            history_model.update_conversation_status(
+                self.terminal_view_id,
+                conversation_id,
+                ConversationStatus::Blocked { blocked_action },
+                ctx,
+            );
+        });
     }
 
     /// Tries a queued action again now that its pre-tool hook verdict is known. An action that
@@ -855,9 +883,7 @@ impl BlocklistAIActionModel {
         is_user_initiated: bool,
         ctx: &mut ModelContext<Self>,
     ) -> Option<StartedAction> {
-        if let Some(started) =
-            self.start_external_approval(action_id, conversation_id, is_user_initiated, ctx)
-        {
+        if let Some(started) = self.start_external_approval(action_id, conversation_id, ctx) {
             return started;
         }
         if is_user_initiated && self.running_actions.contains_key(&conversation_id) {
@@ -1068,7 +1094,7 @@ impl BlocklistAIActionModel {
     ) {
         // A third-party agent goes on with the refusal, so its turn is not over as it is for a
         // cancelled action of ZapNG's own agent.
-        if self.answer_external_approval(conversation_id, action_id, false, ctx) {
+        if self.answer_external_question(action_id, ExternalAnswer::Refused, ctx) {
             return;
         }
         if self
@@ -1310,11 +1336,6 @@ impl BlocklistAIActionModel {
                     ..
                 } = &mut action.action
             {
-                // A third-party agent runs the command it asked about, whatever the card holds.
-                if self.external_approvals.contains_key(action_id) {
-                    found = Some((*conversation_id, false));
-                    break;
-                }
                 let command_changed = *original_command != command;
                 *original_command = command;
                 found = Some((*conversation_id, command_changed));

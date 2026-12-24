@@ -13,9 +13,9 @@
 //! If cancellation is ignored, they wait for the original turn to finish; only an explicit
 //! interrupt imposes a deadline that interrupts the agent's terminal.
 //!
-//! When the agent asks to run a command the user wants to be asked about, the question is put to
-//! the user one at a time, and the agent's updates wait until it is settled, so the card stays
-//! the last thing in the conversation. The questions live in [`TurnDriver::prompt`]: whatever
+//! A permission the agent asks the user for is put to the user, one question at a time, and the
+//! agent's updates wait until it is settled, so the question stays the last thing in the
+//! conversation. The questions live in [`TurnDriver::prompt`]: whatever
 //! ends that prompt also takes them back and answers the agent `cancelled`.
 use std::collections::VecDeque;
 use std::pin::Pin;
@@ -41,7 +41,7 @@ use warpui::r#async::Timer;
 use super::super::pi;
 use super::attachments::AttachmentResolver;
 use super::connection::{AcpConnection, Arrival, InboundNotification, Notifications, RpcError};
-use super::mapping::{AcpTurnMapper, TurnEvent, unwrap_codex_shell};
+use super::mapping::{AcpTurnMapper, AskedCall, TurnEvent, unwrap_codex_shell};
 use super::protocol::{
     self, CancelParams, ContentBlock, PromptParams, PromptResponse, SessionUpdate,
     SessionUpdateParams, SteeringIdleBehavior, SteeringMeta, SteeringOptions, SteeringOutcome,
@@ -49,7 +49,8 @@ use super::protocol::{
 };
 use super::turn_failure::{PromptErrorReading, read_prompt_error};
 use crate::ai::blocklist::{
-    ExternalCommandQuestion, ExternalHarnessCancel, ExternalHarnessPrompt, ExternalHarnessTurn,
+    ExternalAnswer, ExternalEffect, ExternalHarnessCancel, ExternalHarnessPrompt,
+    ExternalHarnessTurn, ExternalPermissionOption, ExternalPermissionRequest, ExternalQuestion,
     ResponseStreamId,
 };
 
@@ -102,15 +103,15 @@ pub(super) trait TurnHost: Send + Sync {
     /// Ends the stream of a turn the agent cancelled; `by` decides what the conversation's
     /// status becomes.
     async fn cancel_turn(&self, stream_id: ResponseStreamId, by: TurnCancellation);
-    /// Asks the user whether the agent may run `command`, shown in the turn's conversation as
-    /// the tool call `tool_call_id` of `task_id`. Dropping the question takes it back.
-    async fn ask_about_command(
+    /// Puts `request` to the user, about what the turn's conversation shows as the tool call
+    /// `tool_call_id` of `task_id`. Dropping the question takes it back.
+    async fn ask_permission(
         &self,
         conversation_id: AIConversationId,
         task_id: String,
         tool_call_id: String,
-        command: String,
-    ) -> Result<ExternalCommandQuestion>;
+        request: ExternalPermissionRequest,
+    ) -> Result<ExternalQuestion>;
     /// Marks the conversation cancelled when an interrupt arrives with no turn to cut short.
     async fn mark_conversation_cancelled(&self);
     /// Interrupts the agent's block in the terminal.
@@ -189,13 +190,14 @@ pub(super) struct QueuedFollowUp {
     prompt: ExternalHarnessPrompt,
 }
 
-/// A command the agent asks permission for and the user has to decide on.
-pub(super) struct CommandQuestion {
+/// A permission the agent asks for and the user has to decide on.
+pub(super) struct PermissionQuestion {
     pub call: ToolCallFields,
-    pub command: String,
-    /// Takes whether the command may run. Dropped, it tells the agent the request was cancelled;
-    /// it is cancelled itself once the agent no longer waits.
-    pub reply: oneshot::Sender<bool>,
+    pub effect: ExternalEffect,
+    pub options: Vec<ExternalPermissionOption>,
+    /// Takes the answer. Dropped, it tells the agent the request was cancelled; it is cancelled
+    /// itself once the agent no longer waits.
+    pub reply: oneshot::Sender<ExternalAnswer>,
 }
 
 /// The questions of one prompt turn. Dropping them takes back the one the user sees and answers
@@ -204,13 +206,13 @@ pub(super) struct CommandQuestion {
 struct Questions {
     /// The one put to the user.
     open: Option<OpenQuestion>,
-    waiting: VecDeque<CommandQuestion>,
+    waiting: VecDeque<PermissionQuestion>,
 }
 
 struct OpenQuestion {
     tool_call_id: String,
-    reply: oneshot::Sender<bool>,
-    question: ExternalCommandQuestion,
+    reply: oneshot::Sender<ExternalAnswer>,
+    question: ExternalQuestion,
 }
 
 impl Questions {
@@ -221,7 +223,7 @@ impl Questions {
 
 /// How the question put to the user was settled.
 enum QuestionOutcome {
-    Answered(bool),
+    Answered(ExternalAnswer),
     /// It went away without an answer, or the agent no longer waits for one.
     Void,
 }
@@ -283,7 +285,7 @@ enum Wake<T> {
     FollowUp(Result<ExternalHarnessPrompt, async_channel::RecvError>),
     Cancel(Result<ExternalHarnessCancel, async_channel::RecvError>),
     Response(T),
-    Question(Result<CommandQuestion, async_channel::RecvError>),
+    Question(Result<Box<PermissionQuestion>, async_channel::RecvError>),
     QuestionSettled(QuestionOutcome),
     Steer(SteerAnswer),
     /// The answer to a steer whose turn ended before it came.
@@ -347,9 +349,9 @@ pub(super) struct TurnDriver {
     pub follow_ups: Option<async_channel::Receiver<ExternalHarnessPrompt>>,
     /// Interrupts of the current turn. `None` once the controller has unbound the conversation.
     pub cancels: Option<async_channel::Receiver<ExternalHarnessCancel>>,
-    /// Commands the agent asks permission for and the user has to decide on. `None` once the
-    /// connection that delivers them has ended.
-    pub questions: Option<async_channel::Receiver<CommandQuestion>>,
+    /// Permissions the agent asks for and the user has to decide on. `None` once the connection
+    /// that delivers them has ended.
+    pub questions: Option<async_channel::Receiver<PermissionQuestion>>,
     pub host: Arc<dyn TurnHost>,
     pub state: Arc<TurnState>,
     /// Which agent is on the other end, for the conventions only its adapter follows.
@@ -413,7 +415,7 @@ impl TurnDriver {
                 }
                 result = next_late_steer(&self.late_steers).fuse() => Wake::LateSteer(result),
                 question = recv_or_pending(self.questions.as_ref()).fuse() => {
-                    Wake::Question(question)
+                    Wake::Question(question.map(Box::new))
                 }
             };
             match wake {
@@ -438,8 +440,8 @@ impl TurnDriver {
                 Wake::LateSteer((_, result)) => self.note_late_steer(result),
                 // Work the agent does outside a turn is not shown, so there is nowhere to ask.
                 Wake::Question(Ok(question)) => {
-                    log::info!("Refusing an ACP command on the ask list requested between turns");
-                    let _ = question.reply.send(false);
+                    log::info!("Refusing an ACP permission request made between turns");
+                    let _ = question.reply.send(ExternalAnswer::Refused);
                 }
                 Wake::Question(Err(_)) => self.questions = None,
                 Wake::Response(())
@@ -668,7 +670,7 @@ impl TurnDriver {
             let cancels = self.cancels.as_ref();
             let follow_ups = self.follow_ups.as_ref();
             let notifications = &self.notifications;
-            let command_questions = self.questions.as_ref();
+            let permission_questions = self.questions.as_ref();
             let is_asking = questions.open.is_some();
             let late_steers = &self.late_steers;
             let mut deadline = &mut cancel.deadline;
@@ -689,7 +691,9 @@ impl TurnDriver {
                 outcome = question_settled(&mut questions.open).fuse() => {
                     Wake::QuestionSettled(outcome)
                 }
-                question = recv_or_pending(command_questions).fuse() => Wake::Question(question),
+                question = recv_or_pending(permission_questions).fuse() => {
+                    Wake::Question(question.map(Box::new))
+                }
                 input = async {
                     select! {
                         follow_up = recv_or_pending(follow_ups).fuse() => {
@@ -731,17 +735,18 @@ impl TurnDriver {
                     // A turn that is ending, or whose conversation another agent has taken over,
                     // asks nothing any more; dropping the question answers it `cancelled`.
                     if cancel.by.is_none() && self.follow_ups.is_some() {
-                        questions.waiting.push_back(question);
+                        questions.waiting.push_back(*question);
                         self.ask_next(mapper, &mut questions).await?;
                     }
                 }
                 Wake::Question(Err(_)) => self.questions = None,
                 Wake::QuestionSettled(outcome) => {
                     if let Some(open) = questions.open.take()
-                        && let QuestionOutcome::Answered(allowed) = outcome
+                        && let QuestionOutcome::Answered(answer) = outcome
                     {
-                        let _ = open.reply.send(allowed);
-                        if !allowed {
+                        let is_refusal = answer.is_refusal();
+                        let _ = open.reply.send(answer);
+                        if is_refusal {
                             let events = mapper.cancel_call(&open.tool_call_id);
                             self.apply_events(mapper, events).await?;
                         }
@@ -844,9 +849,10 @@ impl TurnDriver {
         questions: &mut Questions,
     ) -> Result<()> {
         while questions.open.is_none()
-            && let Some(CommandQuestion {
+            && let Some(PermissionQuestion {
                 call,
-                command,
+                effect,
+                options,
                 reply,
             }) = questions.waiting.pop_front()
         {
@@ -858,15 +864,26 @@ impl TurnDriver {
                 continue;
             }
             let tool_call_id = call.tool_call_id.clone();
-            let (events, shown_as) = mapper.ask_about_command(call, &command);
+            let AskedCall {
+                events,
+                action_id,
+                description,
+            } = mapper.ask(call);
             self.apply_events(mapper, events).await?;
             let question = self
                 .host
-                .ask_about_command(
+                .ask_permission(
                     self.turn.conversation_id,
                     mapper.task_id().to_owned(),
-                    shown_as,
-                    command,
+                    action_id,
+                    ExternalPermissionRequest {
+                        agent: self.harness,
+                        title: description.title,
+                        subject: description.subject,
+                        note: description.note,
+                        effect,
+                        options,
+                    },
                 )
                 .await?;
             questions.open = Some(OpenQuestion {
@@ -895,7 +912,7 @@ impl TurnDriver {
                     .map(|question| (question.call.tool_call_id, question.reply)),
             );
         for (tool_call_id, reply) in refused {
-            let _ = reply.send(false);
+            let _ = reply.send(ExternalAnswer::Refused);
             let events = mapper.cancel_call(&tool_call_id);
             self.apply_events(mapper, events).await?;
         }

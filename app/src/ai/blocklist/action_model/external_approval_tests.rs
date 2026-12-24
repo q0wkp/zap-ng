@@ -18,7 +18,11 @@ use crate::ai::blocklist::hooks::test_utils::{
 /// On the ask list through the one entry the tests add, unlike a command ZapNG ships an entry for.
 const COMMAND: &str = "frobnicate build";
 
-/// The app with `frobnicate` on the ask list, and the events its action model emits.
+/// On neither list.
+const OTHER_COMMAND: &str = "cargo test";
+
+/// The app with `frobnicate` on the ask list and `wipe` on the deny list, and the events its
+/// action model emits.
 struct Asking {
     harness: HookTestApp,
     model: ModelHandle<BlocklistAIActionModel>,
@@ -44,6 +48,7 @@ fn asking(app: &mut App) -> Asking {
             )
             .unwrap();
     });
+    app.update(|ctx| command_blacklist::add("wipe .*", ctx));
     BlocklistAIHistoryModel::handle(app).update(app, |history, ctx| {
         history.update_conversation_status(
             pane,
@@ -75,23 +80,78 @@ fn asking(app: &mut App) -> Asking {
     }
 }
 
+fn option(id: &str, kind: ExternalOptionKind) -> ExternalPermissionOption {
+    ExternalPermissionOption {
+        id: id.to_owned(),
+        name: format!("Name of {id}"),
+        kind,
+    }
+}
+
+/// The widest approval comes first, so that taking the first option would show.
+fn options() -> Vec<ExternalPermissionOption> {
+    vec![
+        option("always", ExternalOptionKind::AllowAlways),
+        option("once", ExternalOptionKind::AllowOnce),
+        option("no", ExternalOptionKind::RejectOnce),
+    ]
+}
+
+fn chosen(id: &str) -> ExternalAnswer {
+    ExternalAnswer::Chosen(
+        options()
+            .into_iter()
+            .find(|option| option.id == id)
+            .unwrap(),
+    )
+}
+
+fn command(command: &str) -> ExternalPermissionRequest {
+    ExternalPermissionRequest {
+        agent: Harness::Claude,
+        title: format!("Run {command}"),
+        subject: ExternalSubject::Command(command.to_owned()),
+        note: String::new(),
+        effect: ExternalEffect::RunCommand(command.to_owned()),
+        options: options(),
+    }
+}
+
 fn id(id: &str) -> AIAgentActionId {
     AIAgentActionId::from(id.to_owned())
 }
 
 impl Asking {
-    fn ask(&self, app: &mut App, action: &str, command: &str) -> ExternalCommandQuestion {
+    fn ask(
+        &self,
+        app: &mut App,
+        action: &str,
+        request: ExternalPermissionRequest,
+    ) -> ExternalQuestion {
         let conversation_id = self.harness.conversation_id;
         self.model.update(app, |model, ctx| {
-            model.ask_about_external_command(
+            model.ask_external_permission(
                 conversation_id,
                 id(action),
                 TaskId::new("task".to_owned()),
-                command.to_owned(),
+                request,
                 EscapeChar::Backslash,
                 ctx,
             )
         })
+    }
+
+    fn answer(&self, app: &mut App, action: &str, answer: ExternalAnswer) -> bool {
+        self.model.update(app, |model, ctx| {
+            model.answer_external_question(&id(action), answer, ctx)
+        })
+    }
+
+    fn toggle_auto_approve(&self, app: &mut App) {
+        let (conversation_id, pane) = (self.harness.conversation_id, self.harness.terminal_view_id);
+        BlocklistAIHistoryModel::handle(app).update(app, |history, ctx| {
+            history.toggle_autoexecute_override(&conversation_id, pane, ctx);
+        });
     }
 
     fn is_blocked(&self, app: &App, action: &str) -> bool {
@@ -113,11 +173,21 @@ impl Asking {
             .is_some_and(|status| status.is_blocked())
     }
 
-    fn verdict(&self, app: &App, command: &str) -> ExternalCommandVerdict {
+    fn verdict(&self, app: &App, effect: ExternalEffect) -> ExternalPermissionVerdict {
+        self.verdict_among(app, effect, &options())
+    }
+
+    fn verdict_among(
+        &self,
+        app: &App,
+        effect: ExternalEffect,
+        options: &[ExternalPermissionOption],
+    ) -> ExternalPermissionVerdict {
         app.read(|ctx| {
-            external_command_verdict(
-                &self.harness.conversation_id,
-                command,
+            external_permission_verdict(
+                Some(&self.harness.conversation_id),
+                &effect,
+                options,
                 EscapeChar::Backslash,
                 self.harness.terminal_view_id,
                 ctx,
@@ -126,38 +196,58 @@ impl Asking {
     }
 }
 
+fn run(command: &str) -> ExternalEffect {
+    ExternalEffect::RunCommand(command.to_owned())
+}
+
+fn write(path: &str) -> ExternalEffect {
+    ExternalEffect::WriteFiles(vec![PathBuf::from(path)])
+}
+
 #[test]
-fn an_approved_command_is_left_to_the_agent_to_run() {
+fn the_choice_of_the_user_is_the_answer_and_nothing_runs_here() {
     App::test((), |mut app| async move {
         let asking = asking(&mut app);
-        let mut question = asking.ask(&mut app, "call", COMMAND);
+        let mut question = asking.ask(&mut app, "call", command(OTHER_COMMAND));
         assert!(asking.is_blocked(&app, "call"));
         assert!(asking.conversation_is_blocked(&app));
         assert_eq!(question.answer.try_recv(), Ok(None));
 
-        let conversation_id = asking.harness.conversation_id;
-        asking.model.update(&mut app, |model, ctx| {
-            // The card hands over the text it holds; the agent runs what it asked about.
-            model.handle_requested_command_accepted(
-                &id("call"),
-                "frobnicate other".to_owned(),
-                ctx,
-            );
-            model.execute_action(&id("call"), conversation_id, ctx);
-        });
+        assert!(asking.answer(&mut app, "call", chosen("always")));
 
-        assert_eq!(question.answer.try_recv(), Ok(Some(true)));
+        assert_eq!(question.answer.try_recv(), Ok(Some(chosen("always"))));
         assert!(!asking.has_status(&app, "call"), "nothing runs here");
         assert!(!asking.conversation_is_blocked(&app));
         assert_eq!(*asking.events.lock(), ["blocked", "running"]);
+        assert!(
+            !asking.answer(&mut app, "call", chosen("no")),
+            "a question is answered once"
+        );
     });
 }
 
 #[test]
-fn a_refused_command_leaves_the_turn_to_the_agent() {
+fn accepting_the_pending_action_chooses_nothing() {
     App::test((), |mut app| async move {
         let asking = asking(&mut app);
-        let mut question = asking.ask(&mut app, "call", COMMAND);
+        let mut question = asking.ask(&mut app, "call", command(OTHER_COMMAND));
+
+        let conversation_id = asking.harness.conversation_id;
+        asking.model.update(&mut app, |model, ctx| {
+            model.execute_action(&id("call"), conversation_id, ctx);
+        });
+
+        assert_eq!(question.answer.try_recv(), Ok(None));
+        assert!(asking.is_blocked(&app, "call"));
+        assert_eq!(*asking.events.lock(), ["blocked"]);
+    });
+}
+
+#[test]
+fn a_refusal_leaves_the_turn_to_the_agent() {
+    App::test((), |mut app| async move {
+        let asking = asking(&mut app);
+        let mut question = asking.ask(&mut app, "call", command(COMMAND));
 
         let conversation_id = asking.harness.conversation_id;
         asking.model.update(&mut app, |model, ctx| {
@@ -169,7 +259,10 @@ fn a_refused_command_leaves_the_turn_to_the_agent() {
             );
         });
 
-        assert_eq!(question.answer.try_recv(), Ok(Some(false)));
+        assert_eq!(
+            question.answer.try_recv(),
+            Ok(Some(ExternalAnswer::Refused))
+        );
         assert!(!asking.has_status(&app, "call"));
         assert!(!asking.conversation_is_blocked(&app));
         assert_eq!(*asking.events.lock(), ["blocked", "withdrawn"]);
@@ -180,7 +273,7 @@ fn a_refused_command_leaves_the_turn_to_the_agent() {
 fn a_question_nobody_waits_on_goes_away() {
     App::test((), |mut app| async move {
         let asking = asking(&mut app);
-        let question = asking.ask(&mut app, "call", COMMAND);
+        let question = asking.ask(&mut app, "call", command(COMMAND));
         assert!(asking.is_blocked(&app, "call"));
 
         drop(question);
@@ -195,7 +288,7 @@ fn a_question_nobody_waits_on_goes_away() {
 fn stopping_the_conversation_leaves_the_question_unanswered() {
     App::test((), |mut app| async move {
         let asking = asking(&mut app);
-        let mut question = asking.ask(&mut app, "call", COMMAND);
+        let mut question = asking.ask(&mut app, "call", command(COMMAND));
 
         let conversation_id = asking.harness.conversation_id;
         asking.model.update(&mut app, |model, ctx| {
@@ -212,11 +305,71 @@ fn stopping_the_conversation_leaves_the_question_unanswered() {
 }
 
 #[test]
-fn an_entry_remembered_for_the_pane_stops_the_questions() {
+fn without_auto_approve_every_request_goes_to_the_user() {
     App::test((), |mut app| async move {
         let asking = asking(&mut app);
-        assert_eq!(asking.verdict(&app, COMMAND), ExternalCommandVerdict::Ask);
+        for effect in [
+            run(OTHER_COMMAND),
+            run(COMMAND),
+            run("wipe disk"),
+            write("/repo/src/main.rs"),
+            write("/repo/.warp/.mcp.json"),
+            ExternalEffect::Other,
+        ] {
+            assert_eq!(
+                asking.verdict(&app, effect.clone()),
+                ExternalPermissionVerdict::Ask,
+                "{effect:?}"
+            );
+        }
+    });
+}
 
+#[test]
+fn auto_approve_allows_once_except_for_what_the_lists_and_protected_files_hold() {
+    App::test((), |mut app| async move {
+        let asking = asking(&mut app);
+        asking.toggle_auto_approve(&mut app);
+        let once =
+            || ExternalPermissionVerdict::Approve(option("once", ExternalOptionKind::AllowOnce));
+        let is_refused = |effect| {
+            matches!(
+                asking.verdict(&app, effect),
+                ExternalPermissionVerdict::Refuse { .. }
+            )
+        };
+
+        assert_eq!(asking.verdict(&app, run(OTHER_COMMAND)), once());
+        assert_eq!(asking.verdict(&app, write("/repo/src/main.rs")), once());
+        assert_eq!(asking.verdict(&app, ExternalEffect::Other), once());
+        assert_eq!(
+            asking.verdict(&app, run(COMMAND)),
+            ExternalPermissionVerdict::Ask
+        );
+        assert!(is_refused(run("wipe disk")));
+        assert!(
+            is_refused(run("frobnicate a && wipe disk")),
+            "the deny list comes first"
+        );
+        assert!(is_refused(write("/repo/.warp/.mcp.json")));
+
+        // Nothing offered allows this once, and "always" is not auto-approve's to say.
+        for offered in [
+            vec![option("always", ExternalOptionKind::AllowAlways)],
+            vec![option("new", ExternalOptionKind::Unknown)],
+        ] {
+            assert_eq!(
+                asking.verdict_among(&app, ExternalEffect::Other, &offered),
+                ExternalPermissionVerdict::Ask
+            );
+        }
+    });
+}
+
+#[test]
+fn an_entry_remembered_for_the_pane_stops_the_questions_of_auto_approve() {
+    App::test((), |mut app| async move {
+        let asking = asking(&mut app);
         let pane = asking.harness.terminal_view_id;
         BlocklistAIHistoryModel::handle(&app).update(&mut app, |history, _| {
             history.approval_memory_mut().remember(
@@ -224,35 +377,62 @@ fn an_entry_remembered_for_the_pane_stops_the_questions() {
                 [AgentModeCommandExecutionPredicate::new_regex("frobnicate .*").unwrap()],
             );
         });
-
         assert_eq!(
-            asking.verdict(&app, COMMAND),
-            ExternalCommandVerdict::Allowed
+            asking.verdict(&app, run(COMMAND)),
+            ExternalPermissionVerdict::Ask
         );
-        // A second request that was already waiting its turn is let through without a card.
-        let mut question = asking.ask(&mut app, "call", COMMAND);
-        assert_eq!(question.answer.try_recv(), Ok(Some(true)));
-        assert_eq!(*asking.events.lock(), ["running"]);
+
+        asking.toggle_auto_approve(&mut app);
+        assert!(matches!(
+            asking.verdict(&app, run(COMMAND)),
+            ExternalPermissionVerdict::Approve(_)
+        ));
     });
 }
 
 #[test]
-fn the_deny_list_stands_above_an_approval() {
+fn turning_auto_approve_on_answers_the_open_question_and_off_brings_them_back() {
     App::test((), |mut app| async move {
         let asking = asking(&mut app);
-        let mut question = asking.ask(&mut app, "call", COMMAND);
-        app.update(|ctx| command_blacklist::add("frobnicate .*", ctx));
+        let mut first = asking.ask(&mut app, "first", command(OTHER_COMMAND));
+        assert_eq!(first.answer.try_recv(), Ok(None));
+
+        asking.toggle_auto_approve(&mut app);
+        assert_eq!(first.answer.try_recv(), Ok(Some(chosen("once"))));
+        assert!(!asking.conversation_is_blocked(&app));
+
+        let mut second = asking.ask(&mut app, "second", command(OTHER_COMMAND));
+        assert_eq!(second.answer.try_recv(), Ok(Some(chosen("once"))));
+
+        asking.toggle_auto_approve(&mut app);
+        let mut third = asking.ask(&mut app, "third", command(OTHER_COMMAND));
+        assert_eq!(third.answer.try_recv(), Ok(None));
+        assert!(asking.is_blocked(&app, "third"));
+    });
+}
+
+#[test]
+fn turning_auto_approve_on_goes_by_the_lists() {
+    App::test((), |mut app| async move {
+        let asking = asking(&mut app);
+        let mut question = asking.ask(&mut app, "ask", command(COMMAND));
+        asking.toggle_auto_approve(&mut app);
+        assert_eq!(question.answer.try_recv(), Ok(None));
+        assert!(asking.is_blocked(&app, "ask"));
         assert_eq!(
-            asking.verdict(&app, COMMAND),
-            ExternalCommandVerdict::Denied
+            *asking.events.lock(),
+            ["blocked"],
+            "the user is told of it once"
         );
+        asking.answer(&mut app, "ask", chosen("no"));
 
-        let conversation_id = asking.harness.conversation_id;
-        asking.model.update(&mut app, |model, ctx| {
-            model.execute_action(&id("call"), conversation_id, ctx);
-        });
-
-        assert_eq!(question.answer.try_recv(), Ok(Some(false)));
-        assert!(!asking.has_status(&app, "call"));
+        asking.toggle_auto_approve(&mut app);
+        let mut question = asking.ask(&mut app, "deny", command("wipe disk"));
+        assert_eq!(question.answer.try_recv(), Ok(None));
+        asking.toggle_auto_approve(&mut app);
+        assert_eq!(
+            question.answer.try_recv(),
+            Ok(Some(ExternalAnswer::Refused))
+        );
     });
 }

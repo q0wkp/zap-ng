@@ -281,7 +281,7 @@ use crate::ai::blocklist::{
     BlocklistAIContextModel, BlocklistAIController, BlocklistAIControllerEvent,
     BlocklistAIHistoryEvent, BlocklistAIHistoryModel, BlocklistAIInputEvent, BlocklistAIInputModel,
     CancellationRoute, ClientIdentifiers, ConversationSelection, ConversationStatusUpdate,
-    InputConfig, LegacyPassiveSuggestionsEvent, LegacyPassiveSuggestionsModel,
+    ExternalSubject, InputConfig, LegacyPassiveSuggestionsEvent, LegacyPassiveSuggestionsModel,
     MaaPassiveSuggestionsEvent, MaaPassiveSuggestionsModel, PRE_REWIND_PREFIX,
     PassiveSuggestionsModels, PendingAttachment, PendingQueryState, PromptSuggestionExecutor,
     PromptSuggestionExecutorEvent, QueuedQuery, QueuedQueryId, QueuedQueryModel, QueuedQueryOrigin,
@@ -1400,6 +1400,8 @@ pub enum ContextMenuAction {
     EditPrompt,
     EditAgentToolbar,
     EditCLIAgentToolbar,
+    /// ZapNG: auto-approve for this conversation and the later ones of the same pane.
+    ToggleAutoApproveForSession,
     /// Move the zmx client running in the active block over to another session.
     SwitchZmxSession {
         /// The login shell's session on the further host the zmx session is of; `None` for one
@@ -1521,6 +1523,7 @@ impl fmt::Debug for ContextMenuAction {
             DetachZmxClient => f.write_str("DetachZmxClient"),
             MoveIntoZmxSession => f.write_str("MoveIntoZmxSession"),
             EditAgentToolbar => f.write_str("EditAgentToolbar"),
+            ToggleAutoApproveForSession => f.write_str("ToggleAutoApproveForSession"),
             EditCLIAgentToolbar => f.write_str("EditCLIAgentToolbar"),
             AskAI(_) => f.write_str("AskAIAssistant"),
             OpenWorkflowModal => f.write_str("OpenWorkflowModal"),
@@ -7616,6 +7619,31 @@ impl TerminalView {
         let title = conversation.title()?.to_string();
 
         if conversation.status().is_blocked() {
+            if let Some((_, request)) = self
+                .ai_action_model
+                .as_ref(app)
+                .external_question_awaiting_user(app)
+            {
+                let agent = request.agent.display_name();
+                return Some(AIBlockNotificationSummary {
+                    success: false,
+                    title,
+                    description: match &request.subject {
+                        ExternalSubject::Command(command) => crate::t!(
+                            "terminal-external-agent-asks-for-command",
+                            agent = agent,
+                            command = command.as_str()
+                        ),
+                        ExternalSubject::Files(_)
+                        | ExternalSubject::Plan(_)
+                        | ExternalSubject::Input(_) => crate::t!(
+                            "terminal-external-agent-asks",
+                            agent = agent,
+                            title = request.title.as_str()
+                        ),
+                    },
+                });
+            }
             let reason = self
                 .ai_action_model
                 .as_ref(app)
@@ -8602,7 +8630,7 @@ impl TerminalView {
             let conversation_id = active_block_state.conversation_id_to_stop.or_else(|| {
                 self.ai_action_model
                     .as_ref(ctx)
-                    .external_approval_awaiting_user(ctx)
+                    .external_question_awaiting_user(ctx)
                     .and_then(|_| {
                         BlocklistAIHistoryModel::as_ref(ctx).active_conversation_id(self.view_id)
                     })
@@ -17660,6 +17688,40 @@ impl TerminalView {
         });
     }
 
+    fn is_auto_approving_for_session(&self, ctx: &AppContext) -> bool {
+        BlocklistAIHistoryModel::as_ref(ctx)
+            .autoexecute_override_for_new_conversation(self.view_id)
+            .is_autoexecute_any_action()
+    }
+
+    /// Turns auto-approve on for the current conversation and the later ones of this pane, or off
+    /// for all of them.
+    fn toggle_auto_approve_for_session(&mut self, ctx: &mut ViewContext<Self>) {
+        let is_on = self.is_auto_approving_for_session(ctx);
+        let terminal_view_id = self.view_id;
+        BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, ctx| {
+            let conversation = history
+                .active_conversation(terminal_view_id)
+                .map(|conversation| (conversation.id(), conversation.autoexecute_any_action()));
+            match conversation {
+                Some((id, _)) if !is_on => {
+                    history.enable_autoexecute_override_for_terminal_surface(
+                        &id,
+                        terminal_view_id,
+                        ctx,
+                    );
+                }
+                // This takes the pane's setting back too.
+                Some((id, true)) => history.toggle_autoexecute_override(&id, terminal_view_id, ctx),
+                Some((_, false)) | None => {
+                    history
+                        .disable_autoexecute_override_for_terminal_surface(terminal_view_id, ctx);
+                }
+            }
+        });
+        ctx.notify();
+    }
+
     fn prompt_context_menu_items(&self, ctx: &AppContext) -> Vec<MenuItem<TerminalAction>> {
         let copy_prompt = MenuItemFields::new(crate::t!("menu-block-copy-prompt"))
             .with_on_select_action(TerminalAction::ContextMenu(ContextMenuAction::CopyPrompt {
@@ -17703,6 +17765,19 @@ impl TerminalView {
             )
         };
 
+        let auto_approve = (is_agent_view_active && !has_cli_agent_session).then(|| {
+            let item = MenuItemFields::new(crate::t!("ai-block-auto-approve-session"))
+                .with_on_select_action(TerminalAction::ContextMenu(
+                    ContextMenuAction::ToggleAutoApproveForSession,
+                ));
+            if self.is_auto_approving_for_session(ctx) {
+                item.with_icon(icons::Icon::Check).into_item()
+            } else {
+                item.into_item()
+            }
+        });
+        let last_items: Vec<_> = auto_approve.into_iter().chain(edit_menu_item).collect();
+
         if *SessionSettings::as_ref(ctx).honor_ps1 {
             let mut items = vec![copy_prompt];
             if self.is_rprompt_shown(&self.model.lock()) {
@@ -17714,8 +17789,9 @@ impl TerminalView {
                         .into_item(),
                 );
             }
-            if let Some(edit_menu_item) = edit_menu_item {
-                items.extend([MenuItem::Separator, edit_menu_item]);
+            if !last_items.is_empty() {
+                items.push(MenuItem::Separator);
+                items.extend(last_items);
             }
             items
         } else {
@@ -17728,8 +17804,9 @@ impl TerminalView {
                 items.push(MenuItem::Separator);
                 items.extend(current_prompt_menu_items);
             }
-            if let Some(edit_menu_item) = edit_menu_item {
-                items.extend([MenuItem::Separator, edit_menu_item]);
+            if !last_items.is_empty() {
+                items.push(MenuItem::Separator);
+                items.extend(last_items);
             }
             items
         }
@@ -21668,10 +21745,10 @@ impl TerminalView {
     fn active_ai_block(&self, ctx: &AppContext) -> Option<&ViewHandle<AIBlock>> {
         // A third-party agent may ask about a command it announced before results of its other
         // calls opened a newer block; the block that asks is the one the user has to act on.
-        if let Some(action_id) = self
+        if let Some((action_id, _)) = self
             .ai_action_model
             .as_ref(ctx)
-            .external_approval_awaiting_user(ctx)
+            .external_question_awaiting_user(ctx)
             && let Some(asking) = self
                 .rich_content_views
                 .iter()
@@ -25555,6 +25632,7 @@ impl TerminalView {
             DetachZmxClient => self.detach_zmx_client(ctx),
             MoveIntoZmxSession => self.move_into_zmx_session(ctx),
             EditPrompt => self.edit_prompt(ctx),
+            ToggleAutoApproveForSession => self.toggle_auto_approve_for_session(ctx),
             EditAgentToolbar => {
                 if FeatureFlag::AgentToolbarEditor.is_enabled() {
                     ctx.emit(Event::OpenAgentToolbarEditor);

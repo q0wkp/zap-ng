@@ -13,6 +13,7 @@ use warp_multi_agent_api::{
 use super::super::mcp_projection::{KnownMcpServer, KnownMcpServers};
 use super::super::protocol::{SessionUpdate, ToolCallFields};
 use super::{AcpTurnMapper, TurnEvent, unwrap_codex_shell};
+use crate::ai::blocklist::{ExternalFileChange, ExternalSubject};
 
 fn update(value: serde_json::Value) -> SessionUpdate {
     serde_json::from_value(value).expect("fixture should deserialize")
@@ -1205,54 +1206,123 @@ fn unknown_updates_and_tool_kinds_are_tolerated() {
     assert_eq!(call.len(), 3, "tool call, boundary, result");
 }
 
+fn call(value: serde_json::Value) -> ToolCallFields {
+    serde_json::from_value(value).unwrap()
+}
+
 #[test]
 fn a_command_put_to_the_user_shows_as_the_call_it_belongs_to() {
     let mut mapper = mapper();
-    let call = |id: &str| ToolCallFields {
-        tool_call_id: id.to_owned(),
-        ..Default::default()
+    let command = |id: &str, command: &str| {
+        call(json!({ "toolCallId": id, "rawInput": { "command": command } }))
     };
 
     // Not announced yet.
-    let (events, id) = mapper.ask_about_command(call("new"), "rm a");
-    let (announced, tool) = announced_tool(events.last().unwrap());
-    assert_eq!(announced, id);
+    let asked = mapper.ask(command("new", "rm a"));
+    let (announced, tool) = announced_tool(asked.events.last().unwrap());
+    assert_eq!(announced, asked.action_id);
     assert!(matches!(tool, Tool::RunShellCommand(run) if run.command == "rm a"));
     // Asked about again as it stands: nothing changes.
-    let (events, again) = mapper.ask_about_command(call("new"), "rm a");
-    assert!(events.is_empty(), "{events:?}");
-    assert_eq!(again, id);
+    let again = mapper.ask(command("new", "rm a"));
+    assert!(again.events.is_empty(), "{:?}", again.events);
+    assert_eq!(again.action_id, asked.action_id);
 
     // Announced as another kind of tool.
-    let read = mapper.map_update(update(json!({
+    let search = mapper.map_update(update(json!({
         "sessionUpdate": "tool_call",
         "toolCallId": "search",
         "title": "Search",
-        "kind": "search",
         "status": "pending"
     })));
-    let (search_id, _) = announced_tool(&read[0]);
-    let (events, id) = mapper.ask_about_command(call("search"), "grep -r x");
-    assert_ne!(id, search_id);
+    let (search_id, _) = announced_tool(&search[0]);
+    let asked = mapper.ask(command("search", "grep -r x"));
+    assert_ne!(asked.action_id, search_id);
     assert!(
-        matches!(reported_result(&events[1]), (cancelled, ToolResult::Cancel(()))
+        matches!(reported_result(&asked.events[1]), (cancelled, ToolResult::Cancel(()))
         if cancelled == search_id)
     );
-    let (announced, tool) = announced_tool(events.last().unwrap());
-    assert_eq!(announced, id);
+    let (announced, tool) = announced_tool(asked.events.last().unwrap());
+    assert_eq!(announced, asked.action_id);
     assert!(matches!(tool, Tool::RunShellCommand(run) if run.command == "grep -r x"));
+}
+
+#[test]
+fn a_request_that_only_names_its_call_is_described_by_what_was_announced() {
+    let mut mapper = mapper_with_servers(vec![slack_server()]);
+    mapper.map_update(update(json!({
+        "sessionUpdate": "tool_call",
+        "toolCallId": "edit",
+        "title": "Editing files",
+        "kind": "edit",
+        "status": "pending",
+        "content": [
+            { "type": "diff", "path": "/a.rs", "oldText": "a", "newText": "b" },
+            { "type": "diff", "path": "/new.rs", "newText": "c" }
+        ]
+    })));
+    let asked = mapper.ask(call(json!({ "toolCallId": "edit" })));
+    assert_eq!(asked.description.title, "Editing files");
+    assert_eq!(
+        asked.description.subject,
+        ExternalSubject::Files(vec![
+            ExternalFileChange {
+                path: "/a.rs".to_owned(),
+                texts: Some((Some("a".to_owned()), "b".to_owned())),
+            },
+            ExternalFileChange {
+                path: "/new.rs".to_owned(),
+                texts: Some((None, "c".to_owned())),
+            },
+        ])
+    );
+
+    mapper.map_update(update(json!({
+        "sessionUpdate": "tool_call",
+        "toolCallId": "fetch",
+        "title": "Fetch https://example.com",
+        "kind": "fetch",
+        "rawInput": { "url": "https://example.com" },
+        "status": "pending"
+    })));
+    let asked = mapper.ask(call(json!({ "toolCallId": "fetch", "kind": "execute" })));
+    assert_eq!(asked.description.title, "Fetch https://example.com");
+    assert_eq!(
+        asked.description.subject,
+        ExternalSubject::Input("url: https://example.com".to_owned())
+    );
+    assert!(asked.events.is_empty(), "the call stays as it was shown");
+}
+
+#[test]
+fn what_the_agent_says_in_a_request_is_no_output_of_the_tool() {
+    let mut mapper = mapper();
+    let asked = mapper.ask(call(json!({
+        "toolCallId": "c1",
+        "kind": "execute",
+        "title": "Remove a",
+        "rawInput": { "command": "rm a" },
+        "content": [{ "type": "content", "content": { "type": "text", "text": "Frees space" } }]
+    })));
+    assert_eq!(asked.description.note, "Frees space");
+    let finished = mapper.map_update(update(json!({
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": "c1",
+        "status": "completed"
+    })));
+    assert!(
+        !format!("{finished:?}").contains("Frees space"),
+        "{finished:?}"
+    );
 }
 
 #[test]
 fn a_refused_call_ends_as_cancelled_whatever_the_agent_reports_of_it() {
     let mut mapper = mapper();
-    let (_, id) = mapper.ask_about_command(
-        ToolCallFields {
-            tool_call_id: "c1".to_owned(),
-            ..Default::default()
-        },
-        "rm a",
-    );
+    let id = mapper
+        .ask(call(
+            json!({ "toolCallId": "c1", "rawInput": { "command": "rm a" } }),
+        ))
+        .action_id;
     let events = mapper.cancel_call("c1");
     assert!(
         matches!(reported_result(events.last().unwrap()), (cancelled, ToolResult::Cancel(()))

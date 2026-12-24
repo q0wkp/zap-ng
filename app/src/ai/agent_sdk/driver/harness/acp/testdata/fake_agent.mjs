@@ -7,6 +7,7 @@
 //
 // Usage: node fake_agent.mjs [--delay-ms N] [--fail] [--session-id ID] [--resume] [--load]
 //                           [--replay] [--request-log PATH] [--steering] [--linger-on-close]
+//                           [--questions]
 //
 // The resume flags make the agent announce `sessionCapabilities.resume` / `loadSession` and
 // answer `session/resume` / `session/load`; `--replay` sends the loaded history as
@@ -18,6 +19,7 @@
 // reopened the same session. `--linger-on-close` makes the agent ignore EOF on stdin and SIGINT
 // and keep running until it is killed, the way some real adapters leave a child process behind; a
 // test uses it to prove the app force-kills a bridge that does not leave on its own.
+// `--questions` adds permission requests for an edit, a plan with many long options and a fetch.
 import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { tmpdir } from "node:os";
@@ -35,6 +37,7 @@ const loadSupported = args.includes("--load");
 const replayOnLoad = args.includes("--replay");
 const steeringSupported = args.includes("--steering");
 const lingerOnClose = args.includes("--linger-on-close");
+const asksMore = args.includes("--questions");
 if (lingerOnClose) {
   // An adapter that handles Ctrl-C to cancel its turn rather than exiting.
   process.on("SIGINT", () => process.stderr.write("ignoring SIGINT\n"));
@@ -201,6 +204,8 @@ async function runTurn(prompt) {
     ],
   });
 
+  if (asksMore) await askQuestions(update);
+
   update({
     sessionUpdate: "agent_message_chunk",
     messageId: "msg-2",
@@ -209,6 +214,67 @@ async function runTurn(prompt) {
   update({ sessionUpdate: "usage_update", used: 1234, size: 200000 });
 
   return { stopReason: shouldFail ? "refusal" : "end_turn" };
+}
+
+/** Asks for an edit announced before, a plan and a fetch, in the shapes real adapters use. */
+async function askQuestions(update) {
+  const ask = async (toolCall, options) => {
+    const { outcome } = await request("session/request_permission", { sessionId, toolCall, options });
+    process.stderr.write(`permission outcome: ${JSON.stringify(outcome)}\n`);
+    const isAllowed = options.some((o) => o.optionId === outcome.optionId && o.kind.startsWith("allow"));
+    update({
+      sessionUpdate: "tool_call_update",
+      toolCallId: toolCall.toolCallId,
+      status: isAllowed ? "completed" : "failed",
+    });
+  };
+  const path = join(tmpdir(), "fake-acp-agent.rs");
+  update({
+    sessionUpdate: "tool_call",
+    toolCallId: "ask-edit",
+    title: "Editing files",
+    kind: "edit",
+    status: "pending",
+    content: [
+      {
+        type: "diff",
+        path,
+        oldText: 'fn main() {\n    println!("Hello");\n}\n',
+        newText: 'fn main() {\n    let name = "ACP";\n    println!("Hello, {name}");\n}\n',
+      },
+      { type: "diff", path: `${path}.new`, newText: "a new file\n" },
+    ],
+  });
+  await ask({ toolCallId: "ask-edit", locations: [{ path }] }, [
+    { optionId: "accept", name: "Yes, proceed", kind: "allow_once" },
+    { optionId: "session", name: "Yes, and don't ask again for these files", kind: "allow_always" },
+    { optionId: "cancel", name: "No, and tell Codex what to do differently", kind: "reject_once" },
+  ]);
+  await ask(
+    {
+      toolCallId: "ask-plan",
+      title: "Ready to code?",
+      kind: "switch_mode",
+      rawInput: { plan: "# Plan\n\n1. Read the **manifest**\n2. Add the `greet` command\n3. Test it" },
+    },
+    [
+      ...Array.from({ length: 9 }, (_, i) => ({
+        optionId: `mode-${i}`,
+        name: `Yes, and use mode ${i + 1}, whose name is long enough that it does not fit on one line of a narrow pane`,
+        kind: "allow_always",
+      })),
+      { optionId: "default", name: "Yes, manually approve edits", kind: "allow_once" },
+      { optionId: "plan", name: "No, keep planning", kind: "reject_once" },
+      { optionId: "other", name: "Something this client does not know", kind: "some_future_kind" },
+    ],
+  );
+  await ask(
+    { toolCallId: "ask-fetch", title: "Fetch example.com", kind: "fetch", rawInput: { url: "https://example.com" } },
+    [
+      { optionId: "allow", name: "Yes", kind: "allow_once" },
+      { optionId: "reject", name: "No", kind: "reject_once" },
+    ],
+  );
 }
 
 async function handleRequest(message) {

@@ -13,9 +13,9 @@ use super::response_stream::ResponseStreamId;
 use super::{BlocklistAIController, RequestInput};
 use crate::ai::agent::conversation::{ConversationDriver, ConversationStatus};
 use crate::ai::agent::{AIAgentAttachment, CancellationReason};
-use crate::ai::blocklist::ExternalCommandQuestion;
 use crate::ai::blocklist::history_model::{BlocklistAIHistoryModel, UpdateHistoryError};
 use crate::ai::blocklist::queued_query::QueuedQueryModel;
+use crate::ai::blocklist::{ExternalPermissionRequest, ExternalQuestion};
 
 /// Identifiers for one harness-driven turn.
 #[derive(Clone, Debug)]
@@ -64,23 +64,23 @@ impl BlocklistAIController {
         self.external_harness_cancel_sink = Some(sink);
     }
 
-    /// Asks the user whether the harness's agent may run `command`, shown in the conversation as
-    /// the tool call `tool_call_id` of `task_id`.
-    pub(in crate::ai) fn ask_about_external_command(
+    /// Puts a permission the harness's agent asks for to the user, about what the conversation
+    /// shows as the tool call `tool_call_id` of `task_id`.
+    pub(crate) fn ask_external_permission(
         &mut self,
         conversation_id: AIConversationId,
         task_id: String,
         tool_call_id: String,
-        command: String,
+        request: ExternalPermissionRequest,
         escape_char: EscapeChar,
         ctx: &mut ModelContext<Self>,
-    ) -> ExternalCommandQuestion {
+    ) -> ExternalQuestion {
         self.action_model.update(ctx, |action_model, ctx| {
-            action_model.ask_about_external_command(
+            action_model.ask_external_permission(
                 conversation_id,
                 AIAgentActionId::from(tool_call_id),
                 TaskId::new(task_id),
-                command,
+                request,
                 escape_char,
                 ctx,
             )

@@ -16,7 +16,9 @@ use super::super::connection::AgentRequestHandler;
 use super::super::mcp_projection::KnownMcpServers;
 use super::*;
 use crate::ai::agent::AIAgentAttachment;
-use crate::ai::blocklist::ExternalCommandAsker;
+use crate::ai::blocklist::{
+    ExternalAsker, ExternalFileChange, ExternalOptionKind, ExternalSubject,
+};
 
 const SESSION: &str = "sess_1";
 
@@ -290,10 +292,10 @@ enum HostEvent {
     MarkedCancelled {
         settling: bool,
     },
-    /// The user is asked about a command.
+    /// The user is asked for a permission.
     Asked {
         call: String,
-        command: String,
+        request: ExternalPermissionRequest,
     },
     InterruptedTerminal,
     Stopped,
@@ -311,7 +313,7 @@ struct RecordingHost {
     /// The next `apply_actions` fails, as when the conversation has gone.
     fail_next_apply: Mutex<bool>,
     /// The user's side of every question asked, in order.
-    askers: Mutex<Vec<ExternalCommandAsker>>,
+    askers: Mutex<Vec<ExternalAsker>>,
 }
 
 impl RecordingHost {
@@ -374,19 +376,22 @@ impl RecordingHost {
         .await;
     }
 
-    /// The commands the user was asked about, in order.
+    /// What the user was asked about, in order.
     fn asked(&self) -> Vec<String> {
         self.events()
             .into_iter()
             .filter_map(|event| match event {
-                HostEvent::Asked { command, .. } => Some(command),
+                HostEvent::Asked { request, .. } => match request.subject {
+                    ExternalSubject::Command(command) => Some(command),
+                    other => Some(format!("{other:?}")),
+                },
                 _ => None,
             })
             .collect()
     }
 
     /// Waits for the `count`th question and takes the user's side of the latest.
-    async fn take_asker(&self, count: usize) -> ExternalCommandAsker {
+    async fn take_asker(&self, count: usize) -> ExternalAsker {
         self.wait_for(|_| self.asked().len() == count).await;
         self.askers.lock().pop().unwrap()
     }
@@ -522,18 +527,18 @@ impl TurnHost for RecordingHost {
         });
     }
 
-    async fn ask_about_command(
+    async fn ask_permission(
         &self,
         _: AIConversationId,
         _: String,
         tool_call_id: String,
-        command: String,
-    ) -> Result<ExternalCommandQuestion> {
-        let (question, asker) = ExternalCommandQuestion::new();
+        request: ExternalPermissionRequest,
+    ) -> Result<ExternalQuestion> {
+        let (question, asker) = ExternalQuestion::new();
         self.askers.lock().push(asker);
         self.record(HostEvent::Asked {
             call: tool_call_id,
-            command,
+            request,
         });
         Ok(question)
     }
@@ -2486,6 +2491,14 @@ fn unbinding_during_a_turn_ends_the_driver_once_the_turn_finishes() {
     assert!(!state.is_settling());
 }
 
+fn choice() -> ExternalPermissionOption {
+    ExternalPermissionOption {
+        id: "approved".to_owned(),
+        name: "Go ahead".to_owned(),
+        kind: ExternalOptionKind::AllowOnce,
+    }
+}
+
 /// A driver whose agent's permission requests are all put to the user. The answer's outcome
 /// names what became of the question.
 fn start_asking() -> (TurnDriver, AcpTurnMapper, Fixture) {
@@ -2497,22 +2510,19 @@ fn start_asking() -> (TurnDriver, AcpTurnMapper, Fixture) {
         let questions = question_tx.clone();
         async move {
             let call: ToolCallFields = serde_json::from_value(params["toolCall"].clone()).unwrap();
-            let command = params["toolCall"]["rawInput"]["command"]
-                .as_str()
-                .unwrap()
-                .to_owned();
             let (reply, answer) = oneshot::channel();
             questions
-                .send(CommandQuestion {
+                .send(PermissionQuestion {
                     call,
-                    command,
+                    effect: ExternalEffect::Other,
+                    options: vec![choice()],
                     reply,
                 })
                 .await
                 .unwrap();
             Ok(match answer.await {
-                Ok(true) => json!("approved"),
-                Ok(false) => json!("refused"),
+                Ok(ExternalAnswer::Chosen(option)) => json!(option.id),
+                Ok(ExternalAnswer::Refused) => json!("refused"),
                 Err(_) => json!("cancelled"),
             })
         }
@@ -2589,11 +2599,11 @@ fn questions_are_asked_one_at_a_time_and_the_agent_goes_on_with_the_answers() {
             "nothing is added below an open question"
         );
 
-        first.answer.send(true).unwrap();
+        first.answer.send(ExternalAnswer::Chosen(choice())).unwrap();
         fixture.agent.expect_answer("p1", "approved").await;
         let second = fixture.host.take_asker(2).await;
         assert_eq!(fixture.host.asked(), ["rm a", "rm b"]);
-        second.answer.send(false).unwrap();
+        second.answer.send(ExternalAnswer::Refused).unwrap();
         fixture.agent.expect_answer("p2", "refused").await;
         fixture.finish(&prompt, "end_turn").await;
         fixture.unbind()
@@ -2764,4 +2774,78 @@ fn a_command_requested_between_turns_is_refused() {
     };
     let ((host, _), ()) = block_on(join(script, driver.run(&mut mapper)));
     assert!(host.asked().is_empty());
+}
+
+#[test]
+fn a_question_says_who_asks_and_what_the_call_announced_before_would_do() {
+    let (mut driver, mut mapper, mut fixture) = start_asking();
+    driver.harness = Harness::Codex;
+    let script = async {
+        let prompt = fixture.agent.next_prompt().await;
+        fixture
+            .agent
+            .send(json!({
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                    "sessionId": SESSION,
+                    "update": {
+                        "sessionUpdate": "tool_call",
+                        "toolCallId": "edit",
+                        "title": "Editing files",
+                        "kind": "edit",
+                        "status": "pending",
+                        "content": [{
+                            "type": "diff",
+                            "path": "/repo/a.rs",
+                            "oldText": "a\n",
+                            "newText": "b\n",
+                        }],
+                    },
+                },
+            }))
+            .await;
+        // Codex names the call and its files alone.
+        fixture
+            .agent
+            .send(json!({
+                "jsonrpc": "2.0",
+                "id": "p1",
+                "method": "session/request_permission",
+                "params": {
+                    "sessionId": SESSION,
+                    "toolCall": {
+                        "toolCallId": "edit",
+                        "locations": [{ "path": "/repo/a.rs" }],
+                    },
+                    "options": [],
+                },
+            }))
+            .await;
+        let asker = fixture.host.take_asker(1).await;
+        let request = fixture
+            .host
+            .events()
+            .into_iter()
+            .find_map(|event| match event {
+                HostEvent::Asked { request, .. } => Some(request),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(request.agent, Harness::Codex);
+        assert_eq!(request.title, "Editing files");
+        assert_eq!(request.options, [choice()]);
+        assert_eq!(
+            request.subject,
+            ExternalSubject::Files(vec![ExternalFileChange {
+                path: "/repo/a.rs".to_owned(),
+                texts: Some((Some("a\n".to_owned()), "b\n".to_owned())),
+            }])
+        );
+        asker.answer.send(ExternalAnswer::Chosen(choice())).unwrap();
+        fixture.agent.expect_answer("p1", "approved").await;
+        fixture.finish(&prompt, "end_turn").await;
+        fixture.unbind()
+    };
+    block_on(join(script, driver.run(&mut mapper)));
 }

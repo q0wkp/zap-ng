@@ -134,6 +134,7 @@ use crate::ai::blocklist::inline_action::aws_bedrock_credentials_error::{
 };
 use crate::ai::blocklist::inline_action::code_diff_view;
 use crate::ai::blocklist::inline_action::code_diff_view::convert_file_edits_to_file_diffs;
+use crate::ai::blocklist::inline_action::external_question_view::{self, ExternalQuestionView};
 use crate::ai::blocklist::inline_action::requested_command::{
     self, RequestedActionViewType, RequestedCommand, RequestedCommandView,
     RequestedCommandViewEvent,
@@ -242,6 +243,7 @@ pub fn init(app: &mut AppContext) {
     ]);
 
     ask_user_question_view::init(app);
+    external_question_view::init(app);
     code_diff_view::init(app);
     requested_command::init(app);
     cli::init(app);
@@ -906,6 +908,9 @@ pub struct AIBlock {
     terminal_view_handle: WeakViewHandle<TerminalView>,
 
     ask_user_question_view: Option<ViewHandle<AskUserQuestionView>>,
+
+    /// The open questions of a third-party agent about actions in this block.
+    external_question_views: HashMap<AIAgentActionId, ViewHandle<ExternalQuestionView>>,
 }
 
 struct EmbeddedCodeEditorView {
@@ -1262,6 +1267,7 @@ impl AIBlock {
             resolved_blocklist_image_sources: Default::default(),
             terminal_view_handle,
             ask_user_question_view: None,
+            external_question_views: HashMap::new(),
         };
         me.run_secret_redaction_on_user_query(me.client_ids.conversation_id, ctx);
         me.spawn_link_detection(ctx);
@@ -1697,6 +1703,9 @@ impl AIBlock {
 
         let new_action_ids: FxHashSet<AIAgentActionId> =
             output.actions().map(|action| action.id.clone()).collect();
+        for action_id in &new_action_ids {
+            self.show_external_question(action_id, ctx);
+        }
         for action in output.actions() {
             let new_action_ids = new_action_ids.clone();
             #[cfg(feature = "integration_tests")]
@@ -3271,6 +3280,46 @@ impl AIBlock {
         ctx.notify();
     }
 
+    /// Shows the question a third-party agent has open about `action_id`, if there is one.
+    fn show_external_question(&mut self, action_id: &AIAgentActionId, ctx: &mut ViewContext<Self>) {
+        let Some(request) = self
+            .action_model
+            .as_ref(ctx)
+            .external_question(action_id)
+            .cloned()
+        else {
+            return;
+        };
+        if self
+            .external_question_views
+            .get(action_id)
+            .is_some_and(|view| view.as_ref(ctx).request() == &request)
+        {
+            return;
+        }
+        let action_model = self.action_model.clone();
+        let view = ctx.add_typed_action_view(|ctx| {
+            ExternalQuestionView::new(action_id.clone(), request, action_model, ctx)
+        });
+        self.external_question_views.insert(action_id.clone(), view);
+        ctx.notify();
+    }
+
+    /// Takes the settled question about `action_id` off the screen, and gives the focus it had
+    /// back to the terminal.
+    fn remove_external_question(
+        &mut self,
+        action_id: &AIAgentActionId,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        if let Some(view) = self.external_question_views.remove(action_id) {
+            if view.is_self_or_child_focused(ctx) {
+                ctx.emit(AIBlockEvent::FocusTerminal);
+            }
+            ctx.notify();
+        }
+    }
+
     /// Attaches the footer to the view if the speedbump variant matches. Called from
     /// both the variant-seeding and view-creation paths.
     fn sync_ask_user_question_speedbump_footer(&mut self, ctx: &mut ViewContext<Self>) -> bool {
@@ -3959,6 +4008,15 @@ impl AIBlock {
         ctx.subscribe_to_model(action_model, |me, action_model, event, ctx| {
             let action_id = event.action_id();
 
+            if matches!(
+                event,
+                BlocklistAIActionEvent::ExecutingAction(_)
+                    | BlocklistAIActionEvent::ApprovalWithdrawn(_)
+                    | BlocklistAIActionEvent::FinishedAction { .. }
+            ) {
+                me.remove_external_question(action_id, ctx);
+            }
+
             if me.is_finished() || !me.requested_action_ids.contains(action_id) {
                 // Technically, this subscription should be unregistered after `is_finished` is
                 // set to true, but it seems that the callback is called once more after the `unsubscribe_to_model`
@@ -3986,6 +4044,7 @@ impl AIBlock {
                     }
                 }
                 BlocklistAIActionEvent::ActionBlockedOnUserConfirmation(..) => {
+                    me.show_external_question(action_id, ctx);
                     ctx.emit(AIBlockEvent::ActionBlockedOnUserConfirmation);
                 }
                 BlocklistAIActionEvent::FinishedAction { action_id, .. } => {
@@ -4078,14 +4137,8 @@ impl AIBlock {
                     }
                     ctx.notify();
                 }
-                BlocklistAIActionEvent::QueuedAction(_) => {
-                    ctx.notify();
-                }
-                BlocklistAIActionEvent::ApprovalWithdrawn(action_id) => {
-                    if let Some(command) = me.requested_commands.get(action_id) {
-                        let view = command.view.clone();
-                        me.yield_requested_action_focus_if_focused(&view, ctx);
-                    }
+                BlocklistAIActionEvent::QueuedAction(_)
+                | BlocklistAIActionEvent::ApprovalWithdrawn(_) => {
                     ctx.notify();
                 }
                 BlocklistAIActionEvent::InsertCodeReviewComments {
@@ -4276,7 +4329,12 @@ impl AIBlock {
             .get_pending_action(ctx)
             .map(|a| &a.id);
 
-        if let Some(diff) = pending_action_id.and_then(|id| self.requested_edits.get(id)) {
+        if let Some(question) =
+            pending_action_id.and_then(|id| self.external_question_views.get(id))
+        {
+            ctx.focus(question);
+            did_focus_subview = true;
+        } else if let Some(diff) = pending_action_id.and_then(|id| self.requested_edits.get(id)) {
             // If there's a blocking code diff, focus that.
             ctx.focus(&diff.view);
             did_focus_subview = true;
@@ -4754,15 +4812,26 @@ impl AIBlock {
     }
 
     fn pending_requested_edit(&self, app: &AppContext) -> Option<&RequestedEdit> {
-        self.action_model
-            .as_ref(app)
+        let action_model = self.action_model.as_ref(app);
+        action_model
             .get_pending_action(app)
+            // An edit that a third-party agent asks about is not ZapNG's to apply.
+            .filter(|action| action_model.external_question(&action.id).is_none())
             .and_then(|action| self.requested_edits.get(&action.id))
     }
 
     /// Accepts the latest pending (blocked) action, if any.
-    /// Includes code diffs, requested commands, and MCP tool calls.
+    /// Includes code diffs, requested commands, and MCP tool calls, but no question of a
+    /// third-party agent, which has answers of its own.
     pub fn accept_pending_action(&mut self, ctx: &mut ViewContext<Self>) {
+        if self
+            .action_model
+            .as_ref(ctx)
+            .external_question_awaiting_user(ctx)
+            .is_some()
+        {
+            return;
+        }
         self.accept_pending_requested_edit(ctx);
         self.accept_pending_requested_command(ctx);
         self.accept_pending_requested_mcp_tool(ctx);

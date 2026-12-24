@@ -31,6 +31,7 @@ use super::mcp_projection::{self, KnownMcpServers};
 use super::protocol::{
     PlanEntry, SessionUpdate, ToolCallContent, ToolCallFields, ToolCallStatus, ToolKind,
 };
+use super::question::{Description, describe, note_of, shown_command};
 use crate::ai::agent::api::serde_json_to_prost;
 
 const AGENT_OUTPUT_TEXT_PATH: &str = "agent_output.text";
@@ -310,7 +311,19 @@ struct ToolCallState {
     output: String,
     /// The latest `rawOutput` the agent attached to the call.
     raw_output: Option<Value>,
+    /// What the agent has reported of the call's input, for a permission request that only names
+    /// the call.
+    reported: ToolCallFields,
     has_result: bool,
+}
+
+/// A call readied to be put to the user.
+pub(super) struct AskedCall {
+    /// What makes the conversation show it.
+    pub events: Vec<TurnEvent>,
+    /// The id the conversation knows the call by.
+    pub action_id: String,
+    pub description: Description,
 }
 
 /// A `think` tool call streamed as reasoning rather than shown as a tool. Agents tend to resend
@@ -464,56 +477,82 @@ impl AcpTurnMapper {
         &self.task_id
     }
 
-    /// Readies the call the agent asks permission for to be put to the user as the shell command
-    /// `command`: it is announced if the agent has not done so yet, and shows exactly that
-    /// command. Returns the id the conversation knows the call by.
-    pub(super) fn ask_about_command(
-        &mut self,
-        call: ToolCallFields,
-        command: &str,
-    ) -> (Vec<TurnEvent>, String) {
+    /// Readies the call the agent asks permission for to be put to the user: it is announced if
+    /// the agent has not done so yet, and shows what the user is asked about. The request may
+    /// name the call alone, so what the agent reported of it before counts too.
+    pub(super) fn ask(&mut self, call: ToolCallFields) -> AskedCall {
         let tool_call_id = call.tool_call_id.clone();
+        let mut known = self
+            .tool_calls
+            .get(&tool_call_id)
+            .filter(|state| !state.has_result)
+            .map(|state| state.reported.clone())
+            .unwrap_or_default();
+        remember(&mut known, &call);
+
+        let mcp_arguments = self.mcp_servers.recognize(&known).map(|mcp| mcp.args);
+        let command = shown_command(&known).filter(|_| mcp_arguments.is_none());
+        let description = describe(&known, note_of(&call), mcp_arguments);
+
         let mut events = Vec::new();
         let announced = self
             .tool_calls
             .get(&tool_call_id)
             .filter(|state| !state.has_result)
-            .map(|state| {
-                let is_command = matches!(state.projection, ToolProjection::Shell { .. });
-                (state.action_id.clone(), is_command)
-            });
-        if let Some((action_id, is_command)) = announced {
-            if is_command {
-                // Changes nothing when the call already shows this command.
-                let events = self.tool_call_update(ToolCallFields {
-                    tool_call_id,
-                    kind: Some(ToolKind::Execute),
-                    raw_input: Some(serde_json::json!({ "command": command })),
-                    ..Default::default()
-                });
-                return (events, action_id);
+            .map(|state| matches!(state.projection, ToolProjection::Shell { .. }));
+        // A call announced as another kind of tool cannot be rewritten in place.
+        let is_announced = match announced {
+            Some(shows_command) if command.is_some() && !shows_command => {
+                events.extend(self.cancel_call(&tool_call_id));
+                false
             }
-            // Announced as another kind of tool, which cannot be rewritten in place.
-            events.extend(self.cancel_call(&tool_call_id));
-        }
-        let title = call.title.clone().unwrap_or_else(|| command.to_owned());
-        events.extend(self.announce(
-            ToolCallFields {
+            announced => announced.is_some(),
+        };
+        if is_announced {
+            // Changes nothing when the call already shows this. The note is no output of the
+            // tool, so only diffs are passed on.
+            events.extend(self.tool_call_update(ToolCallFields {
                 tool_call_id: tool_call_id.clone(),
-                kind: Some(ToolKind::Execute),
+                kind: call.kind,
+                raw_input: match &command {
+                    Some(command) => Some(serde_json::json!({ "command": command })),
+                    None => call.raw_input,
+                },
+                content: call.content.map(without_text),
                 ..Default::default()
-            },
-            title,
-            ToolProjection::Shell {
-                command: command.to_owned(),
-            },
-        ));
-        let action_id = self
-            .tool_calls
-            .get(&tool_call_id)
-            .map(|state| state.action_id.clone())
-            .unwrap_or_default();
-        (events, action_id)
+            }));
+        } else {
+            self.thoughts.remove(&tool_call_id);
+            let projection = match command {
+                Some(command) => ToolProjection::Shell { command },
+                None => {
+                    match ToolProjection::for_call(&known, &description.title, &self.mcp_servers) {
+                        // The title of a tool that is no command.
+                        ToolProjection::Shell { .. } => ToolProjection::Generic {
+                            name: mcp_tool_name(known.kind, &description.title),
+                            args: generic_args(known.raw_input.as_ref()),
+                        },
+                        projection => projection,
+                    }
+                }
+            };
+            let announcement = ToolCallFields {
+                content: known.content.clone().map(without_text),
+                status: None,
+                raw_output: None,
+                ..known
+            };
+            events.extend(self.announce(announcement, description.title.clone(), projection));
+        }
+        AskedCall {
+            events,
+            action_id: self
+                .tool_calls
+                .get(&tool_call_id)
+                .map(|state| state.action_id.clone())
+                .unwrap_or_default(),
+            description,
+        }
     }
 
     /// The events that show an unfinished call, such as one the user refused, as cancelled. What
@@ -643,7 +682,7 @@ impl AcpTurnMapper {
             tool_call_id: action_id.clone(),
             tool: Some(projection.tool(&title)),
         }));
-        let state = ToolCallState {
+        let mut state = ToolCallState {
             action_id,
             message_id: message.id.clone(),
             kind: call.kind,
@@ -651,8 +690,10 @@ impl AcpTurnMapper {
             projection,
             output: tool_output_text(call.content.as_deref(), call.raw_output.as_ref()),
             raw_output: call.raw_output.clone(),
+            reported: ToolCallFields::default(),
             has_result: false,
         };
+        remember(&mut state.reported, &call);
         self.tool_calls.insert(call.tool_call_id.clone(), state);
         self.tool_call_announced_in_segment = true;
 
@@ -678,6 +719,7 @@ impl AcpTurnMapper {
         let Some(state) = self.tool_calls.get_mut(&call.tool_call_id) else {
             return Vec::new();
         };
+        remember(&mut state.reported, &call);
         if let Some(title) = call.title.clone() {
             state.title = title;
         }
@@ -793,9 +835,13 @@ impl AcpTurnMapper {
         events.push(TurnEvent::Actions(vec![
             self.add_messages(vec![self.cancel_message(&previous.action_id)]),
         ]));
-        let mut merged = call.clone();
-        merged.title = call.title.clone().or(Some(previous.title));
+        let mut merged = previous.reported;
+        remember(&mut merged, call);
+        merged.title = merged.title.or(Some(previous.title));
         merged.kind = kind;
+        merged.status = call.status;
+        merged.content = call.content.clone();
+        merged.raw_output = call.raw_output.clone();
         events.extend(self.tool_call(merged));
         Some(events)
     }
@@ -952,25 +998,52 @@ pub(super) fn command_from_raw_input(
     if kind != Some(ToolKind::Execute) {
         return None;
     }
-    let from_input = raw_input.and_then(|input| {
-        ["command", "cmd", "commandLine"]
+    command_in_input(raw_input).or_else(|| (!title.is_empty()).then(|| title.to_owned()))
+}
+
+/// The keys under which agents' shell tools take their command.
+pub(super) const COMMAND_KEYS: &[&str] = &["command", "cmd", "commandLine"];
+
+/// The command a tool's input names.
+pub(super) fn command_in_input(raw_input: Option<&Value>) -> Option<String> {
+    let input = raw_input?;
+    let value = COMMAND_KEYS.iter().find_map(|key| input.get(key))?;
+    let command = match value {
+        Value::String(command) => command.clone(),
+        Value::Array(parts) => parts
             .iter()
-            .find_map(|key| input.get(key))
-            .and_then(|value| match value {
-                Value::String(command) => Some(command.clone()),
-                Value::Array(parts) => Some(
-                    parts
-                        .iter()
-                        .filter_map(Value::as_str)
-                        .collect::<Vec<_>>()
-                        .join(" "),
-                ),
-                _ => None,
-            })
-    });
-    from_input
-        .filter(|command| !command.is_empty())
-        .or_else(|| (!title.is_empty()).then(|| title.to_owned()))
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join(" "),
+        _ => return None,
+    };
+    (!command.is_empty()).then_some(command)
+}
+
+/// Adds what `update` reports of a call to what is `known` of it. Of its content only diffs are
+/// kept: they say what the call changes, where text is mostly its output.
+fn remember(known: &mut ToolCallFields, update: &ToolCallFields) {
+    fn take<T: Clone>(known: &mut Option<T>, update: &Option<T>) {
+        if update.is_some() {
+            known.clone_from(update);
+        }
+    }
+    known.tool_call_id.clone_from(&update.tool_call_id);
+    take(&mut known.name, &update.name);
+    take(&mut known.title, &update.title);
+    take(&mut known.kind, &update.kind);
+    take(&mut known.locations, &update.locations);
+    take(&mut known.raw_input, &update.raw_input);
+    take(&mut known.meta, &update.meta);
+    let changes = update.content.clone().map(without_text).unwrap_or_default();
+    if !changes.is_empty() {
+        known.content = Some(changes);
+    }
+}
+
+fn without_text(mut content: Vec<ToolCallContent>) -> Vec<ToolCallContent> {
+    content.retain(|item| matches!(item, ToolCallContent::Diff { .. }));
+    content
 }
 
 /// Codex reports every command wrapped in the shell it runs it with (`/bin/zsh -lc 'git push'`).
@@ -1025,10 +1098,24 @@ fn line_range_from_raw_input(raw_input: Option<&Value>) -> Option<FileContentLin
     Some(FileContentLineRange { start, end })
 }
 
-pub(super) fn first_diff(
-    content: Option<&[ToolCallContent]>,
-) -> Option<(String, Option<String>, String)> {
-    content?.iter().find_map(|item| match item {
+fn first_diff(content: Option<&[ToolCallContent]>) -> Option<FileDiffTexts> {
+    content?.iter().find_map(diff)
+}
+
+/// Every diff among a call's content.
+pub(super) fn diffs(content: Option<&[ToolCallContent]>) -> Vec<FileDiffTexts> {
+    content
+        .unwrap_or_default()
+        .iter()
+        .filter_map(diff)
+        .collect()
+}
+
+/// A diff's path, its old text (`None` for a new file) and its new text.
+type FileDiffTexts = (String, Option<String>, String);
+
+fn diff(item: &ToolCallContent) -> Option<FileDiffTexts> {
+    match item {
         ToolCallContent::Diff {
             path,
             old_text,
@@ -1037,7 +1124,7 @@ pub(super) fn first_diff(
         ToolCallContent::Content { .. }
         | ToolCallContent::Terminal { .. }
         | ToolCallContent::Unsupported => None,
-    })
+    }
 }
 
 /// The text of a `think` call: its content blocks, else the thought carried in its input, else

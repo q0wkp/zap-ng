@@ -18,21 +18,23 @@ use chrono::Local;
 use cloud_object_models::WriteToPtyPermission;
 use input_classifier::InputType;
 use parking_lot::FairMutex;
+use warp_cli::agent::Harness;
 use warp_features::FeatureFlag;
 use warp_multi_agent_api as api;
 use warp_terminal::model::BlockId;
 use warp_terminal::model::ansi::{self, BootstrappedValue, InitShellValue, PreexecValue};
 use warp_terminal::model::escape_sequences::{BRACKETED_PASTE_END, BRACKETED_PASTE_START};
 use warp_terminal::model::grid::Dimensions as _;
+use warp_util::path::EscapeChar;
 use warpui::notification::UserNotification;
 use warpui::{App, EntityIdSet, Presenter, WindowInvalidation};
 
 use super::*;
 use crate::ai::agent::conversation::{AIConversation, ConversationStatus};
 use crate::ai::agent::{
-    AIAgentExchange, AIAgentExchangeId, AIAgentInput, AIAgentOutput, AIAgentOutputMessage,
-    AIAgentOutputMessageType, AIAgentOutputStatus, FinishedAIAgentOutput, MessageId, Shared,
-    TodoOperation, UserQueryMode,
+    AIAgentAction, AIAgentExchange, AIAgentExchangeId, AIAgentInput, AIAgentOutput,
+    AIAgentOutputMessage, AIAgentOutputMessageType, AIAgentOutputStatus, FinishedAIAgentOutput,
+    MessageId, Shared, TodoOperation, UserQueryMode,
 };
 use crate::ai::blocklist::agent_view::toolbar_item::AgentToolbarItemKind;
 use crate::ai::blocklist::agent_view::{AgentViewEntryOrigin, AgentViewState, ExitAgentViewError};
@@ -40,9 +42,13 @@ use crate::ai::blocklist::block::cli::CLISubagentAction;
 use crate::ai::blocklist::block::cli_controller::{
     CLISubagentEvent, LongRunningCommandControlState, UserTakeOverReason,
 };
+use crate::ai::blocklist::block::number_shortcut_buttons;
+use crate::ai::blocklist::inline_action::external_question_view::{self, ExternalQuestionView};
 use crate::ai::blocklist::{
-    BlocklistAIHistoryEvent, BlocklistAIHistoryModel, FakeAIBlockModel, InputConfig,
-    ResponseStream, ResponseStreamId, SerializedBlockListItem,
+    BlocklistAIHistoryEvent, BlocklistAIHistoryModel, ExternalAnswer, ExternalEffect,
+    ExternalFileChange, ExternalOptionKind, ExternalPermissionOption, ExternalPermissionRequest,
+    ExternalQuestion, FakeAIBlockModel, InputConfig, ResponseStream, ResponseStreamId,
+    SerializedBlockListItem,
 };
 use crate::context_chips::prompt::Prompt;
 use crate::editor::{AutosuggestionLocation, AutosuggestionType};
@@ -131,6 +137,19 @@ fn append_exchange_with_inputs_and_handle_event(
     AIAgentExchangeId,
     ResponseStreamId,
 ) {
+    append_given_exchange_and_handle_event(view, exchange_with_inputs(inputs), ctx)
+}
+
+fn append_given_exchange_and_handle_event(
+    view: &mut TerminalView,
+    exchange: AIAgentExchange,
+    ctx: &mut ViewContext<TerminalView>,
+) -> (
+    AIConversationId,
+    TaskId,
+    AIAgentExchangeId,
+    ResponseStreamId,
+) {
     let history_model = BlocklistAIHistoryModel::handle(ctx);
     let (conversation_id, task_id, exchange_id, response_stream_id) =
         history_model.update(ctx, |history_model, ctx| {
@@ -142,7 +161,6 @@ fn append_exchange_with_inputs_and_handle_event(
                 .get_root_task_id()
                 .clone();
             let response_stream_id = ResponseStreamId::new_for_test();
-            let exchange = exchange_with_inputs(inputs);
             let exchange_id = exchange.id;
             history_model
                 .conversation_mut(&conversation_id)
@@ -11326,4 +11344,242 @@ fn the_zmx_menu_says_whose_sessions_it_lists() {
             )
         );
     })
+}
+
+/// A pane in which Claude Code asks for `subject`, a call the conversation already shows.
+fn terminal_with_external_question(
+    app: &mut App,
+    subject: ExternalSubject,
+) -> (WindowId, ViewHandle<TerminalView>, ExternalQuestion) {
+    initialize_app_for_terminal_view(app);
+    app.update(|ctx| {
+        number_shortcut_buttons::init(ctx);
+        external_question_view::init(ctx);
+    });
+    let (window_id, terminal) = add_window_with_id_and_terminal(app, None);
+    let question = terminal.update(app, |view, ctx| {
+        let mut exchange = exchange_with_inputs(vec![agent_jump_user_query("Clean up")]);
+        exchange.output_status = AIAgentOutputStatus::Streaming {
+            output: Some(Shared::new(AIAgentOutput {
+                messages: vec![AIAgentOutputMessage::action(
+                    MessageId::new("message".to_owned()),
+                    AIAgentAction {
+                        id: AIAgentActionId::from("call".to_owned()),
+                        task_id: TaskId::new("task".to_owned()),
+                        requires_result: true,
+                        action: AIAgentActionType::RequestCommandOutput {
+                            command: "rm a".to_owned(),
+                            is_read_only: None,
+                            is_risky: None,
+                            wait_until_completion: false,
+                            uses_pager: None,
+                            rationale: None,
+                            citations: Vec::new(),
+                        },
+                    },
+                )],
+                ..Default::default()
+            })),
+        };
+        let (conversation_id, ..) = append_given_exchange_and_handle_event(view, exchange, ctx);
+        BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, ctx| {
+            history.set_active_conversation_id(conversation_id, view.view_id, ctx);
+        });
+        view.focus_terminal(ctx);
+        let option = |id: &str, kind| ExternalPermissionOption {
+            id: id.to_owned(),
+            name: format!("Name of {id}"),
+            kind,
+        };
+        let request = ExternalPermissionRequest {
+            agent: Harness::Claude,
+            title: "Remove a".to_owned(),
+            subject,
+            note: "Frees **space**".to_owned(),
+            effect: ExternalEffect::Other,
+            options: vec![
+                option("once", ExternalOptionKind::AllowOnce),
+                option("always", ExternalOptionKind::AllowAlways),
+                option("no", ExternalOptionKind::RejectOnce),
+            ],
+        };
+        let controller = view.ai_controller().clone();
+        controller.update(ctx, |controller, ctx| {
+            controller.ask_external_permission(
+                conversation_id,
+                "task".to_owned(),
+                "call".to_owned(),
+                request,
+                EscapeChar::Backslash,
+                ctx,
+            )
+        })
+    });
+    (window_id, terminal, question)
+}
+
+fn open_external_questions(app: &App, window_id: WindowId) -> usize {
+    app.read(|ctx| {
+        ctx.views_of_type::<ExternalQuestionView>(window_id)
+            .map_or(0, |views| views.len())
+    })
+}
+
+/// Presses `keystroke` where the focus is, on the card's choices.
+fn press_on_external_question(app: &App, window_id: WindowId, keystroke: &str) {
+    let question = app.read(|ctx| {
+        ctx.views_of_type::<ExternalQuestionView>(window_id)
+            .and_then(|views| views.first().map(|view| view.id()))
+            .expect("the question should be on the screen")
+    });
+    let focused = app
+        .read(|ctx| ctx.focused_view_id(window_id))
+        .expect("something should have the focus");
+    assert!(
+        app.read(|ctx| ctx.check_view_or_child_focused(window_id, &question)),
+        "the card should have the focus"
+    );
+    let keystroke = warpui::keymap::Keystroke::parse(keystroke).unwrap();
+    assert!(
+        app.dispatch_keystroke(window_id, &[question, focused], &keystroke, false)
+            .unwrap()
+    );
+}
+
+#[test]
+fn an_external_question_takes_the_focus_and_is_answered_from_the_keyboard() {
+    for (keystroke, answer) in [
+        ("enter", Some("once")),
+        ("2", Some("always")),
+        ("ctrl-c", None),
+    ] {
+        App::test((), |mut app| async move {
+            let (window_id, _terminal, mut question) = terminal_with_external_question(
+                &mut app,
+                ExternalSubject::Command("rm a".to_owned()),
+            );
+            assert_eq!(open_external_questions(&app, window_id), 1);
+            press_on_external_question(&app, window_id, keystroke);
+            let given = question.answer.try_recv().unwrap().unwrap();
+            assert_eq!(
+                match &given {
+                    ExternalAnswer::Chosen(option) => Some(option.id.as_str()),
+                    ExternalAnswer::Refused => None,
+                },
+                answer,
+                "{keystroke}"
+            );
+            assert_eq!(
+                open_external_questions(&app, window_id),
+                0,
+                "{keystroke} takes the card off the screen"
+            );
+        });
+    }
+}
+
+#[test]
+fn an_external_question_lays_out_whatever_it_is_about() {
+    let change = |old: Option<&str>, new: &str| ExternalFileChange {
+        path: "/repo/a.rs".to_owned(),
+        texts: Some((old.map(str::to_owned), new.to_owned())),
+    };
+    for subject in [
+        ExternalSubject::Command("rm a".to_owned()),
+        ExternalSubject::Files(vec![
+            change(Some("a\nb\n"), "a\nc\n"),
+            change(None, "new\n"),
+            ExternalFileChange {
+                path: "/repo/b.rs".to_owned(),
+                texts: None,
+            },
+        ]),
+        ExternalSubject::Plan("# Plan\n\n1. Read".to_owned()),
+        ExternalSubject::Input(String::new()),
+    ] {
+        App::test((), |mut app| async move {
+            let (window_id, _terminal, _question) =
+                terminal_with_external_question(&mut app, subject);
+            let root_view_id = app.root_view_id(window_id).unwrap();
+            app.update(|ctx| {
+                let mut presenter = Presenter::new(window_id);
+                let updated = ctx
+                    .views_of_type::<ExternalQuestionView>(window_id)
+                    .into_iter()
+                    .flatten()
+                    .map(|view| view.id())
+                    .chain([root_view_id])
+                    .collect();
+                presenter.invalidate(
+                    WindowInvalidation {
+                        updated,
+                        ..Default::default()
+                    },
+                    ctx,
+                );
+                presenter.build_scene(vec2f(400., 800.), 1., None, ctx);
+            });
+        });
+    }
+}
+
+#[test]
+fn the_notification_of_an_external_question_names_the_agent() {
+    App::test((), |mut app| async move {
+        let (_, terminal, _question) =
+            terminal_with_external_question(&mut app, ExternalSubject::Command("rm a".to_owned()));
+        terminal.read(&app, |view, ctx| {
+            let conversation = BlocklistAIHistoryModel::as_ref(ctx)
+                .active_conversation(view.view_id)
+                .unwrap();
+            let summary = view.get_ai_notification_summary(conversation, ctx).unwrap();
+            // The texts put marks for the direction of writing around what is filled in.
+            let description = summary.description.replace(['\u{2068}', '\u{2069}'], "");
+            assert_eq!(description, "Claude Code asks to run `rm a`");
+        });
+    });
+}
+
+#[test]
+fn auto_approve_for_the_session_is_switched_in_the_agent_inputs_menu() {
+    let _agent_view_guard = FeatureFlag::AgentView.override_enabled(true);
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        let global_resource_handles = crate::GlobalResourceHandles::mock(&mut app);
+        app.add_singleton_model(|_| {
+            crate::GlobalResourceHandlesProvider::new(global_resource_handles)
+        });
+        let terminal = add_window_with_terminal(&mut app, None);
+        let shown = |app: &App| {
+            terminal.read(app, |view, ctx| {
+                view.prompt_context_menu_items(ctx)
+                    .iter()
+                    .filter_map(|item| item.fields())
+                    .find(|fields| fields.label() == "Auto-approve for this session")
+                    .map(|fields| fields.icon().is_some())
+            })
+        };
+        assert_eq!(shown(&app), None, "only an agent's input has it");
+
+        let conversation_id = terminal.update(&mut app, enter_agent_view_for_navigation);
+        let is_auto_approving = |app: &App| {
+            BlocklistAIHistoryModel::handle(app).read(app, |history, _| {
+                history
+                    .conversation(&conversation_id)
+                    .unwrap()
+                    .autoexecute_any_action()
+            })
+        };
+        assert_eq!(shown(&app), Some(false));
+        for is_on in [true, false] {
+            terminal.update(&mut app, |view, ctx| {
+                view.handle_action(
+                    &TerminalAction::ContextMenu(ContextMenuAction::ToggleAutoApproveForSession),
+                    ctx,
+                );
+            });
+            assert_eq!(shown(&app), Some(is_on), "a check mark shows the state");
+            assert_eq!(is_auto_approving(&app), is_on);
+        }
+    });
 }

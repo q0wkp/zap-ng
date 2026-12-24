@@ -556,23 +556,19 @@ impl RequestedCommandView {
                     {
                         ctx.notify();
                     }
+                    // ZapNG: a third-party agent's question has a card of its own.
                     BlocklistAIActionEvent::ActionBlockedOnUserConfirmation(action_id)
-                        if *action_id == me.action_id =>
+                        if *action_id == me.action_id
+                            && me
+                                .action_model
+                                .as_ref(ctx)
+                                .external_question(action_id)
+                                .is_none() =>
                     {
                         if me.action_type.is_requested_command() {
                             me.ensure_editor(ctx);
                         }
                         me.set_is_header_expanded(true, ctx);
-                        ctx.notify();
-                    }
-                    BlocklistAIActionEvent::ApprovalWithdrawn(action_id)
-                        if *action_id == me.action_id =>
-                    {
-                        me.discard_explanation();
-                        me.destroy_editor();
-                        if me.is_header_expanded {
-                            me.set_is_header_expanded(false, ctx);
-                        }
                         ctx.notify();
                     }
                     BlocklistAIActionEvent::ExecutingAction(action_id)
@@ -1108,19 +1104,7 @@ impl RequestedCommandView {
         .finish()
     }
 
-    /// ZapNG: whether the command can be changed before it runs. A third-party agent runs the
-    /// command itself, as it asked for it.
-    fn is_editable(&self, app: &AppContext) -> bool {
-        !self
-            .action_model
-            .as_ref(app)
-            .is_external_approval(&self.action_id)
-    }
-
     fn open_edit_mode(&mut self, ctx: &mut ViewContext<Self>) {
-        if !self.is_editable(ctx) {
-            return;
-        }
         self.is_editing = true;
         self.accept_and_autoexecute_split_button.set_keybinding(
             Some(KeystrokeSource::Fixed(
@@ -1759,15 +1743,12 @@ impl RequestedCommandView {
                 } else {
                     match &self.action_type {
                         RequestedActionViewType::Command => {
-                            let mut action_buttons: Vec<Rc<dyn RenderCompactibleActionButton>> = vec![
+                            let action_buttons: Vec<Rc<dyn RenderCompactibleActionButton>> = vec![
                                 Rc::new(self.cancel_button.clone()),
                                 Rc::new(self.explain_button.clone()),
+                                Rc::new(self.edit_button.clone()),
+                                Rc::new(self.accept_and_autoexecute_split_button.clone()),
                             ];
-                            if self.is_editable(app) {
-                                action_buttons.push(Rc::new(self.edit_button.clone()));
-                            }
-                            action_buttons
-                                .push(Rc::new(self.accept_and_autoexecute_split_button.clone()));
                             (action_buttons, XLARGE_SIZE_SWITCH_THRESHOLD)
                         }
                         RequestedActionViewType::McpTool => {

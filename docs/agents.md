@@ -82,7 +82,7 @@ In an SSH session, ZapNG's own agent is also given the [memory of that host](ssh
 
 ## Command permissions
 
-Settings > Command permissions has three lists, which hold for every agent profile. A command on several of them follows the first in this table:
+Settings > Command permissions has three lists, which hold for every profile of ZapNG's own agent; Claude Code and Codex [follow their own rules](#permissions-of-claude-code-and-codex). A command on several of them follows the first in this table:
 
 | List | The agent | Key under `[agent]` in `zap-ng.toml` |
 |------|-----------|--------------------------------------|
@@ -123,18 +123,6 @@ To let an agent in a container run what an entry refuses, check Allow in a sandb
 command_deny_list_allowed_in_sandbox = ['mkfs.*']
 ```
 
-### Commands of Claude Code and Codex
-
-With their ACP adapters, [Claude Code and Codex](#claude-code-and-codex) ask ZapNG for permission to run a command, and ZapNG answers by the lists:
-
-- A command on the deny list is refused.
-- For a command on the ask list, you get the same card, with the same checkbox. If you send a message instead of answering, the command is refused.
-- Any other command is allowed.
-
-`zap-ng agent run` has nobody to ask, so it refuses commands on the ask list.
-
-The lists do not reach a command the agent runs without asking. Claude Code does not ask about commands its own settings allow. Codex starts in its Auto review mode, where it decides on most commands itself.
-
 ## File permissions
 
 The Read files permission of a profile decides whether the agent asks before it reads or searches files. When it asks, check Don't ask again in this pane on the card and accept: the agent then reads any file without asking in that pane, until ZapNG restarts or the pane's conversations are cleared.
@@ -155,6 +143,22 @@ Without its adapter an agent runs in the terminal, and follow-ups cannot carry f
 - Default agent, in Settings > ZapNG Agent, sets the agent of a new conversation: ZapNG's own agent (the default), Claude Code, Codex, or Ask every time.
 - Inside a conversation, the selector in the agent input or `/harness <zapng|claude|codex>` switches agents.
 - A switch takes effect with your next message and sends the full conversation to the new agent; past 100,000 tokens, ZapNG's own agent compacts it first.
+
+### Permissions of Claude Code and Codex
+
+With their ACP adapters, Claude Code and Codex follow the permission rules in their own settings. When one of them asks for a permission, a card shows the request with the agent's own choices. If you send a message instead of answering, the request is refused.
+
+Codex starts in its Auto review mode, where it decides on most requests itself.
+
+To let requests through without a card, turn on auto-approve in the agent input. Auto-approve for this session, in the right-click menu below the input, also covers the pane's later conversations. Three kinds of request are held back:
+
+| Request | Under auto-approve |
+|---------|--------------------|
+| A command on the [command deny list](#command-permissions) | Refused |
+| A command on the command ask list | Shown on a card, unless Let auto-approve run commands on the ask list is on |
+| A change to an MCP configuration file | Refused |
+
+`zap-ng agent run` treats requests as under auto-approve, but refuses commands on the ask list.
 
 ## CLI agents
 
