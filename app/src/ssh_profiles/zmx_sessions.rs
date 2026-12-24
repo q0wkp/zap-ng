@@ -66,6 +66,26 @@ pub enum ZmxOperation {
     Detach,
     /// Moved one terminal's client to the session.
     Switch,
+    /// Detached one terminal's client from the session.
+    DetachClient,
+}
+
+/// Why a command that was to run on a host failed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CommandFailure {
+    /// The command's exit status; `None` where none was run.
+    pub status: Option<i32>,
+    /// As shown to the user.
+    pub message: String,
+}
+
+impl From<String> for CommandFailure {
+    fn from(message: String) -> Self {
+        Self {
+            status: None,
+            message,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -108,7 +128,7 @@ pub enum ZmxSessionsEvent {
         host: ZmxHost,
         name: String,
         operation: ZmxOperation,
-        succeeded: bool,
+        result: Result<(), CommandFailure>,
     },
 }
 
@@ -125,8 +145,8 @@ impl Entity for ZmxSessions {
 
 impl SingletonEntity for ZmxSessions {}
 
-/// The output of a command that ran on a host, or why it failed, as shown to the user.
-fn run(route: &ZmxRoute, command: &str) -> Result<String, String> {
+/// The output of a command that ran on a host, or why it failed.
+fn run(route: &ZmxRoute, command: &str) -> Result<String, CommandFailure> {
     let mut process = match route {
         ZmxRoute::Local => {
             let mut process = Command::new("sh");
@@ -136,7 +156,7 @@ fn run(route: &ZmxRoute, command: &str) -> Result<String, String> {
         ZmxRoute::Socket(socket) => {
             // Without its socket, ssh would try a host named as the placeholder after it.
             if !std::path::Path::new(socket).exists() {
-                return Err(crate::t!("ssh-profiles-zmx-connection-closed"));
+                return Err(crate::t!("ssh-profiles-zmx-connection-closed").into());
             }
             let mut process = Command::new("ssh");
             process.args(control_command_args(socket, command));
@@ -161,23 +181,20 @@ fn run(route: &ZmxRoute, command: &str) -> Result<String, String> {
     if output.status.success() {
         return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
     }
-    if output.status.code() == Some(zmx::NOT_INSTALLED_STATUS) {
-        return Err(crate::t!("ssh-profiles-zmx-not-installed"));
-    }
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    Err(stderr
-        .lines()
-        .map(str::trim)
-        .rfind(|line| !line.is_empty())
-        .map(str::to_owned)
-        .unwrap_or_else(|| crate::t!("ssh-profiles-zmx-command-failed")))
+    let status = output.status.code();
+    let message = if status == Some(zmx::NOT_INSTALLED_STATUS) {
+        crate::t!("ssh-profiles-zmx-not-installed")
+    } else {
+        zmx::error_line(&String::from_utf8_lossy(&output.stderr))
+    };
+    Err(CommandFailure { status, message })
 }
 
 /// Runs `command` off the main thread: ssh may wait for a question to be answered.
-async fn run_in_background(route: ZmxRoute, command: String) -> Result<String, String> {
+async fn run_in_background(route: ZmxRoute, command: String) -> Result<String, CommandFailure> {
     tokio::task::spawn_blocking(move || run(&route, &command))
         .await
-        .unwrap_or_else(|error| Err(error.to_string()))
+        .unwrap_or_else(|error| Err(error.to_string().into()))
 }
 
 /// Checks that this computer's zmx can serve a PTY it is given, and returns the names of its
@@ -366,7 +383,7 @@ impl ZmxSessions {
                         sessions.sort_by(|a, b| a.name.cmp(&b.name));
                         ZmxListing::Loaded(sessions)
                     }
-                    Err(error) => ZmxListing::Failed(error),
+                    Err(failure) => ZmxListing::Failed(failure.message),
                 };
                 ctx.emit(ZmxSessionsEvent::Changed(host));
             },
@@ -462,6 +479,27 @@ impl ZmxSessions {
         self.change(host, route, target, ZmxOperation::Switch, command, ctx);
     }
 
+    /// Detaches the client `client` alone from the session `current` of `host`, by the id zmx
+    /// reported to that client's terminal. Why it failed is only told by the event.
+    pub fn detach_client(
+        &mut self,
+        host: ZmxHost,
+        route: ZmxRoute,
+        current: &str,
+        client: &str,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let command = zmx::detach_client_command(current, client);
+        self.change(
+            host,
+            route,
+            current,
+            ZmxOperation::DetachClient,
+            command,
+            ctx,
+        );
+    }
+
     fn change(
         &mut self,
         host: ZmxHost,
@@ -482,15 +520,16 @@ impl ZmxSessions {
         let _ = ctx.spawn(run_in_background(route, command), move |me, result, ctx| {
             let state = me.hosts.entry(host.clone()).or_default();
             state.busy.retain(|busy| *busy != name);
-            let succeeded = result.is_ok();
-            if let Err(error) = result {
-                state.failure = Some(error);
+            if let Err(failure) = &result
+                && operation != ZmxOperation::DetachClient
+            {
+                state.failure = Some(failure.message.clone());
             }
             ctx.emit(ZmxSessionsEvent::Finished {
                 host: host.clone(),
                 name,
                 operation,
-                succeeded,
+                result: result.map(|_| ()),
             });
             // What changed shows in the next listing; a failure stays shown above it.
             me.list(host, route_again, ctx);

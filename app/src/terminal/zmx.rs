@@ -23,6 +23,20 @@ pub const SESSION_USER_VAR: &str = "zmx_session";
 /// client of the session. A zmx without it switches only the session's leader.
 pub const CLIENT_USER_VAR: &str = "zmx_client";
 
+/// The user variable that zmx sets, after [`CLIENT_USER_VAR`], to what the session can be asked
+/// to do for one of its clients, in words separated by spaces.
+pub const FEATURES_USER_VAR: &str = "zmx_features";
+
+/// The word of [`FEATURES_USER_VAR`] for a session that detaches one client by its id.
+const DETACH_CLIENT_FEATURE: &str = "detach-client";
+
+/// Whether the value of [`FEATURES_USER_VAR`] says that the session detaches one client.
+pub fn detaches_one_client(features: &str) -> bool {
+    features
+        .split_whitespace()
+        .any(|feature| feature == DETACH_CLIENT_FEATURE)
+}
+
 /// The environment variable that makes a zmx client pass its detach key on to the program in
 /// the session.
 pub const NO_DETACH_KEY_ENV: &str = "ZMX_NO_DETACH_KEY";
@@ -103,6 +117,71 @@ pub fn detach_session_command(name: &str) -> String {
          ZMX_SESSION=\"$1\" ZMX_SESSION_PREFIX= zmx detach",
         &[name],
     )
+}
+
+/// The command that detaches the client `client` from the session `current` (a full name), and
+/// no other client. A zmx that cannot, by what its version lists, would detach them all: the
+/// command ends with [`CLIENT_UNSUPPORTED_STATUS`] instead, before running it. How it failed
+/// otherwise is read by [`client_request_failure`].
+pub fn detach_client_command(current: &str, client: &str) -> String {
+    sh_command(
+        "command -v zmx >/dev/null 2>&1 || exit 127; \
+         zmx version </dev/null 2>/dev/null | grep -q \"^features.*detach-client\" || exit 126; \
+         ZMX_SESSION=\"$1\" ZMX_CLIENT=\"$2\" ZMX_SESSION_PREFIX= zmx detach",
+        &[current, client],
+    )
+}
+
+/// The exit status of a command about one client when the host's zmx knows no such request.
+pub const CLIENT_UNSUPPORTED_STATUS: i32 = 126;
+
+/// zmx's own exit status when the session has no client with the id it was given, or is gone.
+const NO_SUCH_CLIENT_STATUS: i32 = 2;
+
+/// zmx's own exit status when the session runs in a zmx too old for the request.
+const SESSION_TOO_OLD_STATUS: i32 = 3;
+
+/// Why a command about one client of a session failed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClientRequestFailure {
+    /// zmx answered that the session has no such client.
+    NoSuchClient,
+    /// The host's zmx, or the one the session runs in, does not know the request.
+    Unsupported,
+    /// Anything else: zmx is missing or gave another error, or the host was not reached.
+    Other,
+}
+
+/// Reads the exit status of a command about one client that failed; `None` where no command
+/// ran.
+pub fn client_request_failure(status: Option<i32>) -> ClientRequestFailure {
+    match status {
+        Some(NO_SUCH_CLIENT_STATUS) => ClientRequestFailure::NoSuchClient,
+        Some(SESSION_TOO_OLD_STATUS | CLIENT_UNSUPPORTED_STATUS) => {
+            ClientRequestFailure::Unsupported
+        }
+        _ => ClientRequestFailure::Other,
+    }
+}
+
+/// What the user is told when the terminal's client could not be detached from the session
+/// `name`; `error` is what the command said, for a failure not told apart.
+pub fn detach_failure_text(name: &str, failure: ClientRequestFailure, error: &str) -> String {
+    match failure {
+        ClientRequestFailure::NoSuchClient => crate::t!("terminal-zmx-detach-gone", name = name),
+        ClientRequestFailure::Unsupported => crate::t!("terminal-zmx-detach-unsupported"),
+        ClientRequestFailure::Other => crate::t!("terminal-zmx-detach-failed", error = error),
+    }
+}
+
+/// The last line of what a command wrote to its standard error, as shown to the user.
+pub fn error_line(stderr: &str) -> String {
+    stderr
+        .lines()
+        .map(str::trim)
+        .rfind(|line| !line.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| crate::t!("ssh-profiles-zmx-command-failed"))
 }
 
 /// The exit status of [`move_check_command`] when the host's zmx cannot serve a PTY it is

@@ -489,6 +489,9 @@ pub struct TerminalModel {
     /// one.
     zmx_client: Option<String>,
 
+    /// Whether zmx detaches one client of [`Self::zmx_session`] by its id, as it reports.
+    zmx_detaches_one_client: bool,
+
     /// The shell session whose `zmx attach` block is attached to [`Self::zmx_session`]. Once the
     /// shell inside the zmx session is warpified, its own commands finish blocks of another
     /// session, and the attachment ends only when this session's block does.
@@ -1149,6 +1152,7 @@ impl TerminalModel {
             zmx_foreground: None,
             zmx_session: None,
             zmx_client: None,
+            zmx_detaches_one_client: false,
             zmx_attaching_session: None,
             zmx_warpified_session: None,
             env_var_collection_name: None,
@@ -2058,6 +2062,11 @@ impl TerminalModel {
         self.zmx_client.as_deref()
     }
 
+    /// Whether zmx can be asked to detach the terminal's own client, by its id and alone.
+    pub fn zmx_detaches_own_client(&self) -> bool {
+        self.zmx_client.is_some() && self.zmx_detaches_one_client
+    }
+
     /// The shell session whose `zmx attach` block is attached to the zmx session, if any.
     pub fn zmx_attaching_session(&self) -> Option<SessionId> {
         self.zmx_attaching_session
@@ -2418,6 +2427,7 @@ impl TerminalModel {
         self.zmx_foreground = None;
         self.zmx_session = None;
         self.zmx_client = None;
+        self.zmx_detaches_one_client = false;
         self.zmx_attaching_session = None;
         self.zmx_warpified_session = None;
         was_attached
@@ -4016,6 +4026,9 @@ impl ansi::Handler for TerminalModel {
             } else if name == zmx::CLIENT_USER_VAR {
                 self.zmx_client = None;
                 return;
+            } else if name == zmx::FEATURES_USER_VAR {
+                self.zmx_detaches_one_client = false;
+                return;
             }
         }
         let is_zmx_var = name == zmx::FOREGROUND_USER_VAR || name == zmx::SESSION_USER_VAR;
@@ -4030,9 +4043,12 @@ impl ansi::Handler for TerminalModel {
             self.zmx_session = Some(value);
             // A zmx that reports its clients does so right after; another leaves none.
             self.zmx_client = None;
+            self.zmx_detaches_one_client = false;
             self.event_proxy.send_app_event(Event::ZmxSessionReported);
         } else if name == zmx::CLIENT_USER_VAR && self.zmx_session.is_some() {
             self.zmx_client = Some(value);
+        } else if name == zmx::FEATURES_USER_VAR && self.zmx_session.is_some() {
+            self.zmx_detaches_one_client = zmx::detaches_one_client(&value);
         }
     }
 

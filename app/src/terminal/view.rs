@@ -757,6 +757,19 @@ lazy_static! {
     pub static ref PADDING_LEFT: f32 = 16.;
 }
 
+/// The key at which a zmx client detaches from its session.
+const ZMX_DETACH_KEY: u8 = 0x1c;
+
+/// How a terminal's client is detached from its zmx session.
+enum ZmxDetachWay {
+    /// zmx is asked over the connection of the SSH session that runs in the terminal.
+    OverSsh,
+    /// zmx is asked by a command that runs beside this shell, the one that attached.
+    BesideShell(Arc<Session>),
+    /// zmx's own key is typed, which the client is sure to take.
+    DetachKey,
+}
+
 /// Interval at which the live command duration counter repaints.
 const LIVE_COMMAND_DURATION_REPAINT_INTERVAL: Duration = Duration::from_secs(1);
 
@@ -1667,6 +1680,9 @@ pub enum Event {
     /// that runs an SSH session: the session's toolbar gets the user into it, as a click
     /// in its own list does.
     ZmxSwitchAsked(String),
+    /// Detaching the terminal's client from its zmx session was chosen in the terminal's own
+    /// menu, for the toolbar of the SSH session that runs here to ask of zmx.
+    ZmxDetachAsked,
     /// The zmx client in this terminal left its session, as zmx itself reported it: the
     /// connection it ran over is still there.
     ZmxSessionLeft,
@@ -16771,7 +16787,7 @@ impl TerminalView {
             }
             ContextMenuType::AltScreen { .. } => self.rebuild_alt_screen_context_menu_items(ctx),
             ContextMenuType::Input { .. } if self.zmx_menu_open => {
-                let Some(items) = self.zmx_menu_items() else {
+                let Some(items) = self.zmx_menu_items(ctx) else {
                     return;
                 };
                 items
@@ -16809,7 +16825,7 @@ impl TerminalView {
     /// Opens the zmx chip's menu with the sessions as last listed, and lists them again: the
     /// menu is filled again when the new list arrives.
     fn show_zmx_menu(&mut self, position: Vector2F, ctx: &mut ViewContext<Self>) {
-        let Some(items) = self.zmx_menu_items() else {
+        let Some(items) = self.zmx_menu_items(ctx) else {
             return;
         };
         self.show_context_menu(
@@ -16823,8 +16839,10 @@ impl TerminalView {
         self.refresh_zmx_sessions(ctx);
     }
 
-    /// The items of the zmx chip's menu: the other sessions to switch to, and detaching.
-    fn zmx_menu_items(&self) -> Option<Vec<MenuItem<TerminalAction>>> {
+    /// The items of the zmx chip's menu: the other sessions to switch to, and detaching where
+    /// that can be done without a key typed into a program. With neither, the menu names the
+    /// session the terminal is in.
+    fn zmx_menu_items(&self, ctx: &AppContext) -> Option<Vec<MenuItem<TerminalAction>>> {
         let current = self.model.lock().zmx_session().map(str::to_owned)?;
         let mut items: Vec<MenuItem<TerminalAction>> = self
             .zmx_sessions
@@ -16840,16 +16858,27 @@ impl TerminalView {
                     .into_item()
             })
             .collect();
-        if !items.is_empty() {
-            items.push(MenuItem::Separator);
-        }
-        items.push(
-            MenuItemFields::new(crate::t!("menu-zmx-detach", name = current.as_str()))
-                .with_on_select_action(TerminalAction::ContextMenu(
-                    ContextMenuAction::DetachZmxClient,
+        if self.zmx_detach_way(ctx).is_some() {
+            if !items.is_empty() {
+                items.push(MenuItem::Separator);
+            }
+            items.push(
+                MenuItemFields::new(crate::t!("menu-zmx-detach", name = current.as_str()))
+                    .with_on_select_action(TerminalAction::ContextMenu(
+                        ContextMenuAction::DetachZmxClient,
+                    ))
+                    .into_item(),
+            );
+        } else if items.is_empty() {
+            items.push(
+                MenuItemFields::new(crate::t!(
+                    "terminal-zmx-chip-tooltip",
+                    name = current.as_str()
                 ))
+                .with_disabled(true)
                 .into_item(),
-        );
+            );
+        }
         Some(items)
     }
 
@@ -16866,6 +16895,86 @@ impl TerminalView {
             model.zmx_session()?.to_owned(),
             model.zmx_client()?.to_owned(),
         ))
+    }
+
+    /// How this terminal's client can be detached from its zmx session, if at all. zmx is
+    /// asked for it beside the terminal where the session says it takes the request and a
+    /// command is known to reach it; and zmx's own key is typed only where the client is sure
+    /// to take it.
+    fn zmx_detach_way(&self, ctx: &AppContext) -> Option<ZmxDetachWay> {
+        let detaches_own_client = self.model.lock().zmx_detaches_own_client();
+        if detaches_own_client && !self.zmx_attach_shell_left_ssh_host(ctx) {
+            if let Some(session) = crate::ssh_profiles::SshSessions::as_ref(ctx)
+                .session(self.view_id)
+                .filter(|session| self.ssh_session_toolbar.is_some() && session.is_running())
+            {
+                if session.state() == zap_ng_ssh_manager::profiles::SessionState::Open {
+                    return Some(ZmxDetachWay::OverSsh);
+                }
+            } else if let Some(shell) = self.zmx_attaching_shell(ctx) {
+                return Some(ZmxDetachWay::BesideShell(shell));
+            }
+        }
+        self.zmx_client_takes_detach_key(ctx)
+            .then_some(ZmxDetachWay::DetachKey)
+    }
+
+    /// The shell that ran the `zmx attach` this terminal is in, when its commands run beside
+    /// the terminal: they reach the host of the zmx session. A session a script or another
+    /// program attached to can be on another host than the shell that started the program.
+    fn zmx_attaching_shell(&self, ctx: &AppContext) -> Option<Arc<Session>> {
+        let model = self.model.lock();
+        let attaching = model.zmx_attaching_session()?;
+        let runs_attach = model
+            .block_list()
+            .blocks()
+            .iter()
+            .rev()
+            .find(|block| block.session_id() == Some(attaching))
+            .is_some_and(|block| zmx::runs_attach(&block.command_to_string()));
+        let shell = self.sessions.as_ref(ctx).get(attaching)?;
+        (runs_attach && shell.executes_commands_out_of_band()).then_some(shell)
+    }
+
+    /// Detaches this terminal's client from its zmx session; the session and every program in
+    /// it go on running. Where zmx cannot be asked, or says it could not, nothing is typed and
+    /// the user is told.
+    fn detach_zmx_client(&mut self, ctx: &mut ViewContext<Self>) {
+        let Some(name) = self.zmx_session() else {
+            return;
+        };
+        match self.zmx_detach_way(ctx) {
+            // The toolbar has the connection, whose use cannot start from inside the
+            // terminal's own update.
+            Some(ZmxDetachWay::OverSsh) => ctx.emit(Event::ZmxDetachAsked),
+            Some(ZmxDetachWay::BesideShell(shell)) => {
+                let Some((current, client)) = self.zmx_client() else {
+                    return;
+                };
+                let command = zmx::detach_client_command(&current, &client);
+                ctx.spawn(
+                    async move { shell.execute_command(&command, None, None).await },
+                    move |me, result, ctx| {
+                        let (status, error) = match result {
+                            Ok(output) if output.success() => return,
+                            Ok(output) => (
+                                output.exit_code().map(|code| code.value()),
+                                zmx::error_line(&String::from_utf8_lossy(&output.stderr)),
+                            ),
+                            Err(error) => (None, error.to_string()),
+                        };
+                        let failure = zmx::client_request_failure(status);
+                        me.show_error_toast(zmx::detach_failure_text(&name, failure, &error), ctx);
+                    },
+                );
+            }
+            Some(ZmxDetachWay::DetachKey) => self.write_to_pty(vec![ZMX_DETACH_KEY], ctx),
+            // What the menu offered has gone since it was opened.
+            None => self.show_error_toast(
+                crate::t!("terminal-zmx-detach-gone", name = name.as_str()),
+                ctx,
+            ),
+        }
     }
 
     /// Gets the user into the zmx session `target`, chosen in the terminal's own menu, and
@@ -16958,8 +17067,7 @@ impl TerminalView {
             return;
         }
         self.zmx_reattach_line = Some(zmx_reattach_line(target));
-        // zmx's own key for detaching the client it is typed into.
-        self.write_to_pty(vec![0x1c], ctx);
+        self.write_to_pty(vec![ZMX_DETACH_KEY], ctx);
     }
 
     /// The toolbar of the SSH session that runs here.
@@ -24949,9 +25057,7 @@ impl TerminalView {
             SwitchZmxSession { session } => {
                 self.switch_zmx_from_menu(session, ctx);
             }
-            // zmx's own key for detaching the client it is typed into; the session and every
-            // program in it go on running.
-            DetachZmxClient => self.write_to_pty(vec![0x1c], ctx),
+            DetachZmxClient => self.detach_zmx_client(ctx),
             MoveIntoZmxSession => self.move_into_zmx_session(ctx),
             EditPrompt => self.edit_prompt(ctx),
             EditAgentToolbar => {

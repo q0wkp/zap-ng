@@ -2283,6 +2283,32 @@ fn an_emptied_zmx_foreground_or_client_is_forgotten_alone() {
 }
 
 #[test]
+fn a_zmx_session_says_whether_it_detaches_one_client() {
+    let mut model = TerminalModel::mock(None, None);
+    model.simulate_long_running_block("zmx attach dev", "");
+    // "dev", client 7, "detach-client".
+    let session = "\x1b]1337;SetUserVar=zmx_session=ZGV2\x07";
+    let client = "\x1b]1337;SetUserVar=zmx_client=Nw==\x07";
+    let features = "\x1b]1337;SetUserVar=zmx_features=ZGV0YWNoLWNsaWVudA==\x07";
+    model.process_bytes(format!("{session}{client}").as_str());
+    assert!(!model.zmx_detaches_own_client());
+    model.process_bytes(features);
+    assert!(model.zmx_detaches_own_client());
+
+    // A switch to a session of an older zmx, which names its clients but no features.
+    model.process_bytes(format!("{session}{client}").as_str());
+    assert!(!model.zmx_detaches_own_client());
+
+    // The client leaves.
+    model.process_bytes(features);
+    model.process_bytes(
+        "\x1b]1337;SetUserVar=zmx_session=\x07\x1b]1337;SetUserVar=zmx_foreground=\x07\
+         \x1b]1337;SetUserVar=zmx_client=\x07\x1b]1337;SetUserVar=zmx_features=\x07",
+    );
+    assert!(!model.zmx_detaches_own_client());
+}
+
+#[test]
 fn a_shell_attached_to_through_zmx_is_warpified_once_per_session() {
     let mut model = TerminalModel::mock(None, None);
     model.simulate_long_running_block("zmx attach dev", "");

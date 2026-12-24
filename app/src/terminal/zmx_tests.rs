@@ -398,3 +398,48 @@ fn a_line_that_is_one_shell_starts_a_shell_of_the_same_host_and_user() {
         assert!(!super::runs_only_a_shell(line), "{line}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn detach_command_names_the_client_inside_its_session() {
+    let stub = r#"case "$1" in
+        version) printf 'zmx\t\t1.0\nfeatures\tdetach-client report-leaving\n';;
+        *) echo "$ZMX_SESSION|$ZMX_CLIENT|${ZMX_SESSION_PREFIX-unset}|$*";;
+    esac"#;
+    let (status, stdout, _) = run_with_stub_zmx(&super::detach_client_command("it's", "3"), stub);
+    assert_eq!(status, Some(0));
+    assert_eq!(stdout, "it's|3||detach\n");
+}
+
+/// Such a zmx detaches every client of the session, whatever client it is given.
+#[cfg(unix)]
+#[test]
+fn detach_command_is_not_run_by_a_zmx_that_would_detach_everyone() {
+    // Its directory can bear the feature's name.
+    let stub = r#"case "$1" in
+        version) printf 'zmx\t\t1.0\nsocket_dir\t/run/detach-client\n';;
+        help) echo '  ZMX_CLIENT  Client id';;
+        *) echo "ran $*";;
+    esac"#;
+    let (status, stdout, _) = run_with_stub_zmx(&super::detach_client_command("dev", "3"), stub);
+    assert_eq!(status, Some(super::CLIENT_UNSUPPORTED_STATUS));
+    assert_eq!(stdout, "");
+}
+
+#[test]
+fn a_client_that_is_gone_is_told_from_other_failures() {
+    use super::{ClientRequestFailure, client_request_failure};
+
+    for (status, failure) in [
+        (Some(2), ClientRequestFailure::NoSuchClient),
+        (Some(3), ClientRequestFailure::Unsupported),
+        (Some(126), ClientRequestFailure::Unsupported),
+        // zmx gave another error, is not installed, ssh failed, or no command ran.
+        (Some(1), ClientRequestFailure::Other),
+        (Some(127), ClientRequestFailure::Other),
+        (Some(255), ClientRequestFailure::Other),
+        (None, ClientRequestFailure::Other),
+    ] {
+        assert_eq!(client_request_failure(status), failure, "{status:?}");
+    }
+}

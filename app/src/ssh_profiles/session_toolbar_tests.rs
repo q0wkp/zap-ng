@@ -689,3 +689,60 @@ fn a_switch_is_awaited_only_until_the_terminal_reports_that_its_client_left() {
         });
     })
 }
+
+#[test]
+fn a_client_that_could_not_be_detached_is_told_and_nothing_is_typed() {
+    use super::super::test_support::{record_pty_writes, terminal_with_open_session};
+    use super::super::zmx_sessions::CommandFailure;
+    use crate::workspace::ToastStackEvent;
+
+    warpui::App::test((), |mut app| async move {
+        crate::i18n::init(Some("en"));
+        let terminal = terminal_with_open_session(&mut app);
+        app.add_singleton_model(|_| ToastStack);
+        let told = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let tells = told.clone();
+        app.update(|ctx| {
+            ctx.subscribe_to_model(&ToastStack::handle(ctx), move |_, event, _| {
+                if let ToastStackEvent::AddEphemeralToast { toast, .. } = event {
+                    tells.borrow_mut().push(toast.test_main_text().to_string());
+                }
+            });
+        });
+        let toolbar = toolbar_of(&mut app, &terminal);
+        let written = record_pty_writes(&mut app, &terminal);
+
+        for (status, text) in [
+            (Some(2), "This terminal is no longer in zmx session dev"),
+            (
+                Some(3),
+                "This zmx can't detach a single terminal. Update zmx.",
+            ),
+            (Some(255), "Couldn't detach from zmx: no route to host"),
+        ] {
+            toolbar.update(&mut app, |toolbar, ctx| {
+                toolbar.zmx_detaching = Some("dev".into());
+                let host = toolbar.zmx_host(ctx).expect("the tab has a session");
+                let event = ZmxSessionsEvent::Finished {
+                    host,
+                    name: "dev".into(),
+                    operation: ZmxOperation::DetachClient,
+                    result: Err(CommandFailure {
+                        status,
+                        message: "no route to host".into(),
+                    }),
+                };
+                toolbar.on_zmx_event(&event, ctx);
+                // It is another tab's from here on.
+                toolbar.on_zmx_event(&event, ctx);
+            });
+            let told = std::mem::take(&mut *told.borrow_mut());
+            let told: Vec<String> = told
+                .iter()
+                .map(|text| text.replace(['\u{2068}', '\u{2069}'], ""))
+                .collect();
+            assert_eq!(told, vec![text.to_string()]);
+        }
+        assert!(written.borrow().is_empty());
+    })
+}

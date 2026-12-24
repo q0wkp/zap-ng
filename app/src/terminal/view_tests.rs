@@ -10431,3 +10431,182 @@ fn a_shell_left_in_front_by_a_lost_connection_is_not_typed_into() {
         assert!(!terminal.read(&app, |view, ctx| view.zmx_client_takes_detach_key(ctx)));
     })
 }
+
+/// What zmx reports to the terminal of its client 7 of the session "dev" when the session
+/// can be asked to detach that client.
+const REPORT_OF_A_CLIENT_THAT_CAN_BE_DETACHED: &str = "\x1b]1337;SetUserVar=zmx_session=ZGV2\x07\
+    \x1b]1337;SetUserVar=zmx_client=Nw==\x07\
+    \x1b]1337;SetUserVar=zmx_features=ZGV0YWNoLWNsaWVudA==\x07";
+
+/// Whether the zmx chip's menu offers to detach the terminal.
+fn zmx_menu_offers_detach(app: &App, terminal: &ViewHandle<TerminalView>) -> bool {
+    terminal.read(app, |view, ctx| {
+        let items = view
+            .zmx_menu_items(ctx)
+            .expect("the terminal is in a session");
+        assert!(!items.is_empty());
+        items.iter().any(|item| {
+            matches!(
+                item.item_on_select_action(),
+                Some(TerminalAction::ContextMenu(
+                    ContextMenuAction::DetachZmxClient
+                ))
+            )
+        })
+    })
+}
+
+#[test]
+fn detaching_a_client_that_zmx_can_name_types_nothing() {
+    use crate::ssh_profiles::test_support::record_pty_writes;
+    use crate::workspace::ToastStack;
+
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        app.add_singleton_model(|_| ToastStack);
+        let terminal = add_window_with_terminal(&mut app, None);
+        // The key would reach the editor, but zmx does not need it.
+        attach_to_zmx_by(&mut app, &terminal, "zmx attach dev; vim notes");
+        assert!(!zmx_menu_offers_detach(&app, &terminal));
+        terminal.update(&mut app, |view, _| {
+            view.model
+                .lock()
+                .process_bytes(REPORT_OF_A_CLIENT_THAT_CAN_BE_DETACHED);
+        });
+        assert!(zmx_menu_offers_detach(&app, &terminal));
+        let written = record_pty_writes(&mut app, &terminal);
+
+        terminal.update(&mut app, |view, ctx| view.detach_zmx_client(ctx));
+        Timer::after(Duration::from_millis(100)).await;
+
+        assert!(
+            written.borrow().is_empty(),
+            "the menu wrote into the terminal: {:?}",
+            written.borrow()
+        );
+    })
+}
+
+#[test]
+fn a_session_a_script_attached_to_is_not_detached_from_this_computer() {
+    use crate::ssh_profiles::test_support::record_pty_writes;
+    use crate::workspace::ToastStack;
+
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        app.add_singleton_model(|_| ToastStack);
+        let terminal = add_window_with_terminal(&mut app, None);
+        // The script may have gone to another host, whose session "dev" is not this
+        // computer's.
+        attach_to_zmx_by(&mut app, &terminal, "work dev");
+        terminal.update(&mut app, |view, _| {
+            view.model
+                .lock()
+                .process_bytes(REPORT_OF_A_CLIENT_THAT_CAN_BE_DETACHED);
+        });
+        let written = record_pty_writes(&mut app, &terminal);
+
+        assert!(!zmx_menu_offers_detach(&app, &terminal));
+        terminal.update(&mut app, |view, ctx| view.detach_zmx_client(ctx));
+
+        assert!(written.borrow().is_empty());
+    })
+}
+
+#[test]
+fn an_older_zmx_is_left_by_its_key_where_its_client_takes_it() {
+    use crate::ssh_profiles::test_support::record_pty_writes;
+
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        let terminal = add_window_with_terminal(&mut app, None);
+        attach_to_zmx_by(&mut app, &terminal, "zmx attach dev");
+        let written = record_pty_writes(&mut app, &terminal);
+
+        assert!(zmx_menu_offers_detach(&app, &terminal));
+        terminal.update(&mut app, |view, ctx| view.detach_zmx_client(ctx));
+
+        assert_eq!(*written.borrow(), vec![vec![0x1c]]);
+    })
+}
+
+#[test]
+fn detaching_in_an_ssh_tab_is_left_to_the_sessions_toolbar() {
+    use crate::ssh_profiles::test_support::{record_pty_writes, terminal_with_open_session};
+    use crate::workspace::ToastStack;
+
+    App::test((), |mut app| async move {
+        let terminal = terminal_with_open_session(&mut app);
+        app.add_singleton_model(|_| ToastStack);
+        let written = record_pty_writes(&mut app, &terminal);
+        let asked = Rc::new(RefCell::new(0));
+        let asks = asked.clone();
+        app.update(|ctx| {
+            ctx.subscribe_to_view(&terminal, move |_, event, _| {
+                if matches!(event, Event::ZmxDetachAsked) {
+                    *asks.borrow_mut() += 1;
+                }
+            });
+        });
+        // The remote shell has no input of ZapNG's: the terminal sees one ssh.
+        terminal.update(&mut app, |view, ctx| {
+            view.ensure_ssh_session_toolbar(ctx);
+            let shell = shell_with_variables(&["PATH"]);
+            let shell_id = shell.session_id;
+            view.sessions.update(ctx, |sessions, _| {
+                sessions.register_session_for_test(shell);
+            });
+            let mut model = view.model.lock();
+            model.simulate_long_running_block("ssh web.example.com", "");
+            model
+                .block_list_mut()
+                .active_block_mut()
+                .set_session_id(shell_id);
+            model.process_bytes("\x1b]1337;SetUserVar=zmx_session=ZGV2\x07");
+        });
+        // An older zmx: whether the client is still there cannot be told.
+        assert!(!zmx_menu_offers_detach(&app, &terminal));
+        terminal.update(&mut app, |view, _| {
+            view.model
+                .lock()
+                .process_bytes(REPORT_OF_A_CLIENT_THAT_CAN_BE_DETACHED);
+        });
+        assert!(zmx_menu_offers_detach(&app, &terminal));
+
+        terminal.update(&mut app, |view, ctx| view.detach_zmx_client(ctx));
+
+        assert_eq!(*asked.borrow(), 1);
+        assert!(written.borrow().is_empty());
+    })
+}
+
+#[test]
+fn a_client_on_another_host_is_not_detached_over_the_tabs_connection() {
+    App::test((), |mut app| async move {
+        let (terminal, _toolbar) = ssh_tab_at_the_prompt_of(&mut app, 3);
+        let attach_by = |app: &mut App, line: &str| {
+            terminal.update(app, |view, _| {
+                let mut model = view.model.lock();
+                model.simulate_long_running_block(line, "");
+                model
+                    .block_list_mut()
+                    .active_block_mut()
+                    .set_session_id(SessionId::from(3));
+                model.process_bytes(REPORT_OF_A_CLIENT_THAT_CAN_BE_DETACHED);
+            });
+        };
+
+        attach_by(&mut app, "zmx attach dev; vim notes");
+        assert!(!zmx_menu_offers_detach(&app, &terminal));
+
+        // Its key still reaches it.
+        terminal.update(&mut app, |view, _| {
+            view.model.lock().finish_block();
+        });
+        attach_by(&mut app, "zmx attach dev");
+        assert!(terminal.read(&app, |view, ctx| matches!(
+            view.zmx_detach_way(ctx),
+            Some(ZmxDetachWay::DetachKey)
+        )));
+    })
+}

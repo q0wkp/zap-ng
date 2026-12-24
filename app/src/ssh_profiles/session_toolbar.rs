@@ -60,7 +60,8 @@ use crate::settings::SshSettings;
 use crate::terminal::TerminalView;
 use crate::terminal::zmx::{self, SessionInfo};
 use crate::ui_components::buttons::icon_button;
-use crate::workspace::{Workspace, WorkspaceAction, WorkspaceRegistry};
+use crate::view_components::DismissibleToast;
+use crate::workspace::{ToastStack, Workspace, WorkspaceAction, WorkspaceRegistry};
 
 const POPOVER_WIDTH: f32 = 460.;
 const MORE_MENU_WIDTH: f32 = 180.;
@@ -370,6 +371,9 @@ pub struct SshSessionToolbar {
     /// The session the terminal reported and the one zmx was asked to move its client to,
     /// while the terminal's report of the move is awaited.
     zmx_confirming: Option<(Option<String>, String)>,
+    /// The zmx session this tab's client is being detached from by its id, so that this tab
+    /// says when zmx could not.
+    zmx_detaching: Option<String>,
     zmx_scroll: ClippedScrollStateHandle,
     /// Created on first use from `render`, kept so that a hover outlives its frame.
     mouse_states: RefCell<HashMap<String, MouseStateHandle>>,
@@ -564,7 +568,12 @@ impl SshSessionToolbar {
                 SshSessionsEvent::ZmxSwitchAsked(id, name) if *id == me.terminal_id => {
                     me.switch_zmx(name, ctx);
                 }
-                SshSessionsEvent::Changed(_) | SshSessionsEvent::ZmxSwitchAsked(..) => {}
+                SshSessionsEvent::ZmxDetachAsked(id) if *id == me.terminal_id => {
+                    me.detach_own_client(ctx);
+                }
+                SshSessionsEvent::Changed(_)
+                | SshSessionsEvent::ZmxSwitchAsked(..)
+                | SshSessionsEvent::ZmxDetachAsked(_) => {}
             },
         );
         let forward = ForwardFields::default();
@@ -648,6 +657,7 @@ impl SshSessionToolbar {
             seen_zmx_session: None,
             zmx_switching: None,
             zmx_confirming: None,
+            zmx_detaching: None,
             zmx_scroll: ClippedScrollStateHandle::default(),
             mouse_states: RefCell::new(HashMap::new()),
         }
@@ -847,10 +857,10 @@ impl SshSessionToolbar {
                 host,
                 name,
                 operation: ZmxOperation::Switch,
-                succeeded,
+                result,
             } if *host == own_host && self.zmx_switching.as_ref() == Some(name) => {
                 self.zmx_switching = None;
-                if *succeeded {
+                if result.is_ok() {
                     self.confirm_switch_later(name.clone(), ctx);
                 } else {
                     // zmx could not be asked to move the client.
@@ -864,8 +874,27 @@ impl SshSessionToolbar {
             ZmxSessionsEvent::Finished {
                 host,
                 name,
+                operation: ZmxOperation::DetachClient,
+                result,
+            } if *host == own_host && self.zmx_detaching.as_ref() == Some(name) => {
+                self.zmx_detaching = None;
+                // One that was detached reports leaving, which the terminal shows.
+                if let Err(failure) = result {
+                    self.show_error(
+                        zmx::detach_failure_text(
+                            name,
+                            zmx::client_request_failure(failure.status),
+                            &failure.message,
+                        ),
+                        ctx,
+                    );
+                }
+            }
+            ZmxSessionsEvent::Finished {
+                host,
+                name,
                 operation: ZmxOperation::Detach,
-                succeeded: true,
+                result: Ok(()),
             } if *host == own_host
                 && self.own_zmx_session(ctx).as_deref() == Some(name.as_str()) =>
             {
@@ -1071,6 +1100,37 @@ impl SshSessionToolbar {
         }
         self.open_zmx_in_new_tab(name, ctx);
         ZmxSwitchWay::NewTab
+    }
+
+    /// Asks zmx, over this tab's connection, to detach this tab's client alone from its zmx
+    /// session. Nothing is typed into the terminal, also when that fails: the user is told.
+    pub(crate) fn detach_own_client(&mut self, ctx: &mut ViewContext<Self>) {
+        let terminal = SshSessions::as_ref(ctx).terminal_view(self.terminal_id, ctx);
+        let Some((current, client)) = terminal
+            .as_ref()
+            .and_then(|terminal| terminal.as_ref(ctx).zmx_client())
+        else {
+            return;
+        };
+        let (Some(route), Some(host)) = (self.zmx_route(ctx), self.zmx_host(ctx)) else {
+            let error = crate::t!("ssh-profiles-zmx-connection-closed");
+            self.show_error(
+                crate::t!("terminal-zmx-detach-failed", error = error.as_str()),
+                ctx,
+            );
+            return;
+        };
+        self.zmx_detaching = Some(current.clone());
+        ZmxSessions::handle(ctx).update(ctx, |sessions, ctx| {
+            sessions.detach_client(host, route, &current, &client, ctx)
+        });
+    }
+
+    fn show_error(&self, text: String, ctx: &mut ViewContext<Self>) {
+        let window_id = self.window_id;
+        ToastStack::handle(ctx).update(ctx, |stack, ctx| {
+            stack.add_ephemeral_toast(DismissibleToast::error(text), window_id, ctx);
+        });
     }
 
     /// Opens a new tab connected as this one is and attached to the zmx session `name`.

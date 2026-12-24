@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use super::{ZmxHostState, ZmxListing, ZmxRoute, run};
+use super::{CommandFailure, ZmxHostState, ZmxListing, ZmxRoute, run};
 use crate::terminal::zmx::SessionInfo;
 
 #[test]
@@ -19,7 +19,10 @@ fn a_failed_command_gives_its_last_line_of_errors() {
             &ZmxRoute::Local,
             "echo first >&2; echo 'no such session' >&2; echo >&2; exit 1"
         ),
-        Err("no such session".to_string())
+        Err(CommandFailure {
+            status: Some(1),
+            message: "no such session".to_string(),
+        })
     );
 }
 
@@ -27,7 +30,10 @@ fn a_failed_command_gives_its_last_line_of_errors() {
 fn a_missing_zmx_is_said_as_such() {
     assert_eq!(
         run(&ZmxRoute::Local, "exit 127"),
-        Err(crate::t!("ssh-profiles-zmx-not-installed"))
+        Err(CommandFailure {
+            status: Some(127),
+            message: crate::t!("ssh-profiles-zmx-not-installed"),
+        })
     );
 }
 
@@ -52,6 +58,6 @@ fn a_connection_without_its_socket_is_said_closed_without_running_ssh() {
             &ZmxRoute::Socket("/nonexistent/zap-ng-test-socket".into()),
             "zmx list"
         ),
-        Err("The connection of this tab is closed".to_string())
+        Err("The connection of this tab is closed".to_string().into())
     );
 }
