@@ -210,7 +210,7 @@ pub(in super::super) fn connect(
 }
 
 pub(in super::super) fn rejecting_handler() -> AgentRequestHandler {
-    Arc::new(|method, _| future::ready(Err(RpcError::method_not_found(method))).boxed())
+    Arc::new(|method, _, _| future::ready(Err(RpcError::method_not_found(method))).boxed())
 }
 
 /// A handler whose permission answers wait until the test releases them; every other method
@@ -218,7 +218,7 @@ pub(in super::super) fn rejecting_handler() -> AgentRequestHandler {
 fn gated_permission_handler() -> (AgentRequestHandler, Arc<Mutex<Vec<oneshot::Sender<Value>>>>) {
     let gates: Arc<Mutex<Vec<oneshot::Sender<Value>>>> = Arc::default();
     let handler_gates = gates.clone();
-    let handler: AgentRequestHandler = Arc::new(move |method, _| match method {
+    let handler: AgentRequestHandler = Arc::new(move |method, _, _| match method {
         "session/request_permission" => {
             let (tx, rx) = oneshot::channel();
             handler_gates.lock().push(tx);
@@ -558,7 +558,7 @@ fn session_not_found_is_recognised_by_its_code_as_the_agent_sends_it() {
 
 #[test]
 fn agent_requests_are_answered_through_the_handler() {
-    let handler: AgentRequestHandler = Arc::new(|method, params| {
+    let handler: AgentRequestHandler = Arc::new(|method, params, _| {
         let answer = match method {
             "session/request_permission" => Ok(json!({"outcome": params["options"][0]})),
             other => Err(RpcError::method_not_found(other)),

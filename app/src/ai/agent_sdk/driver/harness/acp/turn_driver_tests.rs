@@ -614,13 +614,13 @@ impl Fixture {
 }
 
 fn rejecting_handler() -> AgentRequestHandler {
-    Arc::new(|method, _| futures::future::ready(Err(RpcError::method_not_found(method))).boxed())
+    Arc::new(|method, _, _| futures::future::ready(Err(RpcError::method_not_found(method))).boxed())
 }
 
 /// A handler that never answers permission requests, so they stay pending until the turn
 /// driver answers them itself.
 fn parking_permission_handler() -> AgentRequestHandler {
-    Arc::new(|method, _| match method {
+    Arc::new(|method, _, _| match method {
         "session/request_permission" => futures::future::pending().boxed(),
         other => futures::future::ready(Err(RpcError::method_not_found(other))).boxed(),
     })
@@ -653,6 +653,7 @@ fn start(
         follow_ups: Some(follow_up_rx),
         cancels: Some(cancel_rx),
         questions: None,
+        unwritten_answers: UnwrittenAnswers::default(),
         host: host.clone(),
         state: state.clone(),
         harness: Harness::Unknown,
@@ -2514,15 +2515,22 @@ fn choice() -> ExternalPermissionOption {
 /// A driver whose agent's permission requests are all put to the user. The answer's outcome
 /// names what became of the question.
 fn start_asking() -> (TurnDriver, AcpTurnMapper, Fixture) {
+    start_answering_after(Duration::ZERO)
+}
+
+/// Like [`start_asking`], with each answer on its way to the agent for `delay`.
+fn start_answering_after(delay: Duration) -> (TurnDriver, AcpTurnMapper, Fixture) {
     let (question_tx, question_rx) = async_channel::unbounded();
-    let handler: AgentRequestHandler = Arc::new(move |method, params: Value| {
+    let unwritten_answers = UnwrittenAnswers::default();
+    let driver_answers = unwritten_answers.clone();
+    let handler: AgentRequestHandler = Arc::new(move |method, params: Value, written| {
         if method != "session/request_permission" {
             return futures::future::ready(Err(RpcError::method_not_found(method))).boxed();
         }
         let questions = question_tx.clone();
+        let (reply, answer) = unwritten_answers.reply(written);
         async move {
             let call: ToolCallFields = serde_json::from_value(params["toolCall"].clone()).unwrap();
-            let (reply, answer) = oneshot::channel();
             questions
                 .send(PermissionQuestion {
                     call,
@@ -2532,7 +2540,11 @@ fn start_asking() -> (TurnDriver, AcpTurnMapper, Fixture) {
                 })
                 .await
                 .unwrap();
-            Ok(match answer.await {
+            let answer = answer.await;
+            if !delay.is_zero() {
+                Timer::after(delay).await;
+            }
+            Ok(match answer {
                 Ok(ExternalAnswer::Chosen(option)) => json!(option.id),
                 Ok(ExternalAnswer::Refused) => json!("refused"),
                 Err(_) => json!("cancelled"),
@@ -2542,6 +2554,7 @@ fn start_asking() -> (TurnDriver, AcpTurnMapper, Fixture) {
     });
     let (mut driver, mapper, fixture) = start(handler, STEER_CANCEL_DEADLINE);
     driver.questions = Some(question_rx);
+    driver.unwritten_answers = driver_answers;
     (driver, mapper, fixture)
 }
 
@@ -2724,22 +2737,11 @@ fn a_message_sent_instead_of_an_answer_refuses_and_joins_the_turn() {
         fixture.agent.request_command("p1", "rm a").await;
         let asker = fixture.host.take_asker(1).await;
         fixture.send_follow_up("use trash instead").await;
-        let messages = [
-            fixture.agent.next_message().await,
-            fixture.agent.next_message().await,
-        ];
-        let answer = messages
-            .iter()
-            .find(|message| message["id"] == "p1")
-            .unwrap();
-        assert_eq!(answer["result"], "refused");
-        let steer = messages
-            .iter()
-            .find(|message| message["method"] == "_session/steering")
-            .unwrap();
-        assert_eq!(prompt_text(steer), "use trash instead");
+        fixture.agent.expect_answer("p1", "refused").await;
+        let steer = fixture.agent.next_steer().await;
+        assert_eq!(prompt_text(&steer), "use trash instead");
         assert!(asker.withdrawn.await.is_err());
-        fixture.agent.answer_steer(steer, "injected").await;
+        fixture.agent.answer_steer(&steer, "injected").await;
         fixture.agent.read_barrier().await;
         fixture.finish(&prompt, "end_turn").await;
         fixture.unbind()
@@ -2869,6 +2871,66 @@ fn stopping_a_late_question_takes_it_back_without_cancelling_a_prompt() {
     };
     let ((host, _), ()) = block_on(join(script, driver.run(&mut mapper)));
     assert!(was_cancelled(&host));
+}
+
+/// How a question is settled just before the user's next message goes to the agent.
+#[derive(Clone, Copy, Debug)]
+enum SettledBy {
+    /// The message is sent instead of an answer to a question asked between turns.
+    Message,
+    /// The same during a turn the message joins.
+    Steer,
+    /// A question asked between turns is stopped.
+    Interrupt,
+    /// The turn ends with the question open.
+    EndOfTurn,
+}
+
+#[test]
+fn a_message_waits_until_the_answers_decided_before_it_are_written() {
+    for settled_by in [
+        SettledBy::Message,
+        SettledBy::Steer,
+        SettledBy::Interrupt,
+        SettledBy::EndOfTurn,
+    ] {
+        // Long enough for the message to overtake an answer it does not wait for.
+        let (mut driver, mut mapper, mut fixture) =
+            start_answering_after(Duration::from_millis(50));
+        driver.steering_supported = matches!(settled_by, SettledBy::Steer);
+        let script = async {
+            let mut prompt = fixture.agent.next_prompt().await;
+            if matches!(settled_by, SettledBy::Message | SettledBy::Interrupt) {
+                fixture.finish(&prompt, "end_turn").await;
+            }
+            fixture.agent.request_command("p1", "rm a").await;
+            let _asker = fixture.host.take_asker(1).await;
+            match settled_by {
+                SettledBy::Message | SettledBy::Steer => {}
+                SettledBy::Interrupt => {
+                    fixture.send_interrupt().await;
+                    while fixture.state.is_in_turn() {
+                        futures_lite::future::yield_now().await;
+                    }
+                }
+                SettledBy::EndOfTurn => fixture.finish(&prompt, "end_turn").await,
+            }
+            fixture.send_follow_up("next").await;
+
+            let answer = fixture.agent.next_message().await;
+            assert_eq!(answer["id"], "p1", "{settled_by:?}: got {answer}");
+            if matches!(settled_by, SettledBy::Steer) {
+                let steer = fixture.agent.next_steer().await;
+                fixture.agent.answer_steer(&steer, "injected").await;
+                fixture.agent.read_barrier().await;
+            } else {
+                prompt = fixture.agent.next_prompt().await;
+            }
+            fixture.finish(&prompt, "end_turn").await;
+            fixture.unbind()
+        };
+        block_on(join(script, driver.run(&mut mapper)));
+    }
 }
 
 #[test]

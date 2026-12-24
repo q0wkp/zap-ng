@@ -100,9 +100,21 @@ impl RpcError {
 }
 
 /// Answers requests the agent sends to the client (permissions, file system access). Each
-/// request runs on its own background task, so a slow answer only delays that request.
-pub(super) type AgentRequestHandler =
-    Arc<dyn Fn(&str, Value) -> BoxFuture<'static, Result<Value, RpcError>> + Send + Sync>;
+/// request runs on its own background task, so a slow answer only delays that request. What the
+/// handler returns is written after it is done; the [`AnswerWritten`] it is given tells when.
+pub(super) type AgentRequestHandler = Arc<
+    dyn Fn(&str, Value, AnswerWritten) -> BoxFuture<'static, Result<Value, RpcError>> + Send + Sync,
+>;
+
+/// Tells when the agent has been sent the answer to one of its requests.
+pub(super) struct AnswerWritten(oneshot::Receiver<()>);
+
+impl AnswerWritten {
+    /// Waits until the answer is written, or never will be because the connection ended.
+    pub(super) async fn wait(self) {
+        let _ = self.0.await;
+    }
+}
 
 /// A notification received from the agent.
 pub(super) struct InboundNotification {
@@ -180,6 +192,8 @@ struct InboundRequestEntry {
     wire_id: Value,
     /// Stops the handler when the request is answered out-of-band.
     handler: AbortHandle,
+    /// Resolves the request's [`AnswerWritten`].
+    written: oneshot::Sender<()>,
 }
 
 type PendingRequests = Arc<AsyncMutex<HashMap<i64, oneshot::Sender<(Arrival, Result<Value>)>>>>;
@@ -376,6 +390,7 @@ impl AcpConnection {
                 entry.request.method
             );
         }
+        let _ = entry.written.send(());
         true
     }
 
@@ -464,7 +479,11 @@ fn dispatch_inbound_request(
         .and_then(Value::as_str)
         .map(str::to_owned);
     let (abort_handle, abort_registration) = AbortHandle::new_pair();
-    let answer = Abortable::new(handler(&method, params), abort_registration);
+    let (written, answer_written) = oneshot::channel();
+    let answer = Abortable::new(
+        handler(&method, params, AnswerWritten(answer_written)),
+        abort_registration,
+    );
     inbound.lock().insert(
         id.clone(),
         InboundRequestEntry {
@@ -476,6 +495,7 @@ fn dispatch_inbound_request(
             },
             wire_id,
             handler: abort_handle,
+            written,
         },
     );
     let writer = writer.clone();
@@ -492,6 +512,7 @@ fn dispatch_inbound_request(
         {
             log::warn!("Failed to answer ACP agent request {method}: {error}");
         }
+        let _ = entry.written.send(());
     });
 }
 
@@ -521,6 +542,7 @@ async fn withdraw_inbound_request(
     {
         log::debug!("Failed to confirm a withdrawn ACP request: {error}");
     }
+    let _ = entry.written.send(());
 }
 
 async fn write_message(writer: &SharedWriter, message: &Value) -> Result<()> {

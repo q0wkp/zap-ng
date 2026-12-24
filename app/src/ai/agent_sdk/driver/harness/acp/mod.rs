@@ -40,7 +40,6 @@ use anyhow::{Context as _, Result, anyhow};
 use async_trait::async_trait;
 pub(crate) use bridge::run_bridge;
 use cloud_object_models::JSONTransportType;
-use futures::channel::oneshot;
 use futures::stream::FuturesUnordered;
 use futures::{FutureExt, future, pin_mut, select};
 use parking_lot::Mutex;
@@ -59,7 +58,7 @@ use warpui::{AppContext, EntityId, ModelContext, ModelHandle, ModelSpawner, Sing
 
 use self::attachments::AttachmentResolver;
 use self::bridge::{BridgeListener, bridge_command};
-use self::connection::{AcpConnection, RpcError};
+use self::connection::{AcpConnection, AnswerWritten, RpcError};
 use self::launch::AcpLaunchSpec;
 use self::manifest::HarnessManifest;
 use self::mapping::{AcpTurnMapper, unwrap_codex_shell};
@@ -75,7 +74,7 @@ use self::resume::{
 };
 use self::turn_driver::{
     EXIT_CANCEL_DEADLINE, PermissionQuestion, STEER_CANCEL_DEADLINE, STEER_SETTLE_DEADLINE,
-    TurnCancellation, TurnDriver, TurnHost, TurnState, cancel_deadline,
+    TurnCancellation, TurnDriver, TurnHost, TurnState, UnwrittenAnswers, cancel_deadline,
 };
 use super::super::terminal::{CommandHandle, TerminalDriver};
 use super::super::{AgentDriver, AgentDriverError};
@@ -502,12 +501,14 @@ impl HarnessRunner for AcpHarnessRunner {
         };
         drop(listener);
         let (question_tx, question_rx) = async_channel::unbounded::<PermissionQuestion>();
+        let unwritten_answers = UnwrittenAnswers::default();
         let request_context = Arc::new(AgentRequestContext {
             foreground: foreground.clone(),
             terminal_driver: self.terminal_driver.clone(),
             escape_char: shell_family.escape_char(),
             harness: self.harness,
             questions: question_tx,
+            unwritten_answers: unwritten_answers.clone(),
         });
         let (connection, notifications) = AcpConnection::new(
             reader,
@@ -762,6 +763,7 @@ impl HarnessRunner for AcpHarnessRunner {
             follow_ups: Some(follow_up_rx),
             cancels: Some(cancel_rx),
             questions: Some(question_rx),
+            unwritten_answers,
             host,
             state: self.turn_state.clone(),
             harness: self.harness,
@@ -1123,6 +1125,8 @@ struct AgentRequestContext {
     escape_char: EscapeChar,
     harness: Harness,
     questions: async_channel::Sender<PermissionQuestion>,
+    /// Shared with the turn driver.
+    unwritten_answers: UnwrittenAnswers,
 }
 
 impl AgentRequestContext {
@@ -1133,8 +1137,9 @@ impl AgentRequestContext {
         call: ToolCallFields,
         effect: ExternalEffect,
         options: Vec<ExternalPermissionOption>,
+        written: AnswerWritten,
     ) -> Option<ExternalAnswer> {
-        let (reply, answer) = oneshot::channel();
+        let (reply, answer) = self.unwritten_answers.reply(written);
         self.questions
             .send(PermissionQuestion {
                 call,
@@ -1167,11 +1172,11 @@ impl AgentRequestContext {
 /// Answers the requests an ACP agent may make of its client, of which a permission is the only
 /// one. Runs on the connection's read loop (a background runtime thread).
 fn agent_request_handler(context: Arc<AgentRequestContext>) -> connection::AgentRequestHandler {
-    Arc::new(move |method, params| {
+    Arc::new(move |method, params, written| {
         let context = context.clone();
         match method {
             protocol::METHOD_REQUEST_PERMISSION => {
-                async move { answer_permission_request(&context, params).await }.boxed()
+                async move { answer_permission_request(&context, params, written).await }.boxed()
             }
             other => future::ready(Err(RpcError::method_not_found(other))).boxed(),
         }
@@ -1183,6 +1188,7 @@ fn agent_request_handler(context: Arc<AgentRequestContext>) -> connection::Agent
 async fn answer_permission_request(
     context: &AgentRequestContext,
     params: Value,
+    written: AnswerWritten,
 ) -> Result<Value, RpcError> {
     let RequestPermissionParams {
         tool_call: mut call,
@@ -1226,7 +1232,7 @@ async fn answer_permission_request(
             }
             ExternalPermissionVerdict::Ask => {
                 log::info!("Putting an ACP permission request to the user");
-                let answer = context.ask(call, effect, options.clone()).await;
+                let answer = context.ask(call, effect, options.clone(), written).await;
                 log::info!(
                     "An ACP permission request was {}",
                     match &answer {

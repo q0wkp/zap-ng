@@ -21,6 +21,11 @@
 //! An agent may also ask after its turn has ended, for work it goes on with in the background. The
 //! question then opens a turn of its own ([`TurnDriver::run_late_questions`]), without a prompt,
 //! which lasts until what was asked about is done.
+//!
+//! What settles a question only decides its answer: the request's own task writes it to the
+//! agent. So a prompt or a steer first waits for the answers decided before it
+//! ([`UnwrittenAnswers`]), and an agent that waits on a request is never given a message
+//! instead.
 use std::collections::VecDeque;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -44,7 +49,9 @@ use warpui::r#async::Timer;
 
 use super::super::pi;
 use super::attachments::AttachmentResolver;
-use super::connection::{AcpConnection, Arrival, InboundNotification, Notifications, RpcError};
+use super::connection::{
+    AcpConnection, AnswerWritten, Arrival, InboundNotification, Notifications, RpcError,
+};
 use super::mapping::{AcpTurnMapper, AskedCall, TurnEvent, unwrap_codex_shell};
 use super::protocol::{
     self, CancelParams, ContentBlock, PromptParams, PromptResponse, SessionUpdate,
@@ -206,9 +213,74 @@ pub(super) struct PermissionQuestion {
     pub call: ToolCallFields,
     pub effect: ExternalEffect,
     pub options: Vec<ExternalPermissionOption>,
-    /// Takes the answer. Dropped, it tells the agent the request was cancelled; it is cancelled
-    /// itself once the agent no longer waits.
-    pub reply: oneshot::Sender<ExternalAnswer>,
+    pub reply: QuestionReply,
+}
+
+/// Takes the answer to a question. Dropped, it tells the agent the request was cancelled; it is
+/// cancelled itself once the agent no longer waits. Either way the answer is one of the
+/// [`UnwrittenAnswers`] from then on.
+pub(super) struct QuestionReply {
+    answer: Option<oneshot::Sender<ExternalAnswer>>,
+    written: Option<AnswerWritten>,
+    unwritten: UnwrittenAnswers,
+}
+
+impl QuestionReply {
+    fn send(mut self, answer: ExternalAnswer) {
+        if let Some(sender) = self.answer.take() {
+            let _ = sender.send(answer);
+        }
+    }
+
+    fn is_canceled(&self) -> bool {
+        self.answer
+            .as_ref()
+            .is_none_or(|sender| sender.is_canceled())
+    }
+
+    /// Resolves once the agent no longer waits.
+    async fn cancellation(&mut self) {
+        if let Some(sender) = &mut self.answer {
+            sender.cancellation().await;
+        }
+    }
+}
+
+impl Drop for QuestionReply {
+    fn drop(&mut self) {
+        self.unwritten.0.lock().extend(self.written.take());
+    }
+}
+
+/// The answers that were decided and may not have been written to the agent yet.
+#[derive(Clone, Default)]
+pub(super) struct UnwrittenAnswers(Arc<Mutex<Vec<AnswerWritten>>>);
+
+impl UnwrittenAnswers {
+    /// Where to send the answer to a request whose answer `written` follows, and where it
+    /// arrives.
+    pub(super) fn reply(
+        &self,
+        written: AnswerWritten,
+    ) -> (QuestionReply, oneshot::Receiver<ExternalAnswer>) {
+        let (sender, answer) = oneshot::channel();
+        let reply = QuestionReply {
+            answer: Some(sender),
+            written: Some(written),
+            unwritten: self.clone(),
+        };
+        (reply, answer)
+    }
+
+    /// Waits until every answer decided before this call is written.
+    fn flushed(&self) -> impl Future<Output = ()> + Send + use<> {
+        let answers = std::mem::take(&mut *self.0.lock());
+        async move {
+            for answer in answers {
+                answer.wait().await;
+            }
+        }
+    }
 }
 
 /// The questions of one turn. Dropping them takes back the one the user sees and answers
@@ -222,7 +294,7 @@ struct Questions {
 
 struct OpenQuestion {
     tool_call_id: String,
-    reply: oneshot::Sender<ExternalAnswer>,
+    reply: QuestionReply,
     question: ExternalQuestion,
 }
 
@@ -363,6 +435,7 @@ pub(super) struct TurnDriver {
     /// Permissions the agent asks for and the user has to decide on. `None` once the connection
     /// that delivers them has ended.
     pub questions: Option<async_channel::Receiver<PermissionQuestion>>,
+    pub unwritten_answers: UnwrittenAnswers,
     pub host: Arc<dyn TurnHost>,
     pub state: Arc<TurnState>,
     /// Which agent is on the other end, for the conventions only its adapter follows.
@@ -789,6 +862,7 @@ impl TurnDriver {
         prompt: Vec<ContentBlock>,
     ) -> Result<TurnOutcome> {
         let connection = self.connection.clone();
+        self.unwritten_answers.flushed().await;
         // Flushing orders our cancel after the prompt, but ACP has no registration acknowledgement.
         let prompt_fut = connection
             .send_sequenced_request::<_, PromptResponse>(
@@ -982,7 +1056,7 @@ impl TurnDriver {
             && let QuestionOutcome::Answered(answer) = outcome
         {
             let is_refusal = answer.is_refusal();
-            let _ = open.reply.send(answer);
+            open.reply.send(answer);
             if is_refusal {
                 let events = mapper.cancel_call(&open.tool_call_id);
                 self.apply_events(mapper, events).await?;
@@ -1061,7 +1135,7 @@ impl TurnDriver {
                     .map(|question| (question.call.tool_call_id, question.reply)),
             );
         for (tool_call_id, reply) in refused {
-            let _ = reply.send(ExternalAnswer::Refused);
+            reply.send(ExternalAnswer::Refused);
             let events = mapper.cancel_call(&tool_call_id);
             self.apply_events(mapper, events).await?;
         }
@@ -1136,6 +1210,7 @@ impl TurnDriver {
     fn start_steer(&self, prompt: &ExternalHarnessPrompt) -> SteerFuture {
         log::info!("Steering the current ACP turn with a follow-up");
         let connection = self.connection.clone();
+        let answers_written = self.unwritten_answers.flushed();
         let attachments = self.attachments.clone();
         let session_id = self.session_id.clone();
         let text = prompt.text.clone();
@@ -1143,6 +1218,7 @@ impl TurnDriver {
         Box::pin(
             async move {
                 let prompt = attachments.prompt_content(text, prompt_attachments).await;
+                answers_written.await;
                 let sent = connection
                     .send_sequenced_request::<_, SteeringResponse>(
                         protocol::METHOD_SESSION_STEERING,
