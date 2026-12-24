@@ -4159,6 +4159,7 @@ ssh-profiles-settings-restore-defaults = 恢复为默认设置
 ssh-profiles-settings-confirm-restore-defaults = 恢复为默认设置？
 ssh-profiles-settings-pin-toolbar = 始终显示会话工具栏
 ssh-profiles-settings-toolbar-hide-delay = 会话工具栏延迟隐藏（毫秒）
+ssh-profiles-settings-animate-toolbar = 会话工具栏动画
 ssh-profiles-settings-confirm-reconnect = 重新连接前询问
 ssh-profiles-settings-warn-on-close = 关闭有活动连接的标签页时提醒
 ssh-profiles-settings-verify-host-keys = 连接时验证主机密钥

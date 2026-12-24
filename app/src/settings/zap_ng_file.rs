@@ -167,6 +167,10 @@ pub const ZAP_NG_SETTINGS: &[Route] = &[
         "ssh.session_toolbar.pinned",
     ),
     (
+        "warpify.ssh.session_toolbar.animate",
+        "ssh.session_toolbar.animate",
+    ),
+    (
         "warpify.ssh.session_toolbar.hide_delay_ms",
         "ssh.session_toolbar.hide_delay_ms",
     ),

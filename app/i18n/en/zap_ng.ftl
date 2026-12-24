@@ -4243,6 +4243,7 @@ ssh-profiles-settings-restore-defaults = Restore settings to defaults
 ssh-profiles-settings-confirm-restore-defaults = Restore settings to defaults ?
 ssh-profiles-settings-pin-toolbar = Always show the session toolbar
 ssh-profiles-settings-toolbar-hide-delay = Delay before the session toolbar hides (ms)
+ssh-profiles-settings-animate-toolbar = Animate the session toolbar
 ssh-profiles-settings-confirm-reconnect = Ask before reconnecting
 ssh-profiles-settings-warn-on-close = Warn when closing active connections
 ssh-profiles-settings-verify-host-keys = Verify host keys when connecting

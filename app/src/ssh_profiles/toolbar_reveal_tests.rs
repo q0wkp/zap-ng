@@ -64,7 +64,7 @@ fn the_toolbar_slides_out_and_back() {
     assert_eq!(slide.position(start), 0.);
     assert!(!slide.is_moving(start));
 
-    slide.set_shown(true, start);
+    slide.set_shown(true, true, start);
     assert_eq!(slide.position(start), 0.);
     assert!(slide.is_moving(start));
     let halfway = slide.position(start + SLIDE / 2);
@@ -73,7 +73,7 @@ fn the_toolbar_slides_out_and_back() {
     assert!(!slide.is_moving(start + SLIDE));
 
     let leaving = start + SLIDE * 2;
-    slide.set_shown(false, leaving);
+    slide.set_shown(false, true, leaving);
     assert_eq!(slide.position(leaving), 1.);
     let halfway = slide.position(leaving + SLIDE / 2);
     assert!(halfway > 0. && halfway < 1., "halfway back: {halfway}");
@@ -84,10 +84,10 @@ fn the_toolbar_slides_out_and_back() {
 fn a_slide_turned_around_goes_on_from_where_it_is() {
     let start = Instant::now();
     let mut slide = Slide::default();
-    slide.set_shown(true, start);
+    slide.set_shown(true, true, start);
     let turn = start + SLIDE / 2;
     let reached = slide.position(turn);
-    slide.set_shown(false, turn);
+    slide.set_shown(false, true, turn);
     // No jump to fully out before it goes back.
     assert_eq!(slide.position(turn), reached);
     assert!(slide.position(turn + SLIDE / 2) < reached);
@@ -98,11 +98,11 @@ fn a_slide_turned_around_goes_on_from_where_it_is() {
 fn asking_for_what_the_slide_already_does_starts_nothing() {
     let start = Instant::now();
     let mut slide = Slide::default();
-    slide.set_shown(false, start);
+    slide.set_shown(false, true, start);
     assert!(!slide.is_moving(start));
-    slide.set_shown(true, start);
+    slide.set_shown(true, true, start);
     // Each frame asks again while it slides.
-    slide.set_shown(true, start + SLIDE / 2);
+    slide.set_shown(true, true, start + SLIDE / 2);
     assert_eq!(slide.position(start + SLIDE), 1.);
     assert!(!slide.is_moving(start + SLIDE));
 }
@@ -128,12 +128,35 @@ fn the_slide_follows_the_standard_curve() {
 fn the_toolbar_leaves_as_it_came() {
     let start = Instant::now();
     let mut slide = Slide::default();
-    slide.set_shown(true, start);
+    slide.set_shown(true, true, start);
     let coming = slide.position(start + SLIDE / 4);
     let leaving_at = start + SLIDE * 2;
-    slide.set_shown(false, leaving_at);
+    slide.set_shown(false, true, leaving_at);
     let leaving = slide.position(leaving_at + SLIDE / 4);
     // The same time and the same curve both ways.
     assert!((coming - (1. - leaving)).abs() < 1e-4);
     assert!(!slide.is_moving(leaving_at + SLIDE));
+}
+
+#[test]
+fn without_animation_the_toolbar_is_there_at_once_both_ways() {
+    let start = Instant::now();
+    let mut slide = Slide::default();
+    slide.set_shown(true, false, start);
+    assert_eq!(slide.position(start), 1.);
+    assert!(!slide.is_moving(start));
+    slide.set_shown(false, false, start);
+    assert_eq!(slide.position(start), 0.);
+    assert!(!slide.is_moving(start));
+}
+
+#[test]
+fn turning_animation_off_ends_a_slide_under_way() {
+    let start = Instant::now();
+    let mut slide = Slide::default();
+    slide.set_shown(true, true, start);
+    let turn = start + SLIDE / 2;
+    slide.set_shown(true, false, turn);
+    assert_eq!(slide.position(turn), 1.);
+    assert!(!slide.is_moving(turn));
 }

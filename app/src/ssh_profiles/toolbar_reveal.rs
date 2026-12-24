@@ -130,9 +130,13 @@ impl Default for Slide {
 }
 
 impl Slide {
-    /// Sends the toolbar out or back from where it is at `now`.
-    pub fn set_shown(&mut self, shown: bool, now: Instant) {
-        if self.shown != shown {
+    /// Sends the toolbar out or back from where it is at `now`; without animation it is
+    /// there at once.
+    pub fn set_shown(&mut self, shown: bool, animated: bool, now: Instant) {
+        if !animated {
+            self.shown = shown;
+            self.turned_at = None;
+        } else if self.shown != shown {
             self.from = self.position(now);
             self.shown = shown;
             self.turned_at = Some(now);
@@ -195,6 +199,7 @@ pub struct ToolbarReveal {
     child: Box<dyn Element>,
     handle: RevealHandle,
     shown: bool,
+    animated: bool,
     on_pointer: PointerHandler,
     size: Option<Vector2F>,
     origin: Option<Point>,
@@ -203,18 +208,21 @@ pub struct ToolbarReveal {
 }
 
 impl ToolbarReveal {
-    /// `shown` says whether the toolbar is to be in view now; `on_pointer` is called with
+    /// `shown` says whether the toolbar is to be in view now, `animated` whether it slides
+    /// there or is there at once; `on_pointer` is called with
     /// whether the pointer is on the tab bar or the toolbar, each time that changes.
     pub fn new(
         child: Box<dyn Element>,
         handle: RevealHandle,
         shown: bool,
+        animated: bool,
         on_pointer: impl FnMut(&mut EventContext, bool) + 'static,
     ) -> Self {
         Self {
             child,
             handle,
             shown,
+            animated,
             on_pointer: Box::new(on_pointer),
             size: None,
             origin: None,
@@ -234,9 +242,9 @@ impl Element for ToolbarReveal {
         ctx: &mut LayoutContext,
         app: &AppContext,
     ) -> Vector2F {
-        let shown = self.shown;
+        let (shown, animated) = (self.shown, self.animated);
         self.handle
-            .with(|state| state.slide.set_shown(shown, Instant::now()));
+            .with(|state| state.slide.set_shown(shown, animated, Instant::now()));
         let size = self.child.layout(constraint, ctx, app);
         self.size = Some(size);
         size

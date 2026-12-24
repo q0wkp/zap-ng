@@ -213,6 +213,8 @@ pub enum SshProfilesPageAction {
     ToggleWarnOnClose,
     /// Keeps the session toolbar in view, or lets it hide until the pointer is on the tab bar.
     TogglePinSessionToolbar,
+    /// Whether the session toolbar slides when it comes and goes.
+    ToggleAnimateSessionToolbar,
     /// Whether Reconnect in the session toolbar asks first.
     ToggleConfirmReconnect,
     ToggleVerifyHostKeys,
@@ -269,6 +271,7 @@ pub struct SshProfilesPageView {
     x11_display_editor: ViewHandle<EditorView>,
     toolbar_hide_delay_editor: ViewHandle<EditorView>,
     pin_toolbar_switch: SwitchStateHandle,
+    animate_toolbar_switch: SwitchStateHandle,
     confirm_reconnect_switch: SwitchStateHandle,
     show_builtin_switch: SwitchStateHandle,
     warn_on_close_switch: SwitchStateHandle,
@@ -496,6 +499,7 @@ impl SshProfilesPageView {
             x11_display_editor,
             toolbar_hide_delay_editor,
             pin_toolbar_switch: Default::default(),
+            animate_toolbar_switch: Default::default(),
             confirm_reconnect_switch: Default::default(),
             show_builtin_switch: Default::default(),
             warn_on_close_switch: Default::default(),
@@ -955,6 +959,12 @@ impl TypedActionView for SshProfilesPageView {
                 let pinned = !*SshSettings::as_ref(ctx).pin_session_toolbar.value();
                 SshSettings::handle(ctx).update(ctx, |settings, ctx| {
                     report_if_error!(settings.pin_session_toolbar.set_value(pinned, ctx));
+                });
+            }
+            SshProfilesPageAction::ToggleAnimateSessionToolbar => {
+                let animates = !*SshSettings::as_ref(ctx).animate_session_toolbar.value();
+                SshSettings::handle(ctx).update(ctx, |settings, ctx| {
+                    report_if_error!(settings.animate_session_toolbar.set_value(animates, ctx));
                 });
             }
             SshProfilesPageAction::ToggleConfirmReconnect => {
@@ -1814,6 +1824,15 @@ impl SshProfilesPageView {
                 crate::t!("ssh-profiles-settings-toolbar-hide-delay"),
                 None,
                 self.render_option_input(&self.toolbar_hide_delay_editor, appearance),
+            ));
+            column.add_child(item(
+                crate::t!("ssh-profiles-settings-animate-toolbar"),
+                None,
+                switch(
+                    &self.animate_toolbar_switch,
+                    *SshSettings::as_ref(app).animate_session_toolbar.value(),
+                    SshProfilesPageAction::ToggleAnimateSessionToolbar,
+                ),
             ));
         }
         column.add_child(item(

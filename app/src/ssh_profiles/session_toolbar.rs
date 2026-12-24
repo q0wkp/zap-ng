@@ -1977,6 +1977,7 @@ impl View for SshSessionToolbar {
                 bar,
                 self.reveal_handle.clone(),
                 stays || self.reveal.is_revealed(),
+                *SshSettings::as_ref(app).animate_session_toolbar,
                 |ctx, inside| ctx.dispatch_typed_action(Action::PointerOver(inside)),
             )
             .finish()
