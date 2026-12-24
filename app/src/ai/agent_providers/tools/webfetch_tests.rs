@@ -453,6 +453,23 @@ async fn internal_targets_are_refused_with_and_without_a_proxy() {
     assert_eq!(proxy.take(), Vec::<String>::new());
 }
 
+#[tokio::test]
+async fn internal_ipv6_literals_are_refused() {
+    install_crypto_provider();
+    let _setting = ProxySetting::hold();
+    let client = build_ssrf_safe_client().expect("build client");
+    for url in [
+        "https://[::1]/",
+        "https://[fd00::1]/",
+        "https://[fe80::1]/",
+        "https://[::ffff:10.0.0.1]/",
+    ] {
+        let error = run_webfetch(&client, args(url)).await.unwrap_err();
+        assert!(error.to_string().contains("blocked IP"), "{url}: {error}");
+    }
+    assert!(validate_url_not_internal("https://[2606:4700:4700::1111]/").is_ok());
+}
+
 /// Without a proxy that looks names up itself, a name is checked again when it is connected to, so
 /// one that changes its address after the first check is refused.
 #[tokio::test]

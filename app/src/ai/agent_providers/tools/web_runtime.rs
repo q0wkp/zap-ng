@@ -163,14 +163,17 @@ fn is_ipv6_documentation(v6: Ipv6Addr) -> bool {
 /// 校验 URL 的 SSRF 安全性：解析 DNS 后拒绝 private/internal IP 范围。
 fn validate_url_not_internal(url_str: &str) -> Result<()> {
     let parsed = url::Url::parse(url_str).context("invalid URL")?;
-    let host = parsed.host_str().context("URL has no host")?;
-
-    // 如果 host 已经是 IP 字面量，直接检查。
-    if let Ok(ip) = host.parse::<IpAddr>()
-        && is_blocked_ip(ip)
-    {
-        bail!("URL targets a blocked IP address range");
-    }
+    let host = match parsed.host().context("URL has no host")? {
+        url::Host::Domain(host) => host,
+        // An address written out reaches no resolver, so this check is the only one it meets.
+        url::Host::Ipv4(ip) if is_blocked_ip(ip.into()) => {
+            bail!("URL targets a blocked IP address range")
+        }
+        url::Host::Ipv6(ip) if is_blocked_ip(ip.into()) => {
+            bail!("URL targets a blocked IP address range")
+        }
+        url::Host::Ipv4(_) | url::Host::Ipv6(_) => return Ok(()),
+    };
 
     // 额外解析 hostname，尽早发现指向内部 IP 的 DNS 结果。这里使用端口 0，
     // 因为只需要地址本身。
