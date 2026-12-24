@@ -475,6 +475,7 @@ impl CLISubagentView {
         action_model: ModelHandle<BlocklistAIActionModel>,
         subagent_controller: ModelHandle<CLISubagentController>,
         terminal_model: Arc<FairMutex<TerminalModel>>,
+        terminal_view_id: EntityId,
         conversation_id: AIConversationId,
         task_id: TaskId,
         current_working_directory: Option<String>,
@@ -486,6 +487,7 @@ impl CLISubagentView {
             action_model,
             subagent_controller,
             terminal_model,
+            terminal_view_id,
             conversation_id,
             task_id,
             current_working_directory,
@@ -501,6 +503,7 @@ impl CLISubagentView {
         action_model: ModelHandle<BlocklistAIActionModel>,
         subagent_controller: ModelHandle<CLISubagentController>,
         terminal_model: Arc<FairMutex<TerminalModel>>,
+        terminal_view_id: EntityId,
         conversation_id: AIConversationId,
         task_id: TaskId,
         current_working_directory: Option<String>,
@@ -512,6 +515,7 @@ impl CLISubagentView {
             action_model,
             subagent_controller,
             terminal_model,
+            terminal_view_id,
             conversation_id,
             task_id,
             current_working_directory,
@@ -527,6 +531,7 @@ impl CLISubagentView {
         action_model: ModelHandle<BlocklistAIActionModel>,
         subagent_controller: ModelHandle<CLISubagentController>,
         terminal_model: Arc<FairMutex<TerminalModel>>,
+        terminal_view_id: EntityId,
         conversation_id: AIConversationId,
         task_id: TaskId,
         current_working_directory: Option<String>,
@@ -623,7 +628,7 @@ impl CLISubagentView {
             true
         } else {
             BlocklistAIPermissions::as_ref(ctx)
-                .can_write_to_pty(&conversation_id, Some(ctx.view_id()), ctx)
+                .can_write_to_pty(&conversation_id, Some(terminal_view_id), ctx)
                 .is_always_allow()
         };
 
@@ -852,7 +857,7 @@ impl CLISubagentView {
             conversation_id,
             task_id,
             mode,
-            terminal_view_id: ctx.view_id(),
+            terminal_view_id,
             link_detection_state: Default::default(),
             code_editor_views: Default::default(),
             code_editor_buttons: Default::default(),
