@@ -13,6 +13,7 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use command::blocking::Command;
+use warp_core::SessionId;
 use warpui::integration::TestStep;
 use warpui::{App, SingletonEntity, TypedActionView, WindowId, async_assert};
 use zap_ng_ssh_manager::profiles::{
@@ -1702,6 +1703,96 @@ pub fn typed_zmx_shared_extension_steps(tag: &str) -> Vec<TestStep> {
     steps
 }
 
+/// The session of the shell that stood in the terminal when [`note_shell_before_switch`] ran.
+static SHELL_BEFORE_SWITCH: std::sync::Mutex<Option<SessionId>> = std::sync::Mutex::new(None);
+
+/// Notes which shell stands in the terminal, for [`wait_for_warpified_zmx_target`].
+fn note_shell_before_switch() -> TestStep {
+    TestStep::new("Note the shell the terminal is switched from").with_action(
+        |app, window_id, _| {
+            let shell = first_view::<TerminalView>(app, window_id).and_then(|terminal| {
+                app.read(|ctx| {
+                    let model = terminal.as_ref(ctx).model.lock();
+                    model.block_list().active_block().session_id()
+                })
+            });
+            *SHELL_BEFORE_SWITCH.lock().expect("no step has panicked") = shell;
+        },
+    )
+}
+
+/// Waits, after a switch, until the shell in the other zmx session is warpified and stands at an
+/// empty prompt. The bootstrap is typed into it a second after the switch, and the terminal
+/// shows it until the shell runs it. Until then the shell of the session left still counts as
+/// the terminal's, a warpified one, so it is told from the new one by its session.
+fn wait_for_warpified_zmx_target() -> TestStep {
+    TestStep::new("Wait for the shell in the other zmx session to be warpified")
+        .set_timeout(Duration::from_secs(30))
+        .set_on_failure_handler("print the last blocks", |app, window_id| {
+            print_last_blocks(app, window_id);
+            print_logs(app, window_id)
+        })
+        .add_named_assertion("the other shell is at an empty prompt", |app, window_id| {
+            let left = *SHELL_BEFORE_SWITCH.lock().expect("no step has panicked");
+            let state = first_view::<TerminalView>(app, window_id).map(|terminal| {
+                app.read(|ctx| {
+                    let view = terminal.as_ref(ctx);
+                    // Before the model is locked: it locks the model itself.
+                    let running = view.is_long_running();
+                    let input = view.input().as_ref(ctx).buffer_text(ctx);
+                    let model = view.model.lock();
+                    let active = model.block_list().active_block();
+                    let shell = active.session_id();
+                    let warpified = model.zmx_session() == Some(TEST_ZMX_TARGET)
+                        && model.block_list().is_bootstrapped()
+                        && active.has_received_precmd()
+                        && shell.is_some()
+                        && shell != left
+                        && shell != model.zmx_attaching_session();
+                    (warpified, running, active.command_to_string(), input)
+                })
+            });
+            let at_empty_prompt =
+                state
+                    .as_ref()
+                    .is_some_and(|(warpified, running, command, input)| {
+                        *warpified && !running && command.trim().is_empty() && input.is_empty()
+                    });
+            async_assert!(
+                at_empty_prompt,
+                "Expected the shell in {TEST_ZMX_TARGET} to be warpified with nothing typed, \
+                 found (warpified, running, command, input) {state:?}"
+            )
+        })
+        .set_post_step_pause(Duration::from_secs(1))
+}
+
+/// Prints what the terminal shows of its last blocks, commands included: a bootstrap that a
+/// shell did not run stands at its prompt.
+fn print_last_blocks(app: &mut App, window_id: WindowId) {
+    const BLOCKS_PRINTED: usize = 3;
+
+    let Some(terminal) = first_view::<TerminalView>(app, window_id) else {
+        return;
+    };
+    app.read(|ctx| {
+        let model = terminal.as_ref(ctx).model.lock();
+        let blocks = model.block_list().blocks();
+        for block in &blocks[blocks.len().saturating_sub(BLOCKS_PRINTED)..] {
+            eprintln!(
+                "--- block of session {:?}, finished {}, command {:?}, output:\n{}",
+                block.session_id(),
+                block.finished(),
+                block.command_to_string(),
+                block
+                    .output_grid()
+                    .contents_to_string_with_secrets_unobfuscated(false, None)
+                    .trim_end(),
+            );
+        }
+    });
+}
+
 /// With a second client attached to the test's zmx session and leading it, switching the
 /// terminal to another session from its zmx menu moves the terminal, not the other client.
 pub fn typed_zmx_switch_steps(tag: &str) -> Vec<TestStep> {
@@ -1725,6 +1816,7 @@ pub fn typed_zmx_switch_steps(tag: &str) -> Vec<TestStep> {
                 .and_then(|terminal| app.read(|ctx| terminal.as_ref(ctx).zmx_client()));
             eprintln!("--- switching the zmx client {client:?}");
         }),
+        note_shell_before_switch(),
         toolbar_on_listed_host("Switch to another session from the zmx menu", |host| {
             SshSessionToolbarAction::SwitchZmx(host, TEST_ZMX_TARGET.to_owned())
         })
@@ -1785,8 +1877,8 @@ pub fn typed_zmx_switch_steps(tag: &str) -> Vec<TestStep> {
                 test_zmx_clients(TEST_ZMX_TARGET),
             );
             print_logs(app, window_id)
-        })
-        .set_post_step_pause(Duration::from_secs(1)),
+        }),
+        wait_for_warpified_zmx_target(),
         shot(tag, "zmx-03-switched"),
     ]);
     steps
@@ -1834,6 +1926,7 @@ pub fn typed_zmx_switch_untracked_steps(tag: &str) -> Vec<TestStep> {
                     "Expected the toolbar to mark no session, found {session:?}"
                 )
             }),
+        note_shell_before_switch(),
         toolbar_on_listed_host("Switch to another session from the zmx menu", |host| {
             SshSessionToolbarAction::SwitchZmx(host, TEST_ZMX_TARGET.to_owned())
         })
@@ -1852,8 +1945,8 @@ pub fn typed_zmx_switch_untracked_steps(tag: &str) -> Vec<TestStep> {
                 "Expected no client left in {TEST_ZMX_SESSION}, found {clients:?}"
             )
         })
-        .set_on_failure_handler("print the logs", print_logs)
-        .set_post_step_pause(Duration::from_secs(2)),
+        .set_on_failure_handler("print the logs", print_logs),
+        wait_for_warpified_zmx_target(),
         TestStep::new("See which session the toolbar marks")
             .set_timeout(Duration::from_secs(5))
             .add_named_assertion("the toolbar marks the other session", |app, window_id| {
