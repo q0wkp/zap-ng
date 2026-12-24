@@ -20,8 +20,8 @@ pub mod terminal_attributes;
 mod unix;
 use std::collections::HashMap;
 use std::ffi::OsString;
-use std::io;
 use std::path::PathBuf;
+use std::{fmt, io};
 
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
@@ -82,7 +82,7 @@ pub trait EventedPty: EventedReadWrite {
     fn release(self) -> Result<()>;
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct PtyOptions {
     pub size: SizeInfo,
     pub window_id: Option<usize>,
@@ -106,4 +106,15 @@ pub struct PtyOptions {
     /// (gated via the `WARP_PROMPT_NODE_VERSION_ENABLED` env var).
     pub node_version_chip_enabled: bool,
     pub close_fds: bool,
+}
+
+/// Names the environment variables without their values, which can hold credentials.
+impl fmt::Debug for PtyOptions {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PtyOptions")
+            .field("shell_starter", &self.shell_starter)
+            .field("start_dir", &self.start_dir)
+            .field("env_vars", &self.env_vars.keys())
+            .finish_non_exhaustive()
+    }
 }

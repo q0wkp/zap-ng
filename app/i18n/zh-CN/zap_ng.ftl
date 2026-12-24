@@ -986,7 +986,7 @@ settings-warpify-ssh-tmux-toggle-binding-label = 用于 Warpify 的 SSH 会话�
 # 全局 HTTP 代理设置页(见 Issue #72)。
 settings-network-page-title = 网络
 settings-network-header = HTTP 代理
-settings-network-description = 为所有出站 HTTP / WebSocket 请求配置全局代理。改完字段后按回车保存。{"\u000A"}修改后，新发出的请求立即生效；正在进行的请求仍走原来的代理，直到结束。发往本机的请求始终不走代理。{"\u000A"}新开的终端也使用该代理，带用户名或密码的除外。
+settings-network-description = 为所有出站 HTTP / WebSocket 请求配置全局代理。改完字段后按回车保存。{"\u000A"}修改后，新发出的请求立即生效；正在进行的请求仍走原来的代理，直到结束。发往本机的请求始终不走代理。{"\u000A"}新开的终端也使用该代理。
 settings-network-mode-label = 代理模式
 settings-network-mode-description = “系统代理”跟随系统和环境变量（默认）；“自定义”使用下方的 URL；“关闭”完全不用代理。
 settings-network-mode-system = 系统代理
@@ -1001,6 +1001,7 @@ settings-network-username-description = 代理需要 Basic 认证时，在此填
 settings-network-password-label = 密码
 settings-network-password-placeholder = 密码（提交后保存到系统密钥库）
 settings-network-password-description = 提交后保存到系统密钥库（不写入 zap-ng.toml）。
+settings-network-credentials-warning = 用户名和密码会通过环境变量传给新开的本机终端，可能会泄露。
 settings-network-no-proxy-label = 例外列表（no_proxy）
 settings-network-no-proxy-placeholder = localhost,127.0.0.1,.internal
 settings-network-no-proxy-description = 以逗号分隔的主机列表。

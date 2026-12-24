@@ -15,10 +15,10 @@
 //! TODO: Switch to tungstenite's native proxy support once it is available and remove this
 //! module: <https://github.com/snapview/tungstenite-rs/pull/530>
 
-use std::env;
 use std::net::IpAddr;
 use std::sync::{OnceLock, RwLock};
 use std::time::Duration;
+use std::{env, fmt};
 
 use anyhow::{Context, bail};
 use base64::Engine as _;
@@ -45,13 +45,23 @@ pub enum ProxyMode {
 }
 
 /// `http_client::ProxyConfig` 的镜像,参见 [`ProxyMode`] 的说明。
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Default)]
 pub struct ProxyConfig {
     pub mode: ProxyMode,
     pub url: String,
     pub username: String,
     pub password: String,
     pub no_proxy: String,
+}
+
+/// Leaves out the credentials, and the URL, which can hold them too.
+impl fmt::Debug for ProxyConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ProxyConfig")
+            .field("mode", &self.mode)
+            .field("no_proxy", &self.no_proxy)
+            .finish_non_exhaustive()
+    }
 }
 
 static GLOBAL_PROXY_CONFIG: OnceLock<RwLock<ProxyConfig>> = OnceLock::new();
@@ -109,12 +119,21 @@ const PROXY_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const PROXY_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Proxy connection info parsed from environment variables.
-#[derive(Debug)]
 pub struct ProxyInfo {
     pub host: String,
     pub port: u16,
     /// Base64-encoded `user:password` for `Proxy-Authorization: Basic` header.
     pub basic_auth: Option<String>,
+}
+
+/// Leaves out the credentials.
+impl fmt::Debug for ProxyInfo {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ProxyInfo")
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Returns proxy info if a proxy should be used for the given target URI.

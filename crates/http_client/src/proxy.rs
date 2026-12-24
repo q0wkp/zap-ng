@@ -26,6 +26,7 @@
 //! for each request and makes a new one after a change. Requests under way finish on the old one.
 
 use std::ffi::OsString;
+use std::fmt;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
 
 use base64::Engine as _;
@@ -72,7 +73,7 @@ impl ProxyMode {
 ///
 /// `username` 在 settings.toml 中明文存储,`password` 通过 `managed_secrets`
 /// 单独保存(与 BYOP API key 同模式),由调用方在装配本结构前注入到 [`Self::password`]。
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct ProxyConfig {
     pub mode: ProxyMode,
     /// 例:`http://proxy.corp:8080`。仅在 [`ProxyMode::Custom`] 下生效。
@@ -81,6 +82,16 @@ pub struct ProxyConfig {
     pub password: String,
     /// 逗号分隔的 host 列表;空字符串表示无例外。
     pub no_proxy: String,
+}
+
+/// Leaves out the credentials, and the URL, which can hold them too.
+impl fmt::Debug for ProxyConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ProxyConfig")
+            .field("mode", &self.mode)
+            .field("no_proxy", &self.no_proxy)
+            .finish_non_exhaustive()
+    }
 }
 
 impl ProxyConfig {

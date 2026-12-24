@@ -27,7 +27,7 @@ pub(crate) fn follow_proxy_setting(command: &mut Command, destination: Option<&s
 }
 
 /// Adds the proxy of the setting to `env_vars`, the variables of a new terminal whose shell inherits
-/// the environment of ZapNG as well. A container gets nothing.
+/// the environment of ZapNG as well, the credentials of the proxy included. A container gets nothing.
 #[cfg(feature = "local_tty")]
 pub(crate) fn tell_shell_of_proxy(
     shell: &ShellStarter,

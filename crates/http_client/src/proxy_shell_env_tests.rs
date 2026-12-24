@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
+
 use super::super::test_util::{ProxySetting, REMOTE_URL, TestServer};
 use super::super::{SystemProxy, current_proxy_config};
 use super::*;
@@ -128,20 +131,104 @@ fn exceptions_are_written_as_programs_know_them() {
     }
 }
 
-#[test]
-fn credentials_never_reach_a_shell() {
-    let settings = |username: &str, password: &str| ProxyConfig {
+fn with_credentials(username: &str, password: &str) -> ProxyConfig {
+    ProxyConfig {
         username: username.to_owned(),
         password: password.to_owned(),
         ..custom("proxy.corp:8080")
-    };
-    for config in [
-        settings("user", "secret"),
-        settings("user", ""),
-        settings("", "secret"),
-        custom("http://user:secret@proxy.corp:8080"),
+    }
+}
+
+#[test]
+fn credentials_are_part_of_the_variables() {
+    for (config, value) in [
+        (
+            with_credentials("user", "secret"),
+            "http://user:secret@proxy.corp:8080",
+        ),
+        (
+            with_credentials("us@er", "a@b:c/d#e%41é"),
+            "http://us%40er:a%40b%3Ac%2Fd%23e%2541%C3%A9@proxy.corp:8080",
+        ),
+        (with_credentials("user", ""), "http://user@proxy.corp:8080"),
+        (
+            with_credentials("", "secret"),
+            "http://:secret@proxy.corp:8080",
+        ),
+        (
+            custom("socks5h://user:p%40ss@proxy.corp"),
+            "socks5h://user:p%40ss@proxy.corp:1080",
+        ),
     ] {
-        assert!(shell_env(&config, &[]).is_empty());
+        assert_eq!(
+            shell_env(&config, &[]),
+            owned(&[
+                ("http_proxy", value),
+                ("https_proxy", value),
+                ("all_proxy", value),
+                ("no_proxy", THIS_MACHINE),
+            ])
+        );
+    }
+}
+
+#[test]
+fn credentials_go_only_where_the_proxy_does() {
+    let config = with_credentials("user", "secret");
+    for name in ["http_proxy", "HTTPS_PROXY", "ALL_PROXY"] {
+        assert!(shell_env(&config, &[name]).is_empty(), "{name}");
+    }
+    let off = ProxyConfig {
+        mode: ProxyMode::Off,
+        ..config
+    };
+    assert!(shell_env(&off, &[]).is_empty());
+}
+
+#[test]
+fn debug_output_leaves_the_credentials_out() {
+    let config = ProxyConfig {
+        url: "http://url-user:url-secret@proxy.corp".to_owned(),
+        ..with_credentials("field-user", "field-secret")
+    };
+    let output = format!("{config:?}");
+    for word in ["user", "secret"] {
+        assert!(!output.contains(word), "{output}");
+    }
+}
+
+#[test]
+fn curl_and_git_in_a_shell_log_in_to_the_proxy() {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let setting = ProxySetting::hold();
+    let proxy = TestServer::start_asking_for_a_login();
+    // Git 2.43 with libcurl 8.5 decodes the password twice, so one with `%41` in it reaches the proxy
+    // as `A`. A `%` before anything but two hexadecimal digits stays.
+    let password = "a@b:c/d#e%é";
+    setting.set(ProxyConfig {
+        url: proxy.address().to_string(),
+        ..with_credentials("us@er", password)
+    });
+    let login = BASE64.encode(format!("us@er:{password}"));
+    let login = format!("proxy-authorization: basic {login}").to_lowercase();
+    for (program, args) in [
+        ("curl", &["-q", "-sS", "--max-time", "20"][..]),
+        ("git", &["ls-remote"][..]),
+    ] {
+        if !std::env::split_paths(&path).any(|dir| dir.join(program).is_file()) {
+            eprintln!("skipped: {program} is not installed");
+            continue;
+        }
+        command::blocking::Command::new(program)
+            .args(args)
+            .arg(REMOTE_URL)
+            .envs(current_proxy_config().shell_env([]))
+            .stdin(command::Stdio::null())
+            .output()
+            .expect("the program runs");
+        let heads = proxy.take();
+        let last = heads.last().expect("a request through the proxy");
+        assert!(last.contains(&login), "{program}: {heads:?}");
     }
 }
 

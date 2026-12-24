@@ -119,7 +119,7 @@ Requests to this machine never go through a proxy. A change applies to every req
 A new terminal on this machine gets the proxy in the variables `http_proxy`, `https_proxy`, `all_proxy` and `no_proxy`, for the programs you run there, such as `curl`, `git` and Claude Code:
 
 - If the environment ZapNG was started in names a proxy, the terminal keeps it, and nothing is added. What your shell's start-up files export replaces these variables.
-- A proxy with a username or password is not passed on, because every program in the terminal could read them.
+- The username and password of the proxy are part of these variables. Every program in the terminal can read them, so they may leak.
 - A terminal that is already open keeps its variables. Remote hosts and containers get none.
 
 On macOS, Exclude simple hostnames in the system settings holds for ZapNG's own requests alone. `git`, `gh` and the programs in a terminal use the proxy for such hosts, because the variables cannot express it.

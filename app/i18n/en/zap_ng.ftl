@@ -1006,7 +1006,7 @@ settings-warpify-ssh-tmux-toggle-binding-label = SSH session detection for Warpi
 # Global HTTP proxy settings page (see Issue #72).
 settings-network-page-title = Network
 settings-network-header = HTTP proxy
-settings-network-description = Configure a global proxy for all outbound HTTP / WebSocket requests. Press Enter after editing a field to save.{"\u000A"}A change applies to every request made after it; one under way keeps its proxy until it ends. Requests to this machine never use a proxy.{"\u000A"}New terminals use the proxy too, unless it has a username or password.
+settings-network-description = Configure a global proxy for all outbound HTTP / WebSocket requests. Press Enter after editing a field to save.{"\u000A"}A change applies to every request made after it; one under way keeps its proxy until it ends. Requests to this machine never use a proxy.{"\u000A"}New terminals use the proxy too.
 settings-network-mode-label = Proxy mode
 settings-network-mode-description = System follows OS / env vars (default); Custom uses the URL below; Off disables all proxying.
 settings-network-mode-system = System
@@ -1021,6 +1021,7 @@ settings-network-username-description = If the proxy requires Basic Auth, fill i
 settings-network-password-label = Password
 settings-network-password-placeholder = Password (saved to the OS keyring on submit)
 settings-network-password-description = Submitted password is stored in the OS keyring (not in zap-ng.toml).
+settings-network-credentials-warning = New local terminals get the username and password as environment variables, which may leak.
 settings-network-no-proxy-label = No-proxy list
 settings-network-no-proxy-placeholder = localhost,127.0.0.1,.internal
 settings-network-no-proxy-description = Comma-separated hosts.

@@ -25,15 +25,21 @@ pub struct TestServer {
 impl TestServer {
     /// A server that closes each connection after its answer.
     pub fn start() -> Self {
-        Self::listen(false)
+        Self::listen(false, false)
     }
 
     /// A server whose connections stay open for further requests.
     pub fn start_keeping_connections() -> Self {
-        Self::listen(true)
+        Self::listen(true, false)
     }
 
-    fn listen(keep_open: bool) -> Self {
+    /// A proxy that refuses a request without credentials with a 407, which some programs wait for
+    /// before they send theirs.
+    pub fn start_asking_for_a_login() -> Self {
+        Self::listen(false, true)
+    }
+
+    fn listen(keep_open: bool, asks_for_login: bool) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind a local port");
         let address = listener.local_addr().expect("local address");
         let heads = Arc::new(Mutex::new(Vec::new()));
@@ -44,11 +50,9 @@ impl TestServer {
             for mut socket in listener.incoming().flatten() {
                 counted.fetch_add(1, Ordering::SeqCst);
                 let recorded = recorded.clone();
-                std::thread::spawn(
-                    move || {
-                        while answer(&mut socket, &recorded, keep_open) && keep_open {}
-                    },
-                );
+                std::thread::spawn(move || {
+                    while answer(&mut socket, &recorded, keep_open, asks_for_login) && keep_open {}
+                });
             }
         });
         Self {
@@ -78,7 +82,12 @@ impl TestServer {
 }
 
 /// Answers one request, and returns false once the client has gone.
-fn answer(socket: &mut TcpStream, heads: &Mutex<Vec<String>>, keep_open: bool) -> bool {
+fn answer(
+    socket: &mut TcpStream,
+    heads: &Mutex<Vec<String>>,
+    keep_open: bool,
+    asks_for_login: bool,
+) -> bool {
     let mut request = Vec::new();
     let mut buffer = [0; 1024];
     while !request.windows(4).any(|window| window == b"\r\n\r\n") {
@@ -88,7 +97,9 @@ fn answer(socket: &mut TcpStream, heads: &Mutex<Vec<String>>, keep_open: bool) -
         }
     }
     let head = String::from_utf8_lossy(&request).to_lowercase();
-    let status = if head.starts_with("connect ") {
+    let status = if asks_for_login && !head.contains("\r\nproxy-authorization: ") {
+        "407 Proxy Authentication Required\r\nproxy-authenticate: Basic realm=\"proxy\""
+    } else if head.starts_with("connect ") {
         "502 Bad Gateway"
     } else {
         "200 OK"

@@ -8,6 +8,9 @@
 //! is kept as it is. The start-up files of the shell run later, and what they export replaces a
 //! variable given here.
 //!
+//! The credentials of the proxy are part of the variables, percent-encoded, so every program of the
+//! shell can read them. The settings page says so where they are entered.
+//!
 //! The names are in lower case alone. `curl` reads `http_proxy` in no other, and the programs that
 //! read both cases mostly read the lower one first; with both given, a start-up file that exports
 //! one case would leave the other with another value.
@@ -20,10 +23,8 @@ use super::{
 };
 
 impl ProxyConfig {
-    /// The variables to add for a shell that inherits those named in `set`.
-    ///
-    /// Empty for a proxy with credentials: every program of the shell would get them, and the proxy is
-    /// of no use without them.
+    /// The variables to add for a shell that inherits those named in `set`. The values can hold the
+    /// credentials of the proxy, so they are not to be logged.
     pub fn shell_env(
         &self,
         set: impl IntoIterator<Item = OsString>,
@@ -49,13 +50,6 @@ impl ProxyConfig {
                 .filter_map(|(name, proxy)| Some((name, proxy?)))
                 .collect(),
         };
-        if proxies
-            .iter()
-            .any(|(_, proxy)| !proxy.username().is_empty() || proxy.password().is_some())
-        {
-            log::info!("the proxy has credentials, so the new shell is not told of it");
-            return Vec::new();
-        }
         let mut vars: Vec<_> = proxies
             .iter()
             .map(|(name, proxy)| (*name, for_program(proxy)))

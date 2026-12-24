@@ -27,14 +27,15 @@ use warpui::{AppContext, Entity, SingletonEntity, TypedActionView, View, ViewCon
 
 use super::SettingsSection;
 use super::settings_page::{
-    AdditionalInfo, LocalOnlyIconState, MatchData, PageType, SettingsPageEvent, SettingsPageMeta,
-    SettingsPageViewHandle, SettingsWidget, ToggleState, render_body_item, render_page_title,
-    render_sub_header_with_description,
+    AdditionalInfo, HEADER_PADDING, LocalOnlyIconState, MatchData, PageType, SettingsPageEvent,
+    SettingsPageMeta, SettingsPageViewHandle, SettingsWidget, ToggleState, render_body_item,
+    render_page_title, render_sub_header_with_description,
 };
 use crate::editor::{EditorView, InteractionState, SingleLineEditorOptions, TextOptions};
 use crate::settings::network::{NetworkSettings, ProxyMode};
 use crate::settings::network_secrets::ProxyCredentials;
 use crate::view_components::dropdown::{Dropdown, DropdownItem};
+use crate::view_components::{WarningBoxConfig, render_warning_box};
 
 /// System / Off 模式下用于“出网连通”探测的公网 URL。
 /// `generate_204` 对代理友好,无 body,固定返回 204。
@@ -739,6 +740,17 @@ impl SettingsWidget for NetworkPageWidget {
             NetworkPageAction::SaveProxyPassword,
             NetworkPageAction::ClearProxyPassword,
         ));
+        // The fields can be edited in this mode alone, so it is read before anything is entered.
+        if *NetworkSettings::as_ref(_app).proxy_mode.value() == ProxyMode::Custom {
+            content.add_child(
+                Container::new(render_warning_box(
+                    WarningBoxConfig::new(crate::t!("settings-network-credentials-warning")),
+                    appearance,
+                ))
+                .with_margin_bottom(HEADER_PADDING)
+                .finish(),
+            );
+        }
 
         // 5. no_proxy
         content.add_child(render_field(
