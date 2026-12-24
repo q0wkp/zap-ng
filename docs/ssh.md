@@ -17,7 +17,7 @@ The hosts of `~/.ssh/config` are listed too, in the group Imported from .ssh/con
 | Browse the profiles | Open the tree in the left panel (`ctrl-5` on macOS, `alt-5` on Linux). A double click or Enter connects in a new tab, and Run in split pane, in the menu of a row, in a pane to the right of the focused pane, whatever it shows (a terminal, the settings, a file). The menu also edits, duplicates, moves, hides or deletes the profile, and opens its files over SFTP |
 | Get back into a zmx session | In the tree, the arrow before a profile lists its host's zmx sessions; This computer, at the top when zmx is installed here, lists the local ones. A click on a session opens a tab attached to it, New zmx session creates one by name, and a session's buttons detach its clients or end it |
 | Keep a running local shell in zmx | Right-click the terminal, Move into a zmx session: the shell and the program in it go on in a new session named after the program, and the pane attaches to it. Needs a zmx whose `zmx help` lists `--pty-fd` |
-| Go to another zmx session from a terminal | The chip with the session's name, at the bottom right of the terminal, lists the other zmx sessions, as a right click on the terminal does. Choosing one moves the terminal into it without typing anything into a program the terminal runs; where that cannot be done, a new tab opens attached to the session, and the terminal is left as it is |
+| Go to another zmx session from a terminal | The chip with the session's name, at the bottom right of the terminal, lists the other zmx sessions, as a right click on the terminal does; after an `ssh` to a further host, a heading names the host they are on. Choosing one moves the terminal into it without typing anything into a program the terminal runs; where that cannot be done, a new tab opens attached to the session, and the terminal is left as it is |
 | Leave a zmx session | Detach from zmx session, in the menu of the same chip, takes this terminal alone out of the session, which goes on running. Needs a zmx whose `zmx version` lists `detach-client`; with an older one, or a session it started, the item is listed only where zmx is sure to get its own detach key |
 | Connect quickly | Open the selector (`cmd-e` on macOS, `alt-shift-e` on Linux), type a part of a name or host, and press Enter. An address typed there, `[<USER>@]<HOST>[:<PORT>]`, connects without a profile |
 | Manage them all | Settings > SSH profiles lists every profile and group, creates one from scratch or from an existing one, and holds the defaults and the options of the manager. The menu of a profile there runs it as well: Run in a new tab, Run in split pane in a pane to the right of the settings |
@@ -61,7 +61,7 @@ A tab with an SSH session has a toolbar above the terminal. It names the host an
 | Button | Does |
 |--------|------|
 | Ports | Lists the forwarded ports; a forward can be added to or removed from the running session |
-| zmx | Lists the host's zmx sessions over the tab's own connection, without logging in again |
+| zmx | Lists the host's zmx sessions over the tab's own connection, without logging in again. After an `ssh` typed in the tab to a further host, the sessions are that host's while its SSH extension is connected. The name beside the heading says whose they are |
 | More | Opens a menu with Reconnect, which closes the tab's connection and connects again, and Disconnect, which closes it and leaves the tab at its local shell. Both ask first while the session is connected, and type nothing into it: a zmx session goes on running on the host |
 
 Settings > SSH profiles > Advanced holds the toolbar's options.
@@ -76,7 +76,7 @@ Settings > SSH profiles > Advanced holds the toolbar's options.
 
 | In the zmx list | Does |
 |-----------------|------|
-| A click on a session | Moves the tab into it without typing anything into a program the tab runs: zmx moves the tab's client, or a Warpified shell that waits at an empty prompt attaches. Where neither can be done, a new tab opens attached to the session, and this tab is left as it is. The sessions are those of the host the tab connected to: from a shell entered there with another `ssh`, with `sudo` or `su`, or in a container, a click always opens the new tab |
+| A click on a session | Moves the tab into it without typing anything into a program the tab runs: zmx moves the tab's client, or a Warpified shell that waits at an empty prompt attaches. Where neither can be done, a new tab opens attached to the session, and this tab is left as it is. From a shell on another host than the list's, one entered with `sudo` or `su`, or one in a container, a click always opens the new tab. For a further host, the new tab connects as this one did, runs the `ssh` commands you typed on the way there, and then attaches |
 | Detach the other clients | zmx detaches every client, and the tab attaches again by itself; where its shell is not Warpified, a new tab attaches |
 | Kill | Ends the session and every program in it, after asking |
 | Create and attach | Starts a session of the name typed, and gets into it as a click on a session does |
@@ -100,7 +100,7 @@ An `ssh` typed into a local shell connects again by itself when its connection w
 
 A tab that connects again by itself waits 1, 2, 4, 8 and 15 s after the first failures, then 30 s after each, until a connection opens. Any key connects at once; Ctrl-C or Stop reconnecting leaves the tab at its local shell.
 
-Once connected, the tab gets back into the zmx session it was attached to: the one zmx last reported, also one switched to by hand, but not one you detached from.
+Once connected, the tab gets back into the zmx session it was attached to: the one zmx last reported, also one switched to by hand, but not one you detached from, nor one on a further host.
 
 <a id="port-forwarding"></a>
 
