@@ -565,6 +565,16 @@ impl RequestedCommandView {
                         me.set_is_header_expanded(true, ctx);
                         ctx.notify();
                     }
+                    BlocklistAIActionEvent::ApprovalWithdrawn(action_id)
+                        if *action_id == me.action_id =>
+                    {
+                        me.discard_explanation();
+                        me.destroy_editor();
+                        if me.is_header_expanded {
+                            me.set_is_header_expanded(false, ctx);
+                        }
+                        ctx.notify();
+                    }
                     BlocklistAIActionEvent::ExecutingAction(action_id)
                         if *action_id == me.action_id =>
                     {
@@ -1098,7 +1108,19 @@ impl RequestedCommandView {
         .finish()
     }
 
+    /// ZapNG: whether the command can be changed before it runs. A third-party agent runs the
+    /// command itself, as it asked for it.
+    fn is_editable(&self, app: &AppContext) -> bool {
+        !self
+            .action_model
+            .as_ref(app)
+            .is_external_approval(&self.action_id)
+    }
+
     fn open_edit_mode(&mut self, ctx: &mut ViewContext<Self>) {
+        if !self.is_editable(ctx) {
+            return;
+        }
         self.is_editing = true;
         self.accept_and_autoexecute_split_button.set_keybinding(
             Some(KeystrokeSource::Fixed(
@@ -1390,6 +1412,14 @@ impl RequestedCommandView {
     ///
     /// If the command length is shorter than the previous update, then the command is truncated to the given byte length.
     pub fn apply_streamed_update(&mut self, command: &str, ctx: &mut ViewContext<Self>) {
+        // ZapNG: a third-party agent may announce a call before its command is known and replace
+        // the text shown until then.
+        if !command.starts_with(&self.command_text) && !self.command_text.starts_with(command) {
+            self.command_text.clear();
+            if let Some(editor) = &self.editor {
+                editor.update(ctx, |editor, ctx| editor.truncate(0, ctx));
+            }
+        }
         match command.len().cmp(&self.command_text.len()) {
             Ordering::Greater => {
                 // Check if the existing length falls on a valid UTF-8 character boundary.
@@ -1729,12 +1759,15 @@ impl RequestedCommandView {
                 } else {
                     match &self.action_type {
                         RequestedActionViewType::Command => {
-                            let action_buttons: Vec<Rc<dyn RenderCompactibleActionButton>> = vec![
+                            let mut action_buttons: Vec<Rc<dyn RenderCompactibleActionButton>> = vec![
                                 Rc::new(self.cancel_button.clone()),
                                 Rc::new(self.explain_button.clone()),
-                                Rc::new(self.edit_button.clone()),
-                                Rc::new(self.accept_and_autoexecute_split_button.clone()),
                             ];
+                            if self.is_editable(app) {
+                                action_buttons.push(Rc::new(self.edit_button.clone()));
+                            }
+                            action_buttons
+                                .push(Rc::new(self.accept_and_autoexecute_split_button.clone()));
                             (action_buttons, XLARGE_SIZE_SWITCH_THRESHOLD)
                         }
                         RequestedActionViewType::McpTool => {

@@ -1,21 +1,22 @@
 //! Applies Warp's agent permission policy to the requests an ACP agent makes of its client:
 //! `session/request_permission` and the `fs/*` methods.
 //!
-//! Runs are unattended, so anything the native executor would *ask* the user about is allowed
-//! here, and the policy's verdict is logged instead. Only what the native executor refuses
-//! outright is refused: commands on the user's or organization's command ask list or deny list,
-//! and writes to protected files. Surfacing a blocked action for a shared-session viewer to
-//! approve is a separate piece of work.
+//! The agent has permission settings of its own, so what the native executor would ask the user
+//! about by its own settings is allowed here, and the policy's verdict is logged instead. What
+//! the user has said of every agent holds: a command on the command deny list and a write to a
+//! protected file are refused, and a command on the ask list is put to the user in the
+//! conversation, or refused in an unattended run, where nobody can answer.
 use std::path::PathBuf;
 
+use warp_core::execution_mode::AppExecutionMode;
 use warp_util::path::EscapeChar;
 use warpui::{AppContext, EntityId, SingletonEntity};
 
 use super::mapping::{command_from_raw_input, first_diff, path_from_raw_input};
 use super::protocol::{ToolCallFields, ToolKind};
 use crate::ai::blocklist::{
-    BlocklistAIController, BlocklistAIPermissions, CommandExecutionPermission,
-    CommandExecutionPermissionDeniedReason, FileWritePermission, FileWritePermissionDeniedReason,
+    BlocklistAIController, BlocklistAIPermissions, ExternalCommandVerdict, FileWritePermission,
+    FileWritePermissionDeniedReason, external_command_verdict,
 };
 
 /// Something the agent wants to do that Warp's permission policy has an opinion on.
@@ -28,7 +29,13 @@ pub(super) enum PolicyRequest {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum PolicyDecision {
     Allow,
-    Deny { reason: String },
+    /// The user decides whether `command` runs.
+    Ask {
+        command: String,
+    },
+    Deny {
+        reason: String,
+    },
 }
 
 impl PolicyRequest {
@@ -36,7 +43,13 @@ impl PolicyRequest {
     /// agent chooses which fields to include, so paths are gathered from every place it may
     /// have put them.
     pub(super) fn for_tool_call(call: &ToolCallFields) -> Option<Self> {
-        match call.kind? {
+        // An agent may leave the kind out of a request about a call it announced before; the
+        // command alone then says what it is.
+        let Some(kind) = call.kind else {
+            return command_from_raw_input(call.raw_input.as_ref(), Some(ToolKind::Execute), "")
+                .map(|command| Self::Execute { command });
+        };
+        match kind {
             ToolKind::Execute => {
                 let title = call.title.as_deref().unwrap_or_default();
                 command_from_raw_input(call.raw_input.as_ref(), call.kind, title)
@@ -90,28 +103,27 @@ impl PolicyRequest {
         };
         let permissions = BlocklistAIPermissions::as_ref(ctx);
         match self {
-            Self::Execute { command } => match permissions.can_autoexecute_command(
+            Self::Execute { command } => match external_command_verdict(
                 &conversation_id,
                 command,
                 escape_char,
-                false,
-                None,
-                Some(terminal_view_id),
+                terminal_view_id,
                 ctx,
             ) {
-                CommandExecutionPermission::Denied(
-                    CommandExecutionPermissionDeniedReason::ExplicitlyDenylisted,
-                ) => PolicyDecision::Deny {
-                    reason: "the command matches the command ask list or deny list".to_owned(),
+                ExternalCommandVerdict::Denied => PolicyDecision::Deny {
+                    reason: "the command is on the command deny list".to_owned(),
                 },
-                CommandExecutionPermission::Denied(reason) => {
-                    log::info!(
-                        "ACP agent command would need approval in an attended session \
-                         (reason={reason:?}); allowing in an unattended run"
-                    );
-                    PolicyDecision::Allow
+                ExternalCommandVerdict::Ask if AppExecutionMode::as_ref(ctx).is_autonomous() => {
+                    PolicyDecision::Deny {
+                        reason: "the command is on the command ask list and nobody can approve it \
+                                 in an unattended run"
+                            .to_owned(),
+                    }
                 }
-                CommandExecutionPermission::Allowed(_) => PolicyDecision::Allow,
+                ExternalCommandVerdict::Ask => PolicyDecision::Ask {
+                    command: command.clone(),
+                },
+                ExternalCommandVerdict::Allowed => PolicyDecision::Allow,
             },
             Self::WriteFiles { paths } => match permissions.can_write_files(
                 &conversation_id,
@@ -126,8 +138,8 @@ impl PolicyRequest {
                 }
                 FileWritePermission::Denied(reason) => {
                     log::info!(
-                        "ACP agent file write would need approval in an attended session \
-                         (reason={reason:?}); allowing in an unattended run"
+                        "ACP agent file write would need approval from ZapNG's own agent \
+                         (reason={reason:?}); leaving it to the agent's own settings"
                     );
                     PolicyDecision::Allow
                 }

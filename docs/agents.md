@@ -123,6 +123,18 @@ To let an agent in a container run what an entry refuses, check Allow in a sandb
 command_deny_list_allowed_in_sandbox = ['mkfs.*']
 ```
 
+### Commands of Claude Code and Codex
+
+With their ACP adapters, [Claude Code and Codex](#claude-code-and-codex) ask ZapNG for permission to run a command, and ZapNG answers by the lists:
+
+- A command on the deny list is refused.
+- For a command on the ask list, you get the same card, with the same checkbox. If you send a message instead of answering, the command is refused.
+- Any other command is allowed.
+
+`zap-ng agent run` has nobody to ask, so it refuses commands on the ask list.
+
+The lists do not reach a command the agent runs without asking. Claude Code does not ask about commands its own settings allow. Codex starts in its Auto review mode, where it decides on most commands itself.
+
 ## File permissions
 
 The Read files permission of a profile decides whether the agent asks before it reads or searches files. When it asks, check Don't ask again in this pane on the card and accept: the agent then reads any file without asking in that pane, until ZapNG restarts or the pane's conversations are cleared.

@@ -2,16 +2,18 @@
 // conversation: the harness translates its own protocol into MAA response events, which flow
 // through the same controller path as events from the MAA server. The conversation stays owned
 // by this client (so task status syncing keeps working); only the turn itself is the harness's.
-use ai_types::AIConversationId;
+use ai_types::{AIAgentActionId, AIConversationId, TaskId};
 use uuid::Uuid;
 use warp_multi_agent_api::response_event::StreamInit;
 use warp_multi_agent_api::{ResponseEvent, response_event};
+use warp_util::path::EscapeChar;
 use warpui::{ModelContext, SingletonEntity};
 
 use super::response_stream::ResponseStreamId;
 use super::{BlocklistAIController, RequestInput};
 use crate::ai::agent::conversation::{ConversationDriver, ConversationStatus};
 use crate::ai::agent::{AIAgentAttachment, CancellationReason};
+use crate::ai::blocklist::ExternalCommandQuestion;
 use crate::ai::blocklist::history_model::{BlocklistAIHistoryModel, UpdateHistoryError};
 use crate::ai::blocklist::queued_query::QueuedQueryModel;
 
@@ -60,6 +62,29 @@ impl BlocklistAIController {
         sink: async_channel::Sender<ExternalHarnessCancel>,
     ) {
         self.external_harness_cancel_sink = Some(sink);
+    }
+
+    /// Asks the user whether the harness's agent may run `command`, shown in the conversation as
+    /// the tool call `tool_call_id` of `task_id`.
+    pub(in crate::ai) fn ask_about_external_command(
+        &mut self,
+        conversation_id: AIConversationId,
+        task_id: String,
+        tool_call_id: String,
+        command: String,
+        escape_char: EscapeChar,
+        ctx: &mut ModelContext<Self>,
+    ) -> ExternalCommandQuestion {
+        self.action_model.update(ctx, |action_model, ctx| {
+            action_model.ask_about_external_command(
+                conversation_id,
+                AIAgentActionId::from(tool_call_id),
+                TaskId::new(task_id),
+                command,
+                escape_char,
+                ctx,
+            )
+        })
     }
 
     /// Drops both harness sinks. Prompts and cancellations for the bound conversation then take

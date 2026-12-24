@@ -12,6 +12,11 @@
 //! that turn's response arrives, then prompt again. Ready follow-ups go out together in order.
 //! If cancellation is ignored, they wait for the original turn to finish; only an explicit
 //! interrupt imposes a deadline that interrupts the agent's terminal.
+//!
+//! When the agent asks to run a command the user wants to be asked about, the question is put to
+//! the user one at a time, and the agent's updates wait until it is settled, so the card stays
+//! the last thing in the conversation. The questions live in [`TurnDriver::prompt`]: whatever
+//! ends that prompt also takes them back and answers the agent `cancelled`.
 use std::collections::VecDeque;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -19,9 +24,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::Poll;
 use std::time::Duration;
 
+use ai_types::AIConversationId;
 use anyhow::{Result, anyhow};
 use async_trait::async_trait;
 use event_listener::Event;
+use futures::channel::oneshot;
 use futures::future::FusedFuture;
 use futures::stream::{FuturesOrdered, FuturesUnordered};
 use futures::{FutureExt, StreamExt, future, pin_mut, select, select_biased};
@@ -34,15 +41,16 @@ use warpui::r#async::Timer;
 use super::super::pi;
 use super::attachments::AttachmentResolver;
 use super::connection::{AcpConnection, Arrival, InboundNotification, Notifications, RpcError};
-use super::mapping::{AcpTurnMapper, TurnEvent};
+use super::mapping::{AcpTurnMapper, TurnEvent, unwrap_codex_shell};
 use super::protocol::{
     self, CancelParams, ContentBlock, PromptParams, PromptResponse, SessionUpdate,
     SessionUpdateParams, SteeringIdleBehavior, SteeringMeta, SteeringOptions, SteeringOutcome,
-    SteeringParams, SteeringResponse, StopReason,
+    SteeringParams, SteeringResponse, StopReason, ToolCallFields,
 };
 use super::turn_failure::{PromptErrorReading, read_prompt_error};
 use crate::ai::blocklist::{
-    ExternalHarnessCancel, ExternalHarnessPrompt, ExternalHarnessTurn, ResponseStreamId,
+    ExternalCommandQuestion, ExternalHarnessCancel, ExternalHarnessPrompt, ExternalHarnessTurn,
+    ResponseStreamId,
 };
 
 /// Follow-up cancellation grace period, and the hard bound for an explicit interrupt.
@@ -94,6 +102,15 @@ pub(super) trait TurnHost: Send + Sync {
     /// Ends the stream of a turn the agent cancelled; `by` decides what the conversation's
     /// status becomes.
     async fn cancel_turn(&self, stream_id: ResponseStreamId, by: TurnCancellation);
+    /// Asks the user whether the agent may run `command`, shown in the turn's conversation as
+    /// the tool call `tool_call_id` of `task_id`. Dropping the question takes it back.
+    async fn ask_about_command(
+        &self,
+        conversation_id: AIConversationId,
+        task_id: String,
+        tool_call_id: String,
+        command: String,
+    ) -> Result<ExternalCommandQuestion>;
     /// Marks the conversation cancelled when an interrupt arrives with no turn to cut short.
     async fn mark_conversation_cancelled(&self);
     /// Interrupts the agent's block in the terminal.
@@ -172,6 +189,59 @@ pub(super) struct QueuedFollowUp {
     prompt: ExternalHarnessPrompt,
 }
 
+/// A command the agent asks permission for and the user has to decide on.
+pub(super) struct CommandQuestion {
+    pub call: ToolCallFields,
+    pub command: String,
+    /// Takes whether the command may run. Dropped, it tells the agent the request was cancelled;
+    /// it is cancelled itself once the agent no longer waits.
+    pub reply: oneshot::Sender<bool>,
+}
+
+/// The questions of one prompt turn. Dropping them takes back the one the user sees and answers
+/// all of them `cancelled`.
+#[derive(Default)]
+struct Questions {
+    /// The one put to the user.
+    open: Option<OpenQuestion>,
+    waiting: VecDeque<CommandQuestion>,
+}
+
+struct OpenQuestion {
+    tool_call_id: String,
+    reply: oneshot::Sender<bool>,
+    question: ExternalCommandQuestion,
+}
+
+impl Questions {
+    fn withdraw_all(&mut self) {
+        *self = Self::default();
+    }
+}
+
+/// How the question put to the user was settled.
+enum QuestionOutcome {
+    Answered(bool),
+    /// It went away without an answer, or the agent no longer waits for one.
+    Void,
+}
+
+/// Resolves once the open question is settled, or never while there is none.
+async fn question_settled(open: &mut Option<OpenQuestion>) -> QuestionOutcome {
+    let Some(OpenQuestion {
+        reply, question, ..
+    }) = open
+    else {
+        return future::pending().await;
+    };
+    select_biased! {
+        _ = reply.cancellation().fuse() => QuestionOutcome::Void,
+        answer = (&mut question.answer).fuse() => {
+            answer.map_or(QuestionOutcome::Void, QuestionOutcome::Answered)
+        }
+    }
+}
+
 /// What the agent's answer to a steer means for the prompt.
 enum SteerVerdict {
     /// Taken into the running turn; the prompt is consumed.
@@ -213,6 +283,8 @@ enum Wake<T> {
     FollowUp(Result<ExternalHarnessPrompt, async_channel::RecvError>),
     Cancel(Result<ExternalHarnessCancel, async_channel::RecvError>),
     Response(T),
+    Question(Result<CommandQuestion, async_channel::RecvError>),
+    QuestionSettled(QuestionOutcome),
     Steer(SteerAnswer),
     /// The answer to a steer whose turn ended before it came.
     LateSteer(SteerAnswer),
@@ -275,6 +347,9 @@ pub(super) struct TurnDriver {
     pub follow_ups: Option<async_channel::Receiver<ExternalHarnessPrompt>>,
     /// Interrupts of the current turn. `None` once the controller has unbound the conversation.
     pub cancels: Option<async_channel::Receiver<ExternalHarnessCancel>>,
+    /// Commands the agent asks permission for and the user has to decide on. `None` once the
+    /// connection that delivers them has ended.
+    pub questions: Option<async_channel::Receiver<CommandQuestion>>,
     pub host: Arc<dyn TurnHost>,
     pub state: Arc<TurnState>,
     /// Which agent is on the other end, for the conventions only its adapter follows.
@@ -337,6 +412,9 @@ impl TurnDriver {
                     Wake::<()>::Notification(notification)
                 }
                 result = next_late_steer(&self.late_steers).fuse() => Wake::LateSteer(result),
+                question = recv_or_pending(self.questions.as_ref()).fuse() => {
+                    Wake::Question(question)
+                }
             };
             match wake {
                 Wake::FollowUp(Ok(prompt)) => {
@@ -358,7 +436,17 @@ impl TurnDriver {
                 // The agent closed its side, typically because the driver closed ours.
                 Wake::Notification(Err(_)) => break,
                 Wake::LateSteer((_, result)) => self.note_late_steer(result),
-                Wake::Response(()) | Wake::Steer(_) | Wake::Deadline | Wake::Retry => {
+                // Work the agent does outside a turn is not shown, so there is nowhere to ask.
+                Wake::Question(Ok(question)) => {
+                    log::info!("Refusing an ACP command on the ask list requested between turns");
+                    let _ = question.reply.send(false);
+                }
+                Wake::Question(Err(_)) => self.questions = None,
+                Wake::Response(())
+                | Wake::QuestionSettled(_)
+                | Wake::Steer(_)
+                | Wake::Deadline
+                | Wake::Retry => {
                     unreachable!()
                 }
             }
@@ -575,10 +663,13 @@ impl TurnDriver {
         pin_mut!(prompt_fut);
         let mut cancel = CancelState::none();
         let mut steer_fut = self.steer_held_overflow().await;
+        let mut questions = Questions::default();
         loop {
             let cancels = self.cancels.as_ref();
             let follow_ups = self.follow_ups.as_ref();
             let notifications = &self.notifications;
+            let command_questions = self.questions.as_ref();
+            let is_asking = questions.open.is_some();
             let late_steers = &self.late_steers;
             let mut deadline = &mut cancel.deadline;
             let retries = &mut cancel.retries;
@@ -595,12 +686,21 @@ impl TurnDriver {
                     }
                 }.fuse() => Wake::Retry,
                 result = next_late_steer(late_steers).fuse() => Wake::LateSteer(result),
+                outcome = question_settled(&mut questions.open).fuse() => {
+                    Wake::QuestionSettled(outcome)
+                }
+                question = recv_or_pending(command_questions).fuse() => Wake::Question(question),
                 input = async {
                     select! {
                         follow_up = recv_or_pending(follow_ups).fuse() => {
                             Wake::FollowUp(follow_up)
                         }
-                        notification = notifications.recv().fuse() => {
+                        notification = async {
+                            if is_asking {
+                                future::pending::<()>().await;
+                            }
+                            notifications.recv().await
+                        }.fuse() => {
                             Wake::Notification(notification)
                         }
                     }
@@ -612,10 +712,12 @@ impl TurnDriver {
                 }
                 // The agent closed its stdout; the pending prompt resolves with the error.
                 Wake::Notification(Err(_)) => {
+                    questions.withdraw_all();
                     self.hold_steers();
                     break;
                 }
                 Wake::Response((arrival, response)) => {
+                    questions.withdraw_all();
                     while let Ok(notification) = self.notifications.try_recv() {
                         self.handle_notification(mapper, notification).await?;
                     }
@@ -625,11 +727,33 @@ impl TurnDriver {
                     }
                     return self.settle_response(response, cancel.by.is_some());
                 }
+                Wake::Question(Ok(question)) => {
+                    // A turn that is ending, or whose conversation another agent has taken over,
+                    // asks nothing any more; dropping the question answers it `cancelled`.
+                    if cancel.by.is_none() && self.follow_ups.is_some() {
+                        questions.waiting.push_back(question);
+                        self.ask_next(mapper, &mut questions).await?;
+                    }
+                }
+                Wake::Question(Err(_)) => self.questions = None,
+                Wake::QuestionSettled(outcome) => {
+                    if let Some(open) = questions.open.take()
+                        && let QuestionOutcome::Answered(allowed) = outcome
+                    {
+                        let _ = open.reply.send(allowed);
+                        if !allowed {
+                            let events = mapper.cancel_call(&open.tool_call_id);
+                            self.apply_events(mapper, events).await?;
+                        }
+                    }
+                    self.ask_next(mapper, &mut questions).await?;
+                }
                 // Steers only start while nothing is held, so they never overtake an older
                 // follow-up.
                 Wake::FollowUp(Ok(prompt))
                     if cancel.by.is_none() && self.steering_supported && self.queued.is_empty() =>
                 {
+                    self.refuse_all(mapper, &mut questions).await?;
                     let follow_up = QueuedFollowUp { prompt };
                     if self.steering.is_some() {
                         self.awaiting_steer.push_back(follow_up);
@@ -639,13 +763,18 @@ impl TurnDriver {
                     }
                 }
                 Wake::FollowUp(Ok(prompt)) => {
+                    questions.withdraw_all();
                     self.hold_follow_up(prompt).await;
                     if cancel.by.is_none() {
                         self.begin_follow_up_cancel(&mut cancel).await?;
                     }
                 }
-                Wake::FollowUp(Err(_)) => self.follow_ups = None,
+                Wake::FollowUp(Err(_)) => {
+                    questions.withdraw_all();
+                    self.follow_ups = None;
+                }
                 Wake::Cancel(Ok(ExternalHarnessCancel)) => {
+                    questions.withdraw_all();
                     if cancel.by != Some(TurnCancellation::Interrupt) {
                         self.begin_interrupt(&mut cancel).await?;
                     }
@@ -671,12 +800,14 @@ impl TurnDriver {
                         // for it); the prompt goes out once it has, with no cancel.
                         SteerVerdict::PromptRequired => self.hold_steer(steer),
                         SteerVerdict::Rejected => {
+                            questions.withdraw_all();
                             self.hold_steer(steer);
                             if cancel.by.is_none() {
                                 self.begin_follow_up_cancel(&mut cancel).await?;
                             }
                         }
                         SteerVerdict::DetachedTurn => {
+                            questions.withdraw_all();
                             self.hold_steer(steer);
                             if cancel.by.is_none() {
                                 self.begin_follow_up_cancel(&mut cancel).await?;
@@ -704,6 +835,71 @@ impl TurnDriver {
         }
         let (_, response) = prompt_fut.await;
         self.settle_response(response, cancel.by.is_some())
+    }
+
+    /// Puts the next waiting question to the user, unless one is open.
+    async fn ask_next(
+        &mut self,
+        mapper: &mut AcpTurnMapper,
+        questions: &mut Questions,
+    ) -> Result<()> {
+        while questions.open.is_none()
+            && let Some(CommandQuestion {
+                call,
+                command,
+                reply,
+            }) = questions.waiting.pop_front()
+        {
+            // What the agent reported before it asked belongs above the question.
+            while let Ok(notification) = self.notifications.try_recv() {
+                self.handle_notification(mapper, notification).await?;
+            }
+            if reply.is_canceled() {
+                continue;
+            }
+            let tool_call_id = call.tool_call_id.clone();
+            let (events, shown_as) = mapper.ask_about_command(call, &command);
+            self.apply_events(mapper, events).await?;
+            let question = self
+                .host
+                .ask_about_command(
+                    self.turn.conversation_id,
+                    mapper.task_id().to_owned(),
+                    shown_as,
+                    command,
+                )
+                .await?;
+            questions.open = Some(OpenQuestion {
+                tool_call_id,
+                reply,
+                question,
+            });
+        }
+        Ok(())
+    }
+
+    /// Refuses every question for a message the user sent instead of answering, which joins the
+    /// turn.
+    async fn refuse_all(
+        &mut self,
+        mapper: &mut AcpTurnMapper,
+        questions: &mut Questions,
+    ) -> Result<()> {
+        let Questions { open, waiting } = std::mem::take(questions);
+        let refused = open
+            .map(|open| (open.tool_call_id, open.reply))
+            .into_iter()
+            .chain(
+                waiting
+                    .into_iter()
+                    .map(|question| (question.call.tool_call_id, question.reply)),
+            );
+        for (tool_call_id, reply) in refused {
+            let _ = reply.send(false);
+            let events = mapper.cancel_call(&tool_call_id);
+            self.apply_events(mapper, events).await?;
+        }
+        Ok(())
     }
 
     /// Cancels the turn for a follow-up. `session/cancel` is re-sent on a backoff within the
@@ -1062,7 +1258,14 @@ impl TurnDriver {
                 return Ok(());
             }
         }
-        let events = mapper.map_update(params.update);
+        let mut update = params.update;
+        if self.harness == Harness::Codex
+            && let SessionUpdate::ToolCall { call } | SessionUpdate::ToolCallUpdate { call } =
+                &mut update
+        {
+            unwrap_codex_shell(call);
+        }
+        let events = mapper.map_update(update);
         self.apply_events(mapper, events).await
     }
 

@@ -323,6 +323,7 @@ impl BlocklistAIStatusBar {
 
         ctx.subscribe_to_model(&action_model, |_, _, event, ctx| match event {
             BlocklistAIActionEvent::ExecutingAction(..)
+            | BlocklistAIActionEvent::ApprovalWithdrawn(..)
             | BlocklistAIActionEvent::FinishedAction { .. } => ctx.notify(),
             _ => (),
         });

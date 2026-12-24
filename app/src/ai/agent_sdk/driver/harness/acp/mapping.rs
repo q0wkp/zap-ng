@@ -460,6 +460,81 @@ impl AcpTurnMapper {
         events
     }
 
+    pub(super) fn task_id(&self) -> &str {
+        &self.task_id
+    }
+
+    /// Readies the call the agent asks permission for to be put to the user as the shell command
+    /// `command`: it is announced if the agent has not done so yet, and shows exactly that
+    /// command. Returns the id the conversation knows the call by.
+    pub(super) fn ask_about_command(
+        &mut self,
+        call: ToolCallFields,
+        command: &str,
+    ) -> (Vec<TurnEvent>, String) {
+        let tool_call_id = call.tool_call_id.clone();
+        let mut events = Vec::new();
+        let announced = self
+            .tool_calls
+            .get(&tool_call_id)
+            .filter(|state| !state.has_result)
+            .map(|state| {
+                let is_command = matches!(state.projection, ToolProjection::Shell { .. });
+                (state.action_id.clone(), is_command)
+            });
+        if let Some((action_id, is_command)) = announced {
+            if is_command {
+                // Changes nothing when the call already shows this command.
+                let events = self.tool_call_update(ToolCallFields {
+                    tool_call_id,
+                    kind: Some(ToolKind::Execute),
+                    raw_input: Some(serde_json::json!({ "command": command })),
+                    ..Default::default()
+                });
+                return (events, action_id);
+            }
+            // Announced as another kind of tool, which cannot be rewritten in place.
+            events.extend(self.cancel_call(&tool_call_id));
+        }
+        let title = call.title.clone().unwrap_or_else(|| command.to_owned());
+        events.extend(self.announce(
+            ToolCallFields {
+                tool_call_id: tool_call_id.clone(),
+                kind: Some(ToolKind::Execute),
+                ..Default::default()
+            },
+            title,
+            ToolProjection::Shell {
+                command: command.to_owned(),
+            },
+        ));
+        let action_id = self
+            .tool_calls
+            .get(&tool_call_id)
+            .map(|state| state.action_id.clone())
+            .unwrap_or_default();
+        (events, action_id)
+    }
+
+    /// The events that show an unfinished call, such as one the user refused, as cancelled. What
+    /// the agent reports of it afterwards is not shown.
+    pub(super) fn cancel_call(&mut self, tool_call_id: &str) -> Vec<TurnEvent> {
+        let Some(state) = self
+            .tool_calls
+            .get_mut(tool_call_id)
+            .filter(|state| !state.has_result)
+        else {
+            return Vec::new();
+        };
+        state.has_result = true;
+        let action_id = state.action_id.clone();
+        let mut events = self.boundary_before_results();
+        events.push(TurnEvent::Actions(vec![
+            self.add_messages(vec![self.cancel_message(&action_id)]),
+        ]));
+        events
+    }
+
     fn cancel_message(&self, action_id: &str) -> Message {
         self.new_message(MessageKind::ToolCallResult(ToolCallResult {
             tool_call_id: action_id.to_owned(),
@@ -551,9 +626,18 @@ impl AcpTurnMapper {
         if call.kind == Some(ToolKind::Think) {
             return self.thought_call(call);
         }
-        self.open_message = None;
         let title = call.title.clone().unwrap_or_else(|| "Tool call".to_owned());
         let projection = ToolProjection::for_call(&call, &title, &self.mcp_servers);
+        self.announce(call, title, projection)
+    }
+
+    fn announce(
+        &mut self,
+        call: ToolCallFields,
+        title: String,
+        projection: ToolProjection,
+    ) -> Vec<TurnEvent> {
+        self.open_message = None;
         let action_id = Uuid::new_v4().to_string();
         let message = self.new_message(MessageKind::ToolCall(ToolCall {
             tool_call_id: action_id.clone(),
@@ -887,6 +971,35 @@ pub(super) fn command_from_raw_input(
     from_input
         .filter(|command| !command.is_empty())
         .or_else(|| (!title.is_empty()).then(|| title.to_owned()))
+}
+
+/// Codex reports every command wrapped in the shell it runs it with (`/bin/zsh -lc 'git push'`).
+/// Rewrites its call to carry the command the agent wrote, which is what the command lists are
+/// about and what the user reads. A shell the agent itself calls is inside the wrapper and stays.
+pub(super) fn unwrap_codex_shell(call: &mut ToolCallFields) {
+    let Some(command) = call
+        .raw_input
+        .as_mut()
+        .and_then(|input| input.get_mut("command"))
+    else {
+        return;
+    };
+    let words = match &*command {
+        Value::String(line) => shlex::split(line),
+        Value::Array(words) => words
+            .iter()
+            .map(|word| word.as_str().map(str::to_owned))
+            .collect(),
+        _ => None,
+    };
+    let Some([shell, flag, script]) = words.and_then(|words| <[String; 3]>::try_from(words).ok())
+    else {
+        return;
+    };
+    let shell = shell.rsplit('/').next().unwrap_or_default();
+    if matches!(shell, "bash" | "zsh" | "sh") && matches!(flag.as_str(), "-lc" | "-c") {
+        *command = Value::String(script);
+    }
 }
 
 /// The file a `read`, `edit`, `delete`, or `move` tool call targets, under the key each agent's

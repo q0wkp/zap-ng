@@ -27,13 +27,17 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use warpui::r#async::executor::{Background, BackgroundTask};
 
-use super::protocol::{METHOD_REQUEST_PERMISSION, PermissionOutcome, RequestPermissionResponse};
+use super::protocol::{
+    METHOD_CANCEL_REQUEST, METHOD_REQUEST_PERMISSION, PermissionOutcome, RequestPermissionResponse,
+};
 
 const JSON_RPC_VERSION: &str = "2.0";
 const METHOD_NOT_FOUND: i64 = -32601;
 const INTERNAL_ERROR: i64 = -32603;
 /// ACP's code for a request naming a resource, such as a session, the agent does not have.
 const RESOURCE_NOT_FOUND: i64 = -32002;
+/// ACP's code for a request its sender withdrew with [`METHOD_CANCEL_REQUEST`].
+const REQUEST_CANCELLED: i64 = -32800;
 /// Bounds the rendered `data` so an agent that attaches a large payload (a backtrace, a whole
 /// API response) cannot flood the task status.
 pub(super) const MAX_RENDERED_DATA_CHARS: usize = 1000;
@@ -491,6 +495,34 @@ fn dispatch_inbound_request(
     });
 }
 
+/// The agent no longer waits for the answer to the request `id`: its handler is stopped, which
+/// takes back whatever it was asking, and the request is answered as cancelled. A request that
+/// was answered already is left alone.
+async fn withdraw_inbound_request(
+    id: &InboundRequestId,
+    writer: &SharedWriter,
+    inbound: &InboundRequests,
+) {
+    let Some(entry) = inbound.lock().remove(id) else {
+        return;
+    };
+    entry.handler.abort();
+    log::info!(
+        "The ACP agent withdrew its request {}",
+        entry.request.method
+    );
+    let cancelled = RpcError {
+        code: REQUEST_CANCELLED,
+        message: "Request cancelled".to_owned(),
+        data: None,
+    };
+    if let Err(error) =
+        write_message(writer, &response_message(entry.wire_id, Err(cancelled))).await
+    {
+        log::debug!("Failed to confirm a withdrawn ACP request: {error}");
+    }
+}
+
 async fn write_message(writer: &SharedWriter, message: &Value) -> Result<()> {
     let mut encoded = serde_json::to_string(message)?;
     encoded.push('\n');
@@ -563,6 +595,11 @@ async fn read_loop<R: AsyncRead + Unpin>(
                 };
                 if let Some(tx) = pending.lock().await.remove(&id) {
                     let _ = tx.send((Arrival(arrivals), result));
+                }
+            }
+            (None, Some(method)) if method == METHOD_CANCEL_REQUEST => {
+                if let Some(id) = params.get("requestId") {
+                    withdraw_inbound_request(&InboundRequestId::new(id), &writer, &inbound).await;
                 }
             }
             (None, Some(method)) => {

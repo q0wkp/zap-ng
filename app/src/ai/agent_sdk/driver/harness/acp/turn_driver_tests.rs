@@ -16,6 +16,7 @@ use super::super::connection::AgentRequestHandler;
 use super::super::mcp_projection::KnownMcpServers;
 use super::*;
 use crate::ai::agent::AIAgentAttachment;
+use crate::ai::blocklist::ExternalCommandAsker;
 
 const SESSION: &str = "sess_1";
 
@@ -289,6 +290,11 @@ enum HostEvent {
     MarkedCancelled {
         settling: bool,
     },
+    /// The user is asked about a command.
+    Asked {
+        call: String,
+        command: String,
+    },
     InterruptedTerminal,
     Stopped,
 }
@@ -304,6 +310,8 @@ struct RecordingHost {
     apply_gate: Mutex<Option<oneshot::Receiver<()>>>,
     /// The next `apply_actions` fails, as when the conversation has gone.
     fail_next_apply: Mutex<bool>,
+    /// The user's side of every question asked, in order.
+    askers: Mutex<Vec<ExternalCommandAsker>>,
 }
 
 impl RecordingHost {
@@ -316,6 +324,7 @@ impl RecordingHost {
             begin_gate: Mutex::default(),
             apply_gate: Mutex::default(),
             fail_next_apply: Mutex::new(false),
+            askers: Mutex::default(),
         }
     }
 
@@ -363,6 +372,23 @@ impl RecordingHost {
                 == count
         })
         .await;
+    }
+
+    /// The commands the user was asked about, in order.
+    fn asked(&self) -> Vec<String> {
+        self.events()
+            .into_iter()
+            .filter_map(|event| match event {
+                HostEvent::Asked { command, .. } => Some(command),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Waits for the `count`th question and takes the user's side of the latest.
+    async fn take_asker(&self, count: usize) -> ExternalCommandAsker {
+        self.wait_for(|_| self.asked().len() == count).await;
+        self.askers.lock().pop().unwrap()
     }
 
     fn streams(&self) -> Vec<ResponseStreamId> {
@@ -496,6 +522,22 @@ impl TurnHost for RecordingHost {
         });
     }
 
+    async fn ask_about_command(
+        &self,
+        _: AIConversationId,
+        _: String,
+        tool_call_id: String,
+        command: String,
+    ) -> Result<ExternalCommandQuestion> {
+        let (question, asker) = ExternalCommandQuestion::new();
+        self.askers.lock().push(asker);
+        self.record(HostEvent::Asked {
+            call: tool_call_id,
+            command,
+        });
+        Ok(question)
+    }
+
     async fn mark_conversation_cancelled(&self) {
         self.record(HostEvent::MarkedCancelled {
             settling: self.state.is_settling(),
@@ -593,6 +635,7 @@ fn start(
         notifications,
         follow_ups: Some(follow_up_rx),
         cancels: Some(cancel_rx),
+        questions: None,
         host: host.clone(),
         state: state.clone(),
         harness: Harness::Unknown,
@@ -2441,4 +2484,284 @@ fn unbinding_during_a_turn_ends_the_driver_once_the_turn_finishes() {
         host.events()
     );
     assert!(!state.is_settling());
+}
+
+/// A driver whose agent's permission requests are all put to the user. The answer's outcome
+/// names what became of the question.
+fn start_asking() -> (TurnDriver, AcpTurnMapper, Fixture) {
+    let (question_tx, question_rx) = async_channel::unbounded();
+    let handler: AgentRequestHandler = Arc::new(move |method, params: Value| {
+        if method != "session/request_permission" {
+            return futures::future::ready(Err(RpcError::method_not_found(method))).boxed();
+        }
+        let questions = question_tx.clone();
+        async move {
+            let call: ToolCallFields = serde_json::from_value(params["toolCall"].clone()).unwrap();
+            let command = params["toolCall"]["rawInput"]["command"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            let (reply, answer) = oneshot::channel();
+            questions
+                .send(CommandQuestion {
+                    call,
+                    command,
+                    reply,
+                })
+                .await
+                .unwrap();
+            Ok(match answer.await {
+                Ok(true) => json!("approved"),
+                Ok(false) => json!("refused"),
+                Err(_) => json!("cancelled"),
+            })
+        }
+        .boxed()
+    });
+    let (mut driver, mapper, fixture) = start(handler, STEER_CANCEL_DEADLINE);
+    driver.questions = Some(question_rx);
+    (driver, mapper, fixture)
+}
+
+impl FakeAgent {
+    async fn request_command(&mut self, id: &str, command: &str) {
+        self.send(json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "method": "session/request_permission",
+            "params": {
+                "sessionId": SESSION,
+                "toolCall": {
+                    "toolCallId": format!("call-{id}"),
+                    "kind": "execute",
+                    "rawInput": { "command": command },
+                },
+                "options": [],
+            },
+        }))
+        .await;
+    }
+
+    /// Reads the next message, which must answer the request `id` with `result`.
+    async fn expect_answer(&mut self, id: &str, result: &str) {
+        let answer = self.next_message().await;
+        assert_eq!(answer["id"], id, "got {answer}");
+        assert_eq!(answer["result"], result, "got {answer}");
+    }
+}
+
+impl Fixture {
+    /// Ends the turn `prompt` opened and waits until the driver has settled it, over however many
+    /// streams its cancelled calls spread it.
+    async fn finish(&mut self, prompt: &Value, stop_reason: &str) {
+        self.agent.respond(prompt, stop_reason).await;
+        while self.state.is_in_turn() {
+            futures_lite::future::yield_now().await;
+        }
+    }
+}
+
+fn was_cancelled(host: &RecordingHost) -> bool {
+    host.events().iter().any(|event| {
+        matches!(
+            event,
+            HostEvent::Cancelled { .. } | HostEvent::MarkedCancelled { .. }
+        )
+    })
+}
+
+#[test]
+fn questions_are_asked_one_at_a_time_and_the_agent_goes_on_with_the_answers() {
+    let (driver, mut mapper, mut fixture) = start_asking();
+    let script = async {
+        let prompt = fixture.agent.next_prompt().await;
+        fixture.agent.send_chunk("before").await;
+        fixture.agent.request_command("p1", "rm a").await;
+        let first = fixture.host.take_asker(1).await;
+        fixture.agent.request_command("p2", "rm b").await;
+        fixture.agent.send_chunk("after").await;
+        fixture.agent.read_barrier().await;
+        assert_eq!(fixture.host.asked(), ["rm a"]);
+        let stream = fixture.host.streams()[0].clone();
+        assert_eq!(
+            fixture.host.texts_on(&stream),
+            ["before"],
+            "nothing is added below an open question"
+        );
+
+        first.answer.send(true).unwrap();
+        fixture.agent.expect_answer("p1", "approved").await;
+        let second = fixture.host.take_asker(2).await;
+        assert_eq!(fixture.host.asked(), ["rm a", "rm b"]);
+        second.answer.send(false).unwrap();
+        fixture.agent.expect_answer("p2", "refused").await;
+        fixture.finish(&prompt, "end_turn").await;
+        fixture.unbind()
+    };
+    let ((host, _), ()) = block_on(join(script, driver.run(&mut mapper)));
+    assert_eq!(host.texts_on(&host.streams()[0]), ["before", "after"]);
+    assert!(!was_cancelled(&host), "{:?}", host.events());
+}
+
+#[test]
+fn a_question_the_agent_withdraws_is_taken_back() {
+    let (driver, mut mapper, mut fixture) = start_asking();
+    let script = async {
+        let prompt = fixture.agent.next_prompt().await;
+        fixture.agent.request_command("p1", "rm a").await;
+        let asker = fixture.host.take_asker(1).await;
+        fixture
+            .agent
+            .send(json!({
+                "jsonrpc": "2.0",
+                "method": "$/cancel_request",
+                "params": { "requestId": "p1" },
+            }))
+            .await;
+        let answer = fixture.agent.next_message().await;
+        assert_eq!(answer["id"], "p1");
+        assert_eq!(answer["error"]["code"], -32800);
+        assert!(asker.withdrawn.await.is_err());
+        fixture.finish(&prompt, "end_turn").await;
+        fixture.unbind()
+    };
+    block_on(join(script, driver.run(&mut mapper)));
+}
+
+#[test]
+fn a_question_ends_with_the_turn_that_asked_it() {
+    let (driver, mut mapper, mut fixture) = start_asking();
+    let script = async {
+        let prompt = fixture.agent.next_prompt().await;
+        fixture.agent.request_command("p1", "rm a").await;
+        let asker = fixture.host.take_asker(1).await;
+        fixture.finish(&prompt, "end_turn").await;
+        fixture.agent.expect_answer("p1", "cancelled").await;
+        assert!(asker.withdrawn.await.is_err());
+        fixture.unbind()
+    };
+    block_on(join(script, driver.run(&mut mapper)));
+}
+
+#[test]
+fn stopping_the_turn_takes_the_open_and_the_waiting_question_back() {
+    let (driver, mut mapper, mut fixture) = start_asking();
+    let script = async {
+        let prompt = fixture.agent.next_prompt().await;
+        fixture.agent.request_command("p1", "rm a").await;
+        let asker = fixture.host.take_asker(1).await;
+        fixture.agent.request_command("p2", "rm b").await;
+        fixture.agent.read_barrier().await;
+        fixture.send_interrupt().await;
+        assert!(asker.withdrawn.await.is_err());
+
+        let mut messages = Vec::new();
+        for _ in 0..3 {
+            messages.push(fixture.agent.next_message().await);
+        }
+        assert!(
+            messages
+                .iter()
+                .any(|message| message["method"] == "session/cancel"),
+            "{messages:?}"
+        );
+        for id in ["p1", "p2"] {
+            let answer = messages.iter().find(|message| message["id"] == id).unwrap();
+            assert!(answer.to_string().contains("cancelled"), "{answer}");
+        }
+        // The agent may still ask before it notices.
+        fixture.agent.request_command("p3", "rm c").await;
+        fixture.agent.expect_answer("p3", "cancelled").await;
+        assert_eq!(fixture.host.asked(), ["rm a"]);
+        fixture.finish(&prompt, "cancelled").await;
+        fixture.unbind()
+    };
+    block_on(join(script, driver.run(&mut mapper)));
+}
+
+#[test]
+fn a_message_sent_instead_of_an_answer_refuses_and_joins_the_turn() {
+    let (mut driver, mut mapper, mut fixture) = start_asking();
+    driver.steering_supported = true;
+    let script = async {
+        let prompt = fixture.agent.next_prompt().await;
+        fixture.agent.request_command("p1", "rm a").await;
+        let asker = fixture.host.take_asker(1).await;
+        fixture.send_follow_up("use trash instead").await;
+        let messages = [
+            fixture.agent.next_message().await,
+            fixture.agent.next_message().await,
+        ];
+        let answer = messages
+            .iter()
+            .find(|message| message["id"] == "p1")
+            .unwrap();
+        assert_eq!(answer["result"], "refused");
+        let steer = messages
+            .iter()
+            .find(|message| message["method"] == "_session/steering")
+            .unwrap();
+        assert_eq!(prompt_text(steer), "use trash instead");
+        assert!(asker.withdrawn.await.is_err());
+        fixture.agent.answer_steer(steer, "injected").await;
+        fixture.agent.read_barrier().await;
+        fixture.finish(&prompt, "end_turn").await;
+        fixture.unbind()
+    };
+    let ((host, _), ()) = block_on(join(script, driver.run(&mut mapper)));
+    assert!(!was_cancelled(&host), "{:?}", host.events());
+}
+
+#[test]
+fn a_question_goes_when_another_agent_takes_the_conversation_over() {
+    let (driver, mut mapper, mut fixture) = start_asking();
+    let script = async {
+        let prompt = fixture.agent.next_prompt().await;
+        fixture.agent.request_command("p1", "rm a").await;
+        let asker = fixture.host.take_asker(1).await;
+        fixture.follow_ups.close();
+        fixture.agent.expect_answer("p1", "cancelled").await;
+        assert!(asker.withdrawn.await.is_err());
+        fixture.finish(&prompt, "end_turn").await;
+        fixture.unbind()
+    };
+    block_on(join(script, driver.run(&mut mapper)));
+}
+
+#[test]
+fn a_question_goes_when_the_agents_process_ends() {
+    let (driver, mut mapper, mut fixture) = start_asking();
+    let script = async {
+        fixture.agent.next_prompt().await;
+        fixture.agent.request_command("p1", "rm a").await;
+        let asker = fixture.host.take_asker(1).await;
+        let Fixture {
+            agent,
+            follow_ups: _follow_ups,
+            cancels: _cancels,
+            ..
+        } = fixture;
+        let FakeAgent {
+            to_client,
+            from_client: _from_client,
+            _executor,
+        } = agent;
+        drop(to_client);
+        assert!(asker.withdrawn.await.is_err());
+    };
+    block_on(join(script, driver.run(&mut mapper)));
+}
+
+#[test]
+fn a_command_requested_between_turns_is_refused() {
+    let (driver, mut mapper, mut fixture) = start_asking();
+    let script = async {
+        let prompt = fixture.agent.next_prompt().await;
+        fixture.finish(&prompt, "end_turn").await;
+        fixture.agent.request_command("p1", "rm a").await;
+        fixture.agent.expect_answer("p1", "refused").await;
+        fixture.unbind()
+    };
+    let ((host, _), ()) = block_on(join(script, driver.run(&mut mapper)));
+    assert!(host.asked().is_empty());
 }

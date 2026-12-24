@@ -123,6 +123,18 @@ command_deny_list = ['git push .*--force.*', 'mkfs.*']
 command_deny_list_allowed_in_sandbox = ['mkfs.*']
 ```
 
+### Claude Code 和 Codex 的命令
+
+装有 ACP 适配器时，[Claude Code 和 Codex](#claude-code-and-codex) 会向 ZapNG 请求运行命令的权限，ZapNG 按这些列表答复：
+
+- 拒绝列表中的命令会被拒绝。
+- 遇到询问列表中的命令时，会出现同样的卡片，也带有同样的复选框。如果你没有回答，而是发出了一条新消息，该命令会被拒绝。
+- 其他命令一律允许。
+
+`zap-ng agent run` 运行时无人可以回答，因此会拒绝询问列表中的命令。
+
+智能体未经请求就运行的命令，不受这些列表约束。Claude Code 自己的设置已经允许的命令，它不会请求权限。Codex 启动时处于 Auto review 模式，大多数命令由它自己决定是否运行。
+
 ## 文件权限
 
 智能体读取或搜索文件之前是否询问，由配置中的“读取文件”权限决定。询问时，在卡片上勾选“此窗格内不再询问”再接受，智能体之后在该窗格内读取任何文件都不再询问，直到 ZapNG 重启或该窗格的对话被清除。

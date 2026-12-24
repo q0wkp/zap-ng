@@ -2245,9 +2245,9 @@ impl AgentDriver {
                     );
                     harness_exit.cancel_idle_timeout();
                 }
-                ConversationStatus::Success
-                | ConversationStatus::Cancelled
-                | ConversationStatus::Blocked { .. } => {
+                // The agent's turn is open and waits for the user to approve a command.
+                ConversationStatus::Blocked { .. } => harness_exit.cancel_idle_timeout(),
+                ConversationStatus::Success | ConversationStatus::Cancelled => {
                     log::info!(
                         "Ambient agent harness lifecycle: event=turn_settled task_id={:?} conversation_id={conversation_id} idle_window={:?}",
                         me.task_id,

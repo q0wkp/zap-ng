@@ -19,6 +19,7 @@
 //! action from the user.
 
 mod execute;
+mod external_approval;
 mod preprocess;
 
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -42,6 +43,11 @@ pub use execute::{
 pub(crate) use execute::{
     FileReadResult, MalformedFinalLineProxyEvent, SSH_SESSION_ESTABLISHED_NOTE, apply_edits,
     coerce_integer_args,
+};
+#[cfg(test)]
+pub(crate) use external_approval::ExternalCommandAsker;
+pub(crate) use external_approval::{
+    ExternalCommandQuestion, ExternalCommandVerdict, external_command_verdict,
 };
 use futures::future::{BoxFuture, join_all};
 use itertools::Itertools;
@@ -226,6 +232,9 @@ pub struct BlocklistAIActionModel {
     /// Map from conversation ID to queue of pending [`AIAgentAction`]s.
     pending_actions: HashMap<AIConversationId, VecDeque<AIAgentAction>>,
 
+    /// The pending actions that ask on behalf of a third-party agent, which runs them itself.
+    external_approvals: HashMap<AIAgentActionId, external_approval::ExternalApproval>,
+
     /// Map from conversation ID to the currently running action phase, if any.
     running_actions: HashMap<AIConversationId, RunningActions>,
 
@@ -307,6 +316,7 @@ impl BlocklistAIActionModel {
 
         Self {
             pending_actions: Default::default(),
+            external_approvals: Default::default(),
             finished_action_results: Default::default(),
             executor,
             past_action_results: HashMap::new(),
@@ -845,6 +855,11 @@ impl BlocklistAIActionModel {
         is_user_initiated: bool,
         ctx: &mut ModelContext<Self>,
     ) -> Option<StartedAction> {
+        if let Some(started) =
+            self.start_external_approval(action_id, conversation_id, is_user_initiated, ctx)
+        {
+            return started;
+        }
         if is_user_initiated && self.running_actions.contains_key(&conversation_id) {
             // User-driven approvals still execute one action at a time so that interactive
             // confirmations do not overlap in the UI.
@@ -1025,6 +1040,7 @@ impl BlocklistAIActionModel {
         ctx: &mut ModelContext<Self>,
     ) {
         let action_id = action_result.id.clone();
+        self.withdraw_external_approval(conversation_id, &action_id, ctx);
         if let Some(queue) = self.pending_actions.get_mut(&conversation_id)
             && let Some(idx) = queue.iter().position(|a| a.id == action_id)
         {
@@ -1050,6 +1066,11 @@ impl BlocklistAIActionModel {
         reason: CancellationReason,
         ctx: &mut ModelContext<Self>,
     ) {
+        // A third-party agent goes on with the refusal, so its turn is not over as it is for a
+        // cancelled action of ZapNG's own agent.
+        if self.answer_external_approval(conversation_id, action_id, false, ctx) {
+            return;
+        }
         if self
             .running_actions
             .get(&conversation_id)
@@ -1165,6 +1186,8 @@ impl BlocklistAIActionModel {
         reason: Option<CancellationReason>,
         ctx: &mut ModelContext<Self>,
     ) {
+        // A third-party agent waiting on it sees the question go away unanswered.
+        self.external_approvals.remove(&pending_action.id);
         let cancelled_result = pending_action.action.cancelled_result();
         let active_session = self.executor.as_ref(ctx).active_session().clone();
         // A pending action never started, so there is no run to time.
@@ -1287,6 +1310,11 @@ impl BlocklistAIActionModel {
                     ..
                 } = &mut action.action
             {
+                // A third-party agent runs the command it asked about, whatever the card holds.
+                if self.external_approvals.contains_key(action_id) {
+                    found = Some((*conversation_id, false));
+                    break;
+                }
                 let command_changed = *original_command != command;
                 *original_command = command;
                 found = Some((*conversation_id, command_changed));
@@ -1521,6 +1549,9 @@ pub enum BlocklistAIActionEvent {
     ActionBlockedOnUserConfirmation(AIAgentActionId),
     /// Emitted when the action with the given ID begins execution.
     ExecutingAction(AIAgentActionId),
+    /// Emitted when the action with the given ID no longer waits for the user and is not run
+    /// here either: a third-party agent asked, and was refused or stopped waiting.
+    ApprovalWithdrawn(AIAgentActionId),
     /// Emitted when the action with the given ID has finished.
     FinishedAction {
         action_id: AIAgentActionId,
@@ -1542,6 +1573,7 @@ impl BlocklistAIActionEvent {
             BlocklistAIActionEvent::QueuedAction(action_id) => action_id,
             BlocklistAIActionEvent::ActionBlockedOnUserConfirmation(action_id) => action_id,
             BlocklistAIActionEvent::ExecutingAction(action_id) => action_id,
+            BlocklistAIActionEvent::ApprovalWithdrawn(action_id) => action_id,
             BlocklistAIActionEvent::FinishedAction { action_id, .. } => action_id,
             BlocklistAIActionEvent::ToggleCodeReview(action_id) => action_id,
             BlocklistAIActionEvent::InsertCodeReviewComments { action_id, .. } => action_id,

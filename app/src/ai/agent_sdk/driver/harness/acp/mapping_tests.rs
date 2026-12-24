@@ -11,8 +11,8 @@ use warp_multi_agent_api::{
 };
 
 use super::super::mcp_projection::{KnownMcpServer, KnownMcpServers};
-use super::super::protocol::SessionUpdate;
-use super::{AcpTurnMapper, TurnEvent};
+use super::super::protocol::{SessionUpdate, ToolCallFields};
+use super::{AcpTurnMapper, TurnEvent, unwrap_codex_shell};
 
 fn update(value: serde_json::Value) -> SessionUpdate {
     serde_json::from_value(value).expect("fixture should deserialize")
@@ -1203,4 +1203,94 @@ fn unknown_updates_and_tool_kinds_are_tolerated() {
         "status": "completed"
     })));
     assert_eq!(call.len(), 3, "tool call, boundary, result");
+}
+
+#[test]
+fn a_command_put_to_the_user_shows_as_the_call_it_belongs_to() {
+    let mut mapper = mapper();
+    let call = |id: &str| ToolCallFields {
+        tool_call_id: id.to_owned(),
+        ..Default::default()
+    };
+
+    // Not announced yet.
+    let (events, id) = mapper.ask_about_command(call("new"), "rm a");
+    let (announced, tool) = announced_tool(events.last().unwrap());
+    assert_eq!(announced, id);
+    assert!(matches!(tool, Tool::RunShellCommand(run) if run.command == "rm a"));
+    // Asked about again as it stands: nothing changes.
+    let (events, again) = mapper.ask_about_command(call("new"), "rm a");
+    assert!(events.is_empty(), "{events:?}");
+    assert_eq!(again, id);
+
+    // Announced as another kind of tool.
+    let read = mapper.map_update(update(json!({
+        "sessionUpdate": "tool_call",
+        "toolCallId": "search",
+        "title": "Search",
+        "kind": "search",
+        "status": "pending"
+    })));
+    let (search_id, _) = announced_tool(&read[0]);
+    let (events, id) = mapper.ask_about_command(call("search"), "grep -r x");
+    assert_ne!(id, search_id);
+    assert!(
+        matches!(reported_result(&events[1]), (cancelled, ToolResult::Cancel(()))
+        if cancelled == search_id)
+    );
+    let (announced, tool) = announced_tool(events.last().unwrap());
+    assert_eq!(announced, id);
+    assert!(matches!(tool, Tool::RunShellCommand(run) if run.command == "grep -r x"));
+}
+
+#[test]
+fn a_refused_call_ends_as_cancelled_whatever_the_agent_reports_of_it() {
+    let mut mapper = mapper();
+    let (_, id) = mapper.ask_about_command(
+        ToolCallFields {
+            tool_call_id: "c1".to_owned(),
+            ..Default::default()
+        },
+        "rm a",
+    );
+    let events = mapper.cancel_call("c1");
+    assert!(
+        matches!(reported_result(events.last().unwrap()), (cancelled, ToolResult::Cancel(()))
+        if cancelled == id)
+    );
+    assert!(
+        mapper
+            .map_update(update(json!({
+                "sessionUpdate": "tool_call_update",
+                "toolCallId": "c1",
+                "status": "failed"
+            })))
+            .is_empty()
+    );
+    assert!(mapper.cancel_call("c1").is_empty());
+}
+
+#[test]
+fn codex_commands_lose_the_shell_that_wraps_them_and_nothing_else() {
+    let unwrapped = |command: serde_json::Value| {
+        let mut call = ToolCallFields {
+            raw_input: Some(json!({ "command": command })),
+            ..Default::default()
+        };
+        unwrap_codex_shell(&mut call);
+        call.raw_input.unwrap()["command"].clone()
+    };
+    assert_eq!(unwrapped(json!("/bin/zsh -lc 'git push'")), "git push");
+    assert_eq!(
+        unwrapped(json!(["bash", "-lc", "ls && rm a"])),
+        "ls && rm a"
+    );
+    assert_eq!(
+        unwrapped(json!("/bin/bash -lc 'sh -c \"rm a\"'")),
+        "sh -c \"rm a\"",
+        "a shell the agent calls itself stays"
+    );
+    for kept in ["git push", "bash script.sh", "python -c 'print(1)'"] {
+        assert_eq!(unwrapped(json!(kept)), kept);
+    }
 }

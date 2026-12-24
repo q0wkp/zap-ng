@@ -33,12 +33,14 @@ pub(crate) mod telemetry_banner;
 pub(super) mod view_util;
 
 pub use action_model::BlocklistAIActionModel;
+#[cfg(test)]
+pub(crate) use action_model::ExternalCommandAsker;
 #[cfg_attr(target_family = "wasm", allow(unused_imports))]
 pub(crate) use action_model::{
-    BlocklistAIActionEvent, FileReadResult, PromptSuggestionExecutor,
-    PromptSuggestionExecutorEvent, ReadFileContextResult, RequestFileEditsFormatKind,
-    SSH_SESSION_ESTABLISHED_NOTE, ShellCommandExecutor, ShellCommandExecutorEvent, apply_edits,
-    read_local_file_context,
+    BlocklistAIActionEvent, ExternalCommandQuestion, ExternalCommandVerdict, FileReadResult,
+    PromptSuggestionExecutor, PromptSuggestionExecutorEvent, ReadFileContextResult,
+    RequestFileEditsFormatKind, SSH_SESSION_ESTABLISHED_NOTE, ShellCommandExecutor,
+    ShellCommandExecutorEvent, apply_edits, external_command_verdict, read_local_file_context,
 };
 #[cfg(any(test, feature = "integration_tests"))]
 pub(crate) use block::model::testing::FakeAIBlockModel;
@@ -86,10 +88,7 @@ pub(crate) use passive_suggestions::{
 };
 pub use permissions::{BlocklistAIPermissions, CommandExecutionPermissionAllowedReason};
 #[cfg_attr(target_family = "wasm", allow(unused_imports))]
-pub(crate) use permissions::{
-    CommandExecutionPermission, CommandExecutionPermissionDeniedReason, FileWritePermission,
-    FileWritePermissionDeniedReason,
-};
+pub(crate) use permissions::{FileWritePermission, FileWritePermissionDeniedReason};
 #[cfg_attr(target_family = "wasm", allow(unused))]
 pub(crate) use persistence::PersistedAIInputType;
 pub(crate) use persistence::{PersistedAIInput, SerializedBlockListItem};

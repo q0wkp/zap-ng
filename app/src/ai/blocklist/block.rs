@@ -110,6 +110,7 @@ use super::{
     BlocklistAIActionModel, BlocklistAIController, BlocklistAIHistoryModel, BlocklistAIPermissions,
     ResponseStreamId, approval_memory,
 };
+use crate::ai::agent::conversation::ConversationDriver;
 use crate::ai::agent::telemetry::ForTelemetry as _;
 use crate::ai::agent::{
     AIAgentAction, AIAgentAttachment, AIAgentContext, AIAgentExchangeId, AIAgentInput,
@@ -3915,6 +3916,27 @@ impl AIBlock {
             .any(|status| status.is_blocked())
     }
 
+    /// Whether the block holds the action with the given ID.
+    pub fn has_requested_action(&self, action_id: &AIAgentActionId) -> bool {
+        self.requested_action_ids.contains(action_id)
+    }
+
+    /// Whether a third-party agent, which runs its own tools, has yet to report the result of a
+    /// call announced in this block. Such a call has no status here until then.
+    fn awaits_external_results(&self, app: &AppContext) -> bool {
+        BlocklistAIHistoryModel::as_ref(app)
+            .conversation(&self.client_ids.conversation_id)
+            .is_some_and(|conversation| {
+                conversation.driver() == ConversationDriver::ExternalHarness
+            })
+            && self.requested_action_ids.iter().any(|id| {
+                self.action_model
+                    .as_ref(app)
+                    .get_action_status(id)
+                    .is_none_or(|status| !status.is_done())
+            })
+    }
+
     /// Returns the server output ID for this AI block, if available.
     pub fn server_output_id(&self, app: &AppContext) -> Option<ServerOutputId> {
         self.model.server_output_id(app)
@@ -4035,6 +4057,9 @@ impl AIBlock {
                         // TODO (suraj): figure out focus behaviour for multi-action responses.
                         me.try_steal_focus(ctx);
                         ctx.emit(AIBlockEvent::ActionFinished);
+                    } else if me.awaits_external_results(ctx) {
+                        // A command announced here may still need the user's approval, which an
+                        // unfinished block alone can ask for. The last result finishes the block.
                     } else if action_statuses
                         .iter()
                         .all(|action| action.is_cancelled_during_requested_command_execution())
@@ -4054,6 +4079,13 @@ impl AIBlock {
                     ctx.notify();
                 }
                 BlocklistAIActionEvent::QueuedAction(_) => {
+                    ctx.notify();
+                }
+                BlocklistAIActionEvent::ApprovalWithdrawn(action_id) => {
+                    if let Some(command) = me.requested_commands.get(action_id) {
+                        let view = command.view.clone();
+                        me.yield_requested_action_focus_if_focused(&view, ctx);
+                    }
                     ctx.notify();
                 }
                 BlocklistAIActionEvent::InsertCodeReviewComments {

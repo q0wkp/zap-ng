@@ -14,6 +14,8 @@ pub(super) const METHOD_SESSION_PROMPT: &str = "session/prompt";
 pub(super) const METHOD_SESSION_CANCEL: &str = "session/cancel";
 pub(super) const METHOD_SESSION_UPDATE: &str = "session/update";
 pub(super) const METHOD_REQUEST_PERMISSION: &str = "session/request_permission";
+/// Notification that its sender no longer waits for the answer to a request it made.
+pub(super) const METHOD_CANCEL_REQUEST: &str = "$/cancel_request";
 pub(super) const METHOD_FS_READ_TEXT_FILE: &str = "fs/read_text_file";
 pub(super) const METHOD_FS_WRITE_TEXT_FILE: &str = "fs/write_text_file";
 /// Extension shared by the Claude and Codex adapters that adds a prompt to the turn in flight

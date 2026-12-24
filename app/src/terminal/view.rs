@@ -7253,7 +7253,8 @@ impl TerminalView {
                     self.redetermine_terminal_focus(ctx);
                 }
             }
-            BlocklistAIActionEvent::ExecutingAction(..) => {
+            BlocklistAIActionEvent::ExecutingAction(..)
+            | BlocklistAIActionEvent::ApprovalWithdrawn(..) => {
                 self.redetermine_terminal_focus(ctx);
                 ctx.notify();
             }
@@ -8590,7 +8591,17 @@ impl TerminalView {
             });
         } else if active_block_state.is_long_running {
             // A second Ctrl+C after Stop takeover should cancel both the command and conversation.
-            if let Some(conversation_id) = active_block_state.conversation_id_to_stop {
+            // The same goes for a third-party agent waiting for the user's approval: Ctrl-C in
+            // its terminal would end the agent, not the turn.
+            let conversation_id = active_block_state.conversation_id_to_stop.or_else(|| {
+                self.ai_action_model
+                    .as_ref(ctx)
+                    .external_approval_awaiting_user(ctx)
+                    .and_then(|_| {
+                        BlocklistAIHistoryModel::as_ref(ctx).active_conversation_id(self.view_id)
+                    })
+            });
+            if let Some(conversation_id) = conversation_id {
                 self.stop_local_agent_conversation(conversation_id, ctx);
             } else {
                 self.user_write_ctrl_c_to_pty(ctx);
@@ -21558,6 +21569,28 @@ impl TerminalView {
     }
 
     fn active_ai_block(&self, ctx: &AppContext) -> Option<&ViewHandle<AIBlock>> {
+        // A third-party agent may ask about a command it announced before results of its other
+        // calls opened a newer block; the block that asks is the one the user has to act on.
+        if let Some(action_id) = self
+            .ai_action_model
+            .as_ref(ctx)
+            .external_approval_awaiting_user(ctx)
+            && let Some(asking) = self
+                .rich_content_views
+                .iter()
+                .rev()
+                .find_map(|rich_content| {
+                    let handle = &rich_content.ai_block_metadata()?.ai_block_handle;
+                    let ai_block = handle.as_ref(ctx);
+                    (ai_block.has_requested_action(action_id)
+                        && !ai_block.is_finished()
+                        && !ai_block.is_hidden(ctx))
+                    .then_some(handle)
+                })
+        {
+            return Some(asking);
+        }
+
         // Skip trailing non-AI items (usage footers, pending user query blocks)
         // as they don't impact the conversation state.
         let candidate = self
