@@ -374,9 +374,22 @@ pub fn resolve_destination(ssh_g_output: &str) -> ResolvedDestination {
     resolved
 }
 
-/// The arguments of an ssh that makes, with `args` ([`TypedSsh::connection_args`]), a
-/// connection of its own listening at `control_path`, and goes into the background once it has logged in: it
-/// stays until it is told to exit.
+/// The control socket ssh's configuration names, out of what `ssh -G` printed: where a shared
+/// connection listens, or would.
+pub fn configured_control_path(ssh_g_output: &str) -> Option<String> {
+    ssh_g_output
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("controlpath "))
+        .map(str::trim)
+        .filter(|path| !path.is_empty() && *path != "none")
+        .map(str::to_string)
+}
+
+/// The arguments of an ssh that makes, with `args` (those of the ssh in a tab, such as
+/// [`TypedSsh::connection_args`]), a connection of its own listening at `control_path`, and
+/// goes into the background once it has logged in: it stays until it is told to exit. What
+/// ssh's configuration has a session do is left to that ssh: the ports it forwards, which a
+/// second connection cannot listen on again, and its local command.
 pub fn master_args(control_path: &str, args: &[String]) -> Vec<String> {
     let mut master = [
         "-f",
@@ -385,6 +398,10 @@ pub fn master_args(control_path: &str, args: &[String]) -> Vec<String> {
         "ControlMaster=yes",
         "-o",
         "ControlPersist=yes",
+        "-o",
+        "ClearAllForwardings=yes",
+        "-o",
+        "PermitLocalCommand=no",
         "-o",
     ]
     .map(str::to_string)

@@ -79,3 +79,15 @@ fn a_terminal_session_always_has_a_socket() {
     let (_, second) = session_command_options(&document, &alone, Some("deploy"), "two");
     assert_ne!(first, second);
 }
+
+#[test]
+fn each_session_left_to_sshs_configuration_has_a_socket_of_its_own() {
+    // The command names none, so that two tabs share nothing the toolbar's connection of one
+    // could end under the other.
+    let document = ProfilesDocument::default();
+    let host = document.resolve(&profile(|p| p.openssh_alias = Some("web".into())));
+    assert!(host.settings.reuse_session);
+    let (_, first) = session_command_options(&document, &host, None, "one");
+    let (_, second) = session_command_options(&document, &host, None, "two");
+    assert_ne!(first, second);
+}

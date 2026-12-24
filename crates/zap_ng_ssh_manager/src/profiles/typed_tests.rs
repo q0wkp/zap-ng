@@ -190,6 +190,25 @@ fn its_master_listens_at_the_socket_with_the_connection_arguments() {
     assert!(args.contains(&"ControlMaster=yes".to_string()));
     assert!(args.contains(&"ControlPath=/tmp/s".to_string()));
     assert_eq!(&args[args.len() - 3..], ["-p", "2222", "web-1"]);
+    // Ahead of the arguments of the tab's ssh: ssh keeps the first value it is given.
+    let place = |option: &str| args.iter().position(|arg| arg == option);
+    for option in ["ClearAllForwardings=yes", "PermitLocalCommand=no"] {
+        assert!(place(option).expect(option) < place("-p").expect("the port"));
+    }
+}
+
+#[test]
+fn the_control_path_of_sshs_configuration_is_read_unless_it_names_none() {
+    let printed = |line: &str| format!("host web-1\nuser me\n{line}port 22\n");
+    assert_eq!(
+        configured_control_path(&printed("controlpath /home/me/.ssh/cm-0a1b\n")).as_deref(),
+        Some("/home/me/.ssh/cm-0a1b")
+    );
+    assert_eq!(
+        configured_control_path(&printed("controlpath none\n")),
+        None
+    );
+    assert_eq!(configured_control_path(&printed("")), None);
 }
 
 #[test]

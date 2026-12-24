@@ -47,7 +47,7 @@ use zap_ng_ssh_manager::profiles::{
     ForwardField, ForwardFields, ForwardType, ForwardedPort, SessionState, zmx_reattach_line,
 };
 
-use super::session::{SshSessions, SshSessionsEvent, TrackedSession};
+use super::session::{SshSessions, SshSessionsEvent, TrackedSession, socket_file};
 use super::toolbar_reveal::{Reveal, RevealHandle, ToolbarReveal};
 use super::zmx_sessions::{
     CommandFailure, ZmxHost, ZmxListing, ZmxMenuSessions, ZmxOperation, ZmxRoute, ZmxSessions,
@@ -839,7 +839,7 @@ impl SshSessionToolbar {
             .profile(self.terminal_id, app)
             .map(|profile| profile.id)
             .filter(|id| !id.is_empty())
-            .unwrap_or_else(|| format!("socket:{}", tracked.connection().control_path));
+            .unwrap_or_else(|| format!("socket:{}", tracked.connection_key()));
         Some(ZmxHost::Profile(id))
     }
 
@@ -955,8 +955,8 @@ impl SshSessionToolbar {
     }
 
     /// Lists the host's zmx sessions for the terminal's own menu: at once as they were last
-    /// listed, and again when zmx has listed them anew. The connection a typed `ssh` needs
-    /// for that may ask for a password, so it is opened only where `connect` allows.
+    /// listed, and again when zmx has listed them anew. The connection of the toolbar's own
+    /// that this may need can ask for a password, so it is opened only where `connect` allows.
     fn list_zmx_for_terminal(&mut self, connect: bool, ctx: &mut ViewContext<Self>) {
         let sessions = self.zmx_sessions_of_terminal(ctx);
         ctx.emit(SshSessionToolbarEvent::ZmxSessionsListed(sessions));
@@ -968,7 +968,7 @@ impl SshSessionToolbar {
         };
         let needs_connection = matches!(
             &route,
-            ZmxRoute::Master { socket, .. } if !std::path::Path::new(socket).exists()
+            ZmxRoute::Master { socket, .. } if !socket_file(socket).exists()
         );
         if connect || !needs_connection {
             ZmxSessions::handle(ctx)
@@ -1840,6 +1840,7 @@ impl SshSessionToolbar {
         appearance: &Appearance,
         index: usize,
         forward: &ForwardedPort,
+        can_stop: bool,
     ) -> Box<dyn Element> {
         let mut texts = Flex::column()
             .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
@@ -1891,7 +1892,7 @@ impl SshSessionToolbar {
         .with_width(24.)
         .with_height(24.)
         .finish();
-        let mut remove = Some(remove);
+        let mut remove = can_stop.then_some(remove);
         Hoverable::new(self.mouse(format!("forward-row-{index}")), move |mouse| {
             let mut row = Flex::row()
                 .with_cross_axis_alignment(CrossAxisAlignment::Center)
@@ -1916,7 +1917,8 @@ impl SshSessionToolbar {
     /// The list of forwarded ports and the form that adds one.
     fn render_ports(&self, appearance: &Appearance, app: &AppContext) -> Box<dyn Element> {
         let theme = appearance.theme();
-        let forwards = SshSessions::as_ref(app).forwards(self.terminal_id);
+        let sessions = SshSessions::as_ref(app);
+        let forwards = sessions.forwards(self.terminal_id);
         let heading = |text: String| {
             Text::new_inline(
                 text,
@@ -1933,7 +1935,10 @@ impl SshSessionToolbar {
         if !forwards.is_empty() {
             column.add_child(heading(crate::t!("ssh-profiles-session-forwarded-ports")));
             for (index, forward) in forwards.iter().enumerate() {
-                column.add_child(self.render_forward(appearance, index, forward));
+                let can_stop = sessions
+                    .session(self.terminal_id)
+                    .is_some_and(|session| session.can_stop_forward(forward));
+                column.add_child(self.render_forward(appearance, index, forward, can_stop));
             }
         }
         column.add_child(heading(crate::t!("ssh-profiles-session-add-port-forward")));

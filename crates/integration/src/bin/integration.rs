@@ -310,6 +310,9 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
     register_test!(test_typed_ssh_zmx_switch_untracked);
     register_test!(test_typed_ssh_zmx_click_while_busy);
     register_test!(test_move_shell_into_zmx);
+    register_test!(test_configured_host_toolbar);
+    register_test!(test_configured_host_shared_connection);
+    register_test!(test_configured_host_warpify_connection);
     register_test!(test_typed_ssh_reconnects);
     register_test!(test_typed_ssh_without_terminal_asks);
     register_test!(test_ssh_profile_reconnects);

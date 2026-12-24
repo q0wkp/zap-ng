@@ -523,3 +523,264 @@ fn a_tab_whose_command_names_no_user_shows_who_ssh_logs_in_as() {
         }
     })
 }
+
+/// Has the session in `terminal` be an open one of a host left to ssh's configuration, whose
+/// command names no control socket and forwards `forwards` by itself, and tells where the
+/// toolbar's own connection for it would listen. Nothing answers at the host.
+fn open_without_a_socket(
+    app: &mut warpui::App,
+    terminal: &ViewHandle<TerminalView>,
+    forwards: Vec<ForwardedPort>,
+) -> String {
+    let tokens = ["ssh", "-F", "/dev/null", "-p", "1", "127.0.0.1"].map(str::to_string);
+    let profile = parse_typed_ssh(&tokens.join(" "), &tokens)
+        .expect("a typed ssh")
+        .profile();
+    let connection = SshSessions::handle(app).update(app, |_, ctx| {
+        let (connection, _) = prepare_connection(&profile, None, ctx).expect("a connection");
+        SshConnection {
+            forwards,
+            ..connection
+        }
+    });
+    let socket = connection.control_path.clone();
+    assert!(!connection.line.contains(&socket), "{}", connection.line);
+    terminal.update(app, |view, _| {
+        view.set_ssh_profile_launch(SshProfileLaunch::new(
+            &profile,
+            None,
+            connection.line.clone(),
+        ));
+    });
+    SshSessions::handle(app).update(app, |sessions, ctx| {
+        sessions.show_open_for_test(terminal, connection, ctx);
+    });
+    socket
+}
+
+fn local_forward(port: u16) -> ForwardedPort {
+    ForwardedPort {
+        kind: zap_ng_ssh_manager::profiles::ForwardType::Local,
+        host: "127.0.0.1".into(),
+        port,
+        target_address: "127.0.0.1".into(),
+        target_port: 80,
+        description: String::new(),
+    }
+}
+
+#[test]
+fn a_tab_that_names_no_socket_has_a_connection_made_for_its_toolbar() {
+    use warpui::App;
+
+    use super::super::test_support::terminal_with_open_session;
+
+    App::test((), |mut app| async move {
+        let terminal = terminal_with_open_session(&mut app);
+        let id = terminal.id();
+        let own = open_without_a_socket(&mut app, &terminal, Vec::new());
+        SshSessions::handle(&app).update(&mut app, |sessions, ctx| {
+            for _ in 0..2 {
+                let route = sessions.command_route(id, ctx);
+                let Some(ZmxRoute::Master { socket, args, .. }) = route else {
+                    panic!("went by {route:?}");
+                };
+                assert_eq!(socket, own);
+                // Made as the tab's own ssh was.
+                let of_tab = ["-F", "/dev/null", "-p", "1", "127.0.0.1"];
+                assert!(args.ends_with(&of_tab.map(str::to_string)), "{args:?}");
+            }
+        });
+    })
+}
+
+/// Listens at `path` as a shared connection of ssh's does, and answers `ssh -O check`, as
+/// long as the test runs.
+fn live_connection(path: &std::path::Path) {
+    use std::io::{Read, Write};
+
+    // ssh's PROTOCOL.mux: each message is its length and then its numbers.
+    fn send(stream: &mut impl Write, numbers: &[u32]) -> std::io::Result<()> {
+        let length = u32::try_from(numbers.len() * 4).expect("a short message");
+        let words = std::iter::once(&length).chain(numbers);
+        stream.write_all(
+            &words
+                .flat_map(|word| word.to_be_bytes())
+                .collect::<Vec<_>>(),
+        )
+    }
+    fn receive(stream: &mut impl Read) -> std::io::Result<Vec<u8>> {
+        let mut length = [0; 4];
+        stream.read_exact(&mut length)?;
+        let mut message = vec![0; u32::from_be_bytes(length) as usize];
+        stream.read_exact(&mut message)?;
+        Ok(message)
+    }
+    const HELLO: u32 = 1;
+    const VERSION: u32 = 4;
+    const ALIVE: u32 = 0x8000_0005;
+
+    let listener = std::os::unix::net::UnixListener::bind(path).expect("a control socket");
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let _ = send(&mut stream, &[HELLO, VERSION])
+                .and_then(|()| receive(&mut stream))
+                .and_then(|_| receive(&mut stream))
+                .and_then(|check| {
+                    let request = check[4..8].try_into().expect("the request's number");
+                    let request = u32::from_be_bytes(request);
+                    send(&mut stream, &[ALIVE, request, std::process::id()])
+                });
+        }
+    });
+}
+
+#[test]
+fn the_connection_ssh_shares_by_its_configuration_is_found_while_it_is_live() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let (config, socket) = (directory.path().join("config"), directory.path().join("cm"));
+    std::fs::write(
+        &config,
+        format!(
+            "Host shares\n  ControlPath {}\nHost box\n  HostName 192.0.2.7\n",
+            socket.display()
+        ),
+    )
+    .expect("the configuration is written");
+    let found = |host: &str| {
+        let args = ["-F", &config.display().to_string(), host].map(str::to_string);
+        shared_socket(None, &args)
+    };
+    assert_eq!(found("shares"), None, "nothing listens there");
+    live_connection(&socket);
+    assert_eq!(found("shares"), Some(socket.display().to_string()));
+    assert_eq!(found("box"), None);
+}
+
+#[test]
+fn the_toolbars_connection_does_not_stand_for_the_login_of_the_tabs_ssh() {
+    use warpui::App;
+
+    use super::super::test_support::terminal_with_open_session;
+
+    for (owner, state) in [
+        (SocketOwner::Toolbar, SessionState::Connecting),
+        (SocketOwner::Tab, SessionState::Open),
+    ] {
+        App::test((), |mut app| async move {
+            let terminal = terminal_with_open_session(&mut app);
+            let id = terminal.id();
+            open_without_a_socket(&mut app, &terminal, Vec::new());
+            let directory = tempfile::tempdir().expect("a directory");
+            let socket = directory.path().join("cm");
+            live_connection(&socket);
+            SshSessions::handle(&app).update(&mut app, |sessions, ctx| {
+                let tracked = sessions.sessions.get_mut(&id).expect("the session");
+                tracked.session.restart();
+                assert!(tracked.session.command_started().is_empty());
+                tracked.connection.control_path = socket.display().to_string();
+                tracked.socket_owner = owner;
+                let attempt = tracked.attempt;
+                sessions.poll_open(id, attempt, ctx);
+            });
+            Timer::after(OPEN_POLL * 3).await;
+            SshSessions::handle(&app).read(&app, |sessions, _| {
+                let session = sessions.session(id).expect("the session");
+                assert_eq!(session.state(), state, "a socket of {owner:?}");
+            });
+        })
+    }
+}
+
+#[test]
+fn a_connection_of_the_users_is_used_while_it_is_there_and_left_as_it_was() {
+    use warpui::App;
+
+    use super::super::test_support::terminal_with_open_session;
+
+    App::test((), |mut app| async move {
+        let terminal = terminal_with_open_session(&mut app);
+        let id = terminal.id();
+        let configured = local_forward(8080);
+        let own = open_without_a_socket(&mut app, &terminal, vec![configured.clone()]);
+        let users = tempfile::NamedTempFile::new().expect("a stand-in for the socket");
+        let path = users.path().display().to_string();
+        SshSessions::handle(&app).update(&mut app, |sessions, ctx| {
+            sessions.use_socket(id, path.clone(), ctx);
+            assert_eq!(
+                sessions.command_route(id, ctx),
+                Some(ZmxRoute::Socket(path.clone()))
+            );
+            let session = sessions.session(id).expect("the session");
+            assert_eq!(session.socket_owner, SocketOwner::User);
+            // What names the tab's host stays, so that its zmx list does.
+            assert_eq!(session.connection_key(), own);
+            // The configuration's own port is on that connection, and can be stopped there.
+            assert_eq!(sessions.forwards(id), std::slice::from_ref(&configured));
+            assert!(session.can_stop_forward(&configured));
+
+            // A port added there is taken off it when the tab's ssh ends.
+            let mut added = Forwards::default();
+            added.add(local_forward(9090));
+            sessions.added_to_users.insert(path.clone(), added);
+            let tracked = sessions.sessions.get_mut(&id).expect("the session");
+            tracked.session.ssh_exited(Some(255));
+            sessions.leave_users_connection(id, ctx);
+            assert!(sessions.added_to_users.is_empty());
+            let session = sessions.session(id).expect("the session");
+            assert_eq!(session.socket_owner, SocketOwner::Toolbar);
+            assert_eq!(session.connection().control_path, own);
+        });
+
+        // Gone while the tab's ssh runs on: the toolbar makes its own.
+        let own = open_without_a_socket(&mut app, &terminal, Vec::new());
+        SshSessions::handle(&app).update(&mut app, |sessions, ctx| {
+            sessions.use_socket(id, path.clone(), ctx);
+        });
+        drop(users);
+        SshSessions::handle(&app).update(&mut app, |sessions, ctx| {
+            let route = sessions.command_route(id, ctx);
+            assert!(
+                matches!(&route, Some(ZmxRoute::Master { socket, .. }) if *socket == own),
+                "{route:?}"
+            );
+            // Once its own was asked for, no other takes its place.
+            assert!(!sessions.sessions[&id].may_take_shared_socket());
+        });
+    })
+}
+
+#[test]
+fn a_port_the_tabs_ssh_forwards_by_itself_is_listed_and_cannot_be_stopped() {
+    use warpui::App;
+
+    use super::super::test_support::terminal_with_open_session;
+
+    App::test((), |mut app| async move {
+        let terminal = terminal_with_open_session(&mut app);
+        let id = terminal.id();
+        let (configured, added) = (local_forward(8080), local_forward(9090));
+        let own = open_without_a_socket(&mut app, &terminal, vec![configured.clone()]);
+        SshSessions::handle(&app).update(&mut app, |sessions, _| {
+            assert_eq!(sessions.forwards(id), std::slice::from_ref(&configured));
+            let session = sessions.session(id).expect("the session");
+            assert!(!session.can_stop_forward(&configured));
+            assert!(session.can_stop_forward(&added));
+            // Over the socket the command itself names, every one can be stopped.
+            let tracked = sessions.sessions.get_mut(&id).expect("the session");
+            tracked.socket_owner = SocketOwner::Tab;
+            assert!(tracked.can_stop_forward(&configured));
+            assert_eq!(tracked.connection.control_path, own);
+        });
+    })
+}
+
+#[test]
+fn a_socket_of_the_warpify_wrapper_is_told_from_one_of_the_users() {
+    let directory = warp_terminal::local_tty::shell::ssh_socket_dir();
+    assert!(is_of_wrapper(&format!("{directory}/1766580000123")));
+    for path in ["cm-0a1b2c", "zap-ng-1", ""] {
+        assert!(!is_of_wrapper(&format!("{directory}/{path}")), "{path}");
+    }
+    assert!(!is_of_wrapper("/tmp/1766580000123"));
+}

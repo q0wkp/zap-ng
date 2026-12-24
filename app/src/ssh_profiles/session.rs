@@ -8,13 +8,19 @@
 //! closes the tab, and forwards ports over the connection's control socket.
 //!
 //! An `ssh` the user typed into a tab's local shell is followed too ([`TypedSsh`]), so that
-//! its tab has the same toolbar. Its own connection has no control socket: the toolbar's
-//! commands go over a second connection, made with the same arguments when one is first
-//! needed ([`ensure_master`]) and ended with the session. A lost connection runs it again
-//! as a profile's would be connected again, back into the zmx session it was in; any other
-//! end leaves the tab at its local shell, as any command's does.
+//! its tab has the same toolbar. A lost connection runs it again as a profile's would be
+//! connected again, back into the zmx session it was in; any other end leaves the tab at its
+//! local shell, as any command's does.
 //! Where it logs in to the host of exactly one stored profile, as that profile's user, with
 //! a password, the saved password answers ssh's first password question.
+//!
+//! Neither the command of a typed `ssh` nor that of a profile that leaves everything to ssh's
+//! own configuration (a host of it, or where a typed `ssh` leads) names a control socket of
+//! ZapNG's, so that the user's own sharing of connections holds. The toolbar's commands go
+//! over the connection the tab's ssh shares all the same, by the user's configuration or the
+//! Warpify wrapper, where there is one, and otherwise over a second connection
+//! ([`ToolbarConnection`]), made with the same arguments when one is first needed
+//! ([`ensure_master`]) and ended with the session.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -33,10 +39,10 @@ use warpui::{
 use zap_ng_ssh_manager::profiles::{
     BackspaceMode, ChangedHostKeyChoice, CommandError, ControlOperation, ForwardedPort, Forwards,
     Launch, LoginOutput, Profile, Session, SessionEffect, SessionEnd, SessionEndBehavior,
-    SessionSetup, SessionState, TypedKind, TypedSsh, control_args, is_connection_remark,
-    login_output, master_args, own_control_path, parse_typed_ssh, reattach_after_login_line,
-    resolve_destination, ssh_command, typed_password_question, typed_password_slot,
-    without_warpify_wrapper, zmx_reattach_line,
+    SessionSetup, SessionState, TypedKind, TypedSsh, configured_control_path, control_args,
+    is_connection_remark, login_output, master_args, own_control_path, parse_typed_ssh,
+    reattach_after_login_line, resolve_destination, ssh_command, typed_password_question,
+    typed_password_slot, without_warpify_wrapper, zmx_reattach_line,
 };
 use zap_ng_ssh_manager::{KeychainSecretStore, SshSecretStore};
 use zeroize::Zeroizing;
@@ -103,7 +109,8 @@ pub struct SshConnection {
     pub port: u16,
     /// Who it logs in as; `None` leaves it to ssh.
     pub user: Option<String>,
-    /// The socket at which the connection takes commands while it runs.
+    /// The socket at which the connection takes commands while it runs; where the command
+    /// names none, that of the connection the toolbar's commands go over.
     pub control_path: String,
     /// Whether further tabs of the profile go over the same connection.
     pub shares_connection: bool,
@@ -143,7 +150,9 @@ pub fn prepare_connection(
     // Sessions of one profile share a connection when the profile says so: ssh makes the
     // first one the shared connection at its socket. A profile that does not share still
     // gets a socket, of this connection alone, through which ports are forwarded live.
-    let shares_connection = resolved.settings.reuse_session;
+    // Where the command is left to ssh's own configuration it names neither, and the socket
+    // is that of the toolbar's own connection.
+    let shares_connection = resolved.settings.reuse_session && resolved.openssh_alias.is_none();
     let (options, socket) = session_command_options(
         document,
         &resolved,
@@ -207,7 +216,7 @@ pub fn backspace_replacement(mode: BackspaceMode) -> Option<&'static [u8]> {
 
 /// A control socket's path as the file system has it: ssh reads a leading `~` as the home
 /// directory.
-fn socket_file(control_path: &str) -> PathBuf {
+pub(super) fn socket_file(control_path: &str) -> PathBuf {
     match (control_path.strip_prefix("~/"), std::env::var_os("HOME")) {
         (Some(rest), Some(home)) => PathBuf::from(home).join(rest),
         _ => PathBuf::from(control_path),
@@ -231,7 +240,43 @@ fn connection_is_live(control_path: &str) -> bool {
         && run_ssh(&control_args(control_path, ControlOperation::Check, None))
 }
 
-/// Makes sure a connection made with the typed command's `args` listens at
+/// What ssh's configuration says of the command with the arguments `args`, as `ssh -G` prints
+/// it; it connects to nothing.
+fn ssh_configuration(args: &[String]) -> Option<String> {
+    command::blocking::Command::new("ssh")
+        .arg("-G")
+        .args(args)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// The socket of the live connection that the ssh started with `args` shares though its
+/// command names none: the one the Warpify wrapper gave it, where it runs in the terminal
+/// `fd`, or the one of the user's own ssh configuration.
+fn shared_socket(fd: Option<i32>, args: &[String]) -> Option<String> {
+    let of_wrapper = fd
+        .and_then(super::foreground::foreground_ssh_args)
+        .and_then(|args| without_warpify_wrapper(&args).control_path);
+    of_wrapper
+        .or_else(|| configured_control_path(&ssh_configuration(args)?))
+        .filter(|path| connection_is_live(path))
+}
+
+/// Whether the control socket at `path` is one the Warpify wrapper makes for a tab's ssh, by
+/// the number of the shell's session, and not one of the user's.
+fn is_of_wrapper(path: &str) -> bool {
+    let path = socket_file(path);
+    let directory = socket_file(&warp_terminal::local_tty::shell::ssh_socket_dir());
+    let name = path.file_name().and_then(|name| name.to_str());
+    path.parent() == Some(directory.as_path())
+        && name.is_some_and(|name| name.bytes().all(|byte| byte.is_ascii_digit()))
+}
+
+/// Makes sure a connection made with the arguments `args` listens at
 /// `control_path`, making one when none does; `env` carries ZapNG's dialogs for what ssh
 /// asks. Blocks until it has logged in, and says why it could not.
 pub fn ensure_master(
@@ -275,9 +320,64 @@ fn exit_master(control_path: String) {
     });
 }
 
+/// Has the connection at `control_path` stop forwarding each of `forwards`.
+fn cancel_forwards(control_path: &str, forwards: &Forwards) {
+    if !socket_file(control_path).exists() {
+        return;
+    }
+    for forward in forwards.active() {
+        let operation = ControlOperation::Cancel;
+        run_ssh(&control_args(control_path, operation, Some(forward)));
+    }
+}
+
 pub(super) type SshEnvironment = Vec<(String, String)>;
 
-/// What is known of an `ssh` typed into the tab, and of the connection its toolbar uses.
+/// The connection of the toolbar's own beside that of the tab's ssh, whose command names no
+/// control socket: it is made when a command first needs it, and ends with the session.
+struct ToolbarConnection {
+    /// Where it listens once made.
+    socket: String,
+    /// The arguments it is made with, those of the tab's ssh.
+    args: Vec<String>,
+    /// The environment that shows its questions in ZapNG's dialogs, and their token, once
+    /// it was first needed.
+    env: Option<(SshEnvironment, Option<String>)>,
+}
+
+impl ToolbarConnection {
+    /// The one beside `connection`, which has the socket for it; `None` where the command of
+    /// the tab's ssh names its own.
+    fn beside(connection: &SshConnection) -> Option<Self> {
+        Some(Self {
+            socket: connection.control_path.clone(),
+            args: connection.configured_args.clone()?,
+            env: None,
+        })
+    }
+
+    /// Ends the connection and what it still asks.
+    fn end(&mut self, ctx: &mut ModelContext<SshSessions>) {
+        exit_master(self.socket.clone());
+        if let Some((_, Some(token))) = self.env.take() {
+            SshAskpass::handle(ctx).update(ctx, |askpass, ctx| askpass.end_launch(&token, ctx));
+        }
+    }
+}
+
+/// Whose connection listens at a session's control socket.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SocketOwner {
+    /// The tab's: its ssh was started with the socket, by its command or the wrapper.
+    Tab,
+    /// The toolbar's own, which says nothing of the tab's ssh.
+    Toolbar,
+    /// The user's: the tab's ssh shares it by ssh's configuration, and other programs may.
+    /// It is never ended from here, and keeps no port added from here.
+    User,
+}
+
+/// What is known of an `ssh` typed into the tab.
 struct Typed {
     ssh: TypedSsh,
     /// When it was seen to start: an ssh that opens no remote terminal is taken for logged
@@ -287,12 +387,6 @@ struct Typed {
     output: Vec<u8>,
     /// When it last printed something in that time.
     last_output: Instant,
-    /// Whether the connection at the session's control socket is the toolbar's own, which
-    /// ends with the session; not when it is the Warpify wrapper's.
-    owns_socket: bool,
-    /// The environment that shows the questions of the toolbar's connection in ZapNG's
-    /// dialogs, and its token, once made.
-    master_env: Option<(SshEnvironment, Option<String>)>,
     password: TypedPasswordFill,
 }
 
@@ -325,12 +419,25 @@ enum TypedPasswordFill {
 /// What a session that is not yet seen to be open keeps of its output, to tell a prompt.
 const TYPED_OUTPUT_KEPT: usize = 512;
 
+/// Whose the control socket of a session is as it starts, `toolbar` being the toolbar's own
+/// connection beside it.
+fn owner_beside(toolbar: &Option<ToolbarConnection>) -> SocketOwner {
+    match toolbar {
+        Some(_) => SocketOwner::Toolbar,
+        None => SocketOwner::Tab,
+    }
+}
+
 /// The session of an SSH profile in one terminal.
 pub struct TrackedSession {
     /// Whether the session types what the profile types after login. A pane split from a
     /// session does not: it opens a shell next to the one it was split from.
     types_after_login: bool,
     connection: SshConnection,
+    /// Whose the connection at the connection's control path is.
+    socket_owner: SocketOwner,
+    /// The toolbar's own connection, where the tab's ssh names no socket.
+    toolbar: Option<ToolbarConnection>,
     /// The token under which the tab's ssh puts its questions.
     askpass_token: Option<String>,
     session: Session,
@@ -359,6 +466,23 @@ pub struct TrackedSession {
 impl TrackedSession {
     pub fn connection(&self) -> &SshConnection {
         &self.connection
+    }
+
+    /// A name for this connection that stays while the session lives, whichever socket its
+    /// commands go over.
+    pub fn connection_key(&self) -> &str {
+        match &self.toolbar {
+            Some(toolbar) => &toolbar.socket,
+            None => &self.connection.control_path,
+        }
+    }
+
+    /// Whether `forward` can be stopped while the session goes on. One the tab's ssh made by
+    /// itself, as ssh's configuration says, ends only with that ssh where it takes no
+    /// commands.
+    pub fn can_stop_forward(&self, forward: &ForwardedPort) -> bool {
+        self.socket_owner != SocketOwner::Toolbar
+            || !Forwards::new(&self.connection.forwards).contains(forward)
     }
 
     pub fn state(&self) -> SessionState {
@@ -406,6 +530,16 @@ impl TrackedSession {
         self.zmx_session.as_deref()
     }
 
+    /// Whether the toolbar's commands may still go over a connection the tab's ssh is found to
+    /// share: not once the toolbar's own was asked for.
+    fn may_take_shared_socket(&self) -> bool {
+        self.socket_owner == SocketOwner::Toolbar
+            && self
+                .toolbar
+                .as_ref()
+                .is_some_and(|toolbar| toolbar.env.is_none())
+    }
+
     /// The `ssh` the user typed, when the session is one.
     pub fn typed_ssh(&self) -> Option<&TypedSsh> {
         self.typed.as_ref().map(|typed| &typed.ssh)
@@ -445,6 +579,9 @@ pub struct SshSessions {
     sessions: HashMap<EntityId, TrackedSession>,
     /// The ports each live connection forwards, by its control socket.
     forwards: HashMap<String, Forwards>,
+    /// Those of them that were added to a connection of the user's own, by its socket: they
+    /// are taken off it once no session uses it.
+    added_to_users: HashMap<String, Forwards>,
     /// The watch for an ssh in each terminal's running command, by the number of the
     /// command it watches: a later command replaces it.
     ssh_watches: HashMap<EntityId, u64>,
@@ -537,10 +674,13 @@ impl SshSessions {
         if !types_after_login {
             connection.setup.after_login = None;
         }
+        let toolbar = ToolbarConnection::beside(&connection);
         let tracked = TrackedSession {
             types_after_login,
             session: Session::new(connection.setup.clone()),
             connection,
+            socket_owner: owner_beside(&toolbar),
+            toolbar,
             askpass_token,
             terminal: terminal.downgrade(),
             attempt: 0,
@@ -693,26 +833,109 @@ impl SshSessions {
                     .flatten()
             },
             move |me, args, ctx| {
-                let Some(tracked) = me.sessions.get_mut(&id) else {
+                let Some(tracked) = me.sessions.get(&id) else {
                     return;
                 };
-                let Some(typed) = tracked.typed.as_ref() else {
-                    return;
-                };
-                if !tracked.session.is_running() || typed.master_env.is_some() {
+                if !tracked.is_typed()
+                    || !tracked.session.is_running()
+                    || !tracked.may_take_shared_socket()
+                {
                     return;
                 }
                 match args.and_then(|args| without_warpify_wrapper(&args).control_path) {
-                    Some(socket) => {
-                        tracked.connection.control_path = socket;
-                        if let Some(typed) = tracked.typed.as_mut() {
-                            typed.owns_socket = false;
-                        }
-                    }
+                    Some(socket) => me.use_socket(id, socket, ctx),
                     None => me.learn_wrapper_socket(id, fd, look + 1, ctx),
                 }
             },
         );
+    }
+
+    /// Looks whether the ssh of the terminal `id`, which has just logged in and whose command
+    /// names no control socket, shares a connection all the same: the toolbar's commands go
+    /// over it then, and nothing is asked for them.
+    fn look_for_shared_connection(&mut self, id: EntityId, ctx: &mut ModelContext<Self>) {
+        let Some(tracked) = self.sessions.get(&id) else {
+            return;
+        };
+        let Some(toolbar) = &tracked.toolbar else {
+            return;
+        };
+        if !tracked.may_take_shared_socket() {
+            return;
+        }
+        let args = toolbar.args.clone();
+        let attempt = tracked.attempt;
+        let fd = self
+            .terminal_view(id, ctx)
+            .and_then(|terminal| terminal.read(ctx, |view, _| view.pty_fd()));
+        let _ = ctx.spawn(
+            async move {
+                tokio::task::spawn_blocking(move || shared_socket(fd, &args))
+                    .await
+                    .ok()
+                    .flatten()
+            },
+            move |me, socket, ctx| {
+                let is_current = me.sessions.get(&id).is_some_and(|tracked| {
+                    tracked.attempt == attempt
+                        && tracked.session.state() == SessionState::Open
+                        && tracked.may_take_shared_socket()
+                });
+                if let (true, Some(socket)) = (is_current, socket) {
+                    me.use_socket(id, socket, ctx);
+                }
+            },
+        );
+    }
+
+    /// Has the toolbar's commands for the terminal `id` go over the connection at `socket`
+    /// from now on: its own, or one the tab's ssh shares.
+    fn use_socket(&mut self, id: EntityId, socket: String, ctx: &mut ModelContext<Self>) {
+        let Some(tracked) = self.sessions.get_mut(&id) else {
+            return;
+        };
+        tracked.socket_owner = match &tracked.toolbar {
+            Some(toolbar) if toolbar.socket == socket => SocketOwner::Toolbar,
+            _ if is_of_wrapper(&socket) => SocketOwner::Tab,
+            _ => SocketOwner::User,
+        };
+        let is_open = tracked.session.state() == SessionState::Open;
+        let configured = tracked.connection.forwards.clone();
+        let before = std::mem::replace(&mut tracked.connection.control_path, socket.clone());
+        self.drop_unused_forwards(&before);
+        if is_open {
+            let forwards = self.forwards.entry(socket).or_default();
+            for forward in configured {
+                forwards.add(forward);
+            }
+        }
+        ctx.emit(SshSessionsEvent::Changed(id));
+    }
+
+    /// Goes back to the toolbar's own connection once the ssh of the terminal `id` has ended:
+    /// the user's connection may be there before that ssh has logged in again.
+    fn leave_users_connection(&mut self, id: EntityId, ctx: &mut ModelContext<Self>) {
+        let own = self.sessions.get(&id).and_then(|tracked| {
+            let toolbar = tracked.toolbar.as_ref()?;
+            (tracked.socket_owner == SocketOwner::User).then(|| toolbar.socket.clone())
+        });
+        if let Some(own) = own {
+            self.use_socket(id, own, ctx);
+        }
+    }
+
+    /// Goes back to the toolbar's own connection where the one the ssh of the terminal `id`
+    /// shared is gone, though that ssh runs on.
+    fn leave_gone_connection(&mut self, id: EntityId, ctx: &mut ModelContext<Self>) {
+        let own = self.sessions.get(&id).and_then(|tracked| {
+            let toolbar = tracked.toolbar.as_ref()?;
+            let is_gone = tracked.socket_owner != SocketOwner::Toolbar
+                && !socket_file(&tracked.connection.control_path).exists();
+            is_gone.then(|| toolbar.socket.clone())
+        });
+        if let Some(own) = own {
+            self.use_socket(id, own, ctx);
+        }
     }
 
     /// Follows `terminal`, which runs `typed`, from here on; `wrapper_socket` is the control
@@ -744,13 +967,10 @@ impl SshSessions {
             ),
             ..Default::default()
         };
-        let owns_socket = wrapper_socket.is_none();
-        let control_path = wrapper_socket.unwrap_or_else(|| {
-            own_control_path(
-                &warp_terminal::local_tty::shell::ssh_socket_dir(),
-                &uuid::Uuid::new_v4().to_string(),
-            )
-        });
+        let control_path = own_control_path(
+            &warp_terminal::local_tty::shell::ssh_socket_dir(),
+            &uuid::Uuid::new_v4().to_string(),
+        );
         let connection = SshConnection {
             line: typed.line.clone(),
             name: typed.destination.clone(),
@@ -768,10 +988,13 @@ impl SshSessions {
         let mut session = Session::new(setup);
         // The command already runs: this is its start.
         session.command_started();
+        let toolbar = ToolbarConnection::beside(&connection);
         let tracked = TrackedSession {
             types_after_login: false,
             session,
             connection,
+            socket_owner: owner_beside(&toolbar),
+            toolbar,
             askpass_token: None,
             terminal: terminal.downgrade(),
             attempt: 1,
@@ -784,14 +1007,15 @@ impl SshSessions {
             typed: Some(Typed {
                 ssh: typed,
                 started: Instant::now(),
-                owns_socket,
                 output: Vec::new(),
                 last_output: Instant::now(),
-                master_env: None,
                 password: TypedPasswordFill::None,
             }),
         };
         self.watch(terminal, tracked, ctx);
+        if let Some(socket) = wrapper_socket {
+            self.use_socket(id, socket, ctx);
+        }
         // A host that answers at once has ssh ask before the terminal is followed.
         let printed = terminal.read(ctx, |view, _| printed_so_far(view));
         if let Some(typed) = self
@@ -820,20 +1044,10 @@ impl SshSessions {
         let asked = args.clone();
         let _ = ctx.spawn(
             async move {
-                tokio::task::spawn_blocking(move || {
-                    command::blocking::Command::new("ssh")
-                        .arg("-G")
-                        .args(&args)
-                        .stdin(Stdio::null())
-                        .stderr(Stdio::null())
-                        .output()
-                        .ok()
-                        .filter(|output| output.status.success())
-                        .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
-                })
-                .await
-                .ok()
-                .flatten()
+                tokio::task::spawn_blocking(move || ssh_configuration(&args))
+                    .await
+                    .ok()
+                    .flatten()
             },
             move |me, output, ctx| {
                 let Some(output) = output else {
@@ -919,12 +1133,15 @@ impl SshSessions {
         for forward in &connection.forwards {
             forwards.add(forward.clone());
         }
+        let toolbar = ToolbarConnection::beside(&connection);
         self.sessions.insert(
             id,
             TrackedSession {
                 types_after_login: false,
                 session,
                 connection,
+                socket_owner: owner_beside(&toolbar),
+                toolbar,
                 askpass_token: None,
                 terminal: terminal.downgrade(),
                 attempt: 0,
@@ -981,53 +1198,50 @@ impl SshSessions {
         self.end_tracked(tracked, ctx);
     }
 
-    /// Ends the connections the toolbars opened of their own, as the program quits: such a
-    /// connection stays until it is told to exit, and would outlive the program.
+    /// Ends the connections the toolbars opened of their own, as the program quits, and the
+    /// forwards they added to the user's: both stay until they are told to end, and would
+    /// outlive the program.
     pub fn end_own_connections_for_quit(&mut self) {
-        for tracked in self.sessions.values() {
-            let control_path = &tracked.connection.control_path;
-            if tracked
-                .typed
-                .as_ref()
-                .is_some_and(|typed| typed.owns_socket)
-                && socket_file(control_path).exists()
-            {
-                run_ssh(&control_args(control_path, ControlOperation::Exit, None));
+        for toolbar in self
+            .sessions
+            .values()
+            .filter_map(|tracked| tracked.toolbar.as_ref())
+        {
+            if socket_file(&toolbar.socket).exists() {
+                run_ssh(&control_args(&toolbar.socket, ControlOperation::Exit, None));
             }
+        }
+        for (control_path, forwards) in self.added_to_users.drain() {
+            cancel_forwards(&control_path, &forwards);
         }
     }
 
     /// Lets go of what the session `tracked`, no longer followed, held.
-    fn end_tracked(&mut self, tracked: TrackedSession, ctx: &mut ModelContext<Self>) {
+    fn end_tracked(&mut self, mut tracked: TrackedSession, ctx: &mut ModelContext<Self>) {
         if let Some(token) = &tracked.askpass_token {
             SshAskpass::handle(ctx).update(ctx, |askpass, ctx| askpass.end_launch(token, ctx));
         }
-        if let Some(typed) = &tracked.typed {
-            // The toolbar's connection lives only as long as the session.
-            if typed.owns_socket {
-                exit_master(tracked.connection.control_path.clone());
-            }
-            if let Some((_, Some(token))) = &typed.master_env {
-                SshAskpass::handle(ctx).update(ctx, |askpass, ctx| askpass.end_launch(token, ctx));
-            }
+        if let Some(toolbar) = &mut tracked.toolbar {
+            toolbar.end(ctx);
         }
         self.drop_unused_forwards(&tracked.connection.control_path);
     }
 
     /// How commands reach the host of the session in the terminal `id` while it is open:
-    /// over its control socket, which for a typed `ssh` is that of a connection of the
-    /// toolbar's own, made the first time it is needed.
+    /// over its control socket, or, where its command names none and it shares no connection,
+    /// over one of the toolbar's own, made the first time it is needed.
     pub fn command_route(
         &mut self,
         id: EntityId,
         ctx: &mut ModelContext<Self>,
     ) -> Option<ZmxRoute> {
-        let tracked = self.sessions.get(&id)?;
-        if tracked.session.state() != SessionState::Open {
+        if self.sessions.get(&id)?.session.state() != SessionState::Open {
             return None;
         }
+        self.leave_gone_connection(id, ctx);
+        let tracked = self.sessions.get(&id)?;
         let control_path = tracked.connection.control_path.clone();
-        if !tracked.is_typed() {
+        if tracked.socket_owner != SocketOwner::Toolbar {
             return Some(ZmxRoute::Socket(control_path));
         }
         let (args, env) = self.master_setup(id, ctx)?;
@@ -1038,40 +1252,45 @@ impl SshSessions {
         })
     }
 
-    /// The arguments and environment of the toolbar's connection for the typed `ssh` in the
-    /// terminal `id`: its questions are put to the user in ZapNG's dialogs, or, where these
+    /// The arguments and environment of the toolbar's own connection for the terminal `id`:
+    /// its questions are put to the user in ZapNG's dialogs, or, where these
     /// cannot be shown, ssh is to fail rather than ask.
     fn master_setup(
         &mut self,
         id: EntityId,
         ctx: &mut ModelContext<Self>,
     ) -> Option<(Vec<String>, SshEnvironment)> {
-        let typed = self.sessions.get(&id)?.typed.as_ref()?;
-        let mut args = typed.ssh.connection_args();
-        if let Some((env, _)) = &typed.master_env {
+        let tracked = self.sessions.get(&id)?;
+        let toolbar = tracked.toolbar.as_ref()?;
+        let mut args = toolbar.args.clone();
+        if let Some((env, _)) = &toolbar.env {
             let env = env.clone();
             if env.is_empty() {
                 args.splice(0..0, ["-o".to_string(), "BatchMode=yes".to_string()]);
             }
             return Some((args, env));
         }
-        let profile = typed.ssh.profile();
-        let launch = {
-            let document = SshProfiles::as_ref(ctx).document();
-            let resolved = document.resolve(&profile);
-            Launch::new(
-                document,
-                &resolved,
-                typed.ssh.user.as_deref().unwrap_or_default(),
-            )
+        let mut launch = match self.profile(id, ctx) {
+            Some(profile) => {
+                let document = SshProfiles::as_ref(ctx).document();
+                let resolved = document.resolve(&profile);
+                Launch::new(document, &resolved, &resolved.settings.user)
+            }
+            // The host left ssh's configuration meanwhile: nothing is saved for it.
+            None => {
+                let mut launch = Launch::default();
+                launch.profile_name = tracked.connection.name.clone();
+                launch
+            }
         };
+        launch.ssh_args = args.clone();
         let env = SshAskpass::handle(ctx).update(ctx, |askpass, _| askpass.start_launch(launch));
         let token = env
             .iter()
             .find(|(name, _)| name == zap_ng_ssh_manager::profiles::askpass::TOKEN_ENV)
             .map(|(_, token)| token.clone());
-        if let Some(typed) = self.sessions.get_mut(&id)?.typed.as_mut() {
-            typed.master_env = Some((env.clone(), token));
+        if let Some(toolbar) = self.sessions.get_mut(&id)?.toolbar.as_mut() {
+            toolbar.env = Some((env.clone(), token));
         }
         if env.is_empty() {
             args.splice(0..0, ["-o".to_string(), "BatchMode=yes".to_string()]);
@@ -1080,13 +1299,18 @@ impl SshSessions {
     }
 
     /// Forgets the forwards of the connection at `control_path` once no running session
-    /// uses it.
+    /// uses it, and takes those added to one of the user's off it.
     fn drop_unused_forwards(&mut self, control_path: &str) {
         let in_use = self.sessions.values().any(|tracked| {
             tracked.connection.control_path == control_path && tracked.session.is_running()
         });
-        if !in_use {
-            self.forwards.remove(control_path);
+        if in_use {
+            return;
+        }
+        self.forwards.remove(control_path);
+        if let Some(added) = self.added_to_users.remove(control_path) {
+            let control_path = control_path.to_string();
+            std::thread::spawn(move || cancel_forwards(&control_path, &added));
         }
     }
 
@@ -1393,6 +1617,7 @@ impl SshSessions {
                 )
             });
             if connects_again {
+                self.leave_users_connection(id, ctx);
                 ctx.emit(SshSessionsEvent::Changed(id));
                 self.apply(id, effects, ctx);
             } else if let Some(tracked) = self.sessions.remove(&id) {
@@ -1401,6 +1626,10 @@ impl SshSessions {
             }
             return;
         }
+        if let Some(toolbar) = &mut tracked.toolbar {
+            toolbar.end(ctx);
+        }
+        self.leave_users_connection(id, ctx);
         self.drop_unused_forwards(&control_path);
         ctx.emit(SshSessionsEvent::Changed(id));
         self.apply(id, effects, ctx);
@@ -1437,12 +1666,9 @@ impl SshSessions {
             return;
         };
         let control_path = tracked.connection.control_path.clone();
-        // The toolbar's own connection to a typed ssh's host lives apart from that ssh,
-        // and says nothing of whether it has logged in.
-        let socket_is_its_own = tracked
-            .typed
-            .as_ref()
-            .is_none_or(|typed| !typed.owns_socket);
+        // The toolbar's own connection lives apart from the tab's ssh, and says nothing of
+        // whether that has logged in.
+        let socket_is_its_own = tracked.socket_owner != SocketOwner::Toolbar;
         let _ = ctx.spawn(
             async move {
                 Timer::after(OPEN_POLL).await;
@@ -1633,6 +1859,7 @@ impl SshSessions {
             forwards.add(forward.clone());
         }
         ctx.emit(SshSessionsEvent::Changed(id));
+        self.look_for_shared_connection(id, ctx);
         self.apply(id, effects, ctx);
     }
 
@@ -1899,8 +2126,8 @@ impl SshSessions {
     /// and a typed one both are such a process. Before the login, the local shell may not
     /// have started ssh yet, and it is looked for again until [`END_SSH_WITHIN`] after
     /// `asked`. Where none is found, the session's connection is told to exit at its control
-    /// socket, unless that socket is the toolbar's own second connection, which says nothing
-    /// to the tab's ssh; then the user is told.
+    /// socket, unless that is the toolbar's own second connection, which says nothing to the
+    /// tab's ssh, or the user's, which others may use; then the user is told.
     fn end_ssh(
         &mut self,
         id: EntityId,
@@ -1940,11 +2167,7 @@ impl SshSessions {
                     );
                     return;
                 }
-                let socket_is_the_sessions = tracked
-                    .typed
-                    .as_ref()
-                    .is_none_or(|typed| !typed.owns_socket);
-                if socket_is_the_sessions {
+                if tracked.socket_owner == SocketOwner::Tab {
                     exit_master(tracked.connection.control_path.clone());
                 } else if let Some(terminal) = me.terminal_view(id, ctx) {
                     let message = crate::t!("ssh-profiles-session-end-failed");
@@ -2045,6 +2268,8 @@ impl SshSessions {
         tracked.session.restart_with(connection.setup.clone());
         tracked.asked_host_key = None;
         let line = connection.line.clone();
+        tracked.toolbar = ToolbarConnection::beside(&connection);
+        tracked.socket_owner = owner_beside(&tracked.toolbar);
         tracked.connection = connection;
         ctx.emit(SshSessionsEvent::Changed(id));
         self.look_up_destination(id, ctx);
@@ -2119,18 +2344,20 @@ impl SshSessions {
         if tracked.session.state() != SessionState::Open {
             return;
         }
-        let control_path = tracked.connection.control_path.clone();
-        let master = if tracked.is_typed() {
-            Some(self.master_setup(id, ctx).unwrap_or_default())
-        } else {
-            None
+        self.leave_gone_connection(id, ctx);
+        let Some(tracked) = self.sessions.get(&id) else {
+            return;
         };
+        let control_path = tracked.connection.control_path.clone();
+        let owner = tracked.socket_owner;
+        let master =
+            (owner == SocketOwner::Toolbar).then(|| self.master_setup(id, ctx).unwrap_or_default());
         let args = control_args(&control_path, operation, Some(&forward));
         let socket = control_path.clone();
         let _ = ctx.spawn(
             async move {
                 tokio::task::spawn_blocking(move || {
-                    // A typed ssh's forwards go over the toolbar's connection, made first.
+                    // The toolbar's own connection is made first.
                     if let Some((master_args, env)) = master
                         && ensure_master(&socket, &master_args, &env).is_err()
                     {
@@ -2142,7 +2369,17 @@ impl SshSessions {
                 .unwrap_or(false)
             },
             move |me, succeeded, ctx| {
-                me.on_forward_changed(id, control_path, forward, operation, succeeded, ctx);
+                if succeeded && owner == SocketOwner::User {
+                    let added = me.added_to_users.entry(control_path.clone()).or_default();
+                    if operation == ControlOperation::Cancel {
+                        added.remove(&forward);
+                    } else {
+                        added.add(forward.clone());
+                    }
+                }
+                me.on_forward_changed(id, control_path.clone(), forward, operation, succeeded, ctx);
+                // The session may have ended meanwhile.
+                me.drop_unused_forwards(&control_path);
             },
         );
     }

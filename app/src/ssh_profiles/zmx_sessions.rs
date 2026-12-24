@@ -80,8 +80,8 @@ pub enum ZmxRoute {
         env: Vec<(String, String)>,
     },
     /// Over the connection listening at this socket, which is first made with these
-    /// arguments and environment when none listens there: the toolbar's connection for an
-    /// `ssh` typed into a tab.
+    /// arguments and environment when none listens there: the toolbar's own connection for a
+    /// tab whose `ssh` names no socket.
     Master {
         socket: String,
         args: Vec<String>,
@@ -224,7 +224,7 @@ fn run(route: &ZmxRoute, command: &str) -> Result<String, CommandFailure> {
         }
         ZmxRoute::Socket(socket) => {
             // Without its socket, ssh would try a host named as the placeholder after it.
-            if !std::path::Path::new(socket).exists() {
+            if !super::session::socket_file(socket).exists() {
                 return Err(crate::t!("ssh-profiles-zmx-connection-closed").into());
             }
             let mut process = Command::new("ssh");

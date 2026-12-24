@@ -63,8 +63,10 @@ A tab with an SSH session has a toolbar above the terminal. It names the host an
 | Button | Does |
 |--------|------|
 | Ports | Lists the forwarded ports; a forward can be added to or removed from the running session |
-| zmx | Lists the host's zmx sessions over the tab's own connection, without logging in again. After an `ssh` typed in the tab to a further host, the sessions are that host's while its SSH extension is connected. The name beside the heading says whose they are |
+| zmx | Lists the host's zmx sessions. After an `ssh` typed in the tab to a further host, the sessions are that host's while its SSH extension is connected. The name beside the heading says whose they are |
 | More | Opens a menu with Reconnect, which closes the tab's connection and connects again, and Disconnect, which closes it and leaves the tab at its local shell. Both ask first while the session is connected, and type nothing into it: a zmx session goes on running on the host |
+
+Ports and zmx go over the tab's own connection, without logging in again. In a tab for a host of `~/.ssh/config` or for an `ssh` typed in the terminal, they log in once more when first used, which may ask for a password, a one-time code or a touch of the security key, unless Warpify or `ControlMaster` has that `ssh` share its connection. A port that `~/.ssh/config` itself forwards then stops only with the tab's `ssh`.
 
 Settings > SSH profiles > Advanced holds the toolbar's options.
 

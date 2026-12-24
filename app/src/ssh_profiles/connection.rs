@@ -53,7 +53,8 @@ pub fn command_options(
 /// that connection takes commands while it runs (forwarding a port, being asked whether it
 /// is there). Where the profile's connections share a socket it is that one, the same a
 /// file transfer goes over; a profile that shares none gets a socket of this connection
-/// alone, named after `nonce`.
+/// alone, named after `nonce`. So does one that leaves its command to ssh's own configuration:
+/// the command names no socket, and the toolbar's own connection for this tab listens there.
 pub fn session_command_options(
     document: &ProfilesDocument,
     profile: &ResolvedProfile,
@@ -62,8 +63,8 @@ pub fn session_command_options(
 ) -> (CommandOptions, String) {
     let mut options = command_options(document, profile, user);
     let socket = match &options.control_path {
-        Some(shared) => shared.clone(),
-        None => {
+        Some(shared) if profile.openssh_alias.is_none() => shared.clone(),
+        _ => {
             let own = own_control_path(&warp_terminal::local_tty::shell::ssh_socket_dir(), nonce);
             options.own_control_path = Some(own.clone());
             own

@@ -115,6 +115,7 @@ pub use tree::{
     parent_row, tree_is_empty, tree_rows,
 };
 pub use typed::{
-    ResolvedDestination, TypedKind, TypedSsh, TypedSshTimeouts, UnwrappedArgs, master_args,
-    parse_typed_ssh, resolve_destination, without_warpify_wrapper,
+    ResolvedDestination, TypedKind, TypedSsh, TypedSshTimeouts, UnwrappedArgs,
+    configured_control_path, master_args, parse_typed_ssh, resolve_destination,
+    without_warpify_wrapper,
 };

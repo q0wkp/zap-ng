@@ -20,16 +20,17 @@ use std::time::Duration;
 
 use settings::Setting as _;
 use warp::integration_testing::ssh_profiles::{
-    PASSWORD_THEN_SHELL_PATTERN, can_start_local_sshd, kill_test_zmx_session,
-    profile_disconnect_steps, profile_network_outage_steps, profile_reconnect_steps,
-    profile_split_pane_steps, start_in_english, start_in_simplified_chinese, start_local_sshd,
-    stop_local_sshd, sudo_needs_no_password, take_subshells_for_remote,
-    test_ssh_extension_is_installed, test_zmx, typed_denylisted_host_steps, typed_disconnect_steps,
-    typed_nested_ssh_steps, typed_network_outage_steps, typed_reconnect_steps, typed_ssh_steps,
-    typed_ssh_that_asks_steps, typed_subshell_behind_password_steps,
-    typed_subshells_extension_steps, typed_zmx_click_while_busy_steps, typed_zmx_disconnect_steps,
-    typed_zmx_shared_extension_steps, typed_zmx_switch_steps, typed_zmx_switch_untracked_steps,
-    typed_zmx_tab_steps, wait_for_workspace,
+    PASSWORD_THEN_SHELL_PATTERN, SharedBy, can_start_local_sshd, configured_host_steps,
+    kill_test_zmx_session, profile_disconnect_steps, profile_network_outage_steps,
+    profile_reconnect_steps, profile_split_pane_steps, start_in_english,
+    start_in_simplified_chinese, start_local_sshd, stop_local_sshd, sudo_needs_no_password,
+    take_subshells_for_remote, test_ssh_extension_is_installed, test_zmx,
+    typed_denylisted_host_steps, typed_disconnect_steps, typed_nested_ssh_steps,
+    typed_network_outage_steps, typed_reconnect_steps, typed_ssh_steps, typed_ssh_that_asks_steps,
+    typed_subshell_behind_password_steps, typed_subshells_extension_steps,
+    typed_zmx_click_while_busy_steps, typed_zmx_disconnect_steps, typed_zmx_shared_extension_steps,
+    typed_zmx_switch_steps, typed_zmx_switch_untracked_steps, typed_zmx_tab_steps,
+    wait_for_workspace,
 };
 use warp::terminal::warpify::settings::{AddedSubshellCommands, SshHostsDenylist};
 use warpui_core::integration::TestStep;
@@ -56,6 +57,54 @@ pub fn test_typed_ssh_toolbar() -> Builder {
         .with_cleanup(|_| stop_local_sshd())
         .with_step(wait_for_workspace())
         .with_steps(typed_ssh_steps("en"))
+}
+
+/// The toolbar's buttons in a tab for a host of an ssh configuration, whose command names no
+/// control socket: the zmx list, the ports and SFTP work, also after a lost connection.
+pub fn test_configured_host_toolbar() -> Builder {
+    configured_host(SharedBy::Nothing)
+}
+
+/// The same where the configuration has ssh share its connection: the toolbar goes over that
+/// one, and logs in no second time.
+pub fn test_configured_host_shared_connection() -> Builder {
+    configured_host(SharedBy::Configuration)
+}
+
+/// The same where the tab's shell is Warpified, and has ssh share its connection.
+pub fn test_configured_host_warpify_connection() -> Builder {
+    configured_host(SharedBy::Warpify)
+}
+
+fn configured_host(shared_by: SharedBy) -> Builder {
+    start_in_english();
+    if can_start_local_sshd() {
+        let directory =
+            std::env::temp_dir().join(format!("zap-ng-configured-{}", std::process::id()));
+        start_local_sshd(&directory);
+    }
+    Builder::new()
+        .with_real_display()
+        .with_user_defaults(HashMap::from([
+            (
+                "EnableSshWarpification".to_owned(),
+                (shared_by == SharedBy::Warpify).to_string(),
+            ),
+            // Nothing is offered to be installed on this computer.
+            (
+                "SshExtensionInstallModeSetting".to_owned(),
+                "\"never_install\"".to_owned(),
+            ),
+        ]))
+        .set_should_run_test(can_start_local_sshd)
+        .with_timeout(Duration::from_secs(5 * 60))
+        .with_cleanup(|_| stop_local_sshd())
+        .with_step(wait_for_workspace())
+        .with_steps(if can_start_local_sshd() {
+            configured_host_steps("en", shared_by)
+        } else {
+            Vec::new()
+        })
 }
 
 /// An `ssh -T` and an `ssh -N` typed into the terminal that ask whether to trust the host and

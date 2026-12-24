@@ -612,7 +612,9 @@ impl PortForwardsPanel {
         terminal: EntityId,
         name: String,
         forwards: &[ForwardedPort],
+        app: &AppContext,
     ) -> Box<dyn Element> {
+        let session = SshSessions::as_ref(app).session(terminal);
         let mut column = Flex::column()
             .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
             .with_spacing(2.);
@@ -644,30 +646,32 @@ impl PortForwardsPanel {
         );
         for (index, forward) in forwards.iter().enumerate() {
             let route = format!("{}  {}", kind_label(forward.kind), forward_route(forward));
-            let row = Flex::row()
+            let mut row = Flex::row()
                 .with_cross_axis_alignment(CrossAxisAlignment::Center)
                 .with_spacing(4.)
                 .with_child(
                     Shrinkable::new(1., pw::text(appearance, route, pw::main_color(appearance)))
                         .finish(),
-                )
-                .with_child(pw::icon_action(
+                );
+            // Both take the port off the tab's connection.
+            if session.is_some_and(|session| session.can_stop_forward(forward)) {
+                row.add_child(pw::icon_action(
                     appearance,
                     self.mouse(format!("tab-{terminal:?}-{index}-keep")),
                     Icon::Pin,
                     crate::t!("port-forwards-keep"),
                     Action::KeepTerminalForward { terminal, index },
-                ))
-                .with_child(pw::icon_action(
+                ));
+                row.add_child(pw::icon_action(
                     appearance,
                     self.mouse(format!("tab-{terminal:?}-{index}-remove")),
                     Icon::Trash,
                     crate::t!("port-forwards-remove"),
                     Action::RemoveTerminalForward { terminal, index },
-                ))
-                .finish();
+                ));
+            }
             column.add_child(
-                Container::new(row)
+                Container::new(row.finish())
                     .with_padding_left(25.)
                     .with_padding_right(6.)
                     .finish(),
@@ -748,7 +752,8 @@ impl View for PortForwardsPanel {
             );
         }
         for (terminal, name, forwards) in &terminals {
-            list.add_child(self.render_terminal(appearance, *terminal, name.clone(), forwards));
+            let name = name.clone();
+            list.add_child(self.render_terminal(appearance, *terminal, name, forwards, app));
         }
         let list = Container::new(list.finish())
             .with_horizontal_padding(PANEL_PADDING)
