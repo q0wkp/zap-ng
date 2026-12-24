@@ -23,6 +23,8 @@ pub(crate) struct FakeReleases {
     files: HashMap<String, Vec<u8>>,
     newest: Option<String>,
     is_offline: bool,
+    /// Takes every request and never answers.
+    is_silent: bool,
     pub(crate) downloaded: Mutex<Vec<String>>,
 }
 
@@ -30,6 +32,13 @@ impl FakeReleases {
     pub(crate) fn offline() -> Self {
         Self {
             is_offline: true,
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn silent() -> Self {
+        Self {
+            is_silent: true,
             ..Self::default()
         }
     }
@@ -44,12 +53,8 @@ impl FakeReleases {
     }
 
     fn publishing_signed_with(mut self, package: &Package, tag: &str, key: &[u8; 32]) -> Self {
-        self.files.extend(test_releases::published(
-            package,
-            tag,
-            contents_of(package, tag),
-            key,
-        ));
+        let files = test_releases::published(package, tag, contents_of(package, tag), key);
+        self.files.extend(files);
         self.newest = Some(tag.to_owned());
         self
     }
@@ -58,6 +63,21 @@ impl FakeReleases {
     pub(crate) fn replacing(mut self, package: &Package, tag: &str) -> Self {
         self.files
             .insert(package.download_url(tag), b"something else".to_vec());
+        self
+    }
+
+    /// Publishes another file for `package` in the release `tag`, signed as releases are.
+    pub(crate) fn publishing_another(mut self, package: &Package, tag: &str) -> Self {
+        let files = test_releases::published(package, tag, b"another".to_vec(), &KEY);
+        self.files.extend(files);
+        self
+    }
+
+    /// Takes away the files of `package` in the release `tag` whose names end with `suffix`.
+    pub(crate) fn without(mut self, package: &Package, tag: &str, suffix: &str) -> Self {
+        let url = package.download_url(tag);
+        self.files
+            .retain(|file, _| !(file.starts_with(&url) && file.ends_with(suffix)));
         self
     }
 
@@ -73,6 +93,9 @@ pub(crate) fn contents_of(package: &Package, tag: &str) -> Vec<u8> {
 
 impl ReleaseFiles for FakeReleases {
     async fn download(&self, url: &str, path: &Path, on_progress: OnProgress<'_>) -> Result<()> {
+        if self.is_silent {
+            std::future::pending::<()>().await;
+        }
         if self.is_offline {
             bail!(ReleaseDownloadError::Failed {
                 url: url.to_owned(),

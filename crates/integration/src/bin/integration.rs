@@ -309,6 +309,7 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
     register_test!(test_ssh_extension_stored);
     register_test!(test_ssh_extension_stored_while_offline);
     register_test!(test_ssh_extension_downloaded_here);
+    register_test!(test_ssh_extension_tampered_with);
     register_test!(test_tabby_color_schemes);
     register_test!(test_plugin_memory_limit);
     register_test!(test_plugin_memory_limit_zh_cn);

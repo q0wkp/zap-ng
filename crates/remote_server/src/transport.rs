@@ -126,6 +126,12 @@ pub enum ReleaseDownloadError {
     Failed { url: String, reason: String },
 }
 
+/// The context of an error that kept a new copy of the remote server from coming, on a computer
+/// that has one stored: that one is not what the release published, and was not used.
+#[derive(Clone, Copy, Debug, thiserror::Error)]
+#[error("the stored remote server failed its verification and is not used")]
+pub struct StoredFileRefused;
+
 /// Maximum number of characters of a script's stderr, or of another error's
 /// text, to include in the user-facing detail. Keeps the banner reasonable even
 /// when a remote script dumps a large amount of output.
@@ -164,6 +170,9 @@ pub enum UserFacingDetail {
     DownloadFailed {
         reason: String,
     },
+    /// The one stored on this computer is not what the release published, so it was not sent,
+    /// and no other could be had.
+    StoredFileRefused,
     /// The error as it says itself, with the causes behind it, cut for display.
     Other(String),
 }
@@ -195,6 +204,9 @@ impl Error {
                 exit_code: *exit_code,
                 stderr: truncate_for_display(stderr),
             },
+            Self::Other(error) if error.downcast_ref::<StoredFileRefused>().is_some() => {
+                UserFacingDetail::StoredFileRefused
+            }
             // The error as it says itself, with the causes behind it: a release whose files
             // can't be downloaded, a signature that doesn't match.
             Self::Other(error) => {
@@ -242,6 +254,11 @@ impl Error {
             }
             UserFacingDetail::DownloadFailed { reason } => {
                 format!("Could not download the SSH extension from GitHub: {reason}")
+            }
+            UserFacingDetail::StoredFileRefused => {
+                "The SSH extension stored on this computer failed its verification and was not \
+                 sent, and a new copy could not be downloaded"
+                    .into()
             }
             UserFacingDetail::Other(text) => text,
         };

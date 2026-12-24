@@ -8,6 +8,13 @@ use crate::workspace::view::tests::{initialize_app, mock_workspace};
 
 #[test]
 fn every_platform_has_a_row_and_every_state_can_be_drawn() {
+    let file = |check| FileOnDisk {
+        tag: "v1.0.0".to_owned(),
+        size: 48,
+        sha256: Some("0123456789abcdef".repeat(4)),
+        is_wanted: true,
+        check,
+    };
     App::test((), |mut app| async move {
         initialize_app(&mut app);
         let workspace = mock_workspace(&mut app);
@@ -22,14 +29,24 @@ fn every_platform_has_a_row_and_every_state_can_be_drawn() {
                     received: 12,
                     total: Some(48),
                 },
-                State::Downloaded {
-                    version: "1.0.0".to_owned(),
-                    size: 48,
-                },
+                State::Downloaded,
+                State::Refused(Refusal::Damaged),
+                State::Refused(Refusal::PublishedUnsigned),
                 State::Outdated,
                 State::Failed(Failure::Unverified),
             ] {
-                page.rows[0].update(&state, true);
+                for check in [
+                    Check::NotBegun,
+                    Check::Running,
+                    Check::Done(Verification::Verified),
+                    Check::Done(Verification::Unknown(Unknown::NoAnswer)),
+                    Check::Done(Verification::Unknown(Unknown::NoLongerPublished)),
+                    Check::Done(Verification::Refused(Refusal::NotAsPublished)),
+                ] {
+                    page.rows[0].update(&state, Some(&file(check)));
+                    page.render(ctx);
+                }
+                page.rows[0].update(&state, None);
                 page.render(ctx);
             }
         });
@@ -44,20 +61,19 @@ fn the_bar_and_the_error_stay_while_they_close() {
             received: 12,
             total: Some(48),
         },
-        false,
+        None,
     );
     assert_eq!(row.detail, Some(Detail::Progress(0.25)));
     assert!(row.detail_is_open);
 
-    row.update(
-        &State::Downloaded {
-            version: "1.0.0".to_owned(),
-            size: 48,
-        },
-        true,
-    );
+    row.update(&State::Downloaded, None);
     assert_eq!(row.detail, Some(Detail::Progress(1.)));
     assert!(!row.detail_is_open);
+
+    let refused = State::Refused(Refusal::NotAsPublished);
+    row.update(&refused, None);
+    assert!(matches!(row.detail, Some(Detail::Failure(_))));
+    assert!(row.detail_is_open);
 }
 
 #[test]

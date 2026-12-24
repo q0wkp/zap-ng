@@ -52,7 +52,7 @@ fn components_page(tag: &'static str) -> Builder {
     publish_made_up_files(TAG);
     Builder::new()
         .with_real_display()
-        .with_timeout(Duration::from_secs(8 * 60))
+        .with_timeout(Duration::from_secs(15 * 60))
         .with_step(wait_for_workspace())
         .with_steps(components_page_steps(tag))
 }
@@ -65,6 +65,11 @@ pub fn test_ssh_extension_stored() -> Builder {
 /// The same with this computer's own downloads failing too.
 pub fn test_ssh_extension_stored_while_offline() -> Builder {
     install_on_host("offline", ExtensionSource::StoredWhileOffline)
+}
+
+/// The stored file was changed: it is not sent, and this computer downloads the release's.
+pub fn test_ssh_extension_tampered_with() -> Builder {
+    install_on_host("tampered", ExtensionSource::TamperedWith)
 }
 
 /// Nothing is stored: this computer downloads the file, sends it and keeps it.

@@ -5,15 +5,18 @@
 //! this computer has of it, and buttons to download it, to stop that and to remove it.
 
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::color::internal_colors;
+use warpui::clipboard::ClipboardContent;
 use warpui::elements::{
     ConstrainedBox, Container, CrossAxisAlignment, Element, Empty, Flex, MainAxisAlignment,
     MainAxisSize, MouseStateHandle, ParentElement, SavePosition, Shrinkable, Text,
 };
-use warpui::ui_components::button::ButtonVariant;
+use warpui::platform::Cursor;
+use warpui::ui_components::button::{ButtonTooltipPosition, ButtonVariant};
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::{AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle};
-use zap_ng_components::{Component, Package};
+use zap_ng_components::{Component, Package, Refusal, Unknown, Verification};
 
 use super::SettingsSection;
 use super::motion::{Collapse, EasedHandle, ProgressBar, SlideIn, SlideInHandle};
@@ -21,7 +24,9 @@ use super::settings_page::{
     MatchData, PageType, SettingsPageMeta, SettingsPageViewHandle, SettingsWidget,
     TOGGLE_BUTTON_RIGHT_PADDING, render_page_title, render_sub_header_with_description,
 };
-use crate::add_on_components::{AddOnComponents, Entry, Failure, State};
+use crate::add_on_components::{AddOnComponents, Check, Entry, Failure, FileOnDisk, State};
+use crate::view_components::DismissibleToast;
+use crate::workspace::ToastStack;
 
 /// The space between a platform and the next one.
 const ROW_BOTTOM_MARGIN: f32 = 12.;
@@ -37,6 +42,8 @@ pub enum ComponentsPageAction {
     Download(Package),
     Cancel(Package),
     Remove(Package),
+    /// Copies a file's SHA-256.
+    CopyHash(String),
 }
 
 /// A button of a row, by its place.
@@ -45,6 +52,8 @@ pub enum RowButton {
     /// Downloads, or stops that.
     First,
     Remove,
+    /// The stored file's SHA-256, which a click copies.
+    Hash,
 }
 
 /// The saved position of a row's button.
@@ -64,12 +73,17 @@ enum Detail {
 struct Row {
     package: Package,
     state: State,
+    /// Stays when the store no longer has it, to be seen while its line closes.
+    file: Option<FileOnDisk>,
     is_stored: bool,
     /// Stays when the state no longer has it, to be seen while it closes.
     detail: Option<Detail>,
     detail_is_open: bool,
     first_button: MouseStateHandle,
     second_button: MouseStateHandle,
+    hash_button: MouseStateHandle,
+    file_height: EasedHandle,
+    check_slide: SlideInHandle,
     state_slide: SlideInHandle,
     detail_height: EasedHandle,
     progress: EasedHandle,
@@ -78,7 +92,7 @@ struct Row {
 impl Row {
     fn new(entry: &Entry) -> Self {
         let mut row = Self::of(entry.package.clone());
-        row.update(&entry.state, entry.is_stored);
+        row.update(&entry.state, entry.file.as_ref());
         row
     }
 
@@ -86,19 +100,26 @@ impl Row {
         Self {
             package,
             state: State::Unknown,
+            file: None,
             is_stored: false,
             detail: None,
             detail_is_open: false,
             first_button: MouseStateHandle::default(),
             second_button: MouseStateHandle::default(),
+            hash_button: MouseStateHandle::default(),
+            file_height: EasedHandle::default(),
+            check_slide: SlideInHandle::default(),
             state_slide: SlideInHandle::default(),
             detail_height: EasedHandle::default(),
             progress: EasedHandle::default(),
         }
     }
 
-    fn update(&mut self, state: &State, is_stored: bool) {
-        self.is_stored = is_stored;
+    fn update(&mut self, state: &State, file: Option<&FileOnDisk>) {
+        self.is_stored = file.is_some();
+        if let Some(file) = file {
+            self.file = Some(file.clone());
+        }
         if self.state == *state {
             return;
         }
@@ -117,13 +138,15 @@ impl Row {
                 self.detail = Some(Detail::Failure(failure_text(failure)));
                 true
             }
-            State::Downloaded { .. } if was_downloading => {
+            State::Refused(refusal) => {
+                self.detail = Some(Detail::Failure(refusal_text(*refusal)));
+                true
+            }
+            State::Downloaded if was_downloading => {
                 self.detail = Some(Detail::Progress(1.));
                 false
             }
-            State::Unknown | State::NotDownloaded | State::Downloaded { .. } | State::Outdated => {
-                false
-            }
+            State::Unknown | State::NotDownloaded | State::Downloaded | State::Outdated => false,
         };
     }
 }
@@ -139,7 +162,7 @@ impl ComponentsPageView {
         ctx.observe(&components, |view, components, ctx| {
             let entries = components.as_ref(ctx).entries();
             for (row, entry) in view.rows.iter_mut().zip(entries) {
-                row.update(&entry.state, entry.is_stored);
+                row.update(&entry.state, entry.file.as_ref());
             }
             ctx.notify();
         });
@@ -167,10 +190,21 @@ impl TypedActionView for ComponentsPageView {
     type Action = ComponentsPageAction;
 
     fn handle_action(&mut self, action: &Self::Action, ctx: &mut ViewContext<Self>) {
+        if let ComponentsPageAction::CopyHash(hash) = action {
+            ctx.clipboard()
+                .write(ClipboardContent::plain_text(hash.clone()));
+            let window_id = ctx.window_id();
+            ToastStack::handle(ctx).update(ctx, |toasts, ctx| {
+                let toast = DismissibleToast::default(crate::t!("common-copied-to-clipboard"));
+                toasts.add_ephemeral_toast(toast, window_id, ctx);
+            });
+            return;
+        }
         AddOnComponents::handle(ctx).update(ctx, |components, ctx| match action {
             ComponentsPageAction::Download(package) => components.download(package, ctx),
             ComponentsPageAction::Cancel(package) => components.cancel(package, ctx),
             ComponentsPageAction::Remove(package) => components.remove(package, ctx),
+            ComponentsPageAction::CopyHash(_) => {}
         });
     }
 }
@@ -249,6 +283,15 @@ fn failure_text(failure: &Failure) -> String {
             crate::t!("settings-components-failed-disk", reason = reason.as_str())
         }
         Failure::Unverified => crate::t!("settings-components-failed-unverified"),
+    }
+}
+
+fn refusal_text(refusal: Refusal) -> String {
+    match refusal {
+        Refusal::Damaged | Refusal::NotAsPublished => {
+            crate::t!("settings-components-refused-not-as-published")
+        }
+        Refusal::PublishedUnsigned => crate::t!("settings-components-refused-unsigned"),
     }
 }
 
@@ -388,6 +431,10 @@ fn render_row(row: &Row, appearance: &Appearance) -> Box<dyn Element> {
             )
             .finish(),
         );
+    let file = match &row.file {
+        Some(file) => render_file(row, file, appearance),
+        None => Empty::new().finish(),
+    };
     let detail = match &row.detail {
         Some(Detail::Progress(share)) => ProgressBar::new(
             *share,
@@ -406,6 +453,7 @@ fn render_row(row: &Row, appearance: &Appearance) -> Box<dyn Element> {
     Container::new(
         Flex::column()
             .with_child(line.finish())
+            .with_child(Collapse::new(file, row.is_stored, row.file_height.clone()).finish())
             .with_child(
                 Collapse::new(
                     Container::new(detail).with_margin_top(6.).finish(),
@@ -422,15 +470,142 @@ fn render_row(row: &Row, appearance: &Appearance) -> Box<dyn Element> {
     .finish()
 }
 
+/// The stored file's SHA-256 and whether the release vouches for it.
+fn render_file(row: &Row, file: &FileOnDisk, appearance: &Appearance) -> Box<dyn Element> {
+    let mut line = Flex::row()
+        .with_cross_axis_alignment(CrossAxisAlignment::Center)
+        .with_spacing(12.);
+    if let Some(sha256) = &file.sha256 {
+        line.add_child(
+            SavePosition::new(
+                render_hash(sha256, &row.hash_button, appearance),
+                &button_position_id(&row.package, RowButton::Hash),
+            )
+            .finish(),
+        );
+    }
+    if let Some(check) = render_check(file.check, appearance) {
+        line.add_child(
+            SlideIn::new(check, kind_of_check(file.check), row.check_slide.clone()).finish(),
+        );
+    }
+    line.finish()
+}
+
+/// The start of a SHA-256. All of it is in the tooltip, and copied with a click.
+fn render_hash(
+    sha256: &str,
+    mouse_state: &MouseStateHandle,
+    appearance: &Appearance,
+) -> Box<dyn Element> {
+    const SHOWN: usize = 12;
+    let shown = sha256.get(..SHOWN).unwrap_or(sha256).to_owned();
+    let tooltip = appearance
+        .ui_builder()
+        .tool_tip(sha256.to_owned())
+        .build()
+        .finish();
+    let action = ComponentsPageAction::CopyHash(sha256.to_owned());
+    let hovered = UiComponentStyles {
+        font_color: Some(appearance.theme().active_ui_text_color().into()),
+        ..Default::default()
+    };
+    appearance
+        .ui_builder()
+        .button(ButtonVariant::Text, mouse_state.clone())
+        .with_text_label(shown)
+        .with_style(UiComponentStyles {
+            font_family_id: Some(appearance.monospace_font_family()),
+            font_color: Some(dim_color(appearance)),
+            font_size: Some(12.),
+            padding: Some(Coords::uniform(0.)),
+            ..Default::default()
+        })
+        .with_hovered_styles(hovered)
+        .with_tooltip(move || tooltip)
+        .with_tooltip_position(ButtonTooltipPosition::BelowLeft)
+        .build()
+        .with_cursor(Cursor::PointingHand)
+        .on_click(move |ctx, _, _| ctx.dispatch_typed_action(action.clone()))
+        .finish()
+}
+
+/// Whether the release vouches for a file: an icon and a word.
+fn render_check(check: Check, appearance: &Appearance) -> Option<Box<dyn Element>> {
+    const ICON_SIZE: f32 = 14.;
+    let theme = appearance.theme();
+    let dim = dim_color(appearance);
+    let (icon, color, text) = match check {
+        Check::NotBegun => return None,
+        Check::Running => (
+            Icon::Loading,
+            dim,
+            crate::t!("settings-components-verifying"),
+        ),
+        Check::Done(Verification::Verified) => (
+            Icon::Check,
+            theme.ui_green_color(),
+            crate::t!("settings-components-verified"),
+        ),
+        Check::Done(Verification::Unknown(Unknown::NoAnswer)) => (
+            Icon::AlertCircle,
+            theme.ui_warning_color(),
+            crate::t!("settings-components-unknown-no-answer"),
+        ),
+        Check::Done(Verification::Unknown(Unknown::NoLongerPublished)) => (
+            Icon::AlertCircle,
+            theme.ui_warning_color(),
+            crate::t!("settings-components-unknown-no-longer-published"),
+        ),
+        Check::Done(Verification::Refused(_)) => (
+            Icon::AlertTriangle,
+            theme.ui_error_color(),
+            crate::t!("settings-components-verification-failed"),
+        ),
+    };
+    let icon = ConstrainedBox::new(icon.to_warpui_icon(color.into()).finish())
+        .with_width(ICON_SIZE)
+        .with_height(ICON_SIZE)
+        .finish();
+    let text = Text::new_inline(text, appearance.ui_font_family(), 12.)
+        .with_color(if matches!(check, Check::Done(Verification::Refused(_))) {
+            color
+        } else {
+            dim
+        })
+        .finish();
+    Some(
+        Flex::row()
+            .with_cross_axis_alignment(CrossAxisAlignment::Center)
+            .with_spacing(4.)
+            .with_child(icon)
+            .with_child(text)
+            .finish(),
+    )
+}
+
+/// Tells the checks apart whose words differ.
+fn kind_of_check(check: Check) -> u8 {
+    match check {
+        Check::NotBegun => 0,
+        Check::Running => 1,
+        Check::Done(Verification::Verified) => 2,
+        Check::Done(Verification::Unknown(Unknown::NoAnswer)) => 3,
+        Check::Done(Verification::Unknown(Unknown::NoLongerPublished)) => 4,
+        Check::Done(Verification::Refused(_)) => 5,
+    }
+}
+
 /// Tells the states apart whose texts and buttons differ.
 fn kind_of(state: &State) -> u8 {
     match state {
         State::Unknown => 0,
         State::NotDownloaded => 1,
         State::Downloading { .. } => 2,
-        State::Downloaded { .. } => 3,
+        State::Downloaded => 3,
         State::Outdated => 4,
         State::Failed(_) => 5,
+        State::Refused(_) => 6,
     }
 }
 
@@ -460,6 +635,20 @@ fn render_state(row: &Row, appearance: &Appearance) -> Box<dyn Element> {
         );
         SavePosition::new(button, &button_position_id(package, RowButton::Remove)).finish()
     };
+    // The version and the size of the stored file, if it is of the app's version.
+    let wanted_file = row
+        .file
+        .as_ref()
+        .filter(|file| row.is_stored && file.is_wanted);
+    let version_and_size = |line: &mut Flex, file: &FileOnDisk| {
+        let size = format!("{} MB", megabytes(file.size));
+        line.add_child(render_cell(
+            file.version().to_owned(),
+            VERSION_WIDTH,
+            appearance,
+        ));
+        line.add_child(render_cell(size, SIZE_WIDTH, appearance));
+    };
     match &row.state {
         State::Unknown => line.add_child(whole(String::new())),
         State::NotDownloaded => {
@@ -473,13 +662,13 @@ fn render_state(row: &Row, appearance: &Appearance) -> Box<dyn Element> {
                 ComponentsPageAction::Cancel(package.clone()),
             ));
         }
-        State::Downloaded { version, size } => {
-            line.add_child(render_cell(version.clone(), VERSION_WIDTH, appearance));
-            line.add_child(render_cell(
-                format!("{} MB", megabytes(*size)),
-                SIZE_WIDTH,
-                appearance,
-            ));
+        State::Downloaded | State::Refused(_) => {
+            if let Some(file) = wanted_file {
+                version_and_size(&mut line, file);
+            }
+            if matches!(row.state, State::Refused(_)) {
+                buttons.add_child(download(crate::t!("settings-components-download-again")));
+            }
             buttons.add_child(remove());
         }
         State::Outdated => {
@@ -488,11 +677,13 @@ fn render_state(row: &Row, appearance: &Appearance) -> Box<dyn Element> {
             buttons.add_child(remove());
         }
         State::Failed(_) => {
-            line.add_child(whole(if row.is_stored {
-                crate::t!("settings-components-outdated")
-            } else {
-                crate::t!("settings-components-not-downloaded")
-            }));
+            match wanted_file {
+                Some(file) => version_and_size(&mut line, file),
+                None if row.is_stored => {
+                    line.add_child(whole(crate::t!("settings-components-outdated")));
+                }
+                None => line.add_child(whole(crate::t!("settings-components-not-downloaded"))),
+            }
             buttons.add_child(download(crate::t!("settings-components-retry")));
             if row.is_stored {
                 buttons.add_child(remove());

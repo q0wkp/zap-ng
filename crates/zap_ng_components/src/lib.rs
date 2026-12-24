@@ -11,10 +11,12 @@
 pub mod install;
 mod releases;
 mod store;
+mod verification;
 
 pub use releases::{GitHubReleases, OnProgress, ReleaseFiles, is_not_published};
 use remote_server::setup::{self, RemoteArch, RemoteOs, RemotePlatform};
-pub use store::{Obtained, OnDisk, Signature, Store, StoredPackage};
+pub use store::{Obtained, Signature, Store, StoredFile, StoredPackage};
+pub use verification::{Published, Refusal, Unknown, Verification};
 
 /// An add-on program, published for some platforms by every release of ZapNG.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

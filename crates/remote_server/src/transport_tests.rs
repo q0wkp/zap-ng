@@ -84,6 +84,20 @@ fn a_failed_download_shows_what_the_downloader_said() {
 }
 
 #[test]
+fn a_refused_stored_file_is_named_before_what_kept_a_new_one_from_coming() {
+    let error = Error::Other(
+        anyhow::Error::new(ReleaseDownloadError::TimedOut {
+            url: "https://github.com/q0wkp/zap-ng/releases/download/v1/x".into(),
+        })
+        .context(StoredFileRefused),
+    );
+    assert_eq!(
+        error.user_facing_detail(),
+        UserFacingDetail::StoredFileRefused
+    );
+}
+
+#[test]
 fn a_download_that_timed_out_reads_as_a_timeout() {
     let error = Error::Other(
         anyhow::Error::new(ReleaseDownloadError::TimedOut {

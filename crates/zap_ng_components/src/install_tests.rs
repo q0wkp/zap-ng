@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 use remote_server::setup::{RemoteArch, RemoteOs, RemotePlatform};
+use remote_server::transport::UserFacingDetail;
 
 use super::*;
 use crate::test_support::{FakeReleases, contents_of, store};
@@ -17,6 +19,8 @@ struct FakeHost {
     /// The exit code its download ends with, 0 for one that works.
     download_exit_code: i32,
     has_another_version: bool,
+    /// Changed while the host is busy with its own download.
+    tampered_meanwhile: Option<PathBuf>,
     calls: Mutex<Vec<Call>>,
 }
 
@@ -62,6 +66,9 @@ impl Host for FakeHost {
             has_sha256: sha256.is_some(),
             network_timeout,
         });
+        if let Some(path) = &self.tampered_meanwhile {
+            std::fs::write(path, "tampered").unwrap();
+        }
         match self.download_exit_code {
             0 => Ok(()),
             exit_code => Err(Error::ScriptFailed {
@@ -182,8 +189,7 @@ async fn a_damaged_or_outdated_one_is_never_sent() {
     let host = FakeHost::offline();
     let offline = FakeReleases::offline();
     let outcome = install(&host, &package(), Some(OWN), &store, &offline).await;
-    assert!(outcome.result.is_err());
-    assert!(outcome.source.is_none());
+    assert_eq!(why(outcome), UserFacingDetail::StoredFileRefused);
     assert_eq!(host.calls(), []);
 
     fill(&store, OTHER).await;
@@ -196,6 +202,74 @@ async fn a_damaged_or_outdated_one_is_never_sent() {
     let outcome = install(&host, &package(), Some(OWN), &store, &releases).await;
     assert!(outcome.result.is_ok());
     assert_eq!(host.calls().last(), Some(&sent(OWN)));
+}
+
+/// What the user is told of an install that failed.
+fn why(outcome: InstallOutcome) -> UserFacingDetail {
+    outcome.result.unwrap_err().user_facing_detail()
+}
+
+#[tokio::test]
+async fn a_host_with_network_does_without_a_refused_one() {
+    let (_directory, store) = store();
+    fill(&store, OWN).await;
+    let stored = store.usable(&package(), Some(OWN)).unwrap();
+    std::fs::write(&stored.path, "tampered").unwrap();
+    let host = FakeHost::online();
+    let releases = FakeReleases::default().publishing(&package(), OWN);
+    let outcome = install(&host, &package(), Some(OWN), &store, &releases).await;
+    assert!(outcome.result.is_ok());
+    assert_eq!(host.calls(), [own_download(setup::NETWORK_TIMEOUT)]);
+}
+
+#[tokio::test]
+async fn one_tampered_with_after_the_first_look_is_refused_at_the_send() {
+    for (releases, is_sent) in [
+        (FakeReleases::offline(), false),
+        (FakeReleases::default().publishing(&package(), OWN), true),
+    ] {
+        let (_directory, store) = store();
+        fill(&store, OWN).await;
+        let host = FakeHost {
+            tampered_meanwhile: Some(store.usable(&package(), Some(OWN)).unwrap().path),
+            ..FakeHost::offline()
+        };
+        let outcome = install(&host, &package(), Some(OWN), &store, &releases).await;
+        let download = own_download(setup::NETWORK_TIMEOUT_WITH_STORED_TARBALL);
+        if is_sent {
+            // The release's own, downloaded in its place.
+            assert!(outcome.result.is_ok());
+            assert_eq!(host.calls(), [download, sent(OWN)]);
+        } else {
+            assert_eq!(why(outcome), UserFacingDetail::StoredFileRefused);
+            assert_eq!(host.calls(), [download]);
+        }
+    }
+}
+
+#[tokio::test]
+async fn one_its_release_no_longer_vouches_for_is_refused_at_the_send() {
+    let (_directory, store) = store();
+    fill(&store, OWN).await;
+    let host = FakeHost::offline();
+    let releases = FakeReleases::default().publishing_signed_with_another_key(&package(), OWN);
+    let outcome = install(&host, &package(), Some(OWN), &store, &releases).await;
+    assert_eq!(why(outcome), UserFacingDetail::StoredFileRefused);
+    // Nor later, when the release can't be asked.
+    let outcome = install(
+        &host,
+        &package(),
+        Some(OWN),
+        &store,
+        &FakeReleases::offline(),
+    )
+    .await;
+    assert_eq!(why(outcome), UserFacingDetail::StoredFileRefused);
+    assert!(
+        host.calls()
+            .iter()
+            .all(|call| !matches!(call, Call::Send { .. }))
+    );
 }
 
 #[tokio::test]

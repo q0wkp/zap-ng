@@ -53,6 +53,9 @@ pub fn localized_user_facing_error(
         UserFacingDetail::DownloadFailed { reason } => {
             crate::t!("terminal-ssh-ext-detail-download-failed", reason = reason)
         }
+        UserFacingDetail::StoredFileRefused => {
+            crate::t!("terminal-ssh-ext-detail-stored-file-refused")
+        }
         UserFacingDetail::Other(text) => text,
     };
     UserFacingError {

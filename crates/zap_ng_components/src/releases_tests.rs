@@ -73,7 +73,7 @@ async fn a_file_the_release_lacks_is_told_from_a_failed_download() {
 #[tokio::test]
 #[ignore = "needs the network"]
 async fn live_a_release_is_downloaded_verified_and_stored() {
-    use crate::{Component, OnDisk, Signature, Store};
+    use crate::{Component, Signature, Store, Verification};
 
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let directory = tempfile::tempdir().unwrap();
@@ -95,9 +95,10 @@ async fn live_a_release_is_downloaded_verified_and_stored() {
             obtained.package.tag, obtained.package.size
         );
         assert!(obtained.is_stored());
-        assert_eq!(
-            store.on_disk(&package, Some(&obtained.package.tag)),
-            OnDisk::Usable(obtained.package.clone())
-        );
+        let tag = &obtained.package.tag;
+        let published = store.published(&package, tag, &GitHubReleases).await;
+        let (file, verification) = store.compare(&package, tag, &published).unwrap();
+        assert_eq!(verification, Verification::Verified);
+        assert_eq!(file.usable(), Some(obtained.package.clone()));
     }
 }

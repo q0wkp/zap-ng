@@ -50,6 +50,8 @@ struct Releases {
     files: HashMap<String, Arc<Vec<u8>>>,
     to_app: Answer,
     to_hosts: Answer,
+    /// How the app is answered about the files whose names start so, in place of `to_app`.
+    to_app_about: HashMap<String, Answer>,
     requests: Vec<Request>,
 }
 
@@ -99,6 +101,18 @@ pub fn publish(package: &Package, tag: &str, contents: Vec<u8>) {
     }
 }
 
+/// Publishes `package` in the release `tag` anew, with a signature that is not the releases'.
+pub fn publish_badly_signed(package: &Package, tag: &str) {
+    const ANOTHER_KEY: [u8; 32] = [8; 32];
+    let url = package.download_url(tag);
+    let contents = releases().files.get(&url).cloned().unwrap_or_default();
+    let files = test_releases::published(package, tag, contents.to_vec(), &ANOTHER_KEY);
+    let mut releases = releases();
+    for (url, contents) in files {
+        releases.files.insert(url, Arc::new(contents));
+    }
+}
+
 /// Publishes made-up files of about a real one's size for every platform.
 pub fn publish_made_up_files(tag: &str) {
     for (index, package) in Component::SshExtension.packages().enumerate() {
@@ -117,8 +131,18 @@ pub fn published_files(package: &Package, tag: &str) -> Vec<(String, Arc<Vec<u8>
         .collect()
 }
 
+/// Answers the app this way, whatever it asks for.
 pub fn answer_app(answer: Answer) {
-    releases().to_app = answer;
+    let mut releases = releases();
+    releases.to_app = answer;
+    releases.to_app_about.clear();
+}
+
+/// Answers the app this way when it asks for a file of `package` in the release `tag`.
+pub fn answer_app_about(package: &Package, tag: &str, answer: Answer) {
+    let url = package.download_url(tag);
+    let name = url.rsplit('/').next().unwrap_or(&url).to_owned();
+    releases().to_app_about.insert(name, answer);
 }
 
 pub fn answer_hosts(answer: Answer) {
@@ -136,7 +160,10 @@ pub fn forget_requests() {
 
 fn answer(mut client: TcpStream, releases: &Mutex<Releases>) -> std::io::Result<()> {
     let mut lines = BufReader::new(client.try_clone()?).lines();
-    let request = lines.next().transpose()?.unwrap_or_default();
+    // The app may end what it began before it asked for anything.
+    let Some(request) = lines.next().transpose()? else {
+        return Ok(());
+    };
     let path = request.split(' ').nth(1).unwrap_or_default().to_owned();
     let mut asked_by = Client::Host;
     for line in lines {
@@ -151,7 +178,15 @@ fn answer(mut client: TcpStream, releases: &Mutex<Releases>) -> std::io::Result<
     let how = || {
         let releases = releases.lock().expect("the test's releases");
         match asked_by {
-            Client::App => releases.to_app,
+            Client::App => releases
+                .to_app_about
+                .iter()
+                .find(|(name, _)| {
+                    path.rsplit('/')
+                        .next()
+                        .is_some_and(|p| p.starts_with(*name))
+                })
+                .map_or(releases.to_app, |(_, answer)| *answer),
             Client::Host => releases.to_hosts,
         }
     };

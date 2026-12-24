@@ -183,6 +183,8 @@ ZapNG SSH Extension runs on Linux hosts (x86_64 and aarch64) and macOS hosts (Ap
 
 The host downloads it itself; where it can't, ZapNG downloads it on this computer and sends it over. For a host without network access, download the extension for the host's platform beforehand in Settings > Add-on components. It is then installed without a network on either side, and ZapNG keeps the downloaded platforms at the app's version.
 
+The page shows the SHA-256 of each downloaded file and whether it matches the one its release publishes on GitHub, which is looked up when the page opens, after a download and before the file is sent to a host. A file that doesn't match, or whose release has no valid signature, is disabled and never sent; download it again to replace it. Where GitHub can't be reached or no longer has that version, the verification is unknown, and the file is used as long as it matches the signed SHA-256 downloaded with it.
+
 <a id="which-extension"></a>
 
 ### Which extension a session uses

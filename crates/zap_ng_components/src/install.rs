@@ -7,15 +7,16 @@
 //! The host can check a download against a SHA-256 but not a signature, so a build made from a
 //! release checks its release's signature here and hands over the SHA-256: that of the stored
 //! file, which needs no network, else the one the release publishes. Without a valid signature
-//! nothing is installed.
+//! nothing is installed. A stored file that is not what its release publishes is never sent: the
+//! host's own download and a new one here are what is left then.
 
 use std::future::Future;
 use std::time::Duration;
 
 use remote_server::setup;
-use remote_server::transport::{Error, InstallOutcome, InstallSource};
+use remote_server::transport::{Error, InstallOutcome, InstallSource, StoredFileRefused};
 
-use crate::{Package, ReleaseFiles, Signature, Store, StoredPackage};
+use crate::{Package, ReleaseFiles, Signature, Store, StoredFile, StoredPackage};
 
 /// The host the extension is installed on.
 pub trait Host: Sync {
@@ -48,12 +49,26 @@ pub async fn install(
     store: &Store,
     files: &impl ReleaseFiles,
 ) -> InstallOutcome {
-    let stored = store.usable(package, own_tag);
+    let on_disk = store.on_disk(package, own_tag);
+    let is_refused = on_disk
+        .as_ref()
+        .is_some_and(|file| file.is_wanted && file.refusal.is_some());
+    // Why nothing was sent, if there was something to send.
+    let explained = |error: anyhow::Error| {
+        Error::Other(
+            if is_refused && error.downcast_ref::<StoredFileRefused>().is_none() {
+                error.context(StoredFileRefused)
+            } else {
+                error
+            },
+        )
+    };
+    let stored = on_disk.and_then(StoredFile::usable);
     let (tag, sha256) = match (own_tag, &stored) {
         (Some(tag), Some(stored)) => (Some(tag), Some(stored.sha256.clone())),
         (Some(tag), None) => {
             let published = store.published_sha256(package, tag, files).await;
-            match published.map_err(Error::Other) {
+            match published.map_err(explained) {
                 Ok(sha256) => (Some(tag), Some(sha256)),
                 // The version on the host is used instead, rather than the newest release's
                 // downloaded.
@@ -96,11 +111,11 @@ pub async fn install(
     log::warn!("The host could not download the SSH extension; sending it: {host_error:#}");
 
     let result = async {
-        // Checks a stored file once more, right before it is sent.
+        // Compares a stored file with its release once more, right before it is sent.
         let obtained = store
             .obtain(package, tag, Signature::Optional, files, &|_, _| {})
             .await
-            .map_err(Error::Other)?;
+            .map_err(explained)?;
         host.send(&obtained.package).await
     }
     .await;

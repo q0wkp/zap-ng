@@ -10,44 +10,95 @@ fn package() -> Package {
     Component::SshExtension.packages().next().unwrap()
 }
 
-fn stored(tag: &str) -> StoredPackage {
-    StoredPackage {
-        tag: tag.to_owned(),
+fn stored(is_wanted: bool, refusal: Option<Refusal>) -> StoredFile {
+    StoredFile {
+        tag: "v1.0.0".to_owned(),
         path: "zap-ng.tar.gz".into(),
         size: 48,
-        sha256: String::new(),
+        sha256: Some("ab".repeat(32)),
+        refusal,
+        is_wanted,
     }
+}
+
+fn check_of(entry: &Entry) -> Check {
+    entry.file.as_ref().unwrap().check
 }
 
 #[test]
 fn only_a_stored_package_is_updated_by_itself() {
     let mut entry = Entry::new(package());
-    assert!(!entry.found(OnDisk::Nothing));
+    assert!(!entry.found(None));
     assert_eq!(entry.state, State::NotDownloaded);
 
-    assert!(!entry.found(OnDisk::Usable(stored("v1.0.0"))));
-    assert_eq!(
-        entry.state,
-        State::Downloaded {
-            version: "1.0.0".to_owned(),
-            size: 48
-        }
-    );
+    assert!(!entry.found(Some(stored(true, None))));
+    assert_eq!(entry.state, State::Downloaded);
+    let file = entry.file.clone().unwrap();
+    assert_eq!((file.version(), file.size), ("1.0.0", 48));
+    assert_eq!(file.sha256, Some("ab".repeat(32)));
 
-    assert!(entry.found(OnDisk::Outdated));
-    assert!(entry.is_stored);
+    assert!(entry.found(Some(stored(false, None))));
+    assert!(entry.file.is_some());
     // An update that failed is tried again, one the user cancelled is not.
     entry.state = State::Failed(Failure::TimedOut);
     assert!(entry.is_failed_update());
-    assert!(entry.found(OnDisk::Outdated));
-    assert!(!entry.found(OnDisk::Outdated));
+    assert!(entry.found(Some(stored(false, None))));
+    assert!(!entry.found(Some(stored(false, None))));
+}
+
+#[test]
+fn a_refused_file_waits_for_the_user() {
+    let mut entry = Entry::new(package());
+    let refused = |refusal| Check::Done(Verification::Refused(refusal));
+    // Not even begun to be replaced on its own, and no release can make it good.
+    assert!(!entry.found(Some(stored(true, Some(Refusal::Damaged)))));
+    assert_eq!(entry.state, State::Refused(Refusal::Damaged));
+    assert_eq!(check_of(&entry), refused(Refusal::Damaged));
+    assert!(!entry.is_worth_a_check());
+
+    // What the release says decides about one that is whole.
+    assert!(!entry.found(Some(stored(true, None))));
+    assert_eq!(check_of(&entry), Check::NotBegun);
+    assert!(entry.is_worth_a_check());
+    let unknown = Verification::Unknown(Unknown::NoAnswer);
+    for (verification, state) in [
+        (Verification::Verified, State::Downloaded),
+        (unknown, State::Downloaded),
+        (
+            Verification::Refused(Refusal::NotAsPublished),
+            State::Refused(Refusal::NotAsPublished),
+        ),
+        (Verification::Verified, State::Downloaded),
+    ] {
+        entry.compared(&stored(true, None), verification);
+        assert_eq!(entry.state, state);
+        assert_eq!(check_of(&entry), Check::Done(verification));
+        assert_eq!(entry.lacks_an_answer(), verification == unknown);
+    }
+
+    // A failed try to replace it stays to be read.
+    entry.state = State::Failed(Failure::Network);
+    entry.compared(
+        &stored(true, None),
+        Verification::Refused(Refusal::NotAsPublished),
+    );
+    assert_eq!(entry.state, State::Failed(Failure::Network));
+}
+
+#[test]
+fn an_outdated_file_that_is_verified_still_needs_its_update() {
+    let mut entry = Entry::new(package());
+    entry.found(Some(stored(false, None)));
+    entry.compared(&stored(true, None), Verification::Verified);
+    assert_eq!(entry.state, State::Outdated);
+    assert!(!entry.file.unwrap().is_wanted);
 }
 
 #[test]
 fn a_failed_first_download_is_left_to_the_user() {
     let mut entry = Entry::new(package());
     entry.state = State::Failed(Failure::TimedOut);
-    assert!(!entry.found(OnDisk::Nothing));
+    assert!(!entry.found(None));
     assert_eq!(entry.state, State::Failed(Failure::TimedOut));
     assert!(!entry.is_failed_update());
 }

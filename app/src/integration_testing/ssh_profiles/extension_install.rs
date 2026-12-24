@@ -29,7 +29,7 @@ use crate::integration_testing::add_on_components::release_server::{
     Answer, Client, Request, TAG, answer_app, answer_hosts, forget_requests, publish, requests,
     serve_releases,
 };
-use crate::integration_testing::add_on_components::{package, wait_until_downloaded};
+use crate::integration_testing::add_on_components::{package, tamper_with, wait_until_downloaded};
 use crate::integration_testing::leftovers;
 use crate::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
 use crate::terminal::TerminalView;
@@ -42,6 +42,8 @@ pub enum ExtensionSource {
     Stored,
     /// Stored before, and this computer has no network either.
     StoredWhileOffline,
+    /// Stored before and changed since: this computer downloads it anew.
+    TamperedWith,
     /// Not stored: this computer downloads it once the host has failed to.
     DownloadedHere,
 }
@@ -197,6 +199,9 @@ pub fn extension_install_steps(tag: &str, source: ExtensionSource) -> Vec<TestSt
     if source != ExtensionSource::DownloadedHere {
         steps.extend(store_extension());
     }
+    if source == ExtensionSource::TamperedWith {
+        steps.push(tamper_with(&package_of_this_computer()));
+    }
     if source == ExtensionSource::StoredWhileOffline {
         steps.push(
             TestStep::new("This computer loses its network")
@@ -268,10 +273,13 @@ pub fn extension_install_steps(tag: &str, source: ExtensionSource) -> Vec<TestSt
                     let app_downloaded = by_app.iter().any(|file| file.ends_with(".tar.gz"));
                     let is_as_expected = !by_host.is_empty()
                         && match source {
+                            // Asked only what the release says of the stored file.
                             ExtensionSource::Stored | ExtensionSource::StoredWhileOffline => {
-                                by_app.is_empty()
+                                !by_app.is_empty() && !app_downloaded
                             }
-                            ExtensionSource::DownloadedHere => app_downloaded,
+                            ExtensionSource::TamperedWith | ExtensionSource::DownloadedHere => {
+                                app_downloaded
+                            }
                         };
                     async_assert!(
                         is_as_expected,

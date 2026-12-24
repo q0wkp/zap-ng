@@ -5,9 +5,10 @@
 //!
 //! `<root>/<component>/<os>-<arch>/<tag>/` holds what a release published for that platform,
 //! under the release's own file names: the component's file, its SHA-256 and the signature of
-//! that. The three are enough to check the file at any time without the network, which is done
-//! each time it is about to be used. A download is put together in `<root>/.partial` and moved
-//! into its place whole, once it passed that check.
+//! that. The three are enough to check the file at any time without the network. Each time it is
+//! about to be used it is also compared with what the release publishes now
+//! ([`crate::verification`]). A download is put together in `<root>/.partial` and moved into its
+//! place whole, once it passed its check.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -16,12 +17,20 @@ use std::{fs, io};
 
 use anyhow::{Context as _, Result, bail};
 use remote_server::setup;
+use remote_server::transport::StoredFileRefused;
 use tempfile::TempDir;
 
 use crate::releases::{OnProgress, ReleaseFiles, is_not_published};
+use crate::verification::{Published, Refusal, Unknown, Verification};
 use crate::{Component, Package};
 
 const PARTIAL_DIRECTORY_NAME: &str = ".partial";
+
+/// Beside a file that its release was found not to vouch for, with the reason in a word.
+const REFUSED_FILE_NAME: &str = "refused";
+
+/// How long a stored file that is to be used waits for what its release says of it.
+const ANSWER_WITHIN: Duration = Duration::from_secs(10);
 
 /// What a download left behind when ZapNG was killed is this old before it is removed: a
 /// younger one may belong to another ZapNG that is still at it.
@@ -48,14 +57,54 @@ pub struct StoredPackage {
     pub sha256: String,
 }
 
-/// What the store has of a package for the build that asks.
+/// A stored file as it is on disk now, of use or not.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum OnDisk {
-    Nothing,
-    Usable(StoredPackage),
-    /// The package was stored, but nothing of it is of use to this build: it is of another
-    /// version, or damaged. It is to be downloaded again.
-    Outdated,
+pub struct StoredFile {
+    /// The release it was downloaded from.
+    pub tag: String,
+    pub path: PathBuf,
+    pub size: u64,
+    /// Of the bytes on disk; `None` when they can't be read.
+    pub sha256: Option<String>,
+    /// Why it is not used, as far as this computer knows without the network.
+    pub refusal: Option<Refusal>,
+    /// Whether it is of the version of the build that asks.
+    pub is_wanted: bool,
+}
+
+impl StoredFile {
+    /// The file, if it is of use to the build that asked.
+    pub fn usable(self) -> Option<StoredPackage> {
+        match self {
+            Self {
+                tag,
+                path,
+                size,
+                sha256: Some(sha256),
+                refusal: None,
+                is_wanted: true,
+            } => Some(StoredPackage {
+                tag,
+                path,
+                size,
+                sha256,
+            }),
+            _ => None,
+        }
+    }
+}
+
+impl From<StoredPackage> for StoredFile {
+    fn from(package: StoredPackage) -> Self {
+        Self {
+            tag: package.tag,
+            path: package.path,
+            size: package.size,
+            sha256: Some(package.sha256),
+            refusal: None,
+            is_wanted: true,
+        }
+    }
 }
 
 /// Whether a file is used without a valid signature of its release.
@@ -129,53 +178,157 @@ impl Store {
         tags.into_iter().map(|(_, tag)| tag).collect()
     }
 
-    /// The stored file of `package` from the release `tag`, if it passes the check of its
-    /// signature and its SHA-256 now.
-    pub fn verified(&self, package: &Package, tag: &str) -> Option<StoredPackage> {
+    /// The stored file of `package` from the release `tag`, hashed now.
+    fn inspect(&self, package: &Package, tag: &str) -> Option<StoredFile> {
         let directory = self.package_directory(package).join(tag);
         if !directory.is_dir() {
             return None;
         }
-        match self.check(package, tag, &directory) {
-            Ok(stored) => Some(stored),
-            Err(error) => {
-                log::warn!("{} is not used: {error:#}", directory.display());
-                None
+        let url = package.download_url(tag);
+        let files = Files::in_directory(&directory, &url);
+        let sha256 = setup::sha256_of_file(&files.package)
+            .inspect_err(|error| log::warn!("Can't read {}: {error}", files.package.display()))
+            .ok();
+        let refusal = match (&sha256, self.stored_sha256(&files, &url)) {
+            (Some(sha256), Ok(signed)) if *sha256 == signed => {
+                match fs::read_to_string(directory.join(REFUSED_FILE_NAME)) {
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+                    // One that can't be read is there all the same.
+                    word => Some(Refusal::from_word(&word.unwrap_or_default())),
+                }
             }
-        }
+            (_, signed) => {
+                log::warn!("{} is not what was signed: {signed:?}", directory.display());
+                Some(Refusal::Damaged)
+            }
+        };
+        Some(StoredFile {
+            tag: tag.to_owned(),
+            size: fs::metadata(&files.package).map_or(0, |data| data.len()),
+            path: files.package,
+            sha256,
+            refusal,
+            is_wanted: true,
+        })
     }
 
-    /// Checks what lies in `directory` as the download of `package` from the release `tag`.
-    fn check(&self, package: &Package, tag: &str, directory: &Path) -> Result<StoredPackage> {
-        let url = package.download_url(tag);
-        let files = Files::in_directory(directory, &url);
-        let sha256 = setup::sha256_signed_with(
+    /// The signed SHA-256 that was stored with a file.
+    fn stored_sha256(&self, files: &Files, url: &str) -> Result<String> {
+        setup::sha256_signed_with(
             &self.signing_key,
             &fs::read_to_string(&files.checksum)?,
             &fs::read_to_string(&files.signature)?,
-            &url,
-        )?;
-        checked_file(files.package, tag, sha256, &url)
+            url,
+        )
+    }
+
+    /// The stored file of `package` from the release `tag`, unless this computer knows that it
+    /// is not the release's.
+    pub fn verified(&self, package: &Package, tag: &str) -> Option<StoredPackage> {
+        self.inspect(package, tag)?.usable()
     }
 
     /// The stored file a build made from the release `own_tag` can use, or the last one stored
     /// for a build made from no release.
     pub fn usable(&self, package: &Package, own_tag: Option<&str>) -> Option<StoredPackage> {
-        match own_tag {
-            Some(tag) => self.verified(package, tag),
-            None => self
-                .stored_tags(package)
-                .iter()
-                .find_map(|tag| self.verified(package, tag)),
-        }
+        self.on_disk(package, own_tag)?.usable()
     }
 
-    pub fn on_disk(&self, package: &Package, own_tag: Option<&str>) -> OnDisk {
-        match self.usable(package, own_tag) {
-            Some(stored) => OnDisk::Usable(stored),
-            None if self.stored_tags(package).is_empty() => OnDisk::Nothing,
-            None => OnDisk::Outdated,
+    /// The stored file of `package` that matters to a build made from the release `own_tag`, or
+    /// from none: the one it uses, else the one that is in its place.
+    pub fn on_disk(&self, package: &Package, own_tag: Option<&str>) -> Option<StoredFile> {
+        if let Some(tag) = own_tag
+            && let Some(own) = self.inspect(package, tag)
+        {
+            return Some(own);
         }
+        let mut first = None;
+        for tag in self.stored_tags(package) {
+            let Some(mut file) = self.inspect(package, &tag) else {
+                continue;
+            };
+            file.is_wanted = own_tag.is_none();
+            if own_tag.is_some() || file.refusal.is_none() {
+                return Some(file);
+            }
+            first.get_or_insert(file);
+        }
+        first
+    }
+
+    /// What the release `tag` publishes as the SHA-256 of `package` now.
+    pub async fn published(
+        &self,
+        package: &Package,
+        tag: &str,
+        files: &impl ReleaseFiles,
+    ) -> Published {
+        Published::of(self.published_sha256(package, tag, files).await)
+    }
+
+    /// Compares the stored file of `package` from the release `tag`, as it is on disk now, with
+    /// what the release publishes. A file that is not the release's is refused from then on.
+    pub fn compare(
+        &self,
+        package: &Package,
+        tag: &str,
+        published: &Published,
+    ) -> Option<(StoredFile, Verification)> {
+        let mut file = self.inspect(package, tag)?;
+        if file.refusal == Some(Refusal::Damaged) {
+            return Some((file, Verification::Refused(Refusal::Damaged)));
+        }
+        file.refusal = match published {
+            Published::Sha256(sha256) if file.sha256.as_ref() == Some(sha256) => None,
+            Published::Sha256(_) => Some(Refusal::NotAsPublished),
+            Published::Unsigned => Some(Refusal::PublishedUnsigned),
+            Published::Unknown(_) => file.refusal,
+        };
+        let marker = self
+            .package_directory(package)
+            .join(tag)
+            .join(REFUSED_FILE_NAME);
+        let kept = match file.refusal {
+            Some(refusal) => fs::write(&marker, refusal.as_word()),
+            None => match fs::remove_file(&marker) {
+                Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+                _ => Ok(()),
+            },
+        };
+        if let Err(error) = kept {
+            log::warn!("Can't write {}: {error}", marker.display());
+        }
+        let verification = match (file.refusal, published) {
+            (Some(refusal), _) => Verification::Refused(refusal),
+            (None, Published::Unknown(unknown)) => Verification::Unknown(*unknown),
+            (None, _) => Verification::Verified,
+        };
+        Some((file, verification))
+    }
+
+    /// The stored file of `package` from the release `tag` for a use right now: compared with
+    /// what the release publishes, or, when that takes too long to come, with the signed SHA-256
+    /// stored with it.
+    async fn checked_for_use(
+        &self,
+        package: &Package,
+        tag: &str,
+        files: &impl ReleaseFiles,
+    ) -> Option<Result<StoredPackage, Refusal>> {
+        // One that is damaged needs no answer.
+        if self.inspect(package, tag)?.refusal == Some(Refusal::Damaged) {
+            return Some(Err(Refusal::Damaged));
+        }
+        let published =
+            tokio::time::timeout(ANSWER_WITHIN, self.published(package, tag, files)).await;
+        let published = published.unwrap_or(Published::Unknown(Unknown::NoAnswer));
+        let (file, verification) = self.compare(package, tag, &published)?;
+        Some(match verification {
+            Verification::Refused(refusal) => Err(refusal),
+            Verification::Verified | Verification::Unknown(_) => {
+                file.usable().ok_or(Refusal::Damaged)
+            }
+        })
     }
 
     /// The SHA-256 that the release `tag` signed for `package`, without downloading the package.
@@ -193,8 +346,9 @@ impl Store {
 
     /// `package` for a build made from the release `own_tag`: from that release or, for a build
     /// made from none or whose release has no such file, from the newest one. What is stored
-    /// already is checked and used, anything else is downloaded, stored and takes the place of
-    /// the versions stored before.
+    /// already is used once it was compared with what the release publishes, anything else is
+    /// downloaded, stored and takes the place of what was stored before. When a stored file was
+    /// refused and no other could be had, the error has the context [`StoredFileRefused`].
     pub async fn obtain(
         &self,
         package: &Package,
@@ -219,10 +373,14 @@ impl Store {
             Ok(newest) if is_version_tag(&newest) => newest,
             Ok(other) => bail!("the newest release has the unexpected tag {other}"),
             Err(error) => {
-                return self
-                    .usable(package, None)
-                    .map(Obtained::stored)
-                    .ok_or(error);
+                let Some(stored) = self.on_disk(package, None) else {
+                    return Err(error);
+                };
+                return match self.checked_for_use(package, &stored.tag, files).await {
+                    Some(Ok(stored)) => Ok(Obtained::stored(stored)),
+                    Some(Err(_)) => Err(error.context(StoredFileRefused)),
+                    None => Err(error),
+                };
             }
         };
         self.obtain_release(package, &newest, newest_signature, files, on_progress)
@@ -237,20 +395,31 @@ impl Store {
         files: &impl ReleaseFiles,
         on_progress: OnProgress<'_>,
     ) -> Result<Obtained> {
-        let stored = match self.verified(package, tag) {
-            Some(stored) => stored,
-            None => {
+        let stored = match self.checked_for_use(package, tag, files).await {
+            Some(Ok(stored)) => stored,
+            unusable => {
+                // What takes the place of a refused file has to be better than that.
+                let signature = match unusable {
+                    Some(_) => Signature::Required,
+                    None => signature,
+                };
                 let partial = self.partial_download()?;
-                let (package_file, IsSigned(is_signed)) = self
+                let downloaded = self
                     .download(package, tag, signature, partial.path(), files, on_progress)
-                    .await?;
+                    .await;
+                let (package_file, IsSigned(is_signed)) = match downloaded {
+                    Err(error) if unusable.is_some() => {
+                        return Err(error.context(StoredFileRefused));
+                    }
+                    downloaded => downloaded?,
+                };
                 if !is_signed {
                     return Ok(Obtained {
                         package: package_file,
                         temporary: Some(partial),
                     });
                 }
-                self.keep(package, tag, partial.path())?
+                self.keep(package, tag, partial.path(), &package_file.sha256)?
             }
         };
         self.remove_versions(package, |other| other != tag);
@@ -316,8 +485,15 @@ impl Store {
         )
     }
 
-    /// Moves the checked download in `downloaded` to its place in the store.
-    fn keep(&self, package: &Package, tag: &str, downloaded: &Path) -> Result<StoredPackage> {
+    /// Moves the checked download in `downloaded`, whose file has the SHA-256 `sha256`, to its
+    /// place in the store.
+    fn keep(
+        &self,
+        package: &Package,
+        tag: &str,
+        downloaded: &Path,
+        sha256: &str,
+    ) -> Result<StoredPackage> {
         let directory = self.package_directory(package).join(tag);
         let moved = {
             let _tidying = TIDYING.lock();
@@ -325,16 +501,19 @@ impl Store {
                 .and_then(|()| fs::rename(downloaded, &directory))
         };
         if let Err(error) = moved {
-            // Something is there: what another download stored meanwhile, or what failed the
-            // check and made this download necessary.
-            if let Some(stored) = self.verified(package, tag) {
+            // Something is there: what another download stored meanwhile, or what was refused
+            // and made this download necessary.
+            if let Some(stored) = self.verified(package, tag)
+                && stored.sha256 == sha256
+            {
                 return Ok(stored);
             }
             remove_directory(&directory)?;
             fs::rename(downloaded, &directory)
                 .with_context(|| format!("can't store {}: {error}", directory.display()))?;
         }
-        self.check(package, tag, &directory)
+        self.verified(package, tag)
+            .with_context(|| format!("{} changed while it was stored", directory.display()))
     }
 
     /// Removes `package`: every version of it, with all that belongs to it.

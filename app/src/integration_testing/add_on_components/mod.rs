@@ -16,12 +16,16 @@ use settings::Setting as _;
 use warpui::event::Event;
 use warpui::integration::TestStep;
 use warpui::{App, SingletonEntity as _, async_assert};
-use zap_ng_components::{Component, Package, version_of};
+use zap_ng_components::{Component, Package, Refusal, Unknown, Verification};
 
 use self::release_server::{
-    Answer, Client, PREVIOUS_TAG, TAG, answer_app, published_files, requests,
+    Answer, Client, PREVIOUS_TAG, TAG, answer_app, answer_app_about, forget_requests,
+    publish_badly_signed, published_files, requests,
 };
-use crate::add_on_components::{AddOnComponents, Failure, State, store_directory};
+use crate::add_on_components::{
+    AddOnComponents, Check, Failure, FileOnDisk, State, store_directory,
+};
+use crate::integration_testing::clipboard::assert_clipboard_contains_string;
 use crate::integration_testing::settings::{
     assert_settings_section, click_settings_nav_page, open_settings_page,
 };
@@ -62,6 +66,31 @@ fn state_of(app: &App, package: &Package) -> State {
     })
 }
 
+fn file_of(app: &App, package: &Package) -> Option<FileOnDisk> {
+    app.read(|ctx| {
+        AddOnComponents::as_ref(ctx)
+            .entries()
+            .iter()
+            .find(|entry| entry.package == *package)
+            .and_then(|entry| entry.file.clone())
+    })
+}
+
+/// Waits until the comparison of the stored `package` with its release stands at `expected`.
+fn wait_for_check(package: &Package, expected: Check) -> TestStep {
+    let package = package.clone();
+    TestStep::new(&format!("Wait until the check is at {expected:?}"))
+        .set_timeout(STATE_WITHIN)
+        .add_named_assertion("the check of the stored file", move |app, _| {
+            let file = file_of(app, &package);
+            async_assert!(
+                file.as_ref().is_some_and(|file| file.check == expected),
+                "The stored file is {file:?}"
+            )
+        })
+        .set_post_step_pause(SETTLE)
+}
+
 fn wait_for(
     name: &str,
     package: &Package,
@@ -80,11 +109,17 @@ fn wait_for(
 /// Waits until `package` is stored in the version of the app under test, and nothing else is.
 pub fn wait_until_downloaded(package: &Package) -> TestStep {
     let looked_at = package.clone();
-    wait_for(
-        "the package is stored",
-        package,
-        |state| matches!(state, State::Downloaded { version, .. } if version == version_of(TAG)),
-    )
+    let stored = package.clone();
+    wait_for("the package is stored", package, |state| {
+        *state == State::Downloaded
+    })
+    .add_named_assertion("it is of the app's version", move |app, _| {
+        let file = file_of(app, &stored);
+        async_assert!(
+            file.as_ref().is_some_and(|file| file.tag == TAG),
+            "The stored file is {file:?}"
+        )
+    })
     .add_named_assertion("the store holds that version alone", move |_, _| {
         let stored = names_in(&directory_of(&looked_at));
         async_assert!(stored == [TAG], "The store holds {stored:?}")
@@ -152,6 +187,19 @@ fn store_previous_version(package: &Package) -> TestStep {
             let name = url.rsplit('/').next().unwrap_or(&url);
             std::fs::write(directory.join(name), &*contents).expect("the store can be written");
         }
+    })
+}
+
+/// Changes one byte of the stored file of `package`.
+pub fn tamper_with(package: &Package) -> TestStep {
+    let package = package.clone();
+    TestStep::new("Somebody changes a byte of the stored file").with_action(move |_, _, _| {
+        let url = package.download_url(TAG);
+        let name = url.rsplit('/').next().unwrap_or(&url);
+        let path = directory_of(&package).join(TAG).join(name);
+        let mut contents = std::fs::read(&path).expect("the file is stored");
+        contents[7] ^= 1;
+        std::fs::write(&path, contents).expect("the store can be written");
     })
 }
 
@@ -302,7 +350,11 @@ pub fn components_page_steps(tag: &'static str) -> Vec<TestStep> {
     steps.push(answer_app_with(Answer::Files));
     steps.push(click("Click Retry", &mac_intel, RowButton::First));
     steps.push(wait_until_downloaded(&mac_intel));
+    for package in [&linux, &linux_arm, &mac, &mac_intel] {
+        steps.push(wait_for_check(package, Check::Done(Verification::Verified)));
+    }
     steps.extend(shots("08-all-downloaded"));
+    steps.extend(verification_steps(tag));
 
     for package in [&linux, &linux_arm, &mac, &mac_intel] {
         steps.push(click("Click Remove", package, RowButton::Remove));
@@ -322,5 +374,121 @@ pub fn components_page_steps(tag: &'static str) -> Vec<TestStep> {
                 )
             }),
     );
+    steps
+}
+
+/// What becomes of stored files whose releases vouch for them, say something else, or nothing,
+/// from four that are verified to four that are stored.
+fn verification_steps(tag: &'static str) -> Vec<TestStep> {
+    let linux = package("linux", "x86_64");
+    let linux_arm = package("linux", "aarch64");
+    let mac = package("macos", "aarch64");
+    let mac_intel = package("macos", "x86_64");
+    let verified = Check::Done(Verification::Verified);
+    let open_again = || {
+        let mut steps = show_page(SettingsSection::Plugins);
+        steps.extend(show_page(SettingsSection::Components));
+        steps
+    };
+
+    let mut steps = vec![answer_app_with(Answer::Silence)];
+    steps.extend(open_again());
+    steps.push(wait_for_check(&linux, Check::Running));
+    steps.push(wait_for_check(&mac_intel, Check::Running));
+    steps.extend(shots(tag, "09-verifying"));
+
+    // One of each kind.
+    steps.push(tamper_with(&linux_arm));
+    steps.push(answer_app_with(Answer::Files));
+    steps.push(
+        TestStep::new("The releases know nothing of the macOS files").with_action({
+            let (mac, mac_intel) = (mac.clone(), mac_intel.clone());
+            move |_, _, _| {
+                answer_app_about(&mac, TAG, Answer::HangUp);
+                answer_app_about(&mac_intel, TAG, Answer::NotFound);
+                forget_requests();
+            }
+        }),
+    );
+    steps.extend(open_again());
+    steps.push(wait_for_check(&linux, verified));
+    steps.push(wait_for(
+        "the changed file is refused",
+        &linux_arm,
+        |state| *state == State::Refused(Refusal::Damaged),
+    ));
+    for (package, unknown) in [
+        (&mac, Unknown::NoAnswer),
+        (&mac_intel, Unknown::NoLongerPublished),
+    ] {
+        let unknown = Check::Done(Verification::Unknown(unknown));
+        steps.push(wait_for_check(package, unknown));
+    }
+    steps.push(
+        TestStep::new("Nothing was downloaded in its place").add_named_assertion(
+            "no package was asked for",
+            |_, _| {
+                let requests = requests();
+                async_assert!(
+                    requests.iter().all(|(_, file)| !file.ends_with(".tar.gz")),
+                    "The app asked for {requests:?}"
+                )
+            },
+        ),
+    );
+    steps.extend(shots(tag, "10-verified-failed-and-unknown"));
+    steps.push(resize_window(SMALL_WINDOW.0, SMALL_WINDOW.1));
+    steps.extend(shots(tag, "10-the-same-in-a-small-window"));
+    steps.push(resize_window(LARGE_WINDOW.0, LARGE_WINDOW.1));
+
+    // The whole hash, seen and copied.
+    let hash = button_position_id(&linux, RowButton::Hash);
+    steps.push(
+        TestStep::new("Point at the hash")
+            .with_hover_over_saved_position(hash.clone())
+            .set_post_step_pause(SETTLE),
+    );
+    let picture = format!("{tag}-11-the-whole-hash-dark.png");
+    steps.push(TestStep::new("Take the tooltip").with_take_screenshot(picture));
+    steps.push(
+        TestStep::new("Click the hash")
+            .with_click_on_saved_position(hash)
+            .add_named_assertion("the clipboard has all of it", move |app, window_id| {
+                let sha256 = file_of(app, &linux).and_then(|file| file.sha256);
+                assert_clipboard_contains_string(sha256.unwrap_or_default())(app, window_id)
+            })
+            .set_post_step_pause(SETTLE),
+    );
+    let picture = format!("{tag}-12-hash-copied-dark.png");
+    steps.push(TestStep::new("Take the toast").with_take_screenshot(picture));
+
+    // A new copy that can't be had leaves the refused one refused, and one that can is used.
+    steps.push(answer_app_with(Answer::HangUp));
+    steps.push(click("Click Download again", &linux_arm, RowButton::First));
+    steps.push(wait_for("the download fails", &linux_arm, |state| {
+        *state == State::Failed(Failure::Network)
+    }));
+    steps.push(wait_for_check(
+        &linux_arm,
+        Check::Done(Verification::Refused(Refusal::Damaged)),
+    ));
+    steps.extend(shots(tag, "13-download-again-failed"));
+    steps.push(answer_app_with(Answer::Files));
+    steps.push(click("Click Retry", &linux_arm, RowButton::First));
+    steps.push(wait_until_downloaded(&linux_arm));
+    steps.push(wait_for_check(&linux_arm, verified));
+
+    // A release whose signature is not the releases' vouches for nothing.
+    steps.push(
+        TestStep::new("Somebody else signs the release").with_action({
+            let mac = mac.clone();
+            move |_, _, _| publish_badly_signed(&mac, TAG)
+        }),
+    );
+    steps.extend(open_again());
+    steps.push(wait_for("the signature is refused", &mac, |state| {
+        *state == State::Refused(Refusal::PublishedUnsigned)
+    }));
+    steps.extend(shots(tag, "14-release-badly-signed"));
     steps
 }

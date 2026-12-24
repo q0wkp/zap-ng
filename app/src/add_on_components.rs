@@ -9,6 +9,10 @@
 //! then downloads the new version of each stored package by itself, and tries again when that
 //! fails. A package that is not stored is only ever downloaded for the user's click, or to be
 //! sent to an SSH host that could not download it.
+//!
+//! What is stored is compared with what its release publishes after a download and whenever the
+//! settings page is opened. A file that is not the release's is of no use from then on, and
+//! only the user has it downloaded again.
 
 use std::io;
 use std::path::PathBuf;
@@ -24,7 +28,8 @@ use warp_core::execution_mode::AppExecutionMode;
 use warpui::r#async::{SpawnedFutureHandle, Timer};
 use warpui::{Entity, ModelContext, SingletonEntity};
 use zap_ng_components::{
-    Component, GitHubReleases, OnDisk, Package, Signature, Store, StoredPackage,
+    Component, GitHubReleases, Package, Refusal, Signature, Store, StoredFile, Unknown,
+    Verification,
 };
 
 use crate::network::{NetworkStatus, NetworkStatusEvent, NetworkStatusKind};
@@ -85,22 +90,63 @@ pub enum State {
         received: u64,
         total: Option<u64>,
     },
-    Downloaded {
-        version: String,
-        size: u64,
-    },
-    /// Stored, but damaged or of another version than the app's.
+    Downloaded,
+    /// Stored, but not what the release published: it is not used.
+    Refused(Refusal),
+    /// Stored, but of another version than the app's.
     Outdated,
     Failed(Failure),
+}
+
+/// How far the comparison of a stored file with its release is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Check {
+    /// Not begun: nobody has looked yet.
+    NotBegun,
+    Running,
+    Done(Verification),
+}
+
+/// The file that is stored of a package, of use or not.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileOnDisk {
+    /// The release it comes from.
+    pub tag: String,
+    pub size: u64,
+    /// Of the bytes on disk, unless they can't be read.
+    pub sha256: Option<String>,
+    /// Whether it is of the app's version.
+    pub is_wanted: bool,
+    pub check: Check,
+}
+
+impl FileOnDisk {
+    fn new(file: &StoredFile) -> Self {
+        Self {
+            tag: file.tag.clone(),
+            size: file.size,
+            sha256: file.sha256.clone(),
+            is_wanted: file.is_wanted,
+            check: match file.refusal {
+                Some(refusal) => Check::Done(Verification::Refused(refusal)),
+                None => Check::NotBegun,
+            },
+        }
+    }
+
+    pub fn version(&self) -> &str {
+        zap_ng_components::version_of(&self.tag)
+    }
 }
 
 /// A package with its state.
 pub struct Entry {
     pub package: Package,
     pub state: State,
-    /// Whether any version of it is stored, also one that is of no use to the app.
-    pub is_stored: bool,
-    download: Option<SpawnedFutureHandle>,
+    /// What is stored of it, also what is of no use to the app.
+    pub file: Option<FileOnDisk>,
+    /// The download or the check that is running.
+    running: Option<SpawnedFutureHandle>,
     /// Counts what was begun for the package, so that what an earlier step finds out is told
     /// from the latest.
     step: u64,
@@ -114,59 +160,91 @@ impl Entry {
         Self {
             package,
             state: State::Unknown,
-            is_stored: false,
-            download: None,
+            file: None,
+            running: None,
             step: 0,
             in_use: Arc::default(),
         }
     }
 
-    /// Ends the download that is running, if one is, and begins a new step.
+    /// Ends the download or the check that is running, if one is, and begins a new step.
     fn begin(&mut self) -> u64 {
-        if let Some(download) = self.download.take() {
-            download.abort();
+        if let Some(running) = self.running.take() {
+            running.abort();
         }
         self.step += 1;
         self.step
     }
 
-    /// Takes what the store holds. Returns whether it is to be downloaded again.
-    fn found(&mut self, on_disk: OnDisk) -> bool {
-        match on_disk {
-            OnDisk::Nothing => {
-                self.is_stored = false;
-                // What went wrong with a first download stays to be read.
-                if !matches!(self.state, State::Failed(_)) {
-                    self.state = State::NotDownloaded;
-                }
-                false
+    /// Takes what the store holds. Returns whether it is to be updated.
+    fn found(&mut self, on_disk: Option<StoredFile>) -> bool {
+        let Some(file) = on_disk else {
+            self.file = None;
+            // What went wrong with a first download stays to be read.
+            if !matches!(self.state, State::Failed(_)) {
+                self.state = State::NotDownloaded;
             }
-            OnDisk::Usable(stored) => {
-                self.stored(&stored);
-                false
-            }
-            OnDisk::Outdated => {
-                self.is_stored = true;
-                // An update the user cancelled is not begun again on its own.
-                let was_cancelled = self.state == State::Outdated;
-                self.state = State::Outdated;
-                !was_cancelled
-            }
+            return false;
+        };
+        self.file = Some(FileOnDisk::new(&file));
+        if file.is_wanted {
+            self.state = match file.refusal {
+                Some(refusal) => State::Refused(refusal),
+                None => State::Downloaded,
+            };
+            return false;
+        }
+        // An update the user cancelled is not begun again on its own.
+        let was_cancelled = self.state == State::Outdated;
+        self.state = State::Outdated;
+        !was_cancelled
+    }
+
+    /// Takes what the comparison of the stored file with its release came to.
+    fn compared(&mut self, file: &StoredFile, verification: Verification) {
+        let is_wanted = self.file.as_ref().is_some_and(|file| file.is_wanted);
+        self.file = Some(FileOnDisk {
+            check: Check::Done(verification),
+            is_wanted,
+            ..FileOnDisk::new(file)
+        });
+        if !is_wanted {
+            return;
+        }
+        match verification {
+            Verification::Verified | Verification::Unknown(_) => self.state = State::Downloaded,
+            // Why a new copy could not be had stays to be read.
+            Verification::Refused(_) if matches!(self.state, State::Failed(_)) => {}
+            Verification::Refused(refusal) => self.state = State::Refused(refusal),
         }
     }
 
-    fn stored(&mut self, stored: &StoredPackage) {
-        self.is_stored = true;
-        self.state = State::Downloaded {
-            version: zap_ng_components::version_of(&stored.tag).to_owned(),
-            size: stored.size,
-        };
+    /// Whether its file can still turn out to be the release's: one that does not even match
+    /// what is stored with it can't.
+    fn is_worth_a_check(&self) -> bool {
+        let damaged = Check::Done(Verification::Refused(Refusal::Damaged));
+        self.file.as_ref().is_some_and(|file| file.check != damaged)
+    }
+
+    /// Whether its file could not be compared for want of an answer.
+    fn lacks_an_answer(&self) -> bool {
+        let no_answer = Check::Done(Verification::Unknown(Unknown::NoAnswer));
+        self.file
+            .as_ref()
+            .is_some_and(|file| file.check == no_answer)
     }
 
     /// Whether this is an update that failed, which is tried again without being asked for.
     fn is_failed_update(&self) -> bool {
-        self.is_stored && matches!(self.state, State::Failed(_))
+        self.file.is_some() && matches!(self.state, State::Failed(_))
     }
+}
+
+/// Whether a look at the store goes on to ask the releases.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Compare {
+    Yes,
+    No,
 }
 
 pub struct AddOnComponents {
@@ -195,6 +273,7 @@ impl AddOnComponents {
             let NetworkStatusEvent::NetworkStatusChanged { new_status } = event;
             if *new_status == NetworkStatusKind::Online {
                 model.retry_failed_updates(ctx);
+                model.ask_again(ctx);
             }
         });
         // Sending the SSH extension to a host may have stored it here.
@@ -214,7 +293,9 @@ impl AddOnComponents {
             async move { store.remove_abandoned_downloads() },
             |_, (), _| {},
         );
-        model.refresh(ctx);
+        // Nobody sees what a comparison would find: the page makes it when it is opened, and an
+        // install before it sends anything.
+        model.look_at_all(Compare::No, ctx);
         model
     }
 
@@ -248,8 +329,13 @@ impl AddOnComponents {
             .find(|entry| entry.package == *package)
     }
 
-    /// Looks at the store again: files may have come and gone without this model.
+    /// Looks at the store again, as files may have come, gone and changed without this model,
+    /// and compares what is there with its releases.
     pub fn refresh(&mut self, ctx: &mut ModelContext<Self>) {
+        self.look_at_all(Compare::Yes, ctx);
+    }
+
+    fn look_at_all(&mut self, compare: Compare, ctx: &mut ModelContext<Self>) {
         let packages: Vec<Package> = self
             .entries
             .iter()
@@ -257,13 +343,19 @@ impl AddOnComponents {
             .map(|entry| entry.package.clone())
             .collect();
         for package in packages {
-            self.look(package, self.updates_itself, ctx);
+            self.look(package, self.updates_itself, compare, ctx);
         }
     }
 
     /// Finds out what the store has of `package` and, with `update`, downloads it again if it
     /// is outdated.
-    fn look(&mut self, package: Package, update: bool, ctx: &mut ModelContext<Self>) {
+    fn look(
+        &mut self,
+        package: Package,
+        update: bool,
+        compare: Compare,
+        ctx: &mut ModelContext<Self>,
+    ) {
         let store = self.store.clone();
         let Some(entry) = self.entry_mut(&package) else {
             return;
@@ -283,10 +375,63 @@ impl AddOnComponents {
                 };
                 if entry.found(on_disk) && update {
                     model.download(&package, ctx);
+                } else if compare == Compare::Yes {
+                    model.compare(&package, ctx);
                 }
                 ctx.notify();
             },
         );
+    }
+
+    /// Compares the stored file of `package` with what its release publishes, as a part of the
+    /// step that is under way.
+    fn compare(&mut self, package: &Package, ctx: &mut ModelContext<Self>) {
+        let store = self.store.clone();
+        let Some(entry) = self
+            .entry_mut(package)
+            .filter(|entry| entry.is_worth_a_check())
+        else {
+            return;
+        };
+        let step = entry.step;
+        let in_use = entry.in_use.clone();
+        let Some(file) = &mut entry.file else {
+            return;
+        };
+        // One that was refused is shown so until the release vouches for it.
+        if !matches!(file.check, Check::Done(Verification::Refused(_))) {
+            file.check = Check::Running;
+        }
+        let tag = file.tag.clone();
+        let (compared, finished) = (package.clone(), package.clone());
+        let running = ctx.spawn(
+            async move {
+                // The store stays free meanwhile: an answer may take long.
+                let published = store.published(&compared, &tag, &GitHubReleases).await;
+                let _in_use = in_use.lock().await;
+                store.compare(&compared, &tag, &published)
+            },
+            move |model, compared, ctx| {
+                let Some(entry) = model
+                    .entry_mut(&finished)
+                    .filter(|entry| entry.step == step)
+                else {
+                    return;
+                };
+                entry.running = None;
+                match compared {
+                    Some((file, verification)) => entry.compared(&file, verification),
+                    // It went without this model.
+                    None => {
+                        entry.found(None);
+                    }
+                }
+                ctx.notify();
+            },
+        );
+        if let Some(entry) = self.entry_mut(package) {
+            entry.running = Some(running);
+        }
     }
 
     /// Downloads `package` for the app's version, in place of what is stored of it.
@@ -351,9 +496,11 @@ impl AddOnComponents {
                 else {
                     return;
                 };
-                entry.download = None;
+                entry.running = None;
                 match result {
-                    Ok(stored) => entry.stored(&stored),
+                    Ok(stored) => {
+                        entry.found(Some(stored.into()));
+                    }
                     Err(error) => {
                         log::warn!("Could not download {finished:?}: {error:#}");
                         entry.state = State::Failed(Failure::of(&error));
@@ -362,18 +509,20 @@ impl AddOnComponents {
                         }
                     }
                 }
+                // What came, or what stays in its place.
+                model.compare(&finished, ctx);
                 ctx.notify();
             },
         );
         if let Some(entry) = self.entry_mut(package) {
-            entry.download = Some(download);
+            entry.running = Some(download);
         }
         ctx.notify();
     }
 
     /// Ends the download of `package` that is running. What was stored before stays.
     pub fn cancel(&mut self, package: &Package, ctx: &mut ModelContext<Self>) {
-        self.look(package.clone(), false, ctx);
+        self.look(package.clone(), false, Compare::Yes, ctx);
     }
 
     /// Removes `package` with all its files.
@@ -397,7 +546,7 @@ impl AddOnComponents {
                 };
                 match result {
                     Ok(()) => {
-                        entry.is_stored = false;
+                        entry.file = None;
                         entry.state = State::NotDownloaded;
                     }
                     Err(error) => {
@@ -418,7 +567,20 @@ impl AddOnComponents {
             .map(|entry| entry.package.clone())
             .collect();
         for package in packages {
-            self.look(package, true, ctx);
+            self.look(package, true, Compare::Yes, ctx);
+        }
+    }
+
+    /// Compares the files again whose releases gave no answer.
+    fn ask_again(&mut self, ctx: &mut ModelContext<Self>) {
+        let packages: Vec<Package> = self
+            .entries
+            .iter()
+            .filter(|entry| entry.state == State::Downloaded && entry.lacks_an_answer())
+            .map(|entry| entry.package.clone())
+            .collect();
+        for package in packages {
+            self.look(package, false, Compare::Yes, ctx);
         }
     }
 

@@ -440,6 +440,8 @@ integration_tests! {
     test_ssh_extension_stored_while_offline,
     #[ignore = "Manual test: requires real display and a local sshd"]
     test_ssh_extension_downloaded_here,
+    #[ignore = "Manual test: requires real display and a local sshd"]
+    test_ssh_extension_tampered_with,
 
     // An ssh typed into the terminal gets the session toolbar — requires a real display and a local sshd
     #[ignore = "Manual test: requires real display and a local sshd"]
