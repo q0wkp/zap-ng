@@ -1073,22 +1073,33 @@ pub fn render_input_list<SettingsPageAction: Action + Clone>(
         column.add_child(ChildView::new(handle).finish());
     }
 
-    let background = appearance.theme().surface_1();
     let peekable = items.into_iter().peekable();
     for item in peekable {
-        let mut container = Container::new(render_alternating_color_list_item(
-            background,
-            item.item,
-            item.mouse_state_handle,
-            item.on_remove_action,
-            disabled,
-            appearance,
-        ));
-        container = container.with_margin_bottom(4.);
-        column.add_child(container.finish());
+        column.add_child(render_input_list_item(item, None, disabled, appearance));
     }
 
     column.finish()
+}
+
+/// Renders one of the items of [`render_input_list`], with `option`, if any, before the button
+/// that removes it.
+pub fn render_input_list_item<SettingsPageAction: Action + Clone>(
+    item: InputListItem<SettingsPageAction>,
+    option: Option<Box<dyn Element>>,
+    disabled: bool,
+    appearance: &Appearance,
+) -> Box<dyn Element> {
+    Container::new(render_alternating_color_list_item(
+        appearance.theme().surface_1(),
+        item.item,
+        option,
+        item.mouse_state_handle,
+        item.on_remove_action,
+        disabled,
+        appearance,
+    ))
+    .with_margin_bottom(4.)
+    .finish()
 }
 
 pub fn render_alternating_color_list<
@@ -1118,6 +1129,7 @@ pub fn render_alternating_color_list<
         body.add_child(render_alternating_color_list_item::<SettingsPageAction>(
             background,
             pattern.to_string(),
+            None,
             mouse_states[i].clone(),
             create_action(i),
             false,
@@ -1129,6 +1141,7 @@ pub fn render_alternating_color_list<
 fn render_alternating_color_list_item<SettingsPageAction: Action + Clone>(
     background: impl Into<Fill>,
     item_label: String,
+    option: Option<Box<dyn Element>>,
     mouse_state: MouseStateHandle,
     action: SettingsPageAction,
     disabled: bool,
@@ -1154,10 +1167,16 @@ fn render_alternating_color_list_item<SettingsPageAction: Action + Clone>(
         appearance.theme().foreground()
     };
 
+    let option = option.map(|option| {
+        Container::new(option)
+            .with_margin_left(ALTERNATING_LIST_ITEM_PADDING)
+            .finish()
+    });
+
     Container::new(
         Flex::row()
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
-            .with_children([
+            .with_child(
                 Shrinkable::new(
                     1.,
                     Align::new(
@@ -1177,10 +1196,13 @@ fn render_alternating_color_list_item<SettingsPageAction: Action + Clone>(
                     .finish(),
                 )
                 .finish(),
+            )
+            .with_children(option)
+            .with_child(
                 Container::new(remove_button)
                     .with_margin_left(ALTERNATING_LIST_ITEM_PADDING)
                     .finish(),
-            ])
+            )
             .finish(),
     )
     .with_background(background)

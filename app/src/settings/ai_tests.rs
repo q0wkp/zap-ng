@@ -68,6 +68,10 @@ fn the_command_lists_are_stored_in_zap_ng_toml() {
             AgentCommandBlacklist::toml_path(),
             "agent.command_deny_list",
         ),
+        (
+            AgentCommandBlacklistAllowedInSandbox::toml_path(),
+            "agent.command_deny_list_allowed_in_sandbox",
+        ),
     ] {
         assert_eq!(
             crate::settings::zap_ng_file::ZAP_NG_SETTINGS
@@ -89,6 +93,11 @@ fn the_allow_list_ships_empty_and_the_others_with_entries() {
     assert_eq!(
         *AgentCommandBlacklist::new(None).value(),
         *crate::ai::blocklist::command_blacklist::SHIPPED_BLACKLIST
+    );
+    assert!(
+        AgentCommandBlacklistAllowedInSandbox::new(None)
+            .value()
+            .is_empty()
     );
 }
 

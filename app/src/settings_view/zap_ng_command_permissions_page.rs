@@ -10,14 +10,18 @@ use regex::Regex;
 use settings::{Setting as _, ToggleableSetting as _};
 use warp_core::ui::appearance::Appearance;
 use warp_errors::report_if_error;
-use warpui::elements::{Container, Element, Flex, MouseStateHandle, ParentElement, Text};
+use warpui::elements::{
+    ChildAnchor, ChildView, Container, CrossAxisAlignment, Element, Flex, Hoverable,
+    MouseStateHandle, ParentAnchor, ParentElement, Text,
+};
+use warpui::geometry::vector::vec2f;
 use warpui::ui_components::components::UiComponent;
 use warpui::ui_components::switch::SwitchStateHandle;
 use warpui::{AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle};
 
 use super::settings_page::{
     InputListItem, MatchData, PageType, SettingsPageMeta, SettingsPageViewHandle, SettingsWidget,
-    render_body_item, render_input_list, render_page_title, render_settings_info_banner,
+    render_body_item, render_input_list_item, render_page_title, render_settings_info_banner,
     render_sub_header_with_description,
 };
 use super::{LocalOnlyIconState, SettingsSection, ToggleState};
@@ -108,6 +112,8 @@ impl List {
 #[derive(Clone, Debug, PartialEq)]
 pub enum CommandPermissionsPageAction {
     Remove(List, AgentModeCommandExecutionPredicate),
+    /// Whether an entry of the deny list lets its commands run in a sandbox.
+    ToggleAllowedInSandbox(AgentModeCommandExecutionPredicate),
     /// Whether auto-approve runs the commands on the ask list.
     ToggleAutoApproveBypass,
 }
@@ -116,7 +122,29 @@ pub enum CommandPermissionsPageAction {
 struct ListState {
     list: List,
     input: ViewHandle<SubmittableTextInput>,
-    entries: Vec<(AgentModeCommandExecutionPredicate, MouseStateHandle)>,
+    entries: Vec<EntryState>,
+}
+
+/// An entry of a list as the page shows it.
+struct EntryState {
+    entry: AgentModeCommandExecutionPredicate,
+    remove_button: MouseStateHandle,
+    /// The option of an entry of the deny list: its box, the text beside it and the tooltip.
+    sandbox_checkbox: MouseStateHandle,
+    sandbox_label: MouseStateHandle,
+    sandbox_tooltip: MouseStateHandle,
+}
+
+impl EntryState {
+    fn new(entry: AgentModeCommandExecutionPredicate) -> Self {
+        Self {
+            entry,
+            remove_button: MouseStateHandle::default(),
+            sandbox_checkbox: MouseStateHandle::default(),
+            sandbox_label: MouseStateHandle::default(),
+            sandbox_tooltip: MouseStateHandle::default(),
+        }
+    }
 }
 
 pub struct CommandPermissionsPageView {
@@ -176,12 +204,9 @@ impl CommandPermissionsPageView {
             let entries = state.list.entries(ctx);
             if entries
                 .iter()
-                .ne(state.entries.iter().map(|(entry, _)| entry))
+                .ne(state.entries.iter().map(|state| &state.entry))
             {
-                state.entries = entries
-                    .into_iter()
-                    .map(|entry| (entry, MouseStateHandle::default()))
-                    .collect();
+                state.entries = entries.into_iter().map(EntryState::new).collect();
             }
             let interaction_state = if state.list.is_editable(ctx) {
                 InteractionState::Editable
@@ -207,6 +232,9 @@ impl TypedActionView for CommandPermissionsPageView {
     fn handle_action(&mut self, action: &Self::Action, ctx: &mut ViewContext<Self>) {
         match action {
             CommandPermissionsPageAction::Remove(list, entry) => list.remove(entry, ctx),
+            CommandPermissionsPageAction::ToggleAllowedInSandbox(entry) => {
+                command_blacklist::toggle_allowed_in_sandbox(entry, ctx);
+            }
             CommandPermissionsPageAction::ToggleAutoApproveBypass => {
                 AISettings::handle(ctx).update(ctx, |settings, ctx| {
                     report_if_error!(
@@ -327,7 +355,7 @@ impl SettingsWidget for ListWidget {
         match List::ALL[self.index] {
             List::Allow => "command allow list allowlist whitelist auto run without asking",
             List::Ask => "command ask list denylist approval permission confirm",
-            List::Deny => "command deny list blacklist blocked forbidden never run",
+            List::Deny => "command deny list blacklist blocked forbidden never run sandbox",
         }
     }
 
@@ -338,22 +366,25 @@ impl SettingsWidget for ListWidget {
         app: &AppContext,
     ) -> Box<dyn Element> {
         let state = &view.lists[self.index];
-        let items = state
-            .entries
-            .iter()
-            .rev()
-            .map(|(entry, mouse_state_handle)| InputListItem {
+        let is_disabled = !state.list.is_editable(app);
+        let mut list = Flex::column().with_child(ChildView::new(&state.input).finish());
+        for entry_state in state.entries.iter().rev() {
+            let entry = &entry_state.entry;
+            let item = InputListItem {
                 item: entry.to_string(),
-                mouse_state_handle: mouse_state_handle.clone(),
+                mouse_state_handle: entry_state.remove_button.clone(),
                 on_remove_action: CommandPermissionsPageAction::Remove(state.list, entry.clone()),
-            });
-        let list = render_input_list(
-            None,
-            items,
-            Some(&state.input),
-            !state.list.is_editable(app),
-            appearance,
-        );
+            };
+            let option = (state.list == List::Deny)
+                .then(|| render_sandbox_option(entry_state, is_disabled, appearance, app));
+            list.add_child(render_input_list_item(
+                item,
+                option,
+                is_disabled,
+                appearance,
+            ));
+        }
+        let list = list.finish();
         Container::new(
             Flex::column()
                 .with_child(render_sub_header_with_description(
@@ -367,6 +398,65 @@ impl SettingsWidget for ListWidget {
         .with_margin_bottom(LIST_BOTTOM_MARGIN)
         .finish()
     }
+}
+
+/// The option of an entry of the deny list to let its commands run in a sandbox.
+fn render_sandbox_option(
+    state: &EntryState,
+    is_disabled: bool,
+    appearance: &Appearance,
+    app: &AppContext,
+) -> Box<dyn Element> {
+    let theme = appearance.theme();
+    let background = theme.surface_1();
+    let action = CommandPermissionsPageAction::ToggleAllowedInSandbox(state.entry.clone());
+
+    let mut checkbox = appearance
+        .ui_builder()
+        .checkbox(state.sandbox_checkbox.clone(), None)
+        .check(command_blacklist::is_allowed_in_sandbox(&state.entry, app));
+    if is_disabled {
+        checkbox = checkbox.disabled();
+    }
+    let on_click = action.clone();
+    let checkbox = checkbox
+        .build()
+        .on_click(move |ctx, _, _| ctx.dispatch_typed_action(on_click.clone()))
+        .finish();
+
+    let color = if is_disabled {
+        theme.disabled_text_color(background)
+    } else {
+        theme.sub_text_color(background)
+    };
+    let label = Hoverable::new(state.sandbox_label.clone(), |_| {
+        Text::new_inline(
+            crate::t!("settings-ai-command-blacklist-allow-in-sandbox"),
+            appearance.ui_font_family(),
+            appearance.ui_font_body(),
+        )
+        .with_color(color.into_solid())
+        .finish()
+    });
+    let label = if is_disabled {
+        label.disable()
+    } else {
+        label.on_click(move |ctx, _, _| ctx.dispatch_typed_action(action.clone()))
+    };
+
+    let option = Flex::row()
+        .with_cross_axis_alignment(CrossAxisAlignment::Center)
+        .with_child(checkbox)
+        .with_child(label.finish())
+        .finish();
+    appearance.ui_builder().overlay_tool_tip_on_element(
+        crate::t!("settings-ai-command-blacklist-allow-in-sandbox-tooltip"),
+        state.sandbox_tooltip.clone(),
+        option,
+        ParentAnchor::TopRight,
+        ChildAnchor::BottomRight,
+        vec2f(0., -4.),
+    )
 }
 
 /// The switch that lets auto-approve run the commands on the ask list, right under that list.

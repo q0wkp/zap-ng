@@ -26,7 +26,7 @@ fn shown(app: &App, page: &ViewHandle<CommandPermissionsPageView>, list: List) -
             .unwrap()
             .entries
             .iter()
-            .map(|(entry, _)| entry.to_string())
+            .map(|state| state.entry.to_string())
             .collect()
     })
 }
@@ -159,6 +159,52 @@ fn a_shipped_deny_entry_can_be_removed() {
             shown(&app, &page, List::Deny).len(),
             command_blacklist::SHIPPED_BLACKLIST.len() - 1
         );
+    });
+}
+
+/// The option belongs to one entry, a shipped one or the user's, and is off again once the entry
+/// was deleted and added anew.
+#[test]
+fn an_entry_of_the_deny_list_is_allowed_in_a_sandbox_and_loses_the_option_with_its_removal() {
+    App::test((), |mut app| async move {
+        let page = open_page(&mut app);
+        type_entry(&mut app, &page, List::Deny, "make wipe");
+        let allowed = |app: &App| {
+            app.read(|app| {
+                AISettings::as_ref(app)
+                    .agent_command_blacklist
+                    .iter()
+                    .filter(|entry| command_blacklist::is_allowed_in_sandbox(entry, app))
+                    .cloned()
+                    .collect::<Vec<_>>()
+            })
+        };
+        assert_eq!(allowed(&app), []);
+
+        let shipped = command_blacklist::SHIPPED_BLACKLIST[0].clone();
+        for entry in [&shipped, &entry("make wipe")] {
+            let toggle = CommandPermissionsPageAction::ToggleAllowedInSandbox(entry.clone());
+            click(&mut app, &page, toggle.clone());
+            assert_eq!(allowed(&app), std::slice::from_ref(entry));
+            click(&mut app, &page, toggle);
+            assert_eq!(allowed(&app), []);
+        }
+
+        let before = shown(&app, &page, List::Deny);
+        click(
+            &mut app,
+            &page,
+            CommandPermissionsPageAction::ToggleAllowedInSandbox(entry("make wipe")),
+        );
+        assert_eq!(shown(&app, &page, List::Deny), before);
+        click(
+            &mut app,
+            &page,
+            CommandPermissionsPageAction::Remove(List::Deny, entry("make wipe")),
+        );
+        type_entry(&mut app, &page, List::Deny, "make wipe");
+        assert_eq!(shown(&app, &page, List::Deny), before);
+        assert_eq!(allowed(&app), []);
     });
 }
 

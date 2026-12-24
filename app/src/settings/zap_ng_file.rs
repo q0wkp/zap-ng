@@ -75,6 +75,10 @@ pub const ZAP_NG_SETTINGS: &[Route] = &[
         "agents.warp_agent.permissions.command_deny_list",
         "agent.command_deny_list",
     ),
+    (
+        "agents.warp_agent.permissions.command_deny_list_allowed_in_sandbox",
+        "agent.command_deny_list_allowed_in_sandbox",
+    ),
     // Other vendors' CLI agents.
     ("agents.third_party.default_cli_agent", "cli_agents.default"),
     ("agents.third_party.per_agent", "cli_agents.per_agent"),

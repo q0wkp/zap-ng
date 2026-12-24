@@ -116,6 +116,13 @@ command_deny_list = ['git push .*--force.*', 'mkfs.*']
 
 这份列表用于防止误操作，并不是沙箱。它看不到脚本、别名、`sh -c '...'` 或 `eval` 实际运行的命令。
 
+要让容器中的智能体运行被某个条目拒绝的命令，请在该条目上勾选“在沙箱中放行”。这个选项只对用 `zap-ng agent run --sandboxed` 启动的智能体有效。一条命令匹配多个条目时，每个条目都需要勾选。在 `zap-ng.toml` 中，这些条目还会出现在第二个列表里：
+
+```toml
+[agent]
+command_deny_list_allowed_in_sandbox = ['mkfs.*']
+```
+
 <a id="claude-code-and-codex"></a>
 
 ## Claude Code 和 Codex

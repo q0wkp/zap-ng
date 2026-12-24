@@ -16,19 +16,24 @@
 //! and the like) and in a plain spelling: see [`super::command_forms`]. It reads the command line
 //! only. What a script, an alias, `sh -c '...'` or `eval` runs is not seen: the list guards
 //! against mistakes and is not a sandbox.
+//!
+//! The user can allow an entry in a sandbox. It then refuses nothing in a run started with
+//! `--sandboxed`, and everything it matches anywhere else.
 
+use std::borrow::Cow;
 use std::sync::LazyLock;
 
 use ai::agent::action::AIAgentActionType;
 use ai::agent::action_result::{AIAgentActionResultType, RequestCommandOutputResult};
 use cloud_object_models::AgentModeCommandExecutionPredicate;
 use settings::Setting as _;
+use warp_core::execution_mode::AppExecutionMode;
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::color::internal_colors;
 use warp_errors::report_if_error;
 use warp_util::path::{EscapeChar, ShellFamily};
 use warpui::elements::{Container, Element, Text};
-use warpui::{AppContext, ModelHandle, SingletonEntity};
+use warpui::{AppContext, ModelContext, ModelHandle, SingletonEntity};
 
 use super::action_model::AIActionStatus;
 use super::command_forms;
@@ -129,13 +134,25 @@ pub fn input_matches(
         .any(|line| matches(blacklist, line, escape_char))
 }
 
+/// The entries of the user's blacklist that apply to this run. A command is refused when any of
+/// them matches it, so in a sandbox it runs only if every entry it matches is allowed there.
+fn applicable(ctx: &AppContext) -> Cow<'_, [AgentModeCommandExecutionPredicate]> {
+    let settings = AISettings::as_ref(ctx);
+    let blacklist = settings.agent_command_blacklist.value();
+    let allowed = settings.agent_command_blacklist_allowed_in_sandbox.value();
+    if allowed.is_empty() || !AppExecutionMode::as_ref(ctx).is_sandboxed() {
+        return Cow::Borrowed(blacklist);
+    }
+    blacklist
+        .iter()
+        .filter(|entry| !allowed.contains(entry))
+        .cloned()
+        .collect()
+}
+
 /// Whether the user's blacklist forbids the agent to run `command`.
 pub fn is_blacklisted(command: &str, escape_char: EscapeChar, ctx: &AppContext) -> bool {
-    matches(
-        &AISettings::as_ref(ctx).agent_command_blacklist,
-        command,
-        escape_char,
-    )
+    matches(&applicable(ctx), command, escape_char)
 }
 
 /// Adds the regular expression `pattern` to the user's blacklist.
@@ -150,19 +167,57 @@ pub fn add(pattern: &str, ctx: &mut AppContext) {
     AISettings::handle(ctx).update(ctx, |settings, ctx| {
         let mut blacklist = settings.agent_command_blacklist.value().clone();
         if !blacklist.contains(&entry) {
+            // The option of an entry of this pattern that was deleted in the file is no answer
+            // for the new one.
+            set_allowed_in_sandbox(settings, &entry, false, ctx);
             blacklist.push(entry);
             report_if_error!(settings.agent_command_blacklist.set_value(blacklist, ctx));
         }
     });
 }
 
-/// Removes `entry` from the user's blacklist.
+/// Removes `entry`, and its option, from the user's blacklist.
 pub fn remove(entry: &AgentModeCommandExecutionPredicate, ctx: &mut AppContext) {
     AISettings::handle(ctx).update(ctx, |settings, ctx| {
+        set_allowed_in_sandbox(settings, entry, false, ctx);
         let mut blacklist = settings.agent_command_blacklist.value().clone();
         blacklist.retain(|existing| existing != entry);
         report_if_error!(settings.agent_command_blacklist.set_value(blacklist, ctx));
     });
+}
+
+/// Whether the user allowed `entry` of the blacklist in a sandbox.
+pub fn is_allowed_in_sandbox(entry: &AgentModeCommandExecutionPredicate, ctx: &AppContext) -> bool {
+    AISettings::as_ref(ctx)
+        .agent_command_blacklist_allowed_in_sandbox
+        .contains(entry)
+}
+
+/// Allows `entry` of the user's blacklist in a sandbox, or no longer does.
+pub fn toggle_allowed_in_sandbox(entry: &AgentModeCommandExecutionPredicate, ctx: &mut AppContext) {
+    let allow = !is_allowed_in_sandbox(entry, ctx);
+    AISettings::handle(ctx).update(ctx, |settings, ctx| {
+        set_allowed_in_sandbox(settings, entry, allow, ctx);
+    });
+}
+
+fn set_allowed_in_sandbox(
+    settings: &mut AISettings,
+    entry: &AgentModeCommandExecutionPredicate,
+    allow: bool,
+    ctx: &mut ModelContext<AISettings>,
+) {
+    let setting = &mut settings.agent_command_blacklist_allowed_in_sandbox;
+    if setting.contains(entry) == allow {
+        return;
+    }
+    let mut allowed = setting.value().clone();
+    if allow {
+        allowed.push(entry.clone());
+    } else {
+        allowed.retain(|existing| existing != entry);
+    }
+    report_if_error!(setting.set_value(allowed, ctx));
 }
 
 /// The result `action` ends with when the blacklist forbids it, and `None` when it may go on to
@@ -172,7 +227,7 @@ pub fn blocked_result(
     active_session: &ModelHandle<ActiveSession>,
     ctx: &AppContext,
 ) -> Option<AIAgentActionResultType> {
-    let blacklist = &AISettings::as_ref(ctx).agent_command_blacklist;
+    let blacklist = applicable(ctx);
     if blacklist.is_empty() {
         return None;
     }
@@ -183,7 +238,7 @@ pub fn blocked_result(
         .unwrap_or(EscapeChar::Backslash);
     match &action.action {
         AIAgentActionType::RequestCommandOutput { command, .. } => {
-            matches(blacklist, command, escape_char).then(|| {
+            matches(&blacklist, command, escape_char).then(|| {
                 AIAgentActionResultType::RequestCommandOutput(
                     RequestCommandOutputResult::Denylisted {
                         command: command.clone(),
@@ -192,7 +247,7 @@ pub fn blocked_result(
             })
         }
         AIAgentActionType::WriteToLongRunningShellCommand { input, .. } => {
-            input_matches(blacklist, input, escape_char).then(|| {
+            input_matches(&blacklist, input, escape_char).then(|| {
                 AIAgentActionResultType::DeniedByHook {
                     reason: BLOCKED_INPUT_REASON.to_owned(),
                 }

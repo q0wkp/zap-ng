@@ -116,6 +116,13 @@ An entry also matches a command behind `sudo`, `doas`, `env`, `nohup`, `time`, `
 
 The list guards against mistakes and is not a sandbox. It does not see what a script, an alias, `sh -c '...'` or `eval` runs.
 
+To let an agent in a container run what an entry refuses, check Allow in a sandbox on the entry. It holds for agents started with `zap-ng agent run --sandboxed` only, and a command that several entries match needs it on each of them. In `zap-ng.toml` these entries are also in a second list:
+
+```toml
+[agent]
+command_deny_list_allowed_in_sandbox = ['mkfs.*']
+```
+
 <a id="claude-code-and-codex"></a>
 
 ## Claude Code and Codex

@@ -2107,6 +2107,20 @@ define_settings_group!(AISettings, settings: [
         description: "Commands that the agent is never allowed to run.",
     }
 
+    // The entries of the command deny list that do not refuse a command in a sandboxed run, by
+    // their pattern. They are a list of their own, and not a mark on the entry, so that a version
+    // that does not know them reads the deny list whole and refuses in a sandbox too.
+    agent_command_blacklist_allowed_in_sandbox: AgentCommandBlacklistAllowedInSandbox {
+        type: Vec<AgentModeCommandExecutionPredicate>,
+        default: Vec::new(),
+        supported_platforms: SupportedPlatforms::ALL,
+        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::ALL,
+        private: false,
+        toml_path: "agents.warp_agent.permissions.command_deny_list_allowed_in_sandbox",
+        description: "Entries of the command deny list that do not apply when the agent runs in a sandbox.",
+    }
+
     // Controls whether the conversation history view appears in the tools panel.
     show_conversation_history: ShowConversationHistory {
         type: bool,
