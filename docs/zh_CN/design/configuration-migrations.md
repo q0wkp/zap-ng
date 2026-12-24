@@ -25,6 +25,7 @@ ZapNG 本身只读取当前格式。所有旧格式只有插件了解，因此�
 |------|------|----------|----------|
 | 1 | `ssh` | `ssh-profiles.toml` | 目录 `ssh/` |
 | 2 | `ssh` | 数据库中的 `ssh_nodes`、`ssh_servers` 和 `ssh_onekey_credentials` 表 | `ssh/` 中的配置、分组和共享凭据；导入之后，还会复制这些主机已保存的密码 |
+| 3 | `left-panel` | `panels` 表中由 Zap 写入的标签页名称 `ZapDrive` | `WarpDrive` |
 
 只会询问随附插件，用户安装的插件中的 `[[migrations]]` 会被忽略。
 

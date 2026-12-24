@@ -31,6 +31,7 @@ The steps there are:
 |------|------|----------|------|
 | 1 | `ssh` | `ssh-profiles.toml` | The directory `ssh/` |
 | 2 | `ssh` | The tables `ssh_nodes`, `ssh_servers` and `ssh_onekey_credentials` of the database | Profiles, groups and shared credentials in `ssh/`; after an import, the hosts' saved passwords are copied too |
+| 3 | `left-panel` | The tab name `ZapDrive` in the table `panels`, which Zap wrote | `WarpDrive` |
 
 Only shipped plugins are asked: the `[[migrations]]` of a plugin the user installed are ignored.
 

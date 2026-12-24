@@ -227,7 +227,7 @@ fn the_profiles_read_as_before_and_the_old_file_is_kept() {
     assert_eq!(by_id(load_profiles(&install.ssh()).unwrap()), before);
     assert_eq!(std::fs::read_to_string(install.backup()).unwrap(), PROFILES);
     assert!(!install.single_file().exists());
-    assert_eq!(install.record(), "2");
+    assert_eq!(install.record(), "3");
     // What was one private file is nobody else's now either.
     for (path, mode) in modes(&install.ssh()) {
         assert_eq!(mode & 0o077, 0, "{}", path.display());
@@ -332,7 +332,7 @@ fn an_import_brings_an_earlier_form_that_is_converted_on_the_same_start() {
     // A new install, which has nothing recorded but the newest step.
     std::fs::remove_file(install.single_file()).unwrap();
     assert_eq!(install.start(true), []);
-    assert_eq!((install.record().as_str(), install.calls()), ("2", 0));
+    assert_eq!((install.record().as_str(), install.calls()), ("3", 0));
 
     run_migrations_again(&install.work(), "import-zap").unwrap();
     std::fs::write(install.single_file(), PROFILES).unwrap();
@@ -341,7 +341,7 @@ fn an_import_brings_an_earlier_form_that_is_converted_on_the_same_start() {
         by_id(load_profiles(&install.ssh()).unwrap()),
         read_single_file(PROFILES)
     );
-    assert_eq!((install.record().as_str(), install.calls()), ("2", 1));
+    assert_eq!((install.record().as_str(), install.calls()), ("3", 1));
 }
 
 #[test]
@@ -373,7 +373,7 @@ fn the_hosts_in_the_database_become_profiles_and_stay_there() {
     let rows = "SELECT group_concat(node_id || host) AS text FROM ssh_servers";
     let before = select(&install.database(), rows);
     assert_eq!(install.start(false), []);
-    assert_eq!(install.record(), "2");
+    assert_eq!(install.record(), "3");
 
     let document = load_profiles(&install.ssh()).unwrap();
     let ids: BTreeSet<&str> = document
@@ -499,7 +499,7 @@ fn a_database_that_cannot_be_read_is_told_and_tried_again() {
             .iter()
             .map(|failure| (failure.step, failure.part.as_str()))
             .collect::<Vec<_>>(),
-        [(2, "ssh")]
+        [(2, "ssh"), (3, "left-panel")]
     );
     assert!(failures[0].error.starts_with("the database can't be read"));
     // What needs no database was done.
@@ -510,11 +510,11 @@ fn a_database_that_cannot_be_read_is_told_and_tried_again() {
     execute(&install.database(), LATEST_TABLES);
     assert_eq!(install.start(false), []);
     assert_eq!(load_profiles(&install.ssh()).unwrap().profiles.len(), 13);
-    assert_eq!(install.record(), "2");
+    assert_eq!(install.record(), "3");
 }
 
 #[test]
-fn an_import_brings_zaps_hosts_with_their_passwords() {
+fn an_import_brings_zaps_hosts_with_their_passwords_and_the_tab_zap_named() {
     let Some(mut install) = Install::new() else {
         return;
     };
@@ -539,12 +539,19 @@ fn an_import_brings_zaps_hosts_with_their_passwords() {
     });
     let zap = install.home.path().join(".local/state/zap");
     std::fs::create_dir_all(&zap).unwrap();
+    let panel = |tab: &str| {
+        format!(r#"{{"left_panel_displayed_tab":"{tab}","pane_group_id":"ZapDrive","width":300}}"#)
+    };
     execute(
         &zap.join("warp.sqlite"),
         &format!(
             "PRAGMA journal_mode = WAL; {LATEST_TABLES}
             INSERT INTO ssh_nodes (id, kind, name) VALUES ('s9', 'server', 'new');
-            INSERT INTO ssh_servers (node_id, host) VALUES ('s9', 'new.lan');",
+            INSERT INTO ssh_servers (node_id, host) VALUES ('s9', 'new.lan');
+            CREATE TABLE panels (id INTEGER PRIMARY KEY, tab_id INTEGER, left_panel TEXT);
+            INSERT INTO panels (tab_id, left_panel) VALUES (1, '{}'), (2, '{}'), (3, NULL);",
+            panel("ZapDrive"),
+            panel("FileTree"),
         ),
     );
     run_migrations_again(&install.work(), "import-zap").unwrap();
@@ -560,6 +567,13 @@ fn an_import_brings_zaps_hosts_with_their_passwords() {
         ["s1:password", "c1:passphrase", "s9:password"]
             .map(str::to_owned)
             .into()
+    );
+    assert_eq!(
+        select(
+            &install.database(),
+            "SELECT left_panel AS text FROM panels WHERE left_panel IS NOT NULL ORDER BY tab_id"
+        ),
+        [panel("WarpDrive"), panel("FileTree")]
     );
 
     // Zap's settings alone, imported again, bring no hosts: the keychain is not asked.

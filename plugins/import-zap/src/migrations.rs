@@ -80,6 +80,11 @@ pub const STEPS: &[Step] = &[
         part: "ssh",
         run: crate::ssh_hosts::add_database_hosts,
     },
+    Step {
+        number: 3,
+        part: "left-panel",
+        run: crate::left_panel::rename_zap_tab,
+    },
 ];
 
 /// The payload of the hook: the steps to run, in order.

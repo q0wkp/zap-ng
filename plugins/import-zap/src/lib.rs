@@ -15,6 +15,7 @@
 #[path = "../../../crates/zap_ng_ssh_manager/src/profiles/directory_names.rs"]
 mod directory_names;
 mod import;
+mod left_panel;
 pub mod migrations;
 mod ssh_hosts;
 mod ssh_profiles;

@@ -648,7 +648,6 @@ pub fn run_deferred_calls() {
                     if zap_import::is_settings_update(&call.payload) {
                         continue;
                     }
-                    zap_import::rename_database_values();
                     let directories = plugins
                         .call(&call.plugin, "detect", "", DEFERRED_CALL_TIMEOUT)
                         .ok()

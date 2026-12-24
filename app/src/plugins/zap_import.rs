@@ -394,33 +394,6 @@ fn removal_dialog(errors: usize, command: String) -> AlertDialogWithCallbacks<Ap
     )
 }
 
-/// After an import, gives the values Zap stored in the database under a name of its own the
-/// name ZapNG reads: the tab the left panel showed, which Zap named `ZapDrive`. To be called
-/// before the database is opened.
-pub(super) fn rename_database_values() {
-    use diesel::Connection as _;
-    use diesel::connection::SimpleConnection as _;
-
-    let path = crate::persistence::database_file_path();
-    if !path.is_file() {
-        return;
-    }
-    let result = diesel::sqlite::SqliteConnection::establish(&path.to_string_lossy())
-        .map_err(anyhow::Error::from)
-        .and_then(|mut conn| Ok(conn.batch_execute(RENAME_DATABASE_VALUES)?));
-    if let Err(error) = result {
-        log::warn!("Can't rename the values Zap stored in the database: {error:#}");
-    }
-}
-
-const RENAME_DATABASE_VALUES: &str = r#"UPDATE panels
-    SET left_panel = replace(
-        left_panel,
-        '"left_panel_displayed_tab":"ZapDrive"',
-        '"left_panel_displayed_tab":"WarpDrive"'
-    )
-    WHERE left_panel LIKE '%"left_panel_displayed_tab":"ZapDrive"%';"#;
-
 /// On the start after an import, tells how to remove what Zap left. Otherwise, while no Zap
 /// install was imported, asks whether to import the one found; and after an import, asks
 /// whether to import Zap's settings again once they were modified after the import. The

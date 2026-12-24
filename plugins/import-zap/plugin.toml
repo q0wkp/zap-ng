@@ -41,6 +41,11 @@ step = 2
 part = "ssh"
 tables = ["ssh_nodes", "ssh_servers", "ssh_onekey_credentials"]
 
+[[migrations]]
+step = 3
+part = "left-panel"
+tables = ["panels"]
+
 [[actions]]
 hook = "import"
 
