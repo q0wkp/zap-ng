@@ -73,7 +73,7 @@ impl SshSecretStore for MemorySecretStore {
 
 /// A terminal in a window of its own that an SSH session is shown open in, launched as a
 /// quick connect to a host: the session takes commands, and a tab can be opened for it
-/// again. No ssh runs.
+/// again, and it follows what the terminal tells. No ssh runs.
 #[cfg(test)]
 pub fn terminal_with_open_session(
     app: &mut warpui::App,
@@ -117,6 +117,10 @@ pub fn terminal_with_open_session(
     });
     SshSessions::handle(app).update(app, |sessions, ctx| {
         sessions.show_open_for_test(&terminal, connection, ctx);
+        // As for a session that ssh started: what the terminal reports reaches the session.
+        ctx.subscribe_to_view(&terminal, |sessions, terminal, event, ctx| {
+            sessions.on_terminal_event(&terminal, event, ctx);
+        });
     });
     terminal
 }

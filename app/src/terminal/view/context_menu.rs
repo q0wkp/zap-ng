@@ -371,7 +371,7 @@ impl TerminalView {
             .try_lock()
             .is_some_and(|model| model.zmx_session().is_some());
         if attached_to_zmx {
-            self.refresh_zmx_sessions(ctx);
+            self.refresh_zmx_sessions(false, ctx);
         }
 
         self.tips_completed.update(ctx, |tips, ctx| {

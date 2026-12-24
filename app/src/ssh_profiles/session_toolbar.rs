@@ -380,10 +380,13 @@ pub struct SshSessionToolbar {
 }
 
 /// What the toolbar tells the terminal it belongs to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SshSessionToolbarEvent {
     /// The toolbar moved between its own row and lying over the terminal.
     PlacementChanged,
+    /// The zmx sessions of the host this tab's terminal is on, for the terminal's own menu;
+    /// none where they are not known to be that host's.
+    ZmxSessionsListed(Vec<String>),
 }
 
 impl Entity for SshSessionToolbar {
@@ -571,9 +574,13 @@ impl SshSessionToolbar {
                 SshSessionsEvent::ZmxDetachAsked(id) if *id == me.terminal_id => {
                     me.detach_own_client(ctx);
                 }
+                SshSessionsEvent::ZmxSessionsAsked(id, connect) if *id == me.terminal_id => {
+                    me.list_zmx_for_terminal(*connect, ctx);
+                }
                 SshSessionsEvent::Changed(_)
                 | SshSessionsEvent::ZmxSwitchAsked(..)
-                | SshSessionsEvent::ZmxDetachAsked(_) => {}
+                | SshSessionsEvent::ZmxDetachAsked(_)
+                | SshSessionsEvent::ZmxSessionsAsked(..) => {}
             },
         );
         let forward = ForwardFields::default();
@@ -809,7 +816,7 @@ impl SshSessionToolbar {
     }
 
     /// Whose zmx sessions the toolbar lists, for the tests to show sessions in their place.
-    #[cfg(feature = "integration_tests")]
+    #[cfg(any(test, feature = "integration_tests"))]
     pub(crate) fn zmx_host_for_test(&self, app: &AppContext) -> Option<ZmxHost> {
         self.zmx_host(app)
     }
@@ -847,12 +854,71 @@ impl SshSessionToolbar {
         ZmxSessions::handle(ctx).update(ctx, |sessions, ctx| sessions.refresh(host, route, ctx));
     }
 
+    /// Lists the host's zmx sessions for the terminal's own menu: at once as they were last
+    /// listed, and again when zmx has listed them anew. The connection a typed `ssh` needs
+    /// for that may ask for a password, so it is opened only where `connect` allows.
+    fn list_zmx_for_terminal(&mut self, connect: bool, ctx: &mut ViewContext<Self>) {
+        let names = self.zmx_sessions_of_terminal(ctx);
+        ctx.emit(SshSessionToolbarEvent::ZmxSessionsListed(names));
+        let (Some(host), Some(route)) = (self.zmx_host(ctx), self.zmx_route(ctx)) else {
+            return;
+        };
+        let needs_connection = matches!(
+            &route,
+            ZmxRoute::Master { socket, .. } if !std::path::Path::new(socket).exists()
+        );
+        if connect || !needs_connection {
+            ZmxSessions::handle(ctx)
+                .update(ctx, |sessions, ctx| sessions.refresh(host, route, ctx));
+        }
+    }
+
+    /// The zmx sessions last listed for this tab's host, where the terminal's own session is
+    /// on that host: not from a shell known to be on another one, nor where the terminal
+    /// reports a session that is not among them, which a further `ssh` typed in a shell
+    /// ZapNG does not know can have led to.
+    fn zmx_sessions_of_terminal(&self, app: &AppContext) -> Vec<String> {
+        let sessions = SshSessions::as_ref(app);
+        let is_open = sessions
+            .session(self.terminal_id)
+            .is_some_and(|session| session.state() == SessionState::Open);
+        let terminal = sessions.terminal_view(self.terminal_id, app);
+        let (true, Some(terminal), Some(host)) = (is_open, terminal, self.zmx_host(app)) else {
+            return Vec::new();
+        };
+        let terminal = terminal.as_ref(app);
+        let names: Vec<String> = ZmxSessions::as_ref(app)
+            .state(&host)
+            .map(|state| state.sessions())
+            .unwrap_or_default()
+            .iter()
+            .map(|session| session.name.clone())
+            .collect();
+        let holds_own = terminal
+            .zmx_session()
+            .is_some_and(|current| names.contains(&current));
+        if holds_own && !terminal.zmx_attach_shell_left_ssh_host(app) {
+            names
+        } else {
+            Vec::new()
+        }
+    }
+
     fn on_zmx_event(&mut self, event: &ZmxSessionsEvent, ctx: &mut ViewContext<Self>) {
         let Some(own_host) = self.zmx_host(ctx) else {
             return;
         };
         match event {
-            ZmxSessionsEvent::Changed(host) if *host == own_host => ctx.notify(),
+            ZmxSessionsEvent::Changed(host) if *host == own_host => {
+                let listed = ZmxSessions::as_ref(ctx).state(host).is_some_and(|state| {
+                    !state.refreshing && matches!(state.listing, ZmxListing::Loaded(_))
+                });
+                if listed {
+                    let names = self.zmx_sessions_of_terminal(ctx);
+                    ctx.emit(SshSessionToolbarEvent::ZmxSessionsListed(names));
+                }
+                ctx.notify();
+            }
             ZmxSessionsEvent::Finished {
                 host,
                 name,

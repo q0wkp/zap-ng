@@ -10610,3 +10610,69 @@ fn a_client_on_another_host_is_not_detached_over_the_tabs_connection() {
         )));
     })
 }
+
+/// Puts the terminal of an open SSH tab in the zmx session "dev" of its host, attached to in
+/// a remote shell that has no input of ZapNG's: the terminal sees one `ssh` of its local
+/// shell, whose commands run on this computer.
+fn attach_to_zmx_behind_plain_ssh(app: &mut App, terminal: &ViewHandle<TerminalView>) {
+    terminal.update(app, |view, ctx| {
+        view.ensure_ssh_session_toolbar(ctx);
+        let shell = shell_with_variables(&["PATH"]);
+        let shell_id = shell.session_id;
+        view.sessions.update(ctx, |sessions, _| {
+            sessions.register_session_for_test(shell);
+        });
+        view.active_block_metadata = Some(BlockMetadata::new(Some(shell_id), None));
+        let mut model = view.model.lock();
+        model.simulate_long_running_block("ssh web.example.com", "");
+        model
+            .block_list_mut()
+            .active_block_mut()
+            .set_session_id(shell_id);
+        model.process_bytes("\x1b]1337;SetUserVar=zmx_session=ZGV2\x07");
+    });
+}
+
+#[test]
+fn an_ssh_tabs_menu_lists_the_sessions_of_the_remote_host() {
+    use crate::ssh_profiles::ZmxSessions;
+    use crate::ssh_profiles::test_support::terminal_with_open_session;
+    use crate::ssh_profiles::zmx_sessions::{ZmxHostState, ZmxListing};
+    use crate::terminal::zmx::parse_session_list;
+
+    App::test((), |mut app| async move {
+        let terminal = terminal_with_open_session(&mut app);
+        attach_to_zmx_behind_plain_ssh(&mut app, &terminal);
+        let host = terminal.read(&app, |view, ctx| {
+            let toolbar = view.ssh_session_toolbar().expect("the tab has its toolbar");
+            toolbar.as_ref(ctx).zmx_host_for_test(ctx)
+        });
+        let host = host.expect("the tab has a host");
+        let list = |app: &mut App, names: &str| {
+            let state = ZmxHostState {
+                listing: ZmxListing::Loaded(parse_session_list(names)),
+                ..Default::default()
+            };
+            ZmxSessions::handle(app).update(app, |sessions, ctx| {
+                sessions.set_state_for_test(host.clone(), state, ctx);
+            });
+        };
+        // The local shell's own list, from before the tab connected.
+        terminal.update(&mut app, |view, _| {
+            view.zmx_sessions = vec!["local".to_owned()];
+        });
+
+        // Nothing is known of the remote host yet: this computer's sessions go all the same.
+        terminal.update(&mut app, |view, ctx| view.refresh_zmx_sessions(false, ctx));
+        terminal.read(&app, |view, _| assert!(view.zmx_sessions.is_empty()));
+
+        list(&mut app, "name=api\tpid=1\nname=dev\tpid=2\n");
+        terminal.read(&app, |view, _| {
+            assert_eq!(view.zmx_sessions, ["api", "dev"])
+        });
+
+        // A list without the terminal's own session is that of another host.
+        list(&mut app, "name=api\tpid=1\n");
+        terminal.read(&app, |view, _| assert!(view.zmx_sessions.is_empty()));
+    })
+}

@@ -391,6 +391,9 @@ pub enum SshSessionsEvent {
     /// The terminal's own menu was asked to detach the terminal's client from its zmx
     /// session.
     ZmxDetachAsked(EntityId),
+    /// The terminal's own menu lists the zmx sessions of the host its session is on. Only
+    /// where the flag is set may a connection be opened for it.
+    ZmxSessionsAsked(EntityId, bool),
 }
 
 #[derive(Default)]
@@ -1151,6 +1154,9 @@ impl SshSessions {
                 ctx.emit(SshSessionsEvent::ZmxSwitchAsked(id, name.clone()));
             }
             TerminalEvent::ZmxDetachAsked => ctx.emit(SshSessionsEvent::ZmxDetachAsked(id)),
+            TerminalEvent::ZmxSessionsAsked { connect } => {
+                ctx.emit(SshSessionsEvent::ZmxSessionsAsked(id, *connect));
+            }
             TerminalEvent::ZmxSessionLeft => {
                 // zmx's client said itself that it left, so the connection was not lost
                 // under it: the session is forgotten at once. The toolbar hears of it also

@@ -376,7 +376,9 @@ use crate::settings_view::keybindings::KeybindingChangedNotifier;
 use crate::settings_view::mcp_servers_page::MCPServersSettingsPage;
 use crate::settings_view::{SettingsSection, flags};
 use crate::ssh_profiles::launch::launch_of_session;
-use crate::ssh_profiles::session_toolbar::{ZmxSwitchState, ZmxSwitchWay, zmx_switch_way};
+use crate::ssh_profiles::session_toolbar::{
+    SshSessionToolbarEvent, ZmxSwitchState, ZmxSwitchWay, zmx_switch_way,
+};
 use crate::ssh_profiles::{SshProfileLaunch, SshProfiles};
 use crate::terminal::alias::{AliasedCommand, check_for_alias_async};
 use crate::terminal::alias_preview::expand_command_aliases;
@@ -1683,6 +1685,12 @@ pub enum Event {
     /// Detaching the terminal's client from its zmx session was chosen in the terminal's own
     /// menu, for the toolbar of the SSH session that runs here to ask of zmx.
     ZmxDetachAsked,
+    /// The zmx sessions of the host the SSH session here is on are wanted for the terminal's
+    /// own menu, from that session's toolbar. Only with `connect`, for a menu the user
+    /// opened, may a connection be made for them.
+    ZmxSessionsAsked {
+        connect: bool,
+    },
     /// The zmx client in this terminal left its session, as zmx itself reported it: the
     /// connection it ran over is still there.
     ZmxSessionLeft,
@@ -9082,7 +9090,15 @@ impl TerminalView {
         if let Some(toolbar) = &toolbar {
             // Kept in view, the toolbar takes a row above the terminal; otherwise it lies
             // over it. The toolbar tells when the setting changes.
-            ctx.subscribe_to_view(toolbar, |_, _, _, ctx| ctx.notify());
+            ctx.subscribe_to_view(toolbar, |me, _, event, ctx| match event {
+                SshSessionToolbarEvent::PlacementChanged => ctx.notify(),
+                SshSessionToolbarEvent::ZmxSessionsListed(names) => {
+                    // Once the session has ended, the menu is the local shell's again.
+                    if me.running_ssh_session(ctx).is_some() {
+                        me.set_zmx_sessions(names.clone(), ctx);
+                    }
+                }
+            });
         }
         self.ssh_session_toolbar = toolbar;
         ctx.notify();
@@ -12507,7 +12523,7 @@ impl TerminalView {
                 let session = self.model.lock().zmx_session().map(str::to_owned);
                 if let Some(session) = session {
                     ctx.emit(Event::ZmxSessionAttached(session));
-                    self.refresh_zmx_sessions(ctx);
+                    self.refresh_zmx_sessions(false, ctx);
                     self.maybe_warpify_zmx_shell(ctx);
                 } else {
                     // The terminal has left its session, and the agent running there stays
@@ -16743,11 +16759,36 @@ impl TerminalView {
         attaching.or_else(|| self.out_of_band_session(ctx))
     }
 
+    /// The SSH session that runs here with a toolbar of its own.
+    fn running_ssh_session<'a>(
+        &self,
+        ctx: &'a AppContext,
+    ) -> Option<&'a crate::ssh_profiles::session::TrackedSession> {
+        self.ssh_session_toolbar.as_ref()?;
+        crate::ssh_profiles::SshSessions::as_ref(ctx)
+            .session(self.view_id)
+            .filter(|session| session.is_running())
+    }
+
     /// Lists the zmx sessions of the host the active block is attached on, for the context menu.
     /// zmx names the session whenever a client attaches or is switched, which is when the list
-    /// can have changed for this pane.
-    fn refresh_zmx_sessions(&mut self, ctx: &mut ViewContext<Self>) {
-        let Some(session) = self.zmx_command_session(ctx) else {
+    /// can have changed for this pane. Where an SSH session runs here, its toolbar lists them,
+    /// unless the remote shell that attached can: the shell commands run beside otherwise is
+    /// this computer's. `connect` is set for a menu the user opened.
+    fn refresh_zmx_sessions(&mut self, connect: bool, ctx: &mut ViewContext<Self>) {
+        let session = if self.running_ssh_session(ctx).is_some() {
+            let remote = self
+                .zmx_attaching_shell(ctx)
+                .filter(|shell| !shell.is_local() && !self.zmx_attach_shell_left_ssh_host(ctx));
+            if remote.is_none() {
+                ctx.emit(Event::ZmxSessionsAsked { connect });
+                return;
+            }
+            remote
+        } else {
+            self.zmx_command_session(ctx)
+        };
+        let Some(session) = session else {
             self.zmx_sessions.clear();
             return;
         };
@@ -16767,12 +16808,16 @@ impl TerminalView {
                         Vec::new()
                     }
                 };
-                if sessions != me.zmx_sessions {
-                    me.zmx_sessions = sessions;
-                    me.refill_open_context_menu(ctx);
-                }
+                me.set_zmx_sessions(sessions, ctx);
             },
         );
+    }
+
+    fn set_zmx_sessions(&mut self, sessions: Vec<String>, ctx: &mut ViewContext<Self>) {
+        if sessions != self.zmx_sessions {
+            self.zmx_sessions = sessions;
+            self.refill_open_context_menu(ctx);
+        }
     }
 
     /// Fills the open context menu again, if it is one that offers the zmx sessions: it was
@@ -16836,7 +16881,7 @@ impl TerminalView {
             ctx,
         );
         self.zmx_menu_open = true;
-        self.refresh_zmx_sessions(ctx);
+        self.refresh_zmx_sessions(true, ctx);
     }
 
     /// The items of the zmx chip's menu: the other sessions to switch to, and detaching where
@@ -16904,10 +16949,7 @@ impl TerminalView {
     fn zmx_detach_way(&self, ctx: &AppContext) -> Option<ZmxDetachWay> {
         let detaches_own_client = self.model.lock().zmx_detaches_own_client();
         if detaches_own_client && !self.zmx_attach_shell_left_ssh_host(ctx) {
-            if let Some(session) = crate::ssh_profiles::SshSessions::as_ref(ctx)
-                .session(self.view_id)
-                .filter(|session| self.ssh_session_toolbar.is_some() && session.is_running())
-            {
+            if let Some(session) = self.running_ssh_session(ctx) {
                 if session.state() == zap_ng_ssh_manager::profiles::SessionState::Open {
                     return Some(ZmxDetachWay::OverSsh);
                 }
@@ -16995,11 +17037,7 @@ impl TerminalView {
         {
             return Some(ZmxSwitchWay::Nothing);
         }
-        let runs_ssh_session = self.ssh_session_toolbar.is_some()
-            && crate::ssh_profiles::SshSessions::as_ref(ctx)
-                .session(self.view_id)
-                .is_some();
-        if runs_ssh_session {
+        if self.running_ssh_session(ctx).is_some() {
             // The toolbar moves this terminal, which cannot be done from inside the
             // terminal's own update.
             ctx.emit(Event::ZmxSwitchAsked(target.to_owned()));
