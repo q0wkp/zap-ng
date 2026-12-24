@@ -1667,6 +1667,9 @@ pub enum Event {
     /// that runs an SSH session: the session's toolbar gets the user into it, as a click
     /// in its own list does.
     ZmxSwitchAsked(String),
+    /// The zmx client in this terminal left its session, as zmx itself reported it: the
+    /// connection it ran over is still there.
+    ZmxSessionLeft,
     /// The terminal's shell is to move into the new zmx session of this name, which the
     /// pane then shows in its place.
     MoveIntoZmx {
@@ -12506,6 +12509,7 @@ impl TerminalView {
                 }
                 self.redraw_zmx_chips(ctx);
             }
+            ModelEvent::ZmxSessionLeft => ctx.emit(Event::ZmxSessionLeft),
             ModelEvent::ZmxForegroundReported => {
                 self.maybe_warpify_zmx_shell(ctx);
                 // A slow connection can deliver this after the long-running timer has fired, so

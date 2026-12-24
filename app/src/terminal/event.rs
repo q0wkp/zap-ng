@@ -156,6 +156,9 @@ pub enum Event {
     /// A zmx session reported its name (a client attached, or was switched to it), or the
     /// terminal left the session it was attached to.
     ZmxSessionReported,
+    /// zmx itself reported that its client left the session, after [`Self::ZmxSessionReported`]:
+    /// the client ended on its own, with the connection it ran over still there.
+    ZmxSessionLeft,
 }
 
 impl From<warp_terminal::event::Event> for Event {
@@ -500,6 +503,7 @@ impl Debug for Event {
             Event::BootstrapPrecmdDone => write!(f, "BootstrapPrecmdDone"),
             Event::ZmxForegroundReported => write!(f, "ZmxForegroundReported"),
             Event::ZmxSessionReported => write!(f, "ZmxSessionReported"),
+            Event::ZmxSessionLeft => write!(f, "ZmxSessionLeft"),
             Event::PluggableNotification { title, body } => {
                 write!(f, "PluggableNotification(title: {title:?}, body: {body})")
             }

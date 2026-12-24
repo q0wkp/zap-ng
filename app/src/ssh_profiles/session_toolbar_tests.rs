@@ -624,3 +624,68 @@ fn a_shell_on_another_host_never_attaches() {
         }
     }
 }
+
+#[test]
+fn a_switch_asked_of_zmx_is_read_from_what_the_terminal_reports() {
+    // The terminal still reports the session it was in: nothing is known until the wait
+    // is over, and then zmx had no such client.
+    assert_eq!(
+        zmx_switch_outcome(Some("dev"), Some("dev"), false),
+        ZmxSwitchOutcome::Pending
+    );
+    assert_eq!(
+        zmx_switch_outcome(Some("dev"), Some("dev"), true),
+        ZmxSwitchOutcome::Unmoved
+    );
+    // A report settles it at once, before the wait is over and after.
+    for waited in [false, true] {
+        assert_eq!(
+            zmx_switch_outcome(Some("dev"), Some("api"), waited),
+            ZmxSwitchOutcome::Moved
+        );
+        assert_eq!(
+            zmx_switch_outcome(Some("dev"), None, waited),
+            ZmxSwitchOutcome::Left
+        );
+    }
+}
+
+#[test]
+fn a_switch_is_awaited_only_until_the_terminal_reports_that_its_client_left() {
+    use super::super::test_support::terminal_with_open_session;
+
+    warpui::App::test((), |mut app| async move {
+        let terminal = terminal_with_open_session(&mut app);
+        let toolbar = toolbar_of(&mut app, &terminal);
+        // zmx reported the session "dev" and this client's id in the shell ssh runs, and
+        // was asked to move the client to "api".
+        terminal.update(&mut app, |view, _| {
+            let mut model = view.model.lock();
+            model.simulate_long_running_block("ssh web.example.com", "");
+            model.process_bytes(
+                "\x1b]1337;SetUserVar=zmx_session=ZGV2\x07\x1b]1337;SetUserVar=zmx_client=Nw==\x07",
+            );
+        });
+        toolbar.update(&mut app, |toolbar, ctx| {
+            toolbar.confirm_switch_later("api".to_string(), ctx);
+            assert_eq!(
+                toolbar.zmx_confirming,
+                Some((Some("dev".to_string()), "api".to_string()))
+            );
+            // Nothing new from the terminal: the wait goes on.
+            toolbar.on_session_changed(ctx);
+            assert!(toolbar.zmx_confirming.is_some());
+        });
+
+        // The client reports that it left without arriving anywhere.
+        terminal.update(&mut app, |view, _| {
+            view.model
+                .lock()
+                .process_bytes("\x1b]1337;SetUserVar=zmx_session=\x07");
+        });
+        toolbar.update(&mut app, |toolbar, ctx| {
+            toolbar.on_session_changed(ctx);
+            assert_eq!(toolbar.zmx_confirming, None);
+        });
+    })
+}

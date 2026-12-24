@@ -78,8 +78,42 @@ const REATTACH_DELAY: Duration = Duration::from_millis(800);
 const REATTACH_LOOKS: usize = 5;
 /// How long after zmx was asked to move the tab's client the terminal is given to report
 /// the new session. zmx answers the request the same whether or not it still has that
-/// client, so a terminal that left its session unseen is told only by its silence.
+/// client, and a zmx whose client does not report leaving leaves a terminal that left its
+/// session unseen to be told only by its silence.
 const SWITCH_CONFIRM_DELAY: Duration = Duration::from_secs(3);
+
+/// What the terminal's report says of a client that zmx was asked to move.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ZmxSwitchOutcome {
+    /// Nothing yet: the terminal still reports the session it was in.
+    Pending,
+    /// The terminal reports another session: the client moved.
+    Moved,
+    /// The terminal reports that its client left the session without arriving in another.
+    Left,
+    /// The terminal reported nothing in the time it was given: zmx had no such client.
+    Unmoved,
+}
+
+/// Reads the terminal's report `reported` for a client that was in the session `from` when
+/// zmx was asked to move it; `waited` once the time given for a report is over.
+pub(super) fn zmx_switch_outcome(
+    from: Option<&str>,
+    reported: Option<&str>,
+    waited: bool,
+) -> ZmxSwitchOutcome {
+    if reported != from {
+        if reported.is_some() {
+            ZmxSwitchOutcome::Moved
+        } else {
+            ZmxSwitchOutcome::Left
+        }
+    } else if waited {
+        ZmxSwitchOutcome::Unmoved
+    } else {
+        ZmxSwitchOutcome::Pending
+    }
+}
 
 /// How a click on a zmx session of the list gets the user into it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -333,6 +367,9 @@ pub struct SshSessionToolbar {
     /// The zmx session this tab's client is being moved to by its id, so that the tab falls
     /// back to detaching and attaching when zmx could not move it.
     zmx_switching: Option<String>,
+    /// The session the terminal reported and the one zmx was asked to move its client to,
+    /// while the terminal's report of the move is awaited.
+    zmx_confirming: Option<(Option<String>, String)>,
     zmx_scroll: ClippedScrollStateHandle,
     /// Created on first use from `render`, kept so that a hover outlives its frame.
     mouse_states: RefCell<HashMap<String, MouseStateHandle>>,
@@ -610,6 +647,7 @@ impl SshSessionToolbar {
             zmx_name_tried: false,
             seen_zmx_session: None,
             zmx_switching: None,
+            zmx_confirming: None,
             zmx_scroll: ClippedScrollStateHandle::default(),
             mouse_states: RefCell::new(HashMap::new()),
         }
@@ -900,23 +938,50 @@ impl SshSessionToolbar {
             .and_then(|terminal| terminal.as_ref(app).zmx_session())
     }
 
-    /// zmx was asked to move this tab's client to the session `name`. When the terminal
-    /// still reports the session it was in a while later, zmx had no such client: the
-    /// terminal left that session without ZapNG seeing it, and what it runs now is not
-    /// known, so a new tab attaches to `name`.
+    /// zmx was asked to move this tab's client to the session `name`, and the terminal's
+    /// report tells what came of it: looked at now, whenever the session changes, and once
+    /// more a while later for a zmx whose client leaves without a report.
     fn confirm_switch_later(&mut self, name: String, ctx: &mut ViewContext<Self>) {
         let from = self.reported_zmx_session(ctx);
         if from.as_deref() == Some(name.as_str()) {
             return;
         }
+        let asked = (from, name);
+        self.zmx_confirming = Some(asked.clone());
+        self.confirm_switch(false, ctx);
         let _ = ctx.spawn(
             async move { Timer::after(SWITCH_CONFIRM_DELAY).await },
             move |me, _, ctx| {
-                if me.reported_zmx_session(ctx) == from && me.zmx_route(ctx).is_some() {
-                    me.open_zmx_in_new_tab(&name, ctx);
+                if me.zmx_confirming.as_ref() == Some(&asked) {
+                    me.confirm_switch(true, ctx);
                 }
             },
         );
+    }
+
+    /// Looks whether the terminal reported what came of the switch being awaited. A client
+    /// that left its session without arriving attaches from the shell it ran in, as soon
+    /// as that shell waits at its prompt. Where the terminal still reports the session it
+    /// was in once the wait is over, zmx had no such client: the terminal left that session
+    /// without ZapNG seeing it, and what it runs now is not known, so a new tab attaches.
+    fn confirm_switch(&mut self, waited: bool, ctx: &mut ViewContext<Self>) {
+        let Some((from, name)) = self.zmx_confirming.clone() else {
+            return;
+        };
+        let reported = self.reported_zmx_session(ctx);
+        let outcome = zmx_switch_outcome(from.as_deref(), reported.as_deref(), waited);
+        if outcome != ZmxSwitchOutcome::Pending {
+            self.zmx_confirming = None;
+        }
+        match outcome {
+            ZmxSwitchOutcome::Pending | ZmxSwitchOutcome::Moved => {}
+            ZmxSwitchOutcome::Left => self.reattach(name, 1, ctx),
+            ZmxSwitchOutcome::Unmoved => {
+                if self.zmx_route(ctx).is_some() {
+                    self.open_zmx_in_new_tab(&name, ctx);
+                }
+            }
+        }
     }
 
     /// What the way into another zmx session depends on, as it is now.
@@ -1069,6 +1134,7 @@ impl SshSessionToolbar {
             self.focus_terminal(ctx);
         }
         self.took_keys = offers;
+        self.confirm_switch(false, ctx);
         let zmx_session = self.own_zmx_session(ctx);
         if zmx_session != self.seen_zmx_session {
             self.seen_zmx_session = zmx_session;

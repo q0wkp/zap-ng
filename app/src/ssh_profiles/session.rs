@@ -1147,6 +1147,13 @@ impl SshSessions {
             TerminalEvent::ZmxSwitchAsked(name) => {
                 ctx.emit(SshSessionsEvent::ZmxSwitchAsked(id, name.clone()));
             }
+            TerminalEvent::ZmxSessionLeft => {
+                // zmx's client said itself that it left, so the connection was not lost
+                // under it: the session is forgotten at once. The toolbar hears of it also
+                // where nothing was recorded, for a switch it waits on.
+                tracked.zmx_session = None;
+                ctx.emit(SshSessionsEvent::Changed(id));
+            }
             TerminalEvent::BlockCompleted {
                 block, is_local, ..
             } => {

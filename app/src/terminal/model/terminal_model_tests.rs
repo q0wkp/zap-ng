@@ -2192,6 +2192,96 @@ fn leaving_a_zmx_session_is_reported_like_entering_one() {
     assert_eq!(zmx_session_reports(&event_rx), 1);
 }
 
+/// The zmx client's own report that it left its session, each variable emptied.
+const ZMX_LEFT: &str = "\x1b]1337;SetUserVar=zmx_session=\x07\x1b]1337;SetUserVar=zmx_foreground=\x07\x1b]1337;SetUserVar=zmx_client=\x07";
+
+#[test]
+fn a_zmx_client_that_reports_leaving_ends_the_session_while_its_block_runs() {
+    let (event_tx, event_rx) = async_channel::unbounded();
+    let event_proxy = ChannelEventListener::builder_for_test()
+        .with_terminal_events_tx(event_tx)
+        .build();
+    let mut model = TerminalModel::mock(None, Some(event_proxy));
+    // zmx attaches in the shell ssh runs, whose commands are no blocks: the ssh block goes
+    // on after the client has left.
+    model.simulate_long_running_block("ssh web.example.com", "");
+    let zmx_session_events = |rx: &async_channel::Receiver<_>| {
+        std::iter::from_fn(|| rx.try_recv().ok())
+            .filter_map(|event| match event {
+                Event::ZmxSessionReported => Some("reported"),
+                Event::ZmxSessionLeft => Some("left"),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    model.process_bytes(
+        "\x1b]1337;SetUserVar=zmx_session=ZGV2\x07\x1b]1337;SetUserVar=zmx_foreground=YmFzaA==\x07\x1b]1337;SetUserVar=zmx_client=Nw==\x07",
+    );
+    assert_eq!(model.zmx_session(), Some("dev"));
+    assert_eq!(model.zmx_client(), Some("7"));
+    assert_eq!(zmx_session_events(&event_rx), ["reported"]);
+
+    model.process_bytes(ZMX_LEFT);
+    assert_eq!(model.zmx_session(), None);
+    assert_eq!(model.zmx_client(), None);
+    assert_eq!(model.zmx_foreground(), None);
+    assert_eq!(model.zmx_shell_in_foreground(), None);
+    assert!(model.zmx_attaching_session().is_none());
+    assert_eq!(zmx_session_events(&event_rx), ["reported", "left"]);
+
+    // The same shell attaches again, and its shell is one to warpify again.
+    model.process_bytes(
+        "\x1b]1337;SetUserVar=zmx_session=YnVpbGQ=\x07\x1b]1337;SetUserVar=zmx_foreground=YmFzaA==\x07",
+    );
+    assert_eq!(model.zmx_session(), Some("build"));
+    assert_eq!(model.zmx_shell_to_warpify(), Some(ShellType::Bash));
+    assert_eq!(zmx_session_events(&event_rx), ["reported"]);
+
+    // Left once more: the block's end has nothing more to tell.
+    model.process_bytes(ZMX_LEFT);
+    assert_eq!(zmx_session_events(&event_rx), ["reported", "left"]);
+    model.finish_block();
+    assert_eq!(model.zmx_session(), None);
+    assert!(zmx_session_events(&event_rx).is_empty());
+}
+
+#[test]
+fn an_emptied_zmx_variable_outside_a_session_tells_nothing() {
+    let (event_tx, event_rx) = async_channel::unbounded();
+    let event_proxy = ChannelEventListener::builder_for_test()
+        .with_terminal_events_tx(event_tx)
+        .build();
+    let mut model = TerminalModel::mock(None, Some(event_proxy));
+    model.simulate_long_running_block("ssh web.example.com", "");
+    while event_rx.try_recv().is_ok() {}
+
+    model.process_bytes(ZMX_LEFT);
+    assert_eq!(model.zmx_session(), None);
+    assert!(model.zmx_attaching_session().is_none());
+    assert!(
+        std::iter::from_fn(|| event_rx.try_recv().ok()).all(|event| !matches!(
+            event,
+            Event::ZmxSessionReported | Event::ZmxSessionLeft | Event::ZmxForegroundReported
+        ))
+    );
+}
+
+#[test]
+fn an_emptied_zmx_foreground_or_client_is_forgotten_alone() {
+    let mut model = TerminalModel::mock(None, None);
+    model.simulate_long_running_block("zmx attach dev", "");
+    model.process_bytes(
+        "\x1b]1337;SetUserVar=zmx_session=ZGV2\x07\x1b]1337;SetUserVar=zmx_foreground=YmFzaA==\x07\x1b]1337;SetUserVar=zmx_client=Nw==\x07",
+    );
+
+    model.process_bytes("\x1b]1337;SetUserVar=zmx_foreground=\x07");
+    assert_eq!(model.zmx_foreground(), None);
+    assert_eq!(model.zmx_client(), Some("7"));
+    model.process_bytes("\x1b]1337;SetUserVar=zmx_client=\x07");
+    assert_eq!(model.zmx_client(), None);
+    assert_eq!(model.zmx_session(), Some("dev"));
+}
+
 #[test]
 fn a_shell_attached_to_through_zmx_is_warpified_once_per_session() {
     let mut model = TerminalModel::mock(None, None);

@@ -2412,23 +2412,26 @@ impl TerminalModel {
         self.event_proxy.send_app_event(Event::Handler(event));
     }
 
+    /// Forgets the zmx session the terminal was attached to, and says whether it was in one.
+    fn forget_zmx_session(&mut self) -> bool {
+        let was_attached = self.zmx_session.is_some();
+        self.zmx_foreground = None;
+        self.zmx_session = None;
+        self.zmx_client = None;
+        self.zmx_attaching_session = None;
+        self.zmx_warpified_session = None;
+        was_attached
+    }
+
     /// Applies the normal command-completion pipeline and its once-per-command side effects.
     fn complete_command(&mut self, data: CompletionMetadata, hook_session_id: HookSessionId) {
         let attachment_ended = match (self.zmx_attaching_session, hook_session_id) {
             (Some(attaching), Some(finished)) => attaching.as_u64() == finished,
             _ => true,
         };
-        if attachment_ended {
-            let was_attached = self.zmx_session.is_some();
-            self.zmx_foreground = None;
-            self.zmx_session = None;
-            self.zmx_client = None;
-            self.zmx_attaching_session = None;
-            self.zmx_warpified_session = None;
-            if was_attached {
-                // Tells the views that the terminal has left the session.
-                self.event_proxy.send_app_event(Event::ZmxSessionReported);
-            }
+        if attachment_ended && self.forget_zmx_session() {
+            // Tells the views that the terminal has left the session.
+            self.event_proxy.send_app_event(Event::ZmxSessionReported);
         }
 
         // If we ssh from a doesn't-understand-bracketed-paste shell into one
@@ -3998,6 +4001,23 @@ impl ansi::Handler for TerminalModel {
     }
 
     fn set_user_var(&mut self, name: String, value: String) {
+        if value.is_empty() {
+            // A zmx client that leaves its session empties what it reported, as the last
+            // thing it writes. The block it ran in may go on, as an ssh's does.
+            if name == zmx::SESSION_USER_VAR {
+                if self.forget_zmx_session() {
+                    self.event_proxy.send_app_event(Event::ZmxSessionReported);
+                    self.event_proxy.send_app_event(Event::ZmxSessionLeft);
+                }
+                return;
+            } else if name == zmx::FOREGROUND_USER_VAR {
+                self.zmx_foreground = None;
+                return;
+            } else if name == zmx::CLIENT_USER_VAR {
+                self.zmx_client = None;
+                return;
+            }
+        }
         let is_zmx_var = name == zmx::FOREGROUND_USER_VAR || name == zmx::SESSION_USER_VAR;
         if is_zmx_var && self.zmx_attaching_session.is_none() {
             self.zmx_attaching_session = self.block_list().active_block().session_id();

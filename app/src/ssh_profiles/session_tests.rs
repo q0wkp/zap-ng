@@ -288,3 +288,33 @@ fn ctrl_c_goes_to_an_attempt_that_runs_and_stops_a_wait() {
         })
     }
 }
+
+#[test]
+fn a_zmx_session_its_client_reports_leaving_is_forgotten_at_once() {
+    use warpui::App;
+
+    use super::super::test_support::terminal_with_open_session;
+
+    App::test((), |mut app| async move {
+        let terminal = terminal_with_open_session(&mut app);
+        let id = terminal.id();
+        SshSessions::handle(&app).update(&mut app, |sessions, ctx| {
+            sessions.show_in_zmx_for_test(id, "dev", ctx);
+            assert_eq!(
+                sessions
+                    .session(id)
+                    .and_then(|session| session.zmx_session()),
+                Some("dev")
+            );
+
+            sessions.on_terminal_event(&terminal, &TerminalEvent::ZmxSessionLeft, ctx);
+
+            assert_eq!(
+                sessions
+                    .session(id)
+                    .and_then(|session| session.zmx_session()),
+                None
+            );
+        });
+    })
+}

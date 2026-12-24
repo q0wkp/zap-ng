@@ -264,6 +264,7 @@ impl ModelEventDispatcher {
             }
             Event::ZmxForegroundReported => ModelEvent::ZmxForegroundReported,
             Event::ZmxSessionReported => ModelEvent::ZmxSessionReported,
+            Event::ZmxSessionLeft => ModelEvent::ZmxSessionLeft,
             Event::ExitShell { session_id } => ModelEvent::ExitShell { session_id },
             Event::LifecycleRecovery(_) => return,
             _ => return,
@@ -478,6 +479,8 @@ pub enum ModelEvent {
     /// A zmx session reported its name (a client attached, or was switched to it), or the
     /// terminal left the session it was attached to.
     ZmxSessionReported,
+    /// zmx itself reported that its client left the session, after [`Self::ZmxSessionReported`].
+    ZmxSessionLeft,
     /// Emitted when an SSH session's `InitShell` is intercepted by the
     /// `SshRemoteServer` feature flag. `RemoteServerController` subscribes to
     /// this instead of `Handler(InitShell)` so `PtyController` never sees it.

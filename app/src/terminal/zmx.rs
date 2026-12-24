@@ -15,7 +15,8 @@ use warp_terminal::shell::ShellType;
 pub const FOREGROUND_USER_VAR: &str = "zmx_foreground";
 
 /// The user variable that zmx sets to the session's name when a client attaches or is switched
-/// to it.
+/// to it. A zmx whose client reports leaving empties it, with the two others, when the client
+/// ends.
 pub const SESSION_USER_VAR: &str = "zmx_session";
 
 /// The user variable that zmx sets, after [`SESSION_USER_VAR`], to the id of the terminal's own
