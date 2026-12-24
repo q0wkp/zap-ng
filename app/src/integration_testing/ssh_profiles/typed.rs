@@ -150,6 +150,7 @@ fn start_local_sshd_with(directory: &Path, slow_start: Option<Duration>) {
     let port = free_port();
     // ZMX_DIR reaches every session, so that the zmx commands ZapNG runs outside the terminal
     // find the test's zmx sessions as the shell in it does. sshd takes one SetEnv line alone.
+    // SFTP is served by the sshd itself: systems keep the sftp-server program in various places.
     let zsh_directory = test_zmx()
         .map(|zmx| write_zsh_startup_file(&directory, &zmx, slow_start))
         .map(|zsh| format!(" ZDOTDIR={}", zsh.display()))
@@ -158,7 +159,7 @@ fn start_local_sshd_with(directory: &Path, slow_start: Option<Duration>) {
         "Port {port}\nListenAddress 127.0.0.1\nHostKey {dir}/host\n\
          AuthorizedKeysFile {dir}/authorized_keys\nPidFile {dir}/sshd.pid\nUsePAM no\n\
          StrictModes no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\n\
-         Subsystem sftp /usr/libexec/sftp-server\nSetEnv ZMX_DIR={dir}/zmx{zsh_directory}\n",
+         Subsystem sftp internal-sftp\nSetEnv ZMX_DIR={dir}/zmx{zsh_directory}\n",
         dir = directory.display()
     );
     std::fs::write(directory.join("sshd_config"), config).expect("the sshd's configuration");
