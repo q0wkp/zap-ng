@@ -277,8 +277,7 @@ pub fn init(
 ///
 /// 密码参数是以 `&str` 传入而不是从 `ProxyCredentials` 的 singleton 里读,是为了
 /// 避免该 singleton 在 settings::init 阶段还未注册。调用方责任:启动早期传
-/// 空串(后续 UI / ProxyCredentials 事件会重推),后期传真实密码。重建已有
-/// `Client` 实例是调用方责任。
+/// 空串(后续 UI / ProxyCredentials 事件会重推),后期传真实密码。
 pub(crate) fn apply_network_settings_to_global_slots(ctx: &mut AppContext, password: &str) {
     use super::network::NetworkSettings;
     let net = NetworkSettings::as_ref(ctx);

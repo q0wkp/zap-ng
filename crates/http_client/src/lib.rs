@@ -149,7 +149,7 @@ impl Client {
         // WASM 目标上 reqwest::Proxy API 不可用,跳过。
         #[cfg(not(target_family = "wasm"))]
         {
-            builder = proxy::current_proxy_config().apply(builder);
+            builder = builder.proxy(proxy::current_proxy());
         }
 
         Self::from_client_builder(builder).expect("should not fail to create client")

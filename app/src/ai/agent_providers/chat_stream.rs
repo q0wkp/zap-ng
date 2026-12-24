@@ -59,7 +59,7 @@ use genai::chat::{
 };
 use genai::resolver::{AuthData, Endpoint, ServiceTargetResolver};
 use genai::{Client, ModelIden, ServiceTarget, WebConfig};
-use http_client::current_proxy_config;
+use http_client::proxy::current_proxy;
 use instant::Instant;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -3446,10 +3446,7 @@ pub(super) fn build_client(
     };
     apply_byop_timeouts(&mut web_config);
     // The same rule as `http_client::Client::new()`.
-    match current_proxy_config().reqwest_proxy() {
-        Some(proxy) => web_config.proxy = Some(proxy),
-        None => web_config.no_proxy = true,
-    }
+    web_config.proxy = Some(current_proxy());
     Client::builder()
         .with_web_config(web_config)
         .with_service_target_resolver(resolver)

@@ -954,7 +954,7 @@ settings-warpify-ssh-tmux-toggle-binding-label = 用于 Warpify 的 SSH 会话�
 # 全局 HTTP 代理设置页(见 Issue #72)。
 settings-network-page-title = 网络
 settings-network-header = HTTP 代理
-settings-network-description = 为所有出站 HTTP / WebSocket 请求配置全局代理。改完字段后按回车保存。{"\u000A"}新发起的请求（BYOP 拉取模型列表、测试连接、加载对话等）立即生效；自动更新、更新日志等在启动时建立的长期连接，需重启应用后生效。
+settings-network-description = 为所有出站 HTTP / WebSocket 请求配置全局代理。改完字段后按回车保存。{"\u000A"}修改后，新建立的连接立即生效；已经建立的连接会沿用原来的代理，重新连接后才改变。发往本机的请求始终不走代理。
 settings-network-mode-label = 代理模式
 settings-network-mode-description = “系统代理”跟随系统和环境变量（默认）；“自定义”使用下方的 URL；“关闭”完全不用代理。
 settings-network-mode-system = 系统代理

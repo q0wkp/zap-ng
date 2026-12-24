@@ -12,7 +12,7 @@ publish.workspace = true
 license.workspace = true
 
 [features]
-test-util = []
+test-util = ["dep:rustls"]
 
 [dependencies]
 zap_ng_errors.workspace = true
@@ -43,6 +43,7 @@ base64.workspace = true
 # The proxy matcher reqwest itself uses, with its reading of the macOS system settings.
 hyper-util = { version = "0.1", features = ["client-proxy", "client-proxy-system"] }
 percent-encoding = "2.3.1"
+rustls = { workspace = true, optional = true }
 websocket.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]

@@ -13,18 +13,18 @@
 //! - `System` reads `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and `NO_PROXY`, and on macOS the
 //!   system settings for what the variables leave unset.
 //! - `Custom` 显式指定 URL / basic auth / no_proxy 列表。
-//! - `Off` 调用 [`reqwest::ClientBuilder::no_proxy`],完全禁用代理(含环境变量)。
+//! - `Off` 完全禁用代理(含环境变量)。
 //!
 //! Requests to this machine ([`websocket::is_this_machine`]) go direct in every mode.
-//! [`ProxyConfig::reqwest_proxy`] is the one rule for all reqwest clients that follow the setting.
+//! [`ProxyConfig::proxy_for`] is the one rule for everything that follows the setting.
 //!
-//! 应用通过 [`set_global_proxy_config`] 在启动 / 设置变更时注入配置,
-//! 后续所有 [`crate::Client::new`] 调用会读取该全局值并应用到 reqwest。
+//! 应用通过 [`set_global_proxy_config`] 在启动 / 设置变更时注入配置。
 //!
-//! reqwest 不支持已构造 `Client` 的运行时代理切换,因此调用方在变更设置后必须
-//! 重建 Client 实例(例如 `AutoupdateState::new(http_client::Client::new())`)。
+//! A client made with [`client_builder`] or [`current_proxy`] asks the rule for each new connection,
+//! so it follows a change of the setting however long it lives. A connection that is open already
+//! keeps the way it was made: a stream until it reconnects, an idle one until its pool drops it.
 
-use std::sync::{OnceLock, RwLock};
+use std::sync::{Arc, OnceLock, PoisonError, RwLock};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -82,20 +82,15 @@ pub struct ProxyConfig {
 }
 
 impl ProxyConfig {
-    /// 将本配置应用到 `reqwest::ClientBuilder`。
-    pub fn apply(&self, builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
-        match self.reqwest_proxy() {
-            Some(proxy) => builder.proxy(proxy),
-            None => builder.no_proxy(),
-        }
-    }
-
-    /// The proxy rule of this configuration, or `None` when no proxy is to be used at all.
+    /// The proxy for a request to `url`, or `None` when it goes direct.
     ///
-    /// A `Custom` configuration without a valid URL follows the system, with a warning in the log.
-    pub fn reqwest_proxy(&self) -> Option<reqwest::Proxy> {
-        let matcher = self.matcher()?;
-        Some(reqwest::Proxy::custom(move |url| proxy_for(&matcher, url)))
+    /// A `Custom` configuration without a valid URL follows the system.
+    pub fn proxy_for(&self, url: &Url) -> Option<Url> {
+        if websocket::is_this_machine(url.host_str()?) {
+            return None;
+        }
+        let intercept = self.matcher()?.intercept(&url.as_str().parse().ok()?)?;
+        proxy_url(&intercept)
     }
 
     fn matcher(&self) -> Option<Matcher> {
@@ -106,35 +101,26 @@ impl ProxyConfig {
         }
     }
 
-    fn custom_matcher(&self) -> Option<Matcher> {
-        let trimmed = self.url.trim();
-        if trimmed.is_empty() {
-            log::warn!("HTTP 代理设置为 Custom 但 URL 为空,退回系统代理");
+    /// The proxy of the settings with its credentials, where the mode is `Custom` and it is valid.
+    fn custom_url(&self) -> Option<Url> {
+        if self.mode != ProxyMode::Custom {
             return None;
         }
-        let Some(mut url) = parse_proxy_url(trimmed) else {
-            log::warn!("HTTP 代理 URL '{trimmed}' 无效,退回系统代理");
-            return None;
-        };
+        let mut url = parse_proxy_url(self.url.trim())?;
         if !self.username.is_empty() || !self.password.is_empty() {
             set_credentials(&mut url, &self.username, &self.password);
         }
+        Some(url)
+    }
+
+    fn custom_matcher(&self) -> Option<Matcher> {
         Some(
             Matcher::builder()
-                .all(url.as_str())
+                .all(self.custom_url()?.as_str())
                 .no(self.no_proxy.trim())
                 .build(),
         )
     }
-}
-
-/// The proxy for a request to `url`, or `None` when it goes direct.
-fn proxy_for(matcher: &Matcher, url: &Url) -> Option<Url> {
-    if websocket::is_this_machine(url.host_str()?) {
-        return None;
-    }
-    let intercept = matcher.intercept(&url.as_str().parse().ok()?)?;
-    proxy_url(&intercept)
 }
 
 /// The URL of a matched proxy, with the credentials that the matcher keeps apart from it.
@@ -177,9 +163,11 @@ fn slot() -> &'static RwLock<ProxyConfig> {
 
 /// 安装新的全局代理配置。
 ///
-/// 仅影响该调用之后构造的 `Client`。`reqwest::Client` 一旦构造完成无法切换
-/// 代理,因此应用层在变更设置后需要重建所有共享的 Client 实例。
+/// Every connection made from now on follows it, those of the clients that exist already included.
 pub fn set_global_proxy_config(cfg: ProxyConfig) {
+    if cfg.mode == ProxyMode::Custom && cfg.custom_url().is_none() {
+        log::warn!("HTTP 代理设置为 Custom 但 URL 为空或无效,退回系统代理");
+    }
     let lock = slot();
     if let Ok(mut guard) = lock.write() {
         *guard = cfg;
@@ -199,6 +187,54 @@ pub fn current_proxy_config() -> ProxyConfig {
         }
     }
 }
+
+/// The rule of the setting as it stands when a connection is made.
+pub fn current_proxy() -> reqwest::Proxy {
+    reqwest::Proxy::custom(|url| current_proxy_config().proxy_for(url))
+}
+
+/// A builder for a client that follows the setting for as long as it lives.
+pub fn client_builder() -> reqwest::ClientBuilder {
+    reqwest::Client::builder().proxy(current_proxy())
+}
+
+/// The name of the proxy that a client connects to, for a client whose own DNS resolver refuses
+/// internal addresses: the proxy may have one, a target may not.
+#[derive(Clone, Default)]
+pub struct ProxyHost(Arc<RwLock<Option<String>>>);
+
+impl ProxyHost {
+    /// [`current_proxy`], which also notes the proxy's name for each connection.
+    pub fn current_proxy(&self) -> reqwest::Proxy {
+        let noted = self.clone();
+        reqwest::Proxy::custom(move |url| {
+            let proxy = current_proxy_config().proxy_for(url);
+            noted.note(url, proxy.as_ref());
+            proxy
+        })
+    }
+
+    /// A target with the proxy's own name is held to the rules for targets.
+    fn note(&self, target: &Url, proxy: Option<&Url>) {
+        let name = proxy
+            .and_then(Url::host_str)
+            .filter(|name| target.host_str() != Some(name))
+            .map(str::to_owned);
+        *self.0.write().unwrap_or_else(PoisonError::into_inner) = name;
+    }
+
+    /// Whether `name` is looked up in order to reach the proxy, not a target.
+    pub fn is(&self, name: &str) -> bool {
+        let noted = self.0.read().unwrap_or_else(PoisonError::into_inner);
+        noted
+            .as_deref()
+            .is_some_and(|proxy| proxy.eq_ignore_ascii_case(name))
+    }
+}
+
+#[cfg(any(test, feature = "test-util"))]
+#[path = "proxy_test_util.rs"]
+pub mod test_util;
 
 #[cfg(test)]
 #[path = "proxy_tests.rs"]

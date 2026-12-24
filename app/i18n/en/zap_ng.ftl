@@ -969,7 +969,7 @@ settings-warpify-ssh-tmux-toggle-binding-label = SSH session detection for Warpi
 # Global HTTP proxy settings page (see Issue #72).
 settings-network-page-title = Network
 settings-network-header = HTTP proxy
-settings-network-description = Configure a global proxy for all outbound HTTP / WebSocket requests. Press Enter after editing a field to save.{"\u000A"}New requests (BYOP model list, test connection, conversation loading, etc.) take effect immediately; long-lived clients constructed at startup (autoupdate, changelog) require an app restart.
+settings-network-description = Configure a global proxy for all outbound HTTP / WebSocket requests. Press Enter after editing a field to save.{"\u000A"}A change applies to every new connection; one that is open already keeps its proxy until it reconnects. Requests to this machine never use a proxy.
 settings-network-mode-label = Proxy mode
 settings-network-mode-description = System follows OS / env vars (default); Custom uses the URL below; Off disables all proxying.
 settings-network-mode-system = System
