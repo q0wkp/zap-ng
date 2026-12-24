@@ -1114,7 +1114,7 @@ impl View for AIBlock {
                     },
                 ),
                 is_references_section_open: self.is_references_section_open,
-                autonomy_setting_speedbump: &self.autonomy_setting_speedbump,
+                file_read_choice: &self.file_read_choice,
                 suggested_rules: &self.suggested_rules,
                 suggested_agent_mode_workflow: &self.suggested_agent_mode_workflow,
                 manage_rules_button: &self.manage_rules_button,

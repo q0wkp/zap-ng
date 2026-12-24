@@ -153,18 +153,6 @@ impl AIAgentActionType {
         matches!(self, Self::RequestCommandOutput { .. })
     }
 
-    pub fn is_read_files(&self) -> bool {
-        matches!(self, Self::ReadFiles(..))
-    }
-
-    pub fn is_grep(&self) -> bool {
-        matches!(self, Self::Grep { .. })
-    }
-
-    pub fn is_file_glob(&self) -> bool {
-        matches!(self, Self::FileGlob { .. } | Self::FileGlobV2 { .. })
-    }
-
     pub fn is_write_to_shell_command(&self) -> bool {
         matches!(self, Self::WriteToLongRunningShellCommand { .. })
     }

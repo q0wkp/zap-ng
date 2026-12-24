@@ -1220,18 +1220,6 @@ impl AIAgentAction {
         )
     }
 
-    pub fn is_get_specific_files(&self) -> bool {
-        self.action.is_read_files()
-    }
-
-    pub fn is_grep(&self) -> bool {
-        self.action.is_grep()
-    }
-
-    pub fn is_file_glob(&self) -> bool {
-        self.action.is_file_glob()
-    }
-
     pub fn executable_command(&self) -> Option<String> {
         match &self.action {
             AIAgentActionType::RequestCommandOutput { command, .. } => Some(command.clone()),

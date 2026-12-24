@@ -108,7 +108,7 @@ use super::telemetry_banner::should_collect_ai_ugc_telemetry;
 use super::usage::request_metadata_turn_view::RequestMetadataTurnView;
 use super::{
     BlocklistAIActionModel, BlocklistAIController, BlocklistAIHistoryModel, BlocklistAIPermissions,
-    ResponseStreamId,
+    ResponseStreamId, approval_memory,
 };
 use crate::ai::agent::telemetry::ForTelemetry as _;
 use crate::ai::agent::{
@@ -173,8 +173,8 @@ use crate::server::telemetry::{
     AgentModeRewindEntrypoint, AutonomySettingToggleSource, InteractionSource, TelemetryEvent,
 };
 use crate::settings::{
-    AISettings, AISettingsChangedEvent, AgentModeCodingPermissionsType, FontSettings,
-    InputModeSettings, InputModeSettingsChangedEvent, InputSettings, SelectionSettings,
+    AISettings, AISettingsChangedEvent, FontSettings, InputModeSettings,
+    InputModeSettingsChangedEvent, InputSettings, SelectionSettings,
 };
 use crate::settings_view::SettingsSection;
 use crate::terminal::find::TerminalFindModel;
@@ -367,7 +367,6 @@ pub(super) struct AIBlockStateHandles {
     footer_citation_chip_handles: HashMap<AIAgentCitation, MouseStateHandle>,
     references_section_collapsible_handle: MouseStateHandle,
 
-    autoread_files_speedbump_checkbox_handle: MouseStateHandle,
     codebase_search_speedbump_option_handles: Vec<MouseStateHandle>,
     codebase_search_speedbump_radio_button_handle: RadioButtonStateHandle,
     manage_autonomy_settings_link_handle: MouseStateHandle,
@@ -423,17 +422,6 @@ pub enum AutonomySettingSpeedbump {
     None,
     /// Show a checkbox-based speedbump for auto-executing read-only commands.
     ShouldShowForAutoexecutingReadonlyCommands {
-        /// Which action this corresponds to.
-        action_id: AIAgentActionId,
-        /// Whether the setting in the speedbump is checked or not.
-        checked: bool,
-        /// Whether or not the speedbump is actually shown.
-        ///
-        /// Set at render-time.
-        shown: Arc<Mutex<bool>>,
-    },
-    /// Show a checkbox-based speedbump for file access.
-    ShouldShowForFileAccess {
         /// Which action this corresponds to.
         action_id: AIAgentActionId,
         /// Whether the setting in the speedbump is checked or not.
@@ -845,6 +833,9 @@ pub struct AIBlock {
     /// Assumes we only have 1 action per AI block.
     autonomy_setting_speedbump: AutonomySettingSpeedbump,
 
+    /// ZapNG: "don't ask again in this pane" on the cards that ask to read files.
+    file_read_choice: approval_memory::FileReadChoice,
+
     /// The suggested rules to render in the block.
     suggested_rules: Vec<ViewHandle<SuggestionChipView>>,
 
@@ -973,8 +964,8 @@ impl AIBlock {
 
         ctx.subscribe_to_model(
             &AISettings::handle(ctx),
-            move |me, settings_model, event, ctx| match event {
-                AISettingsChangedEvent::AgentModeExecuteReadonlyCommands { .. } => {
+            move |me, settings_model, event, ctx| {
+                if let AISettingsChangedEvent::AgentModeExecuteReadonlyCommands { .. } = event {
                     if let AutonomySettingSpeedbump::ShouldShowForAutoexecutingReadonlyCommands {
                         checked,
                         ..
@@ -988,18 +979,6 @@ impl AIBlock {
                     }
                     ctx.notify();
                 }
-                AISettingsChangedEvent::AgentModeCodingPermissions { .. } => {
-                    if let AutonomySettingSpeedbump::ShouldShowForFileAccess { checked, .. } =
-                        &mut me.autonomy_setting_speedbump
-                    {
-                        *checked = matches!(
-                            *settings_model.as_ref(ctx).agent_mode_coding_permissions,
-                            AgentModeCodingPermissionsType::AlwaysAllowReading
-                        );
-                    }
-                    ctx.notify();
-                }
-                _ => {}
             },
         );
 
@@ -1251,6 +1230,7 @@ impl AIBlock {
             active_session,
             ambient_agent_view_model,
             autonomy_setting_speedbump: Default::default(),
+            file_read_choice: Default::default(),
             suggested_rules: Default::default(),
             suggested_agent_mode_workflow: Default::default(),
             manage_rules_button,
@@ -2382,33 +2362,7 @@ impl AIBlock {
         // One-shot flag is consumed only after the footer is attached, so restored
         // blocks and views that haven't arrived yet don't burn the flag.
         for action in output.actions() {
-            let is_file_access =
-                action.is_get_specific_files() || action.is_grep() || action.is_file_glob();
-            if is_file_access {
-                if is_agent_mode_autonomy_allowed(ctx)
-                    && *AISettings::as_ref(ctx).should_show_agent_mode_autoread_files_speedbump
-                {
-                    // Try to show the speedbump for autoread files setting
-                    // if we haven't shown it enough before.
-                    self.autonomy_setting_speedbump =
-                        AutonomySettingSpeedbump::ShouldShowForFileAccess {
-                            action_id: action.id.clone(),
-                            checked: true,
-                            shown: Arc::new(Mutex::new(false)),
-                        };
-                    // Mark the speedbump as shown in settings so that we do not render it again.
-                    AISettings::handle(ctx).update(ctx, |ai_settings, ctx| {
-                        if let Err(err) = ai_settings
-                            .should_show_agent_mode_autoread_files_speedbump
-                            .set_value(false, ctx)
-                        {
-                            log::warn!(
-                                "Error with marking autoread files speedbump as shown {err}"
-                            );
-                        }
-                    })
-                }
-            } else if matches!(action.action, AIAgentActionType::AskUserQuestion { .. })
+            if matches!(action.action, AIAgentActionType::AskUserQuestion { .. })
                 && !self.model.is_restored()
                 && FeatureFlag::AskUserQuestion.is_enabled()
                 && is_agent_mode_autonomy_allowed(ctx)
@@ -4006,23 +3960,6 @@ impl AIBlock {
                                 );
                             });
                         }
-                        AutonomySettingSpeedbump::ShouldShowForFileAccess {
-                            action_id: speedbump_action_id,
-                            shown,
-                            checked,
-                            ..
-                        } if speedbump_action_id == action_id && *shown.lock() => {
-                            let permission = if *checked {
-                                AgentModeCodingPermissionsType::AlwaysAllowReading
-                            } else {
-                                AgentModeCodingPermissionsType::AlwaysAskBeforeReading
-                            };
-                            BlocklistAIPermissions::handle(ctx).update(ctx, |permissions, ctx| {
-                                report_if_error!(
-                                    permissions.set_coding_permissions(permission, ctx)
-                                );
-                            });
-                        }
                         _ => {}
                     }
                 }
@@ -4797,6 +4734,32 @@ impl AIBlock {
         self.accept_pending_requested_edit(ctx);
         self.accept_pending_requested_command(ctx);
         self.accept_pending_requested_mcp_tool(ctx);
+    }
+
+    /// ZapNG: called when the user accepts the action that waits for them, before it runs.
+    fn remember_file_reads_if_chosen(&self, ctx: &mut ViewContext<Self>) {
+        let conversation_id = self.client_ids.conversation_id;
+        let Some(action) = self
+            .action_model
+            .as_ref(ctx)
+            .get_pending_actions_for_conversation(&conversation_id)
+            .next()
+            .cloned()
+        else {
+            return;
+        };
+        let cwd = self
+            .active_session
+            .as_ref(ctx)
+            .current_working_directory()
+            .cloned();
+        approval_memory::on_file_read_accepted(
+            &self.file_read_choice,
+            &conversation_id,
+            &action,
+            &cwd,
+            ctx,
+        );
     }
 
     /// Accepts the latest pending (blocked) requested code diff, if any.
@@ -5615,7 +5578,9 @@ pub enum AIBlockAction {
     OpenAIFactCollection,
     ToggleReferencesSection,
     ToggleAutoexecuteReadonlyCommandsSpeedbumpCheckbox,
-    ToggleAutoreadFilesSpeedbumpCheckbox,
+    ToggleRememberFileReads {
+        action_id: AIAgentActionId,
+    },
     ToggleAwsBedrockAutoLogin,
     StartNewConversationButtonClicked {
         action_id: AIAgentActionId,
@@ -5833,11 +5798,13 @@ impl TypedActionView for AIBlock {
                 self.cancel_action(action_id, ctx);
             }
             AIBlockAction::ExecuteNextPendingAction => {
+                self.remember_file_reads_if_chosen(ctx);
                 self.action_model.update(ctx, |action_model, ctx| {
                     action_model.execute_next_action_for_user(self.conversation_id(), ctx)
                 });
             }
             AIBlockAction::ExecuteRequestedAction { action_id } => {
+                self.remember_file_reads_if_chosen(ctx);
                 self.action_model.update(ctx, |action_model, ctx| {
                     action_model.execute_action(action_id, self.client_ids.conversation_id, ctx)
                 });
@@ -5992,31 +5959,9 @@ impl TypedActionView for AIBlock {
                             });
                 }
             }
-            AIBlockAction::ToggleAutoreadFilesSpeedbumpCheckbox => {
-                if let AutonomySettingSpeedbump::ShouldShowForFileAccess { checked, .. } =
-                    &mut self.autonomy_setting_speedbump
-                {
-                    *checked = !*checked;
-                    let permission = if *checked {
-                        AgentModeCodingPermissionsType::AlwaysAllowReading
-                    } else {
-                        AgentModeCodingPermissionsType::AlwaysAskBeforeReading
-                    };
-                    BlocklistAIPermissions::handle(ctx).update(ctx, |model, ctx| {
-                        match model.set_coding_permissions(permission, ctx) {
-                            Ok(_) => {
-                                send_telemetry_from_ctx!(
-                                    TelemetryEvent::ChangedAgentModeCodingPermissions {
-                                        src: AutonomySettingToggleSource::Speedbump,
-                                        new: permission,
-                                    },
-                                    ctx
-                                );
-                            }
-                            Err(e) => report_error!(e),
-                        }
-                    });
-                }
+            AIBlockAction::ToggleRememberFileReads { action_id } => {
+                self.file_read_choice.toggle(action_id);
+                ctx.notify();
             }
             AIBlockAction::StartNewConversationButtonClicked {
                 action_id,

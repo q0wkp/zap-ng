@@ -105,7 +105,7 @@ A list set in the file replaces the one ZapNG starts with.
 
 It starts with entries such as `rm`, `curl`, `ssh` and the shells.
 
-- To stop the questions for one entry, check Don't ask again for commands like this in this pane on the card, then accept. Commands that match that entry then run without asking in that pane, and a split of it asks again. ZapNG forgets the choice when it restarts or the pane's conversations are cleared.
+- To stop the questions for one entry, check Don't ask again in this pane on the card, then accept. Commands that match that entry then run without asking in that pane, and a split of it asks again. ZapNG forgets the choice when it restarts or the pane's conversations are cleared.
 - Let auto-approve run commands on the ask list, under the list, stops the questions under auto-approve.
 
 ### The deny list
@@ -122,6 +122,10 @@ To let an agent in a container run what an entry refuses, check Allow in a sandb
 [agent]
 command_deny_list_allowed_in_sandbox = ['mkfs.*']
 ```
+
+## File permissions
+
+The Read files permission of a profile decides whether the agent asks before it reads or searches files. When it asks, check Don't ask again in this pane on the card and accept: the agent then reads any file without asking in that pane, until ZapNG restarts or the pane's conversations are cleared.
 
 <a id="claude-code-and-codex"></a>
 

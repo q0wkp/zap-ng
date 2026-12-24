@@ -86,6 +86,7 @@ pub enum FileReadPermissionAllowedReason {
     AutoreadSettingEnabled,
     AgentDecided,
     RunToCompletion,
+    RememberedForPane,
 }
 
 /// Why a file can't be auto-read.
@@ -633,7 +634,16 @@ impl BlocklistAIPermissions {
             return FileReadPermission::Allowed(FileReadPermissionAllowedReason::RunToCompletion);
         }
 
-        self.can_read_files(Some(conversation_id), paths, terminal_view_id, ctx)
+        let permission = self.can_read_files(Some(conversation_id), paths, terminal_view_id, ctx);
+        // ZapNG: the user chose not to be asked about reading files again in this pane.
+        if matches!(
+            permission,
+            FileReadPermission::Denied(FileReadPermissionDeniedReason::AlwaysAskEnabled)
+        ) && super::approval_memory::file_reads_are_remembered(terminal_view_id, ctx)
+        {
+            return FileReadPermission::Allowed(FileReadPermissionAllowedReason::RememberedForPane);
+        }
+        permission
     }
 
     /// Returns whether or not Warp can auto-read the given files (e.g. for codebase indexing).
@@ -1021,14 +1031,6 @@ impl BlocklistAIPermissions {
                 .set_value(enabled, ctx)
                 .map(|_| ())?;
 
-            // If enabling, no need to show the file speedbump since
-            // that setting will be superseded by this setting.
-            if enabled {
-                settings
-                    .should_show_agent_mode_autoread_files_speedbump
-                    .set_value(false, ctx)?;
-            }
-
             settings
                 .should_show_agent_mode_autoexecute_readonly_commands_speedbump
                 .set_value(false, ctx)
@@ -1055,27 +1057,6 @@ impl BlocklistAIPermissions {
         Ok(())
     }
 
-    /// Sets whether or not we should always allow reading files.
-    pub fn set_always_allow_read_files(
-        &mut self,
-        enabled: bool,
-        terminal_view_id: EntityId,
-        ctx: &mut ModelContext<Self>,
-    ) -> Result<()> {
-        let permissions = if enabled {
-            ActionPermission::AlwaysAllow
-        } else {
-            ActionPermission::AlwaysAsk
-        };
-
-        let active_profile =
-            AIExecutionProfilesModel::as_ref(ctx).active_profile(Some(terminal_view_id), ctx);
-        AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles_model, ctx| {
-            profiles_model.set_read_files(active_profile.id(), &permissions, ctx);
-        });
-        Ok(())
-    }
-
     /// Sets permissions that Agent Mode has for coding tasks.
     pub fn set_coding_permissions(
         &mut self,
@@ -1086,11 +1067,6 @@ impl BlocklistAIPermissions {
             settings
                 .agent_mode_coding_permissions
                 .set_value(permissions, ctx)
-                .map(|_| ())?;
-
-            settings
-                .should_show_agent_mode_autoread_files_speedbump
-                .set_value(false, ctx)
         })
     }
 

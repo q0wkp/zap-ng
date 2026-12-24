@@ -7,7 +7,9 @@
 use std::path::PathBuf;
 
 use ::settings::Setting as _;
-use ai_types::AIConversationId;
+use ai::agent::action::{AIAgentActionType, ReadFilesRequest};
+use ai::agent::file_locations::FileLocations;
+use ai_types::{AIAgentActionId, AIConversationId, TaskId};
 use cloud_object_models::{
     ActionPermission, AgentModeCommandExecutionPredicate, WriteToPtyPermission,
 };
@@ -17,12 +19,14 @@ use warp_util::path::EscapeChar;
 use warpui::{App, EntityId, ModelHandle, SingletonEntity};
 
 use super::{BlocklistAIHistoryModel, BlocklistAIPermissions};
+use crate::ai::agent::AIAgentAction;
 use crate::ai::blocklist::CommandExecutionPermissionAllowedReason;
+use crate::ai::blocklist::approval_memory::FileReadChoice;
 use crate::ai::blocklist::command_lists::{self, CommandList};
 use crate::ai::blocklist::permissions::{
     CommandExecutionPermission, CommandExecutionPermissionDeniedReason, FileReadPermission,
-    FileReadPermissionAllowedReason, FileWritePermission, FileWritePermissionAllowedReason,
-    FileWritePermissionDeniedReason,
+    FileReadPermissionAllowedReason, FileReadPermissionDeniedReason, FileWritePermission,
+    FileWritePermissionAllowedReason, FileWritePermissionDeniedReason,
 };
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::mcp::templatable_manager::TemplatableMCPServerManager;
@@ -1527,6 +1531,214 @@ fn a_remembered_denylist_entry_stops_asking_in_its_pane_only() {
         });
         assert!(asks(&app, &convo_id, terminal_view_id, "make test"));
     })
+}
+
+fn file_read_actions(path: &str) -> [AIAgentAction; 4] {
+    let action = |id: &str, action: AIAgentActionType| AIAgentAction {
+        id: AIAgentActionId::from(id.to_owned()),
+        task_id: TaskId::new("task".to_owned()),
+        action,
+        requires_result: true,
+    };
+    [
+        action(
+            "read",
+            AIAgentActionType::ReadFiles(ReadFilesRequest {
+                locations: vec![FileLocations {
+                    name: path.to_owned(),
+                    lines: vec![],
+                }],
+            }),
+        ),
+        action(
+            "grep",
+            AIAgentActionType::Grep {
+                queries: vec!["x".to_owned()],
+                path: path.to_owned(),
+            },
+        ),
+        action(
+            "glob",
+            AIAgentActionType::FileGlob {
+                patterns: vec!["*".to_owned()],
+                path: Some(path.to_owned()),
+            },
+        ),
+        action(
+            "glob_v2",
+            AIAgentActionType::FileGlobV2 {
+                patterns: vec!["*".to_owned()],
+                search_dir: Some(path.to_owned()),
+            },
+        ),
+    ]
+}
+
+/// ZapNG: accepting a file card with its checkbox checked stops the questions about reading files
+/// in that pane, and changes nothing else; clearing the pane's conversations forgets it.
+#[test]
+fn remembered_file_reads_stop_asking_in_their_pane_only() {
+    use crate::ai::blocklist::approval_memory;
+
+    App::test((), |mut app| async move {
+        let PermissionsTestState {
+            convo_id,
+            permissions,
+            history,
+            profile_model,
+            terminal_view_id,
+            ..
+        } = initialize_permissions_test(&mut app);
+        let other_pane = EntityId::new();
+        let other_convo = history.update(&mut app, |history, ctx| {
+            history.start_new_conversation(other_pane, false, false, ctx)
+        });
+        profile_model.update(&mut app, |model, ctx| {
+            let profile = model
+                .active_profile(Some(terminal_view_id), ctx)
+                .id()
+                .clone();
+            model.set_read_files(&profile, &ActionPermission::AlwaysAsk, ctx);
+            model.set_apply_code_diffs(&profile, &ActionPermission::AlwaysAsk, ctx);
+            model.set_execute_commands(&profile, &ActionPermission::AlwaysAsk, ctx);
+            model.add_to_directory_allowlist(&profile, &PathBuf::from("/listed"), ctx);
+        });
+        let permission = |app: &App, convo: &AIConversationId, pane: EntityId, path: &str| {
+            permissions.read(app, |model, ctx| {
+                model.can_read_files_with_conversation(
+                    convo,
+                    vec![PathBuf::from(path)],
+                    Some(pane),
+                    ctx,
+                )
+            })
+        };
+        let asks = |app: &App, convo: &AIConversationId, pane: EntityId| {
+            matches!(
+                permission(app, convo, pane, "/work/a.txt"),
+                FileReadPermission::Denied(FileReadPermissionDeniedReason::AlwaysAskEnabled)
+            )
+        };
+        let offers = |app: &App, convo: &AIConversationId, action: &AIAgentActionType| {
+            app.read(|ctx| approval_memory::offers_file_read_choice(convo, action, &None, ctx))
+        };
+        let accept = |app: &mut App, choice: &FileReadChoice, action: &AIAgentAction| {
+            app.update(|ctx| {
+                approval_memory::on_file_read_accepted(choice, &convo_id, action, &None, ctx)
+            });
+        };
+
+        // Every kind of file card that asks offers the checkbox, and no other card does.
+        let actions = file_read_actions("/work/a.txt");
+        for action in &actions {
+            assert!(offers(&app, &convo_id, &action.action), "{action:?}");
+        }
+        for action in &file_read_actions("/listed/a.txt") {
+            assert!(!offers(&app, &convo_id, &action.action), "{action:?}");
+        }
+        assert!(!offers(&app, &convo_id, &AIAgentActionType::OpenCodeReview));
+
+        // Unchecked, and checked on another card, it remembers nothing.
+        let mut choice = FileReadChoice::default();
+        accept(&mut app, &choice, &actions[0]);
+        assert!(asks(&app, &convo_id, terminal_view_id));
+        choice.toggle(&actions[1].id);
+        accept(&mut app, &choice, &actions[0]);
+        assert!(asks(&app, &convo_id, terminal_view_id));
+
+        accept(&mut app, &choice, &actions[1]);
+        assert!(matches!(
+            permission(&app, &convo_id, terminal_view_id, "/work/a.txt"),
+            FileReadPermission::Allowed(FileReadPermissionAllowedReason::RememberedForPane)
+        ));
+        assert!(!offers(&app, &convo_id, &actions[0].action));
+        // The list of directories is still the reason where it is one.
+        assert!(matches!(
+            permission(&app, &convo_id, terminal_view_id, "/listed/a.txt"),
+            FileReadPermission::Allowed(FileReadPermissionAllowedReason::ExplicitlyAllowlisted)
+        ));
+        // Another pane still asks.
+        assert!(asks(&app, &other_convo, other_pane));
+        assert!(offers(&app, &other_convo, &actions[0].action));
+
+        permissions.read(&app, |model, ctx| {
+            // Writing files and running commands still ask.
+            assert!(
+                !model
+                    .can_write_files(
+                        &convo_id,
+                        &[PathBuf::from("/work/a.txt")],
+                        Some(terminal_view_id),
+                        ctx,
+                    )
+                    .is_allowed()
+            );
+            assert!(
+                !model
+                    .can_autoexecute_command(
+                        &convo_id,
+                        "make all",
+                        EscapeChar::Backslash,
+                        true,
+                        None,
+                        Some(terminal_view_id),
+                        ctx,
+                    )
+                    .is_allowed()
+            );
+            // Nothing was written to the profile.
+            assert_eq!(
+                model.get_read_files_setting(ctx, Some(terminal_view_id)),
+                ActionPermission::AlwaysAsk
+            );
+            assert_eq!(
+                model.get_read_files_allowlist(ctx, Some(terminal_view_id)),
+                [PathBuf::from("/listed")]
+            );
+        });
+
+        // Clearing the pane's conversations forgets the choice.
+        history.update(&mut app, |history, ctx| {
+            history.clear_conversations_for_terminal_surface(terminal_view_id, ctx);
+        });
+        let convo_id = history.update(&mut app, |history, ctx| {
+            history.start_new_conversation(terminal_view_id, false, false, ctx)
+        });
+        assert!(asks(&app, &convo_id, terminal_view_id));
+    })
+}
+
+/// ZapNG: what was remembered in a pane counts only where the read permission is the user's own,
+/// which a sandbox's is not.
+#[test]
+fn remembered_file_reads_do_not_count_in_a_sandbox() {
+    use crate::ai::blocklist::approval_memory;
+
+    for is_sandboxed in [false, true] {
+        App::test((), |mut app| async move {
+            let PermissionsTestState {
+                history,
+                terminal_view_id,
+                ..
+            } = if is_sandboxed {
+                initialize_permissions_test_sandboxed(&mut app)
+            } else {
+                initialize_permissions_test(&mut app)
+            };
+            history.update(&mut app, |history, _| {
+                history
+                    .approval_memory_mut()
+                    .remember_file_reads(terminal_view_id);
+            });
+            assert_eq!(
+                app.read(|ctx| approval_memory::file_reads_are_remembered(
+                    Some(terminal_view_id),
+                    ctx
+                )),
+                !is_sandboxed
+            );
+        });
+    }
 }
 
 /// ZapNG: only the deny list is matched without the wrappers in front of a command.

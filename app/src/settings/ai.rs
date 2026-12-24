@@ -1681,18 +1681,6 @@ define_settings_group!(AISettings, settings: [
         surface: settings::SettingSurfaces::GUI,
         private: true,
     }
-    // Whether or not we should show the speedbump for auto-reading files.
-    //
-    // Not a user-visible settings - we model it as a setting so we can track how often
-    // it's shown across devices.
-    should_show_agent_mode_autoread_files_speedbump: ShouldShowAgentModeCodingReadPermissionsNudge {
-        type: bool,
-        default: true,
-        supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::GUI,
-        private: true,
-    }
     // Whether or not we should show the one-shot speedbump on Ask-User-Question cards.
     //
     // Not a user-visible setting - we model it as a setting so we can track state.

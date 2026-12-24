@@ -60,8 +60,7 @@ use super::imported_comments::render_imported_comments;
 use super::todos::{render_completed_todo_items, render_todos};
 use super::{
     CONTENT_HORIZONTAL_PADDING, CONTENT_ITEM_VERTICAL_MARGIN, WithContentItemSpacing,
-    add_highlights_to_rich_text, render_autonomy_checkbox_setting_speedbump_footer,
-    render_citation_chips,
+    add_highlights_to_rich_text, render_citation_chips,
 };
 use crate::ai::agent::api::ServerConversationToken;
 use crate::ai::agent::comment::ReviewComment;
@@ -79,9 +78,9 @@ use crate::ai::blocklist::block::view_impl::common::{
     blocked_action_message_for_reading_files,
 };
 use crate::ai::blocklist::block::{
-    AIBlock, AIBlockAction, AIBlockStateHandles, ActionButtons, AutonomySettingSpeedbump,
-    CollapsibleElementState, CollapsibleExpansionState, EmbeddedCodeEditorView, FinishReason,
-    ImportedCommentGroup, RequestedEdit, TextLocation, TodoListElementState,
+    AIBlock, AIBlockAction, AIBlockStateHandles, ActionButtons, CollapsibleElementState,
+    CollapsibleExpansionState, EmbeddedCodeEditorView, FinishReason, ImportedCommentGroup,
+    RequestedEdit, TextLocation, TodoListElementState,
 };
 use crate::ai::blocklist::history_model::BlocklistAIHistoryModel;
 use crate::ai::blocklist::inline_action::ask_user_question_view::AskUserQuestionView;
@@ -106,7 +105,7 @@ use crate::ai::blocklist::usage::request_metadata_turn_view::{
     RequestMetadataTurnView, turn_panel_tooltip_text_for_data,
 };
 use crate::ai::blocklist::view_util::format_credits;
-use crate::ai::blocklist::{BlocklistAIActionModel, SuggestionChipView};
+use crate::ai::blocklist::{BlocklistAIActionModel, SuggestionChipView, approval_memory};
 use crate::ai::skills::{
     SkillManager, SkillOpenOrigin, icon_override_for_skill_name, render_skill_button,
     skill_path_from_location,
@@ -150,7 +149,7 @@ pub(crate) struct Props<'a> {
     pub(super) is_ai_input_enabled: bool,
     pub(crate) find_context: Option<FindContext<'a>>,
     pub(super) is_references_section_open: bool,
-    pub(super) autonomy_setting_speedbump: &'a AutonomySettingSpeedbump,
+    pub(super) file_read_choice: &'a approval_memory::FileReadChoice,
     pub(super) suggested_rules: &'a Vec<ViewHandle<SuggestionChipView>>,
     pub(super) suggested_agent_mode_workflow: &'a Option<ViewHandle<SuggestionChipView>>,
     pub(super) manage_rules_button: &'a ViewHandle<ActionButton>,
@@ -1593,6 +1592,44 @@ fn render_read_files_partial(
         .finish()
 }
 
+/// ZapNG: the "don't ask again in this pane" checkbox of a card that waits for the user because
+/// of the read permission.
+fn render_file_read_choice(
+    props: Props,
+    action_id: &AIAgentActionId,
+    app: &AppContext,
+) -> Option<Box<dyn Element>> {
+    let action_model = props.action_model.as_ref(app);
+    if !action_model
+        .get_action_status(action_id)
+        .is_some_and(|status| status.is_blocked())
+    {
+        return None;
+    }
+    let action = action_model.get_pending_action_by_id(action_id)?;
+    let cwd = props
+        .active_session
+        .as_ref(app)
+        .current_working_directory()
+        .cloned();
+    approval_memory::offers_file_read_choice(
+        &props.model.conversation_id(app)?,
+        &action.action,
+        &cwd,
+        app,
+    )
+    .then(|| {
+        approval_memory::render_file_read_choice(
+            props.file_read_choice,
+            action_id,
+            AIBlockAction::ToggleRememberFileReads {
+                action_id: action_id.clone(),
+            },
+            app,
+        )
+    })
+}
+
 fn render_read_files(
     props: Props,
     id: &AIAgentActionId,
@@ -1656,31 +1693,9 @@ fn render_read_files(
             .with_icon(action_icon(id, props.action_model, props.model, app).finish());
     }
 
-    match props.autonomy_setting_speedbump {
-        AutonomySettingSpeedbump::ShouldShowForFileAccess {
-            checked,
-            action_id,
-            shown,
-        } if action_id == id => {
-            *shown.lock() = true;
-            renderable_action =
-                renderable_action.with_footer(render_autonomy_checkbox_setting_speedbump_footer(
-                    crate::t!("ai-block-always-allow-file-access"),
-                    *checked,
-                    AIBlockAction::ToggleAutoreadFilesSpeedbumpCheckbox,
-                    props
-                        .state_handles
-                        .autoread_files_speedbump_checkbox_handle
-                        .clone(),
-                    props
-                        .state_handles
-                        .manage_autonomy_settings_link_handle
-                        .clone(),
-                    app,
-                ));
-        }
-        _ => (),
-    };
+    if let Some(choice) = render_file_read_choice(props, id, app) {
+        renderable_action = renderable_action.with_footer(choice);
+    }
 
     // Renders the 'open skill' button if all files belong to the same skill directory.
     if let Some(skill) = parsed_skill
@@ -2394,30 +2409,9 @@ fn render_file_retrieval_tool(
             config.with_icon(action_icon(action_id, props.action_model, props.model, app).finish());
     }
 
-    match props.autonomy_setting_speedbump {
-        AutonomySettingSpeedbump::ShouldShowForFileAccess {
-            action_id: show_for_action_id,
-            checked,
-            shown,
-        } if show_for_action_id == action_id => {
-            *shown.lock() = true;
-            config = config.with_footer(render_autonomy_checkbox_setting_speedbump_footer(
-                crate::t!("ai-block-always-allow-file-access"),
-                *checked,
-                AIBlockAction::ToggleAutoreadFilesSpeedbumpCheckbox,
-                props
-                    .state_handles
-                    .autoread_files_speedbump_checkbox_handle
-                    .clone(),
-                props
-                    .state_handles
-                    .manage_autonomy_settings_link_handle
-                    .clone(),
-                app,
-            ));
-        }
-        _ => (),
-    };
+    if let Some(choice) = render_file_read_choice(props, action_id, app) {
+        config = config.with_footer(choice);
+    }
 
     config.render(app).finish()
 }

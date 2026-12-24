@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ai::agent::action::{AIAgentActionType, AIAgentPtyWriteMode};
-use ai_types::{AIConversationId, TaskId};
+use ai_types::{AIAgentActionId, AIConversationId, TaskId};
 use lazy_static::lazy_static;
 use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
 use parking_lot::{FairMutex, RwLock};
@@ -78,7 +78,7 @@ use crate::ai::blocklist::code_block::CodeSnippetButtonHandles;
 use crate::ai::blocklist::inline_action::inline_action_icons::icon_size;
 use crate::ai::blocklist::permissions::is_agent_mode_autonomy_allowed;
 use crate::ai::blocklist::{
-    BlocklistAIActionModel, BlocklistAIHistoryEvent, BlocklistAIPermissions,
+    BlocklistAIActionModel, BlocklistAIHistoryEvent, BlocklistAIPermissions, approval_memory,
 };
 use crate::ai::control_code_parser::{ParsedControlCodeOutput, parse_control_codes_from_bytes};
 use crate::ai::execution_profiles::profiles::{
@@ -444,7 +444,8 @@ pub struct CLISubagentView {
     allow_menu: ViewHandle<Menu<CLISubagentAction>>,
     is_allow_menu_open: bool,
     always_allow_write_to_pty_checked: bool,
-    always_allow_read_files_checked: bool,
+    // ZapNG: "don't ask again in this pane" on the cards that ask to read files.
+    file_read_choice: approval_memory::FileReadChoice,
     // 整体对话滚动是否仍跟随最新输出；用户手动滚轮查看历史后会关闭。
     is_conversation_scroll_pinned_to_bottom: bool,
     // Hide responses 会让滚动内容变短并被 scrollable 裁剪到顶部；这里记录隐藏前的位置用于显示时恢复。
@@ -626,14 +627,6 @@ impl CLISubagentView {
                 .is_always_allow()
         };
 
-        let always_allow_read_files_checked = if should_show_read_files_speedbump(ctx) {
-            true
-        } else {
-            BlocklistAIPermissions::as_ref(ctx)
-                .can_read_files(Some(&conversation_id), Vec::new(), Some(ctx.view_id()), ctx)
-                .is_allowed()
-        };
-
         let history_model = BlocklistAIHistoryModel::handle(ctx);
         let mut task_id_clone = task_id.clone();
         ctx.subscribe_to_model(
@@ -709,11 +702,6 @@ impl CLISubagentView {
                     if should_show_write_to_pty_speedbump(ctx) {
                         me.always_allow_write_to_pty_checked = ai_permission
                             .can_write_to_pty(&me.conversation_id, Some(me.terminal_view_id), ctx)
-                            .is_always_allow();
-                    }
-                    if should_show_read_files_speedbump(ctx) {
-                        me.always_allow_read_files_checked = ai_permission
-                            .get_read_files_setting(ctx, Some(me.terminal_view_id))
                             .is_always_allow();
                     }
                     ctx.notify();
@@ -878,7 +866,7 @@ impl CLISubagentView {
             allow_menu,
             is_allow_menu_open: false,
             always_allow_write_to_pty_checked,
-            always_allow_read_files_checked,
+            file_read_choice: Default::default(),
             is_conversation_scroll_pinned_to_bottom: true,
             hidden_response_scroll_offset: None,
             is_input_dismissed: false,
@@ -951,6 +939,13 @@ impl CLISubagentView {
             return;
         };
 
+        approval_memory::on_file_read_accepted(
+            &self.file_read_choice,
+            &self.conversation_id,
+            &blocked_action,
+            &self.current_working_directory,
+            ctx,
+        );
         self.action_model.update(ctx, |action_model, ctx| {
             action_model.execute_next_action_for_user(self.conversation_id, ctx);
         });
@@ -1090,28 +1085,6 @@ impl CLISubagentView {
                 BlocklistAIPermissions::handle(ctx).update(ctx, |permissions, ctx| {
                     if let Err(e) = permissions.set_always_allow_write_to_pty(
                         self.always_allow_write_to_pty_checked,
-                        self.terminal_view_id,
-                        ctx,
-                    ) {
-                        report_error!(e);
-                    }
-                });
-                ctx.notify();
-            }
-            AIAgentActionType::ReadFiles(_)
-            | AIAgentActionType::Grep { .. }
-            | AIAgentActionType::FileGlobV2 { .. }
-                if should_show_read_files_speedbump(ctx) =>
-            {
-                AISettings::handle(ctx).update(ctx, |settings, ctx| {
-                    let _ = settings
-                        .should_show_agent_mode_autoread_files_speedbump
-                        .set_value(false, ctx);
-                });
-
-                BlocklistAIPermissions::handle(ctx).update(ctx, |permissions, ctx| {
-                    if let Err(e) = permissions.set_always_allow_read_files(
-                        self.always_allow_read_files_checked,
                         self.terminal_view_id,
                         ctx,
                     ) {
@@ -1900,6 +1873,7 @@ impl View for CLISubagentView {
                                         ai_settings_link: &self.state_handles.ai_settings_link,
                                     },
                                 ),
+                                file_read_choice: None,
                             },
                             app,
                         )),
@@ -1915,6 +1889,7 @@ impl View for CLISubagentView {
                                         &self.transfer_control_button,
                                     ],
                                     speedbump: None,
+                                    file_read_choice: None,
                                 },
                                 app,
                             ))
@@ -1933,17 +1908,23 @@ impl View for CLISubagentView {
                                     &self.reject_button,
                                     &self.take_over_button,
                                 ],
-                                speedbump: should_show_read_files_speedbump(app).then_some(
-                                    PermissionsSpeedbumpProps {
-                                        always_allow_checked: self.always_allow_read_files_checked,
-                                        speedbump_checkbox_handle: &self
-                                            .state_handles
-                                            .speedbump_checkbox_handle,
-                                        speedbump_checkbox_action:
-                                            CLISubagentAction::ToggleAlwaysAllowReadFiles,
-                                        ai_settings_link: &self.state_handles.ai_settings_link,
-                                    },
-                                ),
+                                speedbump: None,
+                                file_read_choice: approval_memory::offers_file_read_choice(
+                                    &self.conversation_id,
+                                    &action.action,
+                                    &self.current_working_directory,
+                                    app,
+                                )
+                                .then(|| {
+                                    approval_memory::render_file_read_choice(
+                                        &self.file_read_choice,
+                                        &action.id,
+                                        CLISubagentAction::ToggleRememberFileReads {
+                                            action_id: action.id.clone(),
+                                        },
+                                        app,
+                                    )
+                                }),
                             },
                             app,
                         )),
@@ -2105,7 +2086,7 @@ pub enum CLISubagentAction {
     TakeControlOfRunningCommand,
     ToggleAllowMenu,
     ToggleAlwaysAllowWriteToPty,
-    ToggleAlwaysAllowReadFiles,
+    ToggleRememberFileReads { action_id: AIAgentActionId },
     DismissInput,
     SelectText,
     CopyOnSelect(String),
@@ -2188,20 +2169,11 @@ impl TypedActionView for CLISubagentView {
                 });
                 ctx.notify();
             }
-            CLISubagentAction::ToggleAlwaysAllowReadFiles => {
+            CLISubagentAction::ToggleRememberFileReads { action_id } => {
                 if is_restored_read_only {
                     return;
                 }
-                self.always_allow_read_files_checked = !self.always_allow_read_files_checked;
-                BlocklistAIPermissions::handle(ctx).update(ctx, |model, ctx| {
-                    if let Err(e) = model.set_always_allow_read_files(
-                        self.always_allow_read_files_checked,
-                        self.terminal_view_id,
-                        ctx,
-                    ) {
-                        report_error!(e);
-                    }
-                });
+                self.file_read_choice.toggle(action_id);
                 ctx.notify();
             }
             CLISubagentAction::DismissInput => {
@@ -2250,11 +2222,6 @@ impl TypedActionView for CLISubagentView {
 fn should_show_write_to_pty_speedbump(app: &AppContext) -> bool {
     is_agent_mode_autonomy_allowed(app)
         && *AISettings::as_ref(app).should_show_agent_mode_write_to_pty_speedbump
-}
-
-fn should_show_read_files_speedbump(app: &AppContext) -> bool {
-    is_agent_mode_autonomy_allowed(app)
-        && *AISettings::as_ref(app).should_show_agent_mode_autoread_files_speedbump
 }
 
 fn get_action_loading_text(action: AIAgentActionType) -> Option<String> {
@@ -2749,6 +2716,7 @@ struct BlockedActionProps<'a> {
     allow_menu: Option<&'a ViewHandle<Menu<CLISubagentAction>>>,
     buttons: Vec<&'a dyn RenderCompactibleActionButton>,
     speedbump: Option<PermissionsSpeedbumpProps<'a>>,
+    file_read_choice: Option<Box<dyn Element>>,
 }
 
 fn render_blocked_action(props: BlockedActionProps<'_>, app: &AppContext) -> Box<dyn Element> {
@@ -2793,6 +2761,16 @@ fn render_blocked_action(props: BlockedActionProps<'_>, app: &AppContext) -> Box
     body_children.push(buttons);
     if let Some(speedbump) = props.speedbump {
         body_children.push(render_permissions_speedbump(speedbump, app));
+    }
+    if let Some(choice) = props.file_read_choice {
+        body_children.push(
+            Container::new(choice)
+                .with_vertical_padding(8.)
+                .with_horizontal_padding(CONTENT_PADDING)
+                .with_background_color(internal_colors::neutral_2(theme))
+                .with_border(Border::top(1.).with_border_color(internal_colors::neutral_3(theme)))
+                .finish(),
+        );
     }
 
     let body = Flex::column()
