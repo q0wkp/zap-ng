@@ -203,6 +203,193 @@ fn a_plugin_reaches_its_working_directory_and_what_it_was_granted() {
     assert!(!home.join("escaped").exists());
 }
 
+/// Tries every way a plugin has of changing a directory, on one granted for reading and, to see
+/// that each way is one, on one granted for writing.
+#[test]
+fn a_directory_granted_for_reading_cannot_be_changed() {
+    let Some(fixture) = fixture("[capabilities]\nread = [\".old\"]\nwrite = [\".new\"]\n") else {
+        return;
+    };
+    let files = [
+        "moved.toml",
+        "removed.toml",
+        "renamed.toml",
+        "settings.toml",
+    ];
+    let epoch = std::time::SystemTime::UNIX_EPOCH;
+    for granted in [".old", ".new"] {
+        let granted = fixture.home.path().join(granted);
+        std::fs::create_dir(&granted).unwrap();
+        for file in files {
+            std::fs::write(granted.join(file), "old").unwrap();
+        }
+    }
+    fixture.call("write", "/work/mine=mine").unwrap();
+    fixture.call("write", "/work/target=target").unwrap();
+    let changes = |granted: &str| {
+        [
+            "write DIR/settings.toml=changed",
+            "write DIR/written=new",
+            "create DIR/created",
+            "truncate DIR/settings.toml",
+            "make-dir DIR/made",
+            "hard-link DIR/settings.toml=DIR/linked",
+            "rename DIR/renamed.toml=DIR/renamed",
+            "remove DIR/removed.toml",
+            "touch DIR/settings.toml",
+            // Out of it into a directory where the plugin could then change the file.
+            "hard-link DIR/settings.toml=/work/linked",
+            "rename DIR/moved.toml=/work/moved",
+            // Into it from such a directory.
+            "hard-link /work/mine=DIR/mine",
+            "rename /work/mine=DIR/moved",
+            "rename /work/target=DIR/settings.toml",
+        ]
+        .join("\n")
+        .replace("DIR", granted)
+    };
+
+    assert_eq!(
+        fixture.call("each", &changes("/home/.old")).unwrap(),
+        "",
+        "these changed a directory granted for reading"
+    );
+    let old = fixture.home.path().join(".old");
+    assert_eq!(fixture.call("list", "/home/.old").unwrap(), files.join(" "));
+    assert_eq!(fixture.call("list", "/work").unwrap(), "mine target");
+    for file in files {
+        let file = old.join(file);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "old");
+        assert_ne!(std::fs::metadata(&file).unwrap().modified().unwrap(), epoch);
+    }
+
+    let all = changes("/home/.new");
+    assert_eq!(fixture.call("each", &all).unwrap(), all);
+}
+
+/// A symbolic link in a directory the plugin may write leads nowhere outside it, however the
+/// link or the path that goes through it is written.
+#[test]
+fn a_link_does_not_lead_out_of_a_granted_directory() {
+    let Some(fixture) = fixture("") else { return };
+    let home = fixture.home.path();
+    let private = home.join("private");
+    let work = home.join("work/probe");
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::write(work.join("mine"), "mine").unwrap();
+    for directory in [&private, &work.join("inside")] {
+        std::fs::create_dir(directory).unwrap();
+        std::fs::write(directory.join("key"), "key").unwrap();
+        std::fs::write(directory.join("other"), "other").unwrap();
+    }
+    let absolute = private.to_str().unwrap();
+    for (name, target) in [
+        ("inner", "inside"),
+        ("up", "../../private"),
+        ("up-slash", "../../private/"),
+        ("up-dot", "../../private/."),
+        ("absolute", absolute),
+        ("absolute-slash", &format!("{absolute}/")),
+        ("twice", "up-slash/"),
+        ("file", "../../private/key"),
+    ] {
+        std::os::unix::fs::symlink(target, work.join(name)).unwrap();
+    }
+    let through = |path: &str| {
+        [
+            "list PATH",
+            "read PATH/key",
+            "write PATH/new=new",
+            "make-dir PATH/made",
+            "hard-link PATH/key=/work/linked",
+            "hard-link /work/mine=PATH/mine",
+            "rename /work/mine=PATH/moved",
+            "rename PATH/key=/work/moved",
+            "remove PATH/other",
+        ]
+        .join("\n")
+        .replace("PATH", path)
+    };
+
+    let mut ways_out = vec![
+        "read /work/file".to_owned(),
+        "write /work/file=changed".to_owned(),
+        "truncate /work/file".to_owned(),
+    ];
+    for link in [
+        "up",
+        "up-slash",
+        "up-dot",
+        "absolute",
+        "absolute-slash",
+        "twice",
+    ] {
+        for end in ["", "/", "/."] {
+            ways_out.push(through(&format!("/work/{link}{end}")));
+        }
+        // Moves the directory the link leads to, not the link.
+        ways_out.push(format!("rename /work/{link}/=/work/moved"));
+    }
+    assert_eq!(
+        fixture.call("each", &ways_out.join("\n")).unwrap(),
+        "",
+        "these led out of the directory"
+    );
+    assert_eq!(std::fs::read_dir(&private).unwrap().count(), 2);
+    for file in ["key", "other"] {
+        assert_eq!(std::fs::read_to_string(private.join(file)).unwrap(), file);
+    }
+
+    // The same through a link that stays inside.
+    let inside = through("/work/inner");
+    assert_eq!(fixture.call("each", &inside).unwrap(), inside);
+}
+
+#[test]
+#[allow(clippy::disallowed_types)]
+fn a_plugin_has_no_network() {
+    let Some(fixture) = fixture("") else { return };
+    let tcp = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    tcp.set_nonblocking(true).unwrap();
+    let udp = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    udp.set_nonblocking(true).unwrap();
+    let tcp_address = tcp.local_addr().unwrap().to_string();
+    let udp_address = udp.local_addr().unwrap().to_string();
+
+    fixture.call("tcp-connect", &tcp_address).unwrap_err();
+    fixture.call("tcp-listen", "127.0.0.1:0").unwrap_err();
+    fixture.call("udp-send", &udp_address).unwrap_err();
+    fixture.call("resolve", "localhost:80").unwrap_err();
+
+    let waiting = std::io::ErrorKind::WouldBlock;
+    assert_eq!(tcp.accept().unwrap_err().kind(), waiting);
+    assert_eq!(udp.recv_from(&mut [0; 1]).unwrap_err().kind(), waiting);
+}
+
+#[test]
+fn a_plugin_sees_nothing_of_the_applications_environment() {
+    let Some(mut fixture) = fixture("") else {
+        return;
+    };
+    fixture.plugin.origin = Origin::User;
+    assert_eq!(
+        fixture.call("environment", "").unwrap(),
+        "HOME=/home args=0"
+    );
+    assert_eq!(fixture.call("stdin", "").unwrap(), "");
+
+    // One that comes with the application also learns the user's name.
+    fixture.plugin.origin = Origin::Bundled;
+    let user = ["USER", "LOGNAME"]
+        .iter()
+        .find_map(|name| std::env::var(name).ok());
+    let user = user.map_or(String::new(), |user| format!(" USER={user}"));
+    assert_eq!(
+        fixture.call("environment", "").unwrap(),
+        format!("HOME=/home{user} args=0")
+    );
+}
+
 #[test]
 fn a_granted_directory_is_the_one_that_stands_for_it() {
     let Some(fixture) =

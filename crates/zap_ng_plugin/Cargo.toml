@@ -16,8 +16,8 @@ log.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml_edit = { workspace = true, features = ["serde"] }
-wasmtime = { version = "44.0.3", default-features = false, features = ["component-model", "cranelift", "runtime", "std"] }
-wasmtime-wasi = { version = "44.0.3", default-features = false, features = ["p2"] }
+wasmtime = { version = "52.0.1", default-features = false, features = ["component-model", "cranelift", "runtime", "std"] }
+wasmtime-wasi = { version = "52.0.1", default-features = false, features = ["p2"] }
 
 [dev-dependencies]
 dirs.workspace = true

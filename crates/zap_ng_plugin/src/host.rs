@@ -11,7 +11,7 @@ use std::time::Duration;
 use anyhow::{Context as _, Result, anyhow};
 use wasmtime::component::{Component, HasSelf, Linker, ResourceTable};
 use wasmtime::{Config, Engine, Store};
-use wasmtime_wasi::{DirPerms, FilePerms, WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
+use wasmtime_wasi::{FsPerms, WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
 
 use crate::config_files::ConfigPaths;
 use crate::manifest::{MIGRATE_HOOK, Origin, Plugin};
@@ -180,12 +180,7 @@ impl PluginHost {
         config.macos_use_mach_ports(false);
         let engine = Engine::new(&config).map_err(runtime_error)?;
         let mut linker = Linker::new(&engine);
-        // Rust's standard library for wasm32-wasip2 imports `exit-with-code`, which WASI still
-        // calls unstable: without it no plugin built with Rust 1.100 can be loaded.
-        let mut options = wasmtime_wasi::p2::bindings::sync::LinkOptions::default();
-        options.cli_exit_with_code(true);
-        wasmtime_wasi::p2::add_to_linker_with_options_sync(&mut linker, &options)
-            .map_err(runtime_error)?;
+        wasmtime_wasi::p2::add_to_linker_sync(&mut linker).map_err(runtime_error)?;
         bindings::Plugin::add_to_linker::<_, HasSelf<_>>(&mut linker, |state| state)
             .map_err(runtime_error)?;
         Ok(Self {
@@ -307,7 +302,7 @@ impl PluginHost {
             builder.env("USER", user);
         }
         builder
-            .preopened_dir(&work_dir, GUEST_WORK_DIR, DirPerms::all(), FilePerms::all())
+            .preopened_dir(&work_dir, GUEST_WORK_DIR, FsPerms::ReadWrite)
             .map_err(runtime_error)?;
         let capabilities = &plugin.manifest.capabilities;
         // A directory granted for writing is created; one granted for reading is offered only
@@ -321,24 +316,14 @@ impl PluginHost {
             std::fs::create_dir_all(&host_dir)
                 .with_context(|| format!("can't create {}", host_dir.display()))?;
             builder
-                .preopened_dir(
-                    &host_dir,
-                    guest_path(grant),
-                    DirPerms::all(),
-                    FilePerms::all(),
-                )
+                .preopened_dir(&host_dir, guest_path(grant), FsPerms::ReadWrite)
                 .map_err(runtime_error)?;
         }
         for grant in &capabilities.read {
             let host_dir = self.dirs.home.join(grant);
             if host_dir.is_dir() && !capabilities.write.contains(grant) {
                 builder
-                    .preopened_dir(
-                        &host_dir,
-                        guest_path(grant),
-                        DirPerms::READ,
-                        FilePerms::READ,
-                    )
+                    .preopened_dir(&host_dir, guest_path(grant), FsPerms::ReadOnly)
                     .map_err(runtime_error)?;
             }
         }
