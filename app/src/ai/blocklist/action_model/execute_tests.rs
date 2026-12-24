@@ -577,7 +577,7 @@ mod hooks {
         run_scripted_deny(true);
     }
 
-    /// A blacklisted command ends as denied on every way in: the agent's own attempt, the
+    /// A command on the deny list ends as denied on every way in: the agent's own attempt, the
     /// user's approval, auto-approve, and with a hook that would allow it, which is not asked.
     #[test]
     fn a_blacklisted_command_never_runs() {
@@ -593,16 +593,16 @@ mod hooks {
                 ScriptedRunner::exit_with(0, r#"{"verdict":"allow"}"#),
             );
             app.update(|ctx| harness.hooks.install_bindings(vec![binding], ctx));
-            app.update(|ctx| command_blacklist::add("rm -rf /", ctx));
+            app.update(|ctx| command_blacklist::add("rm -rf /srv", ctx));
 
             let blocked = vec![
                 "executing:<id>".to_owned(),
                 "finished:<id>:shell:Command output was on denylist".to_owned(),
             ];
             for (id, command, is_user_initiated) in [
-                ("id-agent", "rm -rf /", false),
-                ("id-approved", "rm -rf /", true),
-                ("id-compound", "cd /tmp && FORCE=1 rm -rf /", true),
+                ("id-agent", "rm -rf /srv", false),
+                ("id-approved", "rm -rf /srv", true),
+                ("id-compound", "cd /tmp && FORCE=1 rm -rf /srv", true),
             ] {
                 let action = shell_action(id, command);
                 let result = try_execute(
@@ -625,24 +625,25 @@ mod hooks {
                     );
                 });
             });
-            let action = shell_action("id-auto-approve", "rm -rf /");
+            let action = shell_action("id-auto-approve", "rm -rf /srv");
             let result = try_execute(&mut app, &executor, &action, harness.conversation_id, false);
             assert!(matches!(result, TryExecuteResult::ExecutedSync));
             assert_eq!(shapes(&events, &action), blocked);
             assert_eq!(
                 harness.hooks.adapter.encoded_count(),
                 0,
-                "no hook is asked about a blacklisted command"
+                "no hook is asked about a command on the deny list"
             );
 
             // Off the list again, the same command goes on to the hooks like any other.
             app.update(|ctx| {
-                let entry =
-                    cloud_object_models::AgentModeCommandExecutionPredicate::new_regex("rm -rf /")
-                        .unwrap();
+                let entry = cloud_object_models::AgentModeCommandExecutionPredicate::new_regex(
+                    "rm -rf /srv",
+                )
+                .unwrap();
                 command_blacklist::remove(&entry, ctx);
             });
-            let action = shell_action("id-unlisted", "rm -rf /");
+            let action = shell_action("id-unlisted", "rm -rf /srv");
             let result = try_execute(&mut app, &executor, &action, harness.conversation_id, true);
             assert_eq!(reason_of(&result), Some(NotExecutedReason::WaitingOnHooks));
         });
@@ -657,12 +658,12 @@ mod hooks {
         App::test((), |mut app| async move {
             let harness = hook_test_app(&mut app);
             let (executor, events) = build_executor(&mut app, &harness);
-            app.update(|ctx| command_blacklist::add("rm -rf /", ctx));
+            app.update(|ctx| command_blacklist::add("rm -rf /srv", ctx));
 
             let action = AIAgentAction {
                 action: AIAgentActionType::WriteToLongRunningShellCommand {
                     block_id: Default::default(),
-                    input: "ls\nrm -rf /\n".into(),
+                    input: "ls\nrm -rf /srv\n".into(),
                     mode: AIAgentPtyWriteMode::Raw,
                 },
                 ..shell_action("id-write", "unused")

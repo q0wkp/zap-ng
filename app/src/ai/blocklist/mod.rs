@@ -5,6 +5,7 @@ pub(crate) mod approval_memory;
 pub mod block;
 pub mod code_block;
 pub(crate) mod command_blacklist;
+mod command_forms;
 mod context_model;
 mod controller;
 pub(crate) mod conversation_selection;

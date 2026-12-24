@@ -1,26 +1,28 @@
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! The command blacklist: commands the agent is never allowed to run.
+//! The command deny list: commands the agent is never allowed to run.
 //!
-//! Warp's command denylist only makes the agent ask first: a denylisted command runs once the
-//! user approves it, and auto-approve can skip the question. The blacklist is the list that
-//! refuses. A command on it is turned down before any permission, hook or approval is looked at,
-//! so no mode, allowlist or button can let it through. It governs the agent alone: what the user
-//! types in the terminal is not checked.
+//! In this code it is the "blacklist", since "denylist" is Warp's name for the command ask list,
+//! which only makes the agent ask first: such a command runs once the user approves it, and
+//! auto-approve can skip the question. The deny list refuses. A command on it is turned down
+//! before any permission, hook or approval is looked at, so no mode, allow list or button can
+//! let it through. It governs the agent alone: what the user types in the terminal is not
+//! checked.
 //!
-//! Matching is the denylist's: each entry is a regular expression that must match a whole
-//! command, and a command line is taken apart first (pipelines, `&&`, `||`, `;`, newlines and
-//! subshells), so that every command in it is checked, with leading `VAR=value` assignments
-//! removed. It reads the command line only. What a script, an alias, `sh -c '...'` or `eval`
-//! runs is not seen, nor is a command behind `sudo` or `env` unless the entry allows for the
-//! prefix: the list guards against mistakes and is not a sandbox.
+//! Each entry is a regular expression that must match a whole command. A command line is taken
+//! apart first (pipelines, `&&`, `||`, `;`, newlines and subshells), so that every command in it
+//! is checked, and each command is also read without the wrappers in front of it (`sudo`, `env`
+//! and the like) and in a plain spelling: see [`super::command_forms`]. It reads the command line
+//! only. What a script, an alias, `sh -c '...'` or `eval` runs is not seen: the list guards
+//! against mistakes and is not a sandbox.
+
+use std::sync::LazyLock;
 
 use ai::agent::action::AIAgentActionType;
 use ai::agent::action_result::{AIAgentActionResultType, RequestCommandOutputResult};
 use cloud_object_models::AgentModeCommandExecutionPredicate;
 use settings::Setting as _;
-use warp_completer::parsers::simple::{command_without_leading_env_vars, decompose_command};
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::color::internal_colors;
 use warp_errors::report_if_error;
@@ -29,18 +31,47 @@ use warpui::elements::{Container, Element, Text};
 use warpui::{AppContext, ModelHandle, SingletonEntity};
 
 use super::action_model::AIActionStatus;
+use super::command_forms;
 use crate::ai::agent::AIAgentAction;
 use crate::settings::AISettings;
 use crate::terminal::model::session::active_session::ActiveSession;
 
 /// The reason carried by the result of a write to a running command that was blocked.
 pub const BLOCKED_INPUT_REASON: &str =
-    "Blocked by the user's command blacklist. Do not attempt it by another route.";
+    "Blocked by the user's command deny list. Do not attempt it by another route.";
 
 /// What ZapNG's own agent gets as the result of a blocked write to a running command. A blocked
 /// command's result has the same status, with the command beside it; the `tool_declined` section
 /// of the system prompt says what to do about it.
 pub const BLOCKED_INPUT_TOOL_RESULT: &str = r#"{"status":"permission_denied"}"#;
+
+/// The entries the deny list ships with. The user can delete them like any other. They are written
+/// for the plain spelling of a command, so they need not allow for quotes, wrappers or paths.
+const SHIPPED_PATTERNS: [&str; 6] = [
+    // `rm -rf /`
+    r"rm (.* )?/+( .*)?",
+    // `rm -rf /*`
+    r"rm (.* )?/+\*( .*)?",
+    // `rm -rf ~` and `rm -rf ~/*`
+    r"rm (.* )?(~|\$HOME)(/*|/+\*)( .*)?",
+    r"mkfs(\.\S+)?( .*)?",
+    // `dd` writing to a disk.
+    r"dd (.* )?of=/dev/(sd|hd|vd|xvd|nvme|mmcblk|r?disk)\S*( .*)?",
+    // The fork bomb, `:(){ :|:& };:`.
+    r":\(\)\{:\|:&\}",
+];
+
+/// [`SHIPPED_PATTERNS`] as entries, the default of the deny list's setting.
+pub static SHIPPED_BLACKLIST: LazyLock<Vec<AgentModeCommandExecutionPredicate>> =
+    LazyLock::new(|| {
+        SHIPPED_PATTERNS
+            .iter()
+            .map(|pattern| {
+                AgentModeCommandExecutionPredicate::new_regex(pattern)
+                    .expect("a shipped entry is a valid regular expression")
+            })
+            .collect()
+    });
 
 /// Whether `command`, or any command it is composed of, matches an entry of `blacklist`.
 pub fn matches(
@@ -52,16 +83,9 @@ pub fn matches(
         return false;
     }
     let joined = join_continued_lines(command, escape_char);
-    let (commands, _) = decompose_command(&joined, escape_char);
-    commands.iter().any(|command| {
-        let without_env_vars = command_without_leading_env_vars(command, escape_char)
-            .filter(|command| !command.is_empty());
-        let command = without_env_vars
-            .as_deref()
-            .unwrap_or(command.as_str())
-            .trim();
-        blacklist.iter().any(|entry| entry.matches(command))
-    })
+    command_forms::commands_in(&joined, escape_char)
+        .iter()
+        .any(|command| blacklist.iter().any(|entry| entry.matches(command)))
 }
 
 /// `command` with its continued lines joined as the shell joins them: the escape character and
@@ -119,7 +143,7 @@ pub fn add(pattern: &str, ctx: &mut AppContext) {
     let entry = match AgentModeCommandExecutionPredicate::new_regex(pattern) {
         Ok(entry) => entry,
         Err(e) => {
-            log::warn!("Not a regular expression for the command blacklist: {e}");
+            log::warn!("Not a regular expression for the command deny list: {e}");
             return;
         }
     };

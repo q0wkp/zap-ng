@@ -57,16 +57,18 @@ fn auto_approve_denylist_bypass_defaults_off_and_is_available_in_gui_settings() 
 }
 
 #[test]
-fn the_command_blacklist_ships_empty_and_is_stored_in_zap_ng_toml() {
-    let setting = AgentCommandBlacklist::new(None);
-    assert!(setting.value().is_empty());
+fn the_command_blacklist_ships_with_entries_and_is_stored_in_zap_ng_toml() {
+    assert_eq!(
+        *AgentCommandBlacklist::new(None).value(),
+        *crate::ai::blocklist::command_blacklist::SHIPPED_BLACKLIST
+    );
     let path = AgentCommandBlacklist::toml_path().unwrap();
     assert_eq!(
         crate::settings::zap_ng_file::ZAP_NG_SETTINGS
             .iter()
             .find(|(setting_path, _)| *setting_path == path)
             .map(|(_, file_path)| *file_path),
-        Some("agent.command_blacklist")
+        Some("agent.command_deny_list")
     );
 }
 

@@ -33,6 +33,7 @@ use warpui::platform::OperatingSystem;
 use warpui::platform::keyboard::KeyCode;
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity, UpdateModel};
 
+use crate::ai::blocklist::command_blacklist::SHIPPED_BLACKLIST;
 use crate::ai::execution_profiles::ExecutionProfilesConfig;
 use crate::ai::request_usage_model::RequestLimitInfo;
 use crate::terminal::CLIAgent;
@@ -2069,17 +2070,17 @@ define_settings_group!(AISettings, settings: [
         description: "Whether auto-approve bypasses the command denylist.",
     }
 
-    // Commands the agent must never run, whatever its permissions and even with the user's
-    // approval. Interpreted by `crate::ai::blocklist::command_blacklist`.
+    // The command deny list: commands the agent must never run, whatever its permissions and even
+    // with the user's approval. Interpreted by `crate::ai::blocklist::command_blacklist`.
     agent_command_blacklist: AgentCommandBlacklist {
         type: Vec<AgentModeCommandExecutionPredicate>,
-        default: Vec::new(),
+        default: SHIPPED_BLACKLIST.clone(),
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
         surface: settings::SettingSurfaces::ALL,
         private: false,
-        toml_path: "agents.warp_agent.permissions.command_blacklist",
-        description: "Commands that the agent is never allowed to execute.",
+        toml_path: "agents.warp_agent.permissions.command_deny_list",
+        description: "Commands that the agent is never allowed to run.",
     }
 
     // Controls whether the conversation history view appears in the tools panel.

@@ -1379,10 +1379,10 @@ fn a_blacklisted_command_is_never_autoexecuted() {
                 )
             })
         };
-        assert!(permission(&app, "rm -rf /").is_allowed());
+        assert!(permission(&app, "rm -rf /srv").is_allowed());
 
-        app.update(|ctx| command_blacklist::add("rm -rf /", ctx));
-        for command in ["rm -rf /", "ls && FORCE=1 rm -rf /"] {
+        app.update(|ctx| command_blacklist::add("rm -rf /srv", ctx));
+        for command in ["rm -rf /srv", "ls && FORCE=1 rm -rf /srv"] {
             assert!(
                 matches!(
                     permission(&app, command),
@@ -1560,8 +1560,7 @@ fn a_remembered_denylist_entry_stops_asking_in_its_pane_only() {
         ));
         assert!(asks(&app, &convo_id, terminal_view_id, "git push origin"));
 
-        // The blacklist is not touched by it.
-        app.update(|ctx| command_blacklist::add("rm -rf /", ctx));
+        // The deny list, which holds `rm -rf /` by default, is not touched by it.
         assert!(asks(&app, &convo_id, terminal_view_id, "rm -rf /"));
         assert!(app.read(|ctx| command_blacklist::is_blacklisted(
             "rm -rf /",
