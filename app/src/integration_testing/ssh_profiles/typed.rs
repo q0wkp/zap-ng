@@ -1950,6 +1950,40 @@ fn session_at_prompt(
     })
 }
 
+/// The toolbar's open zmx list is that of the further host, or else of the host of the tab,
+/// and was read over the connection to it.
+fn wait_for_zmx_list_of(further: bool) -> TestStep {
+    let label = if further {
+        "The zmx sessions listed are the further host's"
+    } else {
+        "The zmx sessions listed are the first host's"
+    };
+    TestStep::new(label)
+        .set_timeout(Duration::from_secs(60))
+        .set_on_failure_handler("print the logs", print_logs)
+        .add_named_assertion("the list was read on its host", move |app, window_id| {
+            let toolbar = first_view::<SshSessionToolbar>(app, window_id);
+            let seen = app.read(|ctx| {
+                let host = toolbar?.as_ref(ctx).zmx_host_for_test(ctx)?;
+                let state = ZmxSessions::as_ref(ctx).state(&host)?;
+                let listing = (!state.refreshing).then(|| state.listing.clone())?;
+                Some((host.further_login().is_some(), listing))
+            });
+            // The host may have no zmx: that it said so shows the command reached it.
+            let reached = match &seen {
+                Some((is_further, ZmxListing::Loaded(_))) => *is_further == further,
+                Some((is_further, ZmxListing::Failed(error))) => {
+                    *is_further == further && *error == crate::t!("ssh-profiles-zmx-not-installed")
+                }
+                _ => false,
+            };
+            async_assert!(
+                reached,
+                "Expected the list of the further host ({further}), found {seen:?}"
+            )
+        })
+}
+
 /// The user a command run through the further host's extension reported.
 static NESTED_HOP_USER: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 /// The session of the first hop, to see the prompt come back to it.
@@ -1958,7 +1992,8 @@ static FIRST_HOP_SESSION: std::sync::Mutex<Option<warp_core::SessionId>> =
 
 /// An `ssh` typed in the shell of an SSH session that the ssh extension serves: the new
 /// session gets an extension of its own through the first one's, a command runs through
-/// it, and after `exit` the prompt is the first session's again, still served.
+/// it, and after `exit` the prompt is the first session's again, still served. The toolbar's
+/// zmx sessions are those of the host the shell is on.
 pub fn typed_nested_ssh_steps(tag: &str) -> Vec<TestStep> {
     let login_user = std::env::var("USER").unwrap_or_default();
     let mut steps = vec![wait_until_bootstrapped_single_pane_for_tab(0)];
@@ -1978,6 +2013,11 @@ pub fn typed_nested_ssh_steps(tag: &str) -> Vec<TestStep> {
             }),
     );
     steps.push(shot(tag, "nested-01-first-hop"));
+    steps.extend([
+        toolbar("Open the zmx sessions", SshSessionToolbarAction::ToggleZmx),
+        wait_for_zmx_list_of(false),
+        toolbar("Close the zmx sessions", SshSessionToolbarAction::CloseZmx),
+    ]);
 
     let second_hop = typed_command("", "");
     steps.push(
@@ -2039,6 +2079,12 @@ pub fn typed_nested_ssh_steps(tag: &str) -> Vec<TestStep> {
             }),
     );
     steps.extend(complete_a_name_steps(tag, "nested-02-second-hop"));
+    // The list stays open while the user leaves the further host.
+    steps.extend([
+        toolbar("Open the zmx sessions", SshSessionToolbarAction::ToggleZmx),
+        wait_for_zmx_list_of(true),
+        shot(tag, "nested-04-zmx-sessions-of-second-hop"),
+    ]);
 
     steps.push(
         TestStep::new("Type 'exit' in the further host's shell")
@@ -2070,6 +2116,11 @@ pub fn typed_nested_ssh_steps(tag: &str) -> Vec<TestStep> {
                 )
             }),
     );
+    steps.extend([
+        wait_for_zmx_list_of(false),
+        shot(tag, "nested-05-zmx-sessions-of-first-hop"),
+        toolbar("Close the zmx sessions", SshSessionToolbarAction::CloseZmx),
+    ]);
     steps.extend(complete_a_name_steps(tag, "nested-03-back"));
     steps
 }
