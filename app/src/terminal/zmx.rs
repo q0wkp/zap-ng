@@ -23,6 +23,10 @@ pub const SESSION_USER_VAR: &str = "zmx_session";
 /// client of the session. A zmx without it switches only the session's leader.
 pub const CLIENT_USER_VAR: &str = "zmx_client";
 
+/// The environment variable that makes a zmx client pass its detach key on to the program in
+/// the session.
+pub const NO_DETACH_KEY_ENV: &str = "ZMX_NO_DETACH_KEY";
+
 /// Wraps `script` into a command that any login shell hands to `sh` unchanged, and that finds a
 /// zmx installed where the PATH of a non-interactive command doesn't reach. `script` must not
 /// contain single quotes; what follows it becomes its positional parameters.
@@ -330,23 +334,37 @@ pub fn attach_command(command: &str) -> Option<&str> {
 /// Whether a command line runs `zmx attach` (or `zmx a`) in one of its commands, also after
 /// variables set for it, as in `cd /srv; ZMX_SESSION_PREFIX= zmx attach dev`.
 pub fn runs_attach(command: &str) -> bool {
-    command.split([';', '&', '|', '\n']).any(|part| {
-        let mut rest = part;
-        let mut word = next_word(rest);
-        while let Some((first, after)) = word {
-            if first.contains('=') && !first.starts_with('=') {
-                rest = after;
-                word = next_word(rest);
-            } else {
-                break;
-            }
+    command.split(COMMAND_SEPARATORS).any(is_attach)
+}
+
+/// Whether the last command of a command line is a `zmx attach`, so that nothing of the line
+/// runs in the terminal once the client has ended.
+pub fn ends_in_attach(command: &str) -> bool {
+    command
+        .trim_end()
+        .rsplit(COMMAND_SEPARATORS)
+        .next()
+        .is_some_and(is_attach)
+}
+
+/// What separates the commands of a line, for the two above.
+const COMMAND_SEPARATORS: [char; 4] = [';', '&', '|', '\n'];
+
+/// Whether one command, after the variables set for it, is `zmx attach` (or `zmx a`).
+fn is_attach(command: &str) -> bool {
+    let mut word = next_word(command);
+    while let Some((first, after)) = word {
+        if first.contains('=') && !first.starts_with('=') {
+            word = next_word(after);
+        } else {
+            break;
         }
-        let Some((executable, after)) = word else {
-            return false;
-        };
-        executable.rsplit('/').next() == Some("zmx")
-            && next_word(after).is_some_and(|(sub, _)| matches!(sub, "a" | "attach"))
-    })
+    }
+    let Some((executable, after)) = word else {
+        return false;
+    };
+    executable.rsplit('/').next() == Some("zmx")
+        && next_word(after).is_some_and(|(sub, _)| matches!(sub, "a" | "attach"))
 }
 
 /// Whether a command line is one shell ZapNG warpifies and nothing else, as `bash` or

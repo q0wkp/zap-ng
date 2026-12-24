@@ -142,9 +142,9 @@ pub(crate) struct ZmxSwitchState {
     pub names_client: bool,
     /// The tab's connection is open and takes commands.
     pub has_route: bool,
-    /// The terminal attached in a command of a shell that has ZapNG's input, whose end
-    /// shows that the client has left.
-    pub attach_is_a_block: bool,
+    /// zmx's detach key is sure to reach the tab's client, whose end is then seen: it was
+    /// started by a command of a shell that has ZapNG's input.
+    pub takes_detach_key: bool,
     /// The remote shell has ZapNG's input, runs nothing and has nothing typed.
     pub at_idle_prompt: bool,
     /// The shell an attach would run in is not known to be on the host the sessions are
@@ -168,7 +168,7 @@ pub(crate) fn zmx_switch_way(state: ZmxSwitchState) -> ZmxSwitchWay {
     } else if state.in_session {
         if state.names_client && state.has_route {
             ZmxSwitchWay::ByClient
-        } else if state.attach_is_a_block {
+        } else if state.takes_detach_key {
             ZmxSwitchWay::InTerminal
         } else if state.has_route {
             ZmxSwitchWay::NewTab
@@ -998,7 +998,8 @@ impl SshSessionToolbar {
                 || self.own_zmx_session(ctx).is_some(),
             names_client: terminal.is_some_and(|terminal| terminal.zmx_client().is_some()),
             has_route,
-            attach_is_a_block: terminal.is_some_and(|terminal| terminal.zmx_attach_is_a_block()),
+            takes_detach_key: terminal
+                .is_some_and(|terminal| terminal.zmx_client_takes_detach_key(ctx)),
             at_idle_prompt: sessions.is_at_idle_remote_prompt(id, ctx),
             on_another_host: terminal
                 .is_some_and(|terminal| terminal.zmx_attach_shell_left_ssh_host(ctx)),

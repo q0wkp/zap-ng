@@ -10007,10 +10007,23 @@ fn leaving_a_zmx_session_ends_its_agent_before_the_switch_is_typed() {
 /// Puts `terminal` into the zmx session "dev", as zmx reports it while `command` runs in
 /// a shell of this computer that ZapNG knows.
 fn attach_to_zmx_by(app: &mut App, terminal: &ViewHandle<TerminalView>, command: &str) {
-    use crate::terminal::model::session::SessionInfo;
+    attach_to_zmx_in(app, terminal, command, shell_with_variables(&["PATH"]));
+}
 
+/// A shell of this computer that reported these environment variables.
+fn shell_with_variables(names: &[&str]) -> crate::terminal::model::session::SessionInfo {
+    crate::terminal::model::session::SessionInfo::new_for_test()
+        .with_environment_variable_names(names.iter().map(|name| (*name).into()).collect())
+}
+
+/// The same as [`attach_to_zmx_by`], in the shell `shell`.
+fn attach_to_zmx_in(
+    app: &mut App,
+    terminal: &ViewHandle<TerminalView>,
+    command: &str,
+    shell: crate::terminal::model::session::SessionInfo,
+) {
     terminal.update(app, |view, ctx| {
-        let shell = SessionInfo::new_for_test();
         let shell_id = shell.session_id;
         view.sessions.update(ctx, |sessions, _| {
             sessions.register_session_for_test(shell);
@@ -10200,7 +10213,7 @@ fn ssh_tab_at_the_prompt_of(
                 warpified_for_zmx: false,
                 ssh_connection_info: parse_interactive_ssh_command(command),
             }),
-            ..SessionInfo::new_for_test()
+            ..shell_with_variables(&["PATH"])
                 .with_id(id)
                 .with_hostname(host.to_owned())
                 .with_user("me".to_owned())
@@ -10288,7 +10301,7 @@ fn a_zmx_session_entered_on_another_host_is_not_switched_in_the_terminal() {
             model.process_bytes("\x1b]1337;SetUserVar=zmx_session=ZGV2\x07");
             assert_eq!(model.zmx_session(), Some("dev"));
         });
-        assert!(terminal.read(&app, |view, _| view.zmx_attach_is_a_block()));
+        assert!(terminal.read(&app, |view, ctx| view.zmx_client_takes_detach_key(ctx)));
         let written = record_pty_writes(&mut app, &terminal);
 
         let way = toolbar.update(&mut app, |toolbar, ctx| toolbar.switch_zmx("api", ctx));
@@ -10361,4 +10374,60 @@ fn the_alt_screen_menu_opens_where_the_shell_can_move_into_zmx() {
     assert_menu_offers_to_move_into_zmx(|view, ctx| {
         view.rebuild_alt_screen_context_menu_items(ctx)
     });
+}
+
+#[test]
+fn the_detach_key_is_typed_only_where_the_client_is_sure_to_take_it() {
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        for (command, variables, takes_it) in [
+            ("zmx attach dev", &["PATH"][..], true),
+            // The editor would get the key once the client had gone.
+            ("zmx attach dev; vim notes", &["PATH"], false),
+            // The client passes the key on.
+            ("zmx attach dev", &["PATH", "ZMX_NO_DETACH_KEY"], false),
+            ("ZMX_NO_DETACH_KEY=1 zmx attach dev", &["PATH"], false),
+            // What the shell has set is not known.
+            ("zmx attach dev", &[], false),
+        ] {
+            let terminal = add_window_with_terminal(&mut app, None);
+            let shell = shell_with_variables(variables);
+            attach_to_zmx_in(&mut app, &terminal, command, shell);
+            assert_eq!(
+                terminal.read(&app, |view, ctx| view.zmx_client_takes_detach_key(ctx)),
+                takes_it,
+                "{command} with {variables:?}"
+            );
+        }
+    })
+}
+
+#[test]
+fn a_shell_left_in_front_by_a_lost_connection_is_not_typed_into() {
+    App::test((), |mut app| async move {
+        let (terminal, _toolbar) = ssh_tab_at_the_prompt_of(&mut app, 2);
+        terminal.update(&mut app, |view, _| {
+            let mut model = view.model.lock();
+            model.simulate_long_running_block("zmx attach dev", "");
+            model
+                .block_list_mut()
+                .active_block_mut()
+                .set_session_id(SessionId::from(2));
+            model.process_bytes("\x1b]1337;SetUserVar=zmx_session=ZGV2\x07");
+        });
+        assert!(terminal.read(&app, |view, ctx| view.zmx_client_takes_detach_key(ctx)));
+
+        // The connection is cut off under the attach, whose end the remote shell cannot
+        // tell: the local shell has the terminal.
+        terminal.update(&mut app, |view, _| {
+            let mut model = view.model.lock();
+            model.simulate_long_running_block("vim notes", "");
+            model
+                .block_list_mut()
+                .active_block_mut()
+                .set_session_id(SessionId::from(1));
+        });
+
+        assert!(!terminal.read(&app, |view, ctx| view.zmx_client_takes_detach_key(ctx)));
+    })
 }

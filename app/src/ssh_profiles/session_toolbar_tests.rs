@@ -88,7 +88,7 @@ fn in_a_session_zmx_moves_the_client_it_can_name() {
     assert_eq!(
         zmx_switch_way(ZmxSwitchState {
             names_client: true,
-            attach_is_a_block: true,
+            takes_detach_key: true,
             at_idle_prompt: true,
             ..in_a_session()
         }),
@@ -100,7 +100,7 @@ fn in_a_session_zmx_moves_the_client_it_can_name() {
 fn in_a_session_without_a_client_id_the_tab_moves_only_where_the_clients_end_is_seen() {
     assert_eq!(
         zmx_switch_way(ZmxSwitchState {
-            attach_is_a_block: true,
+            takes_detach_key: true,
             ..in_a_session()
         }),
         ZmxSwitchWay::InTerminal
@@ -603,12 +603,12 @@ fn a_shell_on_another_host_never_attaches() {
     // zmx on the listed host is not asked to move a client it does not have.
     for in_session in [false, true] {
         for names_client in [false, true] {
-            for attach_is_a_block in [false, true] {
+            for takes_detach_key in [false, true] {
                 for at_idle_prompt in [false, true] {
                     let state = ZmxSwitchState {
                         in_session,
                         names_client,
-                        attach_is_a_block,
+                        takes_detach_key,
                         at_idle_prompt,
                         has_route: true,
                         on_another_host: true,

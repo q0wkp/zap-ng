@@ -115,6 +115,29 @@ fn switch_command_names_the_client_inside_the_current_session() {
 }
 
 #[test]
+fn an_attach_ends_a_line_only_as_its_last_command() {
+    for line in [
+        "zmx attach dev",
+        "cd /srv; ZMX_SESSION_PREFIX= zmx a dev claude ",
+        "make && /usr/bin/zmx attach dev\n",
+    ] {
+        assert!(super::ends_in_attach(line), "{line}");
+    }
+    for line in [
+        "",
+        "zmx attach dev; vim notes",
+        "zmx attach dev || vim notes",
+        "zmx attach dev | tee log",
+        "while true; do zmx attach dev; done",
+        "zmx attach dev &",
+        "ssh -t web zmx attach dev",
+        "work dev",
+    ] {
+        assert!(!super::ends_in_attach(line), "{line}");
+    }
+}
+
+#[test]
 fn an_attach_is_found_in_any_command_of_a_line() {
     assert!(runs_attach("zmx attach dev"));
     assert!(runs_attach("zmx a dev"));

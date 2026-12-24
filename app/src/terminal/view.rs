@@ -16920,7 +16920,7 @@ impl TerminalView {
             has_route: self
                 .zmx_command_session(ctx)
                 .is_some_and(|session| session.is_local()),
-            attach_is_a_block: self.zmx_attach_is_a_block(),
+            takes_detach_key: self.zmx_client_takes_detach_key(ctx),
             at_idle_prompt: false,
             // The attach would run in the shell that ran the terminal's own, where the
             // menu's sessions were listed.
@@ -16945,16 +16945,15 @@ impl TerminalView {
 
     /// Moves this terminal to the zmx session `target` as a user does by hand: the client
     /// detaches at zmx's own key, and the shell it ran in attaches to `target` through
-    /// ZapNG's input once the client is seen to have ended. Where that end cannot be seen
-    /// (the attach is no command of a shell ZapNG knows), nothing is written: what would
-    /// read a line typed after the detach is not known.
+    /// ZapNG's input once the client is seen to have ended. Where the client is not sure to
+    /// take that key, nothing is written.
     pub(crate) fn switch_zmx_session(&mut self, target: &str, ctx: &mut ViewContext<Self>) {
         if self
             .model
             .lock()
             .zmx_session()
             .is_none_or(|current| current == target)
-            || !self.zmx_attach_is_a_block()
+            || !self.zmx_client_takes_detach_key(ctx)
         {
             return;
         }
@@ -17013,20 +17012,49 @@ impl TerminalView {
         );
     }
 
-    /// Whether the terminal attached to its zmx session in a block of its own, a `zmx attach`
-    /// run by a shell ZapNG knows, whose end tells that the client has left.
-    pub(crate) fn zmx_attach_is_a_block(&self) -> bool {
+    /// Whether zmx's detach key, typed now, is sure to reach the terminal's own zmx client,
+    /// and the client to act on it: what the client's end leaves in front is then the shell
+    /// that ran it, at its prompt, and is seen. Only a `zmx attach` that ends a command line
+    /// of a shell ZapNG knows is that sure. A later command of the line would get the key
+    /// once the client had gone, and so would the shell left in front where the connection
+    /// under the attach was lost; and where `ZMX_NO_DETACH_KEY` is set, or may be, the
+    /// program in the session gets it.
+    pub(crate) fn zmx_client_takes_detach_key(&self, ctx: &AppContext) -> bool {
         let model = self.model.lock();
         let Some(attaching) = model.zmx_attaching_session() else {
             return false;
         };
-        model
-            .block_list()
-            .blocks()
-            .iter()
-            .rev()
-            .find(|block| block.session_id() == Some(attaching))
-            .is_some_and(|block| zmx::runs_attach(&block.command_to_string()))
+        let sessions = self.sessions.as_ref(ctx);
+        let Some(shell) = sessions.get(attaching) else {
+            return false;
+        };
+        let blocks = model.block_list();
+        let still_runs_under_the_shell = blocks
+            .active_block()
+            .session_id()
+            .is_some_and(|active| sessions.sessions_around(active).contains(&attaching));
+        let lines_of_the_shell = || {
+            blocks
+                .blocks()
+                .iter()
+                .rev()
+                .filter(|block| block.session_id() == Some(attaching))
+                .map(|block| block.command_to_string())
+        };
+        // No name at all means that the shell did not report its variables.
+        let variables = shell.environment_variable_names();
+        still_runs_under_the_shell
+            && lines_of_the_shell()
+                .next()
+                .is_some_and(|line| zmx::ends_in_attach(&line))
+            && !variables.is_empty()
+            && !variables.contains(zmx::NO_DETACH_KEY_ENV)
+            && !shell.function_names().any(|name| name == "zmx")
+            && !shell
+                .aliases()
+                .values()
+                .any(|value| value.contains(zmx::NO_DETACH_KEY_ENV))
+            && !lines_of_the_shell().any(|line| line.contains(zmx::NO_DETACH_KEY_ENV))
     }
 
     fn input_is_on_git_branch(&self, model: &TerminalModel) -> bool {
