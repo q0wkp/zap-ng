@@ -11,6 +11,8 @@
 #   {expected_sha256}       - the tarball's SHA-256, which a client built from a release read from that file
 #                             after checking the release's signature of it; empty for a build without a
 #                             release tag, and the script then downloads {checksum_url} itself
+#   {network_timeout}       - how many seconds a download waits for a connection, or for data, before the
+#                             client's SCP fallback gets its turn
 #   {install_dir}           - 例如 ~/.zap-ng/remote-server
 #   {binary_name}           - 例如 zap-ng
 #   {version_suffix}        - 例如 -v0.2026...,没有 release tag 时为空
@@ -83,14 +85,19 @@ else
     exit 3
   fi
 
+  # A host whose network drops everything would wait for minutes without these.
+  # Not quoted where they are used: each is several arguments.
+  curl_limits="--connect-timeout {network_timeout} --speed-limit 1 --speed-time {network_timeout}"
+  wget_limits="-T {network_timeout} -t 1"
+
   release_tag="{release_tag}"
   if [ -z "$release_tag" ]; then
     # The newest release's tag ends the URL its page redirects to, .../releases/tag/<tag>, which
     # both programs print in the response's Location header.
     if [ "$downloader" = curl ]; then
-      headers=$(curl -sSI --connect-timeout 15 "{latest_release_url}") || true
+      headers=$(curl -sSI $curl_limits "{latest_release_url}") || true
     else
-      headers=$(wget -S --spider "{latest_release_url}" 2>&1) || true
+      headers=$(wget $wget_limits -S --spider "{latest_release_url}" 2>&1) || true
     fi
     release_tag=$(printf '%s\n' "$headers" | sed -n 's#^.*[Ll]ocation:.*/releases/tag/\([^[:space:]]*\).*$#\1#p' | head -n 1)
     if [ -z "$release_tag" ]; then
@@ -113,9 +120,9 @@ else
   if [ -z "$expected_sha256" ]; then
     # The SHA-256 first, so that a release without one isn't downloaded for nothing.
     if [ "$downloader" = curl ]; then
-      curl -fsSL --connect-timeout 15 "$checksum_url" -o "$tmpdir/zap-ng.tar.gz.sha256" || checksum_status=$?
+      curl -fsSL $curl_limits "$checksum_url" -o "$tmpdir/zap-ng.tar.gz.sha256" || checksum_status=$?
     else
-      wget -q -O "$tmpdir/zap-ng.tar.gz.sha256" "$checksum_url" || checksum_status=$?
+      wget -q $wget_limits -O "$tmpdir/zap-ng.tar.gz.sha256" "$checksum_url" || checksum_status=$?
     fi
     if [ -n "${checksum_status:-}" ]; then
       echo "error: could not download the SHA-256 of the remote server, $checksum_url (exit $checksum_status); a release made before checksums were published has none, and its tarball is not installed unverified" >&2
@@ -134,9 +141,9 @@ else
   fi
 
   if [ "$downloader" = curl ]; then
-    curl -fsSL --connect-timeout 15 "$url" -o "$tmpdir/zap-ng.tar.gz" || download_status=$?
+    curl -fsSL $curl_limits "$url" -o "$tmpdir/zap-ng.tar.gz" || download_status=$?
   else
-    wget -q -O "$tmpdir/zap-ng.tar.gz" "$url" || download_status=$?
+    wget -q $wget_limits -O "$tmpdir/zap-ng.tar.gz" "$url" || download_status=$?
   fi
   if [ -n "${download_status:-}" ]; then
     echo "error: could not download $url" >&2

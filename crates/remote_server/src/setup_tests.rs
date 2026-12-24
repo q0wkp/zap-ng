@@ -742,6 +742,29 @@ fn install_script_without_release_tag_downloads_the_newest_release_with_wget() {
 }
 
 #[test]
+fn every_download_of_the_install_script_gives_up_in_time() {
+    let script = install_script_with_network_timeout(None, None, None, Duration::from_secs(7));
+    let url = release_tarball_url_of_this_system();
+    let name = file_name_in_url(&url);
+    for (downloader, limits) in [
+        (
+            Downloader::Curl,
+            "--connect-timeout 7 --speed-limit 1 --speed-time 7",
+        ),
+        (Downloader::Wget, "-T 7 -t 1"),
+    ] {
+        let host = RemoteHost::new(downloader, LATEST_LOCATION)
+            .serving(format!("{name}.sha256"), checksum_file(name, b"tarball"));
+        let run = run_install_script(&script, host);
+        // The newest release, the SHA-256 and the tarball.
+        assert_eq!(run.calls.len(), 3, "{:?}", run.calls);
+        for call in &run.calls {
+            assert!(call.contains(limits), "{call}");
+        }
+    }
+}
+
+#[test]
 fn install_script_without_release_tag_fails_when_no_release_is_found() {
     let script = install_script_for(None, None, None);
     // Where `latest` redirects to in a repository without a release.

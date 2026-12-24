@@ -692,6 +692,17 @@ fn install_script_for(
     staging_tarball_path: Option<&str>,
     expected_sha256: Option<&str>,
 ) -> String {
+    install_script_with_network_timeout(tag, staging_tarball_path, expected_sha256, NETWORK_TIMEOUT)
+}
+
+/// [`install_script`] whose downloads give up after `network_timeout` without a connection or
+/// without data: short for a client that has the tarball and can send it at once.
+pub fn install_script_with_network_timeout(
+    tag: Option<&str>,
+    staging_tarball_path: Option<&str>,
+    expected_sha256: Option<&str>,
+    network_timeout: Duration,
+) -> String {
     let version_suffix = version_suffix();
     // The script fills in the release's version and the system it runs on.
     let download_url = release_tarball_url("v$release_version", "$os_name", "$arch_name");
@@ -700,6 +711,7 @@ fn install_script_for(
         .replace("{latest_release_url}", LATEST_RELEASE_URL)
         .replace("{checksum_url}", &checksum_url(&download_url))
         .replace("{expected_sha256}", expected_sha256.unwrap_or(""))
+        .replace("{network_timeout}", &network_timeout.as_secs().to_string())
         .replace("{download_url}", &download_url)
         .replace("{install_dir}", &remote_server_dir())
         .replace("{binary_name}", binary_name())
@@ -1046,6 +1058,12 @@ pub const CHECK_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// 常规远端安装脚本超时。
 pub const INSTALL_TIMEOUT: Duration = Duration::from_secs(180);
+
+/// How long a download on the remote host waits for a connection, or for data.
+pub const NETWORK_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// [`NETWORK_TIMEOUT`] where the client has the tarball and sends it once the host has failed.
+pub const NETWORK_TIMEOUT_WITH_STORED_TARBALL: Duration = Duration::from_secs(5);
 
 /// SCP fallback 包含本地下载、上传和远端解压,给它更宽松的超时。
 pub const SCP_INSTALL_TIMEOUT: Duration = Duration::from_secs(240);
