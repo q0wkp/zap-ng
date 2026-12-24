@@ -20,7 +20,7 @@ hex = { workspace = true }
 log = { workspace = true }
 pbkdf2 = "0.12"
 percent-encoding = "2"
-quick-xml = "0.37"
+quick-xml = "0.41"
 rand = { workspace = true }
 reqwest = { workspace = true }
 serde = { workspace = true }
