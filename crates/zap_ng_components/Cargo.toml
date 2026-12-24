@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: 2026 q0wkp
+# SPDX-License-Identifier: AGPL-3.0-only
+
+[package]
+name = "zap_ng_components"
+version = "0.1.0"
+edition = "2024"
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+futures.workspace = true
+http_client.workspace = true
+log.workspace = true
+remote_server.workspace = true
+reqwest.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["time"] }
+
+[dev-dependencies]
+base64.workspace = true
+hex.workspace = true
+ring.workspace = true
+rustls.workspace = true
+sha2.workspace = true
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread"] }

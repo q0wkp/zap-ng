@@ -281,6 +281,7 @@ wgpu.workspace = true
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 zap_ng_errors = { workspace = true, features = ["tokio-errors", "websocket-errors"] }
+zap_ng_components = { path = "../crates/zap_ng_components" }
 zap_ng_plugin = { path = "../crates/zap_ng_plugin" }
 app-installation-detection.workspace = true
 async-io.workspace = true

@@ -9,6 +9,8 @@
 // 上游 ZapNG 裁剪后遗留的孤儿代码暂时保留,统一抑制 dead_code 告警。
 #![allow(dead_code)]
 
+#[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
+mod add_on_components;
 mod ai;
 mod alloc;
 #[cfg(target_os = "macos")]

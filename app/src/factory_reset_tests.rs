@@ -49,3 +49,13 @@ fn a_directory_is_emptied_but_for_the_log_files() {
     assert!(!config.exists());
     assert_eq!(empty_directory(&config, &|_| false), Vec::<String>::new());
 }
+
+#[test]
+fn the_downloaded_components_are_among_what_is_removed() {
+    let components = crate::add_on_components::store_directory();
+    assert!(
+        directories()
+            .iter()
+            .any(|directory| components.starts_with(directory))
+    );
+}

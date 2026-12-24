@@ -763,7 +763,7 @@ pub fn signature_url(checksum_url: &str) -> String {
 /// workflow's secret PKGS_SIGNING_KEY. A release's own client is the only one that checks its
 /// signature, so the key can be replaced between two releases.
 #[cfg(not(target_family = "wasm"))]
-const RELEASE_SIGNING_PUBLIC_KEY: &str = include_str!("release_signing_key.pub");
+pub const RELEASE_SIGNING_PUBLIC_KEY: &str = include_str!("release_signing_key.pub");
 
 /// The SHA-256 of the CLI tarball at `tarball_url`, from `checksum_file`, the contents of the
 /// release's SHA-256 file, once `signature_file`, the contents of its signature, shows that the
@@ -786,8 +786,9 @@ pub fn signed_sha256(
     )
 }
 
+/// [`signed_sha256`] with the Ed25519 key `public_key`, in base64, in place of the releases' own.
 #[cfg(not(target_family = "wasm"))]
-fn sha256_signed_with(
+pub fn sha256_signed_with(
     public_key: &str,
     checksum_file: &str,
     signature_file: &str,
