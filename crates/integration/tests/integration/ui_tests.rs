@@ -301,6 +301,8 @@ integration_tests! {
     test_agent_choice_switch_ends_previous_run,
     test_agent_choice_failed_start_restores_prompt,
     test_agent_choice_no_adapter_names_npm_package,
+    test_agent_file_edits,
+    test_agent_file_edits_zh_cn,
     test_agent_permission_card,
     test_agent_permission_card_zh_cn,
     test_agent_choice_real_codex,

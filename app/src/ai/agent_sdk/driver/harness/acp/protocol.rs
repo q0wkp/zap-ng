@@ -546,7 +546,11 @@ pub(super) enum ToolCallContent {
         path: String,
         #[serde(default)]
         old_text: Option<String>,
+        /// Absent while Claude Code still writes the text.
+        #[serde(default)]
         new_text: String,
+        #[serde(default, rename = "_meta")]
+        meta: Option<DiffMeta>,
     },
     #[serde(rename_all = "camelCase")]
     Terminal {
@@ -554,6 +558,15 @@ pub(super) enum ToolCallContent {
     },
     #[serde(other)]
     Unsupported,
+}
+
+/// What Codex's adapter adds to a diff, which by itself cannot tell a deleted file from an
+/// emptied one.
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub(super) struct DiffMeta {
+    /// `add`, `delete` or `update`.
+    pub kind: Option<Value>,
 }
 
 #[derive(Deserialize, Clone, Debug)]

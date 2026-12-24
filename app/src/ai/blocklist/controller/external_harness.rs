@@ -5,7 +5,7 @@
 use ai_types::{AIAgentActionId, AIConversationId, TaskId};
 use uuid::Uuid;
 use warp_multi_agent_api::response_event::StreamInit;
-use warp_multi_agent_api::{ResponseEvent, response_event};
+use warp_multi_agent_api::{Message, ResponseEvent, response_event};
 use warp_util::path::EscapeChar;
 use warpui::{ModelContext, SingletonEntity};
 
@@ -303,6 +303,31 @@ impl BlocklistAIController {
             return;
         };
         self.apply_response_event(stream_id, conversation_id, event, None, None, ctx);
+    }
+
+    /// Replaces a tool call of `conversation_id` whose response stream is finished: Claude Code
+    /// reports what an edit really changed only after the edit's result.
+    pub(in crate::ai) fn amend_external_harness_tool_call(
+        &mut self,
+        conversation_id: AIConversationId,
+        message: Message,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let skill_path_origin = self.skill_path_origin(ctx);
+        let amended = BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, ctx| {
+            let conversation = history
+                .conversation_mut(&conversation_id)
+                .ok_or(UpdateHistoryError::ConversationNotFound(conversation_id))?;
+            let action = conversation.amend_tool_call(message, &skill_path_origin)?;
+            conversation.write_updated_conversation_state(ctx);
+            Ok::<_, UpdateHistoryError>(action)
+        });
+        match amended {
+            Ok(action) => self.action_model.update(ctx, |action_model, ctx| {
+                action_model.announce_amended_edit(action, ctx);
+            }),
+            Err(error) => log::warn!("Could not amend an external harness's tool call: {error}"),
+        }
     }
 }
 

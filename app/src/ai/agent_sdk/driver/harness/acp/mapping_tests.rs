@@ -2,11 +2,11 @@ use serde_json::json;
 use uuid::Uuid;
 use warp_multi_agent_api::client_action::Action;
 use warp_multi_agent_api::message::Message as MessageKind;
-use warp_multi_agent_api::message::tool_call::Tool;
+use warp_multi_agent_api::message::tool_call::{ApplyFileDiffs, Tool};
 use warp_multi_agent_api::message::tool_call_result::Result as ToolResult;
 use warp_multi_agent_api::message::update_todos::Operation;
 use warp_multi_agent_api::{
-    McpIntegration, McpServerIdentity, apply_file_diffs_result, call_mcp_tool_result,
+    McpIntegration, McpServerIdentity, Message, apply_file_diffs_result, call_mcp_tool_result,
     read_files_result,
 };
 
@@ -84,7 +84,9 @@ fn added_messages(action: &warp_multi_agent_api::ClientAction) -> &[warp_multi_a
 fn only_actions(event: &TurnEvent) -> &[warp_multi_agent_api::ClientAction] {
     match event {
         TurnEvent::Actions(actions) => actions,
-        TurnEvent::SegmentBoundary => panic!("expected actions, got a segment boundary"),
+        TurnEvent::SegmentBoundary | TurnEvent::AmendToolCall(_) => {
+            panic!("expected actions, got {event:?}")
+        }
     }
 }
 
@@ -1021,43 +1023,275 @@ fn a_new_file_edit_projects_to_new_files_and_a_failure_to_an_error() {
 }
 
 #[test]
-fn an_edit_whose_diff_arrives_late_is_reannounced_as_a_file_edit() {
+fn an_edit_is_shown_as_one_from_the_start_and_takes_its_diff_when_done() {
     let mut mapper = mapper();
     let announced = mapper.map_update(update(json!({
         "sessionUpdate": "tool_call",
         "toolCallId": "edit-3",
-        "title": "Edit lib.rs",
+        "title": "Preparing file…",
         "kind": "edit",
         "status": "pending"
     })));
-    let (generic_id, generic_tool) = announced_tool(&announced[0]);
-    assert!(matches!(generic_tool, Tool::CallMcpTool(_)));
+    let (action_id, tool) = announced_tool(&announced[0]);
+    assert!(changes_of(tool).diffs.is_empty());
 
-    let updated = mapper.map_update(update(json!({
-        "sessionUpdate": "tool_call_update",
-        "toolCallId": "edit-3",
-        "status": "completed",
-        "content": [{ "type": "diff", "path": "src/lib.rs", "oldText": "a", "newText": "b" }]
-    })));
-    // Boundary, cancel of the generic call, the file-edit call, boundary, its result.
-    assert_eq!(updated.len(), 5, "{updated:?}");
-    assert!(matches!(updated[0], TurnEvent::SegmentBoundary));
-    mapper.start_segment("req-2".to_owned());
-    let (cancelled_id, cancelled) = reported_result(&updated[1]);
-    assert_eq!(cancelled_id, generic_id);
-    assert!(matches!(cancelled, ToolResult::Cancel(())));
-    let (edit_id, edit_tool) = announced_tool(&updated[2]);
-    assert_ne!(edit_id, generic_id);
-    let Tool::ApplyFileDiffs(edits) = edit_tool else {
-        panic!("expected ApplyFileDiffs, got {edit_tool:?}");
-    };
-    assert_eq!(edits.summary, "Edit lib.rs", "title carries over");
-    assert_eq!(edits.diffs[0].file_path, "src/lib.rs");
-    assert!(matches!(updated[3], TurnEvent::SegmentBoundary));
-    let (result_id, result) = reported_result(&updated[4]);
-    assert_eq!(result_id, edit_id);
-    assert!(matches!(result, ToolResult::ApplyFileDiffs(_)));
+    // The input streams in: the diff is not written back until the edit is done.
+    let named = edit_update(
+        &mut mapper,
+        "edit-3",
+        json!({ "title": "Edit lib.rs", "content": [diff("lib.rs", Some("a"), "b")] }),
+    );
+    assert_eq!(updated_call(&named[0]).diffs[0].search, "a");
+    assert_eq!(named.len(), 1);
+    let more = edit_update(
+        &mut mapper,
+        "edit-3",
+        json!({ "content": [diff("lib.rs", Some("a"), "bc")] }),
+    );
+    assert!(more.is_empty(), "{more:?}");
+
+    let done = edit_update(&mut mapper, "edit-3", json!({ "status": "completed" }));
+    assert_eq!(done.len(), 3, "the call, a boundary, the result: {done:?}");
+    let call = updated_call(&done[0]);
+    assert_eq!(call.summary, "Edit lib.rs");
+    assert_eq!(call.diffs[0].replace, "bc");
+    assert!(matches!(done[1], TurnEvent::SegmentBoundary));
+    assert_eq!(reported_result(&done[2]).0, action_id);
     assert!(mapper.finish_events().is_empty(), "nothing left pending");
+}
+
+/// The file edits `tool` announces.
+fn changes_of(tool: Tool) -> ApplyFileDiffs {
+    let Tool::ApplyFileDiffs(changes) = tool else {
+        panic!("expected ApplyFileDiffs, got {tool:?}");
+    };
+    changes
+}
+
+/// The file edits written back onto a call of the current stream.
+fn updated_call(event: &TurnEvent) -> ApplyFileDiffs {
+    let Some(Action::UpdateTaskMessage(update)) = &only_actions(event)[0].action else {
+        panic!("expected UpdateTaskMessage, got {event:?}");
+    };
+    message_changes(update.message.as_ref().unwrap())
+}
+
+/// The file edits written back onto a call of a finished stream.
+fn amended_call(event: &TurnEvent) -> ApplyFileDiffs {
+    let TurnEvent::AmendToolCall(message) = event else {
+        panic!("expected AmendToolCall, got {event:?}");
+    };
+    message_changes(message)
+}
+
+fn message_changes(message: &Message) -> ApplyFileDiffs {
+    let Some(MessageKind::ToolCall(call)) = &message.message else {
+        panic!("expected ToolCall, got {message:?}");
+    };
+    changes_of(call.tool.clone().unwrap())
+}
+
+fn diff(path: &str, old_text: Option<&str>, new_text: &str) -> serde_json::Value {
+    json!({ "type": "diff", "path": path, "oldText": old_text, "newText": new_text })
+}
+
+fn codex_diff(path: &str, kind: &str, old_text: Option<&str>, new_text: &str) -> serde_json::Value {
+    let mut diff = diff(path, old_text, new_text);
+    diff["_meta"] = json!({ "kind": kind });
+    diff
+}
+
+fn edit_update(mapper: &mut AcpTurnMapper, id: &str, fields: serde_json::Value) -> Vec<TurnEvent> {
+    let mut value = json!({ "sessionUpdate": "tool_call_update", "toolCallId": id });
+    value
+        .as_object_mut()
+        .unwrap()
+        .extend(fields.as_object().unwrap().clone());
+    mapper.map_update(update(value))
+}
+
+/// Announces an edit with `fields`.
+fn announce_edit(
+    mapper: &mut AcpTurnMapper,
+    id: &str,
+    fields: serde_json::Value,
+) -> Vec<TurnEvent> {
+    let mut value = json!({
+        "sessionUpdate": "tool_call",
+        "toolCallId": id,
+        "title": "Editing files",
+        "kind": "edit",
+        "status": "in_progress",
+    });
+    value
+        .as_object_mut()
+        .unwrap()
+        .extend(fields.as_object().unwrap().clone());
+    mapper.map_update(update(value))
+}
+
+#[test]
+fn every_file_and_place_codex_changes_is_in_the_call() {
+    let announced = announce_edit(
+        &mut mapper(),
+        "patch",
+        json!({
+            "content": [
+                codex_diff("/new.rs", "add", None, "new"),
+                codex_diff("/gone.rs", "delete", Some("old"), ""),
+                codex_diff("/a.rs", "update", Some("1"), "2"),
+                codex_diff("/a.rs", "update", Some("3"), "4"),
+                codex_diff("/to.rs", "update", Some("5"), "6"),
+                codex_diff("/renamed.rs", "update", Some(""), ""),
+            ],
+            "locations": [
+                { "path": "/new.rs" },
+                { "path": "/gone.rs" },
+                { "path": "/a.rs" },
+                { "path": "/from.rs" },
+                { "path": "/to.rs" },
+                { "path": "/named.rs" },
+                { "path": "/renamed.rs" },
+            ],
+        }),
+    );
+    let call = changes_of(announced_tool(&announced[0]).1);
+    assert_eq!(call.new_files.len(), 1);
+    assert_eq!(call.new_files[0].content, "new");
+    assert_eq!(call.deleted_files.len(), 1);
+    assert_eq!(call.deleted_files[0].file_path, "/gone.rs");
+    let diffs: Vec<_> = call
+        .diffs
+        .iter()
+        .map(|diff| (&*diff.file_path, &*diff.search, &*diff.replace))
+        .collect();
+    assert_eq!(
+        diffs,
+        [
+            ("/gone.rs", "old", ""),
+            ("/a.rs", "1", "2"),
+            ("/a.rs", "3", "4")
+        ]
+    );
+    let moves: Vec<_> = call
+        .v4a_updates
+        .iter()
+        .map(|update| (&*update.file_path, &*update.move_to, update.hunks.len()))
+        .collect();
+    assert_eq!(
+        moves,
+        [("/from.rs", "/to.rs", 1), ("/named.rs", "/renamed.rs", 0)]
+    );
+}
+
+#[test]
+fn a_file_named_without_a_diff_is_still_in_the_call() {
+    let announced = announce_edit(
+        &mut mapper(),
+        "patch",
+        json!({ "locations": [{ "path": "/huge.rs" }, { "path": "/huge.rs" }] }),
+    );
+    let call = changes_of(announced_tool(&announced[0]).1);
+    assert_eq!(call.diffs.len(), 1);
+    assert_eq!(call.diffs[0].file_path, "/huge.rs");
+    assert_eq!(call.diffs[0].search, "");
+}
+
+#[test]
+fn a_diff_reported_after_the_result_amends_the_finished_call() {
+    let mut mapper = mapper();
+    announce_edit(
+        &mut mapper,
+        "edit",
+        json!({ "content": [diff("/a.rs", None, "whole file")] }),
+    );
+    let done = edit_update(&mut mapper, "edit", json!({ "status": "completed" }));
+    assert!(matches!(done[0], TurnEvent::SegmentBoundary));
+    mapper.start_segment("req-2".to_owned());
+
+    let applied = json!({ "content": [
+        diff("/a.rs", Some("one"), "two"),
+        diff("/a.rs", Some("three"), "four"),
+    ] });
+    let late = edit_update(&mut mapper, "edit", applied.clone());
+    assert_eq!(late.len(), 1, "{late:?}");
+    let call = amended_call(&late[0]);
+    assert!(call.new_files.is_empty(), "the file was there before");
+    assert_eq!(call.diffs.len(), 2);
+    assert!(
+        edit_update(&mut mapper, "edit", applied).is_empty(),
+        "the same diff changes nothing"
+    );
+}
+
+#[test]
+fn an_overwritten_file_too_large_to_diff_is_not_shown_as_new() {
+    let mut mapper = mapper();
+    announce_edit(
+        &mut mapper,
+        "write",
+        json!({ "content": [diff("/a.rs", None, "text")] }),
+    );
+    let note = json!({ "type": "content", "content": {
+        "type": "text",
+        "text": "Updated `/a.rs` (previous content too large to diff)",
+    } });
+    let done = edit_update(
+        &mut mapper,
+        "write",
+        json!({ "status": "completed", "content": [note] }),
+    );
+    let call = updated_call(&done[0]);
+    assert!(call.new_files.is_empty());
+    assert_eq!(call.diffs[0].file_path, "/a.rs");
+}
+
+#[test]
+fn a_failed_edit_says_what_the_agent_says_and_not_its_diff() {
+    let mut mapper = mapper();
+    announce_edit(
+        &mut mapper,
+        "edit",
+        json!({ "content": [diff("/a.rs", Some("a"), "b")] }),
+    );
+    let error = json!({ "type": "content", "content": {
+        "type": "text",
+        "text": "```\nString not found\n```",
+    } });
+    let done = edit_update(
+        &mut mapper,
+        "edit",
+        json!({ "status": "failed", "content": [diff("/a.rs", Some("a"), "b"), error] }),
+    );
+    let ToolResult::ApplyFileDiffs(result) = reported_result(done.last().unwrap()).1 else {
+        panic!("expected an edit's result, got {done:?}");
+    };
+    let Some(apply_file_diffs_result::Result::Error(error)) = result.result else {
+        panic!("expected an error, got {result:?}");
+    };
+    assert_eq!(error.message, "String not found");
+}
+
+#[test]
+fn a_refused_edit_stays_as_it_was_refused() {
+    let mut mapper = mapper();
+    announce_edit(
+        &mut mapper,
+        "edit",
+        json!({ "content": [diff("/a.rs", Some("a"), "b")] }),
+    );
+    let cancelled = mapper.cancel_call("edit");
+    let ToolResult::ApplyFileDiffs(result) = reported_result(cancelled.last().unwrap()).1 else {
+        panic!("the result should say that an edit was cancelled: {cancelled:?}");
+    };
+    assert!(result.result.is_none());
+    mapper.start_segment("req-2".to_owned());
+    let late = edit_update(
+        &mut mapper,
+        "edit",
+        json!({ "status": "failed", "content": [diff("/a.rs", Some("c"), "d")] }),
+    );
+    assert!(late.is_empty(), "{late:?}");
 }
 
 #[test]

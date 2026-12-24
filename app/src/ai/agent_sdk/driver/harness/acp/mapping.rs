@@ -1,6 +1,6 @@
 //! Translates ACP `session/update` notifications for one prompt turn into the MAA
 //! `ClientAction`s the native conversation model understands.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::SystemTime;
 
 use prost_types::FieldMask;
@@ -9,7 +9,10 @@ use uuid::Uuid;
 use warp_multi_agent_api::client_action::{
     AddMessagesToTask, AppendToMessageContent, CreateTask, UpdateTaskMessage,
 };
-use warp_multi_agent_api::message::tool_call::apply_file_diffs::{FileDiff, NewFile};
+use warp_multi_agent_api::message::tool_call::apply_file_diffs::v4a_file_update::Hunk;
+use warp_multi_agent_api::message::tool_call::apply_file_diffs::{
+    DeleteFile, FileDiff, NewFile, V4aFileUpdate,
+};
 use warp_multi_agent_api::message::tool_call::read_files::File as ReadFilesFile;
 use warp_multi_agent_api::message::tool_call::{
     ApplyFileDiffs, CallMcpTool, ReadFiles, RunShellCommand, Tool,
@@ -29,10 +32,12 @@ use warp_multi_agent_api::{
 
 use super::mcp_projection::{self, KnownMcpServers};
 use super::protocol::{
-    PlanEntry, SessionUpdate, ToolCallContent, ToolCallFields, ToolCallStatus, ToolKind,
+    PlanEntry, SessionUpdate, ToolCallContent, ToolCallFields, ToolCallLocation, ToolCallStatus,
+    ToolKind,
 };
 use super::question::{Description, describe, note_of, shown_command};
 use crate::ai::agent::api::serde_json_to_prost;
+use crate::ai::blocklist::new_external_action_id;
 
 const AGENT_OUTPUT_TEXT_PATH: &str = "agent_output.text";
 const AGENT_REASONING_TEXT_PATH: &str = "agent_reasoning.reasoning";
@@ -66,12 +71,9 @@ enum ToolProjection {
     Shell {
         command: String,
     },
-    /// One file edit, rendered through the conversation's file-edit UI. `old_text` is `None`
-    /// for a newly created file.
+    /// The agent's edits of files. Empty while the agent has not said which files it edits.
     FileEdits {
-        path: String,
-        old_text: Option<String>,
-        new_text: String,
+        changes: Vec<FileChange>,
     },
     ReadFiles {
         path: String,
@@ -86,11 +88,45 @@ enum ToolProjection {
     },
 }
 
+/// One place an agent changes in a file, or what it does to the whole file.
+#[derive(Clone, Debug, PartialEq)]
+enum FileChange {
+    Create {
+        path: String,
+        text: String,
+    },
+    Delete {
+        path: String,
+        text: String,
+    },
+    /// Moves the file, and changes a place in it unless the texts are the same.
+    Move {
+        from: String,
+        to: String,
+        old_text: String,
+        new_text: String,
+    },
+    /// Both texts are empty when the agent named the file without saying what changes.
+    Edit {
+        path: String,
+        old_text: String,
+        new_text: String,
+    },
+}
+
+impl FileChange {
+    fn path(&self) -> &str {
+        match self {
+            Self::Create { path, .. } | Self::Delete { path, .. } | Self::Edit { path, .. } => path,
+            Self::Move { to, .. } => to,
+        }
+    }
+}
+
 impl ToolProjection {
     fn for_call(call: &ToolCallFields, title: &str, mcp_servers: &KnownMcpServers) -> Self {
         let kind = call.kind;
         let raw_input = call.raw_input.as_ref();
-        let content = call.content.as_deref();
         // Decided before the shell projection: an adapter may report an MCP call as `execute`
         // with the invocation's name as its title, which would otherwise read as a command.
         if let Some(mcp) = mcp_servers.recognize(call) {
@@ -104,13 +140,9 @@ impl ToolProjection {
         if let Some(command) = command_from_raw_input(raw_input, kind, title) {
             return Self::Shell { command };
         }
-        if kind == Some(ToolKind::Edit)
-            && let Some((path, old_text, new_text)) = first_diff(content)
-        {
+        if kind == Some(ToolKind::Edit) {
             return Self::FileEdits {
-                path,
-                old_text,
-                new_text,
+                changes: file_changes(call),
             };
         }
         if kind == Some(ToolKind::Read)
@@ -144,29 +176,7 @@ impl ToolProjection {
                 command: command.clone(),
                 ..Default::default()
             }),
-            Self::FileEdits {
-                path,
-                old_text,
-                new_text,
-            } => {
-                let mut diffs = ApplyFileDiffs {
-                    summary: title.to_owned(),
-                    ..Default::default()
-                };
-                match old_text {
-                    Some(old_text) => diffs.diffs.push(FileDiff {
-                        file_path: path.clone(),
-                        search: old_text.clone(),
-                        replace: new_text.clone(),
-                    }),
-                    None => diffs.new_files.push(NewFile {
-                        file_path: path.clone(),
-                        content: new_text.clone(),
-                        allow_overwrite: true,
-                    }),
-                }
-                Tool::ApplyFileDiffs(diffs)
-            }
+            Self::FileEdits { changes } => Tool::ApplyFileDiffs(apply_file_diffs(title, changes)),
             Self::ReadFiles { path, line_range } => Tool::ReadFiles(ReadFiles {
                 files: vec![ReadFilesFile {
                     name: path.clone(),
@@ -179,6 +189,32 @@ impl ToolProjection {
                 ..Default::default()
             }),
         }
+    }
+
+    /// What a call of this kind has put out. The diffs of an edit are what it does, not what it
+    /// says.
+    fn output_text(
+        &self,
+        content: Option<&[ToolCallContent]>,
+        raw_output: Option<&Value>,
+    ) -> String {
+        if !matches!(self, Self::FileEdits { .. }) {
+            return tool_output_text(content, raw_output);
+        }
+        let text: Vec<_> = content
+            .unwrap_or_default()
+            .iter()
+            .filter(|item| matches!(item, ToolCallContent::Content { .. }))
+            .cloned()
+            .collect();
+        let output = tool_output_text(Some(&text), raw_output);
+        // Claude Code's adapter fences an error, which here is shown as it stands.
+        let trimmed = output.trim();
+        trimmed
+            .strip_prefix("```")
+            .and_then(|rest| rest.strip_suffix("```"))
+            .map_or(trimmed, str::trim)
+            .to_owned()
     }
 
     fn result(
@@ -218,11 +254,7 @@ impl ToolProjection {
                     )),
                 })
             }
-            Self::FileEdits {
-                path,
-                old_text,
-                new_text,
-            } => {
+            Self::FileEdits { changes } => {
                 let result = if failed {
                     apply_file_diffs_result::Result::Error(apply_file_diffs_result::Error {
                         message: output,
@@ -231,17 +263,24 @@ impl ToolProjection {
                     // `updated_files_v2` carries whole files. A new file's text is exactly
                     // that; a hunk edit only tells us the replaced span, so the result names no
                     // files rather than passing the span off as the file.
-                    let updated_files_v2 = match old_text {
-                        None => vec![apply_file_diffs_result::success::UpdatedFileContent {
-                            file: Some(FileContent {
-                                file_path: path.clone(),
-                                content: new_text.clone(),
-                                line_range: None,
-                            }),
-                            was_edited_by_user: false,
-                        }],
-                        Some(_) => Vec::new(),
-                    };
+                    let updated_files_v2 = changes
+                        .iter()
+                        .filter_map(|change| match change {
+                            FileChange::Create { path, text } => {
+                                Some(apply_file_diffs_result::success::UpdatedFileContent {
+                                    file: Some(FileContent {
+                                        file_path: path.clone(),
+                                        content: text.clone(),
+                                        line_range: None,
+                                    }),
+                                    was_edited_by_user: false,
+                                })
+                            }
+                            FileChange::Delete { .. }
+                            | FileChange::Move { .. }
+                            | FileChange::Edit { .. } => None,
+                        })
+                        .collect();
                     apply_file_diffs_result::Result::Success(apply_file_diffs_result::Success {
                         updated_files_v2,
                         ..Default::default()
@@ -276,6 +315,179 @@ impl ToolProjection {
     }
 }
 
+/// The call that shows `changes`. A deleted file's text goes along as a diff that empties it,
+/// since the call has no other place for it.
+fn apply_file_diffs(title: &str, changes: &[FileChange]) -> ApplyFileDiffs {
+    let mut call = ApplyFileDiffs {
+        summary: title.to_owned(),
+        ..Default::default()
+    };
+    for change in changes {
+        match change {
+            FileChange::Create { path, text } => call.new_files.push(NewFile {
+                file_path: path.clone(),
+                content: text.clone(),
+                allow_overwrite: true,
+            }),
+            FileChange::Delete { path, text } => {
+                call.deleted_files.push(DeleteFile {
+                    file_path: path.clone(),
+                });
+                if !text.is_empty() {
+                    call.diffs.push(FileDiff {
+                        file_path: path.clone(),
+                        search: text.clone(),
+                        replace: String::new(),
+                    });
+                }
+            }
+            FileChange::Move {
+                from,
+                to,
+                old_text,
+                new_text,
+            } => {
+                let index = call
+                    .v4a_updates
+                    .iter()
+                    .position(|update| update.file_path == *from && update.move_to == *to)
+                    .unwrap_or_else(|| {
+                        call.v4a_updates.push(V4aFileUpdate {
+                            file_path: from.clone(),
+                            move_to: to.clone(),
+                            hunks: Vec::new(),
+                        });
+                        call.v4a_updates.len() - 1
+                    });
+                if old_text != new_text {
+                    call.v4a_updates[index].hunks.push(Hunk {
+                        old: old_text.clone(),
+                        new: new_text.clone(),
+                        ..Default::default()
+                    });
+                }
+            }
+            FileChange::Edit {
+                path,
+                old_text,
+                new_text,
+            } => call.diffs.push(FileDiff {
+                file_path: path.clone(),
+                search: old_text.clone(),
+                replace: new_text.clone(),
+            }),
+        }
+    }
+    call
+}
+
+/// What an edit changes, from everything the agent has reported of it.
+fn file_changes(call: &ToolCallFields) -> Vec<FileChange> {
+    let mut locations: Vec<&str> = call
+        .locations
+        .iter()
+        .flatten()
+        .map(|location| location.path.as_str())
+        .filter(|path| !path.is_empty())
+        .collect();
+    let mut seen = HashSet::new();
+    locations.retain(|path| seen.insert(*path));
+
+    let diffs: Vec<_> = call
+        .content
+        .iter()
+        .flatten()
+        .filter_map(|item| match item {
+            ToolCallContent::Diff {
+                path,
+                old_text,
+                new_text,
+                meta,
+            } => {
+                let kind = meta.as_ref().and_then(|meta| meta.kind.as_ref()?.as_str());
+                Some((path, old_text, new_text, kind))
+            }
+            ToolCallContent::Content { .. }
+            | ToolCallContent::Terminal { .. }
+            | ToolCallContent::Unsupported => None,
+        })
+        .collect();
+    let has_diff = |path: &str| diffs.iter().any(|(changed, ..)| *changed == path);
+    // Codex reports the diff of a moved file under its new path alone. The old one stands right
+    // before that among the locations, with no diff of its own.
+    let moved_from = |to: &str| {
+        let index = locations.iter().position(|path| *path == to)?;
+        let from = *locations.get(index.checked_sub(1)?)?;
+        (!has_diff(from)).then_some(from)
+    };
+
+    let mut accounted_for = HashSet::new();
+    let mut changes = Vec::new();
+    for (path, old_text, new_text, kind) in &diffs {
+        accounted_for.insert(path.as_str());
+        let from = (*kind == Some("update"))
+            .then(|| moved_from(path))
+            .flatten();
+        changes.push(match (kind, old_text) {
+            (Some("delete"), old_text) => FileChange::Delete {
+                path: path.to_string(),
+                text: old_text.as_deref().unwrap_or_default().to_owned(),
+            },
+            (Some("add"), _) | (None, None) => FileChange::Create {
+                path: path.to_string(),
+                text: new_text.to_string(),
+            },
+            (_, old_text) => {
+                let old_text = old_text.as_deref().unwrap_or_default().to_owned();
+                let new_text = new_text.to_string();
+                match from {
+                    Some(from) => {
+                        accounted_for.insert(from);
+                        FileChange::Move {
+                            from: from.to_owned(),
+                            to: path.to_string(),
+                            old_text,
+                            new_text,
+                        }
+                    }
+                    None => FileChange::Edit {
+                        path: path.to_string(),
+                        old_text,
+                        new_text,
+                    },
+                }
+            }
+        });
+    }
+    // A diff too large to send leaves only the file's name.
+    let named = match (locations.is_empty(), diffs.is_empty()) {
+        (true, true) => path_from_raw_input(call.raw_input.as_ref()),
+        _ => None,
+    };
+    let unexplained = locations
+        .iter()
+        .filter(|path| !accounted_for.contains(*path))
+        .map(|path| path.to_string());
+    changes.extend(unexplained.chain(named).map(|path| FileChange::Edit {
+        path,
+        old_text: String::new(),
+        new_text: String::new(),
+    }));
+    changes
+}
+
+/// Whether Claude Code's adapter says in `content` that a file it first reported as new was
+/// there before and is too large to diff.
+fn is_overwrite_note(content: Option<&[ToolCallContent]>, path: &str) -> bool {
+    let start = format!("Updated `{path}`");
+    content.unwrap_or_default().iter().any(|item| match item {
+        ToolCallContent::Content { content } => content.as_text().starts_with(&start),
+        ToolCallContent::Diff { .. }
+        | ToolCallContent::Terminal { .. }
+        | ToolCallContent::Unsupported => false,
+    })
+}
+
 fn mcp_error(message: String) -> ToolResult {
     ToolResult::CallMcpTool(CallMcpToolResult {
         result: Some(call_mcp_tool_result::Result::Error(
@@ -305,6 +517,8 @@ struct ToolCallState {
     action_id: String,
     /// The id of the conversation message announcing the call.
     message_id: String,
+    /// The request stream that message is in.
+    request_id: String,
     kind: Option<ToolKind>,
     title: String,
     projection: ToolProjection,
@@ -315,6 +529,32 @@ struct ToolCallState {
     /// the call.
     reported: ToolCallFields,
     has_result: bool,
+    /// The result says that the call was given up, so nothing reported later is shown.
+    is_cancelled: bool,
+    /// The conversation's message does not show the latest [`Self::projection`] yet.
+    is_stale: bool,
+}
+
+impl ToolCallState {
+    /// The result that says the call was given up.
+    fn cancelled_result(&self) -> ToolCallResult {
+        let result = match &self.projection {
+            // While a conversation runs, `Cancel` tells nobody which kind of call it answers, so
+            // it leaves the edit's row as it is.
+            ToolProjection::FileEdits { .. } => {
+                ToolResult::ApplyFileDiffs(ApplyFileDiffsResult { result: None })
+            }
+            ToolProjection::Mcp { .. }
+            | ToolProjection::Shell { .. }
+            | ToolProjection::ReadFiles { .. }
+            | ToolProjection::Generic { .. } => ToolResult::Cancel(()),
+        };
+        ToolCallResult {
+            tool_call_id: self.action_id.clone(),
+            context: None,
+            result: Some(result),
+        }
+    }
 }
 
 /// A call readied to be put to the user.
@@ -342,6 +582,9 @@ pub(super) enum TurnEvent {
     /// events are applied. Mirrors MAA, where tool calls end a stream and their results arrive
     /// in the next request, so a stream that ends without actions settles the conversation.
     SegmentBoundary,
+    /// Replaces a tool call announced in a stream that is finished, which no action of the
+    /// current stream reaches.
+    AmendToolCall(Box<Message>),
 }
 
 pub(super) struct AcpTurnMapper {
@@ -459,14 +702,16 @@ impl AcpTurnMapper {
         if unfinished.is_empty() {
             return Vec::new();
         }
-        let mut events = self.boundary_before_results();
+        let mut events = self.rewrite_stale(&unfinished);
+        events.extend(self.boundary_before_results());
         let messages: Vec<Message> = unfinished
             .into_iter()
             .filter_map(|tool_call_id| {
                 let state = self.tool_calls.get_mut(&tool_call_id)?;
                 state.has_result = true;
-                let action_id = state.action_id.clone();
-                Some(self.cancel_message(&action_id))
+                state.is_cancelled = true;
+                let cancelled = state.cancelled_result();
+                Some(self.result_message(cancelled))
             })
             .collect();
         events.push(TurnEvent::Actions(vec![self.add_messages(messages)]));
@@ -566,20 +811,18 @@ impl AcpTurnMapper {
             return Vec::new();
         };
         state.has_result = true;
-        let action_id = state.action_id.clone();
-        let mut events = self.boundary_before_results();
+        state.is_cancelled = true;
+        let cancelled = state.cancelled_result();
+        let mut events = self.rewrite_stale([&tool_call_id.to_owned()]);
+        events.extend(self.boundary_before_results());
         events.push(TurnEvent::Actions(vec![
-            self.add_messages(vec![self.cancel_message(&action_id)]),
+            self.add_messages(vec![self.result_message(cancelled)]),
         ]));
         events
     }
 
-    fn cancel_message(&self, action_id: &str) -> Message {
-        self.new_message(MessageKind::ToolCallResult(ToolCallResult {
-            tool_call_id: action_id.to_owned(),
-            context: None,
-            result: Some(ToolResult::Cancel(())),
-        }))
+    fn result_message(&self, result: ToolCallResult) -> Message {
+        self.new_message(MessageKind::ToolCallResult(result))
     }
 
     /// A boundary is required when results would otherwise land in the same stream as the tool
@@ -677,21 +920,25 @@ impl AcpTurnMapper {
         projection: ToolProjection,
     ) -> Vec<TurnEvent> {
         self.open_message = None;
-        let action_id = Uuid::new_v4().to_string();
+        let action_id = new_external_action_id();
         let message = self.new_message(MessageKind::ToolCall(ToolCall {
             tool_call_id: action_id.clone(),
             tool: Some(projection.tool(&title)),
         }));
+        let output = projection.output_text(call.content.as_deref(), call.raw_output.as_ref());
         let mut state = ToolCallState {
             action_id,
             message_id: message.id.clone(),
+            request_id: self.request_id.clone(),
             kind: call.kind,
             title,
             projection,
-            output: tool_output_text(call.content.as_deref(), call.raw_output.as_ref()),
+            output,
             raw_output: call.raw_output.clone(),
             reported: ToolCallFields::default(),
             has_result: false,
+            is_cancelled: false,
+            is_stale: false,
         };
         remember(&mut state.reported, &call);
         self.tool_calls.insert(call.tool_call_id.clone(), state);
@@ -758,17 +1005,33 @@ impl AcpTurnMapper {
                     input_changed = true;
                 }
             }
-            // The announced call already carries the diff; a later one (e.g. the applied
-            // result) is the authoritative final content.
-            ToolProjection::FileEdits {
-                old_text, new_text, ..
-            } => {
-                if let Some((_, updated_old, updated_new)) = first_diff(call.content.as_deref()) {
-                    if updated_old.is_some() {
-                        *old_text = updated_old;
-                    }
-                    *new_text = updated_new;
+            // Claude Code sends the diff of the applied change once the edit is done, which
+            // says better than the announced one what happened.
+            ToolProjection::FileEdits { changes } => {
+                if let [FileChange::Create { path, .. }] = changes.as_slice()
+                    && is_overwrite_note(call.content.as_deref(), path)
+                {
+                    state.reported.content = None;
+                    state.reported.locations = Some(vec![ToolCallLocation { path: path.clone() }]);
                 }
+                let updated = file_changes(&state.reported);
+                if !state.is_cancelled && *changes != updated {
+                    // The text of a new file streams in over many updates. The conversation
+                    // shows no edit before its end, so until then only the names count.
+                    let is_named_anew = !changes
+                        .iter()
+                        .map(FileChange::path)
+                        .eq(updated.iter().map(FileChange::path));
+                    *changes = updated;
+                    state.is_stale = true;
+                    input_changed = is_named_anew;
+                }
+                input_changed |= state.is_stale
+                    && (state.has_result
+                        || matches!(
+                            call.status,
+                            Some(ToolCallStatus::Completed | ToolCallStatus::Failed)
+                        ));
             }
             ToolProjection::Generic { args, .. } => {
                 if call.raw_input.is_some() {
@@ -781,7 +1044,9 @@ impl AcpTurnMapper {
             }
             ToolProjection::ReadFiles { .. } => {}
         }
-        let output = tool_output_text(call.content.as_deref(), call.raw_output.as_ref());
+        let output = state
+            .projection
+            .output_text(call.content.as_deref(), call.raw_output.as_ref());
         if !output.is_empty() {
             state.output = output;
         }
@@ -790,25 +1055,7 @@ impl AcpTurnMapper {
         }
         let mut events = Vec::new();
         if input_changed {
-            let message = Message {
-                id: state.message_id.clone(),
-                task_id: self.task_id.clone(),
-                request_id: self.request_id.clone(),
-                message: Some(MessageKind::ToolCall(ToolCall {
-                    tool_call_id: state.action_id.clone(),
-                    tool: Some(state.projection.tool(&state.title)),
-                })),
-                ..Default::default()
-            };
-            events.push(TurnEvent::Actions(vec![action(
-                client_action::Action::UpdateTaskMessage(UpdateTaskMessage {
-                    task_id: self.task_id.clone(),
-                    message: Some(message),
-                    mask: Some(FieldMask {
-                        paths: vec![TOOL_CALL_PATH.to_owned()],
-                    }),
-                }),
-            )]));
+            events.extend(self.rewrite_call(&call.tool_call_id));
         }
         if let Some(result) = self.result_if_finished(&call.tool_call_id, call.status) {
             events.extend(self.boundary_before_results());
@@ -817,24 +1064,63 @@ impl AcpTurnMapper {
         events
     }
 
-    /// Some agents announce an edit before they know what it changes and attach the diff only
-    /// on a later update. The announced generic call cannot be rewritten in place, so it is
-    /// cancelled and the edit is re-announced as a file edit under a fresh action id.
+    /// Writes what is known of an announced call back onto its message.
+    fn rewrite_call(&mut self, tool_call_id: &str) -> Option<TurnEvent> {
+        let state = self.tool_calls.get_mut(tool_call_id)?;
+        state.is_stale = false;
+        let message = Message {
+            id: state.message_id.clone(),
+            task_id: self.task_id.clone(),
+            request_id: state.request_id.clone(),
+            message: Some(MessageKind::ToolCall(ToolCall {
+                tool_call_id: state.action_id.clone(),
+                tool: Some(state.projection.tool(&state.title)),
+            })),
+            ..Default::default()
+        };
+        let is_edit = matches!(state.projection, ToolProjection::FileEdits { .. });
+        if is_edit && state.request_id != self.request_id {
+            return Some(TurnEvent::AmendToolCall(Box::new(message)));
+        }
+        Some(TurnEvent::Actions(vec![action(
+            client_action::Action::UpdateTaskMessage(UpdateTaskMessage {
+                task_id: self.task_id.clone(),
+                message: Some(message),
+                mask: Some(FieldMask {
+                    paths: vec![TOOL_CALL_PATH.to_owned()],
+                }),
+            }),
+        )]))
+    }
+
+    /// The events that bring the messages of those of `calls` up to date that are not.
+    fn rewrite_stale<'a>(&mut self, calls: impl IntoIterator<Item = &'a String>) -> Vec<TurnEvent> {
+        calls
+            .into_iter()
+            .filter_map(|id| {
+                self.tool_calls.get(id).filter(|state| state.is_stale)?;
+                self.rewrite_call(id)
+            })
+            .collect()
+    }
+
+    /// Some agents say only on a later update that the call edits files. The announced generic
+    /// call cannot be rewritten in place, so it is cancelled and the edit is re-announced as a
+    /// file edit under a fresh action id.
     fn reproject_as_file_edits(&mut self, call: &ToolCallFields) -> Option<Vec<TurnEvent>> {
         let state = self.tool_calls.get(&call.tool_call_id)?;
         let kind = call.kind.or(state.kind);
         if state.has_result
             || kind != Some(ToolKind::Edit)
             || !matches!(state.projection, ToolProjection::Generic { .. })
-            || first_diff(call.content.as_deref()).is_none()
         {
             return None;
         }
         let previous = self.tool_calls.remove(&call.tool_call_id)?;
         let mut events = self.boundary_before_results();
-        events.push(TurnEvent::Actions(vec![
-            self.add_messages(vec![self.cancel_message(&previous.action_id)]),
-        ]));
+        events.push(TurnEvent::Actions(vec![self.add_messages(vec![
+            self.result_message(previous.cancelled_result()),
+        ])]));
         let mut merged = previous.reported;
         remember(&mut merged, call);
         merged.title = merged.title.or(Some(previous.title));
@@ -897,7 +1183,8 @@ impl AcpTurnMapper {
         }
         state.has_result = true;
         let action_id = state.action_id.clone();
-        let output = if state.output.is_empty() && failed {
+        let is_edit = matches!(state.projection, ToolProjection::FileEdits { .. });
+        let output = if state.output.is_empty() && failed && !is_edit {
             format!("{} failed", state.title)
         } else {
             state.output.clone()
@@ -1098,10 +1385,6 @@ fn line_range_from_raw_input(raw_input: Option<&Value>) -> Option<FileContentLin
     Some(FileContentLineRange { start, end })
 }
 
-fn first_diff(content: Option<&[ToolCallContent]>) -> Option<FileDiffTexts> {
-    content?.iter().find_map(diff)
-}
-
 /// Every diff among a call's content.
 pub(super) fn diffs(content: Option<&[ToolCallContent]>) -> Vec<FileDiffTexts> {
     content
@@ -1120,6 +1403,7 @@ fn diff(item: &ToolCallContent) -> Option<FileDiffTexts> {
             path,
             old_text,
             new_text,
+            ..
         } => Some((path.clone(), old_text.clone(), new_text.clone())),
         ToolCallContent::Content { .. }
         | ToolCallContent::Terminal { .. }
@@ -1198,6 +1482,7 @@ fn tool_output_text(content: Option<&[ToolCallContent]>, raw_output: Option<&Val
                 path,
                 old_text,
                 new_text,
+                ..
             } => Some(render_diff(path, old_text.as_deref(), new_text)),
             ToolCallContent::Terminal { terminal_id } => Some(format!("[terminal {terminal_id}]")),
             ToolCallContent::Unsupported => None,

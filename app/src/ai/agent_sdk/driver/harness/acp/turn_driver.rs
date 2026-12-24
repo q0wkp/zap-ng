@@ -34,8 +34,8 @@ use futures::stream::{FuturesOrdered, FuturesUnordered};
 use futures::{FutureExt, StreamExt, future, pin_mut, select, select_biased};
 use parking_lot::Mutex;
 use warp_cli::agent::Harness;
-use warp_multi_agent_api::ClientAction;
 use warp_multi_agent_api::response_event::{StreamFinished, stream_finished};
+use warp_multi_agent_api::{ClientAction, Message};
 use warpui::r#async::Timer;
 
 use super::super::pi;
@@ -94,6 +94,13 @@ pub(super) trait TurnHost: Send + Sync {
         &self,
         stream_id: &ResponseStreamId,
         actions: Vec<ClientAction>,
+    ) -> Result<()>;
+    /// Replaces the tool call of the message with `message`'s id, in a stream of the turn that is
+    /// already finished.
+    async fn amend_tool_call(
+        &self,
+        conversation_id: AIConversationId,
+        message: Message,
     ) -> Result<()>;
     async fn finish_turn(
         &self,
@@ -1293,6 +1300,11 @@ impl TurnDriver {
     ) -> Result<()> {
         for event in events {
             match event {
+                TurnEvent::AmendToolCall(message) => {
+                    self.host
+                        .amend_tool_call(self.turn.conversation_id, *message)
+                        .await?;
+                }
                 TurnEvent::Actions(actions) => {
                     self.host
                         .apply_actions(&self.turn.stream_id, actions)

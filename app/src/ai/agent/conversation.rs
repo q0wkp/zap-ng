@@ -3491,6 +3491,32 @@ impl AIConversation {
             .map_err(|e| UpdateConversationError::ByopPreflightPersistenceSend(format!("{e:?}")))
     }
 
+    /// Replaces a tool call that a finished exchange may already show. See
+    /// [`Task::amend_tool_call`].
+    pub(crate) fn amend_tool_call(
+        &mut self,
+        message: api::Message,
+        skill_path_origin: &SkillPathOrigin,
+    ) -> Result<AIAgentAction, UpdateConversationError> {
+        let task_id = TaskId::new(message.task_id.clone());
+        let current_todo_list = self.todo_lists.last().cloned();
+        let current_comment_state = self.code_review.as_ref().cloned();
+        let action = self
+            .task_store
+            .modify_task(&task_id, |task| {
+                task.amend_tool_call(
+                    message,
+                    TaskMessageContext {
+                        current_todo_list: current_todo_list.as_ref(),
+                        active_code_review: current_comment_state.as_ref(),
+                        skill_path_origin,
+                    },
+                )
+            })
+            .ok_or(UpdateConversationError::TaskNotFound)??;
+        Ok(action)
+    }
+
     pub(crate) fn write_updated_conversation_state(
         &mut self,
         ctx: &mut ModelContext<BlocklistAIHistoryModel>,

@@ -95,7 +95,9 @@ use warpui::{
 
 use self::model::{AIBlockModel, AIBlockModelHelper};
 use self::secret_redaction::*;
-use super::action_model::{AIActionStatus, BlocklistAIActionEvent, RequestFileEditsFormatKind};
+use super::action_model::{
+    AIActionStatus, BlocklistAIActionEvent, RequestFileEditsFormatKind, is_external_action,
+};
 use super::code_block::CodeSnippetButtonHandles;
 use super::controller::ClientIdentifiers;
 use super::inline_action::code_diff_view::{CodeDiffState, CodeDiffView, CodeDiffViewEvent};
@@ -134,6 +136,9 @@ use crate::ai::blocklist::inline_action::aws_bedrock_credentials_error::{
 };
 use crate::ai::blocklist::inline_action::code_diff_view;
 use crate::ai::blocklist::inline_action::code_diff_view::convert_file_edits_to_file_diffs;
+use crate::ai::blocklist::inline_action::external_edit_view::{
+    ExternalEditView, ExternalEditViewEvent,
+};
 use crate::ai::blocklist::inline_action::external_question_view::{
     self, ExternalQuestionView, ExternalQuestionViewEvent,
 };
@@ -913,6 +918,10 @@ pub struct AIBlock {
 
     /// The open questions of a third-party agent about actions in this block.
     external_question_views: HashMap<AIAgentActionId, ViewHandle<ExternalQuestionView>>,
+
+    /// The file edits third-party agents made. They wait for nothing, so they are not among
+    /// [`Self::requested_edits`].
+    external_edits: IndexMap<AIAgentActionId, ViewHandle<ExternalEditView>>,
 }
 
 struct EmbeddedCodeEditorView {
@@ -1270,6 +1279,7 @@ impl AIBlock {
             terminal_view_handle,
             ask_user_question_view: None,
             external_question_views: HashMap::new(),
+            external_edits: Default::default(),
         };
         me.run_secret_redaction_on_user_query(me.client_ids.conversation_id, ctx);
         me.spawn_link_detection(ctx);
@@ -2170,6 +2180,16 @@ impl AIBlock {
 
         for action in output.actions() {
             match action {
+                AIAgentAction {
+                    id,
+                    action:
+                        AIAgentActionType::RequestFileEdits {
+                            title, file_edits, ..
+                        },
+                    ..
+                } if is_external_action(id) => {
+                    self.show_external_edit(id, title, file_edits, ctx);
+                }
                 AIAgentAction {
                     id,
                     action:
@@ -3319,6 +3339,65 @@ impl AIBlock {
         ctx.notify();
     }
 
+    /// Shows what a third-party agent changes with `action_id`.
+    fn show_external_edit(
+        &mut self,
+        action_id: &AIAgentActionId,
+        title: &Option<String>,
+        file_edits: &[FileEdit],
+        ctx: &mut ViewContext<Self>,
+    ) {
+        if let Some(view) = self.external_edits.get(action_id) {
+            view.update(ctx, |view, ctx| {
+                view.set_file_edits(file_edits.to_vec(), ctx);
+            });
+            return;
+        }
+        let action_model = self.action_model.clone();
+        let working_directory = self.current_working_directory.clone();
+        let is_restored = self.model.is_restored();
+        let view = ctx.add_typed_action_view(|ctx| {
+            ExternalEditView::new(
+                action_id.clone(),
+                title.clone().unwrap_or_default(),
+                file_edits.to_vec(),
+                working_directory,
+                is_restored,
+                action_model,
+                ctx,
+            )
+        });
+        ctx.subscribe_to_view(&view, |me, view, event, ctx| match event {
+            #[cfg(feature = "local_fs")]
+            ExternalEditViewEvent::OpenFile(path) => {
+                ctx.emit(AIBlockEvent::OpenDetectedFilePath {
+                    absolute_path: path.clone(),
+                    line_and_column_num: None,
+                    target_override: me.detected_file_path_target_override(path),
+                });
+            }
+            #[cfg(not(feature = "local_fs"))]
+            ExternalEditViewEvent::OpenFile(_) => {}
+            ExternalEditViewEvent::EditorFocused => {
+                me.clear_other_selections(Some(view.id()), ctx.window_id(), ctx);
+            }
+            ExternalEditViewEvent::TextSelected => {
+                if let Some(selected_text) = view.as_ref(ctx).selected_text(ctx) {
+                    me.maybe_copy_on_select(selected_text, ctx);
+                }
+                me.clear_other_selections(Some(view.id()), ctx.window_id(), ctx);
+                ctx.emit(AIBlockEvent::ChildViewTextSelected);
+            }
+            ExternalEditViewEvent::CopiedEmptyText => ctx.emit(AIBlockEvent::CopiedEmptyText),
+            ExternalEditViewEvent::ChangesToggled => {
+                ctx.emit(AIBlockEvent::ToggleCodeDiffVisibility);
+                ctx.notify();
+            }
+        });
+        self.external_edits.insert(action_id.clone(), view);
+        ctx.notify();
+    }
+
     /// Takes the settled question about `action_id` off the screen, and gives the focus it had
     /// back to the terminal.
     fn remove_external_question(
@@ -4173,7 +4252,8 @@ impl AIBlock {
                     }
                 }
 
-                BlocklistAIActionEvent::ToggleCodeReview(_) => {}
+                BlocklistAIActionEvent::ExternalEditAmended { .. }
+                | BlocklistAIActionEvent::ToggleCodeReview(_) => {}
             }
         });
     }
@@ -4405,6 +4485,11 @@ impl AIBlock {
                     .find_map(|edit| edit.view.as_ref(ctx).selected_text(ctx))
             })
             .or_else(|| {
+                self.external_edits
+                    .values()
+                    .find_map(|edit| edit.as_ref(ctx).selected_text(ctx))
+            })
+            .or_else(|| {
                 self.comment_states
                     .values()
                     .find_map(|comment| comment.rich_text_editor.as_ref(ctx).selected_text(ctx))
@@ -4540,6 +4625,15 @@ impl AIBlock {
             }
             diff.view
                 .update(ctx, |view, ctx| view.clear_all_selections(ctx));
+        }
+
+        for edit in self.external_edits.values() {
+            if source_view_id.is_some_and(|entity_id| edit.id() == entity_id)
+                && edit.window_id(ctx) == source_window_id
+            {
+                continue;
+            }
+            edit.update(ctx, |view, ctx| view.clear_all_selections(ctx));
         }
 
         for comment in self.comment_states.values() {

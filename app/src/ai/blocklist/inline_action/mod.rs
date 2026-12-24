@@ -2,6 +2,8 @@ pub(crate) mod ask_user_question_view;
 pub(super) mod aws_bedrock_credentials_error;
 pub(crate) mod code_diff_view;
 pub(crate) mod create_or_edit_document;
+mod external_diff;
+pub(crate) mod external_edit_view;
 pub(crate) mod external_question_view;
 pub(crate) mod inline_action_header;
 pub(crate) mod inline_action_icons;

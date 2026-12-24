@@ -1150,6 +1150,7 @@ impl View for AIBlock {
                     && self.has_imported_comments_in_current_thread(app),
                 ask_user_question_view: self.ask_user_question_view.as_ref(),
                 external_question_views: &self.external_question_views,
+                external_edits: &self.external_edits,
             },
             app,
         ));

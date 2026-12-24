@@ -51,7 +51,7 @@ use warp_core::channel::ChannelState;
 use warp_errors::report_error;
 use warp_managed_secrets::ManagedSecretValue;
 use warp_multi_agent_api::response_event::StreamFinished;
-use warp_multi_agent_api::{ClientAction, ResponseEvent, response_event};
+use warp_multi_agent_api::{ClientAction, Message, ResponseEvent, response_event};
 use warp_util::path::{EscapeChar, ShellFamily};
 use warpui::r#async::Timer;
 use warpui::r#async::executor::Background;
@@ -963,6 +963,22 @@ impl TurnHost for DriverTurnHost {
         apply_actions(&self.foreground, &self.terminal_driver, stream_id, actions)
             .await
             .map_err(|error| anyhow!("{error}"))
+    }
+
+    async fn amend_tool_call(
+        &self,
+        conversation_id: AIConversationId,
+        message: Message,
+    ) -> Result<()> {
+        with_ai_controller(
+            &self.foreground,
+            &self.terminal_driver,
+            move |controller, ctx| {
+                controller.amend_external_harness_tool_call(conversation_id, message, ctx);
+            },
+        )
+        .await
+        .map_err(|error| anyhow!("{error}"))
     }
 
     async fn finish_turn(

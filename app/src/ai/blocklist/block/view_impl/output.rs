@@ -86,6 +86,7 @@ use crate::ai::blocklist::history_model::BlocklistAIHistoryModel;
 use crate::ai::blocklist::inline_action::ask_user_question_view::AskUserQuestionView;
 use crate::ai::blocklist::inline_action::aws_bedrock_credentials_error::AwsBedrockCredentialsErrorView;
 use crate::ai::blocklist::inline_action::create_or_edit_document::CreateOrEditDocumentAction;
+use crate::ai::blocklist::inline_action::external_edit_view::ExternalEditView;
 use crate::ai::blocklist::inline_action::external_question_view::ExternalQuestionView;
 use crate::ai::blocklist::inline_action::inline_action_header::{
     HeaderConfig, INLINE_ACTION_HEADER_VERTICAL_PADDING, INLINE_ACTION_HORIZONTAL_PADDING,
@@ -183,6 +184,7 @@ pub(crate) struct Props<'a> {
     pub(super) thinking_display_mode: crate::settings::ThinkingDisplayMode,
     pub(super) conversation_has_imported_comments: bool,
     pub(super) ask_user_question_view: Option<&'a ViewHandle<AskUserQuestionView>>,
+    pub(super) external_edits: &'a IndexMap<AIAgentActionId, ViewHandle<ExternalEditView>>,
     pub(super) external_question_views:
         &'a HashMap<AIAgentActionId, ViewHandle<ExternalQuestionView>>,
 }
@@ -598,6 +600,11 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                         }) => {
                             let action_status =
                                 props.action_model.as_ref(app).get_action_status(id);
+
+                            if let Some(edit) = props.external_edits.get(id) {
+                                output_items.add_child(ChildView::new(edit).finish());
+                                continue;
+                            }
 
                             let is_preprocessing = action_status
                                 .clone()

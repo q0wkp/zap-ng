@@ -7,6 +7,7 @@ use futures::executor::block_on;
 use futures::future::join;
 use futures::io::{AsyncBufReadExt as _, AsyncRead, AsyncWrite, AsyncWriteExt as _, BufReader};
 use serde_json::{Value, json};
+use warp_multi_agent_api::Message;
 use warp_multi_agent_api::client_action::Action;
 use warp_multi_agent_api::message::Message as MessageKind;
 use warp_multi_agent_api::response_event::StreamInit;
@@ -297,6 +298,10 @@ enum HostEvent {
         call: String,
         request: ExternalPermissionRequest,
     },
+    /// A call of a finished stream was changed.
+    Amended {
+        message: Box<Message>,
+    },
     InterruptedTerminal,
     Stopped,
 }
@@ -498,6 +503,13 @@ impl TurnHost for RecordingHost {
         if let Some(gate) = gate {
             gate.await.unwrap();
         }
+        Ok(())
+    }
+
+    async fn amend_tool_call(&self, _: ai_types::AIConversationId, message: Message) -> Result<()> {
+        self.record(HostEvent::Amended {
+            message: Box::new(message),
+        });
         Ok(())
     }
 
@@ -2774,6 +2786,51 @@ fn a_command_requested_between_turns_is_refused() {
     };
     let ((host, _), ()) = block_on(join(script, driver.run(&mut mapper)));
     assert!(host.asked().is_empty());
+}
+
+#[test]
+fn a_diff_that_follows_the_result_changes_the_call_already_shown() {
+    let (driver, mut mapper, mut fixture) = start_asking();
+    let script = async {
+        let prompt = fixture.agent.next_prompt().await;
+        for (update, status, old_text) in [
+            ("tool_call", "completed", "a"),
+            ("tool_call_update", "completed", "context a"),
+        ] {
+            fixture
+                .agent
+                .send(json!({
+                    "jsonrpc": "2.0",
+                    "method": "session/update",
+                    "params": { "sessionId": SESSION, "update": {
+                        "sessionUpdate": update,
+                        "toolCallId": "edit",
+                        "kind": "edit",
+                        "status": status,
+                        "content": [{
+                            "type": "diff",
+                            "path": "/a.rs",
+                            "oldText": old_text,
+                            "newText": "b",
+                        }],
+                    } },
+                }))
+                .await;
+        }
+        fixture.finish(&prompt, "end_turn").await;
+        fixture.unbind()
+    };
+    let ((host, _), ()) = block_on(join(script, driver.run(&mut mapper)));
+    let amended: Vec<_> = host
+        .events()
+        .into_iter()
+        .filter_map(|event| match event {
+            HostEvent::Amended { message } => Some(format!("{message:?}")),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(amended.len(), 1);
+    assert!(amended[0].contains("context a"), "{amended:?}");
 }
 
 #[test]

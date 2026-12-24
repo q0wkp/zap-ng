@@ -6,7 +6,7 @@
 //
 // Usage: node fake_agent.mjs [--delay-ms N] [--fail] [--session-id ID] [--resume] [--load]
 //                           [--replay] [--request-log PATH] [--steering] [--linger-on-close]
-//                           [--questions]
+//                           [--questions] [--edits]
 //
 // The resume flags make the agent announce `sessionCapabilities.resume` / `loadSession` and
 // answer `session/resume` / `session/load`; `--replay` sends the loaded history as
@@ -21,10 +21,12 @@
 // and keep running until it is killed, the way some real adapters leave a child process behind; a
 // test uses it to prove the app force-kills a bridge that does not leave on its own.
 // `--questions` adds permission requests for an edit, a plan with many long options and a fetch.
-import { appendFileSync } from "node:fs";
+// `--edits` replaces the scripted turn. The agent then edits files beside its request log, and
+// reports that as Claude Code's or Codex's adapter does, whichever the session id names.
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 const args = process.argv.slice(2);
 function flagValue(name) {
@@ -39,6 +41,7 @@ const replayOnLoad = args.includes("--replay");
 const steeringSupported = args.includes("--steering");
 const lingerOnClose = args.includes("--linger-on-close");
 const asksMore = args.includes("--questions");
+const editsFiles = args.includes("--edits");
 if (lingerOnClose) {
   // An adapter that handles Ctrl-C to cancel its turn rather than exiting.
   process.on("SIGINT", () => process.stderr.write("ignoring SIGINT\n"));
@@ -101,6 +104,8 @@ async function runTurn(prompt) {
   const promptText = prompt
     .map((block) => (block.type === "text" ? block.text : `[${block.type}]`))
     .join("\n");
+
+  if (editsFiles) return runEditingTurn();
 
   update({
     sessionUpdate: "agent_thought_chunk",
@@ -221,6 +226,146 @@ async function runTurn(prompt) {
   update({ sessionUpdate: "usage_update", used: 1234, size: 200000 });
 
   return { stopReason: shouldFail ? "refusal" : "end_turn" };
+}
+
+const say = (messageId, text) =>
+  update({ sessionUpdate: "agent_message_chunk", messageId, content: { type: "text", text } });
+const reportCall = (toolCallId, fields) =>
+  update({ sessionUpdate: "tool_call_update", toolCallId, ...fields });
+const textContent = (text) => ({ type: "content", content: { type: "text", text } });
+
+const EDIT_OPTIONS = [
+  { optionId: "allow", name: "Yes", kind: "allow_once" },
+  { optionId: "reject", name: "No", kind: "reject_once" },
+];
+
+let editingTurns = 0;
+
+async function runEditingTurn() {
+  editingTurns += 1;
+  const directory = join(dirname(requestLog), "project");
+  mkdirSync(directory, { recursive: true });
+  if (sessionId.includes("codex")) await editLikeCodex(directory);
+  else await editLikeClaude(directory);
+  say(`done-${editingTurns}`, "All edits are done.");
+  return { stopReason: "end_turn" };
+}
+
+/**
+ * Claude Code's adapter announces an edit before its input is there, adds the diff once it is, and
+ * reports the applied change, one diff to a place, after the edit is done.
+ */
+async function editLikeClaude(directory) {
+  const announce = (toolCallId) =>
+    update({
+      sessionUpdate: "tool_call",
+      toolCallId,
+      title: "Preparing file…",
+      kind: "edit",
+      status: "pending",
+      rawInput: {},
+      content: [],
+      locations: [],
+    });
+  const edit = async (toolCallId, title, path, oldText, newText) => {
+    announce(toolCallId);
+    await sleep(delayMs);
+    reportCall(toolCallId, {
+      title: `${title} ${path}`,
+      content: [{ type: "diff", path, oldText, newText }],
+      locations: [{ path }],
+    });
+    await sleep(delayMs);
+  };
+
+  const greeting = join(directory, "greeting.rs");
+  await edit("claude-edit", "Edit", greeting, 'println!("Hello");', 'println!("Hello, {name}");');
+  writeFileSync(greeting, 'fn main() {\n    let name = "ACP";\n    println!("Hello, {name}");\n}\n');
+  reportCall("claude-edit", { status: "completed" });
+  await sleep(delayMs);
+  reportCall("claude-edit", {
+    content: [
+      {
+        type: "diff",
+        path: greeting,
+        oldText: 'fn main() {\n    println!("Hello");\n}\n',
+        newText: 'fn main() {\n    let name = "ACP";\n    println!("Hello, {name}");\n}\n',
+      },
+      { type: "diff", path: greeting, oldText: "// The end", newText: "// The very end" },
+    ],
+    locations: [{ path: greeting, line: 1 }, { path: greeting, line: 40 }],
+  });
+
+  const notes = join(directory, "notes.md");
+  const text = `# Notes\n\n${Array.from({ length: 40 }, (_, i) => `- Point ${i + 1}\n`).join("")}`;
+  await edit("claude-write", "Write", notes, null, text);
+  writeFileSync(notes, text);
+  reportCall("claude-write", { status: "completed" });
+
+  const lock = join(directory, "big.lock");
+  await edit("claude-overwrite", "Write", lock, null, "version = 4\n");
+  writeFileSync(lock, "version = 4\n");
+  reportCall("claude-overwrite", { status: "completed" });
+  await sleep(delayMs);
+  reportCall("claude-overwrite", {
+    content: [textContent(`Updated \`${lock}\` (previous content too large to diff)`)],
+  });
+
+  await edit("claude-failed", "Edit", join(directory, "missing.rs"), "a", "b");
+  reportCall("claude-failed", {
+    status: "failed",
+    content: [textContent("```\nString to replace not found in file.\n```")],
+  });
+
+  const secret = join(directory, "secret.rs");
+  await edit("claude-refused", "Edit", secret, "old", "new");
+  const outcome = await requestPermission({
+    sessionId,
+    toolCall: { toolCallId: "claude-refused", title: `Edit ${secret}`, kind: "edit" },
+    options: EDIT_OPTIONS,
+  });
+  reportCall("claude-refused", { status: outcome.optionId === "allow" ? "completed" : "failed" });
+}
+
+/** Codex's adapter reports a patch as one call with every place in every file it touches. */
+async function editLikeCodex(directory) {
+  const path = (name) => join(directory, name);
+  const diff = (name, kind, oldText, newText) => ({
+    type: "diff",
+    path: path(name),
+    oldText,
+    newText,
+    _meta: { kind },
+  });
+  const locations = ["added.rs", "gone.rs", "main.rs", "before.rs", "after.rs", "old.rs", "renamed.rs"].map(
+    (name) => ({ path: path(name) }),
+  );
+  update({
+    sessionUpdate: "tool_call",
+    toolCallId: "codex-patch",
+    title: "Editing files",
+    kind: "edit",
+    status: "in_progress",
+    content: [
+      diff("added.rs", "add", null, "pub fn added() {}\n"),
+      diff("gone.rs", "delete", "pub fn gone() {}\n", ""),
+      diff("main.rs", "update", "    let a = 1;\n    call(a);\n", "    let a = 2;\n    call(a);\n"),
+      diff("main.rs", "update", "// end\n", "// end of file\n"),
+      diff("after.rs", "update", "mod before;\n", "mod after;\n"),
+      diff("renamed.rs", "update", "", ""),
+    ],
+    locations,
+  });
+  await requestPermission({
+    sessionId,
+    toolCall: { toolCallId: "codex-patch", title: "Edit files", locations },
+    options: EDIT_OPTIONS,
+  });
+  for (const name of ["added.rs", "main.rs", "after.rs", "renamed.rs"]) {
+    writeFileSync(path(name), `// ${name}\n`);
+  }
+  await sleep(delayMs);
+  reportCall("codex-patch", { status: "completed", locations });
 }
 
 /** Asks for an edit announced before, a plan and a fetch, in the shapes real adapters use. */

@@ -10,19 +10,13 @@
 //! The agent input is hidden meanwhile, and with it the switches for auto-approve, so the header
 //! has one of its own.
 
-use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use ai::diff_validation::{DiffDelta, DiffType};
 use ai_types::{AIAgentActionId, AIConversationId};
-use similar::{DiffOp, TextDiff};
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::color::internal_colors;
-use warp_editor::content::buffer::InitialBufferState;
-use warp_editor::render::element::VerticalExpansionBehavior;
-use warp_util::standardized_path::StandardizedPath;
 use warpui::elements::new_scrollable::SingleAxisConfig;
 use warpui::elements::{
     Border, ChildView, Clipped, ClippedScrollStateHandle, ConstrainedBox, Container, CornerRadius,
@@ -48,13 +42,12 @@ use crate::ai::blocklist::block::view_impl::{
 };
 use crate::ai::blocklist::history_model::{BlocklistAIHistoryEvent, BlocklistAIHistoryModel};
 use crate::ai::blocklist::inline_action::ask_user_question_view::render_text_with_markdown_support;
+use crate::ai::blocklist::inline_action::external_diff::diff_views;
 use crate::ai::blocklist::inline_action::inline_action_header::{
     HeaderConfig, INLINE_ACTION_HORIZONTAL_PADDING, InteractionMode,
 };
 use crate::ai::blocklist::inline_action::requested_action::CTRL_C_KEYSTROKE;
-use crate::code::editor::view::{CodeEditorRenderOptions, CodeEditorView};
 use crate::code::inline_diff::InlineDiffView;
-use crate::editor::InteractionState;
 use crate::view_components::action_button::{ButtonSize, KeystrokeSource, NakedTheme};
 use crate::view_components::compactible_action_button::{
     CompactibleActionButton, LARGE_SIZE_SWITCH_THRESHOLD, RenderCompactibleActionButton,
@@ -67,8 +60,6 @@ const MAX_OPTIONS_HEIGHT: f32 = 280.;
 const MAX_BODY_WINDOW_FRACTION: f32 = 0.3;
 const MAX_OPTIONS_WINDOW_FRACTION: f32 = 0.25;
 const VERTICAL_SPACING: f32 = 12.;
-/// How many unchanged lines are shown around a change.
-const CONTEXT_LINES: usize = 3;
 
 pub fn init(app: &mut AppContext) {
     use warpui::keymap::macros::*;
@@ -119,7 +110,7 @@ impl ExternalQuestionView {
         let diffs = match &request.subject {
             ExternalSubject::Files(changes) => changes
                 .iter()
-                .map(|change| diff_views(change, ctx))
+                .map(|change| change_views(change, ctx))
                 .collect(),
             ExternalSubject::Command(_) | ExternalSubject::Plan(_) | ExternalSubject::Input(_) => {
                 Vec::new()
@@ -349,82 +340,15 @@ fn shows_title(request: &ExternalPermissionRequest) -> bool {
 }
 
 /// Read-only views of what `change` does to its file, one to each place it touches.
-fn diff_views(
+fn change_views(
     change: &ExternalFileChange,
     ctx: &mut ViewContext<ExternalQuestionView>,
 ) -> Vec<ViewHandle<InlineDiffView>> {
-    let Some((old_text, new_text)) = &change.texts else {
-        return Vec::new();
-    };
-    let pieces = match old_text {
-        None => vec![(String::new(), DiffType::creation(new_text.clone()))],
-        Some(old_text) => hunks(old_text, new_text)
-            .into_iter()
-            .map(|(old, new)| {
-                let deltas = line_deltas(&old, &new);
-                (old, DiffType::update(deltas, None))
-            })
-            .collect(),
-    };
-    pieces
-        .into_iter()
-        .map(|(old_text, diff_type)| {
-            let editor = ctx.add_typed_action_view(|ctx| {
-                CodeEditorView::new(
-                    None,
-                    None,
-                    CodeEditorRenderOptions::new(VerticalExpansionBehavior::InfiniteHeight),
-                    ctx,
-                )
-                // The agent may have sent a part of the file, so its line numbers are unknown.
-                .with_show_line_numbers(false)
-            });
-            editor.update(ctx, |editor, ctx| {
-                editor.set_language_with_local_path(Path::new(&change.path), ctx);
-                editor.reset(InitialBufferState::plain_text(&old_text), ctx);
-                editor.set_show_nav_bar(false);
-                editor.set_interaction_state(InteractionState::Selectable, ctx);
-            });
-            // Without a registered file, the view neither edits nor saves anything.
-            let path = StandardizedPath::try_new(&change.path).ok();
-            ctx.add_typed_action_view(|ctx| {
-                InlineDiffView::new(editor, Some(diff_type), None, path, ctx)
-            })
-        })
-        .collect()
-}
-
-/// The changed places of a text, each with a few unchanged lines around it.
-fn hunks(old_text: &str, new_text: &str) -> Vec<(String, String)> {
-    let diff = TextDiff::from_lines(old_text, new_text);
-    diff.grouped_ops(CONTEXT_LINES)
-        .iter()
-        .filter_map(|group| {
-            let (first, last) = (group.first()?, group.last()?);
-            let old = first.old_range().start..last.old_range().end;
-            let new = first.new_range().start..last.new_range().end;
-            Some((
-                diff.old_slices()[old].concat(),
-                diff.new_slices()[new].concat(),
-            ))
-        })
-        .collect()
-}
-
-/// The lines to replace, counted from 1, to turn `old_text` into `new_text`.
-fn line_deltas(old_text: &str, new_text: &str) -> Vec<DiffDelta> {
-    let diff = TextDiff::from_lines(old_text, new_text);
-    diff.ops()
-        .iter()
-        .filter(|op| !matches!(op, DiffOp::Equal { .. }))
-        .map(|op| {
-            let old = op.old_range();
-            DiffDelta {
-                replacement_line_range: old.start + 1..old.end + 1,
-                insertion: diff.new_slices()[op.new_range()].concat(),
-            }
-        })
-        .collect()
+    change
+        .texts
+        .as_ref()
+        .map(|(old_text, new_text)| diff_views(&change.path, old_text.as_deref(), new_text, ctx))
+        .unwrap_or_default()
 }
 
 impl Entity for ExternalQuestionView {

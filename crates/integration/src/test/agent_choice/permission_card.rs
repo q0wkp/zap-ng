@@ -42,7 +42,7 @@ const AUTO_APPROVED_TURN: &[(&str, &str)] = &[
 
 /// Waits until the agent has been told exactly `expected`: the tool call and the option's id of
 /// each of its requests, in order.
-fn assert_told(
+pub(super) fn assert_told(
     log: AdapterLog,
     expected: impl Into<Vec<(&'static str, &'static str)>>,
 ) -> TestStep {
@@ -89,7 +89,7 @@ fn assert_offers_no_file_access(log: AdapterLog) -> TestStep {
 
 /// Waits for the card that asks about `title`, with the agent's options from `first_option` to
 /// `last_option` and the keyboard on it.
-fn wait_for_question(
+pub(super) fn wait_for_question(
     title: &'static str,
     count: usize,
     first_option: &'static str,
@@ -128,7 +128,7 @@ fn assert_no_question() -> TestStep {
     })
 }
 
-fn press(keys: &[&str]) -> TestStep {
+pub(super) fn press(keys: &[&str]) -> TestStep {
     TestStep::new(&format!("Press {keys:?}")).with_keystrokes(keys)
 }
 

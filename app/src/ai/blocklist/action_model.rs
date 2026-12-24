@@ -20,6 +20,7 @@
 
 mod execute;
 mod external_approval;
+mod external_edit;
 mod preprocess;
 
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -50,6 +51,10 @@ pub(crate) use external_approval::{
     ExternalAnswer, ExternalEffect, ExternalFileChange, ExternalOptionKind,
     ExternalPermissionOption, ExternalPermissionRequest, ExternalPermissionVerdict,
     ExternalQuestion, ExternalSubject, external_permission_verdict,
+};
+pub(crate) use external_edit::{
+    ExternalEditKind, ExternalFileEdit, external_file_edits, is_external_action,
+    new_external_action_id,
 };
 use futures::future::{BoxFuture, join_all};
 use itertools::Itertools;
@@ -1579,6 +1584,11 @@ pub enum BlocklistAIActionEvent {
         conversation_id: AIConversationId,
         cancellation_reason: Option<CancellationReason>,
     },
+    /// Emitted when a third-party agent says anew what the edit with the given ID changes.
+    ExternalEditAmended {
+        action_id: AIAgentActionId,
+        file_edits: Vec<ai::agent::action::FileEdit>,
+    },
     ToggleCodeReview(AIAgentActionId),
     InsertCodeReviewComments {
         action_id: AIAgentActionId,
@@ -1596,6 +1606,7 @@ impl BlocklistAIActionEvent {
             BlocklistAIActionEvent::ExecutingAction(action_id) => action_id,
             BlocklistAIActionEvent::ApprovalWithdrawn(action_id) => action_id,
             BlocklistAIActionEvent::FinishedAction { action_id, .. } => action_id,
+            BlocklistAIActionEvent::ExternalEditAmended { action_id, .. } => action_id,
             BlocklistAIActionEvent::ToggleCodeReview(action_id) => action_id,
             BlocklistAIActionEvent::InsertCodeReviewComments { action_id, .. } => action_id,
         }

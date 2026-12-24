@@ -40,7 +40,9 @@ use warpui_core::{SingletonEntity, async_assert};
 
 use super::{Builder, new_builder};
 
+mod file_edits;
 mod permission_card;
+pub use file_edits::*;
 pub use permission_card::*;
 
 const FAKE_MODEL_ID: &str = "fake-model";
@@ -277,6 +279,8 @@ struct AcpSandbox {
     /// Have the fake adapters ask for permissions of several kinds, which the test answers. The
     /// other tests run with auto-approve on.
     asks_questions: bool,
+    /// Have the fake adapters edit files.
+    edits_files: bool,
 }
 
 impl AcpSandbox {
@@ -288,6 +292,7 @@ impl AcpSandbox {
             install_adapters: true,
             linger_on_close: false,
             asks_questions: false,
+            edits_files: false,
         }
     }
 
@@ -310,6 +315,13 @@ impl AcpSandbox {
     fn asking() -> Self {
         Self {
             asks_questions: true,
+            ..Self::new()
+        }
+    }
+
+    fn editing() -> Self {
+        Self {
+            edits_files: true,
             ..Self::new()
         }
     }
@@ -387,6 +399,7 @@ impl AcpSandbox {
         [
             (self.linger_on_close, " --linger-on-close"),
             (self.asks_questions, " --questions"),
+            (self.edits_files, " --edits"),
         ]
         .into_iter()
         .filter_map(|(is_on, flag)| is_on.then_some(flag))
@@ -1124,7 +1137,7 @@ fn agent_choice_builder() -> Builder {
 fn harness_builder(sandbox: AcpSandbox, fake: &FakeModel) -> Builder {
     let setup_sandbox = sandbox.clone();
     let skip_sandbox = sandbox.clone();
-    let auto_approves = !sandbox.asks_questions;
+    let auto_approves = !sandbox.asks_questions && !sandbox.edits_files;
     agent_choice_builder()
         .set_should_run_test(move || {
             let needs_node = skip_sandbox.install_adapters && skip_sandbox.node_missing();

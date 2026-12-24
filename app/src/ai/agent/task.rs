@@ -30,9 +30,9 @@ use super::api::{
 use super::comment::CodeReview;
 use super::conversation::{context_in_exchanges, update_todo_list_from_todo_op};
 use super::{
-    AIAgentContext, AIAgentExchange, AIAgentExchangeId, AIAgentOutput, AIAgentOutputMessage,
-    AIAgentOutputStatus, MaybeAIAgentOutputMessage, MessageId, MessageToAIAgentOutputMessageError,
-    Shared,
+    AIAgentAction, AIAgentContext, AIAgentExchange, AIAgentExchangeId, AIAgentOutput,
+    AIAgentOutputMessage, AIAgentOutputMessageType, AIAgentOutputStatus, MaybeAIAgentOutputMessage,
+    MessageId, MessageToAIAgentOutputMessageError, Shared,
 };
 use crate::{AIAgentTodoList, report_error};
 
@@ -807,6 +807,59 @@ impl Task {
         let source = self.try_get_source_mut()?;
         source.messages[idx] = updated_message;
         Ok(&source.messages[idx])
+    }
+
+    /// Replaces the tool call of the message with `message`'s id, whatever the state of the
+    /// exchange that shows it, and returns the action it now is.
+    pub(super) fn amend_tool_call(
+        &mut self,
+        message: api::Message,
+        message_context: TaskMessageContext<'_>,
+    ) -> Result<AIAgentAction, UpdateTaskError> {
+        let id = self.id.clone();
+        let source = self.try_get_source_mut()?;
+        let amended = source
+            .messages
+            .iter_mut()
+            .find(|existing| existing.id == message.id)
+            .ok_or(UpdateTaskError::MessageNotFound)?;
+        amended.message = message.message;
+        let MaybeAIAgentOutputMessage::Message(shown) =
+            amended.clone().to_client_output_message(ConversionParams {
+                task_id: &id,
+                current_todo_list: message_context.current_todo_list,
+                active_code_review: message_context.active_code_review,
+                skill_path_origin: message_context.skill_path_origin,
+            })?
+        else {
+            return Err(UpdateTaskError::MessageNotFound);
+        };
+        let AIAgentOutputMessageType::Action(action) = &shown.message else {
+            return Err(UpdateTaskError::MessageNotFound);
+        };
+        let action = action.clone();
+        let is_shown = self.exchanges.iter().any(|exchange| {
+            let Some(output) = exchange.output_status.output() else {
+                return false;
+            };
+            let mut output = output.get_mut();
+            let message = output
+                .messages
+                .iter_mut()
+                .find(|message| message.id == shown.id);
+            match message {
+                Some(message) => {
+                    *message = shown.clone();
+                    true
+                }
+                None => false,
+            }
+        });
+        if is_shown {
+            Ok(action)
+        } else {
+            Err(UpdateTaskError::ExchangeNotFound)
+        }
     }
 
     pub(super) fn append_to_message_content(
