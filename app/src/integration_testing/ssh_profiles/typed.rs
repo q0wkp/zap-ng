@@ -1650,17 +1650,15 @@ pub fn typed_zmx_click_while_busy_steps(tag: &str) -> Vec<TestStep> {
                 let seen = busy.map(|terminal| {
                     app.read(|ctx| {
                         let view = terminal.as_ref(ctx);
+                        // Before the model is locked: it locks the model itself.
+                        let running = view.is_long_running();
                         let model = view.model.lock();
                         let output = model
                             .block_list()
                             .active_block()
                             .output_grid()
                             .contents_to_string_with_secrets_unobfuscated(false, None);
-                        (
-                            view.is_long_running(),
-                            model.zmx_session().map(str::to_owned),
-                            output,
-                        )
+                        (running, model.zmx_session().map(str::to_owned), output)
                     })
                 });
                 let untouched = seen.as_ref().is_some_and(|(running, session, output)| {
