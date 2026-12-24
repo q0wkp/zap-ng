@@ -4,10 +4,10 @@
     <strong>English</strong> | <a href="../zh_CN/design/configuration-migrations.md">中文</a>
 </p>
 
-This page describes how ZapNG turns configuration files written by an earlier version into the form it reads,
-through the hook `migrate` of the plugin Zap Upgrade Assistant (`plugins/import-zap`), and how a new conversion is
-added. How a plugin is written is in [Plugins](../plugins.md), the import of a Zap install in
-[Importing from Zap](../importing-from-zap.md), and what the first migration does with the SSH profiles in
+This page describes how ZapNG turns configuration written by an earlier version, in files and in the database, into
+the form it reads, through the hook `migrate` of the plugin Zap Upgrade Assistant (`plugins/import-zap`), and how a
+new conversion is added. How a plugin is written is in [Plugins](../plugins.md), the import of a Zap install in
+[Importing from Zap](../importing-from-zap.md), and what the migrations of the SSH profiles do in
 [Where SSH profiles and host memory are kept](ssh-profile-storage.md#migration). The migrations of the database's
 tables (`crates/persistence`) are outside this design.
 
@@ -18,11 +18,18 @@ the configuration does not grow with each redesign.
 
 | Part | Where | What it does |
 |------|-------|--------------|
-| The list of steps | `[[migrations]]` in `plugins/import-zap/plugin.toml` | Each step's number and the part of the configuration it converts (`ssh`), readable without loading the plugin |
+| The list of steps | `[[migrations]]` in `plugins/import-zap/plugin.toml` | Each step's number, the part of the configuration it converts (`ssh`) and the tables of the database it needs, readable without loading the plugin |
 | The steps | `STEPS` in `plugins/import-zap/src/migrations.rs`, each step in a file of its own | The conversions |
 | The record | `plugins/import-zap/migrated` in ZapNG's state directory | The number of the last step done, as text. It is also the lock between processes |
 | The runner | `Migrations` in `crates/zap_ng_plugin/src/migrations.rs` | Compares the record with the list, calls the hook, records what was done |
+| The database | `Database` in `crates/zap_ng_plugin/src/database.rs` | Gives a step the rows of the tables it needs, and stores the values it changes |
 | The application's side | `migrate_configuration` in `app/src/plugins/mod.rs` | Runs the migrations of the shipped plugins on start and keeps the failures for the interface |
+
+The steps there are:
+
+| Step | Part | Converts | Into |
+|------|------|----------|------|
+| 1 | `ssh` | `ssh-profiles.toml` | The directory `ssh/` |
 
 Only shipped plugins are asked: the `[[migrations]]` of a plugin the user installed are ignored.
 
@@ -78,14 +85,15 @@ All steps to run are asked for in one call of the hook, so the component is load
 |------|---------|
 | Every step went through | The newest number is recorded |
 | A step failed | Its files are as they were, and the steps after it run all the same. The last step before it is recorded, so that it runs again on the next start, with those after it. The interface shows the error |
+| The database can't be read, or another process holds it for more than 5 seconds | The steps that need it fail without being run, so none of them takes it for an empty one. The others run |
 | The plugin can't be loaded, stops, or takes longer than 10 minutes (`MIGRATE_TIMEOUT`) | Every step that was to run counts as failed |
 | The shipped plugins are missing, as in a build run from the source tree | Nothing is converted, and the log says so |
 | ZapNG is killed during a step | Nothing was recorded, and the next start runs the steps again |
 | Two processes start together | One takes the lock and converts. The other waits for it, finds the steps done, and goes on with the converted files |
 
-A failure is shown in two places: under the plugin in Settings > Plugins, and on the page of the part itself, which
-asks with `plugins::migration_error`. While there is an error, nothing may be written where the new form belongs, or
-the next start would take that for the converted one.
+A failure is shown under the plugin in Settings > Plugins, and on the page of the part itself where it has one, which
+asks with `plugins::migration_error`. Where a step takes the new form's presence for its work being done, as step 1
+does, nothing may be written there while there is an error.
 
 ## After an import
 
@@ -105,22 +113,44 @@ The manifest names ZapNG's directories as they are by default, relative to the h
 The application tells the host where each one is on this computer (`placed` in `HostDirs`), since `XDG_CONFIG_HOME`
 and the like may move it, and which of them belong to the other operating system and are not offered.
 
-## Data that is not in files
+## What a step can read
 
-A step can be given data by the application and give data back, for configuration the plugin cannot reach as a file,
-such as a table of the database. The payload of the hook carries `data` beside a step's number, and so does its
-answer. On the application's side that is the trait `MigrationData`: `given` supplies the data of a step about to
-run, and `take` stores what came back. A step counts as done only once `take` succeeded. The application passes
-`FilesOnly`, which gives nothing.
+| Data | How a step gets it | What is missing |
+|------|--------------------|-----------------|
+| `settings.toml`, `zap-ng.toml` and every other file in ZapNG's directories | Under `work.machine.home`, read and written by the step itself | A key that is not in the file is not in the parsed table. A key that holds the default value is, so the two are told apart, which ZapNG's own settings types do not do |
+| Rows of the database | `work.rows("<table>")`, for a table listed under `tables` in the step's manifest entry | A table the database does not have reads as one without rows, and a column it does not have is not in the row; a null is there as null |
+| Settings ZapNG keeps out of `settings.toml` | On Linux, in `user_preferences.json` in the configuration directory, as a file | On macOS they are in the system's preferences, which a step can't reach |
+
+A settings change that ZapNG or Warp's code makes by itself on start, such as moving the agent's execution profiles
+from the database into `settings.toml` (`migrate_settings_profiles`), happens after the migrations. A step that needs
+such data therefore looks in both places: in the file for an install where that was done, and in the database for
+one where it was not. The database keeps those profiles as JSON in `generic_string_objects`, and what each object is
+in `object_metadata`, so such a step lists both tables.
+
+### The database
+
+`given` reads the listed tables whole and in one transaction, just before the call. It passes every column under its
+name and SQLite's `rowid`, and knows nothing of their meaning, so a new step needs no code in the application. A binary
+value reads as null. Rows can hold secrets: they go to the plugin alone, never to the log.
+
+A step changes the database by adding to `work.changes`, one entry a value: the table, the `rowid`, the column, the
+value it was given and the new one. `take` applies the changes of a step in one transaction, and only while each value is
+still the one the step was given. If one can't be made, none is, and the step counts as failed. A step can change only
+the tables it lists, and can't add or remove rows.
+
+A step's files are written before its changes are stored, so a step that does both must be able to run again on
+finished files. All the steps of a start are given the database as it was before the first of them; one that would
+change a value an earlier step of the same start changed fails, and goes through on the next start.
+
+The trait `MigrationData` stands between the runner and `Database`, so data from another source needs an
+implementation of its two functions and no change to the runner.
 
 ## Adding a migration
 
 1. Write the step in a file of its own in `plugins/import-zap/src/`, as a function that takes the `Work` of
-   `migrations.rs`: the home directory, and the data if it needs any.
+   `migrations.rs`.
 2. Add it at the end of `STEPS`, with the next number and the name of its part.
-3. Add the same number and part as a `[[migrations]]` entry in `plugin.toml`.
-4. Have the part's own page show `plugins::migration_error`, and write nothing while there is one.
-5. If the step needs data that is not in files, pass an implementation of `MigrationData` in
-   `migrate_configuration`.
+3. Add the same number and part as a `[[migrations]]` entry in `plugin.toml`, with the `tables` it needs, if any.
+4. Have the part's own page show `plugins::migration_error`.
 
 The code that reads the configuration is changed to the new form and nothing else.

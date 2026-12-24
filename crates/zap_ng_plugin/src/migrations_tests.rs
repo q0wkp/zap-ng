@@ -9,6 +9,19 @@ use anyhow::anyhow;
 use super::*;
 use crate::manifest::{Manifest, Origin};
 
+/// For steps that only work on files.
+struct NothingGiven;
+
+impl MigrationData for NothingGiven {
+    fn given(&self, _: &Migration) -> Result<Option<Value>, String> {
+        Ok(None)
+    }
+
+    fn take(&self, _: &Migration, _: Value) -> Result<(), String> {
+        panic!("nothing was given back")
+    }
+}
+
 const STEPS: &str = "[[migrations]]\nstep = 1\npart = \"a\"\n[[migrations]]\nstep = 2\npart = \
                      \"b\"\n[[migrations]]\nstep = 5\npart = \"c\"\n";
 
@@ -53,14 +66,14 @@ fn the_steps_not_done_yet_are_run_once() {
     let plugin = plugin(STEPS);
     let migrations = Migrations::new(&plugin, work.path());
     assert!(!migrations.are_done());
-    let failures = migrations.run(used, &FilesOnly, |payload| {
+    let failures = migrations.run(used, &NothingGiven, |payload| {
         assert_eq!(payload, r#"{"steps":[{"step":1},{"step":2},{"step":5}]}"#);
         Ok(answer(&[1, 2, 5], &[]))
     });
     assert_eq!(failures, []);
     assert_eq!(record(work.path()), "5");
     assert!(migrations.are_done());
-    migrations.run(used, &FilesOnly, |_| panic!("nothing is left to do"));
+    migrations.run(used, &NothingGiven, |_| panic!("nothing is left to do"));
 }
 
 #[test]
@@ -73,7 +86,7 @@ fn a_new_step_alone_is_run_after_an_update() {
     migrations.run(
         // Something was recorded, so this is no new install.
         || panic!("not to be asked"),
-        &FilesOnly,
+        &NothingGiven,
         |payload| {
             assert_eq!(payload, r#"{"steps":[{"step":5}]}"#);
             Ok(answer(&[5], &[]))
@@ -87,7 +100,7 @@ fn a_new_install_records_the_newest_step_and_runs_nothing() {
     let work = tempfile::tempdir().unwrap();
     let plugin = plugin(STEPS);
     let migrations = Migrations::new(&plugin, work.path());
-    let failures = migrations.run(|| true, &FilesOnly, |_| panic!("not to be called"));
+    let failures = migrations.run(|| true, &NothingGiven, |_| panic!("not to be called"));
     assert_eq!(failures, []);
     assert_eq!(record(work.path()), "5");
 }
@@ -97,7 +110,7 @@ fn a_step_that_fails_is_run_again_with_those_after_it() {
     let work = tempfile::tempdir().unwrap();
     let plugin = plugin(STEPS);
     let migrations = Migrations::new(&plugin, work.path());
-    let failures = migrations.run(used, &FilesOnly, |_| Ok(answer(&[1, 2, 5], &[2])));
+    let failures = migrations.run(used, &NothingGiven, |_| Ok(answer(&[1, 2, 5], &[2])));
     assert_eq!(
         failures,
         [MigrationFailure {
@@ -108,7 +121,7 @@ fn a_step_that_fails_is_run_again_with_those_after_it() {
     );
     assert_eq!(record(work.path()), "1");
     assert!(!migrations.are_done());
-    let failures = migrations.run(used, &FilesOnly, |payload| {
+    let failures = migrations.run(used, &NothingGiven, |payload| {
         assert_eq!(payload, r#"{"steps":[{"step":2},{"step":5}]}"#);
         Ok(answer(&[2, 5], &[]))
     });
@@ -125,12 +138,12 @@ fn a_call_that_fails_fails_every_step() {
         Err(anyhow!("the plugin stopped")),
         Ok("not json".to_owned()),
     ] {
-        let failures = migrations.run(used, &FilesOnly, |_| result);
+        let failures = migrations.run(used, &NothingGiven, |_| result);
         assert_eq!(failures.len(), 3);
         assert!(!migrations.are_done());
     }
     // A plugin older than its manifest does not have every step.
-    let failures = migrations.run(used, &FilesOnly, |_| Ok(answer(&[1, 2], &[])));
+    let failures = migrations.run(used, &NothingGiven, |_| Ok(answer(&[1, 2], &[])));
     assert_eq!(failures.len(), 1);
     assert_eq!((failures[0].step, record(work.path()).as_str()), (5, "2"));
 }
@@ -140,13 +153,13 @@ fn an_import_has_every_step_run_again() {
     let work = tempfile::tempdir().unwrap();
     let plugin = plugin(STEPS);
     let migrations = Migrations::new(&plugin, work.path());
-    migrations.run(|| true, &FilesOnly, |_| panic!("not to be called"));
+    migrations.run(|| true, &NothingGiven, |_| panic!("not to be called"));
     run_migrations_again(work.path(), "demo").unwrap();
     assert!(!migrations.are_done());
     let called = Cell::new(false);
     migrations.run(
         || panic!("not to be asked"),
-        &FilesOnly,
+        &NothingGiven,
         |_| {
             called.set(true);
             Ok(answer(&[1, 2, 5], &[]))
@@ -168,7 +181,7 @@ fn a_record_that_cannot_be_read_or_is_newer_is_told_apart() {
     }
     // A later version was here: nothing to do, and its record stays.
     std::fs::write(work.path().join("demo/migrated"), "9").unwrap();
-    migrations.run(used, &FilesOnly, |_| panic!("not to be called"));
+    migrations.run(used, &NothingGiven, |_| panic!("not to be called"));
     assert_eq!(record(work.path()), "9");
 }
 
@@ -178,7 +191,7 @@ fn a_plugin_without_migrations_leaves_no_file() {
     let plugin = plugin("");
     let migrations = Migrations::new(&plugin, work.path());
     assert!(migrations.are_done());
-    migrations.run(used, &FilesOnly, |_| panic!("not to be called"));
+    migrations.run(used, &NothingGiven, |_| panic!("not to be called"));
     assert!(!work.path().join("demo").exists());
 }
 
@@ -191,7 +204,7 @@ fn of_two_processes_starting_together_one_converts_and_the_other_waits_for_it() 
     std::thread::scope(|scope| {
         for _ in 0..4 {
             scope.spawn(|| {
-                Migrations::new(&plugin, work.path()).run(used, &FilesOnly, |_| {
+                Migrations::new(&plugin, work.path()).run(used, &NothingGiven, |_| {
                     calls.fetch_add(1, Ordering::SeqCst);
                     std::thread::sleep(std::time::Duration::from_millis(100));
                     finished.fetch_add(1, Ordering::SeqCst);
@@ -205,25 +218,34 @@ fn of_two_processes_starting_together_one_converts_and_the_other_waits_for_it() 
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
 
+/// Gives step 2 some rows and keeps what comes back, unless told to refuse either.
+#[derive(Default)]
+struct Rows {
+    unreadable: Cell<bool>,
+    refuse: Cell<bool>,
+    taken: RefCell<Vec<(u32, Value)>>,
+}
+
+impl MigrationData for Rows {
+    fn given(&self, migration: &Migration) -> Result<Option<Value>, String> {
+        match migration.step {
+            2 if self.unreadable.get() => Err("the database is damaged".to_owned()),
+            2 => Ok(Some(serde_json::json!({"rows": 3}))),
+            _ => Ok(None),
+        }
+    }
+
+    fn take(&self, migration: &Migration, data: Value) -> Result<(), String> {
+        if self.refuse.get() {
+            return Err("the database is locked".to_owned());
+        }
+        self.taken.borrow_mut().push((migration.step, data));
+        Ok(())
+    }
+}
+
 #[test]
 fn a_step_is_given_data_and_done_once_what_it_returns_is_stored() {
-    #[derive(Default)]
-    struct Rows {
-        refuse: Cell<bool>,
-        taken: RefCell<Vec<(u32, Value)>>,
-    }
-    impl MigrationData for Rows {
-        fn given(&self, step: u32) -> Option<Value> {
-            (step == 2).then(|| serde_json::json!({"rows": 3}))
-        }
-        fn take(&self, step: u32, data: Value) -> Result<(), String> {
-            if self.refuse.get() {
-                return Err("the database is locked".to_owned());
-            }
-            self.taken.borrow_mut().push((step, data));
-            Ok(())
-        }
-    }
     let work = tempfile::tempdir().unwrap();
     let plugin = plugin(STEPS);
     let migrations = Migrations::new(&plugin, work.path());
@@ -248,13 +270,39 @@ fn a_step_is_given_data_and_done_once_what_it_returns_is_stored() {
 }
 
 #[test]
+fn a_step_whose_data_cannot_be_read_is_not_run_and_the_others_are() {
+    let work = tempfile::tempdir().unwrap();
+    let plugin = plugin(STEPS);
+    let migrations = Migrations::new(&plugin, work.path());
+    let rows = Rows::default();
+    rows.unreadable.set(true);
+    let failures = migrations.run(used, &rows, |payload| {
+        assert_eq!(payload, r#"{"steps":[{"step":1},{"step":5}]}"#);
+        Ok(answer(&[1, 5], &[]))
+    });
+    assert_eq!(failures.len(), 1);
+    assert_eq!(
+        (failures[0].step, failures[0].error.as_str()),
+        (2, "the database is damaged")
+    );
+    assert_eq!(record(work.path()), "1");
+
+    // Where no step is left to run, the plugin is not loaded.
+    std::fs::write(work.path().join("demo/migrated"), "1").unwrap();
+    let only_two = self::plugin("[[migrations]]\nstep = 2\npart = \"b\"\n");
+    let failures = Migrations::new(&only_two, work.path())
+        .run(used, &rows, |_| panic!("there is nothing to ask for"));
+    assert_eq!(failures.len(), 1);
+}
+
+#[test]
 fn what_a_call_makes_is_its_users_alone() {
     use std::os::unix::fs::PermissionsExt as _;
 
     let work = tempfile::tempdir().unwrap();
     let plugin = plugin(STEPS);
     let made = work.path().join("made");
-    Migrations::new(&plugin, work.path()).run(used, &FilesOnly, |_| {
+    Migrations::new(&plugin, work.path()).run(used, &NothingGiven, |_| {
         std::fs::write(&made, "").unwrap();
         Ok(answer(&[1, 2, 5], &[]))
     });

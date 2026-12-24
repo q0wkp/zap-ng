@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use zap_ng_plugin::{
-    FilesOnly, HostDirs, HostServices, MIGRATE_HOOK, MigrationFailure, Migrations, Plugin,
+    Database, HostDirs, HostServices, MIGRATE_HOOK, MigrationFailure, Migrations, Plugin,
     PluginHost, run_migrations_again,
 };
 use zap_ng_ssh_manager::profiles::{ProfileStore, ProfilesDocument, load_profiles};
@@ -87,7 +87,7 @@ impl Install {
     fn start(&self, is_new_install: bool) -> Vec<MigrationFailure> {
         Migrations::new(&self.plugin, &self.work()).run(
             || is_new_install,
-            &FilesOnly,
+            &Database::at(self.home.path().join("warp.sqlite")),
             |payload| {
                 self.calls.fetch_add(1, Ordering::SeqCst);
                 PluginHost::new(

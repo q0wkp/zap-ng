@@ -30,7 +30,7 @@ const UNFINISHED_DIRECTORY: &str = "ssh.migrating";
 
 pub fn split_single_file(work: &mut Work) -> Result<(), String> {
     for directory in CONFIG_DIRECTORIES {
-        convert(&work.home.join(directory))?;
+        convert(&work.machine.home.join(directory))?;
     }
     Ok(())
 }

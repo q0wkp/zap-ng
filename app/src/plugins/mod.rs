@@ -32,7 +32,7 @@ pub use zap_import::{
     import_ssh_hosts, offer_zap_import, offer_zap_import_again, take_next_dialog, zap_gist_takeover,
 };
 use zap_ng_plugin::{
-    FilesOnly, HostDirs, HostServices, MIGRATE_HOOK, MigrationFailure, Migrations, Plugin,
+    Database, HostDirs, HostServices, MIGRATE_HOOK, MigrationFailure, Migrations, Plugin,
     PluginHost, discover, load_order, run_migrations_again,
 };
 pub use zap_ng_plugin::{Origin, SkipReason};
@@ -500,13 +500,14 @@ pub fn migrate_configuration() {
         );
     }
     let work_dir = work_dir();
+    let database = Database::at(crate::persistence::database_file_path());
     let mut failures = Vec::new();
     for plugin in plugins {
         let migrations = Migrations::new(&plugin, &work_dir);
         if migrations.are_done() {
             continue;
         }
-        let failed = migrations.run(is_new_install, &FilesOnly, |payload| {
+        let failed = migrations.run(is_new_install, &database, |payload| {
             host()?.call(&plugin, MIGRATE_HOOK, payload, "", MIGRATE_TIMEOUT)
         });
         failures.extend(

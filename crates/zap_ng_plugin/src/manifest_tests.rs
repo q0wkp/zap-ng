@@ -87,6 +87,10 @@ fn bad_manifests_are_refused() {
             "names no part",
         ),
         (
+            format!("{MINIMAL}[[migrations]]\nstep = 1\npart = \"a\"\ntables = [\"x'\"]\n"),
+            "the table",
+        ),
+        (
             format!(
                 "{MINIMAL}wasm = \"p.wasm\"\nhooks = [\"a\"]\n[[actions]]\nhook = \"a\"\ntitle = \"\"\n"
             ),

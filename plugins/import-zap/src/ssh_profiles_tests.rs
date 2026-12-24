@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 use super::*;
+use crate::migrations::Machine;
 
 const PROFILES: &str = r##"[options]
 show_recent_profiles = 5
@@ -54,9 +55,9 @@ fn configuration(text: &str) -> (tempfile::TempDir, PathBuf) {
 
 fn run(home: &tempfile::TempDir) -> Result<(), String> {
     split_single_file(&mut Work {
-        home: home.path(),
-        data: None,
-        answer: None,
+        machine: &Machine { home: home.path() },
+        tables: Default::default(),
+        changes: Vec::new(),
     })
 }
 
@@ -88,7 +89,10 @@ fn each_profile_gets_a_directory_and_keeps_every_key() {
          a_later_setting = true\n\n[[scripts]]\nexpect = \"$ \"\nsend = \"uptime\"\n"
     );
     let manager = read(ssh.join("manager.toml"));
-    assert_eq!(manager, PROFILES.split("\n# The front end.").next().unwrap());
+    assert_eq!(
+        manager,
+        PROFILES.split("\n# The front end.").next().unwrap()
+    );
     // The second profile of an id does not stand in the way of the first.
     assert_eq!(
         read(ssh.join("profiles/a-b/profile.toml")),
@@ -150,10 +154,7 @@ fn a_conversion_stopped_before_the_move_starts_again() {
     std::fs::write(half.join("profile.toml"), "id = ").unwrap();
     run(&home).unwrap();
     assert_eq!(names(&config), [DIRECTORY, BACKUP_FILE]);
-    assert_eq!(
-        names(&config.join("ssh/profiles")),
-        ["Web-2", "a-b", "web"]
-    );
+    assert_eq!(names(&config.join("ssh/profiles")), ["Web-2", "a-b", "web"]);
 }
 
 #[test]

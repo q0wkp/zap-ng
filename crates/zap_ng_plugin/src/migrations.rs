@@ -9,6 +9,7 @@
 //! component. The steps not done yet are asked for with one call of the hook `migrate`. A step
 //! that finds nothing in the old form succeeds, so any step can be run again.
 
+use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{Read as _, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
@@ -34,26 +35,15 @@ pub struct MigrationFailure {
     pub error: String,
 }
 
-/// What the application gives a step that needs more than files, such as something of its
-/// database, and what it takes back from it.
+/// What the application gives a step besides the files, by what the step's manifest entry asks
+/// for, and what it takes back from it.
 pub trait MigrationData {
-    /// What the step `step` is given; asked only when the step is about to run.
-    fn given(&self, step: u32) -> Option<Value>;
+    /// What the step is given; `None` for one that asks for nothing. Asked only when the step
+    /// is about to run, which it does not when this fails: a step is never told that there is
+    /// nothing where something could not be read.
+    fn given(&self, migration: &Migration) -> Result<Option<Value>, String>;
     /// Stores what the step gave back. The step counts as done only once this succeeded.
-    fn take(&self, step: u32, data: Value) -> Result<(), String>;
-}
-
-/// For steps that only work on files.
-pub struct FilesOnly;
-
-impl MigrationData for FilesOnly {
-    fn given(&self, _step: u32) -> Option<Value> {
-        None
-    }
-
-    fn take(&self, _step: u32, _data: Value) -> Result<(), String> {
-        Err("the application does not take data from this step".to_owned())
-    }
+    fn take(&self, migration: &Migration, data: Value) -> Result<(), String>;
 }
 
 /// The payload of the hook `migrate`: the steps to run, in order.
@@ -207,26 +197,24 @@ impl<'a> Migrations<'a> {
             return Vec::new();
         }
 
-        let answer = serde_json::to_string(&Request {
-            steps: pending
-                .iter()
-                .map(|migration| RequestedStep {
+        // The steps that can't be run, since what they ask for could not be read.
+        let mut withheld = BTreeMap::new();
+        let mut steps = Vec::new();
+        for migration in pending {
+            match data.given(migration) {
+                Ok(data) => steps.push(RequestedStep {
                     step: migration.step,
-                    data: data.given(migration.step),
-                })
-                .collect(),
-        })
-        .map_err(anyhow::Error::from)
-        .and_then(|payload| {
-            let _private = PrivateFiles::new();
-            call(&payload)
-        })
-        .and_then(|answer| {
-            serde_json::from_str::<Answer>(&answer).context("can't read the plugin's answer")
-        });
-        let answer = match answer {
-            Ok(answer) => answer,
-            Err(error) => return self.all_failed(pending, &error),
+                    data,
+                }),
+                Err(error) => {
+                    withheld.insert(migration.step, error);
+                }
+            }
+        }
+        let answer = if steps.is_empty() {
+            Ok(Answer { steps: Vec::new() })
+        } else {
+            self.ask(Request { steps }, call)
         };
 
         let mut failures = Vec::new();
@@ -234,16 +222,20 @@ impl<'a> Migrations<'a> {
         // again with it.
         let mut last_done = done;
         for migration in pending {
-            let result = answer
-                .steps
-                .iter()
-                .find(|answered| answered.step == migration.step)
-                .ok_or_else(|| "the plugin does not have this step".to_owned())
-                .and_then(|answered| match (&answered.error, &answered.data) {
-                    (Some(error), _) => Err(error.clone()),
-                    (None, Some(taken)) => data.take(migration.step, taken.clone()),
-                    (None, None) => Ok(()),
-                });
+            let result = match (withheld.remove(&migration.step), &answer) {
+                (Some(error), _) => Err(error),
+                (None, Err(error)) => Err(error.clone()),
+                (None, Ok(answer)) => answer
+                    .steps
+                    .iter()
+                    .find(|answered| answered.step == migration.step)
+                    .ok_or_else(|| "the plugin does not have this step".to_owned())
+                    .and_then(|answered| match (&answered.error, &answered.data) {
+                        (Some(error), _) => Err(error.clone()),
+                        (None, Some(taken)) => data.take(migration, taken.clone()),
+                        (None, None) => Ok(()),
+                    }),
+            };
             match result {
                 Ok(()) if failures.is_empty() => last_done = migration.step,
                 Ok(()) => {}
@@ -260,6 +252,27 @@ impl<'a> Migrations<'a> {
         }
         self.note(&mut record, last_done);
         failures
+    }
+
+    /// Makes the call for the steps of `request`.
+    fn ask(
+        &self,
+        request: Request,
+        call: impl FnOnce(&str) -> Result<String>,
+    ) -> Result<Answer, String> {
+        serde_json::to_string(&request)
+            .map_err(anyhow::Error::from)
+            .and_then(|payload| {
+                let _private = PrivateFiles::new();
+                call(&payload)
+            })
+            .and_then(|answer| {
+                serde_json::from_str(&answer).context("can't read the plugin's answer")
+            })
+            .map_err(|error| {
+                log::warn!("The migrations of {} could not run: {error:#}", self.id);
+                format!("{error:#}")
+            })
     }
 
     fn note(&self, record: &mut LockedRecord, step: u32) {

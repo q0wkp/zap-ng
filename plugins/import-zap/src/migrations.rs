@@ -9,10 +9,11 @@
 //! and whenever a step before it failed. It leaves either the old form or the new one, whole,
 //! wherever it is stopped.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 pub struct Step {
     pub number: u32,
@@ -21,14 +22,43 @@ pub struct Step {
     pub run: fn(&mut Work) -> Result<(), String>,
 }
 
-/// What a step works on.
-pub struct Work<'a> {
+/// The computer the steps run on, as the host shows it.
+pub struct Machine<'a> {
     /// The home directory, which holds the directories `plugin.toml` asks for.
     pub home: &'a Path,
-    /// What the application gave the step besides the files.
-    pub data: Option<Value>,
-    /// What the application is to take back from the step.
-    pub answer: Option<Value>,
+}
+
+/// A row of a table of ZapNG's database: its values by column, and its `rowid`. A column that
+/// the table did not have yet in the version that made it is missing.
+pub type Row = Map<String, Value>;
+
+/// A value to change in a row the step was given.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Change {
+    pub table: &'static str,
+    pub rowid: i64,
+    pub column: &'static str,
+    /// The value the step was given. Where the row holds another by now, nothing is changed
+    /// and the step fails.
+    pub from: Value,
+    pub to: Value,
+}
+
+/// What a step works on.
+pub struct Work<'a> {
+    pub machine: &'a Machine<'a>,
+    /// The rows of the tables that `plugin.toml` lists for the step, by table. One the
+    /// database does not have is missing.
+    pub tables: BTreeMap<String, Vec<Row>>,
+    /// What ZapNG is to change in those rows, all at once, after a step that went through.
+    pub changes: Vec<Change>,
+}
+
+impl Work<'_> {
+    /// The rows of `table`; none where the database has no such table.
+    pub fn rows(&self, table: &str) -> &[Row] {
+        self.tables.get(table).map_or(&[], Vec::as_slice)
+    }
 }
 
 /// Every step there is, oldest first.
@@ -48,7 +78,13 @@ struct Request {
 struct RequestedStep {
     step: u32,
     #[serde(default)]
-    data: Option<Value>,
+    data: Given,
+}
+
+#[derive(Default, Deserialize)]
+struct Given {
+    #[serde(default)]
+    tables: BTreeMap<String, Vec<Row>>,
 }
 
 /// How each step went.
@@ -64,25 +100,30 @@ struct AnsweredStep {
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    data: Option<Value>,
+    data: Option<Changes>,
 }
 
-/// Runs the steps `payload` asks for on the files under `home`. A step that fails does not
+#[derive(Serialize)]
+struct Changes {
+    changes: Vec<Change>,
+}
+
+/// Runs the steps `payload` asks for on `machine`. A step that fails does not
 /// keep the ones after it from running.
-pub fn migrate(home: &Path, payload: &str) -> Result<String, String> {
-    run_steps(STEPS, home, payload)
+pub fn migrate(machine: &Machine, payload: &str) -> Result<String, String> {
+    run_steps(STEPS, machine, payload)
 }
 
-fn run_steps(steps: &[Step], home: &Path, payload: &str) -> Result<String, String> {
+fn run_steps(steps: &[Step], machine: &Machine, payload: &str) -> Result<String, String> {
     let request: Request = serde_json::from_str(payload).map_err(|error| error.to_string())?;
     let steps = request
         .steps
         .into_iter()
         .map(|requested| {
             let mut work = Work {
-                home,
-                data: requested.data,
-                answer: None,
+                machine,
+                tables: requested.data.tables,
+                changes: Vec::new(),
             };
             let result = match steps.iter().find(|step| step.number == requested.step) {
                 Some(step) => (step.run)(&mut work),
@@ -90,7 +131,9 @@ fn run_steps(steps: &[Step], home: &Path, payload: &str) -> Result<String, Strin
             };
             AnsweredStep {
                 step: requested.step,
-                data: result.is_ok().then_some(work.answer).flatten(),
+                data: (result.is_ok() && !work.changes.is_empty()).then_some(Changes {
+                    changes: work.changes,
+                }),
                 error: result.err(),
             }
         })

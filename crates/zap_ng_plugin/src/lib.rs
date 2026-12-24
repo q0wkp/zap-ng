@@ -10,17 +10,17 @@
 //! A plugin can also provide a name that other plugins require, such as a language runtime, and
 //! is then loaded before them.
 
+mod database;
 mod host;
 mod load_order;
 mod manifest;
 mod migrations;
 
+pub use database::Database;
 pub use host::{GUEST_HOME_DIR, GUEST_WORK_DIR, HostDirs, HostServices, PluginHost};
 pub use load_order::{SkipReason, Skipped, load_order};
 pub use manifest::{
     API_VERSION, Action, Capabilities, MANIFEST_FILE_NAME, MIGRATE_HOOK, Manifest, Migration,
     Origin, Plugin, Rejected, Setting, Text, discover,
 };
-pub use migrations::{
-    FilesOnly, MigrationData, MigrationFailure, Migrations, run_migrations_again,
-};
+pub use migrations::{MigrationData, MigrationFailure, Migrations, run_migrations_again};

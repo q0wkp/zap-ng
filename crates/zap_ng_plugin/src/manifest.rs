@@ -68,6 +68,9 @@ pub struct Migration {
     /// The part of the configuration it converts, by which the application knows where to say
     /// that it could not be converted.
     pub part: String,
+    /// The tables of the application's database whose rows the step is given and may change.
+    #[serde(default)]
+    pub tables: Vec<String>,
 }
 
 /// A text of a manifest: the same in every language, or one for each language.
@@ -233,6 +236,18 @@ impl Manifest {
             last_step = migration.step;
             if migration.part.is_empty() {
                 bail!("the migration {last_step} names no part of the configuration");
+            }
+            // The names go into statements as they are.
+            if let Some(table) = migration.tables.iter().find(|table| {
+                table.is_empty()
+                    || !table
+                        .chars()
+                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+            }) {
+                bail!(
+                    "the table {table:?} of the migration {last_step} must be lowercase letters, \
+                     digits and underscores"
+                );
             }
         }
         if last_step > 0 && !manifest.hooks.iter().any(|hook| hook == MIGRATE_HOOK) {

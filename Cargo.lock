@@ -17140,7 +17140,9 @@ name = "zap_ng_plugin"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "diesel",
  "libc",
+ "libsqlite3-sys",
  "log",
  "serde",
  "serde_json",

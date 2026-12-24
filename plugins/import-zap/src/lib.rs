@@ -36,6 +36,8 @@ mod guest {
 
     use zap_ng::plugin::host;
 
+    use crate::migrations::Machine;
+
     /// The keychain service Zap stored its secrets under.
     const ZAP_KEYCHAIN_SERVICE: &str = "dev.zap.Zap";
     /// The secrets Zap stored there.
@@ -125,7 +127,7 @@ mod guest {
                     }
                     serde_json::to_string(&report).map_err(|error| error.to_string())
                 }
-                "migrate" => crate::migrations::migrate(home, &payload),
+                "migrate" => crate::migrations::migrate(&Machine { home }, &payload),
                 other => Err(format!("unknown hook {other}")),
             }
         }
