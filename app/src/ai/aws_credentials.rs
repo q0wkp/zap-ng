@@ -23,6 +23,7 @@ use warp_managed_secrets::ManagedSecretManager;
 use warp_managed_secrets::client::IdentityTokenOptions;
 use warpui::{ModelContext, ModelHandle, SingletonEntity};
 
+use crate::ai::aws_http::AwsHttpClient;
 use crate::report_error;
 use crate::settings::{AISettings, AISettingsChangedEvent};
 use crate::terminal::event::{AfterBlockCompletedEvent, BlockType};
@@ -155,6 +156,7 @@ async fn sts_client() -> &'static aws_sdk_sts::Client {
     STS_CLIENT
         .get_or_init(|| async {
             let config = aws_config::defaults(aws_config::BehaviorVersion::latest())
+                .http_client(AwsHttpClient)
                 .no_credentials()
                 .load()
                 .await;
@@ -181,8 +183,9 @@ pub async fn load_aws_credentials_from_sdk(
     profile: &str,
 ) -> Result<AwsCredentials, LoadAwsCredentialsError> {
     let region_provider = aws_config::meta::region::RegionProviderChain::default_provider();
-    let loader =
-        aws_config::defaults(aws_config::BehaviorVersion::latest()).region(region_provider);
+    let loader = aws_config::defaults(aws_config::BehaviorVersion::latest())
+        .http_client(AwsHttpClient)
+        .region(region_provider);
     let loader = if profile.trim().is_empty() {
         loader // Let AWS SDK use its default behavior
     } else {
