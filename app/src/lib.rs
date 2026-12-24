@@ -562,21 +562,26 @@ fn apply_scroll_multiplier(event: &mut Event, app: &AppContext) {
     }
 }
 
+/// Does the work of a process ssh started from the running executable, and returns the status
+/// to exit with; `None` when ssh did not start it. Every binary that runs the app calls this
+/// before it reads its arguments, the integration test binary too, which does not come through
+/// [`run`].
+pub fn run_if_started_by_ssh() -> Option<i32> {
+    // As its proxy command: reach the host through the SOCKS or HTTP proxy.
+    zap_ng_ssh_manager::profiles::proxy::run_if_proxy_helper(std::env::args()).or_else(|| {
+        // As its askpass program: pass ssh's question on to the running application and print
+        // the answer.
+        zap_ng_ssh_manager::profiles::askpass::run_if_askpass(
+            std::env::args(),
+            |name| std::env::var(name).ok(),
+            &mut std::io::stdout(),
+        )
+    })
+}
+
 /// Runs the app. If a subcommand was requested, it'll be run instead of the main application.
 pub fn run() -> Result<()> {
-    // Started by ssh as its proxy command: reach the host through the SOCKS or HTTP proxy.
-    if let Some(status) = zap_ng_ssh_manager::profiles::proxy::run_if_proxy_helper(std::env::args())
-    {
-        std::process::exit(status);
-    }
-
-    // Started by ssh as its askpass program: pass ssh's question on to the running
-    // application, print the answer and leave.
-    if let Some(status) = zap_ng_ssh_manager::profiles::askpass::run_if_askpass(
-        std::env::args(),
-        |name| std::env::var(name).ok(),
-        &mut std::io::stdout(),
-    ) {
+    if let Some(status) = run_if_started_by_ssh() {
         std::process::exit(status);
     }
 

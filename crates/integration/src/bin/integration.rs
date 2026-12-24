@@ -30,6 +30,11 @@ pub struct Args {
 }
 
 pub fn main() -> Result<()> {
+    // The app has ssh start this executable for its questions and its proxies.
+    if let Some(status) = warp::run_if_started_by_ssh() {
+        std::process::exit(status);
+    }
+
     ChannelState::set(ChannelState::new(
         Channel::Integration,
         ChannelConfig {
