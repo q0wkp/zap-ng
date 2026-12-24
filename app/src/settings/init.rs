@@ -96,6 +96,7 @@ pub fn register_all_settings(ctx: &mut AppContext) {
     UserAppInstallDetectionSettings::register(ctx);
     AppIconSettings::register(ctx);
     LanguageSettings::register(ctx);
+    super::zap_import::ZapImportSettings::register(ctx);
     AppEditorSettings::register(ctx);
     InputSettings::register(ctx);
     WarpifySettings::register(ctx);
@@ -145,6 +146,7 @@ pub fn init(
     // 用户显式选择;Language::System 时不动。
     {
         let lang = *super::language::LanguageSettings::as_ref(ctx).language;
+        super::language::note_language_at_start(lang);
         if let Some(locale) = lang.to_locale_str() {
             crate::i18n::set_locale(locale);
         }

@@ -35,6 +35,8 @@ pub(super) fn init(app: &mut AppContext) {
 pub struct NativeModal {
     alert_dialog: Option<AlertDialogWithCallbacks<AppModalCallback>>,
     dont_show_again: bool,
+    /// Whether the dialog on screen offers the "Don't show again" box.
+    offers_dont_show_again: bool,
     modal_button_mouse_states: Vec<MouseStateHandle>,
     dont_show_again_mouse_state: MouseStateHandle,
 }
@@ -65,6 +67,7 @@ impl NativeModal {
         NativeModal {
             alert_dialog: None,
             dont_show_again,
+            offers_dont_show_again: true,
             dont_show_again_mouse_state: Default::default(),
             modal_button_mouse_states: Default::default(),
         }
@@ -85,6 +88,25 @@ impl NativeModal {
     }
 
     pub fn set_alert_dialog(&mut self, alert_dialog: AlertDialogWithCallbacks<AppModalCallback>) {
+        self.set_dialog(alert_dialog, true);
+    }
+
+    /// Shows a dialog without the "Don't show again" box, for a question that must be asked
+    /// every time and for a notice that is the only word of something. Its `on_disable` never
+    /// runs.
+    pub fn set_alert_dialog_without_dont_show_again(
+        &mut self,
+        alert_dialog: AlertDialogWithCallbacks<AppModalCallback>,
+    ) {
+        self.set_dialog(alert_dialog, false);
+    }
+
+    fn set_dialog(
+        &mut self,
+        alert_dialog: AlertDialogWithCallbacks<AppModalCallback>,
+        offers_dont_show_again: bool,
+    ) {
+        self.offers_dont_show_again = offers_dont_show_again;
         self.modal_button_mouse_states.clear();
         for _ in 0..alert_dialog.button_data.len() {
             self.modal_button_mouse_states.push(Default::default());
@@ -104,15 +126,24 @@ impl NativeModal {
         self.alert_dialog.is_some()
     }
 
+    #[cfg(test)]
+    pub(super) fn offers_dont_show_again(&self) -> bool {
+        self.offers_dont_show_again
+    }
+
     fn trigger_button_callback(&mut self, idx: usize, ctx: &mut ViewContext<Self>) {
         // Once we trigger a callback from a button, we are guaranteed that the modal will close so
         // it's ok to take the alert dialog from Self.
         if let Some(mut dialog) = self.alert_dialog.take() {
+            let remember = self.offers_dont_show_again
+                && self.dont_show_again
+                && warpui::modals::button_keeps_dont_show_again(idx, dialog.button_data.len());
             let button = dialog.button_data.remove(idx);
-            (button.on_click)(ctx);
-            if self.dont_show_again {
+            // The choice is kept first: a button may quit or restart.
+            if remember {
                 (dialog.on_disable)(ctx);
             }
+            (button.on_click)(ctx);
         }
         self.reset();
         ctx.emit(NativeModalEvent::Close);
@@ -155,11 +186,14 @@ impl View for NativeModal {
             .on_click(|ctx, _, _| ctx.dispatch_typed_action(NativeModalAction::ToggleDontShowAgain))
             .finish();
 
-        let mut dialog_column_contents = vec![
-            Container::new(dont_show_again_checkbox)
-                .with_padding_bottom(20.)
-                .finish(),
-        ];
+        let mut dialog_column_contents = Vec::new();
+        if self.offers_dont_show_again {
+            dialog_column_contents.push(
+                Container::new(dont_show_again_checkbox)
+                    .with_padding_bottom(20.)
+                    .finish(),
+            );
+        }
 
         for (i, modal_button) in alert_dialog.button_data.iter().enumerate() {
             let button = Align::new(
@@ -236,3 +270,7 @@ impl TypedActionView for NativeModal {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "native_modal_tests.rs"]
+mod tests;

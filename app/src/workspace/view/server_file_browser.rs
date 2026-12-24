@@ -37,7 +37,7 @@ use warpui::elements::{
     ParentElement, ParentOffsetBounds, Radius, SavePosition, ScrollStateHandle, Scrollable,
     ScrollableElement, ScrollbarWidth, Shrinkable, Stack, Text, UniformList, UniformListState,
 };
-use warpui::modals::{AlertDialogWithCallbacks, ModalButton};
+use warpui::modals::{AlertDialogWithCallbacks, ModalButton, ViewModalCallback};
 use warpui::platform::{Cursor, FilePickerConfiguration, SaveFilePickerConfiguration};
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::{
@@ -1413,7 +1413,45 @@ impl ServerFileBrowserView {
             ],
             |_, _| {},
         );
-        ctx.show_native_platform_modal(dialog);
+        self.ask_every_time(dialog, ctx);
+    }
+
+    /// Shows a question that is asked every time, in the window: the dialog has no "Don't show
+    /// again" box, since what it asks about (deleting or overwriting a host's files) can't be
+    /// undone.
+    fn ask_every_time(
+        &mut self,
+        dialog: AlertDialogWithCallbacks<ViewModalCallback<Self>>,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        let Some(workspace) = ctx
+            .views_of_type::<crate::workspace::Workspace>(ctx.window_id())
+            .and_then(|workspaces| workspaces.first().cloned())
+        else {
+            log::warn!("No workspace in the window to show the file browser's question");
+            return;
+        };
+        let buttons = dialog
+            .button_data
+            .into_iter()
+            .map(|button| {
+                let browser = ctx.handle();
+                ModalButton::for_app(button.title, move |app| {
+                    if let Some(browser) = browser.upgrade(app) {
+                        browser.update(app, |me, ctx| (button.on_click)(me, ctx));
+                    }
+                })
+            })
+            .collect();
+        let dialog = AlertDialogWithCallbacks::for_app(
+            dialog.message_text,
+            dialog.info_text,
+            buttons,
+            |_| {},
+        );
+        workspace.update(ctx, |workspace, ctx| {
+            workspace.show_native_modal_without_dont_show_again(dialog, ctx);
+        });
     }
 
     fn delete_entry_confirmed(
@@ -2291,7 +2329,7 @@ impl ServerFileBrowserView {
             ],
             |_, _| {},
         );
-        ctx.show_native_platform_modal(dialog);
+        self.ask_every_time(dialog, ctx);
     }
 
     fn start_upload_after_conflict_scan(

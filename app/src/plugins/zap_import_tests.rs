@@ -64,3 +64,31 @@ fn an_import_of_the_settings_alone_is_told_from_a_full_one() {
     ));
     assert!(!is_settings_update("not json"));
 }
+
+#[test]
+fn an_answer_about_zaps_sync_is_kept_and_read_back_as_given() {
+    for choice in [SyncChoice::Copy, SyncChoice::Rename, SyncChoice::Leave] {
+        assert_eq!(kept_sync_choice(sync_choice_to_keep(choice)), Some(choice));
+    }
+}
+
+#[test]
+fn nothing_is_kept_about_zaps_sync_until_an_answer_is() {
+    assert_eq!(kept_sync_choice(ZapImportSyncedGist::default()), None);
+    // Zap had no sync: there was no question to answer.
+    assert_eq!(
+        sync_choice_to_keep(SyncChoice::NoSync),
+        ZapImportSyncedGist::Ask
+    );
+}
+
+#[test]
+fn the_question_about_zaps_sync_ends_with_the_button_that_answers_nothing() {
+    let dialog = sync_dialog();
+    // Three answers, then "Later": the last button is the one that keeps no answer.
+    assert_eq!(dialog.button_data.len(), 4);
+    assert_eq!(
+        dialog.button_data[3].title,
+        crate::t!("zap-import-offer-later")
+    );
+}

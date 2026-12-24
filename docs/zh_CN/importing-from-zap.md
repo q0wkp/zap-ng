@@ -40,6 +40,8 @@ Zap 把数据同步到描述为 `ZAP_CONFIG` 的 gist，而 ZapNG 找的是描�
 | 导入，并把同步的 gist 改名 | 这个 gist 归 ZapNG 使用，Zap 将找不到它 |
 | 导入，但不导入同步 | 它仍归 Zap 使用，同步的令牌不会被导入 |
 
+在点击这三种方式之一前勾选“不再显示”，ZapNG 就会记住这一选择，之后的导入直接沿用，不再询问。该选择保存在 `zap-ng.toml` 的 `zap_import.synced_gist` 中（`ask`、`copy`、`rename` 或 `leave`）。
+
 ## 再次导入 Zap 的设置
 
 导入之后，如果 Zap 的 `settings.toml` 又有改动，ZapNG 会在启动时询问是否再次导入 Zap 的设置。

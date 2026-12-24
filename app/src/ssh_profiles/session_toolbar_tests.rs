@@ -357,13 +357,15 @@ fn answer(
     button: usize,
     ticked: bool,
 ) {
+    // As the dialog does: a ticked box is kept first, and not for the last button.
+    let keeps =
+        ticked && warpui::modals::button_keeps_dont_show_again(button, dialog.button_data.len());
     let on_click = dialog.button_data.remove(button).on_click;
     app.update(|ctx| {
-        on_click(ctx);
-        // The dialog reports a ticked box whichever button closed it.
-        if ticked {
+        if keeps {
             (dialog.on_disable)(ctx);
         }
+        on_click(ctx);
     });
 }
 

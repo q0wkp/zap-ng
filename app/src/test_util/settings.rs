@@ -78,6 +78,7 @@ pub fn initialize_settings_for_tests_with_mode_and_headlessness(
     // The labels the tests compare are the English ones: without this, `t!` returns the message key.
     crate::i18n::init(Some("en"));
     crate::settings::language::LanguageSettings::register(app);
+    crate::settings::zap_import::ZapImportSettings::register(app);
     crate::settings::network::NetworkSettings::register(app);
     crate::settings::CloudSyncSettings::register(app);
     crate::settings::AutoupdateSettings::register(app);

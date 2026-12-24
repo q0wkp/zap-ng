@@ -160,7 +160,6 @@ impl AboutPageView {
                 reason = reason
             ),
             vec![
-                warpui::modals::ModalButton::for_app(crate::t!("common-cancel"), |_app| {}),
                 warpui::modals::ModalButton::for_app(
                     crate::t!("settings-about-local-update-install-anyway"),
                     move |app| {
@@ -171,6 +170,8 @@ impl AboutPageView {
                         );
                     },
                 ),
+                // The last button is the one Escape presses.
+                warpui::modals::ModalButton::for_app(crate::t!("common-cancel"), |_app| {}),
             ],
             |_app| {},
         );
@@ -178,9 +179,9 @@ impl AboutPageView {
             .views_of_type::<crate::workspace::Workspace>(window_id)
             .and_then(|workspaces| workspaces.first().cloned());
         match workspace {
-            Some(workspace) => {
-                workspace.update(ctx, |view, ctx| view.show_native_modal(dialog, ctx))
-            }
+            Some(workspace) => workspace.update(ctx, |view, ctx| {
+                view.show_native_modal_without_dont_show_again(dialog, ctx)
+            }),
             None => log::warn!("No workspace in window {window_id:?} to show the update warning"),
         }
     }

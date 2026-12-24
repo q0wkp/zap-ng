@@ -133,6 +133,13 @@ impl<V: View> AlertDialogWithCallbacks<ViewModalCallback<V>> {
     }
 }
 
+/// Whether pressing the button at `button_index`, of `button_count`, keeps a ticked "Don't show
+/// again": every button but the last, which is the one that cancels (the one Escape presses),
+/// so that backing out of a dialog turns nothing off. The only button of a dialog keeps it.
+pub fn button_keeps_dont_show_again(button_index: usize, button_count: usize) -> bool {
+    button_count <= 1 || button_index + 1 < button_count
+}
+
 /// This holds the data necessary for dispatching the response from a platform-native modal.
 pub(super) struct PlatformModalResponseData {
     /// A list of callbacks for each button on the modal.
@@ -157,3 +164,7 @@ impl ModalId {
         Self(raw)
     }
 }
+
+#[cfg(test)]
+#[path = "modals_tests.rs"]
+mod tests;

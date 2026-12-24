@@ -8851,7 +8851,7 @@ impl Workspace {
                     ],
                     |_| {},
                 );
-                self.show_native_modal(dialog, ctx);
+                self.show_native_modal_without_dont_show_again(dialog, ctx);
             } else {
                 let _ = ctx;
             }
@@ -16980,6 +16980,22 @@ impl Workspace {
     ) {
         self.native_modal.update(ctx, |view, ctx| {
             view.set_alert_dialog(dialog);
+            ctx.notify();
+        });
+        self.current_workspace_state.is_native_quit_modal_open = true;
+        ctx.focus(&self.native_modal);
+        ctx.notify();
+    }
+
+    /// Shows a dialog without the "Don't show again" box: a question that is asked every time,
+    /// or a notice that is the only word of something.
+    pub fn show_native_modal_without_dont_show_again(
+        &mut self,
+        dialog: AlertDialogWithCallbacks<AppModalCallback>,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        self.native_modal.update(ctx, |view, ctx| {
+            view.set_alert_dialog_without_dont_show_again(dialog);
             ctx.notify();
         });
         self.current_workspace_state.is_native_quit_modal_open = true;

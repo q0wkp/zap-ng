@@ -941,7 +941,12 @@ impl AppContext {
         disable_modal: bool,
     ) {
         if let Some(mut response_data) = self.platform_modal_data_map.remove(&modal_id) {
-            if disable_modal {
+            if disable_modal
+                && crate::modals::button_keeps_dont_show_again(
+                    response_button_index,
+                    response_data.button_callbacks.len(),
+                )
+            {
                 (response_data.disable_callback)(self);
             }
             response_data.button_callbacks.remove(response_button_index)(self);

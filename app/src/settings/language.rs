@@ -89,4 +89,40 @@ define_settings_group!(LanguageSettings, settings: [
         toml_path: "appearance.language",
         description: "The language used in ZapNG's user interface. Falls back to English when the chosen language is not fully translated.",
     },
+    // The dialog that says, after the language was changed, that a restart is needed. Its
+    // "Don't show again" box turns it off; the note under the language setting stays.
+    show_restart_notice: ShowLanguageRestartNotice {
+        type: bool,
+        default: true,
+        supported_platforms: SupportedPlatforms::ALL,
+        sync_to_cloud: SyncToCloud::Never,
+        surface: settings::SettingSurfaces::GUI,
+        private: false,
+        toml_path: "appearance.language_restart_notice",
+        description: "Whether a dialog says, after the language was changed, that ZapNG needs a restart for the change to take full effect.",
+    },
 ]);
+
+/// The language ZapNG started with: what is on screen was built in it, so a language chosen
+/// since then is fully shown only after a restart.
+static LANGUAGE_AT_START: std::sync::OnceLock<Language> = std::sync::OnceLock::new();
+
+/// Notes the language setting as it is when ZapNG starts. Only the first call counts.
+pub fn note_language_at_start(language: Language) {
+    let _ = LANGUAGE_AT_START.set(language);
+}
+
+/// The language setting as it was when ZapNG started; `None` before the settings were read.
+pub fn language_at_start() -> Option<Language> {
+    LANGUAGE_AT_START.get().copied()
+}
+
+/// Whether the language `chosen` now still waits for a restart: it is not the one ZapNG
+/// started with. Choosing that one again leaves nothing to wait for.
+pub fn restart_pending(at_start: Option<Language>, chosen: Language) -> bool {
+    at_start.is_some_and(|at_start| at_start != chosen)
+}
+
+#[cfg(test)]
+#[path = "language_tests.rs"]
+mod tests;

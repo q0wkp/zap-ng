@@ -12,9 +12,8 @@
 //! of a profile's session that ended, with the offer to connect again at the next key, or the
 //! wait before it connects again by itself after the connection was lost.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::HashMap;
-use std::rc::Rc;
 use std::time::Duration;
 
 use pathfinder_geometry::vector::vec2f;
@@ -174,34 +173,30 @@ pub(super) fn asks_before_reconnecting(running: bool, setting: bool) -> bool {
 }
 
 /// The question Reconnect asks about the session at `address`, in the terminal `id`. The
-/// dialog's box turns the question off for good, but only together with Reconnect: the dialog
-/// reports a ticked box whichever button closes it, and a user who backs out has not agreed
-/// to reconnect unasked from then on.
+/// dialog's box turns the question off for good, but only together with Reconnect: a dialog
+/// keeps a ticked box for every button but its last
+/// ([`warpui::modals::button_keeps_dont_show_again`]), and Cancel is the last, since a user
+/// who backs out has not agreed to reconnect unasked from then on.
 pub(super) fn reconnect_question(
     id: EntityId,
     address: String,
 ) -> AlertDialogWithCallbacks<AppModalCallback> {
-    let confirmed = Rc::new(Cell::new(false));
-    let confirmed_by_button = confirmed.clone();
     AlertDialogWithCallbacks::for_app(
         crate::t!("ssh-profiles-session-reconnect-question"),
         address,
         vec![
             ModalButton::for_app(crate::t!("ssh-profiles-session-reconnect"), move |app| {
-                confirmed_by_button.set(true);
                 SshSessions::handle(app).update(app, |sessions, ctx| {
                     sessions.reconnect(id, ctx);
                 });
             }),
-            // The last button is the one Escape presses.
+            // The last button is the one Escape presses, and the one that keeps no ticked box.
             ModalButton::for_app(crate::t!("common-cancel"), |_| {}),
         ],
-        move |app| {
-            if confirmed.get() {
-                SshSettings::handle(app).update(app, |settings, ctx| {
-                    report_if_error!(settings.confirm_reconnect.set_value(false, ctx));
-                });
-            }
+        |app| {
+            SshSettings::handle(app).update(app, |settings, ctx| {
+                report_if_error!(settings.confirm_reconnect.set_value(false, ctx));
+            });
         },
     )
 }

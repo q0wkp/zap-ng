@@ -6,7 +6,8 @@
 //! The import replaces the files ZapNG works with, so it doesn't run while they are open: on
 //! accepting, the call is left for the next start and ZapNG restarts.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -15,6 +16,7 @@ use warpui::clipboard::ClipboardContent;
 use warpui::modals::{AlertDialogWithCallbacks, AppModalCallback, ModalButton};
 
 use super::{DeferredCall, Plugins, defer_call, work_dir};
+use crate::settings::zap_import::{ZapImportSettings, ZapImportSyncedGist};
 use crate::workspace::Workspace;
 
 pub(super) const PLUGIN_ID: &str = "import-zap";
@@ -67,7 +69,7 @@ pub fn zap_gist_takeover() -> Option<zap_ng_sync::Takeover> {
 }
 
 /// What to do with Zap's sync when importing.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SyncChoice {
     /// Zap had no sync set up: nothing to choose.
     NoSync,
@@ -289,25 +291,72 @@ pub fn take_next_dialog() -> Option<AlertDialogWithCallbacks<AppModalCallback>> 
     NEXT_DIALOG.with(|next| next.borrow_mut().take())
 }
 
+/// The answer about Zap's sync that was kept for the imports to come, if one was.
+fn kept_sync_choice(kept: ZapImportSyncedGist) -> Option<SyncChoice> {
+    match kept {
+        ZapImportSyncedGist::Ask => None,
+        ZapImportSyncedGist::Copy => Some(SyncChoice::Copy),
+        ZapImportSyncedGist::Rename => Some(SyncChoice::Rename),
+        ZapImportSyncedGist::Leave => Some(SyncChoice::Leave),
+    }
+}
+
+/// What the settings keep for an answer about Zap's sync.
+fn sync_choice_to_keep(choice: SyncChoice) -> ZapImportSyncedGist {
+    match choice {
+        SyncChoice::NoSync => ZapImportSyncedGist::Ask,
+        SyncChoice::Copy => ZapImportSyncedGist::Copy,
+        SyncChoice::Rename => ZapImportSyncedGist::Rename,
+        SyncChoice::Leave => ZapImportSyncedGist::Leave,
+    }
+}
+
+/// Keeps `choice` as the answer about Zap's sync when the dialog's "Don't show again" box was
+/// ticked, and starts the import with it.
+fn answer_sync_question(choice: SyncChoice, keep: bool, app: &mut warpui::AppContext) {
+    use settings::Setting as _;
+    use warpui::SingletonEntity as _;
+
+    if keep {
+        ZapImportSettings::handle(app).update(app, |settings, ctx| {
+            if let Err(error) = settings
+                .synced_gist
+                .set_value(sync_choice_to_keep(choice), ctx)
+            {
+                log::warn!("Can't keep the answer about Zap's sync: {error:#}");
+            }
+        });
+    }
+    start_import(choice, app);
+}
+
 /// Asks what becomes of the gist Zap synced to: ZapNG names its gist otherwise than Zap.
 fn sync_dialog() -> AlertDialogWithCallbacks<AppModalCallback> {
+    // The dialog says that its "Don't show again" box was ticked before the button runs.
+    let keep = Rc::new(Cell::new(false));
+    let answer = |title: String, choice: SyncChoice| {
+        let keep = keep.clone();
+        ModalButton::for_app(title, move |app| {
+            answer_sync_question(choice, keep.get(), app)
+        })
+    };
     AlertDialogWithCallbacks::for_app(
         crate::t!("zap-import-sync-title"),
         crate::t!("zap-import-offer-sync-body"),
         vec![
-            ModalButton::for_app(crate::t!("zap-import-offer-sync-copy"), |app| {
-                start_import(SyncChoice::Copy, app)
-            }),
-            ModalButton::for_app(crate::t!("zap-import-offer-sync-rename"), |app| {
-                start_import(SyncChoice::Rename, app)
-            }),
-            ModalButton::for_app(crate::t!("zap-import-offer-sync-leave"), |app| {
-                start_import(SyncChoice::Leave, app)
-            }),
+            answer(crate::t!("zap-import-offer-sync-copy"), SyncChoice::Copy),
+            answer(
+                crate::t!("zap-import-offer-sync-rename"),
+                SyncChoice::Rename,
+            ),
+            answer(crate::t!("zap-import-offer-sync-leave"), SyncChoice::Leave),
             // Nothing is noted: the question comes again on the next start.
             ModalButton::for_app(crate::t!("zap-import-offer-later"), |_| {}),
         ],
-        |_| {},
+        {
+            let keep = keep.clone();
+            move |_| keep.set(true)
+        },
     )
 }
 
@@ -442,7 +491,9 @@ pub fn offer_zap_import(ctx: &mut ViewContext<Workspace>) {
     }
     if let Some((errors, command)) = take_removal_pending() {
         ctx.spawn(async {}, move |workspace, (), ctx| {
-            workspace.show_native_modal(removal_dialog(errors, command), ctx);
+            // The only word of how to remove what Zap left: it has no "Don't show again" box.
+            workspace
+                .show_native_modal_without_dont_show_again(removal_dialog(errors, command), ctx);
         });
         return;
     }
@@ -519,11 +570,21 @@ fn look_and_offer(on_request: bool, ctx: &mut ViewContext<Workspace>) {
                         )],
                         |_| {},
                     );
-                    workspace.show_native_modal(dialog, ctx);
+                    // The only answer to the user's request: no "Don't show again" box.
+                    workspace.show_native_modal_without_dont_show_again(dialog, ctx);
                 }
                 return;
             };
-            let accept = if has_sync {
+            let kept = {
+                use warpui::SingletonEntity as _;
+                kept_sync_choice(*ZapImportSettings::as_ref(ctx).synced_gist)
+            };
+            let accept = if let (true, Some(choice)) = (has_sync, kept) {
+                // What to do with Zap's sync was answered for good.
+                ModalButton::for_app(crate::t!("zap-import-offer-accept"), move |app| {
+                    start_import(choice, app)
+                })
+            } else if has_sync {
                 ModalButton::for_app(crate::t!("zap-import-offer-continue"), |_| {
                     NEXT_DIALOG.with(|next| *next.borrow_mut() = Some(sync_dialog()));
                 })

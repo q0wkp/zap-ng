@@ -40,6 +40,8 @@ Zap synced to a gist described as `ZAP_CONFIG`, and ZapNG looks for one describe
 | Import, Rename the Synced Gist | The gist becomes ZapNG's, and Zap cannot find it |
 | Import Without the Sync | It stays Zap's; the sync's tokens are not imported |
 
+Ticking Don't show again before clicking one of the three keeps that answer: later imports use it without asking. It is kept as `zap_import.synced_gist` in `zap-ng.toml` (`ask`, `copy`, `rename` or `leave`).
+
 ## Importing Zap's settings again
 
 After an import, ZapNG asks at startup whether to import Zap's settings again when Zap's `settings.toml` was modified later than the import.

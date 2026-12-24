@@ -2882,7 +2882,9 @@ impl AppearanceSettingsPageView {
             None => crate::i18n::reset_to_system_locale(),
         }
 
-        if prev_lang == new_lang {
+        // The note under the setting follows the language now chosen.
+        ctx.notify();
+        if prev_lang == new_lang || !*LanguageSettings::as_ref(ctx).show_restart_notice {
             return;
         }
 
@@ -2893,7 +2895,13 @@ impl AppearanceSettingsPageView {
                 crate::t!("common-ok"),
                 |_app| {},
             )],
-            |_app| {},
+            // The dialog's "Don't show again" box turns the dialog off; the note under the
+            // language setting still says that a restart is needed.
+            |app| {
+                LanguageSettings::handle(app).update(app, |settings, ctx| {
+                    report_if_error!(settings.show_restart_notice.set_value(false, ctx));
+                });
+            },
         );
         let window_id = ctx.window_id();
         let workspace = ctx
@@ -3517,14 +3525,19 @@ impl SettingsWidget for LanguageWidget {
         &self,
         view: &Self::View,
         appearance: &Appearance,
-        _app: &AppContext,
+        app: &AppContext,
     ) -> Box<dyn Element> {
         let label = crate::t!("language-widget-label");
-        let secondary = crate::t!("language-widget-secondary");
+        // Shown only while the language chosen is not the one ZapNG started with.
+        let secondary = crate::settings::language::restart_pending(
+            crate::settings::language::language_at_start(),
+            *LanguageSettings::as_ref(app).language,
+        )
+        .then(|| crate::t!("language-widget-secondary"));
         render_dropdown_item(
             appearance,
             &label,
-            Some(&secondary),
+            secondary.as_deref(),
             None,
             LocalOnlyIconState::Hidden,
             None,

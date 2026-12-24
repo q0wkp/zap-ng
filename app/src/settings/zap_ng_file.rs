@@ -72,6 +72,10 @@ pub const ZAP_NG_SETTINGS: &[Route] = &[
     // Appearance.
     ("appearance.language", "appearance.language"),
     (
+        "appearance.language_restart_notice",
+        "appearance.language_restart_notice",
+    ),
+    (
         "appearance.text.ui_font_name",
         "appearance.text.ui_font_name",
     ),
@@ -209,6 +213,8 @@ pub const ZAP_NG_SETTINGS: &[Route] = &[
         "updates.automatic_updates_enabled",
         "updates.automatic_updates_enabled",
     ),
+    // What the import of a Zap install keeps of the user's answers.
+    ("zap_import.synced_gist", "zap_import.synced_gist"),
 ];
 
 /// The file the settings in [`ZAP_NG_SETTINGS`] are kept in.
