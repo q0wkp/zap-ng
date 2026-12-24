@@ -490,6 +490,7 @@ use crate::terminal::view::ssh_tmux_deprecation_banner::{
 use crate::terminal::view::telemetry::PromptSuggestionFallbackReason;
 use crate::terminal::view::zero_state_block::TerminalViewZeroStateBlock;
 use crate::terminal::warpify::SubshellSource;
+use crate::terminal::warpify::prompt_watch::{self, AwaitedSubshell, CursorLine, ShellPromptWatch};
 use crate::terminal::warpify::render::render_subshell_separator;
 use crate::terminal::warpify::settings::WarpifySettings;
 use crate::terminal::warpify::zmx_prompt::{self, Asked, Step, ZmxPromptWatch};
@@ -560,16 +561,6 @@ lazy_static! {
     } else {
         Duration::from_secs(1)
     };
-
-    /// The delay between receiving the RC file snippet for subshell bootstrap and writing the
-    /// subshell InitShell command to the PTY.
-    ///
-    /// This is necessary because some subshells may execute initialization commands (for example,
-    /// `poetry shell` executes a command that sources the project's python virtualenv), and we
-    /// want to submit the InitShell command _after_ those commands have finished execution.
-    ///
-    /// This is purely a heuristic and may be subject to change based on user reports.
-    static ref TRIGGER_RC_FILE_SUBSHELL_BOOTSTRAP_DELAY: Duration = Duration::from_millis(100);
 
     static ref DEFAULT_IGNORED_RULES_FOR_COMMAND_CORRECTIONS: [CommandCorrectionsRuleId; 1] = [
         CommandCorrectionsHistoryRule.id()
@@ -683,10 +674,8 @@ enum Osc52ClipboardBlockedType {
 /// Key used in user defaults to save whether the user has seen the banner.
 pub const ALIAS_EXPANSION_BANNER_SEEN_KEY: &str = "AliasExpansionBannerSeen";
 
-/// Delay between receiving preexec hook for a command we want to auto-warpify
-/// and triggering the warpification (subshell bootstrapping).
-/// Reached this number after experimenting with different values to find a reliable delay.
-const AUTO_WARPIFY_DELAY: u64 = 1000;
+/// The time given to zmx to bring up a session before its shell is looked at for its prompt.
+const ZMX_SESSION_DELAY: Duration = Duration::from_secs(1);
 /// How often a subshell that is to be warpified without asking is looked at for its prompt.
 const SUBSHELL_PROMPT_POLL_INTERVAL: Duration = Duration::from_millis(50);
 /// The watch for a subshell's prompt ends after 10 minutes without one.
@@ -2717,6 +2706,8 @@ pub struct TerminalView {
     subshell_prompt_watch: Option<SpawnedFutureHandle>,
     /// The wait for the prompt of a zmx session's shell that is to be warpified.
     zmx_prompt_watch: Option<(ZmxPromptWatch, SpawnedFutureHandle)>,
+    /// The subshell that will be warpified once it is at its prompt.
+    awaited_subshell: Option<AwaitedSubshell>,
     env_vars: Vec<EnvVar>,
 
     show_snackbar: bool,
@@ -4314,6 +4305,7 @@ impl TerminalView {
             pending_auto_bootstrap_shell_type: None,
             subshell_prompt_watch: None,
             zmx_prompt_watch: None,
+            awaited_subshell: None,
             pending_env_var_collection: None,
             env_vars: Vec::new(),
             show_snackbar: true,
@@ -9384,6 +9376,7 @@ impl TerminalView {
 
         let bytes = crate::ssh_profiles::backspace_bytes(self.ssh_backspace, data.into());
         let bytes_vec = bytes.to_vec();
+        self.note_input_for_awaited_subshell(&bytes_vec);
         self.clear_selected_blocks(ctx);
         self.update_scroll_position_locking(ScrollPositionUpdate::AfterWriteUserBytesToPty, ctx);
         self.write_to_pty(bytes, ctx);
@@ -9416,6 +9409,7 @@ impl TerminalView {
         // the bootstrap script, otherwise the user could accidentally interfere
         // with bootstrap script execution.
         if was_bootstrap_script_echoed && self.is_long_running() {
+            self.note_input_for_awaited_subshell(&characters);
             self.clear_selected_blocks(ctx);
             self.update_scroll_position_locking(
                 ScrollPositionUpdate::AfterWriteUserBytesToPty,
@@ -9762,12 +9756,10 @@ impl TerminalView {
         }
         self.stop_watching_for_zmx_prompt();
         self.model.lock().await_zmx_shell();
-        // As for a subshell warpified automatically, give zmx a moment to bring up the session
-        // before writing to it.
         self.watch_for_zmx_prompt(
             ZmxPromptWatch::new(session, shell_type),
             Instant::now(),
-            Duration::from_millis(AUTO_WARPIFY_DELAY),
+            ZMX_SESSION_DELAY,
             ctx,
         );
     }
@@ -9872,6 +9864,98 @@ impl TerminalView {
         }
     }
 
+    /// Warpifies the subshell of the running command once `watch` finds it at its prompt.
+    fn bootstrap_subshell_at_prompt(
+        &mut self,
+        watch: ShellPromptWatch,
+        shell_type: Option<ShellType>,
+        triggered_by_rc_file_snippet: bool,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        self.dismiss_warpify_banner(&RememberForWarpification::DoNotRememberSubshellCommand, ctx);
+        // Whatever else was waiting to warpify this subshell, or to offer it, has nothing
+        // left to do.
+        self.stop_waiting_for_subshell_prompt();
+        if let Some(abort_handle) = self.warpify_state.take_subshell_banner_abort_handle() {
+            abort_handle.abort();
+        }
+        self.stop_watching_for_subshell_prompt();
+        self.stop_watching_for_zmx_prompt();
+        let block_id = self.model.lock().block_list().active_block_id().clone();
+        self.awaited_subshell = Some(AwaitedSubshell {
+            watch,
+            since: Instant::now(),
+            block_id,
+            shell_type,
+            triggered_by_rc_file_snippet,
+        });
+        self.look_for_subshell_prompt(ctx);
+    }
+
+    /// Takes the next step of the wait for a subshell's prompt.
+    fn look_for_subshell_prompt(&mut self, ctx: &mut ViewContext<Self>) {
+        let Some((says_it_reads, line)) = self.awaited_subshell_screen() else {
+            // The command that started the subshell has ended.
+            self.awaited_subshell = None;
+            return;
+        };
+        let Some(awaited) = self.awaited_subshell.as_mut() else {
+            return;
+        };
+        let waited = awaited.since.elapsed();
+        match awaited.watch.next_step(waited, says_it_reads, line) {
+            prompt_watch::Step::Type => {
+                let shell_type = awaited.shell_type;
+                let triggered_by_rc_file_snippet = awaited.triggered_by_rc_file_snippet;
+                self.awaited_subshell = None;
+                self.trigger_subshell_bootstrap(shell_type, triggered_by_rc_file_snippet, ctx);
+            }
+            prompt_watch::Step::Wait => {
+                let look = ctx.spawn_abortable(
+                    Timer::after(prompt_watch::LOOK_INTERVAL),
+                    |me, _, ctx| me.look_for_subshell_prompt(ctx),
+                    |_, _| (),
+                );
+                self.warpify_state.add_auto_warpify_abort_handle(look);
+            }
+            prompt_watch::Step::GiveUp => {
+                log::info!("The subshell is not warpified: no prompt came, or it is in use");
+                self.awaited_subshell = None;
+            }
+        }
+    }
+
+    /// Whether the awaited subshell says that its line editor reads, and the line its cursor
+    /// stands in. `None` once the command that started it has ended.
+    fn awaited_subshell_screen(&self) -> Option<(bool, CursorLine)> {
+        let awaited = self.awaited_subshell.as_ref()?;
+        let model = self.model.lock();
+        let block = model.block_list().active_block();
+        if *block.id() != awaited.block_id {
+            return None;
+        }
+        // A program that takes the whole screen is no prompt.
+        if model.is_alt_screen_active() {
+            return Some((false, CursorLine::default()));
+        }
+        let line = CursorLine::of_grid(block.output_grid().grid_handler());
+        Some((block.needs_bracketed_paste(), line))
+    }
+
+    fn stop_waiting_for_subshell_prompt(&mut self) {
+        self.awaited_subshell = None;
+        self.warpify_state.abort_auto_warpify();
+    }
+
+    /// Notes that the user typed `bytes` into the running command.
+    fn note_input_for_awaited_subshell(&mut self, bytes: &[u8]) {
+        if let Some((says_it_reads, line)) = self.awaited_subshell_screen()
+            && let Some(awaited) = self.awaited_subshell.as_mut()
+        {
+            awaited.watch.user_typed(bytes, says_it_reads, &line);
+        }
+    }
+
     /// Turns the active session into a bootstrapped subshell by writing the InitShell DCS hook
     fn trigger_subshell_bootstrap(
         &mut self,
@@ -9882,7 +9966,7 @@ impl TerminalView {
         self.dismiss_warpify_banner(&RememberForWarpification::DoNotRememberSubshellCommand, ctx);
         // Whatever else was waiting to warpify this subshell, or to offer it, has nothing
         // left to do.
-        self.warpify_state.abort_auto_warpify();
+        self.stop_waiting_for_subshell_prompt();
         if let Some(abort_handle) = self.warpify_state.take_subshell_banner_abort_handle() {
             abort_handle.abort();
         }
@@ -11913,15 +11997,12 @@ impl TerminalView {
                     } else if let Some(shell_type) = self.pending_auto_bootstrap_shell_type.take() {
                         // If there is a subshell we're waiting to bootstrap until we receive
                         // the preexec hook, now we can bootstrap it.
-                        let auto_warpify_abort_handle = ctx.spawn_abortable(
-                            Timer::after(Duration::from_millis(AUTO_WARPIFY_DELAY)),
-                            move |me, _, ctx| {
-                                me.trigger_subshell_bootstrap(Some(shell_type), false, ctx);
-                            },
-                            |_, _| (),
+                        self.bootstrap_subshell_at_prompt(
+                            ShellPromptWatch::of_starting_shell(Some(shell_type)),
+                            Some(shell_type),
+                            false,
+                            ctx,
                         );
-                        self.warpify_state
-                            .add_auto_warpify_abort_handle(auto_warpify_abort_handle);
                     } else {
                         // A subshell whose command is known is warpified without asking as
                         // soon as its line editor waits for input.
@@ -12000,14 +12081,10 @@ impl TerminalView {
                 cloud_workflow_id,
                 cloud_env_var_collection_id,
             }) => {
-                // To automatically warpify a subshell, we run the relevant command to open the
-                // subshell and create a future to delay bootstrapping the subshell long enough for
-                // the command to complete. We receive AfterBlockCompleted if the subshell command
-                // returns an error or the user exits the subshell. Here we abort the future to
-                // avoid an attempt to trigger bootstrapping if the subshell command failed. If the
-                // future already resolved, abort has no effect. We handle this as early as possible
-                // because the abort is time sensitive.
-                self.warpify_state.abort_auto_warpify();
+                // The subshell command returned an error or the user exited the subshell: there is
+                // no prompt left to wait for. We handle this as early as possible, before the
+                // script could be typed into the shell that is back.
+                self.stop_waiting_for_subshell_prompt();
                 self.stop_watching_for_subshell_prompt();
 
                 let active_session = self
@@ -12564,33 +12641,36 @@ impl TerminalView {
                 }
             }
             ModelEvent::InitSubshell(event) => {
+                // The shell sent this while it ran the command that asked for it: its line
+                // editor reads again at the next prompt.
                 let shell_type = event.shell_type;
-                self.trigger_subshell_bootstrap(Some(shell_type), false, ctx);
+                self.bootstrap_subshell_at_prompt(
+                    ShellPromptWatch::of_next_prompt(),
+                    Some(shell_type),
+                    false,
+                    ctx,
+                );
             }
             ModelEvent::SourcedRcFileInSubshell(event) => {
                 send_telemetry_from_ctx!(TelemetryEvent::ReceivedSubshellRcFileDcs, ctx);
                 let shell_type = event.shell_type;
 
-                ctx.spawn(
-                    async {
-                        warpui::r#async::Timer::after(*TRIGGER_RC_FILE_SUBSHELL_BOOTSTRAP_DELAY)
-                            .await
-                    },
-                    move |me, _, ctx| {
-                        let has_ai_metadata = me
-                            .model
-                            .lock()
-                            .block_list()
-                            .active_block()
-                            .agent_interaction_metadata()
-                            .is_some();
-                        // Never warpify for agent-requested commands.
-                        if has_ai_metadata {
-                            return;
-                        }
-                        me.trigger_subshell_bootstrap(Some(shell_type), true, ctx);
-                    },
-                );
+                let has_ai_metadata = self
+                    .model
+                    .lock()
+                    .block_list()
+                    .active_block()
+                    .agent_interaction_metadata()
+                    .is_some();
+                // Never warpify for agent-requested commands.
+                if !has_ai_metadata {
+                    self.bootstrap_subshell_at_prompt(
+                        ShellPromptWatch::of_starting_shell(Some(shell_type)),
+                        Some(shell_type),
+                        true,
+                        ctx,
+                    );
+                }
             }
             ModelEvent::PromptUpdated => {
                 self.input.update(ctx, |input, ctx| {
@@ -27794,7 +27874,12 @@ impl TypedActionView for TerminalView {
 
                 self.ask_ai(&AskAISource::Block(*block_index), ctx)
             }
-            TriggerSubshellBootstrap => self.trigger_subshell_bootstrap(None, false, ctx),
+            TriggerSubshellBootstrap => self.bootstrap_subshell_at_prompt(
+                ShellPromptWatch::of_starting_shell(None),
+                None,
+                false,
+                ctx,
+            ),
             ShowSubshellBanner(command) => {
                 // Abort handle is no longer needed since we've waited the 1s already.
                 self.warpify_state.take_subshell_banner_abort_handle();

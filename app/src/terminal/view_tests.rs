@@ -27,7 +27,7 @@ use warp_terminal::model::escape_sequences::{BRACKETED_PASTE_END, BRACKETED_PAST
 use warp_terminal::model::grid::Dimensions as _;
 use warp_util::path::EscapeChar;
 use warpui::notification::UserNotification;
-use warpui::{App, EntityIdSet, Presenter, WindowInvalidation};
+use warpui::{App, EntityIdSet, Presenter, ViewHandle, WindowInvalidation};
 
 use super::*;
 use crate::ai::agent::conversation::{AIConversation, ConversationStatus};
@@ -70,6 +70,7 @@ use crate::terminal::cli_agent_sessions::{
     CLIAgentInputEntrypoint, CLIAgentInputState, CLIAgentRichInputCloseReason, CLIAgentSession,
     CLIAgentSessionContext, CLIAgentSessionStatus, CLIAgentSessionsModel,
 };
+use crate::terminal::event::InitSubshellEvent;
 use crate::terminal::model::block::{
     AgentInteractionMetadata, AgentViewVisibility, SerializedAIMetadata, SerializedBlock,
 };
@@ -11582,4 +11583,75 @@ fn auto_approve_for_the_session_is_switched_in_the_agent_inputs_menu() {
             assert_eq!(is_auto_approving(&app), is_on);
         }
     });
+}
+
+/// Has a zsh say that it is a subshell to be warpified, in the middle of the command that asked
+/// it, and returns the bytes written into it from then on.
+async fn detected_subshell(app: &mut App) -> (ViewHandle<TerminalView>, Rc<RefCell<Vec<u8>>>) {
+    initialize_app_for_terminal_view(app);
+    let terminal = add_window_with_terminal(app, None);
+    let written: Rc<RefCell<Vec<u8>>> = Default::default();
+    let writes = written.clone();
+    app.update(|ctx| {
+        ctx.subscribe_to_view(&terminal, move |_, event, _| {
+            if let Event::WriteBytesToPty { bytes } = event {
+                writes.borrow_mut().extend_from_slice(bytes);
+            }
+        });
+    });
+    terminal.update(app, |view, _| {
+        view.model
+            .lock()
+            .simulate_long_running_block("zsh", "\x1b[?2004h% detect\x1b[?2004l\r\n");
+    });
+    // The view hears that the command started before its shell says anything.
+    warpui::r#async::Timer::after(Duration::from_millis(100)).await;
+    terminal.update(app, |view, ctx| {
+        view.handle_terminal_event(
+            &ModelEvent::InitSubshell(InitSubshellEvent {
+                shell_type: ShellType::Zsh,
+                uname: Some("Darwin".to_owned()),
+            }),
+            ctx,
+        );
+    });
+    (terminal, written)
+}
+
+#[test]
+fn subshell_script_is_typed_only_once_the_line_editor_reads() {
+    App::test((), |mut app| async move {
+        let (terminal, written) = detected_subshell(&mut app).await;
+
+        warpui::r#async::Timer::after(Duration::from_millis(400)).await;
+        assert!(
+            written.borrow().is_empty(),
+            "the shell does not read yet, and its terminal would cut a long line short"
+        );
+
+        terminal.update(&mut app, |view, _| {
+            view.model.lock().process_bytes("\x1b[?2004h% ");
+        });
+        assert_eventually!(
+            400 => written.borrow().ends_with(b"\r"),
+            "the script is typed at the prompt"
+        );
+        let script = String::from_utf8_lossy(&written.borrow()).into_owned();
+        assert_eq!(script.matches("WARP_HONOR_PS1=").count(), 1, "{script}");
+    })
+}
+
+#[test]
+fn subshell_script_is_not_typed_once_the_subshell_ended() {
+    App::test((), |mut app| async move {
+        let (terminal, written) = detected_subshell(&mut app).await;
+        terminal.update(&mut app, |view, _| {
+            let mut model = view.model.lock();
+            model.finish_block();
+            model.simulate_long_running_block("python3", "\x1b[?2004h>>> ");
+        });
+        warpui::r#async::Timer::after(Duration::from_millis(400)).await;
+        assert!(written.borrow().is_empty());
+        terminal.read(&app, |view, _| assert!(view.awaited_subshell.is_none()));
+    })
 }
