@@ -146,7 +146,7 @@ impl ProxyConfig {
         };
         let mut vars = all(&NO_PROXY, Some(with_this_machine(&no_proxy)));
         if let Some(proxy) = proxy {
-            vars.extend(all(&PROXY, Some(proxy.into())));
+            vars.extend(all(&PROXY, Some(for_program(&proxy))));
         }
         vars
     }
@@ -179,6 +179,22 @@ impl ProxyConfig {
                 .build(),
         )
     }
+}
+
+/// `proxy` as the value of a variable, always with its port: `curl` takes 1080 for one that is left out,
+/// and `Url` leaves out the usual port of a scheme.
+fn for_program(proxy: &Url) -> String {
+    let credentials = match proxy.password() {
+        Some(password) => format!("{}:{password}@", proxy.username()),
+        None if proxy.username().is_empty() => String::new(),
+        None => format!("{}@", proxy.username()),
+    };
+    format!(
+        "{}://{credentials}{}:{}",
+        proxy.scheme(),
+        proxy.host_str().unwrap_or_default(),
+        proxy.port_or_known_default().unwrap_or(1080),
+    )
 }
 
 /// The list of exceptions `no_proxy` for a program, with this machine on it.

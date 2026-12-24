@@ -419,10 +419,7 @@ fn a_program_gets_the_setting_through_its_environment() {
         let (_, value) = custom.iter().find(|(var, _)| *var == name).unwrap();
         value.as_deref().unwrap()
     };
-    assert_eq!(
-        value("https_proxy"),
-        "http://us%40er:p%3Aw@proxy.corp:8080/"
-    );
+    assert_eq!(value("https_proxy"), "http://us%40er:p%3Aw@proxy.corp:8080");
     assert_eq!(value("ALL_PROXY"), value("https_proxy"));
     assert_eq!(
         value("no_proxy"),
@@ -434,7 +431,7 @@ fn a_program_gets_the_setting_through_its_environment() {
     let system = config(ProxyMode::System);
     let exceptions = Some("localhost,127.0.0.1,::1,.internal".to_string());
     let for_destination = env(&system);
-    assert!(for_destination.contains(&("https_proxy", Some("http://env.corp:3128/".to_string()))));
+    assert!(for_destination.contains(&("https_proxy", Some("http://env.corp:3128".to_string()))));
     assert!(for_destination.contains(&("no_proxy", exceptions.clone())));
     // Without a destination the program is left to read the proxy variables itself.
     assert_eq!(
@@ -443,6 +440,22 @@ fn a_program_gets_the_setting_through_its_environment() {
     );
     setting.set_env("no_proxy", "a.example, *");
     assert!(env(&system).contains(&("no_proxy", Some("*".to_string()))));
+}
+
+#[test]
+fn a_program_is_told_the_port_of_the_proxy() {
+    for (proxy, value) in [
+        ("proxy.corp", "http://proxy.corp:80"),
+        ("http://proxy.corp:80", "http://proxy.corp:80"),
+        ("https://us:pw@proxy.corp", "https://us:pw@proxy.corp:443"),
+        ("socks5h://[2001:db8::1]", "socks5h://[2001:db8::1]:1080"),
+    ] {
+        let env = custom(proxy).child_env(None);
+        assert!(
+            env.contains(&("http_proxy", Some(value.to_string()))),
+            "{env:?}"
+        );
+    }
 }
 
 /// Runs `program` with the environment the setting gives it, whatever comes of it.
