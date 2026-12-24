@@ -57,8 +57,12 @@ pub fn detect(home: &Path) -> Vec<&'static str> {
 /// The file that holds the settings, in Zap and in ZapNG. The host copies it for the plugin.
 const SETTINGS_FILE_NAME: &str = "settings.toml";
 
+/// The directory, in each of ZapNG's, that the files are copied to before any is put in place.
+const STAGING_DIRECTORY: &str = ".zap-ng-import";
+
 /// Copies Zap's directories under `home` to ZapNG's, and its settings as [`import_settings`]
-/// does.
+/// does. The files are copied beside ZapNG's first and then moved into place together, which a
+/// stop waits for: ZapNG has all of its own files or all of Zap's, whenever it is stopped.
 pub fn import_files(
     home: &Path,
     config_files: &dyn ConfigFiles,
@@ -66,19 +70,41 @@ pub fn import_files(
     settings_values: &[(String, String, String)],
 ) -> Report {
     let mut report = Report::default();
+    remove_unfinished_import(home);
+    let mut staged = Vec::new();
     for (zap, zap_ng) in DIRECTORIES {
         let from = home.join(zap);
         if from.is_dir() {
+            let to = home.join(zap_ng);
+            let staging = to.join(STAGING_DIRECTORY);
             copy_dir(
                 &from,
-                &home.join(zap_ng),
+                &staging,
                 &|name| name == SETTINGS_FILE_NAME,
                 &mut report,
             );
+            staged.push((staging, to));
         }
     }
+    config_files.hold_stop(true);
+    for (staging, to) in &staged {
+        move_into_place(staging, to, &mut report);
+    }
     copy_settings(config_files, settings_routes, settings_values, &mut report);
+    config_files.hold_stop(false);
+    remove_unfinished_import(home);
     report
+}
+
+/// Removes what an import that was stopped had copied and not yet put in place.
+pub fn remove_unfinished_import(home: &Path) {
+    for (_, zap_ng) in DIRECTORIES {
+        let staging = home.join(zap_ng).join(STAGING_DIRECTORY);
+        if staging.is_dir() {
+            // What can't be removed is in nobody's way, and is tried again the next time.
+            let _ = std::fs::remove_dir_all(staging);
+        }
+    }
 }
 
 /// Copies only Zap's settings to ZapNG's `settings.toml`, replacing what it holds: with the
@@ -90,7 +116,9 @@ pub fn import_settings(
     settings_values: &[(String, String, String)],
 ) -> Report {
     let mut report = Report::default();
+    config_files.hold_stop(true);
     copy_settings(config_files, settings_routes, settings_values, &mut report);
+    config_files.hold_stop(false);
     report
 }
 
@@ -173,12 +201,45 @@ fn copy_dir(from: &Path, to: &Path, is_left_out: &dyn Fn(&str) -> bool, report: 
         if file_type.is_dir() {
             copy_dir(&source, &target, &|_| false, report);
         } else if file_type.is_file() {
-            match std::fs::copy(&source, &target) {
-                Ok(_) => report.files += 1,
-                Err(error) => report.errors.push(format!("{}: {error}", source.display())),
+            if let Err(error) = std::fs::copy(&source, &target) {
+                // Half a file is not put in place.
+                let _ = std::fs::remove_file(&target);
+                report.errors.push(format!("{}: {error}", source.display()));
             }
         }
     }
+}
+
+/// Moves the files under `staging` to the same place under `to`, over those that are there.
+fn move_into_place(staging: &Path, to: &Path, report: &mut Report) {
+    let entries = match std::fs::read_dir(staging) {
+        Ok(entries) => entries,
+        Err(error) => {
+            report
+                .errors
+                .push(format!("{}: {error}", staging.display()));
+            return;
+        }
+    };
+    for entry in entries.flatten() {
+        let (source, target) = (entry.path(), to.join(entry.file_name()));
+        let result = if source.is_dir() {
+            std::fs::create_dir_all(&target).map(|()| move_into_place(&source, &target, report))
+        } else {
+            move_file(&source, &target).map(|()| report.files += 1)
+        };
+        if let Err(error) = result {
+            report.errors.push(format!("{}: {error}", target.display()));
+        }
+    }
+}
+
+fn move_file(source: &Path, target: &Path) -> std::io::Result<()> {
+    // What a link leads to is written, and the link stays.
+    if !target.is_symlink() && std::fs::rename(source, target).is_ok() {
+        return Ok(());
+    }
+    std::fs::copy(source, target).map(|_| ())
 }
 
 /// Replaces, in the text of a `settings.toml`, the values Zap wrote under a name of its own:

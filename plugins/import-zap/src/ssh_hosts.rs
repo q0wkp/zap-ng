@@ -528,6 +528,8 @@ fn add(
             write_file(&unfinished.join(MANAGER_FILE), &manager)?;
             return std::fs::rename(&unfinished, &directory);
         }
+        // What refers to one another is all put into place before a stop.
+        files.hold_stop(true);
         if manager != old_manager {
             files
                 .replace(&[(ConfigFile::SshManager, manager)])
@@ -546,7 +548,9 @@ fn add(
         }
         std::fs::remove_dir_all(&unfinished)
     };
-    put_in_place().map_err(|error| {
+    let put = put_in_place();
+    files.hold_stop(false);
+    put.map_err(|error| {
         let _ = std::fs::remove_dir_all(&unfinished);
         failed(error)
     })

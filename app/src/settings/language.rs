@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; read the language from the text of the settings file for what is shown before the settings are opened.
 
 //! 用户界面语言设置(persisted via settings.toml,启动时应用到 i18n loader)。
 //!
@@ -102,6 +102,26 @@ define_settings_group!(LanguageSettings, settings: [
         description: "Whether a dialog says, after the language was changed, that ZapNG needs a restart for the change to take full effect.",
     },
 ]);
+
+/// The language the settings files ask for, read from their text: for what is shown before the
+/// settings are opened. `None` where it follows the system or can't be read.
+pub fn language_in_settings_file() -> Option<&'static str> {
+    [
+        super::zap_ng_file::zap_ng_settings_file_path(),
+        // Where it was before ZapNG had a file of its own, which may not be converted yet.
+        super::user_preferences_toml_file_path(),
+    ]
+    .iter()
+    .find_map(|path| language_in(&std::fs::read_to_string(path).ok()?))
+}
+
+fn language_in(settings: &str) -> Option<&'static str> {
+    use settings_value::SettingsValue as _;
+
+    let settings: toml::Table = settings.parse().ok()?;
+    let language = settings.get("appearance")?.get("language")?;
+    Language::from_file_value(&serde_json::to_value(language).ok()?)?.to_locale_str()
+}
 
 /// The language ZapNG started with: what is on screen was built in it, so a language chosen
 /// since then is fully shown only after a restart.

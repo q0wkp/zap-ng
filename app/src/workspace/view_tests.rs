@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the Windows-only renderer setup; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: removed the Windows-only renderer setup; renamed the Warp and Zap names to ZapNG; registered the model of the running plugins.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -121,6 +121,8 @@ pub(crate) fn initialize_app(app: &mut App) {
     app.add_singleton_model(UndoCloseStack::new);
     app.add_singleton_model(|_| ActiveSession::default());
     app.add_singleton_model(|_| WorkspaceToastStack);
+    #[cfg(feature = "local_fs")]
+    app.add_singleton_model(|_| crate::plugins::PluginRuns::default());
     app.add_singleton_model(|_| ObjectActions::new(Vec::new()));
     app.add_singleton_model(NotebookKeybindings::new);
     app.add_singleton_model(TerminalKeybindings::new);

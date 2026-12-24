@@ -42,9 +42,10 @@ pub(crate) fn has_single_file(config: &Path) -> bool {
 }
 
 /// Converts the single file in the configuration directory `config`, if there is one: the new
-/// directory is written whole under another name and moved into place, then the single file is
-/// renamed. Where the directory is in place already the file was converted before, and only
-/// renaming it may be left to do. Of a link, the link is renamed and what it leads to stays.
+/// directory is written whole under another name, then moved into place and the single file
+/// renamed, which a stop waits for. Where the directory is in place already the file was converted
+/// before, and only renaming it may be left to do. Of a link, the link is renamed and what it
+/// leads to stays.
 fn convert(config: &Path, files: &dyn ConfigFiles) -> Result<(), String> {
     let directory = config.join(DIRECTORY);
     let unfinished = config.join(UNFINISHED_DIRECTORY);
@@ -60,9 +61,12 @@ fn convert(config: &Path, files: &dyn ConfigFiles) -> Result<(), String> {
             return Ok(());
         };
         let (manager, profiles) = split(&text)?;
-        let written = write(&unfinished, &manager, profiles)
-            .and_then(|()| std::fs::rename(&unfinished, &directory));
+        let written = write(&unfinished, &manager, profiles).and_then(|()| {
+            files.hold_stop(true);
+            std::fs::rename(&unfinished, &directory)
+        });
         if let Err(error) = written {
+            files.hold_stop(false);
             let _ = std::fs::remove_dir_all(&unfinished);
             return Err(failed(DIRECTORY, error));
         }
@@ -73,6 +77,7 @@ fn convert(config: &Path, files: &dyn ConfigFiles) -> Result<(), String> {
     if has_single_file(config) && backup.symlink_metadata().is_err() {
         let _ = std::fs::rename(config.join(SINGLE_FILE), backup);
     }
+    files.hold_stop(false);
     Ok(())
 }
 

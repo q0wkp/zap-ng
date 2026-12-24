@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; added the zmx move steps; removed the test of the config-directory migration of Warp's removed Preview channel; added the permission setup steps; added the removal of what a test run leaves behind.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; added the zmx move steps; removed the test of the config-directory migration of Warp's removed Preview channel; added the permission setup steps; added the removal of what a test run leaves behind; added the steps with a plugin that runs.
 
 use std::borrow::Cow;
 
@@ -32,6 +32,8 @@ pub mod notebook;
 pub mod pane_group;
 pub mod permission_setup;
 pub mod persistence;
+#[cfg(feature = "local_fs")]
+pub mod plugins;
 pub mod remote_server;
 pub mod rules;
 pub mod secret_redaction;

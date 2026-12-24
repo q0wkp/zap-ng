@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: gave the text layout the fallback fonts of the terminal and UI fonts, the UI font in a family of its own; removed the Windows-only default UI font and loaded the bundled font directly; renamed the Warp and Zap names to ZapNG; reset the default icon on every channel, as Warp's Local channel, which skipped it, was removed.
+// Modified by q0wkp in 2026: gave the text layout the fallback fonts of the terminal and UI fonts, the UI font in a family of its own; removed the Windows-only default UI font and loaded the bundled font directly; renamed the Warp and Zap names to ZapNG; reset the default icon on every channel, as Warp's Local channel, which skipped it, was removed; added the look of a window that opens before the settings are read.
 
 use settings::Setting as _;
 use warpui::fonts::FamilyId;
@@ -591,6 +591,40 @@ fn build_appearance(ctx: &mut AppContext) -> Appearance {
         ui_font_size.clamp(UI_FONT_SIZE_MIN, UI_FONT_SIZE_MAX),
         heading_multipliers,
     )
+}
+
+/// Registers the look of a window that opens before the settings are read: the default theme, as
+/// light or dark as the system, and the bundled fonts.
+#[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
+pub(crate) fn register_default_appearance(ctx: &mut AppContext) {
+    use warp_core::ui::appearance::DEFAULT_UI_FONT_SIZE;
+    use warpui::platform::SystemTheme;
+
+    use crate::themes::default_themes::{dark_theme, light_theme};
+
+    let theme = match ctx.system_theme() {
+        SystemTheme::Dark => dark_theme(),
+        SystemTheme::Light => light_theme(),
+    };
+    let monospace =
+        load_default_monospace_font_family(ctx).expect("unable to load default monospace font");
+    let ui = load_default_ui_font_family(ctx).expect("unable to load default ui font family");
+    let password = load_password_font_family(ctx).expect("unable to load password font family");
+    ctx.add_singleton_model(move |_| {
+        Appearance::new(
+            theme,
+            monospace,
+            MonospaceFontSize::default_value(),
+            Default::default(),
+            ui,
+            warpui::elements::DEFAULT_UI_LINE_HEIGHT_RATIO,
+            monospace,
+            Vec::new(),
+            password,
+            DEFAULT_UI_FONT_SIZE,
+            Default::default(),
+        )
+    });
 }
 
 #[cfg(target_family = "wasm")]

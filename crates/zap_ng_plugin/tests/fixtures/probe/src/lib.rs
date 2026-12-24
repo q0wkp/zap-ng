@@ -123,9 +123,46 @@ impl Guest for Probe {
             "spin" => loop {
                 std::hint::spin_loop();
             },
+            // Computes without end too, and says so all the time.
+            "spin-log" => loop {
+                for _ in 0..1_000_000 {
+                    std::hint::spin_loop();
+                }
+                host::log(host::LogLevel::Info, "still here");
+            },
+            // Each of these takes a number of milliseconds.
+            "sleep" => {
+                std::thread::sleep(milliseconds(&payload)?);
+                Ok(String::new())
+            }
+            "sleep-log-sleep" => {
+                std::thread::sleep(milliseconds(&payload)?);
+                host::log(host::LogLevel::Info, "still here");
+                std::thread::sleep(milliseconds(&payload)?);
+                Ok(String::new())
+            }
+            // What the application calls by itself before its window opens.
+            "migrate" => Self::handle("sleep-log-sleep".to_owned(), String::new()),
+            // Writes a file that a stop waits for, some time after it said so.
+            "hold" => {
+                host::hold_stop(true);
+                std::fs::write("/work/held", "").map_err(|error| error.to_string())?;
+                std::thread::sleep(milliseconds(&payload)?);
+                std::fs::write("/work/written", "").map_err(|error| error.to_string())?;
+                host::hold_stop(false);
+                std::thread::sleep(milliseconds("60000")?);
+                Ok(String::new())
+            }
             other => Err(format!("unknown hook {other}")),
         }
     }
+}
+
+/// The time `text` gives; without one, longer than a plugin may be silent in the application.
+fn milliseconds(text: &str) -> Result<std::time::Duration, String> {
+    let text = if text.is_empty() { "40000" } else { text };
+    let milliseconds = text.parse().map_err(|_| "expected milliseconds")?;
+    Ok(std::time::Duration::from_millis(milliseconds))
 }
 
 export!(Probe);

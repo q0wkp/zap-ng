@@ -11,12 +11,14 @@ license.workspace = true
 [dependencies]
 anyhow.workspace = true
 diesel = { workspace = true, features = ["sqlite"] }
+instant.workspace = true
 libc.workspace = true
 log.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml_edit = { workspace = true, features = ["serde"] }
-wasmtime = { version = "52.0.1", default-features = false, features = ["component-model", "cranelift", "runtime", "std"] }
+tokio = { workspace = true, features = ["macros", "net", "rt", "sync", "time"] }
+wasmtime = { version = "52.0.1", default-features = false, features = ["async", "component-model", "cranelift", "runtime", "std"] }
 wasmtime-wasi = { version = "52.0.1", default-features = false, features = ["p2"] }
 
 [dev-dependencies]

@@ -86,7 +86,7 @@ pub mod mcp_servers_page;
 mod nav;
 mod network_page;
 pub mod pane_manager;
-mod plugins_page;
+pub(crate) mod plugins_page;
 mod privacy;
 mod privacy_page;
 pub(crate) mod ssh_profiles_page;

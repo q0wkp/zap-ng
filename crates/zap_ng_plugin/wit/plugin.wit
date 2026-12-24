@@ -72,6 +72,12 @@ interface host {
     /// known to be writable. A link stays a link and the file it leads to is changed, with its
     /// owner and permissions kept.
     replace-config-files: func(files: list<tuple<config-file, string>>) -> result<_, string>;
+
+    /// With true, has a stop the user asks for wait until this is called with false, for ten
+    /// seconds at most: for changes that belong together, such as moving files that were
+    /// prepared into place. Works only in the hooks the manifest lists under the capability
+    /// `config_files`; elsewhere it does nothing.
+    hold-stop: func(held: bool);
 }
 
 world plugin {

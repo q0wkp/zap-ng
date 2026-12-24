@@ -44,6 +44,8 @@ pub trait ConfigFiles {
     fn read(&self, file: ConfigFile) -> Result<Option<String>, String>;
     /// Gives the files these texts, in this order, or changes none where one can't be written.
     fn replace(&self, files: &[(ConfigFile, String)]) -> Result<(), String>;
+    /// Has a stop the user asks for wait until the files changed together are all changed.
+    fn hold_stop(&self, _held: bool) {}
 }
 
 /// The computer the steps run on, as the host shows it.

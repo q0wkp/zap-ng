@@ -13,13 +13,12 @@ use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use diesel::connection::SimpleConnection as _;
 use diesel::{Connection as _, QueryableByName, RunQueryDsl as _, SqliteConnection};
 use zap_ng_plugin::{
     ConfigPaths, Database, HostDirs, HostServices, MIGRATE_HOOK, MigrationFailure, Migrations,
-    Plugin, PluginHost, run_migrations_again,
+    Plugin, PluginHost, Run, run_migrations_again,
 };
 use zap_ng_ssh_manager::profiles::askpass::{AskpassReply, AskpassRequest};
 use zap_ng_ssh_manager::profiles::{
@@ -235,17 +234,26 @@ impl Install {
 
     /// What a start of ZapNG does.
     fn start(&self, is_new_install: bool) -> Vec<MigrationFailure> {
+        self.start_with(is_new_install, &Run::default())
+    }
+
+    fn start_with(&self, is_new_install: bool, run: &Run) -> Vec<MigrationFailure> {
         Migrations::new(&self.plugin, &self.work()).run(
             || is_new_install,
             &Database::at(self.database()),
+            run,
             |payload| {
                 self.calls.fetch_add(1, Ordering::SeqCst);
-                self.call(MIGRATE_HOOK, payload)
+                self.call_with(MIGRATE_HOOK, payload, run)
             },
         )
     }
 
     fn call(&self, hook: &str, payload: &str) -> anyhow::Result<String> {
+        self.call_with(hook, payload, &Run::default())
+    }
+
+    fn call_with(&self, hook: &str, payload: &str, run: &Run) -> anyhow::Result<String> {
         PluginHost::new(
             HostDirs {
                 home: self.home.path().to_owned(),
@@ -255,7 +263,7 @@ impl Install {
             },
             self.keychain.clone(),
         )?
-        .call(&self.plugin, hook, payload, "", Duration::from_secs(60))
+        .call(&self.plugin, hook, payload, "", run)
     }
 
     /// The configuration files, in the directory that stands for the usual one.
@@ -500,7 +508,7 @@ fn an_import_brings_an_earlier_form_that_is_converted_on_the_same_start() {
     assert_eq!(install.start(true), []);
     assert_eq!((install.record().as_str(), install.calls()), ("5", 0));
 
-    run_migrations_again(&install.work(), "import-zap").unwrap();
+    run_migrations_again(&install.work(), "import-zap", &Run::default()).unwrap();
     std::fs::write(install.single_file(), PROFILES).unwrap();
     assert_eq!(install.start(false), []);
     assert_eq!(
@@ -723,7 +731,7 @@ fn an_import_brings_zaps_hosts_with_their_passwords_and_the_tab_zap_named() {
             panel("FileTree"),
         ),
     );
-    run_migrations_again(&install.work(), "import-zap").unwrap();
+    run_migrations_again(&install.work(), "import-zap", &Run::default()).unwrap();
     let report = install.call("import", r#"{"settings_routes":[]}"#).unwrap();
     assert!(report.contains(r#""errors":[]"#), "{report}");
 
@@ -749,7 +757,7 @@ fn an_import_brings_zaps_hosts_with_their_passwords_and_the_tab_zap_named() {
 
     // Zap's settings alone, imported again, bring no hosts: the keychain is not asked.
     install.keychain.own.0.lock().unwrap().clear();
-    run_migrations_again(&install.work(), "import-zap").unwrap();
+    run_migrations_again(&install.work(), "import-zap", &Run::default()).unwrap();
     install
         .call("import", r#"{"settings_routes":[],"only_settings":true}"#)
         .unwrap();
@@ -802,7 +810,7 @@ fn a_host_imported_with_its_passphrase_connects_without_a_question() {
               ('a', 'a.lan', 'key', '~/.ssh/shared'), ('b', 'b.lan', 'key', '~/.ssh/shared');"
         ),
     );
-    run_migrations_again(&install.work(), "import-zap").unwrap();
+    run_migrations_again(&install.work(), "import-zap", &Run::default()).unwrap();
     install.call("import", r#"{"settings_routes":[]}"#).unwrap();
     let zaps = install.keychain.zap.secrets();
     assert_eq!(install.start(false), []);
@@ -988,7 +996,7 @@ fn the_command_lists_of_one_profile_in_the_file_hold_for_all() {
     .unwrap();
     assert_eq!(install.start(false), []);
     assert_eq!(install.calls(), 1);
-    run_migrations_again(&install.work(), "import-zap").unwrap();
+    run_migrations_again(&install.work(), "import-zap", &Run::default()).unwrap();
     assert_eq!(install.start(false), []);
     assert_eq!(install.calls(), 2);
     assert_eq!(install.list("command_allow_list"), texts(&[]));
@@ -1170,7 +1178,7 @@ fn an_import_brings_the_command_lists_of_zaps_profiles_once() {
             stored_profile("Default", &["git status"], &["git push.*"])
         ),
     );
-    run_migrations_again(&install.work(), "import-zap").unwrap();
+    run_migrations_again(&install.work(), "import-zap", &Run::default()).unwrap();
     let report = install.call("import", r#"{"settings_routes":[]}"#).unwrap();
     assert!(report.contains(r#""errors":[]"#), "{report}");
     assert_eq!(install.start(false), []);
@@ -1183,7 +1191,7 @@ fn an_import_brings_the_command_lists_of_zaps_profiles_once() {
     // Zap's settings alone, imported again, do not bring back what the user removed.
     let mine = "[agent]\ncommand_ask_list = []\n";
     std::fs::write(install.zap_ng(), mine).unwrap();
-    run_migrations_again(&install.work(), "import-zap").unwrap();
+    run_migrations_again(&install.work(), "import-zap", &Run::default()).unwrap();
     install
         .call("import", r#"{"settings_routes":[],"only_settings":true}"#)
         .unwrap();
@@ -1391,9 +1399,73 @@ fn a_run_stopped_at_a_linked_file_is_completed_and_leaves_nothing_beside_it() {
 
     // Also where nothing is left to convert.
     std::fs::write(&left, "# mi").unwrap();
-    run_migrations_again(&install.work(), "import-zap").unwrap();
+    run_migrations_again(&install.work(), "import-zap", &Run::default()).unwrap();
     assert_eq!(install.start(false), []);
     assert_eq!(names(&install.dotfiles()), ["mine.toml"]);
+}
+
+/// Whatever the plugin is doing when it is stopped, each configuration file is the old one or
+/// the new one, and the next start completes the conversion.
+#[test]
+fn migrations_stopped_anywhere_leave_whole_files_and_are_completed() {
+    let install = || {
+        let install = Install::with_profiles(PROFILES)?;
+        std::fs::write(install.settings(), ONE_PROFILE).unwrap();
+        Some(install)
+    };
+    let Some(whole) = install() else { return };
+    assert_eq!(whole.start(false), []);
+    let new_profiles = by_id(load_profiles(&whole.ssh()).unwrap());
+    let new_settings = std::fs::read_to_string(whole.settings()).unwrap();
+    let new_zap_ng = std::fs::read_to_string(whole.zap_ng()).unwrap();
+    assert_ne!(new_settings, ONE_PROFILE);
+
+    let mut stopped = 0;
+    let mut converted_profiles = 0;
+    // Every sign takes too long; an odd distance meets every kind of them.
+    for sign in (1..).step_by(7) {
+        let install = install().unwrap();
+        let run = Run::default();
+        run.stop_at_sign(sign);
+        let failures = install.start_with(false, &run);
+        if failures.is_empty() {
+            break;
+        }
+        stopped += 1;
+        assert_eq!(failures.len(), 5);
+        assert!(
+            failures.iter().all(|failure| failure.stopped),
+            "{failures:?}"
+        );
+        assert_eq!(install.record(), "0");
+
+        if install.single_file().exists() {
+            let text = std::fs::read_to_string(install.single_file()).unwrap();
+            assert_eq!(text, PROFILES, "stopped at sign {sign}");
+            assert!(!install.ssh().join("profiles").exists());
+        } else {
+            let profiles = by_id(load_profiles(&install.ssh()).unwrap());
+            assert_eq!(profiles, new_profiles, "stopped at sign {sign}");
+            converted_profiles += 1;
+        }
+        let settings = std::fs::read_to_string(install.settings()).unwrap();
+        assert!([ONE_PROFILE, &new_settings].contains(&settings.as_str()));
+        let zap_ng = std::fs::read_to_string(install.zap_ng()).unwrap_or_default();
+        assert!(["", &new_zap_ng].contains(&zap_ng.as_str()));
+
+        assert_eq!(install.start(false), []);
+        assert_eq!(by_id(load_profiles(&install.ssh()).unwrap()), new_profiles);
+        assert_eq!(
+            std::fs::read_to_string(install.settings()).unwrap(),
+            new_settings
+        );
+        assert_eq!(
+            std::fs::read_to_string(install.zap_ng()).unwrap(),
+            new_zap_ng
+        );
+    }
+    eprintln!("stopped at {stopped} signs, {converted_profiles} after the profiles");
+    assert!(stopped > 10 && converted_profiles > 0);
 }
 
 #[test]

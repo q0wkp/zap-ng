@@ -157,6 +157,9 @@ fn the_directories_of_a_zap_install_are_copied() {
     write(".local/state/zap/warp.sqlite-wal", "wal");
     write(".local/state/zap/zap.log", "log");
     write(".local/state/zap/logs/old.log", "log");
+    // An import that was stopped left this; nothing of it is put in place.
+    write(".zap-ng/.zap-ng-import/prompts/unfinished.j2", "half");
+    write(".local/share/zap-ng/.zap-ng-import/other", "half");
     // What ZapNG created on its first start is replaced.
     write(".local/state/zap-ng/warp.sqlite", "fresh");
     write(
@@ -186,6 +189,32 @@ fn the_directories_of_a_zap_install_are_copied() {
     );
     // Zap's own files are as they were.
     assert_eq!(read(".config/zap/settings.toml"), ZAP_SETTINGS);
+    assert!(!home.join(".zap-ng/prompts/unfinished.j2").exists());
+    for directory in [
+        ".zap-ng",
+        ".config/zap-ng",
+        ".local/share/zap-ng",
+        ".local/state/zap-ng",
+    ] {
+        assert!(!home.join(directory).join(STAGING_DIRECTORY).exists());
+    }
+}
+
+#[test]
+fn a_link_in_the_place_of_a_file_stays_a_link() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    std::fs::create_dir_all(home.join(".zap")).unwrap();
+    std::fs::create_dir_all(home.join(".zap-ng")).unwrap();
+    std::fs::write(home.join(".zap/mine.toml"), "zap's").unwrap();
+    std::fs::write(home.join("linked.toml"), "zap-ng's").unwrap();
+    std::os::unix::fs::symlink("../linked.toml", home.join(".zap-ng/mine.toml")).unwrap();
+
+    let report = import_files(home, &PlainFiles(home), &routes(), &values());
+    assert_eq!((report.files, report.errors), (1, Vec::new()));
+    assert!(home.join(".zap-ng/mine.toml").is_symlink());
+    let linked = std::fs::read_to_string(home.join("linked.toml")).unwrap();
+    assert_eq!(linked, "zap's");
 }
 
 #[test]

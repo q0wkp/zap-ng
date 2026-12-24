@@ -17,15 +17,19 @@
 //! key = "value"
 //! ```
 
+mod runs;
+mod startup;
 mod zap_import;
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
 
 use anyhow::{Context as _, Result, anyhow};
+pub use runs::{PluginRun, PluginRuns};
 use serde::{Deserialize, Serialize};
+pub use startup::{Follow, run_window};
+use startup::{Task, follow};
 use warp_core::channel::ChannelState;
 use warpui_extras::secure_storage;
 pub use zap_import::{
@@ -33,23 +37,14 @@ pub use zap_import::{
 };
 use zap_ng_plugin::{
     ConfigPaths, Database, HostDirs, HostServices, MIGRATE_HOOK, MigrationFailure, Migrations,
-    Plugin, PluginHost, discover, load_order, run_migrations_again,
+    Plugin, PluginHost, PrivateFiles, Run, discover, load_order, run_migrations_again,
 };
-pub use zap_ng_plugin::{Origin, SkipReason};
+pub use zap_ng_plugin::{Origin, RunState, SkipReason, Stopped};
 use zap_ng_ssh_manager::SshSecretStoreError;
 use zap_ng_ssh_manager::profiles::{MANAGER_FILE_NAME, SSH_DIRECTORY_NAME};
 
 /// The file, in the plugins' working directory, of the calls to make on the next start.
 const DEFERRED_CALLS_FILE_NAME: &str = "deferred-calls.json";
-
-/// How long a call made at startup may take. Importing copies whole directories.
-const DEFERRED_CALL_TIMEOUT: Duration = Duration::from_secs(600);
-
-/// How long converting the configuration of an earlier version may take.
-const MIGRATE_TIMEOUT: Duration = Duration::from_secs(600);
-
-/// How long a call started from the plugin settings may take.
-const ACTION_TIMEOUT: Duration = Duration::from_secs(600);
 
 /// The directory holding one working directory per plugin.
 fn work_dir() -> PathBuf {
@@ -317,7 +312,7 @@ fn describe(
                 migration_errors: migration_failures()
                     .iter()
                     .filter(|(plugin, _)| *plugin == manifest.id)
-                    .map(|(_, failure)| failure.error.clone())
+                    .map(|(_, failure)| failure_text(failure).to_owned())
                     .collect(),
                 actions: manifest
                     .actions
@@ -440,10 +435,40 @@ pub fn set_setting(id: &str, key: &str, enabled: bool) -> Result<()> {
     write_value(id, Some(key), enabled)
 }
 
+/// Does `work`, which waits for a plugin, on a thread that may be held up for as long as it takes.
+/// The application's own tasks have few threads, and what shows how the plugin is doing needs
+/// them too.
+pub async fn beside_the_tasks<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
+    match tokio::task::spawn_blocking(work).await {
+        Ok(result) => result,
+        Err(error) => std::panic::resume_unwind(error.into_panic()),
+    }
+}
+
 /// Calls a plugin for the hook of one of its actions, with an empty payload, and returns what
-/// it answered. Blocks until the plugin is done: to be called off the main thread.
-pub fn run_action(id: &str, hook: &str) -> Result<String> {
-    Plugins::load()?.call(id, hook, "", ACTION_TIMEOUT)
+/// it answered. Blocks until the plugin is done or `run` is stopped: to be called off the main
+/// thread.
+pub fn run_action(id: &str, hook: &str, run: &Run) -> Result<String> {
+    let result = Plugins::load().and_then(|plugins| plugins.call(id, hook, "", run));
+    run.end();
+    result
+}
+
+/// The name of the plugin `id` in the interface's language.
+fn name_of(id: &str) -> String {
+    let (found, _) = find();
+    found
+        .iter()
+        .find(|plugin| plugin.manifest.id == id)
+        .map_or_else(|| id.to_owned(), shown_name)
+}
+
+fn shown_name(plugin: &Plugin) -> String {
+    let languages: Vec<String> = crate::i18n::current_languages()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    plugin.manifest.name.get(&languages).to_owned()
 }
 
 /// ZapNG's directories as a plugin's manifest names them, relative to the home directory, and
@@ -494,6 +519,16 @@ fn migration_failures() -> &'static [(String, MigrationFailure)] {
     MIGRATION_FAILURES.get().map_or(&[], Vec::as_slice)
 }
 
+/// Why a migration failed, in the interface's language where that is the user's own doing.
+fn failure_text(failure: &'static MigrationFailure) -> &'static str {
+    static STOPPED: OnceLock<String> = OnceLock::new();
+    if failure.stopped {
+        STOPPED.get_or_init(|| crate::t!("plugins-migration-stopped"))
+    } else {
+        &failure.error
+    }
+}
+
 /// Why this part of the configuration, as an earlier version left it, could not be converted
 /// on this start; `None` when it was, or there was nothing to convert. While there is a reason
 /// the old files are still the user's only ones: what reads this part writes nothing.
@@ -501,7 +536,7 @@ pub fn migration_error(part: &str) -> Option<&'static str> {
     migration_failures()
         .iter()
         .find(|(_, failure)| failure.part == part)
-        .map(|(_, failure)| failure.error.as_str())
+        .map(|(_, failure)| failure_text(failure))
 }
 
 /// Whether ZapNG was never used on this computer: its directories hold nothing but this
@@ -535,7 +570,11 @@ fn is_new_install() -> bool {
 ///
 /// Whether the user turned the plugin off is not asked: ZapNG reads the present form alone, so
 /// the configuration would seem to be gone.
-pub fn migrate_configuration() {
+///
+/// It takes as long as it needs, and `how` lets the user follow and stop it. Stopping leaves
+/// every file as it was or converted, never a mix; the steps then count as failed, and are done
+/// on the next start.
+pub fn migrate_configuration(how: Follow) {
     let (plugins, rejected) = bundled_plugins_dir()
         .map(|directory| discover(&directory, Origin::Bundled))
         .unwrap_or_default();
@@ -554,8 +593,12 @@ pub fn migrate_configuration() {
         if migrations.are_done() {
             continue;
         }
-        let failed = migrations.run(is_new_install, &database, |payload| {
-            host()?.call(&plugin, MIGRATE_HOOK, payload, "", MIGRATE_TIMEOUT)
+        let run = Run::default();
+        let name = || shown_name(&plugin);
+        let failed = follow(how, Task::Migration, &name, &run, || {
+            migrations.run(is_new_install, &database, &run, |payload| {
+                host()?.call(&plugin, MIGRATE_HOOK, payload, "", &run)
+            })
         });
         failures.extend(
             failed
@@ -591,12 +634,14 @@ impl Plugins {
         })
     }
 
-    /// Calls a loaded plugin for a hook its manifest subscribes to.
-    pub fn call(&self, id: &str, hook: &str, payload: &str, timeout: Duration) -> Result<String> {
+    fn plugin(&self, id: &str) -> Option<&Plugin> {
+        self.plugins.iter().find(|plugin| plugin.manifest.id == id)
+    }
+
+    /// Calls a loaded plugin for a hook its manifest subscribes to, as `run`.
+    pub fn call(&self, id: &str, hook: &str, payload: &str, run: &Run) -> Result<String> {
         let plugin = self
-            .plugins
-            .iter()
-            .find(|plugin| plugin.manifest.id == id)
+            .plugin(id)
             .ok_or_else(|| anyhow!("the plugin {id} is not loaded"))?;
         if !plugin
             .manifest
@@ -607,7 +652,7 @@ impl Plugins {
             return Err(anyhow!("the plugin {id} does not take the hook {hook}"));
         }
         let config = self.settings.config.get(id).map_or("", String::as_str);
-        self.host.call(plugin, hook, payload, config, timeout)
+        self.host.call(plugin, hook, payload, config, run)
     }
 }
 
@@ -635,7 +680,9 @@ fn defer_call(call: DeferredCall) -> Result<()> {
 }
 
 /// Makes the calls left for this start. To be called before the settings and the database are
-/// opened, and before [`migrate_configuration`]. A failed call is logged and not tried again.
+/// opened, and before [`migrate_configuration`]. A call takes as long as it needs, and the user
+/// can follow and stop it in a window of its own. One that failed or was stopped is logged and
+/// not made again.
 pub fn run_deferred_calls() {
     let path = work_dir().join(DEFERRED_CALLS_FILE_NAME);
     let Ok(text) = std::fs::read_to_string(&path) else {
@@ -661,18 +708,32 @@ pub fn run_deferred_calls() {
         }
     };
     for call in calls {
-        let is_import = call.plugin == zap_import::PLUGIN_ID && call.hook == "import";
-        if is_import && let Err(error) = run_migrations_again(&work_dir(), &call.plugin) {
-            // Said before the import, so that a crash during it does not lose it: the import
-            // can bring files of an earlier form.
-            log::warn!("Can't have the migrations run after the import: {error:#}");
-        }
-        match plugins.call(
-            &call.plugin,
-            &call.hook,
-            &call.payload,
-            DEFERRED_CALL_TIMEOUT,
-        ) {
+        let is_import =
+            call.plugin == zap_import::PLUGIN_ID && call.hook == zap_import::IMPORT_HOOK;
+        let run = Run::default();
+        let name = || {
+            plugins
+                .plugin(&call.plugin)
+                .map(shown_name)
+                .unwrap_or_default()
+        };
+        let result = follow(Follow::Window, Task::Import, &name, &run, || {
+            if is_import {
+                // Said before the import, so that a crash during it does not lose it: the import
+                // can bring files of an earlier form.
+                match run_migrations_again(&work_dir(), &call.plugin, &run) {
+                    Err(error) if error.is::<Stopped>() => return Err(error),
+                    Err(error) => {
+                        log::warn!("Can't have the migrations run after the import: {error:#}");
+                    }
+                    Ok(()) => {}
+                }
+            }
+            // What a plugin copies may have been private.
+            let _private = PrivateFiles::new();
+            plugins.call(&call.plugin, &call.hook, &call.payload, &run)
+        });
+        match result {
             Ok(answer) => {
                 log::info!("Plugin {} finished {}: {answer}", call.plugin, call.hook);
                 if is_import {
@@ -680,15 +741,21 @@ pub fn run_deferred_calls() {
                     if zap_import::is_settings_update(&call.payload) {
                         continue;
                     }
-                    let directories = plugins
-                        .call(&call.plugin, "detect", "", DEFERRED_CALL_TIMEOUT)
+                    let run = Run::default();
+                    let detect = || plugins.call(&call.plugin, "detect", "", &run);
+                    let directories = follow(Follow::Window, Task::Import, &name, &run, detect)
                         .ok()
                         .and_then(|found| serde_json::from_str::<Vec<String>>(&found).ok())
                         .unwrap_or_default();
                     zap_import::mark_removal_pending(&answer, &directories);
                 }
             }
-            Err(error) => log::warn!("{error:#}"),
+            Err(error) => {
+                if is_import && error.is::<Stopped>() {
+                    zap_import::do_not_offer_on_this_start();
+                }
+                log::warn!("{error:#}");
+            }
         }
     }
 }

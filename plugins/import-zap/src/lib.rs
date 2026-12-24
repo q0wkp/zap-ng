@@ -25,7 +25,8 @@ mod ssh_profiles;
 mod test_support;
 
 pub use import::{
-    detect, import_files, import_settings, rename_values, split_settings, Report, DIRECTORIES,
+    detect, import_files, import_settings, remove_unfinished_import, rename_values, split_settings,
+    Report, DIRECTORIES,
 };
 pub use ssh_hosts::note_import;
 
@@ -98,6 +99,10 @@ mod guest {
                 .map(|(file, text)| ((*file).into(), text.clone()))
                 .collect();
             host::replace_config_files(&files)
+        }
+
+        fn hold_stop(&self, held: bool) {
+            host::hold_stop(held);
         }
     }
 
@@ -177,18 +182,22 @@ mod guest {
                     }
                     serde_json::to_string(&report).map_err(|error| error.to_string())
                 }
-                "migrate" => crate::migrations::migrate(
-                    &Machine {
-                        home,
-                        work_dir,
-                        user: &std::env::var("USER").unwrap_or_default(),
-                        config_files: &HostConfigFiles,
-                        copy_ssh_secret: &host::copy_ssh_secret,
-                        copy_ssh_passphrase: &host::copy_ssh_passphrase,
-                        delete_ssh_passphrases: &host::delete_ssh_passphrases,
-                    },
-                    &payload,
-                ),
+                "migrate" => {
+                    // The migrations run after every import, one that was stopped included.
+                    crate::remove_unfinished_import(home);
+                    crate::migrations::migrate(
+                        &Machine {
+                            home,
+                            work_dir,
+                            user: &std::env::var("USER").unwrap_or_default(),
+                            config_files: &HostConfigFiles,
+                            copy_ssh_secret: &host::copy_ssh_secret,
+                            copy_ssh_passphrase: &host::copy_ssh_passphrase,
+                            delete_ssh_passphrases: &host::delete_ssh_passphrases,
+                        },
+                        &payload,
+                    )
+                }
                 other => Err(format!("unknown hook {other}")),
             }
         }

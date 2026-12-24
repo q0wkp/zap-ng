@@ -33,3 +33,15 @@ fn the_restart_notice_is_shown_by_default() {
         });
     });
 }
+
+#[test]
+fn the_language_is_found_in_the_text_of_the_settings_file() {
+    let chinese = "[appearance]\nlanguage = \"simplified_chinese\"\n";
+    assert_eq!(language_in(chinese), Some("zh-CN"));
+    for text in ["", "not [toml", "[appearance]\nlanguage = \"system\"\n"] {
+        assert_eq!(language_in(text), None);
+    }
+    // That is where `zap-ng.toml` has it.
+    let path = "appearance.language";
+    assert!(crate::settings::zap_ng_file::ZAP_NG_SETTINGS.contains(&(path, path)));
+}

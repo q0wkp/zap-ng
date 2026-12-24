@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the Windows-only home directory check and one Windows-only test; added the tests of the session toolbar of a typed ssh and of the alias preview; added the test of Tabby's color schemes; added the test of moving a shell into zmx; added the tests of Tab bound to both autosuggestions and completions; renamed the Warp and Zap names to ZapNG; removed the test of the config-directory migration of Warp's removed Preview channel; registered the tests of the permission setup; recorded what a test run makes, and added the option that removes what ended runs left.
+// Modified by q0wkp in 2026: removed the Windows-only home directory check and one Windows-only test; added the tests of the session toolbar of a typed ssh and of the alias preview; added the test of Tabby's color schemes; added the test of moving a shell into zmx; added the tests of Tab bound to both autosuggestions and completions; renamed the Warp and Zap names to ZapNG; removed the test of the config-directory migration of Warp's removed Preview channel; registered the tests of the permission setup; recorded what a test run makes, and added the option that removes what ended runs left; added the tests of a plugin that runs long.
 
 use std::collections::HashMap;
 use std::env;
@@ -80,6 +80,15 @@ pub fn main() -> Result<()> {
                 // An external agent run drives its ACP agent through this same executable, so
                 // the test binary must host the bridge worker just as the app entry point does.
                 warp::run_acp_bridge_worker(launch_file)?;
+                return Ok(());
+            }
+            #[cfg(not(target_family = "wasm"))]
+            WorkerCommand::PluginProgress {
+                name,
+                text,
+                language,
+            } => {
+                warp::run_plugin_progress_worker(name, text, language.as_deref())?;
                 return Ok(());
             }
             #[allow(unreachable_patterns)]
@@ -296,6 +305,8 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
     register_test!(test_ssh_profiles_ui_zh_cn);
     register_test!(test_zh_cn_tour);
     register_test!(test_tabby_color_schemes);
+    register_test!(test_plugin_runs);
+    register_test!(test_plugin_runs_zh_cn);
     register_test!(test_permission_setup);
     register_test!(test_permission_setup_zh_cn);
     register_test!(test_typed_ssh_toolbar);

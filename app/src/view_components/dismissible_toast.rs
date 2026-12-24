@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; gave the link of a toast a saved position.
 
 use std::rc::Rc;
 use std::time::Duration;
@@ -399,8 +399,13 @@ impl<A: Action + Clone> ToastLink<A> {
             );
         }
 
-        row.finish()
+        SavePosition::new(row.finish(), &toast_link_position_id(&self.text)).finish()
     }
+}
+
+/// Where the link with this text is, for whoever has to find it on the screen.
+pub(crate) fn toast_link_position_id(text: &str) -> String {
+    format!("toast_link:{text}")
 }
 
 /// Callback type for body click actions.

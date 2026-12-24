@@ -16,6 +16,7 @@ mod host;
 mod load_order;
 mod manifest;
 mod migrations;
+mod run;
 
 pub use config_files::ConfigPaths;
 pub use database::Database;
@@ -25,4 +26,7 @@ pub use manifest::{
     API_VERSION, Action, Capabilities, MANIFEST_FILE_NAME, MIGRATE_HOOK, Manifest, Migration,
     Origin, Plugin, Rejected, Setting, Text, discover,
 };
-pub use migrations::{MigrationData, MigrationFailure, Migrations, run_migrations_again};
+pub use migrations::{
+    MigrationData, MigrationFailure, Migrations, PrivateFiles, run_migrations_again,
+};
+pub use run::{PATIENCE, Run, RunState, Stopped};

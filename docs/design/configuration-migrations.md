@@ -50,6 +50,9 @@ Only shipped plugins are asked: the `[[migrations]]` of a plugin the user instal
 
 Only the size limits of the log are read earlier, since the log is opened first.
 
+The import and the migrations have no time limit, and the main window opens once they are done. How they are followed
+and stopped is under [Following and stopping](#following-and-stopping).
+
 | Launch mode | Migrations |
 |-------------|------------|
 | The app | Run |
@@ -71,6 +74,39 @@ Taking a used install for a new one would leave its configuration behind, and th
 that find nothing to do. So anything unknown in those directories counts as used.
 
 All steps to run are asked for in one call of the hook, so the component is loaded and compiled once.
+
+## Following and stopping
+
+`follow` in `app/src/plugins/startup.rs` runs the call and watches it from a thread beside it. After one second it
+opens a small window with the plugin's name, what it does, and a Stop button. The window says Not responding after 30
+seconds without a sign of life (`PATIENCE` in `crates/zap_ng_plugin/src/run.rs`), and goes back at the next one. A
+line under it says that the plugin may still be computing, which shows no sign either. A sign of life is any call the
+plugin makes into ZapNG, those for its files included. Time spent in a call that waits for something else, such as a
+keychain prompt, does not count.
+
+The window is a process of its own, the same executable with a hidden subcommand:
+
+- A process can have only one event loop, and ZapNG's belongs to the main window. Opening the main window first
+  would mean that it starts without settings and database, or reads files that are half converted.
+- The window touches no file, and a crash in it leaves the conversion alone. It is then opened once more.
+- It learns the state from its standard input and closes when that ends, so none is left behind by a killed ZapNG.
+
+| What the user does | What happens |
+|--------------------|--------------|
+| Clicks Stop, or closes the window | The call is stopped at once, and ZapNG starts |
+| Nothing | The call goes on, however long it takes |
+| Starts `zap-ng agent run` or another command | There is no window. The state is written to standard error, and Ctrl+C ends the command |
+
+If the window can't be opened, nobody can be asked. The call is then stopped once it does not respond, so that the main
+window opens.
+
+Stopping ends the plugin's code wherever it is. For the few steps that belong together (moving finished files into
+place), the plugin asks through the host function `hold-stop` to be left alone, for 10 seconds at most (`HOLD_LIMIT`),
+and a stop takes effect after them. So the files are the old ones or the new ones:
+
+- A stopped migration counts as failed, is shown as such, and runs again on the next start.
+- A stopped import has copied Zap's files under other names only, or has put them all into place. It is not made
+  again by itself; the next start asks about it.
 
 ## Steps
 
@@ -98,7 +134,7 @@ All steps to run are asked for in one call of the hook, so the component is load
 | Every step went through | The newest number is recorded |
 | A step failed | Its files are as they were, and the steps after it run all the same. The last step before it is recorded, so that it runs again on the next start, with those after it. The interface shows the error |
 | The database can't be read, or another process holds it for more than 5 seconds | The steps that need it fail without being run, so none of them takes it for an empty one. The others run |
-| The plugin can't be loaded, stops, or takes longer than 10 minutes (`MIGRATE_TIMEOUT`) | Every step that was to run counts as failed |
+| The plugin can't be loaded, crashes, or is [stopped by the user](#following-and-stopping) | Every step that was to run counts as failed |
 | The shipped plugins are missing, as in a build run from the source tree | Nothing is converted, and the log says so |
 | ZapNG is killed during a step | Nothing was recorded, and the next start runs the steps again |
 | Two processes start together | One takes the lock and converts. The other waits for it, finds the steps done, and goes on with the converted files |

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added plugin loading and the Zap import offer, SSH endpoint checks, the port forwarding panel, a multi-line command confirmation dialog, a confirmation of a tab close that may have been accidental, a BYOP request inspector and update banners; pointed the help links at ZapNG's docs and removed the Slack and privacy policy entries; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG; removed a log line of Warp's removed dogfood channels; added the permission setup.
+// Modified by q0wkp in 2026: added plugin loading and the Zap import offer, SSH endpoint checks, the port forwarding panel, a multi-line command confirmation dialog, a confirmation of a tab close that may have been accidental, a BYOP request inspector and update banners; pointed the help links at ZapNG's docs and removed the Slack and privacy policy entries; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG; removed a log line of Warp's removed dogfood channels; added the permission setup; had plugins run without a time limit and stopped them when the user asks.
 
 pub(crate) mod codex_modal;
 pub mod conversation_list;
@@ -8830,11 +8830,20 @@ impl Workspace {
                     crate::plugins::offer_zap_import_again(ctx);
                     return;
                 }
+                use crate::plugins::PluginRuns;
+
+                if PluginRuns::as_ref(ctx).is_running(plugin, hook) {
+                    return;
+                }
                 let window_id = ctx.window_id();
+                let run = PluginRuns::handle(ctx)
+                    .update(ctx, |runs, ctx| runs.start(plugin, hook, window_id, ctx));
                 let title = title.to_owned();
                 let (plugin, hook) = (plugin.to_owned(), hook.to_owned());
                 ctx.spawn(
-                    async move { crate::plugins::run_action(&plugin, &hook) },
+                    crate::plugins::beside_the_tasks(move || {
+                        crate::plugins::run_action(&plugin, &hook, &run)
+                    }),
                     move |_, result, ctx| {
                         ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| match result {
                             Ok(answer) => {
@@ -8845,6 +8854,16 @@ impl Workspace {
                                 }
                                 toast_stack.add_ephemeral_toast(
                                     DismissibleToast::success(message),
+                                    window_id,
+                                    ctx,
+                                );
+                            }
+                            Err(error) if error.is::<crate::plugins::Stopped>() => {
+                                toast_stack.add_ephemeral_toast(
+                                    DismissibleToast::default(crate::t!(
+                                        "plugins-action-stopped",
+                                        action = title
+                                    )),
                                     window_id,
                                     ctx,
                                 );
@@ -22370,6 +22389,15 @@ impl TypedActionView for Workspace {
                 hook,
                 title,
             } => self.run_plugin_action(plugin, hook, title, ctx),
+            StopPluginRun(id) => {
+                cfg_if::cfg_if! {
+                    if #[cfg(all(feature = "local_fs", not(target_family = "wasm")))] {
+                        crate::plugins::PluginRuns::as_ref(ctx).stop(*id);
+                    } else {
+                        let _ = id;
+                    }
+                }
+            }
             RestoreFactorySettings => self.ask_to_restore_factory_settings(ctx),
             ToggleShowMemoryStats => self.toggle_show_memory_stats(ctx),
             ToggleResourceCenter => self.toggle_resource_center(ctx),

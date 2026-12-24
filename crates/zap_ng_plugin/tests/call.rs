@@ -8,9 +8,17 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
-use zap_ng_plugin::{ConfigPaths, HostDirs, HostServices, Manifest, Origin, Plugin, PluginHost};
+use instant::Instant;
+use zap_ng_plugin::{
+    ConfigPaths, HostDirs, HostServices, Manifest, Origin, Plugin, PluginHost, Run, RunState,
+    Stopped,
+};
 
-const TIMEOUT: Duration = Duration::from_secs(20);
+/// What counts here as no sign of life, and how long a call that shows none is watched.
+const PATIENCE: Duration = Duration::from_millis(300);
+const LONG: Duration = Duration::from_millis(1000);
+/// A stop takes effect at once: before this, on a machine that is busy too.
+const AT_ONCE: Duration = Duration::from_secs(2);
 
 /// Builds the test plugin once and returns its component, or `None` without the target.
 #[allow(clippy::disallowed_methods, clippy::disallowed_types)]
@@ -50,10 +58,14 @@ fn probe_wasm() -> Option<&'static Path> {
 #[derive(Default)]
 struct Secrets {
     written: Mutex<Vec<(String, String)>>,
+    /// How long the user takes to answer the keychain's question.
+    answered_after: Mutex<Duration>,
 }
 
 impl HostServices for Secrets {
     fn read_secret(&self, service: &str, key: &str) -> Result<Option<String>, String> {
+        let answered_after = *self.answered_after.lock().unwrap();
+        std::thread::sleep(answered_after);
         Ok(Some(format!("{service}/{key}")))
     }
 
@@ -137,7 +149,7 @@ fn fixture_with_placed<const N: usize>(
 impl Fixture {
     fn call(&self, hook: &str, payload: &str) -> Result<String, String> {
         self.host
-            .call(&self.plugin, hook, payload, "limit = 3\n", TIMEOUT)
+            .call(&self.plugin, hook, payload, "limit = 3\n", &Run::default())
             .map_err(|error| format!("{error:#}"))
     }
 }
@@ -472,20 +484,169 @@ fn the_configuration_files_are_there_in_the_hooks_that_ask_for_them() {
     );
 }
 
+impl Fixture {
+    /// Makes a call on another thread while `watch` looks at it, and returns how it ended.
+    fn call_watched(
+        &self,
+        hook: &str,
+        payload: &str,
+        watch: impl FnOnce(&Run),
+    ) -> anyhow::Result<String> {
+        let run = Run::with_patience(PATIENCE);
+        std::thread::scope(|scope| {
+            let call = scope.spawn(|| self.host.call(&self.plugin, hook, payload, "", &run));
+            watch(&run);
+            call.join().unwrap()
+        })
+    }
+}
+
+/// Waits until `run` is in `state`.
+fn wait_for(run: &Run, state: RunState) {
+    let started = Instant::now();
+    while run.state() != state {
+        assert!(
+            started.elapsed() < Duration::from_secs(60),
+            "never {state:?}"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// A plugin that computes without end, and one that sleeps.
+const HANGING: [(&str, &str); 2] = [("spin", ""), ("sleep", "600000")];
+
 #[test]
-#[allow(clippy::disallowed_types)]
-fn a_call_that_does_not_end_is_stopped() {
+fn a_plugin_that_hangs_is_stopped_at_once_when_asked() {
     let Some(fixture) = fixture("") else { return };
-    let started = std::time::Instant::now();
+    for (hook, payload) in HANGING {
+        let mut asked = None;
+        let error = fixture
+            .call_watched(hook, payload, |run| {
+                // By itself it is never stopped.
+                wait_for(run, RunState::NotResponding);
+                std::thread::sleep(LONG);
+                assert_eq!(run.state(), RunState::NotResponding);
+                run.stop();
+                asked = Some(Instant::now());
+            })
+            .unwrap_err();
+        assert!(asked.unwrap().elapsed() < AT_ONCE, "{hook}");
+        assert!(error.is::<Stopped>(), "{hook}: {error:#}");
+        // The host still works afterwards.
+        assert_eq!(fixture.call("echo", "again").unwrap(), "again|limit = 3\n");
+    }
+}
+
+#[test]
+fn a_plugin_goes_back_to_running_at_its_next_sign_of_life() {
+    let Some(fixture) = fixture("") else { return };
+    fixture
+        .call_watched("sleep-log-sleep", "2000", |run| {
+            for state in [
+                RunState::Running,
+                RunState::NotResponding,
+                RunState::Running,
+                RunState::NotResponding,
+                RunState::Ended,
+            ] {
+                wait_for(run, state);
+            }
+        })
+        .unwrap();
+}
+
+#[test]
+fn every_call_of_the_host_is_a_sign_of_life() {
+    let Some(fixture) = fixture("") else { return };
+    // Files are reached through WASI, not through the host's own functions.
+    let writes = ["write /work/state=kept", "sleep 200"].join("\n");
+    let writes = vec![writes; 5].join("\n");
+    fixture
+        .call_watched("each", &writes, |run| {
+            while run.state() != RunState::Ended {
+                assert_eq!(run.state(), RunState::Running);
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        })
+        .unwrap();
+}
+
+#[test]
+fn a_line_in_the_log_is_a_sign_of_life() {
+    let Some(fixture) = fixture("") else { return };
+    let mut always_running = true;
+    // Nothing else of the host is called in between.
     let error = fixture
-        .host
-        .call(&fixture.plugin, "spin", "", "", Duration::from_millis(300))
-        .map_err(|error| format!("{error:#}"))
+        .call_watched("spin-log", "", |run| {
+            let started = Instant::now();
+            while started.elapsed() < LONG {
+                always_running &= run.state() == RunState::Running;
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            run.stop();
+        })
         .unwrap_err();
-    assert!(error.contains("stopped on spin"), "{error}");
-    assert!(started.elapsed() < Duration::from_secs(10));
-    // The host still works afterwards.
-    assert_eq!(fixture.call("echo", "again").unwrap(), "again|limit = 3\n");
+    assert!(always_running);
+    assert!(error.is::<Stopped>(), "{error:#}");
+}
+
+#[test]
+fn a_question_of_the_keychain_is_not_held_against_the_plugin() {
+    let Some(fixture) = fixture("[capabilities]\nsecrets = true\n") else {
+        return;
+    };
+    *fixture.secrets.answered_after.lock().unwrap() = LONG;
+    let answer = fixture.call_watched("secret", "value", |run| {
+        while run.state() != RunState::Ended {
+            assert_ne!(run.state(), RunState::NotResponding);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    });
+    assert_eq!(answer.unwrap(), "old-service/key");
+
+    // Nor does a stop wait for the answer.
+    *fixture.secrets.answered_after.lock().unwrap() = Duration::from_secs(10);
+    let mut asked = None;
+    let error = fixture
+        .call_watched("secret", "value", |run| {
+            while fixture.secrets.written.lock().unwrap().len() < 2 {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            std::thread::sleep(PATIENCE);
+            run.stop();
+            asked = Some(Instant::now());
+        })
+        .unwrap_err();
+    assert!(error.is::<Stopped>(), "{error:#}");
+    assert!(asked.unwrap().elapsed() < AT_ONCE);
+}
+
+#[test]
+fn a_stop_waits_for_what_belongs_together() {
+    let mut fixture = match fixture("") {
+        Some(fixture) => fixture,
+        None => return,
+    };
+    let work = fixture.home.path().join("work/probe");
+    let stop_while_held = |fixture: &Fixture| {
+        let _ = std::fs::remove_file(work.join("held"));
+        let error = fixture
+            .call_watched("hold", "500", |run| {
+                while !work.join("held").exists() {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                run.stop();
+            })
+            .unwrap_err();
+        assert!(error.is::<Stopped>(), "{error:#}");
+    };
+    // Only a plugin that is given the configuration files may have a stop wait.
+    stop_while_held(&fixture);
+    assert!(!work.join("written").exists());
+    fixture.plugin.manifest.capabilities.config_files = vec!["hold".to_owned()];
+    stop_while_held(&fixture);
+    assert!(work.join("written").exists());
 }
 
 #[test]

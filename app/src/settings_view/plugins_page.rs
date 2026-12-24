@@ -8,7 +8,8 @@
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::color::internal_colors;
 use warpui::elements::{
-    Container, CrossAxisAlignment, Element, Flex, MouseStateHandle, ParentElement, Shrinkable,
+    Container, CrossAxisAlignment, Element, Flex, MouseStateHandle, ParentElement, SavePosition,
+    Shrinkable,
 };
 use warpui::ui_components::button::ButtonVariant;
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
@@ -20,7 +21,9 @@ use super::settings_page::{
     render_body_item, render_page_title,
 };
 use super::{LocalOnlyIconState, SettingsSection, ToggleState};
-use crate::plugins::{self, Origin, PluginInfo, SkipReason, UnusablePlugin};
+use crate::plugins::{
+    self, Origin, PluginInfo, PluginRun, PluginRuns, RunState, SkipReason, UnusablePlugin,
+};
 use crate::user_config::{WarpConfig, WarpConfigUpdateEvent};
 use crate::workspace::WorkspaceAction;
 
@@ -61,6 +64,7 @@ impl PluginsPageView {
                 ctx.notify();
             }
         });
+        ctx.subscribe_to_model(&PluginRuns::handle(ctx), |_, _, _, ctx| ctx.notify());
         let (plugins, unusable) = plugins::list();
         let widgets: Vec<Box<dyn SettingsWidget<View = Self>>> = vec![
             Box::new(HeaderWidget),
@@ -307,11 +311,12 @@ impl SettingsWidget for PluginListWidget {
         &self,
         view: &Self::View,
         appearance: &Appearance,
-        _app: &AppContext,
+        app: &AppContext,
     ) -> Box<dyn Element> {
         let mut list = Flex::column();
         for (plugin, row) in view.plugins.iter().zip(&view.rows) {
-            list.add_child(render_plugin(plugin, row, appearance));
+            let runs = PluginRuns::as_ref(app).of_plugin(&plugin.id).collect();
+            list.add_child(render_plugin(plugin, row, runs, appearance));
         }
         list.finish()
     }
@@ -320,6 +325,7 @@ impl SettingsWidget for PluginListWidget {
 fn render_plugin(
     plugin: &PluginInfo,
     row: &PluginRow,
+    mut runs: Vec<&PluginRun>,
     appearance: &Appearance,
 ) -> Box<dyn Element> {
     let origin = match plugin.origin {
@@ -389,6 +395,17 @@ fn render_plugin(
     // A plugin that is not loaded can't be called.
     if plugin.not_loaded.is_none() {
         for (action, mouse_state) in plugin.actions.iter().zip(&row.action_button_states) {
+            if let Some(running) = runs.iter().position(|run| run.hook == action.hook) {
+                let start = appearance
+                    .ui_builder()
+                    .button(ButtonVariant::Secondary, mouse_state.clone())
+                    .with_text_label(action.title.clone())
+                    .disabled()
+                    .build()
+                    .finish();
+                column.add_child(render_run(Some(start), runs.remove(running), appearance));
+                continue;
+            }
             let workspace_action = WorkspaceAction::RunPluginAction {
                 plugin: plugin.id.clone(),
                 hook: action.hook.clone(),
@@ -403,16 +420,80 @@ fn render_plugin(
                     ctx.dispatch_typed_action(workspace_action.clone());
                 })
                 .finish();
+            let button =
+                SavePosition::new(button, &start_button_position_id(&plugin.id, &action.hook));
             column.add_child(render_button_row(
-                button,
+                button.finish(),
                 action.description.clone(),
                 appearance,
             ));
         }
     }
+    // What the application called the plugin for by itself.
+    for run in runs {
+        column.add_child(render_run(None, run, appearance));
+    }
     Container::new(column.finish())
         .with_margin_bottom(PLUGIN_BOTTOM_MARGIN)
         .finish()
+}
+
+/// Where the button that starts `hook` of a plugin is, for whoever has to find it on the screen.
+pub(crate) fn start_button_position_id(plugin: &str, hook: &str) -> String {
+    format!("plugin_start:{plugin}:{hook}")
+}
+
+/// The same for the button that stops it.
+pub(crate) fn stop_button_position_id(plugin: &str, hook: &str) -> String {
+    format!("plugin_stop:{plugin}:{hook}")
+}
+
+/// A call that runs: the button that started it, if one did, a button that stops it, and how it
+/// is going.
+fn render_run(
+    start: Option<Box<dyn Element>>,
+    run: &PluginRun,
+    appearance: &Appearance,
+) -> Box<dyn Element> {
+    let id = run.id;
+    let stop = appearance
+        .ui_builder()
+        .button(ButtonVariant::Secondary, run.stop_button_state.clone())
+        .with_text_label(crate::t!("common-stop"))
+        .build()
+        .on_click(move |ctx, _, _| {
+            ctx.dispatch_typed_action(WorkspaceAction::StopPluginRun(id));
+        })
+        .finish();
+    let state = if run.state == RunState::NotResponding {
+        let status = appearance
+            .ui_builder()
+            .paragraph(crate::t!("plugins-not-responding"))
+            .with_style(UiComponentStyles {
+                font_color: Some(appearance.theme().ui_warning_color()),
+                font_size: Some(12.),
+                ..Default::default()
+            })
+            .build()
+            .finish();
+        let note = render_note(crate::t!("plugins-not-responding-note"), appearance);
+        Flex::column()
+            .with_child(status)
+            .with_child(Container::new(note).with_margin_top(2.).finish())
+            .finish()
+    } else {
+        render_note(crate::t!("plugins-running"), appearance)
+    };
+    let mut row = Flex::row().with_cross_axis_alignment(CrossAxisAlignment::Center);
+    if let Some(start) = start {
+        row.add_child(Container::new(start).with_margin_right(8.).finish());
+    }
+    let stop = SavePosition::new(stop, &stop_button_position_id(&run.plugin, &run.hook));
+    row.add_child(stop.finish());
+    row.add_child(
+        Shrinkable::new(1., Container::new(state).with_margin_left(12.).finish()).finish(),
+    );
+    Container::new(row.finish()).with_margin_top(8.).finish()
 }
 
 /// The directories that hold a manifest ZapNG can't use, each with the reason.

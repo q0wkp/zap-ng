@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the Windows-only parent handle, console attach and rendering options; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: removed the Windows-only parent handle, console attach and rendering options; renamed the Warp and Zap names to ZapNG; added the worker that shows a plugin running before the main window opens.
 
 #![cfg_attr(target_family = "wasm", allow(dead_code))]
 
@@ -337,6 +337,22 @@ pub enum WorkerCommand {
         /// agent command line.
         #[clap(long = "launch-file")]
         launch_file: std::path::PathBuf,
+    },
+
+    /// ZapNG: show the small window of a plugin that runs before the main window opens. The
+    /// application sends the plugin's state on stdin and reads a click on Stop from stdout.
+    #[cfg(not(target_family = "wasm"))]
+    #[clap(hide = true)]
+    PluginProgress {
+        /// The plugin's name.
+        #[clap(long)]
+        name: String,
+        /// What the plugin does.
+        #[clap(long)]
+        text: String,
+        /// The language of the window's own texts.
+        #[clap(long)]
+        language: Option<String>,
     },
 
     /// Run a headless ripgrep search worker.

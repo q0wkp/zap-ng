@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, anyhow};
@@ -15,11 +16,14 @@ use wasmtime_wasi::{FsPerms, WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
 
 use crate::config_files::ConfigPaths;
 use crate::manifest::{MIGRATE_HOOK, Origin, Plugin};
+use crate::run::{Run, Stopped};
 
 mod bindings {
     wasmtime::component::bindgen!({
         path: "wit",
         world: "plugin",
+        imports: { default: async },
+        exports: { default: async },
     });
 }
 
@@ -31,6 +35,13 @@ pub const GUEST_WORK_DIR: &str = "/work";
 /// The directory the user's home directory appears at, inside the plugin. Only the directories
 /// the plugin was granted exist under it.
 pub const GUEST_HOME_DIR: &str = "/home";
+
+/// How often a plugin that computes without calling the host gives way, so that it can be
+/// stopped.
+const EPOCH: Duration = Duration::from_millis(50);
+
+/// How long a call that ended waits for a file operation the plugin had begun.
+const FILE_OPERATION_LIMIT: Duration = Duration::from_secs(2);
 
 /// What the application does for plugins that this crate can't do itself.
 pub trait HostServices: Send + Sync {
@@ -82,10 +93,13 @@ struct State {
     /// `None` where the plugin did not ask for them in this hook.
     config_files: Option<ConfigPaths>,
     services: Arc<dyn HostServices>,
+    run: Run,
 }
 
 impl WasiView for State {
+    /// Asked for by every WASI function the plugin calls.
     fn ctx(&mut self) -> WasiCtxView<'_> {
+        self.run.note_sign();
         WasiCtxView {
             ctx: &mut self.wasi,
             table: &mut self.table,
@@ -94,7 +108,8 @@ impl WasiView for State {
 }
 
 impl Host for State {
-    fn log(&mut self, level: LogLevel, message: String) {
+    async fn log(&mut self, level: LogLevel, message: String) {
+        self.run.note_sign();
         let level = match level {
             LogLevel::Debug => log::Level::Debug,
             LogLevel::Info => log::Level::Info,
@@ -104,66 +119,131 @@ impl Host for State {
         log::log!(level, "[plugin {}] {message}", self.plugin_id);
     }
 
-    fn plugin_config(&mut self) -> String {
+    async fn plugin_config(&mut self) -> String {
+        self.run.note_sign();
         self.config.clone()
     }
 
-    fn read_secret(&mut self, service: String, key: String) -> Result<Option<String>, String> {
-        self.check_secrets()?;
-        self.services.read_secret(&service, &key)
+    async fn read_secret(
+        &mut self,
+        service: String,
+        key: String,
+    ) -> Result<Option<String>, String> {
+        self.with_secrets(move |services| services.read_secret(&service, &key))
+            .await
     }
 
-    fn write_secret(&mut self, key: String, value: String) -> Result<(), String> {
-        self.check_secrets()?;
-        self.services.write_secret(&key, &value)
+    async fn write_secret(&mut self, key: String, value: String) -> Result<(), String> {
+        self.with_secrets(move |services| services.write_secret(&key, &value))
+            .await
     }
 
-    fn copy_ssh_secret(&mut self, service: String, key: String) -> Result<bool, String> {
-        self.check_secrets()?;
-        self.services.copy_ssh_secret(&service, &key)
+    async fn copy_ssh_secret(&mut self, service: String, key: String) -> Result<bool, String> {
+        self.with_secrets(move |services| services.copy_ssh_secret(&service, &key))
+            .await
     }
 
-    fn copy_ssh_passphrase(
+    async fn copy_ssh_passphrase(
         &mut self,
         service: String,
         id: String,
         key_path: String,
     ) -> Result<bool, String> {
-        self.check_secrets()?;
-        self.services.copy_ssh_passphrase(&service, &id, &key_path)
+        self.with_secrets(move |services| services.copy_ssh_passphrase(&service, &id, &key_path))
+            .await
     }
 
-    fn delete_ssh_passphrases(&mut self, ids: Vec<String>) -> Result<(), String> {
-        self.check_secrets()?;
-        self.services.delete_ssh_passphrases(&ids)
+    async fn delete_ssh_passphrases(&mut self, ids: Vec<String>) -> Result<(), String> {
+        self.with_secrets(move |services| services.delete_ssh_passphrases(&ids))
+            .await
     }
 
-    fn read_config_file(&mut self, file: ConfigFile) -> Result<Option<String>, String> {
+    // The configuration files are read and written right here, with no point at which a stop
+    // could leave them half done.
+
+    async fn read_config_file(&mut self, file: ConfigFile) -> Result<Option<String>, String> {
         self.config_files()?.read(file)
     }
 
-    fn config_file_modified(&mut self, file: ConfigFile) -> Result<Option<u64>, String> {
+    async fn config_file_modified(&mut self, file: ConfigFile) -> Result<Option<u64>, String> {
         Ok(self.config_files()?.modified(file))
     }
 
-    fn replace_config_files(&mut self, files: Vec<(ConfigFile, String)>) -> Result<(), String> {
+    async fn replace_config_files(
+        &mut self,
+        files: Vec<(ConfigFile, String)>,
+    ) -> Result<(), String> {
         self.config_files()?.replace(&files)
+    }
+
+    async fn hold_stop(&mut self, held: bool) {
+        self.run.note_sign();
+        if self.config_files.is_some() {
+            self.run.hold(held);
+        }
     }
 }
 
 impl State {
-    fn check_secrets(&self) -> Result<(), String> {
-        if self.may_use_secrets {
-            Ok(())
-        } else {
-            Err("the plugin's manifest doesn't ask for the secrets capability".to_owned())
+    /// Has the application do something with the keychain, which may ask the user first. That
+    /// happens on a thread of its own, so that a stop need not wait for the answer.
+    async fn with_secrets<T: Send + 'static>(
+        &mut self,
+        action: impl FnOnce(&dyn HostServices) -> Result<T, String> + Send + 'static,
+    ) -> Result<T, String> {
+        self.run.note_sign();
+        if !self.may_use_secrets {
+            return Err("the plugin's manifest doesn't ask for the secrets capability".to_owned());
         }
+        let _waiting = self.run.wait();
+        let services = self.services.clone();
+        on_a_thread(move || action(&*services))
+            .await
+            .unwrap_or_else(|| Err("the keychain could not be used".to_owned()))
     }
 
     fn config_files(&self) -> Result<&ConfigPaths, String> {
+        self.run.note_sign();
         self.config_files.as_ref().ok_or_else(|| {
             "the plugin's manifest doesn't ask for the configuration files in this hook".to_owned()
         })
+    }
+}
+
+/// Runs `work` on a thread of its own, which is left alone when nobody waits for it any more.
+/// `None` when it panicked.
+async fn on_a_thread<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    std::thread::spawn(move || {
+        let _ = sender.send(work());
+    });
+    receiver.await.ok()
+}
+
+/// Moves the engine's epoch on for as long as it lives, at which a plugin that is computing gives
+/// way for a moment.
+struct EpochClock(Arc<AtomicBool>);
+
+impl EpochClock {
+    fn start(engine: &Engine) -> Self {
+        let runs = Arc::new(AtomicBool::new(true));
+        let engine = engine.clone();
+        std::thread::spawn({
+            let runs = runs.clone();
+            move || {
+                while runs.load(Ordering::Relaxed) {
+                    std::thread::sleep(EPOCH);
+                    engine.increment_epoch();
+                }
+            }
+        });
+        Self(runs)
+    }
+}
+
+impl Drop for EpochClock {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Relaxed);
     }
 }
 
@@ -171,7 +251,7 @@ impl PluginHost {
     pub fn new(dirs: HostDirs, services: Arc<dyn HostServices>) -> Result<Self> {
         let mut config = Config::new();
         config.wasm_component_model(true);
-        // Lets a call be cut short once its time is up.
+        // Lets a call be stopped while the plugin computes.
         config.epoch_interruption(true);
         // A trap of a plugin is caught as a Unix signal on the thread it happened on. Wasmtime's
         // default on macOS is a thread of its own that listens on a Mach port and aborts the
@@ -180,7 +260,7 @@ impl PluginHost {
         config.macos_use_mach_ports(false);
         let engine = Engine::new(&config).map_err(runtime_error)?;
         let mut linker = Linker::new(&engine);
-        wasmtime_wasi::p2::add_to_linker_sync(&mut linker).map_err(runtime_error)?;
+        wasmtime_wasi::p2::add_to_linker_async(&mut linker).map_err(runtime_error)?;
         bindings::Plugin::add_to_linker::<_, HasSelf<_>>(&mut linker, |state| state)
             .map_err(runtime_error)?;
         Ok(Self {
@@ -195,22 +275,22 @@ impl PluginHost {
     /// instance, so a plugin keeps nothing in memory between calls; what it wants to keep goes
     /// into its working directory.
     ///
-    /// `config` is the plugin's own table of `zap-ng.toml` as TOML text. A call still running
-    /// after `timeout` is stopped and fails.
+    /// `config` is the plugin's own table of `zap-ng.toml` as TOML text. The call takes as long
+    /// as it needs; `run` tells how it is going and stops it, and the call then fails with
+    /// [`Stopped`].
     pub fn call(
         &self,
         plugin: &Plugin,
         hook: &str,
         payload: &str,
         config: &str,
-        timeout: Duration,
+        run: &Run,
     ) -> Result<String> {
-        // The call runs on a thread of its own: WASI's synchronous file system functions block on
-        // a Tokio runtime of their own and panic on a thread that is already inside one, as the
-        // application's background executor's threads are.
-        std::thread::scope(|scope| {
+        // The call runs on a thread of its own: its Tokio runtime can't be entered on a thread
+        // that is already inside one, as the application's background executor's threads are.
+        let result = std::thread::scope(|scope| {
             scope
-                .spawn(|| self.call_on_this_thread(plugin, hook, payload, config, timeout))
+                .spawn(|| self.call_on_this_thread(plugin, hook, payload, config, run))
                 .join()
                 .unwrap_or_else(|_| {
                     Err(anyhow!(
@@ -218,7 +298,9 @@ impl PluginHost {
                         plugin.manifest.id
                     ))
                 })
-        })
+        });
+        run.end();
+        result
     }
 
     fn call_on_this_thread(
@@ -227,16 +309,78 @@ impl PluginHost {
         hook: &str,
         payload: &str,
         config: &str,
-        timeout: Duration,
+        run: &Run,
     ) -> Result<String> {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .context("can't start the plugin's runtime")?;
+        let result = runtime.block_on(async {
+            tokio::select! {
+                // Asked first at every turn, so that a plugin that is always ready is stopped.
+                biased;
+                () = run.stopped() => {
+                    log::info!("Plugin {} was stopped on {hook}", plugin.manifest.id);
+                    Err(Stopped.into())
+                }
+                // Dropping this ends the plugin wherever it is, in a sleep too.
+                result = self.call_in_runtime(plugin, hook, payload, config, run) => result,
+            }
+        });
+        // A file operation runs on another thread: whoever reads the files next is not to meet
+        // it.
+        runtime.shutdown_timeout(FILE_OPERATION_LIMIT);
+        result
+    }
+
+    async fn call_in_runtime(
+        &self,
+        plugin: &Plugin,
+        hook: &str,
+        payload: &str,
+        config: &str,
+        run: &Run,
+    ) -> Result<String> {
+        let id = &plugin.manifest.id;
+        let component = self.load(plugin, run).await?;
+        let mut store = self.store(plugin, hook, config, run)?;
+        let _clock = EpochClock::start(&self.engine);
+        let answer = async {
+            bindings::Plugin::instantiate_async(&mut store, &component, &self.linker)
+                .await?
+                .call_handle(&mut store, hook, payload)
+                .await
+        };
+        match answer.await {
+            Ok(Ok(answer)) => Ok(answer),
+            Ok(Err(message)) => Err(anyhow!("the plugin {id} failed on {hook}: {message}")),
+            Err(error) => {
+                Err(runtime_error(error).context(format!("the plugin {id} stopped on {hook}")))
+            }
+        }
+    }
+
+    /// Compiles the plugin's component, which takes a while and is none of the plugin's doing.
+    async fn load(&self, plugin: &Plugin, run: &Run) -> Result<Component> {
         let id = &plugin.manifest.id;
         let wasm_path = plugin
             .wasm_path()
             .ok_or_else(|| anyhow!("the plugin {id} has no component to call"))?;
-        let component = Component::from_file(&self.engine, &wasm_path)
-            .map_err(runtime_error)
-            .with_context(|| format!("can't load {}", wasm_path.display()))?;
+        let _waiting = run.wait();
+        let engine = self.engine.clone();
+        on_a_thread({
+            let wasm_path = wasm_path.clone();
+            move || Component::from_file(&engine, wasm_path)
+        })
+        .await
+        .ok_or_else(|| anyhow!("compiling it panicked"))
+        .and_then(|component| component.map_err(runtime_error))
+        .with_context(|| format!("can't load {}", wasm_path.display()))
+    }
 
+    /// The store a call runs in: everything the plugin has and may use. A limit on what a call
+    /// may take is set here.
+    fn store(&self, plugin: &Plugin, hook: &str, config: &str, run: &Run) -> Result<Store<State>> {
         let config_files = plugin
             .manifest
             .capabilities
@@ -253,37 +397,17 @@ impl PluginHost {
         let state = State {
             wasi: self.wasi_ctx(plugin)?,
             table: ResourceTable::new(),
-            plugin_id: id.clone(),
+            plugin_id: plugin.manifest.id.clone(),
             config: config.to_owned(),
             may_use_secrets: plugin.manifest.capabilities.secrets,
             config_files,
             services: self.services.clone(),
+            run: run.clone(),
         };
         let mut store = Store::new(&self.engine, state);
         store.set_epoch_deadline(1);
-        store.epoch_deadline_trap();
-
-        // The call ends, at the latest, when the epoch moves on. Should the call end first, the
-        // thread still moves the epoch once it wakes, which stops nothing: every call sets its
-        // deadline one epoch ahead of the engine's current one.
-        let (done_sender, done_receiver) = std::sync::mpsc::channel::<()>();
-        let engine = self.engine.clone();
-        std::thread::spawn(move || {
-            if done_receiver.recv_timeout(timeout).is_err() {
-                engine.increment_epoch();
-            }
-        });
-
-        let result = bindings::Plugin::instantiate(&mut store, &component, &self.linker)
-            .and_then(|instance| instance.call_handle(&mut store, hook, payload));
-        drop(done_sender);
-        match result {
-            Ok(Ok(answer)) => Ok(answer),
-            Ok(Err(message)) => Err(anyhow!("the plugin {id} failed on {hook}: {message}")),
-            Err(error) => {
-                Err(runtime_error(error).context(format!("the plugin {id} stopped on {hook}")))
-            }
-        }
+        store.epoch_deadline_async_yield_and_update(1);
+        Ok(store)
     }
 
     fn wasi_ctx(&self, plugin: &Plugin) -> Result<WasiCtx> {

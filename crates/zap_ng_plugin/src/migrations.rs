@@ -10,19 +10,24 @@
 //! that finds nothing in the old form succeeds, so any step can be run again.
 
 use std::collections::BTreeMap;
-use std::fs::File;
+use std::fs::{File, TryLockError};
 use std::io::{Read as _, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use anyhow::{Context as _, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::manifest::{Migration, Plugin};
+use crate::run::{Run, Stopped};
 
 /// The file, in a plugin's working directory, that holds the number of the last step done.
 const RECORD_FILE_NAME: &str = "migrated";
+
+/// How often a record another process holds is tried again.
+const LOCK_RETRY: Duration = Duration::from_millis(100);
 
 /// A step that was not done: what it would have converted is as it was, and it is tried again
 /// on the next start.
@@ -33,6 +38,8 @@ pub struct MigrationFailure {
     pub part: String,
     /// Why, for the user. It may quote the configuration, so it is not for the log.
     pub error: String,
+    /// Whether the reason is that the user stopped the plugin.
+    pub stopped: bool,
 }
 
 /// What the application gives a step besides the files, by what the step's manifest entry asks
@@ -98,7 +105,8 @@ fn parse_record(text: &str) -> Option<u32> {
 struct LockedRecord(File);
 
 impl LockedRecord {
-    fn open(path: &Path) -> Result<Self> {
+    /// Opens the record once no other process holds it, or fails when `run` is stopped first.
+    fn open(path: &Path, run: &Run) -> Result<Self> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)
                 .with_context(|| format!("can't create {}", parent.display()))?;
@@ -110,9 +118,21 @@ impl LockedRecord {
             .truncate(false)
             .open(path)
             .with_context(|| format!("can't open {}", path.display()))?;
-        if let Err(error) = file.lock() {
-            // Some network file systems have no locks. Going on is better than not converting.
-            log::warn!("Can't lock {}: {error}", path.display());
+        let _waiting = run.wait();
+        loop {
+            match file.try_lock() {
+                Ok(()) => break,
+                Err(TryLockError::WouldBlock) if run.is_stop_requested() => {
+                    return Err(Stopped.into());
+                }
+                Err(TryLockError::WouldBlock) => std::thread::sleep(LOCK_RETRY),
+                Err(TryLockError::Error(error)) => {
+                    // Some network file systems have no locks. Going on is better than not
+                    // converting.
+                    log::warn!("Can't lock {}: {error}", path.display());
+                    break;
+                }
+            }
         }
         Ok(Self(file))
     }
@@ -135,9 +155,10 @@ impl LockedRecord {
 }
 
 /// Has every step of the plugin `id` run on the next [`Migrations::run`], whatever was done
-/// before: for when files of an earlier form are about to be put in place.
-pub fn run_migrations_again(work: &Path, id: &str) -> Result<()> {
-    LockedRecord::open(&record_path(work, id))?.write(0)
+/// before: for when files of an earlier form are about to be put in place. Fails when `run` is
+/// stopped while another process migrates.
+pub fn run_migrations_again(work: &Path, id: &str, run: &Run) -> Result<()> {
+    LockedRecord::open(&record_path(work, id), run)?.write(0)
 }
 
 impl<'a> Migrations<'a> {
@@ -168,17 +189,19 @@ impl<'a> Migrations<'a> {
     ///
     /// Where nothing was recorded, `is_new_install` says whether the application was never
     /// used here: then there is nothing to convert, and the newest step is recorded without
-    /// a call. `call` makes the call of the hook `migrate` with the payload it is given.
+    /// a call. `call` makes the call of the hook `migrate` with the payload it is given, as
+    /// `run`. Stopping that ends the waiting too; the steps then failed.
     pub fn run(
         &self,
         is_new_install: impl FnOnce() -> bool,
         data: &dyn MigrationData,
+        run: &Run,
         call: impl FnOnce(&str) -> Result<String>,
     ) -> Vec<MigrationFailure> {
         if self.are_done() {
             return Vec::new();
         }
-        let mut record = match LockedRecord::open(&self.record) {
+        let mut record = match LockedRecord::open(&self.record, run) {
             Ok(record) => record,
             Err(error) => return self.all_failed(self.steps, &error),
         };
@@ -217,11 +240,14 @@ impl<'a> Migrations<'a> {
             self.ask(Request { steps }, call)
         };
 
+        let stopped = answer.as_ref().is_err_and(|error| error.is::<Stopped>());
+        let answer = answer.map_err(|error| format!("{error:#}"));
         let mut failures = Vec::new();
         // The last step before the first one that failed: the steps after that one are run
         // again with it.
         let mut last_done = done;
         for migration in pending {
+            let was_withheld = withheld.contains_key(&migration.step);
             let result = match (withheld.remove(&migration.step), &answer) {
                 (Some(error), _) => Err(error),
                 (None, Err(error)) => Err(error.clone()),
@@ -246,7 +272,7 @@ impl<'a> Migrations<'a> {
                         self.id,
                         migration.part
                     );
-                    failures.push(failure(migration, error));
+                    failures.push(failure(migration, error, stopped && !was_withheld));
                 }
             }
         }
@@ -255,11 +281,7 @@ impl<'a> Migrations<'a> {
     }
 
     /// Makes the call for the steps of `request`.
-    fn ask(
-        &self,
-        request: Request,
-        call: impl FnOnce(&str) -> Result<String>,
-    ) -> Result<Answer, String> {
+    fn ask(&self, request: Request, call: impl FnOnce(&str) -> Result<String>) -> Result<Answer> {
         serde_json::to_string(&request)
             .map_err(anyhow::Error::from)
             .and_then(|payload| {
@@ -269,9 +291,8 @@ impl<'a> Migrations<'a> {
             .and_then(|answer| {
                 serde_json::from_str(&answer).context("can't read the plugin's answer")
             })
-            .map_err(|error| {
+            .inspect_err(|error| {
                 log::warn!("The migrations of {} could not run: {error:#}", self.id);
-                format!("{error:#}")
             })
     }
 
@@ -287,29 +308,31 @@ impl<'a> Migrations<'a> {
         log::warn!("The migrations of {} could not run: {error:#}", self.id);
         steps
             .iter()
-            .map(|migration| failure(migration, format!("{error:#}")))
+            .map(|migration| failure(migration, format!("{error:#}"), error.is::<Stopped>()))
             .collect()
     }
 }
 
-fn failure(migration: &Migration, error: String) -> MigrationFailure {
+fn failure(migration: &Migration, error: String, stopped: bool) -> MigrationFailure {
     MigrationFailure {
         step: migration.step,
         part: migration.part.clone(),
         error,
+        stopped,
     }
 }
 
 /// While it lives, the files and directories this process makes are its user's alone. A plugin
 /// has no way to give a file permissions, and what it converts may have been private.
-struct PrivateFiles {
+pub struct PrivateFiles {
     before: libc::mode_t,
     /// The mask is the whole process's: a second one would put back the mask of the first.
     _alone: MutexGuard<'static, ()>,
 }
 
 impl PrivateFiles {
-    fn new() -> Self {
+    #[allow(clippy::new_without_default)]
+    pub fn new() -> Self {
         static ALONE: Mutex<()> = Mutex::new(());
         let alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
         Self {

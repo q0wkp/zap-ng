@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: registered the port forwards and stopped them on quit, loaded plugins, ran their deferred calls and converted the configuration of earlier versions through them at start-up, and removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG; removed the app's API key, read only on Warp's removed dogfood channels; removed the config-directory migration of Warp's removed Preview channel; passed key events to Tab's press and release tracking; added the permission setup.
+// Modified by q0wkp in 2026: registered the port forwards and stopped them on quit, loaded plugins, ran their deferred calls and converted the configuration of earlier versions through them at start-up, and removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG; removed the app's API key, read only on Warp's removed dogfood channels; removed the config-directory migration of Warp's removed Preview channel; passed key events to Tab's press and release tracking; added the permission setup; added the worker that shows a plugin running before the main window opens, and the model of the running plugins.
 
 // Suppress warnings about rustdoc style.
 #![allow(clippy::doc_lazy_continuation)]
@@ -696,6 +696,15 @@ pub fn run() -> Result<()> {
                 // initialize_app.
                 return crate::ai::agent_sdk::driver::harness::acp::run_bridge(launch_file);
             }
+            #[cfg(not(target_family = "wasm"))]
+            warp_cli::Command::Worker(warp_cli::WorkerCommand::PluginProgress {
+                name,
+                text,
+                language,
+            }) => {
+                // Stdout carries the user's answer, and the log is the application's.
+                return run_plugin_progress_worker(name, text, language.as_deref());
+            }
             #[cfg(all(target_family = "wasm", not(feature = "local_tty")))]
             warp_cli::Command::Worker(worker) => {
                 // Need this case to handle platforms where there are no enum variants in
@@ -759,6 +768,22 @@ pub fn run_integration_test(driver: TestDriver) -> Result<()> {
 /// must be able to dispatch it too.
 pub fn run_acp_bridge_worker(launch_file: &std::path::Path) -> Result<()> {
     crate::ai::agent_sdk::driver::harness::acp::run_bridge(launch_file)
+}
+
+/// Runs the small window that shows a plugin running before the main window opens. The
+/// application starts it as a subcommand of the running executable, so the integration test
+/// binary must be able to dispatch it too.
+#[cfg(not(target_family = "wasm"))]
+pub fn run_plugin_progress_worker(name: &str, text: &str, language: Option<&str>) -> Result<()> {
+    cfg_if::cfg_if! {
+        if #[cfg(feature = "local_fs")] {
+            i18n::init(None);
+            plugins::run_window(name, text, language)
+        } else {
+            let _ = (name, text, language);
+            Err(anyhow!("this build has no plugins"))
+        }
+    }
 }
 
 /// The logging configuration, with the size limits `zap-ng.toml` gives.
@@ -897,7 +922,11 @@ fn run_internal(mut launch_mode: LaunchMode) -> Result<()> {
     // before an update, with its configuration in the form of that version.
     #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
     if launch_mode.reads_user_configuration() {
-        plugins::migrate_configuration();
+        plugins::migrate_configuration(if launch_mode.is_gui() {
+            plugins::Follow::Window
+        } else {
+            plugins::Follow::Terminal
+        });
     }
 
     // SQLite 预热:在 app_builder.run() 调用之前就在后台线程起 init_db()
@@ -1622,6 +1651,8 @@ pub(crate) fn initialize_app(
     ctx.add_singleton_model(|_| VimRegisters::new());
     ctx.add_singleton_model(UndoCloseStack::new);
     ctx.add_singleton_model(|_| ToastStack);
+    #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
+    ctx.add_singleton_model(|_| plugins::PluginRuns::default());
     ctx.add_singleton_model(|_| GlobalCodeReviewModel);
     ctx.add_singleton_model(workspace::OneTimeModalModel::new);
     ctx.add_singleton_model(

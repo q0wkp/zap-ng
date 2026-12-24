@@ -49,7 +49,7 @@ description = "<What the switch turns on>"
 | `[[settings]]` | A switch in the plugin settings; `key` holds lowercase letters, digits and underscores |
 
 - `name`, `description` and the `title` and `description` of an action or a setting are either one text or a table with one text per language, such as `name = { en = "Example", zh-CN = "示例" }`. ZapNG shows the one of its interface language, or else the English one.
-- An action's button calls the component's `handle` with `hook`, one of the manifest's `hooks`, and an empty payload, and shows what it answers. A call still running after 10 minutes is stopped.
+- An action's button calls the component's `handle` with `hook`, one of the manifest's `hooks`, and an empty payload, and shows what it answers. The call may take [as long as it needs](#a-plugin-that-runs-long).
 - A setting's state is `<setting>` in the plugin's configuration, which the plugin reads as TOML text with the host's `plugin-config`; `default` holds while nothing is set.
 - Every call runs a new instance of the component. What a plugin keeps between calls goes into its working directory, `/work`, the only directory it sees.
 - Other directories and the system keychain are given only to the plugins shipped with ZapNG: a plugin of yours whose manifest has `[capabilities]` is not loaded.
@@ -70,6 +70,16 @@ enabled = false
 ```
 
 Restore… on the same page restores the factory settings. ZapNG then removes everything it saved on the computer and restarts as a new install: settings, themes, history, sessions, the secrets it saved in the system keychain, and the plugins in `~/.zap-ng/plugins`. Its log files stay.
+
+<a id="a-plugin-that-runs-long"></a>
+
+### A plugin that runs long
+
+A plugin has no time limit. While it works, Settings > Plugins shows it as Running with a Stop button, which stops it at once.
+
+After 30 seconds without a sign of life, a log line or any other call into ZapNG, it is shown as Not responding, and a notice offers to stop it. That does not mean it has hung: it may still be computing. Close the notice to go on waiting: ZapNG does not stop a plugin by itself, and shows it as running again at its next sign of life. A question of the system keychain does not count against it.
+
+An import and the conversion of configuration from an earlier version run before the main window opens. When one takes longer than a second, a small window shows it with the same Stop button.
 
 ## Building the shipped plugins
 

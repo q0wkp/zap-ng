@@ -9,13 +9,13 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
 
-use warpui::ViewContext;
 use warpui::clipboard::ClipboardContent;
 use warpui::modals::{AlertDialogWithCallbacks, AppModalCallback, ModalButton};
+use warpui::{SingletonEntity as _, ViewContext};
+use zap_ng_plugin::{Run, Stopped};
 
-use super::{DeferredCall, Plugins, defer_call, work_dir};
+use super::{DeferredCall, PluginRuns, Plugins, defer_call, work_dir};
 use crate::settings::zap_import::{ZapImportSettings, ZapImportSyncedGist};
 use crate::workspace::Workspace;
 
@@ -48,8 +48,10 @@ const IMPORTED_FILE_NAME: &str = "imported";
 const ASK_TO_IMPORT: &str = "ask_to_import";
 const ASK_TO_UPDATE: &str = "ask_to_update";
 
-/// How long looking for a Zap install may take.
-const DETECT_TIMEOUT: Duration = Duration::from_secs(60);
+/// The plugin's hooks, as the runs of plugins name them.
+const DETECT_HOOK: &str = "detect";
+const SETTINGS_MODIFIED_HOOK: &str = "settings-modified";
+pub(super) const IMPORT_HOOK: &str = "import";
 
 /// Whether a window of this run already looks for a Zap install.
 static OFFERED_THIS_RUN: AtomicBool = AtomicBool::new(false);
@@ -137,7 +139,7 @@ fn start_settings_update(app: &mut warpui::AppContext) {
 fn defer_import_and_restart(payload: serde_json::Value, app: &mut warpui::AppContext) {
     match defer_call(DeferredCall {
         plugin: PLUGIN_ID.to_owned(),
-        hook: "import".to_owned(),
+        hook: IMPORT_HOOK.to_owned(),
         payload: payload.to_string(),
     }) {
         Ok(()) => crate::restart::restart_app(app),
@@ -182,9 +184,11 @@ fn imported_at() -> Option<u64> {
 
 /// When Zap's settings were last modified, in seconds since 1970, as the plugin finds it;
 /// `None` when Zap has no settings or the plugin could not be asked.
-fn settings_modified() -> Option<u64> {
-    Plugins::load()
-        .and_then(|plugins| plugins.call(PLUGIN_ID, "settings-modified", "", DETECT_TIMEOUT))
+fn settings_modified(run: &Run) -> Option<u64> {
+    let modified = Plugins::load()
+        .and_then(|plugins| plugins.call(PLUGIN_ID, SETTINGS_MODIFIED_HOOK, "", run));
+    run.end();
+    modified
         .inspect_err(|error| log::info!("Not looking at Zap's settings: {error:#}"))
         .ok()?
         .trim()
@@ -211,20 +215,18 @@ fn stop_asking(setting: &str, app: &mut warpui::AppContext) {
     }
 }
 
-/// The directories of a Zap install on this machine, as the plugin finds them; `None` when the
-/// plugin could not be asked.
-fn detect() -> Option<Vec<String>> {
+/// The directories of a Zap install on this machine, as the plugin finds them; none when the
+/// plugin could not be asked. Fails only when the user stopped it.
+fn detect(run: &Run) -> Result<Vec<String>, Stopped> {
     let found = Plugins::load()
-        .and_then(|plugins| plugins.call(PLUGIN_ID, "detect", "", DETECT_TIMEOUT))
+        .and_then(|plugins| plugins.call(PLUGIN_ID, DETECT_HOOK, "", run))
         .and_then(|answer| Ok(serde_json::from_str::<Vec<String>>(&answer)?));
-    match found {
-        Ok(found) => Some(found),
-        Err(error) => {
-            // Without the plugin there is nothing to offer.
-            log::info!("Not looking for a Zap install: {error:#}");
-            None
-        }
-    }
+    run.end();
+    found.or_else(|error| {
+        // Without the plugin there is nothing to offer.
+        log::info!("Not looking for a Zap install: {error:#}");
+        error.downcast::<Stopped>().map_or(Ok(Vec::new()), Err)
+    })
 }
 
 thread_local! {
@@ -263,7 +265,6 @@ fn sync_choice_to_keep(choice: SyncChoice) -> ZapImportSyncedGist {
 /// ticked, and starts the import with it.
 fn answer_sync_question(choice: SyncChoice, keep: bool, app: &mut warpui::AppContext) {
     use settings::Setting as _;
-    use warpui::SingletonEntity as _;
 
     if keep {
         ZapImportSettings::handle(app).update(app, |settings, ctx| {
@@ -401,6 +402,18 @@ fn removal_dialog(errors: usize, command: String) -> AlertDialogWithCallbacks<Ap
     )
 }
 
+/// Leaves the questions about Zap for the next start: the user just stopped an import.
+pub(super) fn do_not_offer_on_this_start() {
+    OFFERED_THIS_RUN.store(true, Ordering::Relaxed);
+}
+
+/// Notes a call of the plugin made while the application runs, so that the user can follow and
+/// stop it. `hook` is the one it is shown under.
+fn start_run(hook: &str, ctx: &mut ViewContext<Workspace>) -> Run {
+    let window = ctx.window_id();
+    PluginRuns::handle(ctx).update(ctx, |runs, ctx| runs.start(PLUGIN_ID, hook, window, ctx))
+}
+
 /// On the start after an import, tells how to remove what Zap left. Otherwise, while no Zap
 /// install was imported, asks whether to import the one found; and after an import, asks
 /// whether to import Zap's settings again once they were modified after the import. The
@@ -435,8 +448,9 @@ pub fn offer_zap_import(ctx: &mut ViewContext<Workspace>) {
 /// Asks whether to import Zap's settings again, when they were modified after the import at
 /// `imported`.
 fn offer_settings_update(imported: u64, ctx: &mut ViewContext<Workspace>) {
+    let run = start_run(SETTINGS_MODIFIED_HOOK, ctx);
     ctx.spawn(
-        async { settings_modified() },
+        super::beside_the_tasks(move || settings_modified(&run)),
         move |workspace, modified, ctx| {
             if !settings_changed(imported, modified) {
                 return;
@@ -473,12 +487,24 @@ pub fn offer_zap_import_again(ctx: &mut ViewContext<Workspace>) {
 /// the user asked for the import: there is then nothing to ask about the starts to come, and
 /// finding no install is answered.
 fn look_and_offer(on_request: bool, ctx: &mut ViewContext<Workspace>) {
+    // What the user asked for is shown at the button that asked.
+    let hook = if on_request {
+        if PluginRuns::as_ref(ctx).is_running(PLUGIN_ID, IMPORT_HOOK) {
+            return;
+        }
+        IMPORT_HOOK
+    } else {
+        DETECT_HOOK
+    };
+    let run = start_run(hook, ctx);
     ctx.spawn(
-        async { detect().map(|found| (found, zap_has_sync())) },
-        move |workspace, found, ctx| {
-            let found = match found {
-                Some((found, has_sync)) if !found.is_empty() => Some(has_sync),
-                Some(_) | None => None,
+        super::beside_the_tasks(move || {
+            let found = detect(&run)?;
+            Ok((!found.is_empty()).then(zap_has_sync))
+        }),
+        move |workspace, found: Result<Option<bool>, Stopped>, ctx| {
+            let Ok(found) = found else {
+                return;
             };
             let Some(has_sync) = found else {
                 if on_request {
@@ -496,10 +522,7 @@ fn look_and_offer(on_request: bool, ctx: &mut ViewContext<Workspace>) {
                 }
                 return;
             };
-            let kept = {
-                use warpui::SingletonEntity as _;
-                kept_sync_choice(*ZapImportSettings::as_ref(ctx).synced_gist)
-            };
+            let kept = kept_sync_choice(*ZapImportSettings::as_ref(ctx).synced_gist);
             let accept = if let (true, Some(choice)) = (has_sync, kept) {
                 // What to do with Zap's sync was answered for good.
                 ModalButton::for_app(crate::t!("zap-import-offer-accept"), move |app| {
