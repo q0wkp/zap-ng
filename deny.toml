@@ -9,6 +9,8 @@ ignore = [
     { id = "RUSTSEC-2020-0077", reason = "memmap is unmaintained; we should migrate to memmap2." },
     { id = "RUSTSEC-2024-0436", reason = "paste is unmaintained; this is a dependency of metal, which we should eliminate by moving to the objc2 family of crates."},
     { id = "RUSTSEC-2023-0081", reason = "safemem is unmaintained; this is a dependency of plist." },
+    { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5 comes only from tink-hybrid, which encrypts secrets for Warp's server; ZapNG has no client for it, so no key ever gets there." },
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1.3 has the faulty AVX-512 backend only when built with a nightly Rust, and only x25519-dalek uses it, whose multiplication is not affected." },
 ]
 
 [licenses]
