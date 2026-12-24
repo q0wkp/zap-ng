@@ -48,11 +48,27 @@ pub struct Attachment {
     pub attaching_session: Option<SessionId>,
     /// The innermost SSH session open when it attached.
     pub ssh_login: Option<SessionId>,
+    /// Whether the client was moved to another session since it attached. The screen is then
+    /// that session's, drawn by zmx, and not what led to the attach.
+    pub moved: bool,
     /// The zmx session whose shell was warpified, while the client stays attached.
     pub warpified_session: Option<String>,
     /// Whether the client has since been switched to a session whose shell is still to be
     /// warpified. The shell warpified before is joined anew when it is switched back.
     pub awaits_shell: bool,
+}
+
+/// What a bootstrap written into the shell of a zmx session leaves on the screen, and what the
+/// shell it warpifies is said to come from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Bootstrap {
+    /// Whether the client was moved to the session, whose screen zmx drew: it stays, and only
+    /// the script is taken off it. After an attach the block it runs in is hidden instead.
+    pub keeps_screen: bool,
+    /// The command to name as the one that led to the shell, where the active block holds
+    /// another: the shell of a session the client was moved from stands at its prompt there, or
+    /// runs a command.
+    pub command: Option<String>,
 }
 
 /// Whether the value of [`FEATURES_USER_VAR`] says that the session detaches one client.

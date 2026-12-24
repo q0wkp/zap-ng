@@ -89,6 +89,7 @@ use crate::terminal::shared_session::protocol::{
     AICommandMetadata, OrderedTerminalEventType, ParticipantId, SessionSourceType,
 };
 use crate::terminal::ssh::util::{InteractiveSshCommand, SshLoginState};
+use crate::terminal::warpify::script_echo;
 use crate::terminal::warpify::zmx_prompt::CursorLine;
 use crate::terminal::{
     BlockPadding, ShellHost, ShellLaunchState, SizeUpdate, SizeUpdateReason, color, ssh, zmx,
@@ -474,7 +475,7 @@ pub struct TerminalModel {
 
     /// ZapNG has written the bootstrap into the shell of a zmx session, and the subshell it
     /// starts is that one.
-    zmx_bootstrap_pending: bool,
+    zmx_bootstrap_pending: Option<zmx::Bootstrap>,
 
     /// Bracketed paste was turned on, and neither turned off nor reset with the terminal since.
     bracketed_paste_since_reset: bool,
@@ -1150,7 +1151,7 @@ impl TerminalModel {
             is_receiving_iterm_image_data: IsReceivingITermImageData::No,
             is_receiving_kitty_image_data: IsReceivingKittyActionData::No,
             did_receive_rc_file_dcs: None,
-            zmx_bootstrap_pending: false,
+            zmx_bootstrap_pending: None,
             bracketed_paste_since_reset: false,
             handled_exit: false,
             zmx: zmx::Attachment::default(),
@@ -2082,7 +2083,50 @@ impl TerminalModel {
     /// Notes that the bootstrap is being written into the shell of the zmx session, so that the
     /// subshell it starts is known as that shell.
     pub fn expect_zmx_bootstrap(&mut self) {
-        self.zmx_bootstrap_pending = true;
+        let shell_left = self.zmx.warpified_session.is_some();
+        self.zmx_bootstrap_pending = Some(zmx::Bootstrap {
+            keeps_screen: shell_left || self.zmx.moved,
+            command: self
+                .zmx
+                .session
+                .as_deref()
+                .filter(|_| shell_left)
+                .map(|session| format!("zmx attach {}", shell_words::quote(session))),
+        });
+    }
+
+    /// Whether the bootstrap being written goes into a shell whose zmx session the client was
+    /// moved to, so that what stands on the screen is to be kept.
+    pub fn zmx_bootstrap_keeps_screen(&self) -> bool {
+        self.zmx_bootstrap_pending
+            .as_ref()
+            .is_some_and(|bootstrap| bootstrap.keeps_screen)
+    }
+
+    /// Takes the scripts that warpified the shell of a zmx session off the screen that zmx drew,
+    /// this one and those typed on earlier visits, and hides the prompt of the shell that the
+    /// client left, at which nothing was typed.
+    fn clean_zmx_screen(&mut self) {
+        if let Some(block) = self.block_list.printing_block_mut() {
+            let grid = block.grid_handler_mut();
+            let texts = grid.row_texts_to_cursor();
+            let scripts = script_echo::rows_to_remove(texts.iter().map(String::as_str));
+            grid.remove_rows(&scripts);
+            // zmx clears the screen before it draws, and what comes before the first text of a
+            // block without a command stands in the place of the command: a screen of blank rows.
+            if block.is_background()
+                && let Some(command) = block.grid_of_type_mut(GridType::PromptAndCommand)
+            {
+                let command = command.grid_handler_mut();
+                let rows = 0..command.rows_to_cursor() + 1;
+                command.remove_rows(&[rows]);
+            }
+        }
+        self.block_list.finish_background_block();
+        let active_block = self.block_list.active_block_mut();
+        if !active_block.is_executing() && active_block.command_to_string().trim().is_empty() {
+            active_block.hide();
+        }
     }
 
     /// The zmx session the active block is attached to, as zmx last reported it, if any.
@@ -2616,6 +2660,11 @@ impl TerminalModel {
     }
 
     fn apply_preexec(&mut self, data: PreexecValue) {
+        if self.zmx_bootstrap_keeps_screen() {
+            // A shell warpified on an earlier visit reports the script as a command it runs,
+            // whose text would be taken to be all that zmx drew.
+            self.clean_zmx_screen();
+        }
         self.block_list.apply_preexec_to_active(data);
         self.emit_handler_event(HandlerEvent::Preexec);
     }
@@ -3542,8 +3591,16 @@ impl ansi::Handler for TerminalModel {
                 let was_triggered_by_rc_file_snippet =
                     self.did_receive_rc_file_dcs.take().unwrap_or(false);
                 let env_var_collection_name = self.env_var_collection_name.take();
-                let warpified_for_zmx = std::mem::take(&mut self.zmx_bootstrap_pending);
-                let spawning_command = self.block_list().active_block().command_to_string();
+                let zmx_bootstrap = self.zmx_bootstrap_pending.take();
+                let warpified_for_zmx = zmx_bootstrap.is_some();
+                let (zmx_keeps_screen, zmx_command) = zmx_bootstrap
+                    .map(|bootstrap| (bootstrap.keeps_screen, bootstrap.command))
+                    .unwrap_or_default();
+                let spawning_command = zmx_command
+                    .unwrap_or_else(|| self.block_list().active_block().command_to_string());
+                if zmx_keeps_screen && self.block_list().is_bootstrapped() {
+                    self.clean_zmx_screen();
+                }
 
                 let ssh_connection_info =
                     ssh::util::parse_interactive_ssh_command(&spawning_command);
@@ -4187,6 +4244,11 @@ impl ansi::Handler for TerminalModel {
             self.event_proxy
                 .send_app_event(Event::ZmxForegroundReported);
         } else if name == zmx::SESSION_USER_VAR {
+            self.zmx.moved |= self
+                .zmx
+                .session
+                .as_ref()
+                .is_some_and(|session| *session != value);
             self.zmx.session = Some(value);
             // A zmx that reports its clients does so right after; another leaves none.
             self.zmx.client = None;

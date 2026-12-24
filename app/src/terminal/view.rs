@@ -9866,9 +9866,13 @@ impl TerminalView {
         // Record the active long-running block so we can hide it later once the remote
         // actually confirms subshell bootstrap is in progress.
         // If the remote never emits InitShell, the block stays visible.
+        // The screen of a zmx session the terminal was moved to is kept: the model takes the
+        // script off it instead.
         {
             let model = self.model.lock();
-            if model
+            if model.zmx_bootstrap_keeps_screen() {
+                self.warpify_state.clear_block_id();
+            } else if model
                 .block_list()
                 .active_block()
                 .is_active_and_long_running()

@@ -23,6 +23,7 @@ use warp_terminal::model::index::Side;
 use warp_terminal::model::kitty::VirtualPlacement;
 use warp_terminal::model::selection::ExpandedSelectionRange;
 use warpui::text::{SelectionType, str_to_byte_vec};
+use warpui::units::Lines;
 
 use super::*;
 use crate::terminal::model::bootstrap::BootstrapStage;
@@ -2949,6 +2950,146 @@ fn a_command_that_ends_on_the_second_host_ends_no_zmx_client_of_the_first() {
         session_id: Some(8),
     });
     assert_eq!(zmx_clients(&model), [("dev", "1", 7)]);
+}
+
+/// The line typed into a shell to warpify it, as the shell echoes it at its prompt.
+const ECHOED_SCRIPT: &str = "$  if [ -z \"$WARP_BOOTSTRAPPED\" ]; then eval 'export WARP_HONOR_PS1=0; x'; \
+                             else eval 'warp_bootstrapped'; fi\r\n";
+
+/// Moves the zmx client of `model` from "dev", whose shell was warpified, to "my build", where
+/// zmx draws what stands there, and answers the bootstrap typed into the shell of it. Returns
+/// the command that shell is said to come from.
+///
+/// A shell that was warpified on an earlier visit (`was_warpified`) reports the script as a
+/// command it runs.
+fn switch_to_zmx_shell(model: &mut TerminalModel, was_warpified: bool) -> String {
+    model.zmx = zmx::Attachment {
+        session: Some("dev".to_owned()),
+        foreground: Some("bash".to_owned()),
+        attaching_session: Some(7.into()),
+        warpified_session: Some("dev".to_owned()),
+        ..Default::default()
+    };
+    // What the user did there, below the script of an earlier visit.
+    model.process_bytes(
+        format!("\x1bc\x1b[0m\x1b[2J\x1b[H{ECHOED_SCRIPT}$ make\r\nall done\r\n$ ").as_str(),
+    );
+    model.process_bytes(zmx_entered("my build", "1").as_str());
+    model.expect_zmx_bootstrap();
+    assert!(model.zmx_bootstrap_keeps_screen());
+    model.set_zmx_session_warpified();
+    model.process_bytes(ECHOED_SCRIPT.strip_prefix("$ ").expect("it has a prompt"));
+    if was_warpified {
+        model.preexec(PreexecValue {
+            command: "if [ -z \"$WARP_BOOTSTRAPPED\" ]".to_owned(),
+            session_id: None,
+        });
+    }
+    model.init_shell(InitShellValue {
+        session_id: 71.into(),
+        shell: "bash".into(),
+        is_subshell: true,
+        ..Default::default()
+    });
+    assert!(!model.zmx_bootstrap_keeps_screen());
+    let subshell = model.pending_subshell_session().expect("a subshell starts");
+    assert!(subshell.warpified_for_zmx);
+    subshell.spawning_command.clone()
+}
+
+/// The commands and the rows of output of the blocks that are not hidden.
+fn shown_text(model: &TerminalModel) -> Vec<String> {
+    model
+        .block_list()
+        .blocks()
+        .iter()
+        .filter(|block| !block.is_hidden())
+        .flat_map(|block| {
+            let shown = [block.command_to_string(), block.output_to_string()].join("\n");
+            shown.lines().map(str::to_owned).collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+#[test]
+fn a_switch_leaves_the_screen_of_the_zmx_session_without_the_script() {
+    for was_warpified in [false, true] {
+        let mut model = TerminalModel::mock(None, None);
+        // The shell the client leaves stands at its prompt.
+        model.simulate_block("ls", "");
+        let prompt = model.active_block_id().clone();
+        let command = switch_to_zmx_shell(&mut model, was_warpified);
+
+        assert_eq!(command, "zmx attach 'my build'");
+        let shown = shown_text(&model).concat();
+        assert!(shown.contains("make"), "{was_warpified}: {shown}");
+        assert!(shown.contains("done"), "{was_warpified}: {shown}");
+        assert!(!shown.contains("BOOTSTRAPPED"), "{was_warpified}: {shown}");
+        // Nothing is left of the screen zmx cleared before it drew.
+        let drawn = model.block_list().blocks().iter();
+        let drawn = drawn.filter(|block| block.is_background());
+        assert!(
+            drawn
+                .map(|block| block.prompt_and_command_height())
+                .all(|rows| rows == Lines::zero())
+        );
+        let prompt = model.block_list().block_with_id(&prompt);
+        assert!(prompt.expect("the block is kept").is_hidden());
+    }
+}
+
+#[test]
+fn a_switch_away_from_a_running_command_keeps_its_block() {
+    let mut model = TerminalModel::mock(None, None);
+    model.simulate_block("ls", "");
+    model.simulate_long_running_block("tail -f log", "");
+    let running = model.active_block_id().clone();
+    let command = switch_to_zmx_shell(&mut model, false);
+
+    assert_eq!(command, "zmx attach 'my build'");
+    let running = model.block_list().block_with_id(&running);
+    let running = running.expect("the block is kept");
+    assert!(!running.is_hidden());
+    let output = running.output_to_string();
+    assert!(output.contains("done"), "{output}");
+    assert!(!output.contains("BOOTSTRAPPED"), "{output}");
+}
+
+#[test]
+fn the_first_attach_names_the_command_that_led_to_the_shell() {
+    let mut model = TerminalModel::mock(None, None);
+    model.simulate_long_running_block("ssh host", "");
+    model.process_bytes(zmx_entered("dev", "1").as_str());
+    model.expect_zmx_bootstrap();
+    assert!(!model.zmx_bootstrap_keeps_screen());
+    model.set_zmx_session_warpified();
+    model.init_shell(InitShellValue {
+        session_id: 71.into(),
+        shell: "bash".into(),
+        is_subshell: true,
+        ..Default::default()
+    });
+    let subshell = model.pending_subshell_session().expect("a subshell starts");
+    assert_eq!(subshell.spawning_command, "ssh host");
+}
+
+#[test]
+fn a_client_moved_before_its_shell_was_warpified_keeps_the_screen_it_was_moved_to() {
+    let mut model = TerminalModel::mock(None, None);
+    model.simulate_long_running_block("ssh host", "");
+    model.process_bytes(zmx_entered("dev", "1").as_str());
+    model.process_bytes(zmx_entered("build", "1").as_str());
+    model.expect_zmx_bootstrap();
+    assert!(model.zmx_bootstrap_keeps_screen());
+    // The block is still the one of the `ssh` that led here.
+    model.init_shell(InitShellValue {
+        session_id: 71.into(),
+        shell: "bash".into(),
+        is_subshell: true,
+        ..Default::default()
+    });
+    let subshell = model.pending_subshell_session().expect("a subshell starts");
+    assert_eq!(subshell.spawning_command, "ssh host");
 }
 
 impl TerminalModel {

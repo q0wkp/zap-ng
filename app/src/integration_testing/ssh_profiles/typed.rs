@@ -41,6 +41,7 @@ use crate::ssh_profiles::zmx_sessions::ZmxListing;
 use crate::ssh_profiles::{
     SshProfiles, SshPromptView, SshSessionToolbar, SshSessions, ZmxSessions,
 };
+use crate::terminal::model::block::TranscriptScope;
 use crate::terminal::model::session::SessionType;
 use crate::terminal::model::session::command_executor::remote_server_executor::RemoteServerCommandExecutor;
 use crate::terminal::view::TerminalAction;
@@ -1801,6 +1802,118 @@ fn wait_for_warpified_zmx_session(target: &'static str) -> TestStep {
         .set_post_step_pause(Duration::from_secs(1))
 }
 
+/// The command and the output of each block that takes room in the terminal, on the screen or
+/// scrolled off it. A block without height, such as the one the local shell started in, holds
+/// text that cannot be seen however far one scrolls.
+fn shown_blocks(app: &mut App, window_id: WindowId) -> Vec<String> {
+    let Some(terminal) = first_view::<TerminalView>(app, window_id) else {
+        return Vec::new();
+    };
+    app.read(|ctx| {
+        let model = terminal.as_ref(ctx).model.lock();
+        let blocks = model.block_list().blocks().iter();
+        blocks
+            .filter(|block| block.is_visible(&TranscriptScope::Terminal))
+            .map(|block| {
+                let output = block
+                    .output_grid()
+                    .contents_to_string_with_secrets_unobfuscated(false, None);
+                format!("{}\n{output}", block.command_to_string())
+            })
+            .collect()
+    })
+}
+
+/// Checks that no part of the script that warpified a shell is left on the screen.
+fn check_no_script_is_shown() -> TestStep {
+    TestStep::new("Look for the script that warpified the shell")
+        .set_timeout(Duration::from_secs(5))
+        .set_on_failure_handler("print the last blocks", |app, window_id| {
+            print_last_blocks(app, window_id);
+            print_logs(app, window_id)
+        })
+        .add_named_assertion("no script is on the screen", |app, window_id| {
+            // The first line typed, and the body that follows it into a shell on a host.
+            let script = shown_blocks(app, window_id).into_iter().find(|block| {
+                block.contains("WARP_HONOR_PS1") || block.contains("WARP_BOOTSTRAP_VAR")
+            });
+            async_assert!(
+                script.is_none(),
+                "Expected no script on the screen, found {script:?}"
+            )
+        })
+}
+
+/// Scrolls the terminal by `action`.
+fn scroll_terminal(step: &str, action: TerminalAction) -> TestStep {
+    TestStep::new(step)
+        .with_action(move |app, window_id, _| {
+            if let Some(terminal) = first_view::<TerminalView>(app, window_id) {
+                terminal.update(app, |view, ctx| view.handle_action(&action, ctx));
+            }
+        })
+        .set_post_step_pause(Duration::from_millis(300))
+}
+
+/// Checks that no part of the script that warpified a shell is left, and takes a picture named
+/// `name` of the terminal scrolled up all the way.
+fn no_script_is_left_steps(tag: &str, name: &str) -> Vec<TestStep> {
+    vec![
+        check_no_script_is_shown(),
+        scroll_terminal("Scroll up all the way", TerminalAction::Home),
+        shot(tag, name),
+        scroll_terminal("Scroll down again", TerminalAction::End),
+    ]
+}
+
+/// Checks that the shell switched to is said to come from an attach to its session `target`:
+/// the banner above it and the flag beside it show that command.
+fn check_banner_names_zmx_session(target: &'static str) -> TestStep {
+    TestStep::new("Look at the command the banner names")
+        .set_timeout(Duration::from_secs(5))
+        .add_named_assertion("it attaches to the session", move |app, window_id| {
+            let command = first_view::<TerminalView>(app, window_id).and_then(|terminal| {
+                app.read(|ctx| {
+                    let view = terminal.as_ref(ctx);
+                    let session = view.active_block_session_id()?;
+                    let session = view.sessions(ctx).get(session)?;
+                    let subshell = session.subshell_info().as_ref()?;
+                    Some(subshell.spawning_command.clone())
+                })
+            });
+            async_assert!(
+                command == Some(format!("zmx attach {target}")),
+                "Expected the banner to name an attach to {target}, found {command:?}"
+            )
+        })
+}
+
+/// What the switch test prints in the first session, before it leaves it.
+const LEFT_ON_THE_SCREEN: &str = "zap-ng-was-here";
+
+/// Checks that `times` of the blocks shown hold what was printed in the first session: the
+/// command's own, and once the terminal is back there, the one with the session's screen.
+fn check_what_was_left_is_shown(times: usize) -> TestStep {
+    TestStep::new("Look for what was printed in the session")
+        .set_timeout(Duration::from_secs(10))
+        .set_on_failure_handler("print the last blocks", |app, window_id| {
+            print_last_blocks(app, window_id);
+            print_logs(app, window_id)
+        })
+        .add_named_assertion("it is on the screen", move |app, window_id| {
+            let holds = |block: &String| {
+                let mut lines = block.lines().skip(1);
+                lines.any(|line| line.trim() == LEFT_ON_THE_SCREEN)
+            };
+            let blocks = shown_blocks(app, window_id);
+            let found = blocks.iter().filter(|block| holds(block)).count();
+            async_assert!(
+                found == times,
+                "Expected {LEFT_ON_THE_SCREEN} in {times} blocks, found it in {found}"
+            )
+        })
+}
+
 /// Prints what the terminal shows of its last blocks, commands included: a bootstrap that a
 /// shell did not run stands at its prompt.
 fn print_last_blocks(app: &mut App, window_id: WindowId) {
@@ -1829,10 +1942,21 @@ fn print_last_blocks(app: &mut App, window_id: WindowId) {
 
 /// With a second client attached to the test's zmx session and leading it, switching the
 /// terminal to another session from its zmx menu moves the terminal, not the other client.
-/// The shell there is warpified, as is the first one when the terminal is switched back to it.
+/// The shell there is warpified, as is the first one when the terminal is switched back to it,
+/// and the screen shows what was in the session without the scripts that did it.
 pub fn typed_zmx_switch_steps(tag: &str) -> Vec<TestStep> {
     let mut steps = attach_test_zmx_steps(tag, false);
+    steps.extend(no_script_is_left_steps(tag, "zmx-01b-scrolled-up"));
     steps.extend([
+        TestStep::new("Print something in the first session").with_action(|app, window_id, _| {
+            if let Some(terminal) = first_view::<TerminalView>(app, window_id) {
+                terminal.update(app, |view, ctx| {
+                    let command = format!("echo {LEFT_ON_THE_SCREEN}");
+                    view.execute_command_or_set_pending(&command, ctx);
+                });
+            }
+        }),
+        check_what_was_left_is_shown(1),
         TestStep::new("Attach a second client that leads the session")
             .with_action(|_, _, _| start_other_zmx_client())
             .set_timeout(Duration::from_secs(15))
@@ -1915,6 +2039,10 @@ pub fn typed_zmx_switch_steps(tag: &str) -> Vec<TestStep> {
         }),
         wait_for_warpified_zmx_target(),
         shot(tag, "zmx-03-switched"),
+    ]);
+    steps.extend(no_script_is_left_steps(tag, "zmx-03a-scrolled-up"));
+    steps.extend([
+        check_banner_names_zmx_session(TEST_ZMX_TARGET),
         note_shell_before_switch(),
         toolbar_on_listed_host("Switch back from the zmx menu", |host| {
             SshSessionToolbarAction::SwitchZmx(host, TEST_ZMX_SESSION.to_owned())
@@ -1930,6 +2058,11 @@ pub fn typed_zmx_switch_steps(tag: &str) -> Vec<TestStep> {
         .set_on_failure_handler("print the logs", print_logs),
         wait_for_warpified_zmx_session(TEST_ZMX_SESSION),
         shot(tag, "zmx-03b-switched-back"),
+    ]);
+    steps.extend(no_script_is_left_steps(tag, "zmx-03c-scrolled-up"));
+    steps.extend([
+        check_banner_names_zmx_session(TEST_ZMX_SESSION),
+        check_what_was_left_is_shown(2),
     ]);
     steps
 }
@@ -2008,6 +2141,7 @@ pub fn typed_zmx_switch_untracked_steps(tag: &str) -> Vec<TestStep> {
             }),
         shot(tag, "zmx-04-switched-untracked"),
     ]);
+    steps.extend(no_script_is_left_steps(tag, "zmx-04a-scrolled-up"));
     steps
 }
 

@@ -269,6 +269,12 @@ impl WarpifyState {
         pending_state.block_id = Some(block_id);
     }
 
+    pub fn clear_block_id(&mut self) {
+        if let Some(pending_state) = self.pending_state.as_mut() {
+            pending_state.block_id = None;
+        }
+    }
+
     pub fn block_id(&self) -> Option<BlockId> {
         self.pending_state
             .as_ref()

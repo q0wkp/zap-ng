@@ -3456,7 +3456,7 @@ impl BlockList {
     /// Finish the active background output block, if there is one. This also
     /// notifies the view of the completed block, so that it can be saved for
     /// session restoration.
-    fn finish_background_block(&mut self) {
+    pub(super) fn finish_background_block(&mut self) {
         let num_secrets_obfuscated = self
             .background_block_mut()
             .map(|block| block.num_secrets_obfuscated());

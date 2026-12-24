@@ -5,6 +5,7 @@
 
 pub mod foreground_shell;
 pub mod render;
+pub mod script_echo;
 pub mod settings;
 pub mod success_block;
 pub mod trigger_state;

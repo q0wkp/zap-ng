@@ -10697,6 +10697,33 @@ fn report_zmx_foreground(app: &mut App, terminal: &ViewHandle<TerminalView>, nam
     });
 }
 
+/// The echo of the scripts is found by words that they hold.
+#[test]
+fn the_script_typed_into_a_zmx_shell_is_found_on_the_screen() {
+    use warp_terminal::bootstrap::script_for_shell;
+
+    use crate::terminal::bootstrap::init_subshell_command;
+    use crate::terminal::warpify::script_echo::rows_to_remove;
+
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        for shell_type in [ShellType::Bash, ShellType::Zsh, ShellType::Fish] {
+            let line = app
+                .read(|ctx| init_subshell_command(Some(shell_type), &[], SessionId::from(1), ctx));
+            let body = script_for_shell(shell_type, &crate::ASSETS);
+            let body = String::from_utf8_lossy(&body);
+            let screen = format!("$ make\ndone\n$ {line}\n{}\n$ ls", body.trim_end());
+            let rows: Vec<&str> = screen.lines().collect();
+            let script = 2..rows.len() - 1;
+            assert_eq!(
+                rows_to_remove(rows.iter().copied()),
+                [script],
+                "{shell_type:?}"
+            );
+        }
+    })
+}
+
 /// How many times the line that warpifies a shell was typed.
 fn typed_bootstraps(written: &RefCell<Vec<Vec<u8>>>) -> usize {
     written

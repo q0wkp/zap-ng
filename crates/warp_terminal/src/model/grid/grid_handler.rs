@@ -13,6 +13,8 @@ mod ansi_handler;
 mod filtering;
 #[path = "image.rs"]
 mod image;
+#[path = "remove_rows.rs"]
+mod remove_rows;
 #[path = "resize.rs"]
 mod resize;
 #[path = "secrets.rs"]
