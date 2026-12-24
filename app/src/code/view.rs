@@ -19,7 +19,6 @@ use warp_editor::render::element::VerticalExpansionBehavior;
 use warp_features::FeatureFlag;
 use warp_files::FileModel;
 use warp_search_core::result_renderer::ItemHighlightState;
-use warp_util::file::FileId;
 use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warp_util::path::LineAndColumnArg;
 #[cfg(feature = "local_fs")]
@@ -636,11 +635,12 @@ impl CodeView {
             _ => {}
         });
 
-        // For new files (CodeSource::New), mark the editor as a new file and set default directory
-        if path.is_none() && matches!(self.source, CodeSource::New { .. }) {
+        // Untitled files have no path until the first save.
+        if location.is_none() {
             let default_directory = self.source.default_directory().cloned();
-            code_editor.update(ctx, |local_editor, _ctx| {
+            code_editor.update(ctx, |local_editor, ctx| {
                 local_editor.set_new_file(true);
+                local_editor.set_base_to_current_content(ctx);
                 local_editor.set_default_directory(default_directory);
             });
         }
@@ -664,29 +664,50 @@ impl CodeView {
                         });
                     });
                 }
-                // Another tab has the same unwritten memory open.
-                if me.is_unwritten_memory(&emitter, ctx) {
-                    emitter.update(ctx, |editor, _| editor.set_new_file(true));
-                }
+                me.set_title_after_content_update(ctx);
                 me.pane_configuration.update(ctx, |pane_config, ctx| {
                     pane_config.refresh_pane_header_overflow_menu_items(ctx);
                 });
                 ctx.emit(CodeViewEvent::Pane(PaneEvent::AppStateChanged));
             }
             LocalCodeEditorEvent::FailedToLoad { error: err } => {
-                if me.is_unwritten_memory(&emitter, ctx)
-                    && let Some(file_id) = emitter.as_ref(ctx).file_id()
-                {
-                    me.start_unwritten_memory(file_id, ctx);
-                    return;
-                }
+                // The memory of an SSH host that has none yet: its file is made by the first save.
+                let is_unwritten_memory = err.is_not_found()
+                    && emitter
+                        .as_ref(ctx)
+                        .file_path()
+                        .is_some_and(|path| is_memory_file(path, ctx));
                 // When code source is New, AIAction, or ProjectRules, it is possible that the
                 // passed in file path might not exist currently if the intention is to create a
                 // new file or if the project rules file doesn't exist yet.
-                if let CodeSource::AIAction { .. }
-                | CodeSource::New { .. }
-                | CodeSource::ProjectRules { .. } = me.source
+                if is_unwritten_memory
+                    || matches!(
+                        me.source,
+                        CodeSource::AIAction { .. }
+                            | CodeSource::New { .. }
+                            | CodeSource::ProjectRules { .. }
+                    )
                 {
+                    #[cfg(feature = "local_fs")]
+                    if err.is_not_found()
+                        && let Some(file_id) = emitter.as_ref(ctx).file_id()
+                    {
+                        GlobalBufferModel::handle(ctx).update(ctx, |model, ctx| {
+                            model.start_missing_file(file_id, ctx);
+                        });
+                        if is_unwritten_memory {
+                            // The agent can write the first note while the tab is open, into a
+                            // directory that is not there to be watched before it.
+                            ctx.subscribe_to_model(
+                                &SshProfiles::handle(ctx),
+                                move |_, _, _, ctx| {
+                                    FileModel::handle(ctx).update(ctx, |model, ctx| {
+                                        model.watch_missing_file(file_id, ctx);
+                                    });
+                                },
+                            );
+                        }
+                    }
                     return;
                 }
                 log::warn!("Failed to load file. {err:?}");
@@ -781,33 +802,6 @@ impl CodeView {
             preview,
             rendered_markdown_view: None,
         }
-    }
-
-    /// Whether `editor` has the memory of an SSH host open that has none yet: its file is made by
-    /// the first save.
-    fn is_unwritten_memory(
-        &self,
-        editor: &ViewHandle<LocalCodeEditorView>,
-        app: &AppContext,
-    ) -> bool {
-        editor
-            .as_ref(app)
-            .file_path()
-            .is_some_and(|path| is_memory_file(path, app) && !path.exists())
-    }
-
-    fn start_unwritten_memory(&mut self, file_id: FileId, ctx: &mut ViewContext<Self>) {
-        GlobalBufferModel::handle(ctx).update(ctx, |model, ctx| {
-            model.start_missing_file(file_id, ctx);
-        });
-        // The agent can write the first note while the tab is open, into a directory that is not
-        // there to be watched before it.
-        ctx.subscribe_to_model(&SshProfiles::handle(ctx), move |_, _, _, ctx| {
-            FileModel::handle(ctx).update(ctx, |model, ctx| {
-                model.watch_missing_file(file_id, ctx);
-            });
-        });
-        self.set_title_after_content_update(ctx);
     }
 
     fn clear_drag_position(&mut self) {
@@ -1059,18 +1053,6 @@ impl CodeView {
         callback: Option<SaveCallback>,
         ctx: &mut ViewContext<Self>,
     ) -> SaveStatus {
-        // Nothing was written into a memory that is not there: no empty file is made for it.
-        let is_empty_memory = self.tab_at(index).is_some_and(|tab| {
-            let editor = tab.editor_view.as_ref(ctx).editor().as_ref(ctx);
-            editor.text(ctx).as_str().is_empty() && self.is_unwritten_memory(&tab.editor_view, ctx)
-        });
-        if is_empty_memory {
-            if let Some(callback) = callback {
-                callback(SaveOutcome::Succeeded, self, ctx);
-            }
-            return SaveStatus::SavedImmediately;
-        }
-
         // 远端 buffer 的 `save_local` 仅触发 `SaveBuffer` 协议消息,daemon 实际
         // 落盘要等 `LocalCodeEditorEvent::FileSaved` / `FailedToSave` 异步事件。
         // 这里记下 editor entity id 与 "是否远端",在 `Ok` 分支按需暂存 callback。
