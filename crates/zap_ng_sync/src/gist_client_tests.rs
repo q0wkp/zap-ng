@@ -20,6 +20,10 @@ fn test_auth_header_gitee() {
 }
 
 #[tokio::test]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a client of tests, which sends nothing"
+)]
 async fn test_empty_token_returns_no_token_error() {
     // 测试环境下 rustls 默认 provider 未安装,先安装(忽略重复安装失败)
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();

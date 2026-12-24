@@ -71,6 +71,10 @@ fn proxy_for(config: &ProxyConfig, url: &Url) -> Option<Url> {
     config.proxy_for(url)
 }
 
+#[allow(
+    clippy::disallowed_methods,
+    reason = "follows the setting through a proxy that leaves out link-local addresses"
+)]
 static CLIENT: LazyLock<Result<FollowingClient, String>> = LazyLock::new(|| {
     FollowingClient::new(|config| {
         reqwest::Client::builder()

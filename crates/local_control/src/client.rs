@@ -90,6 +90,7 @@ pub fn send_request(
 
 /// The endpoint is on this machine, which no proxy reaches.
 #[cfg(not(target_family = "wasm"))]
+#[allow(clippy::disallowed_methods, reason = "the endpoint is on this machine")]
 fn client() -> Result<reqwest::blocking::Client, ControlError> {
     reqwest::blocking::Client::builder()
         .no_proxy()

@@ -6,6 +6,10 @@
 /// The pool setting is the key bit: reqwest's default 90-second idle timeout holds sockets
 /// open past a test's return, which nextest's leak detector flags on retry-exhaustion tests
 /// that spin up multiple connections.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a client of tests, with no proxy"
+)]
 pub(super) fn build_test_http_client() -> http_client::Client {
     let builder = reqwest::ClientBuilder::new()
         .tls_certs_only([])

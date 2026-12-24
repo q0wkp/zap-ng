@@ -269,6 +269,7 @@ async fn sharing_is_refused() {
 /// test reads, then `cargo test -p zap_ng_drive_client -- --ignored live_`.
 #[tokio::test]
 #[ignore]
+#[allow(clippy::disallowed_methods, reason = "a client of tests")]
 async fn live_s3_two_devices() {
     use zap_ng_sync::store::encrypted::EncryptedStore;
     use zap_ng_sync::store::s3::{S3Config, S3Store};

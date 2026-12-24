@@ -18,6 +18,10 @@ fn class(address: &str) -> AddressClass {
 }
 
 /// Resolves `name` for the MCP server at `server`, whose proxy is `proxy`.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "follows the setting through its own proxy, as the code under test does"
+)]
 async fn resolves(server: &str, proxy: Option<&str>, name: &str) -> bool {
     let setting = ProxySetting::hold();
     if let Some(proxy) = proxy {

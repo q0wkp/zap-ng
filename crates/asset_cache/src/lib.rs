@@ -157,6 +157,10 @@ pub fn set_client_builder(builder: ClientBuilderFn) {
 }
 
 #[cfg(not(target_family = "wasm"))]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the application sets how clients are made"
+)]
 fn client_builder() -> reqwest::ClientBuilder {
     match CLIENT_BUILDER.get() {
         Some(builder) => builder(),
@@ -165,6 +169,10 @@ fn client_builder() -> reqwest::ClientBuilder {
 }
 
 /// Fetches a file from the given `url` to memory.
+#[cfg_attr(
+    target_family = "wasm",
+    allow(clippy::disallowed_methods, reason = "the browser chooses the proxy")
+)]
 async fn fetch_file_to_memory(url: Url) -> Result<Bytes, anyhow::Error> {
     cfg_if::cfg_if! {
         if #[cfg(target_family = "wasm")] {

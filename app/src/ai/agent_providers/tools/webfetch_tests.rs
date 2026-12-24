@@ -7,6 +7,10 @@ use mockito::{Matcher, Server};
 
 use super::*;
 
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a client of tests, for a server on this machine"
+)]
 fn build_client() -> reqwest::Client {
     reqwest::Client::builder()
         .build()

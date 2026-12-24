@@ -136,6 +136,10 @@ impl Default for Client {
 }
 
 impl Client {
+    #[cfg_attr(
+        target_family = "wasm",
+        allow(clippy::disallowed_methods, reason = "the browser chooses the proxy")
+    )]
     pub fn new() -> Self {
         cfg_if::cfg_if! {
             if #[cfg(target_family = "wasm")] {
@@ -180,6 +184,10 @@ impl Client {
     }
 
     #[cfg(feature = "test-util")]
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a client of tests, with no proxy"
+    )]
     pub fn new_for_test() -> Self {
         let client_builder = reqwest::ClientBuilder::new()
             // Don't load any SSL/TLS certificates, as doing so can be slow and we should

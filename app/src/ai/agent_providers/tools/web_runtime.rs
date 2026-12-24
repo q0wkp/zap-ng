@@ -240,6 +240,10 @@ const MAX_REDIRECT_HOPS: usize = 10;
 /// - 自定义 DNS resolver 阻止连接到内部 IP
 /// - 自定义重定向策略强制 HTTPS、校验每一跳并限制总跳数
 ///   (`Policy::custom` 不会继承 reqwest 默认跳数限制)
+#[allow(
+    clippy::disallowed_methods,
+    reason = "follows the setting through a proxy that also notes its name"
+)]
 pub fn build_ssrf_safe_client() -> Result<reqwest::Client> {
     let policy = Policy::custom(|attempt| {
         // `Policy::custom` 不继承 reqwest 默认的循环/最大跳数保护，需要显式限制。

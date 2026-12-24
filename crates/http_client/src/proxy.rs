@@ -100,6 +100,10 @@ impl ProxyConfig {
     }
 
     /// A builder for a client that keeps this setting.
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "the rule itself: every client starts here"
+    )]
     pub fn client_builder(self) -> reqwest::ClientBuilder {
         reqwest::Client::builder().proxy(self.proxy())
     }

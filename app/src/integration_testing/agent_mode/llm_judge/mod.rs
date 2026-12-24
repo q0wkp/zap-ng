@@ -29,6 +29,10 @@ pub struct LLMJudge {
 }
 
 impl LLMJudge {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "part of the integration tests, not of the application"
+    )]
     pub fn new(config: LLMJudgeConfig) -> Self {
         Self {
             config,

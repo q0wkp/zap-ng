@@ -218,6 +218,10 @@ impl OAuthHttp {
     }
 }
 
+#[allow(
+    clippy::disallowed_methods,
+    reason = "follows the setting through a proxy that also notes its name"
+)]
 fn client(
     rules: AddressRules,
     redirects: impl Fn() -> Policy + Send + Sync + 'static,

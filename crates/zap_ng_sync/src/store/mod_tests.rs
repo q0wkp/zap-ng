@@ -11,6 +11,10 @@ pub(super) fn following_the_setting() -> HttpClient {
     Box::new(move || client.current())
 }
 
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a client of tests, for a server on this machine"
+)]
 pub(super) fn without_proxy() -> HttpClient {
     let client = reqwest::Client::builder()
         .no_proxy()
