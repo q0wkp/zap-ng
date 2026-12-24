@@ -12,20 +12,25 @@ use warpui::integration::{AssertionOutcome, TestStep};
 
 use crate::plugins::PluginRuns;
 pub use crate::plugins::RunState;
-use crate::settings_view::plugins_page::{start_button_position_id, stop_button_position_id};
+use crate::settings_view::plugins_page::{
+    BACK_BUTTON_POSITION_ID, MEMORY_LIMIT_FIELD_POSITION_ID, MEMORY_LIMIT_SWITCH_POSITION_ID,
+    page_button_position_id, start_button_position_id, stop_button_position_id,
+};
 use crate::view_components::toast_link_position_id;
 
 const PLUGIN: &str = "probe";
 /// Sleeps longer than a plugin may without counting as not responding, writes a line to the log,
 /// and sleeps again.
 const HOOK: &str = "sleep-log-sleep";
+/// Takes 300 MB of memory.
+const MEMORY_HOOK: &str = "take-memory";
 
 const MANIFEST: &str = r#"
 id = "probe"
 version = "1.0"
 api = "0.1"
 wasm = "probe.wasm"
-hooks = ["sleep-log-sleep"]
+hooks = ["sleep-log-sleep", "take-memory"]
 
 [name]
 en = "Theme Collector"
@@ -45,6 +50,17 @@ zh-CN = "收集…"
 [actions.description]
 en = "Looks through the directories again."
 zh-CN = "重新查找这些目录。"
+
+[[actions]]
+hook = "take-memory"
+
+[actions.title]
+en = "Preview…"
+zh-CN = "预览…"
+
+[actions.description]
+en = "Shows every theme it found."
+zh-CN = "显示找到的全部主题。"
 "#;
 
 /// Builds the test plugin and puts it where the user's plugins are. Called in the test's set-up,
@@ -118,4 +134,65 @@ pub fn wait_for_probe_plugin(state: Option<RunState>, limit: Duration) -> TestSt
                 AssertionOutcome::failure(format!("it is {found:?}"))
             }
         })
+}
+
+/// Clicks the button that has the plugin take memory.
+pub fn start_probe_plugin_that_takes_memory() -> TestStep {
+    TestStep::new("Have the plugin take memory")
+        .with_click_on_saved_position(start_button_position_id(PLUGIN, MEMORY_HOOK))
+}
+
+/// Opens the plugin's own page.
+pub fn open_probe_plugin_page() -> TestStep {
+    TestStep::new("Open the plugin's page")
+        .with_click_on_saved_position(page_button_position_id(PLUGIN))
+}
+
+/// Goes back from there to the list of plugins.
+pub fn leave_plugin_page() -> TestStep {
+    TestStep::new("Leave the plugin's page").with_click_on_saved_position(BACK_BUTTON_POSITION_ID)
+}
+
+/// Clicks the switch of the memory limit.
+pub fn switch_memory_limit() -> TestStep {
+    TestStep::new("Click the switch of the memory limit")
+        .with_click_on_saved_position(MEMORY_LIMIT_SWITCH_POSITION_ID)
+}
+
+/// Clicks into the field of the memory limit, takes `erased` characters away and types `text`.
+pub fn type_memory_limit(erased: usize, text: &str) -> TestStep {
+    TestStep::new(&format!("Type the memory limit {text}"))
+        .with_click_on_saved_position(MEMORY_LIMIT_FIELD_POSITION_ID)
+        .with_keystrokes(&["end"])
+        .with_keystrokes(&vec!["backspace"; erased])
+        .with_typed_characters(&[text])
+}
+
+/// Clicks the link of the notice that the plugin went over its limit.
+pub fn change_memory_limit_on_toast() -> TestStep {
+    TestStep::new("Open the plugin's page from the toast").with_click_on_saved_position(
+        toast_link_position_id(&crate::t!("plugins-change-memory-limit")),
+    )
+}
+
+/// Waits until `zap-ng.toml` holds this memory limit for the plugin; `None` is none.
+pub fn wait_for_memory_limit(limit: Option<&'static str>) -> TestStep {
+    TestStep::new(&format!("Wait for the memory limit: {limit:?}")).add_named_assertion(
+        format!("the memory limit is {limit:?}"),
+        move |_, _| {
+            let path = crate::settings::zap_ng_file::zap_ng_settings_file_path();
+            let settings: toml::Table = std::fs::read_to_string(path)
+                .unwrap_or_default()
+                .parse()
+                .expect("the settings can be read");
+            let found = settings
+                .get("plugins")
+                .and_then(|plugins| plugins.get(PLUGIN)?.get("memory_limit")?.as_str());
+            if found == limit {
+                AssertionOutcome::Success
+            } else {
+                AssertionOutcome::failure(format!("it is {found:?}"))
+            }
+        },
+    )
 }

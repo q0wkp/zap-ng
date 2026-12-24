@@ -64,8 +64,10 @@ fn a_zap_install_is_imported() {
     )
     .unwrap();
     let call = |hook: &str, payload: &str| {
-        host.call(plugin, hook, payload, "", &Run::default())
-            .map_err(|error| format!("{error:#}"))
+        let run = Run::default();
+        let answer = host.call(plugin, hook, payload, "", &run);
+        eprintln!("{hook} took {} bytes of memory", run.peak_memory());
+        answer.map_err(|error| format!("{error:#}"))
     };
 
     assert_eq!(call("detect", "").unwrap(), "[]");

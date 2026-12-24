@@ -922,6 +922,7 @@ fn run_internal(mut launch_mode: LaunchMode) -> Result<()> {
     // before an update, with its configuration in the form of that version.
     #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
     if launch_mode.reads_user_configuration() {
+        plugins::forget_removed_plugins();
         plugins::migrate_configuration(if launch_mode.is_gui() {
             plugins::Follow::Window
         } else {

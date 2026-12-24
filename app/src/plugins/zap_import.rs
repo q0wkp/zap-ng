@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use warpui::clipboard::ClipboardContent;
 use warpui::modals::{AlertDialogWithCallbacks, AppModalCallback, ModalButton};
 use warpui::{SingletonEntity as _, ViewContext};
-use zap_ng_plugin::{Run, Stopped};
+use zap_ng_plugin::{OverMemoryLimit, Run, Stopped};
 
 use super::{DeferredCall, PluginRuns, Plugins, defer_call, work_dir};
 use crate::settings::zap_import::{ZapImportSettings, ZapImportSyncedGist};
@@ -216,7 +216,8 @@ fn stop_asking(setting: &str, app: &mut warpui::AppContext) {
 }
 
 /// The directories of a Zap install on this machine, as the plugin finds them; none when the
-/// plugin could not be asked. Fails only when the user stopped it.
+/// plugin could not be asked. Fails only when it was stopped, by the user or for its memory, which
+/// the user is told.
 fn detect(run: &Run) -> Result<Vec<String>, Stopped> {
     let found = Plugins::load()
         .and_then(|plugins| plugins.call(PLUGIN_ID, DETECT_HOOK, "", run))
@@ -225,7 +226,11 @@ fn detect(run: &Run) -> Result<Vec<String>, Stopped> {
     found.or_else(|error| {
         // Without the plugin there is nothing to offer.
         log::info!("Not looking for a Zap install: {error:#}");
-        error.downcast::<Stopped>().map_or(Ok(Vec::new()), Err)
+        if error.is::<Stopped>() || error.is::<OverMemoryLimit>() {
+            Err(Stopped)
+        } else {
+            Ok(Vec::new())
+        }
     })
 }
 

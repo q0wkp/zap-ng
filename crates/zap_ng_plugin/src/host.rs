@@ -11,12 +11,12 @@ use std::time::Duration;
 
 use anyhow::{Context as _, Result, anyhow};
 use wasmtime::component::{Component, HasSelf, Linker, ResourceTable};
-use wasmtime::{Config, Engine, Store};
+use wasmtime::{Config, Engine, ResourceLimiter, Store};
 use wasmtime_wasi::{FsPerms, WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
 
 use crate::config_files::ConfigPaths;
 use crate::manifest::{MIGRATE_HOOK, Origin, Plugin};
-use crate::run::{Run, Stopped};
+use crate::run::{OverMemoryLimit, Run, Stopped};
 
 mod bindings {
     wasmtime::component::bindgen!({
@@ -94,6 +94,62 @@ struct State {
     config_files: Option<ConfigPaths>,
     services: Arc<dyn HostServices>,
     run: Run,
+    memory: Memory,
+}
+
+/// The memory of a plugin: all its linear memories and tables together, in bytes.
+struct Memory {
+    now: usize,
+    /// What the last growth added, taken back when it failed.
+    last_growth: usize,
+    run: Run,
+}
+
+impl Memory {
+    fn grow(&mut self, by: usize) -> wasmtime::Result<bool> {
+        self.run
+            .note_memory(self.now.saturating_add(by))
+            .map_err(wasmtime::Error::new)?;
+        self.now += by;
+        self.last_growth = by;
+        Ok(true)
+    }
+
+    fn undo_growth(&mut self) {
+        self.now -= std::mem::take(&mut self.last_growth);
+    }
+}
+
+impl ResourceLimiter for Memory {
+    fn memory_growing(
+        &mut self,
+        current: usize,
+        desired: usize,
+        _maximum: Option<usize>,
+    ) -> wasmtime::Result<bool> {
+        self.grow(desired.saturating_sub(current))
+    }
+
+    fn memory_grow_failed(&mut self, _error: wasmtime::Error) -> wasmtime::Result<()> {
+        self.undo_growth();
+        Ok(())
+    }
+
+    fn table_growing(
+        &mut self,
+        current: usize,
+        desired: usize,
+        _maximum: Option<usize>,
+    ) -> wasmtime::Result<bool> {
+        // An element is a pointer.
+        let elements = desired.saturating_sub(current);
+        self.grow(elements.saturating_mul(size_of::<usize>()))
+    }
+
+    fn table_grow_failed(&mut self, _error: wasmtime::Error) -> wasmtime::Result<()> {
+        self.undo_growth();
+        Ok(())
+    }
 }
 
 impl WasiView for State {
@@ -277,7 +333,7 @@ impl PluginHost {
     ///
     /// `config` is the plugin's own table of `zap-ng.toml` as TOML text. The call takes as long
     /// as it needs; `run` tells how it is going and stops it, and the call then fails with
-    /// [`Stopped`].
+    /// [`Stopped`], or with [`OverMemoryLimit`] when it took more memory than `run` gives it.
     pub fn call(
         &self,
         plugin: &Plugin,
@@ -319,10 +375,7 @@ impl PluginHost {
             tokio::select! {
                 // Asked first at every turn, so that a plugin that is always ready is stopped.
                 biased;
-                () = run.stopped() => {
-                    log::info!("Plugin {} was stopped on {hook}", plugin.manifest.id);
-                    Err(Stopped.into())
-                }
+                () = run.stopped() => Err(Stopped.into()),
                 // Dropping this ends the plugin wherever it is, in a sleep too.
                 result = self.call_in_runtime(plugin, hook, payload, config, run) => result,
             }
@@ -330,6 +383,17 @@ impl PluginHost {
         // A file operation runs on another thread: whoever reads the files next is not to meet
         // it.
         runtime.shutdown_timeout(FILE_OPERATION_LIMIT);
+        if result.is_err() && run.is_stop_requested() {
+            let id = &plugin.manifest.id;
+            return Err(if run.is_over_memory_limit() {
+                log::warn!("Plugin {id} went over its memory limit on {hook}");
+                OverMemoryLimit.into()
+            } else {
+                log::info!("Plugin {id} was stopped on {hook}");
+                Stopped.into()
+            });
+        }
+        run.succeeded();
         result
     }
 
@@ -378,8 +442,7 @@ impl PluginHost {
         .with_context(|| format!("can't load {}", wasm_path.display()))
     }
 
-    /// The store a call runs in: everything the plugin has and may use. A limit on what a call
-    /// may take is set here.
+    /// The store a call runs in: everything the plugin has and may use.
     fn store(&self, plugin: &Plugin, hook: &str, config: &str, run: &Run) -> Result<Store<State>> {
         let config_files = plugin
             .manifest
@@ -403,8 +466,14 @@ impl PluginHost {
             config_files,
             services: self.services.clone(),
             run: run.clone(),
+            memory: Memory {
+                now: 0,
+                last_growth: 0,
+                run: run.clone(),
+            },
         };
         let mut store = Store::new(&self.engine, state);
+        store.limiter(|state| &mut state.memory);
         store.set_epoch_deadline(1);
         store.epoch_deadline_async_yield_and_update(1);
         Ok(store)

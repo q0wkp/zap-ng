@@ -64,6 +64,7 @@ Settings > Plugins lists the plugins found, each with its switch, the switches o
 ```toml
 [plugins.<id>]
 enabled = false
+memory_limit = "512 MB"
 
 [plugins.<id>.config]
 <key> = "<value>"
@@ -77,9 +78,17 @@ Restore… on the same page restores the factory settings. ZapNG then removes ev
 
 A plugin has no time limit. While it works, Settings > Plugins shows it as Running with a Stop button, which stops it at once.
 
-After 30 seconds without a sign of life, a log line or any other call into ZapNG, it is shown as Not responding, and a notice offers to stop it. That does not mean it has hung: it may still be computing. Close the notice to go on waiting: ZapNG does not stop a plugin by itself, and shows it as running again at its next sign of life. A question of the system keychain does not count against it.
+After 30 seconds without a sign of life, a log line or any other call into ZapNG, it is shown as Not responding, and a notice offers to stop it. That does not mean it has hung: it may still be computing. Close the notice to go on waiting: ZapNG does not stop it for that, and shows it as running again at its next sign of life. A question of the system keychain does not count against it.
 
 An import and the conversion of configuration from an earlier version run before the main window opens. When one takes longer than a second, a small window shows it with the same Stop button.
+
+<a id="a-plugins-memory-limit"></a>
+
+### A plugin's memory limit
+
+A plugin may use as much memory as it asks for, up to the 4 GB the sandbox gives any plugin. To hold one down, open its own page with Settings… in its row, turn on Memory limit and give an amount in MB or GB. The limit applies from the plugin's next run, and to the built-in plugins as well.
+
+A plugin that goes over its limit is stopped, and a notice says so. Configuration files it was replacing are then whole, as after Stop. The limit stays while the plugin is turned off, and ZapNG removes it at the first start after you removed the plugin.
 
 ## Building the shipped plugins
 

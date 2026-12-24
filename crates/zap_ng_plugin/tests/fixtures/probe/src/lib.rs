@@ -141,6 +141,21 @@ impl Guest for Probe {
                 std::thread::sleep(milliseconds(&payload)?);
                 Ok(String::new())
             }
+            // Has this many megabytes of memory, or 300, in pieces, and answers with how many.
+            "take-memory" => {
+                let megabytes = if payload.is_empty() { "300" } else { &payload };
+                let megabytes = megabytes.parse().map_err(|_| "expected megabytes")?;
+                Ok(take_memory(megabytes).to_string())
+            }
+            // Goes over a memory limit in the middle of what a stop waits for.
+            "hold-memory" => {
+                host::hold_stop(true);
+                take_memory(payload.parse().map_err(|_| "expected megabytes")?);
+                std::fs::write("/work/written", "").map_err(|error| error.to_string())?;
+                host::hold_stop(false);
+                std::thread::sleep(milliseconds("60000")?);
+                Ok(String::new())
+            }
             // What the application calls by itself before its window opens.
             "migrate" => Self::handle("sleep-log-sleep".to_owned(), String::new()),
             // Writes a file that a stop waits for, some time after it said so.
@@ -156,6 +171,12 @@ impl Guest for Probe {
             other => Err(format!("unknown hook {other}")),
         }
     }
+}
+
+/// Takes this many megabytes, writes to them and returns how many it had.
+fn take_memory(megabytes: usize) -> usize {
+    let pieces: Vec<Vec<u8>> = (0..megabytes).map(|piece| vec![piece as u8 | 1; 1 << 20]).collect();
+    std::hint::black_box(&pieces).len()
 }
 
 /// The time `text` gives; without one, longer than a plugin may be silent in the application.

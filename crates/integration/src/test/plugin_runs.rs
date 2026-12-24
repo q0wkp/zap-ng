@@ -3,8 +3,9 @@
 
 //! A plugin that runs long, as a user meets it in the plugin settings: it is shown running, then
 //! not responding, with a notice that offers to stop it, then running again after its next sign
-//! of life; and Stop stops it at once, in the settings and on the notice. Each state is
-//! photographed, in English and in Simplified Chinese.
+//! of life; and Stop stops it at once, in the settings and on the notice. And a plugin whose
+//! memory the user limits on its own page: it is stopped once it goes over the limit. Each state
+//! is photographed, in English and in Simplified Chinese.
 //!
 //! The pictures are taken from the window's own frames, so the test needs a real display:
 //!
@@ -17,8 +18,10 @@
 use std::time::Duration;
 
 use warp::integration_testing::plugins::{
-    RunState, install_probe_plugin, start_probe_plugin, stop_probe_plugin,
-    stop_probe_plugin_on_toast, wait_for_probe_plugin,
+    RunState, change_memory_limit_on_toast, install_probe_plugin, leave_plugin_page,
+    open_probe_plugin_page, start_probe_plugin, start_probe_plugin_that_takes_memory,
+    stop_probe_plugin, stop_probe_plugin_on_toast, switch_memory_limit, type_memory_limit,
+    wait_for_memory_limit, wait_for_probe_plugin,
 };
 use warp::integration_testing::settings::open_settings_page;
 use warp::integration_testing::ssh_profiles::{
@@ -73,4 +76,50 @@ pub fn test_plugin_runs() -> Builder {
 pub fn test_plugin_runs_zh_cn() -> Builder {
     start_in_simplified_chinese();
     plugin_runs("zh")
+}
+
+fn plugin_memory_limit(tag: &str) -> Builder {
+    Builder::new()
+        .with_real_display()
+        .with_timeout(Duration::from_secs(3 * 60))
+        .with_setup(|_| install_probe_plugin())
+        .with_step(wait_for_workspace())
+        .with_step(open_settings_page(SettingsSection::Plugins))
+        .with_step(shot(tag, "11-plugin-row"))
+        .with_step(open_probe_plugin_page())
+        .with_step(shot(tag, "12-memory-limit-off"))
+        .with_step(switch_memory_limit())
+        .with_step(wait_for_memory_limit(Some("512 MB")))
+        .with_step(shot(tag, "13-memory-limit-on"))
+        .with_step(type_memory_limit("512 MB".len(), "lots"))
+        .with_step(shot(tag, "14-memory-limit-no-amount"))
+        .with_step(type_memory_limit("lots".len(), "5 GB"))
+        .with_step(shot(tag, "15-memory-limit-too-much"))
+        // Neither was saved.
+        .with_step(wait_for_memory_limit(Some("512 MB")))
+        .with_step(type_memory_limit("5 GB".len(), "64").with_keystrokes(&["enter"]))
+        .with_step(wait_for_memory_limit(Some("64 MB")))
+        .with_step(leave_plugin_page())
+        .with_step(start_probe_plugin_that_takes_memory())
+        .with_step(wait_for_probe_plugin(None, SOON))
+        .with_step(shot(tag, "16-over-memory-limit"))
+        .with_step(change_memory_limit_on_toast())
+        .with_step(shot(tag, "17-page-from-toast"))
+        .with_step(switch_memory_limit())
+        .with_step(wait_for_memory_limit(None))
+        .with_step(leave_plugin_page())
+        // Without the limit it finishes.
+        .with_step(start_probe_plugin_that_takes_memory())
+        .with_step(wait_for_probe_plugin(None, SOON))
+        .with_step(shot(tag, "18-finished-without-limit"))
+}
+
+pub fn test_plugin_memory_limit() -> Builder {
+    start_in_english();
+    plugin_memory_limit("en")
+}
+
+pub fn test_plugin_memory_limit_zh_cn() -> Builder {
+    start_in_simplified_chinese();
+    plugin_memory_limit("zh")
 }

@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::manifest::{Migration, Plugin};
-use crate::run::{Run, Stopped};
+use crate::run::{OverMemoryLimit, Run, Stopped};
 
 /// The file, in a plugin's working directory, that holds the number of the last step done.
 const RECORD_FILE_NAME: &str = "migrated";
@@ -38,8 +38,30 @@ pub struct MigrationFailure {
     pub part: String,
     /// Why, for the user. It may quote the configuration, so it is not for the log.
     pub error: String,
-    /// Whether the reason is that the user stopped the plugin.
-    pub stopped: bool,
+    pub cause: FailureCause,
+}
+
+/// What a migration failed of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FailureCause {
+    /// What [`MigrationFailure::error`] says.
+    Error,
+    /// The user stopped the plugin.
+    Stopped,
+    /// The plugin took more memory than the user lets it have.
+    OverMemoryLimit,
+}
+
+impl FailureCause {
+    fn of(error: &anyhow::Error) -> Self {
+        if error.is::<Stopped>() {
+            Self::Stopped
+        } else if error.is::<OverMemoryLimit>() {
+            Self::OverMemoryLimit
+        } else {
+            Self::Error
+        }
+    }
 }
 
 /// What the application gives a step besides the files, by what the step's manifest entry asks
@@ -240,17 +262,19 @@ impl<'a> Migrations<'a> {
             self.ask(Request { steps }, call)
         };
 
-        let stopped = answer.as_ref().is_err_and(|error| error.is::<Stopped>());
-        let answer = answer.map_err(|error| format!("{error:#}"));
+        let answer = answer.map_err(|error| (format!("{error:#}"), FailureCause::of(&error)));
         let mut failures = Vec::new();
         // The last step before the first one that failed: the steps after that one are run
         // again with it.
         let mut last_done = done;
         for migration in pending {
-            let was_withheld = withheld.contains_key(&migration.step);
+            let mut cause = FailureCause::Error;
             let result = match (withheld.remove(&migration.step), &answer) {
                 (Some(error), _) => Err(error),
-                (None, Err(error)) => Err(error.clone()),
+                (None, Err((error, of_all))) => {
+                    cause = *of_all;
+                    Err(error.clone())
+                }
                 (None, Ok(answer)) => answer
                     .steps
                     .iter()
@@ -272,7 +296,7 @@ impl<'a> Migrations<'a> {
                         self.id,
                         migration.part
                     );
-                    failures.push(failure(migration, error, stopped && !was_withheld));
+                    failures.push(failure(migration, error, cause));
                 }
             }
         }
@@ -308,17 +332,17 @@ impl<'a> Migrations<'a> {
         log::warn!("The migrations of {} could not run: {error:#}", self.id);
         steps
             .iter()
-            .map(|migration| failure(migration, format!("{error:#}"), error.is::<Stopped>()))
+            .map(|migration| failure(migration, format!("{error:#}"), FailureCause::of(error)))
             .collect()
     }
 }
 
-fn failure(migration: &Migration, error: String, stopped: bool) -> MigrationFailure {
+fn failure(migration: &Migration, error: String, cause: FailureCause) -> MigrationFailure {
     MigrationFailure {
         step: migration.step,
         part: migration.part.clone(),
         error,
-        stopped,
+        cause,
     }
 }
 

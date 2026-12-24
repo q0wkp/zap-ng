@@ -127,7 +127,7 @@ fn a_step_that_fails_is_run_again_with_those_after_it() {
             step: 2,
             part: "b".to_owned(),
             error: "broken 2".to_owned(),
-            stopped: false,
+            cause: FailureCause::Error,
         }]
     );
     assert_eq!(record(work.path()), "1");
@@ -266,7 +266,11 @@ fn stopping_ends_the_wait_for_another_process() {
         waiting.join().unwrap()
     });
     assert_eq!(failures.len(), 3);
-    assert!(failures.iter().all(|failure| failure.stopped));
+    assert!(
+        failures
+            .iter()
+            .all(|failure| failure.cause == FailureCause::Stopped)
+    );
     drop(held);
     assert_eq!(record(work.path()), "");
 }

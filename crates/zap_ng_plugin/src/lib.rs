@@ -27,6 +27,6 @@ pub use manifest::{
     Origin, Plugin, Rejected, Setting, Text, discover,
 };
 pub use migrations::{
-    MigrationData, MigrationFailure, Migrations, PrivateFiles, run_migrations_again,
+    FailureCause, MigrationData, MigrationFailure, Migrations, PrivateFiles, run_migrations_again,
 };
-pub use run::{PATIENCE, Run, RunState, Stopped};
+pub use run::{OverMemoryLimit, PATIENCE, Run, RunState, Stopped};

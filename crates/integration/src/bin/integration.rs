@@ -305,6 +305,8 @@ fn register_tests() -> HashMap<&'static str, BoxedBuilderFn> {
     register_test!(test_ssh_profiles_ui_zh_cn);
     register_test!(test_zh_cn_tour);
     register_test!(test_tabby_color_schemes);
+    register_test!(test_plugin_memory_limit);
+    register_test!(test_plugin_memory_limit_zh_cn);
     register_test!(test_plugin_runs);
     register_test!(test_plugin_runs_zh_cn);
     register_test!(test_permission_setup);

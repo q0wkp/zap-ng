@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added plugin loading and the Zap import offer, SSH endpoint checks, the port forwarding panel, a multi-line command confirmation dialog, a confirmation of a tab close that may have been accidental, a BYOP request inspector and update banners; pointed the help links at ZapNG's docs and removed the Slack and privacy policy entries; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG; removed a log line of Warp's removed dogfood channels; added the permission setup; had plugins run without a time limit and stopped them when the user asks.
+// Modified by q0wkp in 2026: added plugin loading and the Zap import offer, SSH endpoint checks, the port forwarding panel, a multi-line command confirmation dialog, a confirmation of a tab close that may have been accidental, a BYOP request inspector and update banners; pointed the help links at ZapNG's docs and removed the Slack and privacy policy entries; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG; removed a log line of Warp's removed dogfood channels; added the permission setup; had plugins run without a time limit and stopped them when the user asks; opened the settings page of a plugin.
 
 pub(crate) mod codex_modal;
 pub mod conversation_list;
@@ -2695,7 +2695,10 @@ impl Workspace {
         } = global_resource_handles.clone();
 
         #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
-        crate::plugins::offer_zap_import(ctx);
+        {
+            crate::plugins::tell_of_memory_limits(ctx);
+            crate::plugins::offer_zap_import(ctx);
+        }
 
         // Inserting a (window, ModalSizes) pair to the ResizableData singleton. A restored window
         // reads the sizes from the window snapshot. A new window initializes with all default sizes.
@@ -8868,6 +8871,8 @@ impl Workspace {
                                     ctx,
                                 );
                             }
+                            // Whoever watches the runs says so.
+                            Err(error) if error.is::<crate::plugins::OverMemoryLimit>() => {}
                             Err(error) => {
                                 log::warn!("{error:#}");
                                 let message = format!(
@@ -22397,6 +22402,16 @@ impl TypedActionView for Workspace {
                         let _ = id;
                     }
                 }
+            }
+            OpenPluginSettings(id) => {
+                self.show_settings_with_section(Some(SettingsSection::Plugins), ctx);
+                self.settings_pane
+                    .update(ctx, |view, ctx| view.open_plugin_page(id, ctx));
+                // The notice that led here has been answered.
+                let (notice, window) = (crate::plugins::memory_limit_toast_id(id), ctx.window_id());
+                ToastStack::handle(ctx).update(ctx, |toasts, ctx| {
+                    toasts.remove_toast_by_identifier(notice, window, ctx);
+                });
             }
             RestoreFactorySettings => self.ask_to_restore_factory_settings(ctx),
             ToggleShowMemoryStats => self.toggle_show_memory_stats(ctx),

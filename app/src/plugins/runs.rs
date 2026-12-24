@@ -146,6 +146,9 @@ impl PluginRuns {
                 }
             });
             run.state = state;
+            if state == RunState::Ended && run.run.is_over_memory_limit() {
+                super::memory_limit::tell(&run.plugin, window, ctx);
+            }
         }
         if changed {
             self.runs.retain(|run| run.state != RunState::Ended);

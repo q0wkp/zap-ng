@@ -12,11 +12,13 @@
 //! ```toml
 //! [plugins.import-zap]
 //! enabled = false
+//! memory_limit = "512 MB"
 //!
 //! [plugins.import-zap.config]
 //! key = "value"
 //! ```
 
+mod memory_limit;
 mod runs;
 mod startup;
 mod zap_import;
@@ -26,6 +28,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
 use anyhow::{Context as _, Result, anyhow};
+pub use memory_limit::{BadMemoryLimit, MemoryLimit, memory_limit_toast_id, tell_of_memory_limits};
 pub use runs::{PluginRun, PluginRuns};
 use serde::{Deserialize, Serialize};
 pub use startup::{Follow, run_window};
@@ -36,15 +39,19 @@ pub use zap_import::{
     offer_zap_import, offer_zap_import_again, take_next_dialog, zap_gist_takeover,
 };
 use zap_ng_plugin::{
-    ConfigPaths, Database, HostDirs, HostServices, MIGRATE_HOOK, MigrationFailure, Migrations,
-    Plugin, PluginHost, PrivateFiles, Run, discover, load_order, run_migrations_again,
+    ConfigPaths, Database, FailureCause, HostDirs, HostServices, MIGRATE_HOOK, MigrationFailure,
+    Migrations, Plugin, PluginHost, PrivateFiles, Run, discover, load_order, run_migrations_again,
 };
-pub use zap_ng_plugin::{Origin, RunState, SkipReason, Stopped};
+pub use zap_ng_plugin::{Origin, OverMemoryLimit, RunState, SkipReason, Stopped};
 use zap_ng_ssh_manager::SshSecretStoreError;
 use zap_ng_ssh_manager::profiles::{MANAGER_FILE_NAME, SSH_DIRECTORY_NAME};
 
 /// The file, in the plugins' working directory, of the calls to make on the next start.
 const DEFERRED_CALLS_FILE_NAME: &str = "deferred-calls.json";
+
+/// What of a plugin's table in `zap-ng.toml` limits its memory. Beside `enabled`, since the
+/// `config` table is the plugin's own.
+const MEMORY_LIMIT_KEY: &str = "memory_limit";
 
 /// The directory holding one working directory per plugin.
 fn work_dir() -> PathBuf {
@@ -57,25 +64,29 @@ struct PluginSettings {
     enabled: HashMap<String, bool>,
     /// Each plugin's `config` table, as TOML text.
     config: HashMap<String, String>,
+    memory_limits: HashMap<String, MemoryLimit>,
 }
 
 impl PluginSettings {
     fn read() -> Self {
-        let mut settings = Self::default();
         let path = crate::settings::zap_ng_file::zap_ng_settings_file_path();
         let Ok(text) = std::fs::read_to_string(&path) else {
-            return settings;
+            return Self::default();
         };
-        let table: toml::Table = match text.parse() {
-            Ok(table) => table,
+        match text.parse::<toml::Table>() {
+            Ok(table) => Self::of(&table),
             Err(error) => {
                 log::warn!(
                     "Can't read the plugin settings of {}: {error}",
                     path.display()
                 );
-                return settings;
+                Self::default()
             }
-        };
+        }
+    }
+
+    fn of(table: &toml::Table) -> Self {
+        let mut settings = Self::default();
         let Some(plugins) = table.get("plugins").and_then(toml::Value::as_table) else {
             return settings;
         };
@@ -83,11 +94,24 @@ impl PluginSettings {
             if let Some(enabled) = plugin.get("enabled").and_then(toml::Value::as_bool) {
                 settings.enabled.insert(id.clone(), enabled);
             }
+            if let Some(limit) = plugin.get(MEMORY_LIMIT_KEY) {
+                match limit.as_str().map(str::parse::<MemoryLimit>) {
+                    Some(Ok(limit)) => {
+                        settings.memory_limits.insert(id.clone(), limit);
+                    }
+                    _ => log::warn!("The memory limit of the plugin {id} is no amount: {limit}"),
+                }
+            }
             if let Some(config) = plugin.get("config").and_then(toml::Value::as_table) {
                 settings.config.insert(id.clone(), config.to_string());
             }
         }
         settings
+    }
+
+    /// The memory `id` may have, in bytes.
+    fn memory_limit(&self, id: &str) -> Option<usize> {
+        self.memory_limits.get(id).map(|limit| limit.bytes())
     }
 }
 
@@ -224,6 +248,8 @@ pub struct PluginInfo {
     pub migration_errors: Vec<String>,
     pub actions: Vec<ActionInfo>,
     pub settings: Vec<SettingInfo>,
+    /// The memory the user lets it have; `None` for no limit.
+    pub memory_limit: Option<MemoryLimit>,
 }
 
 /// Something of a plugin the user can turn on or off in the plugin settings, in the
@@ -337,6 +363,7 @@ fn describe(
                         ),
                     })
                     .collect(),
+                memory_limit: settings.memory_limits.get(&manifest.id).copied(),
                 id: manifest.id,
             }
         })
@@ -362,10 +389,13 @@ pub fn list() -> (Vec<PluginInfo>, Vec<UnusablePlugin>) {
     (plugins, unusable)
 }
 
-/// Sets a switch of a plugin in the text of `zap-ng.toml`, keeping the rest as it is:
-/// `[plugins.<id>] enabled`, or with a `setting` its `[plugins.<id>.config] <setting>`.
-fn with_value(text: &str, id: &str, setting: Option<&str>, value: bool) -> Result<String> {
-    let mut document: toml_edit::DocumentMut = text.parse()?;
+/// The table of a plugin in `zap-ng.toml`, or with `in_config` its `config` table, made if it is
+/// not there.
+fn plugin_table<'a>(
+    document: &'a mut toml_edit::DocumentMut,
+    id: &str,
+    in_config: bool,
+) -> Result<&'a mut dyn toml_edit::TableLike> {
     // Only the innermost table is written, no empty `[plugins]` above it.
     let implicit_table = || {
         let mut table = toml_edit::Table::new();
@@ -377,47 +407,87 @@ fn with_value(text: &str, id: &str, setting: Option<&str>, value: bool) -> Resul
         .or_insert_with(implicit_table)
         .as_table_mut()
         .ok_or_else(|| anyhow!("plugins is not a table"))?;
-    let mut table = plugins
+    let table = plugins
         .entry(id)
-        .or_insert_with(|| match setting {
-            Some(_) => implicit_table(),
-            None => toml_edit::Item::Table(toml_edit::Table::new()),
+        .or_insert_with(|| {
+            if in_config {
+                implicit_table()
+            } else {
+                toml_edit::table()
+            }
         })
         .as_table_like_mut()
         .ok_or_else(|| anyhow!("plugins.{id} is not a table"))?;
-    if setting.is_some() {
-        table = table
-            .entry("config")
-            .or_insert_with(|| toml_edit::Item::Table(toml_edit::Table::new()))
-            .as_table_like_mut()
-            .ok_or_else(|| anyhow!("plugins.{id}.config is not a table"))?;
+    if !in_config {
+        return Ok(table);
     }
-    let key = setting.unwrap_or("enabled");
+    table
+        .entry("config")
+        .or_insert_with(toml_edit::table)
+        .as_table_like_mut()
+        .ok_or_else(|| anyhow!("plugins.{id}.config is not a table"))
+}
+
+/// Sets a switch of a plugin in the text of `zap-ng.toml`, keeping the rest as it is:
+/// `[plugins.<id>] enabled`, or with a `setting` its `[plugins.<id>.config] <setting>`.
+fn with_value(text: &str, id: &str, setting: Option<&str>, value: bool) -> Result<String> {
+    let mut document: toml_edit::DocumentMut = text.parse()?;
+    let table = plugin_table(&mut document, id, setting.is_some())?;
+    set_key(table, setting.unwrap_or("enabled"), value.into());
+    Ok(document.to_string())
+}
+
+/// Sets `[plugins.<id>] memory_limit` in the text of `zap-ng.toml`, or with `None` removes it.
+fn with_memory_limit(text: &str, id: &str, limit: Option<MemoryLimit>) -> Result<String> {
+    let mut document: toml_edit::DocumentMut = text.parse()?;
+    if let Some(limit) = limit {
+        let table = plugin_table(&mut document, id, false)?;
+        set_key(table, MEMORY_LIMIT_KEY, limit.to_string().into());
+        return Ok(document.to_string());
+    }
+    let Some(plugins) = document
+        .get_mut("plugins")
+        .and_then(toml_edit::Item::as_table_like_mut)
+    else {
+        return Ok(text.to_owned());
+    };
+    if let Some(table) = plugins
+        .get_mut(id)
+        .and_then(toml_edit::Item::as_table_like_mut)
+    {
+        table.remove(MEMORY_LIMIT_KEY);
+        if table.is_empty() {
+            plugins.remove(id);
+        }
+    }
+    Ok(document.to_string())
+}
+
+/// Sets `key` of a table, keeping what is written after the value it had.
+fn set_key(table: &mut dyn toml_edit::TableLike, key: &str, value: toml_edit::Value) {
     match table.get_mut(key).and_then(toml_edit::Item::as_value_mut) {
         // A comment after the value stays.
         Some(existing) => {
             let decor = existing.decor().clone();
-            *existing = value.into();
+            *existing = value;
             *existing.decor_mut() = decor;
         }
         None => {
             table.insert(key, toml_edit::value(value));
         }
     }
-    Ok(document.to_string())
 }
 
-/// Writes a switch of a plugin to `zap-ng.toml`. The caller has the settings read again, since
+/// Changes the text of `zap-ng.toml` with `change`. The caller has the settings read again, since
 /// they hold that file in memory.
-fn write_value(id: &str, setting: Option<&str>, value: bool) -> Result<()> {
+fn change_settings_file(change: impl FnOnce(&str) -> Result<String>) -> Result<()> {
     let path = crate::settings::zap_ng_file::zap_ng_settings_file_path();
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(error) => return Err(error).with_context(|| format!("can't read {}", path.display())),
     };
-    let text = with_value(&text, id, setting, value)
-        .with_context(|| format!("can't change {}", path.display()))?;
+    let text = change(&text).with_context(|| format!("can't change {}", path.display()))?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
             .with_context(|| format!("can't create {}", parent.display()))?;
@@ -427,12 +497,39 @@ fn write_value(id: &str, setting: Option<&str>, value: bool) -> Result<()> {
 
 /// Turns a plugin on or off in `zap-ng.toml`.
 pub fn set_enabled(id: &str, enabled: bool) -> Result<()> {
-    write_value(id, None, enabled)
+    change_settings_file(|text| with_value(text, id, None, enabled))
 }
 
 /// Turns a setting of a plugin on or off in `zap-ng.toml`.
 pub fn set_setting(id: &str, key: &str, enabled: bool) -> Result<()> {
-    write_value(id, Some(key), enabled)
+    change_settings_file(|text| with_value(text, id, Some(key), enabled))
+}
+
+/// Lets a plugin have at most this much memory from its next call on; `None` is no limit.
+pub fn set_memory_limit(id: &str, limit: Option<MemoryLimit>) -> Result<()> {
+    change_settings_file(|text| with_memory_limit(text, id, limit))
+}
+
+/// Removes the memory limits of plugins the user removed. To be called before anything opens the
+/// settings, which hold that file in memory.
+pub fn forget_removed_plugins() {
+    let limited = PluginSettings::read().memory_limits;
+    if limited.is_empty() || !bundled_plugins_dir().is_some_and(|dir| dir.is_dir()) {
+        // Without its resources ZapNG can't tell what is a plugin of its own.
+        return;
+    }
+    let (found, unusable) = find();
+    if !unusable.is_empty() {
+        // One of these may be the plugin.
+        return;
+    }
+    for id in limited.keys() {
+        if found.iter().all(|plugin| plugin.manifest.id != *id)
+            && let Err(error) = set_memory_limit(id, None)
+        {
+            log::warn!("{error:#}");
+        }
+    }
 }
 
 /// Does `work`, which waits for a plugin, on a thread that may be held up for as long as it takes.
@@ -522,10 +619,13 @@ fn migration_failures() -> &'static [(String, MigrationFailure)] {
 /// Why a migration failed, in the interface's language where that is the user's own doing.
 fn failure_text(failure: &'static MigrationFailure) -> &'static str {
     static STOPPED: OnceLock<String> = OnceLock::new();
-    if failure.stopped {
-        STOPPED.get_or_init(|| crate::t!("plugins-migration-stopped"))
-    } else {
-        &failure.error
+    static OVER_MEMORY_LIMIT: OnceLock<String> = OnceLock::new();
+    match failure.cause {
+        FailureCause::Stopped => STOPPED.get_or_init(|| crate::t!("plugins-migration-stopped")),
+        FailureCause::OverMemoryLimit => {
+            OVER_MEMORY_LIMIT.get_or_init(|| crate::t!("plugins-migration-over-memory-limit"))
+        }
+        FailureCause::Error => &failure.error,
     }
 }
 
@@ -594,12 +694,16 @@ pub fn migrate_configuration(how: Follow) {
             continue;
         }
         let run = Run::default();
+        run.limit_memory(PluginSettings::read().memory_limit(&plugin.manifest.id));
         let name = || shown_name(&plugin);
         let failed = follow(how, Task::Migration, &name, &run, || {
             migrations.run(is_new_install, &database, &run, |payload| {
                 host()?.call(&plugin, MIGRATE_HOOK, payload, "", &run)
             })
         });
+        if run.is_over_memory_limit() {
+            memory_limit::tell_later(&plugin.manifest.id);
+        }
         failures.extend(
             failed
                 .into_iter()
@@ -652,6 +756,7 @@ impl Plugins {
             return Err(anyhow!("the plugin {id} does not take the hook {hook}"));
         }
         let config = self.settings.config.get(id).map_or("", String::as_str);
+        run.limit_memory(self.settings.memory_limit(id));
         self.host.call(plugin, hook, payload, config, run)
     }
 }
@@ -751,7 +856,11 @@ pub fn run_deferred_calls() {
                 }
             }
             Err(error) => {
-                if is_import && error.is::<Stopped>() {
+                let over_memory_limit = error.is::<OverMemoryLimit>();
+                if over_memory_limit {
+                    memory_limit::tell_later(&call.plugin);
+                }
+                if is_import && (over_memory_limit || error.is::<Stopped>()) {
                     zap_import::do_not_offer_on_this_start();
                 }
                 log::warn!("{error:#}");

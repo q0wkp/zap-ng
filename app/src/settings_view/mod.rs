@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added context flags for splitting a pane on the same SSH host and for default SSH keepalives, and dropped Windows code; brought back the Privacy page; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added context flags for splitting a pane on the same SSH host and for default SSH keepalives, and dropped Windows code; brought back the Privacy page; renamed the Warp and Zap names to ZapNG; opened the page of a single plugin.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -2079,6 +2079,16 @@ impl SettingsView {
                     view.autoinstall_from_gallery(title, ctx);
                 }
             })
+        }
+    }
+
+    /// Shows the page of the plugin `id` in the plugin settings.
+    pub fn open_plugin_page(&mut self, id: &str, ctx: &mut ViewContext<Self>) {
+        self.set_and_refresh_current_page(SettingsSection::Plugins, ctx);
+        if let Some(page) = self.settings_page(SettingsSection::Plugins)
+            && let SettingsPageViewHandle::Plugins(view) = &page.view_handle
+        {
+            view.update(ctx, |view, ctx| view.open_plugin(id, ctx));
         }
     }
 

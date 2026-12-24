@@ -17,8 +17,8 @@ use std::sync::{Arc, Mutex};
 use diesel::connection::SimpleConnection as _;
 use diesel::{Connection as _, QueryableByName, RunQueryDsl as _, SqliteConnection};
 use zap_ng_plugin::{
-    ConfigPaths, Database, HostDirs, HostServices, MIGRATE_HOOK, MigrationFailure, Migrations,
-    Plugin, PluginHost, Run, run_migrations_again,
+    ConfigPaths, Database, FailureCause, HostDirs, HostServices, MIGRATE_HOOK, MigrationFailure,
+    Migrations, Plugin, PluginHost, Run, run_migrations_again,
 };
 use zap_ng_ssh_manager::profiles::askpass::{AskpassReply, AskpassRequest};
 use zap_ng_ssh_manager::profiles::{
@@ -1404,6 +1404,36 @@ fn a_run_stopped_at_a_linked_file_is_completed_and_leaves_nothing_beside_it() {
     assert_eq!(names(&install.dotfiles()), ["mine.toml"]);
 }
 
+/// Migrations that take too much memory leave the old files, and say why.
+#[test]
+fn migrations_over_the_memory_limit_leave_the_old_files() {
+    let Some(install) = Install::with_profiles(PROFILES) else {
+        return;
+    };
+    std::fs::write(install.settings(), ONE_PROFILE).unwrap();
+    let run = Run::default();
+    run.limit_memory(Some(1 << 20));
+    let failures = install.start_with(false, &run);
+    assert_eq!(failures.len(), 5);
+    assert!(
+        failures
+            .iter()
+            .all(|failure| failure.cause == FailureCause::OverMemoryLimit),
+        "{failures:?}"
+    );
+    assert_eq!(install.record(), "0");
+    let single_file = std::fs::read_to_string(install.single_file()).unwrap();
+    assert_eq!(single_file, PROFILES);
+    let settings = std::fs::read_to_string(install.settings()).unwrap();
+    assert_eq!(settings, ONE_PROFILE);
+
+    // Without the limit the next start converts them.
+    let run = Run::default();
+    assert_eq!(install.start_with(false, &run), []);
+    assert!(!install.single_file().exists());
+    eprintln!("the migrations took {} bytes of memory", run.peak_memory());
+}
+
 /// Whatever the plugin is doing when it is stopped, each configuration file is the old one or
 /// the new one, and the next start completes the conversion.
 #[test]
@@ -1434,7 +1464,9 @@ fn migrations_stopped_anywhere_leave_whole_files_and_are_completed() {
         stopped += 1;
         assert_eq!(failures.len(), 5);
         assert!(
-            failures.iter().all(|failure| failure.stopped),
+            failures
+                .iter()
+                .all(|failure| failure.cause == FailureCause::Stopped),
             "{failures:?}"
         );
         assert_eq!(install.record(), "0");

@@ -10,8 +10,8 @@ use std::time::Duration;
 
 use instant::Instant;
 use zap_ng_plugin::{
-    ConfigPaths, HostDirs, HostServices, Manifest, Origin, Plugin, PluginHost, Run, RunState,
-    Stopped,
+    ConfigPaths, HostDirs, HostServices, Manifest, Origin, OverMemoryLimit, Plugin, PluginHost,
+    Run, RunState, Stopped,
 };
 
 /// What counts here as no sign of life, and how long a call that shows none is watched.
@@ -647,6 +647,59 @@ fn a_stop_waits_for_what_belongs_together() {
     fixture.plugin.manifest.capabilities.config_files = vec!["hold".to_owned()];
     stop_while_held(&fixture);
     assert!(work.join("written").exists());
+}
+
+#[test]
+fn a_plugin_over_its_memory_limit_is_stopped_with_that_reason() {
+    let Some(fixture) = fixture("") else { return };
+    let take = |megabytes: usize, limit: Option<usize>| {
+        let run = Run::default();
+        run.limit_memory(limit);
+        let payload = megabytes.to_string();
+        let result = fixture
+            .host
+            .call(&fixture.plugin, "take-memory", &payload, "", &run);
+        (result, run.peak_memory())
+    };
+    // Without a limit it has what it asks for.
+    let (result, peak) = take(200, None);
+    assert_eq!(result.unwrap(), "200");
+    assert!((200 << 20..300 << 20).contains(&peak), "{peak}");
+
+    // Exactly what it needs is enough, and a byte less is not.
+    let (result, same_peak) = take(200, Some(peak));
+    assert_eq!(result.unwrap(), "200");
+    assert_eq!(same_peak, peak);
+    let (result, reached) = take(200, Some(peak - 1));
+    let error = result.unwrap_err();
+    assert!(error.is::<OverMemoryLimit>(), "{error:#}");
+    assert!(reached < peak);
+
+    // The host still works afterwards.
+    assert_eq!(fixture.call("echo", "again").unwrap(), "again|limit = 3\n");
+}
+
+#[test]
+fn a_plugin_over_its_memory_limit_finishes_what_must_be_done_whole() {
+    let Some(mut fixture) = fixture("") else {
+        return;
+    };
+    let written = fixture.home.path().join("work/probe/written");
+    let go_over = |fixture: &Fixture| {
+        let run = Run::default();
+        run.limit_memory(Some(50 << 20));
+        let error = fixture
+            .host
+            .call(&fixture.plugin, "hold-memory", "100", "", &run)
+            .unwrap_err();
+        assert!(error.is::<OverMemoryLimit>(), "{error:#}");
+    };
+    // Only a plugin that is given the configuration files may have a stop wait.
+    go_over(&fixture);
+    assert!(!written.exists());
+    fixture.plugin.manifest.capabilities.config_files = vec!["hold-memory".to_owned()];
+    go_over(&fixture);
+    assert!(written.exists());
 }
 
 #[test]
