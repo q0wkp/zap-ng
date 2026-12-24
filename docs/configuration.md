@@ -100,6 +100,22 @@ terminal_colors:
 
 The colors above are only an example. `details` is `darker` for a dark theme and `lighter` for a light one. The [`themes/`](../themes) directory of the repository holds complete themes to start from.
 
+## Proxy
+
+Settings > Network chooses the proxy for everything ZapNG sends over the network:
+
+| Mode | Proxy |
+|------|-------|
+| System, the default | The one in the environment variables `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and `NO_PROXY`; on macOS, also the one in the system settings |
+| Custom | An HTTP, HTTPS or SOCKS proxy at the URL you enter, except for the hosts on the no-proxy list |
+| Off | None, whatever the environment says |
+
+Requests to this machine never go through a proxy. A change applies to every new connection; one that is open already, such as that of an MCP server, keeps its proxy until it reconnects.
+
+`git` and `gh`, which ZapNG runs for its Git buttons, follow the setting too, with two exceptions: an `http.proxy` in your Git configuration comes first, and in System mode they do not know the proxy of the macOS system settings.
+
+Programs of their own use their own settings: what you run in the terminal, MCP servers started by a command, agents such as Claude Code and Codex, and SSH, whose proxy is part of the [profile](ssh.md).
+
 ## Log files
 
 The log file is rotated when it reaches 50 MB, also while ZapNG runs. The oldest log files are deleted to keep all of them within 500 MB.
