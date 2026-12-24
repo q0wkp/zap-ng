@@ -162,6 +162,9 @@ Each host can have a memory: a text file of what holds for that host (where thin
 | Opened from a profile or a host of `~/.ssh/config` | That host's |
 | An `ssh` typed in a terminal | That of the one profile with the same host and port (and user, when the command names one), else that of the `~/.ssh/config` host named |
 | A quick connect, or a typed `ssh` that fits no profile or several | None; saving the host as a profile gives it one |
+| An `ssh` typed inside an SSH session | That of the one profile with the address and port (and user, when one is named) that the outer host resolves the command to, else none; the outer host's again after `exit` |
+
+For an `ssh` typed inside an SSH session to a private address or a name without a domain, the profile must have the outer host as its jump host: the same address can be another machine in another network.
 
 The agent is sent at most 8,192 bytes of a memory, from its beginning, and the agent's notes are refused once the file would pass that. Claude Code and Codex get no memory. A profile's Notes field is separate and never sent to a model.
 

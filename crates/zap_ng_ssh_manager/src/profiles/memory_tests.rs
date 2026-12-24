@@ -267,3 +267,143 @@ fn an_empty_file_is_made_for_the_editor_and_an_existing_one_is_kept() {
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "kept");
     assert_eq!(read_memory(&directory.path().join("none")), "");
 }
+
+fn target(host: &str) -> NestedTarget {
+    NestedTarget {
+        host: host.into(),
+        port: 22,
+        user: None,
+        is_direct: true,
+    }
+}
+
+fn behind(id: &str, host: &str, jump_host: &str) -> Profile {
+    let mut profile = profile(id, host, "root", 22);
+    profile.settings.jump_host = Some(jump_host.into());
+    profile
+}
+
+#[test]
+fn an_ssh_typed_on_a_host_has_the_memory_of_the_one_profile_of_its_address() {
+    let document = ProfilesDocument {
+        profiles: vec![
+            profile("gate", "gate.example.com", "me", 22),
+            profile("db", "db.example.com", "postgres", 22),
+            profile("db-alt", "db.example.com", "postgres", 2222),
+            profile("web-a", "203.0.113.7", "deploy", 22),
+            profile("web-b", "203.0.113.7", "root", 22),
+        ],
+        ..Default::default()
+    };
+    let gate = MemoryOwner::Profile("gate".into());
+    let owner =
+        |target: &NestedTarget| nested_memory_owner(&document, &[], target, Some(&gate), no_env);
+    let named = |id: &str| Some(MemoryOwner::Profile(id.into()));
+
+    assert_eq!(owner(&target("DB.example.com")), named("db"));
+    let on_port = |port| NestedTarget {
+        port,
+        ..target("db.example.com")
+    };
+    assert_eq!(owner(&on_port(2222)), named("db-alt"));
+    assert_eq!(owner(&on_port(2200)), None);
+    // A host without a profile has none, not the memory of the host the ssh was typed on.
+    assert_eq!(owner(&target("cache.example.com")), None);
+    // Several fit, until a user is named.
+    assert_eq!(owner(&target("203.0.113.7")), None);
+    let as_user = |user: &str| NestedTarget {
+        user: Some(user.into()),
+        ..target("203.0.113.7")
+    };
+    assert_eq!(owner(&as_user("root")), named("web-b"));
+    assert_eq!(owner(&as_user("guest")), None);
+    // An address the whole world shares is the same machine's by any way there.
+    let by_proxy = NestedTarget {
+        is_direct: false,
+        ..target("db.example.com")
+    };
+    assert_eq!(owner(&by_proxy), named("db"));
+}
+
+#[test]
+fn an_address_of_a_network_is_a_profiles_only_by_way_of_the_same_host() {
+    let gate = MemoryOwner::Profile("gate".into());
+    let bastion = MemoryOwner::OpenSsh("bastion".into());
+    for host in ["10.0.0.5", "db", "db.lan", "fd00::5", "100.100.1.2"] {
+        let document = ProfilesDocument {
+            profiles: vec![
+                profile("near", host, "root", 22),
+                behind("behind-gate", host, "gate"),
+                behind("behind-bastion", host, &imported_profile_id("bastion")),
+            ],
+            ..Default::default()
+        };
+        let owner = |target: &NestedTarget, typed_on: Option<&MemoryOwner>| {
+            nested_memory_owner(&document, &[], target, typed_on, no_env).map(|owner| owner.key())
+        };
+        let there = target(host);
+        assert_eq!(
+            owner(&there, Some(&gate)).as_deref(),
+            Some("behind-gate"),
+            "{host}"
+        );
+        assert_eq!(
+            owner(&there, Some(&bastion)).as_deref(),
+            Some("behind-bastion"),
+            "{host}"
+        );
+        // From another host, or one that is not known, it can be another machine.
+        let other = MemoryOwner::Profile("near".into());
+        assert_eq!(owner(&there, Some(&other)), None, "{host}");
+        assert_eq!(owner(&there, None), None, "{host}");
+        // So it can when that host goes there by way of a third.
+        let by_proxy = NestedTarget {
+            is_direct: false,
+            ..there
+        };
+        assert_eq!(owner(&by_proxy, Some(&gate)), None, "{host}");
+    }
+}
+
+#[test]
+fn the_loopback_of_a_host_is_no_profile() {
+    let gate = MemoryOwner::Profile("gate".into());
+    for host in [
+        "localhost",
+        "db.localhost",
+        "127.0.0.1",
+        "127.1",
+        "::1",
+        "0.0.0.0",
+    ] {
+        let document = ProfilesDocument {
+            profiles: vec![
+                profile("here", host, "root", 22),
+                behind("behind", host, "gate"),
+            ],
+            ..Default::default()
+        };
+        let owner = nested_memory_owner(&document, &[], &target(host), Some(&gate), no_env);
+        assert_eq!(owner, None, "{host}");
+    }
+}
+
+/// `ssh db` typed on a host is an alias of that host's: it says nothing of the alias `db` here.
+#[test]
+fn an_alias_is_no_evidence_of_the_host_an_ssh_typed_on_another_leads_to() {
+    let gate = MemoryOwner::Profile("gate".into());
+    let mut alias = openssh_host("db");
+    alias.settings.host = Some("db.home.example.com".into());
+    let document = ProfilesDocument {
+        profiles: vec![behind("by-alias", "db", "gate")],
+        ..Default::default()
+    };
+    let builtins = [alias];
+    let owner =
+        |host: &str| nested_memory_owner(&document, &builtins, &target(host), Some(&gate), no_env);
+    // The host's own alias resolves to another machine, or is a name of its network; the
+    // profile's name leads to a third one by way of `~/.ssh/config` here.
+    assert_eq!(owner("db.work.example.com"), None);
+    assert_eq!(owner("db"), None);
+    assert_eq!(owner("db.home.example.com"), None);
+}

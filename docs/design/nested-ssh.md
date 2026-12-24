@@ -45,7 +45,9 @@ The user's terminal is not used for it, and no port is opened on any host.
    `~/.ssh/<session number>` on the bastion (or the user's own master, where reuse is on), a probe of the login shell,
    then the interactive `ssh` that sends the SSH hook.
 3. In the hook the wrapper names the socket `/zap-ng-nested/<session number of the bastion's shell><path of the
-   socket on the bastion>`. No such path exists on this machine, so it cannot be taken for a local socket.
+   socket on the bastion>`. No such path exists on this machine, so it cannot be taken for a local socket. The hook
+   also says where the `ssh` leads as the bastion resolves it, by which the agent finds the
+   [memory of the new host](ssh-profile-storage.md#the-memory-of-a-nested-host).
 4. The controller accepts the hop when the session named in the path is one of the sessions around the new one in
    the same pane, and the extension serving it has tunnels. It records the hop and gives the route that session's
    connection.

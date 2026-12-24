@@ -31,7 +31,7 @@
 
 1. 当 ZapNG 将 shell 集成写入主机上的 bash 或 zsh 时，会先写入一行内容，设置 `ZAP_NG_NESTED_SSH=1`、`WARP_USE_SSH_WRAPPER=1`、`SSH_SOCKET_DIR="$HOME/.ssh"` 以及包装器的各项设置（保活、连接超时、复用 ControlMaster、Warpify 拒绝列表）。仅当为该 shell 提供服务的扩展报告了 `tunnel` 能力，且 SSH Warpification 已开启时，ZapNG 才会这样做。
 2. 用户输入 `ssh staging`。包装器会像在本地一样运行该命令。它会在堡垒机的 `~/.ssh/<session number>` 上启动一个 ControlMaster（如果启用了复用，则使用用户自己的主控），探测登录 shell，然后运行交互式 `ssh`，由后者发送 SSH hook。
-3. 在 hook 中，包装器会把套接字命名为 `/zap-ng-nested/<session number of the bastion's shell><path of the socket on the bastion>`。本机上不存在这样的路径，因此它不会被当作本地套接字。
+3. 在 hook 中，包装器会把套接字命名为 `/zap-ng-nested/<session number of the bastion's shell><path of the socket on the bastion>`。本机上不存在这样的路径，因此它不会被当作本地套接字。hook 还会说明堡垒机把这个 `ssh` 解析到了哪里，智能体据此找到[新主机的记忆](ssh-profile-storage.md#嵌套主机的记忆)。
 4. 当路径中点名的会话是同一窗格内新会话周围的会话之一，且为该会话提供服务的扩展具备隧道能力时，控制器会接受并记录这一跳，然后把该会话的连接作为路由交给这一跳。
 5. 从这里开始，第一跳的代码原样运行。凡是要用套接字路径启动 `ssh` 的地方，都会查询该路径（`nested::route_for`）。如果套接字位于主机上，这条命令就改为通过隧道执行。平台仍会被检测，安装模式以及为该主机记住的应答仍然适用，提示也相同，扩展仍由同一个脚本安装，本机上传这一回退方式也保持不变（通过隧道送入 `cat`，代替 `scp`）。
 6. 新主机扩展的代理同样通过隧道启动，其标准输入和输出就是这条连接。

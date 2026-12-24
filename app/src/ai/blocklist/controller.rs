@@ -3597,7 +3597,22 @@ impl BlocklistAIController {
         let runtime_context =
             crate::ai::agent_providers::chat_stream::runtime_context_text(&request_params);
         // The memory of the SSH host goes the same way, as a snapshot of its own: entering
-        // or leaving a session, or an edited memory file, appends one message.
+        // or leaving a session, going on to another host, or an edited memory file, appends one
+        // message. The tool of this request writes to the host given here, whatever the user
+        // does in the terminal until it is called.
+        let host = {
+            let active_session = self.active_session.as_ref(ctx);
+            crate::ssh_profiles::memory::AgentHost::of_terminal(
+                &self.terminal_model.lock(),
+                active_session.sessions(ctx),
+                active_session.session_id(ctx),
+            )
+        };
+        request_params.host_memory = crate::ssh_profiles::memory::host_memory_for_terminal(
+            self.terminal_surface_id,
+            &host,
+            ctx,
+        );
         let host_memory =
             crate::ai::agent_providers::chat_stream::host_memory_context_text(&request_params);
         history_model.update(ctx, |history_model, _ctx| {

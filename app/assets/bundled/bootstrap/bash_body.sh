@@ -1314,6 +1314,26 @@ if [ -z "$WARP_BOOTSTRAPPED" ]; then
                 hook_control_path="/zap-ng-nested/$WARP_SESSION_ID$control_path"
             fi
 
+            # Where the ssh leads, as this host's configuration resolves it: a name typed here can mean
+            # another machine than it does to ZapNG. The user is left out where it is the one ssh takes
+            # when none is named, and the whole of it where a value could not stand in the hook below.
+            local hook_target=""
+            if [[ $ZAP_NG_NESTED_SSH == "1" ]]; then
+                local target_host=$(printf '%s\n' "$ssh_config" | command -p sed -n 's/^hostname //p')
+                local target_user=$(printf '%s\n' "$ssh_config" | command -p sed -n 's/^user //p')
+                local target_port=$(printf '%s\n' "$ssh_config" | command -p sed -n 's/^port //p')
+                local target_proxy=$(printf '%s\n' "$ssh_config" | command -p sed -n -e '/^proxy[a-z]* none$/d' -e 's/^proxyjump //p' -e 's/^proxycommand //p')
+                local target_is_direct="true"
+                [[ -n "$target_proxy" ]] && target_is_direct="false"
+                case "$target_host/$target_user/$target_port" in
+                    /* | */ | *//* | *[![:alnum:]/._:@+-]* | */*/*[!0-9]*) ;;
+                    *)
+                        [[ "$target_user" == "$(command -p id -un 2>/dev/null)" ]] && target_user=""
+                        hook_target=', \"target\": {\"host\": \"'$target_host'\", \"user\": \"'$target_user'\", \"port\": '$target_port', \"is_direct\": '$target_is_direct'}'
+                        ;;
+                esac
+            fi
+
             # Find the remote login shell before sending the bootstrap below. sshd runs a remote
             # command with the login shell's -c, and a login shell that is not a POSIX shell (fish,
             # csh, nushell, PowerShell) cannot parse the script that picks the shell, so the session
@@ -1376,7 +1396,7 @@ test -n '$WARP_CLIENT_VERSION' && export WARP_CLIENT_VERSION='$WARP_CLIENT_VERSI
 # Only forward the protocol version if it was set locally (i.e. the HOANotifications feature flag is on).
 test -n '$WARP_CLI_AGENT_PROTOCOL_VERSION' && export WARP_CLI_AGENT_PROTOCOL_VERSION='$WARP_CLI_AGENT_PROTOCOL_VERSION'
 
-hook="'$(printf "{\"hook\": \"SSH\", \"value\": {\"socket_path\": \"'$hook_control_path'\", \"remote_shell\": \"%s\", \"session_id\": '"$WARP_SESSION_ID"', \"remote_session_id\": '"$remote_session_id"', \"external_control_master\": '"$external_control_master"'}}" "${SHELL##*/}" | command -p od -An -v -tx1 | command -p tr -d " \n")'"
+hook="'$(printf "{\"hook\": \"SSH\", \"value\": {\"socket_path\": \"'$hook_control_path'\", \"remote_shell\": \"%s\", \"session_id\": '"$WARP_SESSION_ID"', \"remote_session_id\": '"$remote_session_id"', \"external_control_master\": '"$external_control_master$hook_target"'}}" "${SHELL##*/}" | command -p od -An -v -tx1 | command -p tr -d " \n")'"
 printf '$OSC_START$DCS_JSON_MARKER$OSC_PARAM_SEPARATOR%s$OSC_END' "'$hook'"
 
 if test "'"${SHELL##*/}" != "bash" -a "${SHELL##*/}" != "zsh"'"; then

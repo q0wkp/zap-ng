@@ -172,7 +172,8 @@ version uploads under the id of a profile or a credential is not stored either.
 
 ### Which memory a session has
 
-`host_memory_for_terminal` (`app/src/ssh_profiles/memory.rs`) decides it for the terminal a request comes from:
+`host_memory_for_terminal` (`app/src/ssh_profiles/memory.rs`) decides it for the terminal a request comes from, by
+the host the shell the agent works in is on (`AgentHost`):
 
 | Session | Memory |
 |---------|--------|
@@ -181,19 +182,56 @@ version uploads under the id of a profile or a credential is not stored either.
 | An `ssh` typed into a local shell whose host (address or alias, without case) and port are those of exactly one saved profile, and whose user, when the command names one, is that profile's | That profile's |
 | A typed `ssh` to an alias of `~/.ssh/config` that fits no profile | `ssh/openssh/<ALIAS>/` |
 | A typed `ssh` that fits two or more profiles, or names an address no profile and no alias has; a quick connect | None |
-| An `ssh` started inside an SSH session (a nested host) | The outer session's: ZapNG follows the connection it made, and the context names the host the memory is for |
+| An `ssh` typed inside an SSH session (a nested host) | That of the one saved profile that fits where it leads ([below](#the-memory-of-a-nested-host)), else none; with several hops, the innermost host's |
+| A shell in an SSH session whose host can't be told | None |
 | Not an SSH session, or the session has ended | None |
 
 A typed address with no profile has no memory because nothing durable identifies it: saving it as a profile gives
 it one.
+
+### The memory of a nested host
+
+The memory of the host an `ssh` was typed on never stands in for that of the host it leads to: a wrong memory
+would have the agent act on facts of another machine, and write its notes there.
+
+The command line is no evidence of the host. `ssh db` typed on a bastion means what the bastion's `~/.ssh/config`
+and DNS say, and a profile or an alias `db` on this machine can be another one. So the `ssh` wrapper on the bastion
+sends, with its hook, what `ssh -G` resolves the command to there: the address, the port, the user when it is not
+the one `ssh` takes by itself, and whether the bastion connects directly or by a jump host or proxy command
+(`SshTargetValue`). `nested_memory_owner` (`crates/zap_ng_ssh_manager/src/profiles/memory.rs`) then looks for the
+saved profile with that address (without case), port and user:
+
+| Resolved address | A profile fits when |
+|------------------|---------------------|
+| A public address, or a name in a public domain | Its host is that address |
+| One that belongs to a network: a private, link-local or carrier-grade NAT address (100.64.0.0/10), a name without a domain or in a local one (`.lan`, `.internal`) | Its host is that address, its jump host is the host the `ssh` was typed on, and that host connects directly. The same address in another network is another machine |
+| The loopback, `localhost` | Never: it is the host itself |
+
+A profile whose host is an alias that this machine's `~/.ssh/config` leads elsewhere never fits, and neither does a
+host of `~/.ssh/config` without a profile. With no profile that fits, or several, there is no memory.
+
+The shell's host is told by what was run in one shell after the other to get there (`Sessions::ssh_host_of`). The
+shell of `sudo -s` or of a zmx session is on the host it was started on. The host can't be told, and there is no
+memory, in these cases:
+
+- A shell reports another host name than the one it was started from, and no `ssh` was seen: a container, or an
+  `ssh` in a script.
+- An `ssh` runs in the shell of a host and no shell of the further host has reported itself: it is still logging in,
+  or the further host has no shell integration.
+- The wrapper sent no address: the shell on the bastion was given its shell integration by another version of
+  ZapNG, or it is fish, where an `ssh` is plain.
+
+On a bastion without shell integration, ZapNG does not see an `ssh` typed there, and the agent has the bastion's
+memory on the further host too.
 
 ### Reaching the model
 
 The system prompt and the tool list never carry a host or its memory; both stay byte-identical for the whole
 conversation, in or out of SSH. The memory travels as an appended context message:
 
-1. For each request, `RequestParams::new` asks for the terminal's host memory: the host's name, the file's
-   path, and the file's text read then.
+1. For each request, the controller (`build_request_params_for_input`) asks for the terminal's host memory: the
+   host's name, the file's path, and the file's text read then. Where two hosts are called the same, the name has
+   the directory with it (`web (profiles/web-2)`), so that going from one to the other is a change of the text.
 2. `host_memory_context_text` (`chat_stream.rs`) renders it as a `<system-reminder>` that names the host and
    holds the text, or says that the memory is empty.
 3. The controller records it in the conversation's host memory snapshots
@@ -227,8 +265,8 @@ secret.
 
 | Case | Result returned to the model |
 |------|------------------------------|
-| The request has a host memory | The note, on one line, is appended as a `- ` list item to `memory.md` (the file is made when missing, and the directory of a `~/.ssh/config` host with it; the write goes through a temporary file); the result names the host |
-| No host memory (a local terminal, an unmatched or ended session) | Error `no_ssh_host`: nothing is written |
+| The request has a host memory | Written to the host the request named to the model, also when the terminal has gone to another host since: the note, on one line, is appended as a `- ` list item to `memory.md` (the file is made when missing, and the directory of a `~/.ssh/config` host with it; the write goes through a temporary file); the result names the host |
+| No host memory (a local terminal, an unmatched or ended session, a nested host without a profile) | Error `no_ssh_host`: nothing is written |
 | `note` empty, longer than `MEMORY_NOTE_LIMIT`, or not a string | Error `invalid_arguments` |
 | The note looks like a secret (a private key block, or a match of the secret patterns that redact outgoing requests) | Error `secret_refused` |
 | The file would pass `MEMORY_CONTEXT_LIMIT` | Error `memory_full`, telling the model to ask the user to shorten the file, so that a memory the tool wrote is always sent whole |

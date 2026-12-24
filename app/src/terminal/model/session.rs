@@ -37,7 +37,7 @@ use warp_core::SessionId;
 #[cfg(feature = "local_tty")]
 use warp_features::FeatureFlag;
 use warp_terminal::event::ExecutedExecutorCommandEvent;
-use warp_terminal::model::ansi::{BootstrappedValue, InitShellValue, SSHValue};
+use warp_terminal::model::ansi::{BootstrappedValue, InitShellValue, SSHValue, SshTargetValue};
 use warp_terminal::shell::{Shell, ShellLaunchData, ShellType, shell_escape_single_quotes};
 use warp_util::path::ShellFamily;
 use warpui::platform::OperatingSystem;
@@ -334,6 +334,50 @@ impl Sessions {
             seen.push(spawning_session.id());
             session = spawning_session;
         }
+    }
+
+    /// The host the shell `session_id` runs on, told by what was run in one shell after the
+    /// other to get there. Another user's shell (`sudo -s`) is on the host it was started on.
+    pub fn ssh_host_of(&self, session_id: SessionId) -> SshHostOfShell {
+        let mut seen = vec![];
+        let mut next = Some(session_id);
+        while let Some(id) = next
+            && !seen.contains(&id)
+            && let Some(session) = self.sessions.get(&id)
+        {
+            seen.push(id);
+            if session.is_local() {
+                return SshHostOfShell::First;
+            }
+            next = session.info.spawning_session_id;
+            let spawning_session = next.and_then(|id| self.sessions.get(&id));
+            if session.is_ssh_wrapper_session() || session.ssh_command().is_some() {
+                let is_first = spawning_session.is_some_and(|session| session.is_local());
+                return match self.further_ssh_socket(id) {
+                    None if is_first => SshHostOfShell::First,
+                    None if spawning_session.is_none() => SshHostOfShell::Unknown,
+                    _ => SshHostOfShell::Further(id),
+                };
+            }
+            // Started by any other command from a shell on a host: a container's shell, or an
+            // ssh behind an alias or a script, reports another host name.
+            if let Some(spawning_session) = spawning_session
+                && !spawning_session.is_local()
+                && (spawning_session.info.hostname != session.info.hostname
+                    || session.subshell_info().as_ref().is_some_and(|info| {
+                        !info.warpified_for_zmx && spawning_session.runs_ssh(&info.spawning_command)
+                    }))
+            {
+                return SshHostOfShell::Unknown;
+            }
+        }
+        SshHostOfShell::Unknown
+    }
+
+    /// Where the `ssh` that started the session `login` leads, as the host it was typed on
+    /// resolved it.
+    pub fn ssh_target_of(&self, login: SessionId) -> Option<SshTargetValue> {
+        self.get(login)?.info.ssh_target.clone()
     }
 
     /// The SSH sessions that `session_id` is or runs in, innermost first: each is the shell an
@@ -886,6 +930,20 @@ pub struct SessionInfo {
     /// spawning session. (A remote session warpified as a subshell keeps its command in
     /// `subshell_info` instead.)
     pub ssh_wrapper_command: Option<String>,
+    /// For a session started by the SSH wrapper inside another SSH session, where its `ssh`
+    /// leads, as the host it was typed on resolved it.
+    pub ssh_target: Option<SshTargetValue>,
+}
+
+/// The host a shell runs on, for a terminal whose local shell an `ssh` was run in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SshHostOfShell {
+    /// The one that first `ssh` leads to: the host of the terminal's tab.
+    First,
+    /// A further one, reached by an `ssh` typed on a host; the session of its login shell.
+    Further(SessionId),
+    /// It cannot be told, as in a container.
+    Unknown,
 }
 
 /// Set in an integration test that needs the shells warpified inside a command (a subshell,
@@ -908,6 +966,9 @@ impl SessionInfo {
         ssh_wrapper_session: Option<SSHValue>,
         active_block_session_id: Option<SessionId>,
     ) -> Self {
+        let ssh_target = ssh_wrapper_session
+            .as_ref()
+            .and_then(|ssh_value| ssh_value.target.clone());
         let is_ssh_wrapper_session = match ssh_wrapper_session {
             Some(ssh_value) => IsSSHWrapperSession::Yes {
                 socket_path: ssh_value.socket_path,
@@ -958,6 +1019,7 @@ impl SessionInfo {
             host_info: Default::default(),
             spawning_session_id,
             ssh_wrapper_command: None,
+            ssh_target,
         }
     }
 
@@ -1103,6 +1165,7 @@ impl SessionInfo {
             },
             spawning_session_id: self.spawning_session_id,
             ssh_wrapper_command: self.ssh_wrapper_command,
+            ssh_target: self.ssh_target,
         }
     }
 
@@ -1329,6 +1392,23 @@ impl Session {
 
     pub fn subshell_info(&self) -> &Option<SubshellInitializationInfo> {
         &self.info.subshell_info
+    }
+
+    /// The session this one was started in, where it is a subshell or on another host.
+    pub fn spawning_session_id(&self) -> Option<SessionId> {
+        self.info.spawning_session_id
+    }
+
+    /// Whether the command line `command`, run in this session, runs an `ssh`, also behind an
+    /// alias of the session's.
+    pub fn runs_ssh(&self, command: &str) -> bool {
+        let aliased = command
+            .split_whitespace()
+            .next()
+            .and_then(|name| self.alias_value(name));
+        std::iter::once(command)
+            .chain(aliased)
+            .any(crate::terminal::zmx::runs_ssh)
     }
 
     /// The command line that started this session as an SSH session from its spawning
@@ -1730,6 +1810,7 @@ pub mod testing {
                 host_info: Default::default(),
                 spawning_session_id: None,
                 ssh_wrapper_command: None,
+                ssh_target: None,
             }
         }
 

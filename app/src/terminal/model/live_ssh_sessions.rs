@@ -63,6 +63,14 @@ impl LiveSshSessions {
         self.sessions.last().map(|session| session.session_id)
     }
 
+    /// The session of the shell the `ssh` that opened the session `session_id` was run in.
+    pub fn spawning_session_of(&self, session_id: SessionId) -> Option<SessionId> {
+        self.sessions
+            .iter()
+            .find(|session| session.session_id == session_id)?
+            .spawning_session_id
+    }
+
     /// Returns whether the given block is the `ssh` command block of a session that is still open.
     pub fn is_live_block(&self, block_id: &BlockId) -> bool {
         self.sessions

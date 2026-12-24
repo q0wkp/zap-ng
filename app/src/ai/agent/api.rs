@@ -459,8 +459,8 @@ impl RequestParams {
             compaction_config: None,
             compaction_limit: None,
             byop_repair_state: Default::default(),
-            host_memory: terminal_view_id
-                .and_then(|id| crate::ssh_profiles::memory::host_memory_for_terminal(id, app)),
+            // The controller, which tells the model of it, sets it.
+            host_memory: None,
         }
     }
 }

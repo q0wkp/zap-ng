@@ -947,6 +947,21 @@ pub struct SSHValue {
     /// `false` for hooks emitted by older bootstrap scripts.
     #[serde(default)]
     pub external_control_master: bool,
+    /// Where an `ssh` typed inside another SSH session leads.
+    #[serde(default)]
+    pub target: Option<SshTargetValue>,
+}
+
+/// Where an `ssh` leads, as `ssh -G` resolved it on the host it was typed on.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+pub struct SshTargetValue {
+    pub host: String,
+    /// Empty where neither the command nor the configuration names a user other than the one
+    /// that ran it.
+    pub user: String,
+    pub port: u16,
+    /// Whether that host connects to it itself, by no jump host or proxy command.
+    pub is_direct: bool,
 }
 
 /// Received from the pty after the shell session has been initialized, marking

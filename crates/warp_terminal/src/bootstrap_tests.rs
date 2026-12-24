@@ -150,3 +150,128 @@ fn test_rejoining_a_shell_reports_it_under_the_new_session() {
         assert!(script.ends_with(";warp_bootstrapped"), "{script}");
     }
 }
+
+/// The `ssh` found first on the `PATH` of [`target_of_wrapped_ssh`]: it resolves every name as
+/// `ZAP_NG_TEST_CONFIG` says and runs a remote command here.
+const FAKE_SSH: &str = r#"#!/bin/sh
+case " $* " in
+    *" -G "*) printf '%s\n' "$ZAP_NG_TEST_CONFIG"; exit 0 ;;
+    *" -O "*) exit 0 ;;
+esac
+for last; do :; done
+SHELL=/bin/sh exec sh -c "$last"
+"#;
+
+/// The target in the SSH hook that the wrapper of `body`, run by `shell`, sends for an ssh
+/// that `config`, the lines of `ssh -G`, resolves; typed on a host reached by ssh if `nested`.
+#[cfg(unix)]
+fn target_of_wrapped_ssh(
+    shell: &str,
+    body: &str,
+    config: &str,
+    nested: bool,
+) -> Option<crate::model::ansi::SshTargetValue> {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let directory = tempfile::tempdir().unwrap();
+    let ssh = directory.path().join("ssh");
+    std::fs::write(&ssh, FAKE_SSH).unwrap();
+    std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let (_, helper) = body
+        .split_once("function warp_ssh_helper() {")
+        .expect("the script has the wrapper");
+    let (helper, _) = helper
+        .split_once("return $session_status")
+        .expect("the wrapper returns ssh's status");
+    let script = format!(
+        "init_shell_hook() {{ :; }}\nwarp_ssh_helper() {{{helper}}}\n\
+         OSC_START='<' DCS_JSON_MARKER=d OSC_PARAM_SEPARATOR=';' OSC_END='>'\n\
+         WARP_SESSION_ID=7 SSH_SOCKET_DIR='{}' ZAP_NG_NESTED_SSH={}\n\
+         warp_ssh_helper db",
+        directory.path().display(),
+        u8::from(nested),
+    );
+    let path = std::env::var("PATH").unwrap();
+    let output = command::blocking::Command::new(shell)
+        .arg("-c")
+        .arg(script)
+        .env("PATH", format!("{}:{path}", directory.path().display()))
+        .env("ZAP_NG_TEST_CONFIG", config)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    let output = String::from_utf8_lossy(&output.stdout).into_owned();
+    let (_, hook) = output.split_once("<d;").expect("the SSH hook was sent");
+    let (hook, _) = hook.split_once('>').unwrap();
+    let json = hex::decode(hook).unwrap();
+    let mut hook: serde_json::Value = serde_json::from_slice(&json).expect("the hook is JSON");
+    assert_eq!(hook["hook"], "SSH");
+    let value: crate::model::ansi::SSHValue = serde_json::from_value(hook["value"].take()).unwrap();
+    value.target
+}
+
+#[cfg(unix)]
+#[test]
+fn an_ssh_typed_on_a_host_reports_where_that_host_resolves_it_to() {
+    use crate::model::ansi::SshTargetValue;
+
+    let has = |program: &str| {
+        std::env::split_paths(&std::env::var_os("PATH").unwrap())
+            .any(|directory| directory.join(program).is_file())
+    };
+    let shells = [("bash", BASH_BODY), ("zsh", ZSH_BODY)];
+    for (shell, body) in shells.into_iter().filter(|(shell, _)| has(shell)) {
+        let target = |config: &str| target_of_wrapped_ssh(shell, body, config, true);
+        let db = SshTargetValue {
+            host: "db.example.com".to_owned(),
+            user: "deploy".to_owned(),
+            port: 2222,
+            is_direct: true,
+        };
+        assert_eq!(
+            target("host db\nuser deploy\nhostname db.example.com\nport 2222\nproxyusefdpass no"),
+            Some(db.clone()),
+            "{shell}"
+        );
+        assert_eq!(
+            target("user deploy\nhostname db.example.com\nport 2222\nproxycommand none"),
+            Some(db.clone()),
+            "{shell}"
+        );
+        // By way of another host.
+        for proxy in ["proxyjump gate", "proxycommand nc -x gate:1080 %h %p"] {
+            let config = format!("user deploy\nhostname db.example.com\nport 2222\n{proxy}");
+            let by_proxy = SshTargetValue {
+                is_direct: false,
+                ..db.clone()
+            };
+            assert_eq!(target(&config), Some(by_proxy), "{shell}, {proxy}");
+        }
+        // The user ssh takes when none is named is not told.
+        let own = command::blocking::Command::new("id")
+            .arg("-un")
+            .stdin(std::process::Stdio::null())
+            .output()
+            .unwrap();
+        let own = String::from_utf8(own.stdout).unwrap();
+        let config = format!("user {}\nhostname db.example.com\nport 2222", own.trim());
+        let no_user = SshTargetValue {
+            user: String::new(),
+            ..db.clone()
+        };
+        assert_eq!(target(&config), Some(no_user), "{shell}");
+        // What could not stand in the hook, and what is missing, leaves the target out.
+        for config in [
+            "user a\"b\nhostname db.example.com\nport 22",
+            "user a$(id)\nhostname db.example.com\nport 22",
+            "user a\nhostname fe80::1%eth0\nport 22",
+            "user a\nport 22",
+            "",
+        ] {
+            assert_eq!(target(config), None, "{shell}, {config}");
+        }
+        // An ssh typed on this machine needs none.
+        let config = "user deploy\nhostname db.example.com\nport 2222";
+        assert_eq!(target_of_wrapped_ssh(shell, body, config, false), None);
+    }
+}
