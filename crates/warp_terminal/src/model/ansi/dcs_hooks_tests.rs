@@ -283,6 +283,7 @@ fn init_shell_hook_round_trips_through_serialization() {
             session_id: 9.into(),
             shell: "zsh".to_string(),
             is_subshell: false,
+            is_bootstrapped: true,
             user: "me".to_string(),
             hostname: "host".to_string(),
         },
@@ -293,6 +294,17 @@ fn init_shell_hook_round_trips_through_serialization() {
     };
     assert_eq!(value.session_id, 9.into());
     assert_eq!(value.shell, "zsh");
+    assert!(value.is_bootstrapped);
     assert_eq!(value.user, "me");
     assert_eq!(value.hostname, "host");
+}
+
+#[test]
+fn init_shell_hook_of_a_fresh_shell_asks_for_the_bootstrap_script() {
+    let json =
+        r#"{"hook": "InitShell", "value": {"session_id": 9, "shell": "zsh", "is_subshell": true}}"#;
+    let DProtoHook::InitShell { value } = serde_json::from_str::<DProtoHook>(json).unwrap() else {
+        panic!("expected an InitShell hook");
+    };
+    assert!(!value.is_bootstrapped);
 }

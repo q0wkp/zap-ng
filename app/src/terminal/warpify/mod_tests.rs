@@ -15,6 +15,7 @@ fn auto_warpify_command(shell_type: ShellType) -> String {
         env_var_collection_name: None,
         ssh_connection_info: None,
         warpified_for_zmx: false,
+        is_bootstrapped: false,
     };
     let (command, is_executable) =
         subshell_bootstrap_success_block_bytes(&info, shell_type, TargetOS::Linux);

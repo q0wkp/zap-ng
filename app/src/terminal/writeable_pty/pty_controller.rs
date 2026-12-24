@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: dropped the Windows-only permanent bootstrap file, WSL bootstrap and carriage-return handling; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: wrote no bootstrap script to a shell bootstrapped before; dropped the Windows-only permanent bootstrap file, WSL bootstrap and carriage-return handling; renamed the Warp and Zap names to ZapNG.
 
 use std::borrow::Cow;
 use std::collections::VecDeque;
@@ -330,11 +330,20 @@ impl<T: EventLoopSender> PtyController<T> {
     }
 
     /// Writes a set of bytes to the PTY to begin bootstrapping a shell.
+    ///
+    /// Nothing is written to a shell that was bootstrapped before (one in a zmx session attached
+    /// again): it reports itself bootstrapped, and the script could not reach it whole. Its line
+    /// editor is on, which switches the terminal between raw and canonical mode at every line,
+    /// and macOS garbles input that waits in the terminal across such a switch (XNU's `ttypend`
+    /// refills the ring buffer that it is still reading from).
     pub(super) fn initialize_shell(
         &mut self,
         pending_session_info: &SessionInfo,
         ctx: &mut ModelContext<Self>,
     ) {
+        if !needs_bootstrap_script(pending_session_info) {
+            return;
+        }
         let shell_type = pending_session_info.shell.shell_type();
 
         let bootstrap = script_for_shell(shell_type, &crate::ASSETS);
@@ -734,6 +743,14 @@ pub enum PtyControllerEvent {
 
 impl<T: EventLoopSender> Entity for PtyController<T> {
     type Event = PtyControllerEvent;
+}
+
+/// Whether the shell that sent the InitShell hook waits for the bootstrap script.
+fn needs_bootstrap_script(pending_session_info: &SessionInfo) -> bool {
+    !pending_session_info
+        .subshell_info
+        .as_ref()
+        .is_some_and(|info| info.is_bootstrapped)
 }
 
 /// Splits `shell_type`'s kill-buffer chord off the front of `bytes` (the output of

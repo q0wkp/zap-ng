@@ -132,21 +132,9 @@ impl AssetProvider for BundledScripts {
 fn test_rejoining_a_shell_reports_it_under_the_new_session() {
     let session_id = SessionId::from(4242);
     for (shell_type, shell, session_line) in [
-        (
-            ShellType::Bash,
-            "bash",
-            "WARP_REJOINING=1;WARP_SESSION_ID=4242;",
-        ),
-        (
-            ShellType::Zsh,
-            "zsh",
-            "WARP_REJOINING=1;WARP_SESSION_ID=4242;",
-        ),
-        (
-            ShellType::Fish,
-            "fish",
-            "set -g WARP_REJOINING 1;set -g WARP_SESSION_ID 4242;",
-        ),
+        (ShellType::Bash, "bash", "WARP_SESSION_ID=4242;"),
+        (ShellType::Zsh, "zsh", "WARP_SESSION_ID=4242;"),
+        (ShellType::Fish, "fish", "set -g WARP_SESSION_ID 4242;"),
     ] {
         let script = rejoin_subshell_script_for_shell(shell_type, &BundledScripts, session_id)
             .expect("bash, zsh and fish can be rejoined");
@@ -154,25 +142,11 @@ fn test_rejoining_a_shell_reports_it_under_the_new_session() {
             !script.contains('\n'),
             "the script must be one line: {script}"
         );
-        assert!(script.contains(session_line), "{script}");
+        assert!(script.starts_with(session_line), "{script}");
         assert!(script.contains(&format!(r#"\"shell\": \"{shell}\""#)));
         assert!(script.contains(r#"\"is_subshell\": true"#));
+        // No bootstrap script follows: the hook says so, and the shell reports itself.
+        assert!(script.contains(r#"\"is_bootstrapped\": true"#));
+        assert!(script.ends_with(";warp_bootstrapped"), "{script}");
     }
-}
-
-#[test]
-fn test_bootstrap_of_a_rejoined_shell_ends_its_quiet_hooks() {
-    for script in [BASH_BODY, ZSH_BODY] {
-        let (_, rejoin_branch) = script
-            .rsplit_once("\nelse\n")
-            .expect("the bootstrap should have a branch for a shell bootstrapped before");
-        assert!(rejoin_branch.contains("unset WARP_REJOINING"));
-        assert!(rejoin_branch.contains("warp_bootstrapped"));
-    }
-    let (_, fish_rejoin_branch) = FISH
-        .split_once("if set -q WARP_REJOINING\n")
-        .expect("fish's bootstrap should have a branch for a shell bootstrapped before");
-    let (fish_rejoin_branch, _) = fish_rejoin_branch.split_once("\nelse\n").unwrap();
-    assert!(fish_rejoin_branch.contains("set -e WARP_REJOINING"));
-    assert!(fish_rejoin_branch.contains("warp_bootstrapped"));
 }

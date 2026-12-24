@@ -624,6 +624,10 @@ pub struct SubshellInitializationInfo {
     /// a terminal attaches to the session, with no snippet in the RC file.
     pub warpified_for_zmx: bool,
 
+    /// The shell was bootstrapped before, for a session that has ended, and reports itself
+    /// bootstrapped again without the bootstrap script.
+    pub is_bootstrapped: bool,
+
     /// If the subshell is from an SSH command, store the connection details.
     /// Note that these details come from parsing the ssh command, not from retrieving
     /// any actual state on the remote host.
@@ -3432,6 +3436,7 @@ impl ansi::Handler for TerminalModel {
                     was_triggered_by_rc_file_snippet,
                     env_var_collection_name,
                     warpified_for_zmx,
+                    is_bootstrapped: data.is_bootstrapped,
                     ssh_connection_info,
                 })
             } else {

@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the Windows-only test.
+// Modified by q0wkp in 2026: added the test of a shell bootstrapped before; removed the Windows-only test.
 
 use super::*;
+use crate::terminal::model::terminal_model::SubshellInitializationInfo;
 
 #[test]
 fn bracketed_paste_command_execution_preserves_crlf_for_posix_shells() {
@@ -89,4 +90,23 @@ fn split_kill_buffer_write_returns_none_when_the_kill_buffer_is_not_the_prefix()
     );
     assert!(!not_prefixed.starts_with(kill_buffer));
     assert!(split_kill_buffer_write(&not_prefixed, ShellType::PowerShell).is_none());
+}
+
+#[test]
+fn only_a_shell_not_bootstrapped_before_gets_the_bootstrap_script() {
+    let subshell = |is_bootstrapped| SessionInfo {
+        subshell_info: Some(SubshellInitializationInfo {
+            spawning_command: "zmx attach work".to_owned(),
+            was_triggered_by_rc_file_snippet: false,
+            env_var_collection_name: None,
+            warpified_for_zmx: true,
+            is_bootstrapped,
+            ssh_connection_info: None,
+        }),
+        ..SessionInfo::new_for_test()
+    };
+
+    assert!(needs_bootstrap_script(&SessionInfo::new_for_test()));
+    assert!(needs_bootstrap_script(&subshell(false)));
+    assert!(!needs_bootstrap_script(&subshell(true)));
 }

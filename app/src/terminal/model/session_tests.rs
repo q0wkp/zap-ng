@@ -116,6 +116,7 @@ fn local_ssh_command_follows_the_session_tree() {
         was_triggered_by_rc_file_snippet: false,
         env_var_collection_name: None,
         warpified_for_zmx: false,
+        is_bootstrapped: false,
         ssh_connection_info: parse_interactive_ssh_command(command),
     };
     let remote = |id: u64, spawning_session_id: u64| SessionInfo {
@@ -197,6 +198,7 @@ fn only_shells_of_the_same_host_and_user_stay_with_the_first_remote_login() {
         was_triggered_by_rc_file_snippet: false,
         env_var_collection_name: None,
         warpified_for_zmx: for_zmx,
+        is_bootstrapped: false,
         ssh_connection_info: parse_interactive_ssh_command(command),
     };
     let remote = |id: u64, spawning_session_id: u64, host: &str, user: &str| SessionInfo {

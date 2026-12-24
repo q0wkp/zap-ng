@@ -10340,6 +10340,7 @@ fn ssh_tab_at_the_prompt_of(
                 was_triggered_by_rc_file_snippet: false,
                 env_var_collection_name: None,
                 warpified_for_zmx: false,
+                is_bootstrapped: false,
                 ssh_connection_info: parse_interactive_ssh_command(command),
             }),
             ..shell_with_variables(&["PATH"])

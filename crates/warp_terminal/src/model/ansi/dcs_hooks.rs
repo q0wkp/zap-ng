@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: marked the InitShell hook of a shell bootstrapped before; removed the Windows-only code paths; renamed the Warp and Zap names to ZapNG.
 
 //! This module defines the schema for DCS hooks sent from the shell to the Rust
 //! app -- for example, the payloads sent from shell precmd and preexec.
@@ -959,6 +959,11 @@ pub struct InitShellValue {
 
     #[serde(default)]
     pub is_subshell: bool,
+
+    /// The shell was bootstrapped before (one in a zmx session attached again) and sends the
+    /// Bootstrapped hook by itself: the bootstrap script must not be written to it.
+    #[serde(default)]
+    pub is_bootstrapped: bool,
 
     #[serde(deserialize_with = "trim_null_byte_deserializer", default)]
     pub user: String,
