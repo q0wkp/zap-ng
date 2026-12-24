@@ -69,6 +69,10 @@ const QUIET_LOGIN: Duration = Duration::from_secs(2);
 /// How long after a saved password was typed for a typed ssh ZapNG's own password menu
 /// stays away: ssh's next question, after a wrong password, comes later.
 const TYPED_PASSWORD_QUIET: Duration = Duration::from_secs(1);
+/// How often, and for how long, an ssh to be ended is looked for while the local shell may
+/// not have started it yet.
+const END_SSH_LOOK: Duration = Duration::from_millis(100);
+const END_SSH_WITHIN: Duration = Duration::from_secs(10);
 /// How often the wait for the next attempt to connect again is shown anew.
 const RETRY_TICK: Duration = Duration::from_secs(1);
 
@@ -1103,7 +1107,7 @@ impl SshSessions {
                 {
                     // The typed command whose start made this session.
                 } else if command.command.trim() == tracked.connection.line.trim() {
-                    tracked.session.command_started();
+                    let effects = tracked.session.command_started();
                     tracked.attempt += 1;
                     tracked.confirming_end = false;
                     tracked.exit_status = None;
@@ -1113,6 +1117,7 @@ impl SshSessions {
                     terminal.update(ctx, |view, _| view.set_ssh_backspace(backspace));
                     self.poll_open(id, attempt, ctx);
                     ctx.emit(SshSessionsEvent::Changed(id));
+                    self.apply(id, effects, ctx);
                 } else {
                     // A command line submitted in a session that has ZapNG's input.
                     tracked.session.input(&format!("{}\r", command.command));
@@ -1530,10 +1535,24 @@ impl SshSessions {
         self.apply(id, effects, ctx);
     }
 
-    /// The user's command to disconnect the session in the terminal `id`: its tab stays at
-    /// its local shell.
+    /// The user's command to disconnect the session in the terminal `id`, or to stop
+    /// connecting it again after a lost connection: its tab stays at its local shell.
     pub fn disconnect(&mut self, id: EntityId, ctx: &mut ModelContext<Self>) {
-        self.stop(id, Session::disconnect, ctx);
+        let Some(tracked) = self.sessions.get_mut(&id) else {
+            return;
+        };
+        tracked.retry_at = None;
+        let effects = tracked.session.disconnect();
+        if tracked.is_typed() && tracked.session.state() == SessionState::Closed {
+            // The typed ssh is over: the tab is its local shell's again.
+            if let Some(tracked) = self.sessions.remove(&id) {
+                self.end_tracked(tracked, ctx);
+            }
+            ctx.emit(SshSessionsEvent::Changed(id));
+            return;
+        }
+        ctx.emit(SshSessionsEvent::Changed(id));
+        self.apply(id, effects, ctx);
     }
 
     /// Ctrl-c in the terminal `id`: while its session waits to connect again, the attempts
@@ -1550,7 +1569,7 @@ impl SshSessions {
         {
             return false;
         }
-        self.cancel_reconnect(id, ctx);
+        self.disconnect(id, ctx);
         true
     }
 
@@ -1560,37 +1579,6 @@ impl SshSessions {
         self.sessions
             .get(&id)
             .is_some_and(|tracked| tracked.offers_reconnect() || tracked.waits_for_retry())
-    }
-
-    /// The user's command to stop connecting again after a lost connection: the terminal
-    /// stays at its local shell.
-    pub fn cancel_reconnect(&mut self, id: EntityId, ctx: &mut ModelContext<Self>) {
-        self.stop(id, Session::cancel_reconnect, ctx);
-    }
-
-    /// Lets the session of the terminal `id` stop as `stop` says, with no attempt to connect
-    /// again left to wait for.
-    fn stop(
-        &mut self,
-        id: EntityId,
-        stop: impl FnOnce(&mut Session) -> Vec<SessionEffect>,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let Some(tracked) = self.sessions.get_mut(&id) else {
-            return;
-        };
-        tracked.retry_at = None;
-        let effects = stop(&mut tracked.session);
-        if tracked.is_typed() && !tracked.session.is_running() {
-            // The typed ssh is over: the tab is its local shell's again.
-            if let Some(tracked) = self.sessions.remove(&id) {
-                self.end_tracked(tracked, ctx);
-            }
-            ctx.emit(SshSessionsEvent::Changed(id));
-            return;
-        }
-        ctx.emit(SshSessionsEvent::Changed(id));
-        self.apply(id, effects, ctx);
     }
 
     /// Waits `delay` for the attempt `attempt` to connect again, showing the wait.
@@ -1691,7 +1679,7 @@ impl SshSessions {
                 SessionEffect::Type(text) => terminal.update(ctx, |view, ctx| {
                     view.write_to_pty(text.into_bytes(), ctx);
                 }),
-                SessionEffect::EndSsh => self.end_ssh(id, &terminal, ctx),
+                SessionEffect::EndSsh => self.end_ssh(id, &terminal, Instant::now(), ctx),
                 SessionEffect::ClearTerminal => terminal.update(ctx, |view, ctx| {
                     view.handle_action(&TerminalAction::ClearBuffer, ctx);
                 }),
@@ -1720,15 +1708,21 @@ impl SshSessions {
 
     /// Ends the ssh that runs in `terminal` from this side, writing nothing into the
     /// terminal: the ssh in the terminal's foreground job gets a signal, as a profile's ssh
-    /// and a typed one both are such a process. Where none is found there, the session's
-    /// connection is told to exit at its control socket, unless that socket is the toolbar's
-    /// own second connection, which says nothing to the tab's ssh; then the user is told.
+    /// and a typed one both are such a process. Before the login, the local shell may not
+    /// have started ssh yet, and it is looked for again until [`END_SSH_WITHIN`] after
+    /// `asked`. Where none is found, the session's connection is told to exit at its control
+    /// socket, unless that socket is the toolbar's own second connection, which says nothing
+    /// to the tab's ssh; then the user is told.
     fn end_ssh(
         &mut self,
         id: EntityId,
         terminal: &ViewHandle<TerminalView>,
+        asked: Instant,
         ctx: &mut ModelContext<Self>,
     ) {
+        let Some(attempt) = self.sessions.get(&id).map(|tracked| tracked.attempt) else {
+            return;
+        };
         let fd = terminal.read(ctx, |view, _| view.pty_fd());
         let _ = ctx.spawn(
             async move {
@@ -1748,7 +1742,14 @@ impl SshSessions {
                 let Some(tracked) = me.sessions.get(&id) else {
                     return;
                 };
-                if !tracked.session.is_running() {
+                if !tracked.session.is_running() || tracked.attempt != attempt {
+                    return;
+                }
+                if tracked.session.ends_before_login() && asked.elapsed() < END_SSH_WITHIN {
+                    let _ = ctx.spawn(
+                        async move { Timer::after(END_SSH_LOOK).await },
+                        move |me, _, ctx| me.look_again_to_end_ssh(id, attempt, asked, ctx),
+                    );
                     return;
                 }
                 let socket_is_the_sessions = tracked
@@ -1763,6 +1764,24 @@ impl SshSessions {
                 }
             },
         );
+    }
+
+    /// Looks again for the ssh of the attempt `attempt` that [`Self::end_ssh`] did not find,
+    /// unless it has ended by itself meanwhile.
+    fn look_again_to_end_ssh(
+        &mut self,
+        id: EntityId,
+        attempt: u64,
+        asked: Instant,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let still_runs = self
+            .sessions
+            .get(&id)
+            .is_some_and(|tracked| tracked.session.is_running() && tracked.attempt == attempt);
+        if still_runs && let Some(terminal) = self.terminal_view(id, ctx) {
+            self.end_ssh(id, &terminal, asked, ctx);
+        }
     }
 
     /// Starts ssh again in `terminal`, for its profile with the defaults as they are now.
@@ -1849,7 +1868,7 @@ impl SshSessions {
     fn stop_retrying(&mut self, id: EntityId, ctx: &mut ModelContext<Self>) {
         if let Some(tracked) = self.sessions.get_mut(&id) {
             tracked.retry_at = None;
-            let _ = tracked.session.cancel_reconnect();
+            let _ = tracked.session.disconnect();
             ctx.emit(SshSessionsEvent::Changed(id));
         }
     }

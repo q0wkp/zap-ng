@@ -181,3 +181,110 @@ fn a_disconnect_answered_after_the_connection_was_lost_stops_the_wait() {
         assert!(written.borrow().is_empty());
     })
 }
+
+/// Has the connection of the session in the terminal `id` lost, and the attempt to connect
+/// again begun; its ssh runs when `started`.
+fn begin_attempt(
+    sessions: &mut SshSessions,
+    id: EntityId,
+    started: bool,
+    ctx: &mut ModelContext<SshSessions>,
+) {
+    let tracked = sessions.sessions.get_mut(&id).expect("the session");
+    let effects = tracked.session.ssh_exited(Some(255));
+    sessions.apply(id, effects, ctx);
+    let tracked = sessions.sessions.get_mut(&id).expect("the session");
+    tracked.session.restart();
+    if started {
+        assert!(tracked.session.command_started().is_empty());
+    }
+}
+
+/// Has a toolbar of the session in `terminal` handle `action`.
+fn press_in_toolbar(
+    app: &mut warpui::App,
+    terminal: &ViewHandle<TerminalView>,
+    action: super::super::session_toolbar::SshSessionToolbarAction,
+) {
+    let id = terminal.id();
+    let toolbar = terminal.update(app, |_, ctx| {
+        ctx.add_typed_action_view(|ctx| super::super::SshSessionToolbar::new(id, ctx))
+    });
+    toolbar.update(app, |toolbar, ctx| toolbar.handle_action(&action, ctx));
+}
+
+#[test]
+fn stop_reconnecting_ends_the_attempt_and_types_nothing() {
+    use warpui::App;
+
+    use super::super::session_toolbar::SshSessionToolbarAction;
+    use super::super::test_support::{record_pty_writes, terminal_with_open_session};
+
+    // With the attempt's ssh running, and with its command line not submitted yet.
+    for started in [true, false] {
+        App::test((), |mut app| async move {
+            let terminal = terminal_with_open_session(&mut app);
+            let written = record_pty_writes(&mut app, &terminal);
+            let id = terminal.id();
+            SshSessions::handle(&app).update(&mut app, |sessions, ctx| {
+                begin_attempt(sessions, id, started, ctx)
+            });
+
+            press_in_toolbar(
+                &mut app,
+                &terminal,
+                SshSessionToolbarAction::StopReconnecting,
+            );
+
+            SshSessions::handle(&app).read(&app, |sessions, _| {
+                let session = sessions.session(id).expect("the session");
+                assert_eq!(session.retry(), None);
+                assert!(session.session.disconnected_by_hand());
+            });
+            assert!(written.borrow().is_empty());
+            let window_id = app.read(|ctx| terminal.window_id(ctx));
+            app.read(|ctx| assert!(ctx.check_view_or_child_focused(window_id, &id)));
+        })
+    }
+}
+
+#[test]
+fn ctrl_c_goes_to_an_attempt_that_runs_and_stops_a_wait() {
+    use warpui::App;
+
+    use super::super::session_toolbar::SshSessionToolbarAction;
+    use super::super::test_support::{record_pty_writes, terminal_with_open_session};
+
+    for runs in [true, false] {
+        App::test((), |mut app| async move {
+            let terminal = terminal_with_open_session(&mut app);
+            let written = record_pty_writes(&mut app, &terminal);
+            let id = terminal.id();
+            SshSessions::handle(&app).update(&mut app, |sessions, ctx| {
+                if runs {
+                    begin_attempt(sessions, id, true, ctx);
+                } else {
+                    let tracked = sessions.sessions.get_mut(&id).expect("the session");
+                    let effects = tracked.session.ssh_exited(Some(255));
+                    sessions.apply(id, effects, ctx);
+                }
+            });
+
+            // The key as the toolbar passes it on when it was drawn during the wait.
+            press_in_toolbar(
+                &mut app,
+                &terminal,
+                SshSessionToolbarAction::InterruptPressed,
+            );
+
+            // Never both: the key is typed, or the wait is stopped.
+            SshSessions::handle(&app).read(&app, |sessions, _| {
+                let session = sessions.session(id).expect("the session");
+                assert!(!session.session.disconnected_by_hand());
+                assert_eq!(session.retry(), runs.then_some(1));
+            });
+            let expected: &[Vec<u8>] = if runs { &[vec![3]] } else { &[] };
+            assert_eq!(*written.borrow(), expected);
+        })
+    }
+}

@@ -22,6 +22,7 @@ use warp_core::ui::appearance::Appearance;
 use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::color::internal_colors;
 use warp_errors::report_if_error;
+use warp_terminal::model::escape_sequences::C0;
 use warpui::r#async::Timer;
 use warpui::color::ColorU;
 use warpui::elements::{
@@ -272,6 +273,8 @@ pub enum SshSessionToolbarAction {
     PointerOver(bool),
     /// A key was pressed while the session offers to connect again, or waits to.
     KeyPressed,
+    /// Ctrl-c was pressed while the session waits to connect again.
+    InterruptPressed,
     /// Stop connecting again after the connection was lost.
     StopReconnecting,
     SetForwardKind(ForwardType),
@@ -1039,6 +1042,21 @@ impl SshSessionToolbar {
                 });
             }
             _ => action.run(self.window_id, id, ctx),
+        }
+    }
+
+    /// Ctrl-c while the session waits to connect again stops that. When an attempt has begun
+    /// since the toolbar was drawn, the key is typed where the user typed it, as any ctrl-c
+    /// during an attempt is.
+    fn interrupt_pressed(&mut self, ctx: &mut ViewContext<Self>) {
+        let id = self.terminal_id;
+        let stopped = SshSessions::handle(ctx).update(ctx, |sessions, ctx| {
+            sessions.stop_waiting_to_reconnect(id, ctx)
+        });
+        if !stopped && let Some(terminal) = SshSessions::as_ref(ctx).terminal_view(id, ctx) {
+            terminal.update(ctx, |view, ctx| {
+                view.write_user_bytes_to_pty(vec![C0::ETX], ctx);
+            });
         }
     }
 
@@ -2101,7 +2119,7 @@ impl View for SshSessionToolbar {
                 if app.check_view_or_child_focused(window_id, &terminal_id) {
                     let stops = keystroke.ctrl && keystroke.key == "c";
                     ctx.dispatch_typed_action(if waits_for_retry && stops {
-                        Action::StopReconnecting
+                        Action::InterruptPressed
                     } else {
                         Action::KeyPressed
                     });
@@ -2131,10 +2149,11 @@ impl TypedActionView for SshSessionToolbar {
             Action::KeyPressed => {
                 SshSessions::handle(ctx).update(ctx, |sessions, ctx| sessions.key_pressed(id, ctx));
             }
+            Action::InterruptPressed => self.interrupt_pressed(ctx),
             Action::StopReconnecting => {
-                SshSessions::handle(ctx)
-                    .update(ctx, |sessions, ctx| sessions.cancel_reconnect(id, ctx));
-                self.focus_terminal(ctx);
+                SshSessions::handle(ctx).update(ctx, |sessions, ctx| sessions.disconnect(id, ctx));
+                // Found by its window: the session of a typed ssh may be over by now.
+                give_keys_to_terminal(self.window_id, id, ctx);
             }
             Action::OpenSftp => {
                 if let Some(profile) = SshSessions::as_ref(ctx).profile(id, ctx) {

@@ -334,6 +334,48 @@ fn a_disconnect_while_an_attempt_runs_stops_the_tries() {
 }
 
 #[test]
+fn stopping_an_attempt_that_has_just_opened_ends_it_and_types_nothing() {
+    let mut session = Session::new(SessionSetup {
+        after_login: Some("zmx attach api".into()),
+        ..setup(SessionEndBehavior::Auto)
+    });
+    session.command_started();
+    assert_eq!(session.disconnect(), [SessionEffect::EndSsh]);
+    assert!(session.ends_before_login());
+    // It logs in before the signal reaches it.
+    let now = Instant::now();
+    session.output(b"me@web:~$ ", now, prompt);
+    let typed = |effects: Vec<SessionEffect>| {
+        effects
+            .into_iter()
+            .any(|effect| matches!(effect, SessionEffect::Type(_)))
+    };
+    assert!(!typed(session.opened(now, prompt)));
+    assert!(!typed(session.output(b"me@web:~$ ", now, prompt)));
+    assert!(session.ssh_exited(Some(SSH_ERROR_STATUS)).is_empty());
+    assert_eq!(session.retry(), None);
+    assert!(!session.offers_reconnect());
+}
+
+#[test]
+fn an_attempt_stopped_before_its_command_ran_ends_as_soon_as_it_runs() {
+    let mut session = lost(SessionEndBehavior::Auto);
+    assert_eq!(session.reconnect_due(1), [SessionEffect::Reconnect]);
+    session.restart();
+    // The local shell has not been given the command line yet: there is no ssh to end.
+    assert!(session.disconnect().is_empty());
+    assert_eq!(session.retry(), None);
+    assert!(!session.ends_before_login());
+    assert_eq!(session.command_started(), [SessionEffect::EndSsh]);
+    assert!(session.ends_before_login());
+    assert!(session.ssh_exited(Some(SSH_ERROR_STATUS)).is_empty());
+    assert!(!session.offers_reconnect());
+    // The next connection is the user's own again.
+    assert!(session.command_started().is_empty());
+    assert!(!session.disconnected_by_hand());
+}
+
+#[test]
 fn a_disconnect_asks_nothing_about_a_changed_host_key() {
     let mut session = Session::new(setup(SessionEndBehavior::Auto));
     session.command_started();
@@ -528,33 +570,6 @@ fn keep_and_close_are_not_tried_again_by_themselves() {
         session.ssh_exited(Some(SSH_ERROR_STATUS)),
         [SessionEffect::CloseTab]
     );
-}
-
-#[test]
-fn stopping_the_tries_leaves_the_tab_at_its_local_shell() {
-    let mut session = lost(SessionEndBehavior::Auto);
-    assert!(session.cancel_reconnect().is_empty());
-    assert_eq!(session.retry(), None);
-    assert!(session.reconnect_due(1).is_empty());
-    assert!(!session.offers_reconnect());
-    assert!(session.key_pressed().is_empty());
-    // Once stopped, nothing more to stop.
-    assert!(session.cancel_reconnect().is_empty());
-}
-
-#[test]
-fn stopping_while_an_attempt_runs_interrupts_it() {
-    let mut session = lost(SessionEndBehavior::Auto);
-    assert_eq!(session.reconnect_due(1), [SessionEffect::Reconnect]);
-    session.restart();
-    session.command_started();
-    assert_eq!(
-        session.cancel_reconnect(),
-        [SessionEffect::Type("\x03".into())]
-    );
-    assert!(session.ssh_exited(Some(SSH_ERROR_STATUS)).is_empty());
-    assert_eq!(session.retry(), None);
-    assert!(!session.offers_reconnect());
 }
 
 #[test]

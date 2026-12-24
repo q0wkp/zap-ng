@@ -129,9 +129,6 @@ pub struct Session {
     /// The attempt to connect again after the connection was lost, while they go on; it
     /// lasts across attempts until one opens or the user stops them.
     retry: Option<u32>,
-    /// The user stopped the attempts while one ran: its end leaves the tab at its local
-    /// shell.
-    retry_cancelled: bool,
 }
 
 impl Session {
@@ -154,7 +151,6 @@ impl Session {
             offers_reconnect: false,
             end: None,
             retry: None,
-            retry_cancelled: false,
         }
     }
 
@@ -195,12 +191,19 @@ impl Session {
         self.end.as_ref()
     }
 
-    /// ssh's command line was submitted.
-    pub fn command_started(&mut self) {
+    /// ssh's command line was submitted. An attempt the user disconnected before that is
+    /// ended now that there is something to end.
+    pub fn command_started(&mut self) -> Vec<SessionEffect> {
         if self.state == SessionState::Closed {
             self.restart();
         }
+        let disconnected_before = self.disconnected_by_hand && !self.running;
         self.running = true;
+        if disconnected_before {
+            vec![SessionEffect::EndSsh]
+        } else {
+            Vec::new()
+        }
     }
 
     /// The connection is there: ssh has logged in. `looks_like_prompt` tells whether output
@@ -291,39 +294,40 @@ impl Session {
         }
     }
 
-    /// The user's command to disconnect: the tab stays at its local shell, whatever the
-    /// profile says. It also calls off what would connect again: a Reconnect that waits for
-    /// ssh to end, and, when ssh ended while the user was being asked, the attempts that
-    /// began since and the offer of the next key.
+    /// The user's command to disconnect, or to stop connecting again after a lost
+    /// connection: the tab stays at its local shell, whatever the profile says. An ssh that
+    /// runs is ended, also when it has just opened, and nothing more is typed into it. What
+    /// would connect again is called off: a Reconnect that waits for ssh to end, the
+    /// attempts after a lost connection, and the offer of the next key.
     pub fn disconnect(&mut self) -> Vec<SessionEffect> {
         self.reconnect_wanted = false;
         self.retry = None;
         self.offers_reconnect = false;
-        if !self.running {
+        if self.state == SessionState::Closed {
             return Vec::new();
         }
         self.disconnected_by_hand = true;
-        vec![SessionEffect::EndSsh]
+        self.after_login = None;
+        self.scripts = LoginScripts::start(&[]).0;
+        if self.running {
+            vec![SessionEffect::EndSsh]
+        } else {
+            // Its command line is about to be submitted: `command_started` ends it.
+            Vec::new()
+        }
     }
 
-    /// Whether the user ended the last connection by the command to disconnect.
+    /// Whether the user ended the last connection, or stopped its attempt.
     pub fn disconnected_by_hand(&self) -> bool {
         self.disconnected_by_hand
     }
 
-    /// The user's command to stop connecting again after a lost connection: the tab stays
-    /// at its local shell. An attempt that runs is interrupted.
-    pub fn cancel_reconnect(&mut self) -> Vec<SessionEffect> {
-        if self.retry.take().is_none() {
-            return Vec::new();
-        }
-        self.offers_reconnect = false;
-        if self.running {
-            self.retry_cancelled = true;
-            vec![SessionEffect::Type("\x03".to_string())]
-        } else {
-            Vec::new()
-        }
+    /// Whether ssh is still to be ended by a command of the user's before it has logged in.
+    /// The local shell may not have started it yet, so it is looked for until it is there.
+    pub fn ends_before_login(&self) -> bool {
+        self.running
+            && self.state == SessionState::Connecting
+            && (self.disconnected_by_hand || self.reconnect_wanted)
     }
 
     /// The wait before attempt `attempt` is over: start it, unless the attempts were
@@ -384,7 +388,7 @@ impl Session {
         if std::mem::take(&mut self.reconnect_wanted) {
             return vec![SessionEffect::Reconnect];
         }
-        if self.disconnected_by_hand || self.retry_cancelled {
+        if self.disconnected_by_hand {
             // The user is done with this host: nothing connects again, and no question about
             // it is asked.
             return Vec::new();
