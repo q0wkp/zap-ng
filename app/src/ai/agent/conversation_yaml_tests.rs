@@ -5,7 +5,7 @@ use std::path::Path;
 
 use warp_multi_agent_api as api;
 
-use super::{base_dir, is_materialized_dir, materialize_tasks_to_yaml};
+use super::{is_materialized_dir, materialize_tasks_to_yaml};
 use crate::test_util::ai_agent_tasks::{
     create_api_subtask, create_api_task, create_message, create_subagent_tool_call_message,
 };
@@ -115,7 +115,7 @@ fn mixed_message_types_produce_sequentially_indexed_files() {
 
     let dir = materialize_tasks_to_yaml(&tasks).unwrap();
     assert!(
-        Path::new(&dir).starts_with(base_dir().unwrap()),
+        Path::new(&dir).starts_with(std::env::temp_dir()),
         "returned path should be under temp_dir(), got: {dir}",
     );
     // Verify no mixed separators: on Windows the path should use only '\',
@@ -228,7 +228,7 @@ fn missing_subtask_in_task_map_produces_file_but_no_directory() {
 }
 
 #[test]
-fn materialized_dir_is_inside_a_private_base_dir() {
+fn materialized_dir_is_private() {
     let task_id = "root";
     let tasks = vec![create_api_task(
         task_id,
@@ -236,40 +236,40 @@ fn materialized_dir_is_inside_a_private_base_dir() {
     )];
 
     let dir = materialize_tasks_to_yaml(&tasks).unwrap();
-    let base_dir = base_dir().unwrap();
+    let another = materialize_tasks_to_yaml(&tasks).unwrap();
 
-    assert_eq!(Path::new(&dir).parent(), Some(base_dir));
     // A fixed name in the shared temp directory could be created by another user first.
-    assert_ne!(
-        base_dir,
-        std::env::temp_dir().join("warp_conversation_search")
-    );
+    assert_ne!(dir, another);
     #[cfg(unix)]
     assert_eq!(
-        fs::metadata(base_dir).unwrap().permissions().mode() & 0o777,
+        fs::metadata(&dir).unwrap().permissions().mode() & 0o777,
         0o700
     );
 
     cleanup_dir(&dir);
+    cleanup_dir(&another);
 }
 
 #[test]
-fn is_materialized_dir_accepts_only_children_of_the_base_dir() {
-    let base_dir = base_dir().unwrap();
+fn is_materialized_dir_accepts_only_the_created_directories() {
+    let task_id = "root";
+    let tasks = vec![create_api_task(
+        task_id,
+        vec![make_user_query_message("m1", task_id, "hello")],
+    )];
+    let created = materialize_tasks_to_yaml(&tasks).unwrap();
+    let dir = Path::new(&created);
 
-    assert!(is_materialized_dir(&base_dir.join("abc")));
+    assert!(is_materialized_dir(dir));
 
-    assert!(!is_materialized_dir(base_dir));
-    assert!(!is_materialized_dir(&base_dir.join("abc").join("def")));
-    assert!(!is_materialized_dir(&base_dir.join("..")));
+    assert!(!is_materialized_dir(dir.parent().unwrap()));
+    assert!(!is_materialized_dir(&dir.join("abc")));
+    assert!(!is_materialized_dir(&dir.join("..")));
     assert!(!is_materialized_dir(
-        &base_dir.join("abc").join("..").join("..")
+        &std::env::temp_dir().join("warp_conversation_search-abc")
     ));
-    assert!(!is_materialized_dir(
-        &std::env::temp_dir()
-            .join("warp_conversation_search")
-            .join("abc")
-    ));
+
+    cleanup_dir(&created);
 }
 
 #[test]

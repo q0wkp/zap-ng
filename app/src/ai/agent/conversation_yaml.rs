@@ -4,75 +4,55 @@
 #[path = "conversation_yaml_tests.rs"]
 mod tests;
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::io::Write;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::Mutex;
 
 use api::message::Message;
 use api::message::tool_call::Tool;
 use api::message::tool_call_result::Result as ToolCallResultType;
+use tempfile::TempDir;
 use warp_multi_agent_api as api;
 
 use super::task::helper::{SubagentExt, ToolExt};
 
-const BASE_DIR_PREFIX: &str = "warp_conversation_search-";
+const DIR_PREFIX: &str = "warp_conversation_search-";
 
-/// The directory holding this process's conversation search temp files, once one was needed.
-static BASE_DIR: OnceLock<PathBuf> = OnceLock::new();
+/// The directories [`materialize_tasks_to_yaml`] created in this process.
+static MATERIALIZED_DIRS: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
 
-/// Returns the base directory for conversation search temp files, creating it on first use.
+/// Creates a directory in the platform temp directory for one conversation's files, removed on
+/// drop.
 ///
-/// It is a directory of this process alone, with a random name and readable only by the user:
-/// a fixed name in the platform temp directory is shared with every other user of the machine,
-/// who could create it first.
-///
-/// Uses the platform temp directory so paths are fully qualified with
-/// native separators on every OS (e.g. includes drive prefix on Windows).
-fn base_dir() -> Result<&'static Path, String> {
-    if let Some(base_dir) = BASE_DIR.get() {
-        return Ok(base_dir.as_path());
-    }
-
+/// It has a random name and is readable only by the user: a fixed name in the platform temp
+/// directory is shared with every other user of the machine, who could create it first.
+fn create_dir() -> Result<TempDir, String> {
     let mut builder = tempfile::Builder::new();
-    builder.prefix(BASE_DIR_PREFIX);
+    builder.prefix(DIR_PREFIX);
     // The default mode leaves the directory readable by whoever the umask allows.
     #[cfg(unix)]
     builder.permissions(fs::Permissions::from_mode(0o700));
-    let created = builder
+    builder
         .tempdir()
-        .map_err(|e| format!("Failed to create base dir: {e}"))?
-        .keep();
-    let base_dir = BASE_DIR.get_or_init(|| created.clone());
-    if base_dir != &created {
-        // Another thread created the base directory first.
-        let _ = fs::remove_dir(&created);
-    }
-    Ok(base_dir.as_path())
+        .map_err(|e| format!("Failed to create temp dir: {e}"))
 }
 
 /// Whether `path` is a directory [`materialize_tasks_to_yaml`] created in this process.
 pub(crate) fn is_materialized_dir(path: &Path) -> bool {
-    // Compare the parent instead of the prefix, and require a name: `<base dir>/../..` starts
-    // with the base directory too, and the parent of `<base dir>/..` is the base directory.
-    path.file_name().is_some()
-        && BASE_DIR
-            .get()
-            .is_some_and(|base_dir| path.parent() == Some(base_dir.as_path()))
+    MATERIALIZED_DIRS
+        .lock()
+        .is_ok_and(|dirs| dirs.contains(path))
 }
 
 /// Materializes a conversation's tasks into a directory of YAML files.
 ///
 /// Returns the path to the root directory, or an error string.
 pub fn materialize_tasks_to_yaml(tasks: &[api::Task]) -> Result<String, String> {
-    let base_dir = base_dir()?;
-
-    let dir = tempfile::tempdir_in(base_dir)
-        .map_err(|e| format!("Failed to create temp dir: {e}"))?
-        .keep();
+    let dir = create_dir()?;
 
     // Build task lookup by id.
     let task_map: HashMap<&str, &api::Task> = tasks.iter().map(|t| (t.id.as_str(), t)).collect();
@@ -88,11 +68,12 @@ pub fn materialize_tasks_to_yaml(tasks: &[api::Task]) -> Result<String, String> 
         .ok_or_else(|| "No root task found".to_string())?;
 
     let mut index: u32 = 0;
-    if let Err(e) = write_task_messages(root, &dir, &mut index, &task_map) {
-        let _ = fs::remove_dir_all(&dir);
-        return Err(e);
-    }
+    write_task_messages(root, dir.path(), &mut index, &task_map)?;
 
+    let dir = dir.keep();
+    if let Ok(mut dirs) = MATERIALIZED_DIRS.lock() {
+        dirs.insert(dir.clone());
+    }
     Ok(dir.to_string_lossy().into_owned())
 }
 
