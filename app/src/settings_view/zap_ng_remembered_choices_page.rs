@@ -164,7 +164,7 @@ impl View for RememberedChoicesPageView {
 
 impl SettingsPageMeta for RememberedChoicesPageView {
     fn section() -> SettingsSection {
-        SettingsSection::RememberedChoices
+        SettingsSection::ConfirmationsAndTips
     }
 
     fn should_render(&self, _ctx: &AppContext) -> bool {
@@ -188,7 +188,7 @@ impl SettingsPageMeta for RememberedChoicesPageView {
 
 impl From<ViewHandle<RememberedChoicesPageView>> for SettingsPageViewHandle {
     fn from(view_handle: ViewHandle<RememberedChoicesPageView>) -> Self {
-        SettingsPageViewHandle::RememberedChoices(view_handle)
+        SettingsPageViewHandle::ConfirmationsAndTips(view_handle)
     }
 }
 
@@ -251,8 +251,8 @@ impl SettingsWidget for HeaderWidget {
     type View = RememberedChoicesPageView;
 
     fn search_terms(&self) -> &str {
-        "remembered choices don't ask again don't show again always allow restore reset \
-         confirmations prompts banners tips"
+        "confirmations tips remembered choices don't ask again don't show again always allow \
+         restore reset banners"
     }
 
     fn render(
@@ -277,7 +277,7 @@ impl SettingsWidget for HeaderWidget {
         };
         Flex::column()
             .with_child(render_page_title(
-                &crate::t!("settings-section-remembered-choices"),
+                &crate::t!("settings-section-confirmations-and-tips"),
                 appearance,
             ))
             .with_child(

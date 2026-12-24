@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! What ZapNG remembers of the user's "don't ask again", "don't show again" and "always allow":
-//! one table, [`ALL`], that the settings page of the same name lists.
+//! one table, [`ALL`], that the settings page "Confirmations & tips" lists.
 //!
 //! An entry reads and writes the value the rest of ZapNG reads (a setting, a key of the private
 //! store, an execution profile), never a copy of it. A new remembered choice is one more entry

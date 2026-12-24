@@ -6106,12 +6106,12 @@ settings-privacy-permissions-label = 系统权限
 settings-privacy-permissions-description = 完全磁盘访问权限、本地网络等 macOS 权限
 settings-privacy-permissions-button = 检查
 
-# --- Settings: remembered choices ---
-settings-section-remembered-choices = 已记住的选择
+# --- Settings: confirmations and tips ---
+settings-section-confirmations-and-tips = 确认与提示
 settings-remembered-none = 没有记住的选择
 settings-remembered-count = 已记住 { $count } 项
 settings-remembered-restore-all = 全部恢复…
-settings-remembered-restore-all-title = 恢复所有已记住的选择？
+settings-remembered-restore-all-title = 恢复所有确认与提示？
 settings-remembered-restore-all-body = 所有确认都会重新弹出，横幅和提示会再次显示，此前设为始终允许的操作需要重新确认。
 settings-remembered-restore-all-confirm = 全部恢复
 settings-remembered-group-confirmations = 确认

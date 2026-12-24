@@ -64,7 +64,10 @@ const SETTINGS_PAGES: [(SettingsSection, &str); 20] = [
     (SettingsSection::Network, "network"),
     (SettingsSection::CloudSync, "cloud-sync"),
     (SettingsSection::Plugins, "plugins"),
-    (SettingsSection::RememberedChoices, "remembered-choices"),
+    (
+        SettingsSection::ConfirmationsAndTips,
+        "confirmations-and-tips",
+    ),
     (SettingsSection::SshProfiles, "ssh-profiles"),
     (SettingsSection::About, "about"),
 ];

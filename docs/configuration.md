@@ -21,9 +21,9 @@ A change to either file takes effect without a restart. Settings changes most of
 
 The interface is available in English, Chinese, Japanese and Russian. It follows the system's language until you choose one in Settings > Appearance; some texts change at once, and all of them after a restart. A note under the setting says so until ZapNG has restarted, and a dialog says it once at the change; ticking Don't show again there turns the dialog off.
 
-## Remembered choices
+## Confirmations & tips
 
-Settings > Remembered choices lists what ZapNG remembers of a ticked Don't show again, a dismissed banner or tip and an Always allow:
+Settings > Confirmations & tips lists what ZapNG remembers of a ticked Don't show again, a dismissed banner or tip and an Always allow:
 
 | Group | Holds |
 |-------|-------|

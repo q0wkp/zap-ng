@@ -6315,12 +6315,12 @@ settings-privacy-permissions-label = System permissions
 settings-privacy-permissions-description = Full Disk Access, local network and the other macOS permissions
 settings-privacy-permissions-button = Check
 
-# --- Settings: remembered choices ---
-settings-section-remembered-choices = Remembered choices
+# --- Settings: confirmations and tips ---
+settings-section-confirmations-and-tips = Confirmations & tips
 settings-remembered-none = Nothing is remembered
 settings-remembered-count = { $count } remembered
 settings-remembered-restore-all = Restore All…
-settings-remembered-restore-all-title = Restore all remembered choices?
+settings-remembered-restore-all-title = Restore all confirmations and tips?
 settings-remembered-restore-all-body = Every question is asked again, every banner and tip is shown again, and what was always allowed is asked about again.
 settings-remembered-restore-all-confirm = Restore All
 settings-remembered-group-confirmations = Confirmations

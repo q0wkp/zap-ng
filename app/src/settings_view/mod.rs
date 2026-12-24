@@ -263,7 +263,7 @@ pub enum SettingsSection {
     /// The plugin settings.
     Plugins,
     /// What ZapNG remembers of "don't ask again", "don't show again" and "always allow".
-    RememberedChoices,
+    ConfirmationsAndTips,
     /// The SSH profiles and the options of SSH connections.
     SshProfiles,
     // ZapNG Wave 3-1:`OzCloudAPIKeys` enum variant 随 ZapNG Inc API key 管理 UI
@@ -302,8 +302,8 @@ impl Display for SettingsSection {
             }
             SettingsSection::CloudSync => crate::t!("settings-section-cloud-sync"),
             SettingsSection::Plugins => crate::t!("settings-section-plugins"),
-            SettingsSection::RememberedChoices => {
-                crate::t!("settings-section-remembered-choices")
+            SettingsSection::ConfirmationsAndTips => {
+                crate::t!("settings-section-confirmations-and-tips")
             }
             SettingsSection::SshProfiles => crate::t!("ssh-profiles-settings-title"),
             // 代理设置页面。i18n key `settings-section-network` 已在 en / zh-CN / ja 三种语言中齐全。
@@ -396,7 +396,7 @@ impl FromStr for SettingsSection {
             "Network" | "网络" => Ok(Self::Network),
             "CloudSync" | "Cloud Sync" | "云同步" => Ok(Self::CloudSync),
             "Plugins" => Ok(Self::Plugins),
-            "RememberedChoices" | "Remembered choices" => Ok(Self::RememberedChoices),
+            "ConfirmationsAndTips" | "Confirmations & tips" => Ok(Self::ConfirmationsAndTips),
             "SshProfiles" | "SSH profiles" => Ok(Self::SshProfiles),
             // ZapNG Wave 3-1:`OzCloudAPIKeys` 随 UI 一同物理删。
             // ZapNG Wave 7-3:`CloudEnvironments` FromStr arm 随 variant 物理删。
@@ -1097,7 +1097,9 @@ macro_rules! update_page {
             SettingsPageViewHandle::Network(handle) => $ctx.update_view(handle, $update),
             SettingsPageViewHandle::CloudSync(handle) => $ctx.update_view(handle, $update),
             SettingsPageViewHandle::Plugins(handle) => $ctx.update_view(handle, $update),
-            SettingsPageViewHandle::RememberedChoices(handle) => $ctx.update_view(handle, $update),
+            SettingsPageViewHandle::ConfirmationsAndTips(handle) => {
+                $ctx.update_view(handle, $update)
+            }
             SettingsPageViewHandle::CommandPermissions(handle) => $ctx.update_view(handle, $update),
             SettingsPageViewHandle::SshProfiles(handle) => $ctx.update_view(handle, $update),
         }
@@ -1310,7 +1312,7 @@ impl SettingsView {
             SettingsNavItem::Page(SettingsSection::SshProfiles),
             SettingsNavItem::Page(SettingsSection::CloudSync),
             SettingsNavItem::Page(SettingsSection::Plugins),
-            SettingsNavItem::Page(SettingsSection::RememberedChoices),
+            SettingsNavItem::Page(SettingsSection::ConfirmationsAndTips),
             SettingsNavItem::Page(SettingsSection::Privacy),
             SettingsNavItem::Page(SettingsSection::About),
         ];
@@ -2052,7 +2054,7 @@ impl SettingsView {
             SettingsPageViewHandle::Network(v) => v.as_ref(app).should_render(app),
             SettingsPageViewHandle::CloudSync(v) => v.as_ref(app).should_render(app),
             SettingsPageViewHandle::Plugins(v) => v.as_ref(app).should_render(app),
-            SettingsPageViewHandle::RememberedChoices(v) => v.as_ref(app).should_render(app),
+            SettingsPageViewHandle::ConfirmationsAndTips(v) => v.as_ref(app).should_render(app),
             SettingsPageViewHandle::CommandPermissions(v) => v.as_ref(app).should_render(app),
             SettingsPageViewHandle::SshProfiles(v) => v.as_ref(app).should_render(app),
         }
