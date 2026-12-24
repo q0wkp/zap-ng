@@ -51,7 +51,9 @@ pub fn echoes_answer(text: &str) -> bool {
 /// The field of the dialog for `prompt`.
 pub fn prompt_input(prompt: &SshPrompt) -> PromptInput {
     match prompt {
-        SshPrompt::HostKey { .. } | SshPrompt::Confirm { .. } => PromptInput::None,
+        SshPrompt::HostKey { .. }
+        | SshPrompt::Confirm { .. }
+        | SshPrompt::SecurityKeyTouch { .. } => PromptInput::None,
         SshPrompt::Password { .. } | SshPrompt::Passphrase { .. } => PromptInput::Masked,
         SshPrompt::Other { text } if echoes_answer(text) => PromptInput::Plain,
         SshPrompt::Other { .. } => PromptInput::Masked,

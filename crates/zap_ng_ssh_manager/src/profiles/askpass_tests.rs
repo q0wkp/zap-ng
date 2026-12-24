@@ -18,9 +18,7 @@ fn serve_once(
     let listener = UnixListener::bind(&path).unwrap();
     let server = std::thread::spawn(move || {
         let (mut stream, _) = listener.accept().unwrap();
-        let mut bytes = Vec::new();
-        stream.read_to_end(&mut bytes).unwrap();
-        let request = AskpassRequest::decode(&bytes).unwrap();
+        let request = AskpassRequest::read_from(&stream).unwrap();
         stream.write_all(&reply(request).encode()).unwrap();
     });
     (directory, path, server)
@@ -33,8 +31,12 @@ fn a_request_reads_back_with_a_prompt_of_several_lines() {
         kind: "confirm".into(),
         prompt: "line one\nline two? ".into(),
     };
-    assert_eq!(AskpassRequest::decode(&request.encode()), Some(request));
-    assert_eq!(AskpassRequest::decode(b"only-a-token"), None);
+    let bytes = request.encode();
+    assert_eq!(AskpassRequest::read_from(&bytes[..]), Some(request));
+    // Cut off anywhere, it is none.
+    for end in 0..bytes.len() {
+        assert_eq!(AskpassRequest::read_from(&bytes[..end]), None, "{end}");
+    }
 }
 
 #[test]

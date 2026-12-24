@@ -271,6 +271,29 @@ fn a_confirmation_answers_yes_or_declines() {
 }
 
 #[test]
+fn a_request_to_touch_the_security_key_can_only_be_hidden() {
+    App::test((), |mut app| async move {
+        let (window_id, view) = open_prompt(&mut app);
+        let touch = SshPrompt::SecurityKeyTouch {
+            key_type: "ED25519-SK".into(),
+            fingerprint: "SHA256:78+Susu2PAWN5".into(),
+        };
+        for (id, key) in [(1, SshPromptAction::Cancel), (2, SshPromptAction::KeyEnter)] {
+            let answer = ask(&mut app, question(id, touch.clone()));
+            build_scene(&mut app, window_id);
+            view.update(&mut app, |view, ctx| {
+                let shown = view.shown.as_ref().unwrap();
+                assert_eq!(shown.title(), "Touch your security key");
+                assert_eq!(shown.input(), PromptInput::None);
+                view.handle_action(&key, ctx);
+                assert!(!view.is_showing());
+            });
+            assert_eq!(answer.try_recv().ok(), Some(AskpassReply::Cancelled));
+        }
+    });
+}
+
+#[test]
 fn the_keys_of_a_dialog_with_a_field_are_left_to_the_field() {
     App::test((), |mut app| async move {
         let (_, view) = open_prompt(&mut app);

@@ -182,9 +182,32 @@ fn a_host_key_question_always_goes_to_the_user() {
 }
 
 #[test]
-fn a_notice_is_acknowledged_without_the_user() {
+fn a_request_to_touch_the_security_key_is_shown() {
+    let (document, profile) = document_and_profile();
     let mut questions = Questions::new(InMemorySecretStore::default());
-    let mut notice = request("t", "Confirm user presence for key");
+    questions.register("t", Launch::new(&document, &profile, "root"));
+    // As OpenSSH 9.6 gives it to the askpass program.
+    let mut touch = request(
+        "t",
+        "Confirm user presence for key ED25519-SK SHA256:78+Susu2PAWN5",
+    );
+    touch.kind = "none".into();
+    let question = ask(questions.receive(&touch));
+    assert_eq!(
+        question.prompt,
+        SshPrompt::SecurityKeyTouch {
+            key_type: "ED25519-SK".into(),
+            fingerprint: "SHA256:78+Susu2PAWN5".into(),
+        }
+    );
+    assert_eq!(question.profile_name, profile.name);
+    assert_eq!((question.prefill, question.remember), (None, None));
+}
+
+#[test]
+fn any_other_notice_is_acknowledged_without_the_user() {
+    let mut questions = Questions::new(InMemorySecretStore::default());
+    let mut notice = request("t", "User presence confirmed");
     notice.kind = "none".into();
     assert_eq!(
         questions.receive(&notice),

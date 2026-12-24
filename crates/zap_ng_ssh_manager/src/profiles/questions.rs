@@ -9,10 +9,12 @@ use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
-use super::askpass::{AskpassReply, AskpassRequest};
+use super::askpass::{AskpassReply, AskpassRequest, NOTICE_KIND};
 use super::command::{LoginUser, key_path, login_user};
 use super::document::{CredentialKind, ProfilesDocument, ResolvedProfile};
-use super::prompts::{PasswordAnswer, PasswordPrompts, SshPrompt, asks_for_password, parse_prompt};
+use super::prompts::{
+    PasswordAnswer, PasswordPrompts, SshPrompt, asks_for_password, parse_notice, parse_prompt,
+};
 use super::settings::AuthMethod;
 use super::typed::TypedSsh;
 use crate::secrets::{SecretKind, SshSecretStore};
@@ -211,14 +213,18 @@ impl<S: SshSecretStore> Questions<S> {
     /// Takes a question from ssh: answers it from the keychain, or makes it a question for
     /// the user.
     pub fn receive(&mut self, request: &AskpassRequest) -> Outcome {
-        let prompt = parse_prompt(&request.prompt, request.kind == "confirm");
+        let prompt = if request.kind == NOTICE_KIND {
+            match parse_notice(&request.prompt) {
+                Some(notice) => notice,
+                // It asks nothing of the user.
+                None => return Outcome::Reply(AskpassReply::Answer(String::new())),
+            }
+        } else {
+            parse_prompt(&request.prompt, request.kind == "confirm")
+        };
         let mut prefill = None;
         let mut remember = None;
         let mut profile_name = String::new();
-        // A notice needs no answer.
-        if request.kind == "none" {
-            return Outcome::Reply(AskpassReply::Answer(String::new()));
-        }
         let asks_password = match &prompt {
             SshPrompt::Password { .. } => true,
             SshPrompt::Other { text } => asks_for_password(text),

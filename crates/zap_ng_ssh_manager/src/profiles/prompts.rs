@@ -22,6 +22,11 @@ pub enum SshPrompt {
     Password { user: String, host: String },
     /// The passphrase of the private key at `key`.
     Passphrase { key: String },
+    /// The security key is to be touched. Nothing is answered: ssh goes on once it was.
+    SecurityKeyTouch {
+        key_type: String,
+        fingerprint: String,
+    },
     /// A yes-or-no question other than the host key's, or one about a host key that names no
     /// key to show.
     Confirm { text: String },
@@ -48,6 +53,9 @@ static PASSPHRASE: LazyLock<Regex> = LazyLock::new(|| {
         r"^(?:Enter passphrase|Bad passphrase, try again) for (?:key )?'?(.*?)'?(?: \(will confirm each use\))?:\s*$",
     )
     .expect("a valid pattern")
+});
+static SECURITY_KEY_TOUCH: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^Confirm user presence for key (\S+) (\S+)$").expect("a valid pattern")
 });
 /// How ssh ends a question about a host key, whatever it says before: it wants `yes` or `no`,
 /// and does not say so in `SSH_ASKPASS_PROMPT`.
@@ -91,6 +99,16 @@ pub fn parse_prompt(text: &str, confirm: bool) -> SshPrompt {
     SshPrompt::Other {
         text: trimmed.to_string(),
     }
+}
+
+/// Reads what ssh gave its askpass program as a notice (`SSH_ASKPASS_PROMPT=none`): `Some` for
+/// one that asks the user to do something.
+pub fn parse_notice(text: &str) -> Option<SshPrompt> {
+    let found = SECURITY_KEY_TOUCH.captures(text.trim())?;
+    Some(SshPrompt::SecurityKeyTouch {
+        key_type: found[1].to_string(),
+        fingerprint: found[2].to_string(),
+    })
 }
 
 /// Whether a prompt that is not ssh's own password question still asks for a password, so

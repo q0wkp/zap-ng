@@ -40,6 +40,17 @@ struct Run {
     askpass_token: Option<String>,
 }
 
+impl Run {
+    /// Asks the ssh to end, and takes back what it asks: its askpass process outlives it, and
+    /// holds the output whose end tells that the run is over.
+    fn end(&self, ctx: &mut ModelContext<PortForwards>) {
+        terminate(self.pid);
+        if let Some(token) = &self.askpass_token {
+            SshAskpass::handle(ctx).update(ctx, |askpass, ctx| askpass.end_launch(token, ctx));
+        }
+    }
+}
+
 /// One of the program's forwards and where it stands.
 pub struct Entry {
     pub forward: AppForward,
@@ -239,7 +250,7 @@ impl PortForwards {
         match &entry.run {
             Some(run) => {
                 entry.stop_requested = true;
-                terminate(run.pid);
+                run.end(ctx);
             }
             None => entry.status = ForwardStatus::Stopped,
         }
@@ -257,7 +268,7 @@ impl PortForwards {
                 entry.generation += 1;
                 entry.stop_requested = false;
                 entry.status = ForwardStatus::Connecting;
-                terminate(run.pid);
+                run.end(ctx);
             }
             None => self.start(id, ctx),
         }
@@ -271,10 +282,7 @@ impl PortForwards {
         };
         let entry = self.entries.remove(index);
         if let Some(run) = entry.run {
-            terminate(run.pid);
-            if let Some(token) = run.askpass_token {
-                SshAskpass::handle(ctx).update(ctx, |askpass, _| askpass.end_launch(&token));
-            }
+            run.end(ctx);
         }
         self.save();
         ctx.emit(PortForwardsEvent::Changed(id.to_string()));
@@ -473,7 +481,8 @@ impl PortForwards {
                     None => crate::t!("port-forwards-log-killed"),
                 });
                 if let Some(token) = askpass_token {
-                    SshAskpass::handle(ctx).update(ctx, |askpass, _| askpass.end_launch(&token));
+                    SshAskpass::handle(ctx)
+                        .update(ctx, |askpass, ctx| askpass.end_launch(&token, ctx));
                 }
                 self.after_run(id, generation, ctx);
             }

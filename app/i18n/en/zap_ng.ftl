@@ -4227,6 +4227,8 @@ ssh-profiles-prompt-save-password = Save password
 ssh-profiles-prompt-interactive-title = Keyboard-interactive auth
 ssh-profiles-prompt-response = Response
 ssh-profiles-prompt-confirm-title = Confirmation
+ssh-profiles-prompt-security-key-title = Touch your security key
+ssh-profiles-prompt-security-key-fingerprint = Key fingerprint
 # SECTION: ssh-profiles-selector
 ssh-profiles-selector-keybinding-desc = Show SSH profile selector
 ssh-profiles-selector-placeholder = Select profile or enter an address

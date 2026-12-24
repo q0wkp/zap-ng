@@ -5,8 +5,13 @@
 //! `SSH_ASKPASS` with the question as its argument and takes what it prints as the answer.
 //! That program is ZapNG's own binary: started with [`SOCKET_ENV`] set, it sends the question
 //! to the application over a Unix socket, waits for the answer and prints it.
+//!
+//! A notice, such as the request to touch a security key, has no answer: ssh ends the program
+//! once the key was touched. The program therefore keeps its end of the connection open until
+//! it exits, which tells the application that the notice, or a question whose ssh is gone, is
+//! over.
 
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 
@@ -14,8 +19,10 @@ use std::path::Path;
 pub const SOCKET_ENV: &str = "ZAP_NG_SSH_ASKPASS_SOCKET";
 /// What tells the application which connection attempt a question belongs to.
 pub const TOKEN_ENV: &str = "ZAP_NG_SSH_ASKPASS_TOKEN";
-/// ssh's own variable: `confirm` for a yes-or-no question, `none` for a notice.
+/// ssh's own variable: `confirm` for a yes-or-no question, [`NOTICE_KIND`] for a notice.
 pub const PROMPT_KIND_ENV: &str = "SSH_ASKPASS_PROMPT";
+/// The value of [`PROMPT_KIND_ENV`] for what ssh only tells the user.
+pub const NOTICE_KIND: &str = "none";
 
 /// A question as it travels to the application.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -35,25 +42,36 @@ pub enum AskpassReply {
 }
 
 impl AskpassRequest {
-    /// Two header lines, then the prompt to the end of the stream.
+    /// Three header lines, the last with the prompt's length in bytes, then the prompt.
     pub fn encode(&self) -> Vec<u8> {
         let clean = |text: &str| text.replace(['\n', '\r'], " ");
         format!(
-            "{}\n{}\n{}",
+            "{}\n{}\n{}\n{}",
             clean(&self.token),
             clean(&self.kind),
+            self.prompt.len(),
             self.prompt
         )
         .into_bytes()
     }
 
-    pub fn decode(bytes: &[u8]) -> Option<Self> {
-        let text = String::from_utf8_lossy(bytes);
-        let mut parts = text.splitn(3, '\n');
-        Some(Self {
-            token: parts.next()?.to_string(),
-            kind: parts.next()?.to_string(),
-            prompt: parts.next()?.to_string(),
+    /// Reads one request, and nothing after it: the other end stays open. `None` when what
+    /// comes is no whole request.
+    pub fn read_from(stream: impl Read) -> Option<Self> {
+        let mut stream = BufReader::new(stream);
+        let mut header = || {
+            let mut line = String::new();
+            stream.read_line(&mut line).ok()?;
+            line.strip_suffix('\n').map(str::to_string)
+        };
+        let (token, kind, length) = (header()?, header()?, header()?);
+        let length: u64 = length.parse().ok()?;
+        let mut prompt = Vec::new();
+        stream.take(length).read_to_end(&mut prompt).ok()?;
+        (prompt.len() as u64 == length).then(|| Self {
+            token,
+            kind,
+            prompt: String::from_utf8_lossy(&prompt).into_owned(),
         })
     }
 }
@@ -80,7 +98,6 @@ impl AskpassReply {
 pub fn ask(socket: &Path, request: &AskpassRequest) -> std::io::Result<AskpassReply> {
     let mut stream = UnixStream::connect(socket)?;
     stream.write_all(&request.encode())?;
-    stream.shutdown(std::net::Shutdown::Write)?;
     let mut reply = Vec::new();
     stream.read_to_end(&mut reply)?;
     Ok(AskpassReply::decode(&reply))

@@ -6,14 +6,19 @@
 //! A question the keychain can answer is answered at once; the others wait here until a view
 //! shows them and the user answers.
 //!
+//! A question goes away unanswered when the askpass process that brought it ends: ssh ends it
+//! once a security key was touched, and it ends with a terminal that is closed.
+//!
 //! A host whose key is no longer the one known gets no question from ssh: ssh refuses to
 //! connect. Whoever reads that refusal hands it to [`SshAskpass::ask_changed_host_key`]; the
 //! user's choice comes back as [`SshAskpassEvent::ChangedHostKeyAnswered`], after the known
 //! key was removed when the new one was accepted, so that the host can be connected to again.
 
-use std::io::{Read, Write};
+use std::io::Write;
+use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -35,8 +40,26 @@ use super::askpass_directory::{self, SocketDirectory};
 const HOST_KEY_RECORDED_WITHIN: Duration = Duration::from_secs(15);
 const HOST_KEY_LOOK_EVERY: Duration = Duration::from_millis(50);
 
-/// A question on its way from the askpass process, with where its reply goes.
-type Incoming = (AskpassRequest, mpsc::Sender<AskpassReply>);
+/// What the threads that serve the askpass processes report. Each process has a number of its
+/// own.
+enum Incoming {
+    /// A question, with where its reply goes.
+    Asked {
+        process: u64,
+        request: AskpassRequest,
+        reply: mpsc::Sender<AskpassReply>,
+    },
+    /// The process ended.
+    Gone { process: u64 },
+}
+
+/// A question waiting for the user.
+struct Pending {
+    question: Question,
+    reply: mpsc::Sender<AskpassReply>,
+    /// The askpass process that brought it; `None` for a test's.
+    process: Option<u64>,
+}
 
 /// A host whose key changed, waiting for the user to say what to do about it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -62,7 +85,7 @@ type ForgottenKey = (
 pub struct SshAskpass {
     questions: Questions<KeychainSecretStore>,
     /// The questions waiting for the user, oldest first.
-    pending: Vec<(Question, mpsc::Sender<AskpassReply>)>,
+    pending: Vec<Pending>,
     /// The hosts whose key changed, waiting for the user, oldest first.
     changed_host_keys: Vec<ChangedHostKeyQuestion>,
     next_changed_host_key_id: u64,
@@ -102,26 +125,51 @@ impl Entity for SshAskpass {
 
 impl SingletonEntity for SshAskpass {}
 
-/// Reads one question from `stream`, hands it over and writes back the reply.
+/// Reads one question from `stream`, hands it over and writes back the reply. Reports, too,
+/// when the process at the other end is gone, answered or not.
 fn serve(mut stream: UnixStream, incoming: &async_channel::Sender<Incoming>) {
-    let mut bytes = Vec::new();
-    if stream.read_to_end(&mut bytes).is_err() {
-        return;
-    }
-    let Some(request) = AskpassRequest::decode(&bytes) else {
+    static NEXT_PROCESS: AtomicU64 = AtomicU64::new(1);
+
+    let Some(request) = AskpassRequest::read_from(&stream) else {
         return;
     };
+    let process = NEXT_PROCESS.fetch_add(1, Ordering::Relaxed);
     let (reply_tx, reply_rx) = mpsc::channel();
     #[expect(
         clippy::disallowed_methods,
         reason = "The native askpass handler waits synchronously for the receiver."
     )]
-    if incoming.send_blocking((request, reply_tx)).is_err() {
+    let asked = incoming.send_blocking(Incoming::Asked {
+        process,
+        request,
+        reply: reply_tx,
+    });
+    if asked.is_err() {
         return;
+    }
+    if let Ok(stream) = stream.try_clone() {
+        let incoming = incoming.clone();
+        let _ = std::thread::Builder::new()
+            .name("ssh-askpass-watch".into())
+            .spawn(move || watch_for_end(stream, process, &incoming));
     }
     // A sender dropped without a reply is a refusal.
     let reply = reply_rx.recv().unwrap_or(AskpassReply::Cancelled);
     let _ = stream.write_all(&reply.encode());
+    // The reply ends here, also while the thread above still holds the stream.
+    let _ = stream.shutdown(Shutdown::Write);
+}
+
+/// Waits until the askpass process `process` closes its end of `stream`, which it does only by
+/// ending, and reports it.
+fn watch_for_end(mut stream: UnixStream, process: u64, incoming: &async_channel::Sender<Incoming>) {
+    // It sends nothing after its question.
+    let _ = std::io::copy(&mut stream, &mut std::io::sink());
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The native askpass handler reports the end before exiting."
+    )]
+    let _ = incoming.send_blocking(Incoming::Gone { process });
 }
 
 impl SshAskpass {
@@ -183,29 +231,49 @@ impl SshAskpass {
         }
     }
 
-    fn on_incoming(&mut self, (request, reply): Incoming, ctx: &mut ModelContext<Self>) {
-        match self.questions.receive(&request) {
-            Outcome::Reply(answer) => {
-                let _ = reply.send(answer);
+    fn on_incoming(&mut self, incoming: Incoming, ctx: &mut ModelContext<Self>) {
+        match incoming {
+            Incoming::Asked {
+                process,
+                request,
+                reply,
+            } => match self.questions.receive(&request) {
+                Outcome::Reply(answer) => {
+                    let _ = reply.send(answer);
+                }
+                Outcome::Ask(question) => self.ask(
+                    Pending {
+                        question,
+                        reply,
+                        process: Some(process),
+                    },
+                    ctx,
+                ),
+            },
+            Incoming::Gone { process } => {
+                self.withdraw(|pending| pending.process == Some(process), ctx);
             }
-            Outcome::Ask(question) => self.ask(question, reply, ctx),
         }
     }
 
-    /// Puts `question` to the user, unless it asks about a changed key the user has just
-    /// accepted: that one is answered as they chose then.
-    fn ask(
-        &mut self,
-        question: Question,
-        reply: mpsc::Sender<AskpassReply>,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let id = question.id;
+    /// Takes back the waiting questions `is_over` picks: nobody waits for their answers.
+    fn withdraw(&mut self, is_over: impl Fn(&Pending) -> bool, ctx: &mut ModelContext<Self>) {
+        let before = self.pending.len();
+        self.pending.retain(|pending| !is_over(pending));
+        if self.pending.len() != before {
+            ctx.emit(SshAskpassEvent::PendingChanged);
+        }
+    }
+
+    /// Puts the question of `pending` to the user, unless it asks about a changed key the user
+    /// has just accepted: that one is answered as they chose then.
+    fn ask(&mut self, pending: Pending, ctx: &mut ModelContext<Self>) {
+        let id = pending.question.id;
         let accepted = self
             .accepted_host_keys
             .iter()
-            .position(|(changed, _)| asks_about_accepted_key(changed, &question.prompt));
-        self.pending.push((question, reply));
+            .position(|(changed, _)| asks_about_accepted_key(changed, &pending.question.prompt));
+        self.pending.push(pending);
         match accepted {
             Some(index) => {
                 let (_, choice) = self.accepted_host_keys.remove(index);
@@ -346,19 +414,21 @@ impl SshAskpass {
         self.questions.register(token, launch);
     }
 
-    /// The tab whose ssh carried `token` is gone.
-    pub fn end_launch(&mut self, token: &str) {
+    /// The ssh that carried `token` is gone, or was told to end: what it still asks goes away
+    /// with it.
+    pub fn end_launch(&mut self, token: &str, ctx: &mut ModelContext<Self>) {
         self.questions.unregister(token);
+        self.withdraw(|pending| pending.question.token == token, ctx);
     }
 
     /// The question the user is to answer next.
     pub fn first_pending(&self) -> Option<&Question> {
-        self.pending.first().map(|(question, _)| question)
+        self.pending.first().map(|pending| &pending.question)
     }
 
     /// Whether the question `id` still waits for its answer.
     pub fn is_pending(&self, id: u64) -> bool {
-        self.pending.iter().any(|(question, _)| question.id == id)
+        self.pending.iter().any(|pending| pending.question.id == id)
     }
 
     /// Answers the waiting question `id` with what the user chose in its dialog;
@@ -370,11 +440,14 @@ impl SshAskpass {
         remember_ticked: bool,
         ctx: &mut ModelContext<Self>,
     ) {
-        let Some((question, _)) = self.pending.iter().find(|(question, _)| question.id == id)
+        let Some(pending) = self
+            .pending
+            .iter()
+            .find(|pending| pending.question.id == id)
         else {
             return;
         };
-        let answer = prompt_answer(question, choice, remember_ticked);
+        let answer = prompt_answer(&pending.question, choice, remember_ticked);
         if answer.forget_host_key {
             self.accept_host_key_once(id, ctx);
         } else {
@@ -388,11 +461,13 @@ impl SshAskpass {
         let Some(index) = self
             .pending
             .iter()
-            .position(|(question, _)| question.id == id)
+            .position(|pending| pending.question.id == id)
         else {
             return;
         };
-        let (question, reply) = self.pending.remove(index);
+        let Pending {
+            question, reply, ..
+        } = self.pending.remove(index);
         let fingerprint = match &question.prompt {
             SshPrompt::HostKey { fingerprint, .. } => fingerprint.clone(),
             _ => String::new(),
@@ -434,7 +509,14 @@ impl SshAskpass {
         ctx: &mut ModelContext<Self>,
     ) -> mpsc::Receiver<AskpassReply> {
         let (reply, answer) = mpsc::channel();
-        self.ask(question, reply, ctx);
+        self.ask(
+            Pending {
+                question,
+                reply,
+                process: None,
+            },
+            ctx,
+        );
         answer
     }
 
@@ -450,11 +532,13 @@ impl SshAskpass {
         let Some(index) = self
             .pending
             .iter()
-            .position(|(question, _)| question.id == id)
+            .position(|pending| pending.question.id == id)
         else {
             return;
         };
-        let (question, reply) = self.pending.remove(index);
+        let Pending {
+            question, reply, ..
+        } = self.pending.remove(index);
         let reply_with = match answer {
             Some(answer) => {
                 if remember {

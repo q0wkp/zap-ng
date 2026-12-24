@@ -1086,11 +1086,30 @@ pub fn prompt_steps(tag: &str) -> Vec<TestStep> {
         ),
         None,
     ));
+    steps.extend(ask_and_decline(
+        tag,
+        "05b-security-key",
+        security_key_question(8),
+        None,
+    ));
     steps.extend(ask_username(tag));
     steps
 }
 
-/// The host-key and password dialogs, for a second language or window size.
+/// ssh's request to touch the security key.
+fn security_key_question(id: u64) -> Question {
+    question(
+        id,
+        SshPrompt::SecurityKeyTouch {
+            key_type: "ED25519-SK".into(),
+            fingerprint: "SHA256:Zx8kT1o0mJq3vN7yB2cR5dW9eF4gH6iK8lM0nP2qS4u".into(),
+        },
+        None,
+        false,
+    )
+}
+
+/// The host-key, password and security-key dialogs, for a second language or window size.
 pub fn prompt_brief_steps(tag: &str) -> Vec<TestStep> {
     let mut steps = Vec::new();
     steps.extend(ask_and_decline(
@@ -1103,6 +1122,12 @@ pub fn prompt_brief_steps(tag: &str) -> Vec<TestStep> {
         tag,
         "02-password-with-remember",
         password_question(102),
+        None,
+    ));
+    steps.extend(ask_and_decline(
+        tag,
+        "03-security-key",
+        security_key_question(103),
         None,
     ));
     steps

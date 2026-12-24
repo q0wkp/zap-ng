@@ -109,6 +109,9 @@ impl Shown {
                 SshPrompt::Passphrase { .. } => crate::t!("ssh-profiles-prompt-passphrase-title"),
                 SshPrompt::Confirm { .. } => crate::t!("ssh-profiles-prompt-confirm-title"),
                 SshPrompt::Other { .. } => crate::t!("ssh-profiles-prompt-interactive-title"),
+                SshPrompt::SecurityKeyTouch { .. } => {
+                    crate::t!("ssh-profiles-prompt-security-key-title")
+                }
             },
         }
     }
@@ -132,7 +135,9 @@ impl Shown {
                 ),
                 SshPrompt::Passphrase { .. } => crate::t!("ssh-profiles-prompt-passphrase-title"),
                 SshPrompt::Other { .. } => crate::t!("ssh-profiles-prompt-response"),
-                SshPrompt::HostKey { .. } | SshPrompt::Confirm { .. } => String::new(),
+                SshPrompt::HostKey { .. }
+                | SshPrompt::Confirm { .. }
+                | SshPrompt::SecurityKeyTouch { .. } => String::new(),
             },
             Shown::ChangedHostKey(_) => String::new(),
         }
@@ -192,6 +197,11 @@ impl Shown {
                 prompt: SshPrompt::Confirm { .. },
                 ..
             }) => Some(PromptChoice::Yes),
+            // Its one button hides it.
+            Shown::Question(Question {
+                prompt: SshPrompt::SecurityKeyTouch { .. },
+                ..
+            }) => Some(PromptChoice::Decline),
             _ => None,
         }
     }
@@ -810,6 +820,28 @@ impl SshPromptView {
             .finish()
     }
 
+    /// A button of a dialog's closing row.
+    fn row_button(
+        variant: ButtonVariant,
+        state: &MouseStateHandle,
+        label: String,
+        action: SshPromptAction,
+        appearance: &Appearance,
+    ) -> Box<dyn Element> {
+        appearance
+            .ui_builder()
+            .button(variant, state.clone())
+            .with_centered_text_label(label)
+            .with_style(UiComponentStyles {
+                width: Some(ROW_BUTTON_WIDTH),
+                height: Some(ROW_BUTTON_HEIGHT),
+                ..Default::default()
+            })
+            .build()
+            .on_click(move |ctx, _, _| ctx.dispatch_typed_action(action))
+            .finish()
+    }
+
     /// The closing row of a dialog: the declining button, then the accepting one.
     fn button_row(
         &self,
@@ -818,36 +850,24 @@ impl SshPromptView {
         accept_action: SshPromptAction,
         appearance: &Appearance,
     ) -> Box<dyn Element> {
-        let button = |variant, state: &MouseStateHandle, label, action: SshPromptAction| {
-            appearance
-                .ui_builder()
-                .button(variant, state.clone())
-                .with_centered_text_label(label)
-                .with_style(UiComponentStyles {
-                    width: Some(ROW_BUTTON_WIDTH),
-                    height: Some(ROW_BUTTON_HEIGHT),
-                    ..Default::default()
-                })
-                .build()
-                .on_click(move |ctx, _, _| ctx.dispatch_typed_action(action))
-                .finish()
-        };
         Flex::row()
             .with_main_axis_size(MainAxisSize::Max)
             .with_main_axis_alignment(MainAxisAlignment::End)
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
             .with_spacing(8.)
-            .with_child(button(
+            .with_child(Self::row_button(
                 ButtonVariant::Secondary,
                 &self.mouse_states.second_button,
                 decline,
                 SshPromptAction::Cancel,
+                appearance,
             ))
-            .with_child(button(
+            .with_child(Self::row_button(
                 ButtonVariant::Accent,
                 &self.mouse_states.first_button,
                 accept,
                 accept_action,
+                appearance,
             ))
             .finish()
     }
@@ -887,6 +907,16 @@ impl SshPromptView {
                     // The server's text as it is.
                     column.add_child(Self::paragraph(text, main_text, appearance));
                 }
+                SshPrompt::SecurityKeyTouch {
+                    key_type,
+                    fingerprint,
+                } => column.add_child(Self::render_fingerprint(
+                    crate::t!("ssh-profiles-prompt-security-key-fingerprint"),
+                    key_type,
+                    fingerprint,
+                    theme.ui_green_color(),
+                    appearance,
+                )),
                 SshPrompt::Password { .. } => {}
             }
         }
@@ -994,6 +1024,21 @@ impl SshPromptView {
                 SshPromptAction::Yes,
                 appearance,
             ),
+            // ssh waits for the key alone: there is nothing to answer.
+            Shown::Question(Question {
+                prompt: SshPrompt::SecurityKeyTouch { .. },
+                ..
+            }) => Flex::row()
+                .with_main_axis_size(MainAxisSize::Max)
+                .with_main_axis_alignment(MainAxisAlignment::End)
+                .with_child(Self::row_button(
+                    ButtonVariant::Secondary,
+                    &self.mouse_states.first_button,
+                    crate::t!("common-hide"),
+                    SshPromptAction::Cancel,
+                    appearance,
+                ))
+                .finish(),
             _ => self.button_row(
                 crate::t!("common-cancel"),
                 crate::t!("common-ok"),

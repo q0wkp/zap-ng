@@ -4137,6 +4137,8 @@ ssh-profiles-prompt-save-password = 保存密码
 ssh-profiles-prompt-interactive-title = 键盘交互式认证
 ssh-profiles-prompt-response = 回答
 ssh-profiles-prompt-confirm-title = 确认
+ssh-profiles-prompt-security-key-title = 请触摸安全密钥
+ssh-profiles-prompt-security-key-fingerprint = 密钥指纹
 # SECTION: ssh-profiles-selector
 ssh-profiles-selector-keybinding-desc = 显示 SSH 配置选择器
 ssh-profiles-selector-placeholder = 选择配置或输入地址

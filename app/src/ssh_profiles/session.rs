@@ -978,7 +978,7 @@ impl SshSessions {
     /// Lets go of what the session `tracked`, no longer followed, held.
     fn end_tracked(&mut self, tracked: TrackedSession, ctx: &mut ModelContext<Self>) {
         if let Some(token) = &tracked.askpass_token {
-            SshAskpass::handle(ctx).update(ctx, |askpass, _| askpass.end_launch(token));
+            SshAskpass::handle(ctx).update(ctx, |askpass, ctx| askpass.end_launch(token, ctx));
         }
         if let Some(typed) = &tracked.typed {
             // The toolbar's connection lives only as long as the session.
@@ -986,7 +986,7 @@ impl SshSessions {
                 exit_master(tracked.connection.control_path.clone());
             }
             if let Some((_, Some(token))) = &typed.master_env {
-                SshAskpass::handle(ctx).update(ctx, |askpass, _| askpass.end_launch(token));
+                SshAskpass::handle(ctx).update(ctx, |askpass, ctx| askpass.end_launch(token, ctx));
             }
         }
         self.drop_unused_forwards(&tracked.connection.control_path);
