@@ -30,3 +30,12 @@ fn the_session_toolbar_starts_in_view_and_its_settings_are_stored_in_zap_ng_toml
         Some("ssh.session_toolbar.hide_delay_ms")
     );
 }
+
+#[test]
+fn reconnect_asks_until_told_otherwise_and_the_answer_is_stored_in_zap_ng_toml() {
+    assert!(*ConfirmSshReconnect::new(None).value());
+    assert_eq!(
+        zap_ng_path(ConfirmSshReconnect::toml_path()),
+        Some("ssh.confirm_reconnect")
+    );
+}

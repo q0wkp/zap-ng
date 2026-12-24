@@ -213,6 +213,8 @@ pub enum SshProfilesPageAction {
     ToggleWarnOnClose,
     /// Keeps the session toolbar in view, or lets it hide until the pointer is on the tab bar.
     TogglePinSessionToolbar,
+    /// Whether Reconnect in the session toolbar asks first.
+    ToggleConfirmReconnect,
     ToggleVerifyHostKeys,
     EditGlobalDefaults,
     RestoreGlobalDefaults,
@@ -267,6 +269,7 @@ pub struct SshProfilesPageView {
     x11_display_editor: ViewHandle<EditorView>,
     toolbar_hide_delay_editor: ViewHandle<EditorView>,
     pin_toolbar_switch: SwitchStateHandle,
+    confirm_reconnect_switch: SwitchStateHandle,
     show_builtin_switch: SwitchStateHandle,
     warn_on_close_switch: SwitchStateHandle,
     verify_host_keys_switch: SwitchStateHandle,
@@ -493,6 +496,7 @@ impl SshProfilesPageView {
             x11_display_editor,
             toolbar_hide_delay_editor,
             pin_toolbar_switch: Default::default(),
+            confirm_reconnect_switch: Default::default(),
             show_builtin_switch: Default::default(),
             warn_on_close_switch: Default::default(),
             verify_host_keys_switch: Default::default(),
@@ -951,6 +955,12 @@ impl TypedActionView for SshProfilesPageView {
                 let pinned = !*SshSettings::as_ref(ctx).pin_session_toolbar.value();
                 SshSettings::handle(ctx).update(ctx, |settings, ctx| {
                     report_if_error!(settings.pin_session_toolbar.set_value(pinned, ctx));
+                });
+            }
+            SshProfilesPageAction::ToggleConfirmReconnect => {
+                let asks = !*SshSettings::as_ref(ctx).confirm_reconnect.value();
+                SshSettings::handle(ctx).update(ctx, |settings, ctx| {
+                    report_if_error!(settings.confirm_reconnect.set_value(asks, ctx));
                 });
             }
             SshProfilesPageAction::ToggleWarnOnClose => {
@@ -1806,6 +1816,15 @@ impl SshProfilesPageView {
                 self.render_option_input(&self.toolbar_hide_delay_editor, appearance),
             ));
         }
+        column.add_child(item(
+            crate::t!("ssh-profiles-settings-confirm-reconnect"),
+            None,
+            switch(
+                &self.confirm_reconnect_switch,
+                *SshSettings::as_ref(app).confirm_reconnect.value(),
+                SshProfilesPageAction::ToggleConfirmReconnect,
+            ),
+        ));
         column.add_child(item(
             crate::t!("ssh-profiles-settings-warn-on-close"),
             None,

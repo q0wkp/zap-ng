@@ -4243,6 +4243,7 @@ ssh-profiles-settings-restore-defaults = Restore settings to defaults
 ssh-profiles-settings-confirm-restore-defaults = Restore settings to defaults ?
 ssh-profiles-settings-pin-toolbar = Always show the session toolbar
 ssh-profiles-settings-toolbar-hide-delay = Delay before the session toolbar hides (ms)
+ssh-profiles-settings-confirm-reconnect = Ask before reconnecting
 ssh-profiles-settings-warn-on-close = Warn when closing active connections
 ssh-profiles-settings-verify-host-keys = Verify host keys when connecting
 ssh-profiles-settings-agent-path = Agent socket path
@@ -4468,6 +4469,7 @@ ssh-profiles-sftp-open = SFTP
 ssh-profiles-palette-accessibility-label = SSH profile { $name }, { $host }
 # SECTION: ssh-profiles-session
 ssh-profiles-session-reconnect = Reconnect
+ssh-profiles-session-reconnect-question = Disconnect and reconnect?
 ssh-profiles-session-end-failed = Couldn't close the connection
 ssh-profiles-session-sftp = SFTP
 ssh-profiles-session-ports = Ports

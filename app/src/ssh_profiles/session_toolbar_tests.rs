@@ -340,3 +340,98 @@ fn the_pointer_coming_back_during_the_wait_keeps_the_toolbar_forward() {
         toolbar.read(&app, |toolbar, _| assert!(toolbar.is_revealed()));
     })
 }
+
+#[test]
+fn reconnect_asks_only_while_a_connection_would_be_lost() {
+    assert!(asks_before_reconnecting(true, true));
+    // The user said not to be asked again.
+    assert!(!asks_before_reconnecting(true, false));
+    // Ended, or waiting to connect: nothing is lost.
+    assert!(!asks_before_reconnecting(false, true));
+}
+
+/// Answers the question as a click on the button `button` does, the box ticked or not.
+fn answer(
+    app: &mut warpui::App,
+    mut dialog: AlertDialogWithCallbacks<AppModalCallback>,
+    button: usize,
+    ticked: bool,
+) {
+    let on_click = dialog.button_data.remove(button).on_click;
+    app.update(|ctx| {
+        on_click(ctx);
+        // The dialog reports a ticked box whichever button closed it.
+        if ticked {
+            (dialog.on_disable)(ctx);
+        }
+    });
+}
+
+#[test]
+fn the_question_names_the_session_and_offers_reconnect_first() {
+    crate::i18n::init(Some("en"));
+    let dialog = reconnect_question(EntityId::new(), "deploy@web.example.com:22".into());
+    assert_eq!(dialog.message_text, "Disconnect and reconnect?");
+    assert_eq!(dialog.info_text, "deploy@web.example.com:22");
+    let buttons: Vec<_> = dialog
+        .button_data
+        .iter()
+        .map(|button| button.title.as_str())
+        .collect();
+    // Enter presses the first, Escape the last.
+    assert_eq!(buttons, ["Reconnect", "Cancel"]);
+}
+
+#[test]
+fn backing_out_with_the_box_ticked_keeps_the_question() {
+    use super::super::test_support::{record_pty_writes, terminal_with_open_session};
+
+    warpui::App::test((), |mut app| async move {
+        let terminal = terminal_with_open_session(&mut app);
+        let written = record_pty_writes(&mut app, &terminal);
+        let dialog = reconnect_question(terminal.id(), "web.example.com:22".into());
+
+        answer(&mut app, dialog, 1, true);
+
+        SshSettings::handle(&app).read(&app, |settings, _| {
+            assert!(*settings.confirm_reconnect);
+        });
+        SshSessions::handle(&app).read(&app, |sessions, _| {
+            let session = sessions.session(terminal.id()).expect("the session");
+            assert_eq!(session.state(), SessionState::Open);
+        });
+        assert!(written.borrow().is_empty());
+    })
+}
+
+#[test]
+fn reconnecting_with_the_box_ticked_stops_the_question() {
+    use super::super::test_support::terminal_with_open_session;
+
+    warpui::App::test((), |mut app| async move {
+        let terminal = terminal_with_open_session(&mut app);
+        let dialog = reconnect_question(terminal.id(), "web.example.com:22".into());
+
+        answer(&mut app, dialog, 0, true);
+
+        SshSettings::handle(&app).read(&app, |settings, _| {
+            assert!(!*settings.confirm_reconnect);
+        });
+    })
+}
+
+#[test]
+fn reconnecting_with_the_box_clear_asks_again_next_time() {
+    use super::super::test_support::terminal_with_open_session;
+
+    warpui::App::test((), |mut app| async move {
+        let terminal = terminal_with_open_session(&mut app);
+        let dialog = reconnect_question(terminal.id(), "web.example.com:22".into());
+
+        answer(&mut app, dialog, 0, false);
+
+        SshSettings::handle(&app).read(&app, |settings, _| {
+            assert!(*settings.confirm_reconnect);
+        });
+    })
+}

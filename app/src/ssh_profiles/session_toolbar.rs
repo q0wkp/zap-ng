@@ -12,14 +12,17 @@
 //! of a profile's session that ended, with the offer to connect again at the next key, or the
 //! wait before it connects again by itself after the connection was lost.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::time::Duration;
 
 use pathfinder_geometry::vector::vec2f;
+use settings::Setting as _;
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::color::internal_colors;
+use warp_errors::report_if_error;
 use warpui::r#async::Timer;
 use warpui::color::ColorU;
 use warpui::elements::{
@@ -30,6 +33,7 @@ use warpui::elements::{
     SavePosition, ScrollbarWidth, Shrinkable, Stack, Text,
 };
 use warpui::fonts::{Properties, Weight};
+use warpui::modals::{AlertDialogWithCallbacks, AppModalCallback, ModalButton};
 use warpui::platform::Cursor;
 use warpui::text_layout::ClipConfig;
 use warpui::ui_components::button::ButtonVariant;
@@ -55,7 +59,7 @@ use crate::menu::{Event as MenuEvent, Menu, MenuItem, MenuItemFields};
 use crate::settings::SshSettings;
 use crate::terminal::zmx::{self, SessionInfo};
 use crate::ui_components::buttons::icon_button;
-use crate::workspace::WorkspaceAction;
+use crate::workspace::{Workspace, WorkspaceAction};
 
 const POPOVER_WIDTH: f32 = 460.;
 const MORE_MENU_WIDTH: f32 = 180.;
@@ -150,6 +154,45 @@ pub(super) const PORT_FIELDS: [PortField; 5] = [
     PortField::TargetPort,
     PortField::Description,
 ];
+
+/// Whether Reconnect asks before it acts: while the session's ssh runs, and the user has
+/// not said to stop asking.
+pub(super) fn asks_before_reconnecting(running: bool, setting: bool) -> bool {
+    running && setting
+}
+
+/// The question Reconnect asks about the session at `address`, in the terminal `id`. The
+/// dialog's box turns the question off for good, but only together with Reconnect: the dialog
+/// reports a ticked box whichever button closes it, and a user who backs out has not agreed
+/// to reconnect unasked from then on.
+pub(super) fn reconnect_question(
+    id: EntityId,
+    address: String,
+) -> AlertDialogWithCallbacks<AppModalCallback> {
+    let confirmed = Rc::new(Cell::new(false));
+    let confirmed_by_button = confirmed.clone();
+    AlertDialogWithCallbacks::for_app(
+        crate::t!("ssh-profiles-session-reconnect-question"),
+        address,
+        vec![
+            ModalButton::for_app(crate::t!("ssh-profiles-session-reconnect"), move |app| {
+                confirmed_by_button.set(true);
+                SshSessions::handle(app).update(app, |sessions, ctx| {
+                    sessions.reconnect(id, ctx);
+                });
+            }),
+            // The last button is the one Escape presses.
+            ModalButton::for_app(crate::t!("common-cancel"), |_| {}),
+        ],
+        move |app| {
+            if confirmed.get() {
+                SshSettings::handle(app).update(app, |settings, ctx| {
+                    report_if_error!(settings.confirm_reconnect.set_value(false, ctx));
+                });
+            }
+        },
+    )
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum SshSessionToolbarAction {
@@ -884,6 +927,38 @@ impl SshSessionToolbar {
             }
         }
         ctx.notify();
+    }
+
+    /// Connects the session again. While its ssh runs, that ends a live connection, so the
+    /// user is asked first, unless they said not to be asked again; a session that has ended
+    /// or waits to connect has nothing to lose.
+    fn reconnect(&mut self, ctx: &mut ViewContext<Self>) {
+        let id = self.terminal_id;
+        let sessions = SshSessions::as_ref(ctx);
+        let asks = sessions.session(id).is_some_and(|session| {
+            asks_before_reconnecting(
+                session.is_running(),
+                *SshSettings::as_ref(ctx).confirm_reconnect,
+            )
+        });
+        let address = sessions
+            .session(id)
+            .map(|session| session.connection().address());
+        let workspace = ctx
+            .views_of_type::<Workspace>(self.window_id)
+            .and_then(|workspaces| workspaces.into_iter().next());
+        match (asks, address, workspace) {
+            (true, Some(address), Some(workspace)) => {
+                let dialog = reconnect_question(id, address);
+                workspace.update(ctx, |workspace, ctx| {
+                    workspace.show_native_modal(dialog, ctx);
+                });
+            }
+            _ => {
+                SshSessions::handle(ctx).update(ctx, |sessions, ctx| sessions.reconnect(id, ctx));
+                self.focus_terminal(ctx);
+            }
+        }
     }
 
     fn focus_terminal(&self, ctx: &mut ViewContext<Self>) {
@@ -1965,8 +2040,7 @@ impl TypedActionView for SshSessionToolbar {
         match action {
             Action::Reconnect => {
                 self.more_open = false;
-                SshSessions::handle(ctx).update(ctx, |sessions, ctx| sessions.reconnect(id, ctx));
-                self.focus_terminal(ctx);
+                self.reconnect(ctx);
             }
             Action::KeyPressed => {
                 SshSessions::handle(ctx).update(ctx, |sessions, ctx| sessions.key_pressed(id, ctx));

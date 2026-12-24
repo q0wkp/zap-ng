@@ -4159,6 +4159,7 @@ ssh-profiles-settings-restore-defaults = 恢复为默认设置
 ssh-profiles-settings-confirm-restore-defaults = 恢复为默认设置？
 ssh-profiles-settings-pin-toolbar = 始终显示会话工具栏
 ssh-profiles-settings-toolbar-hide-delay = 会话工具栏延迟隐藏（毫秒）
+ssh-profiles-settings-confirm-reconnect = 重新连接前询问
 ssh-profiles-settings-warn-on-close = 关闭有活动连接的标签页时提醒
 ssh-profiles-settings-verify-host-keys = 连接时验证主机密钥
 ssh-profiles-settings-agent-path = Agent 套接字路径
@@ -4384,6 +4385,7 @@ ssh-profiles-sftp-open = SFTP
 ssh-profiles-palette-accessibility-label = SSH 配置 { $name }，{ $host }
 # SECTION: ssh-profiles-session
 ssh-profiles-session-reconnect = 重新连接
+ssh-profiles-session-reconnect-question = 断开并重新连接？
 ssh-profiles-session-end-failed = 无法断开连接
 ssh-profiles-session-sftp = SFTP
 ssh-profiles-session-ports = 端口
