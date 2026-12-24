@@ -1150,6 +1150,18 @@ pub(super) fn toolbar(name: &str, action: SshSessionToolbarAction) -> TestStep {
     act::<SshSessionToolbar>(name, action)
 }
 
+/// Does in the session toolbar what `action` gives for the host whose zmx sessions it lists.
+pub(super) fn toolbar_on_listed_host(
+    name: &str,
+    action: impl Fn(ZmxHost) -> SshSessionToolbarAction + 'static,
+) -> TestStep {
+    on_view::<SshSessionToolbar, _>(name, move |toolbar, ctx| {
+        if let Some(host) = toolbar.zmx_host_for_test(ctx) {
+            toolbar.handle_action(&action(host), ctx);
+        }
+    })
+}
+
 /// The toolbar of a terminal that runs a profile's session: open and pinned, with its list
 /// of forwarded ports, and after the session ended. No ssh is started: the first terminal
 /// is shown as if the profile `web-1` ran in it. Expects a terminal tab in front.
@@ -1226,13 +1238,12 @@ pub fn session_toolbar_steps(tag: &str) -> Vec<TestStep> {
             .set_post_step_pause(SETTLE),
         shot(tag, "session-05-zmx-session-hovered"),
         move_mouse_away(),
-        toolbar(
-            "Ask to end a session",
-            SshSessionToolbarAction::AskKillZmx("build".into()),
-        ),
+        toolbar_on_listed_host("Ask to end a session", |host| {
+            SshSessionToolbarAction::AskKillZmx(host, "build".into())
+        }),
         shot(tag, "session-06-zmx-kill-question"),
         toolbar("Leave the question", SshSessionToolbarAction::CancelKillZmx),
-        toolbar(
+        toolbar_on_listed_host(
             "Try a name that cannot be one",
             SshSessionToolbarAction::CreateZmx,
         ),

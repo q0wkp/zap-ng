@@ -3,20 +3,27 @@
 
 //! The zmx sessions of this computer and of the hosts of SSH profiles, as the session
 //! toolbar and the profile tree list them: listing them, ending one, detaching its
-//! clients, and making a new one of a terminal of this computer. A host is reached over the live connection of one of its tabs when there is
-//! one, through its control socket, so that nothing is asked again; otherwise ssh connects
-//! as a session of the profile would, with ssh's questions shown in ZapNG's dialogs.
+//! clients, and making a new one of a terminal of this computer. A host is reached over the
+//! live connection of one of its tabs when there is one, through its control socket, so that
+//! nothing is asked again; otherwise ssh connects as a session of the profile would, with
+//! ssh's questions shown in ZapNG's dialogs. A host reached by an `ssh` typed inside an SSH
+//! session is reached through the SSH extension of the host that `ssh` runs on.
 
 use std::collections::HashMap;
 use std::os::fd::{AsRawFd, OwnedFd};
-use std::process::Stdio;
+use std::path::PathBuf;
+use std::process::{Output, Stdio};
 
+use ::remote_server::manager::RemoteServerManager;
+use ::remote_server::nested;
 use command::blocking::Command;
-use warpui::{Entity, ModelContext, SingletonEntity};
+use warp_core::SessionId;
+use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 use zap_ng_ssh_manager::profiles::{Launch, Profile, control_command_args, remote_command};
 
 use super::connection::{command_options, login_as};
 use super::{SshAskpass, SshProfiles, SshSessions};
+use crate::terminal::model::session::Sessions;
 use crate::terminal::zmx::{self, SessionInfo};
 
 /// Whose zmx sessions are meant.
@@ -26,6 +33,39 @@ pub enum ZmxHost {
     Local,
     /// The host of the SSH profile of that id.
     Profile(String),
+    /// The host that an `ssh` typed inside an SSH session reached, by the session of the shell
+    /// it logged in to.
+    Further(SessionId),
+}
+
+impl ZmxHost {
+    /// The login shell's session on a further host; `None` for any other host.
+    pub fn further_login(&self) -> Option<SessionId> {
+        match self {
+            Self::Further(login) => Some(*login),
+            Self::Local | Self::Profile(_) => None,
+        }
+    }
+}
+
+/// A zmx session the user chose in a terminal's own menu.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ZmxChoice {
+    /// The login shell's session on the further host it is of; `None` for a session of the host
+    /// of the terminal's tab, or of this computer.
+    pub further_login: Option<SessionId>,
+    pub session: String,
+}
+
+/// The zmx sessions that a terminal's own menus offer.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ZmxMenuSessions {
+    /// The login shell's session on the further host they are of; `None` for sessions of the
+    /// host of the terminal's tab, or of this computer.
+    pub further_login: Option<SessionId>,
+    /// The name of their host, where the terminal has a shell on more than one.
+    pub host_name: Option<String>,
+    pub names: Vec<String>,
 }
 
 /// How the commands reach the host.
@@ -47,6 +87,9 @@ pub enum ZmxRoute {
         args: Vec<String>,
         env: Vec<(String, String)>,
     },
+    /// Over the connection of an `ssh` typed inside an SSH session, listening at the socket of
+    /// this name on the host that `ssh` runs on.
+    Further(PathBuf),
 }
 
 /// What is known of a host's sessions.
@@ -137,6 +180,12 @@ pub struct ZmxSessions {
     hosts: HashMap<ZmxHost, ZmxHostState>,
     /// Counts the listings of each host, so that an older one arriving late is dropped.
     generations: HashMap<ZmxHost, u64>,
+    /// The sessions on further hosts that count as served by the SSH extension.
+    #[cfg(test)]
+    pub served_in_test: std::collections::HashSet<SessionId>,
+    /// The commands run, with the host each was for and the way it went.
+    #[cfg(test)]
+    pub asked_in_test: Vec<(ZmxHost, ZmxRoute, String)>,
 }
 
 impl Entity for ZmxSessions {
@@ -145,7 +194,27 @@ impl Entity for ZmxSessions {
 
 impl SingletonEntity for ZmxSessions {}
 
-/// The output of a command that ran on a host, or why it failed.
+/// The route to the host of the SSH session `login` of `sessions`, reached by an `ssh` typed
+/// inside another SSH session, while its SSH extension is connected, and that of the host the
+/// `ssh` runs on. `None` also for any other session.
+pub fn route_to_further_host(
+    sessions: &Sessions,
+    login: SessionId,
+    app: &AppContext,
+) -> Option<ZmxRoute> {
+    let socket = sessions.further_ssh_socket(login)?;
+    #[cfg(test)]
+    if ZmxSessions::as_ref(app).served_in_test.contains(&login) {
+        return Some(ZmxRoute::Further(socket));
+    }
+    let is_served = RemoteServerManager::as_ref(app)
+        .client_for_session(login)
+        .is_some_and(|client| !client.is_disconnected());
+    let is_reached = || nested::route_for(&socket).is_some_and(|route| route.client().is_some());
+    (is_served && is_reached()).then_some(ZmxRoute::Further(socket))
+}
+
+/// The output of a command that ran on a host, or why it failed. It blocks.
 fn run(route: &ZmxRoute, command: &str) -> Result<String, CommandFailure> {
     let mut process = match route {
         ZmxRoute::Local => {
@@ -173,11 +242,38 @@ fn run(route: &ZmxRoute, command: &str) -> Result<String, CommandFailure> {
             process.args(control_command_args(socket, command));
             process
         }
+        // It goes through no process of this computer: `run_in_background` runs it.
+        ZmxRoute::Further(_) => {
+            return Err(crate::t!("ssh-profiles-zmx-command-failed").into());
+        }
     };
     let output = process
         .stdin(Stdio::null())
         .output()
         .map_err(|error| error.to_string())?;
+    read_output(output)
+}
+
+/// Runs `command` on the further host behind `socket`. Where the host its `ssh` runs on is not
+/// connected, nothing runs: it never falls back to another host.
+async fn run_on_further_host(socket: PathBuf, command: &str) -> Result<String, CommandFailure> {
+    let closed = || CommandFailure::from(crate::t!("ssh-profiles-zmx-connection-closed"));
+    let route = nested::route_for(&socket).ok_or_else(closed)?;
+    let output = route
+        .run(command, futures::io::empty(), nested::COMMAND_TIMEOUT)
+        .await
+        .map_err(|error| {
+            log::warn!("zmx: a command did not run on a further host: {error}");
+            closed()
+        })?;
+    if output.status.code() == Some(nested::CONNECTION_LOST_EXIT_CODE) {
+        return Err(closed());
+    }
+    read_output(output)
+}
+
+/// What a command printed, or why it failed, by its exit status.
+fn read_output(output: Output) -> Result<String, CommandFailure> {
     if output.status.success() {
         return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
     }
@@ -192,6 +288,9 @@ fn run(route: &ZmxRoute, command: &str) -> Result<String, CommandFailure> {
 
 /// Runs `command` off the main thread: ssh may wait for a question to be answered.
 async fn run_in_background(route: ZmxRoute, command: String) -> Result<String, CommandFailure> {
+    if let ZmxRoute::Further(socket) = route {
+        return run_on_further_host(socket, &command).await;
+    }
     tokio::task::spawn_blocking(move || run(&route, &command))
         .await
         .unwrap_or_else(|error| Err(error.to_string().into()))
@@ -362,6 +461,9 @@ impl ZmxSessions {
     }
 
     fn list(&mut self, host: ZmxHost, route: ZmxRoute, ctx: &mut ModelContext<Self>) {
+        #[cfg(test)]
+        self.asked_in_test
+            .push((host.clone(), route.clone(), zmx::list_details_command()));
         let generation = {
             let generation = self.generations.entry(host.clone()).or_default();
             *generation += 1;
@@ -402,7 +504,15 @@ impl ZmxSessions {
                     .ok_or_else(|| crate::t!("ssh-profiles-zmx-command-failed"))?;
                 Self::route_to_profile(&profile, ctx)
             }
+            // Only the terminal whose `ssh` reached the host has a way to it.
+            ZmxHost::Further(_) => Err(crate::t!("ssh-profiles-zmx-connection-closed")),
         }
+    }
+
+    /// Forgets the sessions of `host`, which is not reached any more.
+    pub fn forget(&mut self, host: &ZmxHost) {
+        self.hosts.remove(host);
+        *self.generations.entry(host.clone()).or_default() += 1;
     }
 
     /// Lists the sessions of `host` anew, reaching it as `route_to` says.
@@ -510,6 +620,9 @@ impl ZmxSessions {
         command: String,
         ctx: &mut ModelContext<Self>,
     ) {
+        #[cfg(test)]
+        self.asked_in_test
+            .push((host.clone(), route.clone(), command.clone()));
         let name = name.to_string();
         let state = self.hosts.entry(host.clone()).or_default();
         state.failure = None;

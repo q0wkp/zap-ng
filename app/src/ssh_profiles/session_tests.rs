@@ -81,8 +81,8 @@ fn a_line_for_the_remote_shell_is_never_typed_into_a_running_program() {
 
         let id = terminal.id();
         let ran = SshSessions::handle(&app).update(&mut app, |sessions, ctx| {
-            assert!(!sessions.is_at_idle_remote_prompt(id, ctx));
-            sessions.run_in_remote_shell(id, "zmx attach api", ctx)
+            assert!(!sessions.is_at_idle_remote_prompt(id, None, ctx));
+            sessions.run_in_remote_shell(id, None, "zmx attach api", ctx)
         });
 
         assert!(!ran, "nothing waits for a line at a prompt");

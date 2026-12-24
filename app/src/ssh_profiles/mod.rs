@@ -10,6 +10,7 @@ pub mod connection;
 pub mod editor;
 pub mod editor_form;
 pub mod foreground;
+pub mod further_host;
 pub mod icons;
 pub mod launch;
 pub mod memory;

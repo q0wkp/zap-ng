@@ -9,6 +9,7 @@
 
 use std::borrow::Cow;
 
+use warp_core::SessionId;
 use warp_terminal::shell::ShellType;
 
 /// The user variable that zmx sets to the session's foreground process on attach.
@@ -29,6 +30,27 @@ pub const FEATURES_USER_VAR: &str = "zmx_features";
 
 /// The word of [`FEATURES_USER_VAR`] for a session that detaches one client by its id.
 const DETACH_CLIENT_FEATURE: &str = "detach-client";
+
+/// A zmx client running in the terminal, as zmx reported it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Attachment {
+    /// The session it is attached to.
+    pub session: Option<String>,
+    /// The id zmx gave it, where zmx reports one.
+    pub client: Option<String>,
+    /// Whether zmx detaches it alone by that id, as it reports.
+    pub detaches_one_client: bool,
+    /// The foreground process zmx last reported for the session.
+    pub foreground: Option<String>,
+    /// The shell session whose `zmx attach` block it runs in. Once the shell inside the zmx
+    /// session is warpified, its own commands finish blocks of another session, and the client
+    /// ends only when this session's block does.
+    pub attaching_session: Option<SessionId>,
+    /// The innermost SSH session open when it attached.
+    pub ssh_login: Option<SessionId>,
+    /// The zmx session whose shell was warpified, while the client stays attached.
+    pub warpified_session: Option<String>,
+}
 
 /// Whether the value of [`FEATURES_USER_VAR`] says that the session detaches one client.
 pub fn detaches_one_client(features: &str) -> bool {
@@ -446,6 +468,16 @@ fn is_attach(command: &str) -> bool {
     };
     executable.rsplit('/').next() == Some("zmx")
         && next_word(after).is_some_and(|(sub, _)| matches!(sub, "a" | "attach"))
+}
+
+/// Whether a command line runs `ssh` (or a program that keeps one running): what a program in
+/// that terminal reports can come from another host. Any word of the line counts, so that
+/// `sshpass -e ssh db` and `TERM=xterm ssh db` do.
+pub fn runs_ssh(command: &str) -> bool {
+    command
+        .split(COMMAND_SEPARATORS)
+        .flat_map(str::split_whitespace)
+        .any(|word| matches!(word.rsplit('/').next(), Some("ssh" | "autossh" | "mosh")))
 }
 
 /// Whether a command line is one shell ZapNG warpifies and nothing else, as `bash` or

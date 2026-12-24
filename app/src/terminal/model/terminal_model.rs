@@ -479,26 +479,21 @@ pub struct TerminalModel {
     /// Whether or not the underlying shell process has terminated.
     handled_exit: bool,
 
-    /// The foreground process zmx last reported for the session the terminal is attached to.
-    zmx_foreground: Option<String>,
+    /// The zmx client running in the terminal, as zmx last reported it: the innermost one, where
+    /// an `ssh` typed inside a zmx session led to another host with sessions of its own.
+    zmx: zmx::Attachment,
 
-    /// The zmx session the terminal is attached to, as zmx last reported it, if any.
-    zmx_session: Option<String>,
+    /// The zmx clients around [`Self::zmx`], outermost first: each runs outside the `ssh` the
+    /// next one was started behind.
+    zmx_outer: Vec<zmx::Attachment>,
 
-    /// The id zmx gave the terminal's own client of [`Self::zmx_session`], where zmx reports
-    /// one.
-    zmx_client: Option<String>,
+    /// An inner zmx client just reported that it left: what it empties next is not about the
+    /// client around it, which [`Self::zmx`] is again.
+    zmx_inner_left: bool,
 
-    /// Whether zmx detaches one client of [`Self::zmx_session`] by its id, as it reports.
-    zmx_detaches_one_client: bool,
-
-    /// The shell session whose `zmx attach` block is attached to [`Self::zmx_session`]. Once the
-    /// shell inside the zmx session is warpified, its own commands finish blocks of another
-    /// session, and the attachment ends only when this session's block does.
-    zmx_attaching_session: Option<SessionId>,
-
-    /// The zmx session whose shell was warpified, while the terminal stays attached.
-    zmx_warpified_session: Option<String>,
+    /// The zmx client, by the shell it was started in, that zmx was asked to move, and the
+    /// session it is being moved to.
+    zmx_switch_expected: Option<(SessionId, String)>,
 
     /// The shell type of the login shell for this session.
     shell_launch_state: ShellLaunchState,
@@ -1153,12 +1148,10 @@ impl TerminalModel {
             did_receive_rc_file_dcs: None,
             zmx_bootstrap_pending: false,
             handled_exit: false,
-            zmx_foreground: None,
-            zmx_session: None,
-            zmx_client: None,
-            zmx_detaches_one_client: false,
-            zmx_attaching_session: None,
-            zmx_warpified_session: None,
+            zmx: zmx::Attachment::default(),
+            zmx_outer: Vec::new(),
+            zmx_inner_left: false,
+            zmx_switch_expected: None,
             env_var_collection_name: None,
             shell_launch_state: shell_state,
             obfuscate_secrets,
@@ -2014,8 +2007,9 @@ impl TerminalModel {
     pub fn zmx_foreground(&self) -> Option<&str> {
         let active_session = self.block_list().active_block().session_id();
         let in_attaching_block =
-            self.zmx_attaching_session.is_none() || active_session == self.zmx_attaching_session;
-        self.zmx_foreground
+            self.zmx.attaching_session.is_none() || active_session == self.zmx.attaching_session;
+        self.zmx
+            .foreground
             .as_deref()
             .filter(|_| in_attaching_block)
     }
@@ -2024,30 +2018,31 @@ impl TerminalModel {
     /// is one that can be warpified there and the block has not been warpified yet, or zmx has
     /// since switched the terminal to another session.
     pub fn zmx_shell_to_warpify(&self) -> Option<ShellType> {
-        let session = self.zmx_session.as_deref()?;
-        let shell_type = zmx::warpifiable_shell(self.zmx_foreground.as_deref()?)?;
+        let session = self.zmx.session.as_deref()?;
+        let shell_type = zmx::warpifiable_shell(self.zmx.foreground.as_deref()?)?;
         let active_block = self.block_list().active_block();
-        let attach_block_running = self.zmx_attaching_session.is_some()
-            && active_block.session_id() == self.zmx_attaching_session
+        let attach_block_running = self.zmx.attaching_session.is_some()
+            && active_block.session_id() == self.zmx.attaching_session
             && active_block.is_executing();
         let switched = self
-            .zmx_warpified_session
+            .zmx
+            .warpified_session
             .as_deref()
             .is_some_and(|warpified| warpified != session);
-        ((attach_block_running && self.zmx_warpified_session.is_none()) || switched)
+        ((attach_block_running && self.zmx.warpified_session.is_none()) || switched)
             .then_some(shell_type)
     }
 
     /// The zmx session the terminal is attached to and the shell zmx last reported in its
     /// foreground, when that is one ZapNG warpifies there.
     pub fn zmx_shell_in_foreground(&self) -> Option<(&str, ShellType)> {
-        let shell_type = zmx::warpifiable_shell(self.zmx_foreground.as_deref()?)?;
-        Some((self.zmx_session.as_deref()?, shell_type))
+        let shell_type = zmx::warpifiable_shell(self.zmx.foreground.as_deref()?)?;
+        Some((self.zmx.session.as_deref()?, shell_type))
     }
 
     /// Notes that the shell of the zmx session the terminal is attached to is being warpified.
     pub fn set_zmx_session_warpified(&mut self) {
-        self.zmx_warpified_session = self.zmx_session.clone();
+        self.zmx.warpified_session = self.zmx.session.clone();
     }
 
     /// Notes that the bootstrap is being written into the shell of the zmx session, so that the
@@ -2058,22 +2053,39 @@ impl TerminalModel {
 
     /// The zmx session the active block is attached to, as zmx last reported it, if any.
     pub fn zmx_session(&self) -> Option<&str> {
-        self.zmx_session.as_deref()
+        self.zmx.session.as_deref()
     }
 
     /// The id of the terminal's own client of its zmx session, where zmx reported one.
     pub fn zmx_client(&self) -> Option<&str> {
-        self.zmx_client.as_deref()
+        self.zmx.client.as_deref()
     }
 
     /// Whether zmx can be asked to detach the terminal's own client, by its id and alone.
     pub fn zmx_detaches_own_client(&self) -> bool {
-        self.zmx_client.is_some() && self.zmx_detaches_one_client
+        self.zmx.client.is_some() && self.zmx.detaches_one_client
     }
 
     /// The shell session whose `zmx attach` block is attached to the zmx session, if any.
     pub fn zmx_attaching_session(&self) -> Option<SessionId> {
-        self.zmx_attaching_session
+        self.zmx.attaching_session
+    }
+
+    /// The zmx clients running in the terminal, innermost first: more than one where an `ssh`
+    /// typed inside a zmx session led to a host on which another was attached to.
+    pub fn zmx_attachments(&self) -> impl Iterator<Item = &zmx::Attachment> {
+        std::iter::once(&self.zmx)
+            .chain(self.zmx_outer.iter().rev())
+            .filter(|attachment| {
+                attachment.session.is_some() || attachment.attaching_session.is_some()
+            })
+    }
+
+    /// Notes that zmx was asked to move the client that the shell `attaching_session` started to
+    /// the session `target`, so that its report is known for that client's; `None` once zmx
+    /// answered that it did not.
+    pub fn expect_zmx_switch(&mut self, switch: Option<(SessionId, String)>) {
+        self.zmx_switch_expected = switch;
     }
 
     pub fn is_alt_screen_active(&self) -> bool {
@@ -2425,25 +2437,87 @@ impl TerminalModel {
         self.event_proxy.send_app_event(Event::Handler(event));
     }
 
-    /// Forgets the zmx session the terminal was attached to, and says whether it was in one.
-    fn forget_zmx_session(&mut self) -> bool {
-        let was_attached = self.zmx_session.is_some();
-        self.zmx_foreground = None;
-        self.zmx_session = None;
-        self.zmx_client = None;
-        self.zmx_detaches_one_client = false;
-        self.zmx_attaching_session = None;
-        self.zmx_warpified_session = None;
+    /// Forgets every zmx session the terminal was attached to, and says whether it was in one.
+    fn forget_zmx_sessions(&mut self) -> bool {
+        let was_attached = self.zmx.session.is_some();
+        self.zmx = zmx::Attachment::default();
+        self.zmx_outer.clear();
         was_attached
+    }
+
+    /// The command of the shell `session_id` has ended, or its session has: the zmx client it
+    /// ran, and those behind it, have gone. Says whether there was one.
+    fn end_zmx_attachments_of(&mut self, session_id: SessionId) -> bool {
+        let is_of_session =
+            |attachment: &zmx::Attachment| attachment.attaching_session == Some(session_id);
+        if let Some(index) = self.zmx_outer.iter().position(is_of_session) {
+            self.zmx_outer.truncate(index);
+        } else if !is_of_session(&self.zmx) {
+            return false;
+        }
+        let was_attached = self.zmx.session.is_some();
+        self.zmx = self.zmx_outer.pop().unwrap_or_default();
+        was_attached
+    }
+
+    /// Goes back to the zmx client around the innermost one where the `ssh` between the two has
+    /// ended, as it does without a report when its connection is lost.
+    fn end_zmx_attachments_behind_ended_ssh(&mut self) {
+        let mut ended = false;
+        while let Some(login) = self.zmx.ssh_login
+            && !self.live_ssh_sessions.is_live(login)
+            && let Some(outer) = self.zmx_outer.pop()
+        {
+            self.zmx = outer;
+            ended = true;
+        }
+        if ended {
+            self.event_proxy.send_app_event(Event::ZmxSessionReported);
+        }
+    }
+
+    /// Finds the zmx client a report of the session `session` is about. A command of a shell
+    /// behind an `ssh` typed since the innermost client attached has started another client, on
+    /// the host behind it, and the one around it stays attached meanwhile.
+    fn zmx_reports_session(&mut self, session: &str) {
+        let expected = self
+            .zmx_switch_expected
+            .take_if(|(_, target)| target == session);
+        if let Some((attaching, _)) = expected {
+            let index = self
+                .zmx_outer
+                .iter()
+                .position(|outer| outer.attaching_session == Some(attaching));
+            if let Some(index) = index {
+                self.zmx = self.zmx_outer.swap_remove(index);
+                self.zmx_outer.truncate(index);
+            }
+            return;
+        }
+        let ssh_login = self.live_ssh_sessions.innermost();
+        let active_block = self.block_list().active_block();
+        if self.zmx.attaching_session.is_some()
+            && ssh_login.is_some()
+            && ssh_login != self.zmx.ssh_login
+            && !self
+                .zmx_outer
+                .iter()
+                .any(|outer| outer.ssh_login == ssh_login)
+            && active_block.is_executing()
+        {
+            self.zmx_outer.push(std::mem::take(&mut self.zmx));
+        }
     }
 
     /// Applies the normal command-completion pipeline and its once-per-command side effects.
     fn complete_command(&mut self, data: CompletionMetadata, hook_session_id: HookSessionId) {
-        let attachment_ended = match (self.zmx_attaching_session, hook_session_id) {
-            (Some(attaching), Some(finished)) => attaching.as_u64() == finished,
-            _ => true,
+        let left_zmx = match hook_session_id {
+            Some(finished) if self.zmx.attaching_session.is_some() => {
+                self.end_zmx_attachments_of(SessionId::from(finished))
+            }
+            _ => self.forget_zmx_sessions(),
         };
-        if attachment_ended && self.forget_zmx_session() {
+        if left_zmx {
             // Tells the views that the terminal has left the session.
             self.event_proxy.send_app_event(Event::ZmxSessionReported);
         }
@@ -2769,6 +2843,7 @@ impl TerminalModel {
         if let Some(session_id) = hook_session_id {
             self.live_ssh_sessions
                 .end_spawned_by(SessionId::from(session_id));
+            self.end_zmx_attachments_behind_ended_ssh();
         }
     }
 
@@ -3403,6 +3478,7 @@ impl ansi::Handler for TerminalModel {
             data.session_id
         );
         self.live_ssh_sessions.end(data.session_id);
+        self.end_zmx_attachments_behind_ended_ssh();
         self.event_proxy.send_app_event(Event::ExitShell {
             session_id: data.session_id,
         });
@@ -3458,13 +3534,21 @@ impl ansi::Handler for TerminalModel {
                     .as_ref()
                     .is_some_and(|info| info.ssh_connection_info.is_some());
             let session_id = data.session_id;
+            // The shell of a zmx session is entered from the shell that attached to it. The
+            // active block can be another's: one left running in the session the client was
+            // moved from, also on a further host.
+            let spawning_session_id = subshell_info
+                .as_ref()
+                .filter(|info| info.warpified_for_zmx)
+                .and(self.zmx.attaching_session)
+                .or_else(|| self.block_list().active_block().session_id());
             let mut pending_session_info = SessionInfo::create_pending(
                 shell_type,
                 data,
                 subshell_info,
                 self.pending_shell_launch_data.take(),
                 self.pending_ssh_wrapper_session.take(),
-                self.block_list().active_block().session_id(),
+                spawning_session_id,
             );
             pending_session_info.ssh_wrapper_command = ssh_wrapper_command;
             self.pending_session_info = Some(pending_session_info.clone());
@@ -4020,40 +4104,57 @@ impl ansi::Handler for TerminalModel {
             // A zmx client that leaves its session empties what it reported, as the last
             // thing it writes. The block it ran in may go on, as an ssh's does.
             if name == zmx::SESSION_USER_VAR {
-                if self.forget_zmx_session() {
+                let was_attached = self.zmx.session.is_some();
+                self.zmx_inner_left = !self.zmx_outer.is_empty();
+                self.zmx = self.zmx_outer.pop().unwrap_or_default();
+                if was_attached {
                     self.event_proxy.send_app_event(Event::ZmxSessionReported);
                     self.event_proxy.send_app_event(Event::ZmxSessionLeft);
                 }
                 return;
-            } else if name == zmx::FOREGROUND_USER_VAR {
-                self.zmx_foreground = None;
+            }
+            let forgotten = self.zmx_inner_left;
+            if name == zmx::FOREGROUND_USER_VAR {
+                if !forgotten {
+                    self.zmx.foreground = None;
+                }
                 return;
             } else if name == zmx::CLIENT_USER_VAR {
-                self.zmx_client = None;
+                if !forgotten {
+                    self.zmx.client = None;
+                }
                 return;
             } else if name == zmx::FEATURES_USER_VAR {
-                self.zmx_detaches_one_client = false;
+                if !forgotten {
+                    self.zmx.detaches_one_client = false;
+                }
                 return;
             }
         }
-        let is_zmx_var = name == zmx::FOREGROUND_USER_VAR || name == zmx::SESSION_USER_VAR;
-        if is_zmx_var && self.zmx_attaching_session.is_none() {
-            self.zmx_attaching_session = self.block_list().active_block().session_id();
+        if name == zmx::SESSION_USER_VAR {
+            self.zmx_reports_session(&value);
+        }
+        if name == zmx::FOREGROUND_USER_VAR || name == zmx::SESSION_USER_VAR {
+            self.zmx_inner_left = false;
+            if self.zmx.attaching_session.is_none() {
+                self.zmx.attaching_session = self.block_list().active_block().session_id();
+                self.zmx.ssh_login = self.live_ssh_sessions.innermost();
+            }
         }
         if name == zmx::FOREGROUND_USER_VAR {
-            self.zmx_foreground = Some(value);
+            self.zmx.foreground = Some(value);
             self.event_proxy
                 .send_app_event(Event::ZmxForegroundReported);
         } else if name == zmx::SESSION_USER_VAR {
-            self.zmx_session = Some(value);
+            self.zmx.session = Some(value);
             // A zmx that reports its clients does so right after; another leaves none.
-            self.zmx_client = None;
-            self.zmx_detaches_one_client = false;
+            self.zmx.client = None;
+            self.zmx.detaches_one_client = false;
             self.event_proxy.send_app_event(Event::ZmxSessionReported);
-        } else if name == zmx::CLIENT_USER_VAR && self.zmx_session.is_some() {
-            self.zmx_client = Some(value);
-        } else if name == zmx::FEATURES_USER_VAR && self.zmx_session.is_some() {
-            self.zmx_detaches_one_client = zmx::detaches_one_client(&value);
+        } else if name == zmx::CLIENT_USER_VAR && self.zmx.session.is_some() {
+            self.zmx.client = Some(value);
+        } else if name == zmx::FEATURES_USER_VAR && self.zmx.session.is_some() {
+            self.zmx.detaches_one_client = zmx::detaches_one_client(&value);
         }
     }
 

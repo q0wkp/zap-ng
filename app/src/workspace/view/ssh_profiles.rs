@@ -8,16 +8,26 @@ use std::sync::Arc;
 
 use warpui::{AppContext, SingletonEntity, ViewContext, ViewHandle};
 use zap_ng_ssh_manager::profiles::{
-    Profile, asks_for_user, reattach_after_login_line, zmx_reattach_line,
+    Profile, after_login_line, asks_for_user, reattach_after_login_line, zmx_reattach_line,
 };
 
 use super::{DismissibleToast, NewTerminalOptions, PaneGroupDirection, PanesLayout, Workspace};
 use crate::settings_view::SettingsSection;
 use crate::ssh_profiles::{
     SshLaunchPlacement, SshProfileSelector, SshProfileSelectorEvent, SshProfiles, SshPromptEvent,
-    UsernameRequest, plan_ssh_launch,
+    SshSessions, UsernameRequest, plan_ssh_launch,
 };
 use crate::terminal::TerminalView;
+
+/// The zmx session a new tab attaches to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ZmxTarget {
+    /// Its full name.
+    pub session: String,
+    /// The `ssh` lines that lead to its host from the profile's, in order; none for a session
+    /// of the profile's own host.
+    pub through: Vec<String>,
+}
 
 impl Workspace {
     /// Opens a tab connected to `profile`. `note_recent` puts the profile at the head of the
@@ -70,14 +80,14 @@ impl Workspace {
         }
     }
 
-    /// Opens a tab connected to `profile` that attaches to the host's zmx session `session`
-    /// (a full name) once logged in, in place of the profile's own zmx session. With
+    /// Opens a tab connected to `profile` that attaches to the zmx session `target` once
+    /// logged in, in place of the profile's own zmx session. With
     /// `asked_user`, the login a session of the profile was already given, the user is not
     /// asked for one again.
     pub fn launch_ssh_profile_in_zmx(
         &mut self,
         profile: &Profile,
-        session: &str,
+        target: ZmxTarget,
         asked_user: Option<String>,
         ctx: &mut ViewContext<Self>,
     ) {
@@ -86,7 +96,7 @@ impl Workspace {
                 profile,
                 asked_user,
                 false,
-                Some(session),
+                Some(&target),
                 SshLaunchPlacement::NewTab,
                 ctx,
             );
@@ -105,8 +115,7 @@ impl Workspace {
         };
         match request {
             Some(request) => {
-                self.ssh_zmx_awaiting_user
-                    .push((profile.clone(), session.to_string()));
+                self.ssh_zmx_awaiting_user.push((profile.clone(), target));
                 self.ssh_prompt.update(ctx, |prompt, ctx| {
                     prompt.ask_username(request, ctx);
                 });
@@ -115,7 +124,7 @@ impl Workspace {
                 profile,
                 None,
                 false,
-                Some(session),
+                Some(&target),
                 SshLaunchPlacement::NewTab,
                 ctx,
             ),
@@ -226,7 +235,7 @@ impl Workspace {
                                 &request.profile,
                                 Some(user.clone()),
                                 request.note_recent,
-                                for_zmx.as_deref(),
+                                for_zmx.as_ref(),
                                 request.placement,
                                 ctx,
                             );
@@ -246,25 +255,30 @@ impl Workspace {
 
     /// Opens a tab connected to `profile`, or with [`SshLaunchPlacement::SplitPane`] a pane
     /// split off the focused pane, logging in as `asked_user` when the user was asked
-    /// for one, otherwise as the profile says. With `zmx_session` the session attaches to
-    /// that zmx session of the host once logged in.
+    /// for one, otherwise as the profile says. With `zmx` the session attaches to that zmx
+    /// session once logged in, in place of the profile's own.
     fn launch_ssh_profile_as(
         &mut self,
         profile: &Profile,
         asked_user: Option<String>,
         note_recent: bool,
-        zmx_session: Option<&str>,
+        zmx: Option<&ZmxTarget>,
         placement: SshLaunchPlacement,
         ctx: &mut ViewContext<Self>,
     ) {
         let plan = match plan_ssh_launch(profile, asked_user, ctx) {
             Ok(mut plan) => {
-                if let Some(session) = zmx_session {
+                if let Some(target) = zmx {
+                    let mut resolved = SshProfiles::as_ref(ctx).document().resolve(profile);
                     // The profile's login scripts and directory, then this session in place
-                    // of the profile's.
-                    let resolved = SshProfiles::as_ref(ctx).document().resolve(profile);
-                    plan.connection.setup.after_login =
-                        Some(reattach_after_login_line(&resolved.settings, session, true));
+                    // of the profile's; one of a further host is attached to over there.
+                    plan.connection.setup.after_login = if target.through.is_empty() {
+                        let session = &target.session;
+                        Some(reattach_after_login_line(&resolved.settings, session, true))
+                    } else {
+                        resolved.settings.zmx_session.clear();
+                        after_login_line(&resolved.settings)
+                    };
                 }
                 plan
             }
@@ -307,6 +321,12 @@ impl Workspace {
             true, /* types_after_login */
             ctx,
         );
+        if let Some(target) = zmx.filter(|target| !target.through.is_empty()) {
+            let ZmxTarget { session, through } = target.clone();
+            SshSessions::handle(ctx).update(ctx, |sessions, _| {
+                sessions.go_to_further_host(terminal_view.id(), through, session);
+            });
+        }
 
         if note_recent {
             SshProfiles::handle(ctx)

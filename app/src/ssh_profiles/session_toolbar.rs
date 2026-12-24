@@ -16,6 +16,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::time::Duration;
 
+use ::remote_server::manager::{RemoteServerManager, RemoteServerManagerEvent};
 use pathfinder_geometry::vector::vec2f;
 use settings::Setting as _;
 use warp_core::ui::appearance::Appearance;
@@ -49,7 +50,8 @@ use zap_ng_ssh_manager::profiles::{
 use super::session::{SshSessions, SshSessionsEvent, TrackedSession};
 use super::toolbar_reveal::{Reveal, RevealHandle, ToolbarReveal};
 use super::zmx_sessions::{
-    CommandFailure, ZmxHost, ZmxListing, ZmxOperation, ZmxRoute, ZmxSessions, ZmxSessionsEvent,
+    CommandFailure, ZmxHost, ZmxListing, ZmxMenuSessions, ZmxOperation, ZmxRoute, ZmxSessions,
+    ZmxSessionsEvent,
 };
 use super::{widgets, zmx_view};
 use crate::editor::{
@@ -320,17 +322,18 @@ pub enum SshSessionToolbarAction {
     ToggleZmx,
     CloseZmx,
     RefreshZmx,
-    /// Moves this tab to the zmx session of that name.
-    SwitchZmx(String),
+    /// Moves this tab to the zmx session of that name on that host, as each of the following
+    /// acts on the session of the host its row was listed for.
+    SwitchZmx(ZmxHost, String),
     /// Opens a new tab of the profile attached to the zmx session of that name.
-    OpenZmxInNewTab(String),
-    AskKillZmx(String),
-    KillZmx(String),
+    OpenZmxInNewTab(ZmxHost, String),
+    AskKillZmx(ZmxHost, String),
+    KillZmx(ZmxHost, String),
     CancelKillZmx,
     /// Detaches the clients of the zmx session of that name but this tab's.
-    DetachZmx(String),
-    /// Creates the session named in the field and moves this tab to it.
-    CreateZmx,
+    DetachZmx(ZmxHost, String),
+    /// Creates the session named in the field on that host and moves this tab to it.
+    CreateZmx(ZmxHost),
 }
 
 use SshSessionToolbarAction as Action;
@@ -356,7 +359,7 @@ pub struct SshSessionToolbar {
     took_keys: bool,
     zmx_open: bool,
     /// The session whose end is being confirmed.
-    zmx_kill_asked: Option<String>,
+    zmx_kill_asked: Option<(ZmxHost, String)>,
     /// The name of a new zmx session.
     zmx_name_editor: ViewHandle<EditorView>,
     zmx_name: String,
@@ -365,15 +368,17 @@ pub struct SshSessionToolbar {
     /// The zmx session the tab was in when the session was last looked at, so that the list
     /// is read again when the tab moves to another.
     seen_zmx_session: Option<String>,
+    /// The host whose sessions were listed when the terminal was last looked at.
+    seen_zmx_host: Option<ZmxHost>,
     /// The zmx session this tab's client is being moved to by its id, so that the tab falls
     /// back to detaching and attaching when zmx could not move it.
-    zmx_switching: Option<String>,
-    /// The session the terminal reported and the one zmx was asked to move its client to,
+    zmx_switching: Option<(ZmxHost, String)>,
+    /// The host the switch is on, the session the terminal reported there and the one zmx was asked to move its client to,
     /// while the terminal's report of the move is awaited.
-    zmx_confirming: Option<(Option<String>, String)>,
+    zmx_confirming: Option<(ZmxHost, Option<String>, String)>,
     /// The zmx session this tab's client is being detached from by its id, so that this tab
     /// says when zmx could not.
-    zmx_detaching: Option<String>,
+    zmx_detaching: Option<(ZmxHost, String)>,
     zmx_scroll: ClippedScrollStateHandle,
     /// Created on first use from `render`, kept so that a hover outlives its frame.
     mouse_states: RefCell<HashMap<String, MouseStateHandle>>,
@@ -384,9 +389,9 @@ pub struct SshSessionToolbar {
 pub enum SshSessionToolbarEvent {
     /// The toolbar moved between its own row and lying over the terminal.
     PlacementChanged,
-    /// The zmx sessions of the host this tab's terminal is on, for the terminal's own menu;
-    /// none where they are not known to be that host's.
-    ZmxSessionsListed(Vec<String>),
+    /// The zmx sessions the toolbar lists, for the terminal's own menu; none where it is not
+    /// known which host the terminal's zmx client is on.
+    ZmxSessionsListed(ZmxMenuSessions),
 }
 
 impl Entity for SshSessionToolbar {
@@ -568,8 +573,14 @@ impl SshSessionToolbar {
                     me.on_session_changed(ctx);
                     me.let_go_of_tab_bar_when_not_drawn(ctx);
                 }
-                SshSessionsEvent::ZmxSwitchAsked(id, name) if *id == me.terminal_id => {
-                    me.switch_zmx(name, ctx);
+                SshSessionsEvent::ZmxSwitchAsked(id, choice) if *id == me.terminal_id => {
+                    let host = match choice.further_login {
+                        Some(login) => Some(ZmxHost::Further(login)),
+                        None => me.own_zmx_host(ctx),
+                    };
+                    if let Some(host) = host {
+                        me.switch_zmx(&host, &choice.session, ctx);
+                    }
                 }
                 SshSessionsEvent::ZmxDetachAsked(id) if *id == me.terminal_id => {
                     me.detach_own_client(ctx);
@@ -577,7 +588,11 @@ impl SshSessionToolbar {
                 SshSessionsEvent::ZmxSessionsAsked(id, connect) if *id == me.terminal_id => {
                     me.list_zmx_for_terminal(*connect, ctx);
                 }
+                SshSessionsEvent::ShellMayHaveChanged(id) if *id == me.terminal_id => {
+                    me.look_at_zmx_host(ctx);
+                }
                 SshSessionsEvent::Changed(_)
+                | SshSessionsEvent::ShellMayHaveChanged(_)
                 | SshSessionsEvent::ZmxSwitchAsked(..)
                 | SshSessionsEvent::ZmxDetachAsked(_)
                 | SshSessionsEvent::ZmxSessionsAsked(..) => {}
@@ -625,6 +640,18 @@ impl SshSessionToolbar {
         ctx.subscribe_to_model(&ZmxSessions::handle(ctx), |me, _, event, ctx| {
             me.on_zmx_event(event, ctx);
         });
+        // Whose zmx sessions are listed follows the SSH extensions that are connected.
+        ctx.subscribe_to_model(&RemoteServerManager::handle(ctx), |me, _, event, ctx| {
+            if matches!(
+                event,
+                RemoteServerManagerEvent::SessionConnected { .. }
+                    | RemoteServerManagerEvent::SessionDisconnected { .. }
+                    | RemoteServerManagerEvent::SessionReconnected { .. }
+                    | RemoteServerManagerEvent::SessionDeregistered { .. }
+            ) {
+                me.look_at_zmx_host(ctx);
+            }
+        });
         // Whether the toolbar is kept in view is a setting: the terminal lays it out anew.
         ctx.subscribe_to_model(&SshSettings::handle(ctx), |me, _, _, ctx| {
             me.let_go_of_tab_bar_when_not_drawn(ctx);
@@ -662,6 +689,7 @@ impl SshSessionToolbar {
             zmx_name: String::new(),
             zmx_name_tried: false,
             seen_zmx_session: None,
+            seen_zmx_host: None,
             zmx_switching: None,
             zmx_confirming: None,
             zmx_detaching: None,
@@ -802,9 +830,9 @@ impl SshSessionToolbar {
         );
     }
 
-    /// Whose zmx sessions the toolbar lists: those of the profile's host. A profile typed
-    /// into quick connect has no id, and its connection stands for it.
-    fn zmx_host(&self, app: &AppContext) -> Option<ZmxHost> {
+    /// The host this tab's own ssh reached: the profile's. A profile typed into quick connect
+    /// has no id, and its connection stands for it.
+    fn own_zmx_host(&self, app: &AppContext) -> Option<ZmxHost> {
         let sessions = SshSessions::as_ref(app);
         let tracked = sessions.session(self.terminal_id)?;
         let id = sessions
@@ -815,20 +843,65 @@ impl SshSessionToolbar {
         Some(ZmxHost::Profile(id))
     }
 
+    /// Whose zmx sessions the toolbar lists: those of the further host the terminal's shell is
+    /// on, reached by an `ssh` typed in this tab, while its SSH extension is connected, and
+    /// otherwise those of the host this tab's own ssh reached.
+    fn zmx_host(&self, app: &AppContext) -> Option<ZmxHost> {
+        let own = self.own_zmx_host(app)?;
+        let sessions = SshSessions::as_ref(app);
+        let is_open = sessions
+            .session(self.terminal_id)
+            .is_some_and(|session| session.state() == SessionState::Open);
+        let further = sessions
+            .terminal_view(self.terminal_id, app)
+            .filter(|_| is_open)
+            .and_then(|terminal| terminal.as_ref(app).further_host_of_zmx_list(app));
+        Some(further.map_or(own, ZmxHost::Further))
+    }
+
     /// Whose zmx sessions the toolbar lists, for the tests to show sessions in their place.
     #[cfg(any(test, feature = "integration_tests"))]
     pub(crate) fn zmx_host_for_test(&self, app: &AppContext) -> Option<ZmxHost> {
         self.zmx_host(app)
     }
 
-    /// The live connection of this tab, which the zmx commands go over.
-    fn zmx_route(&self, ctx: &mut ViewContext<Self>) -> Option<ZmxRoute> {
+    /// The name of `host`, one of those this tab leads to.
+    fn zmx_host_name(&self, host: &ZmxHost, app: &AppContext) -> Option<String> {
+        let sessions = SshSessions::as_ref(app);
+        match host.further_login() {
+            Some(login) => sessions
+                .terminal_view(self.terminal_id, app)?
+                .as_ref(app)
+                .further_host_name(login, app),
+            None => Some(
+                sessions
+                    .session(self.terminal_id)?
+                    .connection()
+                    .host
+                    .clone(),
+            ),
+        }
+    }
+
+    /// The live connection of this tab that leads to `host`, which the zmx commands go over;
+    /// `None` where none does now, also for a host this tab has nothing to do with.
+    fn zmx_route(&self, host: &ZmxHost, ctx: &mut ViewContext<Self>) -> Option<ZmxRoute> {
         let id = self.terminal_id;
+        if let Some(login) = host.further_login() {
+            let terminal = SshSessions::as_ref(ctx).terminal_view(id, ctx)?;
+            return terminal.as_ref(ctx).zmx_route_to_further_host(login, ctx);
+        }
+        if self.own_zmx_host(ctx).as_ref() != Some(host) {
+            return None;
+        }
         SshSessions::handle(ctx).update(ctx, |sessions, ctx| sessions.command_route(id, ctx))
     }
 
-    /// The zmx session this tab is attached to.
-    fn own_zmx_session(&self, app: &AppContext) -> Option<String> {
+    /// The zmx session of `host` this tab is attached to.
+    fn own_zmx_session(&self, host: &ZmxHost, app: &AppContext) -> Option<String> {
+        if host.further_login().is_some() {
+            return self.reported_zmx_session(host, app);
+        }
         SshSessions::as_ref(app)
             .session(self.terminal_id)?
             .zmx_session()
@@ -838,7 +911,31 @@ impl SshSessionToolbar {
     /// The zmx session the toolbar marks as this tab's, for the tests.
     #[cfg(feature = "integration_tests")]
     pub(crate) fn own_zmx_session_for_test(&self, app: &AppContext) -> Option<String> {
-        self.own_zmx_session(app)
+        self.own_zmx_session(&self.zmx_host(app)?, app)
+    }
+
+    /// Looks whether the list is another host's now: the terminal's shell went to a further
+    /// host or came back from one, or an SSH extension connected or was lost. What was asked
+    /// about a session of the host before is dropped, and an open list is read anew.
+    pub(crate) fn look_at_zmx_host(&mut self, ctx: &mut ViewContext<Self>) {
+        let host = self.zmx_host(ctx);
+        if host == self.seen_zmx_host {
+            return;
+        }
+        let before = std::mem::replace(&mut self.seen_zmx_host, host);
+        self.zmx_kill_asked = None;
+        if let Some(before) = before
+            && before.further_login().is_some()
+            && self.zmx_route(&before, ctx).is_none()
+        {
+            ZmxSessions::handle(ctx).update(ctx, |sessions, _| sessions.forget(&before));
+        }
+        if self.zmx_open {
+            self.refresh_zmx(ctx);
+        }
+        let sessions = self.zmx_sessions_of_terminal(ctx);
+        ctx.emit(SshSessionToolbarEvent::ZmxSessionsListed(sessions));
+        ctx.notify();
     }
 
     /// Whether the menu of the toolbar's last button is open, for the tests.
@@ -848,7 +945,10 @@ impl SshSessionToolbar {
     }
 
     fn refresh_zmx(&mut self, ctx: &mut ViewContext<Self>) {
-        let (Some(host), Some(route)) = (self.zmx_host(ctx), self.zmx_route(ctx)) else {
+        let Some(host) = self.zmx_host(ctx) else {
+            return;
+        };
+        let Some(route) = self.zmx_route(&host, ctx) else {
             return;
         };
         ZmxSessions::handle(ctx).update(ctx, |sessions, ctx| sessions.refresh(host, route, ctx));
@@ -858,9 +958,12 @@ impl SshSessionToolbar {
     /// listed, and again when zmx has listed them anew. The connection a typed `ssh` needs
     /// for that may ask for a password, so it is opened only where `connect` allows.
     fn list_zmx_for_terminal(&mut self, connect: bool, ctx: &mut ViewContext<Self>) {
-        let names = self.zmx_sessions_of_terminal(ctx);
-        ctx.emit(SshSessionToolbarEvent::ZmxSessionsListed(names));
-        let (Some(host), Some(route)) = (self.zmx_host(ctx), self.zmx_route(ctx)) else {
+        let sessions = self.zmx_sessions_of_terminal(ctx);
+        ctx.emit(SshSessionToolbarEvent::ZmxSessionsListed(sessions));
+        let Some(host) = self.zmx_host(ctx) else {
+            return;
+        };
+        let Some(route) = self.zmx_route(&host, ctx) else {
             return;
         };
         let needs_connection = matches!(
@@ -873,18 +976,19 @@ impl SshSessionToolbar {
         }
     }
 
-    /// The zmx sessions last listed for this tab's host, where the terminal's own session is
-    /// on that host: not from a shell known to be on another one, nor where the terminal
-    /// reports a session that is not among them, which a further `ssh` typed in a shell
-    /// ZapNG does not know can have led to.
-    fn zmx_sessions_of_terminal(&self, app: &AppContext) -> Vec<String> {
+    /// The zmx sessions last listed, where it is known which host the terminal's zmx client is
+    /// on: the listed one, or another this tab leads to. Not where the client runs as another
+    /// user or in a container, nor where the terminal reports a session that is not among those
+    /// of its client's host, which a further `ssh` typed in a shell ZapNG does not know can
+    /// have led to.
+    fn zmx_sessions_of_terminal(&self, app: &AppContext) -> ZmxMenuSessions {
         let sessions = SshSessions::as_ref(app);
         let is_open = sessions
             .session(self.terminal_id)
             .is_some_and(|session| session.state() == SessionState::Open);
         let terminal = sessions.terminal_view(self.terminal_id, app);
         let (true, Some(terminal), Some(host)) = (is_open, terminal, self.zmx_host(app)) else {
-            return Vec::new();
+            return ZmxMenuSessions::default();
         };
         let terminal = terminal.as_ref(app);
         let names: Vec<String> = ZmxSessions::as_ref(app)
@@ -894,28 +998,38 @@ impl SshSessionToolbar {
             .iter()
             .map(|session| session.name.clone())
             .collect();
-        let holds_own = terminal
-            .zmx_session()
-            .is_some_and(|current| names.contains(&current));
-        if holds_own && !terminal.zmx_attach_shell_left_ssh_host(app) {
-            names
-        } else {
-            Vec::new()
+        let further_login = host.further_login();
+        let is_known = match terminal.host_of_zmx_client(app) {
+            Some(client_host) if client_host == further_login => terminal
+                .zmx_session()
+                .is_some_and(|current| names.contains(&current)),
+            Some(_) => true,
+            None => false,
+        };
+        if !is_known {
+            return ZmxMenuSessions::default();
+        }
+        ZmxMenuSessions {
+            further_login,
+            host_name: terminal.zmx_menu_host_name(further_login, app),
+            names,
         }
     }
 
     fn on_zmx_event(&mut self, event: &ZmxSessionsEvent, ctx: &mut ViewContext<Self>) {
-        let Some(own_host) = self.zmx_host(ctx) else {
-            return;
+        let is_asked = |asked: &Option<(ZmxHost, String)>, host: &ZmxHost, name: &str| {
+            asked
+                .as_ref()
+                .is_some_and(|(on, session)| on == host && session == name)
         };
         match event {
-            ZmxSessionsEvent::Changed(host) if *host == own_host => {
+            ZmxSessionsEvent::Changed(host) if self.zmx_host(ctx).as_ref() == Some(host) => {
                 let listed = ZmxSessions::as_ref(ctx).state(host).is_some_and(|state| {
                     !state.refreshing && matches!(state.listing, ZmxListing::Loaded(_))
                 });
                 if listed {
-                    let names = self.zmx_sessions_of_terminal(ctx);
-                    ctx.emit(SshSessionToolbarEvent::ZmxSessionsListed(names));
+                    let sessions = self.zmx_sessions_of_terminal(ctx);
+                    ctx.emit(SshSessionToolbarEvent::ZmxSessionsListed(sessions));
                 }
                 ctx.notify();
             }
@@ -924,12 +1038,13 @@ impl SshSessionToolbar {
                 name,
                 operation: ZmxOperation::Switch,
                 result,
-            } if *host == own_host && self.zmx_switching.as_ref() == Some(name) => {
+            } if is_asked(&self.zmx_switching, host, name) => {
                 self.zmx_switching = None;
                 match result {
-                    Ok(()) => self.confirm_switch_later(name.clone(), ctx),
+                    Ok(()) => self.confirm_switch_later(host.clone(), name.clone(), ctx),
                     Err(failure) => {
-                        self.on_switch_failed(name, failure, ctx);
+                        self.expect_zmx_switch(host, None, ctx);
+                        self.on_switch_failed(host, name, failure, ctx);
                     }
                 }
             }
@@ -938,7 +1053,7 @@ impl SshSessionToolbar {
                 name,
                 operation: ZmxOperation::DetachClient,
                 result,
-            } if *host == own_host && self.zmx_detaching.as_ref() == Some(name) => {
+            } if is_asked(&self.zmx_detaching, host, name) => {
                 self.zmx_detaching = None;
                 // One that was detached reports leaving, which the terminal shows.
                 if let Err(failure) = result {
@@ -957,36 +1072,49 @@ impl SshSessionToolbar {
                 name,
                 operation: ZmxOperation::Detach,
                 result: Ok(()),
-            } if *host == own_host
-                && self.own_zmx_session(ctx).as_deref() == Some(name.as_str()) =>
+            } if (host.further_login().is_some()
+                || self.own_zmx_host(ctx).as_ref() == Some(host))
+                && self.own_zmx_session(host, ctx).as_deref() == Some(name.as_str()) =>
             {
                 // This tab's client was detached with the others: it attaches again, so
                 // that it alone stays.
-                self.reattach_later(name.clone(), 1, ctx);
+                self.reattach_later(host.clone(), name.clone(), 1, ctx);
             }
             _ => {}
         }
     }
 
-    /// Gets the user into the zmx session `name` all the same after zmx did not move this
-    /// tab's client there, and says how; or tells the user why not. A client that zmx says
-    /// is gone leaves what the terminal runs now unknown, so the terminal is left as it is.
+    /// Tells the terminal that zmx is asked to move its client on `host` to the session `target`,
+    /// or with `None` that it did not.
+    fn expect_zmx_switch(&self, host: &ZmxHost, target: Option<&str>, app: &AppContext) {
+        if let Some(terminal) = SshSessions::as_ref(app).terminal_view(self.terminal_id, app) {
+            terminal
+                .as_ref(app)
+                .expect_zmx_switch(host.further_login(), target, app);
+        }
+    }
+
+    /// Gets the user into the zmx session `name` of `host` all the same after zmx did not move
+    /// this tab's client there, and says how; or tells the user why not. A client that zmx
+    /// says is gone leaves what the terminal runs now unknown, so the terminal is left as it
+    /// is.
     fn on_switch_failed(
         &mut self,
+        host: &ZmxHost,
         name: &str,
         failure: &CommandFailure,
         ctx: &mut ViewContext<Self>,
     ) -> ZmxSwitchWay {
         match zmx::client_request_failure(failure.status) {
             ClientRequestFailure::NoSuchClient => {
-                self.switch_zmx_by(ZmxSwitchWay::NewTab, name, ctx)
+                self.switch_zmx_by(ZmxSwitchWay::NewTab, host, name, ctx)
             }
             ClientRequestFailure::Unsupported => {
                 let way = zmx_switch_way(ZmxSwitchState {
                     names_client: false,
-                    ..self.zmx_switch_state(ctx)
+                    ..self.zmx_switch_state(host, ctx)
                 });
-                self.switch_zmx_by(way, name, ctx)
+                self.switch_zmx_by(way, host, name, ctx)
             }
             ClientRequestFailure::Other => {
                 let error = failure.message.as_str();
@@ -1006,7 +1134,12 @@ impl SshSessionToolbar {
                     ctx.notify();
                 }
             }
-            EditorEvent::Enter => self.create_zmx(ctx),
+            EditorEvent::Enter => {
+                // The host whose list is in view.
+                if let Some(host) = self.zmx_host(ctx) {
+                    self.create_zmx(&host, ctx);
+                }
+            }
             EditorEvent::Escape => self.close_zmx(ctx),
             _ => {}
         }
@@ -1021,51 +1154,61 @@ impl SshSessionToolbar {
         }
     }
 
-    /// Looks, after a while, whether this tab's shell can attach to the zmx session `name`
-    /// again, its client having been detached with the others.
-    fn reattach_later(&mut self, name: String, look: usize, ctx: &mut ViewContext<Self>) {
+    /// Looks, after a while, whether this tab's shell can attach to the zmx session `name` of
+    /// `host` again, its client having been detached with the others.
+    fn reattach_later(
+        &mut self,
+        host: ZmxHost,
+        name: String,
+        look: usize,
+        ctx: &mut ViewContext<Self>,
+    ) {
         let _ = ctx.spawn(
             async move { Timer::after(REATTACH_DELAY).await },
-            move |me, _, ctx| me.reattach(name, look, ctx),
+            move |me, _, ctx| me.reattach(host, name, look, ctx),
         );
     }
 
-    /// Attaches this tab's shell to the zmx session `name` again once it waits at its
-    /// prompt, the zmx client having ended. A shell that never does within the looks, or
-    /// that has no input of ZapNG's to tell, gets nothing typed: a new tab attaches.
-    fn reattach(&mut self, name: String, look: usize, ctx: &mut ViewContext<Self>) {
+    /// Attaches this tab's shell to the zmx session `name` of `host` again once it waits at
+    /// its prompt there, the zmx client having ended. A shell that never does within the
+    /// looks, or that has no input of ZapNG's to tell, gets nothing typed: a new tab attaches.
+    fn reattach(&mut self, host: ZmxHost, name: String, look: usize, ctx: &mut ViewContext<Self>) {
         let id = self.terminal_id;
         let line = zmx_reattach_line(&name);
         let ran = SshSessions::handle(ctx).update(ctx, |sessions, ctx| {
-            sessions.run_in_remote_shell(id, &line, ctx)
+            sessions.run_in_remote_shell(id, host.further_login(), &line, ctx)
         });
         if ran {
             return;
         }
         let sees_the_end = SshSessions::as_ref(ctx).remote_shell_has_input(id, ctx);
         if sees_the_end && look < REATTACH_LOOKS {
-            self.reattach_later(name, look + 1, ctx);
-        } else if self.zmx_route(ctx).is_some() {
-            self.open_zmx_in_new_tab(&name, ctx);
+            self.reattach_later(host, name, look + 1, ctx);
+        } else if self.zmx_route(&host, ctx).is_some() {
+            self.open_zmx_in_new_tab(&host, &name, ctx);
         }
     }
 
-    /// The zmx session the terminal reports being in.
-    fn reported_zmx_session(&self, app: &AppContext) -> Option<String> {
+    /// The zmx session of `host` the terminal reports being in.
+    fn reported_zmx_session(&self, host: &ZmxHost, app: &AppContext) -> Option<String> {
         SshSessions::as_ref(app)
             .terminal_view(self.terminal_id, app)
-            .and_then(|terminal| terminal.as_ref(app).zmx_session())
+            .and_then(|terminal| {
+                terminal
+                    .as_ref(app)
+                    .zmx_session_on(host.further_login(), app)
+            })
     }
 
-    /// zmx was asked to move this tab's client to the session `name`, and the terminal's
-    /// report tells what came of it: looked at now, whenever the session changes, and once
-    /// more a while later for a zmx whose client leaves without a report.
-    fn confirm_switch_later(&mut self, name: String, ctx: &mut ViewContext<Self>) {
-        let from = self.reported_zmx_session(ctx);
+    /// zmx was asked to move this tab's client on `host` to the session `name`, and the
+    /// terminal's report tells what came of it: looked at now, whenever the session changes,
+    /// and once more a while later for a zmx whose client leaves without a report.
+    fn confirm_switch_later(&mut self, host: ZmxHost, name: String, ctx: &mut ViewContext<Self>) {
+        let from = self.reported_zmx_session(&host, ctx);
         if from.as_deref() == Some(name.as_str()) {
             return;
         }
-        let asked = (from, name);
+        let asked = (host, from, name);
         self.zmx_confirming = Some(asked.clone());
         self.confirm_switch(false, ctx);
         let _ = ctx.spawn(
@@ -1084,72 +1227,80 @@ impl SshSessionToolbar {
     /// was in once the wait is over, zmx had no such client: the terminal left that session
     /// without ZapNG seeing it, and what it runs now is not known, so a new tab attaches.
     fn confirm_switch(&mut self, waited: bool, ctx: &mut ViewContext<Self>) {
-        let Some((from, name)) = self.zmx_confirming.clone() else {
+        let Some((host, from, name)) = self.zmx_confirming.clone() else {
             return;
         };
-        let reported = self.reported_zmx_session(ctx);
+        let reported = self.reported_zmx_session(&host, ctx);
         let outcome = zmx_switch_outcome(from.as_deref(), reported.as_deref(), waited);
         if outcome != ZmxSwitchOutcome::Pending {
             self.zmx_confirming = None;
         }
         match outcome {
             ZmxSwitchOutcome::Pending | ZmxSwitchOutcome::Moved => {}
-            ZmxSwitchOutcome::Left => self.reattach(name, 1, ctx),
+            ZmxSwitchOutcome::Left => self.reattach(host, name, 1, ctx),
             ZmxSwitchOutcome::Unmoved => {
-                if self.zmx_route(ctx).is_some() {
-                    self.open_zmx_in_new_tab(&name, ctx);
+                self.expect_zmx_switch(&host, None, ctx);
+                if self.zmx_route(&host, ctx).is_some() {
+                    self.open_zmx_in_new_tab(&host, &name, ctx);
                 }
             }
         }
     }
 
-    /// What the way into another zmx session depends on, as it is now.
-    fn zmx_switch_state(&self, ctx: &mut ViewContext<Self>) -> ZmxSwitchState {
+    /// What the way into another zmx session of `host` depends on, as it is now.
+    fn zmx_switch_state(&self, host: &ZmxHost, ctx: &mut ViewContext<Self>) -> ZmxSwitchState {
         let id = self.terminal_id;
-        let has_route = self.zmx_route(ctx).is_some();
+        let further_login = host.further_login();
+        let has_route = self.zmx_route(host, ctx).is_some();
         let sessions = SshSessions::as_ref(ctx);
         let terminal = sessions.terminal_view(id, ctx);
         let terminal = terminal.as_ref().map(|terminal| terminal.as_ref(ctx));
         ZmxSwitchState {
             // What the terminal reports comes first: the toolbar's record can be empty
             // while the terminal is in a session.
-            in_session: terminal.is_some_and(|terminal| terminal.zmx_session().is_some())
-                || self.own_zmx_session(ctx).is_some(),
-            names_client: terminal.is_some_and(|terminal| terminal.zmx_client().is_some()),
+            in_session: self.reported_zmx_session(host, ctx).is_some()
+                || self.own_zmx_session(host, ctx).is_some(),
+            names_client: terminal
+                .is_some_and(|terminal| terminal.zmx_client_on(further_login, ctx).is_some()),
             has_route,
             takes_detach_key: terminal
                 .is_some_and(|terminal| terminal.zmx_client_takes_detach_key(ctx)),
-            at_idle_prompt: sessions.is_at_idle_remote_prompt(id, ctx),
+            at_idle_prompt: sessions.is_at_idle_remote_prompt(id, further_login, ctx),
             on_another_host: terminal
-                .is_some_and(|terminal| terminal.zmx_attach_shell_left_ssh_host(ctx)),
+                .is_some_and(|terminal| terminal.zmx_attach_shell_left_host(further_login, ctx)),
         }
     }
 
-    /// Gets the user into the zmx session `name`, and says how: this tab moves to it where
-    /// that types nothing into a program, otherwise a new tab attaches to it and this tab
-    /// is left as it is.
-    pub(crate) fn switch_zmx(&mut self, name: &str, ctx: &mut ViewContext<Self>) -> ZmxSwitchWay {
-        let current = SshSessions::as_ref(ctx)
-            .terminal_view(self.terminal_id, ctx)
-            .and_then(|terminal| terminal.as_ref(ctx).zmx_session())
-            .or_else(|| self.own_zmx_session(ctx));
+    /// Gets the user into the zmx session `name` of `host`, and says how: this tab moves to it
+    /// where that types nothing into a program, otherwise a new tab attaches to it and this
+    /// tab is left as it is.
+    pub(crate) fn switch_zmx(
+        &mut self,
+        host: &ZmxHost,
+        name: &str,
+        ctx: &mut ViewContext<Self>,
+    ) -> ZmxSwitchWay {
+        let current = self
+            .reported_zmx_session(host, ctx)
+            .or_else(|| self.own_zmx_session(host, ctx));
         if current.as_deref() == Some(name) {
             self.close_zmx(ctx);
             return ZmxSwitchWay::Nothing;
         }
-        let way = zmx_switch_way(self.zmx_switch_state(ctx));
-        let way = self.switch_zmx_by(way, name, ctx);
+        let way = zmx_switch_way(self.zmx_switch_state(host, ctx));
+        let way = self.switch_zmx_by(way, host, name, ctx);
         if way != ZmxSwitchWay::Nothing {
             self.close_zmx(ctx);
         }
         way
     }
 
-    /// Carries out `way` for the zmx session `name`, and says which way was taken: a way
-    /// that turns out closed gives place to a new tab.
+    /// Carries out `way` for the zmx session `name` of `host`, and says which way was taken: a
+    /// way that turns out closed gives place to a new tab.
     fn switch_zmx_by(
         &mut self,
         way: ZmxSwitchWay,
+        host: &ZmxHost,
         name: &str,
         ctx: &mut ViewContext<Self>,
     ) -> ZmxSwitchWay {
@@ -1158,15 +1309,17 @@ impl SshSessionToolbar {
         match way {
             ZmxSwitchWay::Nothing => return ZmxSwitchWay::Nothing,
             ZmxSwitchWay::ByClient => {
-                let client = terminal
-                    .as_ref()
-                    .and_then(|terminal| terminal.as_ref(ctx).zmx_client());
-                if let (Some((current, client)), Some(route), Some(host)) =
-                    (client, self.zmx_route(ctx), self.zmx_host(ctx))
+                let client = terminal.as_ref().and_then(|terminal| {
+                    terminal
+                        .as_ref(ctx)
+                        .zmx_client_on(host.further_login(), ctx)
+                });
+                if let (Some((current, client)), Some(route)) = (client, self.zmx_route(host, ctx))
                 {
-                    self.zmx_switching = Some(name.to_string());
+                    self.zmx_switching = Some((host.clone(), name.to_string()));
+                    self.expect_zmx_switch(host, Some(name), ctx);
                     ZmxSessions::handle(ctx).update(ctx, |sessions, ctx| {
-                        sessions.switch_client(host, route, &current, &client, name, ctx)
+                        sessions.switch_client(host.clone(), route, &current, &client, name, ctx)
                     });
                     return way;
                 }
@@ -1180,7 +1333,7 @@ impl SshSessionToolbar {
             ZmxSwitchWay::AtPrompt => {
                 let line = zmx_reattach_line(name);
                 let ran = SshSessions::handle(ctx).update(ctx, |sessions, ctx| {
-                    sessions.run_in_remote_shell(id, &line, ctx)
+                    sessions.run_in_remote_shell(id, host.further_login(), &line, ctx)
                 });
                 if ran {
                     return way;
@@ -1188,21 +1341,28 @@ impl SshSessionToolbar {
             }
             ZmxSwitchWay::NewTab => {}
         }
-        self.open_zmx_in_new_tab(name, ctx);
+        self.open_zmx_in_new_tab(host, name, ctx);
         ZmxSwitchWay::NewTab
     }
 
-    /// Asks zmx, over this tab's connection, to detach this tab's client alone from its zmx
-    /// session. Nothing is typed into the terminal, also when that fails: the user is told.
+    /// Asks zmx, over this tab's connection to the host this tab's client is on, to detach that
+    /// client alone from its zmx session. Nothing is typed into the terminal, also when that
+    /// fails: the user is told.
     pub(crate) fn detach_own_client(&mut self, ctx: &mut ViewContext<Self>) {
         let terminal = SshSessions::as_ref(ctx).terminal_view(self.terminal_id, ctx);
-        let Some((current, client)) = terminal
-            .as_ref()
-            .and_then(|terminal| terminal.as_ref(ctx).zmx_client())
-        else {
+        let Some((further_login, (current, client))) = terminal.and_then(|terminal| {
+            let terminal = terminal.as_ref(ctx);
+            let further_login = terminal.host_of_zmx_client(ctx)?;
+            Some((further_login, terminal.zmx_client_on(further_login, ctx)?))
+        }) else {
             return;
         };
-        let (Some(route), Some(host)) = (self.zmx_route(ctx), self.zmx_host(ctx)) else {
+        let host = match further_login {
+            Some(login) => Some(ZmxHost::Further(login)),
+            None => self.own_zmx_host(ctx),
+        };
+        let route = host.as_ref().and_then(|host| self.zmx_route(host, ctx));
+        let (Some(route), Some(host)) = (route, host) else {
             let error = crate::t!("ssh-profiles-zmx-connection-closed");
             self.show_error(
                 crate::t!("terminal-zmx-detach-failed", error = error.as_str()),
@@ -1210,7 +1370,7 @@ impl SshSessionToolbar {
             );
             return;
         };
-        self.zmx_detaching = Some(current.clone());
+        self.zmx_detaching = Some((host.clone(), current.clone()));
         ZmxSessions::handle(ctx).update(ctx, |sessions, ctx| {
             sessions.detach_client(host, route, &current, &client, ctx)
         });
@@ -1223,11 +1383,30 @@ impl SshSessionToolbar {
         });
     }
 
-    /// Opens a new tab connected as this one is and attached to the zmx session `name`.
-    /// A tab whose profile was deleted cannot be opened again, and says so.
-    fn open_zmx_in_new_tab(&self, name: &str, ctx: &mut ViewContext<Self>) {
+    /// Opens a new tab connected as this one is and attached to the zmx session `name` of
+    /// `host`: for a further host, the tab goes there by the `ssh` lines typed in this one. A
+    /// tab whose profile was deleted cannot be opened again, and says so, as does one whose
+    /// `ssh` lines cannot be run again.
+    fn open_zmx_in_new_tab(&self, host: &ZmxHost, name: &str, ctx: &mut ViewContext<Self>) {
         let id = self.terminal_id;
         let sessions = SshSessions::as_ref(ctx);
+        let through = match host.further_login() {
+            None => Vec::new(),
+            Some(login) => {
+                let lines = sessions.terminal_view(id, ctx).and_then(|terminal| {
+                    terminal.as_ref(ctx).ssh_lines_to_further_host(login, ctx)
+                });
+                let Some(lines) = lines.filter(|lines| !lines.is_empty()) else {
+                    let host = self.zmx_host_name(host, ctx).unwrap_or_default();
+                    self.show_error(
+                        crate::t!("ssh-profiles-zmx-no-way-to-host", host = host.as_str()),
+                        ctx,
+                    );
+                    return;
+                };
+                lines
+            }
+        };
         let Some(profile) = sessions.profile(id, ctx) else {
             SshSessions::handle(ctx).update(ctx, |sessions, ctx| {
                 sessions.tell_profile_is_missing(id, ctx)
@@ -1238,11 +1417,12 @@ impl SshSessionToolbar {
         ctx.dispatch_typed_action(&WorkspaceAction::LaunchSshProfileInZmx {
             profile: Box::new(profile),
             session: name.to_string(),
+            through,
             asked_user,
         });
     }
 
-    fn create_zmx(&mut self, ctx: &mut ViewContext<Self>) {
+    fn create_zmx(&mut self, host: &ZmxHost, ctx: &mut ViewContext<Self>) {
         let name = self.zmx_name.trim().to_string();
         if !zmx::is_valid_session_name(&name) {
             self.zmx_name_tried = true;
@@ -1254,7 +1434,7 @@ impl SshSessionToolbar {
         self.zmx_name_editor.update(ctx, |editor, ctx| {
             editor.clear_buffer_and_reset_undo_stack(ctx);
         });
-        self.switch_zmx(&name, ctx);
+        self.switch_zmx(host, &name, ctx);
     }
 
     fn mouse(&self, key: impl Into<String>) -> MouseStateHandle {
@@ -1286,7 +1466,9 @@ impl SshSessionToolbar {
         }
         self.took_keys = offers;
         self.confirm_switch(false, ctx);
-        let zmx_session = self.own_zmx_session(ctx);
+        self.look_at_zmx_host(ctx);
+        let host = self.zmx_host(ctx);
+        let zmx_session = host.and_then(|host| self.own_zmx_session(&host, ctx));
         if zmx_session != self.seen_zmx_session {
             self.seen_zmx_session = zmx_session;
             if self.zmx_open {
@@ -1945,6 +2127,7 @@ impl SshSessionToolbar {
     fn render_zmx_session(
         &self,
         appearance: &Appearance,
+        host: &ZmxHost,
         session: &SessionInfo,
         own: Option<&str>,
         busy: bool,
@@ -2013,7 +2196,7 @@ impl SshSessionToolbar {
                     format!("zmx-switch-{name}"),
                     Icon::SwitchHorizontal01,
                     crate::t!("ssh-profiles-zmx-switch"),
-                    Action::SwitchZmx(name.clone()),
+                    Action::SwitchZmx(host.clone(), name.clone()),
                 ));
             }
             if session.error.is_none() {
@@ -2022,7 +2205,7 @@ impl SshSessionToolbar {
                     format!("zmx-open-{name}"),
                     Icon::LinkExternal,
                     crate::t!("ssh-profiles-zmx-open-in-new-tab"),
-                    Action::OpenZmxInNewTab(name.clone()),
+                    Action::OpenZmxInNewTab(host.clone(), name.clone()),
                 ));
             }
             if others > 0 {
@@ -2031,7 +2214,7 @@ impl SshSessionToolbar {
                     format!("zmx-detach-{name}"),
                     Icon::LogOut,
                     crate::t!("ssh-profiles-zmx-detach-others"),
-                    Action::DetachZmx(name.clone()),
+                    Action::DetachZmx(host.clone(), name.clone()),
                 ));
             }
             buttons.add_child(self.row_button(
@@ -2039,11 +2222,14 @@ impl SshSessionToolbar {
                 format!("zmx-kill-{name}"),
                 Icon::Trash,
                 crate::t!("ssh-profiles-zmx-kill"),
-                Action::AskKillZmx(name.clone()),
+                Action::AskKillZmx(host.clone(), name.clone()),
             ));
         }
         let buttons = buttons.finish();
-        let asked = self.zmx_kill_asked.as_deref() == Some(name.as_str());
+        let asked = self
+            .zmx_kill_asked
+            .as_ref()
+            .is_some_and(|(on, asked)| on == host && *asked == name);
         let mut buttons = Some(buttons);
         let mut texts = Some(texts);
         let hovered_background = internal_colors::fg_overlay_1(theme);
@@ -2078,11 +2264,12 @@ impl SshSessionToolbar {
         let row = if is_own {
             SavePosition::new(row.finish(), &position).finish()
         } else {
-            let target = name.clone();
+            let target = (host.clone(), name.clone());
             let clickable = row
                 .with_cursor(Cursor::PointingHand)
                 .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(Action::SwitchZmx(target.clone()))
+                    let (host, name) = target.clone();
+                    ctx.dispatch_typed_action(Action::SwitchZmx(host, name))
                 })
                 .finish();
             SavePosition::new(clickable, &position).finish()
@@ -2119,7 +2306,7 @@ impl SshSessionToolbar {
                         "zmx-kill-confirm",
                         ButtonVariant::Error,
                         crate::t!("ssh-profiles-zmx-kill"),
-                        Action::KillZmx(name.clone()),
+                        Action::KillZmx(host.clone(), name.clone()),
                     ))
                     .finish(),
             )
@@ -2141,13 +2328,14 @@ impl SshSessionToolbar {
     /// The host's zmx sessions, and the field that creates one.
     fn render_zmx(&self, appearance: &Appearance, app: &AppContext) -> Box<dyn Element> {
         let theme = appearance.theme();
-        let host = self.zmx_host(app);
-        let state = host
-            .as_ref()
-            .and_then(|host| ZmxSessions::as_ref(app).state(host))
+        let Some(host) = self.zmx_host(app) else {
+            return Empty::new().finish();
+        };
+        let state = ZmxSessions::as_ref(app)
+            .state(&host)
             .cloned()
             .unwrap_or_default();
-        let own = self.own_zmx_session(app);
+        let own = self.own_zmx_session(&host, app);
         let heading = |text: String| {
             Text::new_inline(
                 text,
@@ -2178,6 +2366,15 @@ impl SshSessionToolbar {
                 Action::RefreshZmx,
             )
         };
+        let mut title = Flex::row()
+            .with_cross_axis_alignment(CrossAxisAlignment::Center)
+            .with_spacing(8.)
+            .with_child(heading(crate::t!("ssh-profiles-zmx-heading")));
+        if let Some(name) = self.zmx_host_name(&host, app) {
+            title.add_child(
+                Shrinkable::new(1., badge(appearance, name, sub_color(appearance))).finish(),
+            );
+        }
         let mut column = Flex::column()
             .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
             .with_spacing(10.)
@@ -2186,7 +2383,7 @@ impl SshSessionToolbar {
                     .with_main_axis_size(MainAxisSize::Max)
                     .with_main_axis_alignment(MainAxisAlignment::SpaceBetween)
                     .with_cross_axis_alignment(CrossAxisAlignment::Center)
-                    .with_child(heading(crate::t!("ssh-profiles-zmx-heading")))
+                    .with_child(Shrinkable::new(1., title.finish()).finish())
                     .with_child(refresh)
                     .finish(),
             );
@@ -2214,6 +2411,7 @@ impl SshSessionToolbar {
                     let busy = state.busy.contains(&session.name);
                     list.add_child(self.render_zmx_session(
                         appearance,
+                        &host,
                         session,
                         own.as_deref(),
                         busy,
@@ -2264,7 +2462,7 @@ impl SshSessionToolbar {
                 .finish()
         })
         .with_cursor(Cursor::PointingHand)
-        .on_click(|ctx, _, _| ctx.dispatch_typed_action(Action::CreateZmx))
+        .on_click(move |ctx, _, _| ctx.dispatch_typed_action(Action::CreateZmx(host.clone())))
         .finish();
         let mut styles = widgets::input_styles(theme, false);
         if self.zmx_name_tried {
@@ -2482,29 +2680,33 @@ impl TypedActionView for SshSessionToolbar {
             }
             Action::CloseZmx => self.close_zmx(ctx),
             Action::RefreshZmx => self.refresh_zmx(ctx),
-            Action::SwitchZmx(name) => {
-                self.switch_zmx(name, ctx);
+            Action::SwitchZmx(host, name) => {
+                self.switch_zmx(host, name, ctx);
             }
-            Action::OpenZmxInNewTab(name) => {
-                self.open_zmx_in_new_tab(name, ctx);
+            Action::OpenZmxInNewTab(host, name) => {
+                self.open_zmx_in_new_tab(host, name, ctx);
                 self.close_zmx(ctx);
             }
-            Action::AskKillZmx(name) => self.zmx_kill_asked = Some(name.clone()),
+            Action::AskKillZmx(host, name) => {
+                self.zmx_kill_asked = Some((host.clone(), name.clone()));
+            }
             Action::CancelKillZmx => self.zmx_kill_asked = None,
-            Action::KillZmx(name) => {
+            Action::KillZmx(host, name) => {
                 self.zmx_kill_asked = None;
-                if let (Some(host), Some(route)) = (self.zmx_host(ctx), self.zmx_route(ctx)) {
-                    ZmxSessions::handle(ctx)
-                        .update(ctx, |sessions, ctx| sessions.kill(host, route, name, ctx));
+                if let Some(route) = self.zmx_route(host, ctx) {
+                    ZmxSessions::handle(ctx).update(ctx, |sessions, ctx| {
+                        sessions.kill(host.clone(), route, name, ctx)
+                    });
                 }
             }
-            Action::DetachZmx(name) => {
-                if let (Some(host), Some(route)) = (self.zmx_host(ctx), self.zmx_route(ctx)) {
-                    ZmxSessions::handle(ctx)
-                        .update(ctx, |sessions, ctx| sessions.detach(host, route, name, ctx));
+            Action::DetachZmx(host, name) => {
+                if let Some(route) = self.zmx_route(host, ctx) {
+                    ZmxSessions::handle(ctx).update(ctx, |sessions, ctx| {
+                        sessions.detach(host.clone(), route, name, ctx)
+                    });
                 }
             }
-            Action::CreateZmx => self.create_zmx(ctx),
+            Action::CreateZmx(host) => self.create_zmx(host, ctx),
             Action::SetForwardKind(kind) => self.forward.kind = *kind,
             Action::AddForward => self.add_forward(ctx),
             Action::RemoveForward(index) => self.remove_forward(*index, ctx),

@@ -2710,6 +2710,7 @@ menu-block-split-pane-left = Split pane left
 menu-block-split-pane-down = Split pane down
 menu-block-split-pane-up = Split pane up
 menu-block-close-pane = Close pane
+menu-zmx-sessions-on-host = zmx sessions on { $host }
 menu-zmx-switch-session = Switch to zmx session { $name }
 menu-zmx-detach = Detach from zmx session { $name }
 menu-zmx-move-into-session = Move into a zmx session
@@ -4575,6 +4576,7 @@ ssh-profiles-zmx-new-row = New zmx session
 ssh-profiles-zmx-retry = Retry
 ssh-profiles-zmx-detach-all = Detach all clients
 ssh-profiles-zmx-connection-closed = The connection of this tab is closed
+ssh-profiles-zmx-no-way-to-host = Couldn't open a new tab on { $host }. Run ssh there in a new tab yourself.
 
 ## ANCHOR-I18N-SETTINGS
 # Files: app/src/settings_view/**, app/src/settings/**, app/src/themes/**

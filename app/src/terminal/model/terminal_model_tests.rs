@@ -14,7 +14,9 @@ use warp_core::command::ExitCode;
 use warp_features::FeatureFlag;
 use warp_terminal::SizeInfo;
 use warp_terminal::model::BlockId;
-use warp_terminal::model::ansi::{ClearMode, CompletionMetadata, Handler, Processor};
+use warp_terminal::model::ansi::{
+    ClearMode, CompletionMetadata, Handler, Processor, PromptMetadata,
+};
 use warp_terminal::model::grid::Dimensions as _;
 use warp_terminal::model::image_map::StoredImageMetadata;
 use warp_terminal::model::index::Side;
@@ -2770,4 +2772,125 @@ fn ssh_warpified_as_a_subshell_starts_a_live_ssh_session() {
     });
 
     assert!(terminal.live_ssh_sessions().is_live_block(&ssh_block_id));
+}
+
+/// What a zmx client reports on entering the session `name`, or on being moved to it.
+fn zmx_entered(name: &str, client: &str) -> String {
+    let encoded = |text: &str| base64::Engine::encode(&BASE64, text);
+    format!(
+        "\x1b]1337;SetUserVar=zmx_session={}\x07\x1b]1337;SetUserVar=zmx_foreground={}\x07\x1b]1337;SetUserVar=zmx_client={}\x07",
+        encoded(name),
+        encoded("bash"),
+        encoded(client),
+    )
+}
+
+/// The shell of the session `session_id` runs `command`.
+fn run_in_shell(model: &mut TerminalModel, session_id: u64, command: &str) {
+    model
+        .block_list_mut()
+        .active_block_mut()
+        .set_session_id(session_id.into());
+    model.simulate_long_running_block(command, "");
+}
+
+/// A terminal whose shell on the first host (7) attached to the session `dev` as the client 1,
+/// and typed an `ssh` there that logged in to a second host (8).
+fn attached_and_gone_to_second_host() -> TerminalModel {
+    let mut model = TerminalModel::mock(None, None);
+    model.simulate_block("ls", "");
+    start_ssh_session(&mut model, 7);
+    run_in_shell(&mut model, 7, "zmx attach dev");
+    model.process_bytes(zmx_entered("dev", "1").as_str());
+    assert_eq!(model.zmx_attaching_session(), Some(7.into()));
+    // The session's own shell takes the terminal over, and the `ssh` is typed in it.
+    model.log_in_by_ssh_for_test(8.into(), 70.into());
+    model
+}
+
+/// The sessions the terminal's zmx clients are in, their ids and the shells that started them,
+/// innermost first.
+fn zmx_clients(model: &TerminalModel) -> Vec<(&str, &str, u64)> {
+    model
+        .zmx_attachments()
+        .filter_map(|attachment| {
+            Some((
+                attachment.session.as_deref()?,
+                attachment.client.as_deref()?,
+                attachment.attaching_session?.as_u64(),
+            ))
+        })
+        .collect()
+}
+
+#[test]
+fn a_zmx_client_on_a_second_host_leaves_the_one_of_the_first_as_it_was() {
+    let mut model = attached_and_gone_to_second_host();
+    assert_eq!(zmx_clients(&model), [("dev", "1", 7)]);
+
+    // The same session name and the same client id as on the first host.
+    run_in_shell(&mut model, 8, "zmx attach dev");
+    model.process_bytes(zmx_entered("dev", "1").as_str());
+    assert_eq!(zmx_clients(&model), [("dev", "1", 8), ("dev", "1", 7)]);
+
+    // The second host's client is moved: the first host's is not.
+    model.process_bytes(zmx_entered("build", "4").as_str());
+    assert_eq!(zmx_clients(&model), [("build", "4", 8), ("dev", "1", 7)]);
+
+    // It leaves, emptying one variable after the other, which are not the first host's.
+    model.process_bytes(ZMX_LEFT);
+    assert_eq!(zmx_clients(&model), [("dev", "1", 7)]);
+    let client = model.zmx_attachments().next().expect("it is still there");
+    assert_eq!(client.foreground.as_deref(), Some("bash"));
+}
+
+#[test]
+fn a_moved_zmx_client_is_told_apart_by_the_host_zmx_was_asked_on() {
+    let mut model = attached_and_gone_to_second_host();
+    run_in_shell(&mut model, 8, "zmx attach dev");
+    model.process_bytes(zmx_entered("dev", "1").as_str());
+
+    // The first host's client is moved, which leaves everything that ran inside it behind.
+    model.expect_zmx_switch(Some((7.into(), "build".to_owned())));
+    model.process_bytes(zmx_entered("build", "1").as_str());
+    assert_eq!(zmx_clients(&model), [("build", "1", 7)]);
+}
+
+#[test]
+fn a_zmx_client_ends_with_the_ssh_it_ran_behind() {
+    let mut model = attached_and_gone_to_second_host();
+    run_in_shell(&mut model, 8, "zmx attach dev");
+    model.process_bytes(zmx_entered("other", "2").as_str());
+
+    model.exit_shell(ExitShellValue {
+        session_id: 8.into(),
+    });
+    assert_eq!(zmx_clients(&model), [("dev", "1", 7)]);
+}
+
+#[test]
+fn a_command_that_ends_on_the_second_host_ends_no_zmx_client_of_the_first() {
+    let mut model = attached_and_gone_to_second_host();
+    run_in_shell(&mut model, 8, "make");
+    model.command_finished(CommandFinishedValue {
+        completion_metadata: CompletionMetadata {
+            exit_code: ExitCode::from(0),
+            next_block_id: BlockId::new(),
+        },
+        session_id: Some(8),
+    });
+    assert_eq!(zmx_clients(&model), [("dev", "1", 7)]);
+}
+
+impl TerminalModel {
+    /// The shell `login` has logged in by an `ssh` run in the shell `typed_in`, for the tests
+    /// that run no shells.
+    pub fn log_in_by_ssh_for_test(&mut self, login: SessionId, typed_in: SessionId) {
+        self.live_ssh_sessions.begin(LiveSshSession {
+            session_id: login,
+            block_id: BlockId::new(),
+            spawning_session_id: Some(typed_in),
+            is_agent_started: false,
+        });
+    }
 }

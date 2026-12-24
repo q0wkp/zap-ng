@@ -58,6 +58,11 @@ impl LiveSshSessions {
             .any(|session| session.session_id == session_id)
     }
 
+    /// The session of the innermost remote shell that is still open.
+    pub fn innermost(&self) -> Option<SessionId> {
+        self.sessions.last().map(|session| session.session_id)
+    }
+
     /// Returns whether the given block is the `ssh` command block of a session that is still open.
     pub fn is_live_block(&self, block_id: &BlockId) -> bool {
         self.sessions

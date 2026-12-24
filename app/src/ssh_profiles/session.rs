@@ -24,6 +24,7 @@ use std::time::Duration;
 
 use async_stream::stream;
 use instant::Instant;
+use warp_core::SessionId;
 use warpui::r#async::Timer;
 use warpui::{
     AppContext, Entity, EntityId, ModelContext, SingletonEntity, TypedActionView, ViewHandle,
@@ -41,7 +42,8 @@ use zap_ng_ssh_manager::{KeychainSecretStore, SshSecretStore};
 use zeroize::Zeroizing;
 
 use super::connection::{login_as, session_command_options};
-use super::zmx_sessions::ZmxRoute;
+use super::further_host::{Step, WayToFurtherHost};
+use super::zmx_sessions::{ZmxChoice, ZmxRoute};
 use super::{SshAskpass, SshAskpassEvent, SshProfileLaunch, SshProfiles};
 use crate::terminal::view::TerminalAction;
 use crate::terminal::{Event as TerminalEvent, TerminalView, zmx};
@@ -74,6 +76,15 @@ const TYPED_PASSWORD_QUIET: Duration = Duration::from_secs(1);
 /// not have started it yet.
 const END_SSH_LOOK: Duration = Duration::from_millis(100);
 const END_SSH_WITHIN: Duration = Duration::from_secs(10);
+/// When the terminal is looked at, after a shell came to its front, for the prompt at which the
+/// next line on the way to a further host runs: a shell gets to it at once or after its start-up
+/// files.
+const FURTHER_HOST_LOOKS: [Duration; 4] = [
+    Duration::from_millis(200),
+    Duration::from_millis(800),
+    Duration::from_secs(2),
+    Duration::from_secs(5),
+];
 /// How often the wait for the next attempt to connect again is shown anew.
 const RETRY_TICK: Duration = Duration::from_secs(1);
 
@@ -308,9 +319,13 @@ pub struct TrackedSession {
     exit_status: Option<i32>,
     /// When the next attempt to connect again starts, while the session waits for it.
     retry_at: Option<Instant>,
-    /// The zmx session the connection is attached to, by the full name zmx reports: a
-    /// connection made again attaches to it again. It is forgotten when the user leaves it.
+    /// The zmx session of the host the connection is attached to, by the full name zmx
+    /// reports: a connection made again attaches to it again. It is forgotten when the user
+    /// leaves it. One attached to on a further host, or as another user, is none of them.
     zmx_session: Option<String>,
+    /// The way to a zmx session of a further host that the tab was opened for, until it is
+    /// there.
+    way_to_further_host: Option<WayToFurtherHost>,
     /// The `ssh` the user typed, when the session is one and not a profile's.
     typed: Option<Typed>,
 }
@@ -388,13 +403,15 @@ pub enum SshSessionsEvent {
     Changed(EntityId),
     /// The user chose this zmx session in the menu of the terminal itself. The terminal's
     /// toolbar gets them into it, by the one rule for both lists.
-    ZmxSwitchAsked(EntityId, String),
+    ZmxSwitchAsked(EntityId, ZmxChoice),
     /// The terminal's own menu was asked to detach the terminal's client from its zmx
     /// session.
     ZmxDetachAsked(EntityId),
     /// The terminal's own menu lists the zmx sessions of the host its session is on. Only
     /// where the flag is set may a connection be opened for it.
     ZmxSessionsAsked(EntityId, bool),
+    /// Another shell may have the terminal now, on another host than before.
+    ShellMayHaveChanged(EntityId),
 }
 
 #[derive(Default)]
@@ -506,6 +523,7 @@ impl SshSessions {
             exit_status: None,
             retry_at: None,
             zmx_session: None,
+            way_to_further_host: None,
             typed: None,
         };
         self.watch(terminal, tracked, ctx);
@@ -735,6 +753,7 @@ impl SshSessions {
             exit_status: None,
             retry_at: None,
             zmx_session: None,
+            way_to_further_host: None,
             typed: Some(Typed {
                 ssh: typed,
                 started: Instant::now(),
@@ -863,6 +882,7 @@ impl SshSessions {
                 exit_status: None,
                 retry_at: None,
                 zmx_session: None,
+                way_to_further_host: None,
                 typed: None,
             },
         );
@@ -1033,12 +1053,19 @@ impl SshSessions {
     /// input is empty. A remote shell without ZapNG's input never counts: what runs in it
     /// is not known here. Nor does a shell entered from the session's own by another ssh,
     /// by sudo or su, or into a container: the line is meant for the session's host and
-    /// user.
-    pub fn is_at_idle_remote_prompt(&self, id: EntityId, ctx: &AppContext) -> bool {
+    /// user. That is the host the terminal's own ssh reached, or the further one whose login
+    /// shell's session is `further_login`.
+    pub fn is_at_idle_remote_prompt(
+        &self,
+        id: EntityId,
+        further_login: Option<SessionId>,
+        ctx: &AppContext,
+    ) -> bool {
         self.terminal_view(id, ctx).is_some_and(|terminal| {
             terminal.read(ctx, |view, ctx| {
                 view.active_session_is_local(ctx) == Some(false)
-                    && !view.zmx_attach_shell_left_ssh_host(ctx)
+                    && !view.zmx_attach_shell_left_host(further_login, ctx)
+                    && view.is_shell_at_prompt_on_host(further_login, ctx)
                     && !view.is_long_running()
                     && !view.runs_command()
                     && !view.has_pending_command_or_awaiting_completion(ctx)
@@ -1140,19 +1167,19 @@ impl SshSessions {
                 tracked.session.input(&String::from_utf8_lossy(bytes));
             }
             TerminalEvent::CtrlD => tracked.session.input("\x04"),
-            TerminalEvent::ZmxSessionAttached(name) => {
-                if tracked.session.is_running()
-                    && tracked.zmx_session.as_deref() != Some(name.as_str())
-                {
-                    tracked.zmx_session = Some(name.clone());
-                    // The toolbar marks the session the tab is in.
-                    ctx.emit(SshSessionsEvent::Changed(id));
+            TerminalEvent::ZmxSessionAttached(_) => {
+                // One of a further host, or of another user, is not the connection's.
+                let attached = terminal.read(ctx, |view, ctx| view.zmx_session_on(None, ctx));
+                if tracked.session.is_running() && attached.is_some() {
+                    tracked.zmx_session = attached;
                 }
+                // The toolbar marks the session the tab is in.
+                ctx.emit(SshSessionsEvent::Changed(id));
             }
             // Left to the toolbar through an event: it reads the sessions, which it cannot
             // while they are being updated here.
-            TerminalEvent::ZmxSwitchAsked(name) => {
-                ctx.emit(SshSessionsEvent::ZmxSwitchAsked(id, name.clone()));
+            TerminalEvent::ZmxSwitchAsked(choice) => {
+                ctx.emit(SshSessionsEvent::ZmxSwitchAsked(id, choice.clone()));
             }
             TerminalEvent::ZmxDetachAsked => ctx.emit(SshSessionsEvent::ZmxDetachAsked(id)),
             TerminalEvent::ZmxSessionsAsked { connect } => {
@@ -1161,8 +1188,10 @@ impl SshSessions {
             TerminalEvent::ZmxSessionLeft => {
                 // zmx's client said itself that it left, so the connection was not lost
                 // under it: the session is forgotten at once. The toolbar hears of it also
-                // where nothing was recorded, for a switch it waits on.
-                tracked.zmx_session = None;
+                // where nothing was recorded, for a switch it waits on. One that left a
+                // session of a further host leaves the terminal in the one around it.
+                tracked.zmx_session =
+                    terminal.read(ctx, |view, ctx| view.zmx_session_on(None, ctx));
                 ctx.emit(SshSessionsEvent::Changed(id));
             }
             TerminalEvent::BlockCompleted {
@@ -1194,9 +1223,85 @@ impl SshSessions {
                         move |me, _, ctx| me.confirm_end(id, attempt, ctx),
                     );
                 }
+                if let Some(way) = &mut tracked.way_to_further_host {
+                    way.command_ended(&plain_command(&block.stylized_command));
+                }
+                self.look_at_shell_in_front(id, ctx);
+            }
+            TerminalEvent::SessionBootstrapped | TerminalEvent::ShellInFrontChanged => {
+                self.look_at_shell_in_front(id, ctx)
             }
             _ => {}
         }
+    }
+
+    /// Has the terminal `id` go to the zmx session `zmx_session` of a further host once its
+    /// connection is open, along the `ssh` lines `lines`.
+    pub fn go_to_further_host(&mut self, id: EntityId, lines: Vec<String>, zmx_session: String) {
+        if let Some(tracked) = self.sessions.get_mut(&id) {
+            tracked.way_to_further_host = Some(WayToFurtherHost::new(lines, zmx_session));
+        }
+    }
+
+    /// Another shell may have come to the front of the terminal `id`: tells the toolbar, and
+    /// looks, as the shell gets to its prompt, whether it is the next one on the way to a
+    /// further host.
+    fn look_at_shell_in_front(&mut self, id: EntityId, ctx: &mut ModelContext<Self>) {
+        ctx.emit(SshSessionsEvent::ShellMayHaveChanged(id));
+        let Some(tracked) = self.sessions.get(&id) else {
+            return;
+        };
+        if tracked.way_to_further_host.is_none() {
+            return;
+        }
+        let attempt = tracked.attempt;
+        for delay in FURTHER_HOST_LOOKS {
+            let _ = ctx.spawn(
+                async move { Timer::after(delay).await },
+                move |me, _, ctx| me.go_on_to_further_host(id, attempt, ctx),
+            );
+        }
+    }
+
+    /// Runs the next line on the way to a further host where the shell it is for waits at its
+    /// prompt.
+    fn go_on_to_further_host(&mut self, id: EntityId, attempt: u64, ctx: &mut ModelContext<Self>) {
+        let Some(shell) = self
+            .terminal_view(id, ctx)
+            .and_then(|terminal| terminal.read(ctx, |view, ctx| view.ssh_shell_at_prompt(ctx)))
+        else {
+            return;
+        };
+        let further_login = shell.reached_by.as_ref().map(|_| shell.login);
+        if !self.is_at_idle_remote_prompt(id, further_login, ctx) {
+            return;
+        }
+        let Some(tracked) = self.sessions.get_mut(&id) else {
+            return;
+        };
+        if tracked.attempt != attempt
+            || tracked.session.state() != SessionState::Open
+            // The profile's own line, its directory among it, comes first.
+            || tracked.session.untyped_after_login().is_some()
+        {
+            return;
+        }
+        let Some(way) = &mut tracked.way_to_further_host else {
+            return;
+        };
+        let line = match way.next_step(&shell) {
+            Step::Wait => return,
+            Step::GiveUp => {
+                tracked.way_to_further_host = None;
+                return;
+            }
+            Step::Run(line) => line,
+            Step::Attach(line) => {
+                tracked.way_to_further_host = None;
+                line
+            }
+        };
+        self.run_in_remote_shell(id, further_login, &line, ctx);
     }
 
     /// Looks again at a terminal that seemed to be back at its local prompt, and takes the
@@ -1261,7 +1366,7 @@ impl SshSessions {
     ) {
         let attached = self
             .terminal_view(id, ctx)
-            .and_then(|terminal| terminal.read(ctx, |view, _| view.zmx_session()));
+            .and_then(|terminal| terminal.read(ctx, |view, ctx| view.zmx_session_on(None, ctx)));
         let Some(tracked) = self.sessions.get_mut(&id) else {
             return;
         };
@@ -1529,16 +1634,18 @@ impl SshSessions {
     }
 
     /// Runs `line` in the remote shell of the terminal `id` through ZapNG's input, when that
-    /// shell waits at its prompt with nothing typed, and says whether it did. Anywhere else
+    /// shell waits at its prompt with nothing typed, on the host `further_login` tells as
+    /// [`Self::is_at_idle_remote_prompt`] has it, and says whether it did. Anywhere else
     /// nothing is run and nothing is typed: a line written to the terminal would be read by
     /// whatever program has it.
     pub fn run_in_remote_shell(
         &mut self,
         id: EntityId,
+        further_login: Option<SessionId>,
         line: &str,
         ctx: &mut ModelContext<Self>,
     ) -> bool {
-        if !self.is_at_idle_remote_prompt(id, ctx) {
+        if !self.is_at_idle_remote_prompt(id, further_login, ctx) {
             return false;
         }
         let Some(terminal) = self.terminal_view(id, ctx) else {
@@ -1816,6 +1923,9 @@ impl SshSessions {
         terminal: &ViewHandle<TerminalView>,
         ctx: &mut ModelContext<Self>,
     ) {
+        if let Some(tracked) = self.sessions.get_mut(&id) {
+            tracked.way_to_further_host = None;
+        }
         if let Some(tracked) = self.sessions.get_mut(&id)
             && let Some(typed) = tracked.typed.as_mut()
         {

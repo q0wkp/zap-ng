@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use super::super::zmx_sessions::ZmxChoice;
 use super::*;
+use crate::terminal::model::session::SessionInfo;
 
 #[test]
 fn a_forward_is_shown_by_where_it_listens_and_leads() {
@@ -166,7 +168,10 @@ fn a_click_outside_a_session_types_nothing_into_a_running_program() {
             view.model.lock().simulate_long_running_block("vim", "");
         });
 
-        let way = toolbar.update(&mut app, |toolbar, ctx| toolbar.switch_zmx("api", ctx));
+        let way = toolbar.update(&mut app, |toolbar, ctx| {
+            let host = toolbar.zmx_host(ctx).expect("the tab has a session");
+            toolbar.switch_zmx(&host, "api", ctx)
+        });
 
         assert_eq!(way, ZmxSwitchWay::NewTab);
         assert!(
@@ -198,7 +203,10 @@ fn a_click_in_a_session_whose_clients_end_is_not_seen_types_nothing() {
             assert_eq!(model.zmx_session(), Some("dev"));
         });
 
-        let way = toolbar.update(&mut app, |toolbar, ctx| toolbar.switch_zmx("api", ctx));
+        let way = toolbar.update(&mut app, |toolbar, ctx| {
+            let host = toolbar.zmx_host(ctx).expect("the tab has a session");
+            toolbar.switch_zmx(&host, "api", ctx)
+        });
 
         assert_eq!(way, ZmxSwitchWay::NewTab);
         assert!(
@@ -583,7 +591,10 @@ fn a_session_chosen_in_the_terminals_own_menu_goes_by_the_rule_of_the_list() {
         // The SSH sessions hear from the terminal that a session was chosen in its menu, while
         // they are being updated, as every event of a terminal reaches them.
         SshSessions::handle(&app).update(&mut app, |sessions, ctx| {
-            let chosen = crate::terminal::Event::ZmxSwitchAsked("api".into());
+            let chosen = crate::terminal::Event::ZmxSwitchAsked(ZmxChoice {
+                further_login: None,
+                session: "api".into(),
+            });
             sessions.on_terminal_event(&terminal, &chosen, ctx);
         });
 
@@ -659,7 +670,13 @@ fn a_switch_is_awaited_only_until_the_terminal_reports_that_its_client_left() {
         let toolbar = toolbar_of(&mut app, &terminal);
         // zmx reported the session "dev" and this client's id in the shell ssh runs, and
         // was asked to move the client to "api".
-        terminal.update(&mut app, |view, _| {
+        terminal.update(&mut app, |view, ctx| {
+            let local_shell = view.model.lock().block_list().active_block().session_id();
+            let local_shell = local_shell.expect("the prompt is a shell's").as_u64();
+            view.sessions_model().update(ctx, |sessions, _| {
+                sessions
+                    .register_session_for_test(SessionInfo::new_for_test().with_id(local_shell));
+            });
             let mut model = view.model.lock();
             model.simulate_long_running_block("ssh web.example.com", "");
             model.process_bytes(
@@ -667,10 +684,11 @@ fn a_switch_is_awaited_only_until_the_terminal_reports_that_its_client_left() {
             );
         });
         toolbar.update(&mut app, |toolbar, ctx| {
-            toolbar.confirm_switch_later("api".to_string(), ctx);
+            let host = toolbar.zmx_host(ctx).expect("the tab has a session");
+            toolbar.confirm_switch_later(host.clone(), "api".to_string(), ctx);
             assert_eq!(
                 toolbar.zmx_confirming,
-                Some((Some("dev".to_string()), "api".to_string()))
+                Some((host, Some("dev".to_string()), "api".to_string()))
             );
             // Nothing new from the terminal: the wait goes on.
             toolbar.on_session_changed(ctx);
@@ -720,8 +738,8 @@ fn a_client_that_could_not_be_detached_is_told_and_nothing_is_typed() {
             (Some(255), "Couldn't detach from zmx: no route to host"),
         ] {
             toolbar.update(&mut app, |toolbar, ctx| {
-                toolbar.zmx_detaching = Some("dev".into());
                 let host = toolbar.zmx_host(ctx).expect("the tab has a session");
+                toolbar.zmx_detaching = Some((host.clone(), "dev".into()));
                 let event = ZmxSessionsEvent::Finished {
                     host,
                     name: "dev".into(),
@@ -791,7 +809,8 @@ fn a_switch_of_a_client_that_is_gone_opens_a_new_tab() {
                 message: "error".into(),
             };
             let taken = toolbar.update(&mut app, |toolbar, ctx| {
-                toolbar.on_switch_failed("api", &failure, ctx)
+                let host = toolbar.zmx_host(ctx).expect("the tab has a session");
+                toolbar.on_switch_failed(&host, "api", &failure, ctx)
             });
             assert_eq!((taken, told.get()), (way, messages), "{status:?}");
         }
@@ -811,8 +830,8 @@ fn a_failed_switch_is_over_for_the_tab() {
         let terminal = terminal_with_open_session(&mut app);
         let toolbar = toolbar_of(&mut app, &terminal);
         toolbar.update(&mut app, |toolbar, ctx| {
-            toolbar.zmx_switching = Some("api".into());
             let host = toolbar.zmx_host(ctx).expect("the tab has a session");
+            toolbar.zmx_switching = Some((host.clone(), "api".into()));
             let event = ZmxSessionsEvent::Finished {
                 host,
                 name: "api".into(),

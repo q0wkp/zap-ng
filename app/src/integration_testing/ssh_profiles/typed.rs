@@ -21,7 +21,10 @@ use zap_ng_ssh_manager::profiles::{
 
 use super::disconnect::stop_during_attempt_steps;
 use super::network::{network_down, network_port, network_up};
-use super::step::{first_view, open_settings_page, page, press, prompt, shot, toolbar, tree};
+use super::step::{
+    first_view, open_settings_page, page, press, prompt, shot, toolbar, toolbar_on_listed_host,
+    tree,
+};
 use crate::integration_testing::input::{input_contains_string, tab_completions_menu_is_open};
 use crate::integration_testing::leftovers;
 use crate::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
@@ -1524,10 +1527,9 @@ pub fn typed_zmx_switch_steps(tag: &str) -> Vec<TestStep> {
                 .and_then(|terminal| app.read(|ctx| terminal.as_ref(ctx).zmx_client()));
             eprintln!("--- switching the zmx client {client:?}");
         }),
-        toolbar(
-            "Switch to another session from the zmx menu",
-            SshSessionToolbarAction::SwitchZmx(TEST_ZMX_TARGET.to_owned()),
-        )
+        toolbar_on_listed_host("Switch to another session from the zmx menu", |host| {
+            SshSessionToolbarAction::SwitchZmx(host, TEST_ZMX_TARGET.to_owned())
+        })
         .set_timeout(Duration::from_secs(30))
         .add_named_assertion("the terminal is in the other session", |app, window_id| {
             let session = reported_zmx_session(app, window_id);
@@ -1634,10 +1636,9 @@ pub fn typed_zmx_switch_untracked_steps(tag: &str) -> Vec<TestStep> {
                     "Expected the toolbar to mark no session, found {session:?}"
                 )
             }),
-        toolbar(
-            "Switch to another session from the zmx menu",
-            SshSessionToolbarAction::SwitchZmx(TEST_ZMX_TARGET.to_owned()),
-        )
+        toolbar_on_listed_host("Switch to another session from the zmx menu", |host| {
+            SshSessionToolbarAction::SwitchZmx(host, TEST_ZMX_TARGET.to_owned())
+        })
         .set_timeout(Duration::from_secs(30))
         .add_named_assertion("the terminal is in the other session", |app, window_id| {
             let session = reported_zmx_session(app, window_id);
@@ -1718,10 +1719,9 @@ pub fn typed_zmx_click_while_busy_steps(tag: &str) -> Vec<TestStep> {
                 }
             })
             .set_post_step_pause(Duration::from_secs(2)),
-        toolbar(
-            "Click a session in the zmx menu",
-            SshSessionToolbarAction::SwitchZmx(TEST_ZMX_SESSION.to_owned()),
-        )
+        toolbar_on_listed_host("Click a session in the zmx menu", |host| {
+            SshSessionToolbarAction::SwitchZmx(host, TEST_ZMX_SESSION.to_owned())
+        })
         .set_timeout(Duration::from_secs(60))
         .set_on_failure_handler("print the logs", print_logs)
         .add_named_assertion("a new tab is in the session", |app, window_id| {

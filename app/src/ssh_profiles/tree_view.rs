@@ -781,9 +781,12 @@ impl SshProfileTree {
                 WorkspaceAction::LaunchSshProfileInZmx {
                     profile: Box::new(profile),
                     session: session.to_string(),
+                    through: Vec::new(),
                     asked_user: None,
                 }
             }
+            // The tree lists the profiles' hosts and this computer.
+            ZmxHost::Further(_) => return,
         };
         self.dispatch_to_workspace(action, ctx);
     }
@@ -1680,7 +1683,7 @@ impl SshProfileTree {
         let key = format!("{host:?}-{name}");
         let home = match host {
             ZmxHost::Local => std::env::var("HOME").ok(),
-            ZmxHost::Profile(_) => None,
+            ZmxHost::Profile(_) | ZmxHost::Further(_) => None,
         };
         let name_text = widgets::name_text(
             name.clone(),

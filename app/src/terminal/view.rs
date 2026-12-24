@@ -375,9 +375,13 @@ use crate::settings::{
 use crate::settings_view::keybindings::KeybindingChangedNotifier;
 use crate::settings_view::mcp_servers_page::MCPServersSettingsPage;
 use crate::settings_view::{SettingsSection, flags};
+use crate::ssh_profiles::further_host::ShellAtPrompt;
 use crate::ssh_profiles::launch::launch_of_session;
 use crate::ssh_profiles::session_toolbar::{
     SshSessionToolbarEvent, ZmxSwitchState, ZmxSwitchWay, zmx_switch_way,
+};
+use crate::ssh_profiles::zmx_sessions::{
+    ZmxChoice, ZmxMenuSessions, ZmxRoute, route_to_further_host,
 };
 use crate::ssh_profiles::{SshProfileLaunch, SshProfiles};
 use crate::terminal::alias::{AliasedCommand, check_for_alias_async};
@@ -1395,6 +1399,9 @@ pub enum ContextMenuAction {
     EditCLIAgentToolbar,
     /// Move the zmx client running in the active block over to another session.
     SwitchZmxSession {
+        /// The login shell's session on the further host the zmx session is of; `None` for one
+        /// of the host of the terminal's tab, or of this computer.
+        further_login: Option<SessionId>,
         session: String,
     },
     /// Detach this terminal's zmx client from its session, which goes on running.
@@ -1681,7 +1688,7 @@ pub enum Event {
     /// The zmx session of this name was chosen in the terminal's own menu, in a terminal
     /// that runs an SSH session: the session's toolbar gets the user into it, as a click
     /// in its own list does.
-    ZmxSwitchAsked(String),
+    ZmxSwitchAsked(ZmxChoice),
     /// Detaching the terminal's client from its zmx session was chosen in the terminal's own
     /// menu, for the toolbar of the SSH session that runs here to ask of zmx.
     ZmxDetachAsked,
@@ -1691,6 +1698,8 @@ pub enum Event {
     ZmxSessionsAsked {
         connect: bool,
     },
+    /// The shell whose prompt the terminal shows is another than before.
+    ShellInFrontChanged,
     /// The zmx client in this terminal left its session, as zmx itself reported it: the
     /// connection it ran over is still there.
     ZmxSessionLeft,
@@ -2595,7 +2604,7 @@ pub struct TerminalView {
     sessions: ModelHandle<Sessions>,
     /// The zmx sessions on the host where the active block is attached to one, as last listed.
     /// The context menu offers to switch to them.
-    zmx_sessions: Vec<String>,
+    zmx_sessions: ZmxMenuSessions,
     /// The open context menu is the zmx chip's menu, which is filled again when the list of
     /// sessions it was opened with is replaced.
     zmx_menu_open: bool,
@@ -4257,7 +4266,7 @@ impl TerminalView {
             pane_configuration,
             focus_handle: None,
             sessions,
-            zmx_sessions: Vec::new(),
+            zmx_sessions: ZmxMenuSessions::default(),
             zmx_menu_open: false,
             zmx_reattach_line: None,
             remote_server_shimmer_handle: ShimmeringTextStateHandle::new(),
@@ -9111,10 +9120,10 @@ impl TerminalView {
             // over it. The toolbar tells when the setting changes.
             ctx.subscribe_to_view(toolbar, |me, _, event, ctx| match event {
                 SshSessionToolbarEvent::PlacementChanged => ctx.notify(),
-                SshSessionToolbarEvent::ZmxSessionsListed(names) => {
+                SshSessionToolbarEvent::ZmxSessionsListed(sessions) => {
                     // Once the session has ended, the menu is the local shell's again.
                     if me.running_ssh_session(ctx).is_some() {
-                        me.set_zmx_sessions(names.clone(), ctx);
+                        me.set_zmx_sessions(sessions.clone(), ctx);
                     }
                 }
             });
@@ -11211,6 +11220,10 @@ impl TerminalView {
         source: BlockMetadataUpdateSource,
         ctx: &mut ViewContext<Self>,
     ) {
+        if self.active_block_session_id() != block_metadata.session_id() {
+            ctx.emit(Event::ShellInFrontChanged);
+        }
+
         // In-band commands don't change the CWD, git state, or session
         // metadata. Skip the expensive processing (git repo detection,
         // directory indexing, re-renders) to avoid an infinite loop where
@@ -12552,10 +12565,7 @@ impl TerminalView {
                     // behind. Its input closes before anything is typed: the block that ran
                     // the agent is completed only after this event, and until then the input
                     // would take the line below as a prompt for the agent.
-                    self.close_cli_agent_rich_input(CLIAgentRichInputCloseReason::Other, ctx);
-                    CLIAgentSessionsModel::handle(ctx).update(ctx, |sessions_model, ctx| {
-                        sessions_model.remove_session(self.view_id, ctx);
-                    });
+                    self.leave_cli_agent_in_zmx(ctx);
                     if let Some(line) = self.zmx_reattach_line.take() {
                         // The client detached for a switch: the shell it ran in attaches again.
                         self.execute_command_or_set_pending(&line, ctx);
@@ -12563,7 +12573,13 @@ impl TerminalView {
                 }
                 self.redraw_zmx_chips(ctx);
             }
-            ModelEvent::ZmxSessionLeft => ctx.emit(Event::ZmxSessionLeft),
+            ModelEvent::ZmxSessionLeft => {
+                if self.zmx_session().is_some() {
+                    // The session left was a further host's, inside this one.
+                    self.leave_cli_agent_in_zmx(ctx);
+                }
+                ctx.emit(Event::ZmxSessionLeft);
+            }
             ModelEvent::ZmxForegroundReported => {
                 self.maybe_warpify_zmx_shell(ctx);
                 // A slow connection can deliver this after the long-running timer has fired, so
@@ -16665,24 +16681,8 @@ impl TerminalView {
     ) -> Vec<MenuItem<TerminalAction>> {
         let mut items = vec![];
 
-        if let Some(current) = model.zmx_session() {
-            items.extend(
-                self.zmx_sessions
-                    .iter()
-                    .filter(|name| name.as_str() != current)
-                    .map(|name| {
-                        MenuItemFields::new(crate::t!(
-                            "menu-zmx-switch-session",
-                            name = name.as_str()
-                        ))
-                        .with_on_select_action(TerminalAction::ContextMenu(
-                            ContextMenuAction::SwitchZmxSession {
-                                session: name.clone(),
-                            },
-                        ))
-                        .into_item()
-                    }),
-            );
+        if model.zmx_session().is_some() {
+            items.extend(self.zmx_switch_items(model, ctx));
             if !items.is_empty() {
                 items.push(MenuItem::Separator);
             }
@@ -16757,6 +16757,60 @@ impl TerminalView {
         items
     }
 
+    /// The menu entries that switch to the other zmx sessions of the list, headed by the name of
+    /// their host where the terminal has a shell on more than one. `model` is the terminal's own,
+    /// which the caller holds locked: nothing here may lock it.
+    fn zmx_switch_items(
+        &self,
+        model: &TerminalModel,
+        ctx: &AppContext,
+    ) -> Vec<MenuItem<TerminalAction>> {
+        let further_login = self.zmx_sessions.further_login;
+        let current = self.zmx_session_in_list(model, further_login, ctx);
+        let mut items: Vec<_> = self
+            .zmx_sessions
+            .names
+            .iter()
+            .filter(|name| Some(name.as_str()) != current)
+            .map(|name| {
+                MenuItemFields::new(crate::t!("menu-zmx-switch-session", name = name.as_str()))
+                    .with_on_select_action(TerminalAction::ContextMenu(
+                        ContextMenuAction::SwitchZmxSession {
+                            further_login,
+                            session: name.clone(),
+                        },
+                    ))
+                    .into_item()
+            })
+            .collect();
+        if let Some(host) = &self.zmx_sessions.host_name
+            && !items.is_empty()
+        {
+            let heading =
+                MenuItemFields::new(crate::t!("menu-zmx-sessions-on-host", host = host.as_str()))
+                    .with_disabled(true)
+                    .into_item();
+            items.insert(0, heading);
+        }
+        items
+    }
+
+    /// The zmx session the terminal is in that is among those listed for the host `further_login`
+    /// tells: a session of another host can have the same name.
+    fn zmx_session_in_list<'a>(
+        &self,
+        model: &'a TerminalModel,
+        further_login: Option<SessionId>,
+        ctx: &AppContext,
+    ) -> Option<&'a str> {
+        if self.running_ssh_session(ctx).is_none() {
+            return model.zmx_session();
+        }
+        self.zmx_attachment_on(model, further_login, ctx)?
+            .session
+            .as_deref()
+    }
+
     /// The session the active block runs in, when its commands run beside the terminal. One that
     /// types them into its shell is no use while zmx is attached: the keystrokes would go to
     /// the program in the zmx session.
@@ -16792,6 +16846,14 @@ impl TerminalView {
             .filter(|session| session.is_running())
     }
 
+    /// Forgets the command-line agent that ran in the zmx session the terminal has left.
+    fn leave_cli_agent_in_zmx(&mut self, ctx: &mut ViewContext<Self>) {
+        self.close_cli_agent_rich_input(CLIAgentRichInputCloseReason::Other, ctx);
+        CLIAgentSessionsModel::handle(ctx).update(ctx, |sessions_model, ctx| {
+            sessions_model.remove_session(self.view_id, ctx);
+        });
+    }
+
     /// Lists the zmx sessions of the host the active block is attached on, for the context menu.
     /// zmx names the session whenever a client attaches or is switched, which is when the list
     /// can have changed for this pane. Where an SSH session runs here, its toolbar lists them,
@@ -16799,9 +16861,11 @@ impl TerminalView {
     /// this computer's. `connect` is set for a menu the user opened.
     fn refresh_zmx_sessions(&mut self, connect: bool, ctx: &mut ViewContext<Self>) {
         let session = if self.running_ssh_session(ctx).is_some() {
+            // The toolbar lists a further host's.
             let remote = self
                 .zmx_attaching_shell(ctx)
-                .filter(|shell| !shell.is_local() && !self.zmx_attach_shell_left_ssh_host(ctx));
+                .filter(|shell| !shell.is_local() && !self.zmx_attach_shell_left_host(None, ctx))
+                .filter(|_| self.further_host_of_zmx_list(ctx).is_none());
             if remote.is_none() {
                 ctx.emit(Event::ZmxSessionsAsked { connect });
                 return;
@@ -16811,7 +16875,7 @@ impl TerminalView {
             self.zmx_command_session(ctx)
         };
         let Some(session) = session else {
-            self.zmx_sessions.clear();
+            self.zmx_sessions = ZmxMenuSessions::default();
             return;
         };
         ctx.spawn(
@@ -16830,12 +16894,21 @@ impl TerminalView {
                         Vec::new()
                     }
                 };
-                me.set_zmx_sessions(sessions, ctx);
+                // The shell may have been left for a further host meanwhile, whose sessions the
+                // toolbar has listed.
+                if me.further_host_of_zmx_list(ctx).is_none() {
+                    let sessions = ZmxMenuSessions {
+                        further_login: None,
+                        host_name: me.zmx_menu_host_name(None, ctx),
+                        names: sessions,
+                    };
+                    me.set_zmx_sessions(sessions, ctx);
+                }
             },
         );
     }
 
-    fn set_zmx_sessions(&mut self, sessions: Vec<String>, ctx: &mut ViewContext<Self>) {
+    fn set_zmx_sessions(&mut self, sessions: ZmxMenuSessions, ctx: &mut ViewContext<Self>) {
         if sessions != self.zmx_sessions {
             self.zmx_sessions = sessions;
             self.refill_open_context_menu(ctx);
@@ -16910,21 +16983,11 @@ impl TerminalView {
     /// that can be done without a key typed into a program. With neither, the menu names the
     /// session the terminal is in.
     fn zmx_menu_items(&self, ctx: &AppContext) -> Option<Vec<MenuItem<TerminalAction>>> {
-        let current = self.model.lock().zmx_session().map(str::to_owned)?;
-        let mut items: Vec<MenuItem<TerminalAction>> = self
-            .zmx_sessions
-            .iter()
-            .filter(|name| **name != current)
-            .map(|name| {
-                MenuItemFields::new(crate::t!("menu-zmx-switch-session", name = name.as_str()))
-                    .with_on_select_action(TerminalAction::ContextMenu(
-                        ContextMenuAction::SwitchZmxSession {
-                            session: name.clone(),
-                        },
-                    ))
-                    .into_item()
-            })
-            .collect();
+        let (current, mut items) = {
+            let model = self.model.lock();
+            let current = model.zmx_session()?.to_owned();
+            (current, self.zmx_switch_items(&model, ctx))
+        };
         if self.zmx_detach_way(ctx).is_some() {
             if !items.is_empty() {
                 items.push(MenuItem::Separator);
@@ -16964,18 +17027,230 @@ impl TerminalView {
         ))
     }
 
+    /// Whether the session `id` runs on a host the SSH session here leads to, as the user logged
+    /// in there: the host of the terminal's tab, or with `further_login` the further host whose
+    /// login shell's session that is. A shell of this computer has the tab's `ssh` in it, or
+    /// none.
+    fn is_on_ssh_host(
+        &self,
+        id: SessionId,
+        further_login: Option<SessionId>,
+        ctx: &AppContext,
+    ) -> bool {
+        let sessions = self.sessions.as_ref(ctx);
+        match further_login {
+            Some(login) => sessions.stays_with_login(id, login),
+            None => {
+                sessions.get(id).is_some_and(|session| session.is_local())
+                    || sessions.stays_with_first_remote_login(id)
+            }
+        }
+    }
+
+    /// The terminal's zmx client that is known to be on the host `further_login` tells, as
+    /// [`Self::is_on_ssh_host`] has it. A client whose shell runs an `ssh` in front of it is on
+    /// a host that shell does not tell. `model` is the terminal's own, which the caller holds
+    /// locked: nothing here may lock it.
+    fn zmx_attachment_on<'a>(
+        &self,
+        model: &'a TerminalModel,
+        further_login: Option<SessionId>,
+        ctx: &AppContext,
+    ) -> Option<&'a zmx::Attachment> {
+        model.zmx_attachments().find(|attachment| {
+            let Some(attaching) = attachment.attaching_session else {
+                return further_login.is_none();
+            };
+            let Some(shell) = self.sessions.as_ref(ctx).get(attaching) else {
+                return false;
+            };
+            if !self.is_on_ssh_host(attaching, further_login, ctx) {
+                return false;
+            }
+            if shell.is_local() {
+                return true;
+            }
+            let line = model
+                .block_list()
+                .blocks()
+                .iter()
+                .rev()
+                .find(|block| block.session_id() == Some(attaching))
+                .map(|block| block.command_to_string())
+                .unwrap_or_default();
+            let runs_ssh_by_alias = || {
+                let word = line.split_whitespace().next().unwrap_or_default();
+                shell
+                    .aliases()
+                    .get(word)
+                    .is_some_and(|value| zmx::runs_ssh(value))
+            };
+            !zmx::runs_ssh(&line) && !runs_ssh_by_alias()
+        })
+    }
+
+    /// The zmx session the terminal is in on the host `further_login` tells, also where an `ssh`
+    /// typed in that session led on to another host.
+    pub(crate) fn zmx_session_on(
+        &self,
+        further_login: Option<SessionId>,
+        ctx: &AppContext,
+    ) -> Option<String> {
+        let model = self.model.lock();
+        self.zmx_attachment_on(&model, further_login, ctx)?
+            .session
+            .clone()
+    }
+
+    /// The zmx session the terminal is in on the host `further_login` tells, and the id zmx gave
+    /// the terminal's client there.
+    pub(crate) fn zmx_client_on(
+        &self,
+        further_login: Option<SessionId>,
+        ctx: &AppContext,
+    ) -> Option<(String, String)> {
+        let model = self.model.lock();
+        let attachment = self.zmx_attachment_on(&model, further_login, ctx)?;
+        Some((attachment.session.clone()?, attachment.client.clone()?))
+    }
+
+    /// Notes that zmx was asked to move the terminal's client on the host `further_login` tells
+    /// to the session `target`; `None` once it did not.
+    pub(crate) fn expect_zmx_switch(
+        &self,
+        further_login: Option<SessionId>,
+        target: Option<&str>,
+        ctx: &AppContext,
+    ) {
+        let mut model = self.model.lock();
+        let attaching = self
+            .zmx_attachment_on(&model, further_login, ctx)
+            .and_then(|attachment| attachment.attaching_session);
+        let switch = attaching.zip(target.map(str::to_owned));
+        model.expect_zmx_switch(switch);
+    }
+
+    /// The host the terminal's zmx client in front is on: `Some(None)` for that of the
+    /// terminal's tab, `Some` of a login shell's session for a further one, and `None` where
+    /// the client runs as another user or in a container, or its host is not known.
+    pub(crate) fn host_of_zmx_client(&self, ctx: &AppContext) -> Option<Option<SessionId>> {
+        let model = self.model.lock();
+        let client = model.zmx_attachments().next()?;
+        let further_login = client
+            .attaching_session
+            .and_then(|id| self.further_ssh_login_of(id, ctx));
+        let found = self.zmx_attachment_on(&model, further_login, ctx)?;
+        std::ptr::eq(found, client).then_some(further_login)
+    }
+
+    /// The login shell's session on the further host that the session `id` runs on, whichever
+    /// its user; `None` for one on the host of the terminal's tab.
+    fn further_ssh_login_of(&self, id: SessionId, ctx: &AppContext) -> Option<SessionId> {
+        let logins = self.sessions.as_ref(ctx).ssh_logins_around(id);
+        (logins.len() > 1).then(|| logins[0])
+    }
+
+    /// The login shell's session on the further host whose zmx sessions are listed for this
+    /// terminal: the innermost one around the shell in front whose SSH extension is connected.
+    /// `None` where there is none, and the sessions of the host of the terminal's tab are.
+    pub(crate) fn further_host_of_zmx_list(&self, ctx: &AppContext) -> Option<SessionId> {
+        let sessions = self.sessions.as_ref(ctx);
+        sessions
+            .ssh_logins_around(self.active_block_session_id()?)
+            .into_iter()
+            .find(|login| self.zmx_route_to_further_host(*login, ctx).is_some())
+    }
+
+    /// The way of zmx's commands to the further host whose login shell's session is `login`.
+    pub(crate) fn zmx_route_to_further_host(
+        &self,
+        login: SessionId,
+        ctx: &AppContext,
+    ) -> Option<ZmxRoute> {
+        route_to_further_host(self.sessions.as_ref(ctx), login, ctx)
+    }
+
+    /// The name of the further host whose login shell's session is `login`.
+    pub(crate) fn further_host_name(&self, login: SessionId, ctx: &AppContext) -> Option<String> {
+        self.sessions.as_ref(ctx).ssh_host_name(login)
+    }
+
+    /// The `ssh` lines that lead from the host of the terminal's tab to the further host whose
+    /// login shell's session is `login`.
+    pub(crate) fn ssh_lines_to_further_host(
+        &self,
+        login: SessionId,
+        ctx: &AppContext,
+    ) -> Option<Vec<String>> {
+        self.sessions.as_ref(ctx).ssh_lines_to(login)
+    }
+
+    /// The name of the host `further_login` tells, where the terminal's menus have to say it:
+    /// while the terminal has a shell on more than one.
+    pub(crate) fn zmx_menu_host_name(
+        &self,
+        further_login: Option<SessionId>,
+        ctx: &AppContext,
+    ) -> Option<String> {
+        self.further_ssh_login_of(self.active_block_session_id()?, ctx)?;
+        match further_login {
+            Some(login) => self.further_host_name(login, ctx),
+            None => Some(self.running_ssh_session(ctx)?.connection().host.clone()),
+        }
+    }
+
+    /// The shell of an SSH session that has the terminal, for the way to a further host: `None`
+    /// while another is still starting in front of it.
+    pub(crate) fn ssh_shell_at_prompt(&self, ctx: &AppContext) -> Option<ShellAtPrompt> {
+        let active = self.active_block_session_id()?;
+        let sessions = self.sessions.as_ref(ctx);
+        let logins = sessions.ssh_logins_around(active);
+        let login = *logins.first()?;
+        let reached_by = match logins.get(1) {
+            Some(around) => Some((sessions.ssh_line_of(login)?.0, *around)),
+            None => None,
+        };
+        Some(ShellAtPrompt {
+            login,
+            is_of_login: sessions.stays_with_login(active, login),
+            reached_by,
+        })
+    }
+
+    /// Whether the shell whose prompt the terminal shows is on the host `further_login` tells,
+    /// as its user, and no `ssh` typed there has led on to a shell that is still starting.
+    pub(crate) fn is_shell_at_prompt_on_host(
+        &self,
+        further_login: Option<SessionId>,
+        ctx: &AppContext,
+    ) -> bool {
+        let Some(active) = self.active_block_session_id() else {
+            return false;
+        };
+        let innermost = self.model.lock().live_ssh_sessions().innermost();
+        let around = self.sessions.as_ref(ctx).sessions_around(active);
+        innermost.is_none_or(|login| around.contains(&login))
+            && self.is_on_ssh_host(active, further_login, ctx)
+    }
+
     /// How this terminal's client can be detached from its zmx session, if at all. zmx is
     /// asked for it beside the terminal where the session says it takes the request and a
     /// command is known to reach it; and zmx's own key is typed only where the client is sure
     /// to take it.
     fn zmx_detach_way(&self, ctx: &AppContext) -> Option<ZmxDetachWay> {
         let detaches_own_client = self.model.lock().zmx_detaches_own_client();
-        if detaches_own_client && !self.zmx_attach_shell_left_ssh_host(ctx) {
+        if detaches_own_client && let Some(host) = self.host_of_zmx_client(ctx) {
             if let Some(session) = self.running_ssh_session(ctx) {
-                if session.state() == zap_ng_ssh_manager::profiles::SessionState::Open {
+                let is_reached = match host {
+                    None => session.state() == zap_ng_ssh_manager::profiles::SessionState::Open,
+                    Some(login) => self.zmx_route_to_further_host(login, ctx).is_some(),
+                };
+                if is_reached {
                     return Some(ZmxDetachWay::OverSsh);
                 }
-            } else if let Some(shell) = self.zmx_attaching_shell(ctx) {
+            } else if host.is_none()
+                && let Some(shell) = self.zmx_attaching_shell(ctx)
+            {
                 return Some(ZmxDetachWay::BesideShell(shell));
             }
         }
@@ -17048,22 +17323,30 @@ impl TerminalView {
     /// to `target` and this terminal is left as it is.
     pub(crate) fn switch_zmx_from_menu(
         &mut self,
+        further_login: Option<SessionId>,
         target: &str,
         ctx: &mut ViewContext<Self>,
     ) -> Option<ZmxSwitchWay> {
-        if self
-            .model
-            .lock()
-            .zmx_session()
-            .is_none_or(|current| current == target)
-        {
+        let is_there = {
+            let model = self.model.lock();
+            model.zmx_session().is_none()
+                || self.zmx_session_in_list(&model, further_login, ctx) == Some(target)
+        };
+        if is_there {
             return Some(ZmxSwitchWay::Nothing);
         }
         if self.running_ssh_session(ctx).is_some() {
             // The toolbar moves this terminal, which cannot be done from inside the
             // terminal's own update.
-            ctx.emit(Event::ZmxSwitchAsked(target.to_owned()));
+            ctx.emit(Event::ZmxSwitchAsked(ZmxChoice {
+                further_login,
+                session: target.to_owned(),
+            }));
             return None;
+        }
+        if further_login.is_some() {
+            // The SSH session that led there has ended.
+            return Some(ZmxSwitchWay::Nothing);
         }
         let way = zmx_switch_way(self.own_zmx_switch_state(ctx));
         match way {
@@ -17099,17 +17382,32 @@ impl TerminalView {
 
     /// Whether the shell that an attach to a zmx session would run in (the one that ran
     /// the attach the terminal is in, or else the one at the prompt) is a remote shell not
-    /// known to be on the host the tab's ssh reached, as the user it logged in as: it was
-    /// entered from that host's shell by another ssh, by sudo or su, or into a container.
-    /// The zmx sessions listed for the tab are not that shell's.
-    pub(crate) fn zmx_attach_shell_left_ssh_host(&self, ctx: &AppContext) -> bool {
-        let attaching = self.model.lock().zmx_attaching_session();
-        let Some(id) = attaching.or_else(|| self.active_block_session_id()) else {
+    /// known to be on the host the zmx sessions are listed for, as the user logged in there:
+    /// it was entered from that host's shell by another ssh, by sudo or su, or into a
+    /// container. That host is the one the tab's ssh reached, or the further one whose login
+    /// shell's session is `further_login`; what the terminal attached to outside the ssh to
+    /// a further host does not count there.
+    pub(crate) fn zmx_attach_shell_left_host(
+        &self,
+        further_login: Option<SessionId>,
+        ctx: &AppContext,
+    ) -> bool {
+        let model = self.model.lock();
+        if self.zmx_attachment_on(&model, further_login, ctx).is_some() {
             return false;
-        };
+        }
         let sessions = self.sessions.as_ref(ctx);
-        let is_local = sessions.get(id).is_some_and(|session| session.is_local());
-        !is_local && !sessions.stays_with_first_remote_login(id)
+        let is_attached_there = model
+            .zmx_attachments()
+            .filter_map(|attachment| attachment.attaching_session)
+            .any(|id| {
+                further_login.is_none_or(|login| sessions.sessions_around(id).contains(&login))
+            });
+        is_attached_there
+            || match self.active_block_session_id() {
+                Some(id) => !self.is_on_ssh_host(id, further_login, ctx),
+                None => further_login.is_some(),
+            }
     }
 
     /// Moves this terminal to the zmx session `target` as a user does by hand: the client
@@ -17192,6 +17490,10 @@ impl TerminalView {
         let Some(attaching) = model.zmx_attaching_session() else {
             return false;
         };
+        if model.zmx_attachments().count() > 1 {
+            // The outermost client takes the key, not the one in front.
+            return false;
+        }
         let sessions = self.sessions.as_ref(ctx);
         let Some(shell) = sessions.get(attaching) else {
             return false;
@@ -25114,8 +25416,11 @@ impl TerminalView {
             ToggleBookmark => self.bookmark_selected_block(ctx),
             CopyPrompt { position, part } => self.copy_prompt(position, part, ctx),
             CopyRprompt => self.copy_rprompt(ctx),
-            SwitchZmxSession { session } => {
-                self.switch_zmx_from_menu(session, ctx);
+            SwitchZmxSession {
+                further_login,
+                session,
+            } => {
+                self.switch_zmx_from_menu(*further_login, session, ctx);
             }
             DetachZmxClient => self.detach_zmx_client(ctx),
             MoveIntoZmxSession => self.move_into_zmx_session(ctx),

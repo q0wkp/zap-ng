@@ -270,11 +270,14 @@ pub enum WorkspaceAction {
         note_recent: bool,
     },
     /// Opens a tab connected to an SSH profile that attaches to the host's zmx session of
-    /// that full name, creating it when there is none. `asked_user` is the login a session of
+    /// that full name, creating it when there is none. With `through`, the host is the one
+    /// these `ssh` lines lead to, each run in the shell the one before logged in to, the
+    /// first in the profile's. `asked_user` is the login a session of
     /// the profile was already given, for a profile that asks for one on every connection.
     LaunchSshProfileInZmx {
         profile: Box<zap_ng_ssh_manager::profiles::Profile>,
         session: String,
+        through: Vec<String>,
         asked_user: Option<String>,
     },
     /// Opens a tab of this computer's shell attached to the local zmx session of that full

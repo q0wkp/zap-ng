@@ -283,6 +283,25 @@ impl Sessions {
     /// another host or user, where a command meant for the first would run in the wrong
     /// place; so can a session not known here, or one started from none.
     pub fn stays_with_first_remote_login(&self, session_id: SessionId) -> bool {
+        self.entered_by_shells_alone(session_id, |_, spawning_session| {
+            spawning_session.is_local()
+        })
+    }
+
+    /// Whether the remote session `session_id` is the SSH session `login` or was entered from it
+    /// through shells alone, as [`Self::stays_with_first_remote_login`] says of the first one:
+    /// it runs on the host that session's `ssh` reached, as the user it logged in as.
+    pub fn stays_with_login(&self, session_id: SessionId, login: SessionId) -> bool {
+        self.entered_by_shells_alone(session_id, |session, _| session.id() == login)
+    }
+
+    /// Whether going outward from the remote session `session_id`, through shells alone, comes
+    /// to a session for which `arrived` holds, given it and the session it was started in.
+    fn entered_by_shells_alone(
+        &self,
+        session_id: SessionId,
+        arrived: impl Fn(&Session, &Session) -> bool,
+    ) -> bool {
         let Some(mut session) = self.get(session_id) else {
             return false;
         };
@@ -296,7 +315,7 @@ impl Sessions {
             else {
                 return false;
             };
-            if spawning_session.is_local() {
+            if arrived(&session, &spawning_session) {
                 return true;
             }
             let entered_by_a_shell = session.subshell_info().as_ref().is_some_and(|info| {
@@ -305,6 +324,7 @@ impl Sessions {
                         || crate::terminal::zmx::runs_only_a_shell(&info.spawning_command))
             });
             if !entered_by_a_shell
+                || spawning_session.is_local()
                 || spawning_session.info.hostname != session.info.hostname
                 || spawning_session.info.user != session.info.user
                 || seen.contains(&spawning_session.id())
@@ -314,6 +334,76 @@ impl Sessions {
             seen.push(spawning_session.id());
             session = spawning_session;
         }
+    }
+
+    /// The SSH sessions that `session_id` is or runs in, innermost first: each is the shell an
+    /// `ssh` logged in to.
+    pub fn ssh_logins_around(&self, session_id: SessionId) -> Vec<SessionId> {
+        self.sessions_around(session_id)
+            .into_iter()
+            .filter(|id| {
+                self.sessions.get(id).is_some_and(|session| {
+                    session.is_ssh_wrapper_session() || session.ssh_command().is_some()
+                })
+            })
+            .collect()
+    }
+
+    /// The command line that started the SSH session `login`, and the session it was run in.
+    pub fn ssh_line_of(&self, login: SessionId) -> Option<(String, SessionId)> {
+        let session = self.get(login)?;
+        Some((
+            session.ssh_command()?.trim().to_owned(),
+            session.info.spawning_session_id?,
+        ))
+    }
+
+    /// The host of the SSH session `login`, named as the user did in its `ssh` command, or else
+    /// as the host names itself.
+    pub fn ssh_host_name(&self, login: SessionId) -> Option<String> {
+        let session = self.get(login)?;
+        let typed = session
+            .ssh_command()
+            .and_then(crate::terminal::ssh::util::parse_interactive_ssh_command)
+            .and_then(|command| command.host);
+        Some(typed.unwrap_or_else(|| session.hostname().to_owned()))
+    }
+
+    /// The name on this machine of the ControlMaster socket of the SSH session `login`, where
+    /// an `ssh` typed inside another SSH session started it: the socket is on that one's host.
+    pub fn further_ssh_socket(&self, login: SessionId) -> Option<PathBuf> {
+        match &self.get(login)?.info.is_ssh_wrapper_session {
+            IsSSHWrapperSession::Yes { socket_path, .. }
+                if ::remote_server::nested::is_nested(socket_path) =>
+            {
+                Some(socket_path.clone())
+            }
+            _ => None,
+        }
+    }
+
+    /// The `ssh` lines that lead to the SSH session `login` from the shell that the first `ssh`,
+    /// run in a local shell, logged in to: one for each further host, in order. `None` where
+    /// running them there would not be sure to lead to the same place: a line that does more
+    /// than one plain `ssh`, or one typed as another user or in a container.
+    pub fn ssh_lines_to(&self, login: SessionId) -> Option<Vec<String>> {
+        let logins = self.ssh_logins_around(login);
+        let mut lines = Vec::new();
+        for (index, id) in logins.iter().enumerate() {
+            let (line, typed_in) = self.ssh_line_of(*id)?;
+            let Some(around) = logins.get(index + 1) else {
+                // The first one starts in a local shell, and its host is where the lines run.
+                return self.get(typed_in)?.is_local().then(|| {
+                    lines.reverse();
+                    lines
+                });
+            };
+            if !self.stays_with_login(typed_in, *around) {
+                return None;
+            }
+            lines.push(crate::terminal::ssh::util::replayable_ssh_command(&line)?.to_owned());
+        }
+        None
     }
 
     /// `session_id` and the sessions it was started in, one inside the other.

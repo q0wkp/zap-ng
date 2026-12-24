@@ -2638,6 +2638,7 @@ menu-block-split-pane-left = 向左拆分窗格
 menu-block-split-pane-down = 向下拆分窗格
 menu-block-split-pane-up = 向上拆分窗格
 menu-block-close-pane = 关闭窗格
+menu-zmx-sessions-on-host = { $host } 上的 zmx 会话
 menu-zmx-switch-session = 切换到 zmx 会话 { $name }
 menu-zmx-detach = 从 zmx 会话 { $name } 断开
 menu-zmx-move-into-session = 移入 zmx 会话
@@ -4488,6 +4489,7 @@ ssh-profiles-zmx-new-row = 新建 zmx 会话
 ssh-profiles-zmx-retry = 重试
 ssh-profiles-zmx-detach-all = 断开所有客户端
 ssh-profiles-zmx-connection-closed = 此标签页的连接已关闭
+ssh-profiles-zmx-no-way-to-host = 没能在新标签页中连到 { $host }，请在新标签页里手动运行 ssh
 
 ## ANCHOR-I18N-SETTINGS
 # Files: app/src/settings_view/**, app/src/settings/**, app/src/themes/**

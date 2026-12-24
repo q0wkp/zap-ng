@@ -1021,7 +1021,10 @@ pub struct Workspace {
     ssh_sftp_awaiting_user: Vec<zap_ng_ssh_manager::profiles::Profile>,
     /// The profiles whose user is being asked for to open a tab attached to a zmx session,
     /// with that session's full name.
-    ssh_zmx_awaiting_user: Vec<(zap_ng_ssh_manager::profiles::Profile, String)>,
+    ssh_zmx_awaiting_user: Vec<(
+        zap_ng_ssh_manager::profiles::Profile,
+        ssh_profiles::ZmxTarget,
+    )>,
     ssh_profile_selector: ViewHandle<crate::ssh_profiles::SshProfileSelector>,
     /// The dialog that edits an SSH profile, a profile group or the profiles' defaults.
     ssh_profile_editor: ViewHandle<crate::ssh_profiles::SshProfileEditor>,
@@ -23589,8 +23592,15 @@ impl TypedActionView for Workspace {
             LaunchSshProfileInZmx {
                 profile,
                 session,
+                through,
                 asked_user,
-            } => self.launch_ssh_profile_in_zmx(profile, session, asked_user.clone(), ctx),
+            } => {
+                let target = ssh_profiles::ZmxTarget {
+                    session: session.clone(),
+                    through: through.clone(),
+                };
+                self.launch_ssh_profile_in_zmx(profile, target, asked_user.clone(), ctx)
+            }
             OpenLocalZmxSession(session) => self.open_local_zmx_session(session, ctx),
             OpenSshProfileSftp(profile) => self.open_ssh_profile_sftp(profile, ctx),
             EditSshProfile(target) => self.open_ssh_profile_editor(target, ctx),

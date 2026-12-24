@@ -49,6 +49,9 @@ use crate::editor::{AutosuggestionLocation, AutosuggestionType};
 use crate::pane_group::focus_state::PaneGroupFocusState;
 use crate::pane_group::{BackingView, TerminalPaneId};
 use crate::settings::{AISettings, AppEditorSettings, RightClickBehavior, WarpPromptSeparator};
+use crate::ssh_profiles::session_toolbar::ZmxSwitchWay;
+use crate::ssh_profiles::zmx_sessions::{ZmxChoice, ZmxHost, ZmxHostState, ZmxListing, ZmxRoute};
+use crate::ssh_profiles::{SshSessions, ZmxSessions};
 use crate::tab::NewSessionMenuItem;
 use crate::terminal::alt_screen::should_intercept_mouse;
 use crate::terminal::block_list_element::{SnackbarPoint, SnackbarTranslationMode};
@@ -10170,7 +10173,6 @@ fn attach_to_zmx_in(
 
 #[test]
 fn the_zmx_menu_moves_a_terminal_whose_attach_is_a_command_of_its_shell() {
-    use crate::ssh_profiles::session_toolbar::ZmxSwitchWay;
     use crate::ssh_profiles::test_support::record_pty_writes;
 
     App::test((), |mut app| async move {
@@ -10179,7 +10181,9 @@ fn the_zmx_menu_moves_a_terminal_whose_attach_is_a_command_of_its_shell() {
         attach_to_zmx_by(&mut app, &terminal, "zmx attach dev");
         let written = record_pty_writes(&mut app, &terminal);
 
-        let way = terminal.update(&mut app, |view, ctx| view.switch_zmx_from_menu("api", ctx));
+        let way = terminal.update(&mut app, |view, ctx| {
+            view.switch_zmx_from_menu(None, "api", ctx)
+        });
 
         assert_eq!(way, Some(ZmxSwitchWay::InTerminal));
         // zmx's own detach key and nothing else: the attach runs through the input once
@@ -10193,7 +10197,6 @@ fn the_zmx_menu_moves_a_terminal_whose_attach_is_a_command_of_its_shell() {
 
 #[test]
 fn the_zmx_menu_opens_a_tab_where_the_end_of_the_attach_is_not_seen() {
-    use crate::ssh_profiles::session_toolbar::ZmxSwitchWay;
     use crate::ssh_profiles::test_support::record_pty_writes;
 
     App::test((), |mut app| async move {
@@ -10204,7 +10207,9 @@ fn the_zmx_menu_opens_a_tab_where_the_end_of_the_attach_is_not_seen() {
         attach_to_zmx_by(&mut app, &terminal, "work dev");
         let written = record_pty_writes(&mut app, &terminal);
 
-        let way = terminal.update(&mut app, |view, ctx| view.switch_zmx_from_menu("api", ctx));
+        let way = terminal.update(&mut app, |view, ctx| {
+            view.switch_zmx_from_menu(None, "api", ctx)
+        });
         // Longer than a client was once given to detach before the line was typed.
         Timer::after(Duration::from_millis(700)).await;
 
@@ -10224,7 +10229,6 @@ fn the_zmx_menu_opens_a_tab_where_the_end_of_the_attach_is_not_seen() {
 
 #[test]
 fn the_zmx_menu_does_nothing_where_the_sessions_are_not_known_to_be_local() {
-    use crate::ssh_profiles::session_toolbar::ZmxSwitchWay;
     use crate::ssh_profiles::test_support::record_pty_writes;
 
     App::test((), |mut app| async move {
@@ -10239,7 +10243,9 @@ fn the_zmx_menu_does_nothing_where_the_sessions_are_not_known_to_be_local() {
         });
         let written = record_pty_writes(&mut app, &terminal);
 
-        let way = terminal.update(&mut app, |view, ctx| view.switch_zmx_from_menu("api", ctx));
+        let way = terminal.update(&mut app, |view, ctx| {
+            view.switch_zmx_from_menu(None, "api", ctx)
+        });
         Timer::after(Duration::from_millis(700)).await;
 
         assert_eq!(way, Some(ZmxSwitchWay::Nothing));
@@ -10287,8 +10293,8 @@ fn the_zmx_menu_of_an_ssh_tab_leaves_the_switch_to_the_sessions_toolbar() {
         let asks = asked.clone();
         app.update(|ctx| {
             ctx.subscribe_to_view(&terminal, move |_, event, _| {
-                if let Event::ZmxSwitchAsked(name) = event {
-                    asks.borrow_mut().push(name.clone());
+                if let Event::ZmxSwitchAsked(choice) = event {
+                    asks.borrow_mut().push(choice.clone());
                 }
             });
         });
@@ -10302,11 +10308,17 @@ fn the_zmx_menu_of_an_ssh_tab_leaves_the_switch_to_the_sessions_toolbar() {
             assert_eq!(model.zmx_session(), Some("dev"));
         });
 
-        let way = terminal.update(&mut app, |view, ctx| view.switch_zmx_from_menu("api", ctx));
+        let way = terminal.update(&mut app, |view, ctx| {
+            view.switch_zmx_from_menu(None, "api", ctx)
+        });
         Timer::after(Duration::from_millis(700)).await;
 
         assert_eq!(way, None);
-        assert_eq!(*asked.borrow(), vec!["api".to_string()]);
+        let choice = ZmxChoice {
+            further_login: None,
+            session: "api".to_string(),
+        };
+        assert_eq!(*asked.borrow(), vec![choice]);
         assert!(
             written.borrow().is_empty(),
             "the menu wrote into the program: {:?}",
@@ -10363,10 +10375,20 @@ fn ssh_tab_at_the_prompt_of(
     (terminal, toolbar)
 }
 
+/// Clicks the session `name` of the toolbar's list.
+fn switch_zmx_in_list(
+    toolbar: &mut crate::ssh_profiles::SshSessionToolbar,
+    name: &str,
+    ctx: &mut ViewContext<crate::ssh_profiles::SshSessionToolbar>,
+) -> ZmxSwitchWay {
+    let host = toolbar
+        .zmx_host_for_test(ctx)
+        .expect("the tab has its host");
+    toolbar.switch_zmx(&host, name, ctx)
+}
+
 #[test]
 fn a_zmx_session_of_the_tabs_host_is_never_attached_from_a_shell_on_another_host() {
-    use crate::ssh_profiles::SshSessions;
-    use crate::ssh_profiles::session_toolbar::ZmxSwitchWay;
     use crate::ssh_profiles::test_support::record_pty_writes;
 
     App::test((), |mut app| async move {
@@ -10375,16 +10397,18 @@ fn a_zmx_session_of_the_tabs_host_is_never_attached_from_a_shell_on_another_host
         let written = record_pty_writes(&mut app, &terminal);
         terminal.read(&app, |view, ctx| {
             assert_eq!(view.active_session_is_local(ctx), Some(false));
-            assert!(view.zmx_attach_shell_left_ssh_host(ctx));
+            assert!(view.zmx_attach_shell_left_host(None, ctx));
         });
 
         // A click on a session of the list, which is the first host's.
-        let way = toolbar.update(&mut app, |toolbar, ctx| toolbar.switch_zmx("api", ctx));
+        let way = toolbar.update(&mut app, |toolbar, ctx| {
+            switch_zmx_in_list(toolbar, "api", ctx)
+        });
         // The attach after Detach the other clients, and any other line for the host.
         let id = terminal.id();
         let ran = SshSessions::handle(&app).update(&mut app, |sessions, ctx| {
-            assert!(!sessions.is_at_idle_remote_prompt(id, ctx));
-            sessions.run_in_remote_shell(id, "zmx attach api", ctx)
+            assert!(!sessions.is_at_idle_remote_prompt(id, None, ctx));
+            sessions.run_in_remote_shell(id, None, "zmx attach api", ctx)
         });
 
         assert_eq!(way, ZmxSwitchWay::NewTab);
@@ -10407,14 +10431,13 @@ fn the_shell_the_tabs_ssh_reached_is_on_the_tabs_host() {
         let (terminal, _toolbar) = ssh_tab_at_the_prompt_of(&mut app, 2);
         terminal.read(&app, |view, ctx| {
             assert_eq!(view.active_session_is_local(ctx), Some(false));
-            assert!(!view.zmx_attach_shell_left_ssh_host(ctx));
+            assert!(!view.zmx_attach_shell_left_host(None, ctx));
         });
     })
 }
 
 #[test]
 fn a_zmx_session_entered_on_another_host_is_not_switched_in_the_terminal() {
-    use crate::ssh_profiles::session_toolbar::ZmxSwitchWay;
     use crate::ssh_profiles::test_support::record_pty_writes;
 
     App::test((), |mut app| async move {
@@ -10434,7 +10457,9 @@ fn a_zmx_session_entered_on_another_host_is_not_switched_in_the_terminal() {
         assert!(terminal.read(&app, |view, ctx| view.zmx_client_takes_detach_key(ctx)));
         let written = record_pty_writes(&mut app, &terminal);
 
-        let way = toolbar.update(&mut app, |toolbar, ctx| toolbar.switch_zmx("api", ctx));
+        let way = toolbar.update(&mut app, |toolbar, ctx| {
+            switch_zmx_in_list(toolbar, "api", ctx)
+        });
 
         assert_eq!(way, ZmxSwitchWay::NewTab);
         assert!(
@@ -10765,9 +10790,7 @@ fn attach_to_zmx_behind_plain_ssh(app: &mut App, terminal: &ViewHandle<TerminalV
 
 #[test]
 fn an_ssh_tabs_menu_lists_the_sessions_of_the_remote_host() {
-    use crate::ssh_profiles::ZmxSessions;
     use crate::ssh_profiles::test_support::terminal_with_open_session;
-    use crate::ssh_profiles::zmx_sessions::{ZmxHostState, ZmxListing};
     use crate::terminal::zmx::parse_session_list;
 
     App::test((), |mut app| async move {
@@ -10789,20 +10812,407 @@ fn an_ssh_tabs_menu_lists_the_sessions_of_the_remote_host() {
         };
         // The local shell's own list, from before the tab connected.
         terminal.update(&mut app, |view, _| {
-            view.zmx_sessions = vec!["local".to_owned()];
+            view.zmx_sessions.names = vec!["local".to_owned()];
         });
 
         // Nothing is known of the remote host yet: this computer's sessions go all the same.
         terminal.update(&mut app, |view, ctx| view.refresh_zmx_sessions(false, ctx));
-        terminal.read(&app, |view, _| assert!(view.zmx_sessions.is_empty()));
+        terminal.read(&app, |view, _| assert!(view.zmx_sessions.names.is_empty()));
 
         list(&mut app, "name=api\tpid=1\nname=dev\tpid=2\n");
         terminal.read(&app, |view, _| {
-            assert_eq!(view.zmx_sessions, ["api", "dev"])
+            assert_eq!(view.zmx_sessions.names, ["api", "dev"])
         });
 
         // A list without the terminal's own session is that of another host.
         list(&mut app, "name=api\tpid=1\n");
-        terminal.read(&app, |view, _| assert!(view.zmx_sessions.is_empty()));
+        terminal.read(&app, |view, _| assert!(view.zmx_sessions.names.is_empty()));
+    })
+}
+
+/// A terminal with an open SSH session to `web`, its toolbar, and the shells the user went
+/// through by typing `ssh`: the local one (1), `web`'s (2), `db`'s (3) and `cache`'s (4),
+/// then a root shell on `db` (5) and `log`'s, reached from there (6). The shell `at_prompt` waits at its prompt, and the hosts
+/// whose login shells are in `served` have their SSH extension connected.
+fn tab_gone_to_further_hosts(
+    app: &mut App,
+    at_prompt: u64,
+    served: &[u64],
+) -> (
+    ViewHandle<TerminalView>,
+    ViewHandle<crate::ssh_profiles::SshSessionToolbar>,
+) {
+    use crate::terminal::model::session::{BootstrapSessionType, IsSSHWrapperSession, SessionInfo};
+
+    let (terminal, toolbar) = ssh_tab_at_the_prompt_of(app, at_prompt);
+    terminal.update(app, |view, ctx| {
+        let further = |id: u64, typed_in: u64, host: &str, line: &str| SessionInfo {
+            session_type: BootstrapSessionType::WarpifiedRemote,
+            spawning_session_id: Some(SessionId::from(typed_in)),
+            is_ssh_wrapper_session: IsSSHWrapperSession::Yes {
+                socket_path: remote_server::nested::local_path(
+                    SessionId::from(typed_in),
+                    "/home/me/.ssh/socket",
+                ),
+                external_control_master: false,
+            },
+            ssh_wrapper_command: Some(line.to_owned()),
+            ..shell_with_variables(&["PATH"])
+                .with_id(id)
+                .with_hostname(host.to_owned())
+                .with_user("me".to_owned())
+        };
+        let root = SessionInfo {
+            session_type: BootstrapSessionType::WarpifiedRemote,
+            spawning_session_id: Some(SessionId::from(3)),
+            ..shell_with_variables(&["PATH"])
+                .with_id(5)
+                .with_hostname("db-1".to_owned())
+                .with_user("root".to_owned())
+        };
+        view.sessions.update(ctx, |sessions, _| {
+            sessions.register_session_for_test(further(3, 2, "db-1", "ssh db"));
+            sessions.register_session_for_test(further(4, 3, "cache-1", "ssh -p 2222 cache"));
+            sessions.register_session_for_test(root);
+            sessions.register_session_for_test(further(6, 5, "log-1", "ssh log"));
+        });
+    });
+    set_served(app, &toolbar, served);
+    (terminal, toolbar)
+}
+
+/// Has the SSH extension of exactly the hosts whose login shells are in `served` be connected.
+fn set_served(
+    app: &mut App,
+    toolbar: &ViewHandle<crate::ssh_profiles::SshSessionToolbar>,
+    served: &[u64],
+) {
+    ZmxSessions::handle(app).update(app, |sessions, _| {
+        sessions.served_in_test = served.iter().map(|id| SessionId::from(*id)).collect();
+    });
+    toolbar.update(app, |toolbar, ctx| toolbar.look_at_zmx_host(ctx));
+}
+
+/// Puts the shell `id` at its prompt.
+fn come_back_to(app: &mut App, terminal: &ViewHandle<TerminalView>, id: u64) {
+    terminal.update(app, |view, ctx| {
+        let metadata = BlockMetadata::new(Some(SessionId::from(id)), None);
+        view.apply_block_metadata_update(
+            &metadata,
+            false,
+            true,
+            BlockMetadataUpdateSource::Precmd,
+            ctx,
+        );
+    });
+}
+
+/// Runs `line` in the shell `id`, whose zmx client reports being in `session` as the client 1.
+fn attach_in_shell(app: &mut App, terminal: &ViewHandle<TerminalView>, id: u64, line: &str) {
+    terminal.update(app, |view, _| {
+        let mut model = view.model.lock();
+        model.simulate_long_running_block(line, "");
+        model
+            .block_list_mut()
+            .active_block_mut()
+            .set_session_id(SessionId::from(id));
+        // The session "dev" as the client 1, which can be detached alone.
+        model.process_bytes(
+            "\x1b]1337;SetUserVar=zmx_session=ZGV2\x07\
+             \x1b]1337;SetUserVar=zmx_client=MQ==\x07\
+             \x1b]1337;SetUserVar=zmx_features=ZGV0YWNoLWNsaWVudA==\x07",
+        );
+    });
+}
+
+fn listed_host(app: &App, toolbar: &ViewHandle<crate::ssh_profiles::SshSessionToolbar>) -> ZmxHost {
+    toolbar
+        .read(app, |toolbar, ctx| toolbar.zmx_host_for_test(ctx))
+        .expect("the tab has its host")
+}
+
+/// What zmx was asked since this was last read, on which host and by which way.
+fn asked_of_zmx(app: &mut App) -> Vec<(ZmxHost, ZmxRoute, String)> {
+    ZmxSessions::handle(app).update(app, |sessions, _| {
+        std::mem::take(&mut sessions.asked_in_test)
+    })
+}
+
+/// The host whose login shell's session is `login`.
+fn further(login: u64) -> ZmxHost {
+    ZmxHost::Further(SessionId::from(login))
+}
+
+/// Shows the zmx sessions `names` as those of `host`.
+fn list_zmx_sessions(app: &mut App, host: &ZmxHost, names: &[&str]) {
+    let lines: String = names
+        .iter()
+        .map(|name| format!("name={name}\tpid=1\n"))
+        .collect();
+    let state = ZmxHostState {
+        listing: ZmxListing::Loaded(zmx::parse_session_list(&lines)),
+        ..Default::default()
+    };
+    ZmxSessions::handle(app).update(app, |sessions, ctx| {
+        sessions.set_state_for_test(host.clone(), state, ctx);
+    });
+}
+
+#[test]
+fn the_list_is_that_of_the_innermost_host_whose_ssh_extension_is_connected() {
+    // By the shell at the prompt and the hosts that are served: whose list it is.
+    for (at_prompt, served, listed) in [
+        // The second host's, once its extension is connected.
+        (3, &[3][..], Some(3)),
+        (3, &[], None),
+        // Its root shell, and a third host without an extension, have the nearest one's.
+        (5, &[3], Some(3)),
+        (4, &[3], Some(3)),
+        (4, &[3, 4], Some(4)),
+        (4, &[], None),
+        // Back on the tab's own host.
+        (2, &[3, 4], None),
+    ] {
+        App::test((), |mut app| async move {
+            let (_terminal, toolbar) = tab_gone_to_further_hosts(&mut app, at_prompt, served);
+            let login = listed_host(&app, &toolbar).further_login();
+            assert_eq!(
+                login,
+                listed.map(SessionId::from),
+                "at the prompt of {at_prompt}, with {served:?} served"
+            );
+        });
+    }
+}
+
+#[test]
+fn an_open_list_follows_the_shell_from_host_to_host() {
+    use crate::ssh_profiles::session_toolbar::SshSessionToolbarAction;
+
+    App::test((), |mut app| async move {
+        let (terminal, toolbar) = tab_gone_to_further_hosts(&mut app, 3, &[]);
+        let own = listed_host(&app, &toolbar);
+        toolbar.update(&mut app, |toolbar, ctx| {
+            toolbar.handle_action(&SshSessionToolbarAction::ToggleZmx, ctx);
+        });
+        let hosts_read = |app: &mut App| -> Vec<ZmxHost> {
+            asked_of_zmx(app)
+                .into_iter()
+                .map(|(host, _, _)| host)
+                .collect()
+        };
+        assert_eq!(hosts_read(&mut app), std::slice::from_ref(&own));
+
+        // The second host's extension connects while the list is open.
+        set_served(&mut app, &toolbar, &[3]);
+        assert_eq!(hosts_read(&mut app), [further(3)]);
+        // The user leaves the second host.
+        come_back_to(&mut app, &terminal, 2);
+        assert_eq!(listed_host(&app, &toolbar), own);
+        assert_eq!(hosts_read(&mut app), [own]);
+    })
+}
+
+#[test]
+fn each_action_goes_to_the_host_its_row_was_listed_for() {
+    use crate::ssh_profiles::session_toolbar::SshSessionToolbarAction;
+
+    App::test((), |mut app| async move {
+        let (terminal, toolbar) = tab_gone_to_further_hosts(&mut app, 2, &[3]);
+        let own = listed_host(&app, &toolbar);
+        // Both hosts have a session "dev", and this tab is the client 1 of each.
+        attach_in_shell(&mut app, &terminal, 2, "zmx attach dev");
+        terminal.update(&mut app, |view, _| {
+            view.model
+                .lock()
+                .log_in_by_ssh_for_test(SessionId::from(3), SessionId::from(2));
+        });
+        come_back_to(&mut app, &terminal, 3);
+        attach_in_shell(&mut app, &terminal, 3, "zmx attach dev");
+        for (host, login) in [(own, None), (further(3), Some(SessionId::from(3)))] {
+            terminal.read(&app, |view, ctx| {
+                assert_eq!(
+                    view.zmx_client_on(login, ctx),
+                    Some(("dev".to_owned(), "1".to_owned()))
+                );
+            });
+            asked_of_zmx(&mut app);
+            let way = toolbar.update(&mut app, |toolbar, ctx| {
+                toolbar.handle_action(
+                    &SshSessionToolbarAction::KillZmx(host.clone(), "dev".to_owned()),
+                    ctx,
+                );
+                toolbar.handle_action(
+                    &SshSessionToolbarAction::DetachZmx(host.clone(), "dev".to_owned()),
+                    ctx,
+                );
+                toolbar.switch_zmx(&host, "api", ctx)
+            });
+            assert_eq!(way, ZmxSwitchWay::ByClient);
+            let asked = asked_of_zmx(&mut app);
+            assert_eq!(asked.len(), 3, "{asked:?}");
+            for (on, route, command) in asked {
+                assert_eq!(on, host, "{command}");
+                assert_eq!(
+                    matches!(route, ZmxRoute::Further(_)),
+                    login.is_some(),
+                    "{command} went by {route:?}"
+                );
+            }
+        }
+        // The terminal's own menu detaches the client in front.
+        toolbar.update(&mut app, |toolbar, ctx| toolbar.detach_own_client(ctx));
+        let asked = asked_of_zmx(&mut app);
+        assert_eq!(asked.len(), 1);
+        assert_eq!(asked[0].0, further(3));
+    })
+}
+
+#[test]
+fn a_session_of_a_further_host_is_attached_at_that_hosts_prompt_alone() {
+    for (at_prompt, way) in [
+        (3, ZmxSwitchWay::AtPrompt),
+        // A root shell on that host, and the tab's own host.
+        (5, ZmxSwitchWay::NewTab),
+        (2, ZmxSwitchWay::NewTab),
+    ] {
+        App::test((), |mut app| async move {
+            let (terminal, toolbar) = tab_gone_to_further_hosts(&mut app, at_prompt, &[3]);
+            let id = terminal.id();
+            let login = Some(SessionId::from(3));
+            let is_there = SshSessions::handle(&app).read(&app, |sessions, ctx| {
+                sessions.is_at_idle_remote_prompt(id, login, ctx)
+            });
+            assert_eq!(is_there, way == ZmxSwitchWay::AtPrompt, "{at_prompt}");
+            let left = terminal.read(&app, |view, ctx| {
+                view.zmx_attach_shell_left_host(login, ctx)
+            });
+            assert_eq!(left, way == ZmxSwitchWay::NewTab, "{at_prompt}");
+            let _ = toolbar;
+        });
+    }
+}
+
+#[test]
+fn a_row_of_a_host_that_is_not_reached_any_more_does_nothing() {
+    use crate::ssh_profiles::session_toolbar::SshSessionToolbarAction;
+    use crate::ssh_profiles::test_support::record_pty_writes;
+
+    App::test((), |mut app| async move {
+        let (terminal, toolbar) = tab_gone_to_further_hosts(&mut app, 3, &[3]);
+        // The user leaves the second host, whose list a click was on its way from.
+        set_served(&mut app, &toolbar, &[]);
+        come_back_to(&mut app, &terminal, 2);
+        let written = record_pty_writes(&mut app, &terminal);
+        asked_of_zmx(&mut app);
+
+        let way = toolbar.update(&mut app, |toolbar, ctx| {
+            toolbar.handle_action(
+                &SshSessionToolbarAction::KillZmx(further(3), "dev".to_owned()),
+                ctx,
+            );
+            toolbar.switch_zmx(&further(3), "dev", ctx)
+        });
+
+        assert_eq!(way, ZmxSwitchWay::Nothing);
+        assert_eq!(asked_of_zmx(&mut app), []);
+        assert!(written.borrow().is_empty());
+    })
+}
+
+#[test]
+fn a_zmx_session_of_a_further_host_is_not_attached_to_after_a_lost_connection() {
+    App::test((), |mut app| async move {
+        let (terminal, _toolbar) = tab_gone_to_further_hosts(&mut app, 2, &[3]);
+        let recorded = |app: &mut App| {
+            terminal.update(app, |_, ctx| {
+                ctx.emit(Event::ZmxSessionAttached("dev".to_owned()));
+            });
+            SshSessions::handle(app).read(app, |sessions, _| {
+                sessions
+                    .session(terminal.id())
+                    .and_then(|session| session.zmx_session())
+                    .map(str::to_owned)
+            })
+        };
+        attach_in_shell(&mut app, &terminal, 3, "zmx attach dev");
+        assert_eq!(recorded(&mut app), None);
+        terminal.update(&mut app, |view, _| view.model.lock().finish_block());
+        attach_in_shell(&mut app, &terminal, 2, "zmx attach dev");
+        assert_eq!(recorded(&mut app), Some("dev".to_owned()));
+    })
+}
+
+#[test]
+fn a_new_tab_goes_to_a_further_host_by_the_lines_typed_to_it() {
+    App::test((), |mut app| async move {
+        let (terminal, _toolbar) = tab_gone_to_further_hosts(&mut app, 4, &[]);
+        terminal.read(&app, |view, ctx| {
+            let lines = |login: u64| view.ssh_lines_to_further_host(SessionId::from(login), ctx);
+            assert_eq!(lines(2), Some(vec![]));
+            assert_eq!(lines(3), Some(vec!["ssh db".to_owned()]));
+            assert_eq!(
+                lines(4),
+                Some(vec!["ssh db".to_owned(), "ssh -p 2222 cache".to_owned()])
+            );
+            // Typed by root, whose keys and settings are not the login user's.
+            assert_eq!(lines(6), None);
+        });
+    })
+}
+
+#[test]
+fn the_zmx_menu_says_whose_sessions_it_lists() {
+    crate::i18n::init(Some("en"));
+    App::test((), |mut app| async move {
+        let (terminal, toolbar) = tab_gone_to_further_hosts(&mut app, 3, &[3]);
+        let own = {
+            set_served(&mut app, &toolbar, &[]);
+            listed_host(&app, &toolbar)
+        };
+        set_served(&mut app, &toolbar, &[3]);
+        attach_in_shell(&mut app, &terminal, 3, "zmx attach dev");
+        let menu = |app: &App| {
+            terminal.read(app, |view, ctx| {
+                let items = view.zmx_menu_items(ctx).unwrap_or_default();
+                let heading = items.first().and_then(|item| match item {
+                    MenuItem::Item(fields) => Some(fields.label().to_owned()),
+                    _ => None,
+                });
+                let heading = heading.map(|text| text.replace(['\u{2068}', '\u{2069}'], ""));
+                let targets: Vec<_> = items
+                    .iter()
+                    .filter_map(|item| match item.item_on_select_action() {
+                        Some(TerminalAction::ContextMenu(
+                            ContextMenuAction::SwitchZmxSession {
+                                further_login,
+                                session,
+                            },
+                        )) => Some((*further_login, session.clone())),
+                        _ => None,
+                    })
+                    .collect();
+                (heading, targets)
+            })
+        };
+        list_zmx_sessions(&mut app, &further(3), &["api", "dev"]);
+        assert_eq!(
+            menu(&app),
+            (
+                Some("zmx sessions on db".to_owned()),
+                vec![(Some(SessionId::from(3)), "api".to_owned())]
+            )
+        );
+
+        // Its extension is lost: the tab's own host's are listed, where "dev" is another.
+        set_served(&mut app, &toolbar, &[]);
+        list_zmx_sessions(&mut app, &own, &["dev", "logs"]);
+        assert_eq!(
+            menu(&app),
+            (
+                Some("zmx sessions on web.example.com".to_owned()),
+                vec![(None, "dev".to_owned()), (None, "logs".to_owned())]
+            )
+        );
     })
 }
