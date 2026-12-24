@@ -52,3 +52,17 @@ fn folding_is_kept_per_group() {
     state.set_collapsed("g", false);
     assert!(state.collapsed.is_empty());
 }
+
+#[test]
+fn what_others_keep_in_the_file_stays() {
+    let text = "migrated = [\"a\", \"b\"]\n\n[[recent]]\nname = \"web\"\n\n[collapsed]\ng = true\n";
+    let mut state: ManagerState = toml::from_str(text).unwrap();
+    assert!(state.is_collapsed("g"));
+    state.set_collapsed("g", false);
+    state.note_launch(&profile("db", ""), 3);
+    let written = toml::to_string(&state).unwrap();
+    let read: toml::Table = written.parse().unwrap();
+    assert_eq!(read["migrated"], toml::Value::from(vec!["a", "b"]));
+    assert_eq!(read["recent"].as_array().unwrap().len(), 2);
+    assert_eq!(toml::from_str::<ManagerState>(&written).unwrap(), state);
+}

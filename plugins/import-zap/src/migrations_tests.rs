@@ -63,6 +63,9 @@ fn a_step_that_fails_does_not_stop_the_next_and_data_goes_both_ways() {
     ];
     let machine = Machine {
         home: Path::new("/nowhere"),
+        work_dir: Path::new("/nowhere"),
+        user: "",
+        copy_ssh_secret: &|_, _| Ok(false),
     };
     let data = r#""data":{"tables":{"t":[{"rowid":7,"c":"x"}]}}"#;
     let answer = run_steps(

@@ -26,6 +26,13 @@ pub struct Step {
 pub struct Machine<'a> {
     /// The home directory, which holds the directories `plugin.toml` asks for.
     pub home: &'a Path,
+    /// The plugin's own directory, which holds what it keeps between calls.
+    pub work_dir: &'a Path,
+    /// The user's login name; empty where nothing says it.
+    pub user: &'a str,
+    /// Copies the secret saved for an SSH host under a key of another application's keychain
+    /// service to ZapNG's, and says whether there was one.
+    pub copy_ssh_secret: &'a dyn Fn(&str, &str) -> Result<bool, String>,
 }
 
 /// A row of a table of ZapNG's database: its values by column, and its `rowid`. A column that
@@ -62,11 +69,18 @@ impl Work<'_> {
 }
 
 /// Every step there is, oldest first.
-pub const STEPS: &[Step] = &[Step {
-    number: 1,
-    part: "ssh",
-    run: crate::ssh_profiles::split_single_file,
-}];
+pub const STEPS: &[Step] = &[
+    Step {
+        number: 1,
+        part: "ssh",
+        run: crate::ssh_profiles::split_single_file,
+    },
+    Step {
+        number: 2,
+        part: "ssh",
+        run: crate::ssh_hosts::add_database_hosts,
+    },
+];
 
 /// The payload of the hook: the steps to run, in order.
 #[derive(Deserialize)]

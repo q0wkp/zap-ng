@@ -1289,6 +1289,21 @@ impl SettingsWidget for SshProfilesWidget {
                 .finish(),
             );
         }
+        if let Some(error) = SshProfiles::as_ref(app).conversion_error() {
+            column.add_child(
+                Container::new(
+                    Text::new(
+                        crate::t!("ssh-profiles-settings-partly-converted", error = error),
+                        appearance.ui_font_family(),
+                        appearance.ui_font_size(),
+                    )
+                    .with_color(appearance.theme().ui_error_color())
+                    .finish(),
+                )
+                .with_margin_bottom(12.)
+                .finish(),
+            );
+        }
         for unreadable in SshProfiles::as_ref(app).unreadable() {
             column.add_child(
                 Container::new(

@@ -11,9 +11,9 @@ use std::path::PathBuf;
 use warpui::{Entity, ModelContext, ModelHandle, SingletonEntity};
 use zap_ng_ssh_manager::profiles::sync::delete_profile_secrets;
 use zap_ng_ssh_manager::profiles::{
-    LegacyHosts, ManagerState, MemoryOwner, Profile, ProfileStore, ProfilesDocument,
-    SSH_DIRECTORY_NAME, STATE_FILE_NAME, UnreadableProfile, import_openssh_profiles, load_state,
-    migrate_legacy_hosts, read_legacy_hosts, read_memory, save_state, template_profile,
+    ManagerState, MemoryOwner, Profile, ProfileStore, ProfilesDocument, SSH_DIRECTORY_NAME,
+    STATE_FILE_NAME, UnreadableProfile, import_openssh_profiles, load_state, read_memory,
+    save_state, template_profile,
 };
 use zap_ng_ssh_manager::{KeychainSecretStore, SshSecretStore};
 
@@ -32,8 +32,8 @@ pub struct SshProfiles {
     /// Why the profiles are not there. While it is set nothing is written, so that a file
     /// the user damaged by hand is not replaced by an empty one.
     load_error: Option<LoadError>,
-    /// Why the profiles as an earlier version kept them could not be converted, on this
-    /// start.
+    /// Why the profiles or hosts as an earlier version kept them could not be converted, on
+    /// this start.
     not_converted: Option<String>,
     /// Where the profiles' secrets are kept: the keychain.
     secrets: Box<dyn SshSecretStore>,
@@ -86,24 +86,6 @@ fn read_builtins() -> Vec<Profile> {
     builtins
 }
 
-/// The hosts, folders and shared credentials that the earlier SSH manager, or an imported Zap
-/// install, left in the application's database. `None` when the database cannot be read.
-pub(crate) fn legacy_hosts_in_database() -> Option<LegacyHosts> {
-    use diesel::Connection as _;
-
-    let path = crate::persistence::database_file_path();
-    if !path.is_file() {
-        return None;
-    }
-    diesel::sqlite::SqliteConnection::establish(&path.to_string_lossy())
-        .map_err(anyhow::Error::from)
-        .and_then(|mut conn| Ok(read_legacy_hosts(&mut conn)?))
-        .inspect_err(|error| {
-            log::warn!("ssh profiles: could not read the earlier hosts: {error:#}")
-        })
-        .ok()
-}
-
 /// The error of a profiles directory `root` that is not there because the profiles of an
 /// earlier version could not be converted, for the reason `not_converted`. Once it is there,
 /// from a download of the settings sync, it is what counts.
@@ -113,8 +95,7 @@ fn not_converted_error(root: &std::path::Path, not_converted: Option<&str>) -> O
 }
 
 impl SshProfiles {
-    /// Reads the profiles and the state from the configuration and state directories. The
-    /// hosts of the earlier SSH manager are added as profiles the first time.
+    /// Reads the profiles and the state from the configuration and state directories.
     pub fn new(ctx: &mut ModelContext<Self>) -> Self {
         ctx.subscribe_to_model(
             &WarpManagedPathsWatcher::handle(ctx),
@@ -123,7 +104,6 @@ impl SshProfiles {
         Self::load(
             warp_core::paths::config_local_dir().join(SSH_DIRECTORY_NAME),
             warp_core::paths::state_dir().join(STATE_FILE_NAME),
-            legacy_hosts_in_database(),
             read_builtins(),
             crate::plugins::migration_error("ssh").map(str::to_owned),
         )
@@ -153,7 +133,6 @@ impl SshProfiles {
         Self::load(
             directory.join(SSH_DIRECTORY_NAME),
             directory.join(STATE_FILE_NAME),
-            None,
             Vec::new(),
             None,
         )
@@ -164,7 +143,6 @@ impl SshProfiles {
     pub(super) fn load(
         root: PathBuf,
         state_path: PathBuf,
-        legacy: Option<LegacyHosts>,
         builtins: Vec<Profile>,
         not_converted: Option<String>,
     ) -> Self {
@@ -198,46 +176,7 @@ impl SshProfiles {
         };
         model.document = document;
         model.memories = model.read_memories();
-        if let Some(legacy) = legacy {
-            model.add_legacy_hosts(legacy);
-        }
         model
-    }
-
-    /// Turns the hosts, folders and shared credentials of `legacy` into profiles and groups
-    /// of the same ids, so that the secrets saved for them stay theirs, and returns how many
-    /// were added. What was turned into profiles before is left out: a profile deleted
-    /// since stays so. Nothing is added while the profiles file could not be read.
-    fn add_legacy_hosts(&mut self, legacy: LegacyHosts) -> usize {
-        if self.load_error.is_some() {
-            return 0;
-        }
-        let legacy = legacy.without(&self.state.migrated);
-        let added = legacy.ids().count();
-        if added == 0 {
-            return 0;
-        }
-        migrate_legacy_hosts(&mut self.document, &legacy, &local_user());
-        self.save();
-        self.state.migrated.extend(legacy.ids().map(str::to_string));
-        if let Err(error) = save_state(&self.state_path, &self.state) {
-            log::warn!("ssh profiles: {}", error.for_log());
-        }
-        added
-    }
-
-    /// Adds the hosts of an imported install as profiles and groups, as
-    /// [`Self::add_legacy_hosts`] does, and tells the views.
-    pub fn import_legacy_hosts(
-        &mut self,
-        legacy: LegacyHosts,
-        ctx: &mut ModelContext<Self>,
-    ) -> usize {
-        let added = self.add_legacy_hosts(legacy);
-        if added > 0 {
-            ctx.emit(SshProfilesEvent::Changed);
-        }
-        added
     }
 
     /// A model on files of its own in `directory`, with these built-in profiles and its
@@ -251,7 +190,6 @@ impl SshProfiles {
         let mut model = Self::load(
             directory.join(SSH_DIRECTORY_NAME),
             directory.join(STATE_FILE_NAME),
-            None,
             builtins,
             None,
         );
@@ -269,7 +207,7 @@ impl SshProfiles {
         let root = directory.join(SSH_DIRECTORY_NAME);
         zap_ng_ssh_manager::profiles::save_profiles(&root, &document)
             .expect("the profiles can be written");
-        Self::load(root, directory.join(STATE_FILE_NAME), None, builtins, None)
+        Self::load(root, directory.join(STATE_FILE_NAME), builtins, None)
     }
 
     /// A model without profiles, for tests of views that only need one to exist. Its files,
@@ -281,7 +219,6 @@ impl SshProfiles {
         Self::load(
             directory.join(SSH_DIRECTORY_NAME),
             directory.join(STATE_FILE_NAME),
-            None,
             vec![zap_ng_ssh_manager::profiles::template_profile()],
             None,
         )
@@ -321,6 +258,14 @@ impl SshProfiles {
     /// Why the profiles are not there, if they are not.
     pub fn load_error(&self) -> Option<&LoadError> {
         self.load_error.as_ref()
+    }
+
+    /// Why something an earlier version kept is not among the profiles that are there.
+    pub fn conversion_error(&self) -> Option<&str> {
+        match self.load_error {
+            Some(LoadError::NotConverted(_)) => None,
+            _ => self.not_converted.as_deref(),
+        }
     }
 
     /// The profiles' directories that could not be read as profiles: each is left out, and

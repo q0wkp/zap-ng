@@ -19,14 +19,14 @@ use crate::directory_names::{create_free_directory, directory_name};
 use crate::migrations::Work;
 
 /// The directories that hold ZapNG's settings: Linux's, and macOS's.
-const CONFIG_DIRECTORIES: &[&str] = &[".config/zap-ng", ".zap-ng"];
+pub(crate) const CONFIG_DIRECTORIES: &[&str] = &[".config/zap-ng", ".zap-ng"];
 
-const SINGLE_FILE: &str = "ssh-profiles.toml";
+pub(crate) const SINGLE_FILE: &str = "ssh-profiles.toml";
 /// What the single file is kept as once it was converted.
 const BACKUP_FILE: &str = "ssh-profiles.toml.bak";
-const DIRECTORY: &str = "ssh";
+pub(crate) const DIRECTORY: &str = "ssh";
 /// The directory until it is whole.
-const UNFINISHED_DIRECTORY: &str = "ssh.migrating";
+pub(crate) const UNFINISHED_DIRECTORY: &str = "ssh.migrating";
 
 pub fn split_single_file(work: &mut Work) -> Result<(), String> {
     for directory in CONFIG_DIRECTORIES {
@@ -75,7 +75,9 @@ fn convert(config: &Path) -> Result<(), String> {
 
 /// The text of `manager.toml`, and the table of each profile, from the text of the single file.
 fn split(text: &str) -> Result<(String, Vec<Table>), String> {
-    let mut document: DocumentMut = text.parse().map_err(|error| parse_error(text, &error))?;
+    let mut document: DocumentMut = text
+        .parse()
+        .map_err(|error| parse_error(SINGLE_FILE, text, &error))?;
     let not_a_list = || format!("{SINGLE_FILE}: profiles is not a list of tables");
     let mut profiles: Vec<Table> = match document.remove("profiles") {
         None => Vec::new(),
@@ -101,9 +103,9 @@ fn split(text: &str) -> Result<(String, Vec<Table>), String> {
     Ok((document.to_string(), profiles))
 }
 
-/// Where in the file it can't be read, and why, without quoting the line, which may hold a
+/// Where in the file `name` it can't be read, and why, without quoting the line, which may hold a
 /// secret.
-fn parse_error(text: &str, error: &toml_edit::TomlError) -> String {
+pub(crate) fn parse_error(name: &str, text: &str, error: &toml_edit::TomlError) -> String {
     let message = error.message().trim_end();
     match error.span() {
         Some(span) => {
@@ -112,9 +114,9 @@ fn parse_error(text: &str, error: &toml_edit::TomlError) -> String {
                 .filter(|byte| **byte == b'\n')
                 .count()
                 + 1;
-            format!("{SINGLE_FILE}, line {line}: {message}")
+            format!("{name}, line {line}: {message}")
         }
-        None => format!("{SINGLE_FILE}: {message}"),
+        None => format!("{name}: {message}"),
     }
 }
 
@@ -136,7 +138,7 @@ fn write(directory: &Path, manager: &str, profiles: Vec<Table>) -> std::io::Resu
 
 /// Writes a new file through to the disk, so that the directory is not moved into place before
 /// what it holds.
-fn write_file(path: &Path, text: &str) -> std::io::Result<()> {
+pub(crate) fn write_file(path: &Path, text: &str) -> std::io::Result<()> {
     let mut file = File::create(path)?;
     file.write_all(text.as_bytes())?;
     file.sync_all()

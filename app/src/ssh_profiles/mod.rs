@@ -36,7 +36,6 @@ pub mod zmx_view;
 pub use askpass::{ChangedHostKeyQuestion, SshAskpass, SshAskpassEvent};
 pub use editor::{SshProfileEditor, SshProfileEditorEvent};
 pub use launch::{SshLaunchPlacement, SshProfileLaunch, plan_ssh_launch, plan_ssh_launch_again};
-pub(crate) use model::legacy_hosts_in_database;
 pub use model::{LoadError, SshProfiles, SshProfilesEvent};
 pub use port_forwards::PortForwards;
 pub use prompt_view::{SshPromptEvent, SshPromptView, UsernameRequest};

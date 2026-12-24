@@ -17,7 +17,6 @@ pub mod known_hosts;
 pub mod list;
 pub mod login_script;
 pub mod memory;
-pub mod migrate;
 pub mod openssh;
 pub mod prompts;
 pub mod proxy;
@@ -71,7 +70,6 @@ pub use memory::{
     context_excerpt, ensure_memory_file, holds_private_key, launched_memory_owner, read_memory,
     typed_memory_owner,
 };
-pub use migrate::{LegacyHosts, migrate_legacy_hosts, read_legacy_hosts};
 pub use openssh::{
     IMPORTED_GROUP_NAME, default_private_keys, import_openssh_profiles, imported_profile_id,
 };

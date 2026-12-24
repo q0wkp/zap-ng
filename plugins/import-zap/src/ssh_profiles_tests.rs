@@ -55,7 +55,12 @@ fn configuration(text: &str) -> (tempfile::TempDir, PathBuf) {
 
 fn run(home: &tempfile::TempDir) -> Result<(), String> {
     split_single_file(&mut Work {
-        machine: &Machine { home: home.path() },
+        machine: &Machine {
+            home: home.path(),
+            work_dir: home.path(),
+            user: "",
+            copy_ssh_secret: &|_, _| panic!("this step copies no secret"),
+        },
         tables: Default::default(),
         changes: Vec::new(),
     })

@@ -59,7 +59,7 @@ fn open_selector(
     let state_path = directory.path().join(STATE_FILE_NAME);
     save_profiles(&profiles_path, &document).unwrap();
     app.add_singleton_model(move |_| {
-        SshProfiles::load(profiles_path, state_path, None, Vec::new(), None)
+        SshProfiles::load(profiles_path, state_path, Vec::new(), None)
     });
 
     let (window_id, selector) = app.add_window(WindowStyle::NotStealFocus, SshProfileSelector::new);

@@ -30,6 +30,7 @@ The steps there are:
 | Step | Part | Converts | Into |
 |------|------|----------|------|
 | 1 | `ssh` | `ssh-profiles.toml` | The directory `ssh/` |
+| 2 | `ssh` | The tables `ssh_nodes`, `ssh_servers` and `ssh_onekey_credentials` of the database | Profiles, groups and shared credentials in `ssh/`; after an import, the hosts' saved passwords are copied too |
 
 Only shipped plugins are asked: the `[[migrations]]` of a plugin the user installed are ignored.
 
@@ -73,6 +74,9 @@ All steps to run are asked for in one call of the hook, so the component is load
 - A step looks for the old form itself and succeeds when there is none, so that any step can run again.
 - A step leaves either the old form or the new one, whole, wherever it is stopped: it writes the new form under
   another name, moves it into place, and only then puts the old one aside.
+- What a step took from the database stays there, so nothing is lost while the new form is written. Where that would
+  have it taken again, as after an import, the step notes what it took: step 2 lists the ids under `migrated` in
+  `ssh-profiles-state.toml`, a key ZapNG keeps without reading it, so a profile the user deleted does not come back.
 - A step works on the files as TOML tables, not through ZapNG's present types. Those follow the present form: a
   step that shared them would drop every key that a later redesign renames, before that redesign's own step sees it.
 - An error names the file and the line and says what is wrong, without quoting the line, which may hold a secret.
@@ -101,6 +105,13 @@ An import of Zap puts files in place that may be in any earlier form, whatever s
 Before the import begins, the record is set to 0 (`run_migrations_again`), so every step runs right after it, on the
 same start. An import that is interrupted leaves the record at 0 for the next start.
 
+The passwords Zap saved for its SSH hosts are copied by step 2, since the hosts' ids are known only from the imported
+database. The import leaves the file `ssh-secrets-pending` in the plugin's working directory, and step 2 removes it
+once they are copied. Without that file the keychain is not touched, so an update brings no question of the system's
+about access to it. The plugin never sees a password: the host function `copy-ssh-secret` copies one inside the
+application. On a computer without a keychain, or where the user refuses access, nothing is copied and the step goes
+through, since asking again on every start would not help.
+
 ## The plugin's switch
 
 Turning Zap Upgrade Assistant off in Settings > Plugins ends its questions and its import. Migrations run all the
@@ -120,6 +131,7 @@ and the like may move it, and which of them belong to the other operating system
 | `settings.toml`, `zap-ng.toml` and every other file in ZapNG's directories | Under `work.machine.home`, read and written by the step itself | A key that is not in the file is not in the parsed table. A key that holds the default value is, so the two are told apart, which ZapNG's own settings types do not do |
 | Rows of the database | `work.rows("<table>")`, for a table listed under `tables` in the step's manifest entry | A table the database does not have reads as one without rows, and a column it does not have is not in the row; a null is there as null |
 | Settings ZapNG keeps out of `settings.toml` | On Linux, in `user_preferences.json` in the configuration directory, as a file | On macOS they are in the system's preferences, which a step can't reach |
+| The user's login name | `work.machine.user` | Empty |
 
 A settings change that ZapNG or Warp's code makes by itself on start, such as moving the agent's execution profiles
 from the database into `settings.toml` (`migrate_settings_profiles`), happens after the migrations. A step that needs

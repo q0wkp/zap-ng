@@ -1,0 +1,83 @@
+// SPDX-FileCopyrightText: 2026 q0wkp
+// SPDX-License-Identifier: AGPL-3.0-only
+
+//! What the tests of the steps share.
+
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+
+use serde_json::{json, Value};
+
+use crate::migrations::{migrate, Machine};
+
+/// A home directory with ZapNG's directories in it, as on Linux.
+pub struct Home {
+    directory: tempfile::TempDir,
+    /// The secrets of SSH hosts there are to copy, as `<service>/<key>`.
+    pub secrets: Vec<String>,
+    /// What every copy of a secret fails with, if any does.
+    pub keychain_error: Option<String>,
+    /// The secrets that were copied.
+    pub copied: RefCell<Vec<String>>,
+}
+
+impl Home {
+    pub fn new() -> Self {
+        let home = Self {
+            directory: tempfile::tempdir().unwrap(),
+            secrets: Vec::new(),
+            keychain_error: None,
+            copied: RefCell::default(),
+        };
+        for directory in [home.config(), home.state(), home.work_dir()] {
+            std::fs::create_dir_all(directory).unwrap();
+        }
+        home
+    }
+
+    pub fn path(&self) -> &Path {
+        self.directory.path()
+    }
+
+    pub fn config(&self) -> PathBuf {
+        self.path().join(".config/zap-ng")
+    }
+
+    pub fn state(&self) -> PathBuf {
+        self.path().join(".local/state/zap-ng")
+    }
+
+    pub fn work_dir(&self) -> PathBuf {
+        self.state().join("plugins/import-zap")
+    }
+
+    /// Runs the step `number` on `tables` and returns the changes it answers with.
+    pub fn run(&self, number: u32, tables: &Value) -> Result<Value, String> {
+        let copy_ssh_secret = |service: &str, key: &str| {
+            if let Some(error) = &self.keychain_error {
+                return Err(error.clone());
+            }
+            let secret = format!("{service}/{key}");
+            let there = self.secrets.contains(&secret);
+            if there {
+                self.copied.borrow_mut().push(secret);
+            }
+            Ok(there)
+        };
+        let answer = migrate(
+            &Machine {
+                home: self.path(),
+                work_dir: &self.work_dir(),
+                user: "me",
+                copy_ssh_secret: &copy_ssh_secret,
+            },
+            &json!({"steps": [{"step": number, "data": {"tables": tables}}]}).to_string(),
+        )?;
+        let mut answer: Value = serde_json::from_str(&answer).unwrap();
+        let step = &mut answer["steps"][0];
+        match step.get("error") {
+            Some(error) => Err(error.as_str().unwrap().to_owned()),
+            None => Ok(step["data"]["changes"].take()),
+        }
+    }
+}

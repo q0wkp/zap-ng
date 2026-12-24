@@ -4204,6 +4204,7 @@ ssh-profiles-settings-title = SSH profiles
 ssh-profiles-settings-keybinding = Open Settings: Profiles & Connections
 ssh-profiles-settings-load-error = The profiles file could not be read, so changes are not saved: { $error }
 ssh-profiles-settings-not-converted = The SSH profiles of an earlier version could not be converted, so changes are not saved: { $error }. ZapNG will try again on the next start.
+ssh-profiles-settings-partly-converted = Not everything an earlier version kept about SSH could be converted: { $error }. ZapNG will try again on the next start.
 ssh-profiles-settings-unreadable-profile = Profile folder “{ $directory }” can't be read and is skipped: { $error }
 ssh-profiles-edit-memory = Edit memory
 ssh-profiles-settings-tab-profiles = Profiles

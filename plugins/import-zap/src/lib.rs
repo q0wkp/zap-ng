@@ -16,12 +16,16 @@
 mod directory_names;
 mod import;
 pub mod migrations;
+mod ssh_hosts;
 mod ssh_profiles;
+#[cfg(test)]
+mod test_support;
 
 pub use import::{
     detect, import_files, import_settings, rename_values, settings_modified, split_settings,
     Report, DIRECTORIES,
 };
+pub use ssh_hosts::note_import;
 
 #[cfg(target_arch = "wasm32")]
 mod guest {
@@ -71,6 +75,7 @@ mod guest {
     impl Guest for ImportZap {
         fn handle(hook: String, payload: String) -> Result<String, String> {
             let home = Path::new("/home");
+            let work_dir = Path::new("/work");
             match hook.as_str() {
                 "detect" => {
                     let found = crate::detect(home);
@@ -83,6 +88,12 @@ mod guest {
                 "import" => {
                     let request: ImportRequest =
                         serde_json::from_str(&payload).map_err(|error| error.to_string())?;
+                    // Before the files, so that an import that is interrupted has said so.
+                    let noted = if request.only_settings {
+                        Ok(())
+                    } else {
+                        crate::note_import(work_dir)
+                    };
                     let mut report = if request.only_settings {
                         crate::import_settings(
                             home,
@@ -96,6 +107,11 @@ mod guest {
                             &request.settings_values,
                         )
                     };
+                    if let Err(error) = noted {
+                        report
+                            .errors
+                            .push(format!("the secrets of the SSH hosts: {error}"));
+                    }
                     for key in SECRET_KEYS {
                         if request.only_settings
                             || request.skip_secrets.iter().any(|skipped| skipped == key)
@@ -127,7 +143,15 @@ mod guest {
                     }
                     serde_json::to_string(&report).map_err(|error| error.to_string())
                 }
-                "migrate" => crate::migrations::migrate(&Machine { home }, &payload),
+                "migrate" => crate::migrations::migrate(
+                    &Machine {
+                        home,
+                        work_dir,
+                        user: &std::env::var("USER").unwrap_or_default(),
+                        copy_ssh_secret: &host::copy_ssh_secret,
+                    },
+                    &payload,
+                ),
                 other => Err(format!("unknown hook {other}")),
             }
         }

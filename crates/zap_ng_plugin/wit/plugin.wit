@@ -23,6 +23,12 @@ interface host {
 
     /// Stores a secret in ZapNG's own keychain entry. Needs the `secrets` capability.
     write-secret: func(key: string, value: string) -> result<_, string>;
+
+    /// Copies the secret another application stored for an SSH host in the system keychain,
+    /// under `key` of that application's service, to where ZapNG keeps the secrets of its SSH
+    /// profiles, under the same key. Returns whether there was one. Needs the `secrets`
+    /// capability.
+    copy-ssh-secret: func(service: string, key: string) -> result<bool, string>;
 }
 
 world plugin {

@@ -76,7 +76,7 @@ outside `A-Z a-z 0-9 . _ -` written as `%XX`: the name maps back to exactly one 
 | Found | Result |
 |-------|--------|
 | No `ssh/` | No profiles; the directory is made by the first write |
-| No `ssh/`, and the [migration](#migration) failed on this start | No profiles, and the whole manager is read-only, since a directory made now would be taken for the converted one. Settings > SSH profiles shows the error, no memory file can be opened, and the sync uploads no profiles. A download of the sync makes the directory and ends this state |
+| No `ssh/`, and a [migration](#migration) failed on this start | No profiles, and the whole manager is read-only, since a directory made now would be taken for the converted one. Settings > SSH profiles shows the error, no memory file can be opened, and the sync uploads no profiles. A download of the sync makes the directory and ends this state |
 | `manager.toml` that can't be parsed | The whole manager is read-only: nothing is written until the file is repaired, and Settings > SSH profiles shows the error |
 | A directory without `profile.toml` | Ignored |
 | A `profile.toml` that can't be parsed | That profile is left out, the others load. Settings > SSH profiles names the directory and the error. Its directory is never written, renamed or removed, and its name stays taken |
@@ -133,6 +133,14 @@ compiles too), so the first save renames none of them.
 
 To convert a single file put back by hand, from a backup for example, quit ZapNG, then remove `ssh/` and, in the
 state directory, `plugins/import-zap/migrated`.
+
+Versions before the single file, and Zap, kept the hosts in tables of the database. Migration 2
+(`plugins/import-zap/src/ssh_hosts.rs`) adds them to `ssh/`: a folder becomes a group, a server a profile and a
+credential a shared credential, each under the id it had, so its saved password stays its own. It writes them into
+`ssh.migrating/` first. A new `ssh/` is moved into place whole; into one that is there, `manager.toml` is moved
+first and then each profile's directory, and a run that was stopped is completed by the next. What `ssh/` already
+holds under an id is left as it is, and an id that was added once is not added again. While `ssh-profiles.toml` can't
+be converted, the hosts wait for it. Settings > SSH profiles shows why hosts could not be added.
 
 ## Sync
 

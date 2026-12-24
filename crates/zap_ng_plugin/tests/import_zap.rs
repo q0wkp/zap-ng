@@ -28,6 +28,10 @@ impl HostServices for Keychain {
             .push((key.to_owned(), value.to_owned()));
         Ok(())
     }
+
+    fn copy_ssh_secret(&self, _: &str, _: &str) -> Result<bool, String> {
+        panic!("nothing here copies a secret of an SSH host")
+    }
 }
 
 #[test]

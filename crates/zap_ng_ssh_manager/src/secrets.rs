@@ -75,37 +75,18 @@ fn account_key(node_id: &str, kind: SecretKind) -> String {
     format!("{node_id}:{}", kind.suffix())
 }
 
-/// The keychain service the original Zap saved the SSH manager's secrets under.
-pub const ZAP_SERVICE: &str = "zap.ssh";
-
-const KINDS: [SecretKind; 4] = [
-    SecretKind::Password,
-    SecretKind::Passphrase,
-    SecretKind::RootPassword,
-    SecretKind::OneKeyPassword,
-];
-
-/// Copies the secrets another keychain service holds for `node_ids` to ZapNG's own service, and
-/// returns how many there were. The other service's entries are left as they are.
-pub fn copy_secrets_from_service<'a>(
-    service: &str,
-    node_ids: impl IntoIterator<Item = &'a str>,
-) -> Result<usize, SshSecretStoreError> {
-    let mut copied = 0;
-    for node_id in node_ids {
-        for kind in KINDS {
-            let account = account_key(node_id, kind);
-            match keyring::Entry::new(service, &account)?.get_password() {
-                Ok(secret) => {
-                    keyring::Entry::new(SERVICE, &account)?.set_password(&secret)?;
-                    copied += 1;
-                }
-                Err(keyring::Error::NoEntry) => {}
-                Err(error) => return Err(error.into()),
-            }
+/// Copies the secret another application's keychain service holds under `account` to ZapNG's own
+/// service, under the same account, and returns whether there was one. The other service's
+/// entry is left as it is.
+pub fn copy_secret(service: &str, account: &str) -> Result<bool, SshSecretStoreError> {
+    match keyring::Entry::new(service, account)?.get_password() {
+        Ok(secret) => {
+            keyring::Entry::new(SERVICE, account)?.set_password(&Zeroizing::new(secret))?;
+            Ok(true)
         }
+        Err(keyring::Error::NoEntry) => Ok(false),
+        Err(error) => Err(error.into()),
     }
-    Ok(copied)
 }
 
 impl SshSecretStore for KeychainSecretStore {

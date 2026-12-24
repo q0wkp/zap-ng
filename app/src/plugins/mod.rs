@@ -29,7 +29,7 @@ use serde::{Deserialize, Serialize};
 use warp_core::channel::ChannelState;
 use warpui_extras::secure_storage;
 pub use zap_import::{
-    import_ssh_hosts, offer_zap_import, offer_zap_import_again, take_next_dialog, zap_gist_takeover,
+    offer_zap_import, offer_zap_import_again, take_next_dialog, zap_gist_takeover,
 };
 use zap_ng_plugin::{
     Database, HostDirs, HostServices, MIGRATE_HOOK, MigrationFailure, Migrations, Plugin,
@@ -128,6 +128,21 @@ impl HostServices for AppHostServices {
         secure_storage::open(&service, Self::fallback_dir(&service))
             .write_value(key, value)
             .map_err(|error| error.to_string())
+    }
+
+    fn copy_ssh_secret(&self, service: &str, key: &str) -> Result<bool, String> {
+        use zap_ng_ssh_manager::secrets::{SshSecretStoreError, copy_secret};
+
+        match copy_secret(service, key) {
+            Ok(copied) => Ok(copied),
+            // No keychain on this computer, or the user kept ZapNG out of it: there is nothing
+            // to copy, on this start or a later one.
+            Err(error @ SshSecretStoreError::NoBackend) => {
+                log::warn!("A secret of an SSH host was not copied: {error}");
+                Ok(false)
+            }
+            Err(error) => Err(error.to_string()),
+        }
     }
 }
 
@@ -633,7 +648,6 @@ pub fn run_deferred_calls() {
                     if zap_import::is_settings_update(&call.payload) {
                         continue;
                     }
-                    zap_import::mark_ssh_secrets_pending();
                     zap_import::rename_database_values();
                     let directories = plugins
                         .call(&call.plugin, "detect", "", DEFERRED_CALL_TIMEOUT)

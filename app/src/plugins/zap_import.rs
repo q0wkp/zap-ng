@@ -146,65 +146,6 @@ pub(super) fn is_settings_update(payload: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// The file that says an import has run and the imported SSH hosts are still to be taken in.
-const SSH_SECRETS_PENDING_FILE_NAME: &str = "ssh-secrets-pending";
-
-fn ssh_secrets_pending_file() -> std::path::PathBuf {
-    work_dir()
-        .join(PLUGIN_ID)
-        .join(SSH_SECRETS_PENDING_FILE_NAME)
-}
-
-/// Notes that the import has run. The SSH hosts are in the imported database, which is not
-/// in place yet, so they are taken in on the next start.
-pub(super) fn mark_ssh_secrets_pending() {
-    let path = ssh_secrets_pending_file();
-    let result = path
-        .parent()
-        .map_or(Ok(()), std::fs::create_dir_all)
-        .and_then(|()| std::fs::write(&path, ""));
-    if let Err(error) = result {
-        log::warn!("Can't write {}: {error}", path.display());
-    }
-}
-
-/// After an import, turns the SSH hosts, folders and shared credentials of the imported
-/// database into SSH profiles and groups of the same ids, and copies the passwords and
-/// passphrases Zap saved for them to where ZapNG keeps them, under those ids. To be called
-/// once the SSH profiles are loaded.
-pub fn import_ssh_hosts(ctx: &mut warpui::AppContext) {
-    use warpui::SingletonEntity as _;
-
-    let path = ssh_secrets_pending_file();
-    if !path.exists() {
-        return;
-    }
-    // Removed first, so that a failure is not met again on every start.
-    if let Err(error) = std::fs::remove_file(&path) {
-        log::warn!("Can't remove {}: {error}", path.display());
-        return;
-    }
-    let Some(hosts) = crate::ssh_profiles::legacy_hosts_in_database() else {
-        log::warn!("Can't read the imported SSH hosts");
-        return;
-    };
-    let ids: Vec<String> = hosts.ids().map(str::to_string).collect();
-    let added = crate::ssh_profiles::SshProfiles::handle(ctx).update(ctx, |profiles, ctx| {
-        profiles.import_legacy_hosts(hosts, ctx)
-    });
-    log::info!(
-        "Imported {added} SSH hosts, folders and shared credentials as profiles ({} found)",
-        ids.len()
-    );
-    match zap_ng_ssh_manager::secrets::copy_secrets_from_service(
-        zap_ng_ssh_manager::secrets::ZAP_SERVICE,
-        ids.iter().map(String::as_str),
-    ) {
-        Ok(copied) => log::info!("Imported {copied} secrets of the SSH profiles"),
-        Err(error) => log::warn!("Can't import the SSH profiles' secrets: {error}"),
-    }
-}
-
 fn imported_file() -> std::path::PathBuf {
     work_dir().join(PLUGIN_ID).join(IMPORTED_FILE_NAME)
 }

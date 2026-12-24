@@ -36,6 +36,11 @@ zh-CN = "导入 Zap 的设置和数据，并转换旧版 ZapNG 的配置。关�
 step = 1
 part = "ssh"
 
+[[migrations]]
+step = 2
+part = "ssh"
+tables = ["ssh_nodes", "ssh_servers", "ssh_onekey_credentials"]
+
 [[actions]]
 hook = "import"
 

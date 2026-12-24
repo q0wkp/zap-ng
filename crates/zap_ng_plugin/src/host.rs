@@ -13,7 +13,7 @@ use wasmtime::component::{Component, HasSelf, Linker, ResourceTable};
 use wasmtime::{Config, Engine, Store};
 use wasmtime_wasi::{DirPerms, FilePerms, WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
 
-use crate::manifest::Plugin;
+use crate::manifest::{Origin, Plugin};
 
 mod bindings {
     wasmtime::component::bindgen!({
@@ -36,6 +36,10 @@ pub trait HostServices: Send + Sync {
     fn read_secret(&self, service: &str, key: &str) -> Result<Option<String>, String>;
     /// Stores a secret in the application's own keychain entry.
     fn write_secret(&self, key: &str, value: &str) -> Result<(), String>;
+    /// Copies the secret another application stored for an SSH host, under `key` in its
+    /// keychain service, to where the application keeps those of its SSH profiles, under the
+    /// same key. Returns whether there was one.
+    fn copy_ssh_secret(&self, service: &str, key: &str) -> Result<bool, String>;
 }
 
 /// Where a plugin's directories are on this machine.
@@ -99,6 +103,11 @@ impl Host for State {
     fn write_secret(&mut self, key: String, value: String) -> Result<(), String> {
         self.check_secrets()?;
         self.services.write_secret(&key, &value)
+    }
+
+    fn copy_ssh_secret(&mut self, service: String, key: String) -> Result<bool, String> {
+        self.check_secrets()?;
+        self.services.copy_ssh_secret(&service, &key)
     }
 }
 
@@ -229,6 +238,14 @@ impl PluginHost {
 
         let mut builder = WasiCtxBuilder::new();
         builder.env("HOME", GUEST_HOME_DIR);
+        // Who the user is is no business of a plugin the user installed.
+        if plugin.origin == Origin::Bundled
+            && let Some(user) = ["USER", "LOGNAME"]
+                .iter()
+                .find_map(|name| std::env::var(name).ok())
+        {
+            builder.env("USER", user);
+        }
         builder
             .preopened_dir(&work_dir, GUEST_WORK_DIR, DirPerms::all(), FilePerms::all())
             .map_err(runtime_error)?;
