@@ -16,7 +16,7 @@ use warpui::integration::TestStep;
 use warpui::{App, SingletonEntity, TypedActionView, WindowId, async_assert};
 use zap_ng_ssh_manager::profiles::{
     AuthMethod, ForwardType, ForwardedPort, Profile, ProfileSettings, ProfilesDocument,
-    SessionState, TreeRowId, TypedKind,
+    SessionState, SshPrompt, TreeRowId, TypedKind,
 };
 
 use super::disconnect::stop_during_attempt_steps;
@@ -730,6 +730,39 @@ fn tabs_and_panes(app: &mut App, window_id: WindowId) -> (usize, usize) {
     })
 }
 
+/// The dialog of ssh's questions as it stands in a window, for a test to tell which one it is.
+struct ShownPrompt {
+    title: Option<String>,
+    question: Option<SshPrompt>,
+}
+
+impl ShownPrompt {
+    fn asks_about_host_key(&self) -> bool {
+        matches!(self.question, Some(SshPrompt::HostKey { .. }))
+    }
+}
+
+impl std::fmt::Display for ShownPrompt {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match (&self.title, &self.question) {
+            (None, _) => write!(f, "no dialog"),
+            (Some(title), None) => write!(f, "the dialog {title:?}"),
+            (Some(title), Some(question)) => write!(f, "the dialog {title:?} for {question:?}"),
+        }
+    }
+}
+
+fn shown_prompt(app: &App, window_id: WindowId) -> ShownPrompt {
+    let (title, question) = first_view::<SshPromptView>(app, window_id)
+        .map(|prompt| {
+            prompt.read(app, |prompt, _| {
+                (prompt.shown_title(), prompt.shown_question().cloned())
+            })
+        })
+        .unwrap_or_default();
+    ShownPrompt { title, question }
+}
+
 /// "Run in split pane" in the menu of a profile's row connects the profile in a pane beside
 /// the focused one, in the same tab: from the tree beside the terminal, from the settings
 /// page's list beside the settings. Host keys are checked here, so that ssh asks
@@ -771,12 +804,11 @@ pub fn profile_split_pane_steps(tag: &str) -> Vec<TestStep> {
         TestStep::new("Wait for ssh's question about the host key")
             .set_timeout(Duration::from_secs(60))
             .set_on_failure_handler("print the logs", print_logs)
-            .add_named_assertion("the question is shown", |app, window_id| {
-                let showing = first_view::<SshPromptView>(app, window_id)
-                    .is_some_and(|prompt| prompt.read(app, |prompt, _| prompt.is_showing()));
+            .add_named_assertion("the host key dialog is shown", |app, window_id| {
+                let shown = shown_prompt(app, window_id);
                 async_assert!(
-                    showing,
-                    "Expected the split pane's ssh to ask about the host key"
+                    shown.asks_about_host_key(),
+                    "Expected the dialog about the host key for the split pane's ssh, found {shown}"
                 )
             })
             .set_post_step_pause(Duration::from_secs(1)),
@@ -789,9 +821,10 @@ pub fn profile_split_pane_steps(tag: &str) -> Vec<TestStep> {
                 let seen = with_session(app, window_id, |session| {
                     session.map(|session| (session.is_typed(), session.state()))
                 });
+                let shown = shown_prompt(app, window_id);
                 async_assert!(
                     seen == Some((false, SessionState::Open)),
-                    "Expected the profile's session to open, found {seen:?}"
+                    "Expected the profile's session to open, found {seen:?} and {shown}"
                 )
             })
             .add_named_assertion("the tab has two panes", |app, window_id| {
@@ -834,7 +867,7 @@ pub fn profile_split_pane_steps(tag: &str) -> Vec<TestStep> {
         TestStep::new("Accept the host key again if ssh asks")
             .with_action(|app, window_id, _| {
                 if let Some(prompt) = first_view::<SshPromptView>(app, window_id)
-                    && prompt.read(app, |prompt, _| prompt.is_showing())
+                    && shown_prompt(app, window_id).asks_about_host_key()
                 {
                     prompt.update(app, |prompt, ctx| {
                         prompt.handle_action(&SshPromptAction::AcceptOnce, ctx);
@@ -847,9 +880,10 @@ pub fn profile_split_pane_steps(tag: &str) -> Vec<TestStep> {
             .set_on_failure_handler("print the logs", print_logs)
             .add_named_assertion("the session is open", |app, window_id| {
                 let seen = focused_session_state(app, window_id);
+                let shown = shown_prompt(app, window_id);
                 async_assert!(
                     seen == Some(SessionState::Open),
-                    "Expected the session beside the settings to open, found {seen:?}"
+                    "Expected the session beside the settings to open, found {seen:?} and {shown}"
                 )
             })
             .set_post_step_pause(Duration::from_secs(1)),

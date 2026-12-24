@@ -329,6 +329,21 @@ impl SshPromptView {
         self.shown.is_some()
     }
 
+    /// The question of ssh's now shown, if the dialog is for one.
+    #[cfg(feature = "integration_tests")]
+    pub fn shown_question(&self) -> Option<&SshPrompt> {
+        match self.shown.as_ref()? {
+            Shown::Question(question) => Some(&question.prompt),
+            Shown::Username(_) | Shown::ChangedHostKey(_) => None,
+        }
+    }
+
+    /// The title of the dialog now shown.
+    #[cfg(feature = "integration_tests")]
+    pub fn shown_title(&self) -> Option<String> {
+        self.shown.as_ref().map(Shown::title)
+    }
+
     /// Asks who to log in as, once the dialogs before this one are answered.
     pub fn ask_username(&mut self, request: UsernameRequest, ctx: &mut ViewContext<Self>) {
         self.usernames.push_back(request);
