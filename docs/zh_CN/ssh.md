@@ -181,6 +181,8 @@ ssh -N -L <LOCAL_PORT>:<TARGET_HOST>:<TARGET_PORT> <HOST>
 
 ZapNG SSH Extension 支持 Linux 主机（x86_64 和 aarch64）和 macOS 主机（Apple 芯片和 Intel）。它从与应用版本相同的 ZapNG release 下载，用这个 release 里带签名的 SHA-256 校验。这个 release 里没有扩展时，改装最新 release 里的，它的 SHA-256 按发布的值采用。每次连接时，其他客户端留在主机上、没在运行的旧版本都会被删掉。
 
+扩展由主机自行下载。主机下载不了时，ZapNG 会在本机下载后发送过去。对于无法联网的主机，请提前在“设置 > 附加组件”里下载适合它平台的扩展，之后安装时两端都不需要网络。已下载的扩展会随应用更新到相同的版本。
+
 <a id="which-extension"></a>
 
 ### 会话用哪个扩展

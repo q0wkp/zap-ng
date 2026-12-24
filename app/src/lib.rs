@@ -1641,6 +1641,7 @@ pub(crate) fn initialize_app(
     ctx.add_singleton_model(|_| ChangelogModel::new(update_http_client.clone()));
     ctx.add_singleton_model(|_| GitHubAuthNotifier::new());
     ctx.add_singleton_model(|_| NetworkStatus::new());
+    ctx.add_singleton_model(add_on_components::AddOnComponents::new);
     ctx.add_singleton_model(|_| SystemStats::new());
     ctx.add_singleton_model(|_| KeybindingChangedNotifier::new());
     ctx.add_singleton_model(crate::ssh_profiles::SshProfiles::new);

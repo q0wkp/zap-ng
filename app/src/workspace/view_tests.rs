@@ -86,6 +86,9 @@ pub(crate) fn initialize_app(app: &mut App) {
     app.add_singleton_model(|_| Prompt::mock());
     app.add_singleton_model(|_| AutoupdateState::new(Arc::new(http_client::Client::new())));
     app.add_singleton_model(|_| NetworkStatus::new());
+    app.add_singleton_model(|_| {
+        crate::add_on_components::AddOnComponents::for_test("/nonexistent".into())
+    });
     app.add_singleton_model(|_| SystemStats::new());
     app.add_singleton_model(|_| crate::tab::TabShortcutModifierState::new());
     app.add_singleton_model(CloudModel::mock);

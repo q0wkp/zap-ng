@@ -181,6 +181,8 @@ In an SSH session, a program on the host, the SSH extension, gives ZapNG what th
 
 ZapNG SSH Extension runs on Linux hosts (x86_64 and aarch64) and macOS hosts (Apple silicon and Intel). It is downloaded from ZapNG's release of the app's version and checked against that release's signed SHA-256. Where that release has none, the newest release's is installed, its SHA-256 taken as published. On every connection, the versions other clients left on the host are removed, except those still running.
 
+The host downloads it itself; where it can't, ZapNG downloads it on this computer and sends it over. For a host without network access, download the extension for the host's platform beforehand in Settings > Add-on components. It is then installed without a network on either side, and ZapNG keeps the downloaded platforms at the app's version.
+
 <a id="which-extension"></a>
 
 ### Which extension a session uses

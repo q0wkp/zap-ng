@@ -39,6 +39,7 @@ use super::ai_page::{AISettingsPageAction, AISettingsPageView};
 use super::appearance_page::AppearanceSettingsPageView;
 use super::cloud_sync_page::CloudSyncPageView;
 use super::code_page::CodeSettingsPageView;
+use super::components_page::ComponentsPageView;
 use super::features_page::FeaturesPageView;
 use super::keybindings::KeybindingsView;
 use super::mcp_servers_page::MCPServersSettingsPageView;
@@ -121,6 +122,8 @@ pub enum SettingsPageViewHandle {
     CloudSync(ViewHandle<CloudSyncPageView>),
     /// The plugin settings.
     Plugins(ViewHandle<PluginsPageView>),
+    /// The add-on components on this computer.
+    Components(ViewHandle<ComponentsPageView>),
     /// What ZapNG remembers of "don't ask again", "don't show again" and "always allow".
     ConfirmationsAndTips(ViewHandle<RememberedChoicesPageView>),
     CommandPermissions(ViewHandle<CommandPermissionsPageView>),
@@ -149,6 +152,7 @@ impl SettingsPageViewHandle {
             Network(view_handle) => ChildView::new(view_handle).finish(),
             CloudSync(view_handle) => ChildView::new(view_handle).finish(),
             Plugins(view_handle) => ChildView::new(view_handle).finish(),
+            Components(view_handle) => ChildView::new(view_handle).finish(),
             ConfirmationsAndTips(view_handle) => ChildView::new(view_handle).finish(),
             CommandPermissions(view_handle) => ChildView::new(view_handle).finish(),
             SshProfiles(view_handle) => ChildView::new(view_handle).finish(),

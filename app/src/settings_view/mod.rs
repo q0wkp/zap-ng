@@ -76,6 +76,7 @@ mod ai_page;
 mod appearance_page;
 mod cloud_sync_page;
 mod code_page;
+mod components_page;
 mod directory_color_add_picker;
 mod execution_profile_view;
 mod features;
@@ -83,6 +84,7 @@ mod features_page;
 pub mod keybindings;
 pub mod mcp_servers;
 pub mod mcp_servers_page;
+mod motion;
 mod nav;
 mod network_page;
 pub mod pane_manager;
@@ -262,6 +264,8 @@ pub enum SettingsSection {
     CloudSync,
     /// The plugin settings.
     Plugins,
+    /// The add-on components on this computer.
+    Components,
     /// What ZapNG remembers of "don't ask again", "don't show again" and "always allow".
     ConfirmationsAndTips,
     /// The SSH profiles and the options of SSH connections.
@@ -302,6 +306,7 @@ impl Display for SettingsSection {
             }
             SettingsSection::CloudSync => crate::t!("settings-section-cloud-sync"),
             SettingsSection::Plugins => crate::t!("settings-section-plugins"),
+            SettingsSection::Components => crate::t!("settings-section-components"),
             SettingsSection::ConfirmationsAndTips => {
                 crate::t!("settings-section-confirmations-and-tips")
             }
@@ -396,6 +401,7 @@ impl FromStr for SettingsSection {
             "Network" | "网络" => Ok(Self::Network),
             "CloudSync" | "Cloud Sync" | "云同步" => Ok(Self::CloudSync),
             "Plugins" => Ok(Self::Plugins),
+            "Components" => Ok(Self::Components),
             "ConfirmationsAndTips" | "Confirmations & tips" => Ok(Self::ConfirmationsAndTips),
             "SshProfiles" | "SSH profiles" => Ok(Self::SshProfiles),
             // ZapNG Wave 3-1:`OzCloudAPIKeys` 随 UI 一同物理删。
@@ -1097,6 +1103,7 @@ macro_rules! update_page {
             SettingsPageViewHandle::Network(handle) => $ctx.update_view(handle, $update),
             SettingsPageViewHandle::CloudSync(handle) => $ctx.update_view(handle, $update),
             SettingsPageViewHandle::Plugins(handle) => $ctx.update_view(handle, $update),
+            SettingsPageViewHandle::Components(handle) => $ctx.update_view(handle, $update),
             SettingsPageViewHandle::ConfirmationsAndTips(handle) => {
                 $ctx.update_view(handle, $update)
             }
@@ -1287,6 +1294,9 @@ impl SettingsView {
         settings_pages.push(SettingsPage::new(
             ctx.add_typed_action_view(plugins_page::PluginsPageView::new),
         ));
+        settings_pages.push(SettingsPage::new(
+            ctx.add_typed_action_view(components_page::ComponentsPageView::new),
+        ));
         settings_pages.push(SettingsPage::new(ctx.add_typed_action_view(
             zap_ng_remembered_choices_page::RememberedChoicesPageView::new,
         )));
@@ -1312,6 +1322,7 @@ impl SettingsView {
             SettingsNavItem::Page(SettingsSection::SshProfiles),
             SettingsNavItem::Page(SettingsSection::CloudSync),
             SettingsNavItem::Page(SettingsSection::Plugins),
+            SettingsNavItem::Page(SettingsSection::Components),
             SettingsNavItem::Page(SettingsSection::ConfirmationsAndTips),
             SettingsNavItem::Page(SettingsSection::Privacy),
             SettingsNavItem::Page(SettingsSection::About),
@@ -2054,6 +2065,7 @@ impl SettingsView {
             SettingsPageViewHandle::Network(v) => v.as_ref(app).should_render(app),
             SettingsPageViewHandle::CloudSync(v) => v.as_ref(app).should_render(app),
             SettingsPageViewHandle::Plugins(v) => v.as_ref(app).should_render(app),
+            SettingsPageViewHandle::Components(v) => v.as_ref(app).should_render(app),
             SettingsPageViewHandle::ConfirmationsAndTips(v) => v.as_ref(app).should_render(app),
             SettingsPageViewHandle::CommandPermissions(v) => v.as_ref(app).should_render(app),
             SettingsPageViewHandle::SshProfiles(v) => v.as_ref(app).should_render(app),

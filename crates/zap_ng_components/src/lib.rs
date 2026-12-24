@@ -67,6 +67,14 @@ impl Component {
         }
     }
 
+    /// The release whose file this build uses: the SSH extension's is the build's own, and there
+    /// is none for a build made from no release.
+    fn wanted_tag(self) -> Option<&'static str> {
+        match self {
+            Self::SshExtension => setup::release_tag(),
+        }
+    }
+
     pub fn packages(self) -> impl Iterator<Item = Package> {
         self.platforms().iter().map(move |platform| Package {
             component: self,
@@ -88,6 +96,11 @@ impl Package {
             component: Component::SshExtension,
             platform,
         }
+    }
+
+    /// The release whose file this build uses, if it is one in particular.
+    pub fn wanted_tag(&self) -> Option<&'static str> {
+        self.component.wanted_tag()
     }
 
     pub(crate) fn download_url(&self, tag: &str) -> String {

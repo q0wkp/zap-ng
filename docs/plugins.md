@@ -70,7 +70,7 @@ memory_limit = "512 MB"
 <key> = "<value>"
 ```
 
-Restore… on the same page restores the factory settings. ZapNG then removes everything it saved on the computer and restarts as a new install: settings, themes, history, sessions, the secrets it saved in the system keychain, and the plugins in `~/.zap-ng/plugins`. Its log files stay.
+Restore… on the same page restores the factory settings. ZapNG then removes everything it saved on the computer and restarts as a new install: settings, themes, history, sessions, the secrets it saved in the system keychain, the plugins in `~/.zap-ng/plugins`, and the downloaded add-on components. Its log files stay.
 
 <a id="a-plugin-that-runs-long"></a>
 

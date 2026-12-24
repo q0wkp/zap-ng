@@ -106,7 +106,7 @@ impl Reveal {
 
 /// How far a move has come at the share `time` of its duration (0 to 1), on the standard
 /// curve of Material Design, `cubic-bezier(0.4, 0, 0.2, 1)`.
-pub(super) fn standard_curve(time: f32) -> f32 {
+pub(crate) fn standard_curve(time: f32) -> f32 {
     const X1: f32 = 0.4;
     const Y1: f32 = 0.;
     const X2: f32 = 0.2;

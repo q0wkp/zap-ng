@@ -45,6 +45,7 @@ pub use selector_view::SshProfileSelectorAction;
 pub use selector_view::{SshProfileSelector, SshProfileSelectorEvent};
 pub use session::{SshSessions, backspace_bytes};
 pub use session_toolbar::SshSessionToolbar;
+pub(crate) use toolbar_reveal::standard_curve;
 pub use zmx_sessions::ZmxSessions;
 
 /// What the profile editor is opened on.
