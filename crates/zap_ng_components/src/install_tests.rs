@@ -71,10 +71,10 @@ impl Host for FakeHost {
         }
     }
 
-    async fn send(&self, tag: &str, path: &Path) -> Result<(), Error> {
+    async fn send(&self, package: &StoredPackage) -> Result<(), Error> {
         self.calls.lock().unwrap().push(Call::Send {
-            tag: tag.to_owned(),
-            contents: std::fs::read(path).unwrap(),
+            tag: package.tag.clone(),
+            contents: std::fs::read(&package.path).unwrap(),
         });
         Ok(())
     }

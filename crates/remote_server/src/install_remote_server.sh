@@ -26,7 +26,8 @@
 #       checksums were published have none, and are not installed
 #   6 - the tarball's SHA-256 differs from the published one
 # None of them stops the client's SCP fallback, which downloads the tarball and verifies it on
-# the client: a tarball it uploads is extracted without a check here.
+# the client. A tarball it uploads is checked here once more against {expected_sha256}, unless
+# neither program is there to do it.
 #   {bundled_resources_dir_name} - 安装脚本放置 artifact 的 resources/ 树的全局目录名
 set -e
 
@@ -59,19 +60,45 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# sha256sum on Linux (also BusyBox's), shasum on macOS.
+if command -v sha256sum >/dev/null 2>&1; then
+  sha256_tool=sha256sum
+elif command -v shasum >/dev/null 2>&1; then
+  sha256_tool=shasum
+else
+  sha256_tool=
+fi
+
+# Exits unless the tarball, which came from $1, has the SHA-256 $expected_sha256.
+verify_tarball() {
+  # From standard input, as the output then holds no path that the program could escape.
+  if [ "$sha256_tool" = sha256sum ]; then
+    actual_sha256=$(sha256sum < "$tmpdir/zap-ng.tar.gz")
+  else
+    actual_sha256=$(shasum -a 256 < "$tmpdir/zap-ng.tar.gz")
+  fi
+  actual_sha256=$(printf '%s' "${actual_sha256%% *}" | tr 'A-F' 'a-f')
+  if [ "$actual_sha256" != "$expected_sha256" ]; then
+    echo "error: SHA-256 mismatch for $1: expected $expected_sha256, got $actual_sha256; the tarball is not installed" >&2
+    exit 6
+  fi
+}
+
+# From the client when it has one: it checked the release's signature, which this host can't.
+expected_sha256="{expected_sha256}"
+
 staging_tarball_path="{staging_tarball_path}"
 if [ -n "$staging_tarball_path" ]; then
   case "$staging_tarball_path" in
     "~"|"~/"*) staging_tarball_path="${HOME}${staging_tarball_path#\~}" ;;
   esac
   mv "$staging_tarball_path" "$tmpdir/zap-ng.tar.gz"
+  # The client verified it before the upload; this makes sure that the same file arrived.
+  if [ -n "$expected_sha256" ] && [ -n "$sha256_tool" ]; then
+    verify_tarball "the uploaded tarball"
+  fi
 else
-  # sha256sum on Linux (also BusyBox's), shasum on macOS.
-  if command -v sha256sum >/dev/null 2>&1; then
-    sha256_tool=sha256sum
-  elif command -v shasum >/dev/null 2>&1; then
-    sha256_tool=shasum
-  else
+  if [ -z "$sha256_tool" ]; then
     echo "error: neither sha256sum nor shasum is available to verify the download of ZapNG's remote server" >&2
     exit 4
   fi
@@ -115,8 +142,6 @@ else
   url="{download_url}"
 
   checksum_url="{checksum_url}"
-  # From the client when it has one: it checked the release's signature, which this host can't.
-  expected_sha256="{expected_sha256}"
   if [ -z "$expected_sha256" ]; then
     # The SHA-256 first, so that a release without one isn't downloaded for nothing.
     if [ "$downloader" = curl ]; then
@@ -150,17 +175,7 @@ else
     exit "$download_status"
   fi
 
-  # From standard input, as the output then holds no path that the program could escape.
-  if [ "$sha256_tool" = sha256sum ]; then
-    actual_sha256=$(sha256sum < "$tmpdir/zap-ng.tar.gz")
-  else
-    actual_sha256=$(shasum -a 256 < "$tmpdir/zap-ng.tar.gz")
-  fi
-  actual_sha256=$(printf '%s' "${actual_sha256%% *}" | tr 'A-F' 'a-f')
-  if [ "$actual_sha256" != "$expected_sha256" ]; then
-    echo "error: SHA-256 mismatch for $url: expected $expected_sha256, got $actual_sha256; the tarball is not installed" >&2
-    exit 6
-  fi
+  verify_tarball "$url"
 fi
 
 tar -xzf "$tmpdir/zap-ng.tar.gz" -C "$tmpdir"

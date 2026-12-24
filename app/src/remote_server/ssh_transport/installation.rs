@@ -5,7 +5,7 @@ use anyhow::Result;
 use remote_server::setup;
 use remote_server::transport::{Error, InstallOutcome, InstallSource};
 use zap_ng_components::install::Host;
-use zap_ng_components::{GitHubReleases, Package};
+use zap_ng_components::{GitHubReleases, Package, StoredPackage};
 
 /// Runs the binary install sequence for the SSH transport: the remote host downloads the
 /// extension itself or, where it can't, gets the one stored on this computer over SCP.
@@ -83,7 +83,7 @@ impl Host for SshHost<'_> {
         run_install_script(self.socket_path, &script, setup::INSTALL_TIMEOUT).await
     }
 
-    async fn send(&self, tag: &str, path: &Path) -> Result<(), Error> {
+    async fn send(&self, package: &StoredPackage) -> Result<(), Error> {
         let remote_server_dir = setup::remote_server_dir();
         let remote_tarball_path = format!(
             "{remote_server_dir}/{}-{}",
@@ -109,14 +109,18 @@ impl Host for SshHost<'_> {
         log::info!("Uploading the SSH extension to {remote_tarball_path}");
         remote_server::ssh::scp_upload(
             self.socket_path,
-            path,
+            &package.path,
             &remote_tarball_path,
             setup::SCP_INSTALL_TIMEOUT,
         )
         .await
         .map_err(Error::Other)?;
 
-        let script = setup::install_script(Some(tag), Some(&remote_tarball_path), None);
+        let script = setup::install_script(
+            Some(&package.tag),
+            Some(&remote_tarball_path),
+            Some(&package.sha256),
+        );
         run_install_script(self.socket_path, &script, setup::SCP_INSTALL_TIMEOUT).await
     }
 

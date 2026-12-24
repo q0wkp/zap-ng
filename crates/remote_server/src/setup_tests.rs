@@ -955,6 +955,28 @@ fn install_script_extracts_an_uploaded_tarball_without_sha256_program() {
 }
 
 #[test]
+fn install_script_refuses_an_uploaded_tarball_that_is_not_the_one_sent() {
+    let sent = cli_tarball();
+    let mut altered = sent.clone();
+    *altered.last_mut().unwrap() ^= 1;
+    for (arrived, exit_code) in [(&sent, 0), (&altered, 6)] {
+        let directory = tempfile::tempdir().unwrap();
+        let uploaded = directory.path().join(SCP_UPLOAD_TARBALL_NAME);
+        std::fs::write(&uploaded, arrived).unwrap();
+        let script = install_script_for(
+            Some(RELEASE_TAG),
+            Some(uploaded.to_str().unwrap()),
+            Some(&sha256_hex(&sent)),
+        );
+        let run = run_install_script(&script, RemoteHost::new(Downloader::Curl, LATEST_LOCATION));
+        assert_eq!(run.exit_code, Some(exit_code), "{}", run.stderr);
+        assert_eq!(installed_binary(run.home.path()).is_file(), exit_code == 0);
+        assert!(run.calls.iter().all(|call| !call.starts_with("curl")));
+        assert_eq!(install_dir_leftovers(run.home.path()), [""; 0]);
+    }
+}
+
+#[test]
 fn checksum_url_appends_sha256_to_the_tarball() {
     let url = release_tarball_url(RELEASE_TAG, "linux", "x86_64");
     assert_eq!(checksum_url(&url), format!("{url}.sha256"));

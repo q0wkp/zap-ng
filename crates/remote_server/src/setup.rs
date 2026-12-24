@@ -673,7 +673,7 @@ const INSTALL_SCRIPT_TEMPLATE: &str = include_str!("install_remote_server.sh");
 ///
 /// `expected_sha256` is the SHA-256 the downloaded tarball must have, which the client read from
 /// the release's signed SHA-256 file ([`signed_sha256`]). Without it the script downloads that
-/// file itself, unsigned.
+/// file itself, unsigned. An uploaded tarball is checked against it on a host that can.
 ///
 /// It installs the remote server of the release `release_tag`, or of the newest release when that
 /// is `None`.
@@ -984,20 +984,24 @@ impl OpenPgpSignature {
 /// Checks that the file at `path` has the SHA-256 that `checksum_file`, the contents of the
 /// release's SHA-256 file, holds. The error says which file it was, by `name`.
 pub fn verify_sha256(path: &std::path::Path, checksum_file: &str, name: &str) -> Result<()> {
-    use sha2::{Digest, Sha256};
-
     let expected = parse_checksum_file(checksum_file)
         .ok_or_else(|| anyhow!("the SHA-256 file of {name} holds no SHA-256"))?;
-    let mut file = std::fs::File::open(path)?;
-    let mut hasher = Sha256::new();
-    std::io::copy(&mut file, &mut hasher)?;
-    let actual = hex::encode(hasher.finalize());
+    let actual = sha256_of_file(path)?;
     if actual != expected {
         return Err(anyhow!(
             "SHA-256 mismatch for {name}: expected {expected}, got {actual}"
         ));
     }
     Ok(())
+}
+
+/// The SHA-256 of the file at `path`, in lower-case hex.
+pub fn sha256_of_file(path: &std::path::Path) -> std::io::Result<String> {
+    use sha2::{Digest, Sha256};
+
+    let mut hasher = Sha256::new();
+    std::io::copy(&mut std::fs::File::open(path)?, &mut hasher)?;
+    Ok(hex::encode(hasher.finalize()))
 }
 
 /// ZapNG's releases, for this computer and the hosts alike.

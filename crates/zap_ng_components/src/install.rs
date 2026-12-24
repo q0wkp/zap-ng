@@ -10,13 +10,12 @@
 //! nothing is installed.
 
 use std::future::Future;
-use std::path::Path;
 use std::time::Duration;
 
 use remote_server::setup;
 use remote_server::transport::{Error, InstallOutcome, InstallSource};
 
-use crate::{Package, ReleaseFiles, Signature, Store};
+use crate::{Package, ReleaseFiles, Signature, Store, StoredPackage};
 
 /// The host the extension is installed on.
 pub trait Host: Sync {
@@ -29,8 +28,9 @@ pub trait Host: Sync {
         network_timeout: Duration,
     ) -> impl Future<Output = Result<(), Error>> + Send;
 
-    /// Sends the host the file at `path`, of the release `tag`, and installs it.
-    fn send(&self, tag: &str, path: &Path) -> impl Future<Output = Result<(), Error>> + Send;
+    /// Sends the host `package`, which the host checks against its SHA-256 where it can, and
+    /// installs it.
+    fn send(&self, package: &StoredPackage) -> impl Future<Output = Result<(), Error>> + Send;
 
     /// Whether the host has the extension of another version.
     fn has_another_version(&self) -> impl Future<Output = bool> + Send;
@@ -101,8 +101,7 @@ pub async fn install(
             .obtain(package, tag, Signature::Optional, files, &|_, _| {})
             .await
             .map_err(Error::Other)?;
-        host.send(&obtained.package.tag, &obtained.package.path)
-            .await
+        host.send(&obtained.package).await
     }
     .await;
     InstallOutcome {
