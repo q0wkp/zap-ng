@@ -576,7 +576,7 @@ shasum() {{
         .env("CALLS_FILE", &calls_file)
         .env("SERVED_DIR", &served_dir)
         .env("MISSING_COMMANDS", missing.join(" "))
-        .env("LATEST_RELEASE_URL", LATEST_RELEASE_URL)
+        .env("LATEST_RELEASE_URL", latest_release_url())
         .env("LATEST_LOCATION", host.latest_location)
         .output()
         .unwrap();
@@ -711,7 +711,11 @@ fn install_script_without_release_tag_downloads_the_newest_release_with_curl() {
 
     assert_eq!(run.calls.len(), 3, "{:?}", run.calls);
     assert!(run.calls[0].starts_with("curl "), "{:?}", run.calls);
-    assert!(run.calls[0].contains(LATEST_RELEASE_URL), "{:?}", run.calls);
+    assert!(
+        run.calls[0].contains(&latest_release_url()),
+        "{:?}",
+        run.calls
+    );
     assert!(
         run.calls[2].split(' ').any(|arg| arg == url),
         "{:?}",
@@ -731,7 +735,11 @@ fn install_script_without_release_tag_downloads_the_newest_release_with_wget() {
 
     assert_eq!(run.calls.len(), 3, "{:?}", run.calls);
     assert!(run.calls[0].starts_with("wget "), "{:?}", run.calls);
-    assert!(run.calls[0].contains(LATEST_RELEASE_URL), "{:?}", run.calls);
+    assert!(
+        run.calls[0].contains(&latest_release_url()),
+        "{:?}",
+        run.calls
+    );
     assert!(
         run.calls[2].split(' ').any(|arg| arg == url),
         "{:?}",

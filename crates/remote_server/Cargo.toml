@@ -12,6 +12,10 @@ authors = ["Warp Team <dev@warp.dev>"]
 publish.workspace = true
 license.workspace = true
 
+[features]
+# Lets an integration test serve the releases of the SSH extension itself.
+integration_tests = []
+
 [dependencies]
 anyhow.workspace = true
 async-channel.workspace = true

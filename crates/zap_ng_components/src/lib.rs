@@ -103,7 +103,7 @@ impl Package {
         self.component.wanted_tag()
     }
 
-    pub(crate) fn download_url(&self, tag: &str) -> String {
+    pub fn download_url(&self, tag: &str) -> String {
         self.component.download_url(tag, &self.platform)
     }
 }
@@ -113,5 +113,7 @@ pub fn version_of(tag: &str) -> &str {
     tag.strip_prefix('v').unwrap_or(tag)
 }
 
+#[cfg(any(test, feature = "test-util"))]
+pub mod test_releases;
 #[cfg(test)]
 mod test_support;

@@ -426,6 +426,21 @@ integration_tests! {
     #[ignore = "Manual test: requires real display for frame capture"]
     test_zh_cn_tour,
 
+    // The settings page of the add-on components, state by state — require a real display, run manually
+    #[ignore = "Manual test: requires real display for frame capture"]
+    test_components_page,
+    #[ignore = "Manual test: requires real display for frame capture"]
+    test_components_page_zh_cn,
+
+    // The SSH extension sent to a host that cannot download it — require a real display, a local sshd
+    // and zap-ng-integration built beside the test binary
+    #[ignore = "Manual test: requires real display and a local sshd"]
+    test_ssh_extension_stored,
+    #[ignore = "Manual test: requires real display and a local sshd"]
+    test_ssh_extension_stored_while_offline,
+    #[ignore = "Manual test: requires real display and a local sshd"]
+    test_ssh_extension_downloaded_here,
+
     // An ssh typed into the terminal gets the session toolbar — requires a real display and a local sshd
     #[ignore = "Manual test: requires real display and a local sshd"]
     test_typed_ssh_toolbar,

@@ -76,7 +76,7 @@ mod ai_page;
 mod appearance_page;
 mod cloud_sync_page;
 mod code_page;
-mod components_page;
+pub(crate) mod components_page;
 mod directory_color_add_picker;
 mod execution_profile_view;
 mod features;

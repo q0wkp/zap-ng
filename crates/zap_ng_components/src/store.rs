@@ -92,7 +92,7 @@ impl Obtained {
 impl Store {
     /// The store in the directory `root`, which need not exist.
     pub fn new(root: PathBuf) -> Self {
-        Self::with_signing_key(root, setup::RELEASE_SIGNING_PUBLIC_KEY.to_owned())
+        Self::with_signing_key(root, setup::release_signing_public_key().to_owned())
     }
 
     pub(crate) fn with_signing_key(root: PathBuf, signing_key: String) -> Self {

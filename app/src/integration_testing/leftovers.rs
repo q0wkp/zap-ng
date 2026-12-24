@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! What a test run puts on the computer beside its own process, and its removal: the
-//! directories it makes, the sshd and the zmx sessions that run out of them.
+//! directories it makes, the sshd, the SSH extension and the zmx sessions that run out of them.
 //!
 //! A run writes each directory down in a record of its own in the temporary directory,
 //! before it puts anything in it. [`remove_this_run`] removes them when the test ends, also
@@ -33,6 +33,10 @@ use nix::unistd::{Pid, User, getuid};
 
 const RECORD_PREFIX: &str = "zap-ng-test-run-";
 const RECORD_SUFFIX: &str = ".record";
+
+/// The home of the sessions of a test's sshd, in its directory, where they do not get the
+/// user's.
+pub const HOST_HOME: &str = "home";
 
 /// How long each command that ends something is given.
 const COMMAND_WITHIN: Duration = Duration::from_secs(5);
@@ -226,6 +230,7 @@ fn recorded_directory(line: &str) -> Option<PathBuf> {
 fn remove_directory(directory: &Path, of_dead_run: bool) -> io::Result<()> {
     end_zmx_sessions(&directory.join("zmx"))?;
     end_sshd(directory, of_dead_run)?;
+    end_ssh_extensions(directory)?;
     let deadline = Instant::now() + GONE_WITHIN;
     loop {
         match fs::remove_dir_all(directory) {
@@ -258,9 +263,34 @@ fn end_sshd(directory: &Path, of_dead_run: bool) -> io::Result<()> {
     }
 }
 
-/// Whether the command line of the process `pid` names the file `config`. An sshd keeps the
-/// command it was started with in the title it gives itself.
-fn runs_on(pid: i32, config: &Path) -> bool {
+/// Ends the SSH extension's daemons that were started in the home of the sshd's sessions, which
+/// outlive the connections they serve: each has its process id in a directory of its own.
+fn end_ssh_extensions(directory: &Path) -> io::Result<()> {
+    let home = directory.join(HOST_HOME);
+    let installed = remote_server::setup::remote_server_dir();
+    let Ok(entries) = fs::read_dir(home.join(installed.trim_start_matches("~/"))) else {
+        return Ok(());
+    };
+    for entry in entries.flatten() {
+        let pid_file = entry.path().join(remote_server::setup::daemon_pid_name());
+        let pid = fs::read_to_string(pid_file)
+            .ok()
+            .and_then(|pid| pid.trim().parse().ok())
+            .filter(|pid: &i32| *pid > 1);
+        // The process id may have been given to another process since.
+        if let Some(pid) = pid.filter(|pid| runs_on(*pid, &home)) {
+            match kill(Pid::from_raw(pid), Signal::SIGTERM) {
+                Ok(()) | Err(nix::errno::Errno::ESRCH) => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Whether the command line of the process `pid` names `path` or a file under it. An sshd keeps the
+/// command it was started with, and so its configuration, in the title it gives itself.
+fn runs_on(pid: i32, path: &Path) -> bool {
     Command::new("ps")
         .args(["-ww", "-o", "args=", "-p", &pid.to_string()])
         .stdin(Stdio::null())
@@ -269,7 +299,7 @@ fn runs_on(pid: i32, config: &Path) -> bool {
         .is_ok_and(|output| {
             String::from_utf8_lossy(&output.stdout)
                 .split_whitespace()
-                .any(|word| Path::new(word) == config)
+                .any(|word| Path::new(word).starts_with(path))
         })
 }
 

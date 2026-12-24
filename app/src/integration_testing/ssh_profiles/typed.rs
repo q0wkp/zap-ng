@@ -59,6 +59,9 @@ static LOCAL_SSHD: OnceLock<LocalSshd> = OnceLock::new();
 
 const SSHD: &str = "/usr/sbin/sshd";
 
+/// The file in the sshd's directory that may hold configuration of a test's own.
+pub(super) const HOST_OWN_CONFIG: &str = "sshd_config_of_test";
+
 /// A port nothing listens on now.
 pub(super) fn free_port() -> u16 {
     TcpListener::bind("127.0.0.1:0")
@@ -155,8 +158,9 @@ fn start_local_sshd_with(directory: &Path, slow_start: Option<Duration>) {
         .map(|zmx| write_zsh_startup_file(&directory, &zmx, slow_start))
         .map(|zsh| format!(" ZDOTDIR={}", zsh.display()))
         .unwrap_or_default();
+    // The first word on a subject counts: what a test's host has of its own comes first.
     let config = format!(
-        "Port {port}\nListenAddress 127.0.0.1\nHostKey {dir}/host\n\
+        "Include {dir}/{HOST_OWN_CONFIG}*\nPort {port}\nListenAddress 127.0.0.1\nHostKey {dir}/host\n\
          AuthorizedKeysFile {dir}/authorized_keys\nPidFile {dir}/sshd.pid\nUsePAM no\n\
          StrictModes no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\n\
          Subsystem sftp internal-sftp\nSetEnv ZMX_DIR={dir}/zmx{zsh_directory}\n",

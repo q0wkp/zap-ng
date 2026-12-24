@@ -78,17 +78,18 @@ impl ReleaseFiles for GitHubReleases {
     }
 
     async fn newest_tag(&self) -> Result<String> {
+        let url = setup::latest_release_url();
         // Asks where the page redirects to, without following it.
         let builder = http_client::proxy::client_builder()
             .connect_timeout(CONNECT_TIMEOUT)
             .read_timeout(STALL_TIMEOUT)
             .redirect(reqwest::redirect::Policy::none());
         let response = http_client::Client::from_client_builder(builder)?
-            .get(setup::LATEST_RELEASE_URL)
+            .get(&url)
             .header("User-Agent", "ZapNG")
             .send()
             .await
-            .map_err(|error| download_error(setup::LATEST_RELEASE_URL, &error))?;
+            .map_err(|error| download_error(&url, &error))?;
         let location = response
             .headers()
             .get("location")
@@ -98,11 +99,7 @@ impl ReleaseFiles for GitHubReleases {
             .map(str::to_owned)
             .ok_or_else(|| {
                 let reason = format!("no release found (HTTP {})", response.status().as_u16());
-                ReleaseDownloadError::Failed {
-                    url: setup::LATEST_RELEASE_URL.to_owned(),
-                    reason,
-                }
-                .into()
+                ReleaseDownloadError::Failed { url, reason }.into()
             })
     }
 }

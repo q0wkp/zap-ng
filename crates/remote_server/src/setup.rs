@@ -708,7 +708,7 @@ pub fn install_script_with_network_timeout(
     let download_url = release_tarball_url("v$release_version", "$os_name", "$arch_name");
     INSTALL_SCRIPT_TEMPLATE
         .replace("{release_tag}", tag.unwrap_or(""))
-        .replace("{latest_release_url}", LATEST_RELEASE_URL)
+        .replace("{latest_release_url}", &latest_release_url())
         .replace("{checksum_url}", &checksum_url(&download_url))
         .replace("{expected_sha256}", expected_sha256.unwrap_or(""))
         .replace("{network_timeout}", &network_timeout.as_secs().to_string())
@@ -726,7 +726,8 @@ pub fn install_script_with_network_timeout(
 fn release_tarball_url(tag: &str, os: &str, arch: &str) -> String {
     let version = tag.strip_prefix('v').unwrap_or(tag);
     format!(
-        "https://github.com/q0wkp/zap-ng/releases/download/{tag}/zap-ng-ssh-extension-{version}-{os}-{arch}.tar.gz"
+        "{}/download/{tag}/zap-ng-ssh-extension-{version}-{os}-{arch}.tar.gz",
+        releases_url()
     )
 }
 
@@ -763,7 +764,17 @@ pub fn signature_url(checksum_url: &str) -> String {
 /// workflow's secret PKGS_SIGNING_KEY. A release's own client is the only one that checks its
 /// signature, so the key can be replaced between two releases.
 #[cfg(not(target_family = "wasm"))]
-pub const RELEASE_SIGNING_PUBLIC_KEY: &str = include_str!("release_signing_key.pub");
+const RELEASE_SIGNING_PUBLIC_KEY: &str = include_str!("release_signing_key.pub");
+
+/// The key that this build's releases are signed with, in base64.
+#[cfg(not(target_family = "wasm"))]
+pub fn release_signing_public_key() -> &'static str {
+    #[cfg(feature = "integration_tests")]
+    if let Some(releases) = test_releases::get() {
+        return &releases.signing_public_key;
+    }
+    RELEASE_SIGNING_PUBLIC_KEY
+}
 
 /// The SHA-256 of the CLI tarball at `tarball_url`, from `checksum_file`, the contents of the
 /// release's SHA-256 file, once `signature_file`, the contents of its signature, shows that the
@@ -779,7 +790,7 @@ pub fn signed_sha256(
     tarball_url: &str,
 ) -> Result<String> {
     sha256_signed_with(
-        RELEASE_SIGNING_PUBLIC_KEY,
+        release_signing_public_key(),
         checksum_file,
         signature_file,
         tarball_url,
@@ -989,8 +1000,19 @@ pub fn verify_sha256(path: &std::path::Path, checksum_file: &str, name: &str) ->
     Ok(())
 }
 
+/// ZapNG's releases, for this computer and the hosts alike.
+fn releases_url() -> &'static str {
+    #[cfg(feature = "integration_tests")]
+    if let Some(releases) = test_releases::get() {
+        return &releases.url;
+    }
+    "https://github.com/q0wkp/zap-ng/releases"
+}
+
 /// The page that redirects to the newest release's page, `.../releases/tag/<tag>`.
-pub const LATEST_RELEASE_URL: &str = "https://github.com/q0wkp/zap-ng/releases/latest";
+pub fn latest_release_url() -> String {
+    format!("{}/latest", releases_url())
+}
 
 /// The tag of the release whose page `url` is, `.../releases/tag/<tag>`.
 pub fn release_tag_in_url(url: &str) -> Option<&str> {
@@ -1006,8 +1028,12 @@ fn version_suffix() -> String {
 }
 
 /// The release tag this build was made from. A build without one installs the remote server of
-/// the newest release, whose tag [`LATEST_RELEASE_URL`] redirects to.
+/// the newest release, whose tag [`latest_release_url`] redirects to.
 pub fn release_tag() -> Option<&'static str> {
+    #[cfg(feature = "integration_tests")]
+    if let Some(releases) = test_releases::get() {
+        return Some(releases.tag);
+    }
     ChannelState::app_version()
 }
 
@@ -1035,7 +1061,7 @@ pub const DEV_REMOTE_FEATURES: &str = "release_bundle,crash_reporting,standalone
 /// 判断当前是否处于「开发模式 remote-server 安装」路径。
 ///
 /// 默认条件:DEBUG 构建(`debug_assertions`)且没有注入 `GIT_RELEASE_TAG`
-/// (`app_version().is_none()`,即源码本地构建,非发行版)。这与
+/// (`release_tag().is_none()`,即源码本地构建,非发行版)。这与
 /// `remote_server_binary()` / `release_tag()` 中对「无 release tag」的
 /// 判定保持同一标准。release 构建恒为 `false`,行为完全不变。
 ///
@@ -1051,7 +1077,7 @@ pub fn is_dev_source_build() -> bool {
             return true;
         }
     }
-    cfg!(debug_assertions) && ChannelState::app_version().is_none()
+    cfg!(debug_assertions) && release_tag().is_none()
 }
 
 /// 检查二进制是否存在的超时。
@@ -1076,6 +1102,36 @@ pub const DEV_CROSS_COMPILE_TIMEOUT: Duration = Duration::from_secs(900);
 /// 数百 MB,即便 scp 开了 `-C` 压缩,跨公网上传也可能要数分钟,因此给一个
 /// 远超 `SCP_INSTALL_TIMEOUT` 的宽松上限。
 pub const DEV_UPLOAD_TIMEOUT: Duration = Duration::from_secs(1800);
+
+/// The releases of an integration test, which stand in for ZapNG's: the test serves them itself
+/// and signs them with a key of its own.
+#[cfg(feature = "integration_tests")]
+pub mod test_releases {
+    use std::sync::OnceLock;
+
+    pub struct TestReleases {
+        /// The page the releases' files and the newest release are found under.
+        pub url: String,
+        /// The release the build under test is taken to be made from.
+        pub tag: &'static str,
+        /// The Ed25519 key, in base64, that the releases are signed with.
+        pub signing_public_key: String,
+    }
+
+    static RELEASES: OnceLock<TestReleases> = OnceLock::new();
+
+    /// Has this process take `releases` for ZapNG's. Called once, before the app starts.
+    pub fn stand_in(releases: TestReleases) {
+        assert!(
+            RELEASES.set(releases).is_ok(),
+            "a test has one set of releases"
+        );
+    }
+
+    pub(super) fn get() -> Option<&'static TestReleases> {
+        RELEASES.get()
+    }
+}
 
 #[cfg(test)]
 #[path = "setup_tests.rs"]

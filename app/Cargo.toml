@@ -706,6 +706,8 @@ integration_tests = [
     "zap_ng_ui/test-util",
     "zap_ng_core/integration_tests",
     "zap_ng_terminal/integration_tests",
+    "remote_server/integration_tests",
+    "zap_ng_components/test-util",
 ]
 traces = []
 workflow_aliases = []
