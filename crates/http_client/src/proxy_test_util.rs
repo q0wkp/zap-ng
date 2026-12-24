@@ -6,6 +6,7 @@
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use super::{ProxyConfig, ProxyMode, set_global_proxy_config};
@@ -18,21 +19,43 @@ pub const REMOTE_URL: &str = "http://remote.invalid/far";
 pub struct TestServer {
     address: SocketAddr,
     heads: Arc<Mutex<Vec<String>>>,
+    connections: Arc<AtomicUsize>,
 }
 
 impl TestServer {
+    /// A server that closes each connection after its answer.
     pub fn start() -> Self {
+        Self::listen(false)
+    }
+
+    /// A server whose connections stay open for further requests.
+    pub fn start_keeping_connections() -> Self {
+        Self::listen(true)
+    }
+
+    fn listen(keep_open: bool) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind a local port");
         let address = listener.local_addr().expect("local address");
         let heads = Arc::new(Mutex::new(Vec::new()));
+        let connections = Arc::new(AtomicUsize::new(0));
         let recorded = heads.clone();
+        let counted = connections.clone();
         std::thread::spawn(move || {
-            for socket in listener.incoming().flatten() {
+            for mut socket in listener.incoming().flatten() {
+                counted.fetch_add(1, Ordering::SeqCst);
                 let recorded = recorded.clone();
-                std::thread::spawn(move || answer(socket, &recorded));
+                std::thread::spawn(
+                    move || {
+                        while answer(&mut socket, &recorded, keep_open) && keep_open {}
+                    },
+                );
             }
         });
-        Self { address, heads }
+        Self {
+            address,
+            heads,
+            connections,
+        }
     }
 
     pub fn address(&self) -> SocketAddr {
@@ -43,18 +66,24 @@ impl TestServer {
         format!("http://{}/near", self.address)
     }
 
+    /// The connections that were made to this server so far.
+    pub fn connections(&self) -> usize {
+        self.connections.load(Ordering::SeqCst)
+    }
+
     /// The requests since the last call.
     pub fn take(&self) -> Vec<String> {
         std::mem::take(&mut self.heads.lock().unwrap_or_else(PoisonError::into_inner))
     }
 }
 
-fn answer(mut socket: TcpStream, heads: &Mutex<Vec<String>>) {
+/// Answers one request, and returns false once the client has gone.
+fn answer(socket: &mut TcpStream, heads: &Mutex<Vec<String>>, keep_open: bool) -> bool {
     let mut request = Vec::new();
     let mut buffer = [0; 1024];
     while !request.windows(4).any(|window| window == b"\r\n\r\n") {
         match socket.read(&mut buffer) {
-            Ok(0) | Err(_) => return,
+            Ok(0) | Err(_) => return false,
             Ok(read) => request.extend_from_slice(&buffer[..read]),
         }
     }
@@ -68,10 +97,12 @@ fn answer(mut socket: TcpStream, heads: &Mutex<Vec<String>>) {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .push(head);
-    let _ = write!(
+    let connection = if keep_open { "keep-alive" } else { "close" };
+    write!(
         socket,
-        "HTTP/1.1 {status}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
-    );
+        "HTTP/1.1 {status}\r\ncontent-length: 0\r\nconnection: {connection}\r\n\r\n"
+    )
+    .is_ok()
 }
 
 /// Installs what no client can be built without, as the app does at startup.

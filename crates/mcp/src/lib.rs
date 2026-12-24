@@ -8,6 +8,8 @@ pub mod runtime;
 pub mod sse_transport;
 #[cfg(not(target_family = "wasm"))]
 pub mod tool_call;
+#[cfg(not(target_family = "wasm"))]
+mod transport_client;
 
 use uuid::Uuid;
 

@@ -3,16 +3,16 @@
 
 use std::time::{Duration, UNIX_EPOCH};
 
-use http_client::proxy::client_builder;
 use http_client::proxy::test_util::{assert_follows_the_setting, install_crypto_provider};
 
+use super::super::tests::{following_the_setting, without_proxy};
 use super::*;
 
 fn store(path_style: bool, prefix: &str) -> S3Store {
-    store_with(path_style, prefix, reqwest::Client::builder().no_proxy())
+    store_with(path_style, prefix, without_proxy())
 }
 
-fn store_with(path_style: bool, prefix: &str, http: ClientBuilder) -> S3Store {
+fn store_with(path_style: bool, prefix: &str, http: HttpClient) -> S3Store {
     S3Store::new(
         S3Config {
             endpoint: "https://s3.amazonaws.com".into(),
@@ -130,9 +130,9 @@ fn parses_list_objects_v2() {
 #[tokio::test]
 async fn the_client_follows_the_proxy_setting() {
     install_crypto_provider();
-    let store = store_with(true, "", client_builder());
+    let store = store_with(true, "", following_the_setting());
     assert_follows_the_setting(async |url| {
-        let _ = store.client.get(url).send().await;
+        let _ = (store.http)().get(url).send().await;
     })
     .await;
 }

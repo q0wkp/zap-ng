@@ -14,11 +14,13 @@ use aws_sigv4::http_request::{
     SigningSettings, UriPathNormalizationMode, sign,
 };
 use aws_sigv4::sign::v4;
-use reqwest::{Client, ClientBuilder, Method, StatusCode};
+use reqwest::{Method, StatusCode};
 use sha2::{Digest, Sha256};
 use url::Url;
 
-use super::{BlobStore, Listed, Precondition, StoreError, Version, Versioned, check_key, xml};
+use super::{
+    BlobStore, HttpClient, Listed, Precondition, StoreError, Version, Versioned, check_key, xml,
+};
 
 /// Where and how to reach the bucket.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,21 +42,17 @@ pub struct S3Config {
 
 pub struct S3Store {
     config: S3Config,
-    client: Client,
+    http: HttpClient,
 }
 
 impl S3Store {
-    /// `http` carries what holds for every connection of the application, its proxy above all.
-    pub fn new(config: S3Config, http: ClientBuilder) -> Result<Self, StoreError> {
+    pub fn new(config: S3Config, http: HttpClient) -> Result<Self, StoreError> {
         Url::parse(&config.endpoint)
             .map_err(|e| StoreError::Config(format!("endpoint {:?}: {e}", config.endpoint)))?;
         if config.bucket.is_empty() {
             return Err(StoreError::Config("no bucket".into()));
         }
-        Ok(Self {
-            config,
-            client: http.build()?,
-        })
+        Ok(Self { config, http })
     }
 
     fn full_key(&self, key: &str) -> String {
@@ -113,7 +111,7 @@ impl S3Store {
             &body,
             SystemTime::now(),
         )?;
-        let mut request = self.client.request(method, url).body(body);
+        let mut request = (self.http)().request(method, url).body(body);
         for (name, value) in headers.iter().chain(signed.iter()) {
             request = request.header(name.as_str(), value.as_str());
         }

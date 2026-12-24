@@ -86,6 +86,10 @@ impl From<reqwest::Error> for StoreError {
     }
 }
 
+/// Gives the client for a request that is sent now. The client carries what holds for every connection
+/// of the application, its proxy above all, and is another one once that has changed.
+pub type HttpClient = Box<dyn Fn() -> reqwest::Client + Send + Sync>;
+
 /// A key-value store with versioned, conditional writes. Keys are `/`-separated paths of ASCII letters, digits,
 /// `-`, `_` and `.`, which every backend can use as an object or file name as it is.
 pub trait BlobStore: Send + Sync {

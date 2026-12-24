@@ -14,12 +14,13 @@ use http_client::proxy::test_util::{
 use rmcp::model::{
     CallToolRequestParams, DiscoverResult, ErrorCode, ErrorData, Resource, ServerCapabilities, Tool,
 };
+use rmcp::transport::streamable_http_client::StreamableHttpClient;
 use serde_json::{Value, json};
 
 use super::{
     build_client_with_headers, challenge_parameter_names, determine_transport,
     has_caller_supplied_credential, is_oauth_challenge, query_resources_for, query_tools_for,
-    should_query_resources, should_query_tools, spawn_server,
+    should_query_resources, should_query_tools, spawn_server, transport_client,
 };
 
 /// Build a `ServerCapabilities` with selected capability flags toggled on.
@@ -1336,13 +1337,20 @@ async fn http_client_keeps_configured_headers_from_other_origins() {
     );
 }
 
-/// The one client behind the transport check, Streamable HTTP and SSE.
+/// The one client of a connected server, over Streamable HTTP and SSE.
 #[tokio::test]
 async fn the_transports_client_follows_the_proxy_setting() {
     install_crypto_provider();
-    let client = build_client_with_headers(&headers(&[("x-test", "1")])).expect("a client");
+    let client = transport_client(&headers(&[("x-test", "1")])).expect("a client");
     assert_follows_the_setting(async |url| {
-        let _ = client.get(url).send().await;
+        let _ = StreamableHttpClient::delete_session(
+            &client,
+            url.into(),
+            "session".into(),
+            None,
+            Default::default(),
+        )
+        .await;
     })
     .await;
 }

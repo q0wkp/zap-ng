@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use http_client::current_proxy_config;
 use http_client::proxy::test_util::{
     ProxySetting, REMOTE_URL, TestServer, assert_follows_the_setting, install_crypto_provider,
 };
@@ -48,7 +49,7 @@ async fn a_request_and_its_answer_arrive_whole() {
 fn the_metadata_services_are_reached_directly() {
     let setting = ProxySetting::hold();
     setting.set_custom("http://proxy.corp:8080");
-    let proxy = |url: &str| proxy_for(&Url::parse(url).unwrap());
+    let proxy = |url: &str| proxy_for(&current_proxy_config(), &Url::parse(url).unwrap());
 
     for url in [
         "http://169.254.169.254/latest/api/token",

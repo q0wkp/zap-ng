@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use futures::StreamExt as _;
-use http_client::proxy::ProxyHost;
+use http_client::proxy::{FollowingClient, ProxyHost};
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use reqwest::redirect::Policy;
 use rmcp::transport::auth::{
@@ -117,7 +117,6 @@ struct AddressRules {
     /// name don't count, since the server's owner controls them.
     server_class: Option<AddressClass>,
     server_address: Option<IpAddr>,
-    proxy: ProxyHost,
 }
 
 impl AddressRules {
@@ -133,7 +132,6 @@ impl AddressRules {
                 None => is_localhost.then_some(AddressClass::Loopback),
             },
             server_address,
-            proxy: ProxyHost::default(),
         }
     }
 
@@ -154,12 +152,18 @@ impl AddressRules {
     }
 }
 
-impl Resolve for AddressRules {
+/// Looks names up for one client, whose proxy may be at an address that the rules refuse.
+struct Resolver {
+    rules: AddressRules,
+    proxy: ProxyHost,
+}
+
+impl Resolve for Resolver {
     fn resolve(&self, name: Name) -> Resolving {
-        let rules = self.clone();
+        let rules = self.rules.clone();
+        let host = name.as_str().to_owned();
+        let is_proxy = self.proxy.is(&host);
         Box::pin(async move {
-            let host = name.as_str().to_owned();
-            let is_proxy = rules.proxy.is(&host);
             let lookup = host.clone();
             let found = tokio::task::spawn_blocking(move || (lookup.as_str(), 0).to_socket_addrs())
                 .await??;
@@ -183,8 +187,8 @@ fn refused(url: &Url) -> String {
 }
 
 pub(crate) struct OAuthHttp {
-    follow_redirects: reqwest::Client,
-    stop_redirects: reqwest::Client,
+    follow_redirects: FollowingClient,
+    stop_redirects: FollowingClient,
     rules: AddressRules,
 }
 
@@ -192,31 +196,43 @@ impl OAuthHttp {
     /// The client for the OAuth flow of the MCP server at `server`.
     pub(crate) fn new(server: &Url) -> reqwest::Result<Self> {
         let rules = AddressRules::new(server);
-        let build = |redirects: Policy| {
-            reqwest::Client::builder()
-                .proxy(rules.proxy.current_proxy())
-                .dns_resolver(Arc::new(rules.clone()))
-                .timeout(TIMEOUT)
-                .redirect(redirects)
-                .build()
-        };
         let redirect_rules = rules.clone();
-        let follow = Policy::custom(move |attempt| {
-            if !redirect_rules.allow_url(attempt.url()) {
-                let error = refused(attempt.url());
-                attempt.error(error)
-            } else if attempt.previous().len() > MAX_REDIRECTS {
-                attempt.error("too many redirects")
-            } else {
-                attempt.follow()
-            }
-        });
+        let follow = move || {
+            let rules = redirect_rules.clone();
+            Policy::custom(move |attempt| {
+                if !rules.allow_url(attempt.url()) {
+                    let error = refused(attempt.url());
+                    attempt.error(error)
+                } else if attempt.previous().len() > MAX_REDIRECTS {
+                    attempt.error("too many redirects")
+                } else {
+                    attempt.follow()
+                }
+            })
+        };
         Ok(Self {
-            follow_redirects: build(follow)?,
-            stop_redirects: build(Policy::none())?,
+            follow_redirects: client(rules.clone(), follow)?,
+            stop_redirects: client(rules.clone(), Policy::none)?,
             rules,
         })
     }
+}
+
+fn client(
+    rules: AddressRules,
+    redirects: impl Fn() -> Policy + Send + Sync + 'static,
+) -> reqwest::Result<FollowingClient> {
+    FollowingClient::new(move |config| {
+        let resolver = Resolver {
+            rules: rules.clone(),
+            proxy: ProxyHost::default(),
+        };
+        reqwest::Client::builder()
+            .proxy(resolver.proxy.proxy(config))
+            .dns_resolver(Arc::new(resolver))
+            .timeout(TIMEOUT)
+            .redirect(redirects())
+    })
 }
 
 impl OAuthHttpClient for OAuthHttp {
@@ -226,7 +242,8 @@ impl OAuthHttpClient for OAuthHttp {
                 OAuthHttpRedirectPolicy::Follow => &self.follow_redirects,
                 // `Stop`, and whatever rmcp may add: a redirect is followed only when asked for.
                 _ => &self.stop_redirects,
-            };
+            }
+            .current();
             let request = reqwest::Request::try_from(request.request)?;
             if !self.rules.allow_url(request.url()) {
                 return Err(refused(request.url()).into());

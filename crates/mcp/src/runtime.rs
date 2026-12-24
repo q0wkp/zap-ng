@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use cloud_object_models::{StaticEnvVar, TransportType};
 use futures::{FutureExt as _, StreamExt as _, TryStreamExt as _};
+use http_client::{ProxyConfig, current_proxy_config};
 use rmcp::ServiceExt as _;
 use rmcp::model::{
     ClientConfig, ClientJsonRpcMessage, ClientRequest, DiscoverRequest, DiscoverRequestParams,
@@ -27,9 +28,10 @@ use uuid::Uuid;
 use warp_errors::report_error;
 
 use super::TemplatableMCPServerInfo;
+use crate::transport_client::TransportClient;
 
-type ReqwestHttpTransport = rmcp::transport::StreamableHttpClientTransport<reqwest::Client>;
-type ReqwestSseTransport = crate::sse_transport::SseClientTransport<reqwest::Client>;
+type ReqwestHttpTransport = rmcp::transport::StreamableHttpClientTransport<TransportClient>;
+type ReqwestSseTransport = crate::sse_transport::SseClientTransport<TransportClient>;
 
 /// Convert an rmcp error to a user-friendly error message.
 pub fn error_to_user_message(error: &rmcp::RmcpError) -> String {
@@ -211,19 +213,35 @@ fn redirect_policy(has_configured_headers: bool) -> reqwest::redirect::Policy {
 pub fn build_client_with_headers(
     headers: &HashMap<String, String>,
 ) -> Result<reqwest::Client, rmcp::RmcpError> {
-    let header_map = build_header_map(headers);
+    client_builder_with_headers(current_proxy_config(), build_header_map(headers))
+        .build()
+        .map_err(client_build_error)
+}
 
-    http_client::proxy::client_builder()
+/// Like [`build_client_with_headers`], for a transport, which outlives changes of the proxy setting.
+#[allow(clippy::result_large_err)]
+fn transport_client(headers: &HashMap<String, String>) -> Result<TransportClient, rmcp::RmcpError> {
+    let header_map = build_header_map(headers);
+    TransportClient::new(move |proxy| client_builder_with_headers(proxy, header_map.clone()))
+        .map_err(client_build_error)
+}
+
+fn client_builder_with_headers(
+    proxy: ProxyConfig,
+    header_map: reqwest::header::HeaderMap,
+) -> reqwest::ClientBuilder {
+    proxy
+        .client_builder()
         // Set before the configured headers so a user-supplied `User-Agent` wins.
         .user_agent(MCP_USER_AGENT)
         .redirect(redirect_policy(!header_map.is_empty()))
         .default_headers(header_map)
-        .build()
-        .map_err(|e| {
-            rmcp::RmcpError::transport_creation::<ReqwestHttpTransport>(format!(
-                "Failed to build client with headers: {e}",
-            ))
-        })
+}
+
+fn client_build_error(e: reqwest::Error) -> rmcp::RmcpError {
+    rmcp::RmcpError::transport_creation::<ReqwestHttpTransport>(format!(
+        "Failed to build client with headers: {e}",
+    ))
 }
 
 /// Spawns a new MCP server from a given [`TransportType`].
@@ -374,7 +392,7 @@ pub async fn spawn_server(
                 Ok(Transport::Http(None, protocol)) => {
                     logger.log("[info] MCP: Using Streaming HTTP transport".to_string());
                     let transport = rmcp::transport::StreamableHttpClientTransport::with_client(
-                        build_client_with_headers(&headers)?,
+                        transport_client(&headers)?,
                         rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig::with_uri(
                             sse_server.url.clone(),
                         ),
@@ -415,7 +433,7 @@ pub async fn spawn_server(
                 Ok(Transport::Sse(None)) => {
                     logger.log("[info] MCP: Using (legacy) SSE transport (due to preflight failing with a 404)".to_string());
                     let transport = crate::sse_transport::SseClientTransport::start_with_client(
-                        build_client_with_headers(&headers)?,
+                        transport_client(&headers)?,
                         crate::sse_transport::SseClientConfig {
                             sse_endpoint: sse_server.url.clone().into(),
                             ..Default::default()
@@ -467,11 +485,11 @@ pub async fn spawn_server(
 enum Transport {
     /// The HTTP transport, with an optional authenticated client.
     Http(
-        Option<rmcp::transport::auth::AuthClient<reqwest::Client>>,
+        Option<rmcp::transport::auth::AuthClient<TransportClient>>,
         NegotiatedProtocol,
     ),
     /// The SSE transport, with an optional authenticated client.
-    Sse(Option<rmcp::transport::auth::AuthClient<reqwest::Client>>),
+    Sse(Option<rmcp::transport::auth::AuthClient<TransportClient>>),
 }
 
 /// Determines which transport to use.
@@ -601,7 +619,7 @@ struct PreflightResponse {
 async fn negotiate_protocol(
     url: &str,
     headers: &HashMap<String, String>,
-    auth_client: Option<&rmcp::transport::auth::AuthClient<reqwest::Client>>,
+    auth_client: Option<&rmcp::transport::auth::AuthClient<TransportClient>>,
 ) -> Result<PreflightResponse, rmcp::RmcpError> {
     let mut protocol = NegotiatedProtocol {
         version: ProtocolVersion::LATEST,
@@ -736,7 +754,7 @@ async fn negotiate_protocol(
 async fn send_preflight_request(
     url: &str,
     headers: &HashMap<String, String>,
-    auth_client: Option<&rmcp::transport::auth::AuthClient<reqwest::Client>>,
+    auth_client: Option<&rmcp::transport::auth::AuthClient<TransportClient>>,
     protocol: NegotiatedProtocol,
 ) -> Result<(PreflightResponse, Option<ServerJsonRpcMessage>), rmcp::RmcpError> {
     use rmcp::transport::common::http_header::{

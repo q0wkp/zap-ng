@@ -1,8 +1,23 @@
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use http_client::proxy::{FollowingClient, ProxyConfig};
+
 use super::memory::MemoryStore;
 use super::*;
+
+pub(super) fn following_the_setting() -> HttpClient {
+    let client = FollowingClient::new(ProxyConfig::client_builder).expect("a client");
+    Box::new(move || client.current())
+}
+
+pub(super) fn without_proxy() -> HttpClient {
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .build()
+        .expect("a client");
+    Box::new(move || client.clone())
+}
 
 #[test]
 fn keys() {
@@ -97,7 +112,7 @@ async fn live_s3_contract() {
                 .expect("ZAP_NG_TEST_S3_SECRET_ACCESS_KEY"),
             path_style: env("ZAP_NG_TEST_S3_PATH_STYLE").is_some_and(|v| v == "1"),
         },
-        reqwest::Client::builder(),
+        without_proxy(),
     )
     .unwrap();
     contract(&store, &run_id()).await;
@@ -116,7 +131,7 @@ async fn live_webdav_contract() {
             username: env("ZAP_NG_TEST_WEBDAV_USERNAME").unwrap_or_default(),
             password: env("ZAP_NG_TEST_WEBDAV_PASSWORD").unwrap_or_default(),
         },
-        reqwest::Client::builder(),
+        without_proxy(),
     )
     .unwrap();
     contract(&store, &run_id()).await;

@@ -189,13 +189,15 @@ fn runtime() -> tokio::runtime::Runtime {
         .expect("a runtime")
 }
 
-fn client() -> reqwest::Client {
+fn client() -> FollowingClient {
     install_crypto_provider();
-    client_builder()
-        // Reading the system's certificates is slow, and nothing here uses TLS.
-        .tls_certs_only(Vec::<reqwest::Certificate>::new())
-        .build()
-        .expect("a client")
+    FollowingClient::new(|config| {
+        config
+            .client_builder()
+            // Reading the system's certificates is slow, and nothing here uses TLS.
+            .tls_certs_only(Vec::<reqwest::Certificate>::new())
+    })
+    .expect("a client")
 }
 
 /// The one request that reached `proxy` carries the credentials, and none reached the service.
@@ -215,7 +217,8 @@ fn the_credentials_go_to_the_proxy_and_not_to_this_machine() {
     let local = TestServer::start();
     let client = client();
     let send = async |url: String| {
-        let response = client.get(url).send().await.expect("an answer");
+        let response = client.current().get(url);
+        let response = response.send().await.expect("an answer");
         assert_eq!(response.status(), 200);
     };
 
@@ -248,11 +251,103 @@ fn the_credentials_go_to_the_proxy_and_not_to_this_machine() {
     }
 }
 
+/// The connections that a client has open are those of the setting before, and none of them gets a
+/// request once the setting has changed.
+#[test]
+fn no_connection_outlives_the_setting_it_was_made_under() {
+    install_crypto_provider();
+    let setting = ProxySetting::hold();
+    let service = TestServer::start_keeping_connections();
+    let first = TestServer::start_keeping_connections();
+    let second = TestServer::start_keeping_connections();
+    let address = service.address();
+    let client = FollowingClient::new(move |config| {
+        config.client_builder().resolve("service.invalid", address)
+    })
+    .expect("a client");
+    let url = format!("http://service.invalid:{}/", address.port());
+    // One for all, since the connections end with it.
+    let runtime = runtime();
+    let send = || {
+        runtime.block_on(async {
+            let response = client.current().get(&url).send().await.expect("an answer");
+            assert_eq!(response.status(), 200);
+        })
+    };
+    let proxied = |proxy: &TestServer, password: &str| {
+        setting.set(ProxyConfig {
+            username: "user".to_string(),
+            password: password.to_string(),
+            ..custom(&proxy.address().to_string())
+        });
+    };
+    let credentials = |password: &str| {
+        let encoded = BASE64.encode(format!("user:{password}"));
+        format!("proxy-authorization: basic {encoded}").to_lowercase()
+    };
+
+    send();
+    send();
+    assert_eq!(service.take().len(), 2);
+    assert_eq!(service.connections(), 1, "the connection stays open");
+
+    proxied(&first, "one");
+    send();
+    assert_eq!(service.take(), Vec::<String>::new());
+    assert!(first.take()[0].contains(&credentials("one")));
+
+    proxied(&second, "two");
+    send();
+    assert_eq!(first.take(), Vec::<String>::new());
+    assert!(second.take()[0].contains(&credentials("two")));
+
+    setting.set_mode(ProxyMode::Off);
+    send();
+    assert_eq!(second.take(), Vec::<String>::new());
+    let heads = service.take();
+    assert_eq!(heads.len(), 1);
+    assert!(!heads[0].contains("proxy-authorization"), "{}", heads[0]);
+}
+
+#[test]
+fn a_request_under_way_when_the_setting_changes_finishes() {
+    install_crypto_provider();
+    let setting = ProxySetting::hold();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind a local port");
+    let url = format!("http://{}/", listener.local_addr().expect("local address"));
+    let (finish, wait) = std::sync::mpsc::channel::<()>();
+    let server = std::thread::spawn(move || {
+        use std::io::{BufRead as _, BufReader, Write as _};
+        let (mut socket, _) = listener.accept().expect("a connection");
+        let mut lines = BufReader::new(socket.try_clone().expect("a second handle")).lines();
+        while lines
+            .next()
+            .is_some_and(|line| line.is_ok_and(|line| !line.is_empty()))
+        {}
+        write!(socket, "HTTP/1.1 200 OK\r\ncontent-length: 8\r\n\r\nhalf").expect("the first half");
+        wait.recv().expect("the setting changes");
+        write!(socket, "half").expect("the second half");
+    });
+
+    let client = client();
+    runtime().block_on(async {
+        let mut response = client.current().get(url).send().await.expect("an answer");
+        assert_eq!(response.chunk().await.unwrap().unwrap(), "half");
+        setting.set_custom("proxy.corp:8080");
+        // Makes the new client, which drops the old one.
+        let _ = client.current();
+        finish.send(()).expect("the server waits");
+        assert_eq!(response.chunk().await.unwrap().unwrap(), "half");
+        assert!(response.chunk().await.unwrap().is_none());
+    });
+    server.join().expect("the server");
+}
+
 #[test]
 fn a_client_follows_the_setting_as_long_as_it_lives() {
     let client = client();
     runtime().block_on(assert_follows_the_setting(async |url| {
-        let _ = client.get(url).send().await;
+        let _ = client.current().get(url).send().await;
     }));
 }
 

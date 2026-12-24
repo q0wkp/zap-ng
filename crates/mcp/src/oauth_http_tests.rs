@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use http_client::current_proxy_config;
 use http_client::proxy::test_util::{
     ProxySetting, TestServer, assert_follows_the_setting, install_crypto_provider,
 };
@@ -22,15 +23,18 @@ async fn resolves(server: &str, proxy: Option<&str>, name: &str) -> bool {
     if let Some(proxy) = proxy {
         setting.set_custom(proxy);
     }
-    let rules = AddressRules::new(&url(server));
+    let resolver = Arc::new(Resolver {
+        rules: AddressRules::new(&url(server)),
+        proxy: ProxyHost::default(),
+    });
     // The rule notes the proxy when it chooses it for a connection.
     let client = reqwest::Client::builder()
-        .proxy(rules.proxy.current_proxy())
-        .dns_resolver(Arc::new(rules.clone()))
+        .proxy(resolver.proxy.proxy(current_proxy_config()))
+        .dns_resolver(resolver.clone())
         .build()
         .expect("a client");
     let _ = client.get("http://remote.invalid/").send().await;
-    rules
+    resolver
         .resolve(name.parse().expect("a DNS name"))
         .await
         .is_ok()
@@ -125,6 +129,7 @@ async fn a_proxy_on_this_machine_is_reached_by_its_name() {
     let http = OAuthHttp::new(&url("http://mcp.example.com/")).expect("a client");
     let response = http
         .follow_redirects
+        .current()
         .get("http://mcp.example.com/.well-known/oauth-authorization-server")
         .send()
         .await
@@ -139,7 +144,7 @@ async fn both_clients_follow_the_proxy_setting() {
     let http = OAuthHttp::new(&url("http://localhost/")).expect("clients");
     for client in [&http.follow_redirects, &http.stop_redirects] {
         assert_follows_the_setting(async |url| {
-            let _ = client.get(url).send().await;
+            let _ = client.current().get(url).send().await;
         })
         .await;
     }

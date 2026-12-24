@@ -102,8 +102,9 @@ fn taking_a_gist_over_gives_it_our_names() {
 #[tokio::test]
 async fn the_client_follows_the_proxy_setting() {
     install_crypto_provider();
-    let client = GistClient::new(client_builder());
     assert_follows_the_setting(async |url| {
+        // Made for each task, as in the application.
+        let client = GistClient::new(client_builder());
         let _ = client.client.get(url).send().await;
     })
     .await;

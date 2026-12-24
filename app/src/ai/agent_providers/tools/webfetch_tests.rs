@@ -405,8 +405,9 @@ async fn ssrf_safe_client_builds_with_redirect_policy() {
 #[tokio::test]
 async fn the_web_client_follows_the_proxy_setting() {
     install_crypto_provider();
-    let client = build_ssrf_safe_client().expect("build client");
     assert_follows_the_setting(async |url| {
+        // Made for each call of the tool, as in the application.
+        let client = build_ssrf_safe_client().expect("build client");
         let _ = client.get(url).send().await;
     })
     .await;
@@ -435,11 +436,11 @@ async fn internal_targets_are_refused_with_and_without_a_proxy() {
     install_crypto_provider();
     let setting = ProxySetting::hold();
     let proxy = TestServer::start();
-    let client = build_ssrf_safe_client().expect("build client");
     for custom in [false, true] {
         if custom {
             setting.set_custom(format!("http://localhost:{}", proxy.address().port()));
         }
+        let client = build_ssrf_safe_client().expect("build client");
         for url in [
             "https://localhost/",
             "https://127.0.0.1/",

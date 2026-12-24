@@ -7,10 +7,12 @@ use std::sync::Arc;
 
 use futures::StreamExt;
 use http::Uri;
+use http_client::ProxyConfig;
 use reqwest::header::ACCEPT;
 use sse_stream::SseStream;
 
 use super::sse_client::{SseClient, SseClientConfig, SseClientTransport, SseTransportError};
+use crate::transport_client::TransportClient;
 
 const HEADER_LAST_EVENT_ID: &str = "Last-Event-Id";
 const EVENT_STREAM_MIME_TYPE: &str = "text/event-stream";
@@ -76,7 +78,7 @@ impl SseClient for reqwest::Client {
     }
 }
 
-impl SseClientTransport<reqwest::Client> {
+impl SseClientTransport<TransportClient> {
     /// Creates a new transport using reqwest with the specified SSE endpoint.
     ///
     /// This is a convenience method that creates a transport using a default
@@ -85,7 +87,7 @@ impl SseClientTransport<reqwest::Client> {
         uri: impl Into<Arc<str>>,
     ) -> Result<Self, SseTransportError<reqwest::Error>> {
         SseClientTransport::start_with_client(
-            http_client::proxy::client_builder().build()?,
+            TransportClient::new(ProxyConfig::client_builder)?,
             SseClientConfig {
                 sse_endpoint: uri.into(),
                 ..Default::default()

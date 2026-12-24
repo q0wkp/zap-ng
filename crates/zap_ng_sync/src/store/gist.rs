@@ -11,12 +11,15 @@
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use reqwest::{Client, ClientBuilder, StatusCode};
+use reqwest::header::USER_AGENT;
+use reqwest::{IntoUrl, Method, StatusCode};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::sync::Mutex;
 
-use super::{BlobStore, Listed, Precondition, StoreError, Version, Versioned, check_key};
+use super::{
+    BlobStore, HttpClient, Listed, Precondition, StoreError, Version, Versioned, check_key,
+};
 use crate::types::SyncPlatform;
 
 pub const DRIVE_GIST_DESCRIPTION: &str = "ZapNG Drive (encrypted)";
@@ -24,7 +27,7 @@ pub const DRIVE_GIST_DESCRIPTION: &str = "ZapNG Drive (encrypted)";
 pub struct GistStore {
     platform: SyncPlatform,
     token: String,
-    client: Client,
+    http: HttpClient,
     gist_id: Mutex<Option<String>>,
 }
 
@@ -50,16 +53,11 @@ fn holds(precondition: &Precondition, current: Option<&Version>) -> bool {
 }
 
 impl GistStore {
-    /// `http` carries what holds for every connection of the application, its proxy above all.
-    pub fn new(platform: SyncPlatform, token: String, http: ClientBuilder) -> Self {
-        let client = http
-            .user_agent("ZapNG-Terminal")
-            .build()
-            .expect("failed to build reqwest client for GistStore");
+    pub fn new(platform: SyncPlatform, token: String, http: HttpClient) -> Self {
         Self {
             platform,
             token,
-            client,
+            http,
             gist_id: Mutex::new(None),
         }
     }
@@ -87,6 +85,13 @@ impl GistStore {
         })
     }
 
+    fn request(&self, method: Method, url: impl IntoUrl) -> reqwest::RequestBuilder {
+        (self.http)()
+            .request(method, url)
+            .header(USER_AGENT, "ZapNG-Terminal")
+            .header("authorization", self.auth())
+    }
+
     /// The drive gist's id, found by its description or created (with a placeholder file, since a gist cannot
     /// be empty).
     async fn gist_id(&self) -> Result<String, StoreError> {
@@ -97,9 +102,10 @@ impl GistStore {
         let base = self.platform.base_url();
         for page in 1..=10 {
             let response = self
-                .client
-                .get(format!("{base}/gists?page={page}&per_page=100"))
-                .header("authorization", self.auth())
+                .request(
+                    Method::GET,
+                    format!("{base}/gists?page={page}&per_page=100"),
+                )
                 .send()
                 .await?;
             let gists = self.check(response).await?;
@@ -117,9 +123,7 @@ impl GistStore {
             }
         }
         let response = self
-            .client
-            .post(format!("{base}/gists"))
-            .header("authorization", self.auth())
+            .request(Method::POST, format!("{base}/gists"))
             .json(&json!({
                 "description": DRIVE_GIST_DESCRIPTION,
                 "public": false,
@@ -141,9 +145,10 @@ impl GistStore {
     async fn files(&self) -> Result<Vec<(String, String, Version)>, StoreError> {
         let id = self.gist_id().await?;
         let response = self
-            .client
-            .get(format!("{}/gists/{id}", self.platform.base_url()))
-            .header("authorization", self.auth())
+            .request(
+                Method::GET,
+                format!("{}/gists/{id}", self.platform.base_url()),
+            )
             .send()
             .await?;
         let gist = self.check(response).await?;
@@ -157,13 +162,7 @@ impl GistStore {
                     let raw = file["raw_url"].as_str().ok_or_else(|| {
                         StoreError::Other("truncated gist file without raw_url".into())
                     })?;
-                    self.client
-                        .get(raw)
-                        .header("authorization", self.auth())
-                        .send()
-                        .await?
-                        .text()
-                        .await?
+                    self.request(Method::GET, raw).send().await?.text().await?
                 } else {
                     file["content"].as_str().unwrap_or_default().to_string()
                 };
@@ -177,9 +176,10 @@ impl GistStore {
     async fn patch(&self, files: Value) -> Result<(), StoreError> {
         let id = self.gist_id().await?;
         let response = self
-            .client
-            .patch(format!("{}/gists/{id}", self.platform.base_url()))
-            .header("authorization", self.auth())
+            .request(
+                Method::PATCH,
+                format!("{}/gists/{id}", self.platform.base_url()),
+            )
             .json(&json!({ "files": files }))
             .send()
             .await?;

@@ -9,7 +9,7 @@
 use std::sync::Arc;
 
 use cloud_object_client::ObjectClient;
-use http_client::proxy::client_builder;
+use http_client::proxy::{FollowingClient, ProxyConfig};
 use settings::Setting;
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 use zap_ng_drive_client::DriveObjectClient;
@@ -18,7 +18,7 @@ use zap_ng_sync::store::encrypted::EncryptedStore;
 use zap_ng_sync::store::gist::GistStore;
 use zap_ng_sync::store::s3::{S3Config, S3Store};
 use zap_ng_sync::store::webdav::{WebDavConfig, WebDavStore};
-use zap_ng_sync::store::{AnyStore, StoreError};
+use zap_ng_sync::store::{AnyStore, HttpClient, StoreError};
 
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::server::cloud_objects::listener::Listener;
@@ -86,7 +86,8 @@ impl DriveSyncConfig {
     }
 
     async fn open_store(self) -> Result<Arc<dyn ObjectClient>, StoreError> {
-        let http = client_builder();
+        let client = FollowingClient::new(ProxyConfig::client_builder)?;
+        let http: HttpClient = Box::new(move || client.current());
         let backend = match self.backend {
             DriveSyncBackend::S3 => AnyStore::S3(S3Store::new(
                 S3Config {

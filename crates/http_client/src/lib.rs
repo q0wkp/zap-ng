@@ -61,7 +61,7 @@ const EXTRA_HTTP_HEADERS_ENV_VAR: &str = "WARP_EXTRA_HTTP_HEADERS";
 /// that ensures any call to the underlying `reqwest::Client` are properly adapted so that they can
 /// run outside of a Tokio context.
 pub struct Client {
-    wrapped: reqwest::Client,
+    wrapped: Wrapped,
 
     /// A callback that is executed before every request is sent with a cloned
     /// version of the outbound request.  If for some reason the request cannot be
@@ -70,6 +70,13 @@ pub struct Client {
 
     /// A callback that is executed on after each response is received.
     after_response_received: Option<ResponseHookFn>,
+}
+
+enum Wrapped {
+    /// Follows the proxy setting.
+    #[cfg(not(target_family = "wasm"))]
+    Following(proxy::FollowingClient),
+    Fixed(reqwest::Client),
 }
 
 /// Type for 'hook' functions to be executed prior to sending a request. A reference to the
@@ -130,29 +137,46 @@ impl Default for Client {
 
 impl Client {
     pub fn new() -> Self {
-        #[cfg_attr(target_family = "wasm", expect(unused_mut))]
-        let mut builder = reqwest::Client::builder();
-
-        // Set some HTTP/2-related settings that aren't available on wasm.
-        #[cfg(not(target_family = "wasm"))]
-        {
-            builder = builder
-                .http2_keep_alive_interval(Duration::from_secs(60))
-                // If a pong is not received within 15s, consider the connection dead.
-                .http2_keep_alive_timeout(Duration::from_secs(15))
-                // Send these even when there aren't active streams, to ensure that we detect
-                // dead connections before we attempt to use them.
-                .http2_keep_alive_while_idle(true);
+        cfg_if::cfg_if! {
+            if #[cfg(target_family = "wasm")] {
+                Self::from_client_builder(reqwest::Client::builder())
+                    .expect("should not fail to create client")
+            } else {
+                // 应用全局 HTTP 代理配置(见 Issue #72)。
+                // WASM 目标上 reqwest::Proxy API 不可用,跳过。
+                let client = proxy::FollowingClient::new(|config| {
+                    config
+                        .client_builder()
+                        // Set some HTTP/2-related settings that aren't available on wasm.
+                        .http2_keep_alive_interval(Duration::from_secs(60))
+                        // If a pong is not received within 15s, consider the connection dead.
+                        .http2_keep_alive_timeout(Duration::from_secs(15))
+                        // Send these even when there aren't active streams, to ensure that we detect
+                        // dead connections before we attempt to use them.
+                        .http2_keep_alive_while_idle(true)
+                });
+                Self::wrap(Wrapped::Following(
+                    client.expect("should not fail to create client"),
+                ))
+            }
         }
+    }
 
-        // 应用全局 HTTP 代理配置(见 Issue #72)。
-        // WASM 目标上 reqwest::Proxy API 不可用,跳过。
-        #[cfg(not(target_family = "wasm"))]
-        {
-            builder = builder.proxy(proxy::current_proxy());
+    fn wrap(wrapped: Wrapped) -> Self {
+        Self {
+            wrapped,
+            before_request_sent: None,
+            after_response_received: None,
         }
+    }
 
-        Self::from_client_builder(builder).expect("should not fail to create client")
+    /// The client for a request that is sent now.
+    fn wrapped(&self) -> reqwest::Client {
+        match &self.wrapped {
+            #[cfg(not(target_family = "wasm"))]
+            Wrapped::Following(client) => client.current(),
+            Wrapped::Fixed(client) => client.clone(),
+        }
     }
 
     #[cfg(feature = "test-util")]
@@ -168,11 +192,9 @@ impl Client {
     }
 
     pub fn from_client_builder(client_builder: reqwest::ClientBuilder) -> reqwest::Result<Self> {
-        client_builder.build().map(|client| Self {
-            wrapped: client,
-            before_request_sent: None,
-            after_response_received: None,
-        })
+        client_builder
+            .build()
+            .map(|client| Self::wrap(Wrapped::Fixed(client)))
     }
 
     pub fn set_before_request_fn(&mut self, hook_fn: RequestHookFn) {
@@ -204,35 +226,35 @@ impl Client {
 
     pub fn get<U: IntoUrl + Clone>(&self, url: U) -> RequestBuilder<'_> {
         self.builder(
-            self.wrapped.get(url.clone()),
+            self.wrapped().get(url.clone()),
             Self::include_warp_http_headers(url),
         )
     }
 
     pub fn post<U: IntoUrl + Clone>(&self, url: U) -> RequestBuilder<'_> {
         self.builder(
-            self.wrapped.post(url.clone()),
+            self.wrapped().post(url.clone()),
             Self::include_warp_http_headers(url),
         )
     }
 
     pub fn patch<U: IntoUrl + Clone>(&self, url: U) -> RequestBuilder<'_> {
         self.builder(
-            self.wrapped.patch(url.clone()),
+            self.wrapped().patch(url.clone()),
             Self::include_warp_http_headers(url),
         )
     }
 
     pub fn put<U: IntoUrl + Clone>(&self, url: U) -> RequestBuilder<'_> {
         self.builder(
-            self.wrapped.put(url.clone()),
+            self.wrapped().put(url.clone()),
             Self::include_warp_http_headers(url),
         )
     }
 
     pub fn delete<U: IntoUrl + Clone>(&self, url: U) -> RequestBuilder<'_> {
         self.builder(
-            self.wrapped.delete(url.clone()),
+            self.wrapped().delete(url.clone()),
             Self::include_warp_http_headers(url),
         )
     }
@@ -350,13 +372,13 @@ impl Client {
 
         cfg_if::cfg_if! {
             if #[cfg(target_family = "wasm")] {
-                let result = self.wrapped.execute(request).await?;
+                let result = self.wrapped().execute(request).await?;
             } else {
                 // Explicitly await the future before converting from tokio -> futures. This is because
                 // certain calls to tokio (such as tokio::time::sleep) will panic upon creation if they
                 // are not in a tokio runtime. Wrapping the call in an async block first makes sure that it
                 // is lazily evaluated, ensuring that it is created within a tokio runtime.
-                let result = Compat::new(async { self.wrapped.execute(request).await }).await?;
+                let result = Compat::new(async { self.wrapped().execute(request).await }).await?;
             }
         }
 
@@ -675,7 +697,7 @@ impl<'c> oauth2::AsyncHttpClient<'c> for Client {
         Box::pin(async move {
             let include_warp_headers = Self::include_warp_http_headers(request.uri().to_string());
             let builder = reqwest::RequestBuilder::from_parts(
-                self.wrapped.clone(),
+                self.wrapped(),
                 request.try_into().map_err(Box::new)?,
             );
 

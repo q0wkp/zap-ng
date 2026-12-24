@@ -110,7 +110,7 @@ Settings > Network chooses the proxy for everything ZapNG sends over the network
 | Custom | An HTTP, HTTPS or SOCKS proxy at the URL you enter, except for the hosts on the no-proxy list |
 | Off | None, whatever the environment says |
 
-Requests to this machine never go through a proxy. A change applies to every new connection; one that is open already, such as that of an MCP server, keeps its proxy until it reconnects.
+Requests to this machine never go through a proxy. A change applies to every request made after it; one under way, such as the event stream of an MCP server, keeps its proxy until it ends.
 
 `git` and `gh`, which ZapNG runs for its Git buttons, follow the setting too, with two exceptions: an `http.proxy` in your Git configuration comes first, and in System mode they do not know the proxy of the macOS system settings.
 

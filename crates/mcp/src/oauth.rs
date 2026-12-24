@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use futures::future::BoxFuture;
-use http_client::proxy::client_builder;
+use http_client::ProxyConfig;
 use oauth2::{RefreshToken, TokenResponse as _};
 use rmcp::transport::auth::{
     AuthClient, AuthorizationManager, AuthorizationRequest, CredentialStore,
@@ -24,6 +24,7 @@ use warp_errors::report_error;
 use warpui_extras::secure_storage::AppContextExt as _;
 
 use crate::oauth_http::OAuthHttp;
+use crate::transport_client::TransportClient;
 
 pub const TEMPLATABLE_MCP_CREDENTIALS_KEY: &str = "TemplatableMcpCredentials";
 pub const FILE_BASED_MCP_CREDENTIALS_KEY: &str = "FileBasedMcpCredentials";
@@ -222,7 +223,7 @@ pub enum CallbackResult {
 pub async fn make_authenticated_client(
     resource_url: &str,
     auth_context: AuthContext,
-) -> Result<(AuthClient<reqwest::Client>, bool), AuthError> {
+) -> Result<(AuthClient<TransportClient>, bool), AuthError> {
     let AuthContext {
         oauth_result_rx,
         uuid,
@@ -271,7 +272,7 @@ pub async fn make_authenticated_client(
                     .with_client_secret(client_secret),
             )?;
         }
-        let client = client_builder().build()?;
+        let client = TransportClient::new(ProxyConfig::client_builder)?;
         return Ok((AuthClient::new(client, auth_manager), false));
     }
 
@@ -389,7 +390,7 @@ pub async fn make_authenticated_client(
         AuthError::InternalError("Failed to create authorization manager".to_string())
     })?;
 
-    let client = client_builder().build()?;
+    let client = TransportClient::new(ProxyConfig::client_builder)?;
     Ok((AuthClient::new(client, auth_manager), true))
 }
 

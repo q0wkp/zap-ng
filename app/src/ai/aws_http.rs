@@ -15,7 +15,7 @@ use aws_smithy_runtime_api::client::orchestrator::{HttpRequest, HttpResponse};
 use aws_smithy_runtime_api::client::result::ConnectorError;
 use aws_smithy_runtime_api::client::runtime_components::RuntimeComponents;
 use aws_smithy_types::body::SdkBody;
-use http_client::current_proxy_config;
+use http_client::proxy::{FollowingClient, ProxyConfig};
 use reqwest::Url;
 use url::Host;
 
@@ -64,21 +64,21 @@ fn is_link_local(url: &Url) -> bool {
     }
 }
 
-fn proxy_for(url: &Url) -> Option<Url> {
+fn proxy_for(config: &ProxyConfig, url: &Url) -> Option<Url> {
     if is_link_local(url) {
         return None;
     }
-    current_proxy_config().proxy_for(url)
+    config.proxy_for(url)
 }
 
-/// One client for all, since each connection reads the proxy setting anew.
-static CLIENT: LazyLock<Result<reqwest::Client, String>> = LazyLock::new(|| {
-    reqwest::Client::builder()
-        .proxy(reqwest::Proxy::custom(proxy_for))
-        .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(CONNECT_TIMEOUT)
-        .build()
-        .map_err(|error| error.to_string())
+static CLIENT: LazyLock<Result<FollowingClient, String>> = LazyLock::new(|| {
+    FollowingClient::new(|config| {
+        reqwest::Client::builder()
+            .proxy(reqwest::Proxy::custom(move |url| proxy_for(&config, url)))
+            .redirect(reqwest::redirect::Policy::none())
+            .connect_timeout(CONNECT_TIMEOUT)
+    })
+    .map_err(|error| error.to_string())
 });
 
 async fn send(
@@ -87,7 +87,8 @@ async fn send(
 ) -> Result<HttpResponse, ConnectorError> {
     let client = CLIENT
         .as_ref()
-        .map_err(|error| ConnectorError::other(error.clone().into(), None))?;
+        .map_err(|error| ConnectorError::other(error.clone().into(), None))?
+        .current();
     let method = reqwest::Method::from_bytes(request.method().as_bytes())
         .map_err(|error| ConnectorError::user(error.into()))?;
     let body = request

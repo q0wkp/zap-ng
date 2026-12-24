@@ -9,11 +9,13 @@
 //! listings walk the folders one PROPFIND level at a time, since many servers refuse `Depth: infinity`.
 
 use percent_encoding::percent_decode_str;
-use reqwest::{Client, ClientBuilder, Method, StatusCode};
+use reqwest::{Method, StatusCode};
 use sha2::{Digest, Sha256};
 use url::Url;
 
-use super::{BlobStore, Listed, Precondition, StoreError, Version, Versioned, check_key, xml};
+use super::{
+    BlobStore, HttpClient, Listed, Precondition, StoreError, Version, Versioned, check_key, xml,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WebDavConfig {
@@ -27,26 +29,21 @@ pub struct WebDavConfig {
 pub struct WebDavStore {
     base: Url,
     config: WebDavConfig,
-    client: Client,
+    http: HttpClient,
 }
 
 const PROPFIND_BODY: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 <d:propfind xmlns:d="DAV:"><d:prop><d:getetag/><d:resourcetype/></d:prop></d:propfind>"#;
 
 impl WebDavStore {
-    /// `http` carries what holds for every connection of the application, its proxy above all.
-    pub fn new(config: WebDavConfig, http: ClientBuilder) -> Result<Self, StoreError> {
+    pub fn new(config: WebDavConfig, http: HttpClient) -> Result<Self, StoreError> {
         let mut base = Url::parse(&config.url)
             .map_err(|e| StoreError::Config(format!("URL {:?}: {e}", config.url)))?;
         if !base.path().ends_with('/') {
             let path = format!("{}/", base.path());
             base.set_path(&path);
         }
-        Ok(Self {
-            base,
-            config,
-            client: http.build()?,
-        })
+        Ok(Self { base, config, http })
     }
 
     fn url(&self, key: &str) -> Result<Url, StoreError> {
@@ -56,7 +53,7 @@ impl WebDavStore {
     }
 
     fn request(&self, method: Method, url: Url) -> reqwest::RequestBuilder {
-        self.client
+        (self.http)()
             .request(method, url)
             .basic_auth(&self.config.username, Some(&self.config.password))
     }

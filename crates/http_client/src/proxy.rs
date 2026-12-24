@@ -20,11 +20,12 @@
 //!
 //! 应用通过 [`set_global_proxy_config`] 在启动 / 设置变更时注入配置。
 //!
-//! A client made with [`client_builder`] or [`current_proxy`] asks the rule for each new connection,
-//! so it follows a change of the setting however long it lives. A connection that is open already
-//! keeps the way it was made: a stream until it reconnects, an idle one until its pool drops it.
+//! A client keeps the setting it was made under for as long as it lives, and so do its connections: an
+//! open one is never used under another setting, where it could carry a new proxy's credentials to a
+//! server. What outlives a change of the setting holds a [`FollowingClient`], which gives the client
+//! for each request and makes a new one after a change. Requests under way finish on the old one.
 
-use std::sync::{Arc, OnceLock, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -70,7 +71,7 @@ impl ProxyMode {
 ///
 /// `username` 在 settings.toml 中明文存储,`password` 通过 `managed_secrets`
 /// 单独保存(与 BYOP API key 同模式),由调用方在装配本结构前注入到 [`Self::password`]。
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ProxyConfig {
     pub mode: ProxyMode,
     /// 例:`http://proxy.corp:8080`。仅在 [`ProxyMode::Custom`] 下生效。
@@ -91,6 +92,16 @@ impl ProxyConfig {
         }
         let intercept = self.matcher()?.intercept(&url.as_str().parse().ok()?)?;
         proxy_url(&intercept)
+    }
+
+    /// This setting for a client of its own kind.
+    pub fn proxy(self) -> reqwest::Proxy {
+        reqwest::Proxy::custom(move |url| self.proxy_for(url))
+    }
+
+    /// A builder for a client that keeps this setting.
+    pub fn client_builder(self) -> reqwest::ClientBuilder {
+        reqwest::Client::builder().proxy(self.proxy())
     }
 
     /// The proxy variables for a program that makes connections of its own (`curl`, `git`): the value
@@ -223,7 +234,7 @@ fn slot() -> &'static RwLock<ProxyConfig> {
 
 /// 安装新的全局代理配置。
 ///
-/// Every connection made from now on follows it, those of the clients that exist already included.
+/// Every client made from now on has it, and every [`FollowingClient`] from its next request.
 pub fn set_global_proxy_config(cfg: ProxyConfig) {
     if cfg.mode == ProxyMode::Custom && cfg.custom_url().is_none() {
         log::warn!("HTTP 代理设置为 Custom 但 URL 为空或无效,退回系统代理");
@@ -248,14 +259,54 @@ pub fn current_proxy_config() -> ProxyConfig {
     }
 }
 
-/// The rule of the setting as it stands when a connection is made.
-pub fn current_proxy() -> reqwest::Proxy {
-    reqwest::Proxy::custom(|url| current_proxy_config().proxy_for(url))
+/// A builder for a client with the setting as it stands, for one that does not outlive its task.
+/// What lives longer holds a [`FollowingClient`].
+pub fn client_builder() -> reqwest::ClientBuilder {
+    current_proxy_config().client_builder()
 }
 
-/// A builder for a client that follows the setting for as long as it lives.
-pub fn client_builder() -> reqwest::ClientBuilder {
-    reqwest::Client::builder().proxy(current_proxy())
+type Build = dyn Fn(ProxyConfig) -> reqwest::ClientBuilder + Send + Sync;
+
+/// A client that follows the setting for as long as it lives. Its clones share one client.
+#[derive(Clone)]
+pub struct FollowingClient {
+    build: Arc<Build>,
+    made: Arc<Mutex<(ProxyConfig, reqwest::Client)>>,
+}
+
+impl FollowingClient {
+    /// `build` makes the client for a setting, and keeps to it: with [`ProxyConfig::client_builder`],
+    /// or with a proxy that asks [`ProxyConfig::proxy_for`].
+    pub fn new(
+        build: impl Fn(ProxyConfig) -> reqwest::ClientBuilder + Send + Sync + 'static,
+    ) -> reqwest::Result<Self> {
+        let config = current_proxy_config();
+        let client = build(config.clone()).build()?;
+        Ok(Self {
+            build: Arc::new(build),
+            made: Arc::new(Mutex::new((config, client))),
+        })
+    }
+
+    /// The client for a request that is sent now. It is not kept for later ones.
+    pub fn current(&self) -> reqwest::Client {
+        let config = current_proxy_config();
+        let mut made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
+        if made.0 != config {
+            match (self.build)(config.clone()).build() {
+                // The connections that the old client keeps open for later requests close with it.
+                Ok(client) => *made = (config, client),
+                Err(error) => log::error!("no client for the new proxy setting: {error}"),
+            }
+        }
+        made.1.clone()
+    }
+}
+
+impl std::fmt::Debug for FollowingClient {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FollowingClient").finish_non_exhaustive()
+    }
 }
 
 /// The name of the proxy that a client connects to, for a client whose own DNS resolver refuses
@@ -264,11 +315,11 @@ pub fn client_builder() -> reqwest::ClientBuilder {
 pub struct ProxyHost(Arc<RwLock<Option<String>>>);
 
 impl ProxyHost {
-    /// [`current_proxy`], which also notes the proxy's name for each connection.
-    pub fn current_proxy(&self) -> reqwest::Proxy {
+    /// [`ProxyConfig::proxy`], which also notes the proxy's name for each connection.
+    pub fn proxy(&self, config: ProxyConfig) -> reqwest::Proxy {
         let noted = self.clone();
         reqwest::Proxy::custom(move |url| {
-            let proxy = current_proxy_config().proxy_for(url);
+            let proxy = config.proxy_for(url);
             noted.note(url, proxy.as_ref());
             proxy
         })

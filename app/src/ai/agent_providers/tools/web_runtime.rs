@@ -31,7 +31,7 @@ use anyhow::{Context, Result, bail};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 #[cfg(not(target_arch = "wasm32"))]
-use http_client::proxy::ProxyHost;
+use http_client::proxy::{ProxyHost, current_proxy_config};
 use reqwest::StatusCode;
 use reqwest::header::{ACCEPT, ACCEPT_LANGUAGE, CONTENT_LENGTH, CONTENT_TYPE, USER_AGENT};
 use reqwest::redirect::Policy;
@@ -266,7 +266,7 @@ pub fn build_ssrf_safe_client() -> Result<reqwest::Client> {
     let builder = {
         let proxy = ProxyHost::default();
         builder
-            .proxy(proxy.current_proxy())
+            .proxy(proxy.proxy(current_proxy_config()))
             .dns_resolver(Arc::new(SsrfSafeResolver { proxy }))
     };
     builder.build().context("build SSRF-safe reqwest client")
