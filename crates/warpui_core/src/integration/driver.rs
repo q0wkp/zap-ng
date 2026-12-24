@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; ended a test at its limit from its launch on, saying which step it stood at.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; ended a test at its limit from its launch on, saying which step it stood at; took a picture of the window when a step fails.
 
 use super::action_log::{self, ACTION_LOG_KEY, ActionLog};
 use super::artifacts::{self, ARTIFACTS_KEY, TestArtifacts};
@@ -237,6 +237,9 @@ pub struct TestDriver {
 
 pub const RERUN_EXIT_CODE: i32 = 127;
 
+/// The picture of the window when a step fails, in the test's artifacts directory.
+const FAILURE_SCREENSHOT: &str = "failed-step.png";
+
 /// The result of running a single integration test step. This does not include results that panic
 /// or exit the driver process (failures and cancellations).
 enum StepResult {
@@ -448,6 +451,15 @@ impl TestDriver {
         }
     }
 
+    /// Saves a picture of the window as a step's failure leaves it.
+    async fn capture_failure(&self, app: &mut App, step_data_map: &mut StepDataMap) {
+        step_data_map.insert(
+            video_recorder::SCREENSHOT_PATH_KEY,
+            FAILURE_SCREENSHOT.to_owned(),
+        );
+        self.handle_post_step_capture(app, step_data_map).await;
+    }
+
     async fn finalize_recording(&self, step_data_map: &mut StepDataMap) {
         #[cfg(feature = "integration_tests")]
         {
@@ -649,6 +661,7 @@ impl TestDriver {
                         );
                         self.persisted_data
                             .insert(RUNTIME_TAG_FAILURE_REASON.to_owned(), message.clone());
+                        self.capture_failure(app, step_data_map).await;
                         self.run_on_finish_and_export_tags(app, window_id).await;
                         panic!(
                             "Test step '{}' failed after {} attempts: {message}\nFailed in step group: {step_group_name}\n{backtrace_message}",
@@ -691,6 +704,7 @@ impl TestDriver {
                         );
                         self.persisted_data
                             .insert(RUNTIME_TAG_FAILURE_REASON.to_owned(), message.clone());
+                        self.capture_failure(app, step_data_map).await;
                         self.run_on_finish_and_export_tags(app, window_id).await;
                         panic!(
                             "Test step '{}' failed after {} attempts: {message}\nFailed in step group: {step_group_name}\n{backtrace_message}",
