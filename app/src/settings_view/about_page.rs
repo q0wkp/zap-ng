@@ -170,7 +170,7 @@ impl AboutPageView {
                         );
                     },
                 ),
-                // The last button is the one Escape presses.
+                // The last button is the one Escape and Enter press.
                 warpui::modals::ModalButton::for_app(crate::t!("common-cancel"), |_app| {}),
             ],
             |_app| {},
@@ -180,7 +180,7 @@ impl AboutPageView {
             .and_then(|workspaces| workspaces.first().cloned());
         match workspace {
             Some(workspace) => workspace.update(ctx, |view, ctx| {
-                view.show_native_modal_without_dont_show_again(dialog, ctx)
+                view.show_dangerous_native_modal(dialog, ctx)
             }),
             None => log::warn!("No workspace in window {window_id:?} to show the update warning"),
         }
@@ -863,3 +863,7 @@ impl From<ViewHandle<AboutPageView>> for SettingsPageViewHandle {
         SettingsPageViewHandle::About(view_handle)
     }
 }
+
+#[cfg(test)]
+#[path = "about_page_tests.rs"]
+mod tests;

@@ -31,12 +31,16 @@ pub(super) fn init(app: &mut AppContext) {
     ]);
 }
 
-/// Used to show a Warp-native modal dialog above a [`super::Workspace`]. The first button is [`ButtonVariant::Accent`].
+/// Used to show a Warp-native modal dialog above a [`super::Workspace`]. The button Enter
+/// presses is [`ButtonVariant::Accent`]: the first, or the last in a dangerous dialog.
 pub struct NativeModal {
     alert_dialog: Option<AlertDialogWithCallbacks<AppModalCallback>>,
     dont_show_again: bool,
     /// Whether the dialog on screen offers the "Don't show again" box.
     offers_dont_show_again: bool,
+    /// Whether going on in the dialog on screen does harm that can't be undone: Enter then
+    /// cancels, as Escape does, and only a click goes on.
+    dangerous: bool,
     modal_button_mouse_states: Vec<MouseStateHandle>,
     dont_show_again_mouse_state: MouseStateHandle,
 }
@@ -48,7 +52,7 @@ pub enum NativeModalAction {
     TriggerButtonCallback(usize),
     /// Triggers the last button in the list, as we assume the last button is "cancel".
     Close,
-    /// Triggers the first button in the list, as we assume the first button is "confirm".
+    /// Triggers the highlighted button ([`NativeModal::highlighted_button`]).
     Confirm,
 }
 
@@ -68,6 +72,7 @@ impl NativeModal {
             alert_dialog: None,
             dont_show_again,
             offers_dont_show_again: true,
+            dangerous: false,
             dont_show_again_mouse_state: Default::default(),
             modal_button_mouse_states: Default::default(),
         }
@@ -88,7 +93,7 @@ impl NativeModal {
     }
 
     pub fn set_alert_dialog(&mut self, alert_dialog: AlertDialogWithCallbacks<AppModalCallback>) {
-        self.set_dialog(alert_dialog, true);
+        self.set_dialog(alert_dialog, true, false);
     }
 
     /// Shows a dialog without the "Don't show again" box, for a question that must be asked
@@ -98,15 +103,26 @@ impl NativeModal {
         &mut self,
         alert_dialog: AlertDialogWithCallbacks<AppModalCallback>,
     ) {
-        self.set_dialog(alert_dialog, false);
+        self.set_dialog(alert_dialog, false, false);
+    }
+
+    /// Shows a dialog whose first button does harm that can't be undone. It has no "Don't show
+    /// again" box, and Enter presses the last button, which cancels.
+    pub fn set_dangerous_alert_dialog(
+        &mut self,
+        alert_dialog: AlertDialogWithCallbacks<AppModalCallback>,
+    ) {
+        self.set_dialog(alert_dialog, false, true);
     }
 
     fn set_dialog(
         &mut self,
         alert_dialog: AlertDialogWithCallbacks<AppModalCallback>,
         offers_dont_show_again: bool,
+        dangerous: bool,
     ) {
         self.offers_dont_show_again = offers_dont_show_again;
+        self.dangerous = dangerous;
         self.modal_button_mouse_states.clear();
         for _ in 0..alert_dialog.button_data.len() {
             self.modal_button_mouse_states.push(Default::default());
@@ -121,6 +137,20 @@ impl NativeModal {
         self.modal_button_mouse_states = Default::default();
     }
 
+    /// The index of the last button, the one that cancels.
+    fn cancel_button(&self) -> usize {
+        self.modal_button_mouse_states.len().saturating_sub(1)
+    }
+
+    /// The index of the button that is highlighted and that Enter presses.
+    fn highlighted_button(&self) -> usize {
+        if self.dangerous {
+            self.cancel_button()
+        } else {
+            0
+        }
+    }
+
     #[cfg(any(test, feature = "integration_tests"))]
     pub(super) fn has_alert_dialog(&self) -> bool {
         self.alert_dialog.is_some()
@@ -129,6 +159,11 @@ impl NativeModal {
     #[cfg(test)]
     pub(super) fn offers_dont_show_again(&self) -> bool {
         self.offers_dont_show_again
+    }
+
+    #[cfg(test)]
+    pub(super) fn shows_dangerous_dialog(&self) -> bool {
+        self.alert_dialog.is_some() && self.dangerous
     }
 
     fn trigger_button_callback(&mut self, idx: usize, ctx: &mut ViewContext<Self>) {
@@ -208,7 +243,7 @@ impl View for NativeModal {
                 appearance
                     .ui_builder()
                     .button(
-                        if i == 0 {
+                        if i == self.highlighted_button() {
                             ButtonVariant::Accent
                         } else {
                             ButtonVariant::Basic
@@ -269,11 +304,10 @@ impl TypedActionView for NativeModal {
                 ctx.notify();
             }
             NativeModalAction::Close => {
-                let last_button_idx = self.modal_button_mouse_states.len() - 1;
-                self.trigger_button_callback(last_button_idx, ctx);
+                self.trigger_button_callback(self.cancel_button(), ctx);
             }
             NativeModalAction::Confirm => {
-                self.trigger_button_callback(0, ctx);
+                self.trigger_button_callback(self.highlighted_button(), ctx);
             }
         }
     }

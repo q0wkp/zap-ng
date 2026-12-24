@@ -37,7 +37,7 @@ use warpui::elements::{
     ParentElement, ParentOffsetBounds, Radius, SavePosition, ScrollStateHandle, Scrollable,
     ScrollableElement, ScrollbarWidth, Shrinkable, Stack, Text, UniformList, UniformListState,
 };
-use warpui::modals::{AlertDialogWithCallbacks, ModalButton, ViewModalCallback};
+use warpui::modals::{AlertDialogWithCallbacks, AppModalCallback, ModalButton, ViewModalCallback};
 use warpui::platform::{Cursor, FilePickerConfiguration, SaveFilePickerConfiguration};
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::{
@@ -55,6 +55,7 @@ use crate::menu::{
     MenuItem, MenuItemFields, SUBMENU_OVERLAP, SubMenu,
 };
 use crate::terminal::model::session::Session;
+use crate::workspace::Workspace;
 
 const ITEM_FONT_SIZE: f32 = 14.0;
 const TOOLBAR_BUTTON_SIZE: f32 = 26.0;
@@ -1413,19 +1414,24 @@ impl ServerFileBrowserView {
             ],
             |_, _| {},
         );
-        self.ask_every_time(dialog, ctx);
+        self.ask_every_time(dialog, Workspace::show_dangerous_native_modal, ctx);
     }
 
     /// Shows a question that is asked every time, in the window: the dialog has no "Don't show
     /// again" box, since what it asks about (deleting or overwriting a host's files) can't be
-    /// undone.
+    /// undone. `show` is the workspace's way of showing it.
     fn ask_every_time(
         &mut self,
         dialog: AlertDialogWithCallbacks<ViewModalCallback<Self>>,
+        show: fn(
+            &mut Workspace,
+            AlertDialogWithCallbacks<AppModalCallback>,
+            &mut ViewContext<Workspace>,
+        ),
         ctx: &mut ViewContext<Self>,
     ) {
         let Some(workspace) = ctx
-            .views_of_type::<crate::workspace::Workspace>(ctx.window_id())
+            .views_of_type::<Workspace>(ctx.window_id())
             .and_then(|workspaces| workspaces.first().cloned())
         else {
             log::warn!("No workspace in the window to show the file browser's question");
@@ -1450,7 +1456,7 @@ impl ServerFileBrowserView {
             |_| {},
         );
         workspace.update(ctx, |workspace, ctx| {
-            workspace.show_native_modal_without_dont_show_again(dialog, ctx);
+            show(workspace, dialog, ctx);
         });
     }
 
@@ -2329,7 +2335,11 @@ impl ServerFileBrowserView {
             ],
             |_, _| {},
         );
-        self.ask_every_time(dialog, ctx);
+        self.ask_every_time(
+            dialog,
+            Workspace::show_native_modal_without_dont_show_again,
+            ctx,
+        );
     }
 
     fn start_upload_after_conflict_scan(

@@ -2,7 +2,10 @@
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use warpui::App;
+
 use super::*;
+use crate::workspace::view::tests::{initialize_app, mock_workspace};
 
 fn entry(
     path: &str,
@@ -266,4 +269,22 @@ fn selected_index_falls_back_when_collapsed_child_disappears() {
         selected_index_after_rebuild(&entries, Some("/root/.zap-ng/remote-server"), Some(4),),
         Some(0)
     );
+}
+
+#[test]
+fn enter_cancels_deleting_a_file() {
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        let workspace = mock_workspace(&mut app);
+        let browser = workspace.update(&mut app, |_, ctx| {
+            ctx.add_typed_action_view(ServerFileBrowserView::new)
+        });
+        browser.update(&mut app, |browser, ctx| {
+            browser.entries = vec![entry("/root/a", "a", FileSystemEntryKind::File, 0)];
+            browser.confirm_delete(0, ctx);
+        });
+        workspace.read(&app, |workspace, ctx| {
+            assert!(workspace.shows_dangerous_dialog(ctx));
+        });
+    });
 }

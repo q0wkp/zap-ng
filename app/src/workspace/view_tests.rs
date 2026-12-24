@@ -3948,3 +3948,17 @@ fn test_tab_group_rename_blur_does_not_commit_unfinished_name() {
         });
     });
 }
+
+#[test]
+fn enter_cancels_the_factory_reset() {
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        let workspace = mock_workspace(&mut app);
+        workspace.update(&mut app, |workspace, ctx| {
+            workspace.ask_to_restore_factory_settings(ctx);
+        });
+        workspace.read(&app, |workspace, ctx| {
+            assert!(workspace.shows_dangerous_dialog(ctx));
+        });
+    });
+}

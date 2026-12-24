@@ -8846,12 +8846,12 @@ impl Workspace {
                                 log::warn!("The factory settings were not restored: {error}");
                             }
                         }),
-                        // The last button is the one Escape presses.
+                        // The last button is the one Escape and Enter press.
                         warpui::modals::ModalButton::for_app(crate::t!("common-cancel"), |_| {}),
                     ],
                     |_| {},
                 );
-                self.show_native_modal_without_dont_show_again(dialog, ctx);
+                self.show_dangerous_native_modal(dialog, ctx);
             } else {
                 let _ = ctx;
             }
@@ -17001,6 +17001,27 @@ impl Workspace {
         self.current_workspace_state.is_native_quit_modal_open = true;
         ctx.focus(&self.native_modal);
         ctx.notify();
+    }
+
+    /// Shows a dialog whose first button does harm that can't be undone: Enter presses the last
+    /// one, which cancels, and there is no "Don't show again" box.
+    pub fn show_dangerous_native_modal(
+        &mut self,
+        dialog: AlertDialogWithCallbacks<AppModalCallback>,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        self.native_modal.update(ctx, |view, ctx| {
+            view.set_dangerous_alert_dialog(dialog);
+            ctx.notify();
+        });
+        self.current_workspace_state.is_native_quit_modal_open = true;
+        ctx.focus(&self.native_modal);
+        ctx.notify();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn shows_dangerous_dialog(&self, ctx: &AppContext) -> bool {
+        self.native_modal.as_ref(ctx).shows_dangerous_dialog()
     }
 
     fn handle_native_modal_event(&mut self, event: &NativeModalEvent, ctx: &mut ViewContext<Self>) {

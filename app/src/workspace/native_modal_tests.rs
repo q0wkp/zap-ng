@@ -88,6 +88,43 @@ fn a_dialog_without_the_box_keeps_nothing() {
 }
 
 #[test]
+fn enter_cancels_a_dangerous_dialog_and_only_its_button_goes_on() {
+    App::test((), |mut app| async move {
+        let modal = modal(&mut app);
+        let log = Rc::new(RefCell::new(Vec::new()));
+        for (action, ran) in [
+            (NativeModalAction::Confirm, "cancel"),
+            (NativeModalAction::Close, "cancel"),
+            (NativeModalAction::TriggerButtonCallback(0), "confirm"),
+        ] {
+            log.borrow_mut().clear();
+            modal.update(&mut app, |modal, ctx| {
+                modal.set_dangerous_alert_dialog(dialog(&log));
+                assert!(!modal.offers_dont_show_again());
+                assert_eq!(modal.highlighted_button(), 1);
+                modal.handle_action(&action, ctx);
+            });
+            assert_eq!(*log.borrow(), [ran], "{action:?}");
+        }
+    });
+}
+
+#[test]
+fn enter_goes_on_again_in_the_dialog_after_a_dangerous_one() {
+    App::test((), |mut app| async move {
+        let modal = modal(&mut app);
+        let log = Rc::new(RefCell::new(Vec::new()));
+        modal.update(&mut app, |modal, ctx| {
+            modal.set_dangerous_alert_dialog(dialog(&log));
+            modal.set_alert_dialog_without_dont_show_again(dialog(&log));
+            assert_eq!(modal.highlighted_button(), 0);
+            modal.handle_action(&NativeModalAction::Confirm, ctx);
+        });
+        assert_eq!(*log.borrow(), ["confirm"]);
+    });
+}
+
+#[test]
 fn the_box_shows_the_dialogs_own_label_or_the_shared_one() {
     App::test((), |mut app| async move {
         let modal = modal(&mut app);
