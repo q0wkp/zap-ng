@@ -132,6 +132,8 @@ integration_tests! {
     // Disabled due to flakiness on CI.
     #[ignore]
     test_can_bootstrap_local_fish_subshell,
+    test_can_bootstrap_slow_local_bash_subshell,
+    test_can_bootstrap_slow_local_zsh_subshell,
 
     // Tests loading command history from shell histfile.
     test_command_search_loads_history,

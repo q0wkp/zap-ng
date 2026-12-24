@@ -35,10 +35,10 @@ use warp_terminal::model::block_filter::BlockFilterQuery;
 use warp_terminal::model::blockgrid::BlockGrid;
 use warp_terminal::model::completions::{ShellCompletion, ShellCompletionUpdate};
 use warp_terminal::model::escape_sequences::ModeProvider;
+use warp_terminal::model::grid::IndexRegion;
 use warp_terminal::model::grid::grid_handler::{
     ContainsPoint, FragmentBoundary, GridHandler, Link, PossiblePath, TermMode,
 };
-use warp_terminal::model::grid::{IndexRegion, RespectDisplayedOutput};
 use warp_terminal::model::image_map::StoredImageMetadata;
 use warp_terminal::model::index::{Point, VisibleRow};
 use warp_terminal::model::iterm_image::{ITermImage, ITermImageMetadata};
@@ -89,8 +89,8 @@ use crate::terminal::shared_session::protocol::{
     AICommandMetadata, OrderedTerminalEventType, ParticipantId, SessionSourceType,
 };
 use crate::terminal::ssh::util::{InteractiveSshCommand, SshLoginState};
+use crate::terminal::warpify::prompt_watch::CursorLine;
 use crate::terminal::warpify::script_echo;
-use crate::terminal::warpify::zmx_prompt::CursorLine;
 use crate::terminal::{
     BlockPadding, ShellHost, ShellLaunchState, SizeUpdate, SizeUpdateReason, color, ssh, zmx,
 };
@@ -2062,22 +2062,10 @@ impl TerminalModel {
     /// The line the cursor stands in, whole where it is wrapped: of a long prompt in a narrow
     /// pane the cursor's own row may hold only the end, or the blank after it.
     pub fn cursor_line(&mut self) -> CursorLine {
-        let Some(block) = self.block_list.printing_block_mut() else {
-            return CursorLine::default();
-        };
-        let grid = block.grid_handler();
-        let cursor = grid.cursor_point();
-        CursorLine {
-            row: cursor.row,
-            before_cursor: grid.bounds_to_string(
-                grid.line_search_left(cursor),
-                cursor,
-                false,
-                RespectObfuscatedSecrets::No,
-                false,
-                RespectDisplayedOutput::No,
-            ),
-        }
+        self.block_list
+            .printing_block_mut()
+            .map(|block| CursorLine::of_grid(block.grid_handler()))
+            .unwrap_or_default()
     }
 
     /// Notes that the bootstrap is being written into the shell of the zmx session, so that the

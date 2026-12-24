@@ -4,6 +4,7 @@
 // Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
 
 pub mod foreground_shell;
+pub mod prompt_watch;
 pub mod render;
 pub mod script_echo;
 pub mod settings;

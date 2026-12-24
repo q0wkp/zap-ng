@@ -4,6 +4,8 @@
 // Modified by q0wkp in 2026: added a test of Tab completions in a warpified subshell; renamed the Warp and Zap names to ZapNG.
 
 use std::collections::HashMap;
+use std::fs::OpenOptions;
+use std::io::Write as _;
 use std::time::Duration;
 
 use settings::Setting as _;
@@ -14,10 +16,12 @@ use warp::integration_testing::subshell::{
     assert_subshell_banner_is_showing, assert_subshell_is_bootstrapped,
     enter_local_subshell_command, enter_remote_subshell_command, enter_ssh_password,
     set_auto_warpify_subshells, setup_gcloud_sdk, trigger_subshell_bootstrap,
-    wait_for_password_prompt,
+    wait_for_password_prompt, warpify_subshell,
 };
 use warp::integration_testing::terminal::util::current_shell_starter_and_version;
-use warp::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
+use warp::integration_testing::terminal::{
+    execute_command_successfully, wait_until_bootstrapped_single_pane_for_tab,
+};
 use warp::integration_testing::view_getters::{
     single_input_view_for_tab, single_terminal_view_for_tab,
 };
@@ -120,6 +124,81 @@ pub fn test_tab_opens_completions_in_warpified_subshell() -> Builder {
                 .with_take_screenshot("subshell-tab-completions"),
         )
 }
+
+/// Startup files of a shell that takes three seconds to start and another one for each prompt,
+/// and loses what was typed before the prompt was there. A terminal does that to a long line,
+/// of which it keeps the first 1024 bytes on macOS and 4096 on Linux; here it is all of it, so
+/// that the test fails on both systems when something is typed too early.
+///
+/// They do so only once the marker file is there, for the subshell and not for the shell of the
+/// tab.
+const SLOW_STARTUP_FILES: [(&str, &str); 2] = [
+    (
+        ".zshrc",
+        r#"
+if [ -e ~/.slow_subshell ]; then
+  sleep 3
+  precmd() {
+    [ -n "$WARP_IS_SUBSHELL" ] && return
+    sleep 1
+    while read -s -t 0.1 -k 1 _typed; do :; done
+  }
+fi
+"#,
+    ),
+    (
+        ".bashrc",
+        r#"
+if [ -e ~/.slow_subshell ]; then
+  sleep 3
+  lose_what_was_typed() {
+    [ -n "$WARP_IS_SUBSHELL" ] && return
+    sleep 1
+    while read -r -s -t 0.1 -n 1 _typed; do :; done
+  }
+  PROMPT_COMMAND=lose_what_was_typed
+fi
+"#,
+    ),
+];
+
+/// Generates an integration test that asserts that a local subshell of the given shell type is
+/// warpified although its startup files and its prompt are slow.
+macro_rules! generate_can_bootstrap_slow_local_subshell_for_shell {
+    ($fn_name:ident, $shell:literal) => {
+        /// Ensure a slow local subshell bootstraps successfully.
+        pub fn $fn_name() -> Builder {
+            new_builder()
+                .use_tmp_filesystem_for_test_root_directory()
+                .with_setup(|utils| {
+                    for (file, contents) in SLOW_STARTUP_FILES {
+                        let mut file = OpenOptions::new()
+                            .append(true)
+                            .create(true)
+                            .open(utils.test_dir().join(file))
+                            .expect("Should be able to open the startup file");
+                        file.write_all(contents.as_bytes())
+                            .expect("Should be able to write the startup file");
+                    }
+                })
+                .set_should_run_test(skip_if_powershell_core_2303)
+                .with_step(wait_until_bootstrapped_single_pane_for_tab(0))
+                .with_step(execute_command_successfully("touch ~/.slow_subshell"))
+                .with_step(enter_local_subshell_command($shell))
+                .with_step(warpify_subshell())
+                .with_step(assert_subshell_is_bootstrapped(0, 0))
+        }
+    };
+}
+
+generate_can_bootstrap_slow_local_subshell_for_shell!(
+    test_can_bootstrap_slow_local_bash_subshell,
+    "bash"
+);
+generate_can_bootstrap_slow_local_subshell_for_shell!(
+    test_can_bootstrap_slow_local_zsh_subshell,
+    "zsh"
+);
 
 macro_rules! generate_can_bootstrap_remote_subshell_for_shell {
     ($fn_name:ident, $shell:literal) => {

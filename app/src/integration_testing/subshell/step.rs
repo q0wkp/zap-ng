@@ -8,7 +8,7 @@ use std::time::Duration;
 use regex::Regex;
 use settings::Setting as _;
 use warpui::integration::{AssertionOutcome, TestStep};
-use warpui::{SingletonEntity, async_assert, async_assert_eq};
+use warpui::{SingletonEntity, TypedActionView, async_assert, async_assert_eq};
 
 use super::util::{ssh_command, user_host};
 use crate::integration_testing::step::assert_no_pending_model_events;
@@ -20,6 +20,7 @@ use crate::integration_testing::terminal::{
 };
 use crate::integration_testing::view_getters::{single_terminal_view, terminal_view};
 use crate::terminal::model::rich_content::RichContentType;
+use crate::terminal::view::TerminalAction;
 
 /// Sets environment variables needed by the Google Cloud SDK.
 pub fn setup_gcloud_sdk() -> TestStep {
@@ -107,6 +108,15 @@ pub fn assert_subshell_banner_is_showing() -> TestStep {
 
 pub fn trigger_subshell_bootstrap() -> TestStep {
     TestStep::new("Trigger subshell bootstrap").with_keystrokes(&["ctrl-i"])
+}
+
+/// Warpifies the running subshell as the command palette does, whatever offers it on screen.
+pub fn warpify_subshell() -> TestStep {
+    TestStep::new("Warpify the subshell").with_action(|app, window_id, _| {
+        single_terminal_view(app, window_id).update(app, |view, ctx| {
+            view.handle_action(&TerminalAction::TriggerSubshellBootstrap, ctx);
+        });
+    })
 }
 
 pub fn assert_subshell_is_bootstrapped(tab_index: usize, pane_index: usize) -> TestStep {
