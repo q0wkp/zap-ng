@@ -42,4 +42,4 @@ dbus-secret-service = { version = "4", features = ["crypto-rust"] }
 
 [dev-dependencies]
 # 静态链接 SQLite,避免依赖系统级 sqlite3。
-libsqlite3-sys = { version = "0.33.0", features = ["bundled"] }
+libsqlite3-sys = { version = "0.40.0", features = ["bundled"] }
