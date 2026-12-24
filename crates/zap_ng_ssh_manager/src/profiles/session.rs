@@ -171,6 +171,11 @@ impl Session {
         self.state
     }
 
+    /// The line that is still to be typed once the remote shell's prompt shows.
+    pub fn untyped_after_login(&self) -> Option<&str> {
+        self.after_login.as_deref()
+    }
+
     /// Whether ssh is running, connected or not yet.
     pub fn is_running(&self) -> bool {
         self.running

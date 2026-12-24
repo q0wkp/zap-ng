@@ -201,9 +201,59 @@ fn master_socket(app: &mut App, window_id: WindowId) -> Option<PathBuf> {
     })
 }
 
-/// Prints the lines of the app's log about ssh, and the test sshd's log, when a step times out:
-/// the test's directory, which holds them, is removed afterwards.
-pub(super) fn print_logs(_: &mut App, _: WindowId) -> warpui::integration::AssertionOutcome {
+/// Prints what each terminal of the window shows and what ZapNG knows of its ssh: the end of
+/// the running command's output, the zmx session, and the line still to be typed after login.
+fn print_terminals(app: &mut App, window_id: WindowId) {
+    const LINES_PRINTED: usize = 30;
+
+    let terminals = app
+        .views_of_type::<TerminalView>(window_id)
+        .unwrap_or_default();
+    app.read(|ctx| {
+        let sessions = SshSessions::as_ref(ctx);
+        for terminal in &terminals {
+            let id = terminal.id();
+            match sessions.session(id) {
+                Some(session) => eprintln!(
+                    "--- terminal {id:?}: ssh {:?}, typed {:?}, retry {:?}, zmx session to get \
+                     back to {:?}, still to be typed {:?}",
+                    session.state(),
+                    session.typed_kind(),
+                    session.retry(),
+                    session.zmx_session(),
+                    session.untyped_after_login(),
+                ),
+                None => eprintln!("--- terminal {id:?}: no ssh is followed"),
+            }
+            let view = terminal.as_ref(ctx);
+            // Before the model is locked: it locks the model itself.
+            let running = view.is_long_running();
+            let model = view.model.lock();
+            let output = model
+                .block_list()
+                .active_block()
+                .output_grid()
+                .contents_to_string_with_secrets_unobfuscated(false, None);
+            let lines: Vec<&str> = output.trim_end().lines().collect();
+            eprintln!(
+                "    a command runs: {running}, reported zmx session {:?}, the end of its output:",
+                model.zmx_session(),
+            );
+            for line in &lines[lines.len().saturating_sub(LINES_PRINTED)..] {
+                // Quoted, so that what a prompt ends in can be told.
+                eprintln!("    {line:?}");
+            }
+        }
+    });
+}
+
+/// Prints the terminals, the lines of the app's log about ssh, and the test sshd's log, when a
+/// step times out: the test's directory, which holds the logs, is removed afterwards.
+pub(super) fn print_logs(
+    app: &mut App,
+    window_id: WindowId,
+) -> warpui::integration::AssertionOutcome {
+    print_terminals(app, window_id);
     if let Ok(path) = warp_logging::log_file_path() {
         let log = std::fs::read_to_string(&path).unwrap_or_default();
         eprintln!(

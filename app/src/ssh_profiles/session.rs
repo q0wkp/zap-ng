@@ -332,6 +332,12 @@ impl TrackedSession {
         self.session.offers_reconnect()
     }
 
+    /// The line that is still to be typed once the remote shell's prompt shows.
+    #[cfg(any(test, feature = "integration_tests"))]
+    pub fn untyped_after_login(&self) -> Option<&str> {
+        self.session.untyped_after_login()
+    }
+
     pub fn end(&self) -> Option<&SessionEnd> {
         self.session.end()
     }
