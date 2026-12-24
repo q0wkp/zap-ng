@@ -18,24 +18,6 @@ use super::settings::{
     ForwardType, ForwardedPort, LoginScript, ResolvedSettings, SessionEndBehavior,
 };
 
-/// What is typed into a running ssh to end it from this side: an interrupt and a return, so
-/// that a line half typed on the remote side is dropped and ssh stands at the start of a
-/// line, then ssh's own escape for closing the session.
-pub const DISCONNECT_KEYS: &str = "\x03\r~.";
-/// The same for a session whose remote shell waits at a prompt with nothing typed, as one
-/// with ZapNG's own input does: there an interrupt would be read as a character of a
-/// command.
-pub const DISCONNECT_KEYS_AT_EMPTY_PROMPT: &str = "\r~.";
-
-fn disconnect_keys(at_empty_prompt: bool) -> String {
-    if at_empty_prompt {
-        DISCONNECT_KEYS_AT_EMPTY_PROMPT
-    } else {
-        DISCONNECT_KEYS
-    }
-    .to_string()
-}
-
 /// How long after the connection opened the remote shell's prompt is waited for, to type
 /// the line that follows login.
 const AFTER_LOGIN_WITHIN: Duration = Duration::from_secs(30);
@@ -74,6 +56,9 @@ pub enum SessionState {
 pub enum SessionEffect {
     /// Type this into the session.
     Type(String),
+    /// End the tab's ssh from this side, by its process: nothing is typed into the session,
+    /// where a program would read it.
+    EndSsh,
     /// Clear the terminal of what was printed while connecting.
     ClearTerminal,
     /// Start ssh again.
@@ -307,14 +292,13 @@ impl Session {
     }
 
     /// The user's command to disconnect: the tab stays, whatever the profile says.
-    /// `at_empty_prompt` says that the remote shell waits with nothing typed.
-    pub fn disconnect(&mut self, at_empty_prompt: bool) -> Vec<SessionEffect> {
+    pub fn disconnect(&mut self) -> Vec<SessionEffect> {
         if !self.running {
             return Vec::new();
         }
         self.disconnected_by_hand = true;
         self.retry = None;
-        vec![SessionEffect::Type(disconnect_keys(at_empty_prompt))]
+        vec![SessionEffect::EndSsh]
     }
 
     /// The user's command to stop connecting again after a lost connection: the tab stays
@@ -353,11 +337,11 @@ impl Session {
     }
 
     /// The user's command to reconnect: a running session is ended first and started again
-    /// once it has. `at_empty_prompt` says that the remote shell waits with nothing typed.
-    pub fn request_reconnect(&mut self, at_empty_prompt: bool) -> Vec<SessionEffect> {
+    /// once it has.
+    pub fn request_reconnect(&mut self) -> Vec<SessionEffect> {
         if self.running {
             self.reconnect_wanted = true;
-            vec![SessionEffect::Type(disconnect_keys(at_empty_prompt))]
+            vec![SessionEffect::EndSsh]
         } else {
             self.offers_reconnect = false;
             vec![SessionEffect::Reconnect]

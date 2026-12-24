@@ -85,8 +85,8 @@ pub use selector::{
     group_profiles, move_selection, selector_options,
 };
 pub use session::{
-    DISCONNECT_KEYS, DISCONNECT_KEYS_AT_EMPTY_PROMPT, ForwardField, ForwardFields, Forwards,
-    Session, SessionEffect, SessionEnd, SessionSetup, SessionState,
+    ForwardField, ForwardFields, Forwards, Session, SessionEffect, SessionEnd, SessionSetup,
+    SessionState,
 };
 pub use session_end::{
     InputTail, SSH_ERROR_STATUS, SessionEndAction, connection_was_lost, on_session_end, on_ssh_exit,

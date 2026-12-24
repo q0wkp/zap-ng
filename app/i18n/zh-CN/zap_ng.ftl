@@ -4382,6 +4382,7 @@ ssh-profiles-sftp-open = SFTP
 ssh-profiles-palette-accessibility-label = SSH 配置 { $name }，{ $host }
 # SECTION: ssh-profiles-session
 ssh-profiles-session-reconnect = 重新连接
+ssh-profiles-session-end-failed = 无法断开连接
 ssh-profiles-session-sftp = SFTP
 ssh-profiles-session-ports = 端口
 ssh-profiles-session-pin = 让工具栏一直显示

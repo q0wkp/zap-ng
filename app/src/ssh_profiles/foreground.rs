@@ -12,6 +12,32 @@ use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 /// The arguments after `ssh` of the ssh in the foreground job of the terminal whose
 /// pseudo-terminal is `fd`, the first one found; `None` when the job runs none.
 pub fn foreground_ssh_args(fd: i32) -> Option<Vec<String>> {
+    foreground_ssh(fd).map(|ssh| ssh.args)
+}
+
+/// Ends the ssh in the foreground job of the terminal whose pseudo-terminal is `fd` by a
+/// signal to its process, and says whether there was one to end. Nothing passes through the
+/// terminal, so a program that runs in the session reads none of it.
+pub fn end_foreground_ssh(fd: i32) -> bool {
+    let Some(ssh) = foreground_ssh(fd) else {
+        return false;
+    };
+    // SAFETY: kill only sends a signal. ssh restores the terminal's mode and exits on it,
+    // as it does when its connection is lost.
+    unsafe { libc::kill(ssh.pid.as_u32() as libc::pid_t, libc::SIGTERM) == 0 }
+}
+
+/// An ssh among the processes of a terminal's foreground job.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ForegroundSsh {
+    pid: Pid,
+    parent: Option<Pid>,
+    /// The arguments after `ssh`.
+    args: Vec<String>,
+}
+
+/// The ssh in the foreground job of the terminal whose pseudo-terminal is `fd`.
+fn foreground_ssh(fd: i32) -> Option<ForegroundSsh> {
     // SAFETY: tcgetpgrp only reads the terminal's foreground process group.
     let group = unsafe { libc::tcgetpgrp(fd) };
     if group <= 0 {
@@ -30,16 +56,30 @@ pub fn foreground_ssh_args(fd: i32) -> Option<Vec<String>> {
         false,
         ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always),
     );
-    let mut found: Vec<(Pid, Vec<String>)> = members
+    let found = members
         .iter()
         .filter_map(|pid| {
-            let command = system.process(*pid)?.cmd();
-            ssh_args(command).map(|args| (*pid, args))
+            let process = system.process(*pid)?;
+            ssh_args(process.cmd()).map(|args| ForegroundSsh {
+                pid: *pid,
+                parent: process.parent(),
+                args,
+            })
         })
         .collect();
-    // In a pipeline, the ssh started first is the one in front.
-    found.sort_by_key(|(pid, _)| *pid);
-    found.into_iter().next().map(|(_, args)| args)
+    front_ssh(found)
+}
+
+/// The ssh the user's session runs in, of those in one job: not one another of them
+/// started (the connection to a jump host is an ssh's own child), and in a pipeline the
+/// one started first.
+fn front_ssh(mut found: Vec<ForegroundSsh>) -> Option<ForegroundSsh> {
+    let pids: Vec<Pid> = found.iter().map(|ssh| ssh.pid).collect();
+    found.sort_by_key(|ssh| {
+        let started_by_another = ssh.parent.is_some_and(|parent| pids.contains(&parent));
+        (started_by_another, ssh.pid)
+    });
+    found.into_iter().next()
 }
 
 /// The arguments after the program of `command`, when the program is ssh.

@@ -1003,17 +1003,6 @@ impl SshSessions {
         self.sessions.get(&id)?.terminal.upgrade(ctx)
     }
 
-    /// Whether the remote shell of the session in `terminal` waits with nothing typed: it
-    /// has ZapNG's input, which holds what the user types until it is submitted, and runs
-    /// no command.
-    fn is_at_empty_remote_prompt(&self, id: EntityId, ctx: &AppContext) -> bool {
-        self.terminal_view(id, ctx).is_some_and(|terminal| {
-            terminal.read(ctx, |view, ctx| {
-                view.active_session_is_local(ctx) == Some(false) && !view.is_long_running()
-            })
-        })
-    }
-
     /// Whether a line can be run in the remote shell of the terminal `id` without disturbing
     /// anything: the shell has ZapNG's input, no command runs or waits to run in it, and the
     /// input is empty. A remote shell without ZapNG's input never counts: what runs in it
@@ -1510,22 +1499,20 @@ impl SshSessions {
 
     /// The user's command to reconnect the session in the terminal `id`.
     pub fn reconnect(&mut self, id: EntityId, ctx: &mut ModelContext<Self>) {
-        let at_empty_prompt = self.is_at_empty_remote_prompt(id, ctx);
         let Some(tracked) = self.sessions.get_mut(&id) else {
             return;
         };
-        let effects = tracked.session.request_reconnect(at_empty_prompt);
+        let effects = tracked.session.request_reconnect();
         ctx.emit(SshSessionsEvent::Changed(id));
         self.apply(id, effects, ctx);
     }
 
     /// The user's command to disconnect the session in the terminal `id`: its tab stays.
     pub fn disconnect(&mut self, id: EntityId, ctx: &mut ModelContext<Self>) {
-        let at_empty_prompt = self.is_at_empty_remote_prompt(id, ctx);
         let Some(tracked) = self.sessions.get_mut(&id) else {
             return;
         };
-        let effects = tracked.session.disconnect(at_empty_prompt);
+        let effects = tracked.session.disconnect();
         self.apply(id, effects, ctx);
     }
 
@@ -1657,7 +1644,7 @@ impl SshSessions {
                 tracked.asked_host_key = None;
                 // A session the user has meanwhile started again is left alone.
                 if reconnects && !tracked.session.is_running() {
-                    let effects = tracked.session.request_reconnect(false);
+                    let effects = tracked.session.request_reconnect();
                     self.apply(id, effects, ctx);
                 }
             }
@@ -1673,6 +1660,7 @@ impl SshSessions {
                 SessionEffect::Type(text) => terminal.update(ctx, |view, ctx| {
                     view.write_to_pty(text.into_bytes(), ctx);
                 }),
+                SessionEffect::EndSsh => self.end_ssh(id, &terminal, ctx),
                 SessionEffect::ClearTerminal => terminal.update(ctx, |view, ctx| {
                     view.handle_action(&TerminalAction::ClearBuffer, ctx);
                 }),
@@ -1697,6 +1685,53 @@ impl SshSessions {
                 }
             }
         }
+    }
+
+    /// Ends the ssh that runs in `terminal` from this side, writing nothing into the
+    /// terminal: the ssh in the terminal's foreground job gets a signal, as a profile's ssh
+    /// and a typed one both are such a process. Where none is found there, the session's
+    /// connection is told to exit at its control socket, unless that socket is the toolbar's
+    /// own second connection, which says nothing to the tab's ssh; then the user is told.
+    fn end_ssh(
+        &mut self,
+        id: EntityId,
+        terminal: &ViewHandle<TerminalView>,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let fd = terminal.read(ctx, |view, _| view.pty_fd());
+        let _ = ctx.spawn(
+            async move {
+                match fd {
+                    Some(fd) => tokio::task::spawn_blocking(move || {
+                        super::foreground::end_foreground_ssh(fd)
+                    })
+                    .await
+                    .unwrap_or(false),
+                    None => false,
+                }
+            },
+            move |me, ended, ctx| {
+                if ended {
+                    return;
+                }
+                let Some(tracked) = me.sessions.get(&id) else {
+                    return;
+                };
+                if !tracked.session.is_running() {
+                    return;
+                }
+                let socket_is_the_sessions = tracked
+                    .typed
+                    .as_ref()
+                    .is_none_or(|typed| !typed.owns_socket);
+                if socket_is_the_sessions {
+                    exit_master(tracked.connection.control_path.clone());
+                } else if let Some(terminal) = me.terminal_view(id, ctx) {
+                    let message = crate::t!("ssh-profiles-session-end-failed");
+                    me.toast(&terminal, DismissibleToast::error(message), ctx);
+                }
+            },
+        );
     }
 
     /// Starts ssh again in `terminal`, for its profile with the defaults as they are now.

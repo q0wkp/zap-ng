@@ -97,3 +97,59 @@ fn a_line_for_the_remote_shell_is_never_typed_into_a_running_program() {
         });
     })
 }
+
+#[test]
+fn reconnecting_a_running_session_writes_nothing_into_the_terminal() {
+    use warpui::App;
+
+    use super::super::test_support::{record_pty_writes, terminal_with_open_session};
+
+    App::test((), |mut app| async move {
+        let terminal = terminal_with_open_session(&mut app);
+        let written = record_pty_writes(&mut app, &terminal);
+        // A program has the session, as an agent inside zmx does: it would read every key.
+        terminal.update(&mut app, |view, _| {
+            view.model
+                .lock()
+                .simulate_long_running_block("ssh web.example.com", "");
+        });
+
+        let id = terminal.id();
+        SshSessions::handle(&app).update(&mut app, |sessions, ctx| sessions.reconnect(id, ctx));
+
+        assert!(
+            written.borrow().is_empty(),
+            "reconnecting wrote into the session: {:?}",
+            written.borrow()
+        );
+        // The session is still the running one: it connects again once its ssh has ended.
+        SshSessions::handle(&app).read(&app, |sessions, _| {
+            assert!(
+                sessions
+                    .session(id)
+                    .is_some_and(|session| session.is_running())
+            );
+        });
+    })
+}
+
+#[test]
+fn disconnecting_a_running_session_writes_nothing_into_the_terminal() {
+    use warpui::App;
+
+    use super::super::test_support::{record_pty_writes, terminal_with_open_session};
+
+    App::test((), |mut app| async move {
+        let terminal = terminal_with_open_session(&mut app);
+        let written = record_pty_writes(&mut app, &terminal);
+
+        let id = terminal.id();
+        SshSessions::handle(&app).update(&mut app, |sessions, ctx| sessions.disconnect(id, ctx));
+
+        assert!(
+            written.borrow().is_empty(),
+            "disconnecting wrote into the session: {:?}",
+            written.borrow()
+        );
+    })
+}

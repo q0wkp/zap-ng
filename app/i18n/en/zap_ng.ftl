@@ -4466,6 +4466,7 @@ ssh-profiles-sftp-open = SFTP
 ssh-profiles-palette-accessibility-label = SSH profile { $name }, { $host }
 # SECTION: ssh-profiles-session
 ssh-profiles-session-reconnect = Reconnect
+ssh-profiles-session-end-failed = Couldn't close the connection
 ssh-profiles-session-sftp = SFTP
 ssh-profiles-session-ports = Ports
 ssh-profiles-session-pin = Keep the toolbar in view

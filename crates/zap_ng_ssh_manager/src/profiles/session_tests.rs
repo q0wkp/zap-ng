@@ -243,10 +243,9 @@ fn a_changed_host_key_is_asked_about_when_ssh_has_refused() {
 #[test]
 fn reconnecting_a_running_session_ends_it_first() {
     let (mut session, _) = open(setup(SessionEndBehavior::Close));
-    assert_eq!(
-        session.request_reconnect(false),
-        [SessionEffect::Type(DISCONNECT_KEYS.into())]
-    );
+    // Its ssh is ended by its process: keys typed into the session would be read by the
+    // program that runs in it.
+    assert_eq!(session.request_reconnect(), [SessionEffect::EndSsh]);
     // Whatever the profile says about a session's end.
     assert_eq!(session.ssh_exited(None), [SessionEffect::Reconnect]);
     assert!(!session.offers_reconnect());
@@ -256,7 +255,7 @@ fn reconnecting_a_running_session_ends_it_first() {
 fn reconnecting_a_closed_session_starts_at_once() {
     let (mut session, _) = open(setup(SessionEndBehavior::Keep));
     session.ssh_exited(None);
-    assert_eq!(session.request_reconnect(false), [SessionEffect::Reconnect]);
+    assert_eq!(session.request_reconnect(), [SessionEffect::Reconnect]);
     // The key that would have reconnected no longer does.
     assert!(session.key_pressed().is_empty());
 }
@@ -264,14 +263,11 @@ fn reconnecting_a_closed_session_starts_at_once() {
 #[test]
 fn a_session_disconnected_by_hand_keeps_its_tab() {
     let (mut session, _) = open(setup(SessionEndBehavior::Close));
-    assert_eq!(
-        session.disconnect(true),
-        [SessionEffect::Type(DISCONNECT_KEYS_AT_EMPTY_PROMPT.into())]
-    );
+    assert_eq!(session.disconnect(), [SessionEffect::EndSsh]);
     assert!(session.ssh_exited(None).is_empty());
     assert!(session.offers_reconnect());
     // Nothing is left to disconnect.
-    assert!(session.disconnect(false).is_empty());
+    assert!(session.disconnect().is_empty());
 }
 
 #[test]
@@ -534,7 +530,7 @@ fn a_key_while_waiting_connects_at_once() {
 #[test]
 fn a_disconnect_by_hand_is_not_tried_again() {
     let (mut session, _) = open(setup(SessionEndBehavior::Reconnect));
-    session.disconnect(true);
+    session.disconnect();
     assert!(session.ssh_exited(Some(SSH_ERROR_STATUS)).is_empty());
     assert_eq!(session.retry(), None);
     assert!(session.offers_reconnect());
