@@ -60,3 +60,25 @@ fn test_workflow_by_command_name() {
         });
     });
 }
+
+#[cfg(feature = "local_fs")]
+#[test]
+fn project_workflows_are_found_from_a_subdirectory() {
+    let directory = tempfile::tempdir().unwrap();
+    let project = directory.path().join("project");
+    let workflows = workflows_dir(project.join(warp_core::paths::WARP_CONFIG_DIR));
+    let subdirectory = project.join("src/deep");
+    std::fs::create_dir_all(&workflows).unwrap();
+    std::fs::create_dir_all(&subdirectory).unwrap();
+    std::fs::write(
+        workflows.join("check.yaml"),
+        "name: Check the project\ncommand: make check\n",
+    )
+    .unwrap();
+    assert!(load_project_workflows(&subdirectory).is_empty());
+
+    git2::Repository::init(&project).unwrap();
+    let found = load_project_workflows(&subdirectory);
+    let names: Vec<_> = found.iter().map(|workflow| workflow.name()).collect();
+    assert_eq!(names, ["Check the project"]);
+}
