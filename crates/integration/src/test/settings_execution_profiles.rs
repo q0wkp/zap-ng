@@ -4,8 +4,9 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use warp::integration_testing::settings::{
-    active_execution_profile_id, create_and_select_execution_profile, default_execution_profile,
-    execution_profile, has_multiple_execution_profiles,
+    active_execution_profile_id, command_lists, converts_earlier_configuration,
+    create_and_select_execution_profile, default_execution_profile, execution_profile,
+    has_multiple_execution_profiles,
 };
 use warp::integration_testing::step::new_step_with_default_assertions;
 use warp::integration_testing::terminal::wait_until_bootstrapped_single_pane_for_tab;
@@ -78,7 +79,6 @@ pub fn test_execution_profiles_load_from_settings_file() -> Builder {
                             && default.read_files_always_allow
                             && default.execute_commands_always_ask
                             && default.base_model.as_deref() == Some("disk-model")
-                            && default.command_allowlist == ["git status"]
                             && review.as_ref().is_some_and(|profile| {
                                 profile.name == "Code Review"
                                     && profile.apply_code_diffs_always_allow
@@ -87,6 +87,25 @@ pub fn test_execution_profiles_load_from_settings_file() -> Builder {
                             })
                             && has_multiple_execution_profiles(app),
                         "Expected the execution profile model to expose the complete collection loaded from settings.toml"
+                    )
+                },
+            )
+            .add_named_assertion(
+                "The profiles' command lists should hold for every profile once converted",
+                |app, _window_id| {
+                    let in_profile = default_execution_profile(app).command_allowlist;
+                    let lists = command_lists(app);
+                    let is_asked = lists.ask.iter().any(|entry| entry == "rm .*");
+                    // Without the plugin that converts them, they stay with their profile.
+                    let as_promised = if converts_earlier_configuration() {
+                        in_profile.is_empty() && lists.allow == ["git status"] && is_asked
+                    } else {
+                        in_profile == ["git status"] && lists.allow.is_empty() && !is_asked
+                    };
+
+                    async_assert!(
+                        as_promised,
+                        "Expected each entry in one place, got {in_profile:?} in the profile and {lists:?}"
                     )
                 },
             ),

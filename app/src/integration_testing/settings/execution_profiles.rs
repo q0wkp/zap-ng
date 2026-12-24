@@ -5,6 +5,8 @@ use warpui::{App, EntityId, SingletonEntity};
 
 use crate::ai::execution_profiles::ExecutionProfileId;
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
+use crate::plugins::Origin;
+use crate::settings::AISettings;
 
 #[derive(Debug)]
 pub struct ExecutionProfileSnapshot {
@@ -52,6 +54,40 @@ pub fn execution_profile(app: &App, profile_id: &str) -> Option<ExecutionProfile
             .get_profile_by_id(&profile_id, ctx)
             .map(|profile| snapshot(profile.data()))
     })
+}
+
+/// The command lists that hold for every profile.
+#[derive(Debug)]
+pub struct CommandListsSnapshot {
+    pub allow: Vec<String>,
+    pub ask: Vec<String>,
+}
+
+pub fn command_lists(app: &App) -> CommandListsSnapshot {
+    app.read(|ctx| {
+        let settings = AISettings::as_ref(ctx);
+        CommandListsSnapshot {
+            allow: settings
+                .agent_command_allowlist
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
+            ask: settings
+                .agent_command_denylist
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
+        }
+    })
+}
+
+/// Whether this program has the plugin beside it that converts the configuration of an earlier
+/// version. One run from the build directory has none, unless its resources were put there.
+pub fn converts_earlier_configuration() -> bool {
+    crate::plugins::list()
+        .0
+        .iter()
+        .any(|plugin| plugin.origin == Origin::Bundled && plugin.id == "import-zap")
 }
 
 pub fn has_multiple_execution_profiles(app: &App) -> bool {
