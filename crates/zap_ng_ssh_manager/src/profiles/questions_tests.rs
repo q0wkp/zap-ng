@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use super::*;
+use crate::profiles::dialogs::offers_remember;
 use crate::profiles::document::{Profile, SharedCredential};
 use crate::secrets::test_support::InMemorySecretStore;
 
@@ -114,30 +115,55 @@ fn an_address_typed_into_quick_connect_has_a_slot_of_its_own() {
 }
 
 #[test]
-fn a_passphrase_is_saved_per_key_and_found_where_it_was_saved_before() {
+fn a_passphrase_is_saved_per_key() {
     let (document, profile) = document_and_profile();
     let mut questions = Questions::new(InMemorySecretStore::default());
-    questions
-        .store()
-        .set(&profile.id, SecretKind::Passphrase, "old")
-        .unwrap();
+    let prompt = "Enter passphrase for key '/keys/id': ";
     questions.register("t", Launch::new(&document, &profile, "root"));
-    let prompt = request("t", "Enter passphrase for key '/keys/id': ");
-    assert_eq!(
-        questions.receive(&prompt),
-        Outcome::Reply(AskpassReply::Answer("old".into()))
-    );
-    let question = ask(questions.receive(&prompt));
+    let question = ask(questions.receive(&request("t", prompt)));
+    assert_eq!(question.prefill, None);
     assert_eq!(question.remember, Some(passphrase_slot("/keys/id")));
-    questions.remember(&question, "new");
+    questions.remember(&question, "typed");
 
     questions.register("t2", Launch::new(&document, &profile, "root"));
     assert_eq!(
-        questions.receive(&request("t2", "Enter passphrase for key '/keys/id': ")),
-        Outcome::Reply(AskpassReply::Answer("new".into()))
+        questions.receive(&request("t2", prompt)),
+        Outcome::Reply(AskpassReply::Answer("typed".into()))
     );
     // Another key has its own passphrase.
     assert_ne!(passphrase_slot("/keys/id"), passphrase_slot("/keys/other"));
+}
+
+#[test]
+fn a_passphrase_under_the_id_of_a_profile_or_credential_is_not_used() {
+    let (mut document, own_key) = document_and_profile();
+    document.credentials.push(SharedCredential {
+        id: "c".into(),
+        kind: CredentialKind::Key,
+        key_path: "/keys/id".into(),
+        ..Default::default()
+    });
+    let mut stored = document.profiles[0].clone();
+    stored.settings.credential = Some("c".into());
+    let shared_key = document.resolve(&stored);
+
+    for (profile, owner) in [(&own_key, own_key.id.as_str()), (&shared_key, "c")] {
+        let mut questions = Questions::new(InMemorySecretStore::default());
+        questions
+            .store()
+            .set(owner, SecretKind::Passphrase, "elsewhere")
+            .unwrap();
+        questions.register("t", Launch::new(&document, profile, "root"));
+        let question =
+            ask(questions.receive(&request("t", "Enter passphrase for key '/keys/id': ")));
+        assert_eq!(question.prefill, None);
+        assert!(offers_remember(&question));
+
+        questions.remember(&question, "typed");
+        let (key, kind) = passphrase_slot("/keys/id");
+        let saved = questions.store().get(&key, kind).unwrap();
+        assert_eq!(saved.as_deref().map(String::as_str), Some("typed"));
+    }
 }
 
 #[test]

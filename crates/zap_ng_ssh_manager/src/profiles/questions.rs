@@ -105,9 +105,6 @@ pub struct Launch {
     /// The profile's name, for the dialogs.
     pub profile_name: String,
     pub password: Option<SecretSlot>,
-    /// Where a passphrase saved before keys had slots of their own may still be: under the
-    /// profile's id, or under the shared key credential's.
-    pub legacy_passphrase: Option<SecretSlot>,
     /// The arguments its ssh is started with, by which ssh can be asked what it would do
     /// (`ssh -G`); empty when not known.
     pub ssh_args: Vec<String>,
@@ -117,17 +114,9 @@ pub struct Launch {
 
 impl Launch {
     pub fn new(document: &ProfilesDocument, profile: &ResolvedProfile, user: &str) -> Self {
-        let legacy_passphrase = match document.credential(&profile.settings.credential) {
-            Some(credential) if credential.kind == CredentialKind::Key => {
-                Some((credential.id.clone(), SecretKind::Passphrase))
-            }
-            _ if !profile.id.is_empty() => Some((profile.id.clone(), SecretKind::Passphrase)),
-            _ => None,
-        };
         Self {
             profile_name: profile.name.clone(),
             password: Some(password_slot(document, profile, user)),
-            legacy_passphrase,
             ..Default::default()
         }
     }
@@ -224,12 +213,7 @@ impl<S: SshSecretStore> Questions<S> {
                 }
             } else if let Some(key) = passphrase_key {
                 let slot = passphrase_slot(&key);
-                let saved = self.saved(&slot).or_else(|| {
-                    launch
-                        .legacy_passphrase
-                        .as_ref()
-                        .and_then(|legacy| self.saved(legacy))
-                });
+                let saved = self.saved(&slot);
                 answer = Some(launch.passphrases.entry(key).or_default().next(saved));
                 remember = Some(slot);
             }
