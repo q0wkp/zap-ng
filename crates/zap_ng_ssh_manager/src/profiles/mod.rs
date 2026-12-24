@@ -76,9 +76,9 @@ pub use openssh::{
 };
 pub use passphrases::{import_passphrase, old_passphrase_slots, old_passphrase_slots_of};
 pub use prompts::{
-    ChangedHostKey, PasswordAnswer, PasswordPrompts, SshPrompt, asks_for_password,
-    authentication_was_rejected, is_connection_remark, parse_changed_host_key, parse_prompt,
-    typed_password_question, waits_for_security_key,
+    ChangedHostKey, LoginOutput, PasswordAnswer, PasswordPrompts, SshPrompt, asks_for_password,
+    authentication_was_rejected, is_connection_remark, login_output, parse_changed_host_key,
+    parse_prompt, typed_password_question,
 };
 pub use questions::{
     Launch, Outcome, Question, Questions, SecretSlot, TypedPassword, key_passphrase_slot,

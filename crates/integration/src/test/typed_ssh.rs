@@ -26,10 +26,10 @@ use warp::integration_testing::ssh_profiles::{
     stop_local_sshd, sudo_needs_no_password, take_subshells_for_remote,
     test_ssh_extension_is_installed, test_zmx, typed_denylisted_host_steps, typed_disconnect_steps,
     typed_nested_ssh_steps, typed_network_outage_steps, typed_reconnect_steps, typed_ssh_steps,
-    typed_subshell_behind_password_steps, typed_subshells_extension_steps,
-    typed_zmx_click_while_busy_steps, typed_zmx_disconnect_steps, typed_zmx_shared_extension_steps,
-    typed_zmx_switch_steps, typed_zmx_switch_untracked_steps, typed_zmx_tab_steps,
-    wait_for_workspace,
+    typed_ssh_that_asks_steps, typed_subshell_behind_password_steps,
+    typed_subshells_extension_steps, typed_zmx_click_while_busy_steps, typed_zmx_disconnect_steps,
+    typed_zmx_shared_extension_steps, typed_zmx_switch_steps, typed_zmx_switch_untracked_steps,
+    typed_zmx_tab_steps, wait_for_workspace,
 };
 use warp::terminal::warpify::settings::{AddedSubshellCommands, SshHostsDenylist};
 use warpui_core::integration::TestStep;
@@ -56,6 +56,32 @@ pub fn test_typed_ssh_toolbar() -> Builder {
         .with_cleanup(|_| stop_local_sshd())
         .with_step(wait_for_workspace())
         .with_steps(typed_ssh_steps("en"))
+}
+
+/// An `ssh -T` and an `ssh -N` typed into the terminal that ask whether to trust the host and
+/// for a key's passphrase are followed as open once both are answered, not before.
+pub fn test_typed_ssh_without_terminal_asks() -> Builder {
+    start_in_english();
+    if can_start_local_sshd() {
+        let directory =
+            std::env::temp_dir().join(format!("zap-ng-typed-asks-{}", std::process::id()));
+        start_local_sshd(&directory);
+    }
+    Builder::new()
+        .with_real_display()
+        .with_user_defaults(HashMap::from([(
+            "EnableSshWarpification".to_owned(),
+            "false".to_owned(),
+        )]))
+        .set_should_run_test(can_start_local_sshd)
+        .with_timeout(Duration::from_secs(5 * 60))
+        .with_cleanup(|_| stop_local_sshd())
+        .with_step(wait_for_workspace())
+        .with_steps(if can_start_local_sshd() {
+            typed_ssh_that_asks_steps("en")
+        } else {
+            Vec::new()
+        })
 }
 
 /// An `ssh` typed into the terminal whose connection is lost, dropped by the test's sshd,

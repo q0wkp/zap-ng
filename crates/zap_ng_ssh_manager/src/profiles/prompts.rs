@@ -191,6 +191,57 @@ pub fn waits_for_security_key(output: &str) -> bool {
         .is_some_and(|line| line.to_lowercase().starts_with("confirm user presence"))
 }
 
+/// What an ssh that opens no remote terminal (`-N`, `-T`) says of its login by what it
+/// printed last.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoginOutput {
+    /// A question waits for the user, or the security key for a touch.
+    Asking,
+    /// The last question was answered, or ssh said something about the login: a rejection or
+    /// the next question may follow.
+    Answered,
+    /// Neither, as after a login that asked nothing.
+    Quiet,
+}
+
+/// Reads `output`, what an ssh without a remote terminal printed last. ssh leaves the cursor
+/// behind a question; the line ends once the answer was typed, a hidden one too.
+pub fn login_output(output: &str) -> LoginOutput {
+    if waits_for_security_key(output) {
+        return LoginOutput::Asking;
+    }
+    let (ended, unfinished) = output.rsplit_once('\n').unwrap_or(("", output));
+    if is_login_question(unfinished) {
+        return LoginOutput::Asking;
+    }
+    let Some(last) = ended.lines().map(str::trim).rfind(|line| !line.is_empty()) else {
+        return LoginOutput::Quiet;
+    };
+    let lower = last.to_lowercase();
+    if is_login_question(last)
+        || is_connection_remark(last)
+        || lower.starts_with("user presence confirmed")
+        || lower.starts_with("permission denied")
+    {
+        LoginOutput::Answered
+    } else {
+        LoginOutput::Quiet
+    }
+}
+
+/// Whether `line` is a question of ssh's, with or without the answer typed behind it.
+fn is_login_question(line: &str) -> bool {
+    // Whom keyboard-interactive's questions are for stands before them: `(user@host) Code: `.
+    static INTERACTIVE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^\([^()\s]+@[^()\s]+\) ").expect("a valid pattern"));
+    let line = line.trim();
+    line.ends_with(':')
+        || line.contains(HOST_KEY_CHOICE)
+        // Asked again after an answer that was neither.
+        || line.starts_with("Please type 'yes', 'no'")
+        || INTERACTIVE.is_match(line)
+}
+
 /// What to do about a password question.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PasswordAnswer {

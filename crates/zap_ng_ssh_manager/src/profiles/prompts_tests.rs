@@ -277,3 +277,70 @@ fn a_typed_ssh_is_not_answered_for_another_question() {
         );
     }
 }
+
+const HOST_KEY_QUESTION: &str = "\rThe authenticity of host '[127.0.0.1]:42231 \
+    ([127.0.0.1]:42231)' can't be established.\r\nED25519 key fingerprint is \
+    SHA256:Dwdf0RCHLC30pZcCTJBEI6zHSBkO8xiVBnRaby/DYzY.\r\nThis key is not known by any other \
+    names.\r\nAre you sure you want to continue connecting (yes/no/[fingerprint])? ";
+
+#[test]
+fn a_login_question_waits_until_its_line_ends() {
+    // As OpenSSH 9.6 writes them to a terminal.
+    for question in [
+        HOST_KEY_QUESTION,
+        "\rEnter passphrase for key '/home/me/.ssh/id_ed25519': ",
+        "\rme@web.lan's password: ",
+        "\r(me@web.lan) Verification code: ",
+    ] {
+        assert_eq!(login_output(question), LoginOutput::Asking, "{question:?}");
+        assert_eq!(
+            login_output(&format!("{question}\r\n")),
+            LoginOutput::Answered,
+            "{question:?}"
+        );
+        // The next question, after an answer that was not accepted.
+        assert_eq!(
+            login_output(&format!("{question}\r\n{question}")),
+            LoginOutput::Asking,
+            "{question:?}"
+        );
+    }
+    // An answer that is shown while it is typed.
+    for typed in [
+        format!("{HOST_KEY_QUESTION}ye"),
+        format!("{HOST_KEY_QUESTION}maybe\r\n\rPlease type 'yes', 'no' or the fingerprint: ye"),
+        "\r(me@web.lan) Verification code: 12".to_string(),
+    ] {
+        assert_eq!(login_output(&typed), LoginOutput::Asking, "{typed:?}");
+    }
+}
+
+#[test]
+fn what_ssh_says_of_the_login_may_be_followed_by_more() {
+    let accepted = format!(
+        "{HOST_KEY_QUESTION}yes\r\nWarning: Permanently added '[127.0.0.1]:42231' (ED25519) to \
+         the list of known hosts.\r\r\n"
+    );
+    assert_eq!(login_output(&accepted), LoginOutput::Answered);
+    assert_eq!(
+        login_output("me@web.lan's password: \r\nPermission denied, please try again.\r\n"),
+        LoginOutput::Answered
+    );
+    let touch = "Confirm user presence for key ED25519-SK SHA256:abc\r\n";
+    assert_eq!(login_output(touch), LoginOutput::Asking);
+    assert_eq!(
+        login_output(&format!("{touch}User presence confirmed\r\n")),
+        LoginOutput::Answered
+    );
+}
+
+#[test]
+fn an_ssh_that_asked_nothing_is_quiet() {
+    assert_eq!(login_output(""), LoginOutput::Quiet);
+    assert_eq!(login_output("Welcome to web.\r\n"), LoginOutput::Quiet);
+    // What the remote shell prints is no question of ssh's any more.
+    assert_eq!(
+        login_output("me@web.lan's password: \r\nLast login: today\r\nls\r\n"),
+        LoginOutput::Quiet
+    );
+}

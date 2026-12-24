@@ -327,26 +327,31 @@ pub(super) fn run_and_wait_open(line: String, kind: TypedKind) -> Vec<TestStep> 
             .with_input_string(&line, None)
             .set_post_step_pause(Duration::from_millis(300)),
         press(&["enter"]),
-        TestStep::new("Wait for the typed session to open")
-            .set_timeout(Duration::from_secs(30))
-            .set_on_failure_handler("print the logs", print_logs)
-            .add_named_assertion("the toolbar follows the ssh", move |app, window_id| {
-                let seen = with_session(app, window_id, |session| {
-                    session.map(|session| (session.typed_kind(), session.state()))
-                });
-                async_assert!(
-                    seen == Some((Some(kind), SessionState::Open)),
-                    "Expected the ssh to be followed as open, found {seen:?}"
-                )
-            })
-            .add_named_assertion("the toolbar is there", |app, window_id| {
-                async_assert!(
-                    first_view::<SshSessionToolbar>(app, window_id).is_some(),
-                    "Expected the terminal to have the session toolbar"
-                )
-            })
-            .set_post_step_pause(Duration::from_secs(1)),
+        wait_open(kind),
     ]
+}
+
+/// Waits until the toolbar follows the typed ssh as open and of the kind `kind`.
+fn wait_open(kind: TypedKind) -> TestStep {
+    TestStep::new("Wait for the typed session to open")
+        .set_timeout(Duration::from_secs(30))
+        .set_on_failure_handler("print the logs", print_logs)
+        .add_named_assertion("the toolbar follows the ssh", move |app, window_id| {
+            let seen = with_session(app, window_id, |session| {
+                session.map(|session| (session.typed_kind(), session.state()))
+            });
+            async_assert!(
+                seen == Some((Some(kind), SessionState::Open)),
+                "Expected the ssh to be followed as open, found {seen:?}"
+            )
+        })
+        .add_named_assertion("the toolbar is there", |app, window_id| {
+            async_assert!(
+                first_view::<SshSessionToolbar>(app, window_id).is_some(),
+                "Expected the terminal to have the session toolbar"
+            )
+        })
+        .set_post_step_pause(Duration::from_secs(1))
 }
 
 /// Ends the remote shell or program with `exit_line` (or ssh itself, with Ctrl-C) and waits until the toolbar lets the
@@ -503,6 +508,106 @@ pub fn typed_ssh_steps(tag: &str) -> Vec<TestStep> {
     ));
     steps.push(shot(tag, "typed-09-forwards-only-open"));
     steps.extend(exit_and_wait_ended("\u{3}"));
+    steps
+}
+
+/// The passphrase of the key [`typed_command_that_asks`] uses.
+const TEST_PASSPHRASE: &str = "zap-ng-test-passphrase";
+
+/// The `ssh` the user types, with `extra` options, that asks before it logs in: whether to
+/// trust the host, whose key it does not know, and the passphrase of its key.
+fn typed_command_that_asks(extra: &str) -> String {
+    let sshd = LOCAL_SSHD.get().expect("the test's sshd runs");
+    let key = sshd.directory.join("client_with_passphrase");
+    if !key.exists() {
+        std::fs::copy(sshd.directory.join("client"), &key).expect("the client's key is copied");
+        let status = Command::new("ssh-keygen")
+            .args(["-q", "-p", "-P", "", "-N", TEST_PASSPHRASE, "-f"])
+            .arg(&key)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::inherit())
+            .status()
+            .expect("ssh-keygen runs");
+        assert!(status.success(), "ssh-keygen gave the key a passphrase");
+    }
+    // The host's key is recorded nowhere, so each ssh asks about it anew.
+    format!(
+        "ssh -F /dev/null -i {} -p {} -o IdentitiesOnly=yes -o IdentityAgent=none \
+         -o UserKnownHostsFile=/dev/null -o GlobalKnownHostsFile=/dev/null {extra}127.0.0.1",
+        key.display(),
+        sshd.port
+    )
+}
+
+/// Waits until the running ssh asks what holds `question`, sees that it is not taken for
+/// logged in while it waits, and types `answer`.
+fn answer_in_terminal(question: &'static str, answer: &'static str) -> Vec<TestStep> {
+    vec![
+        TestStep::new(&format!("Wait for ssh to ask '{question}'"))
+            .set_timeout(Duration::from_secs(30))
+            .set_on_failure_handler("print the logs", print_logs)
+            .add_named_assertion("the question is on the screen", move |app, window_id| {
+                let terminal = first_view::<TerminalView>(app, window_id);
+                let asked = app.read(|ctx| {
+                    terminal.is_some_and(|terminal| {
+                        terminal
+                            .as_ref(ctx)
+                            .model
+                            .lock()
+                            .block_list()
+                            .active_block()
+                            .output_grid()
+                            .contents_to_string_with_secrets_unobfuscated(false, None)
+                            .contains(question)
+                    })
+                });
+                async_assert!(asked, "Expected ssh to ask '{question}'")
+            })
+            // Longer than an ssh that asks nothing runs before it is taken for logged in.
+            .set_post_step_pause(Duration::from_secs(5)),
+        TestStep::new("Answer the question")
+            .add_named_assertion("the login still waits", |app, window_id| {
+                let state = with_session(app, window_id, |session| {
+                    session.map(|session| session.state())
+                });
+                async_assert!(
+                    state == Some(SessionState::Connecting),
+                    "Expected the ssh to be connecting while it asks, found {state:?}"
+                )
+            })
+            .with_action(move |app, window_id, _| {
+                if let Some(terminal) = first_view::<TerminalView>(app, window_id) {
+                    terminal.update(app, |view, ctx| {
+                        view.write_to_pty(format!("{answer}\n").into_bytes(), ctx);
+                    });
+                }
+            })
+            .set_post_step_pause(Duration::from_millis(300)),
+    ]
+}
+
+/// An `ssh` without a remote terminal (`-T`, `-N`) that asks before it logs in is followed as
+/// connecting while a question waits, and as open once they are answered.
+pub fn typed_ssh_that_asks_steps(tag: &str) -> Vec<TestStep> {
+    let mut steps = vec![wait_until_bootstrapped_single_pane_for_tab(0)];
+    for (name, option, kind, exit_line) in [
+        ("no-terminal", "-T ", TypedKind::NoTerminal, "exit"),
+        ("forwards-only", "-N ", TypedKind::ForwardsOnly, "\u{3}"),
+    ] {
+        let line = typed_command_that_asks(option);
+        steps.extend([
+            TestStep::new(&format!("Type '{line}'"))
+                .with_input_string(&line, None)
+                .set_post_step_pause(Duration::from_millis(300)),
+            press(&["enter"]),
+        ]);
+        steps.extend(answer_in_terminal("yes/no", "yes"));
+        steps.extend(answer_in_terminal("Enter passphrase", TEST_PASSPHRASE));
+        steps.push(wait_open(kind));
+        steps.push(shot(tag, &format!("typed-asks-{name}-open")));
+        steps.extend(exit_and_wait_ended(exit_line));
+    }
     steps
 }
 

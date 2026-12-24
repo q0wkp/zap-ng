@@ -66,6 +66,25 @@ fn the_address_names_the_user_only_when_one_is_known() {
 }
 
 #[test]
+fn an_answered_question_does_not_keep_an_ssh_without_a_terminal_from_being_logged_in() {
+    let long = Duration::from_secs(60);
+    let asked = "\rme@web.lan's password: ";
+    let answered = "\rme@web.lan's password: \r\n";
+    // However long the question waits, it is not logged in.
+    assert!(!is_quiet_login(asked, long, long));
+    // Answered: logged in once the server had the time to say that the password is wrong.
+    assert!(!is_quiet_login(answered, long, Duration::from_secs(3)));
+    assert!(is_quiet_login(answered, long, ANSWERED_LOGIN));
+    // Rejected: ssh asks again.
+    let rejected = format!("{answered}Permission denied, please try again.\r\n{asked}");
+    assert!(!is_quiet_login(&rejected, long, long));
+    // One that asked nothing is taken for logged in soon, whatever its remote shell prints.
+    assert!(!is_quiet_login("", Duration::from_secs(1), long));
+    assert!(is_quiet_login("", QUIET_LOGIN, long));
+    assert!(is_quiet_login("Welcome\r\n", QUIET_LOGIN, Duration::ZERO));
+}
+
+#[test]
 fn a_line_for_the_remote_shell_is_never_typed_into_a_running_program() {
     use warpui::App;
 

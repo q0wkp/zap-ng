@@ -32,11 +32,11 @@ use warpui::{
 };
 use zap_ng_ssh_manager::profiles::{
     BackspaceMode, ChangedHostKeyChoice, CommandError, ControlOperation, ForwardedPort, Forwards,
-    Launch, Profile, Session, SessionEffect, SessionEnd, SessionEndBehavior, SessionSetup,
-    SessionState, TypedKind, TypedSsh, control_args, is_connection_remark, master_args,
-    own_control_path, parse_typed_ssh, reattach_after_login_line, resolve_destination, ssh_command,
-    typed_password_question, typed_password_slot, waits_for_security_key, without_warpify_wrapper,
-    zmx_reattach_line,
+    Launch, LoginOutput, Profile, Session, SessionEffect, SessionEnd, SessionEndBehavior,
+    SessionSetup, SessionState, TypedKind, TypedSsh, control_args, is_connection_remark,
+    login_output, master_args, own_control_path, parse_typed_ssh, reattach_after_login_line,
+    resolve_destination, ssh_command, typed_password_question, typed_password_slot,
+    without_warpify_wrapper, zmx_reattach_line,
 };
 use zap_ng_ssh_manager::{KeychainSecretStore, SshSecretStore};
 use zeroize::Zeroizing;
@@ -69,6 +69,10 @@ const SSH_LOOK_INTERVAL: Duration = Duration::from_secs(5);
 /// How long an ssh that opens no remote terminal (`-N`, `-T`) runs without asking anything
 /// before it is taken for logged in.
 const QUIET_LOGIN: Duration = Duration::from_secs(2);
+/// How long such an ssh prints nothing more after its last question was answered, or after
+/// a remark about the login, before it is taken for logged in: a server may take up to three
+/// seconds to say that a password is wrong.
+const ANSWERED_LOGIN: Duration = Duration::from_secs(4);
 /// How long after a saved password was typed for a typed ssh ZapNG's own password menu
 /// stays away: ssh's next question, after a wrong password, comes later.
 const TYPED_PASSWORD_QUIET: Duration = Duration::from_secs(1);
@@ -273,6 +277,8 @@ struct Typed {
     started: Instant,
     /// What ssh printed since it started, while the session is not yet seen to be open.
     output: Vec<u8>,
+    /// When it last printed something in that time.
+    last_output: Instant,
     /// Whether the connection at the session's control socket is the toolbar's own, which
     /// ends with the session; not when it is the Warpify wrapper's.
     owns_socket: bool,
@@ -280,6 +286,18 @@ struct Typed {
     /// dialogs, and its token, once made.
     master_env: Option<(SshEnvironment, Option<String>)>,
     password: TypedPasswordFill,
+}
+
+impl Typed {
+    /// Notes what ssh printed, keeping the end of it.
+    fn push_output(&mut self, bytes: &[u8]) {
+        self.output.extend_from_slice(bytes);
+        self.last_output = Instant::now();
+        if self.output.len() > TYPED_OUTPUT_KEPT {
+            let excess = self.output.len() - TYPED_OUTPUT_KEPT;
+            self.output.drain(..excess);
+        }
+    }
 }
 
 /// The saved password of a typed ssh, which answers its first password question once.
@@ -759,11 +777,21 @@ impl SshSessions {
                 started: Instant::now(),
                 owns_socket,
                 output: Vec::new(),
+                last_output: Instant::now(),
                 master_env: None,
                 password: TypedPasswordFill::None,
             }),
         };
         self.watch(terminal, tracked, ctx);
+        // A host that answers at once has ssh ask before the terminal is followed.
+        let printed = terminal.read(ctx, |view, _| printed_so_far(view));
+        if let Some(typed) = self
+            .sessions
+            .get_mut(&id)
+            .and_then(|tracked| tracked.typed.as_mut())
+        {
+            typed.push_output(printed.as_bytes());
+        }
         self.load_typed_password(id, ctx);
         terminal.update(ctx, |view, ctx| view.ensure_ssh_session_toolbar(ctx));
         self.poll_open(id, 1, ctx);
@@ -826,8 +854,9 @@ impl SshSessions {
                 me.on_terminal_event(&terminal, event, ctx);
             });
             if let Some(reads) = terminal.read(ctx, |view, ctx| view.inactive_pty_reads_rx(ctx)) {
+                // From here on, not from when the stream is first polled.
+                let mut reads = reads.activate();
                 let output = stream! {
-                    let mut reads = reads.activate_cloned();
                     loop {
                         match reads.recv().await {
                             Ok(chunk) => yield chunk,
@@ -1449,13 +1478,13 @@ impl SshSessions {
         match typed.ssh.kind {
             TypedKind::Shell | TypedKind::Command => !mode.canonical,
             TypedKind::ForwardsOnly | TypedKind::NoTerminal => {
-                let tail = String::from_utf8_lossy(&typed.output).to_lowercase();
                 mode.echo
                     && mode.canonical
-                    && typed.started.elapsed() >= QUIET_LOGIN
-                    && !tail.contains("yes/no")
-                    && !tail.trim_end().ends_with(':')
-                    && !waits_for_security_key(&tail)
+                    && is_quiet_login(
+                        &String::from_utf8_lossy(&typed.output),
+                        typed.started.elapsed(),
+                        typed.last_output.elapsed(),
+                    )
             }
         }
     }
@@ -1556,7 +1585,6 @@ impl SshSessions {
         let mut bytes = Zeroizing::new(password.as_bytes().to_vec());
         bytes.push(b'\n');
         typed.password = TypedPasswordFill::Sent(Instant::now());
-        typed.output.clear();
         if let Some(terminal) = self.terminal_view(id, ctx) {
             terminal.update(ctx, |view, ctx| view.write_to_pty(bytes.to_vec(), ctx));
         }
@@ -1595,11 +1623,7 @@ impl SshSessions {
             && tracked.session.is_running()
             && tracked.session.state() == SessionState::Connecting
         {
-            typed.output.extend_from_slice(bytes);
-            if typed.output.len() > TYPED_OUTPUT_KEPT {
-                let excess = typed.output.len() - TYPED_OUTPUT_KEPT;
-                typed.output.drain(..excess);
-            }
+            typed.push_output(bytes);
             if ssh_in_front && looks_like_prompt(&typed.output) {
                 typed.output.clear();
                 typed.password = TypedPasswordFill::None;
@@ -2151,6 +2175,32 @@ fn forward_message(
         }
         (_, true) => crate::t!("ssh-profiles-session-forwarded", forward = forward),
         (_, false) => crate::t!("ssh-profiles-session-forward-failed", forward = forward),
+    }
+}
+
+/// What the command `terminal` runs has printed so far, its last lines. A line that is still
+/// being written has no line break behind it.
+fn printed_so_far(terminal: &TerminalView) -> String {
+    /// More than [`TYPED_OUTPUT_KEPT`] takes in a terminal of any usual width.
+    const ROWS: usize = 32;
+    let model = terminal.model.lock();
+    let grid = model.block_list().active_block().output_grid();
+    let mut text = grid.contents_to_string_with_secrets_unobfuscated(false, Some(ROWS));
+    if !text.is_empty() && !text.ends_with('\n') && grid.grid_handler().cursor_point().col == 0 {
+        text.push('\n');
+    }
+    text
+}
+
+/// Whether an ssh that opens no remote terminal is taken for logged in: `output` is what it
+/// printed last, `silent` for how long it has printed nothing more, and `running` for how
+/// long it has run. No question may be left open, and one that was answered has to have been
+/// accepted, which only ssh's silence tells.
+fn is_quiet_login(output: &str, running: Duration, silent: Duration) -> bool {
+    match login_output(output) {
+        LoginOutput::Asking => false,
+        LoginOutput::Answered => silent >= ANSWERED_LOGIN,
+        LoginOutput::Quiet => running >= QUIET_LOGIN,
     }
 }
 
