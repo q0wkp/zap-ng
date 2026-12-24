@@ -6435,6 +6435,7 @@ impl TerminalView {
         let ai_action_model = self.ai_action_model.clone();
         let cli_subagent_controller = self.cli_subagent_controller.clone();
         let terminal_model = self.model.clone();
+        let terminal_view_id = self.view_id;
         let current_working_directory = self.pwd();
         let shell_launch_data = self.shell_launch_data_if_local(ctx);
 
@@ -6444,6 +6445,7 @@ impl TerminalView {
                 ai_action_model,
                 cli_subagent_controller,
                 terminal_model,
+                terminal_view_id,
                 conversation_id,
                 task_id_for_view,
                 current_working_directory,
@@ -6455,6 +6457,7 @@ impl TerminalView {
                 ai_action_model,
                 cli_subagent_controller,
                 terminal_model,
+                terminal_view_id,
                 conversation_id,
                 task_id_for_view,
                 current_working_directory,

@@ -15,6 +15,7 @@ use ::persistence::model::AgentConversationData;
 use ai::llm_id::LLMId;
 use ai_types::{AIAgentActionId, AIConversationId, TaskId};
 use chrono::Local;
+use cloud_object_models::WriteToPtyPermission;
 use input_classifier::InputType;
 use parking_lot::FairMutex;
 use warp_features::FeatureFlag;
@@ -35,6 +36,7 @@ use crate::ai::agent::{
 };
 use crate::ai::blocklist::agent_view::toolbar_item::AgentToolbarItemKind;
 use crate::ai::blocklist::agent_view::{AgentViewEntryOrigin, AgentViewState, ExitAgentViewError};
+use crate::ai::blocklist::block::cli::CLISubagentAction;
 use crate::ai::blocklist::block::cli_controller::{
     CLISubagentEvent, LongRunningCommandControlState, UserTakeOverReason,
 };
@@ -290,6 +292,133 @@ fn ai_block_count(view: &TerminalView) -> usize {
             )
         })
         .count()
+}
+
+fn spawn_cli_subagent_view(
+    view: &mut TerminalView,
+    ctx: &mut ViewContext<TerminalView>,
+) -> (AIConversationId, ViewHandle<CLISubagentView>) {
+    let (conversation_id, task_id, _, _) =
+        append_exchange_and_handle_event(view, agent_view_user_query_input("hi"), ctx);
+    let block_id = view.model.lock().active_block_id().clone();
+    view.handle_cli_subagent_controller_event(
+        view.cli_subagent_controller.clone(),
+        &CLISubagentEvent::SpawnedSubagent {
+            task_id,
+            block_id: block_id.clone(),
+            conversation_id,
+            initial_requested_command_action_id: None,
+        },
+        ctx,
+    );
+    (conversation_id, view.cli_subagent_views[&block_id].clone())
+}
+
+#[test]
+fn cli_subagent_always_allow_updates_the_panes_profile() {
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        let global_resource_handles = crate::GlobalResourceHandles::mock(&mut app);
+        app.add_singleton_model(|_| {
+            crate::GlobalResourceHandlesProvider::new(global_resource_handles)
+        });
+        let terminal = add_window_with_terminal(&mut app, None);
+        let (_, subagent_view) = terminal.update(&mut app, spawn_cli_subagent_view);
+
+        let profiles = AIExecutionProfilesModel::handle(&app);
+        let initial_default_profile = profiles.update(&mut app, |profiles, ctx| {
+            let profile_id = profiles.create_profile(ctx).expect("profile is created");
+            profiles.set_write_to_pty(&profile_id, &WriteToPtyPermission::AlwaysAsk, ctx);
+            profiles.set_active_profile(terminal.id(), profile_id, ctx);
+            profiles.default_profile(ctx).data().clone()
+        });
+
+        // The checkbox starts checked and follows the profile the pane switched to, so toggling
+        // it once turns "always allow" on.
+        subagent_view.update(&mut app, |view, ctx| {
+            view.handle_action(&CLISubagentAction::ToggleAlwaysAllowWriteToPty, ctx)
+        });
+
+        profiles.read(&app, |profiles, ctx| {
+            let active_profile = profiles.active_profile(Some(terminal.id()), ctx);
+            assert_eq!(
+                active_profile.data().write_to_pty,
+                WriteToPtyPermission::AlwaysAllow
+            );
+            assert_eq!(
+                profiles.default_profile(ctx).data(),
+                &initial_default_profile
+            );
+        });
+    });
+}
+
+#[test]
+fn cli_subagent_auto_approve_notifies_the_pane() {
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        let global_resource_handles = crate::GlobalResourceHandles::mock(&mut app);
+        app.add_singleton_model(|_| {
+            crate::GlobalResourceHandlesProvider::new(global_resource_handles)
+        });
+        let terminal = add_window_with_terminal(&mut app, None);
+        let (conversation_id, subagent_view) = terminal.update(&mut app, spawn_cli_subagent_view);
+
+        let history_model = BlocklistAIHistoryModel::handle(&app);
+        let updated_surface_ids = Rc::new(RefCell::new(Vec::new()));
+        app.update(|ctx| {
+            let updated_surface_ids = updated_surface_ids.clone();
+            ctx.subscribe_to_model(&history_model, move |_, event, _| {
+                if let BlocklistAIHistoryEvent::UpdatedAutoexecuteOverride {
+                    terminal_surface_id,
+                } = event
+                {
+                    updated_surface_ids.borrow_mut().push(*terminal_surface_id);
+                }
+            });
+        });
+
+        subagent_view.update(&mut app, |view, ctx| {
+            view.handle_action(&CLISubagentAction::ExecuteAndAutoApprove, ctx)
+        });
+
+        history_model.read(&app, |history, _| {
+            assert!(
+                history
+                    .conversation(&conversation_id)
+                    .expect("conversation should exist")
+                    .autoexecute_any_action()
+            );
+        });
+        assert_eq!(*updated_surface_ids.borrow(), vec![terminal.id()]);
+    });
+}
+
+#[test]
+fn cli_subagent_auto_approve_for_session_covers_the_panes_later_conversations() {
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        let global_resource_handles = crate::GlobalResourceHandles::mock(&mut app);
+        app.add_singleton_model(|_| {
+            crate::GlobalResourceHandlesProvider::new(global_resource_handles)
+        });
+        let terminal = add_window_with_terminal(&mut app, None);
+        let (_, subagent_view) = terminal.update(&mut app, spawn_cli_subagent_view);
+
+        subagent_view.update(&mut app, |view, ctx| {
+            view.handle_action(&CLISubagentAction::ExecuteAndAutoApproveForSession, ctx)
+        });
+
+        BlocklistAIHistoryModel::handle(&app).update(&mut app, |history, ctx| {
+            let conversation_id = history.start_new_conversation(terminal.id(), false, false, ctx);
+            assert!(
+                history
+                    .conversation(&conversation_id)
+                    .expect("conversation should exist")
+                    .autoexecute_any_action()
+            );
+        });
+    });
 }
 
 #[test]
