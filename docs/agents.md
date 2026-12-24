@@ -80,25 +80,41 @@ An edit applies to the next request. A file that cannot be used falls back to th
 
 In an SSH session, ZapNG's own agent is also given the [memory of that host](ssh.md#host-memory), and adds to it when you ask it to remember something for the host.
 
-## Commands that need approval
+## Command permissions
 
-Commands that need approval, in an agent profile's permissions, lists commands the agent asks about before it runs them, also on auto-approve. It starts with entries such as `rm`, `curl`, `ssh` and the shells.
+Settings > Command permissions has three lists, which hold for every agent profile. A command on several of them follows the first in this table:
 
-- To stop the questions for one entry, check Don't ask again for commands like this in this pane on the card, then accept. Commands that match that entry then run without asking in that pane, and a split of it asks again. ZapNG forgets the choice when it restarts or the pane's conversations are cleared.
-- Let auto-approve run commands that need approval, in Settings > ZapNG Agent, stops the questions under auto-approve.
+| List | The agent | Key under `[agent]` in `zap-ng.toml` |
+|------|-----------|--------------------------------------|
+| Command deny list | never runs the command, even with your approval | `command_deny_list` |
+| Command ask list | asks before it runs the command, also on auto-approve | `command_ask_list` |
+| Command allow list | runs the command without asking | `command_allow_list` |
 
-## Blocked commands
+A command on none of them follows the profile's Execute commands permission. What you type yourself is not checked.
 
-Blocked commands, in Settings > ZapNG Agent, lists commands the agent may never run: not with your approval, not on auto-approve, and not through the allowlist. What you type yourself is not checked.
-
-Each entry is a regular expression that must match a whole command. A command line is split at `|`, `&&`, `||`, `;`, `&`, line breaks and `$(...)`, and each command is checked without its leading `VAR=value` assignments. In `zap-ng.toml`:
+Each entry is a regular expression that must match a whole command. A command line is split at `|`, `&&`, `||`, `;`, `&`, line breaks and `$(...)`, and each command is checked without its leading `VAR=value` assignments:
 
 ```toml
 [agent]
-command_blacklist = ['rm -rf /.*', '(sudo +)?mkfs.*']
+command_deny_list = ['git push .*--force.*', 'mkfs.*']
 ```
 
-The list guards against mistakes and is not a sandbox. It does not see what a script, an alias, `sh -c '...'` or `eval` runs, nor a command behind `sudo` or `env` unless the entry allows for the prefix.
+A list set in the file replaces the one ZapNG starts with.
+
+### The ask list
+
+It starts with entries such as `rm`, `curl`, `ssh` and the shells.
+
+- To stop the questions for one entry, check Don't ask again for commands like this in this pane on the card, then accept. Commands that match that entry then run without asking in that pane, and a split of it asks again. ZapNG forgets the choice when it restarts or the pane's conversations are cleared.
+- Let auto-approve run commands on the ask list, under the list, stops the questions under auto-approve.
+
+### The deny list
+
+It starts with entries for deleting `/`, your home directory or all that is in either with `rm`, for `mkfs`, for `dd` writing to a disk, and for the fork bomb.
+
+An entry also matches a command behind `sudo`, `doas`, `env`, `nohup`, `time`, `nice` and similar wrappers, one given by its path (`/sbin/mkfs`), and one with quoted words.
+
+The list guards against mistakes and is not a sandbox. It does not see what a script, an alias, `sh -c '...'` or `eval` runs.
 
 <a id="claude-code-and-codex"></a>
 
