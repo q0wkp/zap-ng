@@ -1238,7 +1238,28 @@ pub fn session_toolbar_steps(tag: &str) -> Vec<TestStep> {
         ),
         shot(tag, "session-07-zmx-invalid-name"),
         toolbar("Close the zmx sessions", SshSessionToolbarAction::CloseZmx),
-        toolbar("Unpin the toolbar", SshSessionToolbarAction::TogglePin),
+        toolbar(
+            "Open the toolbar's menu",
+            SshSessionToolbarAction::ToggleMore,
+        ),
+        shot(tag, "session-09-toolbar-menu"),
+        toolbar(
+            "Close the toolbar's menu",
+            SshSessionToolbarAction::ToggleMore,
+        ),
+        TestStep::new("Let the toolbar hide")
+            .with_action(|app, _, _| {
+                let settings = app.read(crate::settings::SshSettings::handle);
+                settings.update(app, |settings, ctx| {
+                    use ::settings::Setting as _;
+                    let _ = settings.pin_session_toolbar.set_value(false, ctx);
+                });
+            })
+            .set_post_step_pause(SETTLE),
+        toolbar(
+            "The pointer comes onto the tab bar",
+            SshSessionToolbarAction::PointerOver(true),
+        ),
         shot(tag, "session-08-toolbar-unpinned"),
         TestStep::new("The session ends")
             .with_action(|app, window_id, _| {

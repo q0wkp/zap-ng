@@ -9,10 +9,12 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use ::settings::Setting as _;
 use pathfinder_geometry::vector::vec2f;
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::Fill as ThemeFill;
+use warp_errors::report_if_error;
 use warpui::elements::{
     ChildAnchor, ChildView, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox, Container,
     CornerRadius, CrossAxisAlignment, Dismiss, Element, Empty, Fill, Flex, Hoverable,
@@ -42,6 +44,9 @@ use crate::editor::{
 };
 use crate::menu::{Event as MenuEvent, Menu, MenuItem, MenuItemFields, MenuVariant};
 use crate::search_bar::SearchBar;
+use crate::settings::{
+    DEFAULT_SESSION_TOOLBAR_HIDE_DELAY_MS, SESSION_TOOLBAR_HIDE_DELAY_MS_RANGE, SshSettings,
+};
 use crate::ssh_profiles::icons::{group_icon, icon_by_name, profile_icon, tint};
 use crate::ssh_profiles::{SshEditTarget, SshProfiles, SshProfilesEvent, widgets};
 use crate::ui_components::buttons::icon_button_with_color;
@@ -166,6 +171,15 @@ pub(crate) fn parse_recent_count(text: &str) -> Option<usize> {
     (count <= MAX_RECENT_PROFILES).then_some(count)
 }
 
+/// The wait typed into the session toolbar's hide delay, in milliseconds, if it is one the
+/// setting takes.
+pub(crate) fn parse_hide_delay_ms(text: &str) -> Option<u64> {
+    let delay: u64 = text.trim().parse().ok()?;
+    SESSION_TOOLBAR_HIDE_DELAY_MS_RANGE
+        .contains(&delay)
+        .then_some(delay)
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum SshProfilesPageAction {
     SelectTab(PageTab),
@@ -197,6 +211,8 @@ pub enum SshProfilesPageAction {
     ConfirmDecline,
     ToggleShowBuiltinProfiles,
     ToggleWarnOnClose,
+    /// Keeps the session toolbar in view, or lets it hide until the pointer is on the tab bar.
+    TogglePinSessionToolbar,
     ToggleVerifyHostKeys,
     EditGlobalDefaults,
     RestoreGlobalDefaults,
@@ -249,6 +265,8 @@ pub struct SshProfilesPageView {
     recent_editor: ViewHandle<EditorView>,
     agent_path_editor: ViewHandle<EditorView>,
     x11_display_editor: ViewHandle<EditorView>,
+    toolbar_hide_delay_editor: ViewHandle<EditorView>,
+    pin_toolbar_switch: SwitchStateHandle,
     show_builtin_switch: SwitchStateHandle,
     warn_on_close_switch: SwitchStateHandle,
     verify_host_keys_switch: SwitchStateHandle,
@@ -379,6 +397,41 @@ impl SshProfilesPageView {
             _ => {}
         });
 
+        let toolbar_hide_delay_editor = option_editor(
+            DEFAULT_SESSION_TOOLBAR_HIDE_DELAY_MS.to_string(),
+            ValidInputType::PositiveInteger,
+            Some(SESSION_TOOLBAR_HIDE_DELAY_MS_RANGE.end().to_string().len()),
+            ctx,
+        );
+        ctx.subscribe_to_view(
+            &toolbar_hide_delay_editor,
+            |me, _, event, ctx| match event {
+                EditorEvent::Edited(_) => {
+                    let text = me.toolbar_hide_delay_editor.as_ref(ctx).buffer_text(ctx);
+                    if let Some(delay) = parse_hide_delay_ms(&text)
+                        && delay
+                            != *SshSettings::as_ref(ctx)
+                                .session_toolbar_hide_delay_ms
+                                .value()
+                    {
+                        SshSettings::handle(ctx).update(ctx, |settings, ctx| {
+                            report_if_error!(
+                                settings.session_toolbar_hide_delay_ms.set_value(delay, ctx)
+                            );
+                        });
+                    }
+                }
+                // A field left empty shows the wait that is in force again.
+                EditorEvent::Blurred => me.sync_option_editors(ctx),
+                _ => {}
+            },
+        );
+        // The toolbar's settings also change in the settings file.
+        ctx.subscribe_to_model(&SshSettings::handle(ctx), |me, _, _, ctx| {
+            me.sync_option_editors(ctx);
+            ctx.notify();
+        });
+
         let agent_placeholder = match std::env::var("SSH_AUTH_SOCK") {
             Ok(path) if !path.is_empty() => path,
             _ => "$SSH_AUTH_SOCK".to_string(),
@@ -438,6 +491,8 @@ impl SshProfilesPageView {
             recent_editor,
             agent_path_editor,
             x11_display_editor,
+            toolbar_hide_delay_editor,
+            pin_toolbar_switch: Default::default(),
             show_builtin_switch: Default::default(),
             warn_on_close_switch: Default::default(),
             verify_host_keys_switch: Default::default(),
@@ -486,6 +541,15 @@ impl SshProfilesPageView {
         {
             let text = options.show_recent_profiles.to_string();
             self.recent_editor
+                .update(ctx, |editor, ctx| editor.set_buffer_text(&text, ctx));
+        }
+        let delay = *SshSettings::as_ref(ctx)
+            .session_toolbar_hide_delay_ms
+            .value();
+        let shown = self.toolbar_hide_delay_editor.as_ref(ctx);
+        if !shown.is_focused() && parse_hide_delay_ms(&shown.buffer_text(ctx)) != Some(delay) {
+            let text = delay.to_string();
+            self.toolbar_hide_delay_editor
                 .update(ctx, |editor, ctx| editor.set_buffer_text(&text, ctx));
         }
         for (editor, value) in [
@@ -881,6 +945,12 @@ impl TypedActionView for SshProfilesPageView {
             SshProfilesPageAction::ToggleShowBuiltinProfiles => {
                 self.change_options(ctx, |options| {
                     options.show_builtin_profiles = !options.show_builtin_profiles
+                });
+            }
+            SshProfilesPageAction::TogglePinSessionToolbar => {
+                let pinned = !*SshSettings::as_ref(ctx).pin_session_toolbar.value();
+                SshSettings::handle(ctx).update(ctx, |settings, ctx| {
+                    report_if_error!(settings.pin_session_toolbar.set_value(pinned, ctx));
                 });
             }
             SshProfilesPageAction::ToggleWarnOnClose => {
@@ -1718,6 +1788,24 @@ impl SshProfilesPageView {
             defaults_controls.finish(),
         ));
 
+        let pinned = *SshSettings::as_ref(app).pin_session_toolbar.value();
+        column.add_child(item(
+            crate::t!("ssh-profiles-settings-pin-toolbar"),
+            None,
+            switch(
+                &self.pin_toolbar_switch,
+                pinned,
+                SshProfilesPageAction::TogglePinSessionToolbar,
+            ),
+        ));
+        // The wait matters only for a toolbar that hides.
+        if !pinned {
+            column.add_child(item(
+                crate::t!("ssh-profiles-settings-toolbar-hide-delay"),
+                None,
+                self.render_option_input(&self.toolbar_hide_delay_editor, appearance),
+            ));
+        }
         column.add_child(item(
             crate::t!("ssh-profiles-settings-warn-on-close"),
             None,

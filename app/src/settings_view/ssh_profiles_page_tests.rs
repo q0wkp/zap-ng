@@ -544,3 +544,13 @@ fn connecting_and_editing_are_handed_to_the_workspace() {
         build_scene(&mut app, window_id);
     });
 }
+
+#[test]
+fn the_toolbar_hide_delay_is_a_number_of_milliseconds_within_its_range() {
+    assert_eq!(parse_hide_delay_ms("0"), Some(0));
+    assert_eq!(parse_hide_delay_ms(" 500 "), Some(500));
+    assert_eq!(parse_hide_delay_ms("10000"), Some(10_000));
+    assert_eq!(parse_hide_delay_ms("10001"), None);
+    assert_eq!(parse_hide_delay_ms(""), None);
+    assert_eq!(parse_hide_delay_ms("soon"), None);
+}

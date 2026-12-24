@@ -4,9 +4,11 @@
 //! The toolbar at the top of a terminal that runs an SSH session, a profile's or an `ssh`
 //! the user typed, as Tabby shows it on an SSH tab: whether the session is open, where it
 //! leads, and Reconnect, SFTP and Ports, the last with the list of forwarded ports and the
-//! form that adds one, and zmx, with the host's zmx sessions. It starts pinned, in a row of
-//! its own above the terminal so that it covers none of its lines; unpinned, it lies over the
-//! top of the terminal and comes forward only when the pointer is there. It shows what became
+//! form that adds one, and zmx, with the host's zmx sessions; Reconnect stands in the menu
+//! of its last button, where a slip of the pointer does not reach it. A setting keeps it in
+//! view, in a row of its own above the terminal so that it covers none of its lines; with
+//! the setting off it lies over the top of the terminal and comes forward while the pointer
+//! is on the tab bar or on the toolbar ([`super::toolbar_reveal`]). It shows what became
 //! of a profile's session that ended, with the offer to connect again at the next key, or the
 //! wait before it connects again by itself after the connection was lost.
 
@@ -21,11 +23,11 @@ use warp_core::ui::theme::color::internal_colors;
 use warpui::r#async::Timer;
 use warpui::color::ColorU;
 use warpui::elements::{
-    Border, ChildAnchor, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox, Container,
-    CornerRadius, CrossAxisAlignment, Dismiss, DispatchEventResult, Element, Empty, EventHandler,
-    Fill as ElementFill, Flex, Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle,
-    OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius, SavePosition,
-    ScrollbarWidth, Shrinkable, Stack, Text,
+    Border, ChildAnchor, ChildView, ClippedScrollStateHandle, ClippedScrollable, ConstrainedBox,
+    Container, CornerRadius, CrossAxisAlignment, Dismiss, DispatchEventResult, Element, Empty,
+    EventHandler, Fill as ElementFill, Flex, Hoverable, MainAxisAlignment, MainAxisSize,
+    MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius,
+    SavePosition, ScrollbarWidth, Shrinkable, Stack, Text,
 };
 use warpui::fonts::{Properties, Weight};
 use warpui::platform::Cursor;
@@ -41,6 +43,7 @@ use zap_ng_ssh_manager::profiles::{
 };
 
 use super::session::{SshSessions, SshSessionsEvent, TrackedSession};
+use super::toolbar_reveal::{Reveal, RevealHandle, ToolbarReveal};
 use super::zmx_sessions::{
     ZmxHost, ZmxListing, ZmxOperation, ZmxRoute, ZmxSessions, ZmxSessionsEvent,
 };
@@ -48,13 +51,16 @@ use super::{widgets, zmx_view};
 use crate::editor::{
     EditorView, Event as EditorEvent, SingleLineEditorOptions, TextColors, TextOptions,
 };
+use crate::menu::{Event as MenuEvent, Menu, MenuItem, MenuItemFields};
+use crate::settings::SshSettings;
 use crate::terminal::zmx::{self, SessionInfo};
 use crate::ui_components::buttons::icon_button;
 use crate::workspace::WorkspaceAction;
 
-/// The height of the strip at the top of the terminal that brings the toolbar forward.
-const REVEAL_STRIP_HEIGHT: f32 = 8.;
 const POPOVER_WIDTH: f32 = 460.;
+const MORE_MENU_WIDTH: f32 = 180.;
+/// The position the toolbar saves for its last button, which opens its menu.
+pub(crate) const MORE_BUTTON_POSITION_ID: &str = "ssh_toolbar_more_button";
 const PORT_WIDTH: f32 = 84.;
 /// The side of the small buttons of a session's row.
 const ROW_BUTTON_SIZE: f32 = 24.;
@@ -151,7 +157,10 @@ pub enum SshSessionToolbarAction {
     OpenSftp,
     TogglePorts,
     ClosePorts,
-    TogglePin,
+    /// Opens or closes the menu of the toolbar's last button.
+    ToggleMore,
+    /// The pointer came onto the tab bar or the toolbar, or left both.
+    PointerOver(bool),
     /// A key was pressed while the session offers to connect again, or waits to.
     KeyPressed,
     /// Stop connecting again after the connection was lost.
@@ -181,7 +190,12 @@ pub struct SshSessionToolbar {
     /// The terminal the toolbar belongs to.
     terminal_id: EntityId,
     window_id: WindowId,
-    pinned: bool,
+    /// Whether the pointer brought the toolbar forward, while no setting keeps it in view.
+    reveal: Reveal,
+    reveal_handle: RevealHandle,
+    /// The menu of the toolbar's last button.
+    more_menu: ViewHandle<Menu<SshSessionToolbarAction>>,
+    more_open: bool,
     ports_open: bool,
     /// The forward being typed. It stays while the tab lives, also with the list closed.
     forward: ForwardFields,
@@ -437,12 +451,31 @@ impl SshSessionToolbar {
         ctx.subscribe_to_model(&ZmxSessions::handle(ctx), |me, _, event, ctx| {
             me.on_zmx_event(event, ctx);
         });
+        // Whether the toolbar is kept in view is a setting: the terminal lays it out anew.
+        ctx.subscribe_to_model(&SshSettings::handle(ctx), |_, _, _, ctx| {
+            ctx.emit(SshSessionToolbarEvent::PlacementChanged);
+            ctx.notify();
+        });
+        let more_menu = ctx.add_typed_action_view(|_| {
+            Menu::new()
+                .with_width(MORE_MENU_WIDTH)
+                .prevent_interaction_with_other_elements()
+                .with_drop_shadow()
+        });
+        // Only its closing is acted on: a menu under a resting pointer tells of a hover on
+        // every draw.
+        ctx.subscribe_to_view(&more_menu, |me, _, event, ctx| {
+            if let MenuEvent::Close { .. } = event {
+                me.close_more(ctx);
+            }
+        });
         Self {
             terminal_id,
             window_id: ctx.window_id(),
-            // In view from the start, in a row of its own: a toolbar that hides until the
-            // pointer finds it is one the user never learns is there.
-            pinned: true,
+            reveal: Reveal::default(),
+            reveal_handle: RevealHandle::default(),
+            more_menu,
+            more_open: false,
             ports_open: false,
             forward,
             forward_tried: false,
@@ -460,10 +493,72 @@ impl SshSessionToolbar {
         }
     }
 
+    /// Whether the setting keeps the toolbar in view.
+    fn is_pinned(app: &AppContext) -> bool {
+        *SshSettings::as_ref(app).pin_session_toolbar
+    }
+
     /// Whether the toolbar takes a row of its own above the terminal, rather than lying
-    /// over its top: while it is pinned and the terminal runs a profile's session.
+    /// over its top: while it is kept in view and the terminal runs a profile's session.
     pub fn is_docked(&self, app: &AppContext) -> bool {
-        self.pinned && SshSessions::as_ref(app).session(self.terminal_id).is_some()
+        Self::is_pinned(app) && SshSessions::as_ref(app).session(self.terminal_id).is_some()
+    }
+
+    /// Whether the toolbar is in view while no setting keeps it there: the pointer brought
+    /// it forward, or a list or a menu of its own is open.
+    #[cfg(test)]
+    pub(super) fn is_revealed(&self) -> bool {
+        self.reveal.is_revealed() || self.ports_open || self.zmx_open || self.more_open
+    }
+
+    /// The entries of the menu of the toolbar's last button.
+    pub(super) fn more_menu_items() -> Vec<MenuItem<SshSessionToolbarAction>> {
+        vec![
+            MenuItemFields::new(crate::t!("ssh-profiles-session-reconnect"))
+                .with_icon(Icon::RefreshCcw)
+                .with_on_select_action(Action::Reconnect)
+                .into_item(),
+        ]
+    }
+
+    fn open_more(&mut self, ctx: &mut ViewContext<Self>) {
+        self.ports_open = false;
+        self.zmx_open = false;
+        self.more_menu.update(ctx, |menu, ctx| {
+            menu.set_items(Self::more_menu_items(), ctx);
+            ctx.notify();
+        });
+        self.more_open = true;
+        ctx.focus(&self.more_menu);
+    }
+
+    fn close_more(&mut self, ctx: &mut ViewContext<Self>) {
+        if self.more_open {
+            self.more_open = false;
+            self.focus_terminal(ctx);
+            ctx.notify();
+        }
+    }
+
+    /// The pointer came onto the tab bar or the toolbar, or left both: the toolbar comes
+    /// forward at once, and leaves once the pointer has been away for the time the settings
+    /// give.
+    fn pointer_over(&mut self, inside: bool, ctx: &mut ViewContext<Self>) {
+        if inside {
+            self.reveal.pointer_entered();
+            ctx.notify();
+            return;
+        }
+        let visit = self.reveal.pointer_left();
+        let delay = SshSettings::as_ref(ctx).session_toolbar_hide_delay();
+        let _ = ctx.spawn(
+            async move { Timer::after(delay).await },
+            move |me, _, ctx| {
+                if me.reveal.hide_due(visit) {
+                    ctx.notify();
+                }
+            },
+        );
     }
 
     /// Whose zmx sessions the toolbar lists: those of the profile's host. A profile typed
@@ -934,15 +1029,7 @@ impl SshSessionToolbar {
 
         let mut buttons = Flex::row()
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
-            .with_spacing(4.)
-            .with_child(self.tool_button(
-                appearance,
-                "reconnect",
-                Icon::RefreshCcw,
-                crate::t!("ssh-profiles-session-reconnect"),
-                false,
-                Action::Reconnect,
-            ));
+            .with_spacing(4.);
         if session.retry().is_some() {
             buttons.add_child(self.tool_button(
                 appearance,
@@ -979,26 +1066,32 @@ impl SshSessionToolbar {
                 Action::ToggleZmx,
             ));
         }
-        let (pin_icon, pin_label) = if self.pinned {
-            (
-                Icon::PinFilledDiagonal,
-                crate::t!("ssh-profiles-session-unpin"),
-            )
-        } else {
-            (Icon::Pin, crate::t!("ssh-profiles-session-pin"))
-        };
-        let pin_tooltip = appearance.ui_builder().tool_tip(pin_label).build().finish();
+        let more_tooltip = appearance
+            .ui_builder()
+            .tool_tip(crate::t!("ssh-profiles-settings-more"))
+            .build()
+            .finish();
+        // Saved for the tests, which point at the button by its position.
         buttons.add_child(
-            ConstrainedBox::new(
-                icon_button(appearance, pin_icon, self.pinned, self.mouse("pin"))
-                    .with_tooltip(move || pin_tooltip)
+            SavePosition::new(
+                ConstrainedBox::new(
+                    icon_button(
+                        appearance,
+                        Icon::DotsVertical,
+                        self.more_open,
+                        self.mouse("more"),
+                    )
+                    .with_tooltip(move || more_tooltip)
                     .build()
-                    .on_click(|ctx, _, _| ctx.dispatch_typed_action(Action::TogglePin))
+                    .on_click(|ctx, _, _| ctx.dispatch_typed_action(Action::ToggleMore))
                     .with_cursor(Cursor::PointingHand)
                     .finish(),
+                )
+                .with_width(24.)
+                .with_height(24.)
+                .finish(),
+                MORE_BUTTON_POSITION_ID,
             )
-            .with_width(24.)
-            .with_height(24.)
             .finish(),
         );
 
@@ -1788,13 +1881,13 @@ impl View for SshSessionToolbar {
         let appearance = Appearance::as_ref(app);
         let theme = appearance.theme();
         let notices = self.render_notices(appearance, session);
-        // What the session has to say keeps the toolbar in view, as does a list of ports
-        // that is open.
-        let stays = self.pinned || self.ports_open || self.zmx_open || !notices.is_empty();
         let mut column = Flex::column()
             .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
             .with_spacing(6.)
             .with_child(self.render_bar(appearance, session));
+        // What the session has to say keeps the toolbar in view, as does a list or a menu of
+        // its own that is open.
+        let stays = self.ports_open || self.zmx_open || self.more_open || !notices.is_empty();
         column.add_children(notices);
         let bar = Container::new(column.finish())
             .with_horizontal_padding(12.)
@@ -1802,26 +1895,22 @@ impl View for SshSessionToolbar {
             .with_background(theme.surface_2())
             .with_border(Border::bottom(1.).with_border_fill(theme.outline()))
             .finish();
-        let docked = self.pinned;
-        let mut bar = Some(bar);
-        let revealed = Hoverable::new(self.mouse("bar"), move |mouse| {
-            match bar.take() {
-                Some(bar) if docked || stays || mouse.is_hovered() => bar,
-                // Out of view, a strip at the top of the terminal waits for the pointer.
-                _ => Flex::row()
-                    .with_main_axis_size(MainAxisSize::Max)
-                    .with_child(
-                        ConstrainedBox::new(Empty::new().finish())
-                            .with_height(REVEAL_STRIP_HEIGHT)
-                            .finish(),
-                    )
-                    .finish(),
-            }
-        })
-        .finish();
+        let revealed = if Self::is_pinned(app) {
+            bar
+        } else {
+            ToolbarReveal::new(
+                bar,
+                self.reveal_handle.clone(),
+                stays || self.reveal.is_revealed(),
+                |ctx, inside| ctx.dispatch_typed_action(Action::PointerOver(inside)),
+            )
+            .finish()
+        };
 
         let mut stack = Stack::new().with_child(revealed);
-        let popover = if session.state() != SessionState::Open {
+        let popover = if self.more_open {
+            Some(ChildView::new(&self.more_menu).finish())
+        } else if session.state() != SessionState::Open {
             None
         } else if self.ports_open {
             Some(self.render_ports(appearance, app))
@@ -1875,6 +1964,7 @@ impl TypedActionView for SshSessionToolbar {
         let id = self.terminal_id;
         match action {
             Action::Reconnect => {
+                self.more_open = false;
                 SshSessions::handle(ctx).update(ctx, |sessions, ctx| sessions.reconnect(id, ctx));
                 self.focus_terminal(ctx);
             }
@@ -1898,20 +1988,26 @@ impl TypedActionView for SshSessionToolbar {
                     self.close_ports(ctx);
                 } else {
                     self.zmx_open = false;
+                    self.more_open = false;
                     self.ports_open = true;
                     ctx.focus(&self.editors[&PortField::Host]);
                 }
             }
             Action::ClosePorts => self.close_ports(ctx),
-            Action::TogglePin => {
-                self.pinned = !self.pinned;
-                ctx.emit(SshSessionToolbarEvent::PlacementChanged);
+            Action::ToggleMore => {
+                if self.more_open {
+                    self.close_more(ctx);
+                } else {
+                    self.open_more(ctx);
+                }
             }
+            Action::PointerOver(inside) => self.pointer_over(*inside, ctx),
             Action::ToggleZmx => {
                 if self.zmx_open {
                     self.close_zmx(ctx);
                 } else {
                     self.ports_open = false;
+                    self.more_open = false;
                     self.zmx_open = true;
                     self.zmx_kill_asked = None;
                     self.refresh_zmx(ctx);

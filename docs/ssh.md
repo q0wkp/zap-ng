@@ -54,13 +54,20 @@ When a host's key differs from the one known, ZapNG shows both fingerprints and 
 
 ### The session toolbar
 
-A tab with an SSH session has a toolbar above the terminal. It names the host, reconnects and opens the host's files over SFTP.
+A tab with an SSH session has a toolbar above the terminal. It names the host and opens the host's files over SFTP.
 
 | Button | Does |
 |--------|------|
 | Ports | Lists the forwarded ports; a forward can be added to or removed from the running session |
 | zmx | Lists the host's zmx sessions over the tab's own connection, without logging in again |
-| Pin | Unpinned, the toolbar is hidden until the pointer reaches the top of the tab |
+| More | Opens a menu with Reconnect, which closes the tab's connection and connects again. It types nothing into the session, so a program running there is not disturbed |
+
+Settings > SSH profiles > Advanced holds the toolbar's options.
+
+| Option | Does |
+|--------|------|
+| Always show the session toolbar | On by default. Turned off, the toolbar slides out from under the tab bar when the pointer moves onto the tab bar, stays while the pointer is on the tab bar or the toolbar, and hides once the pointer has left both |
+| Delay before the session toolbar hides (ms) | How long the toolbar stays after the pointer has left, 500 ms by default. Listed while the toolbar is not always shown |
 
 | In the zmx list | Does |
 |-----------------|------|

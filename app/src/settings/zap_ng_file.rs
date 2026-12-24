@@ -161,6 +161,14 @@ pub const ZAP_NG_SETTINGS: &[Route] = &[
     ),
     ("warpify.ssh.extension_by_host", "ssh.extension_by_host"),
     ("warpify.ssh.show_extension_chip", "ssh.show_extension_chip"),
+    (
+        "warpify.ssh.session_toolbar.pinned",
+        "ssh.session_toolbar.pinned",
+    ),
+    (
+        "warpify.ssh.session_toolbar.hide_delay_ms",
+        "ssh.session_toolbar.hide_delay_ms",
+    ),
     ("warpify.subshells.auto_warpify", "warpify.auto_subshells"),
     // Settings sync and updates.
     ("cloud_sync.auto_sync", "sync.auto_sync"),

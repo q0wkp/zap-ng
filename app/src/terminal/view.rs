@@ -9062,7 +9062,8 @@ impl TerminalView {
         ctx: &mut ViewContext<Self>,
     ) {
         if let Some(toolbar) = &toolbar {
-            // Pinned, the toolbar takes a row above the terminal; unpinned, it lies over it.
+            // Kept in view, the toolbar takes a row above the terminal; otherwise it lies
+            // over it. The toolbar tells when the setting changes.
             ctx.subscribe_to_view(toolbar, |_, _, _, ctx| ctx.notify());
         }
         self.ssh_session_toolbar = toolbar;
@@ -28101,8 +28102,8 @@ impl View for TerminalView {
             stack.add_child(ChildView::new(sharer.inactivity_modal()).finish())
         }
 
-        // A pinned toolbar has a row of its own above the terminal, so that it hides none of
-        // the terminal's lines; one that is not lies over the top of the terminal.
+        // A toolbar kept in view has a row of its own above the terminal, so that it hides
+        // none of the terminal's lines; one that is not lies over the top of the terminal.
         let docked_toolbar = self
             .ssh_session_toolbar
             .as_ref()

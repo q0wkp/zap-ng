@@ -208,3 +208,135 @@ fn a_click_in_a_session_whose_clients_end_is_not_seen_types_nothing() {
         );
     })
 }
+
+#[test]
+fn reconnect_stands_in_the_menu_of_the_last_button() {
+    crate::i18n::init(Some("en"));
+    let items = SshSessionToolbar::more_menu_items();
+    let entries: Vec<_> = items
+        .iter()
+        .filter_map(|item| item.fields())
+        .map(|fields| {
+            (
+                fields.label().to_string(),
+                fields.on_select_action().cloned(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        entries,
+        [(
+            "Reconnect".to_string(),
+            Some(SshSessionToolbarAction::Reconnect)
+        )]
+    );
+}
+
+#[test]
+fn the_menu_opens_and_closes_at_its_button_and_holds_the_toolbar() {
+    use super::super::test_support::terminal_with_open_session;
+
+    warpui::App::test((), |mut app| async move {
+        let terminal = terminal_with_open_session(&mut app);
+        let toolbar = toolbar_of(&mut app, &terminal);
+        toolbar.read(&app, |toolbar, _| assert!(!toolbar.is_revealed()));
+
+        toolbar.update(&mut app, |toolbar, ctx| {
+            toolbar.handle_action(&SshSessionToolbarAction::ToggleMore, ctx);
+        });
+        toolbar.read(&app, |toolbar, ctx| {
+            assert!(toolbar.more_open);
+            // A toolbar that hides stays while its menu is open.
+            assert!(toolbar.is_revealed());
+            assert_eq!(toolbar.more_menu.as_ref(ctx).items().len(), 1);
+        });
+
+        toolbar.update(&mut app, |toolbar, ctx| {
+            toolbar.handle_action(&SshSessionToolbarAction::ToggleMore, ctx);
+        });
+        toolbar.read(&app, |toolbar, _| {
+            assert!(!toolbar.more_open);
+            assert!(!toolbar.is_revealed());
+        });
+    })
+}
+
+#[test]
+fn the_setting_decides_whether_the_toolbar_has_a_row_of_its_own() {
+    use ::settings::Setting as _;
+
+    use super::super::test_support::terminal_with_open_session;
+
+    warpui::App::test((), |mut app| async move {
+        let terminal = terminal_with_open_session(&mut app);
+        let toolbar = toolbar_of(&mut app, &terminal);
+        // Kept in view unless the user says otherwise.
+        toolbar.read(&app, |toolbar, ctx| assert!(toolbar.is_docked(ctx)));
+
+        SshSettings::handle(&app).update(&mut app, |settings, ctx| {
+            settings
+                .pin_session_toolbar
+                .set_value(false, ctx)
+                .expect("the setting is stored");
+        });
+        toolbar.read(&app, |toolbar, ctx| assert!(!toolbar.is_docked(ctx)));
+    })
+}
+
+#[test]
+fn the_pointer_brings_the_toolbar_forward_and_it_leaves_after_the_wait() {
+    use ::settings::Setting as _;
+
+    use super::super::test_support::terminal_with_open_session;
+
+    warpui::App::test((), |mut app| async move {
+        let terminal = terminal_with_open_session(&mut app);
+        let toolbar = toolbar_of(&mut app, &terminal);
+        SshSettings::handle(&app).update(&mut app, |settings, ctx| {
+            settings
+                .session_toolbar_hide_delay_ms
+                .set_value(20, ctx)
+                .expect("the setting is stored");
+        });
+
+        toolbar.update(&mut app, |toolbar, ctx| {
+            toolbar.handle_action(&SshSessionToolbarAction::PointerOver(true), ctx);
+        });
+        toolbar.read(&app, |toolbar, _| assert!(toolbar.is_revealed()));
+
+        // The pointer leaves the tab bar and the toolbar: it stays for the wait.
+        toolbar.update(&mut app, |toolbar, ctx| {
+            toolbar.handle_action(&SshSessionToolbarAction::PointerOver(false), ctx);
+        });
+        toolbar.read(&app, |toolbar, _| assert!(toolbar.is_revealed()));
+
+        Timer::after(Duration::from_millis(300)).await;
+        toolbar.read(&app, |toolbar, _| assert!(!toolbar.is_revealed()));
+    })
+}
+
+#[test]
+fn the_pointer_coming_back_during_the_wait_keeps_the_toolbar_forward() {
+    use ::settings::Setting as _;
+
+    use super::super::test_support::terminal_with_open_session;
+
+    warpui::App::test((), |mut app| async move {
+        let terminal = terminal_with_open_session(&mut app);
+        let toolbar = toolbar_of(&mut app, &terminal);
+        SshSettings::handle(&app).update(&mut app, |settings, ctx| {
+            settings
+                .session_toolbar_hide_delay_ms
+                .set_value(20, ctx)
+                .expect("the setting is stored");
+        });
+
+        for inside in [true, false, true] {
+            toolbar.update(&mut app, |toolbar, ctx| {
+                toolbar.handle_action(&SshSessionToolbarAction::PointerOver(inside), ctx);
+            });
+        }
+        Timer::after(Duration::from_millis(300)).await;
+        toolbar.read(&app, |toolbar, _| assert!(toolbar.is_revealed()));
+    })
+}

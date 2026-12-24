@@ -2,12 +2,20 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added settings for SSH keepalives and for opening splits of an SSH pane on the same host.
+// Modified by q0wkp in 2026: added settings for SSH keepalives and for opening splits of an SSH pane on the same host; added the settings of the session toolbar.
 
 use std::collections::HashMap;
+use std::ops::RangeInclusive;
+use std::time::Duration;
 
 use settings::macros::define_settings_group;
 use settings::{RespectUserSyncSetting, Setting as _, SupportedPlatforms, SyncToCloud};
+
+/// How long the session toolbar stays, when it is not kept in view, after the pointer left
+/// the tab bar and the toolbar: Warp's own wait before a tab bar shown on hover hides.
+pub const DEFAULT_SESSION_TOOLBAR_HIDE_DELAY_MS: u64 = 500;
+/// The waits the setting takes, in milliseconds.
+pub const SESSION_TOOLBAR_HIDE_DELAY_MS_RANGE: RangeInclusive<u64> = 0..=10_000;
 
 define_settings_group!(SshSettings,
     settings: [
@@ -88,6 +96,28 @@ define_settings_group!(SshSettings,
             toml_path: "warpify.ssh.extension_by_host",
             description: "What was chosen, with Remember for this host ticked, for a host whose SSH extension was missing: the host as user@hostname, and zap-ng (install ZapNG's own extension), warp (use Warp's official extension, which the host has) or none (continue without one). A host listed here is not asked about again.",
         },
+        pin_session_toolbar: PinSshSessionToolbar {
+            type: bool,
+            default: true,
+            supported_platforms: SupportedPlatforms::ALL,
+            sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+            surface: settings::SettingSurfaces::GUI,
+            private: false,
+            storage_key: "PinSshSessionToolbar",
+            toml_path: "warpify.ssh.session_toolbar.pinned",
+            description: "Whether the toolbar of an SSH session stays in view, in a row of its own above the terminal. With this off, the toolbar lies over the top of the terminal and shows only while the pointer is on the tab bar or on the toolbar.",
+        },
+        session_toolbar_hide_delay_ms: SshSessionToolbarHideDelayMs {
+            type: u64,
+            default: DEFAULT_SESSION_TOOLBAR_HIDE_DELAY_MS,
+            supported_platforms: SupportedPlatforms::ALL,
+            sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+            surface: settings::SettingSurfaces::GUI,
+            private: false,
+            storage_key: "SshSessionToolbarHideDelayMs",
+            toml_path: "warpify.ssh.session_toolbar.hide_delay_ms",
+            description: "When the toolbar of an SSH session is not kept in view: milliseconds it stays after the pointer left the tab bar and the toolbar, from 0 to 10000.",
+        },
         reuse_existing_control_master: ReuseExistingSshControlMaster {
             type: bool,
             default: false,
@@ -139,6 +169,14 @@ pub fn ssh_extension_host_key(user: &str, hostname: &str) -> String {
 }
 
 impl SshSettings {
+    /// How long the session toolbar stays after the pointer left the tab bar and the toolbar.
+    pub fn session_toolbar_hide_delay(&self) -> Duration {
+        Duration::from_millis((*self.session_toolbar_hide_delay_ms).clamp(
+            *SESSION_TOOLBAR_HIDE_DELAY_MS_RANGE.start(),
+            *SESSION_TOOLBAR_HIDE_DELAY_MS_RANGE.end(),
+        ))
+    }
+
     /// What was remembered for a host whose SSH extension is missing.
     pub fn extension_choice_for_host(&self, host: &str) -> Option<SshExtensionChoice> {
         self.extension_by_host
@@ -168,3 +206,7 @@ impl SshSettings {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "ssh_tests.rs"]
+mod tests;
