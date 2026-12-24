@@ -433,6 +433,20 @@ impl<V: EditorView> EditorWrapper<V> {
         // Removed lines: group consecutive Remove-type gutter elements by line_range and
         // draw one full-width rect per group.
         let Some(gutter_elements) = &self.gutter_elements else {
+            // Without a gutter the editor's own blocks say which lines are removed.
+            if let InnerEditor::FullEditor(_) = &self.editor {
+                for block in self.editor.blocks().into_iter().flatten() {
+                    if let Some(overlay) = block.overlay_decoration() {
+                        let item = block.viewport_item();
+                        ctx.scene
+                            .draw_rect_without_hit_recording(RectF::new(
+                                origin + vec2f(0., item.viewport_offset.as_f32()),
+                                vec2f(wrapper_size.x(), item.content_size.y()),
+                            ))
+                            .with_background(overlay);
+                    }
+                }
+            }
             return;
         };
 
