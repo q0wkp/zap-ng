@@ -174,6 +174,7 @@ fn a_profiles_menu_runs_it_in_a_split_pane_under_the_trees_name() {
             "Run in split pane",
             "SFTP",
             "New profile from this one",
+            "Edit memory",
             "Hide"
         ]
     );
