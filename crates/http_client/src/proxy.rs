@@ -10,8 +10,8 @@
 //!
 //! 设计要点:
 //! - 三档 [`ProxyMode`]:`System` / `Custom` / `Off`。
-//! - `System` reads `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and `NO_PROXY`, and on macOS the
-//!   system settings for what the variables leave unset.
+//! - `System` reads `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and `NO_PROXY`. Where none of them names
+//!   a proxy, it takes that of the macOS system settings, with its exceptions unless `NO_PROXY` is set.
 //! - `Custom` 显式指定 URL / basic auth / no_proxy 列表。
 //! - `Off` 完全禁用代理(含环境变量)。
 //!
@@ -25,6 +25,7 @@
 //! server. What outlives a change of the setting holds a [`FollowingClient`], which gives the client
 //! for each request and makes a new one after a change. Requests under way finish on the old one.
 
+use std::ffi::OsString;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
 
 use base64::Engine as _;
@@ -90,8 +91,23 @@ impl ProxyConfig {
         if websocket::is_this_machine(url.host_str()?) {
             return None;
         }
-        let intercept = self.matcher()?.intercept(&url.as_str().parse().ok()?)?;
-        proxy_url(&intercept)
+        let uri = url.as_str().parse().ok()?;
+        let intercept = if self.mode == ProxyMode::Off {
+            None
+        } else if let Some(custom) = self.custom_matcher() {
+            custom.intercept(&uri)
+        } else if environment_names_a_proxy() {
+            Matcher::from_env().intercept(&uri)
+        } else {
+            let system = SystemProxy::current();
+            let own = environment_no_proxy();
+            if own.is_none() && system.excepts_beyond_list(url.host_str()?) {
+                return None;
+            }
+            let no_proxy = own.unwrap_or_else(|| system.no_proxy());
+            system.matcher(&no_proxy).intercept(&uri)
+        };
+        proxy_url(&intercept?)
     }
 
     /// This setting for a client of its own kind.
@@ -113,7 +129,7 @@ impl ProxyConfig {
     /// because every user of the machine can read a program's arguments.
     ///
     /// In `System` the program is told the proxy for `destination`; where that is not known, it finds
-    /// the proxy in the environment, and not in the system settings of macOS.
+    /// the proxies of the environment there itself, and is told those of the system settings.
     pub fn child_env(&self, destination: Option<&Url>) -> Vec<(&'static str, Option<String>)> {
         const PROXY: [&str; 6] = [
             "http_proxy",
@@ -134,29 +150,33 @@ impl ProxyConfig {
         if self.mode == ProxyMode::Off {
             return [all(&PROXY, None), all(&NO_PROXY, None)].concat();
         }
-        let (proxy, no_proxy) = match self.custom_url() {
-            Some(proxy) => (Some(proxy), self.no_proxy.clone()),
-            None => (
-                destination.and_then(|url| self.proxy_for(url)),
-                NO_PROXY
-                    .iter()
-                    .find_map(|name| std::env::var(name).ok())
-                    .unwrap_or_default(),
-            ),
-        };
-        let mut vars = all(&NO_PROXY, Some(with_this_machine(&no_proxy)));
-        if let Some(proxy) = proxy {
-            vars.extend(all(&PROXY, Some(for_program(&proxy))));
+        if let Some(proxy) = self.custom_url() {
+            let no_proxy = with_this_machine(&as_programs_know(&self.no_proxy));
+            let proxy = for_program(&proxy);
+            return [all(&NO_PROXY, Some(no_proxy)), all(&PROXY, Some(proxy))].concat();
+        }
+        let mut vars = all(&NO_PROXY, Some(with_this_machine(&system_no_proxy())));
+        match destination {
+            Some(url) => {
+                if let Some(proxy) = self.proxy_for(url) {
+                    vars.extend(all(&PROXY, Some(for_program(&proxy))));
+                }
+            }
+            None if environment_names_a_proxy() => {}
+            None => {
+                let [http, https] = system_proxies().map(|proxy| proxy.as_ref().map(for_program));
+                vars.extend(
+                    http.into_iter()
+                        .flat_map(|proxy| all(&PROXY[..2], Some(proxy))),
+                );
+                vars.extend(
+                    https
+                        .into_iter()
+                        .flat_map(|proxy| all(&PROXY[2..4], Some(proxy))),
+                );
+            }
         }
         vars
-    }
-
-    fn matcher(&self) -> Option<Matcher> {
-        match self.mode {
-            ProxyMode::Off => None,
-            ProxyMode::System => Some(Matcher::from_system()),
-            ProxyMode::Custom => Some(self.custom_matcher().unwrap_or_else(Matcher::from_system)),
-        }
     }
 
     /// The proxy of the settings with its credentials, where the mode is `Custom` and it is valid.
@@ -175,10 +195,47 @@ impl ProxyConfig {
         Some(
             Matcher::builder()
                 .all(self.custom_url()?.as_str())
-                .no(self.no_proxy.trim())
+                .no(as_programs_know(&self.no_proxy))
                 .build(),
         )
     }
+}
+
+fn environment_variable(name: &str) -> Option<OsString> {
+    std::env::var_os(name).or_else(|| std::env::var_os(name.to_ascii_lowercase()))
+}
+
+/// Whether the environment settles which proxy there is, for whatever scheme. The programs of a
+/// terminal see nothing but the environment then, so ZapNG adds nothing of the system settings to it.
+fn environment_names_a_proxy() -> bool {
+    ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"]
+        .into_iter()
+        .any(|name| environment_variable(name).is_some())
+}
+
+fn environment_no_proxy() -> Option<String> {
+    environment_variable("NO_PROXY").map(|list| list.to_string_lossy().into_owned())
+}
+
+/// The exceptions that hold in `System`.
+fn system_no_proxy() -> String {
+    match environment_no_proxy() {
+        Some(no_proxy) => no_proxy,
+        None if environment_names_a_proxy() => String::new(),
+        None => SystemProxy::current().no_proxy(),
+    }
+}
+
+/// The list `no_proxy` of the settings, where the forms of the macOS settings are understood too.
+fn as_programs_know(no_proxy: &str) -> String {
+    let exceptions = no_proxy.split(',').map(exception_for_programs);
+    exceptions.collect::<Vec<_>>().join(",")
+}
+
+/// The proxies of the system settings, for HTTP and for HTTPS.
+fn system_proxies() -> [Option<Url>; 2] {
+    let SystemProxy { http, https, .. } = SystemProxy::current();
+    [http, https].map(|proxy| parse_proxy_url(&proxy?))
 }
 
 /// `proxy` as the value of a variable, always with its port: `curl` takes 1080 for one that is left out,
@@ -365,6 +422,10 @@ impl ProxyHost {
 
 #[path = "proxy_shell_env.rs"]
 mod shell_env;
+#[path = "proxy_system.rs"]
+mod system;
+pub use system::SystemProxy;
+use system::exception_for_programs;
 
 #[cfg(any(test, feature = "test-util"))]
 #[path = "proxy_test_util.rs"]

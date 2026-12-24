@@ -40,14 +40,14 @@ wasm-bindgen-futures.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 base64.workspace = true
-# The proxy matcher reqwest itself uses, with its reading of the macOS system settings.
-hyper-util = { version = "0.1", features = ["client-proxy", "client-proxy-system"] }
+# The proxy matcher reqwest itself uses.
+hyper-util = { version = "0.1", features = ["client-proxy"] }
 percent-encoding = "2.3.1"
 rustls = { workspace = true, optional = true }
 websocket.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
-# Reads the hosts excepted in the macOS proxy settings. hyper-util uses it too.
+# Reads the proxy settings of the system.
 system-configuration = "0.7"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]

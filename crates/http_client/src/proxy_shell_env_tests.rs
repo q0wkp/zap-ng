@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use super::super::test_util::{ProxySetting, REMOTE_URL, TestServer};
-use super::super::{ProxyMode, current_proxy_config};
+use super::super::{SystemProxy, current_proxy_config};
 use super::*;
 
 const THIS_MACHINE: &str = "localhost,127.0.0.1,::1";
@@ -51,8 +51,10 @@ fn system_mode_gives_what_the_rule_finds_for_each_scheme() {
         mode: ProxyMode::System,
         ..Default::default()
     };
-    // The variables stand in for the system settings of macOS, which a shell does not inherit.
-    setting.set_env("HTTPS_PROXY", "system.corp:3128");
+    setting.set_system(SystemProxy {
+        https: Some("system.corp:3128".to_owned()),
+        ..Default::default()
+    });
     assert_eq!(
         shell_env(&system, &[]),
         owned(&[
@@ -67,7 +69,10 @@ fn system_mode_gives_what_the_rule_finds_for_each_scheme() {
 #[test]
 fn off_adds_nothing() {
     let setting = ProxySetting::hold();
-    setting.set_env("https_proxy", "http://env.corp:3128");
+    setting.set_system(SystemProxy {
+        https: Some("system.corp:3128".to_owned()),
+        ..Default::default()
+    });
     let off = ProxyConfig {
         mode: ProxyMode::Off,
         ..custom("proxy.corp:8080")
@@ -108,6 +113,18 @@ fn exceptions_are_written_as_programs_know_them() {
         );
         let value = format!("{THIS_MACHINE},{value}");
         assert!(env.contains(&("no_proxy", value)), "{env:?}");
+    }
+    // ZapNG reads the list of the settings in the same way.
+    let config = ProxyConfig {
+        no_proxy: "*.local, 169.254/16".to_owned(),
+        ..custom("proxy.corp:8080")
+    };
+    for (url, direct) in [
+        ("http://printer.local/", true),
+        ("http://169.254.1.1/", true),
+        ("http://example.com/", false),
+    ] {
+        assert_eq!(config.proxy_for(&url.parse().unwrap()).is_none(), direct);
     }
 }
 

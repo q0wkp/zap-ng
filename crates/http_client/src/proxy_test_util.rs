@@ -7,9 +7,9 @@
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
-use super::{ProxyConfig, ProxyMode, set_global_proxy_config};
+use super::{ProxyConfig, ProxyMode, SystemProxy, set_global_proxy_config};
 
 /// A URL that no DNS server knows (RFC 6761), so only a proxy can answer for it.
 pub const REMOTE_URL: &str = "http://remote.invalid/far";
@@ -110,6 +110,16 @@ pub fn install_crypto_provider() {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 }
 
+/// What stands in for the system settings, given by the test that holds the setting. Empty otherwise.
+static SYSTEM: LazyLock<Mutex<SystemProxy>> = LazyLock::new(Mutex::default);
+
+pub(super) fn system_proxy() -> SystemProxy {
+    SYSTEM
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+}
+
 /// The proxy setting and the proxy variables of the process, held by one test at a time. Off and
 /// unset at first, and again when it is dropped.
 pub struct ProxySetting(#[expect(dead_code, reason = "held for its lock")] MutexGuard<'static, ()>);
@@ -118,7 +128,7 @@ impl ProxySetting {
     pub fn hold() -> Self {
         static LOCK: Mutex<()> = Mutex::new(());
         let setting = Self(LOCK.lock().unwrap_or_else(PoisonError::into_inner));
-        Self::reset();
+        setting.reset();
         setting
     }
 
@@ -146,7 +156,13 @@ impl ProxySetting {
         unsafe { std::env::set_var(name, value) };
     }
 
-    fn reset() {
+    /// Has `System` find `system` in the place of the settings of this machine.
+    pub fn set_system(&self, system: SystemProxy) {
+        *SYSTEM.lock().unwrap_or_else(PoisonError::into_inner) = system;
+    }
+
+    fn reset(&self) {
+        self.set_system(SystemProxy::default());
         set_global_proxy_config(ProxyConfig::default());
         for name in ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"] {
             // SAFETY: as in `set_env`.
@@ -160,7 +176,7 @@ impl ProxySetting {
 
 impl Drop for ProxySetting {
     fn drop(&mut self) {
-        Self::reset();
+        self.reset();
     }
 }
 

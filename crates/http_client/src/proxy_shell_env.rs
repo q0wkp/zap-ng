@@ -14,7 +14,10 @@
 
 use std::ffi::OsString;
 
-use super::{ProxyConfig, Url, for_program, with_this_machine};
+use super::{
+    ProxyConfig, ProxyMode, as_programs_know, for_program, system_no_proxy, system_proxies,
+    with_this_machine,
+};
 
 impl ProxyConfig {
     /// The variables to add for a shell that inherits those named in `set`.
@@ -39,12 +42,11 @@ impl ProxyConfig {
             Some(proxy) => ["http_proxy", "https_proxy", "all_proxy"]
                 .map(|name| (name, proxy.clone()))
                 .into(),
-            None => [("http_proxy", "http"), ("https_proxy", "https")]
+            None if self.mode == ProxyMode::Off => Vec::new(),
+            None => ["http_proxy", "https_proxy"]
                 .into_iter()
-                .filter_map(|(name, scheme)| {
-                    let any_host = Url::parse(&format!("{scheme}://host.invalid/")).ok()?;
-                    Some((name, self.proxy_for(&any_host)?))
-                })
+                .zip(system_proxies())
+                .filter_map(|(name, proxy)| Some((name, proxy?)))
                 .collect(),
         };
         if proxies
@@ -60,66 +62,13 @@ impl ProxyConfig {
             .collect();
         if !vars.is_empty() && !is_set("no_proxy") {
             let exceptions = match custom {
-                Some(_) => self.no_proxy.clone(),
-                None => system_exceptions().join(","),
+                Some(_) => as_programs_know(&self.no_proxy),
+                None => system_no_proxy(),
             };
-            let exceptions: Vec<_> = exceptions.split(',').map(exception_for_programs).collect();
-            vars.push(("no_proxy", with_this_machine(&exceptions.join(","))));
+            vars.push(("no_proxy", with_this_machine(&exceptions)));
         }
         vars
     }
-}
-
-/// `*.local` and `169.254/16`, the forms of the macOS settings, as programs know them.
-fn exception_for_programs(exception: &str) -> String {
-    let exception = exception.trim();
-    if let Some(domain) = exception.strip_prefix("*.") {
-        return format!(".{domain}");
-    }
-    if let Some((network, bits)) = exception.split_once('/') {
-        let missing = 4_usize.saturating_sub(network.split('.').count());
-        if missing > 0 && network.split('.').all(|part| part.parse::<u8>().is_ok()) {
-            return format!("{network}{}/{bits}", ".0".repeat(missing));
-        }
-    }
-    exception.to_owned()
-}
-
-/// The hosts that the system settings except from the proxy. Those of the environment count as set.
-#[cfg(target_os = "macos")]
-fn system_exceptions() -> Vec<String> {
-    use system_configuration::core_foundation::array::CFArray;
-    use system_configuration::core_foundation::base::{CFType, TCFType as _};
-    use system_configuration::core_foundation::string::CFString;
-    use system_configuration::dynamic_store::SCDynamicStoreBuilder;
-    use system_configuration::sys::schema_definitions::kSCPropNetProxiesExceptionsList;
-
-    let Some(proxies) = SCDynamicStoreBuilder::new("zap-ng")
-        .build()
-        .and_then(|store| store.get_proxies())
-    else {
-        return Vec::new();
-    };
-    // SAFETY: the key is a constant of the system's library.
-    let key = unsafe { kSCPropNetProxiesExceptionsList };
-    let Some(list) = proxies
-        .find(key)
-        .and_then(|list| list.downcast::<CFArray>())
-    else {
-        return Vec::new();
-    };
-    list.iter()
-        .filter_map(|item| {
-            // SAFETY: the items of a property list are Core Foundation objects, which the list holds.
-            let item = unsafe { CFType::wrap_under_get_rule(*item) };
-            Some(item.downcast::<CFString>()?.to_string())
-        })
-        .collect()
-}
-
-#[cfg(not(target_os = "macos"))]
-fn system_exceptions() -> Vec<String> {
-    Vec::new()
 }
 
 #[cfg(test)]
