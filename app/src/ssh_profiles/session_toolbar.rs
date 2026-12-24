@@ -60,7 +60,7 @@ use crate::settings::SshSettings;
 use crate::terminal::TerminalView;
 use crate::terminal::zmx::{self, SessionInfo};
 use crate::ui_components::buttons::icon_button;
-use crate::workspace::{Workspace, WorkspaceAction};
+use crate::workspace::{Workspace, WorkspaceAction, WorkspaceRegistry};
 
 const POPOVER_WIDTH: f32 = 460.;
 const MORE_MENU_WIDTH: f32 = 180.;
@@ -271,6 +271,8 @@ pub enum SshSessionToolbarAction {
     ToggleMore,
     /// The pointer came onto the tab bar or the toolbar, or left both.
     PointerOver(bool),
+    /// The toolbar started or stopped to keep in view a tab bar shown only while it is hovered.
+    TabBarHoldChanged,
     /// A key was pressed while the session offers to connect again, or waits to.
     KeyPressed,
     /// Ctrl-c was pressed while the session waits to connect again.
@@ -520,6 +522,7 @@ impl SshSessionToolbar {
             move |me, _, event, ctx| match event {
                 SshSessionsEvent::Changed(id) if *id == me.terminal_id => {
                     me.on_session_changed(ctx);
+                    me.let_go_of_tab_bar_when_not_drawn(ctx);
                 }
                 SshSessionsEvent::ZmxSwitchAsked(id, name) if *id == me.terminal_id => {
                     me.switch_zmx(name, ctx);
@@ -570,7 +573,8 @@ impl SshSessionToolbar {
             me.on_zmx_event(event, ctx);
         });
         // Whether the toolbar is kept in view is a setting: the terminal lays it out anew.
-        ctx.subscribe_to_model(&SshSettings::handle(ctx), |_, _, _, ctx| {
+        ctx.subscribe_to_model(&SshSettings::handle(ctx), |me, _, _, ctx| {
+            me.let_go_of_tab_bar_when_not_drawn(ctx);
             ctx.emit(SshSessionToolbarEvent::PlacementChanged);
             ctx.notify();
         });
@@ -630,9 +634,52 @@ impl SshSessionToolbar {
             .is_some_and(|terminal| terminal.as_ref(app).is_pane_focused(app))
     }
 
+    /// Whether the window `window_id` shows its tab bar now, which may hide while it is not
+    /// hovered.
+    fn tab_bar_is_shown(window_id: WindowId, app: &AppContext) -> bool {
+        WorkspaceRegistry::as_ref(app)
+            .get(window_id, app)
+            .is_none_or(|workspace| workspace.as_ref(app).shows_tab_bar(app))
+    }
+
+    /// Whether the toolbar lies over the terminal: it runs a session, and no setting gives
+    /// the toolbar a row of its own.
+    fn lies_over_terminal(&self, app: &AppContext) -> bool {
+        !Self::is_pinned(app) && SshSessions::as_ref(app).session(self.terminal_id).is_some()
+    }
+
+    /// Whether the toolbar keeps in view a tab bar that is shown only while it is hovered: as
+    /// long as the toolbar is out because of the pointer or of a list or a menu of its own.
+    pub(crate) fn holds_tab_bar(&self, app: &AppContext) -> bool {
+        self.lies_over_terminal(app) && self.reveal_handle.holds_tab_bar()
+    }
+
+    /// Has the toolbar keep the tab bar in view, for the tests that draw no window.
+    #[cfg(test)]
+    pub(crate) fn hold_tab_bar_for_test(&self) {
+        self.reveal_handle.hold_tab_bar_for_test();
+    }
+
+    /// Lets go of the tab bar when the toolbar went away without sliding back, as its session
+    /// ended or the setting gave it a row of its own.
+    fn let_go_of_tab_bar_when_not_drawn(&self, ctx: &mut ViewContext<Self>) {
+        if !self.lies_over_terminal(ctx) && self.reveal_handle.let_go_of_tab_bar() {
+            self.update_tab_bar(ctx);
+        }
+    }
+
+    /// Has the workspace show or hide the tab bar by whether the toolbar holds it now, with the
+    /// window's buttons on macOS. The workspace asks the toolbar, which is being updated here:
+    /// so it is only told to draw itself anew, and the buttons follow once this update is over.
+    fn update_tab_bar(&self, ctx: &mut ViewContext<Self>) {
+        if let Some(workspace) = WorkspaceRegistry::as_ref(ctx).get(self.window_id, ctx) {
+            workspace.update(ctx, |_, ctx| ctx.notify());
+        }
+        ctx.dispatch_typed_action_deferred(WorkspaceAction::SyncTrafficLights);
+    }
+
     /// Whether the toolbar is in view while no setting keeps it there: the pointer brought
     /// it forward, or a list or a menu of its own is open.
-    #[cfg(test)]
     pub(super) fn is_revealed(&self) -> bool {
         self.reveal.is_revealed() || self.ports_open || self.zmx_open || self.more_open
     }
@@ -2086,7 +2133,7 @@ impl View for SshSessionToolbar {
         let revealed = if Self::is_pinned(app) {
             bar
         } else {
-            let terminal_id = self.terminal_id;
+            let (terminal_id, window_id) = (self.terminal_id, self.window_id);
             ToolbarReveal::new(
                 bar,
                 self.reveal_handle.clone(),
@@ -2094,6 +2141,11 @@ impl View for SshSessionToolbar {
                 *SshSettings::as_ref(app).animate_session_toolbar,
                 move |app| Self::in_focused_pane(terminal_id, app),
                 |ctx, inside| ctx.dispatch_typed_action(Action::PointerOver(inside)),
+            )
+            .with_tab_bar(
+                move |app| Self::tab_bar_is_shown(window_id, app),
+                self.is_revealed(),
+                |ctx| ctx.dispatch_typed_action(Action::TabBarHoldChanged),
             )
             .finish()
         };
@@ -2197,6 +2249,7 @@ impl TypedActionView for SshSessionToolbar {
                 }
             }
             Action::PointerOver(inside) => self.pointer_over(*inside, ctx),
+            Action::TabBarHoldChanged => self.update_tab_bar(ctx),
             Action::ToggleZmx => {
                 if self.zmx_open {
                     self.close_zmx(ctx);

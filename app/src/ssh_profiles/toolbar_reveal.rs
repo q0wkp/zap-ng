@@ -8,6 +8,11 @@
 //! pane, so that one toolbar comes forward; when the focus goes to another pane, the pointer
 //! counts as having left the first pane's toolbar. It slides down from under the tab bar when
 //! it comes and back up when it leaves.
+//!
+//! A tab bar shown only while it is hovered pushes the panes down when it comes. It would hide
+//! once the pointer went on to the toolbar, and pull the toolbar up from under the pointer: so
+//! the toolbar holds the tab bar in view for as long as it is out, and lets go of it when it
+//! has slid back under it ([`holds_tab_bar`]).
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -40,6 +45,24 @@ pub(super) fn pointer_in_zone(
         .into_iter()
         .flatten()
         .any(|rect| rect.contains_point(position))
+}
+
+/// Whether the toolbar keeps a tab bar that hides by itself in view. `out` says that the
+/// pointer brought the toolbar forward or that a list or a menu of it is open, in the focused
+/// pane; `leaving` that it is on its way back; `held` what was so until now. The toolbar never
+/// brings a hidden tab bar out, which would push the toolbar down from under the pointer: it
+/// only keeps one that is shown.
+pub(super) fn holds_tab_bar(
+    held: bool,
+    out: bool,
+    leaving: bool,
+    tab_bar_is_shown: impl FnOnce() -> bool,
+) -> bool {
+    if out {
+        held || tab_bar_is_shown()
+    } else {
+        held && leaving
+    }
 }
 
 /// Whether the pointer has brought the toolbar forward, and the wait before it leaves.
@@ -169,6 +192,11 @@ impl Slide {
         self.turned_at
             .is_some_and(|turned_at| now.saturating_duration_since(turned_at) < SLIDE)
     }
+
+    /// Whether the toolbar is on its way back under the tab bar.
+    pub fn is_leaving(&self, now: Instant) -> bool {
+        !self.shown && self.is_moving(now)
+    }
 }
 
 #[derive(Default)]
@@ -177,6 +205,8 @@ struct RevealState {
     /// toolbar's pane the focused one.
     pointer_inside: bool,
     slide: Slide,
+    /// Whether the toolbar keeps the tab bar in view.
+    holds_tab_bar: bool,
 }
 
 /// What the toolbar's element keeps between frames: kept by the view, since the element is
@@ -192,10 +222,37 @@ impl RevealHandle {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         read(&mut state)
     }
+
+    /// Whether the toolbar keeps the tab bar in view.
+    pub(super) fn holds_tab_bar(&self) -> bool {
+        self.with(|state| state.holds_tab_bar)
+    }
+
+    /// Has the toolbar keep the tab bar in view, for the tests that draw no window.
+    #[cfg(test)]
+    pub(super) fn hold_tab_bar_for_test(&self) {
+        self.with(|state| state.holds_tab_bar = true);
+    }
+
+    /// Lets go of the tab bar, for a toolbar that is drawn over the terminal no more. Says
+    /// whether it held it.
+    pub(super) fn let_go_of_tab_bar(&self) -> bool {
+        self.with(|state| std::mem::take(&mut state.holds_tab_bar))
+    }
 }
 
 type PointerHandler = Box<dyn FnMut(&mut EventContext, bool)>;
-type FocusedPaneCheck = Box<dyn Fn(&AppContext) -> bool>;
+type Check = Box<dyn Fn(&AppContext) -> bool>;
+
+/// What the toolbar has to do with the window's tab bar.
+struct TabBarHold {
+    /// Whether the tab bar is drawn: its place is remembered while it is hidden.
+    is_shown: Check,
+    /// Whether the pointer brought the toolbar forward, or a list or a menu of it is open.
+    wanted: bool,
+    /// Called when the toolbar starts or stops to keep the tab bar in view.
+    on_change: Box<dyn FnMut(&mut EventContext)>,
+}
 
 /// The toolbar lying over the top of the terminal: it draws `child` slid up out of its own
 /// bounds by as much as it is hidden, and tells when the pointer comes onto the tab bar or
@@ -205,8 +262,9 @@ pub struct ToolbarReveal {
     handle: RevealHandle,
     shown: bool,
     animated: bool,
-    in_focused_pane: FocusedPaneCheck,
+    in_focused_pane: Check,
     on_pointer: PointerHandler,
+    tab_bar: Option<TabBarHold>,
     size: Option<Vector2F>,
     origin: Option<Point>,
     /// Whether any of the child was drawn in this frame, so that it takes events.
@@ -234,10 +292,29 @@ impl ToolbarReveal {
             animated,
             in_focused_pane: Box::new(in_focused_pane),
             on_pointer: Box::new(on_pointer),
+            tab_bar: None,
             size: None,
             origin: None,
             child_painted: false,
         }
+    }
+
+    /// Lets the toolbar keep a tab bar in view that is shown only while it is hovered.
+    /// `is_shown` says whether the tab bar is drawn, `wanted` whether the pointer brought the
+    /// toolbar forward or a list or a menu of it is open, and `on_change` is called when the
+    /// toolbar starts or stops to keep the tab bar ([`RevealHandle::holds_tab_bar`]).
+    pub fn with_tab_bar(
+        mut self,
+        is_shown: impl Fn(&AppContext) -> bool + 'static,
+        wanted: bool,
+        on_change: impl FnMut(&mut EventContext) + 'static,
+    ) -> Self {
+        self.tab_bar = Some(TabBarHold {
+            is_shown: Box::new(is_shown),
+            wanted,
+            on_change: Box::new(on_change),
+        });
+        self
     }
 
     fn bounds(&self) -> Option<RectF> {
@@ -307,12 +384,20 @@ impl Element for ToolbarReveal {
         // Out of view, the toolbar's buttons take nothing.
         let handled = self.child_painted && self.child.dispatch_event(event, ctx, app);
         if let Event::MouseMoved { position, .. } = event.raw_event() {
-            let tab_bar = ctx.element_position_by_id(TAB_BAR_POSITION_ID);
+            let in_focused_pane = (self.in_focused_pane)(app);
+            // The place of a tab bar that has hidden is still remembered.
+            let tab_bar = ctx
+                .element_position_by_id(TAB_BAR_POSITION_ID)
+                .filter(|place| place.contains_point(*position))
+                .filter(|_| {
+                    self.tab_bar
+                        .as_ref()
+                        .is_none_or(|hold| (hold.is_shown)(app))
+                });
             let toolbar = self.bounds().filter(|_| self.shown);
             // A change of the focus redraws the window, which repeats the last mouse move: a
             // pointer at rest is judged anew too.
-            let inside =
-                pointer_in_zone(*position, tab_bar, toolbar) && (self.in_focused_pane)(app);
+            let inside = in_focused_pane && pointer_in_zone(*position, tab_bar, toolbar);
             let changed = self.handle.with(|state| {
                 let changed = state.pointer_inside != inside;
                 state.pointer_inside = inside;
@@ -320,6 +405,20 @@ impl Element for ToolbarReveal {
             });
             if changed {
                 (self.on_pointer)(ctx, inside);
+            }
+            if let Some(hold) = &mut self.tab_bar {
+                // The state is not locked while the tab bar is asked for: whether it is shown
+                // depends on whether a toolbar holds it.
+                let (held, leaving) = self
+                    .handle
+                    .with(|state| (state.holds_tab_bar, state.slide.is_leaving(Instant::now())));
+                let holds = holds_tab_bar(held, hold.wanted && in_focused_pane, leaving, || {
+                    (hold.is_shown)(app)
+                });
+                if holds != held {
+                    self.handle.with(|state| state.holds_tab_bar = holds);
+                    (hold.on_change)(ctx);
+                }
             }
         }
         handled

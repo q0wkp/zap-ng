@@ -1,12 +1,16 @@
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use settings::Setting as _;
+use warp_features::FeatureFlag;
 use warpui::{App, SingletonEntity, TypedActionView, ViewHandle};
 use zap_ng_ssh_manager::profiles::Profile;
 
+use crate::settings::SshSettings;
 use crate::settings_view::SettingsSection;
-use crate::ssh_profiles::{SshLaunchPlacement, SshPromptEvent, SshSessions};
+use crate::ssh_profiles::{SshLaunchPlacement, SshPromptEvent, SshSessionToolbar, SshSessions};
 use crate::terminal::TerminalView;
+use crate::workspace::tab_settings::{TabSettings, WorkspaceDecorationVisibility};
 use crate::workspace::view::tests::{initialize_app, mock_workspace};
 use crate::workspace::{Workspace, WorkspaceAction};
 
@@ -228,5 +232,66 @@ fn a_profile_that_asks_for_its_user_still_lands_in_the_split_pane() {
         });
         assert_eq!(asked_user.as_deref(), Some("pi"));
         assert_eq!(session_profile(&app, &split).as_deref(), Some("p-anon"));
+    });
+}
+
+/// The session toolbar of the active tab's focused pane.
+fn focused_toolbar(app: &App, workspace: &ViewHandle<Workspace>) -> ViewHandle<SshSessionToolbar> {
+    focused_terminal(app, workspace).read(app, |terminal, _| {
+        terminal
+            .ssh_session_toolbar()
+            .cloned()
+            .expect("the focused pane runs an SSH session")
+    })
+}
+
+#[test]
+fn the_focused_panes_toolbar_keeps_a_tab_bar_that_hides_by_itself() {
+    let _full_screen_zen_mode_guard = FeatureFlag::FullScreenZenMode.override_enabled(true);
+
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+        let workspace = mock_workspace(&mut app);
+        let shown = |app: &App| workspace.read(app, |workspace, ctx| workspace.shows_tab_bar(ctx));
+        let pin = |app: &mut App, pinned: bool| {
+            SshSettings::handle(app).update(app, |settings, ctx| {
+                settings
+                    .pin_session_toolbar
+                    .set_value(pinned, ctx)
+                    .expect("the setting is stored");
+            });
+        };
+        // The toolbar is always shown by default.
+        pin(&mut app, false);
+        workspace.update(&mut app, |workspace, ctx| {
+            workspace.should_show_ai_assistant_warm_welcome = false;
+            TabSettings::handle(ctx).update(ctx, |settings, ctx| {
+                settings
+                    .workspace_decoration_visibility
+                    .set_value(WorkspaceDecorationVisibility::OnHover, ctx)
+                    .expect("the setting is stored");
+            });
+            workspace.launch_ssh_profile_in_split_pane(&profile("p-web"), true, ctx);
+        });
+        assert!(!shown(&app));
+
+        let toolbar = focused_toolbar(&app, &workspace);
+        toolbar.read(&app, |toolbar, _| toolbar.hold_tab_bar_for_test());
+        assert!(shown(&app));
+
+        // Another pane takes the focus: its own toolbar is not out.
+        workspace.update(&mut app, |workspace, ctx| {
+            workspace.launch_ssh_profile_in_split_pane(&profile("p-db"), true, ctx);
+        });
+        assert!(!shown(&app));
+
+        // A toolbar that is always shown keeps nothing, and has let go of what it kept.
+        let toolbar = focused_toolbar(&app, &workspace);
+        toolbar.read(&app, |toolbar, _| toolbar.hold_tab_bar_for_test());
+        assert!(shown(&app));
+        for pinned in [true, false] {
+            pin(&mut app, pinned);
+            assert!(!shown(&app));
+        }
     });
 }

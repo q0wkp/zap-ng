@@ -13676,7 +13676,11 @@ impl Workspace {
             .workspace_decoration_visibility
             .value();
 
-        let hovered_visibility = if is_pane_being_dragged || is_hovered || is_tab_menu_open {
+        let hovered_visibility = if is_pane_being_dragged
+            || is_hovered
+            || is_tab_menu_open
+            || self.session_toolbar_holds_tab_bar(app)
+        {
             ShowTabBar::Stacked
         } else {
             ShowTabBar::Hidden

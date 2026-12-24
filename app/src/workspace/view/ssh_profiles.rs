@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use warpui::{SingletonEntity, ViewContext, ViewHandle};
+use warpui::{AppContext, SingletonEntity, ViewContext, ViewHandle};
 use zap_ng_ssh_manager::profiles::{
     Profile, asks_for_user, reattach_after_login_line, zmx_reattach_line,
 };
@@ -407,6 +407,27 @@ impl Workspace {
                 ctx.notify();
             }
         }
+    }
+
+    /// Whether the window shows its tab bar now, which a setting may hide while it is not
+    /// hovered.
+    pub(crate) fn shows_tab_bar(&self, app: &AppContext) -> bool {
+        self.tab_bar_mode(app).has_tab_bar()
+    }
+
+    /// Whether the session toolbar of the active tab's focused pane keeps in view a tab bar
+    /// that is shown only while it is hovered, so that the panes do not move under the pointer
+    /// on its way from the one to the other. A terminal or a toolbar that is being updated
+    /// cannot be asked, and holds nothing: who changes what it answers asks again afterwards.
+    pub(super) fn session_toolbar_holds_tab_bar(&self, app: &AppContext) -> bool {
+        self.active_tab_pane_group()
+            .as_ref(app)
+            .focused_session_view(app)
+            .as_ref()
+            .and_then(|terminal| terminal.try_as_ref(app))
+            .and_then(|terminal| terminal.ssh_session_toolbar())
+            .and_then(|toolbar| toolbar.try_as_ref(app))
+            .is_some_and(|toolbar| toolbar.holds_tab_bar(app))
     }
 
     /// Shows the settings page of the profiles and connections.

@@ -168,6 +168,38 @@ fn turning_animation_off_ends_a_slide_under_way() {
     assert!(!slide.is_moving(turn));
 }
 
+#[test]
+fn the_toolbar_keeps_a_tab_bar_in_view_until_it_has_slid_back() {
+    let shown = || true;
+    // It comes while the tab bar is shown, and keeps it when nothing else does.
+    assert!(holds_tab_bar(false, true, false, shown));
+    assert!(holds_tab_bar(true, true, false, || false));
+    // On its way back it keeps it, and then lets go of it, whatever is shown.
+    assert!(holds_tab_bar(true, false, true, shown));
+    assert!(!holds_tab_bar(true, false, false, shown));
+}
+
+#[test]
+fn the_toolbar_never_brings_a_hidden_tab_bar_out() {
+    // A list opened from a toolbar that is out for a notice, the tab bar being hidden.
+    assert!(!holds_tab_bar(false, true, false, || false));
+    // A toolbar that did not hold the tab bar does not start to as it leaves.
+    assert!(!holds_tab_bar(false, false, true, || true));
+}
+
+#[test]
+fn only_a_toolbar_sliding_back_is_leaving() {
+    let start = Instant::now();
+    let mut slide = Slide::default();
+    assert!(!slide.is_leaving(start));
+    slide.set_shown(true, true, start);
+    assert!(!slide.is_leaving(start + SLIDE / 2));
+    let turn = start + SLIDE * 2;
+    slide.set_shown(false, true, turn);
+    assert!(slide.is_leaving(turn + SLIDE / 2));
+    assert!(!slide.is_leaving(turn + SLIDE));
+}
+
 /// A window with a tab bar, 34 px high, over two panes side by side, each 400 px wide with a
 /// toolbar of 30 px that is not kept in view. The left pane is 0, the right one 1.
 struct TwoPanes {
@@ -369,5 +401,216 @@ fn the_focus_coming_back_during_the_wait_keeps_the_toolbar() {
         focus(&mut app, &window, 0);
         waits_end(&mut app, &window);
         assert_eq!(revealed(&app, &window), [true, false]);
+    })
+}
+
+/// A window whose tab bar, 34 px high, is shown while it is hovered or the toolbar holds it.
+/// Hidden, it leaves a strip of 12 px, and the pane below moves up.
+struct HoverOnlyTabBar {
+    /// Whether the tab bar counts as hovered, which it does for a while after the pointer left.
+    hovered: Rc<Cell<bool>>,
+    menu_open: bool,
+    /// Whether the toolbar is out for a notice, not for the pointer or a list.
+    notice: bool,
+    animated: bool,
+    reveal: Reveal,
+    handle: RevealHandle,
+    wait: Option<u64>,
+}
+
+#[derive(Debug)]
+enum HoverOnlyAction {
+    PointerOver(bool),
+    HoldChanged,
+}
+
+const ON_TOOLBAR: (f32, f32) = (400., 50.);
+/// Within the place of the tab bar and below the strip that stands for it while it is hidden.
+const WHERE_THE_TAB_BAR_WAS: (f32, f32) = (400., 32.);
+
+impl Entity for HoverOnlyTabBar {
+    type Event = ();
+}
+
+impl View for HoverOnlyTabBar {
+    fn ui_name() -> &'static str {
+        "HoverOnlyTabBar"
+    }
+
+    fn render(&self, _: &AppContext) -> Box<dyn Element> {
+        let block = |height: f32| {
+            ConstrainedBox::new(Rect::new().finish())
+                .with_width(800.)
+                .with_height(height)
+                .finish()
+        };
+        let wanted = self.reveal.is_revealed() || self.menu_open;
+        let (hovered, handle) = (self.hovered.clone(), self.handle.clone());
+        let toolbar = ToolbarReveal::new(
+            block(30.),
+            self.handle.clone(),
+            wanted || self.notice,
+            self.animated,
+            |_| true,
+            |ctx, inside| ctx.dispatch_typed_action(HoverOnlyAction::PointerOver(inside)),
+        )
+        .with_tab_bar(
+            move |_| hovered.get() || handle.holds_tab_bar(),
+            wanted,
+            |ctx| ctx.dispatch_typed_action(HoverOnlyAction::HoldChanged),
+        )
+        .finish();
+        let top = if self.shows_tab_bar() {
+            SavePosition::new(block(34.), TAB_BAR_POSITION_ID).finish()
+        } else {
+            block(12.)
+        };
+        let window = Flex::column().with_child(top).with_child(toolbar).finish();
+        Stack::new().with_child(window).finish()
+    }
+}
+
+impl HoverOnlyTabBar {
+    fn shows_tab_bar(&self) -> bool {
+        self.hovered.get() || self.handle.holds_tab_bar()
+    }
+}
+
+impl TypedActionView for HoverOnlyTabBar {
+    type Action = HoverOnlyAction;
+
+    fn handle_action(&mut self, action: &HoverOnlyAction, ctx: &mut ViewContext<Self>) {
+        match action {
+            HoverOnlyAction::PointerOver(true) => {
+                self.reveal.pointer_entered();
+                self.wait = None;
+            }
+            HoverOnlyAction::PointerOver(false) => self.wait = Some(self.reveal.pointer_left()),
+            HoverOnlyAction::HoldChanged => {}
+        }
+        ctx.notify();
+    }
+}
+
+type HoverOnlyWindow = (WindowId, ViewHandle<HoverOnlyTabBar>);
+
+fn hover_only_tab_bar(app: &mut App, animated: bool) -> HoverOnlyWindow {
+    app.add_window(WindowStyle::NotStealFocus, |_| HoverOnlyTabBar {
+        hovered: Rc::new(Cell::new(false)),
+        menu_open: false,
+        notice: false,
+        animated,
+        reveal: Reveal::default(),
+        handle: RevealHandle::default(),
+        wait: None,
+    })
+}
+
+/// Changes the window and draws it anew, with the pointer at `position`.
+fn change(
+    app: &mut App,
+    (window_id, view): &HoverOnlyWindow,
+    (x, y): (f32, f32),
+    change: impl FnOnce(&mut HoverOnlyTabBar),
+) {
+    let moved = Event::MouseMoved {
+        position: vec2f(x, y),
+        cmd: false,
+        shift: false,
+        is_synthetic: false,
+    };
+    app.update(|ctx| ctx.set_last_mouse_move_event(*window_id, moved));
+    view.update(app, |view, ctx| {
+        change(view);
+        ctx.notify();
+    });
+}
+
+/// The wait since the pointer left the toolbar comes to its end.
+fn wait_ends(view: &mut HoverOnlyTabBar) {
+    let visit = view.wait.take().expect("the pointer has left");
+    assert!(view.reveal.hide_due(visit));
+}
+
+/// Whether the tab bar is shown, and whether the pointer has the toolbar out.
+fn in_view(app: &App, (_, view): &HoverOnlyWindow) -> (bool, bool) {
+    view.read(app, |view, _| {
+        (view.shows_tab_bar(), view.reveal.is_revealed())
+    })
+}
+
+#[test]
+fn the_tab_bar_stays_while_the_pointer_is_on_the_toolbar_and_leaves_with_it() {
+    App::test((), |mut app| async move {
+        let window = hover_only_tab_bar(&mut app, false);
+        change(&mut app, &window, BELOW, |_| ());
+        assert_eq!(in_view(&app, &window), (false, false));
+        change(&mut app, &window, ON_TAB_BAR, |view| view.hovered.set(true));
+        assert_eq!(in_view(&app, &window), (true, true));
+        // The pointer goes on to the toolbar, and the tab bar counts as hovered no more.
+        change(&mut app, &window, ON_TOOLBAR, |_| ());
+        change(&mut app, &window, ON_TOOLBAR, |view| {
+            view.hovered.set(false)
+        });
+        assert_eq!(in_view(&app, &window), (true, true));
+        // Away from both, they wait together and leave together.
+        change(&mut app, &window, BELOW, |_| ());
+        assert_eq!(in_view(&app, &window), (true, true));
+        change(&mut app, &window, BELOW, wait_ends);
+        assert_eq!(in_view(&app, &window), (false, false));
+    })
+}
+
+#[test]
+fn the_tab_bar_waits_for_the_toolbar_to_slide_back() {
+    App::test((), |mut app| async move {
+        let window = hover_only_tab_bar(&mut app, true);
+        change(&mut app, &window, ON_TAB_BAR, |view| view.hovered.set(true));
+        change(&mut app, &window, BELOW, |view| view.hovered.set(false));
+        change(&mut app, &window, BELOW, wait_ends);
+        // The toolbar is on its way back.
+        assert_eq!(in_view(&app, &window), (true, false));
+        // The frames of the slide draw the window by themselves.
+        warpui::r#async::Timer::after(SLIDE * 3).await;
+        assert_eq!(in_view(&app, &window), (false, false));
+    })
+}
+
+#[test]
+fn an_open_list_keeps_the_tab_bar_wherever_the_pointer_is() {
+    App::test((), |mut app| async move {
+        let window = hover_only_tab_bar(&mut app, false);
+        change(&mut app, &window, ON_TAB_BAR, |view| view.hovered.set(true));
+        change(&mut app, &window, ON_TOOLBAR, |view| view.menu_open = true);
+        change(&mut app, &window, BELOW, |view| view.hovered.set(false));
+        change(&mut app, &window, BELOW, wait_ends);
+        assert_eq!(in_view(&app, &window), (true, false));
+        change(&mut app, &window, BELOW, |view| view.menu_open = false);
+        assert_eq!(in_view(&app, &window), (false, false));
+    })
+}
+
+#[test]
+fn a_toolbar_out_while_the_tab_bar_is_hidden_does_not_bring_it() {
+    App::test((), |mut app| async move {
+        let window = hover_only_tab_bar(&mut app, false);
+        change(&mut app, &window, BELOW, |view| view.notice = true);
+        assert_eq!(in_view(&app, &window), (false, false));
+        // On the toolbar, which lies below the strip, and with its menu open.
+        change(&mut app, &window, (400., 30.), |view| view.menu_open = true);
+        assert_eq!(in_view(&app, &window), (false, true));
+    })
+}
+
+#[test]
+fn the_place_of_a_hidden_tab_bar_brings_nothing_forward() {
+    App::test((), |mut app| async move {
+        let window = hover_only_tab_bar(&mut app, false);
+        change(&mut app, &window, ON_TAB_BAR, |view| view.hovered.set(true));
+        change(&mut app, &window, BELOW, |view| view.hovered.set(false));
+        change(&mut app, &window, BELOW, wait_ends);
+        assert_eq!(in_view(&app, &window), (false, false));
+        change(&mut app, &window, WHERE_THE_TAB_BAR_WAS, |_| ());
+        assert_eq!(in_view(&app, &window), (false, false));
     })
 }
