@@ -1,16 +1,20 @@
+use std::fs;
+use std::path::Path;
 use std::time::Duration;
 
 use input_classifier::InputType;
+use tempfile::TempDir;
 use warp_core::execution_mode::{AppExecutionMode, ExecutionMode};
 use warpui::r#async::Timer;
-use warpui::{App, EntityId};
+use warpui::{App, EntityId, ModelContext, ModelHandle};
 
 use super::event::{
     CLIAgentEvent, CLIAgentEventPayload, CLIAgentEventSource, CLIAgentEventType, parse_event,
 };
 use super::{
     BlockedSource, CLIAgentInputEntrypoint, CLIAgentInputState, CLIAgentSession,
-    CLIAgentSessionContext, CLIAgentSessionStatus, CLIAgentSessionsModel,
+    CLIAgentSessionContext, CLIAgentSessionStatus, CLIAgentSessionsModel, InterruptVerdict,
+    TranscriptHost,
 };
 use crate::ai::blocklist::InputConfig;
 use crate::terminal::CLIAgent;
@@ -1018,6 +1022,18 @@ const TEST_WINDOW: Duration = Duration::from_millis(200);
 /// Extra margin added when waiting for `TEST_WINDOW` to lapse.
 const TEST_WINDOW_BUFFER: Duration = Duration::from_millis(150);
 
+impl CLIAgentSessionsModel {
+    /// Observes a Ctrl-C typed where no transcript can be read.
+    fn observe_ctrl_c_write_with_window(
+        &mut self,
+        view_id: EntityId,
+        window: Duration,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        self.observe_user_pty_write_with_window(view_id, b"\x03", None, window, ctx);
+    }
+}
+
 #[test]
 fn ctrl_c_does_not_arm_on_optimistic_in_progress_before_prompt_submit() {
     App::test((), |mut app| async move {
@@ -1495,7 +1511,8 @@ fn stale_timer_callback_after_disarming_event_does_not_overwrite_newer_status() 
             .read(&app, |m, _| {
                 m.ctrl_c_cancel_state
                     .get(&view_id)
-                    .and_then(|s| s.armed_token)
+                    .and_then(|s| s.pending_cancel.as_ref())
+                    .map(|pending| pending.token)
             })
             .expect("window should be armed");
 
@@ -1513,7 +1530,7 @@ fn stale_timer_callback_after_disarming_event_does_not_overwrite_newer_status() 
         // The stale callback finally runs with the pre-disarm token. It must
         // be a no-op: the disarming event's Success status must survive.
         model.update(&mut app, |m, ctx| {
-            m.resolve_pending_cancel(view_id, armed_token, ctx);
+            m.resolve_pending_cancel(view_id, armed_token, InterruptVerdict::Interrupted, ctx);
         });
 
         model.read(&app, |m, _| {
@@ -1624,7 +1641,7 @@ fn arms_on_user_write(agent: CLIAgent, bytes: &'static [u8]) -> bool {
                 ctx,
             );
             m.update_from_event(view_id, &rich_event(CLIAgentEventType::PromptSubmit), ctx);
-            m.observe_user_pty_write_with_window(view_id, bytes, TEST_WINDOW, ctx);
+            m.observe_user_pty_write_with_window(view_id, bytes, None, TEST_WINDOW, ctx);
         });
         model.read(&app, |m, _| {
             m.has_pending_or_resolved_ctrl_c_cancel(view_id)
@@ -1650,7 +1667,349 @@ fn escape_arms_pending_cancel_for_codex_only() {
     assert!(arms_on_user_write(CLIAgent::Codex, b"\x1b[27u"));
     // An arrow key starts with the Escape byte but is not the Escape key.
     assert!(!arms_on_user_write(CLIAgent::Codex, b"\x1b[A"));
-    // In other agents Escape may only dismiss a menu.
+    // In other agents Escape may only dismiss a menu, so without a transcript
+    // that tells, nothing is concluded from it.
     assert!(!arms_on_user_write(CLIAgent::Claude, b"\x1b"));
     assert!(!arms_on_user_write(CLIAgent::Claude, b"\x1b[27u"));
+}
+
+const TRANSCRIPT_SESSION_ID: &str = "11111111-2222-4333-8444-555555555555";
+const CLAUDE_PROMPT: &str = r#"{"type":"user","message":{"role":"user","content":"count"}}"#;
+const CLAUDE_ANSWER: &str =
+    r#"{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"1"}]}}"#;
+const CLAUDE_INTERRUPTION: &str = r#"{"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user]"}]}}"#;
+
+/// A working Claude Code session whose files are in a directory of the test's own.
+struct SessionWithTranscript {
+    model: ModelHandle<CLIAgentSessionsModel>,
+    view_id: EntityId,
+    claude_home: TempDir,
+}
+
+impl SessionWithTranscript {
+    fn new(app: &mut App, transcript: &[&str]) -> Self {
+        app.add_singleton_model(|ctx| AppExecutionMode::new(ExecutionMode::Sdk, false, ctx));
+        let session = Self {
+            model: app.add_singleton_model(|_| CLIAgentSessionsModel::new()),
+            view_id: EntityId::new(),
+            claude_home: TempDir::new().expect("temporary directory"),
+        };
+        for directory in ["projects/-work", "sessions"] {
+            fs::create_dir_all(session.claude_home.path().join(directory)).unwrap();
+        }
+        session.write_transcript(transcript);
+
+        let view_id = session.view_id;
+        session.model.update(app, |m, ctx| {
+            m.set_session(
+                view_id,
+                cli_agent_session(CLIAgentSessionStatus::InProgress, true),
+                ctx,
+            );
+        });
+        // The end of an earlier turn tells where the agent keeps its files.
+        let mut stop = session.event(CLIAgentEventType::Stop);
+        stop.payload.transcript_path = Some(session.transcript_path().to_str().unwrap().to_owned());
+        session.apply(app, stop);
+        session.apply(app, session.event(CLIAgentEventType::PromptSubmit));
+        session
+    }
+
+    fn transcript_path(&self) -> std::path::PathBuf {
+        self.claude_home
+            .path()
+            .join(format!("projects/-work/{TRANSCRIPT_SESSION_ID}.jsonl"))
+    }
+
+    fn write_transcript(&self, lines: &[&str]) {
+        write_lines(&self.transcript_path(), lines);
+    }
+
+    fn write_activity(&self, status: &str) {
+        fs::write(
+            self.claude_home.path().join("sessions/1.json"),
+            format!(
+                r#"{{"sessionId":"{TRANSCRIPT_SESSION_ID}","status":"{status}","updatedAt":1}}"#
+            ),
+        )
+        .unwrap();
+    }
+
+    fn event(&self, event: CLIAgentEventType) -> CLIAgentEvent {
+        CLIAgentEvent {
+            session_id: Some(TRANSCRIPT_SESSION_ID.to_owned()),
+            ..rich_event(event)
+        }
+    }
+
+    fn apply(&self, app: &mut App, event: CLIAgentEvent) {
+        self.model
+            .update(app, |m, ctx| m.update_from_event(self.view_id, &event, ctx));
+    }
+
+    fn press(&self, app: &mut App, bytes: &[u8]) {
+        self.model.update(app, |m, ctx| {
+            m.observe_user_pty_write_with_window(
+                self.view_id,
+                bytes,
+                Some(TranscriptHost::Local),
+                TEST_WINDOW,
+                ctx,
+            );
+        });
+    }
+
+    fn status(&self, app: &App) -> CLIAgentSessionStatus {
+        self.model
+            .read(app, |m, _| m.session(self.view_id).unwrap().status.clone())
+    }
+
+    fn is_checking(&self, app: &App) -> bool {
+        self.model.read(app, |m, _| {
+            m.ctrl_c_cancel_state[&self.view_id]
+                .pending_cancel
+                .is_some()
+        })
+    }
+}
+
+fn write_lines(path: &Path, lines: &[&str]) {
+    fs::write(
+        path,
+        lines
+            .iter()
+            .map(|line| format!("{line}\n"))
+            .collect::<String>(),
+    )
+    .unwrap();
+}
+
+/// Waits until the first check of a keypress is over.
+async fn first_check() {
+    Timer::after(TEST_WINDOW + TEST_WINDOW_BUFFER).await;
+}
+
+/// Waits, after `first_check`, until the last check of a keypress is over.
+async fn remaining_checks() {
+    Timer::after(TEST_WINDOW * 7 + TEST_WINDOW_BUFFER).await;
+}
+
+#[test]
+fn interruption_in_transcript_cancels_session() {
+    for key in [b"\x03".as_slice(), b"\x1b", b"\x1b[27u"] {
+        App::test((), |mut app| async move {
+            let session = SessionWithTranscript::new(&mut app, &[CLAUDE_PROMPT, CLAUDE_ANSWER]);
+            session.press(&mut app, key);
+            session.write_transcript(&[CLAUDE_PROMPT, CLAUDE_ANSWER, CLAUDE_INTERRUPTION]);
+            assert_eq!(session.status(&app), CLIAgentSessionStatus::InProgress);
+
+            first_check().await;
+            assert_eq!(session.status(&app), CLIAgentSessionStatus::Cancelled);
+            assert!(!session.is_checking(&app));
+        });
+    }
+}
+
+#[test]
+fn keypress_that_interrupts_nothing_leaves_session_in_progress() {
+    App::test((), |mut app| async move {
+        let session = SessionWithTranscript::new(&mut app, &[CLAUDE_PROMPT, CLAUDE_ANSWER]);
+        session.write_activity("busy");
+        session.press(&mut app, b"\x03");
+
+        first_check().await;
+        assert_eq!(session.status(&app), CLIAgentSessionStatus::InProgress);
+        remaining_checks().await;
+        assert_eq!(session.status(&app), CLIAgentSessionStatus::InProgress);
+        assert!(
+            !session.is_checking(&app),
+            "nothing may be read once the checks of a keypress are over"
+        );
+    });
+}
+
+#[test]
+fn interruption_recorded_late_cancels_session() {
+    App::test((), |mut app| async move {
+        let session = SessionWithTranscript::new(&mut app, &[CLAUDE_PROMPT, CLAUDE_ANSWER]);
+        session.press(&mut app, b"\x03");
+        first_check().await;
+        assert_eq!(session.status(&app), CLIAgentSessionStatus::InProgress);
+
+        session.write_transcript(&[CLAUDE_PROMPT, CLAUDE_ANSWER, CLAUDE_INTERRUPTION]);
+        remaining_checks().await;
+        assert_eq!(session.status(&app), CLIAgentSessionStatus::Cancelled);
+    });
+}
+
+#[test]
+fn earlier_interruption_does_not_cancel_the_turn_after_it() {
+    App::test((), |mut app| async move {
+        let session = SessionWithTranscript::new(
+            &mut app,
+            &[
+                CLAUDE_PROMPT,
+                CLAUDE_ANSWER,
+                CLAUDE_INTERRUPTION,
+                CLAUDE_PROMPT,
+                CLAUDE_ANSWER,
+            ],
+        );
+        session.press(&mut app, b"\x03");
+        first_check().await;
+        assert_eq!(session.status(&app), CLIAgentSessionStatus::InProgress);
+    });
+}
+
+#[test]
+fn prompt_taken_back_by_ctrl_c_cancels_session() {
+    // Claude Code records nothing when it is interrupted before its answer
+    // starts, and only its process says that the turn is over.
+    App::test((), |mut app| async move {
+        let session = SessionWithTranscript::new(&mut app, &[CLAUDE_PROMPT]);
+        session.write_activity("idle");
+        session.press(&mut app, b"\x1b");
+        first_check().await;
+        assert_eq!(session.status(&app), CLIAgentSessionStatus::Cancelled);
+    });
+}
+
+#[test]
+fn unreadable_transcript_leaves_ctrl_c_to_the_guess() {
+    App::test((), |mut app| async move {
+        let session = SessionWithTranscript::new(&mut app, &[]);
+        fs::remove_file(session.transcript_path()).unwrap();
+
+        session.press(&mut app, b"\x1b");
+        first_check().await;
+        assert_eq!(session.status(&app), CLIAgentSessionStatus::InProgress);
+
+        session.press(&mut app, b"\x03");
+        first_check().await;
+        assert_eq!(session.status(&app), CLIAgentSessionStatus::Cancelled);
+    });
+}
+
+#[test]
+fn second_keypress_during_the_checks_is_checked_too() {
+    App::test((), |mut app| async move {
+        let session = SessionWithTranscript::new(&mut app, &[CLAUDE_PROMPT, CLAUDE_ANSWER]);
+        session.press(&mut app, b"\x03");
+        first_check().await;
+        assert_eq!(session.status(&app), CLIAgentSessionStatus::InProgress);
+
+        session.press(&mut app, b"\x03");
+        session.write_transcript(&[CLAUDE_PROMPT, CLAUDE_ANSWER, CLAUDE_INTERRUPTION]);
+        first_check().await;
+        assert_eq!(session.status(&app), CLIAgentSessionStatus::Cancelled);
+    });
+}
+
+#[test]
+fn second_keypress_in_the_window_is_checked_too() {
+    // The first check comes too soon after the second keypress to see what
+    // it did; the checks after it must.
+    App::test((), |mut app| async move {
+        let session = SessionWithTranscript::new(&mut app, &[CLAUDE_PROMPT, CLAUDE_ANSWER]);
+        session.press(&mut app, b"\x03");
+        session.press(&mut app, b"\x03");
+        first_check().await;
+        assert_eq!(session.status(&app), CLIAgentSessionStatus::InProgress);
+
+        session.write_transcript(&[CLAUDE_PROMPT, CLAUDE_ANSWER, CLAUDE_INTERRUPTION]);
+        remaining_checks().await;
+        assert_eq!(session.status(&app), CLIAgentSessionStatus::Cancelled);
+    });
+}
+
+#[test]
+fn tool_complete_in_the_window_counts_once_the_turn_goes_on() {
+    App::test((), |mut app| async move {
+        let session = SessionWithTranscript::new(&mut app, &[CLAUDE_PROMPT, CLAUDE_ANSWER]);
+        session.write_activity("busy");
+        session.apply(
+            &mut app,
+            session.event(CLIAgentEventType::PermissionRequest),
+        );
+        session.press(&mut app, b"\x03");
+        session.apply(&mut app, session.event(CLIAgentEventType::ToolComplete));
+        assert!(matches!(
+            session.status(&app),
+            CLIAgentSessionStatus::Blocked { .. }
+        ));
+
+        first_check().await;
+        assert_eq!(session.status(&app), CLIAgentSessionStatus::InProgress);
+    });
+}
+
+#[test]
+fn event_sent_before_the_interruption_does_not_hide_it() {
+    // The hooks take a moment, so an event can arrive after the keypress that
+    // ended the turn it is about.
+    for event in [
+        CLIAgentEventType::PermissionRequest,
+        CLIAgentEventType::PromptSubmit,
+    ] {
+        App::test((), |mut app| async move {
+            let session = SessionWithTranscript::new(&mut app, &[CLAUDE_PROMPT, CLAUDE_ANSWER]);
+            session.press(&mut app, b"\x03");
+            session.write_transcript(&[CLAUDE_PROMPT, CLAUDE_ANSWER, CLAUDE_INTERRUPTION]);
+            session.apply(&mut app, session.event(event));
+
+            first_check().await;
+            assert_eq!(session.status(&app), CLIAgentSessionStatus::Cancelled);
+        });
+    }
+}
+
+#[test]
+fn prompt_after_an_interruption_keeps_session_in_progress() {
+    App::test((), |mut app| async move {
+        let session = SessionWithTranscript::new(&mut app, &[CLAUDE_PROMPT, CLAUDE_ANSWER]);
+        session.press(&mut app, b"\x03");
+        session.write_transcript(&[
+            CLAUDE_PROMPT,
+            CLAUDE_ANSWER,
+            CLAUDE_INTERRUPTION,
+            CLAUDE_PROMPT,
+        ]);
+        session.write_activity("busy");
+        session.apply(&mut app, session.event(CLIAgentEventType::PromptSubmit));
+
+        first_check().await;
+        assert_eq!(session.status(&app), CLIAgentSessionStatus::InProgress);
+    });
+}
+
+#[test]
+fn session_that_ends_during_the_checks_stays_ended() {
+    App::test((), |mut app| async move {
+        let session = SessionWithTranscript::new(&mut app, &[CLAUDE_PROMPT, CLAUDE_ANSWER]);
+        session.press(&mut app, b"\x03");
+        session.write_transcript(&[CLAUDE_PROMPT, CLAUDE_ANSWER, CLAUDE_INTERRUPTION]);
+        session.model.update(&mut app, |m, ctx| {
+            m.remove_session(session.view_id, ctx);
+        });
+
+        first_check().await;
+        session.model.read(&app, |m, _| {
+            assert!(m.session(session.view_id).is_none());
+            assert!(!m.ctrl_c_cancel_state.contains_key(&session.view_id));
+        });
+    });
+}
+
+#[test]
+fn turn_that_ends_during_the_checks_keeps_its_status() {
+    App::test((), |mut app| async move {
+        let session = SessionWithTranscript::new(&mut app, &[CLAUDE_PROMPT, CLAUDE_ANSWER]);
+        session.press(&mut app, b"\x03");
+        first_check().await;
+        session.apply(&mut app, session.event(CLIAgentEventType::Stop));
+        session.write_activity("idle");
+
+        remaining_checks().await;
+        assert_eq!(session.status(&app), CLIAgentSessionStatus::Success);
+    });
 }

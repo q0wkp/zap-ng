@@ -8,23 +8,32 @@ pub mod event;
 pub mod listener;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod plugin_manager;
+mod transcript;
 
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use event::{CLIAgentEvent, CLIAgentEventSource, CLIAgentEventType};
+use instant::Instant;
 use warp_core::execution_mode::AppExecutionMode;
-use warpui::r#async::SpawnedFutureHandle;
+use warpui::r#async::{SpawnedFutureHandle, Timer};
 use warpui::{Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 
 use self::listener::CLIAgentSessionListener;
+pub use self::transcript::TranscriptHost;
+use self::transcript::{InterruptVerdict, TranscriptProbe};
 use super::CLIAgent;
 use crate::ai::blocklist::InputConfig;
 
 /// How long to wait, after observing a synthesized Ctrl-C write to a working
-/// CLI agent session's PTY, for further plugin activity before concluding the
-/// interrupt silently cancelled the session. See `observe_user_pty_write`.
+/// CLI agent session's PTY, for further plugin activity before checking whether
+/// the interrupt silently cancelled the session. See `observe_user_pty_write`.
 pub const CTRL_C_CANCEL_WINDOW: Duration = Duration::from_secs(2);
+
+/// When an interrupt keypress is checked against the agent's transcript, each time counted from
+/// the check before it, in windows of `CTRL_C_CANCEL_WINDOW`. The later checks catch an
+/// interruption recorded late; after the last one nothing is read until the next keypress.
+const TRANSCRIPT_CHECK_WINDOWS: [u32; 3] = [1, 2, 5];
 
 const NEEDS_INPUT_STATUS_MESSAGE: &str = "Agent requires user input";
 
@@ -49,10 +58,11 @@ pub enum CLIAgentSessionStatus {
         message: Option<String>,
         source: BlockedSource,
     },
-    /// The user interrupted the session with Ctrl-C and no further plugin
-    /// activity was observed within the grace window (see
-    /// `observe_user_pty_write`). Not terminal: a later `prompt_submit`
-    /// returns the session to `InProgress` like any other resumed turn.
+    /// The user interrupted the session: the agent's transcript says so, or it
+    /// can't be read and no further plugin activity was observed within the
+    /// grace window after Ctrl-C (see `observe_user_pty_write`). Not terminal:
+    /// a later `prompt_submit` returns the session to `InProgress` like any
+    /// other resumed turn.
     Cancelled,
 }
 
@@ -383,14 +393,51 @@ impl CLIAgentSessionsModelEvent {
 /// escape codes to be disambiguated.
 const KITTY_ESCAPE_KEYPRESS: &[u8] = b"\x1b[27u";
 
-/// Whether `bytes`, one write of user input to the PTY, are the keypress that interrupts a turn
-/// of `agent`: Ctrl-C alone, and for Codex also Escape alone. Other agents' Escape is left out,
-/// since it may only dismiss a menu.
-fn is_interrupt_keypress(agent: CLIAgent, bytes: &[u8]) -> bool {
-    match bytes {
-        [0x03] => true,
-        [0x1b] | KITTY_ESCAPE_KEYPRESS => agent == CLIAgent::Codex,
-        _ => false,
+/// Whether `bytes`, one write of user input to the PTY, are a keypress that interrupts the turn
+/// of some agent: Ctrl-C or Escape alone.
+pub fn may_be_interrupt_keypress(bytes: &[u8]) -> bool {
+    matches!(bytes, [0x03] | [0x1b] | KITTY_ESCAPE_KEYPRESS)
+}
+
+/// What a keypress says about the turn of the agent it was typed into.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum InterruptKeypress {
+    /// Interrupts the turn as a rule: it is taken to have done so unless the transcript or a
+    /// plugin event says otherwise.
+    Expected,
+    /// Often does something else, such as dismissing a menu: it is taken to have interrupted the
+    /// turn only when the transcript says so.
+    Possible,
+}
+
+impl InterruptKeypress {
+    fn new(agent: CLIAgent, bytes: &[u8]) -> Option<Self> {
+        match bytes {
+            [0x03] => Some(Self::Expected),
+            [0x1b] | KITTY_ESCAPE_KEYPRESS => match agent {
+                CLIAgent::Codex => Some(Self::Expected),
+                CLIAgent::Claude => Some(Self::Possible),
+                CLIAgent::Gemini
+                | CLIAgent::Amp
+                | CLIAgent::Droid
+                | CLIAgent::OpenCode
+                | CLIAgent::Copilot
+                | CLIAgent::Pi
+                | CLIAgent::Auggie
+                | CLIAgent::CursorCli
+                | CLIAgent::Goose
+                | CLIAgent::DeepSeek
+                | CLIAgent::Antigravity
+                | CLIAgent::Omp
+                | CLIAgent::Hermes
+                | CLIAgent::Vibe
+                | CLIAgent::Grok
+                | CLIAgent::Kiro
+                | CLIAgent::Muse
+                | CLIAgent::Unknown => None,
+            },
+            _ => None,
+        }
     }
 }
 
@@ -404,15 +451,41 @@ struct CtrlCCancelState {
     /// against arming on the optimistic `InProgress` status set when a
     /// session is first registered, before any turn has actually started.
     has_seen_prompt_submit: bool,
-    /// Abort handle for the in-flight grace-window timer, if armed.
-    pending_cancel: Option<SpawnedFutureHandle>,
-    /// Identifies the window `pending_cancel` belongs to. `SpawnedFutureHandle::abort`
-    /// only takes effect the next time the future is polled, so a timer that has
+    /// The transcript's path in the last plugin event that carried one.
+    reported_transcript: Option<String>,
+    /// The last interrupt keypress, for a `prompt_submit` that arrives after the keypress that
+    /// already interrupted its turn.
+    last_keypress: Option<ObservedKeypress>,
+    /// The keypress being checked, if any.
+    pending_cancel: Option<PendingCancel>,
+}
+
+struct ObservedKeypress {
+    at: Instant,
+    transcript_host: TranscriptHost,
+    window: Duration,
+}
+
+/// An interrupt keypress whose effect isn't known yet.
+struct PendingCancel {
+    /// Abort handle for the timer of the next check and the check itself.
+    check: SpawnedFutureHandle,
+    /// Identifies the keypress `check` belongs to. `SpawnedFutureHandle::abort`
+    /// only takes effect the next time the future is polled, so a check that has
     /// already completed (and queued its resolve callback) can still run after
     /// `abort()` is called. The callback captures this token and only acts if it
     /// still matches when it fires, so a stale callback racing a disarming event
     /// is a no-op instead of overwriting that event's status with `Cancelled`.
-    armed_token: Option<u64>,
+    token: u64,
+    keypress: InterruptKeypress,
+    window: Duration,
+    /// How many of the `TRANSCRIPT_CHECK_WINDOWS` have been made.
+    checks_made: usize,
+    /// Reads the agent's transcript, or `None` where it can't be found.
+    probe: Option<TranscriptProbe>,
+    /// The last `ToolComplete` that arrived before the first check, applied once that finds the
+    /// turn going on.
+    held_tool_complete: Option<CLIAgentEvent>,
 }
 
 /// Singleton model that tracks pane-scoped CLI agent state and plugin-enriched session context.
@@ -423,7 +496,7 @@ pub struct CLIAgentSessionsModel {
     plugin_auto_failures: HashSet<(CLIAgent, Option<String>)>,
     /// Ctrl-C pending-cancel state, keyed by terminal view. See `observe_user_pty_write`.
     ctrl_c_cancel_state: HashMap<EntityId, CtrlCCancelState>,
-    /// Source of `CtrlCCancelState::armed_token` values. Monotonically increasing;
+    /// Source of `PendingCancel::token` values. Monotonically increasing;
     /// never reused, so a stale callback can never alias a newer window.
     next_ctrl_c_token: u64,
 }
@@ -579,30 +652,48 @@ impl CLIAgentSessionsModel {
         //
         // A `ToolComplete` inside the window is no such evidence either: a tool that was
         // already running when the user interrupted still reports its completion afterwards.
-        // It is dropped whole, so it cannot return a `Blocked` session to `InProgress` on its
-        // way to `Cancelled`.
+        // It is held back, so it cannot return a `Blocked` session to `InProgress` on its way to
+        // `Cancelled`, and applied only once the transcript shows the turn going on.
+        //
+        // An event that leaves the session working can also have been on its way when the user
+        // interrupted. It ends the guess, but not the reading of the transcript, without which
+        // such a session would stay stuck.
         match event.event {
             CLIAgentEventType::IdlePrompt => {}
             CLIAgentEventType::ToolComplete => {
-                if self.has_pending_cancel(terminal_view_id) {
+                if let Some(pending) = self
+                    .pending_cancel_mut(terminal_view_id)
+                    .filter(|pending| pending.checks_made == 0)
+                {
+                    pending.held_tool_complete = Some(event.clone());
                     return;
                 }
+            }
+            CLIAgentEventType::Stop if event.payload.has_pending_background_work() => {
+                self.require_evidence_for_pending_cancel(terminal_view_id);
+            }
+            CLIAgentEventType::PermissionRequest
+            | CLIAgentEventType::PermissionReplied
+            | CLIAgentEventType::QuestionAsked
+            | CLIAgentEventType::NeedsInput
+            | CLIAgentEventType::Unknown(_) => {
+                self.require_evidence_for_pending_cancel(terminal_view_id);
             }
             CLIAgentEventType::SessionStart
             | CLIAgentEventType::PromptSubmit
             | CLIAgentEventType::Stop
-            | CLIAgentEventType::StopFailure
-            | CLIAgentEventType::PermissionRequest
-            | CLIAgentEventType::PermissionReplied
-            | CLIAgentEventType::QuestionAsked
-            | CLIAgentEventType::NeedsInput
-            | CLIAgentEventType::Unknown(_) => self.abort_pending_cancel(terminal_view_id),
+            | CLIAgentEventType::StopFailure => self.abort_pending_cancel(terminal_view_id),
         }
-        if matches!(event.event, CLIAgentEventType::PromptSubmit) {
-            self.ctrl_c_cancel_state
+        let is_prompt_submit = matches!(event.event, CLIAgentEventType::PromptSubmit);
+        if is_prompt_submit || event.payload.transcript_path.is_some() {
+            let state = self
+                .ctrl_c_cancel_state
                 .entry(terminal_view_id)
-                .or_default()
-                .has_seen_prompt_submit = true;
+                .or_default();
+            state.has_seen_prompt_submit |= is_prompt_submit;
+            if let Some(transcript) = &event.payload.transcript_path {
+                state.reported_transcript = Some(transcript.clone());
+            }
         }
 
         let session = self
@@ -645,10 +736,14 @@ impl CLIAgentSessionsModel {
                 agent: session.agent,
             });
         }
+
+        if is_prompt_submit {
+            self.check_keypress_before_prompt_submit(terminal_view_id, ctx);
+        }
     }
 
     /// Observes user input written to this session's PTY, for the keypress
-    /// that interrupts the agent's turn (see `is_interrupt_keypress`).
+    /// that interrupts the agent's turn (see `InterruptKeypress`).
     ///
     /// This is observation only: the caller is responsible for forwarding the
     /// bytes to the PTY unchanged and immediately, regardless of what this
@@ -656,120 +751,257 @@ impl CLIAgentSessionsModel {
     /// `Blocked`, rich-status-capable (excludes the Codex OSC 9 fallback),
     /// and has seen at least one `prompt_submit` (guarding against the
     /// optimistic `InProgress` set at registration, before any turn has
-    /// started) — arms a grace window after which the session resolves to
-    /// `Cancelled` if no disarming plugin activity arrives first (any event
-    /// except `IdlePrompt`, which is evidence of idleness rather than
-    /// aliveness, and `ToolComplete`, which a tool running at the interrupt
-    /// still reports; see `update_from_event`). A second interrupt while a
-    /// window is already armed reuses it rather than resetting the clock.
+    /// started) — arms a grace window, after which the agent's transcript on
+    /// `transcript_host` tells whether the session is `Cancelled` or its turn
+    /// goes on. Where no transcript can be read, the session resolves to
+    /// `Cancelled` if no disarming plugin activity arrived within the window
+    /// (any event except `IdlePrompt`, which is evidence of idleness rather
+    /// than aliveness, and `ToolComplete`, which a tool running at the
+    /// interrupt still reports; see `update_from_event`). A second interrupt
+    /// while a window is already armed reuses it rather than resetting the
+    /// clock.
     pub fn observe_user_pty_write(
         &mut self,
         terminal_view_id: EntityId,
         bytes: &[u8],
+        transcript_host: Option<TranscriptHost>,
         ctx: &mut ModelContext<Self>,
     ) {
-        self.observe_user_pty_write_with_window(terminal_view_id, bytes, CTRL_C_CANCEL_WINDOW, ctx);
+        self.observe_user_pty_write_with_window(
+            terminal_view_id,
+            bytes,
+            transcript_host,
+            CTRL_C_CANCEL_WINDOW,
+            ctx,
+        );
     }
 
     fn observe_user_pty_write_with_window(
         &mut self,
         terminal_view_id: EntityId,
         bytes: &[u8],
+        transcript_host: Option<TranscriptHost>,
+        window: Duration,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let Some(keypress) = self
+            .sessions
+            .get(&terminal_view_id)
+            .and_then(|session| InterruptKeypress::new(session.agent, bytes))
+        else {
+            return;
+        };
+        self.ctrl_c_cancel_state
+            .entry(terminal_view_id)
+            .or_default()
+            .last_keypress = transcript_host
+            .clone()
+            .map(|transcript_host| ObservedKeypress {
+                at: Instant::now(),
+                transcript_host,
+                window,
+            });
+        self.arm_pending_cancel(terminal_view_id, keypress, transcript_host, window, ctx);
+    }
+
+    /// The hook that reports a prompt takes a moment, so its event can arrive after the keypress
+    /// that interrupted the turn. The session would then start the turn that is already over and
+    /// stay `InProgress`, unless the transcript is asked about that keypress.
+    fn check_keypress_before_prompt_submit(
+        &mut self,
+        terminal_view_id: EntityId,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let keypress = self
+            .ctrl_c_cancel_state
+            .get_mut(&terminal_view_id)
+            .and_then(|state| state.last_keypress.take())
+            .filter(|keypress| keypress.at.elapsed() < keypress.window);
+        if let Some(keypress) = keypress {
+            self.arm_pending_cancel(
+                terminal_view_id,
+                InterruptKeypress::Possible,
+                Some(keypress.transcript_host),
+                keypress.window,
+                ctx,
+            );
+        }
+    }
+
+    fn arm_pending_cancel(
+        &mut self,
+        terminal_view_id: EntityId,
+        keypress: InterruptKeypress,
+        transcript_host: Option<TranscriptHost>,
         window: Duration,
         ctx: &mut ModelContext<Self>,
     ) {
         let Some(session) = self.sessions.get(&terminal_view_id) else {
             return;
         };
-        if is_interrupt_keypress(session.agent, bytes) {
-            self.observe_ctrl_c_write_with_window(terminal_view_id, window, ctx);
-        }
-    }
-
-    fn observe_ctrl_c_write_with_window(
-        &mut self,
-        terminal_view_id: EntityId,
-        window: Duration,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let Some(session) = self.sessions.get(&terminal_view_id) else {
+        let Some(state) = self.ctrl_c_cancel_state.get(&terminal_view_id) else {
             return;
         };
         let can_arm = matches!(
             session.status,
             CLIAgentSessionStatus::InProgress | CLIAgentSessionStatus::Blocked { .. }
         ) && session.supports_rich_status()
-            && self
-                .ctrl_c_cancel_state
-                .get(&terminal_view_id)
-                .is_some_and(|state| state.has_seen_prompt_submit);
+            && state.has_seen_prompt_submit;
         if !can_arm {
             return;
         }
-        if self.has_pending_cancel(terminal_view_id) {
+        let reuses_window = state.pending_cancel.as_ref().is_some_and(|pending| {
+            pending.checks_made == 0
+                && (pending.keypress == InterruptKeypress::Expected || pending.keypress == keypress)
+        });
+        if reuses_window {
+            return;
+        }
+        let probe = transcript_host.and_then(|host| {
+            TranscriptProbe::new(
+                session.agent,
+                session.session_context.session_id.as_deref()?,
+                state.reported_transcript.as_deref(),
+                host,
+            )
+        });
+        if keypress == InterruptKeypress::Possible && probe.is_none() {
             return;
         }
 
+        let held_tool_complete = self
+            .pending_cancel_mut(terminal_view_id)
+            .and_then(|pending| pending.held_tool_complete.take());
+        self.abort_pending_cancel(terminal_view_id);
         let token = self.next_ctrl_c_token;
         self.next_ctrl_c_token += 1;
-        let state = self
-            .ctrl_c_cancel_state
+        let pending = PendingCancel {
+            check: Self::spawn_check(terminal_view_id, token, window, 0, probe.clone(), ctx),
+            token,
+            keypress,
+            window,
+            checks_made: 0,
+            probe,
+            held_tool_complete,
+        };
+        self.ctrl_c_cancel_state
             .entry(terminal_view_id)
-            .or_default();
-        let handle = ctx.spawn_abortable(
-            async move { warpui::r#async::Timer::after(window).await },
-            move |model, _, ctx| model.resolve_pending_cancel(terminal_view_id, token, ctx),
-            |_, _| {},
-        );
-        state.pending_cancel = Some(handle);
-        state.armed_token = Some(token);
+            .or_default()
+            .pending_cancel = Some(pending);
     }
 
-    /// Called when a session's pending-cancel window lapses with no
-    /// disarming plugin event. Transitions the session to `Cancelled` unless
-    /// `token` no longer matches the currently armed window — meaning this
-    /// callback was already queued (post `Timer::after` completion, pre-poll)
-    /// when the window was disarmed, replaced, or removed, and
-    /// `SpawnedFutureHandle::abort` did not take effect in time to stop it.
+    /// Waits for the check numbered `check`, then reads the transcript in the background.
+    fn spawn_check(
+        terminal_view_id: EntityId,
+        token: u64,
+        window: Duration,
+        check: usize,
+        probe: Option<TranscriptProbe>,
+        ctx: &mut ModelContext<Self>,
+    ) -> SpawnedFutureHandle {
+        let delay = window * TRANSCRIPT_CHECK_WINDOWS[check];
+        ctx.spawn_abortable(
+            async move {
+                Timer::after(delay).await;
+                match probe {
+                    Some(probe) => probe.verdict().await,
+                    None => InterruptVerdict::Unclear,
+                }
+            },
+            move |model, verdict, ctx| {
+                model.resolve_pending_cancel(terminal_view_id, token, verdict, ctx);
+            },
+            |_, _| {},
+        )
+    }
+
+    /// Called with what the transcript says about a pending interrupt
+    /// keypress. Transitions the session to `Cancelled` if the keypress
+    /// interrupted its turn, and otherwise waits for the next check — unless
+    /// `token` no longer matches the pending keypress, meaning this callback
+    /// was already queued when the keypress was disarmed, replaced, or
+    /// removed, and `SpawnedFutureHandle::abort` did not take effect in time
+    /// to stop it.
     fn resolve_pending_cancel(
         &mut self,
         terminal_view_id: EntityId,
         token: u64,
+        verdict: InterruptVerdict,
         ctx: &mut ModelContext<Self>,
     ) {
-        let owns_current_window = self
-            .ctrl_c_cancel_state
-            .get_mut(&terminal_view_id)
-            .is_some_and(|state| {
-                if state.armed_token != Some(token) {
-                    return false;
-                }
-                state.pending_cancel = None;
-                state.armed_token = None;
-                true
-            });
-        if !owns_current_window {
+        let Some(pending) = self
+            .pending_cancel_mut(terminal_view_id)
+            .filter(|pending| pending.token == token)
+        else {
+            return;
+        };
+        pending.checks_made += 1;
+        let is_cancelled = match verdict {
+            InterruptVerdict::Interrupted => true,
+            InterruptVerdict::TurnGoesOn => false,
+            // Once a check has found the turn going on, a later one that finds nothing to read
+            // doesn't change that.
+            InterruptVerdict::Unclear => {
+                pending.checks_made == 1 && pending.keypress == InterruptKeypress::Expected
+            }
+        };
+        if is_cancelled {
+            self.abort_pending_cancel(terminal_view_id);
+            self.force_cancel(terminal_view_id, ctx);
             return;
         }
-        self.force_cancel(terminal_view_id, ctx);
-    }
 
-    /// Aborts and clears any armed pending-cancel window for this terminal.
-    /// Invalidates the token so a callback already queued when the abort
-    /// fires too late to matter (see `resolve_pending_cancel`) is a no-op.
-    fn abort_pending_cancel(&mut self, terminal_view_id: EntityId) {
-        if let Some(state) = self.ctrl_c_cancel_state.get_mut(&terminal_view_id) {
-            state.armed_token = None;
-            if let Some(handle) = state.pending_cancel.take() {
-                handle.abort();
-            }
+        let held_tool_complete = pending.held_tool_complete.take();
+        if pending.checks_made < TRANSCRIPT_CHECK_WINDOWS.len() {
+            pending.check = Self::spawn_check(
+                terminal_view_id,
+                token,
+                pending.window,
+                pending.checks_made,
+                pending.probe.clone(),
+                ctx,
+            );
+        } else {
+            self.abort_pending_cancel(terminal_view_id);
+        }
+        if let Some(event) = held_tool_complete {
+            self.update_from_event(terminal_view_id, &event, ctx);
         }
     }
 
-    fn has_pending_cancel(&self, terminal_view_id: EntityId) -> bool {
+    /// Clears any pending interrupt keypress for this terminal and aborts its
+    /// check. A callback already queued when the abort comes too late to
+    /// matter (see `resolve_pending_cancel`) no longer finds its token.
+    fn abort_pending_cancel(&mut self, terminal_view_id: EntityId) {
+        if let Some(pending) = self
+            .ctrl_c_cancel_state
+            .get_mut(&terminal_view_id)
+            .and_then(|state| state.pending_cancel.take())
+        {
+            pending.check.abort();
+        }
+    }
+
+    /// Lets only the transcript, no longer the lack of plugin activity, turn a
+    /// pending interrupt keypress into a cancellation.
+    fn require_evidence_for_pending_cancel(&mut self, terminal_view_id: EntityId) {
+        let Some(pending) = self.pending_cancel_mut(terminal_view_id) else {
+            return;
+        };
+        if pending.probe.is_some() {
+            pending.keypress = InterruptKeypress::Possible;
+            // Applied after the event that came in since, it would undo that one's status.
+            pending.held_tool_complete = None;
+        } else {
+            self.abort_pending_cancel(terminal_view_id);
+        }
+    }
+
+    fn pending_cancel_mut(&mut self, terminal_view_id: EntityId) -> Option<&mut PendingCancel> {
         self.ctrl_c_cancel_state
-            .get(&terminal_view_id)
-            .is_some_and(|state| state.pending_cancel.is_some())
+            .get_mut(&terminal_view_id)?
+            .pending_cancel
+            .as_mut()
     }
 
     /// Sets `status` to `Cancelled` and emits `StatusChanged`, unless the
@@ -808,7 +1040,9 @@ impl CLIAgentSessionsModel {
         ) {
             return true;
         }
-        self.has_pending_cancel(terminal_view_id)
+        self.ctrl_c_cancel_state
+            .get(&terminal_view_id)
+            .is_some_and(|state| state.pending_cancel.is_some())
     }
 
     pub fn open_input(

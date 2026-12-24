@@ -407,7 +407,7 @@ use crate::terminal::cli_agent_sessions::plugin_manager::{PluginModalKind, plugi
 use crate::terminal::cli_agent_sessions::{
     CLIAgentInputEntrypoint, CLIAgentInputState, CLIAgentRichInputCloseReason, CLIAgentSession,
     CLIAgentSessionContext, CLIAgentSessionStatus, CLIAgentSessionsModel,
-    CLIAgentSessionsModelEvent,
+    CLIAgentSessionsModelEvent, TranscriptHost, may_be_interrupt_keypress,
 };
 use crate::terminal::color::List;
 use crate::terminal::command_corrections_denylist::COMMAND_CORRECTIONS_PREFERRED_DENYLIST;
@@ -7741,6 +7741,22 @@ impl TerminalView {
         })
     }
 
+    /// The host on which a CLI agent of the active session keeps its transcript, or `None` where
+    /// its files can't be read, as over SSH without a remote server.
+    fn active_session_transcript_host(&self, ctx: &AppContext) -> Option<TranscriptHost> {
+        let session_id = self.active_block_session_id()?;
+        if self.session_is_local(session_id, ctx) {
+            return Some(TranscriptHost::Local);
+        }
+        if !FeatureFlag::SshRemoteServer.is_enabled() {
+            return None;
+        }
+        let client = RemoteServerManager::as_ref(ctx)
+            .client_for_session(session_id)?
+            .clone();
+        Some(TranscriptHost::Remote { session_id, client })
+    }
+
     /// Returns whether a specific session is local, treating shared-session
     /// viewers and conversation transcript viewers as non-local even when
     /// their session hasn't been joined yet.
@@ -9308,10 +9324,13 @@ impl TerminalView {
         self.clear_selected_blocks(ctx);
         self.update_scroll_position_locking(ScrollPositionUpdate::AfterWriteUserBytesToPty, ctx);
         self.write_to_pty(bytes, ctx);
-        if FeatureFlag::CtrlCCancelsThirdPartyHarness.is_enabled() {
+        if FeatureFlag::CtrlCCancelsThirdPartyHarness.is_enabled()
+            && may_be_interrupt_keypress(&bytes_vec)
+        {
             let terminal_view_id = self.view_id;
+            let transcript_host = self.active_session_transcript_host(ctx);
             CLIAgentSessionsModel::handle(ctx).update(ctx, |sessions, ctx| {
-                sessions.observe_user_pty_write(terminal_view_id, &bytes_vec, ctx);
+                sessions.observe_user_pty_write(terminal_view_id, &bytes_vec, transcript_host, ctx);
             });
         }
         self.emit_non_editor_typed_event(bytes_vec, ctx);
