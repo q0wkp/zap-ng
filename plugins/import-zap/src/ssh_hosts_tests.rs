@@ -254,14 +254,9 @@ fn nothing_is_written_while_a_file_it_goes_into_cannot_be_read() {
 #[test]
 fn an_import_copies_the_secrets_of_the_hosts_once() {
     let mut home = Home::new();
-    home.secrets = [
-        "s1:password",
-        "s2:passphrase",
-        "s2:root_password",
-        "c1:onekey_password",
-    ]
-    .map(|key| format!("zap.ssh/{key}"))
-    .to_vec();
+    home.secrets = ["s1:password", "s2:root_password", "c1:onekey_password"]
+        .map(|key| format!("zap.ssh/{key}"))
+        .to_vec();
     home.secrets.push("zap.ssh/s4:password".to_owned());
     // An update asks the keychain nothing.
     home.run(2, &hosts()).unwrap();
@@ -283,12 +278,75 @@ fn an_import_copies_the_secrets_of_the_hosts_once() {
         [
             "zap.ssh/c1:onekey_password",
             "zap.ssh/s1:password",
-            "zap.ssh/s2:passphrase",
             "zap.ssh/s2:root_password",
         ]
     );
     home.run(2, &hosts()).unwrap();
     assert!(home.copied.borrow().is_empty());
+}
+
+/// Servers `ids` that log in with the key at `path`, and the shared credential `c1` with it.
+fn hosts_with_one_key(ids: &[&str], path: &str) -> serde_json::Value {
+    let mut nodes = Vec::new();
+    let mut servers = Vec::new();
+    for (order, id) in ids.iter().enumerate() {
+        nodes.push(
+            json!({"id": id, "parent_id": null, "kind": "server", "name": id,
+                          "sort_order": order}),
+        );
+        servers.push(
+            json!({"node_id": id, "host": id, "port": 22, "username": "me",
+                            "auth_type": "key", "key_path": path}),
+        );
+    }
+    json!({
+        "ssh_nodes": nodes,
+        "ssh_servers": servers,
+        "ssh_onekey_credentials": [
+            {"id": "c1", "label": "ops", "username": "ops", "kind": "key", "key_path": path},
+        ],
+    })
+}
+
+#[test]
+fn an_imported_passphrase_goes_to_the_key_and_the_first_one_does() {
+    let mut home = Home::new();
+    home.secrets = ["a:passphrase", "b:passphrase"]
+        .map(|key| format!("zap.ssh/{key}"))
+        .to_vec();
+    note_import(&home.work_dir()).unwrap();
+    home.run(2, &hosts_with_one_key(&["a", "b"], "~/.ssh/id"))
+        .unwrap();
+    // The credential goes first, and once a host had one, no other is asked for.
+    assert_eq!(
+        *home.passphrases_asked_for.borrow(),
+        ["zap.ssh/c1 for ~/.ssh/id", "zap.ssh/a for ~/.ssh/id"]
+    );
+    assert!(home.copied.borrow().is_empty());
+}
+
+#[test]
+fn a_host_without_a_key_path_brings_no_passphrase() {
+    let mut home = Home::new();
+    home.secrets = vec!["zap.ssh/a:passphrase".to_owned()];
+    note_import(&home.work_dir()).unwrap();
+    home.run(2, &hosts_with_one_key(&["a"], "")).unwrap();
+    assert!(home.passphrases_asked_for.borrow().is_empty());
+    assert!(home.copied.borrow().is_empty());
+}
+
+#[test]
+fn a_profile_that_names_another_key_by_now_brings_no_passphrase() {
+    let home = Home::new();
+    let hosts = hosts_with_one_key(&["a"], "/keys/old");
+    home.run(2, &hosts).unwrap();
+    for file in ["manager.toml", "profiles/a/profile.toml"] {
+        let path = home.config().join("ssh").join(file);
+        std::fs::write(&path, read(path.clone()).replace("/keys/old", "/keys/new")).unwrap();
+    }
+    note_import(&home.work_dir()).unwrap();
+    home.run(2, &hosts).unwrap();
+    assert!(home.passphrases_asked_for.borrow().is_empty());
 }
 
 #[test]

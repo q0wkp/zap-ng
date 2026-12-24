@@ -1589,7 +1589,8 @@ impl TypedActionView for SshProfileEditor {
             Action::CredentialForgetSecret => {
                 if let Some(credential) = self.selected_credential().cloned() {
                     self.forget_secret(&Self::credential_slot(&credential));
-                    // A passphrase saved before keys had slots of their own.
+                    // A passphrase an earlier version saved under the credential, while the
+                    // keychain keeps the migration from deleting it.
                     self.forget_secret(&(credential.id.clone(), SecretKind::Passphrase));
                 }
                 self.refresh_secret_states();

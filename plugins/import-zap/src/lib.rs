@@ -19,6 +19,7 @@ mod import;
 mod left_panel;
 pub mod migrations;
 mod ssh_hosts;
+mod ssh_passphrases;
 mod ssh_profiles;
 #[cfg(test)]
 mod test_support;
@@ -151,6 +152,8 @@ mod guest {
                         work_dir,
                         user: &std::env::var("USER").unwrap_or_default(),
                         copy_ssh_secret: &host::copy_ssh_secret,
+                        copy_ssh_passphrase: &host::copy_ssh_passphrase,
+                        delete_ssh_passphrases: &host::delete_ssh_passphrases,
                     },
                     &payload,
                 ),

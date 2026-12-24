@@ -19,6 +19,10 @@ pub struct Home {
     pub keychain_error: Option<String>,
     /// The secrets that were copied.
     pub copied: RefCell<Vec<String>>,
+    /// The passphrases that were asked for, each as `<service>/<id> for <key>`.
+    pub passphrases_asked_for: RefCell<Vec<String>>,
+    /// The ids whose old passphrases were to be deleted, one entry a call.
+    pub deleted: RefCell<Vec<Vec<String>>>,
 }
 
 impl Home {
@@ -28,6 +32,8 @@ impl Home {
             secrets: Vec::new(),
             keychain_error: None,
             copied: RefCell::default(),
+            passphrases_asked_for: RefCell::default(),
+            deleted: RefCell::default(),
         };
         for directory in [home.config(), home.state(), home.work_dir()] {
             std::fs::create_dir_all(directory).unwrap();
@@ -64,12 +70,23 @@ impl Home {
             }
             Ok(there)
         };
+        let copy_ssh_passphrase = |service: &str, id: &str, key: &str| {
+            let mut asked = self.passphrases_asked_for.borrow_mut();
+            asked.push(format!("{service}/{id} for {key}"));
+            Ok(self.secrets.contains(&format!("{service}/{id}:passphrase")))
+        };
+        let delete_ssh_passphrases = |ids: &[String]| {
+            self.deleted.borrow_mut().push(ids.to_vec());
+            self.keychain_error.clone().map_or(Ok(()), Err)
+        };
         let answer = migrate(
             &Machine {
                 home: self.path(),
                 work_dir: &self.work_dir(),
                 user: "me",
                 copy_ssh_secret: &copy_ssh_secret,
+                copy_ssh_passphrase: &copy_ssh_passphrase,
+                delete_ssh_passphrases: &delete_ssh_passphrases,
             },
             &json!({"steps": [{"step": number, "data": {"tables": tables}}]}).to_string(),
         )?;

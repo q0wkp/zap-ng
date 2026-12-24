@@ -18,6 +18,7 @@ pub mod list;
 pub mod login_script;
 pub mod memory;
 pub mod openssh;
+pub mod passphrases;
 pub mod prompts;
 pub mod proxy;
 pub mod questions;
@@ -73,6 +74,7 @@ pub use memory::{
 pub use openssh::{
     IMPORTED_GROUP_NAME, default_private_keys, import_openssh_profiles, imported_profile_id,
 };
+pub use passphrases::{import_passphrase, old_passphrase_slots, old_passphrase_slots_of};
 pub use prompts::{
     ChangedHostKey, PasswordAnswer, PasswordPrompts, SshPrompt, asks_for_password,
     authentication_was_rejected, parse_changed_host_key, parse_prompt, typed_password_question,

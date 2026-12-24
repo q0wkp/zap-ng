@@ -201,6 +201,38 @@ fn a_passphrase_from_a_machine_with_another_home_directory_leaves_the_one_here()
 }
 
 #[test]
+fn a_passphrase_under_an_id_is_neither_uploaded_nor_stored() {
+    let directory = tempfile::tempdir().unwrap();
+    let here = machine(&directory, "here");
+    save_profiles(&here.path, &document()).unwrap();
+    for id in ["p", "c"] {
+        here.store.set(id, SecretKind::Passphrase, "old").unwrap();
+    }
+    let mut data = here.collect_data("token").unwrap();
+    assert_eq!(data["secrets"], serde_json::json!([]));
+
+    // An earlier version uploads them.
+    data["secrets"] = ["p", "c"]
+        .map(|id| {
+            serde_json::json!({
+                "owner": id,
+                "kind": kind_name(SecretKind::Passphrase),
+                "value": crypto::encrypt("token", "old").unwrap(),
+            })
+        })
+        .to_vec()
+        .into();
+    let there = machine(&directory, "there");
+    there.apply_data("token", &data).unwrap();
+    assert_eq!(there.store.count(), 0);
+
+    // A profile that goes with the download takes its own along.
+    data["document"] = serde_json::to_value(ProfilesDocument::default()).unwrap();
+    here.apply_data("token", &data).unwrap();
+    assert_eq!(here.store.count(), 0);
+}
+
+#[test]
 fn deleting_a_profiles_secrets_leaves_those_it_shares_with_others() {
     let store = InMemorySecretStore::default();
     for kind in [

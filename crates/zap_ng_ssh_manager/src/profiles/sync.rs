@@ -15,6 +15,7 @@ use zap_ng_sync::{SyncDataProvider, SyncEngineError, crypto};
 use super::command::key_path;
 use super::document::ProfilesDocument;
 use super::memory::{MemoryOwner, read_memory};
+use super::passphrases::{old_passphrase_slots, old_passphrase_slots_of};
 use super::questions::{SecretSlot, key_passphrase_slot};
 use super::store::{ProfileStore, load_profiles, save_profiles, write_text};
 use crate::secrets::{SecretKind, SshSecretStore};
@@ -67,28 +68,26 @@ fn kind_named(name: &str) -> Option<SecretKind> {
     .find(|kind| kind_name(*kind) == name)
 }
 
-/// The places the keychain may hold a secret of the profile `id` alone: its password, root
-/// password and passphrase. The passphrase of a private key belongs to the key, and a shared
-/// credential's secret to the credential, whichever profiles use them.
+/// The places the keychain may hold a secret of the profile `id` alone: its password and root
+/// password. The passphrase of a private key belongs to the key, and a shared credential's
+/// secret to the credential, whichever profiles use them.
 pub fn profile_secret_slots(id: &str) -> Vec<SecretSlot> {
-    [
-        SecretKind::Password,
-        SecretKind::RootPassword,
-        SecretKind::Passphrase,
-    ]
-    .into_iter()
-    .map(|kind| (id.to_string(), kind))
-    .collect()
+    [SecretKind::Password, SecretKind::RootPassword]
+        .into_iter()
+        .map(|kind| (id.to_string(), kind))
+        .collect()
 }
 
-/// Removes from `store` what it holds for the profile `id` alone. Returns the first failure;
-/// the other secrets are removed all the same.
+/// Removes from `store` what it holds for the profile `id` alone, a passphrase that an earlier
+/// version kept under the id included. Returns the first failure; the other secrets are removed
+/// all the same.
 pub fn delete_profile_secrets(
     store: &dyn SshSecretStore,
     id: &str,
 ) -> Result<(), crate::secrets::SshSecretStoreError> {
     let mut result = Ok(());
-    for (owner, kind) in profile_secret_slots(id) {
+    let slots = profile_secret_slots(id);
+    for (owner, kind) in slots.into_iter().chain(old_passphrase_slots([id])) {
         if let Err(error) = store.delete(&owner, kind)
             && result.is_ok()
         {
@@ -118,9 +117,9 @@ fn private_keys(document: &ProfilesDocument) -> BTreeSet<&str> {
         .collect()
 }
 
-/// Every place the keychain may hold a secret for `document`: each profile's password, root
-/// password and passphrase, each shared credential's secret, and the passphrase of each
-/// private key a profile, a group's defaults or the global defaults name.
+/// Every place the keychain may hold a secret for `document`: each profile's password and root
+/// password, each shared credential's password, and the passphrase of each private key named
+/// in it.
 pub fn secret_slots(document: &ProfilesDocument) -> Vec<SecretSlot> {
     let mut slots = Vec::new();
     for profile in &document.profiles {
@@ -128,7 +127,6 @@ pub fn secret_slots(document: &ProfilesDocument) -> Vec<SecretSlot> {
     }
     for credential in &document.credentials {
         slots.push((credential.id.clone(), SecretKind::OneKeyPassword));
-        slots.push((credential.id.clone(), SecretKind::Passphrase));
     }
     for key in private_keys(document) {
         let slot = key_passphrase_slot(key);
@@ -272,8 +270,14 @@ impl<S: SshSecretStore> SyncDataProvider for ProfilesSyncProvider<S> {
                 let _ = self.store.delete(owner, *kind);
             }
         }
+        // A passphrase an earlier version kept under the id of a profile that goes now would
+        // be out of the migration's reach. It goes also when such a version uploaded one.
+        for (owner, kind) in old_passphrase_slots_of(&before) {
+            let _ = self.store.delete(&owner, kind);
+        }
         for (owner, kind, value) in &secrets {
-            // Nothing here would read or remove a secret kept anywhere else.
+            // Nothing here would read or remove a secret kept anywhere else, such as a
+            // passphrase under the id of a profile, as earlier versions upload it.
             if !here.contains(&(owner.clone(), *kind)) {
                 continue;
             }

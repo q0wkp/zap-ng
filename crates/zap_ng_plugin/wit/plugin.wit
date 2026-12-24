@@ -29,6 +29,19 @@ interface host {
     /// profiles, under the same key. Returns whether there was one. Needs the `secrets`
     /// capability.
     copy-ssh-secret: func(service: string, key: string) -> result<bool, string>;
+
+    /// Copies the passphrase another application stored for an SSH host in the system keychain,
+    /// under `<id>:passphrase` of that application's service, to where ZapNG keeps the
+    /// passphrase of the private key at `key-path`, written as an SSH profile has it. One that
+    /// is there already stays. Returns whether there is one now. Needs the `secrets`
+    /// capability.
+    copy-ssh-passphrase: func(service: string, id: string, key-path: string) -> result<bool, string>;
+
+    /// Deletes the passphrases that earlier versions of ZapNG kept under the ids of SSH
+    /// profiles and shared credentials, `<id>:passphrase` in ZapNG's own keychain service. The
+    /// user is asked for nothing: this fails where the keychain is locked. An id without a
+    /// passphrase is no failure. Needs the `secrets` capability.
+    delete-ssh-passphrases: func(ids: list<string>) -> result<_, string>;
 }
 
 world plugin {

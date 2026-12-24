@@ -36,6 +36,7 @@ use zap_ng_plugin::{
     PluginHost, discover, load_order, run_migrations_again,
 };
 pub use zap_ng_plugin::{Origin, SkipReason};
+use zap_ng_ssh_manager::SshSecretStoreError;
 
 /// The file, in the plugins' working directory, of the calls to make on the next start.
 const DEFERRED_CALLS_FILE_NAME: &str = "deferred-calls.json";
@@ -131,18 +132,39 @@ impl HostServices for AppHostServices {
     }
 
     fn copy_ssh_secret(&self, service: &str, key: &str) -> Result<bool, String> {
-        use zap_ng_ssh_manager::secrets::{SshSecretStoreError, copy_secret};
+        was_copied(zap_ng_ssh_manager::secrets::copy_secret(service, key))
+    }
 
-        match copy_secret(service, key) {
-            Ok(copied) => Ok(copied),
-            // No keychain on this computer, or the user kept ZapNG out of it: there is nothing
-            // to copy, on this start or a later one.
-            Err(error @ SshSecretStoreError::NoBackend) => {
-                log::warn!("A secret of an SSH host was not copied: {error}");
-                Ok(false)
-            }
-            Err(error) => Err(error.to_string()),
+    fn copy_ssh_passphrase(&self, service: &str, id: &str, key_path: &str) -> Result<bool, String> {
+        use zap_ng_ssh_manager::profiles::import_passphrase;
+        use zap_ng_ssh_manager::secrets::read_secret_of;
+        use zap_ng_ssh_manager::{KeychainSecretStore, SecretKind};
+
+        was_copied(import_passphrase(&KeychainSecretStore, key_path, || {
+            read_secret_of(service, id, SecretKind::Passphrase)
+        }))
+    }
+
+    fn delete_ssh_passphrases(&self, ids: &[String]) -> Result<(), String> {
+        use zap_ng_ssh_manager::profiles::old_passphrase_slots;
+        use zap_ng_ssh_manager::secrets::delete_unasked;
+
+        delete_unasked(old_passphrase_slots(ids.iter().map(String::as_str)))
+            .map_err(|error| error.to_string())
+    }
+}
+
+/// Whether a secret of an SSH host was copied.
+fn was_copied(result: Result<bool, SshSecretStoreError>) -> Result<bool, String> {
+    match result {
+        Ok(copied) => Ok(copied),
+        // No keychain on this computer, or the user kept ZapNG out of it: there is nothing
+        // to copy, on this start or a later one.
+        Err(error @ SshSecretStoreError::NoBackend) => {
+            log::warn!("A secret of an SSH host was not copied: {error}");
+            Ok(false)
         }
+        Err(error) => Err(error.to_string()),
     }
 }
 

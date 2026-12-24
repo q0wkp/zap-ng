@@ -124,31 +124,12 @@ fn empty_secrets_are_left_out() {
 }
 
 #[test]
-fn passphrases_saved_under_the_owner_are_still_found() {
+fn a_passphrase_under_the_id_of_a_profile_or_credential_is_not_listed() {
     let store = InMemorySecretStore::default();
-    store
-        .set("c-key", SecretKind::Passphrase, "old-bastion")
-        .unwrap();
-    store.set("db", SecretKind::Passphrase, "old-db").unwrap();
-
-    let secrets = saved_secrets(&document(), &store);
-    assert_eq!(
-        summary(&secrets),
-        vec![
-            (
-                "Bastion key",
-                "/keys/bastion",
-                "old-bastion",
-                SavedSecretKind::Passphrase
-            ),
-            (
-                "id_web",
-                "/keys/id_web",
-                "old-db",
-                SavedSecretKind::Passphrase
-            ),
-        ]
-    );
+    for id in ["c-key", "db"] {
+        store.set(id, SecretKind::Passphrase, "old").unwrap();
+    }
+    assert!(saved_secrets(&document(), &store).is_empty());
 }
 
 #[test]

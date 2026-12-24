@@ -17141,6 +17141,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "diesel",
+ "dirs 6.0.0",
  "libc",
  "libsqlite3-sys",
  "log",
@@ -17153,6 +17154,7 @@ dependencies = [
  "wasmtime",
  "wasmtime-wasi",
  "zap_ng_ssh_manager",
+ "zeroize",
 ]
 
 [[package]]
@@ -17222,6 +17224,7 @@ dependencies = [
  "anyhow",
  "base64 0.22.1",
  "command",
+ "dbus-secret-service",
  "diesel",
  "dirs 6.0.0",
  "instant",
@@ -17230,6 +17233,7 @@ dependencies = [
  "log",
  "persistence",
  "regex",
+ "security-framework 3.7.0",
  "serde",
  "serde_json",
  "sha2 0.10.9",

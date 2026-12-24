@@ -39,8 +39,11 @@ ssh-profiles.toml.bak
 | `ssh/openssh/<ALIAS>/memory.md` | The memory of a host of `~/.ssh/config` that has no profile | As above; the directory is made on the first write |
 | `ssh-profiles.toml.bak` | The single file the [migration](#migration) started from | Once, by the migration |
 
-Passwords and passphrases stay in the system keychain, under the profile's id. The recently used profiles and the
-folded groups stay in `ssh-profiles-state.toml` in the state directory.
+Passwords stay in the system keychain, under the id of the profile or the shared credential. The passphrase of a
+private key is there too, under a hash of the key's path as ssh names it when it asks (`key_passphrase_slot` in
+`profiles/questions.rs`), with the home directory in place of `~`. It therefore serves every profile that uses the key,
+however each writes the path. The recently used profiles and the folded groups stay in `ssh-profiles-state.toml` in the
+state directory.
 
 Groups, defaults and shared credentials are in one file and not in the profiles' directories because none of them
 belongs to one host: a group's defaults are read for every profile in it, and a credential by every profile that
@@ -54,7 +57,7 @@ that host.
 ### Directory names
 
 A profile's directory is named after the profile, so that a person browsing `ssh/profiles/` recognises it, and the
-profile's identity is the `id` in its `profile.toml`, never the directory's name. The secrets in the keychain, the
+profile's identity is the `id` in its `profile.toml`, never the directory's name. The passwords in the keychain, the
 list of hidden profiles and the sessions of open tabs all go by the id.
 
 | Rule | Detail |
@@ -156,6 +159,11 @@ removed where it has none (an empty memory file is not uploaded). A profile the 
 deleted with its memory. An upload without the list of memories, as a build without host memory makes, leaves
 the local memory files as they are. Directory names are not
 synced: each machine names them from the profiles' names.
+
+A key's passphrase is uploaded under the hash of its path, so for a key under `~` it reaches only machines with the same
+home directory. A machine with another one asks for the passphrase once and keeps it: a download neither removes the
+passphrase saved there for such a key nor stores the one that nothing there would read. A passphrase that an earlier
+version uploads under the id of a profile or a credential is not stored either.
 
 ## Host memory and the agent
 

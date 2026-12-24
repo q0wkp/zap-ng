@@ -51,6 +51,11 @@ step = 4
 part = "command-permissions"
 tables = ["generic_string_objects", "object_metadata"]
 
+[[migrations]]
+step = 5
+part = "ssh-passphrases"
+tables = ["ssh_nodes", "ssh_onekey_credentials"]
+
 [[actions]]
 hook = "import"
 

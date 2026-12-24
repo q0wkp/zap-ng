@@ -33,6 +33,13 @@ pub struct Machine<'a> {
     /// Copies the secret saved for an SSH host under a key of another application's keychain
     /// service to ZapNG's, and says whether there was one.
     pub copy_ssh_secret: &'a dyn Fn(&str, &str) -> Result<bool, String>,
+    /// Copies the passphrase saved for an SSH host's id in another application's keychain
+    /// service to where ZapNG keeps that of the private key at a path, unless there is one,
+    /// and says whether there is one now.
+    pub copy_ssh_passphrase: &'a dyn Fn(&str, &str, &str) -> Result<bool, String>,
+    /// Deletes the passphrases earlier versions of ZapNG kept under these ids of SSH profiles
+    /// and shared credentials.
+    pub delete_ssh_passphrases: &'a dyn Fn(&[String]) -> Result<(), String>,
 }
 
 /// A row of a table of ZapNG's database: its values by column, and its `rowid`. A column that
@@ -89,6 +96,11 @@ pub const STEPS: &[Step] = &[
         number: 4,
         part: "command-permissions",
         run: crate::command_lists::make_lists_global,
+    },
+    Step {
+        number: 5,
+        part: "ssh-passphrases",
+        run: crate::ssh_passphrases::delete_those_under_ids,
     },
 ];
 

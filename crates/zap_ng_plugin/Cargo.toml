@@ -20,6 +20,7 @@ wasmtime = { version = "44.0.3", default-features = false, features = ["componen
 wasmtime-wasi = { version = "44.0.3", default-features = false, features = ["p2"] }
 
 [dev-dependencies]
+dirs.workspace = true
 # SQLite is linked in, as the application links it, so that the tests need none of the system's.
 libsqlite3-sys = { version = "0.33.0", features = ["bundled"] }
 tempfile.workspace = true
@@ -27,3 +28,4 @@ tokio = { workspace = true, features = ["rt-multi-thread"] }
 # The migrations' result is read as ZapNG reads it.
 toml = "0.8.13"
 zap_ng_ssh_manager.workspace = true
+zeroize = "1.8"

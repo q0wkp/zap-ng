@@ -8,7 +8,8 @@
 //! Each keeps its id, so that the secrets saved under it stay its own. The rows are left in the
 //! database: nothing reads them but this step, which notes in the profile manager's state file
 //! what it took from them (`migrated`), so that what the user deleted since does not come back.
-//! After an import, the secrets Zap saved for the hosts are copied too.
+//! After an import, the secrets Zap saved for the hosts are copied too, each under its id. Only
+//! the passphrase of a private key is not: ZapNG keeps it for the key, whichever hosts use it.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -38,8 +39,9 @@ const MIGRATED: &str = "migrated";
 const SECRETS_PENDING_FILE: &str = "ssh-secrets-pending";
 /// The keychain service Zap saved the secrets of its SSH hosts under.
 const ZAP_SSH_SERVICE: &str = "zap.ssh";
-/// The secrets a host or a shared credential can have, each saved under `<id>:<kind>`.
-const SECRET_KINDS: &[&str] = &["password", "passphrase", "root_password", "onekey_password"];
+/// The secrets that ZapNG keeps as Zap does, under `<id>:<kind>` of a host or a shared
+/// credential.
+const SECRET_KINDS: &[&str] = &["password", "root_password", "onekey_password"];
 
 /// Notes that an import brings a database, for the secrets of its hosts to be copied.
 pub fn note_import(work_dir: &Path) -> std::io::Result<()> {
@@ -51,6 +53,7 @@ pub fn add_database_hosts(work: &mut Work) -> Result<(), String> {
     let config = first_directory(machine.home, CONFIG_DIRECTORIES);
     let mut hosts = Hosts::read(work);
     let ids: Vec<String> = hosts.ids().map(str::to_owned).collect();
+    let keys = hosts.keys();
 
     if !ids.is_empty() {
         let state_path = first_directory(machine.home, STATE_DIRECTORIES).join(STATE_FILE);
@@ -69,12 +72,24 @@ pub fn add_database_hosts(work: &mut Work) -> Result<(), String> {
 
     let pending = machine.work_dir.join(SECRETS_PENDING_FILE);
     if pending.exists() {
-        let kept = kept_ids(&config.join(DIRECTORY))?;
-        for id in ids.iter().filter(|id| kept.contains(*id)) {
+        let kept = Kept::read(machine.home)?;
+        let failed = |error| format!("the passwords saved in Zap can't be copied: {error}");
+        for id in ids.iter().filter(|id| kept.ids.contains(*id)) {
             for kind in SECRET_KINDS {
-                (machine.copy_ssh_secret)(ZAP_SSH_SERVICE, &format!("{id}:{kind}")).map_err(
-                    |error| format!("the passwords saved in Zap can't be copied: {error}"),
-                )?;
+                (machine.copy_ssh_secret)(ZAP_SSH_SERVICE, &format!("{id}:{kind}"))
+                    .map_err(failed)?;
+            }
+        }
+        // A key has one passphrase, so the first that was saved for it does, and Zap's others
+        // are not even read: the system may ask the user about each.
+        let mut done = BTreeSet::new();
+        for (id, key) in &keys {
+            if kept.ids.contains(id)
+                && kept.keys.contains(key)
+                && !done.contains(key)
+                && (machine.copy_ssh_passphrase)(ZAP_SSH_SERVICE, id, key).map_err(failed)?
+            {
+                done.insert(key);
             }
         }
         std::fs::remove_file(&pending)
@@ -210,6 +225,28 @@ impl Hosts {
         folders.chain(servers).chain(credentials)
     }
 
+    /// The shared credentials and servers that log in with a private key of their own, by id,
+    /// each with the key's path. The credentials come first: they are meant for several hosts.
+    fn keys(&self) -> Vec<(String, String)> {
+        let credentials = self
+            .credentials
+            .iter()
+            .filter(|credential| credential.kind == "key")
+            .map(|credential| (&credential.id, &credential.key_path));
+        let servers = self
+            .servers
+            .iter()
+            .filter_map(|server| match &server.login {
+                Login::Key(path) => Some((&server.id, path)),
+                Login::Password | Login::Shared(_) => None,
+            });
+        credentials
+            .chain(servers)
+            .filter(|(_, path)| !path.is_empty())
+            .map(|(id, path)| (id.clone(), path.clone()))
+            .collect()
+    }
+
     fn leave_out(&mut self, ids: &BTreeSet<String>) {
         self.folders.retain(|folder| !ids.contains(&folder.id));
         self.servers.retain(|server| !ids.contains(&server.id));
@@ -315,37 +352,76 @@ fn push(document: &mut DocumentMut, key: &str, table: Table) -> Result<(), Strin
     Ok(())
 }
 
-/// The names, in lower case, of the profiles' directories in `ssh/`, and the ids of the
-/// profiles in them.
-fn kept_profiles(directory: &Path) -> Result<(BTreeSet<String>, BTreeSet<String>), String> {
-    let failed = |error: std::io::Error| format!("{DIRECTORY}/profiles: {error}");
-    let (mut names, mut ids) = (BTreeSet::new(), BTreeSet::new());
-    let entries = match std::fs::read_dir(directory.join("profiles")) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok((names, ids)),
-        Err(error) => return Err(failed(error)),
-    };
-    for entry in entries {
-        let entry = entry.map_err(failed)?;
-        names.insert(entry.file_name().to_string_lossy().to_lowercase());
-        // One that can't be read is shown by the application, and stays as it is.
-        if let Ok(profile) = read_document(&entry.path().join(PROFILE_FILE), PROFILE_FILE) {
-            ids.extend(id_of(profile.as_table()).map(str::to_owned));
-        }
-    }
-    Ok((names, ids))
+/// What the directory `ssh/` holds.
+#[derive(Default)]
+pub(crate) struct Kept {
+    /// The names, in lower case, of the profiles' directories.
+    names: BTreeSet<String>,
+    /// The ids of the profiles.
+    profiles: BTreeSet<String>,
+    /// The ids that secrets can be saved for: the profiles' and the shared credentials'.
+    pub ids: BTreeSet<String>,
+    /// The paths of the private keys that the profiles and the credentials name.
+    keys: BTreeSet<String>,
+    /// What is wrong with a profile that can't be read. The application shows it to the user,
+    /// and it stays as it is.
+    pub unreadable: Option<String>,
 }
 
-/// The ids in `ssh/` that secrets can be saved for.
-fn kept_ids(directory: &Path) -> Result<BTreeSet<String>, String> {
-    let (_, mut ids) = kept_profiles(directory)?;
-    let manager = read_document(&directory.join(MANAGER_FILE), MANAGER_FILE)?;
-    ids.extend(
-        tables(&manager, "credentials")
-            .into_iter()
-            .filter_map(id_of)
-            .map(str::to_owned),
-    );
+impl Kept {
+    /// What there is in the `ssh/` of the home directory `home`.
+    pub fn read(home: &Path) -> Result<Self, String> {
+        Self::read_directory(&first_directory(home, CONFIG_DIRECTORIES).join(DIRECTORY))
+    }
+
+    fn read_directory(directory: &Path) -> Result<Self, String> {
+        let mut kept = Self::default();
+        let manager = read_document(&directory.join(MANAGER_FILE), MANAGER_FILE)?;
+        for credential in tables(&manager, "credentials") {
+            kept.ids.extend(id_of(credential).map(str::to_owned));
+            let key = credential.get("key_path").and_then(Item::as_str);
+            kept.keys.extend(key.map(str::to_owned));
+        }
+
+        let failed = |error: std::io::Error| format!("{DIRECTORY}/profiles: {error}");
+        let entries = match std::fs::read_dir(directory.join("profiles")) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(kept),
+            Err(error) => return Err(failed(error)),
+        };
+        for entry in entries {
+            let entry = entry.map_err(failed)?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            kept.names.insert(name.to_lowercase());
+            if !entry.path().is_dir() {
+                continue;
+            }
+            let shown = format!("{DIRECTORY}/profiles/{name}/{PROFILE_FILE}");
+            match read_document(&entry.path().join(PROFILE_FILE), &shown) {
+                Ok(profile) => {
+                    if let Some(id) = id_of(profile.as_table()) {
+                        kept.profiles.insert(id.to_owned());
+                        kept.ids.insert(id.to_owned());
+                    }
+                    let keys = profile.get("private_keys").and_then(Item::as_array);
+                    let keys = keys.into_iter().flatten().filter_map(Value::as_str);
+                    kept.keys.extend(keys.map(str::to_owned));
+                }
+                Err(error) => kept.unreadable = Some(error),
+            }
+        }
+        Ok(kept)
+    }
+}
+
+/// Every id that the database has for a folder, a server or a shared credential, whether or not
+/// it could be taken, and every one that was taken from it.
+pub(crate) fn every_id(work: &Work) -> Result<BTreeSet<String>, String> {
+    let state = first_directory(work.machine.home, STATE_DIRECTORIES).join(STATE_FILE);
+    let mut ids = migrated_ids(&read_document(&state, STATE_FILE)?)?;
+    for table in ["ssh_nodes", "ssh_onekey_credentials"] {
+        ids.extend(work.rows(table).iter().map(|row| text(row, "id")));
+    }
     Ok(ids)
 }
 
@@ -384,7 +460,11 @@ fn add(config: &Path, hosts: &Hosts, local_user: &str) -> Result<(), String> {
             push(&mut manager, "groups", table)?;
         }
     }
-    let (mut taken, kept) = kept_profiles(&directory)?;
+    let Kept {
+        names: mut taken,
+        profiles: kept,
+        ..
+    } = Kept::read_directory(&directory)?;
     let mut profiles = Vec::new();
     for server in hosts
         .servers

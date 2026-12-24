@@ -9,10 +9,16 @@
 //! Account key 形如 `<node_uuid>:password` 或 `<node_uuid>:passphrase`,
 //! 不依赖 host/username,**节点改名或改 host 不丢密码**。
 
+use std::sync::mpsc;
+use std::time::Duration;
+
 use thiserror::Error;
 use zeroize::Zeroizing;
 
 const SERVICE: &str = "zap-ng.ssh";
+
+/// How long [`delete_unasked`] waits for the keychain.
+const DELETE_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SecretKind {
@@ -41,6 +47,11 @@ pub enum SshSecretStoreError {
     NoBackend,
     #[error("keyring error: {0}")]
     Keyring(String),
+    /// The keychain would have asked the user first, where it was not to.
+    #[error("the keychain is locked, or asks before it deletes")]
+    WouldAsk,
+    #[error("the keychain did not answer")]
+    NoAnswer,
 }
 
 impl From<keyring::Error> for SshSecretStoreError {
@@ -79,14 +90,129 @@ fn account_key(node_id: &str, kind: SecretKind) -> String {
 /// service, under the same account, and returns whether there was one. The other service's
 /// entry is left as it is.
 pub fn copy_secret(service: &str, account: &str) -> Result<bool, SshSecretStoreError> {
+    let Some(secret) = read_account(service, account)? else {
+        return Ok(false);
+    };
+    keyring::Entry::new(SERVICE, account)?.set_password(&secret)?;
+    Ok(true)
+}
+
+/// The secret of `kind` another application's keychain service holds for the id `node_id`.
+pub fn read_secret_of(
+    service: &str,
+    node_id: &str,
+    kind: SecretKind,
+) -> Result<Option<Zeroizing<String>>, SshSecretStoreError> {
+    read_account(service, &account_key(node_id, kind))
+}
+
+fn read_account(
+    service: &str,
+    account: &str,
+) -> Result<Option<Zeroizing<String>>, SshSecretStoreError> {
     match keyring::Entry::new(service, account)?.get_password() {
-        Ok(secret) => {
-            keyring::Entry::new(SERVICE, account)?.set_password(&Zeroizing::new(secret))?;
-            Ok(true)
-        }
-        Err(keyring::Error::NoEntry) => Ok(false),
+        Ok(secret) => Ok(Some(Zeroizing::new(secret))),
+        Err(keyring::Error::NoEntry) => Ok(None),
         Err(error) => Err(error.into()),
     }
+}
+
+/// Deletes what ZapNG's own keychain service holds in `slots`, without reading it and without
+/// the user being asked for anything: where the keychain is locked, or would ask first, this
+/// fails, and so it does where the keychain takes too long. One that holds nothing in a slot is
+/// no failure, nor is a computer on which nothing keeps secrets.
+pub fn delete_unasked(slots: Vec<(String, SecretKind)>) -> Result<(), SshSecretStoreError> {
+    if slots.is_empty() {
+        return Ok(());
+    }
+    let (sender, receiver) = mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = sender.send(delete_unasked_now(&slots));
+    });
+    receiver
+        .recv_timeout(DELETE_TIMEOUT)
+        .unwrap_or(Err(SshSecretStoreError::NoAnswer))
+}
+
+/// `keyring` would unlock a locked keychain, which waits for the user, so the secret service is
+/// spoken to directly.
+#[cfg(not(target_os = "macos"))]
+fn delete_unasked_now(slots: &[(String, SecretKind)]) -> Result<(), SshSecretStoreError> {
+    use std::collections::HashMap;
+
+    use dbus_secret_service::{EncryptionType, Error, SecretService};
+
+    const NO_SUCH_SERVICE: &str = "org.freedesktop.DBus.Error.ServiceUnknown";
+
+    fn failed(error: Error) -> SshSecretStoreError {
+        match error {
+            Error::Locked | Error::Prompt => SshSecretStoreError::WouldAsk,
+            error => SshSecretStoreError::Keyring(error.to_string()),
+        }
+    }
+
+    // No secret goes over the session, so it needs no encryption. With no time for a prompt,
+    // none is shown.
+    let service = match SecretService::connect_with_max_prompt_timeout(EncryptionType::Plain, 0) {
+        Ok(service) => service,
+        // No program on this computer keeps secrets, so none was ever saved.
+        Err(Error::Dbus(error)) if error.name() == Some(NO_SUCH_SERVICE) => return Ok(()),
+        Err(error) => return Err(failed(error)),
+    };
+    // A locked collection may not say what is in it.
+    match service.get_default_collection() {
+        Ok(collection) if collection.is_locked().map_err(failed)? => {
+            return Err(SshSecretStoreError::WouldAsk);
+        }
+        Ok(_) | Err(Error::NoResult) => {}
+        Err(error) => return Err(failed(error)),
+    }
+    for (id, kind) in slots {
+        let account = account_key(id, *kind);
+        // The attributes `keyring` finds an entry by.
+        let attributes = HashMap::from([
+            ("service", SERVICE),
+            ("username", account.as_str()),
+            ("target", "default"),
+        ]);
+        let found = service.search_items(attributes).map_err(failed)?;
+        if !found.locked.is_empty() {
+            return Err(SshSecretStoreError::WouldAsk);
+        }
+        for item in found.unlocked {
+            item.delete().map_err(failed)?;
+        }
+    }
+    Ok(())
+}
+
+/// `keyring` reads an entry before it deletes it, for which macOS may ask, once an entry. This
+/// reads none, and macOS is told not to ask while it runs.
+#[cfg(target_os = "macos")]
+fn delete_unasked_now(slots: &[(String, SecretKind)]) -> Result<(), SshSecretStoreError> {
+    use security_framework::base::Error;
+    use security_framework::os::macos::keychain::SecKeychain;
+    use security_framework::passwords::delete_generic_password;
+
+    const ITEM_NOT_FOUND: i32 = -25300;
+    const INTERACTION_NOT_ALLOWED: i32 = -25308;
+
+    fn failed(error: Error) -> SshSecretStoreError {
+        match error.code() {
+            INTERACTION_NOT_ALLOWED => SshSecretStoreError::WouldAsk,
+            _ => SshSecretStoreError::Keyring(error.to_string()),
+        }
+    }
+
+    let _no_questions = SecKeychain::disable_user_interaction().map_err(failed)?;
+    for (id, kind) in slots {
+        match delete_generic_password(SERVICE, &account_key(id, *kind)) {
+            Ok(()) => {}
+            Err(error) if error.code() == ITEM_NOT_FOUND => {}
+            Err(error) => return Err(failed(error)),
+        }
+    }
+    Ok(())
 }
 
 impl SshSecretStore for KeychainSecretStore {

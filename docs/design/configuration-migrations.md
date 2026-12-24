@@ -30,9 +30,10 @@ The steps there are:
 | Step | Part | Converts | Into |
 |------|------|----------|------|
 | 1 | `ssh` | `ssh-profiles.toml` | The directory `ssh/` |
-| 2 | `ssh` | The tables `ssh_nodes`, `ssh_servers` and `ssh_onekey_credentials` of the database | Profiles, groups and shared credentials in `ssh/`; after an import, the hosts' saved passwords are copied too |
+| 2 | `ssh` | The tables `ssh_nodes`, `ssh_servers` and `ssh_onekey_credentials` of the database | Profiles, groups and shared credentials in `ssh/`; after an import, the [secrets saved for the hosts](#after-an-import) are copied too |
 | 3 | `left-panel` | The tab name `ZapDrive` in the table `panels`, which Zap wrote | `WarpDrive` |
 | 4 | `command-permissions` | The agent's command lists in `settings.toml` and in the profiles in the database, and the deny list's earlier name | The [lists in `zap-ng.toml`](#the-agents-command-lists) that hold for every profile |
+| 5 | `ssh-passphrases` | The private keys' passphrases kept in ZapNG's keychain service under the id of a profile or a shared credential | Nothing: they are [deleted](#passphrases-under-the-ids-of-hosts) |
 
 Only shipped plugins are asked: the `[[migrations]]` of a plugin the user installed are ignored.
 
@@ -109,12 +110,47 @@ An import of Zap puts files in place that may be in any earlier form, whatever s
 Before the import begins, the record is set to 0 (`run_migrations_again`), so every step runs right after it, on the
 same start. An import that is interrupted leaves the record at 0 for the next start.
 
-The passwords Zap saved for its SSH hosts are copied by step 2, since the hosts' ids are known only from the imported
+The secrets Zap saved for its SSH hosts are copied by step 2, since the hosts' ids are known only from the imported
 database. The import leaves the file `ssh-secrets-pending` in the plugin's working directory, and step 2 removes it
-once they are copied. Without that file the keychain is not touched, so an update brings no question of the system's
-about access to it. The plugin never sees a password: the host function `copy-ssh-secret` copies one inside the
-application. On a computer without a keychain, or where the user refuses access, nothing is copied and the step goes
-through, since asking again on every start would not help.
+once they are copied. Without that file step 2 does not touch the keychain, so an update brings no question of the
+system's about access to it. The plugin never sees a secret: the host functions `copy-ssh-secret` and
+`copy-ssh-passphrase` copy one inside the application. On a computer without a keychain, or where the user refuses
+access, nothing is copied and the step goes through, since asking again on every start would not help.
+
+A password is copied under the id it had. Zap also kept a private key's passphrase under the id of the host or shared
+credential that uses the key, while ZapNG keeps it for the key, under a hash of the path by which ssh asks for it:
+
+| Case | What happens to the passphrase |
+|------|--------------------------------|
+| One host or credential with the key | It is kept for the key, and the host connects without a question |
+| Several with the same key and different passphrases | The first one is kept: the shared credentials' before the hosts', the hosts' in the order of Zap's list. A key has only one passphrase, and which of them it is can't be told. If it is the wrong one, ssh asks, and the answer can be remembered in its place |
+| ZapNG has a passphrase for the key already | That one stays, and Zap's is not read |
+| A host that logs in with a key but names none | It is not copied, as there is no key to keep it for. ssh tries its default keys and asks |
+| A host deleted in ZapNG, or given another key there | It is not copied |
+
+Reading stops at the first passphrase found for a key, since macOS may ask the user about every entry of Zap's.
+
+## Passphrases under the ids of hosts
+
+Step 5 deletes the entries `<id>:passphrase` of ZapNG's own keychain service `zap-ng.ssh`, which nothing reads: a
+connection, the menu of saved secrets and the sync go by the key. The passphrases are not moved to their keys. ssh asks
+for each once more, and the answer can be remembered.
+
+- The ids come from the profiles and shared credentials in `ssh/`, from the rows of the database and from the list
+  `migrated` in `ssh-profiles-state.toml`, which also has hosts deleted since. While a profile or `manager.toml` can't
+  be read, its ids are not known and the step waits.
+- The plugin passes the ids alone, and the host function `delete-ssh-passphrases` adds the rest of the name. It leaves
+  out an id that begins with `key:`, as a key's own entry does. So no other kind of secret can be deleted, nor anything in
+  Zap's service `zap.ssh`, which Zap may still use.
+- The user is asked for nothing. On macOS the entries are deleted without being read, with the keychain's dialogs
+  turned off for that time. On Linux the secret service is told to show no prompt. Where the keychain is locked or
+  wants to ask first, the step fails at once and runs again on the next start. It also fails after 5 seconds
+  (`DELETE_TIMEOUT` in `crates/zap_ng_ssh_manager/src/secrets.rs`) without an answer.
+- An entry that is not there is no failure. Neither is a Linux desktop on which no program keeps secrets.
+- The step has a part of its own, `ssh-passphrases`, since the pages that ask about `ssh` would take its failure for
+  profiles that were not converted.
+- Until the step went through, deleting a profile or a credential, a download of the sync that removes one, and the
+  factory reset delete such an entry too.
 
 ## The plugin's switch
 

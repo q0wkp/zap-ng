@@ -11,7 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -21,9 +21,13 @@ use zap_ng_plugin::{
     Database, HostDirs, HostServices, MIGRATE_HOOK, MigrationFailure, Migrations, Plugin,
     PluginHost, run_migrations_again,
 };
+use zap_ng_ssh_manager::profiles::askpass::{AskpassReply, AskpassRequest};
 use zap_ng_ssh_manager::profiles::{
-    AuthMethod, CredentialKind, ProfileStore, ProfilesDocument, load_profiles, load_state,
+    AuthMethod, CredentialKind, Launch, Outcome, ProfileStore, ProfilesDocument, Questions,
+    import_passphrase, load_profiles, load_state, old_passphrase_slots, passphrase_slot,
 };
+use zap_ng_ssh_manager::{SecretKind, SshSecretStore, SshSecretStoreError};
+use zeroize::Zeroizing;
 
 mod support;
 
@@ -40,11 +44,83 @@ const OBJECT_TABLES: &str = "
         object_type TEXT NOT NULL, server_id TEXT, client_id TEXT,
         shareable_object_id INTEGER NOT NULL);";
 
-/// The keychain: the secrets Zap saved for SSH hosts, and those copied from there.
+/// The secrets of one service of the keychain, by account.
+type Secrets = BTreeMap<String, String>;
+
+/// One service of the keychain.
+#[derive(Clone, Default)]
+struct Service(Arc<Mutex<Secrets>>);
+
+impl Service {
+    fn with(accounts: &[&str]) -> Self {
+        let service = Self::default();
+        for account in accounts {
+            service.put(account, &format!("secret of {account}"));
+        }
+        service
+    }
+
+    fn put(&self, account: &str, secret: &str) {
+        let mut secrets = self.0.lock().unwrap();
+        secrets.insert(account.to_owned(), secret.to_owned());
+    }
+
+    fn secrets(&self) -> Secrets {
+        self.0.lock().unwrap().clone()
+    }
+
+    fn accounts(&self) -> Vec<String> {
+        self.secrets().into_keys().collect()
+    }
+}
+
+fn account(id: &str, kind: SecretKind) -> String {
+    let kind = match kind {
+        SecretKind::Password => "password",
+        SecretKind::Passphrase => "passphrase",
+        SecretKind::RootPassword => "root_password",
+        SecretKind::OneKeyPassword => "onekey_password",
+    };
+    format!("{id}:{kind}")
+}
+
+/// The account that holds the passphrase of the private key at `path`.
+fn key_account(path: &str) -> String {
+    let (id, kind) = passphrase_slot(path);
+    account(&id, kind)
+}
+
+impl SshSecretStore for Service {
+    fn set(&self, id: &str, kind: SecretKind, secret: &str) -> Result<(), SshSecretStoreError> {
+        self.put(&account(id, kind), secret);
+        Ok(())
+    }
+
+    fn get(
+        &self,
+        id: &str,
+        kind: SecretKind,
+    ) -> Result<Option<Zeroizing<String>>, SshSecretStoreError> {
+        let secret = self.0.lock().unwrap().get(&account(id, kind)).cloned();
+        Ok(secret.map(Zeroizing::new))
+    }
+
+    fn delete(&self, id: &str, kind: SecretKind) -> Result<(), SshSecretStoreError> {
+        self.0.lock().unwrap().remove(&account(id, kind));
+        Ok(())
+    }
+}
+
+/// The keychain, in the application's place.
 #[derive(Default)]
 struct Keychain {
-    zap: BTreeSet<String>,
-    copied: Mutex<BTreeSet<String>>,
+    /// The secrets Zap saved for SSH hosts.
+    zap: Service,
+    /// ZapNG's own.
+    own: Service,
+    locked: AtomicBool,
+    /// How often passphrases were to be deleted.
+    deletions: AtomicUsize,
 }
 
 impl HostServices for Keychain {
@@ -59,11 +135,28 @@ impl HostServices for Keychain {
 
     fn copy_ssh_secret(&self, service: &str, key: &str) -> Result<bool, String> {
         assert_eq!(service, "zap.ssh");
-        let there = self.zap.contains(key);
-        if there {
-            self.copied.lock().unwrap().insert(key.to_owned());
+        let secret = self.zap.secrets().remove(key);
+        if let Some(secret) = &secret {
+            self.own.put(key, secret);
         }
-        Ok(there)
+        Ok(secret.is_some())
+    }
+
+    fn copy_ssh_passphrase(&self, service: &str, id: &str, key: &str) -> Result<bool, String> {
+        assert_eq!(service, "zap.ssh");
+        import_passphrase(&self.own, key, || self.zap.get(id, SecretKind::Passphrase))
+            .map_err(|error| error.to_string())
+    }
+
+    fn delete_ssh_passphrases(&self, ids: &[String]) -> Result<(), String> {
+        self.deletions.fetch_add(1, Ordering::SeqCst);
+        if self.locked.load(Ordering::SeqCst) {
+            return Err(SshSecretStoreError::WouldAsk.to_string());
+        }
+        for (id, kind) in old_passphrase_slots(ids.iter().map(String::as_str)) {
+            self.own.delete(&id, kind).unwrap();
+        }
+        Ok(())
     }
 }
 
@@ -251,7 +344,7 @@ fn the_profiles_read_as_before_and_the_old_file_is_kept() {
     assert_eq!(by_id(load_profiles(&install.ssh()).unwrap()), before);
     assert_eq!(std::fs::read_to_string(install.backup()).unwrap(), PROFILES);
     assert!(!install.single_file().exists());
-    assert_eq!(install.record(), "4");
+    assert_eq!(install.record(), "5");
     // What was one private file is nobody else's now either.
     for (path, mode) in modes(&install.ssh()) {
         assert_eq!(mode & 0o077, 0, "{}", path.display());
@@ -356,7 +449,7 @@ fn an_import_brings_an_earlier_form_that_is_converted_on_the_same_start() {
     // A new install, which has nothing recorded but the newest step.
     std::fs::remove_file(install.single_file()).unwrap();
     assert_eq!(install.start(true), []);
-    assert_eq!((install.record().as_str(), install.calls()), ("4", 0));
+    assert_eq!((install.record().as_str(), install.calls()), ("5", 0));
 
     run_migrations_again(&install.work(), "import-zap").unwrap();
     std::fs::write(install.single_file(), PROFILES).unwrap();
@@ -365,7 +458,7 @@ fn an_import_brings_an_earlier_form_that_is_converted_on_the_same_start() {
         by_id(load_profiles(&install.ssh()).unwrap()),
         read_single_file(PROFILES)
     );
-    assert_eq!((install.record().as_str(), install.calls()), ("4", 1));
+    assert_eq!((install.record().as_str(), install.calls()), ("5", 1));
 }
 
 #[test]
@@ -397,7 +490,7 @@ fn the_hosts_in_the_database_become_profiles_and_stay_there() {
     let rows = "SELECT group_concat(node_id || host) AS text FROM ssh_servers";
     let before = select(&install.database(), rows);
     assert_eq!(install.start(false), []);
-    assert_eq!(install.record(), "4");
+    assert_eq!(install.record(), "5");
 
     let document = load_profiles(&install.ssh()).unwrap();
     let ids: BTreeSet<&str> = document
@@ -445,8 +538,8 @@ fn the_hosts_in_the_database_become_profiles_and_stay_there() {
     let state = load_state(&state_path).unwrap();
     assert_eq!(state.other["migrated"].as_array().unwrap().len(), 6);
     assert!(state.recent.is_empty());
-    // An update asks the keychain nothing.
-    assert!(install.keychain.copied.lock().unwrap().is_empty());
+    // An update copies nothing in the keychain.
+    assert!(install.keychain.own.secrets().is_empty());
 }
 
 #[test]
@@ -523,7 +616,12 @@ fn a_database_that_cannot_be_read_is_told_and_tried_again() {
             .iter()
             .map(|failure| (failure.step, failure.part.as_str()))
             .collect::<Vec<_>>(),
-        [(2, "ssh"), (3, "left-panel"), (4, "command-permissions")]
+        [
+            (2, "ssh"),
+            (3, "left-panel"),
+            (4, "command-permissions"),
+            (5, "ssh-passphrases")
+        ]
     );
     assert!(failures[0].error.starts_with("the database can't be read"));
     // What needs no database was done.
@@ -534,7 +632,7 @@ fn a_database_that_cannot_be_read_is_told_and_tried_again() {
     execute(&install.database(), LATEST_TABLES);
     assert_eq!(install.start(false), []);
     assert_eq!(load_profiles(&install.ssh()).unwrap().profiles.len(), 13);
-    assert_eq!(install.record(), "4");
+    assert_eq!(install.record(), "5");
 }
 
 #[test]
@@ -551,14 +649,12 @@ fn an_import_brings_zaps_hosts_with_their_passwords_and_the_tab_zap_named() {
     store.save(&document).unwrap();
 
     install.keychain = Arc::new(Keychain {
-        zap: [
+        zap: Service::with(&[
             "s1:password",
             "s2:passphrase",
             "c1:passphrase",
             "s9:password",
-        ]
-        .map(str::to_owned)
-        .into(),
+        ]),
         ..Default::default()
     });
     let zap = install.home.path().join(".local/state/zap");
@@ -587,10 +683,12 @@ fn an_import_brings_zaps_hosts_with_their_passwords_and_the_tab_zap_named() {
     assert!(document.profile("s9").is_some());
     assert!(document.profile("s2").is_none());
     assert_eq!(
-        *install.keychain.copied.lock().unwrap(),
-        ["s1:password", "c1:passphrase", "s9:password"]
-            .map(str::to_owned)
-            .into()
+        install.keychain.own.accounts(),
+        [
+            key_account("/keys/ops"),
+            "s1:password".to_owned(),
+            "s9:password".to_owned()
+        ]
     );
     assert_eq!(
         select(
@@ -601,13 +699,160 @@ fn an_import_brings_zaps_hosts_with_their_passwords_and_the_tab_zap_named() {
     );
 
     // Zap's settings alone, imported again, bring no hosts: the keychain is not asked.
-    install.keychain.copied.lock().unwrap().clear();
+    install.keychain.own.0.lock().unwrap().clear();
     run_migrations_again(&install.work(), "import-zap").unwrap();
     install
         .call("import", r#"{"settings_routes":[],"only_settings":true}"#)
         .unwrap();
     assert_eq!(install.start(false), []);
-    assert!(install.keychain.copied.lock().unwrap().is_empty());
+    assert!(install.keychain.own.secrets().is_empty());
+}
+
+/// What a connection to the profile `id` answers by itself when ssh asks for the passphrase of
+/// the private key at `path`; `None` when the user is asked.
+fn answered(install: &Install, id: &str, path: &str) -> Option<String> {
+    let document = load_profiles(&install.ssh()).unwrap();
+    let profile = document.resolve(document.profile(id).unwrap());
+    let mut questions = Questions::new(install.keychain.own.clone());
+    questions.register("t", Launch::new(&document, &profile, "me"));
+    match questions.receive(&AskpassRequest {
+        token: "t".to_owned(),
+        kind: String::new(),
+        prompt: format!("Enter passphrase for key '{path}': "),
+    }) {
+        Outcome::Reply(AskpassReply::Answer(answer)) => Some(answer),
+        _ => None,
+    }
+}
+
+#[test]
+fn a_host_imported_with_its_passphrase_connects_without_a_question() {
+    let Some(mut install) = Install::new() else {
+        return;
+    };
+    install.keychain = Arc::new(Keychain {
+        zap: Service::with(&[
+            "s2:passphrase",
+            "a:passphrase",
+            "b:passphrase",
+            "c1:passphrase",
+        ]),
+        ..Default::default()
+    });
+    // Its passphrase was typed in ZapNG before the import.
+    install.keychain.own.put(&key_account("/keys/ops"), "typed");
+    let zap = install.home.path().join(".local/state/zap");
+    std::fs::create_dir_all(&zap).unwrap();
+    execute(
+        &zap.join("warp.sqlite"),
+        &format!(
+            "{LATEST_TABLES}
+            INSERT INTO ssh_nodes (id, kind, name, sort_order) VALUES
+              ('b', 'server', 'b', 6), ('a', 'server', 'a', 5);
+            INSERT INTO ssh_servers (node_id, host, auth_type, key_path) VALUES
+              ('a', 'a.lan', 'key', '~/.ssh/shared'), ('b', 'b.lan', 'key', '~/.ssh/shared');"
+        ),
+    );
+    run_migrations_again(&install.work(), "import-zap").unwrap();
+    install.call("import", r#"{"settings_routes":[]}"#).unwrap();
+    let zaps = install.keychain.zap.secrets();
+    assert_eq!(install.start(false), []);
+
+    let answer = |id: &str, path: &str| answered(&install, id, path);
+    assert_eq!(
+        answer("s2", "/keys/id").as_deref(),
+        Some("secret of s2:passphrase")
+    );
+    // Of two hosts with one key, the first in Zap's list gives the passphrase to both.
+    let shared = dirs::home_dir().unwrap().join(".ssh/shared");
+    for id in ["a", "b"] {
+        assert_eq!(
+            answer(id, &shared.to_string_lossy()).as_deref(),
+            Some("secret of a:passphrase")
+        );
+    }
+    // What was there stays.
+    assert_eq!(answer("s3", "/keys/ops").as_deref(), Some("typed"));
+    // Nothing is under an id, and Zap has all it had.
+    assert_eq!(install.keychain.own.secrets().len(), 3);
+    assert!(
+        install
+            .keychain
+            .own
+            .accounts()
+            .iter()
+            .all(|account| account.starts_with("key:"))
+    );
+    assert_eq!(install.keychain.zap.secrets(), zaps);
+}
+
+/// An install whose earlier version saved passphrases under the ids of its hosts, in a keychain
+/// in which Zap has secrets under the same ids.
+fn install_with_old_passphrases() -> Option<Install> {
+    let mut install = Install::with_database(LATEST_TABLES)?;
+    let zap = Service::with(&["s2:passphrase", "c1:passphrase"]);
+    let own = Service::with(&[
+        "s1:password",
+        "s1:passphrase",
+        "s2:passphrase",
+        "s2:root_password",
+        "c1:passphrase",
+        "c1:onekey_password",
+        "somebody:passphrase",
+        &key_account("/keys/id"),
+    ]);
+    install.keychain = Arc::new(Keychain {
+        zap,
+        own,
+        ..Default::default()
+    });
+    Some(install)
+}
+
+#[test]
+fn passphrases_saved_under_ids_are_deleted_once_and_nothing_else_is() {
+    let Some(install) = install_with_old_passphrases() else {
+        return;
+    };
+    let keychain = &install.keychain;
+    let (zaps, mut left) = (keychain.zap.secrets(), keychain.own.secrets());
+    left.retain(|account, _| {
+        !["s1:passphrase", "s2:passphrase", "c1:passphrase"].contains(&account.as_str())
+    });
+    assert_eq!(left.len(), 5);
+
+    assert_eq!(install.start(false), []);
+    assert_eq!(install.record(), "5");
+    assert_eq!(keychain.own.secrets(), left);
+    assert_eq!(keychain.zap.secrets(), zaps);
+
+    assert_eq!(install.start(false), []);
+    assert_eq!(keychain.deletions.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn a_locked_keychain_leaves_the_old_passphrases_to_the_next_start() {
+    let Some(install) = install_with_old_passphrases() else {
+        return;
+    };
+    let keychain = &install.keychain;
+    let before = keychain.own.secrets();
+    keychain.locked.store(true, Ordering::SeqCst);
+    let failures = install.start(false);
+    assert_eq!(failures.len(), 1);
+    // The profiles themselves were converted.
+    assert_eq!(
+        (failures[0].step, failures[0].part.as_str()),
+        (5, "ssh-passphrases")
+    );
+    assert_eq!(load_profiles(&install.ssh()).unwrap().profiles.len(), 3);
+    assert_eq!(install.record(), "4");
+    assert_eq!(keychain.own.secrets(), before);
+
+    keychain.locked.store(false, Ordering::SeqCst);
+    assert_eq!(install.start(false), []);
+    assert_eq!(install.record(), "5");
+    assert_eq!(keychain.own.secrets().len(), before.len() - 3);
 }
 
 #[test]
@@ -674,7 +919,7 @@ fn the_command_lists_of_one_profile_in_the_file_hold_for_all() {
     };
     std::fs::write(install.settings(), ONE_PROFILE).unwrap();
     assert_eq!(install.start(false), []);
-    assert_eq!(install.record(), "4");
+    assert_eq!(install.record(), "5");
     assert_eq!(
         install.list("command_allow_list"),
         texts(&["git status", "make .*"])
@@ -840,7 +1085,7 @@ fn command_lists_in_a_file_that_cannot_be_read_wait_for_its_repair() {
 
     std::fs::write(install.settings(), ONE_PROFILE).unwrap();
     assert_eq!(install.start(false), []);
-    assert_eq!(install.record(), "4");
+    assert_eq!(install.record(), "5");
     assert_eq!(
         install.list("command_allow_list"),
         texts(&["git status", "make .*"])

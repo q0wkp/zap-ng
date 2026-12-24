@@ -69,15 +69,10 @@ pub fn saved_secrets(document: &ProfilesDocument, store: &dyn SshSecretStore) ->
                     });
                 }
             }
+            CredentialKind::Key if credential.key_path.is_empty() => {}
             CredentialKind::Key => {
                 let slot = key_passphrase_slot(&credential.key_path);
-                // A passphrase saved before keys had slots of their own is under the
-                // credential's id.
-                let secret = (!credential.key_path.is_empty())
-                    .then(|| read(store, &slot))
-                    .flatten()
-                    .or_else(|| read(store, &(credential.id.clone(), SecretKind::Passphrase)));
-                if let Some(secret) = secret {
+                if let Some(secret) = read(store, &slot) {
                     keys.insert(slot.0);
                     secrets.push(SavedSecret {
                         label: credential.label.clone(),
@@ -124,12 +119,7 @@ pub fn saved_secrets(document: &ProfilesDocument, store: &dyn SshSecretStore) ->
             if keys.contains(&slot.0) {
                 continue;
             }
-            let secret = read(store, &slot).or_else(|| {
-                (!profile.id.is_empty())
-                    .then(|| read(store, &(profile.id.clone(), SecretKind::Passphrase)))
-                    .flatten()
-            });
-            if let Some(secret) = secret {
+            if let Some(secret) = read(store, &slot) {
                 keys.insert(slot.0);
                 secrets.push(SavedSecret {
                     label: file_name(path).to_string(),

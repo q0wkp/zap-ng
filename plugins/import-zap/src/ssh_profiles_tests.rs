@@ -60,6 +60,8 @@ fn run(home: &tempfile::TempDir) -> Result<(), String> {
             work_dir: home.path(),
             user: "",
             copy_ssh_secret: &|_, _| panic!("this step copies no secret"),
+            copy_ssh_passphrase: &|_, _, _| panic!("this step copies no secret"),
+            delete_ssh_passphrases: &|_| panic!("this step deletes no secret"),
         },
         tables: Default::default(),
         changes: Vec::new(),

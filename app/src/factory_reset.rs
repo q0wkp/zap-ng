@@ -104,13 +104,17 @@ pub(crate) fn is_log_file(path: &Path, log_directory: Option<&Path>) -> bool {
 /// Removes the secrets ZapNG saved in the system keychain.
 fn remove_secrets(app: &mut AppContext) {
     // The SSH profiles' are saved under the ids of the profiles, the shared credentials and
-    // the keys.
+    // the keys. A passphrase that an earlier version saved under one of the first two may be
+    // there still, while the keychain keeps the migration from deleting it.
     use zap_ng_ssh_manager::profiles::sync::secret_slots;
-    use zap_ng_ssh_manager::profiles::{SSH_DIRECTORY_NAME, load_profiles};
+    use zap_ng_ssh_manager::profiles::{
+        SSH_DIRECTORY_NAME, load_profiles, old_passphrase_slots_of,
+    };
     use zap_ng_ssh_manager::secrets::SshSecretStore as _;
     match load_profiles(&warp_core::paths::config_local_dir().join(SSH_DIRECTORY_NAME)) {
         Ok(document) => {
-            for (owner, kind) in secret_slots(&document) {
+            let slots = secret_slots(&document);
+            for (owner, kind) in slots.into_iter().chain(old_passphrase_slots_of(&document)) {
                 if let Err(error) = zap_ng_ssh_manager::KeychainSecretStore.delete(&owner, kind) {
                     log::warn!("A secret of an SSH profile could not be removed: {error}");
                 }

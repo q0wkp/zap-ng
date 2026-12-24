@@ -40,6 +40,13 @@ pub trait HostServices: Send + Sync {
     /// keychain service, to where the application keeps those of its SSH profiles, under the
     /// same key. Returns whether there was one.
     fn copy_ssh_secret(&self, service: &str, key: &str) -> Result<bool, String>;
+    /// Copies the passphrase another application stored for the SSH host `id` in its keychain
+    /// service to where the application keeps that of the private key at `key_path`, unless
+    /// there is one already. Returns whether there is one now.
+    fn copy_ssh_passphrase(&self, service: &str, id: &str, key_path: &str) -> Result<bool, String>;
+    /// Deletes the passphrases that earlier versions of the application kept under the ids of
+    /// SSH profiles and shared credentials, without asking the user for anything.
+    fn delete_ssh_passphrases(&self, ids: &[String]) -> Result<(), String>;
 }
 
 /// Where a plugin's directories are on this machine.
@@ -108,6 +115,21 @@ impl Host for State {
     fn copy_ssh_secret(&mut self, service: String, key: String) -> Result<bool, String> {
         self.check_secrets()?;
         self.services.copy_ssh_secret(&service, &key)
+    }
+
+    fn copy_ssh_passphrase(
+        &mut self,
+        service: String,
+        id: String,
+        key_path: String,
+    ) -> Result<bool, String> {
+        self.check_secrets()?;
+        self.services.copy_ssh_passphrase(&service, &id, &key_path)
+    }
+
+    fn delete_ssh_passphrases(&mut self, ids: Vec<String>) -> Result<(), String> {
+        self.check_secrets()?;
+        self.services.delete_ssh_passphrases(&ids)
     }
 }
 

@@ -93,12 +93,15 @@ pub fn typed_password_slot(
     found.next().is_none().then_some(slot)
 }
 
+/// What the id of a private key's slot begins with.
+pub(super) const KEY_SLOT_PREFIX: &str = "key:";
+
 /// The slot of the passphrase of the private key at `path`, as ssh names it in its question,
 /// whichever profile uses the key.
 pub fn passphrase_slot(path: &str) -> SecretSlot {
     let digest = Sha256::digest(path.as_bytes());
     let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
-    (format!("key:{hex}"), SecretKind::Passphrase)
+    (format!("{KEY_SLOT_PREFIX}{hex}"), SecretKind::Passphrase)
 }
 
 /// The slot of the passphrase of the private key a profile or a shared credential names as

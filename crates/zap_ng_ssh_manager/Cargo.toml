@@ -33,6 +33,13 @@ uuid.workspace = true
 zap_ng_sync = { path = "../zap_ng_sync" }
 zeroize = "1.8"
 
+# What `keyring` keeps secrets with, for deleting them without a question to the user.
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = "3"
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+dbus-secret-service = { version = "4", features = ["crypto-rust"] }
+
 [dev-dependencies]
 # 静态链接 SQLite,避免依赖系统级 sqlite3。
 libsqlite3-sys = { version = "0.33.0", features = ["bundled"] }

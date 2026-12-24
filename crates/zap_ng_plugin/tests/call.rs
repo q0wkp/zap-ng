@@ -68,6 +68,14 @@ impl HostServices for Secrets {
     fn copy_ssh_secret(&self, _: &str, _: &str) -> Result<bool, String> {
         panic!("nothing here copies a secret of an SSH host")
     }
+
+    fn copy_ssh_passphrase(&self, _: &str, _: &str, _: &str) -> Result<bool, String> {
+        panic!("nothing here copies a passphrase")
+    }
+
+    fn delete_ssh_passphrases(&self, _: &[String]) -> Result<(), String> {
+        panic!("nothing here deletes a passphrase")
+    }
 }
 
 struct Fixture {
