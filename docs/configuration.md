@@ -114,7 +114,13 @@ Requests to this machine never go through a proxy. A change applies to every req
 
 `git` and `gh`, which ZapNG runs for its Git buttons, follow the setting too, with two exceptions: an `http.proxy` in your Git configuration comes first, and in System mode they do not know the proxy of the macOS system settings.
 
-Programs of their own use their own settings: what you run in the terminal, MCP servers started by a command, agents such as Claude Code and Codex, and SSH, whose proxy is part of the [profile](ssh.md).
+A new terminal on this machine gets the proxy in the variables `http_proxy`, `https_proxy`, `all_proxy` and `no_proxy`, for the programs you run there, such as `curl`, `git` and Claude Code:
+
+- If the environment ZapNG was started in names a proxy, the terminal keeps it, and nothing is added. What your shell's start-up files export replaces these variables.
+- A proxy with a username or password is not passed on, because every program in the terminal could read them.
+- A terminal that is already open keeps its variables. Remote hosts and containers get none.
+
+MCP servers started by a command use their own settings, and so does SSH, whose proxy is part of the [profile](ssh.md).
 
 ## Log files
 

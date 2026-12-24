@@ -46,6 +46,10 @@ percent-encoding = "2.3.1"
 rustls = { workspace = true, optional = true }
 websocket.workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# Reads the hosts excepted in the macOS proxy settings. hyper-util uses it too.
+system-configuration = "0.7"
+
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 command.workspace = true
 # 仅用于单测: 装载 rustls 默认 crypto provider,避免 reqwest::ClientBuilder::build()

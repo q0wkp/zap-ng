@@ -6562,6 +6562,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_urlencoded",
+ "system-configuration",
  "tokio",
  "wasm-bindgen-futures",
  "websocket",

@@ -819,6 +819,8 @@ impl<S> TerminalManager<S> {
             );
         }
 
+        crate::util::child_proxy::tell_shell_of_proxy(&shell_starter, &mut env_vars);
+
         // Only meaningful when the legacy ControlMaster wrapper is active.
         let reuse_ssh_control_master = enable_ssh_wrapper
             && *SshSettings::as_ref(ctx)

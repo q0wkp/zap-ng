@@ -363,6 +363,9 @@ impl ProxyHost {
     }
 }
 
+#[path = "proxy_shell_env.rs"]
+mod shell_env;
+
 #[cfg(any(test, feature = "test-util"))]
 #[path = "proxy_test_util.rs"]
 pub mod test_util;
