@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: limited the paste binding tests to Linux after Windows support was dropped; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: limited the paste binding tests to Linux after Windows support was dropped; renamed the Warp and Zap names to ZapNG; expected the Linux default of the maximize pane shortcut.
 
 use warpui::App;
 use warpui::keymap::{EditableBinding, Keystroke, Trigger};
@@ -97,14 +97,15 @@ fn test_toggle_maximize_pane_binding_is_editable() {
                 "{TOGGLE_MAXIMIZE_PANE_BINDING_NAME} should be registered as an editable binding"
             );
 
-            // It ships with a mac-only default shortcut (cmd-shift-enter) via its custom
-            // action; other platforms have no default until the user assigns one. Either
-            // way, whatever resolves here is what the pane header menu item surfaces.
+            // Its custom action gives it a default shortcut on every platform: cmd-shift-enter
+            // on macOS, and ctrl-alt-m on Linux, where the shortcuts around ctrl-shift-enter
+            // belong to the prompt suggestions. Whatever resolves here is what the pane header
+            // menu item surfaces.
             let default = keybinding_name_to_display_string(TOGGLE_MAXIMIZE_PANE_BINDING_NAME, ctx);
             if OperatingSystem::get().is_mac() {
                 assert_eq!(Some("⇧⌘⏎"), default.as_deref());
             } else {
-                assert_eq!(None, default);
+                assert_eq!(Some("Ctrl Alt M"), default.as_deref());
             }
 
             // A reassigned shortcut resolves to its display string on every platform.
