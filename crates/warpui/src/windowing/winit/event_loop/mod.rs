@@ -2,10 +2,12 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
-// Modified by q0wkp in 2026: removed the Windows network listener, IME and scale-factor handling; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: removed the Windows network listener, IME and scale-factor handling; ended the hovers as the pointer leaves the window; renamed the Warp and Zap names to ZapNG.
 
 mod key_events;
 
+#[cfg(test)]
+mod cursor_left_tests;
 #[cfg(test)]
 mod drag_drop_tests;
 
@@ -479,6 +481,29 @@ fn convert_touch_cancelled(
     window_state.last_cursor_position = touch.location.to_logical(scale_factor as f64);
     window_state.current_mouse_button_pressed = None;
     None
+}
+
+/// Handles the pointer leaving the window: it is over nothing in it any more.
+///
+/// Elements learn it as a move to a place where none of them lies, so that each hover ends the
+/// way it does when the pointer goes elsewhere in the window. The app repeats the last move on
+/// every redraw, and so repeats this one until the pointer is back. With the left button held, a
+/// drag or a selection goes on outside the window, and its moves keep coming: the leave is passed
+/// over, and what tells of the pointer then is the place where the button is released.
+///
+/// [`WindowState::last_cursor_position`] stays in the window. Files dropped on it come without a
+/// place of their own.
+fn convert_cursor_left(window_state: &WindowState) -> Option<ConvertedEvent> {
+    const OUTSIDE_OF_EVERY_ELEMENT: f32 = -10_000.;
+    if window_state.current_mouse_button_pressed == Some(MouseButton::Left) {
+        return None;
+    }
+    Some(ConvertedEvent::Event(crate::event::Event::MouseMoved {
+        position: Vector2F::splat(OUTSIDE_OF_EVERY_ELEMENT),
+        cmd: window_state.modifiers.super_key(),
+        shift: window_state.modifiers.shift_key(),
+        is_synthetic: false,
+    }))
 }
 
 /// A structure to manage state
@@ -1127,6 +1152,7 @@ impl EventLoop {
                     })),
                 }
             }
+            WindowEvent::CursorLeft { .. } => convert_cursor_left(window_state),
             WindowEvent::MouseInput { state, button, .. } => match state {
                 ElementState::Pressed => {
                     let click_count =

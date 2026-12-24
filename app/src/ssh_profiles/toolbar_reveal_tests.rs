@@ -428,6 +428,9 @@ const ON_TOOLBAR: (f32, f32) = (400., 50.);
 /// Within the place of the tab bar and below the strip that stands for it while it is hidden.
 const WHERE_THE_TAB_BAR_WAS: (f32, f32) = (400., 32.);
 
+/// Where the pointer is said to be once it has left the window.
+const OUT_OF_THE_WINDOW: (f32, f32) = (-10_000., -10_000.);
+
 impl Entity for HoverOnlyTabBar {
     type Event = ();
 }
@@ -611,6 +614,46 @@ fn the_place_of_a_hidden_tab_bar_brings_nothing_forward() {
         change(&mut app, &window, BELOW, wait_ends);
         assert_eq!(in_view(&app, &window), (false, false));
         change(&mut app, &window, WHERE_THE_TAB_BAR_WAS, |_| ());
+        assert_eq!(in_view(&app, &window), (false, false));
+    })
+}
+
+#[test]
+fn a_pointer_that_leaves_the_window_leaves_the_toolbar_and_the_tab_bar() {
+    App::test((), |mut app| async move {
+        for left_from in [ON_TAB_BAR, ON_TOOLBAR] {
+            let window = hover_only_tab_bar(&mut app, false);
+            change(&mut app, &window, ON_TAB_BAR, |view| view.hovered.set(true));
+            change(&mut app, &window, left_from, |_| ());
+            change(&mut app, &window, OUT_OF_THE_WINDOW, |view| {
+                view.hovered.set(false)
+            });
+            // The usual wait runs, and coming back during it keeps both.
+            assert_eq!(in_view(&app, &window), (true, true));
+            change(&mut app, &window, ON_TOOLBAR, |_| ());
+            assert_eq!(window.1.read(&app, |view, _| view.wait), None);
+            change(&mut app, &window, OUT_OF_THE_WINDOW, |_| ());
+            change(&mut app, &window, OUT_OF_THE_WINDOW, wait_ends);
+            assert_eq!(in_view(&app, &window), (false, false));
+        }
+    })
+}
+
+#[test]
+fn an_open_list_keeps_the_toolbar_as_the_pointer_leaves_the_window() {
+    App::test((), |mut app| async move {
+        let window = hover_only_tab_bar(&mut app, false);
+        change(&mut app, &window, ON_TAB_BAR, |view| view.hovered.set(true));
+        change(&mut app, &window, ON_TOOLBAR, |view| view.menu_open = true);
+        change(&mut app, &window, OUT_OF_THE_WINDOW, |view| {
+            view.hovered.set(false)
+        });
+        change(&mut app, &window, OUT_OF_THE_WINDOW, wait_ends);
+        // The pointer holds nothing any more, the list does.
+        assert_eq!(in_view(&app, &window), (true, false));
+        change(&mut app, &window, OUT_OF_THE_WINDOW, |view| {
+            view.menu_open = false
+        });
         assert_eq!(in_view(&app, &window), (false, false));
     })
 }
