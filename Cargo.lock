@@ -1231,6 +1231,7 @@ dependencies = [
  "bytes",
  "cfg-if",
  "futures",
+ "http_client",
  "log",
  "reqwest",
  "url",

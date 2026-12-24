@@ -1,3 +1,6 @@
+use http_client::proxy::client_builder;
+use http_client::proxy::test_util::{assert_follows_the_setting, install_crypto_provider};
+
 use super::*;
 
 /// Drive the fetch closure of an [`AssetSource::Async`] to completion.
@@ -75,4 +78,16 @@ fn data_uri_exceeds_limit_flags_only_oversized_base64_payloads() {
     assert!(!data_uri_exceeds_limit(&format!("data:text/plain,{huge}")));
     assert!(!data_uri_exceeds_limit("https://example.com/a.png"));
     assert!(!data_uri_exceeds_limit("relative/path.png"));
+}
+
+#[test]
+fn files_are_fetched_as_the_proxy_setting_says() {
+    install_crypto_provider();
+    set_client_builder(client_builder);
+    futures::executor::block_on(assert_follows_the_setting(async |url| {
+        let AssetSource::Async { fetch, .. } = url_source(url) else {
+            panic!("an Async source")
+        };
+        let _ = fetch().await;
+    }));
 }

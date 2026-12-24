@@ -5,7 +5,7 @@
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use anyhow::Result;
 use base64::Engine as _;
@@ -145,6 +145,25 @@ impl AssetCacheExt for AssetCache {
     }
 }
 
+/// Makes the builder of the client that fetches a file.
+type ClientBuilderFn = fn() -> reqwest::ClientBuilder;
+
+static CLIENT_BUILDER: OnceLock<ClientBuilderFn> = OnceLock::new();
+
+/// Sets how the clients that fetch files are made, so that they follow the application's proxy
+/// setting. The first call counts. Without one, files are fetched without a proxy.
+pub fn set_client_builder(builder: ClientBuilderFn) {
+    let _ = CLIENT_BUILDER.set(builder);
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn client_builder() -> reqwest::ClientBuilder {
+    match CLIENT_BUILDER.get() {
+        Some(builder) => builder(),
+        None => reqwest::Client::builder().no_proxy(),
+    }
+}
+
 /// Fetches a file from the given `url` to memory.
 async fn fetch_file_to_memory(url: Url) -> Result<Bytes, anyhow::Error> {
     cfg_if::cfg_if! {
@@ -154,7 +173,8 @@ async fn fetch_file_to_memory(url: Url) -> Result<Bytes, anyhow::Error> {
             // On non-web platforms, reqwest expects that it is operating within
             // a Tokio-compatible runtime, so use async-compat to wrap the call
             // so reqwest's expectations are met.
-            let response = async_compat::Compat::new(async move { reqwest::get(url).await }).await?;
+            let client = client_builder().build()?;
+            let response = async_compat::Compat::new(client.get(url).send()).await?;
         }
     }
     let content = response.error_for_status()?.bytes().await?;
