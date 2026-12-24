@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use super::*;
+use crate::profiles::askpass::AskpassRequest;
 use crate::profiles::document::{Profile, SharedCredential};
+use crate::profiles::{Outcome, Questions, passphrase_slot};
 use crate::secrets::test_support::InMemorySecretStore;
 
 fn profile(id: &str, name: &str, host: &str) -> Profile {
@@ -143,6 +145,58 @@ fn passphrases_saved_under_the_owner_are_still_found() {
                 "id_web",
                 "/keys/id_web",
                 "old-db",
+                SavedSecretKind::Passphrase
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_passphrase_the_dialog_saved_is_listed_for_a_key_under_the_home_directory() {
+    let home = dirs::home_dir().expect("a home directory");
+    let mut questions = Questions::new(InMemorySecretStore::default());
+    for (key, passphrase) in [(".ssh/id_web", "web-pp"), (".ssh/bastion", "bastion-pp")] {
+        // ssh names the key by its whole path.
+        let Outcome::Ask(question) = questions.receive(&AskpassRequest {
+            token: "t".into(),
+            kind: String::new(),
+            prompt: format!("Enter passphrase for key '{}': ", home.join(key).display()),
+        }) else {
+            panic!("expected a question for the user");
+        };
+        questions.remember(&question, passphrase);
+    }
+
+    let mut document = ProfilesDocument::default();
+    document.credentials.push(SharedCredential {
+        id: "c-key".into(),
+        label: "Bastion key".into(),
+        kind: CredentialKind::Key,
+        key_path: "~/.ssh/bastion".into(),
+        ..Default::default()
+    });
+    for (id, key) in [
+        ("tilde", "~/.ssh/id_web".to_string()),
+        // The same key again, written out.
+        ("whole", home.join(".ssh/id_web").display().to_string()),
+    ] {
+        let mut profile = profile(id, id, "web.lan");
+        profile.settings.private_keys = Some(vec![key]);
+        document.profiles.push(profile);
+    }
+    assert_eq!(
+        summary(&saved_secrets(&document, questions.store())),
+        vec![
+            (
+                "Bastion key",
+                "~/.ssh/bastion",
+                "bastion-pp",
+                SavedSecretKind::Passphrase
+            ),
+            (
+                "id_web",
+                "~/.ssh/id_web",
+                "web-pp",
                 SavedSecretKind::Passphrase
             ),
         ]

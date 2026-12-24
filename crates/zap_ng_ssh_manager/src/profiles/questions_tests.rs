@@ -341,3 +341,20 @@ fn a_typed_ssh_finds_the_shared_password_of_its_profile() {
         None
     );
 }
+
+#[test]
+fn a_key_is_named_as_ssh_names_it_in_its_question() {
+    let home = Path::new("/home/me");
+    for (key, path) in [
+        ("/keys/id", "/keys/id"),
+        ("file:///keys/id", "/keys/id"),
+        ("~/.ssh/id", "/home/me/.ssh/id"),
+        ("~//.ssh/id", "/home/me/.ssh/id"),
+        ("keys/id", "keys/id"),
+        ("./keys/id", "./keys/id"),
+        ("%d/.ssh/id", "%d/.ssh/id"),
+    ] {
+        assert_eq!(path_in_question(key, Some(home)), path, "{key}");
+    }
+    assert_eq!(path_in_question("~/.ssh/id", None), "~/.ssh/id");
+}

@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::profiles::document::{Profile, SharedCredential};
+use crate::profiles::questions::passphrase_slot;
 use crate::profiles::store::SSH_DIRECTORY_NAME;
 use crate::secrets::test_support::InMemorySecretStore;
 
@@ -138,6 +139,65 @@ fn the_slots_cover_profiles_credentials_and_keys() {
             .count(),
         1
     );
+}
+
+/// A document whose profile names a key under the home directory, and the slot the dialog
+/// saves the key's passphrase in, by the path ssh names.
+fn document_with_a_key_under_home() -> (ProfilesDocument, SecretSlot) {
+    let mut document = document();
+    document.profiles[0].settings.private_keys = Some(vec!["~/.ssh/id".into()]);
+    let path = dirs::home_dir().expect("a home directory").join(".ssh/id");
+    (document, passphrase_slot(&path.to_string_lossy()))
+}
+
+#[test]
+fn the_slots_cover_a_key_under_the_home_directory() {
+    let (document, slot) = document_with_a_key_under_home();
+    assert!(secret_slots(&document).contains(&slot));
+}
+
+#[test]
+fn the_passphrase_of_a_key_under_the_home_directory_reaches_another_machine() {
+    let directory = tempfile::tempdir().unwrap();
+    let (document, (key, kind)) = document_with_a_key_under_home();
+    let here = machine(&directory, "here.toml");
+    save_profiles(&here.path, &document).unwrap();
+    here.store.set(&key, kind, "key-words").unwrap();
+    let data = here.collect_data("token").unwrap();
+
+    let there = machine(&directory, "there.toml");
+    there.apply_data("token", &data).unwrap();
+    assert_eq!(secret(&there, &key, kind).as_deref(), Some("key-words"));
+}
+
+#[test]
+fn a_passphrase_from_a_machine_with_another_home_directory_leaves_the_one_here() {
+    let directory = tempfile::tempdir().unwrap();
+    let (document, (key, kind)) = document_with_a_key_under_home();
+    let (elsewhere, _) = passphrase_slot("/another/home/.ssh/id");
+    let data = serde_json::json!({
+        "document": document,
+        "secrets": [{
+            "owner": elsewhere,
+            "kind": kind_name(kind),
+            "value": crypto::encrypt("token", "theirs").unwrap(),
+        }],
+    });
+
+    let here = machine(&directory, "here.toml");
+    save_profiles(&here.path, &document).unwrap();
+    here.store.set(&key, kind, "ours").unwrap();
+    here.apply_data("token", &data).unwrap();
+    assert_eq!(secret(&here, &key, kind).as_deref(), Some("ours"));
+    // Nothing here would read it, or remove it later.
+    assert_eq!(secret(&here, &elsewhere, kind), None);
+
+    // A key the downloaded profiles no longer name goes with its passphrase.
+    let mut without = document;
+    without.profiles[0].settings.private_keys = None;
+    let data = serde_json::json!({ "document": without });
+    here.apply_data("token", &data).unwrap();
+    assert_eq!(here.store.count(), 0);
 }
 
 #[test]

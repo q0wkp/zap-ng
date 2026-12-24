@@ -108,7 +108,7 @@ pub(crate) fn seconds(milliseconds: u32) -> u32 {
 }
 
 /// A key as the profile names it, as a path for ssh.
-fn key_path(key: &str) -> &str {
+pub(super) fn key_path(key: &str) -> &str {
     key.strip_prefix("file://").unwrap_or(key)
 }
 

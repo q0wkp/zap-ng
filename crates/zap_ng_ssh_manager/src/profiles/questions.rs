@@ -5,11 +5,12 @@
 //! handing the question to the interface, and saving what the user asks to be remembered.
 
 use std::collections::HashMap;
+use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
 use super::askpass::{AskpassReply, AskpassRequest};
-use super::command::{LoginUser, login_user};
+use super::command::{LoginUser, key_path, login_user};
 use super::document::{CredentialKind, ProfilesDocument, ResolvedProfile};
 use super::prompts::{PasswordAnswer, PasswordPrompts, SshPrompt, asks_for_password, parse_prompt};
 use super::settings::AuthMethod;
@@ -92,11 +93,32 @@ pub fn typed_password_slot(
     found.next().is_none().then_some(slot)
 }
 
-/// The slot of the passphrase of the private key at `path`, whichever profile uses the key.
+/// The slot of the passphrase of the private key at `path`, as ssh names it in its question,
+/// whichever profile uses the key.
 pub fn passphrase_slot(path: &str) -> SecretSlot {
     let digest = Sha256::digest(path.as_bytes());
     let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
     (format!("key:{hex}"), SecretKind::Passphrase)
+}
+
+/// The slot of the passphrase of the private key a profile or a shared credential names as
+/// `key`: the one ssh's question about that key leads to.
+pub fn key_passphrase_slot(key: &str) -> SecretSlot {
+    passphrase_slot(&path_in_question(key, dirs::home_dir().as_deref()))
+}
+
+/// The path by which ssh, given `key` with `-i`, asks for its passphrase: `home` takes the
+/// place of a leading `~`, and anything else stays as it is written, a relative path too.
+/// The tokens of `IdentityFile` (`%d`, `%u`) are none in `-i`: ssh leaves such a key out.
+fn path_in_question(key: &str, home: Option<&Path>) -> String {
+    let path = key_path(key);
+    match (path.strip_prefix("~/"), home) {
+        (Some(rest), Some(home)) => home
+            .join(rest.trim_start_matches('/'))
+            .to_string_lossy()
+            .into_owned(),
+        _ => path.to_string(),
+    }
 }
 
 /// One connection attempt, as far as its questions are concerned.

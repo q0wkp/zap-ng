@@ -78,8 +78,8 @@ pub use prompts::{
     authentication_was_rejected, parse_changed_host_key, parse_prompt, typed_password_question,
 };
 pub use questions::{
-    Launch, Outcome, Question, Questions, SecretSlot, TypedPassword, passphrase_slot,
-    password_slot, typed_password_slot,
+    Launch, Outcome, Question, Questions, SecretSlot, TypedPassword, key_passphrase_slot,
+    passphrase_slot, password_slot, typed_password_slot,
 };
 pub use quick_connect::{parse_quick_connect, quick_connect_string};
 pub use saved_secrets::{

@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use zeroize::Zeroizing;
 
 use super::document::{CredentialKind, ProfilesDocument};
-use super::questions::{SecretSlot, passphrase_slot, password_slot};
+use super::questions::{SecretSlot, key_passphrase_slot, password_slot};
 use crate::secrets::{SecretKind, SshSecretStore};
 
 /// What a saved secret answers.
@@ -53,6 +53,7 @@ fn file_name(path: &str) -> &str {
 /// left out, and a key several profiles use is listed once.
 pub fn saved_secrets(document: &ProfilesDocument, store: &dyn SshSecretStore) -> Vec<SavedSecret> {
     let mut secrets = Vec::new();
+    // The ids of the keys' slots: two profiles may write the path of one key differently.
     let mut keys = BTreeSet::new();
 
     for credential in &document.credentials {
@@ -69,14 +70,15 @@ pub fn saved_secrets(document: &ProfilesDocument, store: &dyn SshSecretStore) ->
                 }
             }
             CredentialKind::Key => {
+                let slot = key_passphrase_slot(&credential.key_path);
                 // A passphrase saved before keys had slots of their own is under the
                 // credential's id.
                 let secret = (!credential.key_path.is_empty())
-                    .then(|| read(store, &passphrase_slot(&credential.key_path)))
+                    .then(|| read(store, &slot))
                     .flatten()
                     .or_else(|| read(store, &(credential.id.clone(), SecretKind::Passphrase)));
                 if let Some(secret) = secret {
-                    keys.insert(credential.key_path.clone());
+                    keys.insert(slot.0);
                     secrets.push(SavedSecret {
                         label: credential.label.clone(),
                         detail: credential.key_path.clone(),
@@ -118,16 +120,17 @@ pub fn saved_secrets(document: &ProfilesDocument, store: &dyn SshSecretStore) ->
 
     for profile in &resolved {
         for path in &profile.settings.private_keys {
-            if keys.contains(path) {
+            let slot = key_passphrase_slot(path);
+            if keys.contains(&slot.0) {
                 continue;
             }
-            let secret = read(store, &passphrase_slot(path)).or_else(|| {
+            let secret = read(store, &slot).or_else(|| {
                 (!profile.id.is_empty())
                     .then(|| read(store, &(profile.id.clone(), SecretKind::Passphrase)))
                     .flatten()
             });
             if let Some(secret) = secret {
-                keys.insert(path.clone());
+                keys.insert(slot.0);
                 secrets.push(SavedSecret {
                     label: file_name(path).to_string(),
                     detail: path.clone(),

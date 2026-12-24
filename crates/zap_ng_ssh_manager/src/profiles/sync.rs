@@ -12,9 +12,10 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use zap_ng_sync::{SyncDataProvider, SyncEngineError, crypto};
 
+use super::command::key_path;
 use super::document::ProfilesDocument;
 use super::memory::{MemoryOwner, read_memory};
-use super::questions::{SecretSlot, passphrase_slot};
+use super::questions::{SecretSlot, key_passphrase_slot};
 use super::store::{ProfileStore, load_profiles, save_profiles, write_text};
 use crate::secrets::{SecretKind, SshSecretStore};
 
@@ -97,31 +98,44 @@ pub fn delete_profile_secrets(
     result
 }
 
+/// The private keys a profile, a group's defaults, the global defaults or a shared credential
+/// of `document` names, as they are written there.
+fn private_keys(document: &ProfilesDocument) -> BTreeSet<&str> {
+    let groups = document.groups.iter().map(|group| &group.defaults);
+    let profiles = document.profiles.iter().map(|profile| &profile.settings);
+    std::iter::once(&document.defaults)
+        .chain(groups)
+        .chain(profiles)
+        .flat_map(|settings| settings.private_keys.iter().flatten())
+        .chain(
+            document
+                .credentials
+                .iter()
+                .map(|credential| &credential.key_path),
+        )
+        .map(String::as_str)
+        .filter(|key| !key.is_empty())
+        .collect()
+}
+
 /// Every place the keychain may hold a secret for `document`: each profile's password, root
 /// password and passphrase, each shared credential's secret, and the passphrase of each
 /// private key a profile, a group's defaults or the global defaults name.
 pub fn secret_slots(document: &ProfilesDocument) -> Vec<SecretSlot> {
     let mut slots = Vec::new();
-    let mut keys = BTreeSet::new();
-    let mut note_keys = |paths: &Option<Vec<String>>| {
-        keys.extend(paths.iter().flatten().cloned());
-    };
-    note_keys(&document.defaults.private_keys);
-    for group in &document.groups {
-        note_keys(&group.defaults.private_keys);
-    }
     for profile in &document.profiles {
-        note_keys(&profile.settings.private_keys);
         slots.extend(profile_secret_slots(&profile.id));
     }
     for credential in &document.credentials {
         slots.push((credential.id.clone(), SecretKind::OneKeyPassword));
         slots.push((credential.id.clone(), SecretKind::Passphrase));
-        if !credential.key_path.is_empty() {
-            keys.insert(credential.key_path.clone());
+    }
+    for key in private_keys(document) {
+        let slot = key_passphrase_slot(key);
+        if !slots.contains(&slot) {
+            slots.push(slot);
         }
     }
-    slots.extend(keys.iter().map(|path| passphrase_slot(path)));
     slots
 }
 
@@ -241,14 +255,28 @@ impl<S: SshSecretStore> SyncDataProvider for ProfilesSyncProvider<S> {
             .map(|(owner, kind, _)| (owner.clone(), kind_name(*kind)))
             .collect();
         let before = load_profiles(&self.path).unwrap_or_default();
-        let mut slots = secret_slots(&before);
-        slots.extend(secret_slots(&synced.document));
-        for (owner, kind) in slots {
-            if !downloaded.contains(&(owner.clone(), kind_name(kind))) {
-                let _ = self.store.delete(&owner, kind);
+        let here = secret_slots(&synced.document);
+        // The slot of a key under `~` follows from the home directory. A machine with another
+        // one uploads the passphrase under a slot of its own, so that the upload never says
+        // that a key named here has none.
+        let under_home: Vec<SecretSlot> = private_keys(&synced.document)
+            .into_iter()
+            .filter(|key| key_path(key).starts_with("~/"))
+            .map(key_passphrase_slot)
+            .collect();
+        for slot in secret_slots(&before).iter().chain(&here) {
+            let (owner, kind) = slot;
+            if !downloaded.contains(&(owner.clone(), kind_name(*kind)))
+                && !under_home.contains(slot)
+            {
+                let _ = self.store.delete(owner, *kind);
             }
         }
         for (owner, kind, value) in &secrets {
+            // Nothing here would read or remove a secret kept anywhere else.
+            if !here.contains(&(owner.clone(), *kind)) {
+                continue;
+            }
             self.store
                 .set(owner, *kind, value)
                 .map_err(provider_error)?;

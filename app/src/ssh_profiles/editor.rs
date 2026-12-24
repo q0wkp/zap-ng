@@ -25,7 +25,7 @@ use warpui::{
 use zap_ng_ssh_manager::profiles::{
     AuthMethod, BackspaceMode, ConnectionMode, CredentialKind, ForwardType, LocalAlgorithms,
     ResolvedProfile, SecretSlot, SessionEndBehavior, SharedCredential, WarnOnClose,
-    local_algorithms, passphrase_slot, password_slot,
+    key_passphrase_slot, local_algorithms, password_slot,
 };
 use zap_ng_ssh_manager::{KeychainSecretStore, SecretKind, SshSecretStore};
 
@@ -349,15 +349,6 @@ fn placeholder(field: TextField) -> String {
         TextField::KeepaliveInterval | TextField::ReadyTimeout => "0".to_string(),
         TextField::KeepaliveCountMax => "10".to_string(),
         _ => String::new(),
-    }
-}
-
-/// A key's path as ssh names it when it asks for the passphrase: with the home directory in
-/// place of a leading `~`.
-fn expand_home(path: &str) -> String {
-    match (path.strip_prefix("~/"), dirs::home_dir()) {
-        (Some(rest), Some(home)) => home.join(rest).to_string_lossy().to_string(),
-        _ => path.to_string(),
     }
 }
 
@@ -814,7 +805,7 @@ impl SshProfileEditor {
     fn credential_slot(credential: &SharedCredential) -> SecretSlot {
         match credential.kind {
             CredentialKind::Password => (credential.id.clone(), SecretKind::OneKeyPassword),
-            CredentialKind::Key => passphrase_slot(&expand_home(&credential.key_path)),
+            CredentialKind::Key => key_passphrase_slot(&credential.key_path),
         }
     }
 
@@ -832,7 +823,7 @@ impl SshProfileEditor {
             .values()
             .private_keys
             .iter()
-            .map(|key| self.has_secret(&passphrase_slot(&expand_home(key))))
+            .map(|key| self.has_secret(&key_passphrase_slot(key)))
             .collect();
         let selected_has_secret = self.credentials.as_ref().and_then(|manager| {
             let credential = manager.items.get(manager.selected?)?;
@@ -1481,7 +1472,7 @@ impl TypedActionView for SshProfileEditor {
                     .as_ref()
                     .and_then(|form| form.values().private_keys.get(*index).cloned());
                 if let Some(key) = key {
-                    self.forget_secret(&passphrase_slot(&expand_home(&key)));
+                    self.forget_secret(&key_passphrase_slot(&key));
                 }
                 self.refresh_secret_states();
             }
