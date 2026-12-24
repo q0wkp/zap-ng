@@ -81,3 +81,24 @@ fn escape_sequences_alone_are_not_a_prompt() {
     assert!(!matches("Last login: today\r\n\x1b[?2004h"));
     assert!(!matches("50% \x1b[2K\rdownloading"));
 }
+
+#[test]
+fn matches_a_prompt_with_no_known_ending_once_the_line_editor_waits() {
+    // zsh 5.9.2 画 oh-my-zsh 默认主题(robbyrussell)的 prompt 时输出的字节
+    let prompt = "\x1b[1m\x1b[7m%\x1b[27m\x1b[1m\x1b[0m     \r \r\r\x1b[0m\x1b[27m\x1b[24m\x1b[J\
+                  \x1b[01;32m➜ \x1b[36m ~\x1b[00m \x1b[K";
+    assert!(!matches(prompt));
+    assert!(matches(&format!("{prompt}\x1b[?2004h")));
+    // 用户已经打了字,或命令已经开始
+    assert!(!matches(&format!("{prompt}\x1b[?2004hls")));
+    assert!(!matches(&format!(
+        "{prompt}\x1b[?2004hls\x1b[?2004l\r\r\nfile"
+    )));
+}
+
+#[test]
+fn does_not_match_a_line_editor_before_its_prompt() {
+    // bash 先打开 bracketed paste,再画 prompt
+    assert!(!matches("Last login: today\r\n\x1b[?2004h"));
+    assert!(!matches("Last login: today\r\n\x1b]0;~\x07  \x1b[?2004h"));
+}
