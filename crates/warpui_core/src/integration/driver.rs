@@ -1,14 +1,14 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; ended a test at its limit from its launch on, saying which step it stood at.
 
 use super::action_log::{self, ACTION_LOG_KEY, ActionLog};
 use super::artifacts::{self, ARTIFACTS_KEY, TestArtifacts};
 use super::overlay::{OVERLAY_LOG_KEY, OverlayLog};
 use super::step::{AssertionOutcome, StepDataMap, TestStep, run_step};
 use super::video_recorder::{self, VIDEO_RECORDER_KEY, VideoRecorder};
-use super::{RootDir, TestSetupUtils};
+use super::{RootDir, TestSetupUtils, watchdog};
 
 const RUNTIME_TAG_FAILED_STEP_GROUP_NAME: &str = "failed_step_group_name";
 const RUNTIME_TAG_FAILED_ASSERTION_NAME: &str = "failed_assertion_name";
@@ -156,6 +156,8 @@ impl Builder {
         self
     }
 
+    /// Ends the process `timeout` after the test is built, so that the app's launch counts too,
+    /// and says which step it stood at.
     pub fn with_timeout(mut self, timeout: Duration) -> Self {
         self.timeout = Some(timeout);
         self
@@ -179,11 +181,16 @@ impl Builder {
             setup: self.setup.unwrap_or_else(|| Box::new(|_| {})),
             cleanup: self.cleanup,
             on_finish: self.on_finish,
-            timeout: self.timeout,
             persisted_data: self.static_persisted_data,
         };
 
         driver.setup(create_temp_dir_for_test);
+
+        // A dedicated, detached thread, so that no deadlock or other issue that ties up a
+        // thread prevents it from ending the test.
+        if let Some(timeout) = self.timeout {
+            watchdog::start(test_name, timeout);
+        }
 
         driver
     }
@@ -225,7 +232,6 @@ pub struct TestDriver {
     /// Note that this cannot run if the app panics, so make sure your assertions don't panic if you rely on this.
     /// Also, this function relies on the presence of an active window after the test steps have finished.
     on_finish: Option<OnFinishFn>,
-    timeout: Option<Duration>,
     persisted_data: PersistedDataMap,
 }
 
@@ -311,24 +317,6 @@ impl TestDriver {
             sigint_received_clone.store(true, Ordering::Relaxed);
         })
         .expect("Error setting Ctrl-C handler");
-
-        // If the test was configured with a timeout, spawn a thread to kill
-        // the test when the timeout is reached.
-        //
-        // We do this with a dedicated, detached thread to ensure that no deadlocks or
-        // other issues that can tie up a thread prevent this logic from running.
-        if let Some(timeout) = self.timeout {
-            let _ = std::thread::Builder::new()
-                .name("test-timeout-watchdog".to_string())
-                .spawn(move || {
-                    std::thread::sleep(timeout);
-                    log::warn!(
-                        "Test reached timeout after {}s; terminating...",
-                        timeout.as_secs()
-                    );
-                    std::process::exit(2);
-                });
-        }
 
         let mut step_data_map = StepDataMap::default();
         self.configure_capture_recording(app, &mut step_data_map);
@@ -571,6 +559,8 @@ impl TestDriver {
                 .expect("should be a platform window");
             (window_id, window)
         });
+
+        watchdog::step_started(step.name());
 
         // Retry logic for the step
         let mut retry_attempt = 0;

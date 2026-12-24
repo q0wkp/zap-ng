@@ -17,6 +17,7 @@ mod driver;
 pub mod overlay;
 mod step;
 pub mod video_recorder;
+mod watchdog;
 pub use action_log::ActionLog;
 pub use artifacts::ARTIFACTS_DIR_ENV_VAR;
 pub use driver::{Builder, RERUN_EXIT_CODE, RUNTIME_TAG_FAILURE_REASON, SetupFn, TestDriver};

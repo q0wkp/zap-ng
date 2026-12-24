@@ -258,6 +258,7 @@ fn open_first_vertical_tab_pane_context_menu(step_name: &'static str) -> TestSte
 fn add_tab_context_metadata_setup_steps(builder: Builder) -> Builder {
     builder
         .set_should_run_test(should_run_tab_context_menu_metadata_test)
+        .with_timeout(Duration::from_secs(3 * 60))
         .use_tmp_filesystem_for_test_root_directory()
         .with_step(wait_until_bootstrapped_single_pane_for_tab(0))
         .with_step(set_active_tab_name(METADATA_TAB_TITLE))

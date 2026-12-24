@@ -27,11 +27,15 @@ use warp::integration_testing::zh_cn_tour::zh_cn_tour_steps;
 
 use crate::Builder;
 
+/// The walk takes under three minutes. One that stands still is ended here, and the step it
+/// stood at printed.
+const LIMIT: Duration = Duration::from_secs(5 * 60);
+
 pub fn test_zh_cn_tour() -> Builder {
     start_in_simplified_chinese();
     Builder::new()
         .with_real_display()
-        .with_timeout(Duration::from_secs(15 * 60))
+        .with_timeout(LIMIT)
         .with_step(wait_for_workspace())
         .with_steps(zh_cn_tour_steps())
 }
