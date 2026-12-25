@@ -39,6 +39,7 @@ use warpui_core::integration::{AssertionOutcome, TestStep};
 use warpui_core::{SingletonEntity, async_assert};
 
 use super::{Builder, new_builder};
+use crate::util::{ShellRcType, append_to_rc_files_for_test};
 
 mod file_edits;
 mod permission_card;
@@ -371,7 +372,7 @@ impl AcpSandbox {
             }
         }
         let old_path = std::env::var("PATH").unwrap_or_default();
-        let old_path = if self.install_adapters {
+        let path = if self.install_adapters {
             format!("{}:{old_path}", dir.display())
         } else {
             let sanitized = std::env::split_paths(&old_path)
@@ -391,7 +392,16 @@ impl AcpSandbox {
                 .join(":");
             format!("{}:{sanitized}", dir.display())
         };
-        utils.set_env("PATH", Some(old_path));
+        // The system's own startup files may put the installed programs in front again: on macOS
+        // /etc/zprofile and /etc/profile run path_helper, which moves the directories of /etc/paths
+        // and /etc/paths.d to the front of PATH. The files in the test's home are read after them,
+        // so they set the whole PATH once more. bash, zsh and fish all take this line.
+        append_to_rc_files_for_test(
+            utils.test_dir(),
+            format!("export PATH={}", shell_quote(Path::new(&path))),
+            [ShellRcType::Bash, ShellRcType::Zsh, ShellRcType::Fish],
+        );
+        utils.set_env("PATH", Some(path));
         *self.dir.lock().unwrap() = Some(dir);
     }
 

@@ -2,13 +2,12 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: dropped the Windows PowerShell profile paths; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: dropped the Windows PowerShell profile paths; renamed the Warp and Zap names to ZapNG; added appending to the RC files.
 
 use std::fs::{OpenOptions, create_dir_all, write};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use itertools::Itertools as _;
 use strum::IntoEnumIterator;
 use strum_macros::EnumIter;
 use version_compare::Version;
@@ -66,23 +65,11 @@ impl ShellRcType {
 /// To ensure we our tests are consistent across platforms, we set the value of `HISTFILE` to
 /// `HOME` in the same way MacOS does.
 pub fn set_zsh_histfile_location(dir: impl AsRef<Path>) {
-    let path = ShellRcType::Zsh
-        .rc_file_paths(dir)
-        .into_iter()
-        .exactly_one()
-        .expect("zsh only has one RC file path");
-    create_dir_all(path.parent().expect("Parent of RC file should exist"))
-        .expect("Should be able to create path to RC file");
-
-    let mut rc_file = OpenOptions::new()
-        .append(true)
-        .create(true)
-        .open(path)
-        .expect("Cannot open zshrc file");
-
-    rc_file
-        .write_all("\nHISTFILE=${ZDOTDIR:-$HOME}/.zsh_history".as_bytes())
-        .expect("Failed to write to zshrc file");
+    append_to_rc_files_for_test(
+        dir,
+        "HISTFILE=${ZDOTDIR:-$HOME}/.zsh_history",
+        [ShellRcType::Zsh],
+    );
 }
 
 /// Usually, the title is the pwd where the home dir is shortened as "~".
@@ -125,6 +112,28 @@ pub fn write_rc_files_for_test<P, C>(
                 panic!("Could not write rc file {:?}: {}", path.to_str(), e);
             }
         }
+    }
+}
+
+/// Adds `rc_contents` as lines of their own at the end of the corresponding RC files, creating the
+/// files that do not exist yet.
+pub fn append_to_rc_files_for_test(
+    dir: impl AsRef<Path>,
+    rc_contents: impl AsRef<str>,
+    shell_rc_types: impl IntoIterator<Item = ShellRcType>,
+) {
+    for path in shell_rc_types
+        .into_iter()
+        .flat_map(|rc_type| rc_type.rc_file_paths(dir.as_ref()))
+    {
+        create_dir_all(path.parent().expect("Parent of RC file path should exist"))
+            .expect("Should be able to create path to RC file");
+        OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(&path)
+            .and_then(|mut file| writeln!(file, "\n{}", rc_contents.as_ref()))
+            .unwrap_or_else(|e| panic!("Could not append to rc file {path:?}: {e}"));
     }
 }
 
