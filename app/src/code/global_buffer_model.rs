@@ -147,6 +147,8 @@ struct InternalBufferState {
     buffer: WeakModelHandle<Buffer>,
     /// Tracks any active background diff parsing for auto-reload.
     pending_diff_parse: Option<PendingDiffParse>,
+    /// Whether the file did not exist when it was opened and has not been created since.
+    is_missing_file: bool,
     source: BufferSource,
 }
 
@@ -380,6 +382,32 @@ impl GlobalBufferModel {
             .get(&file_id)
             .map(|state| state.is_loaded())
             .unwrap_or(false)
+    }
+
+    /// Whether the buffer stands for a file that has yet to be created.
+    pub fn is_missing_file(&self, file_id: FileId) -> bool {
+        self.buffers
+            .get(&file_id)
+            .is_some_and(|state| state.is_missing_file)
+    }
+
+    /// Loads a local file that does not exist as an empty buffer, so that edits to it are tracked
+    /// as unsaved changes and saving creates the file.
+    #[cfg(feature = "local_fs")]
+    pub fn start_missing_file(&mut self, file_id: FileId, ctx: &mut ModelContext<Self>) {
+        let Some(state) = self.buffers.get_mut(&file_id) else {
+            return;
+        };
+        if state.is_loaded() || !matches!(state.source, BufferSource::Local { .. }) {
+            return;
+        }
+        state.is_missing_file = true;
+        let version = ContentVersion::new();
+        FileModel::handle(ctx).update(ctx, |file_model, ctx| {
+            file_model.set_version(file_id, version);
+            file_model.watch_missing_file(file_id, ctx);
+        });
+        self.populate_buffer_with_read_content(file_id, "", version, version, true, ctx);
     }
 
     fn cleanup_file_id(&mut self, file_id: FileId, _ctx: &mut ModelContext<Self>) {
@@ -671,6 +699,9 @@ impl GlobalBufferModel {
                 base_version,
                 new_version,
             } => {
+                if let Some(state) = self.buffers.get_mut(id) {
+                    state.is_missing_file = false;
+                }
                 if let Some(buffer) = self.buffer_handle_for_id(*id, ctx) {
                     if buffer.as_ref(ctx).version_match(base_version) {
                         self.populate_buffer_with_read_content(
@@ -744,6 +775,12 @@ impl GlobalBufferModel {
                 // This avoids us flagging the incoming update from file watcher as conflict changes.
                 if let Some(state) = self.buffers.get_mut(id) {
                     state.set_base_content_version(*version);
+                    if std::mem::take(&mut state.is_missing_file) {
+                        // Saving may have created the directory that is to be watched.
+                        FileModel::handle(ctx).update(ctx, |file_model, ctx| {
+                            file_model.watch_missing_file(*id, ctx);
+                        });
+                    }
                 }
                 ctx.emit(GlobalBufferModelEvent::FileSaved {
                     file_id: *id,
@@ -757,28 +794,6 @@ impl GlobalBufferModel {
                 });
             }
         }
-    }
-
-    /// Takes the empty buffer of a file that is not there as its content, so that the first save
-    /// makes the file.
-    #[cfg(feature = "local_fs")]
-    pub fn start_missing_file(&mut self, file_id: FileId, ctx: &mut ModelContext<Self>) {
-        let Some(state) = self.buffers.get_mut(&file_id) else {
-            return;
-        };
-        let Some(buffer) = state.buffer.upgrade(ctx).filter(|_| !state.is_loaded()) else {
-            return;
-        };
-        let content_version = buffer.as_ref(ctx).version();
-        state.set_base_content_version(content_version);
-        FileModel::handle(ctx).update(ctx, |file_model, ctx| {
-            file_model.set_version(file_id, content_version);
-            file_model.watch_missing_file(file_id, ctx);
-        });
-        ctx.emit(GlobalBufferModelEvent::BufferLoaded {
-            file_id,
-            content_version,
-        });
     }
 
     /// Save the content of a tracked buffer.
@@ -975,6 +990,7 @@ impl GlobalBufferModel {
             InternalBufferState {
                 buffer: buffer.downgrade(),
                 pending_diff_parse: None,
+                is_missing_file: false,
                 source: BufferSource::Local {
                     base_content_version,
                 },
@@ -1081,6 +1097,7 @@ impl GlobalBufferModel {
             InternalBufferState {
                 buffer: buffer.downgrade(),
                 pending_diff_parse: None,
+                is_missing_file: false,
                 source,
             },
         );
@@ -1179,6 +1196,7 @@ impl GlobalBufferModel {
             InternalBufferState {
                 buffer: buffer.downgrade(),
                 pending_diff_parse: None,
+                is_missing_file: false,
                 source: BufferSource::Remote {
                     remote_path: remote_path.clone(),
                     sync_clock: None,
@@ -2065,6 +2083,7 @@ impl GlobalBufferModel {
             InternalBufferState {
                 buffer: buffer.downgrade(),
                 pending_diff_parse: None,
+                is_missing_file: false,
                 source: BufferSource::Remote {
                     remote_path,
                     sync_clock: Some(SyncClock::from_wire(server_version, 0)),

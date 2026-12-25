@@ -45,6 +45,15 @@ pub enum FileLoadError {
     IOError(#[from] io::Error),
 }
 
+impl FileLoadError {
+    pub fn is_not_found(&self) -> bool {
+        match self {
+            Self::DoesNotExist => true,
+            Self::IOError(error) => error.kind() == io::ErrorKind::NotFound,
+        }
+    }
+}
+
 #[derive(Copy, Clone, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub struct FileId(usize);
 

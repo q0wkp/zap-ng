@@ -426,8 +426,8 @@ impl FileModel {
         file_id
     }
 
-    /// Watches a file that was not there when it was opened, once the directory it goes into is
-    /// there, and reads it if it has appeared meanwhile.
+    /// Subscribes to updates of a file that did not exist when it was opened. Does nothing until its
+    /// parent directory exists.
     pub fn watch_missing_file(&mut self, file_id: FileId, ctx: &mut ModelContext<Self>) {
         let Some(FileBackend::Local(file)) = self.file_state.get_mut(file_id) else {
             return;
@@ -443,6 +443,7 @@ impl FileModel {
         }
         file.watcher_type = WatcherType::Individual(watch_path.clone());
         self.register_individual_watcher(&watch_path, ctx);
+        // The file may have been created since the read that did not find it.
         self.reload_file_paths(HashSet::from([path]), ctx);
     }
 

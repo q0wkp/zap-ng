@@ -481,6 +481,11 @@ impl LocalCodeEditorView {
         self.is_new_file = is_new;
     }
 
+    /// Counts only edits made from now on as unsaved changes.
+    pub fn set_base_to_current_content(&mut self, ctx: &mut ViewContext<Self>) {
+        self.base_content_version = Some(self.editor.as_ref(ctx).version(ctx));
+    }
+
     pub fn set_default_directory(&mut self, directory: Option<PathBuf>) {
         self.default_directory = directory;
     }
@@ -700,6 +705,9 @@ impl LocalCodeEditorView {
                     // set from the initial load. Accept the new version and
                     // clear any conflict flag.
                     me.has_remote_conflict = false;
+                    if GlobalBufferModel::as_ref(ctx).is_missing_file(file_id) {
+                        me.is_new_file = true;
+                    }
                     if me.base_content_version.is_some() {
                         me.base_content_version = Some(*content_version);
                         ctx.notify();
@@ -721,10 +729,10 @@ impl LocalCodeEditorView {
                     content_version,
                     ..
                 } => {
+                    me.is_new_file = false;
                     if !*success {
                         ctx.notify();
                     } else {
-                        me.is_new_file = false;
                         me.base_content_version = Some(*content_version);
                     }
                 }
@@ -803,6 +811,15 @@ impl LocalCodeEditorView {
         let Some(file_id) = self.file_id() else {
             return Err(ImmediateSaveError::NoFileId);
         };
+
+        // Nothing was written into the new file, so there is nothing to create it for. An empty
+        // file that a diff creates is still written.
+        if self.is_new_file
+            && self.diff_type.is_none()
+            && self.editor.as_ref(ctx).text(ctx).as_str().is_empty()
+        {
+            return Ok(());
+        }
 
         // LSP 下线后不再在保存前调用 LSP format。
         self.perform_save(file_id, ctx);
