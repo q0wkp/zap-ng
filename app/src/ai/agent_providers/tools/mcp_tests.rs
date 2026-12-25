@@ -11,8 +11,10 @@ use std::sync::Arc;
 
 use rmcp::model::{Resource, Tool};
 use serde_json::json;
+use warp_multi_agent_api as api;
+use warp_multi_agent_api::message::tool_call_result::Result as ToolResult;
 
-use super::{build_mcp_tool_defs, function_name};
+use super::{build_mcp_tool_defs, function_name, serialize_result, serialize_result_without_text};
 use crate::ai::agent::{MCPContext, MCPServer};
 
 /// 构造一个 `rmcp::model::Tool`,带最小输入 schema。
@@ -198,4 +200,122 @@ fn read_resource_description_is_stable_and_sorted() {
     let pos_a = last.1.find("a.txt").expect("应含 a.txt");
     let pos_z = last.1.find("z.txt").expect("应含 z.txt");
     assert!(pos_a < pos_z, "available_uris 必须按字典序排");
+}
+
+fn text_resource() -> api::McpResourceContent {
+    api::McpResourceContent {
+        uri: "test://log".to_owned(),
+        content_type: Some(api::mcp_resource_content::ContentType::Text(
+            api::mcp_resource_content::Text {
+                content: "Complete".to_owned(),
+                mime_type: "text/plain".to_owned(),
+            },
+        )),
+    }
+}
+
+fn tool_success(blocks: Vec<api::call_mcp_tool_result::success::result::Result>) -> ToolResult {
+    use api::call_mcp_tool_result::{Result, Success, success};
+
+    ToolResult::CallMcpTool(api::CallMcpToolResult {
+        result: Some(Result::Success(Success {
+            results: blocks
+                .into_iter()
+                .map(|block| success::Result {
+                    result: Some(block),
+                })
+                .collect(),
+        })),
+    })
+}
+
+fn resource_success(contents: Vec<api::McpResourceContent>) -> ToolResult {
+    ToolResult::ReadMcpResource(api::ReadMcpResourceResult {
+        result: Some(api::read_mcp_resource_result::Result::Success(
+            api::read_mcp_resource_result::Success { contents },
+        )),
+    })
+}
+
+#[test]
+fn a_tool_result_reaches_the_model_as_json() {
+    use api::call_mcp_tool_result::success::result::{Image, Result, Text};
+
+    let result = tool_success(vec![
+        Result::Text(Text {
+            text: "line 1\nline \"2\"".to_owned(),
+        }),
+        Result::Image(Image {
+            data: b"aW1hZ2U=".to_vec(),
+            mime_type: "image/png".to_owned(),
+        }),
+        Result::Resource(text_resource()),
+    ]);
+
+    assert_eq!(
+        serialize_result(&result),
+        Some(json!({
+            "status": "ok",
+            "content": [
+                { "type": "text", "text": "line 1\nline \"2\"" },
+                { "type": "image", "mimeType": "image/png", "data": "aW1hZ2U=" },
+                { "type": "resource", "resource": {
+                    "uri": "test://log", "mimeType": "text/plain", "text": "Complete"
+                } },
+            ],
+        }))
+    );
+}
+
+#[test]
+fn a_read_resource_reaches_the_model_as_json() {
+    let result = resource_success(vec![
+        text_resource(),
+        api::McpResourceContent {
+            uri: "test://logo".to_owned(),
+            content_type: Some(api::mcp_resource_content::ContentType::Binary(
+                api::mcp_resource_content::Binary {
+                    data: b"bG9nbw==".to_vec(),
+                    mime_type: "image/png".to_owned(),
+                },
+            )),
+        },
+    ]);
+
+    assert_eq!(
+        serialize_result(&result),
+        Some(json!({
+            "status": "ok",
+            "contents": [
+                { "uri": "test://log", "mimeType": "text/plain", "text": "Complete" },
+                { "uri": "test://logo", "mimeType": "image/png", "blob": "bG9nbw==" },
+            ],
+        }))
+    );
+}
+
+/// The exact text a conversation from before results went out as JSON has already sent.
+#[test]
+fn a_result_stored_without_its_text_is_replayed_as_it_was_first_sent() {
+    use api::call_mcp_tool_result::success::result::{Result, Text};
+
+    let tool = tool_success(vec![Result::Text(Text {
+        text: "Found two runs.".to_owned(),
+    })]);
+    assert_eq!(
+        serialize_result_without_text(&tool),
+        Some(json!({
+            "status": "ok",
+            "content": "Success { results: [Result { result: Some(Text(Text { text: \"Found two \
+                        runs.\" })) }] }",
+        }))
+    );
+    assert_eq!(
+        serialize_result_without_text(&resource_success(vec![text_resource()])),
+        Some(json!({
+            "status": "ok",
+            "contents": "[McpResourceContent { uri: \"test://log\", content_type: \
+                         Some(Text(Text { content: \"Complete\", mime_type: \"text/plain\" })) }]",
+        }))
+    );
 }

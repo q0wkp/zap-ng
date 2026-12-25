@@ -187,6 +187,34 @@ fn a_declined_action_with_a_result_of_its_own_keeps_it() {
 }
 
 #[test]
+fn an_mcp_result_is_stored_with_the_text_the_model_gets() {
+    use ai::agent::action_result::CallMCPToolResult;
+
+    let result = cancelled_result(AIAgentActionResultType::CallMCPTool(
+        CallMCPToolResult::Success {
+            result: serde_json::from_value(serde_json::json!({
+                "content": [{ "type": "text", "text": "Found one run." }],
+            }))
+            .expect("a valid MCP response"),
+        },
+    ));
+    let message = BlocklistAIController::byop_action_result_message("req-1", &result, false);
+    let stored = tool_result_of(&message);
+    assert!(stored.result.is_some());
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&message.server_message_data).unwrap(),
+        serde_json::json!({
+            "status": "ok",
+            "content": [{ "type": "text", "text": "Found one run." }],
+        })
+    );
+    assert_eq!(
+        crate::ai::agent_providers::tools::stored_result_text(&message, stored),
+        message.server_message_data
+    );
+}
+
+#[test]
 fn only_an_action_the_user_cancelled_is_remembered_as_declined() {
     App::test((), |mut app| async move {
         initialize_app(&mut app);

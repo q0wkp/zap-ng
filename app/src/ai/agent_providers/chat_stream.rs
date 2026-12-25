@@ -1793,13 +1793,7 @@ fn build_chat_request(
                 }
                 // BYOP 持久化的 ToolCallResult 走 server_message_data(content 已是 JSON 字符串);
                 // server 端 emit 走 result oneof 结构化 variant — 兼容两路。
-                let content = if tcr.result.is_some() {
-                    tools::serialize_result(tcr)
-                } else if !msg.server_message_data.is_empty() {
-                    msg.server_message_data.clone()
-                } else {
-                    r#"{"status":"empty"}"#.to_owned()
-                };
+                let content = tools::stored_result_text(msg, tcr);
                 // Capped on its own, exactly as it went out the first time (the ActionResult
                 // input below), so the cached prefix holds.
                 let content = tool_result_budget::cap(content);

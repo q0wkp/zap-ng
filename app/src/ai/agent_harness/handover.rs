@@ -291,13 +291,7 @@ fn exchange_tool_transcript(
                 ));
             }
             Some(api::message::Message::ToolCallResult(result)) => {
-                let content = if result.result.is_some() {
-                    tools::serialize_result(result)
-                } else if !message.server_message_data.is_empty() {
-                    message.server_message_data.clone()
-                } else {
-                    r#"{"status":"empty"}"#.to_owned()
-                };
+                let content = tools::stored_result_text(message, result);
                 parts.push(format!(
                     "TOOL RESULT [{}]:\n{}",
                     result.tool_call_id,

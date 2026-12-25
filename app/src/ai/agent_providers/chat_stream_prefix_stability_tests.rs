@@ -615,3 +615,75 @@ fn a_long_host_memory_is_sent_cut_and_an_empty_one_is_named_empty() {
     // The same file gives the same text, so an unchanged memory is not sent again.
     assert_eq!(host_memory_context_text(&p).unwrap(), text);
 }
+
+/// An MCP result goes out with the same text when it is new, when it was stored with that text and
+/// when it was stored in its structured form too. One stored before the text was kept goes out in
+/// the debug format it was first sent in.
+#[test]
+fn an_mcp_result_is_replayed_with_the_text_it_was_first_sent_with() {
+    let action = AIAgentActionResult {
+        id: "call-1".to_owned().into(),
+        task_id: ai_types::TaskId::new("task-1".to_owned()),
+        result: ai::agent::action_result::AIAgentActionResultType::CallMCPTool(
+            ai::agent::action_result::CallMCPToolResult::Success {
+                result: serde_json::from_value(serde_json::json!({
+                    "content": [{ "type": "text", "text": "Found one run." }],
+                    "structuredContent": { "id": "run-1" },
+                }))
+                .expect("a valid MCP response"),
+            },
+        ),
+    };
+    let sent = tools::serialize_action_result(&action).expect("the result as the model gets it");
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&sent).unwrap(),
+        serde_json::json!({
+            "status": "ok",
+            "content": [
+                { "type": "text", "text": "Found one run." },
+                { "type": "text", "text": "{\"id\":\"run-1\"}" },
+            ],
+        })
+    );
+
+    let structured = tools::action_result_to_msg_result(&action).expect("the structured result");
+    let call = make_tool_call_message(
+        "task-1",
+        "req-1",
+        "call-1",
+        api::message::tool_call::Tool::CallMcpTool(api::message::tool_call::CallMcpTool {
+            name: "list_runs".to_owned(),
+            args: Some(Default::default()),
+            server_id: "server-1".to_owned(),
+            server_identity: None,
+        }),
+    );
+    let history = |text: &str, result: Option<api::message::tool_call_result::Result>| {
+        let mut stored =
+            make_tool_call_result_message("task-1", "req-1", "call-1".to_owned(), text.to_owned());
+        if let Some(api::message::Message::ToolCallResult(stored)) = &mut stored.message {
+            stored.result = result;
+        }
+        vec![
+            make_user_query_message("task-1", "req-1", "list the runs".to_owned(), &[]),
+            call.clone(),
+            stored,
+        ]
+    };
+    let request = |messages: Vec<api::Message>| {
+        build(&params(
+            vec![user_input("go on", "/repo", 1)],
+            vec![task("task-1", messages)],
+        ))
+    };
+    let first_sent = flatten(&segments(&request(history(&sent, None)))).0;
+
+    let kept = tools::text_to_store(&structured);
+    assert_eq!(kept, sent);
+    let replayed = request(history(&kept, Some(structured.clone())));
+    assert!(flatten(&segments(&replayed)).0 == first_sent);
+
+    let before = request(history("", Some(structured)));
+    let before = String::from_utf8_lossy(&flatten(&segments(&before)).0).into_owned();
+    assert!(before.contains("Success { results: [Result { result: Some(Text(Text { text: "));
+}

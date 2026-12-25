@@ -314,37 +314,95 @@ fn prost_value_to_json(v: &prost_types::Value) -> Value {
     }
 }
 
-/// 序列化 ToolCallResult 中 CallMcpTool 或 ReadMcpResource 的 result 给上游模型。
+/// The result of an MCP tool call or resource read as the JSON the model gets, or `None` for a
+/// result of another tool. Content blocks keep the shape the MCP specification gives them.
 pub fn serialize_result(result: &api::message::tool_call_result::Result) -> Option<Value> {
     use api::call_mcp_tool_result::Result as McpR;
     use api::message::tool_call_result::Result as R;
     use api::read_mcp_resource_result::Result as ReadR;
 
-    if let R::CallMcpTool(r) = result {
-        let value = match &r.result {
+    let value = match result {
+        R::CallMcpTool(r) => match &r.result {
             Some(McpR::Success(s)) => json!({
                 "status": "ok",
-                // s.content 是 Vec<rmcp Content> 类型,此处简化为 debug 字符串。
-                "content": format!("{:?}", s),
+                "content": s
+                    .results
+                    .iter()
+                    .filter_map(|block| block.result.as_ref())
+                    .map(content_block_to_json)
+                    .collect::<Vec<_>>(),
             }),
             Some(McpR::Error(e)) => json!({ "status": "error", "message": e.message }),
             None => json!({ "status": "cancelled" }),
-        };
-        return Some(value);
-    }
-    if let R::ReadMcpResource(r) = result {
-        let value = match &r.result {
+        },
+        R::ReadMcpResource(r) => match &r.result {
             Some(ReadR::Success(s)) => json!({
                 "status": "ok",
-                // contents 是 Vec<rmcp ResourceContents>,debug 序列化保留所有信息
-                "contents": format!("{:?}", s.contents),
+                "contents": s.contents.iter().map(resource_to_json).collect::<Vec<_>>(),
             }),
             Some(ReadR::Error(e)) => json!({ "status": "error", "message": e.message }),
             None => json!({ "status": "cancelled" }),
-        };
-        return Some(value);
+        },
+        _ => return None,
+    };
+    Some(value)
+}
+
+/// [`serialize_result`] for a stored result whose message does not hold the text the model got.
+/// Such a result was first sent with its content in Rust's debug format, and goes out that way
+/// again: another text would change the history already sent, and with it the cached prefix.
+pub fn serialize_result_without_text(
+    result: &api::message::tool_call_result::Result,
+) -> Option<Value> {
+    use api::call_mcp_tool_result::Result as McpR;
+    use api::message::tool_call_result::Result as R;
+    use api::read_mcp_resource_result::Result as ReadR;
+
+    match result {
+        R::CallMcpTool(api::CallMcpToolResult {
+            result: Some(McpR::Success(s)),
+        }) => Some(json!({ "status": "ok", "content": format!("{s:?}") })),
+        R::ReadMcpResource(api::ReadMcpResourceResult {
+            result: Some(ReadR::Success(s)),
+        }) => Some(json!({ "status": "ok", "contents": format!("{:?}", s.contents) })),
+        _ => serialize_result(result),
     }
-    None
+}
+
+fn content_block_to_json(block: &api::call_mcp_tool_result::success::result::Result) -> Value {
+    use api::call_mcp_tool_result::success::result::Result as Block;
+
+    match block {
+        Block::Text(text) => json!({ "type": "text", "text": text.text }),
+        // The bytes are the base64 text the server sent.
+        Block::Image(image) => json!({
+            "type": "image",
+            "mimeType": image.mime_type,
+            "data": String::from_utf8_lossy(&image.data),
+        }),
+        Block::Resource(resource) => {
+            json!({ "type": "resource", "resource": resource_to_json(resource) })
+        }
+    }
+}
+
+fn resource_to_json(resource: &api::McpResourceContent) -> Value {
+    use api::mcp_resource_content::ContentType;
+
+    match &resource.content_type {
+        Some(ContentType::Text(text)) => json!({
+            "uri": resource.uri,
+            "mimeType": text.mime_type,
+            "text": text.content,
+        }),
+        // The bytes are the base64 text the server sent.
+        Some(ContentType::Binary(binary)) => json!({
+            "uri": resource.uri,
+            "mimeType": binary.mime_type,
+            "blob": String::from_utf8_lossy(&binary.data),
+        }),
+        None => json!({ "uri": resource.uri }),
+    }
 }
 
 #[cfg(test)]

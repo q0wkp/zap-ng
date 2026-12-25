@@ -180,11 +180,42 @@ pub fn serialize_result(result: &api::message::ToolCallResult) -> String {
             return serde_json::to_string(&json).unwrap_or_else(|_| "{}".to_owned());
         }
     }
-    if let Some(json) = mcp::serialize_result(inner) {
+    if let Some(json) = mcp::serialize_result_without_text(inner) {
         return serde_json::to_string(&json).unwrap_or_else(|_| "{}".to_owned());
     }
     // Fallback:不识别的 variant(用户后续轮次还没注册的 tool 也走这里)。
     r#"{"status":"unsupported_tool_result"}"#.to_owned()
+}
+
+/// The text of a stored tool result as the model gets it in every request: the text its message
+/// holds, or for a result stored only in its structured form, what [`serialize_result`] makes of
+/// it.
+pub fn stored_result_text(message: &api::Message, result: &api::message::ToolCallResult) -> String {
+    use api::message::tool_call_result::Result as MsgR;
+
+    let text = &message.server_message_data;
+    let is_structured = match &result.result {
+        // An MCP result stored with its text goes out as that text (`text_to_store`).
+        Some(MsgR::CallMcpTool(_) | MsgR::ReadMcpResource(_)) => text.is_empty(),
+        Some(_) => true,
+        None => false,
+    };
+    if is_structured {
+        serialize_result(result)
+    } else if text.is_empty() {
+        r#"{"status":"empty"}"#.to_owned()
+    } else {
+        text.clone()
+    }
+}
+
+/// The text to store in the message of a result kept in its structured form: that of an MCP
+/// result, and nothing for any other tool. A stored MCP result without it was written before the
+/// text was kept, and is replayed the way it was sent then.
+pub fn text_to_store(result: &api::message::tool_call_result::Result) -> String {
+    mcp::serialize_result(result)
+        .map(|json| json.to_string())
+        .unwrap_or_default()
 }
 
 /// 把 *当前轮 client 端执行* 完毕的 `AIAgentActionResult` 序列化为 JSON 字符串

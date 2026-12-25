@@ -37,6 +37,7 @@ use super::protocol::{
 };
 use super::question::{Description, describe, note_of, shown_command};
 use crate::ai::agent::api::serde_json_to_prost;
+use crate::ai::agent_providers::tools::text_to_store;
 use crate::ai::blocklist::new_external_action_id;
 
 const AGENT_OUTPUT_TEXT_PATH: &str = "agent_output.text";
@@ -851,7 +852,16 @@ impl AcpTurnMapper {
     }
 
     fn result_message(&self, result: ToolCallResult) -> Message {
-        self.new_message(MessageKind::ToolCallResult(result))
+        // ZapNG's own agent reads the result when the conversation is handed to it.
+        let server_message_data = result
+            .result
+            .as_ref()
+            .map(text_to_store)
+            .unwrap_or_default();
+        Message {
+            server_message_data,
+            ..self.new_message(MessageKind::ToolCallResult(result))
+        }
     }
 
     /// A boundary is required when results would otherwise land in the same stream as the tool
@@ -1221,13 +1231,11 @@ impl AcpTurnMapper {
         let result = state
             .projection
             .result(&action_id, output, state.raw_output.as_ref(), failed);
-        Some(
-            self.new_message(MessageKind::ToolCallResult(ToolCallResult {
-                tool_call_id: action_id,
-                context: None,
-                result: Some(result),
-            })),
-        )
+        Some(self.result_message(ToolCallResult {
+            tool_call_id: action_id,
+            context: None,
+            result: Some(result),
+        }))
     }
 
     fn plan(&mut self, entries: &[PlanEntry]) -> Vec<ClientAction> {

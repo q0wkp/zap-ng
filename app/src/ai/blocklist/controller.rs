@@ -4392,8 +4392,8 @@ impl BlocklistAIController {
     ) -> warp_multi_agent_api::Message {
         let structured_result =
             crate::ai::agent_providers::tools::action_result_to_msg_result(result);
-        let server_message_data = if structured_result.is_some() {
-            String::new()
+        let server_message_data = if let Some(structured_result) = &structured_result {
+            crate::ai::agent_providers::tools::text_to_store(structured_result)
         } else if super::command_blacklist::is_blocked_input_result(&result.result) {
             super::command_blacklist::BLOCKED_INPUT_TOOL_RESULT.to_owned()
         } else if declined_by_user && result.result.is_cancelled() {
