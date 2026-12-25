@@ -2016,7 +2016,9 @@ impl AgentDriver {
                         ctx.spawn(stops_settled, move |me, _, ctx| {
                             me.end_run_for_settled_conversation(conversation_id, run_exit, ctx);
                         });
+                        return;
                     }
+                    me.end_run_for_settled_conversation(*conversation_id, run_exit.clone(), ctx);
                 }
 
                 BlocklistAIHistoryEvent::SetActiveConversation { .. } => {

@@ -5,14 +5,18 @@ use ai_types::AmbientAgentTaskId;
 use tempfile::TempDir;
 use warp_cli::agent::Harness;
 use warp_managed_secrets::ManagedSecretValue;
-use warpui::App;
+use warp_terminal::event::ExitReason;
+use warpui::{App, SingletonEntity as _};
 
 use super::{
-    AgentDriver, LEGACY_OZ_PARENT_LISTENER_MANAGED_EXTERNALLY_ENV, LEGACY_OZ_PARENT_STATE_ROOT_ENV,
-    OZ_MESSAGE_LISTENER_STATE_ROOT_ENV, WARP_MESSAGE_LISTENER_STATE_ROOT_ENV,
-    build_secret_env_vars,
+    AgentDriver, AgentRunPrompt, LEGACY_OZ_PARENT_LISTENER_MANAGED_EXTERNALLY_ENV,
+    LEGACY_OZ_PARENT_STATE_ROOT_ENV, OZ_MESSAGE_LISTENER_STATE_ROOT_ENV,
+    SDKConversationOutputStatus, WARP_MESSAGE_LISTENER_STATE_ROOT_ENV, build_secret_env_vars,
 };
+use crate::ai::agent::RenderableAIError;
 use crate::ai::agent_sdk::task_env_vars;
+use crate::ai::blocklist::BlocklistAIHistoryModel;
+use crate::terminal::model_events::ModelEvent;
 use crate::test_util::terminal::{add_window_with_terminal, initialize_app_for_terminal_view};
 
 // ── build_secret_env_vars tests ──────────────────────────────────────────────
@@ -334,5 +338,58 @@ fn releasing_the_native_conversation_tolerates_closed_terminal_window() {
         driver.update(&mut app, |driver, ctx| {
             AgentDriver::release_native_prompt_conversation(driver, ctx);
         });
+    });
+}
+
+/// The pane stays open when the shell of a run exits, so nothing but the failed conversation is
+/// left to end the run.
+#[test]
+fn a_command_that_exits_the_shell_ends_the_run_with_its_error() {
+    App::test((), |mut app| async move {
+        initialize_app_for_terminal_view(&mut app);
+        let terminal_view = add_window_with_terminal(&mut app, None);
+        let temp = TempDir::new().unwrap();
+        let driver = app.add_model(|ctx| {
+            let terminal_driver = super::terminal::TerminalDriver::create_from_existing_view(
+                terminal_view.clone(),
+                ctx,
+            );
+            AgentDriver::new_for_test(temp.path().to_path_buf(), terminal_driver, ctx)
+        });
+        let mut completion = driver.update(&mut app, |driver, ctx| {
+            driver.execute_run(AgentRunPrompt::Local(String::new()), ctx)
+        });
+
+        let conversation_id = BlocklistAIHistoryModel::handle(&app)
+            .update(&mut app, |history, ctx| {
+                history.start_new_conversation(terminal_view.id(), false, false, ctx)
+            });
+        terminal_view.update(&mut app, |view, _| {
+            view.model
+                .lock()
+                .block_list_mut()
+                .active_block_mut()
+                .set_agent_interaction_mode_for_requested_command(
+                    "action-1".to_owned().into(),
+                    None,
+                    conversation_id,
+                );
+        });
+        assert!(completion.try_recv().unwrap().is_none());
+
+        let model_events =
+            terminal_view.read(&app, |view, _| view.model_event_dispatcher().clone());
+        model_events.update(&mut app, |_, ctx| {
+            ctx.emit(ModelEvent::Exit {
+                reason: ExitReason::ShellProcessExited,
+            });
+        });
+
+        assert!(matches!(
+            completion.try_recv().unwrap(),
+            Some(SDKConversationOutputStatus::Error {
+                error: RenderableAIError::AgentExitedShell { .. }
+            })
+        ));
     });
 }
