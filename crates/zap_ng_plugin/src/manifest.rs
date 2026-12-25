@@ -57,6 +57,9 @@ pub struct Manifest {
     /// Only those of the plugins shipped with the application are run.
     #[serde(default)]
     pub migrations: Vec<Migration>,
+    /// The texts of the steps the plugin says it is at while it works, by their names.
+    #[serde(default)]
+    pub steps: BTreeMap<String, Text>,
 }
 
 /// One step of the hook [`MIGRATE_HOOK`].

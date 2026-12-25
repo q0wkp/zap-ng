@@ -5,13 +5,17 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, anyhow};
+use tokio::io::AsyncWrite;
 use wasmtime::component::{Component, HasSelf, Linker, ResourceTable};
-use wasmtime::{Config, Engine, ResourceLimiter, Store};
+use wasmtime::{Config, Engine, ResourceLimiter, Store, Trap};
+use wasmtime_wasi::cli::{IsTerminal, StdoutStream};
 use wasmtime_wasi::{FsPerms, WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
 
 use crate::config_files::ConfigPaths;
@@ -201,6 +205,13 @@ impl WasiView for State {
 impl Host for State {
     async fn log(&mut self, level: LogLevel, message: String) {
         self.run.note_sign();
+        let name = match level {
+            LogLevel::Debug => "DEBUG",
+            LogLevel::Info => "INFO",
+            LogLevel::Warn => "WARN",
+            LogLevel::Error => "ERROR",
+        };
+        self.run.keep_line(name, &message);
         let level = match level {
             LogLevel::Debug => log::Level::Debug,
             LogLevel::Info => log::Level::Info,
@@ -220,11 +231,17 @@ impl Host for State {
         service: String,
         key: String,
     ) -> Result<Option<String>, String> {
-        self.with_secrets(move |services| services.read_secret(&service, &key))
-            .await
+        let secret = self
+            .with_secrets(move |services| services.read_secret(&service, &key))
+            .await?;
+        if let Some(secret) = &secret {
+            self.run.keep_out(secret);
+        }
+        Ok(secret)
     }
 
     async fn write_secret(&mut self, key: String, value: String) -> Result<(), String> {
+        self.run.keep_out(&value);
         self.with_secrets(move |services| services.write_secret(&key, &value))
             .await
     }
@@ -273,6 +290,10 @@ impl Host for State {
             self.run.hold(held);
         }
     }
+
+    async fn progress(&mut self, done: u64, total: u64, step: String) {
+        self.run.note_progress(done, total, &step);
+    }
 }
 
 impl State {
@@ -298,6 +319,74 @@ impl State {
         self.config_files.as_ref().ok_or_else(|| {
             "the plugin's manifest doesn't ask for the configuration files in this hook".to_owned()
         })
+    }
+}
+
+/// The standard error of a plugin, whose lines are kept with the call's others.
+struct GuestStderr(Run);
+
+impl IsTerminal for GuestStderr {
+    fn is_terminal(&self) -> bool {
+        false
+    }
+}
+
+impl StdoutStream for GuestStderr {
+    fn async_stream(&self) -> Box<dyn AsyncWrite + Send + Sync> {
+        Box::new(StderrLines {
+            run: self.0.clone(),
+            unfinished: Vec::new(),
+        })
+    }
+}
+
+struct StderrLines {
+    run: Run,
+    unfinished: Vec<u8>,
+}
+
+impl StderrLines {
+    /// A line longer than this is kept in pieces.
+    const MOST: usize = 4096;
+
+    fn keep(&mut self) {
+        let line = std::mem::take(&mut self.unfinished);
+        if !line.is_empty() {
+            self.run
+                .keep_line("STDERR", &String::from_utf8_lossy(&line));
+        }
+    }
+}
+
+impl AsyncWrite for StderrLines {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        _: &mut Context<'_>,
+        bytes: &[u8],
+    ) -> Poll<std::io::Result<usize>> {
+        for byte in bytes {
+            if *byte == b'\n' || self.unfinished.len() == Self::MOST {
+                self.keep();
+            }
+            if *byte != b'\n' {
+                self.unfinished.push(*byte);
+            }
+        }
+        Poll::Ready(Ok(bytes.len()))
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
+}
+
+impl Drop for StderrLines {
+    fn drop(&mut self) {
+        self.keep();
     }
 }
 
@@ -380,6 +469,7 @@ impl PluginHost {
     ) -> Result<String> {
         // The call runs on a thread of its own: its Tokio runtime can't be entered on a thread
         // that is already inside one, as the application's background executor's threads are.
+        run.keep_line("HOST", &format!("called for {hook}"));
         let result = std::thread::scope(|scope| {
             scope
                 .spawn(|| self.call_on_this_thread(plugin, hook, payload, config, run))
@@ -392,6 +482,10 @@ impl PluginHost {
                 })
         });
         run.end();
+        match &result {
+            Ok(_) => run.keep_line("HOST", "done"),
+            Err(error) => run.keep_line("HOST", &format!("{error:#}")),
+        }
         result
     }
 
@@ -426,6 +520,7 @@ impl PluginHost {
                 OverMemoryLimit.into()
             } else {
                 log::info!("Plugin {id} was stopped on {hook}");
+                run.note_stopped();
                 Stopped.into()
             });
         }
@@ -455,7 +550,12 @@ impl PluginHost {
             Ok(Ok(answer)) => Ok(answer),
             Ok(Err(message)) => Err(anyhow!("the plugin {id} failed on {hook}: {message}")),
             Err(error) => {
-                Err(runtime_error(error).context(format!("the plugin {id} stopped on {hook}")))
+                let crashed = error.is::<Trap>();
+                let error = runtime_error(error);
+                if crashed {
+                    run.note_crash();
+                }
+                Err(error.context(format!("the plugin {id} stopped on {hook}")))
             }
         }
     }
@@ -493,7 +593,7 @@ impl PluginHost {
             config_files.remove_unfinished();
         }
         let state = State {
-            wasi: self.wasi_ctx(plugin)?,
+            wasi: self.wasi_ctx(plugin, run)?,
             table: ResourceTable::new(),
             plugin_id: plugin.manifest.id.clone(),
             config: config.to_owned(),
@@ -514,13 +614,15 @@ impl PluginHost {
         Ok(store)
     }
 
-    fn wasi_ctx(&self, plugin: &Plugin) -> Result<WasiCtx> {
+    fn wasi_ctx(&self, plugin: &Plugin, run: &Run) -> Result<WasiCtx> {
         let work_dir = self.dirs.work.join(&plugin.manifest.id);
         std::fs::create_dir_all(&work_dir)
             .with_context(|| format!("can't create {}", work_dir.display()))?;
 
         let mut builder = WasiCtxBuilder::new();
         builder.env("HOME", GUEST_HOME_DIR);
+        // Where a plugin says why it panics.
+        builder.stderr(GuestStderr(run.clone()));
         // Who the user is is no business of a plugin the user installed.
         if plugin.origin == Origin::Bundled
             && let Some(user) = ["USER", "LOGNAME"]

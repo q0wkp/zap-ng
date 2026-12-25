@@ -78,6 +78,12 @@ interface host {
     /// prepared into place. Works only in the hooks the manifest lists under the capability
     /// `config_files`; elsewhere it does nothing.
     hold-stop: func(held: bool);
+
+    /// Says how far the plugin is with this call: `done` of `total`, in any unit, and the step
+    /// it is on, by a name the manifest's `[steps]` has a text for. ZapNG shows both where the
+    /// user waits for the plugin. The figure shown never goes back, and a `total` of 0 leaves
+    /// it as it is. Like any other call of the host it is a sign of life.
+    progress: func(done: u64, total: u64, step: string);
 }
 
 world plugin {

@@ -115,9 +115,36 @@ impl Guest for Probe {
             // Writes the settings, or with no text the other application's, which it answers with.
             "config-file" => {
                 let imported = host::ConfigFile::ImportedSettings;
-                let file = if payload.is_empty() { imported } else { host::ConfigFile::Settings };
+                let file = if payload.is_empty() {
+                    imported
+                } else {
+                    host::ConfigFile::Settings
+                };
                 host::replace_config_files(&[(file, payload)])?;
                 Ok(host::read_config_file(imported)?.unwrap_or_default())
+            }
+            // Says, a line each, that it is at a step: `<done> <total> <step>`.
+            "progress" => {
+                for line in payload.lines() {
+                    let mut words = line.splitn(3, ' ');
+                    let mut number = || words.next()?.parse().ok();
+                    let (done, total) = number().zip(number()).ok_or("expected two numbers")?;
+                    host::progress(done, total, words.next().unwrap_or_default());
+                }
+                Ok(String::new())
+            }
+            // Writes secrets wherever it can.
+            "leak" => {
+                eprintln!("about to write {payload}");
+                host::write_secret("key", &payload)?;
+                let read = host::read_secret("old-service", "key")?.unwrap_or_default();
+                host::log(host::LogLevel::Debug, "both are here");
+                for secret in [payload, read] {
+                    host::log(host::LogLevel::Debug, &format!("it is {secret}"));
+                    host::progress(1, 2, &secret);
+                    eprint!("{secret}");
+                }
+                panic!("that was all")
             }
             "trap" => panic!("the probe was asked to trap"),
             "spin" => loop {
@@ -130,6 +157,18 @@ impl Guest for Probe {
                 }
                 host::log(host::LogLevel::Info, "still here");
             },
+            // Gets some way, and then no further.
+            "hang" => {
+                for done in 0..3 {
+                    host::progress(done, 8, "themes");
+                    let line = format!("reading ~/themes/{done}.yaml");
+                    host::log(host::LogLevel::Debug, &line);
+                }
+                host::log(host::LogLevel::Warn, "~/themes/2.yaml is a link to itself");
+                loop {
+                    std::hint::spin_loop();
+                }
+            }
             // Each of these takes a number of milliseconds.
             "sleep" => {
                 std::thread::sleep(milliseconds(&payload)?);
@@ -175,7 +214,9 @@ impl Guest for Probe {
 
 /// Takes this many megabytes, writes to them and returns how many it had.
 fn take_memory(megabytes: usize) -> usize {
-    let pieces: Vec<Vec<u8>> = (0..megabytes).map(|piece| vec![piece as u8 | 1; 1 << 20]).collect();
+    let pieces: Vec<Vec<u8>> = (0..megabytes)
+        .map(|piece| vec![piece as u8 | 1; 1 << 20])
+        .collect();
     std::hint::black_box(&pieces).len()
 }
 

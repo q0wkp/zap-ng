@@ -17,6 +17,7 @@ mod load_order;
 mod manifest;
 mod migrations;
 mod run;
+mod run_lines;
 
 pub use config_files::ConfigPaths;
 pub use database::Database;
@@ -29,4 +30,5 @@ pub use manifest::{
 pub use migrations::{
     FailureCause, MigrationData, MigrationFailure, Migrations, PrivateFiles, run_migrations_again,
 };
-pub use run::{OverMemoryLimit, PATIENCE, Run, RunState, Stopped};
+pub use run::{OverMemoryLimit, PATIENCE, Progress, Run, RunState, Stopped};
+pub use run_lines::RunLines;

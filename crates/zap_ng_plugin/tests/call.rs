@@ -727,8 +727,50 @@ fn a_plugin_file_that_was_replaced_is_noticed() {
 #[test]
 fn a_plugin_that_traps_fails_its_own_call_only() {
     let Some(fixture) = fixture("") else { return };
-    let error = fixture.call("trap", "").unwrap_err();
-    assert!(error.contains("trap"), "{error}");
+    let run = Run::default();
+    let error = fixture
+        .host
+        .call(&fixture.plugin, "trap", "", "", &run)
+        .unwrap_err();
+    assert!(format!("{error:#}").contains("trap"), "{error:#}");
+    assert!(run.has_crashed());
+    // It says why on its standard error.
+    let lines = run.lines().to_string();
+    assert!(lines.contains("the probe was asked to trap"), "{lines}");
     // The host still works afterwards.
     assert_eq!(fixture.call("echo", "again").unwrap(), "again|limit = 3\n");
+}
+
+#[test]
+fn a_plugin_says_how_far_it_is() {
+    let Some(fixture) = fixture("") else { return };
+    let run = Run::default();
+    let payload = "0 0 \n1 4 files\n3 4 files\n2 4 secrets";
+    fixture
+        .host
+        .call(&fixture.plugin, "progress", payload, "", &run)
+        .unwrap();
+    let progress = run.progress().unwrap();
+    assert_eq!(progress.fraction, Some(0.75));
+    assert_eq!(progress.step, "secrets");
+    assert!(!run.has_crashed());
+}
+
+#[test]
+fn what_is_kept_of_a_call_holds_debug_lines_and_no_secret() {
+    let Some(fixture) = fixture("[capabilities]\nsecrets = true\n") else {
+        return;
+    };
+    let run = Run::default();
+    let written = r#"{"openai": "sk-1234567890"}"#;
+    fixture
+        .host
+        .call(&fixture.plugin, "leak", written, "", &run)
+        .unwrap_err();
+    let kept = format!("{}\n{:?}", run.lines(), run.progress());
+    assert!(kept.contains("DEBUG   both are here"), "{kept}");
+    assert!(kept.contains("that was all"), "{kept}");
+    for secret in ["sk-1234567890", "old-service/key"] {
+        assert!(!kept.contains(secret), "{kept}");
+    }
 }
