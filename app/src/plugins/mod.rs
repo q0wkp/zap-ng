@@ -43,6 +43,8 @@ pub use runs::{PluginRun, PluginRuns};
 use serde::{Deserialize, Serialize};
 pub use startup::Follow;
 use startup::{Task, follow};
+#[cfg(feature = "integration_tests")]
+pub(crate) use startup_window::NO_WINDOW_ENV_VAR;
 pub use startup_window::run_window;
 use warp_core::channel::ChannelState;
 use warpui_extras::secure_storage;

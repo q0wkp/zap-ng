@@ -154,8 +154,8 @@ pub fn test_plugin_memory_limit_zh_cn() -> Builder {
     plugin_memory_limit("zh")
 }
 
-/// Has the plugin hang and be given up before the test's window opens, since no other can: the
-/// small one gets no display.
+/// Has the plugin hang and be given up before the test's window opens, since the small one that
+/// would let the user stop it draws nothing.
 fn give_up_a_plugin(utils: &mut TestSetupUtils) {
     install_probe_plugin();
     let home = std::env::var("HOME").expect("the test has a home directory");
@@ -166,14 +166,7 @@ fn give_up_a_plugin(utils: &mut TestSetupUtils) {
     let path = std::env::var("PATH").unwrap_or_default();
     utils.set_env("PATH", Some(format!("{}:{path}", programs.display())));
 
-    let displays = ["DISPLAY", "WAYLAND_DISPLAY"].map(|name| (name, std::env::var(name).ok()));
-    for (name, _) in &displays {
-        utils.set_env(*name, None::<&str>);
-    }
-    run_hanging_probe_plugin();
-    for (name, display) in displays {
-        utils.set_env(name, display);
-    }
+    run_hanging_probe_plugin(utils);
 }
 
 fn click_beside_the_dialog() -> TestStep {
@@ -199,7 +192,8 @@ fn check_the_saved_file() -> TestStep {
         let missing = [
             "Call: hang\nStep: themes\nProgress: 25.0 %\n",
             "it did not respond, and no window could show that\n",
-            "Window 2: ",
+            "Window 1: it drew nothing within 20 s\n",
+            "Window 2: it drew nothing within 20 s\n",
             "reading ~/themes/2.yaml\n",
         ]
         .into_iter()

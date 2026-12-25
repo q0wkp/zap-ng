@@ -7,13 +7,13 @@
 use std::path::Path;
 use std::time::Duration;
 
-use warpui::integration::{AssertionOutcome, TestStep};
+use warpui::integration::{AssertionOutcome, TestSetupUtils, TestStep};
 use warpui::{AppContext, SingletonEntity as _, ViewHandle, WindowId};
 
 pub use crate::plugins::RunState;
 use crate::plugins::{
     DeferredCall, FAILURE_CLOSE_BUTTON_POSITION_ID, FAILURE_SAVE_BUTTON_POSITION_ID,
-    FAILURE_TEXT_POSITION_ID, PluginFailureDialog, PluginRuns, defer_call,
+    FAILURE_TEXT_POSITION_ID, NO_WINDOW_ENV_VAR, PluginFailureDialog, PluginRuns, defer_call,
 };
 use crate::settings_view::plugins_page::{
     BACK_BUTTON_POSITION_ID, MEMORY_LIMIT_FIELD_POSITION_ID, MEMORY_LIMIT_SWITCH_POSITION_ID,
@@ -110,16 +110,19 @@ pub fn install_probe_plugin() {
     .expect("the component can be copied");
 }
 
-/// Has the plugin hang before the main window opens, as an import would, and comes back once
-/// ZapNG has given it up. Called in the test's set-up, where no window can be opened.
-pub fn run_hanging_probe_plugin() {
+/// Has the plugin hang before the main window opens, as an import would, where the small window
+/// that shows it draws nothing, and comes back once ZapNG has given it up. Called in the test's
+/// set-up.
+pub fn run_hanging_probe_plugin(utils: &mut TestSetupUtils) {
     let call = DeferredCall {
         plugin: PLUGIN.to_owned(),
         hook: HANGING_HOOK.to_owned(),
         payload: String::new(),
     };
     defer_call(call).expect("the call can be left for the start");
+    utils.set_env(NO_WINDOW_ENV_VAR, Some("1"));
     crate::plugins::run_deferred_calls();
+    utils.set_env(NO_WINDOW_ENV_VAR, None::<&str>);
 }
 
 /// Clicks the plugin's button in the plugin settings.

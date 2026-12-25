@@ -45,6 +45,11 @@ const BUTTON_SIZE: (f32, f32) = (96., 36.);
 /// What macOS draws its own window buttons on.
 const TITLE_BAR_HEIGHT: f32 = if cfg!(target_os = "macos") { 28. } else { 0. };
 
+/// While this is set, the window's process starts and draws nothing, as where no window can be
+/// shown.
+#[cfg(feature = "integration_tests")]
+pub const NO_WINDOW_ENV_VAR: &str = "WARP_TEST_PLUGIN_PROGRESS_NO_WINDOW";
+
 /// Runs the small window, as the process of its own that it is, until its standard input closes
 /// or the user closes it.
 pub fn run_window(name: &str, text: &str, language: Option<&str>) -> Result<()> {
@@ -61,6 +66,12 @@ pub fn run_window(name: &str, text: &str, language: Option<&str>) -> Result<()> 
         // Whoever opened the window is done with it, or gone.
         end_window();
     });
+    #[cfg(feature = "integration_tests")]
+    if std::env::var_os(NO_WINDOW_ENV_VAR).is_some() {
+        loop {
+            std::thread::park();
+        }
+    }
 
     let callbacks = AppCallbacks {
         // On macOS an application outlives its windows.
