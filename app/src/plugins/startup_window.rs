@@ -7,6 +7,7 @@
 //! It is drawn like ZapNG's own dialogs, in the look the settings files ask for at that moment.
 
 use std::io::Write as _;
+use std::time::Duration;
 
 use anyhow::Result;
 use instant::Instant;
@@ -30,8 +31,9 @@ use warpui::{
     LayoutContext, PaintContext, SingletonEntity, SizeConstraint, TypedActionView, View,
     ViewContext, WindowId,
 };
+use zap_ng_plugin::Progress;
 
-use super::startup::{NOT_RESPONDING_LINE, STOP_LINE};
+use super::startup::{DRAWN_LINE, News, STOP_LINE};
 use crate::ssh_profiles::toolbar_reveal::{FRAME, Slide, standard_curve};
 use crate::ui_components::dialog::dialog_styles;
 
@@ -49,10 +51,12 @@ pub fn run_window(name: &str, text: &str, language: Option<&str>) -> Result<()> 
     if let Some(language) = language {
         crate::i18n::set_locale(language);
     }
-    let (sender, states) = async_channel::unbounded();
+    let (sender, news) = async_channel::unbounded();
     std::thread::spawn(move || {
         for line in std::io::stdin().lines().map_while(Result::ok) {
-            let _ = sender.try_send(line == NOT_RESPONDING_LINE);
+            if let Some(news) = News::of_line(&line) {
+                let _ = sender.try_send(news);
+            }
         }
         // Whoever opened the window is done with it, or gone.
         end_window();
@@ -90,11 +94,23 @@ pub fn run_window(name: &str, text: &str, language: Option<&str>) -> Result<()> 
                 ..Default::default()
             },
             |ctx| {
-                let _ = ctx.spawn_stream_local(states, ProgressView::set_not_responding, |_, _| {});
+                let _ = ctx.spawn_stream_local(news, ProgressView::hear, |_, _| {});
+                ctx.on_next_frame_drawn(|| say(DRAWN_LINE));
                 ProgressView::new(name, text, ctx.window_id())
             },
         );
     })
+}
+
+/// Tells the application something. Without anyone to tell, nobody waits for the window either.
+fn say(line: &str) {
+    let mut output = std::io::stdout();
+    if writeln!(output, "{line}")
+        .and_then(|()| output.flush())
+        .is_err()
+    {
+        end_window();
+    }
 }
 
 /// Ends the small window's process. Nothing in it needs cleaning up, and a graphics driver's own
@@ -142,18 +158,20 @@ fn centered(screen: RectF, size: Vector2F) -> RectF {
     RectF::new(screen.origin() + (screen.size() - size) * 0.5, size)
 }
 
-/// What the small window shows: the plugin, what it does or that it does not respond, and Stop.
+/// What the small window shows: the plugin, what it does and how far it is or that it does not
+/// respond, and Stop.
 struct ProgressView {
     window: WindowId,
     name: String,
-    text: String,
+    /// What the plugin does: its task, until it says which step it is at.
+    text: ChangingText,
+    bar: Bar,
     /// On its way from running (0) to not responding (1), or back.
     not_responding: Slide,
     /// Whether the view is drawn anew for each frame of that.
     animates: bool,
     stopping: bool,
     button_state: MouseStateHandle,
-    opened_at: Instant,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -166,18 +184,29 @@ impl ProgressView {
         Self {
             window,
             name,
-            text,
+            text: ChangingText::new(text),
+            bar: Bar::new(Instant::now()),
             not_responding: Slide::default(),
             animates: false,
             stopping: false,
             button_state: MouseStateHandle::default(),
-            opened_at: Instant::now(),
         }
     }
 
-    fn set_not_responding(&mut self, not_responding: bool, ctx: &mut ViewContext<Self>) {
-        self.not_responding
-            .set_shown(not_responding, true, Instant::now());
+    fn hear(&mut self, news: News, ctx: &mut ViewContext<Self>) {
+        let now = Instant::now();
+        match news {
+            News::Running => self.not_responding.set_shown(false, true, now),
+            News::NotResponding => self.not_responding.set_shown(true, true, now),
+            News::Progress(Progress { fraction, step }) => {
+                if !step.is_empty() {
+                    self.text.change(step, now);
+                }
+                if let Some(fraction) = fraction {
+                    self.bar.fill(fraction, now);
+                }
+            }
+        }
         ctx.notify();
         if !self.animates {
             self.animates = true;
@@ -187,7 +216,8 @@ impl ProgressView {
 
     fn draw_next_frame(ctx: &mut ViewContext<Self>) {
         let _ = ctx.spawn(async { Timer::after(FRAME).await }, |view, _, ctx| {
-            view.animates = view.not_responding.is_moving(Instant::now());
+            let now = Instant::now();
+            view.animates = view.not_responding.is_moving(now) || view.text.is_changing(now);
             ctx.notify();
             if view.animates {
                 Self::draw_next_frame(ctx);
@@ -224,13 +254,7 @@ impl TypedActionView for ProgressView {
             ProgressViewAction::Stop => {
                 self.stopping = true;
                 ctx.notify();
-                let mut output = std::io::stdout();
-                if writeln!(output, "{STOP_LINE}")
-                    .and_then(|()| output.flush())
-                    .is_err()
-                {
-                    end_window();
-                }
+                say(STOP_LINE);
             }
         }
     }
@@ -247,7 +271,8 @@ impl View for ProgressView {
         let ui_builder = appearance.ui_builder();
         let surface = theme.surface_1();
         let dialog = dialog_styles(appearance);
-        let (running, not_responding) = visibilities(self.not_responding.position(Instant::now()));
+        let now = Instant::now();
+        let (running, not_responding) = visibilities(self.not_responding.position(now));
 
         let title = ui_builder
             .paragraph(self.name.clone())
@@ -284,11 +309,12 @@ impl View for ProgressView {
                 ),
             )
         } else {
+            let (text, visibility) = self.text.shown(now);
             (
-                line(self.text.clone(), faded(secondary, running)),
+                line(text.to_owned(), faded(secondary, running * visibility)),
                 Container::new(
                     ProgressTrack {
-                        opened_at: self.opened_at,
+                        progress: self.bar,
                         bar: faded(theme.accent().into_solid(), running),
                         track: faded(theme.surface_3().into_solid(), running),
                         size: None,
@@ -363,9 +389,139 @@ impl View for ProgressView {
     }
 }
 
-/// Says that something is going on, without saying how far it is: a bar that runs along a track.
-struct ProgressTrack {
+/// A line whose text goes before the next one comes in its place.
+struct ChangingText {
+    old: String,
+    new: String,
+    /// When `old` began to go.
+    changed_at: Option<Instant>,
+}
+
+impl ChangingText {
+    const CHANGE: Duration = Duration::from_millis(250);
+
+    fn new(text: String) -> Self {
+        Self {
+            old: String::new(),
+            new: text,
+            changed_at: None,
+        }
+    }
+
+    /// How far the change is, from 0 to 1.
+    fn position(&self, now: Instant) -> f32 {
+        self.changed_at.map_or(1., |changed_at| {
+            let elapsed = now.saturating_duration_since(changed_at);
+            (elapsed.as_secs_f32() / Self::CHANGE.as_secs_f32()).min(1.)
+        })
+    }
+
+    fn is_changing(&self, now: Instant) -> bool {
+        self.position(now) < 1.
+    }
+
+    fn change(&mut self, text: String, now: Instant) {
+        if text == self.new {
+            return;
+        }
+        let position = self.position(now);
+        if position > 0.5 {
+            // The new one goes from where it has come to.
+            self.old = std::mem::take(&mut self.new);
+            self.changed_at = Some(now - Self::CHANGE.mul_f32(1. - position));
+        }
+        self.new = text;
+    }
+
+    /// The text there is now, and how visible it is.
+    fn shown(&self, now: Instant) -> (&str, f32) {
+        let position = self.position(now);
+        let (old, new) = visibilities(position);
+        if position <= 0.5 {
+            (&self.old, old)
+        } else {
+            (&self.new, new)
+        }
+    }
+}
+
+/// How much of the track is filled. Until there is a figure, a bar runs along the track.
+#[derive(Clone, Copy)]
+struct Bar {
     opened_at: Instant,
+    /// From no figure (0) to the first one (1).
+    has_figure: Slide,
+    from: f32,
+    to: f32,
+    changed_at: Instant,
+}
+
+impl Bar {
+    const CHANGE: Duration = Duration::from_millis(400);
+    /// How long the running bar takes from one end to the other, in seconds.
+    const PERIOD: f32 = 1.8;
+
+    fn new(now: Instant) -> Self {
+        Self {
+            opened_at: now,
+            has_figure: Slide::default(),
+            from: 0.,
+            to: 0.,
+            changed_at: now,
+        }
+    }
+
+    /// Has the bar fill the track up to `fraction`, unless it already does.
+    fn fill(&mut self, fraction: f32, now: Instant) {
+        self.has_figure.set_shown(true, true, now);
+        let fraction = fraction.clamp(0., 1.);
+        if fraction > self.to {
+            self.from = self.filled(now);
+            self.to = fraction;
+            self.changed_at = now;
+        }
+    }
+
+    /// How much is filled at `now`: quick at first, so that a figure that changes often is
+    /// followed closely, and slow to arrive.
+    fn filled(&self, now: Instant) -> f32 {
+        let elapsed = now.saturating_duration_since(self.changed_at);
+        let left = 1. - (elapsed.as_secs_f32() / Self::CHANGE.as_secs_f32()).min(1.);
+        self.to - (self.to - self.from) * left.powi(3)
+    }
+
+    fn is_moving(&self, now: Instant) -> bool {
+        self.has_figure.position(now) < 1.
+            || now.saturating_duration_since(self.changed_at) < Self::CHANGE
+    }
+
+    /// Where the bar begins and ends on a track of length 1, and how visible it is. The running
+    /// bar goes before the one that fills the track comes, which starts at the beginning.
+    fn at(&self, now: Instant) -> (f32, f32, f32) {
+        let (running, filling) = visibilities(self.has_figure.position(now));
+        if filling > 0. {
+            (0., self.filled(now), filling)
+        } else {
+            let seconds = now.saturating_duration_since(self.opened_at).as_secs_f32();
+            let (tail, head) = Self::running_at(seconds);
+            (tail, head, running)
+        }
+    }
+
+    /// Where the running bar begins and ends, `seconds` after the window opened: its head starts
+    /// out and slows down, and its tail follows.
+    fn running_at(seconds: f32) -> (f32, f32) {
+        const TAIL_STARTS: f32 = 0.35;
+        let time = (seconds / Self::PERIOD).fract();
+        let head = standard_curve(time / (1. - TAIL_STARTS));
+        let tail = standard_curve((time - TAIL_STARTS) / (1. - TAIL_STARTS));
+        (tail, head)
+    }
+}
+
+/// Draws the [`Bar`] on its track.
+struct ProgressTrack {
+    progress: Bar,
     bar: ColorU,
     track: ColorU,
     size: Option<Vector2F>,
@@ -375,18 +531,6 @@ struct ProgressTrack {
 impl ProgressTrack {
     const HEIGHT: f32 = 4.;
     const RADIUS: CornerRadius = CornerRadius::with_all(Radius::Pixels(Self::HEIGHT / 2.));
-    /// How long the bar takes from one end to the other, in seconds.
-    const PERIOD: f32 = 1.8;
-
-    /// Where the bar begins and ends on a track of length 1, `seconds` after the window opened:
-    /// its head starts out and slows down, and its tail follows.
-    fn bar_at(seconds: f32) -> (f32, f32) {
-        const TAIL_STARTS: f32 = 0.35;
-        let time = (seconds / Self::PERIOD).fract();
-        let head = standard_curve(time / (1. - TAIL_STARTS));
-        let tail = standard_curve((time - TAIL_STARTS) / (1. - TAIL_STARTS));
-        (tail, head)
-    }
 }
 
 impl Element for ProgressTrack {
@@ -410,7 +554,8 @@ impl Element for ProgressTrack {
             .draw_rect_without_hit_recording(RectF::new(origin, size))
             .with_background(self.track)
             .with_corner_radius(Self::RADIUS);
-        let (tail, head) = Self::bar_at(self.opened_at.elapsed().as_secs_f32());
+        let now = Instant::now();
+        let (tail, head, visibility) = self.progress.at(now);
         let bar = RectF::new(
             origin + vec2f(tail * size.x(), 0.),
             vec2f((head - tail) * size.x(), size.y()),
@@ -419,10 +564,12 @@ impl Element for ProgressTrack {
         if bar.width() >= Self::HEIGHT {
             ctx.scene
                 .draw_rect_without_hit_recording(bar)
-                .with_background(self.bar)
+                .with_background(faded(self.bar, visibility))
                 .with_corner_radius(Self::RADIUS);
         }
-        ctx.repaint_after(FRAME);
+        if self.progress.is_moving(now) {
+            ctx.repaint_after(FRAME);
+        }
     }
 
     fn size(&self) -> Option<Vector2F> {

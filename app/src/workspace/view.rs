@@ -983,6 +983,9 @@ pub struct Workspace {
     new_worktree_modal: ModalViewState<Modal<NewWorktreeModal>>,
     close_session_confirmation_dialog: ViewHandle<CloseSessionConfirmationDialog>,
     rewind_confirmation_dialog: ViewHandle<RewindConfirmationDialog>,
+    /// Open while there is one: a plugin failed before this window opened.
+    #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
+    plugin_failure_dialog: Option<ViewHandle<crate::plugins::PluginFailureDialog>>,
     delete_conversation_confirmation_dialog: ViewHandle<DeleteConversationConfirmationDialog>,
     multiline_command_confirmation_dialog: ViewHandle<MultilineCommandConfirmationDialog>,
     resource_center_view: ViewHandle<ResourceCenterView>,
@@ -2697,6 +2700,7 @@ impl Workspace {
         #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
         {
             crate::plugins::tell_of_memory_limits(ctx);
+            crate::plugins::tell_of_failures(ctx);
             crate::plugins::offer_zap_import(ctx);
         }
 
@@ -3186,6 +3190,8 @@ impl Workspace {
             new_worktree_modal,
             close_session_confirmation_dialog,
             rewind_confirmation_dialog,
+            #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
+            plugin_failure_dialog: None,
             delete_conversation_confirmation_dialog,
             multiline_command_confirmation_dialog,
             resource_center_view,
@@ -16880,6 +16886,10 @@ impl Workspace {
             } else {
                 ctx.focus_self();
             }
+            #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
+            if let Some(dialog) = &self.plugin_failure_dialog {
+                ctx.focus(dialog);
+            }
 
             self.cancel_tab_rename(ctx);
         }
@@ -17092,6 +17102,34 @@ impl Workspace {
         self.native_modal.as_ref(ctx).shows_dangerous_dialog()
     }
 
+    #[cfg(feature = "integration_tests")]
+    pub(crate) fn plugin_failure_dialog(
+        &self,
+    ) -> Option<&ViewHandle<crate::plugins::PluginFailureDialog>> {
+        self.plugin_failure_dialog.as_ref()
+    }
+
+    /// Tells the user of the plugins that failed before this window opened, one after the other.
+    #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
+    pub fn show_plugin_failures(&mut self, ctx: &mut ViewContext<Self>) {
+        use crate::plugins::{PluginFailureDialog, PluginFailureDialogEvent};
+
+        self.plugin_failure_dialog = PluginFailureDialog::next(ctx);
+        match &self.plugin_failure_dialog {
+            Some(dialog) => {
+                ctx.subscribe_to_view(dialog, |workspace, _, event, ctx| match event {
+                    PluginFailureDialogEvent::Closed => workspace.show_plugin_failures(ctx),
+                });
+                ctx.focus(dialog);
+            }
+            None if self.current_workspace_state.is_native_quit_modal_open => {
+                ctx.focus(&self.native_modal);
+            }
+            None => self.focus_active_tab(ctx),
+        }
+        ctx.notify();
+    }
+
     fn handle_native_modal_event(&mut self, event: &NativeModalEvent, ctx: &mut ViewContext<Self>) {
         match event {
             NativeModalEvent::Close => {
@@ -17100,6 +17138,8 @@ impl Workspace {
                 #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
                 if let Some(dialog) = crate::plugins::take_next_dialog() {
                     self.show_native_modal(dialog, ctx);
+                } else if let Some(dialog) = &self.plugin_failure_dialog {
+                    ctx.focus(dialog);
                 }
             }
         }
@@ -25040,6 +25080,20 @@ impl View for Workspace {
         {
             stack.add_positioned_overlay_child(
                 ChildView::new(&self.multiline_command_confirmation_dialog).finish(),
+                OffsetPositioning::offset_from_parent(
+                    Vector2F::zero(),
+                    ParentOffsetBounds::WindowByPosition,
+                    ParentAnchor::Center,
+                    ChildAnchor::Center,
+                ),
+            );
+        }
+
+        // Under the question whether to quit.
+        #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
+        if let Some(dialog) = &self.plugin_failure_dialog {
+            stack.add_positioned_overlay_child(
+                ChildView::new(dialog).finish(),
                 OffsetPositioning::offset_from_parent(
                     Vector2F::zero(),
                     ParentOffsetBounds::WindowByPosition,

@@ -5,7 +5,7 @@ use zap_ng_plugin::Manifest;
 
 use super::*;
 
-fn plugin(id: &str, extra: &str, origin: Origin) -> Plugin {
+pub(super) fn plugin(id: &str, extra: &str, origin: Origin) -> Plugin {
     Plugin {
         manifest: Manifest::parse(&format!(
             "id = \"{id}\"\nversion = \"1.2\"\napi = \"0.1\"\n{extra}"

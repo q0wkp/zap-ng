@@ -78,11 +78,11 @@ All steps to run are asked for in one call of the hook, so the component is load
 ## Following and stopping
 
 `follow` in `app/src/plugins/startup.rs` runs the call and watches it from a thread beside it. After one second it
-opens a small window with the plugin's name, what it does, and a Stop button. The window says Not responding after 30
-seconds without a sign of life (`PATIENCE` in `crates/zap_ng_plugin/src/run.rs`), and goes back at the next one. A
-line under it says that the plugin may still be computing, which shows no sign either. A sign of life is any call the
-plugin makes into ZapNG, those for its files included. Time spent in a call that waits for something else, such as a
-keychain prompt, does not count.
+opens a small window with the plugin's name, the step it is on, a bar that fills, and a Stop button. The window says
+Not responding after 30 seconds without a sign of life (`PATIENCE` in `crates/zap_ng_plugin/src/run.rs`), and goes
+back at the next one. A line under it says that the plugin may still be computing, which shows no sign either. A sign
+of life is any call the plugin makes into ZapNG, those for its files included. Time spent in a call that waits for
+something else, such as a keychain prompt, does not count.
 
 The window is a process of its own, the same executable with a hidden subcommand:
 
@@ -93,7 +93,8 @@ The window is a process of its own, the same executable with a hidden subcommand
   (`app/src/settings/look_in_files.rs`), without waiting for them. If the theme in use can't be read, because the
   file is being converted or there is none yet before an import, the window takes another theme the settings name,
   or else the default dark or light one, as the system is.
-- It learns the state from its standard input and closes when that ends, so none is left behind by a killed ZapNG.
+- It learns the state and the progress from its standard input and closes when that ends, so none is left behind by a
+  killed ZapNG. On its standard output it says that its first frame is drawn, and that Stop was clicked.
 
 | What the user does | What happens |
 |--------------------|--------------|
@@ -101,8 +102,43 @@ The window is a process of its own, the same executable with a hidden subcommand
 | Nothing | The call goes on, however long it takes |
 | Starts `zap-ng agent run` or another command | There is no window. The state is written to standard error, and Ctrl+C ends the command |
 
-If the window can't be opened, nobody can be asked. The call is then stopped once it does not respond, so that the main
-window opens.
+### Progress
+
+The plugin says how far it is with the host function `progress`: how much is done, of how much, and the name of the
+step, whose text in each language is in the manifest's `[steps]`. A plugin that never calls it, as one built before
+the function existed, is shown with its task and a bar that runs along the track.
+
+- The bar never goes back: a lower figure than the last is ignored (`crates/zap_ng_plugin/src/run.rs`).
+- It is never full while the call goes on: what the plugin calls done is shown as 99% (`MOST_WHILE_RUNNING`).
+- The Zap upgrade assistant weighs its work before it begins (`plugins/import-zap/src/progress.rs`): an import by the
+  size of the files to copy, and a fixed share for the settings and for each saved secret; the migrations by the
+  same share for each step that is to run.
+
+### When no window can be shown
+
+While the window is there, only the user stops a plugin, since one that is silent may be computing. Without it
+nobody can be asked, and the main window might never open. A window counts as failed when its process ends with an
+error, or has not drawn its first frame after 20 seconds (`DRAWING_LIMIT`), which leaves time for a slow computer that
+loads its graphics driver. Once both openings have failed (`OPENINGS`), a call that does not respond is stopped as if
+the user had clicked Stop. One that gives signs of life goes on.
+
+The main window then shows a dialog (`app/src/plugins/failure_dialog.rs`), and the log has the same text. A plugin
+that crashes before the main window opens gets the same dialog. One the user stopped does not, nor one that failed
+with an error of its own, which has its place under [Results](#results).
+
+- The text has ZapNG's version, the system, the plugin, the hook, the step and the progress, how long the call ran and
+  was silent, why it was stopped, why each window failed, and the last log lines of the call, those of level debug
+  included, whatever the log's level is (`app/src/plugins/failure.rs`).
+- Those lines are kept in memory while the call runs, the newest 64 KiB of them (`MOST` in
+  `crates/zap_ng_plugin/src/run_lines.rs`).
+- No secret is in it: every value the plugin reads from the keychain or writes to it is remembered for the length of
+  the call, and a line that holds one, or a part of it, is replaced. An error in a settings file is given
+  without quoting the file. The home directory is written as `~`.
+- Only its Close button closes the dialog, so that neither a key meant for the terminal nor saving takes the text
+  away. Where Linux has neither `zenity` nor `kdialog` to ask for a place, the file goes into the downloads directory
+  or the home directory, and the dialog says where.
+
+### Stopping
 
 Stopping ends the plugin's code wherever it is. For the few steps that belong together (moving finished files into
 place), the plugin asks through the host function `hold-stop` to be left alone, for 10 seconds at most (`HOLD_LIMIT`),
@@ -111,6 +147,10 @@ and a stop takes effect after them. So the files are the old ones or the new one
 - A stopped migration counts as failed, is shown as such, and runs again on the next start.
 - A stopped import has copied Zap's files under other names only, or has put them all into place. It is not made
   again by itself; the next start asks about it.
+
+A file operation of the plugin that has begun is waited for, 2 seconds at most (`FILE_OPERATION_LIMIT`). One that ZapNG
+makes for the plugin, such as replacing the settings, can't be ended by a stop: on a network drive whose server is
+gone, ZapNG waits until the system gives up. The settings it would read next are on the same drive.
 
 ## Steps
 
@@ -138,7 +178,7 @@ and a stop takes effect after them. So the files are the old ones or the new one
 | Every step went through | The newest number is recorded |
 | A step failed | Its files are as they were, and the steps after it run all the same. The last step before it is recorded, so that it runs again on the next start, with those after it. The interface shows the error |
 | The database can't be read, or another process holds it for more than 5 seconds | The steps that need it fail without being run, so none of them takes it for an empty one. The others run |
-| The plugin can't be loaded, crashes, or is [stopped by the user](#following-and-stopping) | Every step that was to run counts as failed |
+| The plugin can't be loaded, crashes, or is [stopped](#stopping) | Every step that was to run counts as failed |
 | The shipped plugins are missing, as in a build run from the source tree | Nothing is converted, and the log says so |
 | ZapNG is killed during a step | Nothing was recorded, and the next start runs the steps again |
 | Two processes start together | One takes the lock and converts. The other waits for it, finds the steps done, and goes on with the converted files |

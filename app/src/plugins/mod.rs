@@ -18,6 +18,8 @@
 //! key = "value"
 //! ```
 
+mod failure;
+mod failure_dialog;
 mod memory_limit;
 mod runs;
 mod startup;
@@ -29,6 +31,13 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
 use anyhow::{Context as _, Result, anyhow};
+#[cfg(feature = "integration_tests")]
+pub(crate) use failure_dialog::{
+    FAILURE_CLOSE_BUTTON_POSITION_ID, FAILURE_SAVE_BUTTON_POSITION_ID, FAILURE_TEXT_POSITION_ID,
+};
+pub use failure_dialog::{
+    PluginFailureDialog, PluginFailureDialogEvent, init as init_failure_dialog, tell_of_failures,
+};
 pub use memory_limit::{BadMemoryLimit, MemoryLimit, memory_limit_toast_id, tell_of_memory_limits};
 pub use runs::{PluginRun, PluginRuns};
 use serde::{Deserialize, Serialize};
@@ -376,11 +385,7 @@ fn describe(
 /// settings.
 pub fn list() -> (Vec<PluginInfo>, Vec<UnusablePlugin>) {
     let (found, unusable) = find();
-    let languages: Vec<String> = crate::i18n::current_languages()
-        .iter()
-        .map(ToString::to_string)
-        .collect();
-    let plugins = describe(found, &PluginSettings::read(), &languages);
+    let plugins = describe(found, &PluginSettings::read(), &languages());
     let unusable = unusable
         .into_iter()
         .map(|rejected| UnusablePlugin {
@@ -563,11 +568,15 @@ fn name_of(id: &str) -> String {
 }
 
 fn shown_name(plugin: &Plugin) -> String {
-    let languages: Vec<String> = crate::i18n::current_languages()
+    plugin.manifest.name.get(&languages()).to_owned()
+}
+
+/// The interface's languages, the preferred one first.
+fn languages() -> Vec<String> {
+    crate::i18n::current_languages()
         .iter()
         .map(ToString::to_string)
-        .collect();
-    plugin.manifest.name.get(&languages).to_owned()
+        .collect()
 }
 
 /// ZapNG's directories as a plugin's manifest names them, relative to the home directory, and
@@ -673,7 +682,8 @@ fn is_new_install() -> bool {
 /// Whether the user turned the plugin off is not asked: ZapNG reads the present form alone, so
 /// the configuration would seem to be gone.
 ///
-/// It takes as long as it needs, and `how` lets the user follow and stop it. Stopping leaves
+/// It takes as long as it needs, and `how` lets the user follow and stop it; it is stopped by
+/// itself only when it does not respond and no window could show that. Stopping leaves
 /// every file as it was or converted, never a mix; the steps then count as failed, and are done
 /// on the next start.
 pub fn migrate_configuration(how: Follow) {
@@ -697,8 +707,7 @@ pub fn migrate_configuration(how: Follow) {
         }
         let run = Run::default();
         run.limit_memory(PluginSettings::read().memory_limit(&plugin.manifest.id));
-        let name = || shown_name(&plugin);
-        let failed = follow(how, Task::Migration, &name, &run, || {
+        let failed = follow(how, Task::Migration, &plugin, MIGRATE_HOOK, &run, || {
             migrations.run(is_new_install, &database, &run, |payload| {
                 host()?.call(&plugin, MIGRATE_HOOK, payload, "", &run)
             })
@@ -765,15 +774,15 @@ impl Plugins {
 
 /// A call to make on the next start, before the application reads its settings and data.
 #[derive(Debug, Deserialize, Serialize)]
-struct DeferredCall {
-    plugin: String,
-    hook: String,
-    payload: String,
+pub(crate) struct DeferredCall {
+    pub plugin: String,
+    pub hook: String,
+    pub payload: String,
 }
 
 /// Leaves a call for the next start. A plugin that replaces the application's files, as an
 /// import does, can't run while the application has them open.
-fn defer_call(call: DeferredCall) -> Result<()> {
+pub(crate) fn defer_call(call: DeferredCall) -> Result<()> {
     let dir = work_dir();
     std::fs::create_dir_all(&dir).with_context(|| format!("can't create {}", dir.display()))?;
     let path = dir.join(DEFERRED_CALLS_FILE_NAME);
@@ -817,29 +826,34 @@ pub fn run_deferred_calls() {
     for call in calls {
         let is_import =
             call.plugin == zap_import::PLUGIN_ID && call.hook == zap_import::IMPORT_HOOK;
-        let run = Run::default();
-        let name = || {
-            plugins
-                .plugin(&call.plugin)
-                .map(shown_name)
-                .unwrap_or_default()
+        let Some(plugin) = plugins.plugin(&call.plugin) else {
+            log::warn!("The plugin {} is not loaded", call.plugin);
+            continue;
         };
-        let result = follow(Follow::Window, Task::Import, &name, &run, || {
-            if is_import {
-                // Said before the import, so that a crash during it does not lose it: the import
-                // can bring files of an earlier form.
-                match run_migrations_again(&work_dir(), &call.plugin, &run) {
-                    Err(error) if error.is::<Stopped>() => return Err(error),
-                    Err(error) => {
-                        log::warn!("Can't have the migrations run after the import: {error:#}");
+        let run = Run::default();
+        let result = follow(
+            Follow::Window,
+            Task::Import,
+            plugin,
+            &call.hook,
+            &run,
+            || {
+                if is_import {
+                    // Said before the import, so that a crash during it does not lose it: the import
+                    // can bring files of an earlier form.
+                    match run_migrations_again(&work_dir(), &call.plugin, &run) {
+                        Err(error) if error.is::<Stopped>() => return Err(error),
+                        Err(error) => {
+                            log::warn!("Can't have the migrations run after the import: {error:#}");
+                        }
+                        Ok(()) => {}
                     }
-                    Ok(()) => {}
                 }
-            }
-            // What a plugin copies may have been private.
-            let _private = PrivateFiles::new();
-            plugins.call(&call.plugin, &call.hook, &call.payload, &run)
-        });
+                // What a plugin copies may have been private.
+                let _private = PrivateFiles::new();
+                plugins.call(&call.plugin, &call.hook, &call.payload, &run)
+            },
+        );
         match result {
             Ok(answer) => {
                 log::info!("Plugin {} finished {}: {answer}", call.plugin, call.hook);
@@ -849,8 +863,10 @@ pub fn run_deferred_calls() {
                         continue;
                     }
                     let run = Run::default();
-                    let detect = || plugins.call(&call.plugin, "detect", "", &run);
-                    let directories = follow(Follow::Window, Task::Import, &name, &run, detect)
+                    let hook = zap_import::DETECT_HOOK;
+                    let detect = || plugins.call(&call.plugin, hook, "", &run);
+                    let detected = follow(Follow::Window, Task::Import, plugin, hook, &run, detect);
+                    let directories = detected
                         .ok()
                         .and_then(|found| serde_json::from_str::<Vec<String>>(&found).ok())
                         .unwrap_or_default();

@@ -49,7 +49,7 @@ const ASK_TO_IMPORT: &str = "ask_to_import";
 const ASK_TO_UPDATE: &str = "ask_to_update";
 
 /// The plugin's hooks, as the runs of plugins name them.
-const DETECT_HOOK: &str = "detect";
+pub(super) const DETECT_HOOK: &str = "detect";
 const SETTINGS_MODIFIED_HOOK: &str = "settings-modified";
 pub(super) const IMPORT_HOOK: &str = "import";
 
@@ -407,7 +407,8 @@ fn removal_dialog(errors: usize, command: String) -> AlertDialogWithCallbacks<Ap
     )
 }
 
-/// Leaves the questions about Zap for the next start: the user just stopped an import.
+/// Leaves the questions about Zap for the next start: the user just stopped an import, or is told
+/// that a plugin failed.
 pub(super) fn do_not_offer_on_this_start() {
     OFFERED_THIS_RUN.store(true, Ordering::Relaxed);
 }
