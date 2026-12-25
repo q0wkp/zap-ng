@@ -32,7 +32,7 @@ use crate::workspace::view::TAB_BAR_POSITION_ID;
 /// How long the toolbar takes to slide into view or out of it.
 const SLIDE: Duration = Duration::from_millis(250);
 /// How often the toolbar is drawn anew while it slides.
-const FRAME: Duration = Duration::from_millis(16);
+pub(crate) const FRAME: Duration = Duration::from_millis(16);
 
 /// Whether the pointer at `position` keeps the toolbar in view: on the tab bar, or on the
 /// toolbar itself while it is out.
@@ -137,7 +137,7 @@ pub(crate) fn standard_curve(time: f32) -> f32 {
 
 /// Where the toolbar is on its way between hidden (0) and fully out (1).
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Slide {
+pub(crate) struct Slide {
     shown: bool,
     /// Where it was when it last turned around.
     from: f32,

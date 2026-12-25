@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2020-2026 Denver Technologies, Inc.
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: MIT AND AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; listed the monitors without an active window too.
 
 use anyhow::anyhow;
 use pathfinder_geometry::rect::RectF;
@@ -140,8 +140,8 @@ impl X11Manager {
     }
 
     pub(super) fn list_monitor_bounds(&self) -> anyhow::Result<Box<[PhysicalMonitorBounds]>> {
-        let active_window_id = self.get_active_window()?;
-        let mut monitors = self.get_monitors(active_window_id)?;
+        // Any window of the screen does, and an empty desktop has no active one.
+        let mut monitors = self.get_monitors(self.screen().root)?;
         // Ensure the primary display is first. This is not
         monitors.sort_by_key(|monitor| std::cmp::Reverse(monitor.primary));
         Ok(monitors

@@ -9,7 +9,8 @@
 //! it. A process can run only one event loop, and this one's belongs to the main window, so the
 //! small one is a process of its own, the same executable with a worker subcommand. It is told
 //! the state in lines on its standard input and exits when that closes; a click on Stop is a
-//! line on its standard output. Closing the window stops the plugin too.
+//! line on its standard output. Closing the window stops the plugin too. What it shows is in
+//! [`super::startup_window`].
 
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::process::{Child, ChildStdin, Stdio};
@@ -21,18 +22,6 @@ use std::time::Duration;
 use anyhow::{Context as _, Result, anyhow};
 use command::blocking::Command;
 use instant::Instant;
-use warp_core::ui::appearance::Appearance;
-use warpui::elements::{
-    Container, CrossAxisAlignment, Flex, MainAxisAlignment, MainAxisSize, MouseStateHandle,
-    ParentElement, Shrinkable,
-};
-use warpui::platform::{AppBuilder, AppCallbacks, WindowBounds};
-use warpui::ui_components::button::ButtonVariant;
-use warpui::ui_components::components::{UiComponent, UiComponentStyles};
-use warpui::{
-    AddWindowOptions, AppContext, Element, Entity, SingletonEntity, TypedActionView, View,
-    ViewContext,
-};
 use zap_ng_plugin::{Run, RunState};
 
 /// How long a plugin runs before the window opens: most are done by then.
@@ -47,9 +36,9 @@ const CLOSING_LIMIT: Duration = Duration::from_secs(1);
 /// How often the window is opened, should it crash.
 const OPENINGS: usize = 2;
 
-const NOT_RESPONDING_LINE: &str = "not-responding";
+pub(super) const NOT_RESPONDING_LINE: &str = "not-responding";
 const RUNNING_LINE: &str = "running";
-const STOP_LINE: &str = "stop";
+pub(super) const STOP_LINE: &str = "stop";
 
 /// What a plugin does before the main window opens.
 #[derive(Clone, Copy, Debug)]
@@ -270,188 +259,6 @@ impl Drop for Window {
         }
         let _ = self.process.kill();
         let _ = self.process.wait();
-    }
-}
-
-/// Runs the small window, as the process of its own that it is, until its standard input closes
-/// or the user closes it.
-pub fn run_window(name: &str, text: &str, language: Option<&str>) -> Result<()> {
-    if let Some(language) = language {
-        crate::i18n::set_locale(language);
-    }
-    let (sender, states) = async_channel::unbounded();
-    std::thread::spawn(move || {
-        for line in std::io::stdin().lines().map_while(Result::ok) {
-            let _ = sender.try_send(line == NOT_RESPONDING_LINE);
-        }
-        // Whoever opened the window is done with it, or gone.
-        end_window();
-    });
-
-    let callbacks = AppCallbacks {
-        // On macOS an application outlives its windows.
-        on_window_will_close: Some(Box::new(|_, _| end_window())),
-        ..Default::default()
-    };
-    #[allow(unused_mut)]
-    let mut app = AppBuilder::new(callbacks, Box::new(crate::ASSETS), None);
-    #[cfg(target_os = "macos")]
-    {
-        use warpui::platform::mac::AppExt as _;
-        // The main window's application is the one the Dock shows.
-        app.set_show_dock_icon_on_launch(false);
-        app.set_activate_on_launch(true);
-    }
-    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    {
-        use warpui::platform::linux::{AppBuilderExt as _, is_wayland_env_var_set};
-        app.set_window_class(warp_core::channel::ChannelState::app_id().to_string());
-        // As the application does while its setting is not changed.
-        app.force_x11(!is_wayland_env_var_set());
-    }
-    let (name, text) = (name.to_owned(), text.to_owned());
-    app.run(move |ctx| {
-        crate::appearance::register_default_appearance(ctx);
-        ctx.add_window(
-            AddWindowOptions {
-                title: Some(name.clone()),
-                window_bounds: WindowBounds::ExactSize(warpui::geometry::vector::vec2f(480., 160.)),
-                ..Default::default()
-            },
-            |ctx| {
-                let _ = ctx.spawn_stream_local(
-                    states,
-                    |view: &mut ProgressView, not_responding, ctx| {
-                        view.not_responding = not_responding;
-                        ctx.notify();
-                    },
-                    |_, _| {},
-                );
-                ProgressView {
-                    name,
-                    text,
-                    not_responding: false,
-                    stopping: false,
-                    button_state: MouseStateHandle::default(),
-                }
-            },
-        );
-    })
-}
-
-/// Ends the small window's process. Nothing in it needs cleaning up, and a graphics driver's own
-/// clean-up at exit may abort while its threads still draw, which would look like a crash.
-fn end_window() -> ! {
-    // SAFETY: `_exit` ends the process and touches none of its memory.
-    unsafe { libc::_exit(0) }
-}
-
-/// What the small window shows: the plugin, what it does or that it does not respond, and Stop.
-struct ProgressView {
-    name: String,
-    text: String,
-    not_responding: bool,
-    stopping: bool,
-    button_state: MouseStateHandle,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-enum ProgressViewAction {
-    Stop,
-}
-
-impl Entity for ProgressView {
-    type Event = ();
-}
-
-impl TypedActionView for ProgressView {
-    type Action = ProgressViewAction;
-
-    fn handle_action(&mut self, action: &Self::Action, ctx: &mut ViewContext<Self>) {
-        match action {
-            ProgressViewAction::Stop => {
-                self.stopping = true;
-                ctx.notify();
-                let mut output = std::io::stdout();
-                if writeln!(output, "{STOP_LINE}")
-                    .and_then(|()| output.flush())
-                    .is_err()
-                {
-                    end_window();
-                }
-            }
-        }
-    }
-}
-
-impl View for ProgressView {
-    fn ui_name() -> &'static str {
-        "PluginProgressView"
-    }
-
-    fn render(&self, app: &AppContext) -> Box<dyn Element> {
-        let appearance = Appearance::as_ref(app);
-        let theme = appearance.theme();
-        let ui_builder = appearance.ui_builder();
-        let background = theme.background();
-        let line = |text: String, color| {
-            let line = ui_builder.paragraph(text).with_style(UiComponentStyles {
-                font_color: Some(color),
-                font_size: Some(13.),
-                ..Default::default()
-            });
-            Container::new(line.build().finish())
-                .with_margin_top(6.)
-                .finish()
-        };
-        let secondary = theme.sub_text_color(background).into_solid();
-        let mut texts = Flex::column().with_child(
-            ui_builder
-                .paragraph(self.name.clone())
-                .with_style(UiComponentStyles {
-                    font_color: Some(theme.main_text_color(background).into_solid()),
-                    font_size: Some(15.),
-                    ..Default::default()
-                })
-                .build()
-                .finish(),
-        );
-        if self.not_responding {
-            texts.add_child(line(
-                crate::t!("plugins-not-responding"),
-                theme.ui_warning_color(),
-            ));
-            texts.add_child(line(crate::t!("plugins-not-responding-note"), secondary));
-        } else {
-            texts.add_child(line(self.text.clone(), secondary));
-        }
-        let texts = texts.finish();
-        let stop = ui_builder
-            .button(ButtonVariant::Secondary, self.button_state.clone())
-            .with_text_label(crate::t!("common-stop"));
-        let stop = if self.stopping {
-            stop.disabled().build().finish()
-        } else {
-            stop.build()
-                .on_click(|ctx, _, _| ctx.dispatch_typed_action(ProgressViewAction::Stop))
-                .finish()
-        };
-        let row = Flex::row()
-            .with_cross_axis_alignment(CrossAxisAlignment::Center)
-            .with_main_axis_size(MainAxisSize::Max)
-            .with_main_axis_alignment(MainAxisAlignment::SpaceBetween)
-            .with_child(Shrinkable::new(1., texts).finish())
-            .with_child(Container::new(stop).with_margin_left(16.).finish())
-            .finish();
-        let centered = Flex::column()
-            .with_main_axis_size(MainAxisSize::Max)
-            .with_main_axis_alignment(MainAxisAlignment::Center)
-            .with_child(row)
-            .finish();
-        Container::new(centered)
-            .with_uniform_padding(24.)
-            .with_background(background)
-            .finish()
     }
 }
 

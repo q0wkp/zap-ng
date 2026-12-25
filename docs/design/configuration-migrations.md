@@ -88,7 +88,11 @@ The window is a process of its own, the same executable with a hidden subcommand
 
 - A process can have only one event loop, and ZapNG's belongs to the main window. Opening the main window first
   would mean that it starts without settings and database, or reads files that are half converted.
-- The window touches no file, and a crash in it leaves the conversion alone. It is then opened once more.
+- The window writes no file, and a crash in it leaves the conversion alone. It is then opened once more.
+- It takes the theme, the interface font and the language from the settings files as they are when it opens
+  (`app/src/settings/look_in_files.rs`), without waiting for them. If the theme in use can't be read, because the
+  file is being converted or there is none yet before an import, the window takes another theme the settings name,
+  or else the default dark or light one, as the system is.
 - It learns the state from its standard input and closes when that ends, so none is left behind by a killed ZapNG.
 
 | What the user does | What happens |

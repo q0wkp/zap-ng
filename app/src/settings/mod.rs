@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added the module for the settings file of ZapNG-only options and the alias preview setting, and limited quake-window autohide to macOS; renamed the Warp and Zap names to ZapNG.
+// Modified by q0wkp in 2026: added the module for the settings file of ZapNG-only options and the alias preview setting, and limited quake-window autohide to macOS; renamed the Warp and Zap names to ZapNG; added the look the settings files give a window that opens before the settings do.
 
 mod accessibility;
 pub mod ai;
@@ -30,6 +30,8 @@ pub mod language;
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod linux;
 mod local_control;
+#[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
+pub mod look_in_files;
 pub mod native_preference;
 pub mod network;
 pub mod network_secrets;

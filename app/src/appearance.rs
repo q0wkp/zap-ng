@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: gave the text layout the fallback fonts of the terminal and UI fonts, the UI font in a family of its own; removed the Windows-only default UI font and loaded the bundled font directly; renamed the Warp and Zap names to ZapNG; reset the default icon on every channel, as Warp's Local channel, which skipped it, was removed; added the look of a window that opens before the settings are read.
+// Modified by q0wkp in 2026: gave the text layout the fallback fonts of the terminal and UI fonts, the UI font in a family of its own; removed the Windows-only default UI font and loaded the bundled font directly; renamed the Warp and Zap names to ZapNG; reset the default icon on every channel, as Warp's Local channel, which skipped it, was removed; added the look of a window that opens before the settings do.
 
 use settings::Setting as _;
 use warpui::fonts::FamilyId;
@@ -593,26 +593,27 @@ fn build_appearance(ctx: &mut AppContext) -> Appearance {
     )
 }
 
-/// Registers the look of a window that opens before the settings are read: the default theme, as
-/// light or dark as the system, and the bundled fonts.
+/// Registers the look of a window that opens before the settings do: the user's theme and
+/// interface font, as far as the settings files give them at this moment.
 #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
-pub(crate) fn register_default_appearance(ctx: &mut AppContext) {
-    use warp_core::ui::appearance::DEFAULT_UI_FONT_SIZE;
-    use warpui::platform::SystemTheme;
-
-    use crate::themes::default_themes::{dark_theme, light_theme};
-
-    let theme = match ctx.system_theme() {
-        SystemTheme::Dark => dark_theme(),
-        SystemTheme::Light => light_theme(),
-    };
+pub(crate) fn register_appearance_in_files(ctx: &mut AppContext) {
+    let look = crate::settings::look_in_files::LookInFiles::read(ctx.system_theme());
     let monospace =
         load_default_monospace_font_family(ctx).expect("unable to load default monospace font");
-    let ui = load_default_ui_font_family(ctx).expect("unable to load default ui font family");
+    let bundled_ui =
+        load_default_ui_font_family(ctx).expect("unable to load default ui font family");
     let password = load_password_font_family(ctx).expect("unable to load password font family");
+    let ui = look
+        .ui_font_name
+        .and_then(|name| get_or_load_font_family(&name, ctx))
+        .unwrap_or(bundled_ui);
+    let ui_fallbacks = load_fallback_font_families(look.ui_fallback_font_names, ctx);
+    warpui::fonts::Cache::handle(ctx).update(ctx, |font_cache, _| {
+        font_cache.set_family_fallbacks([(ui, ui_fallbacks)].into());
+    });
     ctx.add_singleton_model(move |_| {
         Appearance::new(
-            theme,
+            look.theme,
             monospace,
             MonospaceFontSize::default_value(),
             Default::default(),
@@ -621,7 +622,7 @@ pub(crate) fn register_default_appearance(ctx: &mut AppContext) {
             monospace,
             Vec::new(),
             password,
-            DEFAULT_UI_FONT_SIZE,
+            look.ui_font_size,
             Default::default(),
         )
     });

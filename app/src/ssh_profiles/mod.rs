@@ -28,7 +28,7 @@ pub mod shell_prompt;
 pub mod su_password_injector;
 #[cfg(any(test, feature = "integration_tests"))]
 pub(crate) mod test_support;
-mod toolbar_reveal;
+pub(crate) mod toolbar_reveal;
 pub mod tree_view;
 pub mod widgets;
 pub mod zmx_sessions;

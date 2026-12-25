@@ -21,6 +21,7 @@
 mod memory_limit;
 mod runs;
 mod startup;
+mod startup_window;
 mod zap_import;
 
 use std::collections::{BTreeMap, HashMap};
@@ -31,8 +32,9 @@ use anyhow::{Context as _, Result, anyhow};
 pub use memory_limit::{BadMemoryLimit, MemoryLimit, memory_limit_toast_id, tell_of_memory_limits};
 pub use runs::{PluginRun, PluginRuns};
 use serde::{Deserialize, Serialize};
-pub use startup::{Follow, run_window};
+pub use startup::Follow;
 use startup::{Task, follow};
+pub use startup_window::run_window;
 use warp_core::channel::ChannelState;
 use warpui_extras::secure_storage;
 pub use zap_import::{

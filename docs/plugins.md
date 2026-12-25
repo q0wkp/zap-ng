@@ -80,7 +80,7 @@ A plugin has no time limit. While it works, Settings > Plugins shows it as Runni
 
 After 30 seconds without a sign of life, a log line or any other call into ZapNG, it is shown as Not responding, and a notice offers to stop it. That does not mean it has hung: it may still be computing. Close the notice to go on waiting: ZapNG does not stop it for that, and shows it as running again at its next sign of life. A question of the system keychain does not count against it.
 
-An import and the conversion of configuration from an earlier version run before the main window opens. When one takes longer than a second, a small window shows it with the same Stop button.
+An import and the conversion of configuration from an earlier version run before the main window opens. When one takes longer than a second, a small window in your theme shows it with the same Stop button.
 
 <a id="a-plugins-memory-limit"></a>
 
