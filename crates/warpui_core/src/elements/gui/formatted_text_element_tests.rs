@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
 use pathfinder_color::ColorU;
 use pathfinder_geometry::rect::RectF;
-use pathfinder_geometry::vector::vec2f;
+use pathfinder_geometry::vector::{Vector2F, vec2f};
 use string_offset::{ByteOffset, StringRange};
 use vec1::vec1;
 
@@ -21,14 +21,19 @@ use super::{
     FormattedTextElement, FrameMouseHandlers, HeadingFontSizeMultipliers, HighlightedHyperlink,
     HyperlinkSupport, LaidOutTextFrame, apply_secret_replacements,
 };
-use crate::elements::{Element, PartialClickableElement, Point, SelectableElement, ZIndex};
+use crate::elements::{
+    Element, MouseStateHandle, PartialClickableElement, Point, SelectableElement, ZIndex,
+};
 use crate::event::DispatchedEvent;
 use crate::fonts::{FamilyId, FontId};
 use crate::platform::WindowStyle;
 use crate::text::word_boundaries::WordBoundariesPolicy;
 use crate::text::{BlockHeaderSize, SelectionDirection, SelectionType};
 use crate::text_layout::{Glyph, Line, Run, TextAlignment, TextFrame, TextStyle};
-use crate::{App, AppContext, Entity, Event, Presenter, TypedActionView};
+use crate::{
+    AfterLayoutContext, App, AppContext, Entity, EntityIdSet, Event, EventContext, LayoutContext,
+    PaintContext, Presenter, SizeConstraint, TypedActionView, WindowInvalidation,
+};
 
 #[test]
 fn test_default_heading_font_size_multipliers() {
@@ -623,4 +628,127 @@ fn single_click_on_link_is_handled_so_selection_is_not_started() {
             );
         });
     });
+}
+
+/// Shows a line whose first four chars are a link, and renders it anew each time as real views do.
+struct LinkHoverTestView {
+    link_mouse_state: MouseStateHandle,
+    /// The highlight state the view keeps between renders. `None` passes a new one each time.
+    highlighted_link: Option<HighlightedHyperlink>,
+}
+
+impl Entity for LinkHoverTestView {
+    type Event = ();
+}
+
+impl crate::core::View for LinkHoverTestView {
+    fn ui_name() -> &'static str {
+        "formatted_text_link_hover_test_view"
+    }
+
+    fn render(&self, _: &AppContext) -> Box<dyn Element> {
+        let (mut element, _) = element_with_clickable_link("linktext", 4);
+        let handlers = FrameMouseHandlers::default().with_hoverable_char_range(
+            0..4,
+            self.link_mouse_state.clone(),
+            None,
+            |_is_hovering, _ctx, _app| {},
+        );
+        *element.text_frame_mouse_handlers[0].borrow_mut() = handlers;
+        element.hyperlink_support.highlighted_hyperlink =
+            self.highlighted_link.clone().unwrap_or_default();
+        Box::new(PositionedText(element))
+    }
+}
+
+impl TypedActionView for LinkHoverTestView {
+    type Action = ();
+}
+
+/// Keeps the positions the test gave the text, since the test fonts lay out no glyphs.
+struct PositionedText(FormattedTextElement);
+
+impl Element for PositionedText {
+    fn layout(&mut self, _: SizeConstraint, _: &mut LayoutContext, _: &AppContext) -> Vector2F {
+        self.0.size.expect("the test positions the text")
+    }
+
+    fn after_layout(&mut self, _: &mut AfterLayoutContext, _: &AppContext) {}
+
+    fn paint(&mut self, _: Vector2F, _: &mut PaintContext, _: &AppContext) {}
+
+    fn size(&self) -> Option<Vector2F> {
+        self.0.size
+    }
+
+    fn origin(&self) -> Option<Point> {
+        self.0.origin
+    }
+
+    fn dispatch_event(
+        &mut self,
+        event: &DispatchedEvent,
+        ctx: &mut EventContext,
+        app: &AppContext,
+    ) -> bool {
+        self.0.dispatch_event(event, ctx, app)
+    }
+}
+
+/// Draws `frames` frames with the mouse resting on the link, dispatching the mouse position after
+/// each one as a window does, and returns for each frame whether it asked for another.
+fn frames_asking_for_redraw(
+    highlighted_link: Option<HighlightedHyperlink>,
+    frames: usize,
+) -> Vec<bool> {
+    App::test((), |mut app| async move {
+        let app = &mut app;
+        let (window_id, _) = app.add_window(WindowStyle::NotStealFocus, |_| LinkHoverTestView {
+            link_mouse_state: MouseStateHandle::default(),
+            highlighted_link,
+        });
+        let root_view_id = app.root_view_id(window_id).expect("the window has a view");
+        let mut presenter = Presenter::new(window_id);
+
+        app.update(move |ctx| {
+            (0..frames)
+                .map(|_| {
+                    let mut updated = EntityIdSet::default();
+                    updated.insert(root_view_id);
+                    let invalidation = WindowInvalidation {
+                        updated,
+                        ..Default::default()
+                    };
+                    presenter.invalidate(invalidation, ctx);
+                    presenter.build_scene(vec2f(200.0, 50.0), 1.0, None, ctx);
+                    let mouse_at_rest = Event::MouseMoved {
+                        position: vec2f(TEST_GLYPH_ADVANCE / 2.0, 5.0),
+                        cmd: false,
+                        shift: false,
+                        is_synthetic: true,
+                    };
+                    let result = presenter.dispatch_event(mouse_at_rest, ctx);
+                    result.notified.contains(&root_view_id)
+                })
+                .collect()
+        })
+    })
+}
+
+/// The highlight is drawn by the render after the one the mouse was seen in, so a view that keeps
+/// the state is redrawn once.
+#[test]
+fn hovering_a_link_redraws_once_when_the_view_keeps_the_highlight() {
+    assert_eq!(
+        frames_asking_for_redraw(Some(HighlightedHyperlink::default()), 3),
+        [true, false, false]
+    );
+}
+
+/// A view that passes a new highlight state in every render must not be redrawn for it: each new
+/// frame would find the state changed again, and the window would redraw without end for as long
+/// as the mouse rests on the link.
+#[test]
+fn hovering_a_link_never_redraws_for_a_highlight_the_next_render_cannot_see() {
+    assert_eq!(frames_asking_for_redraw(None, 3), [false, false, false]);
 }

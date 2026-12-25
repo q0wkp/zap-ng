@@ -2272,7 +2272,14 @@ impl Element for FormattedTextElement {
                     .expect("Failed to acquire lock on highlighted_hyperlink")
                     .clone();
 
-                if link_pos_before != link_pos_after {
+                // The next render reads the highlighted link to underline it. When this element
+                // is the only owner of that state (the caller passed a new one for this render),
+                // the state is dropped before the next render can read it. Redrawing for it would
+                // show nothing new, and would never end: after every frame the mouse position is
+                // dispatched again, and a new, empty state changes again.
+                let next_render_sees_link =
+                    Arc::strong_count(&self.hyperlink_support.highlighted_hyperlink) > 1;
+                if link_pos_before != link_pos_after && next_render_sees_link {
                     ctx.notify();
                 }
                 result
