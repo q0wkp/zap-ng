@@ -1,12 +1,16 @@
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use std::fs::File;
+use std::io::{Read as _, Write as _};
 use std::path::Path;
 
 use serde::Serialize;
-use toml_edit::{DocumentMut, Item, Table};
+use toml_edit::{Item, Table};
 
 use crate::migrations::{ConfigFile, ConfigFiles};
+use crate::progress::{Progress, FILES, SETTINGS};
+use crate::ssh_hosts::parse_document;
 
 /// Zap's directories and ZapNG's directory for the same, relative to the home directory. The
 /// first is in the home directory on every system, the next three are Linux's, the last macOS's.
@@ -56,9 +60,46 @@ pub fn detect(home: &Path) -> Vec<&'static str> {
 
 /// The file that holds the settings, in Zap and in ZapNG. The host copies it for the plugin.
 const SETTINGS_FILE_NAME: &str = "settings.toml";
+const ZAP_NG_FILE_NAME: &str = "zap-ng.toml";
 
 /// The directory, in each of ZapNG's, that the files are copied to before any is put in place.
 const STAGING_DIRECTORY: &str = ".zap-ng-import";
+
+/// What copying a file and moving it into place take besides its bytes, and what the settings and
+/// each secret take, in the bytes that could be copied meanwhile. Only the bar goes by it.
+const FILE_SIZE: u64 = 64 * 1024;
+const SETTINGS_SIZE: u64 = 1024 * 1024;
+pub const SECRET_SIZE: u64 = 1024 * 1024;
+
+/// How much there is to do for [`import_settings`], or with a `home` for [`import_files`] there,
+/// as they report it.
+pub fn import_size(home: Option<&Path>) -> u64 {
+    let of_files: u64 = DIRECTORIES
+        .iter()
+        .filter_map(|(zap, _)| Some(home?.join(zap)))
+        .map(|from| dir_size(&from, &|name| name == SETTINGS_FILE_NAME))
+        .sum();
+    of_files + SETTINGS_SIZE
+}
+
+/// What [`copy_dir`] and [`move_into_place`] report for a directory.
+fn dir_size(from: &Path, is_left_out: &dyn Fn(&str) -> bool) -> u64 {
+    let entries = std::fs::read_dir(from).into_iter().flatten().flatten();
+    entries
+        .filter(|entry| {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            !is_left_behind(&name) && !is_left_out(&name)
+        })
+        .map(|entry| match entry.file_type() {
+            Ok(file_type) if file_type.is_dir() => dir_size(&entry.path(), &|_| false),
+            Ok(file_type) if file_type.is_file() => {
+                entry.metadata().map_or(0, |metadata| metadata.len()) + 2 * FILE_SIZE
+            }
+            _ => 0,
+        })
+        .sum()
+}
 
 /// Copies Zap's directories under `home` to ZapNG's, and its settings as [`import_settings`]
 /// does. The files are copied beside ZapNG's first and then moved into place together, which a
@@ -68,8 +109,10 @@ pub fn import_files(
     config_files: &dyn ConfigFiles,
     settings_routes: &[(String, String)],
     settings_values: &[(String, String, String)],
+    progress: &Progress,
 ) -> Report {
     let mut report = Report::default();
+    progress.begin(FILES);
     remove_unfinished_import(home);
     let mut staged = Vec::new();
     for (zap, zap_ng) in DIRECTORIES {
@@ -82,15 +125,18 @@ pub fn import_files(
                 &staging,
                 &|name| name == SETTINGS_FILE_NAME,
                 &mut report,
+                progress,
             );
             staged.push((staging, to));
         }
     }
     config_files.hold_stop(true);
     for (staging, to) in &staged {
-        move_into_place(staging, to, &mut report);
+        move_into_place(staging, to, &mut report, progress);
     }
+    progress.begin(SETTINGS);
     copy_settings(config_files, settings_routes, settings_values, &mut report);
+    progress.advance(SETTINGS_SIZE);
     config_files.hold_stop(false);
     remove_unfinished_import(home);
     report
@@ -114,11 +160,14 @@ pub fn import_settings(
     config_files: &dyn ConfigFiles,
     settings_routes: &[(String, String)],
     settings_values: &[(String, String, String)],
+    progress: &Progress,
 ) -> Report {
     let mut report = Report::default();
+    progress.begin(SETTINGS);
     config_files.hold_stop(true);
     copy_settings(config_files, settings_routes, settings_values, &mut report);
     config_files.hold_stop(false);
+    progress.advance(SETTINGS_SIZE);
     report
 }
 
@@ -141,14 +190,11 @@ fn copy_settings(
             settings = renamed_settings;
             report.settings_renamed = renamed;
         }
-        Err(error) => report.errors.push(format!("{SETTINGS_FILE_NAME}: {error}")),
+        Err(error) => report.errors.push(error),
     }
     let split = config_files
         .read(ConfigFile::ZapNg)
-        .and_then(|zap_ng| {
-            split_settings(&settings, &zap_ng.unwrap_or_default(), routes)
-                .map_err(|error| format!("{SETTINGS_FILE_NAME}: {error}"))
-        })
+        .and_then(|zap_ng| split_settings(&settings, &zap_ng.unwrap_or_default(), routes))
         .and_then(|(settings, zap_ng, moved)| {
             if moved > 0 {
                 config_files.replace(&[
@@ -175,7 +221,13 @@ fn copy_settings(
 }
 
 /// Copies what is in `from`, but for the names directly in it that `is_left_out` says.
-fn copy_dir(from: &Path, to: &Path, is_left_out: &dyn Fn(&str) -> bool, report: &mut Report) {
+fn copy_dir(
+    from: &Path,
+    to: &Path,
+    is_left_out: &dyn Fn(&str) -> bool,
+    report: &mut Report,
+    progress: &Progress,
+) {
     if let Err(error) = std::fs::create_dir_all(to) {
         report.errors.push(format!("{}: {error}", to.display()));
         return;
@@ -199,19 +251,38 @@ fn copy_dir(from: &Path, to: &Path, is_left_out: &dyn Fn(&str) -> bool, report: 
             continue;
         };
         if file_type.is_dir() {
-            copy_dir(&source, &target, &|_| false, report);
+            copy_dir(&source, &target, &|_| false, report, progress);
         } else if file_type.is_file() {
-            if let Err(error) = std::fs::copy(&source, &target) {
+            let size = entry.metadata().map_or(0, |metadata| metadata.len());
+            let begun_at = progress.done();
+            if let Err(error) = copy_file(&source, &target, progress) {
                 // Half a file is not put in place.
                 let _ = std::fs::remove_file(&target);
                 report.errors.push(format!("{}: {error}", source.display()));
+            }
+            // Also where it could not be copied: nothing more is done about it.
+            progress.reach(begun_at + size + FILE_SIZE);
+        }
+    }
+}
+
+/// Copies a file and reports each piece, since one file, the database, may be most of it all.
+fn copy_file(source: &Path, target: &Path, progress: &Progress) -> std::io::Result<()> {
+    let (mut source, mut target) = (File::open(source)?, File::create(target)?);
+    let mut piece = vec![0; 256 * 1024];
+    loop {
+        match source.read(&mut piece)? {
+            0 => return Ok(()),
+            length => {
+                target.write_all(&piece[..length])?;
+                progress.advance(length as u64);
             }
         }
     }
 }
 
 /// Moves the files under `staging` to the same place under `to`, over those that are there.
-fn move_into_place(staging: &Path, to: &Path, report: &mut Report) {
+fn move_into_place(staging: &Path, to: &Path, report: &mut Report, progress: &Progress) {
     let entries = match std::fs::read_dir(staging) {
         Ok(entries) => entries,
         Err(error) => {
@@ -224,9 +295,12 @@ fn move_into_place(staging: &Path, to: &Path, report: &mut Report) {
     for entry in entries.flatten() {
         let (source, target) = (entry.path(), to.join(entry.file_name()));
         let result = if source.is_dir() {
-            std::fs::create_dir_all(&target).map(|()| move_into_place(&source, &target, report))
+            std::fs::create_dir_all(&target)
+                .map(|()| move_into_place(&source, &target, report, progress))
         } else {
-            move_file(&source, &target).map(|()| report.files += 1)
+            let moved = move_file(&source, &target);
+            progress.advance(FILE_SIZE);
+            moved.map(|()| report.files += 1)
         };
         if let Err(error) = result {
             report.errors.push(format!("{}: {error}", target.display()));
@@ -249,7 +323,7 @@ pub fn rename_values(
     settings: &str,
     values: &[(String, String, String)],
 ) -> Result<(String, u64), String> {
-    let mut document: DocumentMut = settings.parse().map_err(|error| format!("{error}"))?;
+    let mut document = parse_document(settings, SETTINGS_FILE_NAME)?;
     let mut renamed = 0;
     for (path, from, to) in values {
         let path: Vec<&str> = path.split('.').collect();
@@ -288,8 +362,8 @@ pub fn split_settings(
     zap_ng: &str,
     routes: &[(String, String)],
 ) -> Result<(String, String, u64), String> {
-    let mut settings: DocumentMut = settings.parse().map_err(|error| format!("{error}"))?;
-    let mut zap_ng: DocumentMut = zap_ng.parse().map_err(|error| format!("{error}"))?;
+    let mut settings = parse_document(settings, SETTINGS_FILE_NAME)?;
+    let mut zap_ng = parse_document(zap_ng, ZAP_NG_FILE_NAME)?;
     let mut moved = 0;
     for (from, to) in routes {
         let from: Vec<&str> = from.split('.').collect();
@@ -297,7 +371,8 @@ pub fn split_settings(
             continue;
         };
         let to: Vec<&str> = to.split('.').collect();
-        put(zap_ng.as_table_mut(), &to, value)?;
+        put(zap_ng.as_table_mut(), &to, value)
+            .map_err(|error| format!("{ZAP_NG_FILE_NAME}: {error}"))?;
         moved += 1;
     }
     let mut settings = settings.to_string();

@@ -58,6 +58,16 @@ step = 5
 part = "ssh-passphrases"
 tables = ["ssh_nodes", "ssh_onekey_credentials"]
 
+# What the plugin says it is at while the user waits for it. A conversion has the name of its part.
+[steps]
+files = { en = "Copying files…", zh-CN = "正在复制文件…" }
+settings = { en = "Importing settings…", zh-CN = "正在导入设置…" }
+secrets = { en = "Copying saved keys and passwords…", zh-CN = "正在复制保存的密钥和密码…" }
+ssh = { en = "Converting SSH profiles…", zh-CN = "正在转换 SSH 配置…" }
+left-panel = { en = "Converting the window layout…", zh-CN = "正在转换窗口布局…" }
+command-permissions = { en = "Converting command permissions…", zh-CN = "正在转换命令权限…" }
+ssh-passphrases = { en = "Removing old key passphrases…", zh-CN = "正在清理旧的私钥口令…" }
+
 [[actions]]
 hook = "import"
 

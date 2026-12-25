@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use toml_edit::DocumentMut;
+
 use super::*;
-use crate::test_support::PlainFiles;
+use crate::test_support::{unheard, PlainFiles};
 
 fn routes() -> Vec<(String, String)> {
     [
@@ -168,7 +170,7 @@ fn the_directories_of_a_zap_install_are_copied() {
     );
 
     assert_eq!(detect(home), [".zap", ".config/zap", ".local/state/zap"]);
-    let report = import_files(home, &PlainFiles(home), &routes(), &values());
+    let report = import_files(home, &PlainFiles(home), &routes(), &values(), &unheard());
     assert_eq!(report.errors, [""; 0]);
     assert_eq!((report.files, report.settings_moved), (5, 4));
 
@@ -210,7 +212,7 @@ fn a_link_in_the_place_of_a_file_stays_a_link() {
     std::fs::write(home.join("linked.toml"), "zap-ng's").unwrap();
     std::os::unix::fs::symlink("../linked.toml", home.join(".zap-ng/mine.toml")).unwrap();
 
-    let report = import_files(home, &PlainFiles(home), &routes(), &values());
+    let report = import_files(home, &PlainFiles(home), &routes(), &values(), &unheard());
     assert_eq!((report.files, report.errors), (1, Vec::new()));
     assert!(home.join(".zap-ng/mine.toml").is_symlink());
     let linked = std::fs::read_to_string(home.join("linked.toml")).unwrap();
@@ -233,7 +235,7 @@ fn importing_only_the_settings_leaves_the_other_files() {
     )
     .unwrap();
 
-    let report = import_settings(&PlainFiles(home), &routes(), &values());
+    let report = import_settings(&PlainFiles(home), &routes(), &values(), &unheard());
     assert_eq!(report.errors, Vec::<String>::new());
     assert_eq!(report.files, 1);
     assert!(report.settings_moved > 0);
@@ -247,4 +249,74 @@ fn importing_only_the_settings_leaves_the_other_files() {
     // What zap-ng.toml held stays, beside the settings moved into it.
     let zap_ng = std::fs::read_to_string(home.join(".config/zap-ng/zap-ng.toml")).unwrap();
     assert!(zap_ng.contains("ask_to_update = false") && zap_ng.contains("proxy"));
+}
+
+/// What is said of the progress while Zap's directories in `home` are imported.
+fn progress_of(home: &Path) -> Vec<(u64, u64, String)> {
+    let said = std::cell::RefCell::new(Vec::new());
+    let report = |done: u64, total: u64, step: &str| {
+        said.borrow_mut().push((done, total, step.to_owned()));
+    };
+    let progress = Progress::new(&report);
+    progress.plan(import_size(Some(home)));
+    import_files(home, &PlainFiles(home), &routes(), &values(), &progress);
+    said.take()
+}
+
+#[test]
+fn the_progress_of_an_import_follows_the_bytes() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    std::fs::create_dir_all(home.join(".local/state/zap/logs")).unwrap();
+    std::fs::create_dir_all(home.join(".config/zap")).unwrap();
+    std::fs::write(home.join(".config/zap/settings.toml"), ZAP_SETTINGS).unwrap();
+    let write = |name: &str, megabytes: usize| {
+        let path = home.join(".local/state/zap").join(name);
+        std::fs::write(path, vec![1; megabytes << 20]).unwrap();
+    };
+    write("warp.sqlite", 20);
+    write("logs/not copied", 50);
+
+    let said = progress_of(home);
+    let total = import_size(Some(home));
+    assert_eq!(total, (21 << 20) + 2 * FILE_SIZE);
+    assert_eq!(said[0], (0, total, FILES.to_owned()));
+    assert_eq!(said[said.len() - 1], (total, total, SETTINGS.to_owned()));
+    assert!(said.is_sorted_by_key(|(done, _, _)| *done));
+    // The one large file is seen on its way.
+    assert!(said.len() > 50, "{said:?}");
+    // Until the settings are done there is still something to do.
+    assert!(said[..said.len() - 1]
+        .iter()
+        .all(|(done, _, _)| *done < total));
+}
+
+#[test]
+fn a_file_that_cannot_be_copied_holds_nothing_up() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    std::fs::create_dir_all(home.join(".zap")).unwrap();
+    // A directory stands where the file is to go.
+    std::fs::create_dir_all(home.join(".zap-ng/one/two")).unwrap();
+    std::fs::write(home.join(".zap/one"), "zap's").unwrap();
+    let total = import_size(Some(home));
+    assert_eq!(
+        progress_of(home).last(),
+        Some(&(total, total, SETTINGS.to_owned()))
+    );
+}
+
+#[test]
+fn an_error_does_not_quote_the_settings() {
+    let settings = "[network]\nproxy_url = \"http://me:hunter2@proxy\"\nproxy_url = hunter2\n";
+    for error in [
+        rename_values(settings, &values()).unwrap_err(),
+        split_settings(settings, "", &routes()).unwrap_err(),
+    ] {
+        assert!(error.starts_with("settings.toml, line 3: "), "{error}");
+        assert!(!error.contains("hunter2"), "{error}");
+    }
+    let error = split_settings(ZAP_SETTINGS, settings, &routes()).unwrap_err();
+    assert!(error.starts_with("zap-ng.toml, line 3: "), "{error}");
+    assert!(!error.contains("hunter2"), "{error}");
 }

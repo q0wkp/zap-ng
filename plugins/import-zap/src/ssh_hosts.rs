@@ -55,6 +55,9 @@ pub fn add_database_hosts(work: &mut Work) -> Result<(), String> {
     let mut hosts = Hosts::read(work);
     let ids: Vec<String> = hosts.ids().map(str::to_owned).collect();
     let keys = hosts.keys();
+    // Each server is written and each id has secrets to copy.
+    let parts = hosts.servers.len() + ids.len();
+    let servers = hosts.servers.len();
 
     if !ids.is_empty() {
         let state_path = first_directory(machine.home, STATE_DIRECTORIES).join(STATE_FILE);
@@ -62,7 +65,14 @@ pub fn add_database_hosts(work: &mut Work) -> Result<(), String> {
         let mut migrated = migrated_ids(&state)?;
         hosts.leave_out(&migrated);
         if hosts.ids().next().is_some() {
-            add(&config, machine.config_files, &hosts, machine.user)?;
+            let written = |count| work.reach(count, parts);
+            add(
+                &config,
+                machine.config_files,
+                &hosts,
+                machine.user,
+                &written,
+            )?;
             // Only now: whatever stops the step before this has it add what is still missing.
             migrated.extend(ids.iter().cloned());
             state[MIGRATED] = value(migrated.into_iter().collect::<Array>());
@@ -75,11 +85,14 @@ pub fn add_database_hosts(work: &mut Work) -> Result<(), String> {
     if pending.exists() {
         let kept = Kept::read(machine.home, machine.config_files)?;
         let failed = |error| format!("the passwords saved in Zap can't be copied: {error}");
-        for id in ids.iter().filter(|id| kept.ids.contains(*id)) {
-            for kind in SECRET_KINDS {
-                (machine.copy_ssh_secret)(ZAP_SSH_SERVICE, &format!("{id}:{kind}"))
-                    .map_err(failed)?;
+        for (index, id) in ids.iter().enumerate() {
+            if kept.ids.contains(id) {
+                for kind in SECRET_KINDS {
+                    (machine.copy_ssh_secret)(ZAP_SSH_SERVICE, &format!("{id}:{kind}"))
+                        .map_err(failed)?;
+                }
             }
+            work.reach(servers + index + 1, parts);
         }
         // A key has one passphrase, so the first that was saved for it does, and Zap's others
         // are not even read: the system may ask the user about each.
@@ -461,11 +474,14 @@ pub(crate) fn every_id(work: &Work) -> Result<BTreeSet<String>, String> {
 /// Everything is written in a directory beside it first. A new `ssh/` is moved into place whole;
 /// into one that is there, `manager.toml` is replaced before the profiles are moved, each of which
 /// is whole, and the next run adds those a crash kept out.
+///
+/// `written` is told how many profiles were written.
 fn add(
     config: &Path,
     files: &dyn ConfigFiles,
     hosts: &Hosts,
     local_user: &str,
+    written: &dyn Fn(usize),
 ) -> Result<(), String> {
     let directory = config.join(DIRECTORY);
     let unfinished = config.join(UNFINISHED_DIRECTORY);
@@ -523,6 +539,7 @@ fn add(
                 &DocumentMut::from(profile).to_string(),
             )?;
             names.push(name);
+            written(names.len());
         }
         if is_new {
             write_file(&unfinished.join(MANAGER_FILE), &manager)?;

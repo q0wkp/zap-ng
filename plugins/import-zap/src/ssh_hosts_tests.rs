@@ -97,6 +97,20 @@ fn folders_become_groups_and_servers_profiles_under_their_ids() {
 }
 
 #[test]
+fn each_host_moves_the_progress() {
+    let home = Home::new();
+    home.run(2, &hosts()).unwrap();
+    let said = home.said.take();
+    assert!(said.is_sorted(), "{said:?}");
+    assert_eq!(
+        (said[0], said[said.len() - 1]),
+        (0, crate::migrations::STEP_SIZE)
+    );
+    // At least one figure for each of the three servers written.
+    assert!(said.len() > 4, "{said:?}");
+}
+
+#[test]
 fn the_first_version_of_the_tables_has_no_later_columns() {
     let home = Home::new();
     home.run(

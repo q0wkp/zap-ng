@@ -15,6 +15,8 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::progress::Progress;
+
 pub struct Step {
     pub number: u32,
     /// The part of the configuration it converts, as `plugin.toml` names it.
@@ -57,6 +59,8 @@ pub struct Machine<'a> {
     /// The user's login name; empty where nothing says it.
     pub user: &'a str,
     pub config_files: &'a dyn ConfigFiles,
+    /// Where the steps say how far they are.
+    pub progress: &'a Progress<'a>,
     /// Copies the secret saved for an SSH host under a key of another application's keychain
     /// service to ZapNG's, and says whether there was one.
     pub copy_ssh_secret: &'a dyn Fn(&str, &str) -> Result<bool, String>,
@@ -93,9 +97,20 @@ pub struct Work<'a> {
     pub tables: BTreeMap<String, Vec<Row>>,
     /// What ZapNG is to change in those rows, all at once, after a step that went through.
     pub changes: Vec<Change>,
+    /// How much was done of all the steps when this one began.
+    pub begun_at: u64,
 }
 
+/// What a step counts for in the progress; how long one takes is not known before.
+pub(crate) const STEP_SIZE: u64 = 10_000;
+
 impl Work<'_> {
+    /// Says that the step is through with `done` of its `parts`.
+    pub fn reach(&self, done: usize, parts: usize) {
+        let done = STEP_SIZE * done as u64 / parts.max(1) as u64;
+        self.machine.progress.reach(self.begun_at + done);
+    }
+
     /// The rows of `table`; none where the database has no such table.
     pub fn rows(&self, table: &str) -> &[Row] {
         self.tables.get(table).map_or(&[], Vec::as_slice)
@@ -179,19 +194,26 @@ pub fn migrate(machine: &Machine, payload: &str) -> Result<String, String> {
 
 fn run_steps(steps: &[Step], machine: &Machine, payload: &str) -> Result<String, String> {
     let request: Request = serde_json::from_str(payload).map_err(|error| error.to_string())?;
-    let steps = request
-        .steps
-        .into_iter()
-        .map(|requested| {
+    let progress = machine.progress;
+    progress.plan(STEP_SIZE * request.steps.len() as u64);
+    let steps = (0..)
+        .step_by(STEP_SIZE as usize)
+        .zip(request.steps)
+        .map(|(begun_at, requested)| {
             let mut work = Work {
                 machine,
                 tables: requested.data.tables,
                 changes: Vec::new(),
+                begun_at,
             };
             let result = match steps.iter().find(|step| step.number == requested.step) {
-                Some(step) => (step.run)(&mut work),
+                Some(step) => {
+                    progress.begin(step.part);
+                    (step.run)(&mut work)
+                }
                 None => Err(format!("there is no migration {}", requested.step)),
             };
+            work.reach(1, 1);
             AnsweredStep {
                 step: requested.step,
                 data: (result.is_ok() && !work.changes.is_empty()).then_some(Changes {

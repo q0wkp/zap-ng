@@ -9,6 +9,12 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Value};
 
 use crate::migrations::{migrate, ConfigFile, ConfigFiles, Machine};
+use crate::progress::Progress;
+
+/// For a test that does not look at the progress.
+pub fn unheard() -> Progress<'static> {
+    Progress::new(&|_, _, _| {})
+}
 
 /// The configuration files in a home directory, as on Linux, read and written where they are.
 pub struct PlainFiles<'a>(pub &'a Path);
@@ -59,6 +65,8 @@ pub struct Home {
     pub copied: RefCell<Vec<String>>,
     /// The passphrases that were asked for, each as `<service>/<id> for <key>`.
     pub passphrases_asked_for: RefCell<Vec<String>>,
+    /// How much was said to be done, of [`crate::migrations::STEP_SIZE`].
+    pub said: RefCell<Vec<u64>>,
     /// The ids whose old passphrases were to be deleted, one entry a call.
     pub deleted: RefCell<Vec<Vec<String>>>,
 }
@@ -71,6 +79,7 @@ impl Home {
             keychain_error: None,
             copied: RefCell::default(),
             passphrases_asked_for: RefCell::default(),
+            said: RefCell::default(),
             deleted: RefCell::default(),
         };
         for directory in [home.config(), home.state(), home.work_dir()] {
@@ -117,12 +126,15 @@ impl Home {
             self.deleted.borrow_mut().push(ids.to_vec());
             self.keychain_error.clone().map_or(Ok(()), Err)
         };
+        let report = |done: u64, _: u64, _: &str| self.said.borrow_mut().push(done);
+        let progress = Progress::new(&report);
         let answer = migrate(
             &Machine {
                 home: self.path(),
                 work_dir: &self.work_dir(),
                 user: "me",
                 config_files: &PlainFiles(self.path()),
+                progress: &progress,
                 copy_ssh_secret: &copy_ssh_secret,
                 copy_ssh_passphrase: &copy_ssh_passphrase,
                 delete_ssh_passphrases: &delete_ssh_passphrases,

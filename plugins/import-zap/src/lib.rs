@@ -18,6 +18,7 @@ mod directory_names;
 mod import;
 mod left_panel;
 pub mod migrations;
+pub mod progress;
 mod ssh_hosts;
 mod ssh_passphrases;
 mod ssh_profiles;
@@ -25,8 +26,8 @@ mod ssh_profiles;
 mod test_support;
 
 pub use import::{
-    detect, import_files, import_settings, remove_unfinished_import, rename_values, split_settings,
-    Report, DIRECTORIES,
+    detect, import_files, import_settings, import_size, remove_unfinished_import, rename_values,
+    split_settings, Report, DIRECTORIES, SECRET_SIZE,
 };
 pub use ssh_hosts::note_import;
 
@@ -44,6 +45,7 @@ mod guest {
     use zap_ng::plugin::host;
 
     use crate::migrations::{ConfigFile, ConfigFiles, Machine};
+    use crate::progress::{Progress, SECRETS};
 
     /// The keychain service Zap stored its secrets under.
     const ZAP_KEYCHAIN_SERVICE: &str = "dev.zap.Zap";
@@ -112,6 +114,7 @@ mod guest {
         fn handle(hook: String, payload: String) -> Result<String, String> {
             let home = Path::new("/home");
             let work_dir = Path::new("/work");
+            let progress = Progress::new(&host::progress);
             match hook.as_str() {
                 "detect" => {
                     let found = crate::detect(home);
@@ -126,6 +129,18 @@ mod guest {
                 "import" => {
                     let request: ImportRequest =
                         serde_json::from_str(&payload).map_err(|error| error.to_string())?;
+                    let secrets: Vec<&str> = SECRET_KEYS
+                        .iter()
+                        .copied()
+                        .filter(|key| {
+                            !request.only_settings
+                                && !request.skip_secrets.iter().any(|skipped| skipped == key)
+                        })
+                        .collect();
+                    progress.plan(
+                        crate::import_size((!request.only_settings).then_some(home))
+                            + crate::SECRET_SIZE * secrets.len() as u64,
+                    );
                     // Before the files, so that an import that is interrupted has said so.
                     let noted = if request.only_settings {
                         Ok(())
@@ -137,6 +152,7 @@ mod guest {
                             &HostConfigFiles,
                             &request.settings_routes,
                             &request.settings_values,
+                            &progress,
                         )
                     } else {
                         crate::import_files(
@@ -144,6 +160,7 @@ mod guest {
                             &HostConfigFiles,
                             &request.settings_routes,
                             &request.settings_values,
+                            &progress,
                         )
                     };
                     if let Err(error) = noted {
@@ -151,12 +168,8 @@ mod guest {
                             .errors
                             .push(format!("the secrets of the SSH hosts: {error}"));
                     }
-                    for key in SECRET_KEYS {
-                        if request.only_settings
-                            || request.skip_secrets.iter().any(|skipped| skipped == key)
-                        {
-                            continue;
-                        }
+                    for key in secrets {
+                        progress.begin(SECRETS);
                         match host::read_secret(ZAP_KEYCHAIN_SERVICE, key) {
                             Ok(Some(value)) => match host::write_secret(key, &value) {
                                 Ok(()) => report.secrets += 1,
@@ -165,6 +178,7 @@ mod guest {
                             Ok(None) => {}
                             Err(error) => report.errors.push(format!("secret {key}: {error}")),
                         }
+                        progress.advance(crate::SECRET_SIZE);
                     }
                     host::log(
                         host::LogLevel::Info,
@@ -191,6 +205,7 @@ mod guest {
                             work_dir,
                             user: &std::env::var("USER").unwrap_or_default(),
                             config_files: &HostConfigFiles,
+                            progress: &progress,
                             copy_ssh_secret: &host::copy_ssh_secret,
                             copy_ssh_passphrase: &host::copy_ssh_passphrase,
                             delete_ssh_passphrases: &host::delete_ssh_passphrases,
