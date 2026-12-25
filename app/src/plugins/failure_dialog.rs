@@ -12,6 +12,7 @@ use std::path::PathBuf;
 use instant::Instant;
 use pathfinder_color::ColorU;
 use warp_core::ui::appearance::Appearance;
+use warp_core::ui::icons::Icon;
 use warp_core::ui::theme::Fill;
 use warp_core::ui::theme::color::internal_colors;
 use warpui::r#async::Timer;
@@ -34,6 +35,7 @@ use warpui::{
 use super::failure::{self, Failure};
 use crate::editor::{EditorOptions, EditorView, InteractionState, TextOptions};
 use crate::ssh_profiles::toolbar_reveal::{FRAME, Slide};
+use crate::ssh_profiles::widgets;
 use crate::ui_components::dialog::dialog_styles;
 use crate::workspace::Workspace;
 
@@ -43,6 +45,9 @@ const PADDING: f32 = 24.;
 /// Kept free around it.
 const MARGIN: f32 = 16.;
 const BUTTON_HEIGHT: f32 = 40.;
+const ICON_SIZE: f32 = 16.;
+/// The message's first line is a little taller than the icon; this puts the icon in its middle.
+const ICON_TOP: f32 = 2.;
 
 pub(crate) const FAILURE_TEXT_POSITION_ID: &str = "plugin_failure_dialog_text";
 pub(crate) const FAILURE_SAVE_BUTTON_POSITION_ID: &str = "plugin_failure_dialog_save";
@@ -319,6 +324,17 @@ impl View for PluginFailureDialog {
                 ..Default::default()
             })
             .build()
+            .finish();
+        let icon = widgets::icon(
+            Icon::AlertTriangle,
+            Fill::Solid(theme.ui_error_color()),
+            ICON_SIZE,
+        );
+        let message = Flex::row()
+            .with_cross_axis_alignment(CrossAxisAlignment::Start)
+            .with_spacing(10.)
+            .with_child(Container::new(icon).with_margin_top(ICON_TOP).finish())
+            .with_child(Shrinkable::new(1., message).finish())
             .finish();
         let text = ClippedScrollable::vertical(
             self.scroll_state.clone(),
