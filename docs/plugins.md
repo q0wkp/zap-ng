@@ -78,7 +78,7 @@ Restore… on the same page restores the factory settings. ZapNG then removes ev
 
 A plugin has no time limit. While it works, Settings > Plugins shows it as Running with a Stop button, which stops it at once.
 
-After 30 seconds without a sign of life, a log line or any other call into ZapNG, it is shown as Not responding, and a notice offers to stop it. That does not mean it has hung: it may still be computing. Close the notice to go on waiting: ZapNG does not stop it for that, and shows it as running again at its next sign of life. A question of the system keychain does not count against it.
+After 30 seconds without a sign of life, a log line or any other call into ZapNG, it is shown as Not responding, and a notice offers to stop it or to ignore that. That does not mean it has hung: it may still be computing, and is shown as running again at its next sign of life. Ignore, which closing the notice does too, lets it go on without another notice until the next time you start it; Settings > Plugins still shows it as Not responding, with its Stop button. A question of the system keychain does not count against it.
 
 An import and the conversion of configuration from an earlier version run before the main window opens. When one takes longer than a second, a small window in your theme shows it with the same Stop button.
 

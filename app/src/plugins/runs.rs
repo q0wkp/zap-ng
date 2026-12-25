@@ -27,6 +27,8 @@ pub struct PluginRun {
     pub stop_button_state: MouseStateHandle,
     /// The window it was started from, which says so when it stops responding.
     window: WindowId,
+    /// Whether the user wants no more notices that it does not respond.
+    ignored: bool,
     run: Run,
 }
 
@@ -40,6 +42,11 @@ pub struct PluginRuns {
 
 /// A call was started, ended or changed its state.
 pub struct PluginRunsChanged;
+
+/// The notice that the call `id` does not respond.
+fn toast_id(id: u64) -> String {
+    format!("plugin-run-{id}")
+}
 
 impl Entity for PluginRuns {
     type Event = PluginRunsChanged;
@@ -78,6 +85,7 @@ impl PluginRuns {
             state: RunState::Running,
             stop_button_state: MouseStateHandle::default(),
             window,
+            ignored: false,
             run,
         });
         ctx.emit(PluginRunsChanged);
@@ -103,6 +111,18 @@ impl PluginRuns {
         }
     }
 
+    /// Takes the notice that the call `id` does not respond away, and shows none again for it. The
+    /// plugin settings go on saying so.
+    pub fn ignore(&mut self, id: u64, ctx: &mut ModelContext<Self>) {
+        if let Some(run) = self.runs.iter_mut().find(|run| run.id == id) {
+            run.ignored = true;
+            let window = run.window;
+            ToastStack::handle(ctx).update(ctx, |toasts, ctx| {
+                toasts.remove_toast_by_identifier(toast_id(id), window, ctx);
+            });
+        }
+    }
+
     fn look_later(&self, ctx: &mut ModelContext<Self>) {
         let _ = ctx.spawn(async { Timer::after(INTERVAL).await }, |me, _, ctx| {
             me.look(ctx);
@@ -123,10 +143,8 @@ impl PluginRuns {
             }
             changed = true;
             let (id, window) = (run.id, run.window);
-            let toast_id = format!("plugin-run-{id}");
             ToastStack::handle(ctx).update(ctx, |toasts, ctx| {
-                if state == RunState::NotResponding {
-                    // Closing it is going on waiting.
+                if state == RunState::NotResponding && !run.ignored {
                     let toast = DismissibleToast::default(format!(
                         "{}\n{}",
                         crate::t!(
@@ -135,14 +153,18 @@ impl PluginRuns {
                         ),
                         crate::t!("plugins-not-responding-note")
                     ))
-                    .with_object_id(toast_id)
+                    .with_object_id(toast_id(id))
                     .with_link(
                         ToastLink::new(crate::t!("common-stop"))
                             .with_onclick_action(WorkspaceAction::StopPluginRun(id)),
+                    )
+                    .with_dismiss_link(
+                        ToastLink::new(crate::t!("common-ignore"))
+                            .with_onclick_action(WorkspaceAction::IgnorePluginRun(id)),
                     );
                     toasts.add_persistent_toast(toast, window, ctx);
                 } else {
-                    toasts.remove_toast_by_identifier(toast_id, window, ctx);
+                    toasts.remove_toast_by_identifier(toast_id(id), window, ctx);
                 }
             });
             run.state = state;

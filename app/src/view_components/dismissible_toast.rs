@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; gave the link of a toast a saved position.
+// Modified by q0wkp in 2026: renamed the Warp and Zap names to ZapNG; gave the link and the close button of a toast saved positions; added a second link, which does what closing the toast does.
 
 use std::rc::Rc;
 use std::time::Duration;
@@ -408,6 +408,9 @@ pub(crate) fn toast_link_position_id(text: &str) -> String {
     format!("toast_link:{text}")
 }
 
+/// Where the close button of the toast under the pointer is, for whoever has to find it too.
+pub(crate) const TOAST_CLOSE_BUTTON_POSITION_ID: &str = "toast_close_button";
+
 /// Callback type for body click actions.
 /// Note: Rc is used to allow Clone on DismissibleToast.
 pub type OnBodyClickCallback<A> = Rc<dyn Fn(&mut ViewContext<DismissibleToastStack<A>>)>;
@@ -418,6 +421,8 @@ pub struct DismissibleToast<A: Action + Clone> {
     flavor: ToastFlavor,
     main_text: String,
     link: Option<ToastLink<A>>,
+    /// What dismissing the toast is called, and does.
+    dismiss_link: Option<ToastLink<A>>,
     expand_button_mouse_state: MouseStateHandle,
     close_button_mouse_state: MouseStateHandle,
     close_button_hover_state: MouseStateHandle,
@@ -440,6 +445,7 @@ impl<A: Action + Clone> DismissibleToast<A> {
             flavor,
             main_text,
             link: None,
+            dismiss_link: None,
             expand_button_mouse_state: Default::default(),
             close_button_mouse_state: Default::default(),
             close_button_hover_state: Default::default(),
@@ -468,6 +474,13 @@ impl<A: Action + Clone> DismissibleToast<A> {
 
     pub fn with_link(mut self, link: ToastLink<A>) -> Self {
         self.link = Some(link);
+        self
+    }
+
+    /// Adds a link that dismisses the toast, beside the other one. The close button does what its
+    /// action does, so that the two never differ.
+    pub fn with_dismiss_link(mut self, link: ToastLink<A>) -> Self {
+        self.dismiss_link = Some(link);
         self
     }
 
@@ -586,7 +599,7 @@ impl<A: Action + Clone> DismissibleToast<A> {
             );
         }
 
-        if let Some(link) = &self.link {
+        for link in [&self.link, &self.dismiss_link].into_iter().flatten() {
             right_aligned.add_child(
                 Container::new(
                     ConstrainedBox::new(
@@ -683,7 +696,11 @@ impl<A: Action + Clone> DismissibleToast<A> {
         uuid: Uuid,
         appearance: &Appearance,
     ) -> Box<dyn Element> {
-        Container::new(
+        let action = self
+            .dismiss_link
+            .as_ref()
+            .and_then(|link| link.action.clone());
+        let button = Container::new(
             ui_builder
                 .close_button(CLOSE_BUTTON_SIZE, self.close_button_mouse_state.clone())
                 .with_style(UiComponentStyles {
@@ -702,11 +719,15 @@ impl<A: Action + Clone> DismissibleToast<A> {
                 })
                 .build()
                 .on_click(move |ctx, _, _| {
+                    if let Some(action) = &action {
+                        ctx.dispatch_typed_action(action.clone());
+                    }
                     ctx.dispatch_typed_action(DismissibleToastAction::ClickDismissButton(uuid))
                 })
                 .finish(),
         )
-        .finish()
+        .finish();
+        SavePosition::new(button, TOAST_CLOSE_BUTTON_POSITION_ID).finish()
     }
 }
 

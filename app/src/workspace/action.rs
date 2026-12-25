@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added the action that shows the port forwarding panel and actions for the multi-line command confirmation dialog, the request inspector and the confirmation of a tab close that may have been accidental, and passed the default CLI agent to new sessions; removed the Slack and privacy policy actions; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG; added the action that opens the permission setup; added the actions that stop a plugin and open its settings.
+// Modified by q0wkp in 2026: added the action that shows the port forwarding panel and actions for the multi-line command confirmation dialog, the request inspector and the confirmation of a tab close that may have been accidental, and passed the default CLI agent to new sessions; removed the Slack and privacy policy actions; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG; added the action that opens the permission setup; added the actions that stop a plugin, ignore that it does not respond and open its settings.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -525,6 +525,8 @@ pub enum WorkspaceAction {
     },
     /// Stop a call of a plugin, by its number among the running ones.
     StopPluginRun(u64),
+    /// Show no more notices that this call of a plugin does not respond.
+    IgnorePluginRun(u64),
     /// Show the settings page of the plugin with this id.
     OpenPluginSettings(String),
     /// Ask whether to restore the factory settings, and do so on a yes.
@@ -1047,6 +1049,7 @@ impl WorkspaceAction {
             | ToggleDebugNetworkStatus
             | RunPluginAction { .. }
             | StopPluginRun(_)
+            | IgnorePluginRun(_)
             | OpenPluginSettings(_)
             | RestoreFactorySettings
             | ToggleShowMemoryStats

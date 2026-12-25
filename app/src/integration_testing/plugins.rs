@@ -16,7 +16,10 @@ use crate::settings_view::plugins_page::{
     BACK_BUTTON_POSITION_ID, MEMORY_LIMIT_FIELD_POSITION_ID, MEMORY_LIMIT_SWITCH_POSITION_ID,
     page_button_position_id, start_button_position_id, stop_button_position_id,
 };
-use crate::view_components::toast_link_position_id;
+use crate::view_components::{
+    DismissibleToastStack, TOAST_CLOSE_BUTTON_POSITION_ID, toast_link_position_id,
+};
+use crate::workspace::WorkspaceAction;
 
 const PLUGIN: &str = "probe";
 /// Sleeps longer than a plugin may without counting as not responding, writes a line to the log,
@@ -115,6 +118,43 @@ pub fn stop_probe_plugin() -> TestStep {
 pub fn stop_probe_plugin_on_toast() -> TestStep {
     TestStep::new("Stop the plugin on the toast")
         .with_click_on_saved_position(toast_link_position_id(&crate::t!("common-stop")))
+}
+
+/// Clicks Ignore on that notice.
+pub fn ignore_probe_plugin_on_toast() -> TestStep {
+    TestStep::new("Ignore on the toast that the plugin does not respond")
+        .with_click_on_saved_position(toast_link_position_id(&crate::t!("common-ignore")))
+}
+
+/// Closes that notice with the button the pointer brings out on it.
+pub fn close_probe_plugin_toast() -> TestStep {
+    TestStep::new("Close the toast that the plugin does not respond")
+        .with_hover_over_saved_position(toast_link_position_id(&crate::t!("common-ignore")))
+        .with_pause(Duration::from_millis(500))
+        .with_click_on_saved_position(TOAST_CLOSE_BUTTON_POSITION_ID)
+}
+
+/// Waits until that notice is shown, or gone.
+pub fn wait_for_probe_plugin_toast(shown: bool) -> TestStep {
+    TestStep::new(&format!("Wait for the toast: {shown}"))
+        .set_timeout(Duration::from_secs(5))
+        .add_named_assertion(
+            format!("the toast is shown: {shown}"),
+            move |app, window| {
+                // Where a link was drawn is known for good, also once it is gone.
+                let found = app.read(|ctx| {
+                    ctx.views_of_type::<DismissibleToastStack<WorkspaceAction>>(window)
+                        .into_iter()
+                        .flatten()
+                        .any(|stack| stack.as_ref(ctx).has_toasts())
+                });
+                if found == shown {
+                    AssertionOutcome::Success
+                } else {
+                    AssertionOutcome::failure(format!("it is shown: {found}"))
+                }
+            },
+        )
 }
 
 /// Waits until the plugin's call is in `state`; `None` is no call.

@@ -98,6 +98,7 @@ common-enabled = Enabled
 common-disabled = Disabled
 common-free = Free
 common-stop = Stop
+common-ignore = Ignore
 common-list-prefix = {" - "}
 common-current-directory = the current directory
 

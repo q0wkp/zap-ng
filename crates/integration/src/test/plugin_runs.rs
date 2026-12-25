@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! A plugin that runs long, as a user meets it in the plugin settings: it is shown running, then
-//! not responding, with a notice that offers to stop it, then running again after its next sign
-//! of life; and Stop stops it at once, in the settings and on the notice. And a plugin whose
-//! memory the user limits on its own page: it is stopped once it goes over the limit. Each state
-//! is photographed, in English and in Simplified Chinese.
+//! not responding, with a notice that offers to stop it or to ignore that, then running again after
+//! its next sign of life. Once ignored, or its notice closed, it is a warning in the settings alone,
+//! until it is started again; and Stop stops it at once, in the settings and on the notice. And a
+//! plugin whose memory the user limits on its own page: it is stopped once it goes over the limit.
+//! Each state is photographed, in English and in Simplified Chinese.
 //!
 //! The pictures are taken from the window's own frames, so the test needs a real display:
 //!
@@ -18,14 +19,15 @@
 use std::time::Duration;
 
 use warp::integration_testing::plugins::{
-    RunState, change_memory_limit_on_toast, install_probe_plugin, leave_plugin_page,
-    open_probe_plugin_page, start_probe_plugin, start_probe_plugin_that_takes_memory,
-    stop_probe_plugin, stop_probe_plugin_on_toast, switch_memory_limit, type_memory_limit,
-    wait_for_memory_limit, wait_for_probe_plugin,
+    RunState, change_memory_limit_on_toast, close_probe_plugin_toast, ignore_probe_plugin_on_toast,
+    install_probe_plugin, leave_plugin_page, open_probe_plugin_page, start_probe_plugin,
+    start_probe_plugin_that_takes_memory, stop_probe_plugin, stop_probe_plugin_on_toast,
+    switch_memory_limit, type_memory_limit, wait_for_memory_limit, wait_for_probe_plugin,
+    wait_for_probe_plugin_toast,
 };
 use warp::integration_testing::settings::open_settings_page;
 use warp::integration_testing::ssh_profiles::{
-    start_in_english, start_in_simplified_chinese, wait_for_workspace,
+    resize_window, start_in_english, start_in_simplified_chinese, wait_for_workspace,
 };
 use warp::settings_view::SettingsSection;
 use warpui_core::integration::TestStep;
@@ -47,7 +49,7 @@ fn shot(tag: &str, name: &str) -> TestStep {
 fn plugin_runs(tag: &str) -> Builder {
     Builder::new()
         .with_real_display()
-        .with_timeout(Duration::from_secs(5 * 60))
+        .with_timeout(Duration::from_secs(8 * 60))
         .with_setup(|_| install_probe_plugin())
         .with_step(wait_for_workspace())
         .with_step(open_settings_page(SettingsSection::Plugins))
@@ -55,17 +57,38 @@ fn plugin_runs(tag: &str) -> Builder {
         .with_step(wait_for_probe_plugin(Some(RunState::Running), SOON))
         .with_step(shot(tag, "01-running"))
         .with_step(wait_for_probe_plugin(Some(RunState::NotResponding), LONG))
+        .with_step(wait_for_probe_plugin_toast(true))
         .with_step(shot(tag, "02-not-responding"))
+        .with_step(ignore_probe_plugin_on_toast())
+        .with_step(wait_for_probe_plugin_toast(false))
+        .with_step(shot(tag, "03-ignored"))
         .with_step(wait_for_probe_plugin(Some(RunState::Running), LONG))
-        .with_step(shot(tag, "03-running-again"))
+        .with_step(shot(tag, "04-running-again"))
+        .with_step(wait_for_probe_plugin(Some(RunState::NotResponding), LONG))
+        .with_step(shot(tag, "05-still-ignored"))
+        .with_step(wait_for_probe_plugin_toast(false))
         .with_step(stop_probe_plugin())
         .with_step(wait_for_probe_plugin(None, SOON))
-        .with_step(shot(tag, "04-stopped"))
+        .with_step(shot(tag, "06-stopped"))
+        // The next run asks again, also in a window as narrow as it gets.
+        .with_step(start_probe_plugin())
+        .with_step(resize_window(480., 600.))
+        .with_step(wait_for_probe_plugin(Some(RunState::NotResponding), LONG))
+        .with_step(wait_for_probe_plugin_toast(true))
+        .with_step(shot(tag, "07-narrow"))
+        .with_step(resize_window(1280., 800.))
+        .with_step(close_probe_plugin_toast())
+        .with_step(wait_for_probe_plugin(Some(RunState::Running), LONG))
+        .with_step(wait_for_probe_plugin(Some(RunState::NotResponding), LONG))
+        .with_step(shot(tag, "08-closed"))
+        .with_step(wait_for_probe_plugin_toast(false))
+        .with_step(stop_probe_plugin())
+        .with_step(wait_for_probe_plugin(None, SOON))
         .with_step(start_probe_plugin())
         .with_step(wait_for_probe_plugin(Some(RunState::NotResponding), LONG))
         .with_step(stop_probe_plugin_on_toast())
         .with_step(wait_for_probe_plugin(None, SOON))
-        .with_step(shot(tag, "05-stopped-on-toast"))
+        .with_step(shot(tag, "09-stopped-on-toast"))
 }
 
 pub fn test_plugin_runs() -> Builder {

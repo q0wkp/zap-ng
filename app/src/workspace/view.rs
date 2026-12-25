@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Zap Authors (https://github.com/zerx-lab/zap)
 // SPDX-FileCopyrightText: 2026 q0wkp
 // SPDX-License-Identifier: AGPL-3.0-only
-// Modified by q0wkp in 2026: added plugin loading and the Zap import offer, SSH endpoint checks, the port forwarding panel, a multi-line command confirmation dialog, a confirmation of a tab close that may have been accidental, a BYOP request inspector and update banners; pointed the help links at ZapNG's docs and removed the Slack and privacy policy entries; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG; removed a log line of Warp's removed dogfood channels; added the permission setup; had plugins run without a time limit and stopped them when the user asks; opened the settings page of a plugin.
+// Modified by q0wkp in 2026: added plugin loading and the Zap import offer, SSH endpoint checks, the port forwarding panel, a multi-line command confirmation dialog, a confirmation of a tab close that may have been accidental, a BYOP request inspector and update banners; pointed the help links at ZapNG's docs and removed the Slack and privacy policy entries; removed the launch modal that announced the open-source release; renamed the Warp and Zap names to ZapNG; removed a log line of Warp's removed dogfood channels; added the permission setup; had plugins run without a time limit, and stopped them or kept silent about them when the user asks; opened the settings page of a plugin.
 
 pub(crate) mod codex_modal;
 pub mod conversation_list;
@@ -22398,6 +22398,16 @@ impl TypedActionView for Workspace {
                 cfg_if::cfg_if! {
                     if #[cfg(all(feature = "local_fs", not(target_family = "wasm")))] {
                         crate::plugins::PluginRuns::as_ref(ctx).stop(*id);
+                    } else {
+                        let _ = id;
+                    }
+                }
+            }
+            IgnorePluginRun(id) => {
+                cfg_if::cfg_if! {
+                    if #[cfg(all(feature = "local_fs", not(target_family = "wasm")))] {
+                        crate::plugins::PluginRuns::handle(ctx)
+                            .update(ctx, |runs, ctx| runs.ignore(*id, ctx));
                     } else {
                         let _ = id;
                     }
