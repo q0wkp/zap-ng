@@ -540,6 +540,12 @@ fn handle_terminal_view_event(
                 ctx.emit(pane_group::Event::ExecuteCommand(event.clone()));
             }
             Event::Exited => {
+                // In autonomous modes, the driver owns process termination; closing the pane here
+                // would tear down the window while teardown is still running.
+                if AppExecutionMode::as_ref(ctx).is_autonomous() {
+                    return;
+                }
+
                 // If the shell process exited before it successfully bootstrapped,
                 // keep the pane open.  There might be useful information visible
                 // in the output, and if this was the first shell spawned when the

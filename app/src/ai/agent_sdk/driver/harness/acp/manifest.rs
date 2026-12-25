@@ -187,6 +187,16 @@ fn default_adapter(
             },
             None,
         ),
+        // Google documents the command as `agy acp`. `antigravity` is no alternate, since that name
+        // on `PATH` can be the editor's, which would open a window.
+        Harness::Antigravity => (
+            DefaultAdapter {
+                preferred: "agy",
+                args: &["acp"],
+                ..NONE
+            },
+            None,
+        ),
         Harness::Oz | Harness::OpenCode | Harness::Unknown => return None,
     })
 }

@@ -1360,6 +1360,8 @@ impl AgentDriver {
         // value below after final-save + cleanup run.
         let mut detected_runtime_failure: Option<harness_output_monitor::DetectedHarnessError> =
             None;
+        // Whether the driver itself ended the harness, which makes its exit status meaningless.
+        let mut shutdown_requested = false;
 
         // Periodically save the conversation while the command is running and handle
         // exiting gracefully once the idle timeout elapses.
@@ -1374,6 +1376,7 @@ impl AgentDriver {
                         .context("Failed to save harness conversation (periodic)"));
                 }
                 _ = harness_exit_rx => {
+                    shutdown_requested = true;
                     let start_event = ExitEscalationEvent::ShutdownRequested {
                         awaiting_input: Self::session_blocked_on_needs_input(foreground).await,
                     };
@@ -1390,6 +1393,7 @@ impl AgentDriver {
                 // The conversation switched away from this harness. End the run now instead of
                 // leaving its bridge in the pane until its idle window elapses.
                 _ = Self::harness_shutdown_requested(&harness_shutdown).fuse() => {
+                    shutdown_requested = true;
                     let start_event = ExitEscalationEvent::ShutdownRequested {
                         awaiting_input: Self::session_blocked_on_needs_input(foreground).await,
                     };
@@ -1482,6 +1486,7 @@ impl AgentDriver {
             failure_output,
             detected_runtime_failure,
             final_save_result,
+            shutdown_requested,
         )
     }
 

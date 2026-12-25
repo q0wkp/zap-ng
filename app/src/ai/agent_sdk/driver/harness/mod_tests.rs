@@ -193,7 +193,13 @@ fn only_claude_and_codex_over_acp_fall_back_without_an_adapter() {
             "{harness} over PTY"
         );
     }
-    for harness in [Harness::Gemini, Harness::Pi, Harness::Oz, Harness::Unknown] {
+    for harness in [
+        Harness::Gemini,
+        Harness::Pi,
+        Harness::Antigravity,
+        Harness::Oz,
+        Harness::Unknown,
+    ] {
         assert_eq!(
             transport_fallback_reason(harness, acp, missing),
             None,
@@ -203,8 +209,14 @@ fn only_claude_and_codex_over_acp_fall_back_without_an_adapter() {
 }
 
 #[test]
-fn pi_has_a_fixed_acp_transport() {
-    assert_eq!(fixed_transport(Harness::Pi), Some(HarnessTransport::Acp));
+fn pi_and_antigravity_have_a_fixed_acp_transport() {
+    for harness in [Harness::Pi, Harness::Antigravity] {
+        assert_eq!(fixed_transport(harness), Some(HarnessTransport::Acp));
+        for transport in [HarnessTransport::Pty, HarnessTransport::Acp] {
+            let kind = harness_kind(harness, transport).unwrap();
+            assert!(matches!(&kind, HarnessKind::ThirdParty(inner) if inner.harness() == harness));
+        }
+    }
     for harness in [
         Harness::Claude,
         Harness::Codex,

@@ -20,4 +20,6 @@ zap_ng_features.workspace = true
 
 [dev-dependencies]
 cloud_objects = { workspace = true, features = ["test-util"] }
+diesel_migrations = { version = "2.2.0", features = ["sqlite"] }
 lazy_static.workspace = true
+persistence = { workspace = true, features = ["local_fs"] }

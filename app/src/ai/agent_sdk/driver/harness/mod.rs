@@ -76,6 +76,7 @@ use crate::terminal::CLIAgent;
 use crate::terminal::cli_agent_sessions::{CLIAgentSessionStatus, CLIAgentSessionsModel};
 
 pub(crate) mod acp;
+mod antigravity;
 pub(crate) mod claude_code;
 mod codex;
 pub(crate) mod exit_escalation;
@@ -223,7 +224,7 @@ impl fmt::Debug for HarnessKind {
 #[allow(dead_code)] // ZapNG has no driver-side native queue binding yet.
 pub(crate) fn renders_natively(harness: Harness, transport: HarnessTransport) -> bool {
     match (harness, transport) {
-        (Harness::Oz | Harness::Pi, _) => true,
+        (Harness::Oz | Harness::Pi | Harness::Antigravity, _) => true,
         (
             Harness::Claude
             | Harness::Codex
@@ -244,12 +245,12 @@ pub(crate) fn renders_natively(harness: Harness, transport: HarnessTransport) ->
 }
 
 /// The transport a third-party harness is always driven over, regardless of the transport
-/// option a run was dispatched with: Pi has no interactive CLI mode, so it only runs over ACP.
+/// option a run was dispatched with: Pi and Antigravity are only driven over ACP.
 /// `None` for a harness whose transport the option selects. Oz is ZapNG's own loop and has no
 /// transport at all, so it is `None` too; [`harness_kind`] never consults the option for it.
 pub(crate) fn fixed_transport(harness: Harness) -> Option<HarnessTransport> {
     match harness {
-        Harness::Pi => Some(HarnessTransport::Acp),
+        Harness::Pi | Harness::Antigravity => Some(HarnessTransport::Acp),
         Harness::Oz
         | Harness::Claude
         | Harness::Codex
@@ -279,7 +280,7 @@ pub(crate) fn harness_kind(
             Harness::Codex => Ok(HarnessKind::ThirdParty(Box::new(CodexHarness))),
             Harness::OpenCode => Ok(HarnessKind::Unsupported(Harness::OpenCode)),
             Harness::Gemini => Ok(HarnessKind::ThirdParty(Box::new(GeminiHarness))),
-            Harness::Oz | Harness::Pi | Harness::Unknown => {
+            Harness::Oz | Harness::Pi | Harness::Antigravity | Harness::Unknown => {
                 Err(AgentDriverError::InvalidRuntimeState)
             }
         },
@@ -396,7 +397,7 @@ pub(crate) fn apply_transport_fallback(
 
 fn acp_harness_kind(harness: Harness) -> Result<HarnessKind, AgentDriverError> {
     match harness {
-        Harness::Claude | Harness::Codex | Harness::Gemini | Harness::Pi => {
+        Harness::Claude | Harness::Codex | Harness::Gemini | Harness::Pi | Harness::Antigravity => {
             Ok(HarnessKind::ThirdParty(Box::new(AcpHarness::new(harness)?)))
         }
         Harness::Oz | Harness::OpenCode | Harness::Unknown => {
@@ -415,6 +416,7 @@ fn install_docs_url(harness: Harness) -> Option<&'static str> {
         Harness::Codex => Some("https://developers.openai.com/codex/cli"),
         Harness::Gemini => Some("https://geminicli.com/"),
         Harness::Pi => Some("https://github.com/svkozak/pi-acp#install"),
+        Harness::Antigravity => Some("https://antigravity.google/docs/cli/install"),
         Harness::Oz | Harness::OpenCode | Harness::Unknown => None,
     }
 }
@@ -614,6 +616,7 @@ pub(crate) fn harness_env_vars(
         | Harness::Gemini
         | Harness::Codex
         | Harness::Pi
+        | Harness::Antigravity
         | Harness::Unknown => {}
     }
 

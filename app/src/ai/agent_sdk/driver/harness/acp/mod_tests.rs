@@ -12,6 +12,60 @@ use crate::ai::agent_sdk::driver::harness::{
 };
 
 #[test]
+fn acp_auth_check_detail_appends_redacted_stderr_excerpt() {
+    // No secret pattern is configured here, as when the user emptied their list.
+    let sanitized = sanitize_acp_terminal_output(Some(
+        "Bedrock HTTP 403 for AKIAIOSFODNN7EXAMPLE: expired token",
+    ));
+    let detail =
+        format_acp_auth_check_detail("Authentication required".to_owned(), sanitized.as_deref());
+    assert!(detail.starts_with("Authentication required\n"));
+    assert!(detail.contains("Bedrock HTTP 403"));
+    assert!(
+        !detail.contains("AKIAIOSFODNN7EXAMPLE"),
+        "expected credentials to be redacted: {detail}"
+    );
+
+    assert_eq!(
+        format_acp_auth_check_detail(
+            "Authentication required".to_owned(),
+            sanitize_acp_terminal_output(None).as_deref(),
+        ),
+        "Authentication required",
+    );
+    assert_eq!(
+        format_acp_auth_check_detail(
+            "Authentication required".to_owned(),
+            sanitize_acp_terminal_output(Some("   \n")).as_deref(),
+        ),
+        "Authentication required",
+    );
+}
+
+#[test]
+fn a_secret_in_the_agents_own_error_is_redacted() {
+    let detail = format_acp_auth_check_detail(
+        "Authentication required: key AKIAIOSFODNN7EXAMPLE was refused".to_owned(),
+        None,
+    );
+    assert!(detail.starts_with("Authentication required: key *"));
+    assert!(!detail.contains("AKIA"), "{detail}");
+}
+
+#[test]
+fn a_secret_cut_by_the_output_bound_is_redacted_whole() {
+    let secret = "sk-proj-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789";
+    // Wherever the bound cuts the output, no part of the key may be left on either side.
+    for before in 1980..2060 {
+        let output = format!("{} {secret} {}", "a".repeat(before), "b".repeat(6000));
+        let sanitized = sanitize_acp_terminal_output(Some(&output)).unwrap();
+        assert!(sanitized.contains("harness output truncated"));
+        assert!(!sanitized.contains("sk-"), "{before}: {sanitized}");
+        assert!(!sanitized.contains("AbCdEf"), "{before}: {sanitized}");
+    }
+}
+
+#[test]
 fn initial_prompt_links_files_after_composed_text() {
     let dir = std::env::temp_dir().join("acp-initial-attachments");
     let screenshot = dir.join("image #雪%.png");
@@ -131,6 +185,7 @@ fn claude_sessions_carry_the_system_prompt_for_agents_that_take_one() {
         json!({"systemPrompt": {}}),
     ] {
         let sent = session_meta_for_system_prompt(
+            Harness::Claude,
             system_prompt.as_deref(),
             &announced(session_capabilities),
         );
@@ -148,6 +203,7 @@ fn agents_that_announce_no_system_prompt_are_not_sent_one_with_the_session() {
 
     for session_capabilities in [json!({}), json!({"resume": {}})] {
         let sent = session_meta_for_system_prompt(
+            Harness::Claude,
             system_prompt.as_deref(),
             &announced(session_capabilities),
         );
@@ -170,6 +226,26 @@ fn harnesses_that_stage_the_system_prompt_in_their_config_send_none_with_the_ses
         let harness = AcpHarness::new(harness).unwrap();
         assert_eq!(harness.session_system_prompt(Some("system")), None);
     }
+}
+
+#[test]
+fn antigravity_sessions_carry_system_prompt_in_antigravity_meta() {
+    let harness = AcpHarness::new(Harness::Antigravity).unwrap();
+    let system_prompt = harness.session_system_prompt(Some("system"));
+
+    let sent = session_meta_for_system_prompt(
+        Harness::Antigravity,
+        system_prompt.as_deref(),
+        &announced(json!({})),
+    );
+    assert_eq!(
+        serde_json::to_value(sent).unwrap(),
+        json!({"antigravity": {"systemPrompt": {"append": "system"}}})
+    );
+    assert_eq!(
+        harness.initial_prompt_text("hello", Some("system"), None, true),
+        "hello"
+    );
 }
 
 #[cfg(unix)]

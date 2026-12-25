@@ -11,13 +11,81 @@ fn failed_save() -> Result<(), AgentDriverError> {
 
 #[test]
 fn successful_command_and_save_complete_successfully() {
-    assert!(finish_harness_run("claude".into(), Ok(0.into()), None, None, Ok(())).is_ok());
+    assert!(finish_harness_run("claude".into(), Ok(0.into()), None, None, Ok(()), false).is_ok());
+}
+
+#[test]
+fn driver_initiated_shutdown_with_nonzero_exit_preserves_success() {
+    assert!(
+        finish_harness_run(
+            "codex".into(),
+            Ok((-1).into()),
+            Some("interrupted".into()),
+            None,
+            Ok(()),
+            true,
+        )
+        .is_ok()
+    );
+}
+
+#[test]
+fn driver_initiated_shutdown_cannot_hide_other_failures() {
+    let failed_to_save = finish_harness_run(
+        "codex".into(),
+        Ok((-1).into()),
+        None,
+        None,
+        failed_save(),
+        true,
+    );
+    assert!(matches!(
+        failed_to_save,
+        Err(AgentDriverError::HarnessConversationSaveFailed { .. })
+    ));
+    let lost_terminal = finish_harness_run(
+        "codex".into(),
+        Err(AgentDriverError::InvalidRuntimeState),
+        None,
+        None,
+        Ok(()),
+        true,
+    );
+    assert!(matches!(
+        lost_terminal,
+        Err(AgentDriverError::InvalidRuntimeState)
+    ));
+}
+
+#[test]
+fn pre_settlement_nonzero_exit_fails() {
+    let error = finish_harness_run(
+        "codex".into(),
+        Ok((-1).into()),
+        Some("crash output".into()),
+        None,
+        Ok(()),
+        false,
+    )
+    .unwrap_err();
+    assert!(matches!(
+        error,
+        AgentDriverError::HarnessCommandFailed { exit_code: -1, output }
+            if output.as_deref() == Some("crash output")
+    ));
 }
 
 #[test]
 fn successful_command_cannot_hide_failed_save() {
-    let error =
-        finish_harness_run("claude".into(), Ok(0.into()), None, None, failed_save()).unwrap_err();
+    let error = finish_harness_run(
+        "claude".into(),
+        Ok(0.into()),
+        None,
+        None,
+        failed_save(),
+        false,
+    )
+    .unwrap_err();
     let AgentDriverError::HarnessConversationSaveFailed { harness, detail } = &error else {
         panic!("expected persistence failure, got {error:?}");
     };
@@ -36,6 +104,7 @@ fn failed_command_keeps_its_output_when_save_also_fails() {
         Some("command failure".into()),
         None,
         failed_save(),
+        false,
     )
     .unwrap_err();
     assert!(matches!(
@@ -53,6 +122,7 @@ fn command_transport_failure_takes_precedence_over_save_failure() {
         None,
         None,
         failed_save(),
+        false,
     )
     .unwrap_err();
     assert!(matches!(error, AgentDriverError::InvalidRuntimeState));
@@ -69,6 +139,7 @@ fn detected_runtime_failure_takes_precedence_over_command_and_save_failures() {
             excerpt: "authentication failed".into(),
         }),
         failed_save(),
+        false,
     )
     .unwrap_err();
     assert!(matches!(

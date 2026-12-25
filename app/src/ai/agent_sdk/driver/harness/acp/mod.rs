@@ -43,6 +43,7 @@ use cloud_object_models::JSONTransportType;
 use futures::stream::FuturesUnordered;
 use futures::{FutureExt, future, pin_mut, select};
 use parking_lot::Mutex;
+use secret_redaction::redact_secrets_and_keys;
 use serde_json::Value;
 use uuid::Uuid;
 use warp_cli::agent::{Harness, HarnessTransport};
@@ -78,6 +79,7 @@ use self::turn_driver::{
 };
 use super::super::terminal::{CommandHandle, TerminalDriver};
 use super::super::{AgentDriver, AgentDriverError};
+use super::antigravity::prepare_antigravity_environment_config;
 use super::claude_code::{
     default_claude_sessions_to_manual_permission_mode, prepare_claude_environment_config,
 };
@@ -86,7 +88,7 @@ use super::gemini::prepare_gemini_environment_config;
 use super::pi::prepare_pi_environment_config;
 use super::{
     AcpAdapter, HarnessRunner, JSONMCPServer, ResolvedMCPServers, SavePoint, ThirdPartyHarness,
-    install_docs_url, pi, validate_cli_installed,
+    install_docs_url, pi, prepare_harness_failure_output, validate_cli_installed,
 };
 use crate::ai::agent::CancellationReason;
 use crate::ai::blocklist::{
@@ -146,7 +148,7 @@ impl AcpHarness {
             Harness::Claude | Harness::Oz | Harness::OpenCode | Harness::Unknown => {
                 system_prompt.filter(|_| system_prompt_in_turn)
             }
-            Harness::Codex | Harness::Gemini | Harness::Pi => None,
+            Harness::Codex | Harness::Gemini | Harness::Pi | Harness::Antigravity => None,
         };
         [resumption_prompt, system_prompt_in_turn, Some(prompt)]
             .into_iter()
@@ -156,11 +158,12 @@ impl AcpHarness {
             .join("\n\n")
     }
 
-    /// The system prompt for the request that opens the session to carry. Only Claude's goes
-    /// there: the harness bootstrap places the other harnesses' in their own config.
+    /// The system prompt for the request that opens the session to carry. Claude and
+    /// Antigravity receive it via `_meta`; the harness bootstrap places the other harnesses' in
+    /// their own config.
     fn session_system_prompt(&self, system_prompt: Option<&str>) -> Option<String> {
         match self.harness {
-            Harness::Claude => system_prompt
+            Harness::Claude | Harness::Antigravity => system_prompt
                 .filter(|system_prompt| !system_prompt.trim().is_empty())
                 .map(str::to_owned),
             Harness::Codex
@@ -212,6 +215,10 @@ impl AcpHarness {
                 third_party_harness_model_id,
             )
             .map(|_| ()),
+            Harness::Antigravity => prepare_antigravity_environment_config(
+                &dirs::home_dir().context("could not determine home directory")?,
+                resolved_env_vars,
+            ),
             Harness::Oz | Harness::OpenCode | Harness::Unknown => Ok(()),
         }
     }
@@ -229,6 +236,7 @@ impl ThirdPartyHarness for AcpHarness {
             Harness::Claude => CLIAgent::Claude,
             Harness::Codex => CLIAgent::Codex,
             Harness::Gemini => CLIAgent::Gemini,
+            Harness::Antigravity => CLIAgent::Antigravity,
             Harness::Pi | Harness::Oz | Harness::OpenCode | Harness::Unknown => CLIAgent::Unknown,
         }
     }
@@ -388,6 +396,29 @@ pub(crate) struct AcpHarnessRunner {
     turn_state: Arc<TurnState>,
 }
 
+/// Sanitizes terminal output captured during an ACP handshake failure so diagnostics are bounded
+/// and free of credentials. Redacting comes first: a key cut by the bound would no longer be
+/// recognized.
+fn sanitize_acp_terminal_output(terminal_output: Option<&str>) -> Option<String> {
+    terminal_output
+        .map(|output| {
+            let mut output = output.to_owned();
+            redact_secrets_and_keys(&mut output);
+            prepare_harness_failure_output(&output)
+        })
+        .filter(|output| !output.is_empty())
+}
+
+/// Formats an ACP `-32000` authentication failure detail with an already-sanitized terminal
+/// stderr excerpt so underlying provider/CLI auth errors remain diagnosable.
+fn format_acp_auth_check_detail(mut rpc_detail: String, sanitized_output: Option<&str>) -> String {
+    redact_secrets_and_keys(&mut rpc_detail);
+    match sanitized_output {
+        Some(excerpt) => format!("{rpc_detail}\n{excerpt}"),
+        None => rpc_detail,
+    }
+}
+
 impl AcpHarnessRunner {
     fn setup_failed(&self, reason: String) -> AgentDriverError {
         AgentDriverError::HarnessSetupFailed {
@@ -397,7 +428,12 @@ impl AcpHarnessRunner {
     }
 
     /// The run's error for a handshake that produced no session.
-    fn handshake_failed(&self, error: HandshakeError) -> AgentDriverError {
+    fn handshake_failed(
+        &self,
+        error: HandshakeError,
+        terminal_output: Option<&str>,
+    ) -> AgentDriverError {
+        let sanitized_output = sanitize_acp_terminal_output(terminal_output);
         match error {
             HandshakeError::Protocol(error) => {
                 // Code -32000 is the agent refusing the session for lack of credentials, which
@@ -406,10 +442,24 @@ impl AcpHarnessRunner {
                     .downcast_ref::<RpcError>()
                     .filter(|error| error.code == -32000)
                 {
+                    let detail = format_acp_auth_check_detail(
+                        rpc_error.detail(),
+                        sanitized_output.as_deref(),
+                    );
+                    log::warn!(
+                        "ACP handshake auth check failed for {}: {detail}",
+                        self.harness
+                    );
                     return AgentDriverError::HarnessAuthCheckFailed {
                         harness: self.harness.to_string(),
-                        detail: rpc_error.detail(),
+                        detail,
                     };
+                }
+                if let Some(excerpt) = sanitized_output.as_deref() {
+                    log::warn!(
+                        "ACP handshake failed for {}: stderr={excerpt}",
+                        self.harness
+                    );
                 }
                 let reason = format!("{error:#}");
                 report_error!(
@@ -418,9 +468,17 @@ impl AcpHarnessRunner {
                 );
                 self.setup_failed(reason)
             }
-            HandshakeError::TimedOut(phase) => self.setup_failed(format!(
-                "the agent did not finish {phase} within {HANDSHAKE_TIMEOUT:?}"
-            )),
+            HandshakeError::TimedOut(phase) => {
+                if let Some(excerpt) = sanitized_output.as_deref() {
+                    log::warn!(
+                        "ACP handshake timed out for {} ({phase}): stderr={excerpt}",
+                        self.harness
+                    );
+                }
+                self.setup_failed(format!(
+                    "the agent did not finish {phase} within {HANDSHAKE_TIMEOUT:?}"
+                ))
+            }
         }
     }
 
@@ -582,6 +640,7 @@ impl HarnessRunner for AcpHarnessRunner {
             self.attachments
                 .set_prompt_capabilities(capabilities.prompt_capabilities);
             let session_meta = session_meta_for_system_prompt(
+                self.harness,
                 self.session_system_prompt.as_deref(),
                 &capabilities.session_capabilities,
             );
@@ -614,6 +673,7 @@ impl HarnessRunner for AcpHarnessRunner {
                 Harness::Claude
                 | Harness::Codex
                 | Harness::Gemini
+                | Harness::Antigravity
                 | Harness::Oz
                 | Harness::OpenCode
                 | Harness::Unknown => None,
@@ -648,7 +708,18 @@ impl HarnessRunner for AcpHarnessRunner {
             Err(error) => {
                 connection.close().await;
                 self.interrupt_terminal(foreground).await;
-                return Err(self.handshake_failed(error));
+                let block_id = command_handle.block_id().clone();
+                let terminal_driver = self.terminal_driver.clone();
+                let terminal_output = foreground
+                    .spawn(move |_, ctx| {
+                        terminal_driver
+                            .as_ref(ctx)
+                            .block_output_plaintext(&block_id, ctx)
+                    })
+                    .await
+                    .ok()
+                    .flatten();
+                return Err(self.handshake_failed(error, terminal_output.as_deref()));
             }
         };
         match &origin {
@@ -1249,15 +1320,27 @@ async fn answer_permission_request(
     serde_json::to_value(RequestPermissionResponse { outcome }).map_err(RpcError::internal)
 }
 
-/// The extension data that carries `system_prompt` on the request that opens a session, which
-/// only an agent that announced it takes a system prompt there is sent.
+/// The extension data that carries `system_prompt` on the request that opens a session.
 fn session_meta_for_system_prompt(
+    harness: Harness,
     system_prompt: Option<&str>,
     capabilities: &SessionCapabilities,
 ) -> Option<SessionRequestMeta> {
-    system_prompt
-        .filter(|_| capabilities.supports_system_prompt())
-        .map(|system_prompt| SessionRequestMeta::claude_system_prompt(system_prompt.to_owned()))
+    let system_prompt = system_prompt?;
+    match harness {
+        Harness::Claude => capabilities
+            .supports_system_prompt()
+            .then(|| SessionRequestMeta::claude_system_prompt(system_prompt.to_owned())),
+        Harness::Antigravity => Some(SessionRequestMeta::antigravity_system_prompt(
+            system_prompt.to_owned(),
+        )),
+        Harness::Codex
+        | Harness::Gemini
+        | Harness::Pi
+        | Harness::Oz
+        | Harness::OpenCode
+        | Harness::Unknown => None,
+    }
 }
 
 /// Whether the opening turn of a session opened as `origin` carries the system prompt. It does
